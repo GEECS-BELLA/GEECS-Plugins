@@ -397,7 +397,7 @@ description: "HTU standing defaults"
 
 ## `interlocks`
 
-Tier: `maintainer` · File: `scanner_configs/experiments/<experiment>/interlocks/<name>.yaml`
+Tier: `operator` · File: `scanner_configs/experiments/<experiment>/interlocks/<name>.yaml`
 
 ### InterlockSet
 

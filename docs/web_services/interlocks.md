@@ -117,9 +117,9 @@ unsafe.
 ## Edit a configuration
 
 Configurations are the `interlocks` kind in the
-[Configurator](configurator.md), tier **maintainer**: a change opens a pull
-request on the configs repository, so a new limit is reviewed before it
-runs. Once it is merged, press **Reload** on the web page (or restart the
+[Configurator](configurator.md), tier **operator**: a save commits straight
+to the configs repository's main branch under your name, with no review, so
+check a new limit before you save it. Then press **Reload** on the web page (or restart the
 unit) to run it; every interlock then waits for fresh values before
 reporting safe, and the settings checks must be armed again. A file that
 does not validate is refused and the running interlocks are kept.

@@ -119,7 +119,7 @@ check unarmed: arm them again from the page.
 
 ## A new configuration
 
-A configuration change merged in the configurator reaches the live
+A configuration saved in the configurator (operator tier: a commit to main) reaches the live
 checkout; press **Reload** on the page (or restart the unit) to run it. A
 file that does not validate is refused and the running interlocks are kept.
 To switch to another configuration, change `GEECS_INTERLOCKS_CONFIG` and

@@ -6,7 +6,8 @@ verdict to Master Control on a TCP stream. It never pauses a scan or
 writes to a device: what a trip stops is Master Control's decision. It runs
 headless (`geecs-interlocks serve`) as one systemd unit per experiment
 (`deploy/`, `DEPLOYMENT.md`); configurations are edited in the
-configurator (`interlocks`, tier `maintainer`). The operator's view is
+configurator (`interlocks`, tier `operator`: a save commits to the
+configs repo's main, unreviewed). The operator's view is
 `docs/web_services/interlocks.md`; this file holds the rules for changing
 the code.
 
