@@ -21,12 +21,15 @@
 
   /* The verdict: the page's one large thing, coloured by state (tokens only). */
   /* Drag its bottom-right corner to resize; the height is remembered in this browser. */
-  .kit .verdict{display:flex;align-items:center;gap:24px;flex-wrap:wrap;padding:20px 28px;min-height:210px;height:210px;resize:vertical;overflow:hidden;border:var(--bw) solid var(--rule);border-radius:var(--r);background:var(--surface-2);color:var(--muted)}
+  /* Its text scales with its height (a size container: cqh is 1% of it). */
+  .kit .verdict{position:relative;display:flex;flex-direction:column;justify-content:center;gap:2cqh;padding:0 28px;min-height:120px;height:210px;resize:vertical;overflow:hidden;container-type:size;border:var(--bw) solid var(--rule);border-radius:var(--r);background:var(--surface-2);color:var(--muted)}
   .kit .verdict[data-state="ok"]{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
   .kit .verdict[data-state="failed"]{background:var(--crit-soft);border-color:var(--crit);color:var(--crit)}
-  .kit .verdict .word{font-size:72px;font-weight:700;letter-spacing:.02em;line-height:1}
-  .kit .verdict .detail{font-size:20px;color:var(--ink)}
-  .kit .verdict .meta{display:flex;align-items:center;gap:8px;margin-left:auto}
+  .kit .verdict .word{font-size:clamp(36px,min(38cqh,15cqw),400px);font-weight:700;letter-spacing:.02em;line-height:1}
+  .kit .verdict .detail{font-size:clamp(14px,min(10cqh,4cqw),110px);color:var(--ink)}
+  .kit .verdict .freshness{position:absolute;right:14px;bottom:10px}
+  /* Arm and Reload: the topbar's right end, across from the pickers when it wraps. */
+  .kit .topbar .actions{display:flex;gap:8px;margin-left:auto}
 
   /* What trips, said plainly: one line per unsafe check. */
   .kit .tripping{border:var(--bw) solid var(--crit);border-left-width:4px;border-radius:var(--r);background:var(--surface);padding:10px 14px}
@@ -60,6 +63,10 @@
     <a class="btn ghost sm" href="https://geecs-plugins.readthedocs.io/en/latest/web_services/interlocks/" target="_blank" rel="noopener" title="How to use the interlocks (opens the docs)">Docs</a>
     <div data-density-picker></div>
     <div data-theme-picker></div>
+    <span class="actions">
+      <button class="btn sm" type="button" id="btn-arm" hidden title="Record every settings check's current values as the ones to hold">Arm all</button>
+      <button class="btn sm" type="button" id="btn-reload" title="Re-read the running configuration file">Reload</button>
+    </span>
   </div>
 </header>
 
@@ -69,11 +76,7 @@
   <div class="verdict" data-state="unknown" id="verdict-box" role="status" aria-live="polite">
     <span class="word" id="verdict">Connecting</span>
     <span class="detail" id="verdict-detail">waiting for the server</span>
-    <span class="meta">
-      <span class="dim mono" id="freshness">no update yet</span>
-      <button class="btn sm" type="button" id="btn-arm" hidden title="Record every settings check's current values as the ones to hold">Arm all</button>
-      <button class="btn sm" type="button" id="btn-reload" title="Re-read the running configuration file">Reload</button>
-    </span>
+    <span class="dim mono freshness" id="freshness">no update yet</span>
   </div>
 
   <section class="tripping" id="tripping" hidden aria-label="What is tripping">
