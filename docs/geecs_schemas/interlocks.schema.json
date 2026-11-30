@@ -345,7 +345,7 @@
       "title": "Stale After S"
     }
   },
-  "tier": "maintainer",
+  "tier": "operator",
   "title": "InterlockSet",
   "type": "object"
 }

@@ -298,7 +298,7 @@ class InterlockSet(VersionedSchemaModel):
     and on a reload; an edit takes effect at the next one.
     """
 
-    tier: ClassVar[Tier] = "maintainer"
+    tier: ClassVar[Tier] = "operator"
 
     interlocks: list[Interlock] = Field(
         default_factory=list, description="The interlocks, in display order."

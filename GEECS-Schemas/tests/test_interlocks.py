@@ -110,7 +110,7 @@ class TestInterlockSet:
 
     def test_maintainer_tier(self):
         """A limit change is a pull request, not a direct commit (the maintainer's call)."""
-        assert InterlockSet.model_json_schema()["tier"] == "maintainer"
+        assert InterlockSet.model_json_schema()["tier"] == "operator"
 
     def test_one_file_per_named_configuration(self):
         storage = KIND_STORAGE["interlocks"]
