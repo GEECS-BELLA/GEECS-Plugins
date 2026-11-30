@@ -80,6 +80,20 @@ class TestRoutes:
         assert cam["checks"][0]["unsafe"] and not cam["checks"][1]["unsafe"]
         assert {s["kit_state"] for s in data["statuses"]} <= set(STATES)
 
+    def test_every_check_names_the_device_it_reads(self, client):
+        cam = next(
+            s
+            for s in client.get("/api/status").json()["statuses"]
+            if s["name"] == "cam"
+        )
+        assert [c["device"] for c in cam["checks"]] == ["Cam", "Cam"]
+
+    def test_info_says_where_it_listens(self, client):
+        info = client.get("/api/info").json()
+        assert info["experiment"] == "Demo" and info["gate"] is None
+        assert info["stream"]["address"].rsplit(":", 1)[1].isdigit()
+        assert info["stream"]["clients"] == [] and info["listeners"] == []
+
     def test_trend_one_series_per_check(self, client):
         data = client.get("/api/trend", params={"name": "cam"}).json()
         assert [s["limit"] for s in data["series"]] == [4000, 5]
@@ -97,12 +111,18 @@ class TestRoutes:
     def test_the_page(self, client):
         page = client.get("/")
         assert page.status_code == 200
-        assert 'class="chip xl"' in page.text and "interlocks.js" in page.text
+        assert 'id="verdict-box"' in page.text and "interlocks.js" in page.text
         assert client.get("/static/interlocks.js").status_code == 200
         assert client.get("/theme/kit.css").status_code == 200
 
     def test_nothing_writes(self, client):
-        for route in ("/api/status", "/api/trend", "/api/events", "/api/stream"):
+        for route in (
+            "/api/status",
+            "/api/trend",
+            "/api/events",
+            "/api/stream",
+            "/api/info",
+        ):
             assert client.post(route).status_code == 405
 
 

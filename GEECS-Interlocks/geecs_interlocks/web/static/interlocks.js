@@ -47,7 +47,7 @@
   // -- the verdict and its freshness ------------------------------------------
 
   function drawVerdict() {
-    var verdict = $("verdict");
+    var verdict = $("verdict-box");
     var age = last ? (Date.now() - lastAt) / 1000 : Infinity;
     var stale = age > STALE_S;
     $("stale").hidden = !stale || !last;
@@ -58,7 +58,7 @@
     $("freshness").textContent = "updated " + age.toFixed(1) + " s ago";
     if (stale) {
       verdict.dataset.state = "unknown";
-      verdict.textContent = "No signal";
+      $("verdict").textContent = "No signal";
       $("verdict-detail").textContent =
         "last verdict " + last.headline + " at " + clock(last.taken);
       $("stale-text").textContent =
@@ -66,13 +66,62 @@
         " s. The verdict shown may be out of date.";
     } else {
       verdict.dataset.state = last.kit_state;
-      verdict.textContent = last.headline;
+      $("verdict").textContent = last.headline;
       $("verdict-detail").textContent = last.detail;
     }
-    if (stale !== wasStale) { drawRows(); drawDetail(); }  // grey every chip while stale
+    if (stale !== wasStale) { drawRows(); drawDetail(); drawTripping(); }  // grey every chip while stale
+  }
+
+  // -- what is tripping --------------------------------------------------------
+
+  // One line per unsafe check of every armed interlock that is not OK: the
+  // device it reads, the interlock, the value, and the reason, in words.
+  // An interlock unsafe with no single check to blame (waiting, settling)
+  // gets one line with its own reason.
+  function drawTripping() {
+    var box = $("tripping");
+    var rows = $("tripping-rows");
+    rows.textContent = "";
+    if (!last) { box.hidden = true; return; }
+    var lines = [];
+    last.statuses.forEach(function (s) {
+      if (s.state === "ok" || s.state === "off") return;
+      var bad = s.checks.filter(function (c) { return c.unsafe; });
+      if (!bad.length) {
+        lines.push({ dev: s.checks.map(function (c) { return c.device; }).join(", "),
+          name: s.name, check: "", value: "", why: s.state + (s.diagnostic ? ": " + s.diagnostic : "") });
+      }
+      bad.forEach(function (c) {
+        // The check without its device, which has a column of its own.
+        var check = c.device && c.condition.indexOf(c.device + " ") === 0
+          ? c.condition.slice(c.device.length + 1) : c.condition;
+        lines.push({ dev: c.device, name: s.name, check: check, value: c.value, why: c.diagnostic });
+      });
+    });
+    if (last.stalled) {
+      lines = [{ dev: "interlock server", name: "", check: "", value: "", why: last.detail }];
+    }
+    box.hidden = !lines.length;
+    if (wasStale) box.dataset.stale = ""; else delete box.dataset.stale;
+    lines.forEach(function (l) {
+      var tr = document.createElement("tr");
+      tr.appendChild(text("td", l.dev, "dev"));
+      tr.appendChild(text("td", l.name));
+      tr.appendChild(text("td", l.check, "dim"));
+      tr.appendChild(text("td", l.value, "mono"));
+      tr.appendChild(text("td", l.why, "why"));
+      rows.appendChild(tr);
+    });
   }
 
   // -- the table ---------------------------------------------------------------
+
+  // A cell whose whole text shows on hover (the fixed columns cut it).
+  function cell(content, cls) {
+    var td = text("td", content, cls);
+    if (content) td.title = content;
+    return td;
+  }
 
   function drawRows() {
     if (!last) return;
@@ -101,8 +150,9 @@
         name.appendChild(toggle);
       }
       name.appendChild(text("span", s.name + (s.armable ? " (holds settings)" : "")));
-      var value = text("td", s.checks.length > 1 ? s.checks.length + " checks" : s.value, "num mono");
-      var reason = text("td", s.diagnostic);
+      name.title = s.name;
+      var value = cell(s.checks.length > 1 ? s.checks.length + " checks" : s.value, "num mono");
+      var reason = cell(s.diagnostic);
       [state, name, value, reason].forEach(function (td) { row.appendChild(td); });
       row.addEventListener("click", function () { select(s.name); });
       body.appendChild(row);
@@ -110,9 +160,9 @@
         s.checks.forEach(function (c) {
           var sub = document.createElement("tr");
           sub.appendChild(document.createElement("td"));
-          sub.appendChild(text("td", c.condition, "dim"));
-          sub.appendChild(text("td", c.value, "num mono"));
-          sub.appendChild(text("td", c.unsafe ? c.diagnostic : "ok", c.unsafe ? "" : "dim"));
+          sub.appendChild(cell(c.condition, "dim"));
+          sub.appendChild(cell(c.value, "num mono"));
+          sub.appendChild(cell(c.unsafe ? c.diagnostic : "ok", c.unsafe ? "" : "dim"));
           body.appendChild(sub);
         });
       }
@@ -206,9 +256,55 @@
     if (!selected) return;
     var q = encodeURIComponent(selected);
     getJSON("/api/trend?name=" + q).then(drawTrend).catch(function () {});
-    getJSON("/api/events?limit=20&name=" + q)
-      .then(function (events) { drawHistory(events, $("history")); })
-      .catch(function () {});
+  }
+
+  // -- the Advanced box (only while open) -------------------------------------
+
+  function ago(seconds) { return seconds === null ? "—" : seconds.toFixed(1) + " s ago"; }
+
+  function drawInfo(info) {
+    var body = $("advanced-body");
+    body.textContent = "";
+    function row(term, value) {
+      body.appendChild(text("dt", term));
+      body.appendChild(text("dd", value, "mono"));
+    }
+    function readers(server) {
+      if (!server.clients.length) return server.address + "  (no client connected)";
+      return server.address + "  ← " + server.clients.map(function (c) {
+        return c.address + " since " + clock(c.since);
+      }).join(", ");
+    }
+    row("experiment", info.experiment || "—");
+    row("configuration file", info.source);
+    row("Master Control stream", readers(info.stream));
+    row("shot gate", info.gate ? readers(info.gate) : "not served");
+    row("web page", info.web);
+    row("external signals on", info.external_host);
+    if (!info.listeners.length) row("UDP listeners", "none");
+    info.listeners.forEach(function (l) {
+      row("UDP " + l.port, l.last_packet === null ? "no packet yet"
+        : JSON.stringify(l.last_packet) + " from " + l.sender + ", " + ago(l.age_s));
+    });
+  }
+
+  function refreshInfo() {
+    if (!$("advanced").open) return;
+    getJSON("/api/info").then(drawInfo).catch(function () {});
+  }
+  $("advanced").addEventListener("toggle", refreshInfo);
+
+  // -- the verdict box's height (remembered in this browser) -------------------
+
+  var HEIGHT_KEY = "geecs.interlocks.verdictHeight";
+  try {
+    var saved = window.localStorage.getItem(HEIGHT_KEY);
+    if (saved) $("verdict-box").style.height = saved;
+  } catch (e) { /* private window */ }
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () {
+      try { window.localStorage.setItem(HEIGHT_KEY, $("verdict-box").style.height || ""); } catch (e) { /* ignore */ }
+    }).observe($("verdict-box"));
   }
 
   function refreshEvents() {
@@ -312,6 +408,7 @@
     drawVerdict();
     drawRows();
     drawDetail();
+    drawTripping();
   }
 
   var source = new EventSource(root + "/api/stream");
@@ -319,7 +416,7 @@
   // EventSource reconnects on its own; the freshness timer reports the gap.
 
   setInterval(drawVerdict, 500);
-  setInterval(function () { refreshDetail(); refreshEvents(); }, DETAIL_EVERY_MS);
+  setInterval(function () { refreshDetail(); refreshEvents(); refreshInfo(); }, DETAIL_EVERY_MS);
   getJSON("/api/status").then(take).catch(function () {});
   refreshEvents();
   if (selected) refreshDetail();
