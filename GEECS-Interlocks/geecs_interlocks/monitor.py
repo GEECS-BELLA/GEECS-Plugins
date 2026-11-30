@@ -79,6 +79,13 @@ class NothingToArm(ValueError):
     """No armed interlock (or not the one named) holds settings to arm."""
 
 
+def _reads(condition: InterlockCondition) -> str:
+    """What *condition* reads: its device, or an external signal's source."""
+    if isinstance(condition, ExternalCondition):
+        return condition.source or f"UDP {condition.port}"
+    return condition.device
+
+
 @dataclass(frozen=True)
 class CheckStatus:
     """One condition of an interlock, at one tick (a group's rows in a table).
@@ -96,6 +103,10 @@ class CheckStatus:
     kind :
         The condition's kind (``threshold``, ``stale``, …), so a reader can
         tell what *value* measures without reading the display line.
+    device :
+        What the condition reads: its GEECS device, or an external signal's
+        source (its UDP port when it names none), so a reader can say which
+        one trips.
     """
 
     condition: str
@@ -104,6 +115,7 @@ class CheckStatus:
     value: float | None = None
     limit: float | None = None
     kind: str = ""
+    device: str = ""
 
 
 @dataclass(frozen=True)
@@ -482,7 +494,9 @@ class Monitor:
         ]
         verdict = _combine(verdicts)
         checks = tuple(
-            CheckStatus(describe(c), v.unsafe, v.diagnostic, *_measured(c, i), c.kind)
+            CheckStatus(
+                describe(c), v.unsafe, v.diagnostic, *_measured(c, i), c.kind, _reads(c)
+            )
             for c, i, v in zip(interlock.conditions, inputs, verdicts, strict=True)
         )
         new_state, diagnostic = self._next_state(tracker, verdict, interlock, now)

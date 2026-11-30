@@ -112,6 +112,7 @@ def status_json(status: InterlockStatus) -> dict[str, Any]:
         "checks": [
             {
                 "condition": c.condition,
+                "device": c.device,
                 "unsafe": c.unsafe,
                 "diagnostic": c.diagnostic,
                 "value": number_text(c.value, is_age(c.kind)),

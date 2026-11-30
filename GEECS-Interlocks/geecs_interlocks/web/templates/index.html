@@ -18,6 +18,29 @@
   /* The operator box, as the scanner draws it (tokens only). */
   .kit .who{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
   .kit .who input{font:inherit;font-size:12.5px;height:26px;padding:0 8px;width:11ch;border:var(--bw) solid var(--rule);border-radius:var(--r);background:var(--surface);color:var(--ink)}
+
+  /* The verdict: the page's one large thing, coloured by state (tokens only). */
+  .kit .verdict{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 20px;border:var(--bw) solid var(--rule);border-radius:var(--r);background:var(--surface-2);color:var(--muted)}
+  .kit .verdict[data-state="ok"]{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+  .kit .verdict[data-state="failed"]{background:var(--crit-soft);border-color:var(--crit);color:var(--crit)}
+  .kit .verdict .word{font-size:34px;font-weight:700;letter-spacing:.02em;line-height:1.1}
+  .kit .verdict .detail{font-size:15px;color:var(--ink)}
+  .kit .verdict .meta{display:flex;align-items:center;gap:8px;margin-left:auto}
+
+  /* What trips, said plainly: one line per unsafe check. */
+  .kit .tripping{border:var(--bw) solid var(--crit);border-left-width:4px;border-radius:var(--r);background:var(--surface);padding:10px 14px}
+  .kit .tripping[data-stale]{border-color:var(--rule);opacity:.6}
+  .kit .tripping table{width:100%;table-layout:fixed;border-collapse:collapse}
+  .kit .tripping th{text-align:left;font-size:11px;font-weight:500;color:var(--muted);padding:6px 8px 2px 0}
+  .kit .tripping td{padding:3px 8px 3px 0;vertical-align:top;overflow-wrap:anywhere}
+  .kit .tripping .dev{font-weight:600;color:var(--ink)}
+  .kit .tripping .why{color:var(--crit)}
+
+  /* The interlock table: fixed proportions, so a changing value or reason
+     never moves a column; long text is cut, and shown whole on hover. */
+  .kit table.fixed{table-layout:fixed;width:100%}
+  .kit table.fixed td,.kit table.fixed th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .kit table.fixed .num{font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body class="kit" data-root="{{ root }}" data-stream-hz="{{ stream_hz }}">
@@ -36,14 +59,24 @@
 <main class="pane">
   <noscript><div class="banner" data-state="error"><span>This page needs JavaScript to show the live verdict.</span></div></noscript>
 
-  <div class="row" id="verdict-row">
-    <span class="chip xl" data-state="unknown" id="verdict">Connecting</span>
-    <span id="verdict-detail">waiting for the server</span>
-    <span class="spacer"></span>
-    <span class="dim mono" id="freshness">no update yet</span>
-    <button class="btn sm" type="button" id="btn-arm" hidden title="Record every settings check's current values as the ones to hold">Arm all</button>
-    <button class="btn sm" type="button" id="btn-reload" title="Re-read the running configuration file">Reload</button>
+  <div class="verdict" data-state="unknown" id="verdict-box" role="status" aria-live="polite">
+    <span class="word" id="verdict">Connecting</span>
+    <span class="detail" id="verdict-detail">waiting for the server</span>
+    <span class="meta">
+      <span class="dim mono" id="freshness">no update yet</span>
+      <button class="btn sm" type="button" id="btn-arm" hidden title="Record every settings check's current values as the ones to hold">Arm all</button>
+      <button class="btn sm" type="button" id="btn-reload" title="Re-read the running configuration file">Reload</button>
+    </span>
   </div>
+
+  <section class="tripping" id="tripping" hidden aria-label="What is tripping">
+    <span class="eyebrow">What is tripping</span>
+    <table>
+      <colgroup><col style="width:20%"><col style="width:16%"><col style="width:22%"><col style="width:12%"><col style="width:30%"></colgroup>
+      <thead><tr><th>Device</th><th>Interlock</th><th>Check</th><th>Value</th><th>Why</th></tr></thead>
+      <tbody id="tripping-rows"></tbody>
+    </table>
+  </section>
 
   <div class="banner" id="action" role="status" hidden><span id="action-text"></span></div>
 
@@ -54,7 +87,8 @@
   <div class="inspector">
     <div class="list">
       <div class="tscroll">
-        <table>
+        <table class="fixed">
+          <colgroup><col style="width:7.5rem"><col style="width:34%"><col style="width:22%"><col></colgroup>
           <thead><tr><th>State</th><th>Interlock</th><th class="num">Value</th><th>Reason</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>

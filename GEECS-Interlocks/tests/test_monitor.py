@@ -386,3 +386,19 @@ def test_the_sender_reaches_the_real_listener(source):
     assert states(monitor.step()) == {"stage": "ok"}
     listener.receive(b"warning", "10.0.0.5")
     assert states(monitor.step()) == {"stage": "tripped"}
+
+
+def test_a_check_names_what_it_reads():
+    """A device's name, or an external signal's source (its port when unnamed)."""
+    from geecs_schemas import ExternalCondition, ThresholdCondition
+
+    from geecs_interlocks.monitor import _reads
+
+    threshold = ThresholdCondition(
+        kind="threshold", device="Gauge", variable="P", operator=">", limit=1
+    )
+    assert _reads(threshold) == "Gauge"
+    assert (
+        _reads(ExternalCondition(kind="external", port=5050, source="stage")) == "stage"
+    )
+    assert _reads(ExternalCondition(kind="external", port=5050)) == "UDP 5050"
