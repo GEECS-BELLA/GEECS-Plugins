@@ -162,6 +162,44 @@ def event_json(event: Event) -> dict[str, Any]:
     }
 
 
+def info_json(engine: Engine, experiment: str | None = None) -> dict[str, Any]:
+    """Where the server listens and who reads it, for the page's Advanced box."""
+    now = time.monotonic()
+
+    def clients(server: Any) -> list[dict[str, Any]]:
+        return [{"address": c.address, "since": c.since} for c in server.clients()]
+
+    def where(server: Any) -> str:
+        host, port = server.address
+        return f"{host}:{port}"
+
+    listeners = []
+    for port in engine.signals.ports():
+        listener = engine.signals.listener(port)
+        reading = listener.reading() if listener is not None else None
+        heard = reading is not None and reading.received is not None
+        listeners.append(
+            {
+                "port": port,
+                "last_packet": reading.raw if heard else None,
+                "sender": reading.sender if heard else None,
+                "age_s": now - reading.received if heard else None,
+            }
+        )
+    settings = engine.settings
+    return {
+        "experiment": experiment,
+        "source": engine.snapshot().source,
+        "stream": {"address": where(engine.stream), "clients": clients(engine.stream)},
+        "gate": None
+        if engine.gate is None
+        else {"address": where(engine.gate), "clients": clients(engine.gate)},
+        "web": f"{settings.web_host}:{settings.web_port}",
+        "external_host": settings.external_host,
+        "listeners": listeners,
+    }
+
+
 def create_app(engine: Engine, *, experiment: str | None = None) -> FastAPI:
     """The web client's app over *engine*."""
     app = FastAPI(title="GEECS interlocks", docs_url=None, redoc_url=None)
@@ -174,6 +212,11 @@ def create_app(engine: Engine, *, experiment: str | None = None) -> FastAPI:
     )
     _add_page(app, engine, experiment)
     _add_api(app, engine)
+
+    @app.get("/api/info")
+    def info() -> dict[str, Any]:
+        return info_json(engine, experiment)
+
     _add_actions(app, engine)
     return app
 

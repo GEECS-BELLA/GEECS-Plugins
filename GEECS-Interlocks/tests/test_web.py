@@ -88,6 +88,12 @@ class TestRoutes:
         )
         assert [c["device"] for c in cam["checks"]] == ["Cam", "Cam"]
 
+    def test_info_says_where_it_listens(self, client):
+        info = client.get("/api/info").json()
+        assert info["experiment"] == "Demo" and info["gate"] is None
+        assert info["stream"]["address"].rsplit(":", 1)[1].isdigit()
+        assert info["stream"]["clients"] == [] and info["listeners"] == []
+
     def test_trend_one_series_per_check(self, client):
         data = client.get("/api/trend", params={"name": "cam"}).json()
         assert [s["limit"] for s in data["series"]] == [4000, 5]
@@ -110,7 +116,13 @@ class TestRoutes:
         assert client.get("/theme/kit.css").status_code == 200
 
     def test_nothing_writes(self, client):
-        for route in ("/api/status", "/api/trend", "/api/events", "/api/stream"):
+        for route in (
+            "/api/status",
+            "/api/trend",
+            "/api/events",
+            "/api/stream",
+            "/api/info",
+        ):
             assert client.post(route).status_code == 405
 
 

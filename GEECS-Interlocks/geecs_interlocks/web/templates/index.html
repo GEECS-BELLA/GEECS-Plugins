@@ -20,11 +20,12 @@
   .kit .who input{font:inherit;font-size:12.5px;height:26px;padding:0 8px;width:11ch;border:var(--bw) solid var(--rule);border-radius:var(--r);background:var(--surface);color:var(--ink)}
 
   /* The verdict: the page's one large thing, coloured by state (tokens only). */
-  .kit .verdict{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px 20px;border:var(--bw) solid var(--rule);border-radius:var(--r);background:var(--surface-2);color:var(--muted)}
+  /* Drag its bottom-right corner to resize; the height is remembered in this browser. */
+  .kit .verdict{display:flex;align-items:center;gap:24px;flex-wrap:wrap;padding:20px 28px;min-height:210px;height:210px;resize:vertical;overflow:hidden;border:var(--bw) solid var(--rule);border-radius:var(--r);background:var(--surface-2);color:var(--muted)}
   .kit .verdict[data-state="ok"]{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
   .kit .verdict[data-state="failed"]{background:var(--crit-soft);border-color:var(--crit);color:var(--crit)}
-  .kit .verdict .word{font-size:34px;font-weight:700;letter-spacing:.02em;line-height:1.1}
-  .kit .verdict .detail{font-size:15px;color:var(--ink)}
+  .kit .verdict .word{font-size:72px;font-weight:700;letter-spacing:.02em;line-height:1}
+  .kit .verdict .detail{font-size:20px;color:var(--ink)}
   .kit .verdict .meta{display:flex;align-items:center;gap:8px;margin-left:auto}
 
   /* What trips, said plainly: one line per unsafe check. */
@@ -41,6 +42,12 @@
   .kit table.fixed{table-layout:fixed;width:100%}
   .kit table.fixed td,.kit table.fixed th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .kit table.fixed .num{font-variant-numeric:tabular-nums}
+
+  /* The Advanced box: facts for whoever debugs the wiring, folded away. */
+  .kit details.advanced summary{cursor:pointer;padding:var(--pad)}
+  .kit details.advanced dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0;padding:0 var(--pad) var(--pad)}
+  .kit details.advanced dt{color:var(--muted)}
+  .kit details.advanced dd{margin:0}
 </style>
 </head>
 <body class="kit" data-root="{{ root }}" data-stream-hz="{{ stream_hz }}">
@@ -108,16 +115,19 @@
         <p class="dim" id="detail-description"></p>
         <div id="trend" style="height: 220px"></div>
         <p class="dim" id="trend-note"></p>
-        <span class="eyebrow">History</span>
-        <div class="well mono" id="history"></div>
       </div>
     </div>
   </div>
 
   <article class="panel">
-    <header><span class="eyebrow">Recent events</span></header>
+    <header><span class="eyebrow">Log</span> <span class="dim">every interlock's state changes, as the server recorded them (newest first)</span></header>
     <div class="body"><div class="well mono" id="events">No state changes yet.</div></div>
   </article>
+
+  <details class="panel advanced" id="advanced">
+    <summary><span class="eyebrow">Advanced</span> <span class="dim">where the server listens and who reads it</span></summary>
+    <dl id="advanced-body"><dt>loading</dt><dd>…</dd></dl>
+  </details>
 </main>
 
 <dialog id="confirm" aria-labelledby="confirm-title">

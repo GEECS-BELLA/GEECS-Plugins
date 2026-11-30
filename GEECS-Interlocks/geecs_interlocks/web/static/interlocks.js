@@ -256,9 +256,55 @@
     if (!selected) return;
     var q = encodeURIComponent(selected);
     getJSON("/api/trend?name=" + q).then(drawTrend).catch(function () {});
-    getJSON("/api/events?limit=20&name=" + q)
-      .then(function (events) { drawHistory(events, $("history")); })
-      .catch(function () {});
+  }
+
+  // -- the Advanced box (only while open) -------------------------------------
+
+  function ago(seconds) { return seconds === null ? "—" : seconds.toFixed(1) + " s ago"; }
+
+  function drawInfo(info) {
+    var body = $("advanced-body");
+    body.textContent = "";
+    function row(term, value) {
+      body.appendChild(text("dt", term));
+      body.appendChild(text("dd", value, "mono"));
+    }
+    function readers(server) {
+      if (!server.clients.length) return server.address + "  (no client connected)";
+      return server.address + "  ← " + server.clients.map(function (c) {
+        return c.address + " since " + clock(c.since);
+      }).join(", ");
+    }
+    row("experiment", info.experiment || "—");
+    row("configuration file", info.source);
+    row("Master Control stream", readers(info.stream));
+    row("shot gate", info.gate ? readers(info.gate) : "not served");
+    row("web page", info.web);
+    row("external signals on", info.external_host);
+    if (!info.listeners.length) row("UDP listeners", "none");
+    info.listeners.forEach(function (l) {
+      row("UDP " + l.port, l.last_packet === null ? "no packet yet"
+        : JSON.stringify(l.last_packet) + " from " + l.sender + ", " + ago(l.age_s));
+    });
+  }
+
+  function refreshInfo() {
+    if (!$("advanced").open) return;
+    getJSON("/api/info").then(drawInfo).catch(function () {});
+  }
+  $("advanced").addEventListener("toggle", refreshInfo);
+
+  // -- the verdict box's height (remembered in this browser) -------------------
+
+  var HEIGHT_KEY = "geecs.interlocks.verdictHeight";
+  try {
+    var saved = window.localStorage.getItem(HEIGHT_KEY);
+    if (saved) $("verdict-box").style.height = saved;
+  } catch (e) { /* private window */ }
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () {
+      try { window.localStorage.setItem(HEIGHT_KEY, $("verdict-box").style.height || ""); } catch (e) { /* ignore */ }
+    }).observe($("verdict-box"));
   }
 
   function refreshEvents() {
@@ -370,7 +416,7 @@
   // EventSource reconnects on its own; the freshness timer reports the gap.
 
   setInterval(drawVerdict, 500);
-  setInterval(function () { refreshDetail(); refreshEvents(); }, DETAIL_EVERY_MS);
+  setInterval(function () { refreshDetail(); refreshEvents(); refreshInfo(); }, DETAIL_EVERY_MS);
   getJSON("/api/status").then(take).catch(function () {});
   refreshEvents();
   if (selected) refreshDetail();
