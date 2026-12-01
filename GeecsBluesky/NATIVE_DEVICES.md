@@ -643,14 +643,17 @@ takes the camera's list plus §9's. The client's native set must be
 resolver's `resolve_native_devices` (the worker's own read), gives one row
 per motor axis and per setpoint-device settable, in the DB's row shape,
 through the same `numeric_settables` order as the DB's rows (`source`
-stays `db`). Units and limits are the records' fields — the motor
-record's `EGU`/`LLM`/`HLM`, the settable's setpoint record's
-`EGU`/`DRVL`/`DRVH` (`SetpointDevice.setpoint_records`; equal limits are
-none) — read once per registry content; a record that does not answer
-lists its axis without them and is read again on the next request. The
-readback (`service/readback.py`) reads a native axis at its verbatim PV —
-`<axis>.RBV` for a motor, the readback record for a setpoint device —
-instead of `pv_name`'s gateway spelling. The move path is untouched: `MoveIn` →
+stays `db`). Every record name is the family file's: an axis's set role is
+the setpoint role confirmed on a readback within a tolerance (a setpoint
+device's `setpoint_role_for` each settable; a per-axis family's one such
+role, the motor's `val`), its readback that role's `readback` (`.RBV`,
+`current`). Units and limits are the role's own where the family gives
+them, else one `FORMAT_CTRL` read of the setpoint PV per request — the
+source GeecsCanopy's write gate bounds by (an `ao`'s `DRVL`/`DRVH`, the
+motor record's `.VAL`: `LLM`/`HLM`; equal limits are none); an axis whose
+IOC does not answer lists without them. The readback (`service/readback.py`)
+reads a native axis at that readback PV instead of `pv_name`'s gateway
+spelling. The move path is untouched: `MoveIn` →
 `scan_variable_reference` → the worker's `mv`.
 
 **Archive set** (built: `geecs_archiver.native`, the registry pass;

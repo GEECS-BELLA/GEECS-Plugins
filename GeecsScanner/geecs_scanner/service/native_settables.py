@@ -2,29 +2,32 @@
 
 A device served by its own IOC is not in the GEECS DB: it is listed in the
 experiment's ``native_devices.yaml`` (GEECS-Schemas ``NativeDevices``), read
-here through the same resolver call the worker opens its environment with
-(``ConfigsRepoResolver.resolve_native_devices``), so the picker lists what
-the worker binds and never a second list.  The axes, by kind:
-
-* ``setpoint_device`` — one per ``settables`` key (``U_S1H:current``),
-  read back at ``<prefix><record>``; its units and limits are the
-  setpoint record's ``EGU`` and ``DRVL``/``DRVH`` (the family's setpoint
-  role for it, ``SetpointDevice.setpoint_records``);
-* ``epics_motor`` — one per axis (``U_Velmex:m1``), read back at
-  ``<prefix><axis>.RBV``; units and limits the motor record's ``EGU`` and
-  ``LLM``/``HLM``.
-
-Cameras and witnesses are no axes.  The prefix is
-:func:`geecs_core.pv_naming.native_device_prefix`, and record names under it
-are used verbatim (never :func:`~geecs_core.pv_naming.pv_name`, which
-lowercases and turns a motor's ``.RBV`` into ``_rbv``).
-
-The registry carries names only, so units and limits are read from the
-records over CA, once per registry content: a record that answered is kept
-until the registry changes; one that did not (its IOC down) lists its axis
-without units or limits and is read again on the next request.  The file
-itself is re-read on every request (it is small), so the list follows a
+here on every request through the same resolver call the worker opens its
+environment with (``ConfigsRepoResolver.resolve_native_devices``), so the
+picker lists what the worker binds, never a second list, and follows a
 configurator apply as the worker's reopen does.
+
+Every record name comes from the device's family file (GEECS-Schemas, the
+one home for device facts), never from a per-kind table here.  An axis's
+**set role** is the family's setpoint role confirmed on a readback within
+a set tolerance (a ``readback`` and a ``tolerance_by``): for a
+``setpoint_device`` the role for each ``settables`` key
+(:meth:`FamilyFile.setpoint_role_for`, the rule the registry validates
+by), for an ``epics_motor`` — a per-axis family — its one such role, under
+each axis.  So a supply's ``current`` is written at ``current:SP`` and read
+back at ``current``; a motor axis ``m1`` at ``m1.VAL`` and ``m1.RBV``.
+Cameras and witnesses have no axes.
+
+Units and limits are the set role's own (``units``, ``limits``) where the
+family gives them, else the setpoint PV's control metadata — one
+``FORMAT_CTRL`` read per axis, the source GeecsCanopy's write gate bounds
+by (an ``ao``'s ``DRVL``/``DRVH``, a motor record's ``LLM``/``HLM``, and
+``EGU``); equal limits are none.  Read on every request in one batch, so
+they are never stale; an axis whose IOC does not answer lists without them.
+The read runs on this module's own persistent loop (:class:`_CaThread`):
+the route is on the threadpool, never the app's loop, and GeecsBluesky's
+one-shot reader (``devices/ca/oneshot``) is behind the scanner's import
+contracts.
 """
 
 from __future__ import annotations
@@ -42,40 +45,39 @@ from geecs_core.exceptions import GeecsError
 
 logger = logging.getLogger(__name__)
 
-#: One CA budget for every metadata read of a request, all records at once.
+#: One CA budget for every metadata read of a request, all axes at once.
 META_TIMEOUT_S = 1.0
-
-#: The fields read per record: units, low limit, high limit.
-_SETPOINT_FIELDS = ("EGU", "DRVL", "DRVH")
-_MOTOR_FIELDS = ("EGU", "LLM", "HLM")
 
 #: What an unreadable registry raises: the resolver's configuration error
 #: (GEECS-Core's base), a file it cannot read, a document that does not validate.
 _REGISTRY_ERRORS = (GeecsError, OSError, ValueError)
 
-#: Reads PV names, answering each value or ``None`` (no answer) in order.
-FieldReader = Callable[[Sequence[str]], Sequence[Any]]
+#: Reads each setpoint PV's control metadata (``None`` per PV that did not answer).
+CtrlReader = Callable[[Sequence[str]], Sequence[Any]]
 
 
 @dataclass(frozen=True)
 class NativeAxis:
-    """One scan axis of a native device, and where its live value and limits live."""
+    """One scan axis of a native device: its PVs and what its family says of it."""
 
     device: str
     variable: str
     readback_pv: str
-    #: The record holding ``EGU`` and the limits; ``None`` when the family names none.
-    record: Optional[str]
-    fields: tuple[str, str, str]
+    setpoint_pv: str
+    units: Optional[str] = None  #: the set role's own, when the family gives them
+    limits: Optional[tuple[float, float]] = None
 
 
-@dataclass(frozen=True)
-class RecordMeta:
-    """What one record says about its axis: units and limits (``None`` when unset)."""
-
-    units: str
-    min: Optional[float]
-    max: Optional[float]
+def _set_role(family: Any, record: Optional[str]) -> Any:
+    """The family's setpoint role confirmed on a readback within a tolerance: *record*'s, or a per-axis family's one."""
+    if record is not None:
+        return family.setpoint_role_for(record)
+    roles = [
+        r
+        for r in family.roles
+        if r.type == "setpoint" and r.readback and r.tolerance_by
+    ]
+    return roles[0] if len(roles) == 1 else None
 
 
 def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
@@ -84,66 +86,66 @@ def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
     from geecs_schemas import load_families
     from geecs_schemas.epics import EpicsMotor, SetpointDevice
 
+    families = load_families()
     axes: list[NativeAxis] = []
     for device, entry in registry.devices.items():
-        prefix = native_device_prefix(experiment, device)
         if isinstance(entry, EpicsMotor):
-            axes.extend(
-                NativeAxis(
-                    device,
-                    axis,
-                    f"{prefix}{axis}.RBV",
-                    f"{prefix}{axis}",
-                    _MOTOR_FIELDS,
-                )
-                for axis in entry.axes
-            )
+            places = [(f"{axis}", axis, None) for axis in entry.axes]
         elif isinstance(entry, SetpointDevice):
-            try:
-                setpoints = entry.setpoint_records(
-                    load_families()[entry.family_template]
+            places = [("", record, record) for record in entry.settables]
+        else:
+            continue
+        family = families.get(entry.family_template)
+        prefix = native_device_prefix(experiment, device)
+        for under, variable, record in places:
+            role = _set_role(family, record) if family is not None else None
+            if role is None:  # the registry validated against the same families
+                logger.warning(
+                    "native settables: %s:%s: family %r gives no set role; not listed",
+                    device,
+                    variable,
+                    entry.family_template,
                 )
-            except (KeyError, ValueError) as exc:  # validated against the same families
-                logger.warning("native settables: %s: no setpoint records: %s", device, exc)  # fmt: skip
-                setpoints = {}
-            axes.extend(
+                continue
+            base = prefix + under
+            axes.append(
                 NativeAxis(
                     device,
-                    record,
-                    f"{prefix}{record}",
-                    f"{prefix}{setpoints[record]}" if record in setpoints else None,
-                    _SETPOINT_FIELDS,
+                    variable,
+                    base + family.role(role.readback).suffix,
+                    base + role.write_suffix,
+                    role.units,
+                    role.limits,
                 )
-                for record in entry.settables
             )
     return axes
 
 
-def _meta(values: Sequence[Any]) -> Optional[RecordMeta]:
-    """Units and limits from one record's three fields; ``None`` when any did not answer.
-
-    Equal limits are the record's "no limits" (a motor's ``HLM = LLM = 0``,
-    an ``ao``'s ``DRVH = DRVL``), listed as none.
-    """
-    if len(values) != 3 or any(v is None for v in values):
-        return None
-    units, lo, hi = values
+def _metadata(
+    axis: NativeAxis, ctrl: Any
+) -> tuple[str, Optional[float], Optional[float]]:
+    """Units and limits: the family's where it gives them, else the control metadata's; equal limits are none."""
+    units = axis.units if axis.units is not None else getattr(ctrl, "units", "")
+    low, high = axis.limits or (
+        getattr(ctrl, "lower_ctrl_limit", None),
+        getattr(ctrl, "upper_ctrl_limit", None),
+    )
     try:
-        low, high = float(lo), float(hi)
+        low, high = float(low), float(high)  # type: ignore[arg-type]
     except (TypeError, ValueError):
-        return None
+        return str(units or "").strip(), None, None
     if not (math.isfinite(low) and math.isfinite(high)) or low >= high:
-        return RecordMeta(str(units).strip(), None, None)
-    return RecordMeta(str(units).strip(), low, high)
+        return str(units or "").strip(), None, None
+    return str(units or "").strip(), low, high
 
 
 class _CaThread:
-    """A persistent asyncio loop on a daemon thread, for blocking callers' CA reads.
+    """A persistent asyncio loop on a daemon thread for the blocking route's CA reads.
 
-    The settables route runs on the threadpool, never on the app's loop
-    (which ``/api/events`` shares), so its reads go through this one loop
-    — aioca keeps its channels per loop, and a per-call ``asyncio.run``
-    would open and tear down every channel each time.
+    aioca keeps its channels per loop, so one loop for the process (never a
+    per-call ``asyncio.run``, which would open and tear down every channel
+    each time).  Fail-open: a PV that does not answer, and a read that
+    fails as a whole, are ``None``.
     """
 
     def __init__(self) -> None:
@@ -155,28 +157,33 @@ class _CaThread:
             if self._loop is None:
                 loop = asyncio.new_event_loop()
                 threading.Thread(
-                    target=loop.run_forever, name="scanner-ca-meta", daemon=True
+                    target=loop.run_forever, name="scanner-ca-ctrl", daemon=True
                 ).start()
                 self._loop = loop
             return self._loop
 
-    def read(self, pvs: Sequence[str], timeout: float = META_TIMEOUT_S) -> list[Any]:
-        """Each PV's value, or ``None`` where it did not answer within *timeout* (all at once)."""
-        from aioca import caget
+    def read_ctrl(self, pvs: Sequence[str]) -> list[Any]:
+        """Each PV's value with its control metadata (``FORMAT_CTRL``), or ``None``."""
+        names = list(pvs)
+        try:
+            from aioca import FORMAT_CTRL, caget
+        except ImportError as exc:  # the ca extra missing: no units, no limits
+            logger.warning("native settables: no CA reads: %s", exc)
+            return [None] * len(names)
 
         async def read_all() -> list[Any]:
-            results = await caget(list(pvs), timeout=timeout, throw=False)
-            return [r if getattr(r, "ok", True) else None for r in results]
+            results = await caget(
+                names, format=FORMAT_CTRL, timeout=META_TIMEOUT_S, throw=False
+            )
+            return [r if getattr(r, "ok", False) else None for r in results]
 
-        if not pvs:
-            return []
         future = asyncio.run_coroutine_threadsafe(read_all(), self._ensure())
         try:
-            return future.result(timeout + 1.0)
-        except (TimeoutError, CancelledError) as exc:  # the axes list without limits
+            return future.result(META_TIMEOUT_S + 1.0)
+        except (TimeoutError, CancelledError, OSError, RuntimeError) as exc:
             future.cancel()
             logger.warning("native settables: CA read failed: %r", exc)
-            return [None] * len(pvs)
+            return [None] * len(names)
 
 
 _CA = _CaThread()
@@ -192,9 +199,10 @@ class NativeSettables:
         resolver without it (the demo's) has no native devices.
     experiment : str
         The PV prefix's experiment.
-    read_fields : callable, optional
-        Reads a batch of PVs (``None`` per PV that did not answer); the CA
-        thread by default, a double in tests.
+    read_ctrl : callable, optional
+        Reads a batch of setpoint PVs' control metadata (``None`` per PV
+        that did not answer); the module's CA thread by default, a double
+        in tests.
     """
 
     def __init__(
@@ -202,85 +210,62 @@ class NativeSettables:
         resolver: Any,
         experiment: str,
         *,
-        read_fields: Optional[FieldReader] = None,
+        read_ctrl: Optional[CtrlReader] = None,
     ) -> None:
         self._resolver = resolver
         self._experiment = experiment
-        self._read_fields = read_fields or _CA.read
+        self._read_ctrl = read_ctrl or _CA.read_ctrl
         self._lock = threading.Lock()
-        self._registry_key: Optional[str] = None
-        self._meta: dict[str, RecordMeta] = {}
-        #: ``(device, variable)`` casefolded → readback PV; ``None`` until the registry is first read.
+        #: ``(device, variable)`` casefolded → readback PV; ``None`` until a registry read succeeds.
         self._readback_pvs: Optional[dict[tuple[str, str], str]] = None
 
     def _axes(self) -> list[NativeAxis]:
         """Read the registry (raises on an unreadable one) and refresh the readback map."""
         read = getattr(self._resolver, "resolve_native_devices", None)
-        if read is None:
-            axes: list[NativeAxis] = []
-            key = ""
-        else:
-            registry = read()
-            axes = native_axes(registry, self._experiment)
-            key = registry.model_dump_json()
-        if key != self._registry_key:  # a changed registry: every record is read again
-            self._registry_key, self._meta = key, {}
-        self._readback_pvs = {
-            (a.device.casefold(), a.variable.casefold()): a.readback_pv for a in axes
-        }
+        axes = native_axes(read(), self._experiment) if read is not None else []
+        with self._lock:
+            self._readback_pvs = {
+                (a.device.casefold(), a.variable.casefold()): a.readback_pv
+                for a in axes
+            }
         return axes
 
     def rows(self) -> tuple[dict[str, list[dict[str, Any]]], str]:
         """``({device: [row, ...]}, detail)`` in the DB's row shape; an unreadable registry is ``({}, why)``."""
-        with self._lock:
-            try:
-                axes = self._axes()
-            except _REGISTRY_ERRORS as exc:  # the worker refuses the same file; say so
-                logger.warning("native device registry unreadable: %s", exc)
-                return {}, f"native device registry: {exc}"
-            missing = sorted(
-                {a.record for a in axes if a.record and a.record not in self._meta}
+        try:
+            axes = self._axes()
+        except _REGISTRY_ERRORS as exc:  # the worker refuses the same file; say so
+            logger.warning("native device registry unreadable: %s", exc)
+            return {}, f"native device registry: {exc}"
+        ctrl = list(self._read_ctrl([a.setpoint_pv for a in axes])) if axes else []
+        rows: dict[str, list[dict[str, Any]]] = {}
+        for axis, meta in zip(axes, ctrl):
+            units, low, high = _metadata(axis, meta)
+            rows.setdefault(axis.device, []).append(
+                {
+                    "name": axis.variable,
+                    "settable": True,
+                    "variabletype": "numeric",
+                    "choices": None,
+                    "alias": "",
+                    "units": units,
+                    "min": low,
+                    "max": high,
+                }
             )
-            if missing:
-                fields = {a.record: a.fields for a in axes if a.record}
-                pvs = [f"{r}.{f}" for r in missing for f in fields[r]]
-                values = list(self._read_fields(pvs))
-                for i, record in enumerate(missing):
-                    meta = _meta(values[3 * i : 3 * i + 3])
-                    if (
-                        meta is not None
-                    ):  # an IOC that did not answer is asked again next time
-                        self._meta[record] = meta
-            rows: dict[str, list[dict[str, Any]]] = {}
-            for axis in axes:
-                meta = self._meta.get(axis.record or "")
-                rows.setdefault(axis.device, []).append(
-                    {
-                        "name": axis.variable,
-                        "settable": True,
-                        "variabletype": "numeric",
-                        "choices": None,
-                        "alias": "",
-                        "units": meta.units if meta else "",
-                        "min": meta.min if meta else None,
-                        "max": meta.max if meta else None,
-                    }
-                )
-            return rows, ""
+        return rows, ""
 
     def _load_readback_map(self) -> None:
-        with self._lock:
-            try:
-                self._axes()
-            except _REGISTRY_ERRORS as exc:  # the gateway name is the fallback
-                logger.warning("native device registry unreadable: %s", exc)
-                self._readback_pvs = {}
+        try:
+            self._axes()
+        except _REGISTRY_ERRORS as exc:  # left unset: the next call reads it again
+            logger.warning("native device registry unreadable: %s", exc)
 
     async def readback_pv(self, device: str, variable: str) -> Optional[str]:
         """The native readback PV of ``device:variable``, or ``None`` when it is not a native axis.
 
-        Called on the app's loop: a dict lookup, except the first call
-        before any list was read, which reads the registry on a thread.
+        Called on the app's loop: a dict lookup, except before any
+        registry read has succeeded, when it reads the registry on a thread.
         """
         if self._readback_pvs is None:
             await asyncio.to_thread(self._load_readback_map)
