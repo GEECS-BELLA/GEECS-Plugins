@@ -92,7 +92,8 @@ class TestFrame:
 
 
 #: The client's module in this checkout: standard library only, so it loads
-#: from source without GeecsBluesky's stack in this package's env.
+#: from source without GeecsBluesky's stack in this package's env. CI runs
+#: this leg when it changes: ``scripts/ci_select.py``'s CROSS_CHECKED_FILES.
 SHOT_GATE_SOURCE = (
     Path(__file__).resolve().parents[2] / "GeecsBluesky/geecs_bluesky/shot_gate.py"
 )
