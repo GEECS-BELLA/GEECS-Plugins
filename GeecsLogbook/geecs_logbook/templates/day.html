@@ -56,7 +56,7 @@
    page carried twenty-two open text boxes nobody asked for. The Close
    button added for the first case did nothing in the second, because
    there was no affordance to restore and no host to fold away. #}
-{% macro entries_block(anchor, scan, after, entries, writable, what='note') %}
+{% macro entries_block(anchor, scan, after, entries, writable, what='note', section=none) %}
   {% set es = entries.get(anchor, []) %}
   {% if es or writable %}
   <div class="entries">
@@ -64,7 +64,7 @@
     {% if writable %}
     {{ shared.insert_row(anchor, what) }}
     {% call shared.compose_host(anchor) %}
-      {{ shared.composer(seeds, scan=scan, after=after, anchor=anchor) }}
+      {{ shared.composer(seeds, scan=scan, after=after, anchor=anchor, section=section) }}
     {% endcall %}
     {% endif %}
   </div>
@@ -295,15 +295,42 @@
     </details>
     {% endif %}
 
-    {% if entries.get('day') or writable %}
-    <section class="panel intro">
-      <header class="scanhead" style="cursor:default">
-        <span class="scanid">Day intro</span>
-        <span class="scanpurpose">What today is for, and the machine state going in</span>
-      </header>
-      {{ entries_block('day', none, none, entries, writable) }}
-    </section>
+    {# The day's sections, above the scans: the Day intro (day-level
+       entries with no `section`) and the named ones (LogEntry.anchor is
+       the section's name). Each folds like a scan block — open by default,
+       shut by Collapse All, and the note count stays in its head. #}
+    {% for key, title, purpose, section in [
+         ('day', 'Day intro', 'What today is for, and the machine state going in', none),
+         ('summary', 'Summary', 'What the day came to', 'summary'),
+         ('calibrations', 'Calibrations', 'The run-specific calibrations in use today', 'calibrations')] %}
+    {% set es = entries.get(key, []) %}
+    {% if es or writable %}
+    <details class="panel daysec section-{{ key }}" id="section-{{ key }}" open>
+      <summary class="scanhead">
+        <span class="twisty" aria-hidden="true"></span>
+        <span class="scanid">{{ title }}</span>
+        <span class="scanpurpose">{{ purpose }}</span>
+        {% if es %}<span class="seccount">{{ es | length }} note{{ 's' if es | length != 1 }}</span>{% endif %}
+      </summary>
+      {# An empty Calibrations section can start as a copy of the last
+         run's sheet, then be edited (routes/sections.py). The offer goes
+         once the section has an entry. A Word sheet is imported through
+         the API alone, not from the page. #}
+      {% if key == 'calibrations' and writable and copy_from %}
+      <form class="copyform" data-copy-section="calibrations" data-from="{{ copy_from }}">
+        <span class="copyhint">Start from the last run's sheet and edit what changed.</span>
+        <input class="who" placeholder="Your name" required aria-label="Your name">
+        <button class="btn sm" type="submit">Copy from {{ copy_from }}</button>
+      </form>
+      {% endif %}
+      {% if section %}
+      {{ entries_block(key, none, none, entries, writable, what=title | lower, section=section) }}
+      {% else %}
+      {{ entries_block(key, none, none, entries, writable) }}
+      {% endif %}
+    </details>
     {% endif %}
+    {% endfor %}
 
     {% set ns = namespace(prev=0, prev_label='the start of the day') %}
     {# These are the scans that happened, in the order they happened. The
@@ -331,12 +358,12 @@
    home for it — it never needs to reach another viewer or the server. */
 const KEY = "scanlog.expandAll";
 const btn = document.getElementById("toggle-all");
-/* Scans, entries and a scan's device list alike. Collapse All means every
+/* The day's sections, scans, entries and a scan's device list alike. Collapse All means every
    collapsible thing on the page, which is what it says — an entry that could
    not be folded while the scan around it could was an accident of history,
    not a decision. The lookup panel is the exception: opening it reads the
    day's s-files, so only a click on it does — never a stored "expand all". */
-const cards = () => [...document.querySelectorAll("details.scan:not(.lookup), details.entry, details.devlist")];
+const cards = () => [...document.querySelectorAll("details.daysec, details.scan:not(.lookup), details.entry, details.devlist")];
 
 function applyAll(expand){
   cards().forEach(c => { c.open = expand; });

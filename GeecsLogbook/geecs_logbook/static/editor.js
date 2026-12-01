@@ -377,6 +377,7 @@
       template: form.dataset.template || "blank" };
     if (form.dataset.after !== undefined && form.dataset.after !== "") body.after = Number(form.dataset.after);
     else if (form.dataset.scan !== undefined && form.dataset.scan !== "") body.scan = Number(form.dataset.scan);
+    else if (form.dataset.section) body.section = form.dataset.section;
     form._creating = api("POST", "/entries", body).then((entry) => {
       form.dataset.entry = entry.entry_id;
       form.dataset.version = String(entry.version);
@@ -733,6 +734,28 @@
   }
 
   document.querySelectorAll("form.composer").forEach(mount);
+
+  /* A day's empty section copied forward from the last run that wrote one
+     (routes/sections.py). The button is disabled for the round trip so a
+     double click cannot ask twice; the server refuses a second copy into a
+     section with entries anyway. */
+  function startSection(form, name) {
+    return api("POST", `/day/${DAY}/sections/${form.dataset.copySection}/copy`,
+      { author: name, from_day: form.dataset.from });
+  }
+
+  document.querySelectorAll("form.copyform").forEach((form) => {
+    const whoInput = form.querySelector(".who");
+    if (whoInput && !whoInput.value) whoInput.value = window.GeecsOperator.get();
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const name = authorName(form); if (!name) return;
+      const btn = form.querySelector("button[type=submit]");
+      btn.disabled = true;
+      try { await startSection(form, name); location.reload(); }
+      catch (err) { btn.disabled = false; fail(form, err); }
+    });
+  });
 
   // ------------------------------------------ entry buttons on the page
 

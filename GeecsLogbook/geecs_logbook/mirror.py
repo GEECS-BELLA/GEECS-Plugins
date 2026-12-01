@@ -157,9 +157,12 @@ def _assert_own_tree(path: Path) -> None:
 def entry_dir(entry: LogEntry, root: Path) -> Path:
     """Return the directory an entry's file and attachments live in.
 
-    A day-level entry sits at the day's root; a scan's entries in
+    A Day intro entry sits at the day's root; a sectioned one in its
+    section's folder (``summary/``, ``calibrations/``); a scan's entries in
     ``ScanNNN/``; an interscan entry in ``after-ScanNNN/``.
     """
+    if entry.section is not None:
+        return root / entry.section
     if entry.after is not None:
         return root / f"after-Scan{entry.after:03d}"
     if entry.scan is None:
@@ -210,6 +213,8 @@ def render(entry: LogEntry) -> str:
         lines.append(f"after: {entry.after}")
     elif entry.scan is not None:
         lines.append(f"scan: {entry.scan}")
+    elif entry.section is not None:
+        lines.append(f"section: {entry.section}")
     lines.append(f"author: {entry.author}")
     lines.append(f"kind: {entry.kind}")
     lines.append(f"status: {entry.status}")

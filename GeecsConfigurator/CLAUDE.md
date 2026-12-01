@@ -50,7 +50,7 @@ fields decides, a reordered list counting as changed.
 
 | Tier | The save | Kinds (today) |
 |---|---|---|
-| operator | a commit to the configs repo's main, the operator its author ("Name via configurator"), this box the committer | trigger profiles, presets, scan variables, experiment defaults, setups, shot offsets, optimizer configs, screens, the home layout, the analysis recipes, jobs and groups, the archive policy's sampling overrides |
+| operator | a commit to the configs repo's main, the operator its author ("Name via configurator"), this box the committer | trigger profiles, presets, scan variables, experiment defaults, setups, shot offsets, optimizer configs, screens, the home layout, the analysis recipes, jobs and groups, the archive policy's sampling overrides, the interlock configurations |
 | maintainer | a pull request on the configs repo, the operator named in its body; the review is the approval and the merge the signature | operator policy, native devices, panel devices, derived channels, the archive policy's membership rules |
 | code | read-only: a PR in GEECS-Plugins | family files (package data, shown from the package) |
 | parameter, sudo | not built: an IOC record's tuning field (a later arc), an experiment up or down handed to the maintainer as a command | — |
@@ -255,7 +255,7 @@ second confirmation layer is added.
 - **Delete and copy are the save's.** A delete (`DELETE /api/documents/...`,
   `save.delete`) is a `git rm` through the same repository mechanics: the
   etag served, the operator the author, the tier of everything it removes
-  (a commit, or a proposal), the facility 403, a `deleted` row on `/log`.
+  or the model's `delete_tier` when stricter (a commit, or a proposal), the facility 403, a `deleted` row on `/log`.
   Only a document of a folder of named files is deleted (`validation.deletable`, served as the catalogue's `deletable`);
   a kind's one file (the archive policy, `home.yaml`) is a 405. It is
   refused while any document names it (`validation.referrers`, over

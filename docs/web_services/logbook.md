@@ -20,6 +20,9 @@ when the page loads. Nothing has to be created first: a scan shows up in
 the log because its folder exists, and the logbook itself stores none of
 those facts, so they can never disagree with the data.
 
+- Above the scans sit three day sections: **Day intro** (what today is
+  for), **Summary** (what the day came to) and **Calibrations** (the
+  run-specific calibrations in use).
 - The rail has a calendar (**Go to a day**), previous and next day, and
   a list of the day's scans to jump to.
 - Each scan block folds; **Collapse all** / **Expand all** folds them
@@ -63,6 +66,24 @@ text rather than silently overwriting the first.
 Notes written by an agent arrive as drafts; **Keep in log** makes one
 part of the record.
 
+## Start a day's calibrations
+
+An empty **Calibrations** section offers **Copy from <last run>**: it
+copies the most recent earlier day's calibration notes, images included,
+as new notes under your name, in the same order. Each calibration is its
+own note, so you edit just the one that changed; folded, each shows its
+label. Each copy ends with a link to the note it came from. The offer goes once the day has a
+calibration note, so a sheet is never doubled.
+
+A first sheet kept as a Word document (.docx) can be brought in once,
+through the logbook's API rather than the page: each row of its table
+becomes its own note, a heading with the row's text and pictures under
+it, and a drawing made of shapes is marked where it was.
+
+```bash
+curl -F "file=@calibrations.docx" --form-string "author=<your name>" http://<logbook>:8400/api/day/YYYY-MM-DD/sections/calibrations/import
+```
+
 ## Link notes together
 
 Every note's **Link** button copies its permalink, `/entry/<id>`. Paste
@@ -77,6 +98,7 @@ button posts a plot into that scan's entry.
 Notes live in the logbook's own database on the worker host, and each is
 also written out as a markdown file under `{experiment}/logbook/` on the
 data share, in the same year/month/day layout as the scan data but
-outside the scan folders. That copy is readable without the logbook
+outside the scan folders (the Summary and Calibrations notes in
+`summary/` and `calibrations/` under each day). That copy is readable without the logbook
 running and is backed up with the share. The logbook never creates or
 changes anything inside a scan folder.

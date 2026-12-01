@@ -80,7 +80,8 @@ CREATE TABLE IF NOT EXISTS entries (
     mirrored_at  TEXT,
     mirror_attempted_at TEXT,
     book         TEXT NOT NULL DEFAULT 'scans',
-    tags         TEXT NOT NULL DEFAULT '[]'
+    tags         TEXT NOT NULL DEFAULT '[]',
+    section      TEXT
 );
 CREATE TABLE IF NOT EXISTS entry_history (
     seq          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,7 +115,16 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("edited_by", "TEXT", "NULL"),
     ("book", "TEXT NOT NULL DEFAULT 'scans'", "'scans'"),
     ("tags", "TEXT NOT NULL DEFAULT '[]'", "'[]'"),
+    ("section", "TEXT", "NULL"),
 )
+
+
+class SectionStartedError(RuntimeError):
+    """Raised when a create that needs an empty day section finds it started.
+
+    The check runs inside the create's write transaction, so two people
+    starting the same section at once cannot both pass it.
+    """
 
 
 class ConflictError(RuntimeError):
@@ -286,6 +296,21 @@ class NotesStore:
         with self._connect() as conn:
             rows = conn.execute(sql + " ORDER BY created_at, rowid", params).fetchall()
         return [_from_row(row) for row in rows]
+
+    def latest_section_day(self, section: str, before: str) -> Optional[str]:
+        """The latest day before ``before`` with a live kept entry in ``section``.
+
+        The source a day's section is copied from: the last run that wrote
+        one, however many days back that was.
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT MAX(day) AS day FROM entries WHERE book = 'scans'"
+                " AND section = ? AND day < ? AND deleted_at IS NULL"
+                " AND status = 'kept'",
+                (section, before),
+            ).fetchone()
+        return row["day"] if row and row["day"] else None
 
     def query(
         self,
@@ -477,15 +502,23 @@ class NotesStore:
         scan: Optional[int] = None,
         after: Optional[int] = None,
         book: str = "scans",
+        section: Optional[str] = None,
         kind: str = "note",
         status: str = "kept",
         template: str = "blank",
         payload: Optional[dict] = None,
+        entry_id: Optional[str] = None,
+        require_empty_section: bool = False,
     ) -> LogEntry:
         """Store a new entry and return it.
 
         Tags are parsed from the body here — a caller cannot set them
-        directly, because the body is the truth for them.
+        directly, because the body is the truth for them. ``entry_id`` is
+        normally minted here; a caller that must write the id into the body
+        before the row exists (a copy whose attachment links name it) mints
+        one with :func:`new_entry_id` and passes it. ``require_empty_section``
+        refuses the create, under the write lock, when ``day`` already has a
+        live entry in ``section``.
 
         Raises
         ------
@@ -494,12 +527,20 @@ class NotesStore:
             to a scan, to the gap after one, or (neither) to the day; if an
             ``ops`` entry carries an anchor at all; or if an agent's entry
             arrives already ``kept``: only a human keeps an agent's draft,
-            and that has to hold at the API, not in the documentation.
+            and that has to hold at the API, not in the documentation; or
+            if a ``section`` is given for anything but a scans-book
+            day-level entry.
+        SectionStartedError
+            With ``require_empty_section``, when the section has an entry.
         """
         if scan is not None and after is not None:
             raise ValueError("an entry is anchored to a scan or after one, not both")
         if book == "ops" and (scan is not None or after is not None):
             raise ValueError("an ops entry is about the day, not a scan")
+        if section is not None and (
+            book != "scans" or scan is not None or after is not None
+        ):
+            raise ValueError("a section holds scans-book day-level entries only")
         if kind != "note" and status == "kept":
             raise ValueError(
                 f"a {kind} entry is created as a draft; a person keeps it afterwards"
@@ -510,13 +551,22 @@ class NotesStore:
         # commit out of stamp order and the change feed's high-water mark
         # would skip one for good.
         with self._connect() as conn, _transaction(conn):
+            if require_empty_section and section is not None:
+                started = conn.execute(
+                    "SELECT 1 FROM entries WHERE day = ? AND book = 'scans'"
+                    " AND section = ? AND deleted_at IS NULL LIMIT 1",
+                    (day, section),
+                ).fetchone()
+                if started:
+                    raise SectionStartedError(f"{day} already has {section} entries")
             now = _now()
             entry = LogEntry(
-                entry_id=uuid.uuid4().hex[:12],
+                entry_id=entry_id or new_entry_id(),
                 day=day,
                 book=book,
                 scan=scan,
                 after=after,
+                section=section,
                 author=author,
                 kind=kind,
                 status=status,
@@ -531,8 +581,8 @@ class NotesStore:
                 "INSERT INTO entries (entry_id, day, scan, after_scan, author, kind,"
                 " status, template, body_md, payload, attachments, created_at,"
                 " edited_at, edited_by, updated_at, deleted_at, version,"
-                " schema_version, book, tags, mirrored_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)",
+                " schema_version, book, tags, section, mirrored_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)",
                 _to_params(entry),
             )
         logger.info("entry %s created for %s by %s", entry.entry_id, day, author)
@@ -719,6 +769,11 @@ def _transaction(conn: sqlite3.Connection) -> Iterator[None]:
         conn.execute("COMMIT")
 
 
+def new_entry_id() -> str:
+    """Mint an entry id: twelve hex characters, also its attachment folder."""
+    return uuid.uuid4().hex[:12]
+
+
 def _to_params(entry: LogEntry) -> tuple:
     """Flatten an entry into INSERT parameters, in column order."""
     return (
@@ -742,6 +797,7 @@ def _to_params(entry: LogEntry) -> tuple:
         entry.schema_version,
         entry.book,
         json.dumps(entry.tags),
+        entry.section,
     )
 
 
@@ -769,5 +825,6 @@ def _from_row(row: sqlite3.Row) -> LogEntry:
             "version": row["version"],
             "book": row["book"],
             "tags": json.loads(row["tags"] or "[]"),
+            "section": row["section"],
         }
     )

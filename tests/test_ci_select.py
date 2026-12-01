@@ -247,6 +247,15 @@ def test_template_edit_runs_the_theme_guard() -> None:
     assert "GEECS-DataPortal" in legs
 
 
+def test_the_client_shot_gate_runs_the_interlocks_cross_check() -> None:
+    """GEECS-Interlocks' gate tests load GeecsBluesky's shot_gate.py by path."""
+    graph = ci_select.discover_graph()
+    legs, _ = ci_select.classify(["GeecsBluesky/geecs_bluesky/shot_gate.py"], graph)
+    assert {"GEECS-Interlocks", "GeecsBluesky"} <= legs
+    for path in ci_select.CROSS_CHECKED_FILES:
+        assert (REPO_ROOT / path).is_file(), f"{path} is gone: drop its entry"
+
+
 def test_every_guarded_surface_selects_the_theme_leg() -> None:
     """Every surface the theme guard walks must select the theme leg.
 

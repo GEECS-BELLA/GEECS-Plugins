@@ -4008,4 +4008,4 @@ analysis = ["scananalysis"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.12"
-content-hash = "ef40667357b07a717e1e51432c36fa00f5cb4fac60e17888bf036d942b546cb1"
+content-hash = "1966aaaedf87c2baf295eb9a678373603cfa60f9534175aa0d509c31f71fa472"

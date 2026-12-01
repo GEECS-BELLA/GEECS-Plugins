@@ -26,7 +26,9 @@ experiments.
 
 A document that belongs to another facility's services box is shown
 **read-only here**. You can browse it, but it is saved from the box that
-owns it or by a pull request.
+owns it or by a pull request. In the shared analysis tree, where each
+facility has its own folders, this box's folders are listed first; the list
+scrolls, and every other facility's documents follow.
 
 ![A recipe open in the configurator](assets/configurator_01_document.png)
 
@@ -86,6 +88,9 @@ Each row says which.
 - **Delete…** first checks whether another document names this one. If one
   does, the delete is refused and the referrers are listed. Otherwise you
   confirm by typing the document's name. The file stays in git's history.
+  A delete goes as its tier says; an interlock configuration's delete is
+  always a proposal for the maintainer's review, though its saves commit
+  (the maintainer's ruling, not a safety check: a save can empty the set).
 
 ![The start form of a new recipe](assets/configurator_03_new.png)
 

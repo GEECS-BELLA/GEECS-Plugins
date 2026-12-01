@@ -24,12 +24,28 @@ resolves offline and the web view rewrites it at render time.
 from __future__ import annotations
 
 import logging
+import shutil
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
+
+from geecs_schemas.log_entry import Attachment
 
 from geecs_logbook._fs import write_claimed
 
 logger = logging.getLogger(__name__)
+
+
+def new_attachment(filename: str, content_type: str, size_bytes: int) -> Attachment:
+    """The manifest record for a file just stored: a fresh id, stamped now."""
+    return Attachment(
+        id=uuid.uuid4().hex[:12],
+        filename=filename,
+        content_type=content_type,
+        size_bytes=size_bytes,
+        uploaded_at=datetime.now(timezone.utc),
+    )
 
 
 class AttachmentStore:
@@ -75,6 +91,16 @@ class AttachmentStore:
         if target.parent != folder or not target.is_file():
             return None
         return target
+
+    def discard(self, entry_id: str) -> None:
+        """Remove an entry's whole folder — only for an entry never created.
+
+        The undo of files written ahead of a row that then was refused; a
+        created entry's files are never removed (a tombstone keeps them).
+        """
+        folder = (self.root / entry_id).resolve()
+        if folder.parent == self.root.resolve() and folder.is_dir():
+            shutil.rmtree(folder, ignore_errors=True)
 
     def files(self, entry_id: str) -> list[Path]:
         """Every stored file of an entry, by name."""
