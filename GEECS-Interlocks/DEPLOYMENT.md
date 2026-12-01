@@ -134,6 +134,7 @@ file that does not validate is refused and the running interlocks are kept.
 A file that is missing (deleted, or never saved) is not refused: it reloads
 as no interlocks, which is never safe, so every shot holds until a
 configuration is restored. A delete in the configurator is a pull request
-for the maintainer's review, unlike a save.
+for the maintainer's review, unlike a save (the maintainer's ruling; a save
+can still empty or loosen the set unreviewed).
 To switch to another configuration, change `GEECS_INTERLOCKS_CONFIG` and
 restart.

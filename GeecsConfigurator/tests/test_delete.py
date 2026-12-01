@@ -48,7 +48,7 @@ def test_a_document_nobody_names_is_deleted_as_the_operator_and_stays_in_history
 
 
 def test_an_interlocks_delete_is_a_pull_request_though_its_save_is_a_commit(committing: TestClient, origin: Path, other: Path, prs: FakePullRequests) -> None:  # fmt: skip
-    """No file is no interlocks (never safe) at the next reload: the maintainer reviews a delete."""
+    """The maintainer's ruling: a delete of the whole file is reviewed; a save is not."""
     rel = "scanner_configs/experiments/Bench/interlocks/main.yaml"
     push_change(other, rel, "interlocks: []\n", "an interlock configuration")
     head = git("rev-parse", "main", cwd=origin)

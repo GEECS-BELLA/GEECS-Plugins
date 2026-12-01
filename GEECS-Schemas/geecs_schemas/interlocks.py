@@ -308,8 +308,9 @@ class InterlockSet(VersionedSchemaModel):
     """
 
     tier: ClassVar[Tier] = "operator"
-    #: Deleting the running file leaves no interlocks (never safe) at the
-    #: next reload, so a delete is reviewed even though a save is not.
+    #: A delete of the whole file is reviewed: the maintainer's ruling. It
+    #: is no safety guarantee, since an operator-tier save can empty or
+    #: loosen the set just as well.
     delete_tier: ClassVar[Tier] = "maintainer"
 
     interlocks: list[Interlock] = Field(

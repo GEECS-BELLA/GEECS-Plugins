@@ -124,8 +124,10 @@ then waits for the sender's next packet.
 Configurations are the `interlocks` kind in the
 [Configurator](configurator.md), tier **operator**: a save commits straight
 to the configs repository's main branch under your name, with no review, so
-check a new limit before you save it. Deleting a configuration is the
-exception: it is a proposal for the maintainer's review. Then press **Reload** on the web page (or restart the
+check a new limit before you save it. Deleting the whole file is the
+exception: it is a proposal for the maintainer's review. That review does
+not cover saves: a save that empties the file or loosens a limit commits
+like any other. Then press **Reload** on the web page (or restart the
 unit) to run it; every interlock then waits for fresh values before
 reporting safe, and the settings checks must be armed again. A start or a
 reload treats every interlock as just tripped: its hysteresis applies, and

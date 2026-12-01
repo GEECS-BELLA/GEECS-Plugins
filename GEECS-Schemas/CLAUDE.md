@@ -26,7 +26,8 @@ editor draws from. A field stricter than its document carries
 `json_schema_extra={"tier": ...}` on its `Field` (the archive policy's
 membership rules). A kind whose delete must be stricter than its saves
 declares `delete_tier` beside it (`InterlockSet`: saves operator, deletes
-maintainer). A kind with no file has no tier (`None`); family files
+maintainer, by the maintainer's ruling; not a safety guarantee, since a
+save can empty or loosen the set). A kind with no file has no tier (`None`); family files
 are `code`. `storage.py`'s `KIND_STORAGE` names every `SCHEMA_REGISTRY`
 kind exactly once: a `FileStorage` (root `experiment` or `analysis`, the
 folder, the file pattern) or a `NotAFile` with its reason. The folder and
