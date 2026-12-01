@@ -234,9 +234,10 @@ def test_a_bin_read_before_its_tables_landed_is_read_again(magspec: Path) -> Non
 
 
 def test_a_tile_of_an_output_its_analysis_rewrote_is_read_again(
-    magspec: Path,
+    magspec: Path, monkeypatch
 ) -> None:
     """A re-run rewrites files in place: their folder's time does not move."""
+    monkeypatch.setattr(images.shot_images, "OUTPUT_SERIES_TTL_S", 0.0)
     frame = pd.DataFrame({"Bin #": [1, 1, 2, 2]})
     assert images.kept_tile_array(magspec, frame, NAME, (1,)).max() == 10
     np.testing.assert_allclose(

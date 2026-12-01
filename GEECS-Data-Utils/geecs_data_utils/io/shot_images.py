@@ -640,6 +640,22 @@ def native_shot_file(
     return chosen, cacheable, ""
 
 
+def output_shot_file(
+    scan_folder: Path, name: str, shot: int, file_shot: Optional[int] = None
+) -> Optional[Path]:
+    """The file row *shot* of the analysis output *name* reads (it may not exist).
+
+    Its series' file numbered *file_shot* (:func:`row_file_shot`; ``None``
+    means *shot*). ``None`` when the scan has no such output. The series'
+    resolution is reused for :data:`OUTPUT_SERIES_TTL_S`, so a caller
+    asking for many rows lists the folders once.
+    """
+    series = _resolved_output(scan_folder, name)
+    if series is None:
+        return None
+    return series.shot_file(shot if file_shot is None else file_shot)
+
+
 def _output_shot_file(
     scan_folder: Path, name: str, shot: int, file_shot: Optional[int]
 ) -> tuple[Optional[Path], bool, str]:
@@ -649,10 +665,9 @@ def _output_shot_file(
     but an analysis output is rewritten in place whenever its analysis
     runs again.
     """
-    series = _resolved_output(scan_folder, name)
-    if series is None:
+    path = output_shot_file(scan_folder, name, shot, file_shot)
+    if path is None:
         return None, False, "no such analysis output in this scan"
-    path = series.shot_file(shot if file_shot is None else file_shot)
     if path.is_file():
         return path, False, ""
     return path, False, "file not found"

@@ -557,17 +557,20 @@ class Background:
 
 
 def _background_stamp(background: Optional[Background], device: str) -> object:
-    """What makes a cached tile stale with its background (folder time, rows).
+    """What makes a cached tile stale with its background (folder time, rows, files).
 
-    A background scan still being written changes both.
+    A background scan still being written changes the first two; a re-run
+    of an analysis output used as one changes its files' stamps
+    (:func:`_output_files_stamp`).
     """
     if background is None:
         return None
-    try:
-        stamp = (background.folder / device).stat().st_mtime_ns
-    except OSError:
-        stamp = None
-    return (stamp, len(background.frame))
+    rows = tuple(range(1, len(background.frame) + 1))
+    return (
+        _folder_stamp(background.folder, device),
+        len(background.frame),
+        _output_files_stamp(background.folder, background.frame, device, rows),
+    )
 
 
 def background_array(background: Background, device: str) -> np.ndarray:
@@ -732,21 +735,21 @@ def _folder_stamp(folder: Path, device: str) -> Optional[int]:
         return None
 
 
-@functools.lru_cache(maxsize=256)
-def _stamped_series(
-    folder: str, device: str, stamp: int
-) -> Optional[analysis_outputs.OutputSeries]:
-    """``resolve_output``, remembered while the output folder's time *stamp* holds."""
-    return analysis_outputs.resolve_output(Path(folder), device)
-
-
-def _file_stamp(path: Path) -> Optional[tuple[int, int]]:
-    """*path*'s modification time and size (``None``: it cannot be read)."""
+def _file_stamp(path: Optional[Path]) -> Optional[tuple[int, int]]:
+    """*path*'s modification time and size (``None``: no path, or unreadable)."""
+    if path is None:
+        return None
     try:
         found = path.stat()
     except OSError:
         return None
     return (found.st_mtime_ns, found.st_size)
+
+
+#: The latest file sweep per (source, output, rows, table length): (when, stamps).
+_files_swept: dict[tuple, tuple[float, tuple]] = {}
+_files_swept_lock = threading.Lock()
+_FILES_SWEPT_KEPT = 4096
 
 
 def _output_files_stamp(
@@ -757,27 +760,39 @@ def _output_files_stamp(
     A scan's own files are fixed once written, so its folder's time keys a
     kept tile. An analysis output is rewritten in place when its analysis
     runs again, which leaves its folder's time alone, so a kept tile of one
-    is keyed on its own files too: one stat each (the series is listed only
-    when its folder's time moves). ``()`` for a device.
+    is keyed on its own files too (``shot_images.output_shot_file``, one
+    stat each). A sweep is reused for ``shot_images.OUTPUT_SERIES_TTL_S``,
+    so a page, its levels and its tiles share one: a re-run is noticed
+    within that bound. ``()`` for a device.
     """
     if not analysis_outputs.is_output_name(device):
         return ()
-    stamps: list[Optional[tuple[int, int]]] = []
-    for part in _parts(source, frame, rows):
-        stamp = _folder_stamp(part.scan_folder, device)
-        series = (
-            None
-            if stamp is None
-            else _stamped_series(str(part.scan_folder), device, stamp)
-        )
-        for row in part.rows:
-            path = (
-                None
-                if series is None
-                else series.shot_file(_file_number(part.frame, row))
+    key = (_source_key(source), device, rows, len(frame))
+    with _files_swept_lock:
+        held = _files_swept.get(key)
+    if (
+        held is not None
+        and time.monotonic() - held[0] <= shot_images.OUTPUT_SERIES_TTL_S
+    ):
+        return held[1]
+    stamps = tuple(
+        _file_stamp(
+            shot_images.output_shot_file(
+                part.scan_folder,
+                device,
+                row,
+                shot_images.row_file_shot(part.frame, row),
             )
-            stamps.append(None if path is None else _file_stamp(path))
-    return tuple(stamps)
+        )
+        for part in _parts(source, frame, rows)
+        for row in part.rows
+    )
+    with _files_swept_lock:
+        if len(_files_swept) >= _FILES_SWEPT_KEPT:
+            _files_swept.clear()
+        # Stamped when the sweep ends: a slow (cold SMB) one is reused too.
+        _files_swept[key] = (time.monotonic(), stamps)
+    return stamps
 
 
 def kept_tile_array(
