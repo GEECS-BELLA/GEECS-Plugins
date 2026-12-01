@@ -317,6 +317,13 @@
         <span class="scanid">{{ title }}</span>
         <span class="scanpurpose">{{ purpose }}</span>
       </header>
+      {% if key == 'calibrations' and writable and copy_from %}
+      <form class="copyform" data-copy-section="calibrations" data-from="{{ copy_from }}">
+        <span class="copyhint">Start from the last run's sheet and edit what changed.</span>
+        <input class="who" placeholder="Your name" required aria-label="Your name">
+        <button class="btn sm" type="submit">Copy from {{ copy_from }}</button>
+      </form>
+      {% endif %}
       {{ entries_block(key, none, none, entries, writable, what=title | lower, section=key) }}
     </section>
     {% endif %}

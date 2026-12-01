@@ -289,6 +289,20 @@ class NotesStore:
             rows = conn.execute(sql + " ORDER BY created_at, rowid", params).fetchall()
         return [_from_row(row) for row in rows]
 
+    def latest_section_day(self, section: str, before: str) -> Optional[str]:
+        """The latest day before ``before`` with a live entry in ``section``.
+
+        The source a day's section is copied from: the last run that wrote
+        one, however many days back that was.
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT MAX(day) AS day FROM entries WHERE book = 'scans'"
+                " AND section = ? AND day < ? AND deleted_at IS NULL",
+                (section, before),
+            ).fetchone()
+        return row["day"] if row and row["day"] else None
+
     def query(
         self,
         *,
@@ -484,11 +498,15 @@ class NotesStore:
         status: str = "kept",
         template: str = "blank",
         payload: Optional[dict] = None,
+        entry_id: Optional[str] = None,
     ) -> LogEntry:
         """Store a new entry and return it.
 
         Tags are parsed from the body here — a caller cannot set them
-        directly, because the body is the truth for them.
+        directly, because the body is the truth for them. ``entry_id`` is
+        normally minted here; a caller that must write the id into the body
+        before the row exists (a copy whose attachment links name it) mints
+        one with :func:`new_entry_id` and passes it.
 
         Raises
         ------
@@ -521,7 +539,7 @@ class NotesStore:
         with self._connect() as conn, _transaction(conn):
             now = _now()
             entry = LogEntry(
-                entry_id=uuid.uuid4().hex[:12],
+                entry_id=entry_id or new_entry_id(),
                 day=day,
                 book=book,
                 scan=scan,
@@ -727,6 +745,11 @@ def _transaction(conn: sqlite3.Connection) -> Iterator[None]:
         raise
     else:
         conn.execute("COMMIT")
+
+
+def new_entry_id() -> str:
+    """Mint an entry id: twelve hex characters, also its attachment folder."""
+    return uuid.uuid4().hex[:12]
 
 
 def _to_params(entry: LogEntry) -> tuple:

@@ -739,6 +739,26 @@
 
   document.querySelectorAll("form.composer").forEach(mount);
 
+  /* A day's section copied forward from the last run that wrote one
+     (POST /day/{day}/sections/{section}/copy). The button is disabled for
+     the round trip so a double click cannot ask twice; the server refuses
+     a second copy into a section that already has entries anyway. */
+  document.querySelectorAll("form.copyform").forEach((form) => {
+    const whoInput = form.querySelector(".who");
+    if (whoInput && !whoInput.value) whoInput.value = who();
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const name = authorName(form); if (!name) return;
+      const btn = form.querySelector("button[type=submit]");
+      btn.disabled = true;
+      try {
+        await api("POST", `/day/${DAY}/sections/${form.dataset.copySection}/copy`,
+          { author: name, from_day: form.dataset.from });
+        location.reload();
+      } catch (err) { btn.disabled = false; fail(form, err); }
+    });
+  });
+
   // ------------------------------------------ entry buttons on the page
 
   document.addEventListener("click", async (ev) => {

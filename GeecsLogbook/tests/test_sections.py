@@ -140,3 +140,104 @@ class TestPage:
             },
         )
         assert r.status_code == 422
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+
+def _cal(client: TestClient, day: str, body: str = "beamsplitter 50:50") -> dict:
+    r = client.post(
+        "/api/entries",
+        json={
+            "day": day,
+            "author": "R. Op",
+            "body_md": body,
+            "section": "calibrations",
+        },
+    )
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+class TestCopyForward:
+    """A day's Calibrations start as a copy of the last run's."""
+
+    def test_copies_from_the_latest_earlier_day(self, writable: TestClient) -> None:
+        _cal(writable, "2026-09-01", "old")
+        src = _cal(writable, "2026-09-08", "beamsplitter 50:50")
+        _cal(writable, "2026-09-20", "later, never the source")
+        r = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "T. New"}
+        )
+        assert r.status_code == 201, r.text
+        [copy] = r.json()
+        assert copy["day"] == DAY and copy["section"] == "calibrations"
+        assert copy["author"] == "T. New" and copy["entry_id"] != src["entry_id"]
+        assert copy["body_md"] == (
+            f"Copied from [2026-09-08](entry/{src['entry_id']}).\n\nbeamsplitter 50:50"
+        )
+
+    def test_a_copy_of_a_copy_carries_one_provenance_line(
+        self, writable: TestClient
+    ) -> None:
+        _cal(writable, "2026-09-08")
+        writable.post(
+            "/api/day/2026-09-10/sections/calibrations/copy", json={"author": "a"}
+        )
+        [second] = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        ).json()
+        assert second["body_md"].count("Copied from") == 1
+        assert second["body_md"].startswith("Copied from [2026-09-10]")
+
+    def test_attachments_are_copied_and_relinked(self, writable: TestClient) -> None:
+        src = _cal(writable, "2026-09-08")
+        up = writable.post(
+            f"/api/entries/{src['entry_id']}/attachments",
+            files={"file": ("ghost.png", PNG, "image/png")},
+        )
+        assert up.status_code == 201, up.text
+        link = f"attachments/{src['entry_id']}/ghost.png"
+        writable.patch(
+            f"/api/entries/{src['entry_id']}",
+            json={
+                "body_md": f"ghost um/px 5.9\n\n![]({link})",
+                "editor": "R. Op",
+                "expected_version": 2,
+            },
+        ).raise_for_status()
+        [copy] = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        ).json()
+        new_link = f"attachments/{copy['entry_id']}/ghost.png"
+        assert new_link in copy["body_md"] and link not in copy["body_md"]
+        assert [a["filename"] for a in copy["attachments"]] == ["ghost.png"]
+        served = writable.get(f"/{new_link}")
+        assert served.status_code == 200 and served.content == PNG
+
+    def test_refuses_to_double_a_sheet(self, writable: TestClient) -> None:
+        _cal(writable, "2026-09-08")
+        _cal(writable, DAY)
+        r = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        )
+        assert r.status_code == 409
+
+    def test_nothing_earlier_is_a_404(self, writable: TestClient) -> None:
+        _cal(writable, "2026-09-20")
+        r = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        )
+        assert r.status_code == 404
+
+    def test_the_page_offers_the_copy_only_while_empty(
+        self, writable: TestClient
+    ) -> None:
+        assert "data-copy-section" not in writable.get(f"/day/{DAY}").text
+        _cal(writable, "2026-09-08")
+        page = writable.get(f"/day/{DAY}").text
+        assert 'data-from="2026-09-08"' in page and "Copy from 2026-09-08" in page
+        writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        )
+        assert "data-copy-section" not in writable.get(f"/day/{DAY}").text
