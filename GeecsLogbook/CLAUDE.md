@@ -162,10 +162,16 @@ only thing that reads it, and only to draw it — plus the tag scan.
 
 A calibration sheet changes a little from run to run, so an empty
 Calibrations section offers two starts (`routes/sections.py`), both a
-person's act and both refused (409) once the section has an entry:
+person's act and both refused (409) once the section has an entry. Each
+writes every file first and the rows after; the first row's create
+re-checks the section under the store's write lock
+(`require_empty_section` → `SectionStartedError`), so two simultaneous
+starts give one sheet and a 409, and a refused or failed start removes
+the files it wrote (`AttachmentStore.discard`):
 
 - **Copy from the last run** — `POST /api/day/{day}/sections/{section}/copy`
-  copies every entry of the latest earlier day with one
+  copies every **kept** entry of the latest earlier day with one (an
+  agent's draft stays out: a copy must not keep it for a person)
   (`NotesStore.latest_section_day`) as new entries by the copier: each
   attachment is copied under the new id and its links rewritten, so the
   day's mirror folder stands alone, and the body opens with a permalink
@@ -173,8 +179,11 @@ person's act and both refused (409) once the section has an entry:
 - **Import a Word sheet** — `POST …/import` (multipart: the .docx and
   `author`) runs `docx_import.translate`: a two-column table becomes one
   `### label` heading per row (empty rows kept as places to fill), images
-  become the entry's attachments, monospace paragraphs a fenced block, a
-  drawing with no picture a visible note; stdlib only. This is a one-off
+  become the entry's attachments (marked in the body by private-use
+  delimiters the document's text cannot contain), monospace paragraphs a
+  fenced block, a one-cell (merged title) row a line, a drawing with no
+  picture a visible note; every member's inflated size is capped before
+  it is read; stdlib only. This is a one-off
   conversion of a document into an opaque body — not a template, and
   nothing reads the headings back.
 

@@ -66,6 +66,23 @@ class TestStore:
         assert got is not None and got.section == "calibrations"
         assert store.for_day(DAY) == [got]
 
+    def test_require_empty_section_is_checked_under_the_lock(
+        self, store: NotesStore
+    ) -> None:
+        from geecs_logbook.store import SectionStartedError
+
+        kw = {"day": DAY, "author": "a", "body_md": "x", "section": "calibrations"}
+        store.create(**kw, require_empty_section=True)
+        with pytest.raises(SectionStartedError):
+            store.create(**kw, require_empty_section=True)
+        store.create(
+            day=DAY,
+            author="a",
+            body_md="x",
+            section="summary",
+            require_empty_section=True,
+        )
+
     def test_refuses_a_section_on_a_scan(self, store: NotesStore) -> None:
         with pytest.raises(ValueError, match="section"):
             store.create(day=DAY, scan=2, author="a", body_md="x", section="summary")
@@ -214,6 +231,46 @@ class TestCopyForward:
         assert [a["filename"] for a in copy["attachments"]] == ["ghost.png"]
         served = writable.get(f"/{new_link}")
         assert served.status_code == 200 and served.content == PNG
+
+    def test_an_agent_draft_is_not_copied(self, writable: TestClient) -> None:
+        """A copy must not keep an agent's draft for a person."""
+        kept = _cal(writable, "2026-09-08", "kept sheet")
+        r = writable.post(
+            "/api/entries",
+            json={
+                "day": "2026-09-08",
+                "author": "osprey",
+                "body_md": "agent guess",
+                "section": "calibrations",
+                "kind": "agent_draft",
+                "status": "draft",
+            },
+        )
+        assert r.status_code == 201, r.text
+        copies = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        ).json()
+        assert [c["body_md"].split("\n\n", 1)[1] for c in copies] == ["kept sheet"]
+        assert copies[0]["body_md"].startswith(
+            f"Copied from [2026-09-08](entry/{kept['entry_id']})"
+        )
+
+    def test_only_drafts_is_a_404(self, writable: TestClient) -> None:
+        writable.post(
+            "/api/entries",
+            json={
+                "day": "2026-09-08",
+                "author": "osprey",
+                "body_md": "x",
+                "section": "calibrations",
+                "kind": "agent_draft",
+                "status": "draft",
+            },
+        ).raise_for_status()
+        r = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        )
+        assert r.status_code == 404
 
     def test_refuses_to_double_a_sheet(self, writable: TestClient) -> None:
         _cal(writable, "2026-09-08")

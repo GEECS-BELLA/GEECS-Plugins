@@ -8,12 +8,19 @@ section starts as a copy of the last one and is edited from there. A copy
 is a person's act — the logbook creates nothing on its own — and makes
 ordinary entries: the copier is their author, each carries its own copy of
 every attachment (so the day's mirror folder stands alone on the share),
-and its body opens with a permalink to the entry it came from.
+and its body opens with a permalink to the entry it came from. Only
+**kept** entries are copied: an agent's draft is not part of the sheet
+until a person keeps it, and a copy must not keep it for them.
 
 An import is the first sheet's way in: a Word calibration sheet
 translated by :mod:`geecs_logbook.docx_import`, its images stored as the
-entry's attachments. Both routes refuse a section that already has
-entries, so neither can double a sheet. Registered only when a store
+entry's attachments.
+
+Both write every file first and the rows after, and the first row's
+create refuses a section that already has an entry under the store's
+write lock (:class:`~geecs_logbook.store.SectionStartedError`): two people
+starting the same section at once get one sheet and a 409, and a refused
+or failed start leaves no files behind. Registered only when a store
 exists.
 """
 
@@ -21,19 +28,19 @@ from __future__ import annotations
 
 import logging
 import re
-import uuid
-from datetime import datetime, timezone
-from typing import Optional
+from dataclasses import dataclass, field
+from typing import Callable, Optional
 
 from fastapi import APIRouter, Form, HTTPException, UploadFile
 from geecs_schemas.log_entry import Attachment, LogEntry, Section
 from pydantic import BaseModel, Field
 
 from geecs_logbook import docx_import
+from geecs_logbook.attachments import AttachmentStore, new_attachment
 from geecs_logbook.mirror import attachment_link
-from geecs_logbook.routes.attachments import MAX_ATTACHMENT_BYTES
 from geecs_logbook.routes._common import Context, parse_day
-from geecs_logbook.store import new_entry_id
+from geecs_logbook.routes.attachments import MAX_ATTACHMENT_BYTES
+from geecs_logbook.store import SectionStartedError, new_entry_id
 
 logger = logging.getLogger(__name__)
 
@@ -64,14 +71,25 @@ def provenance(source: LogEntry) -> str:
     return f"Copied from [{source.day}](entry/{source.entry_id}).\n\n"
 
 
+@dataclass
+class _Prepared:
+    """One entry-to-be whose files are already in the attachment store."""
+
+    entry_id: str
+    body_md: str = ""
+    template: str = "blank"
+    attachments: list[Attachment] = field(default_factory=list)
+    origin: str = ""
+
+
 def register(router: APIRouter, ctx: Context) -> None:
-    """Add the section copy route to ``router``. Requires a store."""
-    store, blobs = ctx.store, ctx.attachments
-    assert store is not None and blobs is not None
+    """Add the section routes to ``router``. Requires a store."""
+    store = ctx.store
+    assert store is not None and ctx.attachments is not None
 
     @router.post("/api/day/{day}/sections/{section}/copy", status_code=201)
     def _copy(day: str, section: Section, body: SectionCopy) -> list[LogEntry]:
-        """Copy ``section``'s entries from the last run into ``day``.
+        """Copy ``section``'s kept entries from the last run into ``day``.
 
         409 when ``day`` already has entries there (a copy never doubles
         a sheet); 404 when no earlier day has any.
@@ -84,13 +102,16 @@ def register(router: APIRouter, ctx: Context) -> None:
                 status_code=404, detail=f"no earlier day has {section} entries"
             )
         sources = [
-            e for e in store.for_day(source_day, book="scans") if e.section == section
+            e
+            for e in store.for_day(source_day, book="scans")
+            if e.section == section and e.status == "kept"
         ]
         if not sources:
             raise HTTPException(
-                status_code=404, detail=f"{source_day} has no {section} entries"
+                status_code=404, detail=f"{source_day} has no kept {section} entries"
             )
-        return [_copy_one(ctx, src, day, section, body.author) for src in sources]
+        steps = [lambda s=s: _prepare_copy(ctx, s) for s in sources]
+        return _commit(ctx, day, section, body.author, _prepare(ctx, steps))
 
     @router.post("/api/day/{day}/sections/{section}/import", status_code=201)
     def _import(
@@ -116,11 +137,18 @@ def register(router: APIRouter, ctx: Context) -> None:
             translated = docx_import.translate(data)
         except docx_import.DocxError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        return _import_one(ctx, translated, day, section, author, file.filename)
+        source = "".join(c for c in (file.filename or "a .docx") if c.isprintable())
+        steps = [lambda: _prepare_import(ctx, translated, source[:120])]
+        [entry] = _commit(ctx, day, section, author, _prepare(ctx, steps))
+        return entry
 
 
 def _refuse_if_started(ctx: Context, day: str, section: str) -> None:
-    """409 when ``day`` already has entries in ``section``."""
+    """409 early when ``day`` already has entries in ``section``.
+
+    A courtesy that saves writing files for nothing; the binding check is
+    the first create's (``require_empty_section``).
+    """
     assert ctx.store is not None
     if any(e.section == section for e in ctx.store.for_day(day, book="scans")):
         raise HTTPException(
@@ -128,93 +156,116 @@ def _refuse_if_started(ctx: Context, day: str, section: str) -> None:
         )
 
 
-def _import_one(
-    ctx: Context,
-    translated: docx_import.Translated,
-    day: str,
-    section: str,
-    author: str,
-    filename: Optional[str],
-) -> LogEntry:
-    """Store a translated document's images, then its entry."""
-    store, blobs = ctx.store, ctx.attachments
-    assert store is not None and blobs is not None
-    new_id = new_entry_id()
-    links: list[str] = []
-    stored: list[Attachment] = []
-    for img in translated.images:
-        if len(img.data) > MAX_ATTACHMENT_BYTES:
-            logger.warning(
-                "import: %s is over the attachment cap; dropped", img.filename
-            )
-            links.append("")
-            continue
-        name = blobs.save(new_id, img.filename, img.data)
-        links.append(f"attachments/{new_id}/{name}")
-        stored.append(
-            Attachment(
-                id=uuid.uuid4().hex[:12],
-                filename=name,
-                content_type=img.content_type,
-                size_bytes=len(img.data),
-                uploaded_at=datetime.now(timezone.utc),
-            )
-        )
-    source = "".join(c for c in (filename or "a .docx") if c.isprintable())[:120]
-    # No "imported from" line in the body: it would ride along into every
-    # later run's copy. The log line below records the source.
-    body = docx_import.fill_images(translated.body_md, links)
-    entry = store.create(
-        day=day, author=author, body_md=body, section=section, entry_id=new_id
-    )
-    for a in stored:
-        entry = store.add_attachment(new_id, a)
-    ctx.mirror(new_id)
-    logger.info("imported %s into %s %s as %s", source, day, section, new_id)
-    return store.get(new_id) or entry
+def _blobs(ctx: Context) -> AttachmentStore:
+    assert ctx.attachments is not None
+    return ctx.attachments
 
 
-def _copy_one(
-    ctx: Context, src: LogEntry, day: str, section: str, author: str
-) -> LogEntry:
-    """Make one copy of ``src`` on ``day``: files first, then the row."""
-    store, blobs = ctx.store, ctx.attachments
-    assert store is not None and blobs is not None
-    new_id = new_entry_id()
-    text = _PROVENANCE.sub("", src.body_md, count=1)
-    copied: list[Attachment] = []
-    for a in src.attachments:
-        path = blobs.path(src.entry_id, a.filename)
-        if path is None:
-            logger.warning(
-                "copy of %s: attachment %s is missing; its link is left as is",
-                src.entry_id,
-                a.filename,
+def _prepare(ctx: Context, steps: list[Callable[[], _Prepared]]) -> list[_Prepared]:
+    """Run each preparation; on a storage failure remove what was written."""
+    done: list[_Prepared] = []
+    try:
+        for step in steps:
+            # One at a time, kept as it lands: on a failure the ones already
+            # written are the ones to remove.
+            ready = step()
+            done.append(ready)
+    except OSError as exc:
+        for p in done:
+            _blobs(ctx).discard(p.entry_id)
+        raise HTTPException(
+            status_code=503, detail=f"cannot store the files: {exc}"
+        ) from exc
+    return done
+
+
+def _commit(
+    ctx: Context, day: str, section: str, author: str, prepared: list[_Prepared]
+) -> list[LogEntry]:
+    """Create the rows for prepared entries; the first proves the section empty."""
+    store = ctx.store
+    assert store is not None
+    out: list[LogEntry] = []
+    for i, p in enumerate(prepared):
+        try:
+            store.create(
+                day=day,
+                author=author,
+                body_md=p.body_md,
+                section=section,
+                template=p.template,
+                entry_id=p.entry_id,
+                require_empty_section=(i == 0),
             )
-            continue
-        name = blobs.save(new_id, a.filename, path.read_bytes())
-        text = text.replace(
-            attachment_link(src, a.filename), f"attachments/{new_id}/{name}"
-        )
-        copied.append(
-            Attachment(
-                id=uuid.uuid4().hex[:12],
-                filename=name,
-                content_type=a.content_type,
-                size_bytes=a.size_bytes,
-                uploaded_at=datetime.now(timezone.utc),
-            )
-        )
-    entry = store.create(
-        day=day,
-        author=author,
-        body_md=provenance(src) + text,
-        section=section,
+        except SectionStartedError as exc:
+            for q in prepared:
+                _blobs(ctx).discard(q.entry_id)
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        for a in p.attachments:
+            store.add_attachment(p.entry_id, a)
+        ctx.mirror(p.entry_id)
+        logger.info("%s → %s %s as %s", p.origin, day, section, p.entry_id)
+        entry = store.get(p.entry_id)
+        assert entry is not None
+        out.append(entry)
+    return out
+
+
+def _prepare_copy(ctx: Context, src: LogEntry) -> _Prepared:
+    """Copy ``src``'s files under a new id and rewrite its body's links."""
+    blobs = _blobs(ctx)
+    new = _Prepared(
+        entry_id=new_entry_id(),
         template=src.template,
-        entry_id=new_id,
+        origin=f"copied {src.entry_id} ({src.day})",
     )
-    for a in copied:
-        entry = store.add_attachment(new_id, a)
-    ctx.mirror(new_id)
-    logger.info("copied %s (%s) to %s as %s", src.entry_id, src.day, day, new_id)
-    return store.get(new_id) or entry
+    text = _PROVENANCE.sub("", src.body_md, count=1)
+    try:
+        for a in src.attachments:
+            path = blobs.path(src.entry_id, a.filename)
+            if path is None:
+                logger.warning(
+                    "copy of %s: attachment %s is missing; its link is left as is",
+                    src.entry_id,
+                    a.filename,
+                )
+                continue
+            name = blobs.save(new.entry_id, a.filename, path.read_bytes())
+            text = text.replace(
+                attachment_link(src, a.filename), f"attachments/{new.entry_id}/{name}"
+            )
+            new.attachments.append(new_attachment(name, a.content_type, a.size_bytes))
+    except OSError:
+        blobs.discard(new.entry_id)
+        raise
+    new.body_md = provenance(src) + text
+    return new
+
+
+def _prepare_import(
+    ctx: Context, translated: docx_import.Translated, source: str
+) -> _Prepared:
+    """Store a translated document's images and fill in their links.
+
+    No "imported from" line goes in the body: it would ride along into
+    every later run's copy. The service log records the source.
+    """
+    blobs = _blobs(ctx)
+    new = _Prepared(entry_id=new_entry_id(), origin=f"imported {source}")
+    links: list[str] = []
+    try:
+        for img in translated.images:
+            if len(img.data) > MAX_ATTACHMENT_BYTES:
+                logger.warning("import: %s is over the attachment cap", img.filename)
+                links.append("")
+                continue
+            name = blobs.save(new.entry_id, img.filename, img.data)
+            links.append(f"attachments/{new.entry_id}/{name}")
+            new.attachments.append(
+                new_attachment(name, img.content_type, len(img.data))
+            )
+    except OSError:
+        blobs.discard(new.entry_id)
+        raise
+    new.body_md = docx_import.fill_images(translated.body_md, links)
+    return new

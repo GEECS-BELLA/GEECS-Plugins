@@ -10,7 +10,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from geecs_logbook.app import create_app
-from geecs_logbook.docx_import import DRAWING_NOTE, DocxError, fill_images, translate
+from geecs_logbook.docx_import import (
+    DRAWING_NOTE,
+    DocxError,
+    fill_images,
+    image_marker,
+    translate,
+)
 
 DAY = "2026-09-11"
 PNG = b"\x89PNG\r\n\x1a\n" + b"1" * 400
@@ -94,7 +100,7 @@ class TestTranslate:
         assert [(i.filename, i.content_type, i.data) for i in t.images] == [
             ("image1.png", "image/png", PNG)
         ]
-        assert "CAM-1BL-Ghost um/px = 5.9  \n{image:0}" in t.body_md
+        assert f"CAM-1BL-Ghost um/px = 5.9  \n{image_marker(0)}" in t.body_md
         assert (
             fill_images(t.body_md, ["attachments/e1/image1.png"]).count(
                 "![](attachments/e1/image1.png)"
@@ -113,6 +119,33 @@ class TestTranslate:
         body = translate(SHEET).body_md
         assert f"### Ghost diagram\n\n{DRAWING_NOTE}" in body
         assert "LC 8/92" not in body and "fallback text" not in body
+
+    def test_a_merged_title_row_keeps_the_headings(self) -> None:
+        """A title row spanning both columns is one cell, not a grid."""
+        merged = (
+            '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>'
+            + p("Run cals")
+            + "</w:tc></w:tr>"
+        )
+        body = translate(
+            make_docx("<w:tbl>" + merged + row("Beamsplitter", p("50:50")) + "</w:tbl>")
+        ).body_md
+        assert body == "Run cals\n\n### Beamsplitter\n\n50:50\n"
+
+    def test_literal_marker_text_stays_text(self) -> None:
+        """No sentence in the document can become an image."""
+        sneaky = image_marker(0)
+        t = translate(make_docx(p(f"see {sneaky} here") + PIC))
+        filled = fill_images(t.body_md, ["attachments/e1/image1.png"])
+        assert filled.count("![](attachments/e1/image1.png)") == 1
+        assert "see 0 here" in filled
+
+    def test_an_inflated_member_over_the_cap_is_refused(self, monkeypatch) -> None:
+        import geecs_logbook.docx_import as mod
+
+        monkeypatch.setattr(mod, "_MAX_XML_BYTES", 64)
+        with pytest.raises(DocxError, match="cap"):
+            translate(SHEET)
 
     def test_not_a_docx(self) -> None:
         with pytest.raises(DocxError):
@@ -158,6 +191,28 @@ class TestImportRoute:
 
     def test_garbage_is_a_422(self, writable: TestClient) -> None:
         assert _import(writable, data=b"not a zip").status_code == 422
+
+    def test_a_refused_import_leaves_no_files(
+        self, writable: TestClient, tmp_path: Path
+    ) -> None:
+        """Losing the race to another start removes the files written ahead."""
+        from geecs_logbook.store import NotesStore
+
+        assert _import(writable).status_code == 201
+        before = sorted((tmp_path / "attachments").iterdir())
+        # The early courtesy check would 409 first; bypass it to reach the
+        # binding check, as a concurrent start would.
+        import geecs_logbook.routes.sections as sections
+
+        orig = sections._refuse_if_started
+        sections._refuse_if_started = lambda *a: None
+        try:
+            assert _import(writable).status_code == 409
+        finally:
+            sections._refuse_if_started = orig
+        assert sorted((tmp_path / "attachments").iterdir()) == before
+        store = NotesStore(tmp_path / "notes.db")
+        assert len([e for e in store.for_day(DAY) if e.section]) == 1
 
     def test_a_blank_author_is_a_422(self, writable: TestClient) -> None:
         assert _import(writable, author="  ").status_code == 422

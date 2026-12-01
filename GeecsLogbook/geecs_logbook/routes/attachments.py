@@ -10,14 +10,12 @@ the mirror copies them beside the markdown when it gets to the entry.
 
 from __future__ import annotations
 
-import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from geecs_schemas.log_entry import Attachment
 
+from geecs_logbook.attachments import new_attachment
 from geecs_logbook.mirror import attachment_link
 from geecs_logbook.routes._common import Context
 
@@ -91,12 +89,8 @@ def register(router: APIRouter, ctx: Context) -> None:
                 status_code=503, detail=f"cannot store the upload: {exc}"
             ) from exc
 
-        attachment = Attachment(
-            id=uuid.uuid4().hex[:12],
-            filename=filename,
-            content_type=file.content_type or "application/octet-stream",
-            size_bytes=len(data),
-            uploaded_at=datetime.now(timezone.utc),
+        attachment = new_attachment(
+            filename, file.content_type or "application/octet-stream", len(data)
         )
         try:
             store.add_attachment(entry_id, attachment)

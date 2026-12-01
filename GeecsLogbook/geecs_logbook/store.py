@@ -119,6 +119,14 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
 )
 
 
+class SectionStartedError(RuntimeError):
+    """Raised when a create that needs an empty day section finds it started.
+
+    The check runs inside the create's write transaction, so two people
+    starting the same section at once cannot both pass it.
+    """
+
+
 class ConflictError(RuntimeError):
     """Raised when an update's expected version no longer matches.
 
@@ -290,7 +298,7 @@ class NotesStore:
         return [_from_row(row) for row in rows]
 
     def latest_section_day(self, section: str, before: str) -> Optional[str]:
-        """The latest day before ``before`` with a live entry in ``section``.
+        """The latest day before ``before`` with a live kept entry in ``section``.
 
         The source a day's section is copied from: the last run that wrote
         one, however many days back that was.
@@ -298,7 +306,8 @@ class NotesStore:
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT MAX(day) AS day FROM entries WHERE book = 'scans'"
-                " AND section = ? AND day < ? AND deleted_at IS NULL",
+                " AND section = ? AND day < ? AND deleted_at IS NULL"
+                " AND status = 'kept'",
                 (section, before),
             ).fetchone()
         return row["day"] if row and row["day"] else None
@@ -499,6 +508,7 @@ class NotesStore:
         template: str = "blank",
         payload: Optional[dict] = None,
         entry_id: Optional[str] = None,
+        require_empty_section: bool = False,
     ) -> LogEntry:
         """Store a new entry and return it.
 
@@ -506,7 +516,9 @@ class NotesStore:
         directly, because the body is the truth for them. ``entry_id`` is
         normally minted here; a caller that must write the id into the body
         before the row exists (a copy whose attachment links name it) mints
-        one with :func:`new_entry_id` and passes it.
+        one with :func:`new_entry_id` and passes it. ``require_empty_section``
+        refuses the create, under the write lock, when ``day`` already has a
+        live entry in ``section``.
 
         Raises
         ------
@@ -518,6 +530,8 @@ class NotesStore:
             and that has to hold at the API, not in the documentation; or
             if a ``section`` is given for anything but a scans-book
             day-level entry.
+        SectionStartedError
+            With ``require_empty_section``, when the section has an entry.
         """
         if scan is not None and after is not None:
             raise ValueError("an entry is anchored to a scan or after one, not both")
@@ -537,6 +551,14 @@ class NotesStore:
         # commit out of stamp order and the change feed's high-water mark
         # would skip one for good.
         with self._connect() as conn, _transaction(conn):
+            if require_empty_section and section is not None:
+                started = conn.execute(
+                    "SELECT 1 FROM entries WHERE day = ? AND book = 'scans'"
+                    " AND section = ? AND deleted_at IS NULL LIMIT 1",
+                    (day, section),
+                ).fetchone()
+                if started:
+                    raise SectionStartedError(f"{day} already has {section} entries")
             now = _now()
             entry = LogEntry(
                 entry_id=entry_id or new_entry_id(),

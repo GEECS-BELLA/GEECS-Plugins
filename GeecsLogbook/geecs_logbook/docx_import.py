@@ -16,7 +16,7 @@ kept. Formatting (bold, colour, size) is not.
 
 Stdlib only: a .docx is a zip of XML. Nothing here touches the store or
 the share; :func:`translate` returns the body with each image written as
-``{image:N}`` and the image bytes, and the caller stores the images and
+an image marker (:func:`image_marker`) and the image bytes, and the caller stores the images and
 fills in their links (``routes/sections.py``).
 """
 
@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import PurePosixPath
@@ -51,6 +52,15 @@ IMAGE_TYPES = {
 #: Smaller than this is a spacer pixel, not a picture anyone pasted.
 _MIN_IMAGE_BYTES = 128
 
+#: Inflated-size caps: the upload cap bounds only the compressed bytes.
+_MAX_XML_BYTES = 32 * 1024 * 1024
+_MAX_IMAGE_BYTES = 50 * 1024 * 1024
+_MAX_TOTAL_IMAGE_BYTES = 200 * 1024 * 1024
+
+_MARK_OPEN, _MARK_CLOSE = "\ue000", "\ue001"
+_MARK_RE = re.compile(f"{_MARK_OPEN}(\\d+){_MARK_CLOSE}")
+_NO_MARKS = {ord(_MARK_OPEN): None, ord(_MARK_CLOSE): None}
+
 #: What a drawing that holds no picture becomes: a visible gap, not a silent one.
 DRAWING_NOTE = (
     "*(a drawing was here that could not be imported; see the original document)*"
@@ -77,7 +87,7 @@ class Image:
 
 @dataclass
 class Translated:
-    """The body (images as ``{image:N}``) and the images it names."""
+    """The body, each image as its :func:`image_marker`, and the images."""
 
     body_md: str
     images: list[Image] = field(default_factory=list)
@@ -93,13 +103,16 @@ def translate(data: bytes) -> Translated:
     """
     try:
         archive = zipfile.ZipFile(BytesIO(data))
-        root = ET.fromstring(archive.read("word/document.xml"))
+        root = ET.fromstring(_read(archive, "word/document.xml", _MAX_XML_BYTES))
     except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
         raise DocxError(f"not a readable .docx: {exc}") from exc
     body = root.find(f"{W}body")
     if body is None:
         raise DocxError("not a readable .docx: no document body")
-    return _Translator(archive).run(body)
+    try:
+        return _Translator(archive).run(body)
+    except (zipfile.BadZipFile, zlib.error, EOFError) as exc:
+        raise DocxError(f"not a readable .docx: {exc}") from exc
 
 
 #: Text boxes are a drawing's own labels; a Fallback repeats its Choice.
@@ -166,6 +179,7 @@ class _Translator:
         self.targets = _relationships(archive)
         self.images: list[Image] = []
         self.seen: dict[str, int] = {}
+        self.image_bytes = 0
 
     def run(self, body: ET.Element) -> Translated:
         blocks: list[str] = []
@@ -181,9 +195,19 @@ class _Translator:
 
     def table(self, tbl: ET.Element) -> list[str]:
         rows = [[tc for tc in tr.findall(f"{W}tc")] for tr in tbl.findall(f"{W}tr")]
-        if rows and all(len(r) == 2 for r in rows):
+        # A title row merged across both columns is one cell; it does not
+        # make the sheet a different kind of table.
+        if (
+            rows
+            and all(len(r) in (1, 2) for r in rows)
+            and any(len(r) == 2 for r in rows)
+        ):
             out = []
-            for label_cell, content_cell in rows:
+            for cells in rows:
+                if len(cells) == 1:
+                    out.append(self.cell_markdown(cells[0]))
+                    continue
+                label_cell, content_cell = cells
                 label = " ".join(
                     line for line in self.cell_lines(label_cell) if line
                 ).strip()
@@ -246,7 +270,7 @@ class _Translator:
         return out.done()
 
     def text(self, p: ET.Element) -> str:
-        """A paragraph's text, images as ``{image:N}``, text boxes skipped."""
+        """A paragraph's text, images as markers, text boxes skipped."""
         return "".join(value for _, value in self._walk(p))
 
     def _walk(self, el: ET.Element) -> Iterator[tuple[str, str]]:
@@ -256,7 +280,9 @@ class _Translator:
             if tag in _SKIPPED:
                 continue
             if tag == f"{W}t":
-                yield "t", child.text or ""
+                # The marker's private-use delimiters cannot come from the
+                # document: a literal marker in its text stays text.
+                yield "t", (child.text or "").translate(_NO_MARKS)
             elif tag in _SPACES:
                 yield "t", " "
             elif tag in _PICTURES:
@@ -281,15 +307,18 @@ class _Translator:
         if target is None:
             return None
         if target in self.seen:
-            return f"{{image:{self.seen[target]}}}"
+            return image_marker(self.seen[target])
         suffix = PurePosixPath(target).suffix.lower()
         ctype = IMAGE_TYPES.get(suffix)
         if ctype is None:
             return None
         try:
-            data = self.archive.read(target)
+            data = _read(self.archive, target, _MAX_IMAGE_BYTES)
         except KeyError:
             return None
+        self.image_bytes += len(data)
+        if self.image_bytes > _MAX_TOTAL_IMAGE_BYTES:
+            raise DocxError("the document's images are over the import's total cap")
         if len(data) < _MIN_IMAGE_BYTES:
             return None
         n = len(self.images)
@@ -297,14 +326,40 @@ class _Translator:
             Image(filename=f"image{n + 1}{suffix}", content_type=ctype, data=data)
         )
         self.seen[target] = n
-        return f"{{image:{n}}}"
+        return image_marker(n)
 
 
 # ---------------------------------------------------------------- helpers
 
 
+def image_marker(n: int) -> str:
+    """The placeholder for image ``n`` in a translated body.
+
+    Delimited by private-use characters, which :func:`translate` strips from
+    the document's own text, so no sentence in a sheet can turn into one.
+    """
+    return f"{_MARK_OPEN}{n}{_MARK_CLOSE}"
+
+
+def _read(archive: zipfile.ZipFile, name: str, cap: int) -> bytes:
+    """Read one member, refusing one whose inflated size is over ``cap``.
+
+    The upload's size bounds the compressed bytes only; a small archive can
+    inflate to gigabytes, so the declared size is checked before reading,
+    and the read itself is bounded in case the declaration lies.
+    """
+    info = archive.getinfo(name)
+    if info.file_size > cap:
+        raise DocxError(f"{name} is over the import's size cap")
+    with archive.open(info) as f:
+        data = f.read(cap + 1)
+    if len(data) > cap:
+        raise DocxError(f"{name} is over the import's size cap")
+    return data
+
+
 def fill_images(body_md: str, links: list[str]) -> str:
-    """Replace each ``{image:N}`` with an image of ``links[N]``.
+    """Replace each image marker ``n`` with an image of ``links[n]``.
 
     A marker standing alone on its line becomes a paragraph of its own, so
     consecutive pictures sit as the page's image grid draws them; a marker
@@ -315,13 +370,15 @@ def fill_images(body_md: str, links: list[str]) -> str:
         n = int(m.group(1))
         return f"![]({links[n]})" if n < len(links) and links[n] else ""
 
-    return re.sub(r"\{image:(\d+)\}", sub, body_md)
+    return _MARK_RE.sub(sub, body_md)
 
 
 def _relationships(archive: zipfile.ZipFile) -> dict[str, str]:
     """``rId`` → the archive path it names, from the document's rels."""
     try:
-        rels = ET.fromstring(archive.read("word/_rels/document.xml.rels"))
+        rels = ET.fromstring(
+            _read(archive, "word/_rels/document.xml.rels", _MAX_XML_BYTES)
+        )
     except (KeyError, ET.ParseError):
         return {}
     out = {}
