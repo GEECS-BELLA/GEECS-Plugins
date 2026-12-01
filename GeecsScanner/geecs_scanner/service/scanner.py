@@ -356,8 +356,10 @@ class ScannerService:
         """Run *body.configuration* on the interlock server now; what it then runs.
 
         The operator's act from the form's choice (picked, then confirmed).
-        Under the one lock, so no scan is queued while the switch is
-        decided. The same name as the running one switches nothing; a
+        The server's listing is read before the lock, so no HTTP round trip
+        holds Stop or Pause behind it while a scan runs; the idle check and
+        the switch then run under the one lock, so no scan is queued while
+        the switch is decided. The same name as the running one switches nothing; a
         different one needs the operator and an idle manager with nothing
         waiting (a switch would otherwise change the interlocks of a scan
         that runs or waits). Refused or unreachable: raises, and the server
@@ -368,8 +370,13 @@ class ScannerService:
         name = body.configuration.strip()
         if not name:
             raise ScannerError("invalid_request", "name the interlock configuration to run")  # fmt: skip
-        with self._lock:
-            self._switch_interlocks(name, (body.operator or "").strip() or None)
+        current = self._interlocks.configs()
+        if current.running != name:
+            operator = (body.operator or "").strip() or None
+            if not operator:
+                raise ScannerError("invalid_request", f"switching the interlocks to {name!r} needs the operator's name")  # fmt: skip
+            with self._lock:
+                self._switch_interlocks(name, operator, current.running)
         return self.interlocks()
 
     def status(self) -> StatusOut:
@@ -1319,18 +1326,15 @@ class ScannerService:
             summary=summary.text,
         )
 
-    def _switch_interlocks(self, name: str, operator: Optional[str]) -> None:
-        """Under the lock: run *name* on the interlock server (see :meth:`switch_interlocks`)."""
-        current = self._interlocks.configs()
-        if current.running == name:
-            return
-        if not operator:
-            raise ScannerError("invalid_request", f"switching the interlocks to {name!r} needs the operator's name")  # fmt: skip
+    def _switch_interlocks(
+        self, name: str, operator: str, running: Optional[str]
+    ) -> None:
+        """Under the lock: refuse unless idle (the manager's answer only), then run *name* (see :meth:`switch_interlocks`)."""
         refusal = verdicts.idle_refusal(self.client.status(), "switching the interlocks")  # fmt: skip
         if refusal is not None and refusal.kind == "policy_refusal":
             raise ScannerError(
                 "policy_refusal",
-                f"not switching the interlocks from {current.running or 'nothing'!r} to {name!r}: "
+                f"not switching the interlocks from {running or 'nothing'!r} to {name!r}: "
                 f"that would change the interlocks of a scan that is running or waiting in the queue "
                 f"({refusal.message}); switch once the queue is empty",
                 **refusal.extra,

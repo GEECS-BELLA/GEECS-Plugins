@@ -268,8 +268,9 @@ deploy/           the unit template + DEPLOYMENT.md
   (`GET /api/interlocks`, read from its `GET /api/configs`; `failed` when
   it does not answer, never a 500). Picking another asks to confirm and
   then switches the server at once (`POST /api/interlocks`
-  `{configuration, operator}` → `switch_interlocks`, under the one lock →
-  the server's `POST /api/reload {operator, config}`): the operator is
+  `{configuration, operator}` → `switch_interlocks`: the server's listing
+  read before the lock, then the idle check and the server's
+  `POST /api/reload {operator, config}` under the one lock): the operator is
   required, and the switch is refused (`policy_refusal`) unless the
   manager is idle and nothing waits (`verdicts.idle_refusal`) — it would
   change the interlocks of a scan that runs or waits; the running name
@@ -281,7 +282,8 @@ deploy/           the unit template + DEPLOYMENT.md
   before the lock (an HTTP round trip never holds Stop behind it; absent
   without a server or an answer — a record, never a gate), and refuses a
   body that still names a configuration (`interlocks`, an open page from
-  before the change: 400, "reload the page"). The idle rule binds switches made through this
+  before the change: 400, "reload the page"). The idle rule binds
+  switches made through this
   scanner only: the interlock server takes a switch from any caller at any
   time (it knows nothing of scans), so the record is what ran at submit.
   The switch is not persistent: a restart of the interlock
