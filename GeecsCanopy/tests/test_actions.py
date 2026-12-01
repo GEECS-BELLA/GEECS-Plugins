@@ -287,9 +287,10 @@ def test_target_redirects_only_to_the_one_tolerance_confirmed_setpoint():
 
 
 def test_target_leaves_a_motor_readback_alone():
-    rbv, val = (
-        _role("rbv"),
-        _role("val", writable=True, type="setpoint", readback="rbv"),
+    """motor_record's val has a set tolerance (rdbd), yet ``m1.rbv`` is no settable: the worker binds the bare axis."""
+    rbv = _role("rbv")
+    val = _role(
+        "val", writable=True, type="setpoint", readback="rbv", tolerance_by="rdbd"
     )
     role, axis = target(_device(rbv, val, axes=("m1",)), _set("m1.rbv"))
     assert (role, axis) == (rbv, "m1")

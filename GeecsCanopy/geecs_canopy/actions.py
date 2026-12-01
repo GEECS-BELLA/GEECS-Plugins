@@ -168,15 +168,21 @@ def target(device: Resolved, step: SetupSetStep | SetupCheckStep) -> tuple[Role 
     reads it back and is confirmed by a set tolerance (a ``setpoint`` with
     ``tolerance_by``, the registry's settable rule): ``current`` sets
     ``current_sp`` and a ``check`` on it still reads ``current``, as the
-    worker's steps do. Any other readback stays itself (``output``,
-    ``m1.rbv``: not writable, refused). A grant names the role written
+    worker's steps do. On a per-device role only: a per-axis device's set
+    names its axis (the worker binds the bare axis), so ``m1.rbv`` stays a
+    readback, as does any other (``output``): not writable, refused. A grant names the role written
     (``current_sp``); a policy hazard on either name asks (:meth:`Executor._hazards`).
     """
     role, axis = named(device, step)
     roles = {r.name: r for r in device.roles}
     if axis is not None and "." not in step.variable and role is not None and isinstance(step, SetupCheckStep):  # fmt: skip
         return roles.get(role.readback or ""), axis
-    if role is not None and isinstance(step, SetupSetStep) and not role.writable:
+    if (
+        role is not None
+        and axis is None
+        and isinstance(step, SetupSetStep)
+        and not role.writable
+    ):
         setters = [r for r in device.roles if r.writable and r.type == "setpoint" and r.tolerance_by and r.readback == role.name]  # fmt: skip
         if len(setters) == 1:
             return setters[0], axis
