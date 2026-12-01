@@ -164,6 +164,19 @@ def test_a_bin_averages_density_and_axes_index_by_index(magspec: Path) -> None:
     np.testing.assert_allclose(alone.data, _density(4))
 
 
+def test_a_scan_mode_row_with_no_announced_shot_never_reads_the_row_index(
+    magspec: Path,
+) -> None:
+    # Row 2 announced no shot; files 2 belong to the row that announced 2.
+    frame = pd.DataFrame({"Bin #": [1, 1, 2, 2], "Announced Shot": [1, None, 2, 4]})
+    with pytest.raises(images.NoImage, match="lacks its image"):
+        images.calibrated_tile(magspec, frame, NAME, (2,))
+    alone = images.calibrated_tile(magspec, frame, NAME, (1, 2))
+    np.testing.assert_allclose(alone.data, _density(1))  # row 2 left out
+    shifted = images.calibrated_tile(magspec, frame, NAME, (3,))
+    np.testing.assert_allclose(shifted.data, _density(2))  # row 3 reads file 2
+
+
 def test_a_shot_without_its_axis_tables_is_a_404_naming_why(
     client: TestClient, magspec
 ) -> None:
@@ -218,6 +231,29 @@ def test_a_bin_read_before_its_tables_landed_is_read_again(magspec: Path) -> Non
         os.utime(path.parent, ns=(stamp, stamp))
     late = images.kept_calibrated_tile(magspec, frame, NAME, (1, 2))
     np.testing.assert_allclose(late.data, (_density(1) + _density(2)) / 2)
+
+
+def test_a_tile_of_an_output_its_analysis_rewrote_is_read_again(
+    magspec: Path, monkeypatch
+) -> None:
+    """A re-run rewrites files in place: their folder's time does not move."""
+    monkeypatch.setattr(images.shot_images, "OUTPUT_SERIES_TTL_S", 0.0)
+    frame = pd.DataFrame({"Bin #": [1, 1, 2, 2]})
+    assert images.kept_tile_array(magspec, frame, NAME, (1,)).max() == 10
+    np.testing.assert_allclose(
+        images.kept_calibrated_tile(magspec, frame, NAME, (1,)).data, _density(1)
+    )
+    folder = magspec.parent.parent / "analysis" / "Scan001" / "py-magspec"
+    held = folder.stat().st_mtime_ns
+    image = folder / "Scan001_py-magspec_001.png"
+    Image.fromarray(np.full((4, 6), 20, dtype=np.uint16)).save(image)
+    later = image.stat().st_mtime_ns + 10**9
+    os.utime(image, ns=(later, later))
+    os.utime(folder, ns=(held, held))  # the folder's time held
+    assert images.kept_tile_array(magspec, frame, NAME, (1,)).max() == 20
+    np.testing.assert_allclose(
+        images.kept_calibrated_tile(magspec, frame, NAME, (1,)).data, 2 * _density(1)
+    )
 
 
 def test_clean_ups_work_in_the_pngs_counts(magspec: Path) -> None:

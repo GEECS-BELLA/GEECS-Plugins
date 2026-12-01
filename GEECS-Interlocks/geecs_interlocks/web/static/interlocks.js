@@ -315,10 +315,10 @@
 
   // -- the actions -------------------------------------------------------------
 
-  var OP_KEY = "geecs.operator";
-  try { $("operator").value = window.localStorage.getItem(OP_KEY) || ""; } catch (e) { /* private window */ }
+  // The name every surface shares (theme-boot.js's GeecsOperator).
+  $("operator").value = window.GeecsOperator.get();
   $("operator").addEventListener("change", function () {
-    try { window.localStorage.setItem(OP_KEY, $("operator").value.trim()); } catch (e) { /* ignore */ }
+    window.GeecsOperator.set($("operator").value);
   });
   function operator() { return $("operator").value.trim(); }
 

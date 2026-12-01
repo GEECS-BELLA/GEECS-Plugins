@@ -87,7 +87,7 @@ GEECS device  <--UDP set---------  setpoint PV   (caput)
 - **Writes**: a `:SP` setpoint PV whose `ChannelData.write` override forwards the
   value to GEECS over UDP before storing it. A failed set raises, so CA put
   failure semantics are correct.
-- **Config is DB-driven**: `DeviceSpec.from_geecs_db(name)` pulls host/port +
+- **Config is DB-driven**: `GatewayConfig.from_geecs_experiment` pulls host/port +
   per-variable units → EGU, min/max → CA control limits, and the settable flag
   straight from `GeecsDb`. No manual per-variable binding (the SVE tool's tax).
 
@@ -98,9 +98,10 @@ GEECS device  <--UDP set---------  setpoint PV   (caput)
 - **Shot correlation is not the gateway's job.** EPICS PVs are independent by
   design; per-shot bundling is what Bluesky's `trigger`→`read` is for, and
   archiving does not need it.
-- **Non-float types**: the GEECS DB carries no scalar type, so variables default
-  to `float`; enums/addresses must be named via `dtypes=` or excluded via
-  `include=`.
+- **Non-float types**: the dtype comes from the DB's `variabletype` (or a
+  type-descriptor `choices` value) via `effective_vartype` and
+  `VARTYPE_TO_DTYPE`; a blank type with an option list is an enum, otherwise
+  blank or unknown falls back to `float`. `dtypes=` is an explicit override.
 
 ## Fitness for our regime (~1 Hz, ~100 devices)
 
@@ -123,7 +124,7 @@ are narrow and livable.
 
 Against real device `U_S1H` (steering-magnet PS, beam off):
 
-1. `GeecsDb` → host/port + variable metadata; `from_geecs_db` builds the spec.
+1. `GeecsDb` → host/port + variable metadata; `DeviceSpec.from_db_metadata` builds the spec.
 2. Read path: live readback of `Current`/`Voltage` from the 5 Hz stream.
 3. Write path: `caput Current:SP 1.0` → readback tracked to 0.9999 A, `Voltage`
    rose 0.0034→0.634 V (coil energized — real physics), then clean restore.
@@ -208,16 +209,14 @@ Recorded so the next build phase doesn't relitigate them.
   one context-wide task hands each update to each subscribed circuit with
   an awaited `put` on that circuit's bounded queue, so one client that
   stops reading parks delivery for all of them, permanently once that
-  client disconnects (reproduced in `tests/test_watchdog.py`). Today the
-  gateway detects it (a counting queue swapped into the `Context`, no
-  progress for 30 s), logs its evidence and exits for a systemd restart
-  (`watchdog.py`). The fix is upstream-shaped: in
-  `Context._subscription_queue_send`, `put_nowait` and handle `QueueFull`,
-  or disconnect that circuit. The drop path already there is not enough
-  as it stands: it calls `subscription_queue.clear()`, which
-  `asyncio.Queue` does not have, so it would raise in the delivery task.
-  Until a fix lands, a slow client costs everyone a restart rather than
-  hours.
+  client disconnects (reproduced in `tests/test_watchdog.py`). The
+  gateway bounds that wait (`circuits.py`): a full circuit queue that
+  takes no entry for `UNREAD_GRACE_S` (2 s) has its client disconnected,
+  so a stopped client costs the others one pause of at most that long. A
+  slow client that still takes about one send batch per grace paces
+  delivery for everyone, as in caproto, and is not disconnected. The watchdog (`watchdog.py`: no
+  progress for 30 s, evidence logged, exit for a systemd restart) stays as
+  the backstop for a stall of any other cause.
 - **Fuller metadata contract** — curated value-based alarm limits (HIHI/…)
   landed in 0.7.0 (`ca_alarm_limits` overlay, PV_CONTRACT.md §5); archive
   deadbands remain future, beyond the units/precision/control-limits already
