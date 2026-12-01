@@ -117,6 +117,7 @@ from geecs_schemas.log_entry import (
     EntryStatus,
     LogEntry,
     ProblemPayload,
+    Section,
 )
 from geecs_schemas.scan_request import (
     AcquisitionMode,
@@ -356,6 +357,7 @@ __all__ = [
     "Book",
     "EntryKind",
     "EntryStatus",
+    "Section",
     "SCHEMA_REGISTRY",
     "OptimizerConfig",
     "OPTIMIZER_CONFIGS_FOLDER",

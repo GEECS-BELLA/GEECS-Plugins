@@ -1657,6 +1657,7 @@ One entry in the scan logbook.
 | `book` | `'scans' \| 'ops'` | no | 'scans' | Campaign record or operations. |
 | `scan` | `int (optional)` | no | None | Scan annotated; none for a day-level entry. |
 | `after` | `int (optional)` | no | None | For an interscan entry, the scan it follows. |
+| `section` | `'summary' \| 'calibrations' (optional)` | no | None | Day-level section; none for the Day intro. |
 | `author` | `str` | yes | — | Who wrote it. |
 | `kind` | `'note' \| 'agent_analysis' \| 'agent_draft'` | no | 'note' | Human note, or which agent output. |
 | `status` | `'kept' \| 'draft'` | no | 'kept' | Drafts await a human. |

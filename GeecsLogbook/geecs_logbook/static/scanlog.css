@@ -370,3 +370,10 @@ details.lookup{overflow:visible}
 .lk-table td.v{font-family:var(--ff-mono);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .lk-table td.v.chg{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .lk-table td.v.na{color:var(--muted)}
+
+/* a day section's "copy from the last run" row */
+.copyform{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--rule-soft)}
+.copyform .copyhint{flex:1 1 220px;color:var(--muted)}
+.copyform .who{width:10em}
+.copyform .docx{max-width:16em}
+.copyform > .errmsg{flex-basis:100%}

@@ -20,6 +20,9 @@ when the page loads. Nothing has to be created first: a scan shows up in
 the log because its folder exists, and the logbook itself stores none of
 those facts, so they can never disagree with the data.
 
+- Above the scans sit three day sections: **Day intro** (what today is
+  for), **Summary** (what the day came to) and **Calibrations** (the
+  run-specific calibrations in use).
 - The rail has a calendar (**Go to a day**), previous and next day, and
   a list of the day's scans to jump to.
 - Each scan block folds; **Collapse all** / **Expand all** folds them
@@ -61,6 +64,21 @@ text rather than silently overwriting the first.
 Notes written by an agent arrive as drafts; **Keep in log** makes one
 part of the record.
 
+## Start a day's calibrations
+
+An empty **Calibrations** section offers two ways to start:
+
+- **Copy from <last run>** copies the most recent earlier day's
+  calibration notes, images included, as new notes under your name. Edit
+  what changed; the copy opens with a link to the note it came from.
+- **Import** turns a Word calibration sheet (.docx) into one note: each
+  row of its table becomes a heading with the row's text and pictures
+  under it. A drawing made of shapes cannot be imported and is marked
+  where it was.
+
+Neither runs once the day has calibration notes, so a sheet is never
+doubled.
+
 ## Link notes together
 
 Every note's **Link** button copies its permalink, `/entry/<id>`. Paste
@@ -75,6 +93,7 @@ button posts a plot into that scan's entry.
 Notes live in the logbook's own database on the worker host, and each is
 also written out as a markdown file under `{experiment}/logbook/` on the
 data share, in the same year/month/day layout as the scan data but
-outside the scan folders. That copy is readable without the logbook
+outside the scan folders (the Summary and Calibrations notes in
+`summary/` and `calibrations/` under each day). That copy is readable without the logbook
 running and is backed up with the share. The logbook never creates or
 changes anything inside a scan folder.

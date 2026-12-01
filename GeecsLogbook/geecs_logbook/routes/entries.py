@@ -24,7 +24,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
-from geecs_schemas.log_entry import Book, EntryKind, EntryStatus, LogEntry
+from geecs_schemas.log_entry import Book, EntryKind, EntryStatus, LogEntry, Section
 from pydantic import BaseModel, Field
 
 from geecs_logbook.render import render_markdown
@@ -45,6 +45,9 @@ class EntryCreate(BaseModel):
     )
     after: Optional[int] = Field(
         None, ge=0, description="Interscan: the scan it follows."
+    )
+    section: Optional[Section] = Field(
+        None, description="Day-level section (summary, calibrations); none: Day intro."
     )
     author: str = Field(min_length=1, max_length=120)
     body_md: str = Field(max_length=200_000)

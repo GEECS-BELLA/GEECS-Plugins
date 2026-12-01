@@ -77,6 +77,13 @@ def register(router: APIRouter, ctx: Context) -> None:
         entries = grouped(request, day)
         # The other book's count is the cross-link: "3 ops notes today →".
         ops_count = len(ctx.store.for_day(day, book="ops")) if ctx.store else 0
+        # Where an empty Calibrations section can be copied from: the last
+        # run that wrote one (routes/sections.py does the copy).
+        copy_from = (
+            ctx.store.latest_section_day("calibrations", day)
+            if ctx.store and not entries.get("calibrations")
+            else None
+        )
         return ctx.templates.TemplateResponse(
             request=request,
             name="day.html",
@@ -90,6 +97,7 @@ def register(router: APIRouter, ctx: Context) -> None:
                 "entries": entries,
                 "entry_count": sum(len(v) for v in entries.values()),
                 "ops_count": ops_count,
+                "copy_from": copy_from,
                 "month_url": month_url(request, when),
                 "ops_url": month_url(request, when, anchor=True),
                 "writable": ctx.writable,

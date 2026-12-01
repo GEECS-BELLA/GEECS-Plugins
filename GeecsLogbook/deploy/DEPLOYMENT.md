@@ -39,7 +39,9 @@ people **write** — notes on a scan, between scans, or about the day;
 agent drafts; pasted screenshots — goes to the SQLite file named by
 `--notes-db` and an `attachments/` directory beside it, and each entry is
 mirrored as a markdown file (plus its attachments) into
-`{experiment}/logbook/Y2026/09-Sep/26_0911/…` on the share — a tree the
+`{experiment}/logbook/Y2026/09-Sep/26_0911/…` on the share (Day intro
+notes at the day's root, the Summary and Calibrations sections in
+`summary/` and `calibrations/`, a scan's in `ScanNNN/`) — a tree the
 logbook owns, with the data tree's date shape but outside it. It never
 enters `scans/` and never creates a scan folder (pinned in
 `tests/test_mirror.py` and

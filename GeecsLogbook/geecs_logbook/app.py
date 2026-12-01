@@ -46,7 +46,7 @@ from geecs_web_theme.web import (
 from geecs_logbook.attachments import AttachmentStore
 from geecs_logbook.mirror import ATTACHMENTS_DIR
 from geecs_logbook.models import KIT_STATE
-from geecs_logbook.routes import attachments, day, entries, month
+from geecs_logbook.routes import attachments, day, entries, month, sections
 from geecs_logbook.routes._common import STATIC_DIR, TEMPLATES_DIR, Context, initials
 from geecs_logbook.seed_templates import SeedTemplates
 from geecs_logbook.store import NotesStore
@@ -151,6 +151,7 @@ def create_app(
     if store is not None:
         entries.register(router, ctx)
         attachments.register(router, ctx)
+        sections.register(router, ctx)
     app.include_router(router)
 
     @app.get("/health")
