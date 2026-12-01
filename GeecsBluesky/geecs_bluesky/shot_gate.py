@@ -32,6 +32,7 @@ import contextlib
 import json
 import logging
 import math
+import re
 import struct
 import time
 from collections.abc import AsyncIterator, Callable
@@ -55,6 +56,42 @@ MAX_FRAME = 64 * 1024
 PROTOCOL_VERSION = 1
 
 _LENGTH = struct.Struct(">I")
+#: A not-safe reason whose failing checks stay the same is logged again at most this often (s).
+REASON_LOG_S = 30.0
+
+_NUMBER = re.compile(
+    r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|\b(?:nan|inf)\b", re.IGNORECASE
+)
+
+
+class ReasonLog:
+    """When a not-safe reason is worth a log line: its failing checks changed, or :data:`REASON_LOG_S` passed.
+
+    A server's reason carries live readings (``centroidx=1043.58 is 306.4
+    from …``) that change on nearly every frame (~10 a second), so logging
+    each new text fills the run's ``scan.log`` and the journal while a shot
+    holds. The *shape* (the reason with every number blanked) changes only
+    when another check starts or stops failing; that is logged at once, and
+    the same shape again once per interval with its current numbers. A safe
+    frame resets it, so the next not-safe reason is logged.
+    """
+
+    def __init__(self, interval: float = REASON_LOG_S) -> None:
+        self.interval = interval
+        self._shape: str | None = None
+        self._at = 0.0
+
+    def due(self, reason: str, now: float) -> bool:
+        """Whether *reason* (not safe, at monotonic *now*) should be logged; records it when so."""
+        shape = _NUMBER.sub("#", reason)
+        if shape == self._shape and now - self._at < self.interval:
+            return False
+        self._shape, self._at = shape, now
+        return True
+
+    def clear(self) -> None:
+        """A safe frame: the next not-safe reason is logged whatever its shape."""
+        self._shape = None
 
 
 @dataclass(frozen=True)
@@ -210,12 +247,15 @@ class _Link:
                 continue
             logger.info("shot gate %s connected", self.address)
             logged_down = False
+            reasons = ReasonLog()
             self.report(GateMessage(False, "connected, waiting for a frame"), False)
             reason = "the shot gate reader stopped"
             try:
                 async for body in read_frames(reader):
                     message = self.parse(body)
-                    if not message.safe and message.reason != self.latest.reason:
+                    if message.safe:
+                        reasons.clear()
+                    elif reasons.due(message.reason, time.monotonic()):
                         logger.info("shot gate: not safe — %s", message.reason)
                     self.report(message, True)
                 reason = "the shot gate closed the connection"

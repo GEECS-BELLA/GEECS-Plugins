@@ -667,6 +667,12 @@ plan stubs.  The rules:
   (never a pause), the server's time to clear the shot.
 - **Swap points**: `parse_frame` (the frame's body) and `read_frames` (the
   framing); the freshness rule is `ShotGate.permits`.
+- **The not-safe reason is logged by its shape** (`shot_gate.ReasonLog`):
+  a server's reason carries live readings that change on nearly every
+  frame, so the reader logs it when the failing checks change (the text
+  with its numbers blanked) and otherwise at most every `REASON_LOG_S`
+  (30 s); a safe frame resets it. Logging every new text put hundreds of
+  lines in one held scan's `scan.log`.
 - The worker reads profiles at environment open, so an edited gate applies
   after the configurator's apply (the reopen), like every profile edit, or
   the web scanner's reopen before a submit (the environment stamp,
