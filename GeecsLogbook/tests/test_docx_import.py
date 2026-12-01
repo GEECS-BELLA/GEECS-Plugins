@@ -132,8 +132,8 @@ class TestTranslate:
         assert body == f"### Ghost diagram\n\n{DRAWING_NOTE}\n"
         assert all("LC 8/92" not in b and "fallback text" not in b for b in bodies())
 
-    def test_a_merged_title_row_is_its_own_line_item(self) -> None:
-        """A title row spanning both columns is one cell, not a grid."""
+    def test_a_merged_title_row_is_dropped_like_a_heading_title(self) -> None:
+        """A title row spanning both columns is the sheet's title: no note of its own."""
         merged = (
             '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>'
             + p("Run cals")
@@ -142,7 +142,37 @@ class TestTranslate:
         got = bodies(
             make_docx("<w:tbl>" + merged + row("Beamsplitter", p("50:50")) + "</w:tbl>")
         )
-        assert got == ["Run cals\n", "### Beamsplitter\n\n50:50\n"]
+        assert got == ["### Beamsplitter\n\n50:50\n"]
+
+    def test_group_headings_between_tables_are_kept(self) -> None:
+        """Only the title before the first row is dropped; later headings stay as notes."""
+        doc = make_docx(
+            p("Calibrations", style="Heading1")
+            + p("Laser", style="Heading2")
+            + "<w:tbl>"
+            + row("Beamsplitter", p("50:50"))
+            + "</w:tbl>"
+            + p("Electron beam", style="Heading2")
+            + "<w:tbl>"
+            + row("Magspec", p("200A"))
+            + "</w:tbl>"
+        )
+        assert bodies(doc) == [
+            "### Beamsplitter\n\n50:50\n",
+            "### Electron beam\n",
+            "### Magspec\n\n200A\n",
+        ]
+
+    def test_a_merged_row_after_the_first_item_is_kept(self) -> None:
+        merged = (
+            '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>'
+            + p("Stage 2")
+            + "</w:tc></w:tr>"
+        )
+        doc = make_docx(
+            "<w:tbl>" + row("A", p("1")) + merged + row("B", p("2")) + "</w:tbl>"
+        )
+        assert bodies(doc) == ["### A\n\n1\n", "Stage 2\n", "### B\n\n2\n"]
 
     def test_literal_marker_text_stays_text(self) -> None:
         """No sentence in the document can become an image."""

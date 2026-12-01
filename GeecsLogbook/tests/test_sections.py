@@ -250,6 +250,42 @@ class TestCopyForward:
         listed = writable.get(f"/api/day/{DAY}/entries").json()
         assert [e["entry_id"] for e in listed] == [c["entry_id"] for c in copies]
 
+    def test_an_edit_below_the_line_does_not_stack_lines(
+        self, writable: TestClient
+    ) -> None:
+        """An update written after the provenance line still loses the old line."""
+        _cal(writable, "2026-09-08", "50:50")
+        [first] = writable.post(
+            "/api/day/2026-09-10/sections/calibrations/copy", json={"author": "a"}
+        ).json()
+        writable.patch(
+            f"/api/entries/{first['entry_id']}",
+            json={
+                "body_md": first["body_md"] + "\n\nupdated: 60:40",
+                "editor": "a",
+                "expected_version": first["version"],
+            },
+        ).raise_for_status()
+        [second] = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        ).json()
+        assert second["body_md"].count("Copied from") == 1
+        assert second["body_md"].startswith(
+            "50:50\n\nupdated: 60:40\n\n*Copied from [2026-09-10]"
+        )
+
+    def test_the_first_cuts_leading_line_is_dropped(self, writable: TestClient) -> None:
+        _cal(
+            writable,
+            "2026-09-08",
+            "Copied from [2026-09-01](entry/abcdef123456).\n\n50:50",
+        )
+        [copy] = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        ).json()
+        assert copy["body_md"].startswith("50:50\n\n*Copied from [2026-09-08]")
+        assert copy["body_md"].count("Copied from") == 1
+
     def test_an_agent_draft_is_not_copied(self, writable: TestClient) -> None:
         """A copy must not keep an agent's draft for a person."""
         kept = _cal(writable, "2026-09-08", "kept sheet")

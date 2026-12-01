@@ -199,8 +199,12 @@ class _Translator:
         loose: list[str] = []
 
         def end_loose() -> None:
-            # A stretch of headings alone is the sheet's title: dropped.
-            if any(b.strip() and not b.startswith("#") for b in loose):
+            # Before the first row, a stretch of headings alone is the
+            # sheet's title: dropped, since the section names it. Later, a
+            # heading alone groups the rows after it and is kept as a note.
+            if any(b.strip() for b in loose) and (
+                items or any(b.strip() and not b.startswith("#") for b in loose)
+            ):
                 items.append(list(loose))
             loose.clear()
 
@@ -213,8 +217,12 @@ class _Translator:
                     loose.append(self.grid(_rows(el)))
                     continue
                 for row in rows:
-                    if row[0] is None:  # a one-cell (merged) row: loose text
-                        loose.append(row[1])
+                    if row[0] is None:  # a one-cell (merged) row
+                        # Before any labelled row it is the sheet's title,
+                        # dropped as the heading-styled one is; later it is
+                        # loose text.
+                        if items:
+                            loose.append(row[1])
                     else:
                         end_loose()
                         items.append(row)

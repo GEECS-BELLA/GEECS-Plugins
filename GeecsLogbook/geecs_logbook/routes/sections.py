@@ -49,10 +49,12 @@ logger = logging.getLogger(__name__)
 #: applies to each image inside it.
 MAX_DOCX_BYTES = 50 * 1024 * 1024
 
-#: The provenance line a copy ends with. A copy of a copy drops its
-#: source's line rather than stacking one per run.
+#: The provenance line a copy ends with. A copy of a copy drops every
+#: such line from its source, wherever an edit has left it, rather than
+#: stacking one per run — and the leading form the first cut wrote.
 _PROVENANCE = re.compile(
-    r"\n*\*Copied from \[\d{4}-\d{2}-\d{2}\]\(entry/[0-9a-f]{6,64}\)\.\*\s*\Z"
+    r"(?m)^\*Copied from \[\d{4}-\d{2}-\d{2}\]\(entry/[0-9a-f]{6,64}\)\.\*[ \t]*$"
+    r"|\ACopied from \[\d{4}-\d{2}-\d{2}\]\(entry/[0-9a-f]{6,64}\)\.\n+"
 )
 
 
@@ -222,7 +224,7 @@ def _prepare_copy(ctx: Context, src: LogEntry) -> _Prepared:
         template=src.template,
         origin=f"copied {src.entry_id} ({src.day})",
     )
-    text = _PROVENANCE.sub("", src.body_md, count=1).rstrip()
+    text = re.sub(r"\n{3,}", "\n\n", _PROVENANCE.sub("", src.body_md)).strip()
     try:
         for a in src.attachments:
             path = blobs.path(src.entry_id, a.filename)
