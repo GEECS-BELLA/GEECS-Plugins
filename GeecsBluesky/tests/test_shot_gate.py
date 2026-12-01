@@ -9,6 +9,7 @@ as the worker runs it.
 from __future__ import annotations
 
 import asyncio
+import logging
 import json
 import socket
 import struct
@@ -30,7 +31,13 @@ import geecs_bluesky.shot_gate as shot_gate_module
 from geecs_bluesky.devices.shot_control import ShotControl, ShotControlWrites
 from geecs_bluesky.exceptions import GeecsShotGateError
 from geecs_bluesky.plans.registry import TriggerProfiles, bind_plans, gate_for_run
-from geecs_bluesky.shot_gate import GateMessage, ShotGate, gate_for, parse_frame
+from geecs_bluesky.shot_gate import (
+    GateMessage,
+    ReasonLog,
+    ShotGate,
+    gate_for,
+    parse_frame,
+)
 from geecs_bluesky.plans.shot_gate import open_gate
 from tests.ca_mock_helpers import DocCollector, connect_mock
 from tests.test_strict_plans import WRITES, FakeBox, _camera, strict_count
@@ -927,3 +934,56 @@ def test_one_lapse_after_a_resumed_hold_does_not_pause_again(
     gate.armed = True  # one brief lapse at the re-check after the resume
     RE.resume()  # completes: no second pause
     assert not gate.armed and box.fires == 1
+
+
+# ------------------------------------------------- the not-safe log line
+
+
+def test_a_reason_whose_numbers_change_is_logged_once_per_interval() -> None:
+    log = ReasonLog(interval=30.0)
+    assert log.due("stage2: centroidx=1043.58 is 306.4 from Target.X=1350 (tolerance: 20)", 0.0)  # fmt: skip
+    assert not log.due("stage2: centroidx=1042.2 is 307.8 from Target.X=1350 (tolerance: 20)", 0.1)  # fmt: skip
+    assert not log.due("stage2: centroidx=-1.5e3 is nan from Target.X=1350 (tolerance: 20)", 29.9)  # fmt: skip
+    assert log.due("stage2: centroidx=1041.0 is 309 from Target.X=1350 (tolerance: 20)", 30.0)  # fmt: skip
+
+
+def test_another_check_failing_or_clearing_is_logged_at_once() -> None:
+    log = ReasonLog()
+    assert log.due("stage2: MeanCounts=0 (limit: <30)", 0.0)
+    assert log.due("stage2: MeanCounts=0 (limit: <30); stage1: MeanCounts=198.7 (limit: >120)", 0.2)  # fmt: skip
+    assert log.due("stage2: MeanCounts=0 (limit: <30)", 0.4)
+
+
+def test_a_digit_in_a_name_is_part_of_the_shape() -> None:
+    log = ReasonLog()
+    assert log.due("stage1windmill: MeanCounts=0 (limit: <30)", 0.0)
+    assert log.due("stage2windmill: MeanCounts=0 (limit: <30)", 0.1)
+    assert log.due("UC_ALineEBeam3: MeanCounts=0 (limit: <30)", 0.2)
+    assert log.due("UC_ALineEBeam4: MeanCounts=0 (limit: <30)", 0.3)
+    assert not log.due("UC_ALineEBeam4: MeanCounts=12.5 (limit: <30)", 0.4)
+
+
+def test_a_safe_frame_lets_the_next_not_safe_reason_through() -> None:
+    log = ReasonLog()
+    assert log.due("stage2: MeanCounts=0 (limit: <30)", 0.0)
+    log.clear()
+    assert log.due("stage2: MeanCounts=1 (limit: <30)", 0.1)
+
+
+async def test_a_holding_reader_logs_a_changing_reason_once(
+    server: FakeGateServer, caplog: pytest.LogCaptureFixture
+) -> None:
+    gate = ShotGate("127.0.0.1", server.port)
+    await gate.start()
+    try:
+        assert await gate.wait_connected(5)
+        with caplog.at_level(logging.INFO, logger="geecs_bluesky.shot_gate"):
+            for i in range(20):
+                server.set_frame(frame_body(False, f"cam: centroidx={1000 + i}.5 (tolerance: 20)", stamp=time.time()))  # fmt: skip
+                await asyncio.sleep(0.02)
+            await asyncio.sleep(0.1)
+        # The fake server's own first frame may land in the window too: count the reason sent.
+        lines = [r for r in caplog.records if "centroidx" in r.getMessage()]
+        assert len(lines) == 1, [r.getMessage() for r in lines]
+    finally:
+        await gate.stop()
