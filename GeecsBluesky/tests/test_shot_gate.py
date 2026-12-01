@@ -982,7 +982,8 @@ async def test_a_holding_reader_logs_a_changing_reason_once(
                 server.set_frame(frame_body(False, f"cam: centroidx={1000 + i}.5 (tolerance: 20)", stamp=time.time()))  # fmt: skip
                 await asyncio.sleep(0.02)
             await asyncio.sleep(0.1)
-        lines = [r for r in caplog.records if "not safe" in r.getMessage()]
+        # The fake server's own first frame may land in the window too: count the reason sent.
+        lines = [r for r in caplog.records if "centroidx" in r.getMessage()]
         assert len(lines) == 1, [r.getMessage() for r in lines]
     finally:
         await gate.stop()
