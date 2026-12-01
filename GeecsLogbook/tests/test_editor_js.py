@@ -1,20 +1,21 @@
-"""``editor.js`` loads on a day page: every name it calls at load exists.
+"""``editor.js`` loads on a day page that holds a copy form.
 
-The script wires the whole page in one pass, so a call to a name that no
-longer exists throws before the page-wide click handler is registered, and
+The script wires the whole page in one pass, so a call to a name that does
+not exist throws before the page-wide click handler is registered, and
 every composer, Keep, Edit and Delete on the page goes dead. Run under node
-against a stub page that holds one copy form, the one branch that reads the
-remembered operator name at load.
+against a stub page that holds one copy form and nothing else: the copy
+form's branch is the one covered (it reads the remembered operator name at
+load); a composer's own branches are not run here.
 """
 
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+from geecs_web_theme.testing import node_available
 
 _EDITOR = Path(__file__).resolve().parents[1] / "geecs_logbook/static/editor.js"
 
@@ -44,7 +45,7 @@ global.fetch = () => new Promise(() => {});
 
 
 def _load() -> dict:
-    if shutil.which("node") is None:  # pragma: no cover - CI and dev machines have it
+    if not node_available():  # pragma: no cover - CI and dev machines have it
         pytest.skip("node not available")
     script = (
         _HARNESS
