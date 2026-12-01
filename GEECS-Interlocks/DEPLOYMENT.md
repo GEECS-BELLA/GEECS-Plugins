@@ -102,7 +102,9 @@ service yet.
   configuration holds no interlock. The page shows the configuration's
   name and a verdict.
 - `poetry run geecs-interlocks listen <host>:<stream port>` from any clone
-  prints the frames Master Control receives.
+  prints the frames Master Control receives. Each stream serves at most 16
+  clients at once; a connection beyond that is closed at once and logged
+  ("refused ... already 16 clients").
 - `journalctl -u geecs-interlocks`: the start line names the file and the
   stream's address; every arm and reload names the operator.
 

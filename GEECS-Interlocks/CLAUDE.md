@@ -91,6 +91,11 @@ the code.
   (`Snapshot.mono`) so a wall-clock step cannot hide it, `StatusServer`
   sends `render_stalled` instead of re-sending the last verdict. Every
   reader treats an old snapshot as no snapshot.
+- **A stream keeps accepting until it is stopped.** An accept error or a
+  thread that cannot start is logged and retried after
+  `status_server.ACCEPT_BACKOFF_S`; each stream serves at most
+  `status_server.MAX_CLIENTS` (16) clients and closes a connection beyond
+  it at once, so idle connections cannot exhaust the process.
 - **The page never keeps a verdict it stopped hearing.** Past 2 s without
   a snapshot it says "No signal", shows the last verdict with its time and
   greys every chip (`web/static/interlocks.js`).
