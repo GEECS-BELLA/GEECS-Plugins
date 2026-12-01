@@ -191,7 +191,7 @@ class TestCopyForward:
         assert copy["day"] == DAY and copy["section"] == "calibrations"
         assert copy["author"] == "T. New" and copy["entry_id"] != src["entry_id"]
         assert copy["body_md"] == (
-            f"Copied from [2026-09-08](entry/{src['entry_id']}).\n\nbeamsplitter 50:50"
+            f"beamsplitter 50:50\n\n*Copied from [2026-09-08](entry/{src['entry_id']}).*"
         )
 
     def test_a_copy_of_a_copy_carries_one_provenance_line(
@@ -205,7 +205,9 @@ class TestCopyForward:
             f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
         ).json()
         assert second["body_md"].count("Copied from") == 1
-        assert second["body_md"].startswith("Copied from [2026-09-10]")
+        assert second["body_md"].startswith(
+            "beamsplitter 50:50\n\n*Copied from [2026-09-10]"
+        )
 
     def test_attachments_are_copied_and_relinked(self, writable: TestClient) -> None:
         src = _cal(writable, "2026-09-08")
@@ -232,6 +234,22 @@ class TestCopyForward:
         served = writable.get(f"/{new_link}")
         assert served.status_code == 200 and served.content == PNG
 
+    def test_a_sheet_of_items_is_copied_in_order_and_folds_to_labels(
+        self, writable: TestClient
+    ) -> None:
+        """One note per calibration: the copy keeps the order, and each still folds to its label."""
+        from geecs_logbook.render import summarize
+
+        labels = ["Beamsplitter", "1BL Ghost", "HPD"]
+        for label in labels:
+            _cal(writable, "2026-09-08", f"### {label}\n\nvalue")
+        copies = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        ).json()
+        assert [summarize(c["body_md"]) for c in copies] == labels
+        listed = writable.get(f"/api/day/{DAY}/entries").json()
+        assert [e["entry_id"] for e in listed] == [c["entry_id"] for c in copies]
+
     def test_an_agent_draft_is_not_copied(self, writable: TestClient) -> None:
         """A copy must not keep an agent's draft for a person."""
         kept = _cal(writable, "2026-09-08", "kept sheet")
@@ -250,9 +268,9 @@ class TestCopyForward:
         copies = writable.post(
             f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
         ).json()
-        assert [c["body_md"].split("\n\n", 1)[1] for c in copies] == ["kept sheet"]
-        assert copies[0]["body_md"].startswith(
-            f"Copied from [2026-09-08](entry/{kept['entry_id']})"
+        assert [c["body_md"].split("\n\n", 1)[0] for c in copies] == ["kept sheet"]
+        assert copies[0]["body_md"].endswith(
+            f"*Copied from [2026-09-08](entry/{kept['entry_id']}).*"
         )
 
     def test_only_drafts_is_a_404(self, writable: TestClient) -> None:

@@ -8,13 +8,14 @@ section starts as a copy of the last one and is edited from there. A copy
 is a person's act — the logbook creates nothing on its own — and makes
 ordinary entries: the copier is their author, each carries its own copy of
 every attachment (so the day's mirror folder stands alone on the share),
-and its body opens with a permalink to the entry it came from. Only
+and its body ends with a permalink to the entry it came from (at the end,
+so a folded note still shows its own first line, the item's label). Only
 **kept** entries are copied: an agent's draft is not part of the sheet
 until a person keeps it, and a copy must not keep it for them.
 
 An import is the first sheet's way in: a Word calibration sheet
-translated by :mod:`geecs_logbook.docx_import`, its images stored as the
-entry's attachments.
+translated by :mod:`geecs_logbook.docx_import` into one entry per
+calibration item, in the sheet's order, each with its own images.
 
 Both write every file first and the rows after, and the first row's
 create refuses a section that already has an entry under the store's
@@ -48,10 +49,10 @@ logger = logging.getLogger(__name__)
 #: applies to each image inside it.
 MAX_DOCX_BYTES = 50 * 1024 * 1024
 
-#: The provenance line a copy opens with. A copy of a copy drops its
+#: The provenance line a copy ends with. A copy of a copy drops its
 #: source's line rather than stacking one per run.
 _PROVENANCE = re.compile(
-    r"\ACopied from \[\d{4}-\d{2}-\d{2}\]\(entry/[0-9a-f]{6,64}\)\.\n+"
+    r"\n*\*Copied from \[\d{4}-\d{2}-\d{2}\]\(entry/[0-9a-f]{6,64}\)\.\*\s*\Z"
 )
 
 
@@ -67,8 +68,8 @@ class SectionCopy(BaseModel):
 
 
 def provenance(source: LogEntry) -> str:
-    """The line a copy of ``source`` opens with."""
-    return f"Copied from [{source.day}](entry/{source.entry_id}).\n\n"
+    """The line a copy of ``source`` ends with."""
+    return f"*Copied from [{source.day}](entry/{source.entry_id}).*"
 
 
 @dataclass
@@ -116,11 +117,12 @@ def register(router: APIRouter, ctx: Context) -> None:
     @router.post("/api/day/{day}/sections/{section}/import", status_code=201)
     def _import(
         day: str, section: Section, file: UploadFile, author: str = Form(...)
-    ) -> LogEntry:
-        """Translate an uploaded .docx into one entry in ``day``'s ``section``.
+    ) -> list[LogEntry]:
+        """Translate an uploaded .docx into ``day``'s ``section``, one entry per item.
 
         409 when the section already has entries; 413 over the size cap;
-        422 for an empty author or a file that is not a readable .docx.
+        422 for an empty author, a file that is not a readable .docx, or
+        one with nothing in it to import.
         """
         parse_day(day)
         author = author.strip()
@@ -134,13 +136,14 @@ def register(router: APIRouter, ctx: Context) -> None:
                 detail=f"document over the {MAX_DOCX_BYTES // (1024 * 1024)} MiB cap",
             )
         try:
-            translated = docx_import.translate(data)
+            items = docx_import.translate(data)
         except docx_import.DocxError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if not items:
+            raise HTTPException(status_code=422, detail="nothing in it to import")
         source = "".join(c for c in (file.filename or "a .docx") if c.isprintable())
-        steps = [lambda: _prepare_import(ctx, translated, source[:120])]
-        [entry] = _commit(ctx, day, section, author, _prepare(ctx, steps))
-        return entry
+        steps = [lambda t=t: _prepare_import(ctx, t, source[:120]) for t in items]
+        return _commit(ctx, day, section, author, _prepare(ctx, steps))
 
 
 def _refuse_if_started(ctx: Context, day: str, section: str) -> None:
@@ -219,7 +222,7 @@ def _prepare_copy(ctx: Context, src: LogEntry) -> _Prepared:
         template=src.template,
         origin=f"copied {src.entry_id} ({src.day})",
     )
-    text = _PROVENANCE.sub("", src.body_md, count=1)
+    text = _PROVENANCE.sub("", src.body_md, count=1).rstrip()
     try:
         for a in src.attachments:
             path = blobs.path(src.entry_id, a.filename)
@@ -238,7 +241,7 @@ def _prepare_copy(ctx: Context, src: LogEntry) -> _Prepared:
     except OSError:
         blobs.discard(new.entry_id)
         raise
-    new.body_md = provenance(src) + text
+    new.body_md = f"{text}\n\n{provenance(src)}" if text else provenance(src)
     return new
 
 
