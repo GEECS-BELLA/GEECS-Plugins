@@ -221,8 +221,8 @@ opens this page.
    not a dry run (the dry run is the API's `POST /api/preflight`).
 
    The worker reads its trigger profiles, the scan-variable catalogue, the
-   experiment defaults, the native-device registry and the shot offsets
-   only when its environment opens. When the scan's own profile or one of
+   default trigger profile, the native-device registry and the shot
+   offsets only when its environment opens. When the scan's own profile or one of
    those shared files was saved after that, Start **reopens the worker
    environment first** (about half a minute; the `manager` chip reads
    reopening) and then queues, provided nothing runs or waits; the note

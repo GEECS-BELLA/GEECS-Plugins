@@ -680,12 +680,16 @@ class ScannerService:
     # ------------------------------------------- the worker's loaded configs
 
     def _worker_stamp(self) -> Any:
-        """What the worker loaded at its last environment open, or ``None`` (no stamp configured or readable)."""
+        """What the worker loaded at its last environment open, or ``None`` (no stamp configured or readable, or another experiment's)."""
         if self._stamp_path is None:
             return None
         from geecs_bluesky.environment_stamp import read_stamp
 
-        return read_stamp(self._stamp_path)
+        stamp = read_stamp(self._stamp_path)
+        if stamp is not None and stamp.experiment != self.experiment:
+            logger.warning("environment stamp %s is %s's, not %s's: not judged", self._stamp_path, stamp.experiment, self.experiment)  # fmt: skip
+            return None
+        return stamp
 
     def _stale_inputs(self, preset: Any, stamp: Any) -> list[str]:
         """The scan's configs that changed since the open (``[]`` without a stamp, or when the disk does not read)."""

@@ -1,7 +1,7 @@
 """What the worker loaded when its environment opened, so a client can tell the configs it runs from the configs on disk.
 
 The worker reads its trigger profiles, the scan-variable catalogue, the
-experiment defaults, the native-device registry and the shot offsets once,
+default trigger profile, the native-device registry and the shot offsets once,
 at environment open (:meth:`~geecs_bluesky.config_resolver.ConfigsRepoResolver.environment_inputs`).
 A profile saved after that is unknown to it until the next reopen, and an
 edited one runs as it was loaded. The startup profile writes one stamp per

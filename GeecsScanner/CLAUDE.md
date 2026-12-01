@@ -96,6 +96,7 @@ deploy/           the unit template + DEPLOYMENT.md
   `geecs_core.db` (the settables list and the scan-log picker), `geecs_core.pv_naming` + `aioca`
   (the readback — the scanner reads gateway PVs directly, like the
   preflight does through the client seam), and
+  `geecs_bluesky.environment_stamp` (what the worker's last open loaded),
   `geecs_bluesky.tiled.spool` (the writer's heartbeat model and reader —
   the shared side of the spool, never `tiled_writer`, the service loop),
   and `geecs_bluesky.shot_gate` (the gate client, standard library only).

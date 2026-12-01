@@ -126,12 +126,29 @@ def test_environment_inputs_digest_the_open_time_files_only(tmp_path: Path) -> N
     root = _experiment(tmp_path)
     resolver = ConfigsRepoResolver("Exp", experiments_root=tmp_path)
     inputs = resolver.environment_inputs()
-    assert sorted(inputs) == ["experiment_defaults.yaml", f"{P}Normal.yaml"]
+    assert sorted(inputs) == ["experiment_defaults.yaml#trigger_profile", f"{P}Normal.yaml"]  # fmt: skip
     (root / "shot_control_configurations" / "Normal.yaml").write_text("a: 2\n")
     (root / "shot_offsets.yaml").write_text("devices: {}\n")
     after = resolver.environment_inputs()
     assert after[f"{P}Normal.yaml"] != inputs[f"{P}Normal.yaml"]
     assert "shot_offsets.yaml" in after
+
+
+def test_of_the_defaults_only_the_default_profile_counts(tmp_path: Path) -> None:
+    root = _experiment(tmp_path)
+    resolver = ConfigsRepoResolver("Exp", experiments_root=tmp_path)
+    key = "experiment_defaults.yaml#trigger_profile"
+    before = resolver.environment_inputs()[key]
+    (root / "experiment_defaults.yaml").write_text(
+        "schema_version: 1\necs_live_dump: true\n"
+    )
+    assert resolver.environment_inputs()[key] == before  # read per run: no reopen
+    (root / "experiment_defaults.yaml").write_text(
+        "schema_version: 1\ntrigger_profile: Normal\n"
+    )
+    assert resolver.environment_inputs()[key] != before
+    (root / "experiment_defaults.yaml").write_text("{ not: yaml: [\n")
+    assert resolver.environment_inputs()[key] not in (before,)
 
 
 def test_an_unreachable_experiment_raises_never_reads_empty(tmp_path: Path) -> None:

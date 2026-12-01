@@ -172,3 +172,14 @@ def test_without_a_stamp_path_nothing_changes(client, manager) -> None:
     assert r.status_code == 200 and manager.reopens == 0
     outcomes = manager._running["kwargs"]["md"]["geecs"]["submission"]["preflight"]
     assert all(o["check"] != "worker_configs" for o in outcomes)
+
+
+def test_another_experiments_stamp_is_not_judged(wc_client, manager, resolver, stamp_file) -> None:  # fmt: skip
+    stamp = read_stamp(stamp_file)
+    write_stamp(stamp_file, stamp.model_copy(update={"experiment": "Other"}))
+    resolver.inputs[f"{P}standard_1hz.yaml"] = "a2"
+    r = _submit(wc_client, _doc(wc_client, "standard_1hz"))
+    assert r.status_code == 200 and manager.reopens == 0
+    outcomes = manager._running["kwargs"]["md"]["geecs"]["submission"]["preflight"]
+    [o] = [o for o in outcomes if o["check"] == "worker_configs"]
+    assert o["result"] == "skipped"
