@@ -258,15 +258,20 @@ class NativeSettables:
     def _load_readback_map(self) -> None:
         try:
             self._axes()
-        except _REGISTRY_ERRORS as exc:  # left unset: the next call reads it again
+        except (
+            _REGISTRY_ERRORS
+        ) as exc:  # the last good map stands; the next call reads again
             logger.warning("native device registry unreadable: %s", exc)
 
     async def readback_pv(self, device: str, variable: str) -> Optional[str]:
         """The native readback PV of ``device:variable``, or ``None`` when it is not a native axis.
 
-        Called on the app's loop: a dict lookup, except before any
-        registry read has succeeded, when it reads the registry on a thread.
+        Called on the app's loop.  The registry is read on every call, on a
+        thread (as the list reads it per request), so a readback or a setup
+        diff follows a registry change without waiting for a list request:
+        a stale map would read a new motor axis at its bare record, the
+        setpoint ``.VAL``, as its position.  A failed read keeps the last
+        good map.
         """
-        if self._readback_pvs is None:
-            await asyncio.to_thread(self._load_readback_map)
+        await asyncio.to_thread(self._load_readback_map)
         return (self._readback_pvs or {}).get((device.casefold(), variable.casefold()))

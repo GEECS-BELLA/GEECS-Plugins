@@ -283,3 +283,19 @@ def test_a_failed_first_registry_read_is_tried_again(monkeypatch) -> None:
     resolver.error = None  # the share is back
     pv = asyncio.run(native.readback_pv("U_Velmex", "m1"))
     assert pv == "exp:u_velmex:m1.RBV" and resolver.reads == 2
+
+
+def test_the_readback_follows_a_registry_change_without_a_list_request() -> None:
+    """#1468 P2: an axis added after the first read reads its .RBV, never the bare record (.VAL)."""
+    import asyncio
+
+    resolver = _Resolver()
+    native = NativeSettables(resolver, "Exp", read_ctrl=_Reader({}))
+    assert asyncio.run(native.readback_pv("U_Velmex", "m1")) == "exp:u_velmex:m1.RBV"
+    resolver.doc = {
+        "schema_version": 1,
+        "devices": {"U_Velmex": {"kind": "epics_motor", "axes": ["m1", "m2"]}},
+    }  # the configurator's apply, no /api/settables in between
+    assert asyncio.run(native.readback_pv("U_Velmex", "m2")) == "exp:u_velmex:m2.RBV"
+    resolver.error = OSError("share blip")  # a failed read keeps the last good map
+    assert asyncio.run(native.readback_pv("U_Velmex", "m2")) == "exp:u_velmex:m2.RBV"
