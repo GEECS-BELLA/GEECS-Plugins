@@ -181,6 +181,55 @@ class DemoPresets:
         return SavedPreset(path=f"demo/presets/{name}.yaml", commit=None, message=f"preset {name!r} kept in memory (demo: the configurator would commit it)")  # fmt: skip
 
 
+class DemoInterlocks:
+    """The interlock server, in memory: sample configurations, a switch kept until the process ends.
+
+    *refuse* names configurations the server refuses (its 409, the old
+    interlocks kept); *down* makes every request fail as an unreachable
+    server does.
+    """
+
+    enabled = True
+
+    def __init__(
+        self,
+        saved: Optional[list[str]] = None,
+        running: Optional[str] = "standard",
+        *,
+        refuse: Optional[set[str]] = None,
+        down: bool = False,
+    ) -> None:
+        self.saved = sorted(saved if saved is not None else ["standard", "laser_only", "gas_jet"])  # fmt: skip
+        self.running = running
+        self.refuse = set(refuse or ())
+        self.down = down
+        self.switches: list[tuple[str, str]] = []  # (config, operator)
+
+    def _check(self) -> None:
+        from geecs_scanner.service.errors import ScannerError
+
+        if self.down:
+            raise ScannerError("peer_unreachable", "the interlock server did not answer (demo: down)")  # fmt: skip
+
+    def configs(self) -> Any:
+        """The running and saved configurations."""
+        from geecs_scanner.service.interlocks import InterlockConfigs
+
+        self._check()
+        return InterlockConfigs(running=self.running, saved=list(self.saved))
+
+    def switch(self, name: str, *, operator: str) -> str:
+        """Run *name*; refused (the old interlocks kept) for an unknown or refused name."""
+        from geecs_scanner.service.errors import ScannerError
+
+        self._check()
+        if name not in self.saved or name in self.refuse:
+            raise ScannerError("policy_refusal", f"the interlock server refused to switch to {name!r} and keeps its current interlocks: no valid configuration {name!r}")  # fmt: skip
+        self.running = name
+        self.switches.append((name, operator))
+        return f"now running {name!r} (demo)"
+
+
 class DemoResolver:
     """An in-memory stand-in for ``ConfigsRepoResolver``."""
 

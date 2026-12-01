@@ -62,6 +62,24 @@ class ShotGateOut(BaseModel):
     profile: str = Field(default="", description="The trigger profile asked about")
 
 
+class InterlocksOut(BaseModel):
+    """The interlock server's configurations, for the form's choice (``GET /api/interlocks``).
+
+    ``enabled`` false when no server is configured (the choice hidden).
+    ``state``: ``ok`` read, ``failed`` the server did not answer
+    (``detail`` says why). A switch made from here lasts until the
+    interlock server restarts, which returns it to its configured file.
+    """
+
+    enabled: bool = False
+    running: Optional[str] = Field(default=None, description="What the server runs now")
+    saved: list[str] = Field(
+        default_factory=list, description="The saved configurations, sorted"
+    )
+    state: str = Field(default="unknown", description="A kit status word")
+    detail: str = ""
+
+
 class StatusOut(BaseModel):
     """One poll of the manager, plus the readiness verdict over it."""
 
@@ -227,6 +245,11 @@ class SubmitIn(BaseModel):
     append: bool = Field(
         default=False,
         description="Add behind the waiting items of a started queue (refused when stopped)",
+    )
+    interlocks: Optional[str] = Field(
+        default=None,
+        description="The interlock configuration the server runs for this scan; "
+        "null or 'none' leaves the server as it is",
     )
 
 

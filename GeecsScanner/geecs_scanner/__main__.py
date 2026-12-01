@@ -26,6 +26,7 @@ def build_service(
     portal_url: str = "",
     configurator_url: str = "",
     configurator_browser_url: str = "",
+    interlocks_url: str = "",
 ):
     """Assemble the service for real or demo mode."""
     from geecs_scanner.service import StreamCache, ScannerService
@@ -34,6 +35,7 @@ def build_service(
     if demo:
         from geecs_scanner.service.demo import (
             DemoDeviceTypes,
+            DemoInterlocks,
             DemoQueueClient,
             DemoReadback,
             DemoResolver,
@@ -64,10 +66,12 @@ def build_service(
             logged_variables=DemoLoggedVariables(),
             presets=DemoPresets(resolver),
             device_types=DemoDeviceTypes(),
+            interlocks=DemoInterlocks(),
         )
     from geecs_bluesky.config_resolver import ConfigsRepoResolver
     from geecs_bluesky.qs_client import make_queue_client
 
+    from geecs_scanner.service.interlocks import HttpInterlockServer
     from geecs_scanner.service.preset_saver import ConfiguratorPresets
     from geecs_scanner.service.scan_log_list import (
         FILE_NAME,
@@ -91,6 +95,7 @@ def build_service(
         presets=ConfiguratorPresets(configurator_url, experiment)
         if configurator_url
         else None,
+        interlocks=HttpInterlockServer(interlocks_url) if interlocks_url else None,
     )
 
 
@@ -135,6 +140,13 @@ def main() -> None:
         "scanner's origin in GEECS_CONFIGURATOR_CORS_ORIGINS); empty hides it",
     )
     parser.add_argument(
+        "--interlocks-url",
+        default="",
+        help="the GEECS-Interlocks server as this process reaches it (a site value, "
+        "e.g. http://127.0.0.1:8600): the form's interlocks choice switches its "
+        "configuration before a scan is queued; empty hides the choice",
+    )
+    parser.add_argument(
         "--demo",
         action="store_true",
         help="serve over an in-memory manager that runs scans by itself; contacts nothing",
@@ -162,6 +174,7 @@ def main() -> None:
         portal_url=args.portal_url,
         configurator_url=args.configurator_url,
         configurator_browser_url=args.configurator_browser_url,
+        interlocks_url=args.interlocks_url,
     )
     app = create_app(service, root_path=args.root_path)
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level.lower())

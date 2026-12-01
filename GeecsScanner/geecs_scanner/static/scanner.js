@@ -137,6 +137,40 @@
   }
   function tickGate() { if (!gateBusy) pollGate(); }
 
+  /* The interlock configuration the server runs for this scan: "none" leaves
+   * it as it is; a name is switched by the scanner at submit (refused there
+   * unless nothing runs or waits — the server decides, never this page).
+   * Listed at load and again whenever the choice is opened; the choice
+   * survives a refresh while its name is still saved. */
+  function renderInterlocks(i) {
+    var field = $("interlocks-field"), sel = $("interlocks"), hint = $("interlocks-hint");
+    field.hidden = !(i && i.enabled);
+    if (field.hidden) return;
+    var keep = sel.value || "none";
+    var names = ["none"].concat(i.saved || []);
+    var have = Array.prototype.map.call(sel.options, function (o) { return o.value; });
+    if (have.join("\n") !== names.join("\n")) {
+      // rebuilt only when the list changed: replacing the options closes or jumps an open popup
+      sel.textContent = "";
+      sel.appendChild(option("none", "none · leave as it is"));
+      (i.saved || []).forEach(function (n) { sel.appendChild(option(n, n)); });
+      sel.value = (i.saved || []).indexOf(keep) >= 0 ? keep : "none";
+    }
+    if (i.state === K.ok) hint.textContent = i.running ? "running: " + i.running : "running: nothing loaded";
+    else hint.textContent = "interlock server unreachable";
+    hint.title = i.detail || "";
+  }
+  function refreshInterlocks() {
+    return api("/api/interlocks").then(renderInterlocks, function (e) {
+      $("interlocks-hint").textContent = "interlocks: " + e.message;
+    });
+  }
+  function interlocksChoice() {
+    return $("interlocks-field").hidden ? null : ($("interlocks").value || "none");
+  }
+  $("interlocks").addEventListener("focus", refreshInterlocks);
+  $("interlocks").addEventListener("mousedown", function () { if (document.activeElement === $("interlocks")) refreshInterlocks(); });
+
   /* ------------------------------------------------------------- now */
 
   function fmtAge(s) { return s < 0 ? "" : s.toFixed(1) + " s"; }
@@ -265,6 +299,7 @@
   $("trig").addEventListener("change", pollGate);
   pollGate();
   setInterval(tickGate, GATE_POLL_MS);
+  refreshInterlocks();
 
   /* ------------------------------------------------------------- queue */
 
@@ -922,10 +957,11 @@
 
   function submit(preset, acknowledged, clearPending) {
     S.pendingAckDone = acknowledged;
-    post("/api/submit", { preset: preset, acknowledged: acknowledged, operator: operator(), clear_pending: clearPending, append: !!S.pendingAppend })
+    post("/api/submit", { preset: preset, acknowledged: acknowledged, operator: operator(), clear_pending: clearPending, append: !!S.pendingAppend, interlocks: interlocksChoice() })
       .then(function (out) {
         $("verb-note").textContent = "Queued: " + out.summary + (out.planned_shots ? " (" + out.planned_shots + " shots)" : "");
         refreshQueue();
+        refreshInterlocks();
       })
       .catch(function (e) {
         if (e.status === 409 && e.payload.pending_items && S.pendingAppend) { showError("Not added: " + e.message); return; }
