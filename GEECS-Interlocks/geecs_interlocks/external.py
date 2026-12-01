@@ -31,6 +31,8 @@ logger = logging.getLogger(__name__)
 
 #: How often a listener wakes to notice :meth:`UdpListener.stop`.
 RECV_POLL_S = 0.5
+#: Seconds a listener waits after a receive error before it retries.
+RECV_BACKOFF_S = 0.5
 #: The longest packet text kept for display.
 RAW_KEPT = 200
 #: A safe packet: its first word is ``safe`` (a whole word: ``safety`` is not).
@@ -160,17 +162,34 @@ class UdpListener:
             self._socket = None
 
     def _loop(self) -> None:
-        assert self._socket is not None
-        while not self._stop.is_set():
-            try:
-                payload, sender = self._socket.recvfrom(4096)
-            except TimeoutError:
-                continue
-            except OSError:
-                if not self._stop.is_set():
-                    logger.exception("UDP %d: receive failed", self.address[1])
-                return
-            self.receive(payload, sender[0])
+        """Receive until :meth:`stop`; a receive error is retried, any other end reads unsafe."""
+        sock = self._socket
+        assert sock is not None
+        port = self.address[1]
+        try:
+            while not self._stop.is_set():
+                try:
+                    payload, sender = sock.recvfrom(4096)
+                except TimeoutError:
+                    continue
+                except OSError as exc:
+                    if self._stop.is_set():
+                        return
+                    logger.warning("UDP %d: receive failed (%s); retrying", port, exc)
+                    self._stop.wait(RECV_BACKOFF_S)
+                    continue
+                self.receive(payload, sender[0])
+        finally:
+            if not self._stop.is_set():
+                self._dead(port)
+
+    def _dead(self, port: int) -> None:
+        """Make every reading unsafe: nothing listens any more, so no state is kept."""
+        logger.error("UDP %d: listener stopped; the signal reads unsafe", port)
+        with self._lock:
+            dead = SignalReading(True, time.monotonic(), "listener stopped")
+            self._reading = dead
+            self._by_sender = {s: dead for s in self._by_sender}
 
     def receive(self, payload: bytes, sender: str = "") -> None:
         """Take one packet: its state, its text and its time."""

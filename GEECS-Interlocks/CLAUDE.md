@@ -79,8 +79,13 @@ the code.
   a rebuilt listener would forget the last state and read unsafe until the
   next one. A reload that names a port it cannot bind is refused whole, and
   a failed reload closes only the ports it opened.
+- **A listener never outlives its loop with a state.** A receive error is
+  logged and retried (`external.RECV_BACKOFF_S`); a loop that ends other
+  than by `stop()` makes every reading on its port unsafe ("listener
+  stopped").
 - **A packet reads safe only when its first word is `safe`** (any case, a
-  whole word: `safety` is not). What follows is information for operators
+  whole word: `safety` and `safe_mode` are not; punctuation ends the word,
+  so `safe: false` and `safe=0` read safe, on purpose). What follows is information for operators
   (`safe stage1 parked`); every other packet is unsafe (`stage1 safe`,
   `not safe`, `moving`), so a sender needs no hazard keyword, and no packet
   keeps the last state. The operators' rule (2026-11-25), replacing the
