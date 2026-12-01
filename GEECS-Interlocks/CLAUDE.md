@@ -64,8 +64,9 @@ the code.
   `SAFE` in a frame while another interlock was tripped. Pinned over every
   mix of states in `tests/test_wire.py`.
 - **The shot gate is a second stream, never a change to Master Control's.**
-  With `--gate-port` (site.env `GEECS_INTERLOCKS_GATE_PORT`; blank: config.ini's
-  `gate_port`, else none) the
+  With `--gate-port` (site.env `GEECS_INTERLOCKS_GATE_PORT`; blank: no gate,
+  never config.ini's, so an instance with its key unset cannot bind the
+  main experiment's gate; the flag absent: config.ini's `gate_port`) the
   same snapshot is served on that port, on the stream's host, as the JSON v1
   frame GeecsBluesky's `ShotGate` reads (`gate.py`); a trigger profile's
   `shot_gate {host, port}` names it, and the scan worker holds each strict

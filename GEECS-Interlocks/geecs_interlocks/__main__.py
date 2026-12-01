@@ -95,7 +95,8 @@ def _parser() -> argparse.ArgumentParser:
         "--gate-port",
         help=(
             "serve the shot gate (the scan worker's ShotGate protocol) on this "
-            "port, on the stream's host; blank: no gate"
+            "port, on the stream's host; blank: no gate (never config.ini's); "
+            "absent: config.ini's gate_port, else none"
         ),
     )
     serve.add_argument(
@@ -135,12 +136,15 @@ def _settings(args: argparse.Namespace) -> Settings:
             "external_host",
             "web_host",
             "web_port",
-            "gate_port",
         )
         # A blank value (an empty site.env key) is no value: never "every interface".
         if (value := getattr(args, key)) not in (None, "")
     }
-    # Validated, not copied: --gate-port arrives as text (blank means no gate).
+    # An explicitly blank --gate-port is no gate, never config.ini's: a unit
+    # whose key is unset must not bind another experiment's gate.
+    if args.gate_port is not None:
+        overrides["gate_port"] = args.gate_port or None
+    # Validated, not copied: --gate-port arrives as text.
     return Settings.model_validate({**settings.model_dump(), **overrides})
 
 

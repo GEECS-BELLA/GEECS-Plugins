@@ -233,6 +233,13 @@ class TestCli:
     def test_a_blank_gate_port_is_no_gate(self):
         assert self.parse("--gate-port", "").gate_port is None
 
+    def test_a_blank_gate_port_never_falls_back_to_config_ini(self, monkeypatch):
+        """An instance whose key is unset must not bind the main experiment's gate."""
+        main = Settings(gate_port=5002)
+        monkeypatch.setattr(Settings, "from_config_ini", classmethod(lambda cls: main))
+        assert self.parse("--gate-port", "").gate_port is None
+        assert self.parse().gate_port == 5002  # no flag at all: config.ini's
+
     def test_a_gate_port(self):
         assert self.parse("--gate-port", "5002").gate_port == 5002
 
