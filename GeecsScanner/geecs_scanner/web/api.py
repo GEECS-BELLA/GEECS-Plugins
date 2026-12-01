@@ -23,6 +23,7 @@ from geecs_scanner.service.models import (
     ConfigListOut,
     HealthOut,
     InterlocksOut,
+    InterlocksSwitchIn,
     ItemOut,
     LoggedVariablesOut,
     MoveIn,
@@ -175,6 +176,11 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
         """The interlock server's running and saved configurations; for the form's choice."""
         response.headers.update(_NO_CACHE)
         return service.interlocks()
+
+    @router.post("/api/interlocks", response_model=InterlocksOut)
+    def switch_interlocks(body: InterlocksSwitchIn) -> InterlocksOut:
+        """Run a saved interlock configuration now (the operator's pick; refused unless idle)."""
+        return service.switch_interlocks(body)
 
     @router.post("/api/preflight/trigger-profile", response_model=PreflightOut)
     def preflight_trigger_profile(body: TriggerProfilePreflightIn) -> PreflightOut:

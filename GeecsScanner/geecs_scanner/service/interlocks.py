@@ -1,4 +1,4 @@
-"""Which interlock configuration the GEECS-Interlocks server runs: listed, and switched at submit.
+"""Which interlock configuration the GEECS-Interlocks server runs: listed, and switched on the operator's pick.
 
 The interlock server (GEECS-Interlocks, a site value: ``--interlocks-url``)
 runs one of the experiment's named configurations at a time. The scanner
@@ -27,9 +27,6 @@ Send = Callable[[str, str, Optional[bytes]], tuple[int, bytes]]
 
 #: One round trip's bound (seconds): the server answers from memory or reloads one file.
 TIMEOUT_S = 5.0
-
-#: The choice that leaves the server as it is.
-NONE = "none"
 
 
 @dataclass(frozen=True)

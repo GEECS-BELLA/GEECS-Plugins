@@ -154,7 +154,7 @@
           <div class="fields">
             <div class="field"><label for="shots">shots per step</label><input id="shots" type="number" min="1" step="1" value="10"><span class="hint" id="shots-hint">shots_per_step</span><span class="err" id="err-shots">At least one shot.</span></div>
             <div class="field"><label for="trig">trigger profile</label><select id="trig" title="shot_control_configurations/ · the worker learns new or edited profiles at its next environment open; a scan naming one before that is refused there"></select></div>
-            <div class="field" id="interlocks-field" hidden><label for="interlocks">interlocks</label><select id="interlocks" title="Which configuration the interlock server runs for this scan. none leaves the server as it is. A name switches the server before the scan is queued, allowed only while nothing runs or waits (the same name as the running one always is). The switch lasts until the interlock server restarts, which returns it to its configured file. Whether shots wait for the interlocks is the trigger profile&#39;s shot gate."><option value="none">none · leave as it is</option></select><span class="hint" id="interlocks-hint">running: —</span></div>
+            <div class="field" id="interlocks-field" hidden><label for="interlocks">interlocks</label><select id="interlocks" title="The configuration the interlock server runs now. Picking another asks to confirm, then switches the server at once, for every reader (Master Control included); allowed only while nothing runs or waits, and it needs your name. The switch lasts until the interlock server restarts, which returns it to its configured file. Whether shots wait for the interlocks is the trigger profile&#39;s shot gate."><option value="" disabled>— nothing loaded —</option></select><span class="hint" id="interlocks-hint">running: —</span></div>
             <div class="field"><label for="native-save">LabVIEW files</label><select id="native-save" title="Whether cameras on a file-plugin host also write their LabVIEW per-shot files (PNGs) beside the plugin's HDF5 stack. Experiment default = experiment_defaults.yaml, read by the worker at every scan. Cameras without a file plugin always write their native files."><option value="">experiment default</option><option value="true">on · PNGs beside the stack</option><option value="false">off · plugin stacks only</option></select></div>
             <div class="field"><label for="period">shot period</label><input id="period" type="number" min="0" step="any" placeholder="auto"><span class="hint">seconds</span></div>
             <div class="field wide"><label for="desc">description</label><input id="desc" placeholder="what this scan is for"></div>
@@ -452,6 +452,15 @@
     <h4 id="dlg-title-h">Scan title</h4>
     <div class="field"><label for="title-box">description</label><input id="title-box" placeholder="what this scan is for" autofocus></div>
     <div class="row end"><button class="btn" type="button" data-dialog-close>Cancel</button><button class="btn primary" type="button" id="do-title">Confirm</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlg-interlocks" aria-labelledby="dlg-interlocks-title">
+  <div class="body">
+    <h4 id="dlg-interlocks-title">Switch the interlocks to <strong id="dlg-interlocks-to">—</strong>?</h4>
+    <p>The interlock server stops running <strong id="dlg-interlocks-from">—</strong> and runs the new configuration now, for every reader, Master Control included. It reads unsafe until the new interlocks settle.</p>
+    <p class="dim">Refused while a scan runs or waits. Lasts until the interlock server restarts.</p>
+    <div class="row end"><button class="btn" type="button" data-dialog-close autofocus>Keep it</button><button class="btn primary" type="button" id="do-interlocks">Switch</button></div>
   </div>
 </dialog>
 

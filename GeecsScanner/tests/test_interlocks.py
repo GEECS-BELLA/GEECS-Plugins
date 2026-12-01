@@ -1,4 +1,4 @@
-"""The interlocks choice: listed from the interlock server, switched at submit only while idle."""
+"""The interlocks choice: listed from the interlock server, switched on the operator's pick only while idle."""
 
 from __future__ import annotations
 
@@ -49,16 +49,12 @@ def ilk_client(
     return TestClient(create_app(service))
 
 
-def _submit(client: TestClient, preset_doc: dict, interlocks: Optional[str], operator: Optional[str] = "ada"):  # fmt: skip
-    return client.post(
-        "/api/submit",
-        json={
-            "preset": preset_doc,
-            "acknowledged": ACK,
-            "operator": operator,
-            "interlocks": interlocks,
-        },  # fmt: skip
-    )
+def _submit(client: TestClient, preset_doc: dict, **extra):
+    return client.post("/api/submit", json={"preset": preset_doc, "acknowledged": ACK, "operator": "ada", **extra})  # fmt: skip
+
+
+def _switch(client: TestClient, name: str, operator: Optional[str] = "ada"):
+    return client.post("/api/interlocks", json={"configuration": name, "operator": operator})  # fmt: skip
 
 
 def _waiting(manager: DemoQueueClient) -> None:
@@ -91,94 +87,101 @@ def test_an_unreachable_server_lists_failed_never_a_500(ilk_client: TestClient, 
     assert r.json()["state"] == "failed" and "did not answer" in r.json()["detail"]
 
 
-def test_without_a_server_the_choice_is_hidden_and_a_name_refused(client: TestClient, preset_doc: dict) -> None:  # fmt: skip
+def test_without_a_server_the_choice_is_hidden_and_a_switch_refused(client: TestClient) -> None:  # fmt: skip
     assert client.get("/api/interlocks").json()["enabled"] is False
-    r = _submit(client, preset_doc, "standard")
+    r = _switch(client, "standard")
     assert r.status_code == 400 and r.json()["error"]["kind"] == "invalid_request"
-    assert _submit(client, preset_doc, "none").status_code == 200
+
+
+# ------------------------------------------------------------------ switch
+
+
+def test_a_pick_while_idle_switches_now_and_answers_the_new_listing(ilk_client, manager, interlocks) -> None:  # fmt: skip
+    r = _switch(ilk_client, "gas_jet")
+    assert r.status_code == 200, r.text
+    assert r.json()["running"] == "gas_jet"
+    assert interlocks.switches == [("gas_jet", "ada")]
+    assert manager._running is None and manager._queue == []  # nothing queued
+
+
+def test_the_running_configuration_switches_nothing_even_behind_a_scan(ilk_client, preset_doc, interlocks) -> None:  # fmt: skip
+    assert _submit(ilk_client, preset_doc).status_code == 200  # a scan runs
+    r = _switch(ilk_client, "standard", operator=None)
+    assert r.status_code == 200, r.text  # no operator needed: nothing switched
+    assert interlocks.switches == []
+
+
+def test_a_switch_while_a_scan_runs_or_waits_is_refused(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
+    assert _submit(ilk_client, preset_doc).status_code == 200  # a scan runs
+    r = _switch(ilk_client, "gas_jet")
+    assert r.status_code == 409, r.text
+    err = r.json()["error"]
+    assert err["kind"] == "policy_refusal" and err["re_state"] == "running"
+    assert "would change the interlocks of a scan" in err["message"]
+    assert interlocks.switches == [] and interlocks.running == "standard"
+    while manager.status().re_state == "running":
+        manager.step()
+    _waiting(manager)  # idle, an item waits (a failed one back at the front)
+    r = _switch(ilk_client, "gas_jet")
+    assert r.status_code == 409 and r.json()["error"]["items_in_queue"] == 1
+    assert interlocks.switches == []
+
+
+def test_a_refused_switch_relays_the_server_and_keeps_its_interlocks(ilk_client, interlocks) -> None:  # fmt: skip
+    interlocks.refuse = {"gas_jet"}
+    r = _switch(ilk_client, "gas_jet")
+    assert r.status_code == 409
+    assert "keeps its current interlocks" in r.json()["error"]["message"]
+    assert interlocks.running == "standard"
+
+
+def test_an_unreachable_server_is_peer_unreachable(ilk_client, interlocks) -> None:  # fmt: skip
+    interlocks.down = True
+    r = _switch(ilk_client, "gas_jet")
+    assert r.status_code == 502 and r.json()["error"]["kind"] == "peer_unreachable"
+
+
+@pytest.mark.parametrize("operator", [None, "", "  "])
+def test_a_switch_needs_the_operator(ilk_client, interlocks, operator) -> None:  # fmt: skip
+    r = _switch(ilk_client, "gas_jet", operator=operator)
+    assert r.status_code == 400 and "operator" in r.json()["error"]["message"]
+    assert interlocks.switches == []
+
+
+def test_a_blank_name_is_refused(ilk_client, interlocks) -> None:
+    assert _switch(ilk_client, " ").status_code in (400, 422)
+    assert interlocks.switches == []
 
 
 # ------------------------------------------------------------------ submit
 
 
-def test_none_asks_nothing_and_records_nothing(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
-    interlocks.down = True  # "none" never contacts the server
-    r = _submit(ilk_client, preset_doc, "none")
+def test_a_submit_records_what_runs_and_switches_nothing(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
+    r = _submit(ilk_client, preset_doc, interlocks="none")
+    assert r.status_code == 200, r.text
+    assert interlocks.switches == [] and interlocks.running == "standard"
+    assert manager._running["kwargs"]["md"]["geecs"]["interlocks"] == {"configuration": "standard"}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", ["gas_jet", "standard"])
+def test_an_old_page_naming_a_configuration_at_submit_is_refused_loud(ilk_client, preset_doc, manager, interlocks, name) -> None:  # fmt: skip
+    r = _submit(ilk_client, preset_doc, interlocks=name)
+    assert r.status_code == 400 and "reload the page" in r.json()["error"]["message"]
+    assert (
+        manager._running is None and manager._queue == [] and interlocks.switches == []
+    )
+
+
+def test_a_submit_queues_with_the_server_down_and_records_nothing(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
+    interlocks.down = True
+    r = _submit(ilk_client, preset_doc)
     assert r.status_code == 200, r.text
     assert "interlocks" not in manager._running["kwargs"]["md"]["geecs"]
-    assert interlocks.switches == []
 
 
-def test_the_running_configuration_switches_nothing_even_behind_a_scan(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
-    assert _submit(ilk_client, preset_doc, None).status_code == 200  # a scan runs
-    r = ilk_client.post(
-        "/api/submit",
-        json={
-            "preset": preset_doc,
-            "acknowledged": ACK,
-            "interlocks": "standard",
-            "append": True,
-        },  # fmt: skip
-    )
-    assert r.status_code == 200, r.text  # no operator needed: nothing switched
-    assert interlocks.switches == []
-    assert manager._queue[-1]["kwargs"]["md"]["geecs"]["interlocks"] == {"configuration": "standard", "switched": False}  # fmt: skip
-
-
-def test_another_configuration_while_idle_switches_then_queues(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
-    r = _submit(ilk_client, preset_doc, "gas_jet")
-    assert r.status_code == 200, r.text
-    assert interlocks.switches == [("gas_jet", "ada")]
-    assert interlocks.running == "gas_jet"
-    md = manager._running["kwargs"]["md"]["geecs"]
-    assert md["interlocks"] == {"configuration": "gas_jet", "switched": True}
-
-
-def test_a_switch_while_a_scan_runs_or_waits_is_refused_and_nothing_queued(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
-    assert _submit(ilk_client, preset_doc, None).status_code == 200  # a scan runs
-    r = ilk_client.post(
-        "/api/submit",
-        json={
-            "preset": preset_doc,
-            "acknowledged": ACK,
-            "operator": "ada",
-            "interlocks": "gas_jet",
-            "append": True,
-        },  # fmt: skip
-    )
-    assert r.status_code == 409, r.text
-    err = r.json()["error"]
-    assert err["kind"] == "policy_refusal" and err["re_state"] == "running"
-    assert "would change the interlocks of a scan" in err["message"]
-    assert manager._queue == [] and interlocks.switches == []
-    while manager.status().re_state == "running":
-        manager.step()
-    _waiting(manager)  # idle, an item waits (a failed one back at the front)
-    r = _submit(ilk_client, preset_doc, "gas_jet")
-    assert r.status_code == 409 and r.json()["error"]["items_in_queue"] == 1
-    assert [i["item_uid"] for i in manager._queue] == ["w1"] and interlocks.switches == []  # fmt: skip
-
-
-def test_a_refused_switch_queues_nothing_and_relays_the_server(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
-    interlocks.refuse = {"gas_jet"}
-    r = _submit(ilk_client, preset_doc, "gas_jet")
-    assert r.status_code == 409
-    assert "keeps its current interlocks" in r.json()["error"]["message"]
-    assert manager._running is None and manager._queue == []
-    assert interlocks.running == "standard"
-
-
-def test_an_unreachable_server_queues_nothing(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
-    interlocks.down = True
-    r = _submit(ilk_client, preset_doc, "gas_jet")
-    assert r.status_code == 502 and r.json()["error"]["kind"] == "peer_unreachable"
-    assert manager._running is None and manager._queue == []
-
-
-def test_a_switch_needs_the_operator(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
-    r = _submit(ilk_client, preset_doc, "gas_jet", operator=None)
-    assert r.status_code == 400 and "operator" in r.json()["error"]["message"]
-    assert manager._running is None and interlocks.switches == []
+def test_without_a_server_a_submit_records_nothing(client, preset_doc, manager) -> None:  # fmt: skip
+    assert _submit(client, preset_doc).status_code == 200
+    assert "interlocks" not in manager._running["kwargs"]["md"]["geecs"]
 
 
 # ------------------------------------------------------------ the HTTP client

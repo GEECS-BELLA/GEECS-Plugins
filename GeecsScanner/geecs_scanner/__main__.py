@@ -143,8 +143,8 @@ def main() -> None:
         "--interlocks-url",
         default="",
         help="the GEECS-Interlocks server as this process reaches it (a site value, "
-        "e.g. http://127.0.0.1:8600): the form's interlocks choice switches its "
-        "configuration before a scan is queued; empty hides the choice",
+        "e.g. http://127.0.0.1:8600): the form's interlocks choice shows and "
+        "switches its configuration; empty hides the choice",
     )
     parser.add_argument(
         "--demo",

@@ -137,25 +137,32 @@
   }
   function tickGate() { if (!gateBusy) pollGate(); }
 
-  /* The interlock configuration the server runs for this scan: "none" leaves
-   * it as it is; a name is switched by the scanner at submit (refused there
-   * unless nothing runs or waits — the server decides, never this page).
-   * Listed at load and again whenever the choice is opened; the choice
-   * survives a refresh while its name is still saved. */
+  /* The interlock configuration the server runs: the choice shows the
+   * running one; picking another asks to confirm, then switches the server
+   * at once (refused there unless nothing runs or waits — the scanner
+   * decides, never this page). Cancelled, refused or failed: the choice
+   * goes back to what the server runs. Listed at load, after a switch, and
+   * whenever the choice is opened. */
+  var ILK = { running: null, asking: null };
+  function showRunningInterlocks() {
+    var sel = $("interlocks");
+    if (ILK.running && Array.prototype.some.call(sel.options, function (o) { return o.value === ILK.running; })) sel.value = ILK.running;
+    else sel.value = "";
+  }
   function renderInterlocks(i) {
     var field = $("interlocks-field"), sel = $("interlocks"), hint = $("interlocks-hint");
     field.hidden = !(i && i.enabled);
     if (field.hidden) return;
-    var keep = sel.value || "none";
-    var names = ["none"].concat(i.saved || []);
+    var names = [""].concat(i.saved || []);
     var have = Array.prototype.map.call(sel.options, function (o) { return o.value; });
     if (have.join("\n") !== names.join("\n")) {
       // rebuilt only when the list changed: replacing the options closes or jumps an open popup
       sel.textContent = "";
-      sel.appendChild(option("none", "none · leave as it is"));
+      sel.appendChild(option("", "— nothing loaded —", true));
       (i.saved || []).forEach(function (n) { sel.appendChild(option(n, n)); });
-      sel.value = (i.saved || []).indexOf(keep) >= 0 ? keep : "none";
     }
+    if (i.state === K.ok) ILK.running = i.running || null;
+    if (ILK.asking === null) showRunningInterlocks();
     if (i.state === K.ok) hint.textContent = i.running ? "running: " + i.running : "running: nothing loaded";
     else hint.textContent = "interlock server unreachable";
     hint.title = i.detail || "";
@@ -165,11 +172,31 @@
       $("interlocks-hint").textContent = "interlocks: " + e.message;
     });
   }
-  function interlocksChoice() {
-    return $("interlocks-field").hidden ? null : ($("interlocks").value || "none");
-  }
   $("interlocks").addEventListener("focus", refreshInterlocks);
   $("interlocks").addEventListener("mousedown", function () { if (document.activeElement === $("interlocks")) refreshInterlocks(); });
+  $("interlocks").addEventListener("change", function () {
+    var name = $("interlocks").value;
+    if (!name || name === ILK.running) { showRunningInterlocks(); return; }
+    if (!operator()) { showRunningInterlocks(); showError("Not switched: enter your name (operator) to switch the interlocks"); return; }
+    ILK.asking = name;
+    $("dlg-interlocks-from").textContent = ILK.running || "nothing loaded";
+    $("dlg-interlocks-to").textContent = name;
+    window.GeecsKit.confirm($("dlg-interlocks")).open();
+  });
+  $("dlg-interlocks").addEventListener("close", function () {
+    // cancelled (button or Escape) or confirmed: the choice shows what runs until the server says otherwise
+    if (ILK.asking !== null) { ILK.asking = null; showRunningInterlocks(); }
+  });
+  $("do-interlocks").addEventListener("click", function () {
+    var name = ILK.asking;
+    ILK.asking = null;
+    window.GeecsKit.confirm($("dlg-interlocks")).close();
+    if (!name) return;
+    $("interlocks-hint").textContent = "switching to " + name + "…";
+    post("/api/interlocks", { configuration: name, operator: operator() })
+      .then(function (i) { renderInterlocks(i); $("verb-note").textContent = "Interlocks: now running " + (i.running || name); })
+      .catch(function (e) { showError("Interlocks not switched: " + e.message); refreshInterlocks(); });
+  });
 
   /* ------------------------------------------------------------- now */
 
@@ -957,11 +984,10 @@
 
   function submit(preset, acknowledged, clearPending) {
     S.pendingAckDone = acknowledged;
-    post("/api/submit", { preset: preset, acknowledged: acknowledged, operator: operator(), clear_pending: clearPending, append: !!S.pendingAppend, interlocks: interlocksChoice() })
+    post("/api/submit", { preset: preset, acknowledged: acknowledged, operator: operator(), clear_pending: clearPending, append: !!S.pendingAppend })
       .then(function (out) {
         $("verb-note").textContent = "Queued: " + out.summary + (out.planned_shots ? " (" + out.planned_shots + " shots)" : "");
         refreshQueue();
-        refreshInterlocks();
       })
       .catch(function (e) {
         if (e.status === 409 && e.payload.pending_items && S.pendingAppend) { showError("Not added: " + e.message); return; }

@@ -67,8 +67,8 @@ class InterlocksOut(BaseModel):
 
     ``enabled`` false when no server is configured (the choice hidden).
     ``state``: ``ok`` read, ``failed`` the server did not answer
-    (``detail`` says why). A switch made from here lasts until the
-    interlock server restarts, which returns it to its configured file.
+    (``detail`` says why). A switch (``POST /api/interlocks``) lasts until
+    the interlock server restarts, which returns it to its configured file.
     """
 
     enabled: bool = False
@@ -78,6 +78,15 @@ class InterlocksOut(BaseModel):
     )
     state: str = Field(default="unknown", description="A kit status word")
     detail: str = ""
+
+
+class InterlocksSwitchIn(BaseModel):
+    """Run a saved interlock configuration now (``POST /api/interlocks``)."""
+
+    configuration: str = Field(description="A name GET /api/interlocks lists in saved")
+    operator: Optional[str] = Field(
+        default=None, description="Who switches (required for a change)"
+    )
 
 
 class StatusOut(BaseModel):
@@ -248,8 +257,9 @@ class SubmitIn(BaseModel):
     )
     interlocks: Optional[str] = Field(
         default=None,
-        description="The interlock configuration the server runs for this scan; "
-        "null or 'none' leaves the server as it is",
+        description="Retired (a page from before switch-on-pick): a configuration "
+        "named here is refused, so an open old page fails loud instead of queuing "
+        "under the interlocks it did not ask for; null or 'none' is accepted",
     )
 
 

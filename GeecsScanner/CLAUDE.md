@@ -35,7 +35,7 @@ geecs_scanner/
     scanlog.py    read the run's scan.log from the folder the start document names
     preset_saver.py "Save as preset": a PUT to the configurator (stdlib HTTP), which commits it
     interlocks.py the interlock server's configurations (stdlib HTTP): listed for the form,
-                  switched at submit (--interlocks-url); DemoInterlocks is its double
+                  switched on the operator's pick (--interlocks-url); DemoInterlocks is its double
     scan_log_list.py the shared scan-log list (state-dir JSON, optimistic save) + the picker's logged variables
     settables.py  the movable panel's list: GEECS-Core's numeric_settables over GeecsDb rows, cached per process
     readback.py   one aioca caget of the gateway's readback PV (geecs_core.pv_naming) — the service's one async route
@@ -264,21 +264,27 @@ deploy/           the unit template + DEPLOYMENT.md
   fire for its permission.
 - **The interlocks choice switches the server's configuration, never the
   gating.** With `--interlocks-url` (a site value) the Every scan block
-  offers `none` (the default: the server left as it is) and the interlock
-  server's saved configurations (`GET /api/interlocks`, read from its
-  `GET /api/configs`; `failed` when it does not answer, never a 500). A
-  name that differs from the running one is switched in `submit` under the
-  one lock, after the reopen check and before the add (`POST /api/reload`
-  with the operator, required): refused (`policy_refusal`) unless the
-  manager is idle and nothing waits (`verdicts.idle_refusal`) — a switch
-  would change the interlocks of a scan that runs or waits; the running
-  name switches nothing and is always allowed. A server refusal (409) is
+  shows the configuration the interlock server runs and its saved ones
+  (`GET /api/interlocks`, read from its `GET /api/configs`; `failed` when
+  it does not answer, never a 500). Picking another asks to confirm and
+  then switches the server at once (`POST /api/interlocks`
+  `{configuration, operator}` → `switch_interlocks`: the server's listing
+  read before the lock, then the idle check and the server's
+  `POST /api/reload {operator, config}` under the one lock): the operator is
+  required, and the switch is refused (`policy_refusal`) unless the
+  manager is idle and nothing waits (`verdicts.idle_refusal`) — it would
+  change the interlocks of a scan that runs or waits; the running name
+  switches nothing and is always allowed. A server refusal (409) is
   `policy_refusal` with its message, a server that does not answer
-  `peer_unreachable` (502); either way the scan is not queued.
-  `md["geecs"]["interlocks"]` records `{configuration, switched}` (absent
-  for `none`). The idle rule binds switches made through this scanner
-  only: the interlock server takes a switch from any caller at any time
-  (it knows nothing of scans), so the record is what was chosen at submit.
+  `peer_unreachable` (502); either way the server keeps what it ran and
+  the page shows it again. A submit never switches: it records what the
+  server runs as `md["geecs"]["interlocks"] = {configuration}`, read
+  before the lock (an HTTP round trip never holds Stop behind it; absent
+  without a server or an answer — a record, never a gate), and refuses a
+  body that still names a configuration (`interlocks`, an open page from
+  before the change: 400, "reload the page"). The idle rule binds
+  switches made through this scanner only: the interlock server takes a
+  switch from any caller at any time (it knows nothing of scans), so the record is what ran at submit.
   The switch is not persistent: a restart of the interlock
   server returns it to its configured file. Whether shots wait for the
   interlocks stays the trigger profile's `shot_gate` (the chip above).
