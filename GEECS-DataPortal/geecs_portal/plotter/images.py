@@ -762,8 +762,9 @@ def _output_files_stamp(
     runs again, which leaves its folder's time alone, so a kept tile of one
     is keyed on its own files too (``shot_images.output_shot_file``, one
     stat each). A sweep is reused for ``shot_images.OUTPUT_SERIES_TTL_S``,
-    so a page, its levels and its tiles share one: a re-run is noticed
-    within that bound. ``()`` for a device.
+    timed from when it ends, so a page, its levels and its tiles share one:
+    a re-run is noticed within that bound plus the time one sweep takes.
+    ``()`` for a device.
     """
     if not analysis_outputs.is_output_name(device):
         return ()
