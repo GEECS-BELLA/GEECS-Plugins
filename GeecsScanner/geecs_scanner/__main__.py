@@ -69,6 +69,7 @@ def build_service(
             interlocks=DemoInterlocks(),
         )
     from geecs_bluesky.config_resolver import ConfigsRepoResolver
+    from geecs_bluesky.environment_stamp import stamp_path
     from geecs_bluesky.qs_client import make_queue_client
 
     from geecs_scanner.service.interlocks import HttpInterlockServer
@@ -96,6 +97,7 @@ def build_service(
         if configurator_url
         else None,
         interlocks=HttpInterlockServer(interlocks_url) if interlocks_url else None,
+        environment_stamp_path=stamp_path(),
     )
 
 

@@ -166,6 +166,12 @@ class ScannerService:
         The interlock server whose configuration the form's choice switches
         (:mod:`~geecs_scanner.service.interlocks`); default: none
         configured, the choice hidden.
+    environment_stamp_path : Path, optional
+        The worker's environment stamp (:mod:`geecs_bluesky.environment_stamp`:
+        what it loaded at environment open), on this host. With it a submit
+        reopens the environment first when the scan's configs changed since
+        and nothing runs or waits, and the preflight judges
+        ``worker_configs``; default: none, the check skipped.
     """
 
     def __init__(
@@ -189,6 +195,7 @@ class ScannerService:
         device_types: Any = None,
         shot_gates: Any = None,
         interlocks: Any = None,
+        environment_stamp_path: Optional[Path] = None,
     ) -> None:
         self.client = client
         self.resolver = resolver
@@ -225,6 +232,7 @@ class ScannerService:
             interlocks = NoInterlockServer()
         #: The interlock server the form's choice switches (:mod:`.interlocks`).
         self._interlocks = interlocks
+        self._stamp_path = environment_stamp_path
         self._lock = threading.Lock()
         #: Set while :meth:`reopen_environment` closes and reopens the environment.
         self._reopening = threading.Event()
@@ -558,7 +566,10 @@ class ScannerService:
         preset = self._validate_preset(preset_doc)
         self._refuse_while_reopening()
         catalog = self._catalog()
+        stamp = self._worker_stamp()
+        reopens = bool(self._stale_inputs(preset, stamp)) and self._can_reopen()
         report = self._run_preflight(preset, catalog)
+        self._check_worker_configs(report, preset, stamp, reopens_first=reopens)
         out = _preflight_out(report)
         if report.refusal is None:
             item = self._expand(preset, catalog)
@@ -585,9 +596,15 @@ class ScannerService:
                 "(it switches the server at once), then Start",
             )
         preset = self._validate_preset(body.preset)
+        self._refuse_while_reopening()
+        stamp = self._worker_stamp()
+        reopened = self._reopen_if_stale(preset, stamp, body.operator)
+        if reopened is not None:
+            stamp = self._worker_stamp()  # the open wrote its own
         generation = self._reopen_guard()
         catalog = self._catalog()
         report = self._run_preflight(preset, catalog)
+        self._check_worker_configs(report, preset, stamp)
         if report.refusal is not None:
             raise ScannerError("invalid_request", report.refusal)
         pending = [q for q in report.questions if q.check not in set(body.acknowledged)]
@@ -657,6 +674,77 @@ class ScannerService:
             submitted_as=self.identity,
             planned_shots=summary.planned_shots,
             summary=summary.text,
+            reopened=reopened,
+        )
+
+    # ------------------------------------------- the worker's loaded configs
+
+    def _worker_stamp(self) -> Any:
+        """What the worker loaded at its last environment open, or ``None`` (no stamp configured or readable)."""
+        if self._stamp_path is None:
+            return None
+        from geecs_bluesky.environment_stamp import read_stamp
+
+        return read_stamp(self._stamp_path)
+
+    def _stale_inputs(self, preset: Any, stamp: Any) -> list[str]:
+        """The scan's configs that changed since the open (``[]`` without a stamp, or when the disk does not read)."""
+        if stamp is None:
+            return []
+        from geecs_bluesky.environment_stamp import changes
+
+        try:
+            current = self.resolver.environment_inputs()
+        except (OSError, RuntimeError) as exc:  # the preflight's check says why
+            logger.warning("configs on disk not digested: %s", exc)
+            return []
+        return changes(stamp, current, getattr(preset, "trigger_profile", None))
+
+    def _can_reopen(self) -> bool:
+        """Whether a reopen would be allowed now (no reopen running, the manager idle, nothing waits)."""
+        if self.reopening:
+            return False
+        return verdicts.reopen_refusal(self.client.status()) is None
+
+    def _reopen_if_stale(self, preset: Any, stamp: Any, operator: Optional[str]) -> Optional[str]:  # fmt: skip
+        """Reopen the environment when this scan's configs changed since it opened and nothing runs or waits; what was reopened, or ``None``.
+
+        The worker reads its trigger profiles and the other open-time inputs
+        only at environment open, so a scan queued on a stale environment
+        runs an edited profile as it was loaded and refuses a new one. A
+        reopen refused because something started meanwhile is no reopen:
+        the preflight then judges the stale configs (``worker_configs``).
+        """
+        stale = self._stale_inputs(preset, stamp)
+        if not stale or not self._can_reopen():
+            return None
+        changed = ", ".join(stale)
+        try:
+            out = self.reopen_environment(
+                ReopenIn(
+                    operator=operator or "",
+                    reason=f"before a submit: changed since the environment opened at {stamp.opened_hhmm}: {changed}",
+                )
+            )
+        except ScannerError as exc:
+            if exc.kind != "policy_refusal":
+                raise
+            logger.info("no reopen before the submit: %s", exc.message)
+            return None
+        return f"the worker reopened its environment first ({out.seconds:g} s), because {changed} changed since it opened at {stamp.opened_hhmm}"  # fmt: skip
+
+    def _check_worker_configs(self, report: Any, preset: Any, stamp: Any, *, reopens_first: bool = False) -> None:  # fmt: skip
+        """Add the ``worker_configs`` check to a report the rest of the preflight did not refuse."""
+        if report.refusal is not None or self._stamp_path is None:
+            return
+        from geecs_bluesky.qs_client import check_worker_configs
+
+        check_worker_configs(
+            report,
+            preset,
+            stamp,
+            self.resolver.environment_inputs,
+            reopens_first=reopens_first,
         )
 
     # ---------------------------------------------------- idle-only items

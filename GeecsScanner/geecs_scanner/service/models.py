@@ -271,6 +271,10 @@ class SubmitOut(BaseModel):
     submitted_as: str
     planned_shots: Optional[int] = None
     summary: str = ""
+    reopened: Optional[str] = Field(
+        default=None,
+        description="Set when the worker environment was reopened before queuing, saying which configs changed.",
+    )
 
 
 class VerbIn(BaseModel):

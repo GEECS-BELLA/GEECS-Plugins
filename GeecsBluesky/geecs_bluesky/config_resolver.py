@@ -267,6 +267,44 @@ class ConfigsRepoResolver:
         """Names accepted by :meth:`resolve_preset` (sorted; ``[]`` if none)."""
         return self._list_folder(self.PRESET_FOLDER)
 
+    def environment_inputs(self) -> dict[str, str]:
+        """``path → sha256`` of every file the worker reads at environment open, paths relative to the experiment folder.
+
+        The trigger profiles (each file of the folder), the scan-variable
+        catalogue, the experiment defaults (the default profile), the
+        native-device registry and the shot offsets: what a reopen re-reads
+        (:mod:`geecs_bluesky.environment_stamp`). A file that is absent is
+        left out, so a new file shows as added and a deleted one as removed.
+
+        Raises
+        ------
+        OSError
+            The experiment folder or a file in it cannot be read (an
+            unmounted share is not "no files").
+        RuntimeError
+            No configs root resolves.
+        """
+        import hashlib
+
+        root = self._root
+        root.stat()  # an unreachable folder raises, never reads as empty
+        paths: list[Path] = []
+        folder = root / self.TRIGGER_FOLDER
+        if folder.is_dir():
+            paths += [p for p in folder.iterdir() if p.suffix in (".yaml", ".yml")]
+        paths += [
+            root / self.SCAN_VARIABLES_FOLDER / SCAN_VARIABLES_FILENAME,
+            root / EXPERIMENT_DEFAULTS_FILENAME,
+            root / NATIVE_DEVICES_FILENAME,
+            root / SHOT_OFFSETS_FILENAME,
+        ]
+        out: dict[str, str] = {}
+        for path in sorted(paths):
+            if path.is_file():
+                rel = path.relative_to(root).as_posix()
+                out[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+        return out
+
     def resolve_preset(self, name: str) -> Preset:
         """Load preset *name* as a validated :class:`~geecs_schemas.Preset`.
 
