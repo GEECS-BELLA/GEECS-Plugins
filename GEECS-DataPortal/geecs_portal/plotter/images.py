@@ -862,6 +862,17 @@ def calibrated_tile(
         raise NoImage(str(why)) from None
 
 
+def _file_number(frame: Optional[pd.DataFrame], row: int) -> int:
+    """The number in *row*'s shot-numbered file names.
+
+    ``shot_images.row_file_shot``: ``None`` (a run that announces no shot
+    numbers) means the row itself; its ``0`` (a scan-mode row with no
+    usable announced shot) is kept, a number no file carries.
+    """
+    found = shot_images.row_file_shot(frame, row)
+    return row if found is None else found
+
+
 def _calibrated_shot(
     part: ScanRows,
     row: int,
@@ -869,10 +880,15 @@ def _calibrated_shot(
     series: tuple,
     prepare: Optional[Callable[[np.ndarray], np.ndarray]],
 ) -> Union[Frame, str]:
-    """One row of *part* as charge density on its own axes, or why it has none."""
+    """One row of *part* as charge density on its own axes, or why it has none.
+
+    The files read are the row's file number (:func:`_file_number`): a
+    scan-mode row with no announced shot has none of its own and misses,
+    never reading the row index's (another shot's) files.
+    """
     if part.frame is not None and not 1 <= row <= len(part.frame):
         return f"no shot {row} in this scan"
-    number = shot_images.row_file_shot(part.frame, row) or row
+    number = _file_number(part.frame, row)
     try:
         shot = magspec.magspec_shot(part.scan_folder, device, number, series=series)
         if shot is None:

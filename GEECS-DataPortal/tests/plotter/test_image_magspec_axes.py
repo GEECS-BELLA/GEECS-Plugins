@@ -164,6 +164,19 @@ def test_a_bin_averages_density_and_axes_index_by_index(magspec: Path) -> None:
     np.testing.assert_allclose(alone.data, _density(4))
 
 
+def test_a_scan_mode_row_with_no_announced_shot_never_reads_the_row_index(
+    magspec: Path,
+) -> None:
+    # Row 2 announced no shot; files 2 belong to the row that announced 2.
+    frame = pd.DataFrame({"Bin #": [1, 1, 2, 2], "Announced Shot": [1, None, 2, 4]})
+    with pytest.raises(images.NoImage, match="lacks its image"):
+        images.calibrated_tile(magspec, frame, NAME, (2,))
+    alone = images.calibrated_tile(magspec, frame, NAME, (1, 2))
+    np.testing.assert_allclose(alone.data, _density(1))  # row 2 left out
+    shifted = images.calibrated_tile(magspec, frame, NAME, (3,))
+    np.testing.assert_allclose(shifted.data, _density(2))  # row 3 reads file 2
+
+
 def test_a_shot_without_its_axis_tables_is_a_404_naming_why(
     client: TestClient, magspec
 ) -> None:
