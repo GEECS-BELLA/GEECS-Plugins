@@ -954,6 +954,15 @@ def test_another_check_failing_or_clearing_is_logged_at_once() -> None:
     assert log.due("stage2: MeanCounts=0 (limit: <30)", 0.4)
 
 
+def test_a_digit_in_a_name_is_part_of_the_shape() -> None:
+    log = ReasonLog()
+    assert log.due("stage1windmill: MeanCounts=0 (limit: <30)", 0.0)
+    assert log.due("stage2windmill: MeanCounts=0 (limit: <30)", 0.1)
+    assert log.due("UC_ALineEBeam3: MeanCounts=0 (limit: <30)", 0.2)
+    assert log.due("UC_ALineEBeam4: MeanCounts=0 (limit: <30)", 0.3)
+    assert not log.due("UC_ALineEBeam4: MeanCounts=12.5 (limit: <30)", 0.4)
+
+
 def test_a_safe_frame_lets_the_next_not_safe_reason_through() -> None:
     log = ReasonLog()
     assert log.due("stage2: MeanCounts=0 (limit: <30)", 0.0)

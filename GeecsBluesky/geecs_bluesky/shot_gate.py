@@ -59,8 +59,10 @@ _LENGTH = struct.Struct(">I")
 #: A not-safe reason whose failing checks stay the same is logged again at most this often (s).
 REASON_LOG_S = 30.0
 
+#: A free-standing number (never digits inside a name: ``stage2windmill``, ``UC_ALineEBeam3``).
 _NUMBER = re.compile(
-    r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|\b(?:nan|inf)\b", re.IGNORECASE
+    r"(?<![\w.])[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?(?![\w.])|\b(?:nan|inf)\b",
+    re.IGNORECASE,
 )
 
 
