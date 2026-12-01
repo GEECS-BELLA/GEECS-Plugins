@@ -175,3 +175,31 @@ async def test_an_unknown_setup_is_404_and_an_unknown_nested_one_422(env):
     nested = await run(env, "outer")
     assert nested.status_code == 422 and "ghost" in nested.json()["detail"]
     assert env.hare.puts == []
+
+
+async def test_the_workers_spelling_of_a_settable_sets_its_setpoint_and_checks_its_readback(
+    env,
+):
+    """``Current`` (any case) is the worker's name for the supply's settable: set writes current_sp, check reads current."""
+    env.hare.values[RB] = live(1.0)
+    worker = {"do": "set", "device": "ps1", "variable": "Current", "value": 1.0}
+    lower = {**worker, "variable": "current"}
+    check = {"do": "check", "device": "ps1", "variable": "CURRENT", "expected": 1}
+    library(env, zero=[worker, lower, check])
+    started = await run(env, "zero")
+    assert started.status_code == 202, started.json()
+    body = await ended(env, started.json()["runId"])
+    assert body["state"] == "done", body
+    assert [s.get("role") for s in body["steps"]] == [
+        "current_sp",
+        "current_sp",
+        "current",
+    ]
+    assert [p[:2] for p in env.hare.puts] == [(SP, 1.0), (SP, 1.0)]
+
+
+async def test_a_misspelt_variable_still_names_no_role(env):
+    library(env, typo=[{**SET, "variable": "Curent"}])
+    refused = await run(env, "typo")
+    assert (refused.status_code, refused.json()["code"]) == (422, "bad_request")
+    assert env.hare.puts == []

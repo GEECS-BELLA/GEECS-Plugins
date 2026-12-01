@@ -18,7 +18,10 @@ run per setup at a time; a device written by one run makes another run's
 ``set`` on it wait. On a per-axis device a step's ``variable`` names the
 axis (its setpoint to set, that setpoint's readback to check, as the
 worker's namespace has it) or ``<axis>.<role>``: GEECS-Schemas'
-``split_step_variable``, the one grammar. A set waits as ``put_role``
+``split_step_variable``, the one grammar; a variable naming no role
+exactly is matched without case, and a ``set`` naming a readback writes the
+one setpoint that reads it back (:func:`target`: the worker's spelling of a
+setpoint device's settable, so one setup runs on both). A set waits as ``put_role``
 waits. A run's devices are locked per ``set``, not
 for the run: another run may write a device between this run's steps. The last
 ``RUNS_KEPT`` runs are kept in memory; the journal is the durable record.
@@ -133,12 +136,27 @@ def split_variable(device: Resolved, variable: str) -> tuple[str, str | None]:
 
 
 def target(device: Resolved, step: SetupSetStep | SetupCheckStep) -> tuple[Role | None, str | None]:  # fmt: skip
-    """The step's role and axis on ``device`` (``None``: no such role); a ``check`` on a bare axis reads the setpoint's readback."""
+    """The step's role and axis on ``device`` (``None``: no such role); a ``check`` on a bare axis reads the setpoint's readback.
+
+    A variable that names no role exactly is matched without case (the
+    worker's namespace does the same, so ``Current`` finds ``current``), and
+    a ``set`` on a readback that one writable setpoint reads back writes that
+    setpoint: a setpoint device's settable is named by its readback (the
+    registry's ``settables``), so ``current`` sets ``current_sp`` and checks
+    ``current``, as the worker's ``set``/``check`` steps do.
+    """
     roles = {r.name: r for r in device.roles}
     name, axis = split_variable(device, step.variable)
     role = roles.get(name)
+    if role is None:
+        folded = [r for r in device.roles if r.name.lower() == name.lower()]
+        role = folded[0] if len(folded) == 1 else None
     if axis is not None and "." not in step.variable and role is not None and isinstance(step, SetupCheckStep):  # fmt: skip
         return roles.get(role.readback or ""), axis
+    if role is not None and isinstance(step, SetupSetStep) and not role.writable:
+        setters = [r for r in device.roles if r.writable and r.readback == role.name]
+        if len(setters) == 1:
+            return setters[0], axis
     return role, axis
 
 
