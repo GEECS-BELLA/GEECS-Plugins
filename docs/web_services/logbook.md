@@ -68,14 +68,15 @@ part of the record.
 
 An empty **Calibrations** section offers **Copy from <last run>**: it
 copies the most recent earlier day's calibration notes, images included,
-as new notes under your name. Edit what changed; the copy opens with a
-link to the note it came from. The offer goes once the day has a
+as new notes under your name, in the same order. Each calibration is its
+own note, so you edit just the one that changed; folded, each shows its
+label. Each copy ends with a link to the note it came from. The offer goes once the day has a
 calibration note, so a sheet is never doubled.
 
 A first sheet kept as a Word document (.docx) can be brought in once,
 through the logbook's API rather than the page: each row of its table
-becomes a heading with the row's text and pictures under it, and a
-drawing made of shapes is marked where it was.
+becomes its own note, a heading with the row's text and pictures under
+it, and a drawing made of shapes is marked where it was.
 
 ```bash
 curl -F "file=@calibrations.docx" --form-string "author=<your name>" http://<logbook>:8400/api/day/YYYY-MM-DD/sections/calibrations/import

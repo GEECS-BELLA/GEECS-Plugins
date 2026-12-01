@@ -80,12 +80,15 @@ SHEET = make_docx(
 )
 
 
+def bodies(data: bytes = SHEET) -> list[str]:
+    return [t.body_md for t in translate(data)]
+
+
 class TestTranslate:
-    def test_rows_become_headings_in_order(self) -> None:
-        body = translate(SHEET).body_md
-        heads = [line for line in body.splitlines() if line.startswith("#")]
-        assert heads == [
-            "## Run-Specific Calibrations",
+    def test_one_item_per_row_in_order_title_dropped(self) -> None:
+        """Each calibration is its own entry; the sheet's heading alone is not one."""
+        firsts = [b.splitlines()[0] for b in bodies()]
+        assert firsts == [
             "### Beamsplitter",
             "### 2BL Laser Energy On Target",
             "### 1BL Ghost",
@@ -93,49 +96,88 @@ class TestTranslate:
             "### APL design",
             "### Ghost diagram",
         ]
-        assert "### Beamsplitter\n\n50:50" in body
+        assert bodies()[0] == "### Beamsplitter\n\n50:50\n"
+        # A label with no content keeps its heading: a place to fill.
+        assert bodies()[1] == "### 2BL Laser Energy On Target\n"
 
-    def test_images_are_markers_with_their_bytes(self) -> None:
-        t = translate(SHEET)
-        assert [(i.filename, i.content_type, i.data) for i in t.images] == [
-            ("image1.png", "image/png", PNG)
-        ]
-        assert f"CAM-1BL-Ghost um/px = 5.9  \n{image_marker(0)}" in t.body_md
-        assert (
-            fill_images(t.body_md, ["attachments/e1/image1.png"]).count(
-                "![](attachments/e1/image1.png)"
-            )
-            == 1
+    def test_each_item_carries_only_its_own_images(self) -> None:
+        items = translate(SHEET)
+        with_images = [(t.body_md.splitlines()[0], t.images) for t in items if t.images]
+        assert [
+            (h, [(i.filename, i.data) for i in imgs]) for h, imgs in with_images
+        ] == [("### 1BL Ghost", [("image1.png", PNG)])]
+        ghost = items[2]
+        assert f"CAM-1BL-Ghost um/px = 5.9  \n{image_marker(0)}" in ghost.body_md
+        filled = fill_images(ghost.body_md, ["attachments/e1/image1.png"])
+        assert filled.count("![](attachments/e1/image1.png)") == 1
+
+    def test_image_markers_restart_per_item(self) -> None:
+        """Two rows' pictures are each item's image 0, not a document-wide count."""
+        two = make_docx(
+            "<w:tbl>" + row("A", PIC) + row("B", p("text"), PIC) + "</w:tbl>"
         )
+        a, b = translate(two)
+        assert image_marker(0) in a.body_md and image_marker(0) in b.body_md
+        assert len(a.images) == len(b.images) == 1
 
     def test_monospace_runs_are_fenced(self) -> None:
-        assert "```\nCap radius:   660 um\n```" in translate(SHEET).body_md
+        assert "```\nCap radius:   660 um\n```" in bodies()[4]
 
     def test_prose_is_not_read_as_a_list(self) -> None:
-        body = translate(SHEET).body_md
+        body = bodies()[3]
         assert "\\+ ve x towards the doors" in body and "\\- not a list" in body
 
     def test_a_shapes_drawing_leaves_a_note_and_no_jumble(self) -> None:
-        body = translate(SHEET).body_md
-        assert f"### Ghost diagram\n\n{DRAWING_NOTE}" in body
-        assert "LC 8/92" not in body and "fallback text" not in body
+        body = bodies()[5]
+        assert body == f"### Ghost diagram\n\n{DRAWING_NOTE}\n"
+        assert all("LC 8/92" not in b and "fallback text" not in b for b in bodies())
 
-    def test_a_merged_title_row_keeps_the_headings(self) -> None:
-        """A title row spanning both columns is one cell, not a grid."""
+    def test_a_merged_title_row_is_dropped_like_a_heading_title(self) -> None:
+        """A title row spanning both columns is the sheet's title: no note of its own."""
         merged = (
             '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>'
             + p("Run cals")
             + "</w:tc></w:tr>"
         )
-        body = translate(
+        got = bodies(
             make_docx("<w:tbl>" + merged + row("Beamsplitter", p("50:50")) + "</w:tbl>")
-        ).body_md
-        assert body == "Run cals\n\n### Beamsplitter\n\n50:50\n"
+        )
+        assert got == ["### Beamsplitter\n\n50:50\n"]
+
+    def test_group_headings_between_tables_are_kept(self) -> None:
+        """Only the title before the first row is dropped; later headings stay as notes."""
+        doc = make_docx(
+            p("Calibrations", style="Heading1")
+            + p("Laser", style="Heading2")
+            + "<w:tbl>"
+            + row("Beamsplitter", p("50:50"))
+            + "</w:tbl>"
+            + p("Electron beam", style="Heading2")
+            + "<w:tbl>"
+            + row("Magspec", p("200A"))
+            + "</w:tbl>"
+        )
+        assert bodies(doc) == [
+            "### Beamsplitter\n\n50:50\n",
+            "### Electron beam\n",
+            "### Magspec\n\n200A\n",
+        ]
+
+    def test_a_merged_row_after_the_first_item_is_kept(self) -> None:
+        merged = (
+            '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>'
+            + p("Stage 2")
+            + "</w:tc></w:tr>"
+        )
+        doc = make_docx(
+            "<w:tbl>" + row("A", p("1")) + merged + row("B", p("2")) + "</w:tbl>"
+        )
+        assert bodies(doc) == ["### A\n\n1\n", "Stage 2\n", "### B\n\n2\n"]
 
     def test_literal_marker_text_stays_text(self) -> None:
         """No sentence in the document can become an image."""
         sneaky = image_marker(0)
-        t = translate(make_docx(p(f"see {sneaky} here") + PIC))
+        [t] = translate(make_docx(p(f"see {sneaky} here") + PIC))
         filled = fill_images(t.body_md, ["attachments/e1/image1.png"])
         assert filled.count("![](attachments/e1/image1.png)") == 1
         assert "see 0 here" in filled
@@ -177,19 +219,34 @@ def _import(client: TestClient, data: bytes = SHEET, author: str = "R. Op"):
 
 
 class TestImportRoute:
-    def test_makes_one_calibrations_entry_with_its_images(
-        self, writable: TestClient
-    ) -> None:
+    def test_makes_one_entry_per_item_in_order(self, writable: TestClient) -> None:
         r = _import(writable)
         assert r.status_code == 201, r.text
-        e = r.json()
-        assert e["section"] == "calibrations" and e["author"] == "R. Op"
-        link = f"attachments/{e['entry_id']}/image1.png"
-        assert f"![]({link})" in e["body_md"]
-        assert [a["filename"] for a in e["attachments"]] == ["image1.png"]
+        made = r.json()
+        assert len(made) == 6
+        assert {e["section"] for e in made} == {"calibrations"}
+        assert {e["author"] for e in made} == {"R. Op"}
+        ghost = made[2]
+        link = f"attachments/{ghost['entry_id']}/image1.png"
+        assert f"![]({link})" in ghost["body_md"]
+        assert [a["filename"] for a in ghost["attachments"]] == ["image1.png"]
+        assert [e["attachments"] for i, e in enumerate(made) if i != 2] == [[]] * 5
         assert writable.get(f"/{link}").content == PNG
         page = writable.get(f"/day/{DAY}").text
-        assert page.index("Beamsplitter") > page.index('id="section-calibrations"')
+        heads = (
+            "Beamsplitter",
+            "2BL Laser Energy On Target",
+            "1BL Ghost",
+            "Ghost diagram",
+        )
+        order = [page.index(h) for h in heads]
+        assert order == sorted(order) and order[0] > page.index(
+            'id="section-calibrations"'
+        )
+
+    def test_an_empty_document_is_a_422(self, writable: TestClient) -> None:
+        empty = make_docx(p("Run-Specific Calibrations", style="Heading1"))
+        assert _import(writable, data=empty).status_code == 422
 
     def test_the_page_offers_no_import(self, writable: TestClient) -> None:
         """The import is API-only: the empty section's page has no file picker."""
@@ -223,7 +280,7 @@ class TestImportRoute:
             sections._refuse_if_started = orig
         assert sorted((tmp_path / "attachments").iterdir()) == before
         store = NotesStore(tmp_path / "notes.db")
-        assert len([e for e in store.for_day(DAY) if e.section]) == 1
+        assert len([e for e in store.for_day(DAY) if e.section]) == 6
 
     def test_a_blank_author_is_a_422(self, writable: TestClient) -> None:
         assert _import(writable, author="  ").status_code == 422

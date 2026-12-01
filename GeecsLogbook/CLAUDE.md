@@ -175,18 +175,23 @@ the files it wrote (`AttachmentStore.discard`):
   agent's draft stays out: a copy must not keep it for a person)
   (`NotesStore.latest_section_day`) as new entries by the copier: each
   attachment is copied under the new id and its links rewritten, so the
-  day's mirror folder stands alone, and the body opens with a permalink
-  line to its source (a copy of a copy replaces that line, never stacks).
+  day's mirror folder stands alone, and the body **ends** with a
+  permalink line to its source (at the end, so a folded entry still
+  shows its own first line; a copy of a copy replaces that line, never
+  stacks). Order is kept: the copies are created in the source's order.
 - **Import a Word sheet** — `POST …/import` (multipart: the .docx and
   `author`; API only — the page offers the copy alone, the owner's call)
-  runs `docx_import.translate`: a two-column table becomes one
-  `### label` heading per row (empty rows kept as places to fill), images
-  become the entry's attachments (marked in the body by private-use
+  runs `docx_import.translate`: each row of a two-column table becomes
+  **its own entry**, in order, opening with its `### label` heading (so
+  one calibration is edited, and its history read, alone, and a folded
+  entry shows the label; empty rows kept as places to fill; a stretch of
+  headings alone, the sheet's title, dropped), each item's images its
+  attachments (marked in the body by private-use
   delimiters the document's text cannot contain), monospace paragraphs a
   fenced block, a one-cell (merged title) row a line, a drawing with no
   picture a visible note; every member's inflated size is capped before
   it is read; stdlib only. This is a one-off
-  conversion of a document into an opaque body — not a template, and
+  conversion of a document into opaque bodies — not a template, and
   nothing reads the headings back.
 
 ## The ops book reads by month, from the store alone

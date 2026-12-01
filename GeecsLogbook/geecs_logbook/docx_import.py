@@ -1,11 +1,12 @@
-"""Translate a Word calibration sheet (.docx) into one logbook entry body.
+"""Translate a Word calibration sheet (.docx) into logbook entry bodies.
 
 The shape it is built for is a run's calibration sheet: a heading and a
 two-column table, one row per item (label | content), with images in the
-content cells. Each such row becomes a ``### label`` heading followed by
-its content, so the sheet reads, edits and diffs as plain markdown; a
-markdown table cannot hold the several lines and images a cell does. A
-row whose content is empty keeps its heading, as a place still to fill.
+content cells. Each such row becomes **its own entry**, a ``### label``
+heading followed by its content, so one calibration is edited (and its
+history read) on its own, and a folded entry shows its label; a markdown
+table cannot hold the several lines and images a cell does. A row whose
+content is empty keeps its heading, as a place still to fill.
 
 Other parts of a document are carried over as plainly as they can be:
 headings as headings, paragraphs as lines, a table of another width as a
@@ -15,7 +16,7 @@ drawing's own labels, flattened into a jumble — and the drawing's picture
 kept. Formatting (bold, colour, size) is not.
 
 Stdlib only: a .docx is a zip of XML. Nothing here touches the store or
-the share; :func:`translate` returns the body with each image written as
+the share; :func:`translate` returns each body with each image written as
 an image marker (:func:`image_marker`) and the image bytes, and the caller stores the images and
 fills in their links (``routes/sections.py``).
 """
@@ -93,8 +94,13 @@ class Translated:
     images: list[Image] = field(default_factory=list)
 
 
-def translate(data: bytes) -> Translated:
-    """Translate a .docx's bytes into a markdown body and its images.
+def translate(data: bytes) -> list[Translated]:
+    """Translate a .docx's bytes into entry bodies, one per calibration item.
+
+    Each label | content row of a sheet table is one item, in document
+    order, so each calibration is its own note to edit. Content outside
+    those rows is one item per stretch between them; a stretch of headings
+    alone (the sheet's title) is dropped, since the section names it.
 
     Raises
     ------
@@ -188,44 +194,85 @@ class _Translator:
         self.seen: dict[str, int] = {}
         self.image_bytes = 0
 
-    def run(self, body: ET.Element) -> Translated:
-        blocks: list[str] = []
+    def run(self, body: ET.Element) -> list[Translated]:
+        items: list[list[str]] = []
+        loose: list[str] = []
+
+        def end_loose() -> None:
+            # Before the first row, a stretch of headings alone is the
+            # sheet's title: dropped, since the section names it. Later, a
+            # heading alone groups the rows after it and is kept as a note.
+            if any(b.strip() for b in loose) and (
+                items or any(b.strip() and not b.startswith("#") for b in loose)
+            ):
+                items.append(list(loose))
+            loose.clear()
+
         for el in body:
             if el.tag == f"{W}p":
-                blocks.extend(self.paragraph_blocks([el], top_level=True))
+                loose.extend(self.paragraph_blocks([el], top_level=True))
             elif el.tag == f"{W}tbl":
-                blocks.extend(self.table(el))
-        text = "\n\n".join(b for b in blocks if b.strip())
-        return Translated(body_md=text.strip() + "\n", images=self.images)
+                rows = self.sheet_rows(el)
+                if rows is None:
+                    loose.append(self.grid(_rows(el)))
+                    continue
+                for row in rows:
+                    if row[0] is None:  # a one-cell (merged) row
+                        # Before any labelled row it is the sheet's title,
+                        # dropped as the heading-styled one is; later it is
+                        # loose text.
+                        if items:
+                            loose.append(row[1])
+                    else:
+                        end_loose()
+                        items.append(row)
+        end_loose()
+        return [self._item(blocks) for blocks in items]
+
+    def _item(self, blocks: list[str]) -> Translated:
+        """One item's body, its image markers renumbered from 0."""
+        text = "\n\n".join(b for b in blocks if b and b.strip()).strip() + "\n"
+        used: list[int] = []
+
+        def local(m: re.Match[str]) -> str:
+            n = int(m.group(1))
+            if n not in used:
+                used.append(n)
+            return image_marker(used.index(n))
+
+        text = _MARK_RE.sub(local, text)
+        return Translated(body_md=text, images=[self.images[n] for n in used])
 
     # ------------------------------------------------------------ tables
 
-    def table(self, tbl: ET.Element) -> list[str]:
-        rows = [[tc for tc in tr.findall(f"{W}tc")] for tr in tbl.findall(f"{W}tr")]
-        # A title row merged across both columns is one cell; it does not
-        # make the sheet a different kind of table.
-        if (
+    def sheet_rows(self, tbl: ET.Element) -> list[list] | None:
+        """A label | content table's rows as ``[heading, content]``, else None.
+
+        A title row merged across both columns is one cell; it does not
+        make the sheet a different kind of table, and comes back as
+        ``[None, text]``. A row empty in both cells is skipped; a row with
+        a label and no content keeps its heading, a place to fill.
+        """
+        rows = _rows(tbl)
+        if not (
             rows
             and all(len(r) in (1, 2) for r in rows)
             and any(len(r) == 2 for r in rows)
         ):
-            out = []
-            for cells in rows:
-                if len(cells) == 1:
-                    out.append(self.cell_markdown(cells[0]))
-                    continue
-                label_cell, content_cell = cells
-                label = " ".join(
-                    line for line in self.cell_lines(label_cell) if line
-                ).strip()
-                content = self.cell_markdown(content_cell)
-                if not label and not content:
-                    continue
-                out.append(f"### {_escape_heading(label) or '(untitled)'}")
-                if content:
-                    out.append(content)
-            return out
-        return [self.grid(rows)]
+            return None
+        out: list[list] = []
+        for cells in rows:
+            if len(cells) == 1:
+                out.append([None, self.cell_markdown(cells[0])])
+                continue
+            label_cell, content_cell = cells
+            label = " ".join(
+                line for line in self.cell_lines(label_cell) if line
+            ).strip()
+            content = self.cell_markdown(content_cell)
+            if label or content:
+                out.append([f"### {_escape_heading(label) or '(untitled)'}", content])
+        return out
 
     def grid(self, rows: list[list[ET.Element]]) -> str:
         width = max((len(r) for r in rows), default=0)
@@ -378,6 +425,10 @@ def fill_images(body_md: str, links: list[str]) -> str:
         return f"![]({links[n]})" if n < len(links) and links[n] else ""
 
     return _MARK_RE.sub(sub, body_md)
+
+
+def _rows(tbl: ET.Element) -> list[list[ET.Element]]:
+    return [list(tr.findall(f"{W}tc")) for tr in tbl.findall(f"{W}tr")]
 
 
 def _relationships(archive: zipfile.ZipFile) -> dict[str, str]:
