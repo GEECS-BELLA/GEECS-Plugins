@@ -984,7 +984,7 @@
 
   function submit(preset, acknowledged, clearPending) {
     S.pendingAckDone = acknowledged;
-    post("/api/submit", { preset: preset, acknowledged: acknowledged, operator: operator(), clear_pending: clearPending, append: !!S.pendingAppend, })
+    post("/api/submit", { preset: preset, acknowledged: acknowledged, operator: operator(), clear_pending: clearPending, append: !!S.pendingAppend })
       .then(function (out) {
         $("verb-note").textContent = "Queued: " + out.summary + (out.planned_shots ? " (" + out.planned_shots + " shots)" : "");
         refreshQueue();

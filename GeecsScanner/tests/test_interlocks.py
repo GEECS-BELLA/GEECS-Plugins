@@ -157,12 +157,19 @@ def test_a_blank_name_is_refused(ilk_client, interlocks) -> None:
 
 
 def test_a_submit_records_what_runs_and_switches_nothing(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
-    r = _submit(
-        ilk_client, preset_doc, interlocks="gas_jet"
-    )  # an old page's key: ignored
+    r = _submit(ilk_client, preset_doc, interlocks="none")
     assert r.status_code == 200, r.text
     assert interlocks.switches == [] and interlocks.running == "standard"
     assert manager._running["kwargs"]["md"]["geecs"]["interlocks"] == {"configuration": "standard"}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", ["gas_jet", "standard"])
+def test_an_old_page_naming_a_configuration_at_submit_is_refused_loud(ilk_client, preset_doc, manager, interlocks, name) -> None:  # fmt: skip
+    r = _submit(ilk_client, preset_doc, interlocks=name)
+    assert r.status_code == 400 and "reload the page" in r.json()["error"]["message"]
+    assert (
+        manager._running is None and manager._queue == [] and interlocks.switches == []
+    )
 
 
 def test_a_submit_queues_with_the_server_down_and_records_nothing(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip

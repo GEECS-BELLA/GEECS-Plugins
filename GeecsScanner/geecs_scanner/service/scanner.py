@@ -570,6 +570,13 @@ class ScannerService:
 
     def submit(self, body: SubmitIn) -> SubmitOut:
         """Preflight, require every question acknowledged, stamp (with the running interlocks), queue."""
+        if (body.interlocks or "").strip().lower() not in ("", "none"):
+            raise ScannerError(
+                "invalid_request",
+                f"this page asked to switch the interlocks to {body.interlocks!r} at submit, which the scanner "
+                "no longer does: reload the page, pick the configuration in the interlocks choice "
+                "(it switches the server at once), then Start",
+            )
         preset = self._validate_preset(body.preset)
         generation = self._reopen_guard()
         catalog = self._catalog()
@@ -600,11 +607,15 @@ class ScannerService:
         scan_log_variables = self._scan_log().for_submission()
         if scan_log_variables:
             md["geecs"]["scan_log_variables"] = scan_log_variables
+        # Read outside the lock: an HTTP round trip must never hold Stop or
+        # Pause behind it. A switch needs an idle, empty queue, so the only
+        # race is a switch landing between this read and the add of a scan
+        # submitted while idle; that scan's record then names the old one.
+        running = self._running_interlocks()
+        if running is not None:
+            md["geecs"]["interlocks"] = {"configuration": running}
         with self._lock:
             self._check_generation(generation)  # a reopen ran while this preflight did
-            running = self._running_interlocks()
-            if running is not None:
-                md["geecs"]["interlocks"] = {"configuration": running}
             result = self.client.submit_preset(
                 preset,
                 catalog=catalog,

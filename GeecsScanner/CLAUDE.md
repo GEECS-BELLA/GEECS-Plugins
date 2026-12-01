@@ -277,9 +277,11 @@ deploy/           the unit template + DEPLOYMENT.md
   `policy_refusal` with its message, a server that does not answer
   `peer_unreachable` (502); either way the server keeps what it ran and
   the page shows it again. A submit never switches: it records what the
-  server runs as `md["geecs"]["interlocks"] = {configuration}`, read under
-  the lock before the add (absent without a server or an answer — a
-  record, never a gate). The idle rule binds switches made through this
+  server runs as `md["geecs"]["interlocks"] = {configuration}`, read
+  before the lock (an HTTP round trip never holds Stop behind it; absent
+  without a server or an answer — a record, never a gate), and refuses a
+  body that still names a configuration (`interlocks`, an open page from
+  before the change: 400, "reload the page"). The idle rule binds switches made through this
   scanner only: the interlock server takes a switch from any caller at any
   time (it knows nothing of scans), so the record is what ran at submit.
   The switch is not persistent: a restart of the interlock

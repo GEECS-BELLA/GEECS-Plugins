@@ -255,6 +255,12 @@ class SubmitIn(BaseModel):
         default=False,
         description="Add behind the waiting items of a started queue (refused when stopped)",
     )
+    interlocks: Optional[str] = Field(
+        default=None,
+        description="Retired (a page from before switch-on-pick): a configuration "
+        "named here is refused, so an open old page fails loud instead of queuing "
+        "under the interlocks it did not ask for; null or 'none' is accepted",
+    )
 
 
 class SubmitOut(BaseModel):
