@@ -198,22 +198,29 @@ def _checked(name: str, value: Any) -> float | Verdict:
     return result
 
 
+#: The comparison that reads safe again, per threshold operator.
+_CLEARS = {">": "<=", ">=": "<", "<": ">=", "<=": ">"}
+
+
 def _threshold(condition: ThresholdCondition, value: Any, tripped: bool) -> Verdict:
     reading = _checked(condition.variable, value)
     if isinstance(reading, Verdict):
         return reading
     limit = condition.limit
-    if tripped:
+    band = tripped and condition.hysteresis > 0
+    if band:
         # Back past the limit by the hysteresis before it reads safe.
         if condition.operator in (">", ">="):
             limit -= condition.hysteresis
         else:
             limit += condition.hysteresis
     if _OPERATORS[condition.operator](reading, limit):
+        # Name the band, so a reading inside the limit is not a mystery.
+        clears = f", clear at {_CLEARS[condition.operator]}{limit:g}" if band else ""
         return Verdict(
             True,
             f"{condition.variable}={reading:g} "
-            f"(limit: {condition.operator}{condition.limit:g})",
+            f"(limit: {condition.operator}{condition.limit:g}{clears})",
         )
     return SAFE
 
@@ -227,14 +234,16 @@ def _alignment(
     reference = _checked(condition.target_variable, target)
     if isinstance(reference, Verdict):
         return reference
-    tolerance = condition.tolerance - (condition.hysteresis if tripped else 0.0)
+    band = tripped and condition.hysteresis > 0
+    tolerance = condition.tolerance - (condition.hysteresis if band else 0.0)
     distance = abs(reading - reference)
     if distance >= tolerance:
+        clears = f", clear under {tolerance:g}" if band else ""
         return Verdict(
             True,
             f"{condition.variable}={reading:g} is {distance:g} from "
             f"{condition.target_variable}={reference:g} "
-            f"(tolerance: {condition.tolerance:g})",
+            f"(tolerance: {condition.tolerance:g}{clears})",
         )
     return SAFE
 

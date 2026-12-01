@@ -290,7 +290,7 @@
           "type": "string"
         },
         "limit": {
-          "description": "The limit the reading is compared against.",
+          "description": "The limit the reading is compared against (a finite number).",
           "title": "Limit",
           "type": "number"
         },

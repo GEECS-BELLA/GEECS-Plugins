@@ -463,7 +463,7 @@ Unsafe when a variable crosses a limit.
 | `device` | `str` | yes | — | Device to watch, e.g. 'U_HP_Vacuum'. |
 | `variable` | `str` | yes | — | Variable on the device, e.g. 'Pressure'. |
 | `operator` | `'<' \| '<=' \| '>' \| '>=' \| '==' \| '!='` | yes | — | The reading is UNSAFE when 'value <operator> limit' holds, e.g. '>' trips above the limit. |
-| `limit` | `float` | yes | — | The limit the reading is compared against. |
+| `limit` | `float` | yes | — | The limit the reading is compared against (a finite number). |
 | `hysteresis` | `float` | no | 0.0 | How far back past the limit the reading must come before the interlock counts as safe again (0 = resume as soon as it is back). |
 
 ### AlignmentCondition

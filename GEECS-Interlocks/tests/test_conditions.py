@@ -75,6 +75,13 @@ class TestThreshold:
         assert not evaluate(condition, Inputs(value=value), tripped=False).unsafe
         assert evaluate(condition, Inputs(value=value), tripped=True).unsafe
 
+    @pytest.mark.parametrize(
+        "op,value,clears", [(">", 9.5, "<=9"), ("<=", 10.5, ">11")]
+    )
+    def test_a_held_trip_names_the_band(self, op, value, clears):
+        verdict = evaluate(thr(op, hysteresis=1.0), Inputs(value=value), tripped=True)
+        assert verdict.diagnostic == f"P={value:g} (limit: {op}10, clear at {clears})"
+
     def test_hysteresis_releases_past_the_band(self):
         assert not evaluate(thr(hysteresis=1.0), Inputs(value=8.9), tripped=True).unsafe
 
@@ -88,6 +95,12 @@ class TestAlignment:
         condition = align(hysteresis=2.0)
         assert not evaluate(condition, Inputs(value=4, target=0), tripped=False).unsafe
         assert evaluate(condition, Inputs(value=4, target=0), tripped=True).unsafe
+
+    def test_a_held_trip_names_the_band(self):
+        verdict = evaluate(
+            align(hysteresis=2.0), Inputs(value=4, target=0), tripped=True
+        )
+        assert verdict.diagnostic.endswith("(tolerance: 5, clear under 3)")
 
     def test_missing_target_is_unsafe(self):
         verdict = evaluate(align(), Inputs(value=0), tripped=False)

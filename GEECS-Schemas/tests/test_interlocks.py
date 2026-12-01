@@ -175,6 +175,33 @@ class TestRefusals:
         with pytest.raises(ValidationError, match="never resume"):
             InterlockSet.model_validate(data)
 
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+    @pytest.mark.parametrize(
+        "where",
+        [
+            ("condition", 0, 0, "limit"),
+            ("condition", 0, 0, "hysteresis"),
+            ("condition", 1, 0, "tolerance"),
+            ("condition", 1, 0, "hysteresis"),
+            ("condition", 1, 1, "max_age_s"),
+            ("condition", 1, 2, "max_age_s"),
+            ("interlock", 0, None, "settle_s"),
+            ("set", None, None, "stale_after_s"),
+        ],
+    )
+    def test_numbers_are_finite(self, where, bad):
+        """A NaN limit compares false and reads safe forever; inf never trips or never clears."""
+        data = make_set().model_dump(mode="json")
+        scope, entry, condition, field = where
+        if scope == "set":
+            data[field] = bad
+        elif scope == "interlock":
+            data["interlocks"][entry][field] = bad
+        else:
+            data["interlocks"][entry]["conditions"][condition][field] = bad
+        with pytest.raises(ValidationError, match="finite"):
+            InterlockSet.model_validate(data)
+
     @pytest.mark.parametrize("port", [0, 70000])
     def test_external_port_range(self, port):
         data = make_set().model_dump(mode="json")
