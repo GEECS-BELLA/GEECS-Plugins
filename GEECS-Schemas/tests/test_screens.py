@@ -259,7 +259,10 @@ def test_every_screen_in_the_configs_repo_validates_and_binds(configs_repo) -> N
         panel = PanelDevices.from_path(folder / "panel_devices.yaml") if (folder / "panel_devices.yaml").is_file() else PanelDevices()  # fmt: skip
         native = NativeDevices.from_path(folder / "native_devices.yaml") if (folder / "native_devices.yaml").is_file() else NativeDevices.model_validate({})  # fmt: skip
         bound = {b.device for g in screen.groups for w in g.widgets for b in (w.bind, *w.indicators) if b and b.device}  # fmt: skip
-        rows = resolve_screen(screen, load_families(), panel, native, deferred=bound - set(panel.devices) - set(native.devices))  # fmt: skip
+        setups = {
+            p.stem for p in (folder / "setups").glob("*.yaml")
+        }  # a button runs one (the Control Room passes the same)
+        rows = resolve_screen(screen, load_families(), panel, native, deferred=bound - set(panel.devices) - set(native.devices), actions=setups)  # fmt: skip
         assert sum(map(len, rows)) == sum(len(g.widgets) for g in screen.groups), (
             path.name
         )
