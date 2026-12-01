@@ -1,42 +1,39 @@
-"""ShotGate — a facility's software interlock server, read before every fire.
+"""ShotGate — the scan worker's reader of a shot gate, read before every fire.
 
-The server broadcasts its interlocks' verdict one way over TCP, a frame
-on connect and then every ~0.1 s (the heartbeat).  Under a trigger
-profile naming it (``TriggerProfile.shot_gate``) the worker waits for
-permission before every ``SINGLESHOT``; a permission to fire, not a
-safety system.  When a shot may fire is the server's protocol (below);
-how the worker waits for it is :mod:`geecs_bluesky.plans.shot_gate`.
+A shot gate (an interlock server; GEECS-Interlocks serves one on its gate
+port) streams its verdict one way over TCP, a frame on connect and then
+every ~0.1 s.  Under a trigger profile naming it (``TriggerProfile.shot_gate``)
+the worker waits for permission before every ``SINGLESHOT``: a permission
+to fire, not a safety system.  The frame and what makes it safe are
+:mod:`geecs_core.shot_gate` (protocol v1), the one module the server and
+this reader share; how the worker waits is :mod:`geecs_bluesky.plans.shot_gate`.
 
-- **The frame**: a 4-byte big-endian length, then UTF-8 JSON (``v`` 1:
-  ``ok``, ``reason``, and per interlock ``unsafe`` and ``data_stamp``).
-  Safe only when ``ok`` and the interlocks (at least one) all say safe;
-  anything else — another version, a malformed frame — is not safe.
 - **One fresh verdict per fire**: after :meth:`ShotGate.fired`, a safe
   frame permits the next fire only when every ``data_stamp`` it carries is
   later than the fire (+ ``holdoff_s``), so the verdict rests on data
   taken after the shot; a frame with no ``data_stamp`` must be *received*
   that late instead.  Before the first fire any safe frame permits.
 - **Fail closed**: unreachable, no frame within :data:`HEARTBEAT_S`, a
-  frame over :data:`MAX_FRAME` — not safe, drop and reconnect.
+  frame over :data:`~geecs_core.shot_gate.MAX_FRAME` — not safe, drop and
+  reconnect.
 - **One reader per address** for the process (:func:`gate_for`), so the
   last-fire mark follows the physical server across runs and profiles;
   each profile's hold settings stay its own.
 
-Standard library only: the web scanner runs a read-only reader for its chip.
+Standard library and GEECS-Core only: the web scanner runs a read-only
+reader for its chip.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import logging
-import math
-import struct
 import time
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
 from typing import Any
+
+from geecs_core.shot_gate import LENGTH, MAX_FRAME, GateMessage, parse_frame
 
 logger = logging.getLogger(__name__)
 
@@ -49,79 +46,6 @@ DEFAULT_HOLD_PAUSE_S = 60.0
 #: Seconds without a frame before the connection counts as lost (10× the
 #: server's 0.1 s broadcast).
 HEARTBEAT_S = 1.0
-#: Largest frame body accepted; anything larger is a protocol error (reconnect).
-MAX_FRAME = 64 * 1024
-#: The protocol version this client speaks.
-PROTOCOL_VERSION = 1
-
-_LENGTH = struct.Struct(">I")
-
-
-@dataclass(frozen=True)
-class GateMessage:
-    """One verdict: safe or not, why not, and the data stamps it rests on."""
-
-    safe: bool
-    reason: str = ""
-    #: The interlocks' non-null ``data_stamp`` values (Unix seconds).
-    data_stamps: tuple[float, ...] = ()
-
-
-def _not_understood(why: str) -> GateMessage:
-    return GateMessage(False, f"frame not understood: {why}")
-
-
-def _read_interlocks(interlocks: dict) -> tuple[list[str], list[float]]:
-    """The unsafe interlocks' diagnostics and every non-null data stamp.
-
-    Raises :class:`ValueError` for an interlock without a boolean
-    ``unsafe`` or with a ``data_stamp`` that is not a finite number.
-    """
-    unsafe: list[str] = []
-    stamps: list[float] = []
-    for name, state in interlocks.items():
-        if not isinstance(state, dict) or not isinstance(state.get("unsafe"), bool):
-            raise ValueError(f"interlock {name!r} has no unsafe flag")
-        if state["unsafe"]:
-            unsafe.append(f"{name}: {state.get('diagnostic') or 'unsafe'}")
-        stamp = state.get("data_stamp")
-        if stamp is None:
-            continue
-        if isinstance(stamp, bool) or not isinstance(stamp, (int, float)):
-            raise ValueError(f"interlock {name!r} data_stamp {stamp!r}")
-        try:
-            value = float(stamp)
-        except OverflowError:  # an integer too large for a float
-            value = math.inf
-        if not math.isfinite(value):
-            raise ValueError(f"interlock {name!r} data_stamp is not finite")
-        stamps.append(value)
-    return unsafe, stamps
-
-
-def parse_frame(body: bytes) -> GateMessage:
-    """One frame's JSON body → a verdict; anything not understood is not safe."""
-    try:
-        frame = json.loads(body.decode("utf-8"))
-    except (ValueError, RecursionError) as exc:  # bad UTF-8 or JSON; nesting
-        return _not_understood(f"{type(exc).__name__}: {exc}"[:200])
-    if not isinstance(frame, dict):
-        return _not_understood("not a JSON object")
-    if frame.get("v") != PROTOCOL_VERSION:
-        return GateMessage(False, f"protocol version {frame.get('v')!r} not understood")
-    interlocks = frame.get("interlocks")
-    if not isinstance(interlocks, dict):
-        return _not_understood("no interlocks")
-    if not interlocks:
-        return GateMessage(False, "no interlocks registered")
-    try:
-        unsafe, stamps = _read_interlocks(interlocks)
-    except ValueError as exc:
-        return _not_understood(str(exc))
-    if unsafe or frame.get("ok") is not True:
-        reason = str(frame.get("reason") or "") or "; ".join(unsafe) or "not ok"
-        return GateMessage(False, reason, tuple(stamps))
-    return GateMessage(True, "", tuple(stamps))
 
 
 class _Link:
@@ -239,7 +163,8 @@ async def read_frames(reader: asyncio.StreamReader) -> AsyncIterator[bytes]:
 
     Ends at a clean close between frames; raises :class:`TimeoutError` when
     a frame does not arrive whole within :data:`HEARTBEAT_S`,
-    :class:`ValueError` for a frame over :data:`MAX_FRAME`, and
+    :class:`ValueError` for a frame over
+    :data:`~geecs_core.shot_gate.MAX_FRAME`, and
     :class:`asyncio.IncompleteReadError` for a connection cut mid-frame.
     ``asyncio.timeout``, never ``wait_for``: on Python 3.11 ``wait_for`` can
     swallow a cancellation that lands as its read completes, and frames
@@ -248,12 +173,12 @@ async def read_frames(reader: asyncio.StreamReader) -> AsyncIterator[bytes]:
     while True:
         async with asyncio.timeout(HEARTBEAT_S):
             try:
-                header = await reader.readexactly(_LENGTH.size)
+                header = await reader.readexactly(LENGTH.size)
             except asyncio.IncompleteReadError as exc:
                 if not exc.partial:
                     return
                 raise
-            (size,) = _LENGTH.unpack(header)
+            (size,) = LENGTH.unpack(header)
             if size > MAX_FRAME:
                 raise ValueError(f"frame of {size} bytes (the limit is {MAX_FRAME})")
             body = await reader.readexactly(size)

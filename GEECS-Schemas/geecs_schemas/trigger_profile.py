@@ -38,7 +38,8 @@ a safe verdict on data taken after the previous fire, and refuses a run
 whose gate does not connect.  A
 permission to fire, never a safety system.  Absent by default; a profile
 for a condition that needs no gate (laser off, a bench) leaves it out.
-The worker side is GeecsBluesky's ``shot_gate.py``.
+The worker side is GeecsBluesky's ``shot_gate.py``; the frame the
+server sends is GEECS-Core's ``shot_gate`` (GEECS-Interlocks serves one).
 
 Developer notes
 ---------------

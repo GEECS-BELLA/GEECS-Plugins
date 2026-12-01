@@ -102,7 +102,8 @@ deploy/           the unit template + DEPLOYMENT.md
   one-shot reader lives under `devices`), and
   `geecs_bluesky.tiled.spool` (the writer's heartbeat model and reader —
   the shared side of the spool, never `tiled_writer`, the service loop),
-  and `geecs_bluesky.shot_gate` (the gate client, standard library only).
+  and `geecs_bluesky.shot_gate` (the gate client: standard library and
+  `geecs_core.shot_gate`, the frame).
   Never the
   portal, the logbook, GEECS-MCP, or the engine's
   `plans`/`devices`/`run_engine`/`namespace`. `tests/test_boundaries.py`

@@ -21,6 +21,7 @@ the code.
 | `external.py` | UDP listeners (`ExternalSignals`), owned by the engine |
 | `engine.py` | The unit: file, source, monitor, stream, listeners; `reload(path)` |
 | `wire.py`, `status_server.py` | Master Control's frames and the stream that sends them |
+| `gate.py` | What this server puts in the shot gate's frame (the frame itself is `geecs_core.shot_gate`) |
 | `config.py` | `config.ini [interlocks]` settings and the configuration paths |
 | `present.py` | The words every reader uses: the verdict line, values, the kit's state words, the stall rule |
 | `web/` | The page on the kit, and its two actions (`POST /api/arm`, `/api/reload`) |
@@ -76,10 +77,11 @@ the code.
   data look fresh; external signals add none (they report on a change), and
   an interlock reading no device carries the tick's time.
   The worker compares it with its own clock: same host, or agreeing clocks.
-  `tests/test_gate.py::TestShotGateReadsIt` parses the frames with the
-  client's own `parse_frame`, loaded from GeecsBluesky's source (standard
-  library only), so this package's CI leg runs it without GeecsBluesky's
-  stack.
+  The frame is `geecs_core.shot_gate` (`render_frame`), the module the
+  worker parses with, so the two sides cannot drift: never build the JSON
+  here, and a change to the frame is a change there (it bumps `v`).
+  `tests/test_gate.py::TestShotGateReadsIt` reads this server's frames
+  with that parser.
 - **UDP listeners outlive a reload.** Senders transmit only on a change, so
   a rebuilt listener would forget the last state and read unsafe until the
   next one. A reload that names a port it cannot bind is refused whole, and
