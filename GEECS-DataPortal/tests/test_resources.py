@@ -470,7 +470,11 @@ class TestImageReviewPins:
         pixels = np.zeros((4, 4), dtype=np.uint16)
         pixels[0, 0] = 1000
         Image.fromarray(pixels).save(image)
-        done = TestBinImages()._client(scan_folder)
+        catalog = FakeCatalog()
+        detail = _detail(2)
+        detail.start_doc["scan_folder"] = str(scan_folder)
+        catalog.details["uid-002"] = detail
+        done = TestClient(create_app(catalog))
         params = {"device": "analysis:py-magspec", "shot": 1}
         first = done.get("/run/uid-002/image.png", params=params)
         assert first.status_code == 200
