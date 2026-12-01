@@ -57,7 +57,7 @@ def make_docx(body: str) -> bytes:
         "</Relationships>"
     )
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(
             "word/document.xml",
             f"<w:document {NS}><w:body>{body}</w:body></w:document>",
@@ -146,6 +146,16 @@ class TestTranslate:
         monkeypatch.setattr(mod, "_MAX_XML_BYTES", 64)
         with pytest.raises(DocxError, match="cap"):
             translate(SHEET)
+
+    def test_a_corrupt_member_is_a_docx_error(self) -> None:
+        """A broken deflate stream inside document.xml is refused, not a crash."""
+        raw = bytearray(SHEET)
+        info = zipfile.ZipFile(io.BytesIO(SHEET)).getinfo("word/document.xml")
+        start = info.header_offset + 30 + len(info.filename) + len(info.extra)
+        for i in range(start, start + min(40, info.compress_size)):
+            raw[i] ^= 0xFF
+        with pytest.raises(DocxError):
+            translate(bytes(raw))
 
     def test_not_a_docx(self) -> None:
         with pytest.raises(DocxError):

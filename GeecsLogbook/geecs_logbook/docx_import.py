@@ -104,14 +104,21 @@ def translate(data: bytes) -> Translated:
     try:
         archive = zipfile.ZipFile(BytesIO(data))
         root = ET.fromstring(_read(archive, "word/document.xml", _MAX_XML_BYTES))
-    except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
+    except (
+        zipfile.BadZipFile,
+        KeyError,
+        ET.ParseError,
+        zlib.error,
+        EOFError,
+        NotImplementedError,
+    ) as exc:
         raise DocxError(f"not a readable .docx: {exc}") from exc
     body = root.find(f"{W}body")
     if body is None:
         raise DocxError("not a readable .docx: no document body")
     try:
         return _Translator(archive).run(body)
-    except (zipfile.BadZipFile, zlib.error, EOFError) as exc:
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError) as exc:
         raise DocxError(f"not a readable .docx: {exc}") from exc
 
 
