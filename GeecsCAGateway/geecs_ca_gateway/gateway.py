@@ -29,7 +29,6 @@ from caproto import (
     ChannelString,
     SubscriptionType,
 )
-from caproto.asyncio.server import Context
 
 from geecs_core.exceptions import GeecsConnectionError
 from geecs_core.transport.tcp_subscriber import GeecsTcpSubscriber
@@ -50,6 +49,7 @@ from .channels import (
 from .config import GatewayConfig, VariableSpec
 from .derived import DerivedChannelSpec, ExpressionEvaluator, derived_pv_name
 from . import watchdog as _watchdog
+from .circuits import GatewayContext
 from .watchdog import (
     WATCHDOG_EXIT_CODE,
     DeliveryWatchdog,
@@ -62,6 +62,7 @@ from geecs_core.pv_naming import (
     GATEWAY_DEVICE,
     GATEWAY_DEVICES_CONNECTED,
     GATEWAY_HEARTBEAT,
+    GATEWAY_HEARTBEAT_PERIOD_S,
     gateway_status_pv,
     setpoint_pv,
 )
@@ -1118,11 +1119,12 @@ class GeecsCaGateway:
         except Exception:  # noqa: BLE001 — gateway loop must survive
             logger.debug("failed to update CONNECTED for %s", device, exc_info=True)
 
-    async def _status_loop(self, period_s: float = 5.0) -> None:
+    async def _status_loop(self, period_s: float = GATEWAY_HEARTBEAT_PERIOD_S) -> None:
         """Tick the gateway UPTIME/HEARTBEAT PVs (devIocStats-style).
 
-        ``scripts/lab_status.sh`` waits one period for a heartbeat tick
-        (its ``HEARTBEAT_PERIOD``): change the two together.
+        The period is :data:`~geecs_core.pv_naming.GATEWAY_HEARTBEAT_PERIOD_S`,
+        the one value the tick-waiting probe
+        (``geecs_bluesky.devices.ca.liveness.probe_gateway_monitors``) reads.
         """
         uptime = self._gateway_status.get("uptime")
         heartbeat = self._gateway_status.get(GATEWAY_HEARTBEAT)
@@ -1188,6 +1190,9 @@ class GeecsCaGateway:
     async def serve(self) -> None:
         """Run the CA server (serves ``self.pvdb``) under the delivery watchdog.
 
+        The context is a ``GatewayContext``: a client that stops reading its
+        monitors is waited on for ``circuits.UNREAD_GRACE_S`` at most, then
+        disconnected.
         The caproto context's subscription queue is swapped for a counting
         one before the server starts, and a ``DeliveryWatchdog`` reads it
         every ``watchdog.CHECK_PERIOD_S``. If monitor delivery stalls for
@@ -1200,7 +1205,7 @@ class GeecsCaGateway:
         MonitorDeliveryStalledError
             Monitor delivery stalled; the evidence is already logged.
         """
-        context = Context(self.pvdb)
+        context = GatewayContext(self.pvdb)
         queue = install_counting_queue(context)
         server = asyncio.create_task(context.run(log_pv_names=True), name="ca-context")
         dog = DeliveryWatchdog(
