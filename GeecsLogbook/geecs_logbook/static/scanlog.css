@@ -94,12 +94,13 @@ svg{display:block;max-width:100%}
   cursor:pointer;list-style:none;user-select:none}
 .scanhead::-webkit-details-marker{display:none}
 .scanhead:hover{background:var(--surface-2)}
-details.scan[open] > .scanhead{border-bottom:1px solid var(--rule-soft)}
+details.scan[open] > .scanhead,details.daysec[open] > .scanhead{border-bottom:1px solid var(--rule-soft)}
 .scanhead:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .twisty{width:9px;height:9px;flex:none;border-right:1.6px solid var(--muted);
   border-bottom:1.6px solid var(--muted);transform:rotate(-45deg);margin-left:2px;
   transition:transform .12s}
-details.scan[open] > .scanhead .twisty{transform:rotate(45deg)}
+details.scan[open] > .scanhead .twisty,details.daysec[open] > .scanhead .twisty{transform:rotate(45deg)}
+.seccount{margin-left:auto;font-size:11.5px;color:var(--muted)}
 .scanpurpose.none{color:var(--muted)}
 
 
@@ -213,8 +214,7 @@ details.scan[open] > .scanhead .twisty{transform:rotate(45deg)}
 .composer.editing{padding:0;background:transparent;display:block}
 .composer.editing .entry-main{padding-top:4px}
 
-/* the day intro and interscan blocks */
-.panel.intro .scanhead{cursor:default}
+/* interscan blocks */
 .insert{display:flex;align-items:center;gap:10px;padding:0}
 .insert-rule{flex:1;height:1px;background:var(--rule)}
 .insert-btn{border:1px solid var(--rule);background:var(--surface);color:var(--muted);font:inherit;font-size:11.5px;
