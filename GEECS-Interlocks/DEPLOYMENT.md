@@ -105,7 +105,13 @@ service yet.
   prints the frames Master Control receives. Each stream serves at most 4
   connections from one address (a fifth closes that address's oldest,
   logged "closed its oldest") and 16 in all (a connection beyond that is
-  closed at once, logged "refused ... already 16 clients").
+  closed at once, logged "refused ... already 16 clients"). The
+  per-address cap counts every client on one host together: a scan
+  worker, the scanner's chip reader and `listen` sessions on the same host
+  (or users arriving through one SSH tunnel) share its four slots. A fifth
+  connection drops that host's oldest, which reconnects within about a
+  second (a brief hold, never a wrong SAFE); close idle `listen` sessions
+  rather than leaving them open.
 - `journalctl -u geecs-interlocks`: the start line names the file and the
   stream's address; every arm and reload names the operator.
 - A check reading **listener stopped** (journal: "UDP <port>: listener

@@ -129,6 +129,18 @@ class TestUdpListener:
         assert never.state is True and never.raw == "listener stopped"
         assert not listener.alive
 
+    def test_a_clean_stop_is_not_a_death(self):
+        """stop() ends the loop on purpose: the listener is not marked dead."""
+        listener = UdpListener(0, LOCAL)
+        listener.start()
+        send(listener.address[1], "safe")
+        assert wait_for(lambda: listener.reading().state is False)
+        listener.stop()
+        time.sleep(0.05)
+        assert listener.alive
+        assert listener.reading().raw != "listener stopped"
+        assert listener.reading("127.0.0.1").raw != "listener stopped"
+
     def test_a_taken_port_says_how_to_fix_it(self, listener):
         with pytest.raises(OSError, match="address of this machine"):
             UdpListener(listener.address[1], LOCAL).start()
