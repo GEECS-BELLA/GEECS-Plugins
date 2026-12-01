@@ -746,7 +746,7 @@
 
   document.querySelectorAll("form.copyform").forEach((form) => {
     const whoInput = form.querySelector(".who");
-    if (whoInput && !whoInput.value) whoInput.value = who();
+    if (whoInput && !whoInput.value) whoInput.value = window.GeecsOperator.get();
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const name = authorName(form); if (!name) return;

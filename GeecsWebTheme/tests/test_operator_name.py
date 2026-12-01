@@ -50,6 +50,7 @@ _SURFACES = {
     "GeecsLogbook": ["GeecsLogbook/geecs_logbook"],
     "GeecsControlRoom": ["GeecsControlRoom/geecs_control_room"],
     "GeecsConfigurator": ["GeecsConfigurator/geecs_configurator"],
+    "GEECS-Interlocks": ["GEECS-Interlocks/geecs_interlocks/web"],
 }
 
 
