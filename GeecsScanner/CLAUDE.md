@@ -283,9 +283,8 @@ deploy/           the unit template + DEPLOYMENT.md
   without a server or an answer — a record, never a gate), and refuses a
   body that still names a configuration (`interlocks`, an open page from
   before the change: 400, "reload the page"). The idle rule binds
-  switches made through this
-  scanner only: the interlock server takes a switch from any caller at any
-  time (it knows nothing of scans), so the record is what ran at submit.
+  switches made through this scanner only: the interlock server takes a
+  switch from any caller at any time (it knows nothing of scans), so the record is what ran at submit.
   The switch is not persistent: a restart of the interlock
   server returns it to its configured file. Whether shots wait for the
   interlocks stays the trigger profile's `shot_gate` (the chip above).
