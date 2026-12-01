@@ -119,12 +119,16 @@ signal: a packet from anywhere else counts as unsafe.
 Configurations are the `interlocks` kind in the
 [Configurator](configurator.md), tier **operator**: a save commits straight
 to the configs repository's main branch under your name, with no review, so
-check a new limit before you save it. Then press **Reload** on the web page (or restart the
+check a new limit before you save it. Deleting a configuration is the
+exception: it is a proposal for the maintainer's review. Then press **Reload** on the web page (or restart the
 unit) to run it; every interlock then waits for fresh values before
 reporting safe, and the settings checks must be armed again. A start or a
 reload treats every interlock as just tripped: its hysteresis applies, and
 it reports OK only after its settle time. A file that
-does not validate is refused and the running interlocks are kept.
+does not validate is refused and the running interlocks are kept. A file
+that is missing (deleted, or renamed away) is not refused: it reloads as
+no interlocks, which is never safe, so no shot fires until a configuration
+is restored and reloaded.
 
 ## The web page
 
@@ -134,9 +138,19 @@ It has two actions, both on the server, never on the experiment.
 
 ![The web page: the verdict, the interlocks, and the inspector with one trend per check against its limit](assets/interlocks_03_web.png)
 
-Click an interlock to see each check's last five minutes against its limit,
-and its history. The address keeps the selection
+Under the verdict, **What is tripping** lists each unsafe check while the
+verdict is not safe: the device it reads (or the external signal's
+source), the interlock, the check, its value and why. For an alignment
+against another device it names the device that fails, or both when they
+are too far apart. Click an interlock to see each check's last five
+minutes against its limit; the **Log** below lists every interlock's state
+changes, newest first. The address keeps the selection
 (`?interlock=pointing%20camera`), so you can send someone the link.
+
+The **Advanced** box at the bottom (closed until opened) shows where the
+server listens (the stream, the shot gate, the page, the external
+signals' ports with each one's last packet) and who is connected to each
+stream.
 
 ### Arm and Reload
 

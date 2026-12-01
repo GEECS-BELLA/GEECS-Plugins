@@ -74,7 +74,7 @@ the main experiment's configuration and stream port.
 
 ## First install (main experiment)
 
-0. A configuration exists: `interlocks/<name>.yaml` merged into the
+0. A configuration exists: `interlocks/<name>.yaml` saved into the
    experiment's folder of the configs repo through the configurator, every
    `external` check with its `sender`.
 1. Set the `GEECS_INTERLOCKS_*` keys in `/etc/geecs/site.env`.
@@ -126,5 +126,9 @@ hysteresis applies and it reports OK only after its `settle_s`.
 A configuration saved in the configurator (operator tier: a commit to main) reaches the live
 checkout; press **Reload** on the page (or restart the unit) to run it. A
 file that does not validate is refused and the running interlocks are kept.
+A file that is missing (deleted, or never saved) is not refused: it reloads
+as no interlocks, which is never safe, so every shot holds until a
+configuration is restored. A delete in the configurator is a pull request
+for the maintainer's review, unlike a save.
 To switch to another configuration, change `GEECS_INTERLOCKS_CONFIG` and
 restart.

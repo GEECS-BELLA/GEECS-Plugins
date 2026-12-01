@@ -1,6 +1,7 @@
 {#
   The interlocks' web client: the verdict (W1), its freshness (W2), the
-  interlocks with an inspector (W3, W4) and the recent events (W5), and two
+  interlocks with an inspector (W3, W4), what is tripping, the log (W5),
+  the Advanced box (where it listens, who reads it), and two
   actions on the server, Arm and Reload, each with the operator's name and a
   confirmation (W6). interlocks.js fills it from /api/stream and marks the
   page stale when the stream goes quiet; with scripts off the page says it
@@ -73,9 +74,9 @@
 <main class="pane">
   <noscript><div class="banner" data-state="error"><span>This page needs JavaScript to show the live verdict.</span></div></noscript>
 
-  <div class="verdict" data-state="unknown" id="verdict-box" role="status" aria-live="polite">
-    <span class="word" id="verdict">Connecting</span>
-    <span class="detail" id="verdict-detail">waiting for the server</span>
+  <div class="verdict" data-state="unknown" id="verdict-box">
+    <span class="word" id="verdict" role="status" aria-live="polite">Connecting</span>
+    <span class="detail" id="verdict-detail" aria-live="polite">waiting for the server</span>
     <span class="dim mono freshness" id="freshness">no update yet</span>
   </div>
 
@@ -106,7 +107,7 @@
       <p class="dim" style="padding: var(--pad)">Click an interlock to inspect it. The link keeps the selection.</p>
     </div>
     <div class="detail" id="detail">
-      <p class="dim" id="detail-empty">Pick an interlock to see its trend against the limit and its history.</p>
+      <p class="dim" id="detail-empty">Pick an interlock to see its trend against the limit.</p>
       <div id="detail-body" hidden>
         <div class="row">
           <span class="eyebrow" id="detail-name"></span>

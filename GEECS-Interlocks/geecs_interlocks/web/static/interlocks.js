@@ -18,7 +18,7 @@
   "use strict";
 
   var STALE_S = 2.0;          // seconds of silence before the page says stale
-  var DETAIL_EVERY_MS = 2000; // the inspector's trend and history refresh
+  var DETAIL_EVERY_MS = 2000; // the inspector's trend refresh
   var root = document.body.dataset.root || "";
   var last = null;            // the latest snapshot
   var lastAt = 0;             // Date.now() when it arrived
