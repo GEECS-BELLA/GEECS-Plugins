@@ -153,7 +153,11 @@ geecs_bluesky/
                             #   RunProgress every client renders, row streams = callbacks')
   config_resolver.py        # ConfigsRepoResolver: presets, trigger profiles, catalogs,
                             #   setups, optimizer configs, analysis diagnostics,
-                            #   the operator policy and panel devices (the hazard sources)
+                            #   the operator policy and panel devices (the hazard sources),
+                            #   environment_inputs (the open-time files, digested)
+  environment_stamp.py      # what an environment open loaded (environment.json under
+                            #   GEECS_TILED_WRITER_STATE, written by the startup profile),
+                            #   changes against the disk, the unknown-profile wording
   tiled/integration.py      # subscribe_tiled_spool (the engine's whole Tiled path) +
                             #   the shared checks (tiled_server_reachable, SafeDocumentCallback)
   tiled/spool.py            # the per-run JSONL spool both sides share: layout, the RE
@@ -664,7 +668,9 @@ plan stubs.  The rules:
 - **Swap points**: `parse_frame` (the frame's body) and `read_frames` (the
   framing); the freshness rule is `ShotGate.permits`.
 - The worker reads profiles at environment open, so an edited gate applies
-  after the configurator's apply (the reopen), like every profile edit.
+  after the configurator's apply (the reopen), like every profile edit, or
+  the web scanner's reopen before a submit (the environment stamp,
+  `environment_stamp.py`).
 
 ### Sweep
 

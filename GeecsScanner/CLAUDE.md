@@ -96,6 +96,7 @@ deploy/           the unit template + DEPLOYMENT.md
   `geecs_core.db` (the settables list and the scan-log picker), `geecs_core.pv_naming` + `aioca`
   (the readback — the scanner reads gateway PVs directly, like the
   preflight does through the client seam), and
+  `geecs_bluesky.environment_stamp` (what the worker's last open loaded),
   `geecs_bluesky.tiled.spool` (the writer's heartbeat model and reader —
   the shared side of the spool, never `tiled_writer`, the service loop),
   and `geecs_bluesky.shot_gate` (the gate client, standard library only).
@@ -190,6 +191,25 @@ deploy/           the unit template + DEPLOYMENT.md
   reopen, never a scan on a preflight of the old configs), and the
   queue is started after the open if items wait. A failed open leaves the
   environment closed: `manager_unreachable`, the readiness unit's recovery.
+- **A submit reopens a stale environment first.** The worker writes an
+  environment stamp at each open (`geecs_bluesky.environment_stamp`:
+  the profiles and default it loaded, a digest of every open-time input
+  taken before the reads) beside the writer's heartbeat
+  (`GEECS_TILED_WRITER_STATE`, the same host); `__main__` injects its path
+  (`environment_stamp_path`), and without it nothing below happens.
+  `submit` compares the scan's inputs (its own trigger profile and the
+  shared files, never another profile's: `environment_stamp.changes`) with
+  the disk before its preflight; when they differ and a reopen is allowed
+  (`verdicts.reopen_refusal`: idle, nothing waits) it runs
+  `reopen_environment` (the one lock, the generation bump) and then
+  preflights and queues, the answer's `reopened` saying why. A reopen
+  refused because something started meanwhile is no reopen. Otherwise the
+  `worker_configs` check (`qs_client.check_worker_configs`) refuses a
+  profile the stamp does not list, with the worker's own wording
+  (`environment_stamp.unknown_profile_message`, which the worker's
+  `TriggerProfiles.resolve` raises too), asks about an edited input, and
+  is skipped without a readable stamp. `POST /api/preflight` reopens
+  nothing: its check passes a change a submit would reopen for, saying so.
 - **The dry run of an unsaved trigger profile** is
   `POST /api/preflight/trigger-profile` (`run_trigger_profile_preflight`,
   or the full preflight of a given preset under the draft): the worker's

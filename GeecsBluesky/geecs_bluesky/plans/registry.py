@@ -36,6 +36,7 @@ from geecs_bluesky.devices.native_setpoint import (
 from geecs_bluesky.devices.shot_control import ShotControl
 from geecs_bluesky.shot_gate import ShotGate
 from geecs_bluesky.devices.witness import Witness, witness_is_down
+from geecs_bluesky.environment_stamp import unknown_profile_message
 from geecs_bluesky.exceptions import GeecsConfigurationError, GeecsDeviceDownError
 from geecs_bluesky.native_scope import NOT_SCAN_MODE
 from geecs_bluesky.plan_names import (
@@ -115,6 +116,9 @@ class TriggerProfiles:
                 f"profiles ({', '.join(sorted(self._by_name)) or 'none'})"
             )
         self.default = default
+        #: When the environment that loaded these opened (aware ISO; the
+        #: startup profile sets it), named by the unknown-profile refusal.
+        self.opened_at: str | None = None
 
     @classmethod
     def from_resolver(cls, resolver: Any, *, experiment: str) -> TriggerProfiles:
@@ -169,10 +173,7 @@ class TriggerProfiles:
         try:
             return self._by_name[name]
         except KeyError:
-            raise GeecsConfigurationError(
-                f"unknown trigger profile {name!r}; choose one of: "
-                f"{', '.join(self.names) or 'none loaded'}"
-            ) from None
+            raise GeecsConfigurationError(unknown_profile_message(name, self.names, self.opened_at)) from None  # fmt: skip
 
 
 def liveness_gate(

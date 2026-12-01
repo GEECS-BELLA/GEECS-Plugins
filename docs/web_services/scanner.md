@@ -219,6 +219,19 @@ opens this page.
    press **Submit to queue**. The acknowledgements are stamped into the
    run's metadata. A clean preflight queues the item at once — Start is
    not a dry run (the dry run is the API's `POST /api/preflight`).
+
+   The worker reads its trigger profiles, the scan-variable catalogue, the
+   default trigger profile, the native-device registry and the shot
+   offsets only when its environment opens. When the scan's own profile or one of
+   those shared files was saved after that, Start **reopens the worker
+   environment first** (about half a minute; the `manager` chip reads
+   reopening) and then queues, provided nothing runs or waits; the note
+   under the buttons says what changed. A profile saved by a colleague
+   that this scan does not use reopens nothing. While something runs or
+   waits, the reopen cannot happen: a profile the worker has not loaded
+   is refused with that explanation, and an edited one is a question
+   (the scan would run the version the worker loaded). The configurator
+   runs the reopen itself once the queue is empty.
 3. The item lands in the queue and, when the worker is idle, runs; **Current**
    follows it shot by shot.
 4. **Stop scan…** aborts at the next safe point and restores the trigger
@@ -264,6 +277,11 @@ The column contract is `GeecsBluesky/EVENT_SCHEMA.md` in the repository.
   *"not in the list of allowed plans"* — the worker's RunEngine
   environment is closed or its plan list is stale. That is a worker-side
   fix (the readiness unit reopens it); the page cannot do it.
+- **A scan fails with *"unknown trigger profile"*** — the profile was
+  saved after the worker's environment opened, and the scan was queued
+  past the scanner (a script, an older page) or while the queue was busy.
+  The message names what the worker loaded and when; submit the scan again
+  once the queue is empty, and Start reopens the environment first.
 - **A scan sits between shots and the `shot gate` chip reads not safe** —
   the worker is waiting for the gate's permission (the reason is in the
   chip's tooltip and the scan log). After `hold_pause_s` (default 60 s)

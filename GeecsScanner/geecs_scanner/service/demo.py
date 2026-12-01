@@ -235,10 +235,16 @@ class DemoResolver:
 
     def __init__(self) -> None:
         self._presets = {p.name: p for p in demo_presets()}
+        #: What :meth:`environment_inputs` answers (tests edit it to stand for a saved file).
+        self.inputs: dict[str, str] = {}
 
     def list_presets(self) -> list[str]:
         """Preset names."""
         return sorted(self._presets)
+
+    def environment_inputs(self) -> dict[str, str]:
+        """The open-time inputs' digests, as ``ConfigsRepoResolver.environment_inputs`` answers."""
+        return dict(self.inputs)
 
     def resolve_preset(self, name: str) -> Any:
         """One preset, or ``KeyError``."""

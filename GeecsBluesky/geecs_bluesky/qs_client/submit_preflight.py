@@ -221,6 +221,72 @@ def run_submit_preflight(
     return report
 
 
+def check_worker_configs(
+    report: PreflightReport,
+    preset: Any,
+    stamp: Any | None,
+    current: Callable[[], Mapping[str, str]],
+    *,
+    reopens_first: bool = False,
+) -> None:
+    """Compare what the worker loaded at environment open with the disk, for this scan (``worker_configs``).
+
+    Parameters
+    ----------
+    report :
+        Appended to: ``passed``, ``skipped``, a question, or the refusal.
+    preset :
+        The scan; its ``trigger_profile`` (``None``: the default the worker
+        loaded) picks which profile file counts
+        (:func:`~geecs_bluesky.environment_stamp.changes`).
+    stamp :
+        The worker's :class:`~geecs_bluesky.environment_stamp.EnvironmentStamp`,
+        or ``None`` (not readable here): *skipped*.
+    current :
+        The inputs on disk now
+        (:meth:`~geecs_bluesky.config_resolver.ConfigsRepoResolver.environment_inputs`);
+        one that raises is *skipped*.
+    reopens_first :
+        The caller reopens the environment before it queues (nothing runs
+        or waits): a change then passes, named in the note.
+    """
+    from geecs_bluesky.environment_stamp import changes, unknown_profile_message
+
+    check = "worker_configs"
+    if stamp is None:
+        report.skipped(check, "the worker's environment stamp is not readable here: not judged")  # fmt: skip
+        return
+    try:
+        changed = changes(stamp, current(), getattr(preset, "trigger_profile", None))
+    except (OSError, RuntimeError) as exc:  # fail-open: the disk did not read
+        report.skipped(check, f"the configs on disk could not be read: {exc}")
+        return
+    when = stamp.opened_hhmm
+    if changed and reopens_first:
+        report.passed(check, f"changed since the worker loaded them at {when}: {', '.join(changed)}; the environment reopens before this scan is queued")  # fmt: skip
+        return
+    name = getattr(preset, "trigger_profile", None) or stamp.default_profile
+    if name is not None and name not in stamp.profiles:
+        report.refusal = unknown_profile_message(name, stamp.profiles, stamp.opened_at)
+        return
+    if not changed:
+        report.passed(check)
+        return
+    report.questions.append(
+        PreflightQuestion(
+            check=check,
+            title="Configs changed since the worker loaded them",
+            message=(
+                f"These changed after the worker's environment opened at {when}: "
+                f"{', '.join(changed)}. Something runs or waits, so it cannot reload "
+                "them first: this scan runs the versions it loaded. They load at the "
+                "next environment reopen, which the configurator runs once the queue "
+                "is idle and empty. Continue with the loaded versions?"
+            ),
+        )
+    )
+
+
 def run_trigger_profile_preflight(document: Mapping[str, Any], experiment: str) -> PreflightReport:  # fmt: skip
     """The worker's own checks of a trigger-profile document, unsaved; nothing is queued.
 

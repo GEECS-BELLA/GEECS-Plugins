@@ -34,6 +34,7 @@ import os
 # the module docstring above.
 import geecs_bluesky  # noqa: F401
 
+from geecs_bluesky import environment_stamp
 from geecs_bluesky.config_resolver import ConfigsRepoResolver
 from geecs_bluesky.devices.background import warm_up_on
 from geecs_bluesky.devices.scan_mode import ScanModeControl
@@ -106,6 +107,14 @@ _DEVICE_NAMES: list[str] = []
 _resolver = None
 _scan_mode = None
 namespace = None
+# The previous open's environment stamp goes first: an open that writes
+# none (hermetic, a failure before the end, an unreadable configs folder)
+# then reads as no stamp to a client, never as the last open's.
+_stamp: environment_stamp.EnvironmentStamp | None = None
+try:
+    environment_stamp.stamp_path().unlink(missing_ok=True)
+except OSError:
+    logger.warning("the previous environment stamp could not be removed", exc_info=True)  # fmt: skip
 if _hermetic:
     _profiles = TriggerProfiles({})
 else:
@@ -117,6 +126,16 @@ else:
     # re-measurement reaches the worker at the next environment open, not
     # mid-session.
     _resolver = ConfigsRepoResolver(_experiment)
+    # What this open reads, digested BEFORE the reads (a file saved during
+    # the open then reads as changed, never as loaded); written as the
+    # environment stamp once the trigger profiles are loaded, for clients
+    # to tell the configs this worker runs from the configs on disk.
+    _opened_at = environment_stamp.now_iso()
+    try:
+        _inputs = _resolver.environment_inputs()
+    except (OSError, RuntimeError):  # advisory: the open goes on without a stamp
+        logger.warning("environment inputs not digested; no stamp is written", exc_info=True)  # fmt: skip
+        _inputs = None
     try:
         _offsets = _resolver.resolve_shot_offsets()
     except Exception:  # noqa: BLE001 — worker must still start
@@ -162,6 +181,15 @@ else:
     namespace.add_pseudos(_catalog)
     _DEVICE_NAMES = namespace.export_into(globals())
     _profiles = TriggerProfiles.from_resolver(_resolver, experiment=_experiment)
+    _profiles.opened_at = _opened_at
+    if _inputs is not None:
+        _stamp = environment_stamp.EnvironmentStamp(
+            experiment=_experiment,
+            opened_at=_opened_at,
+            profiles=_profiles.names,
+            default_profile=_profiles.default,
+            inputs=_inputs,
+        )
     # GEECS scan mode (#1084): the one control the scan verbs drive under a
     # trigger profile with use_scan_mode — the experiment's multicast
     # endpoint, boundary rows and device-side root from the DB (fail-soft:
@@ -272,6 +300,13 @@ if _doc_publish_addr.upper() != "OFF":
             _doc_publish_addr,
             exc_info=True,
         )
+
+# The environment stamp, last: written only by an open that got this far.
+if _stamp is not None:
+    try:
+        environment_stamp.write_stamp(environment_stamp.stamp_path(), _stamp)
+    except OSError:  # advisory: a client then skips its check
+        logger.warning("environment stamp not written", exc_info=True)
 
 __all__ = ["RE", *GEECS_PLAN_NAMES, *_DEVICE_NAMES]
 
