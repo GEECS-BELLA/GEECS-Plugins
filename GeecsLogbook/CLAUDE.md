@@ -115,6 +115,12 @@ package. Rules the store enforces, each pinned in `tests/test_store.py`:
   day-level only; the scans book takes the anchors below.
 - **Three anchors.** `scan=`, `after=` (interscan), or neither — a
   day-level entry. Both is refused. There is no `scan=0`; scans start at 1.
+- **Day sections.** A scans-book day-level entry may carry a `section`
+  (`summary`, `calibrations`; `geecs_schemas.log_entry.Section`) and is
+  drawn in that panel, in the order Day intro (no section), Summary,
+  Calibrations, then the scans; the mirror files it in `summary/` or
+  `calibrations/` under the day. Fixed at creation; refused on a scan,
+  interscan or ops entry (schema and store both).
 - **Tags come out of the body.** `#laser` in the text is the tag;
   `tags.parse_tags` reads them at every save into an indexed column. A
   type button inserts a template whose prefill carries its tag, so a
@@ -151,6 +157,26 @@ package. Rules the store enforces, each pinned in `tests/test_store.py`:
 
 `body_md` is opaque: `render.render_markdown` (markdown-it + nh3) is the
 only thing that reads it, and only to draw it — plus the tag scan.
+
+## Starting a day's Calibrations
+
+A calibration sheet changes a little from run to run, so an empty
+Calibrations section offers two starts (`routes/sections.py`), both a
+person's act and both refused (409) once the section has an entry:
+
+- **Copy from the last run** — `POST /api/day/{day}/sections/{section}/copy`
+  copies every entry of the latest earlier day with one
+  (`NotesStore.latest_section_day`) as new entries by the copier: each
+  attachment is copied under the new id and its links rewritten, so the
+  day's mirror folder stands alone, and the body opens with a permalink
+  line to its source (a copy of a copy replaces that line, never stacks).
+- **Import a Word sheet** — `POST …/import` (multipart: the .docx and
+  `author`) runs `docx_import.translate`: a two-column table becomes one
+  `### label` heading per row (empty rows kept as places to fill), images
+  become the entry's attachments, monospace paragraphs a fenced block, a
+  drawing with no picture a visible note; stdlib only. This is a one-off
+  conversion of a document into an opaque body — not a template, and
+  nothing reads the headings back.
 
 ## The ops book reads by month, from the store alone
 

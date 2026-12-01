@@ -739,10 +739,29 @@
 
   document.querySelectorAll("form.composer").forEach(mount);
 
-  /* A day's section copied forward from the last run that wrote one
-     (POST /day/{day}/sections/{section}/copy). The button is disabled for
-     the round trip so a double click cannot ask twice; the server refuses
-     a second copy into a section that already has entries anyway. */
+  /* A day's empty section started: copied forward from the last run that
+     wrote one, or a .docx imported (routes/sections.py). The button is
+     disabled for the round trip so a double click cannot ask twice; the
+     server refuses a second start into a section with entries anyway. */
+  async function startSection(form, name) {
+    if (form.dataset.copySection) {
+      return api("POST", `/day/${DAY}/sections/${form.dataset.copySection}/copy`,
+        { author: name, from_day: form.dataset.from });
+    }
+    /* The import is a multipart upload (the .docx and the author), so it
+       cannot go through api(), which sends JSON. */
+    const file = form.querySelector(".docx").files[0];
+    if (!file) throw new Error("Choose a .docx first.");
+    const fd = new FormData(); fd.append("file", file); fd.append("author", name);
+    const res = await fetch(`${API}/day/${DAY}/sections/${form.dataset.importSection}/import`,
+      { method: "POST", body: fd });
+    if (!res.ok) {
+      const d = (await res.json().catch(() => ({}))).detail;
+      throw Object.assign(new Error((typeof d === "string" && d) || res.statusText), { status: res.status });
+    }
+    return res.json();
+  }
+
   document.querySelectorAll("form.copyform").forEach((form) => {
     const whoInput = form.querySelector(".who");
     if (whoInput && !whoInput.value) whoInput.value = who();
@@ -751,11 +770,8 @@
       const name = authorName(form); if (!name) return;
       const btn = form.querySelector("button[type=submit]");
       btn.disabled = true;
-      try {
-        await api("POST", `/day/${DAY}/sections/${form.dataset.copySection}/copy`,
-          { author: name, from_day: form.dataset.from });
-        location.reload();
-      } catch (err) { btn.disabled = false; fail(form, err); }
+      try { await startSection(form, name); location.reload(); }
+      catch (err) { btn.disabled = false; fail(form, err); }
     });
   });
 

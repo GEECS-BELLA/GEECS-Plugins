@@ -317,11 +317,23 @@
         <span class="scanid">{{ title }}</span>
         <span class="scanpurpose">{{ purpose }}</span>
       </header>
-      {% if key == 'calibrations' and writable and copy_from %}
+      {% if key == 'calibrations' and writable and not entries.get(key) %}
+      {# An empty Calibrations section starts one of two ways: a copy of
+         the last run's sheet (then edit what changed), or a Word sheet
+         imported (routes/sections.py). Both go once the section has one. #}
+      {% if copy_from %}
       <form class="copyform" data-copy-section="calibrations" data-from="{{ copy_from }}">
         <span class="copyhint">Start from the last run's sheet and edit what changed.</span>
         <input class="who" placeholder="Your name" required aria-label="Your name">
         <button class="btn sm" type="submit">Copy from {{ copy_from }}</button>
+      </form>
+      {% endif %}
+      <form class="copyform" data-import-section="calibrations">
+        <span class="copyhint">Or import a Word calibration sheet (.docx).</span>
+        <input type="file" class="docx" required aria-label="Calibration sheet (.docx)"
+               accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+        <input class="who" placeholder="Your name" required aria-label="Your name">
+        <button class="btn sm" type="submit">Import</button>
       </form>
       {% endif %}
       {{ entries_block(key, none, none, entries, writable, what=title | lower, section=key) }}
