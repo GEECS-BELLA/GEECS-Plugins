@@ -108,7 +108,12 @@ def interlocks_path(
 def configuration_names(experiment: str, config_path: Path | None = None) -> list[str]:
     """The experiment's saved configurations, by name (empty: none, or no repo)."""
     folder = interlocks_folder(experiment, config_path)
-    if folder is None or not folder.is_dir():
+    return [] if folder is None else names_in(folder)
+
+
+def names_in(folder: Path) -> list[str]:
+    """The configurations saved in *folder*, by name: each ``<name>.yaml`` (empty: no folder)."""
+    if not folder.is_dir():
         return []
     return sorted(p.stem for p in folder.glob("*.yaml"))
 

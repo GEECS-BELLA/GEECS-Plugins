@@ -147,10 +147,15 @@
     field.hidden = !(i && i.enabled);
     if (field.hidden) return;
     var keep = sel.value || "none";
-    sel.textContent = "";
-    sel.appendChild(option("none", "none · leave as it is"));
-    (i.saved || []).forEach(function (n) { sel.appendChild(option(n, n)); });
-    sel.value = (i.saved || []).indexOf(keep) >= 0 ? keep : "none";
+    var names = ["none"].concat(i.saved || []);
+    var have = Array.prototype.map.call(sel.options, function (o) { return o.value; });
+    if (have.join("\n") !== names.join("\n")) {
+      // rebuilt only when the list changed: replacing the options closes or jumps an open popup
+      sel.textContent = "";
+      sel.appendChild(option("none", "none · leave as it is"));
+      (i.saved || []).forEach(function (n) { sel.appendChild(option(n, n)); });
+      sel.value = (i.saved || []).indexOf(keep) >= 0 ? keep : "none";
+    }
     if (i.state === K.ok) hint.textContent = i.running ? "running: " + i.running : "running: nothing loaded";
     else hint.textContent = "interlock server unreachable";
     hint.title = i.detail || "";

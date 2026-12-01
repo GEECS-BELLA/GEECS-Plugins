@@ -14,8 +14,8 @@ from typing import Any
 #: verb refused while a plan runs); ``invalid_request`` is a document
 #: that cannot become a plan call at all; ``conflict`` is an edit made
 #: from a stale version (the scan-log list), answered with the current one;
-#: ``peer_unreachable`` is a peer service the scanner asks over HTTP (the
-#: interlock server) not answering, or answering off its contract.
+#: ``peer_unreachable`` is the interlock server not answering, or answering
+#: off its contract (the configurator's client keeps ``manager_unreachable``).
 HTTP_STATUS: dict[str, int] = {
     "invalid_request": 400,
     "not_found": 404,

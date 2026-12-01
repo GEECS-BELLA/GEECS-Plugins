@@ -18,7 +18,7 @@ from pathlib import Path
 from geecs_schemas import ExternalCondition, InterlockSet
 
 from geecs_interlocks.conditions import watched
-from geecs_interlocks.config import Settings, load_interlocks
+from geecs_interlocks.config import Settings, load_interlocks, names_in
 from geecs_interlocks.external import ExternalSignals
 from geecs_interlocks.gate import render_gate, render_gate_stalled
 from geecs_interlocks.monitor import Event, Monitor, Snapshot
@@ -217,9 +217,7 @@ class Engine:
         its siblings are the experiment's saved configurations; a switch can
         name only one of them (:meth:`switch`).
         """
-        if self.path is None or not self.path.parent.is_dir():
-            return []
-        return sorted(p.stem for p in self.path.parent.glob("*.yaml"))
+        return [] if self.path is None else names_in(self.path.parent)
 
     def switch(self, name: str) -> ReloadResult:
         """Run the saved configuration *name* instead: a :meth:`reload` of ``<folder>/<name>.yaml``.

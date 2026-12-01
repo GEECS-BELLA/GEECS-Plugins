@@ -276,7 +276,10 @@ deploy/           the unit template + DEPLOYMENT.md
   `policy_refusal` with its message, a server that does not answer
   `peer_unreachable` (502); either way the scan is not queued.
   `md["geecs"]["interlocks"]` records `{configuration, switched}` (absent
-  for `none`). The switch is not persistent: a restart of the interlock
+  for `none`). The idle rule binds switches made through this scanner
+  only: the interlock server takes a switch from any caller at any time
+  (it knows nothing of scans), so the record is what was chosen at submit.
+  The switch is not persistent: a restart of the interlock
   server returns it to its configured file. Whether shots wait for the
   interlocks stays the trigger profile's `shot_gate` (the chip above).
 

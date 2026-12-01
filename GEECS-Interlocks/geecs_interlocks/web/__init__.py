@@ -89,6 +89,13 @@ class ActionIn(BaseModel):
     )
 
 
+class ConfigsOut(BaseModel):
+    """The configuration running now (``None``: no file) and the ones saved beside it."""
+
+    running: str | None
+    saved: list[str] = Field(default_factory=list)
+
+
 class ActionOut(BaseModel):
     """The engine's answer to an action."""
 
@@ -336,10 +343,10 @@ def _add_actions(app: FastAPI, engine: Engine) -> None:
         logger.info("%s by %s", message, operator)
         return _answer(ActionOut(ok=True, message=message, armed=armed))
 
-    @app.get("/api/configs")
-    def configs() -> dict[str, Any]:
+    @app.get("/api/configs", response_model=ConfigsOut)
+    def configs() -> ConfigsOut:
         running = engine.path.stem if engine.path is not None else None
-        return {"running": running, "saved": engine.configurations()}
+        return ConfigsOut(running=running, saved=engine.configurations())
 
     @app.post("/api/reload", response_model=ActionOut, dependencies=json_only)
     def reload(body: ActionIn) -> JSONResponse:
@@ -359,6 +366,7 @@ def _add_actions(app: FastAPI, engine: Engine) -> None:
 __all__ = [
     "ActionIn",
     "ActionOut",
+    "ConfigsOut",
     "EVENTS_DEFAULT",
     "STREAM_HZ",
     "create_app",
