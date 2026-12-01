@@ -1,5 +1,7 @@
 """The monitor's states: waiting at start, trips, settling, off, staleness, the verdict."""
 
+import time
+
 import pytest
 from conftest import interlock_set, threshold
 
@@ -121,6 +123,51 @@ class TestVerdict:
 
     def test_no_interlocks_is_not_safe(self, source):
         assert not make(source).step().safe
+
+
+class TestEvaluationError:
+    """A tick that raises publishes every armed interlock tripped, freshly stamped."""
+
+    def failing(self, source):
+        monitor = make(source, threshold(), threshold("spare", enabled=False))
+        source.push("Gauge", P=1.0)
+        before = monitor.step()
+        assert before.safe
+
+        def broken(device):
+            raise RuntimeError("source broke")
+
+        source.reading = broken
+        source.now += 1.0
+        return monitor, before
+
+    def check(self, monitor, before):
+        snapshot = monitor.snapshot()
+        assert not snapshot.safe
+        assert states(snapshot) == {"vac": "tripped", "spare": "off"}
+        assert "evaluation error" in snapshot.statuses[0].diagnostic
+        assert snapshot.mono > before.mono and snapshot.taken >= before.taken
+
+    def test_the_loop_publishes_a_trip(self, source):
+        monitor, before = self.failing(source)
+        monitor._tick = 0.01
+        monitor.start()
+        try:
+            deadline = time.monotonic() + 2
+            while monitor.snapshot() is before and time.monotonic() < deadline:
+                time.sleep(0.01)
+        finally:
+            monitor.stop()
+        self.check(monitor, before)
+
+    def test_each_failing_tick_restamps_the_trip(self, source):
+        monitor, before = self.failing(source)
+        monitor._fail_all("evaluation error (see the server log)")
+        first = monitor.snapshot()
+        self.check(monitor, before)
+        source.now += 1.0
+        monitor._fail_all("evaluation error (see the server log)")
+        assert monitor.snapshot().mono > first.mono
 
 
 class TestDevices:
