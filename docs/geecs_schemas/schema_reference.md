@@ -433,7 +433,7 @@ interlocks:
       - {kind: alignment, device: UC_TapeCam, variable: CentroidY, target_variable: TargetY, tolerance: 5}
   - name: stage motion
     conditions:
-      - {kind: external, port: 5050, source: stage motion controller}
+      - {kind: external, port: 5050, source: stage motion controller, sender: 10.0.0.5}
   - name: windmill settings
     conditions:
       - {kind: config_change, device: U_Windmill, variables: [Position, Speed]}
@@ -461,7 +461,7 @@ Unsafe when a variable crosses a limit.
 | `device` | `str` | yes | — | Device to watch, e.g. 'U_HP_Vacuum'. |
 | `variable` | `str` | yes | — | Variable on the device, e.g. 'Pressure'. |
 | `operator` | `'<' \| '<=' \| '>' \| '>=' \| '==' \| '!='` | yes | — | The reading is UNSAFE when 'value <operator> limit' holds, e.g. '>' trips above the limit. |
-| `limit` | `float` | yes | — | The limit the reading is compared against. |
+| `limit` | `float` | yes | — | The limit the reading is compared against (a finite number). |
 | `hysteresis` | `float` | no | 0.0 | How far back past the limit the reading must come before the interlock counts as safe again (0 = resume as soon as it is back). |
 
 ### AlignmentCondition
@@ -497,7 +497,7 @@ Unsafe while an external program says so over UDP.
 | `kind` | `'external'` | yes | — | Condition type. 'external' follows UDP status packets. |
 | `port` | `int` | yes | — | UDP port the interlock server listens on for this signal. Conditions naming the same port share one signal. |
 | `source` | `str` | no | '' | Optional name of the sending program, shown to operators. |
-| `sender` | `str` | no | '' | The sending computer's IPv4 address. When set, a packet from any other address is unsafe: no other host can clear the signal. Leave empty to accept any sender. |
+| `sender` | `str` | yes | — | The sending computer's IPv4 address. Only its packets count: a packet from any other address is unsafe, so no other host can clear the signal. |
 | `max_age_s` | `float (optional)` | no | None | Seconds without a packet before the signal counts as lost. Leave empty when the sender transmits only on a change (silence is normal). |
 
 ### ConfigChangeCondition

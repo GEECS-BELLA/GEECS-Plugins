@@ -6,11 +6,18 @@ Master Control's stream renders :func:`~geecs_interlocks.wire.render_status`
 One accept thread, one sender thread per client. Every sender reads the
 monitor's current snapshot and sends the message rendered for it, rendered
 once per snapshot however many clients are connected. A client that stops
-reading is dropped after :data:`SEND_TIMEOUT_S`.
+reading is dropped after :data:`SEND_TIMEOUT_S`. A peer address holds at
+most :data:`MAX_PER_PEER` connections: its next one closes its oldest, so a
+consumer reconnecting past half-open sockets always gets back in. Beyond
+:data:`MAX_CLIENTS` in all a new connection is closed at once, so idle
+connections cannot exhaust the process's files or threads. The accept loop ends only on :meth:`stop`: an
+accept error (a pending connection's network error, file or thread
+exhaustion) is logged and retried after :data:`ACCEPT_BACKOFF_S`.
 """
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import socket
 import threading
@@ -34,6 +41,14 @@ logger = logging.getLogger(__name__)
 SEND_TIMEOUT_S = 5.0
 #: How often the accept loop wakes to notice :meth:`StatusServer.stop`.
 ACCEPT_POLL_S = 0.5
+#: Seconds the accept loop waits after an accept error before it retries.
+ACCEPT_BACKOFF_S = 0.5
+#: Clients served at once per stream (Master Control, a scan worker, a few
+#: ``listen`` sessions); a connection beyond it is closed at once.
+MAX_CLIENTS = 16
+#: Connections one peer address holds at once; its next one evicts its
+#: oldest (a reconnect after a network drop leaves the old one half-open).
+MAX_PER_PEER = 4
 
 
 @dataclass(frozen=True)
@@ -84,6 +99,8 @@ class StatusServer:
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._clients: dict[int, StreamClient] = {}
+        #: Each client's socket and peer host, in connection order (oldest first).
+        self._conns: dict[int, tuple[socket.socket, str]] = {}
         self._frames_sent = 0
         self._rendered: tuple[Snapshot | None, bytes] = (None, b"")
 
@@ -152,28 +169,66 @@ class StatusServer:
             return data
 
     def _accept_loop(self) -> None:
-        assert self._socket is not None
+        sock = self._socket
+        assert sock is not None
         while not self._stop.is_set():
             try:
-                conn, addr = self._socket.accept()
+                conn, addr = sock.accept()
             except TimeoutError:
                 continue
-            except OSError:
-                if not self._stop.is_set():
-                    logger.exception("%s: accept failed", self.name)
-                return
+            except OSError as exc:
+                if self._stop.is_set():
+                    return
+                logger.warning("%s: accept failed (%s); retrying", self.name, exc)
+                self._stop.wait(ACCEPT_BACKOFF_S)
+                continue
+            self._admit(conn, addr)
+
+    def _admit(self, conn: socket.socket, addr: tuple) -> None:
+        """Serve *conn* on its own thread, or close it when full or the thread fails."""
+        key, host = id(conn), addr[0]
+        evicted: socket.socket | None = None
+        with self._lock:
+            mine = [k for k, (_, h) in self._conns.items() if h == host]
+            if len(mine) >= MAX_PER_PEER:
+                evicted = self._conns.pop(mine[0])[0]
+                self._clients.pop(mine[0], None)
+            full = len(self._clients) >= MAX_CLIENTS
+            if not full:
+                self._clients[key] = StreamClient(f"{host}:{addr[1]}", time.time())
+                self._conns[key] = (conn, host)
+        if evicted is not None:
+            logger.warning(
+                "%s: %s holds %d connections; closed its oldest",
+                self.name,
+                host,
+                MAX_PER_PEER,
+            )
+            with contextlib.suppress(OSError):  # its thread ends on its next send
+                evicted.shutdown(socket.SHUT_RDWR)
+        if full:
+            logger.warning(
+                "%s: refused %s, already %d clients", self.name, addr[0], MAX_CLIENTS
+            )
+            conn.close()
+            return
+        try:
             threading.Thread(
                 target=self._serve,
-                args=(conn, addr),
+                args=(conn, addr, key),
                 name=f"interlock-status-{addr[0]}",
                 daemon=True,
             ).start()
+        except RuntimeError as exc:  # no thread to be had: drop this client only
+            with self._lock:
+                self._clients.pop(key, None)
+                self._conns.pop(key, None)
+            conn.close()
+            logger.warning("%s: cannot serve %s (%s)", self.name, addr[0], exc)
+            self._stop.wait(ACCEPT_BACKOFF_S)
 
-    def _serve(self, conn: socket.socket, addr: tuple) -> None:
+    def _serve(self, conn: socket.socket, addr: tuple, key: int) -> None:
         logger.info("%s: client %s connected", self.name, addr[0])
-        key = id(conn)
-        with self._lock:
-            self._clients[key] = StreamClient(f"{addr[0]}:{addr[1]}", time.time())
         conn.settimeout(SEND_TIMEOUT_S)
         try:
             with conn:
@@ -187,7 +242,16 @@ class StatusServer:
         finally:
             with self._lock:
                 self._clients.pop(key, None)
+                self._conns.pop(key, None)
         logger.info("%s: client %s disconnected", self.name, addr[0])
 
 
-__all__ = ["ACCEPT_POLL_S", "SEND_TIMEOUT_S", "StatusServer", "StreamClient"]
+__all__ = [
+    "ACCEPT_BACKOFF_S",
+    "ACCEPT_POLL_S",
+    "MAX_CLIENTS",
+    "MAX_PER_PEER",
+    "SEND_TIMEOUT_S",
+    "StatusServer",
+    "StreamClient",
+]

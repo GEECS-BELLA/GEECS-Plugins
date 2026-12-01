@@ -170,7 +170,7 @@ interlocks:
       - {kind: alignment, device: UC_TapeCam, variable: CentroidY, target_variable: TargetY, tolerance: 5}
   - name: stage motion
     conditions:
-      - {kind: external, port: 5050, source: stage motion controller}
+      - {kind: external, port: 5050, source: stage motion controller, sender: 10.0.0.5}
   - name: windmill settings
     conditions:
       - {kind: config_change, device: U_Windmill, variables: [Position, Speed]}

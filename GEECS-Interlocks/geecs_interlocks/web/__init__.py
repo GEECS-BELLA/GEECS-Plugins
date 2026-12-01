@@ -275,10 +275,8 @@ def _add_api(app: FastAPI, engine: Engine) -> None:
         }
 
     @app.get("/api/events")
-    def events(
-        limit: int = EVENTS_DEFAULT, name: str | None = None
-    ) -> list[dict[str, Any]]:
-        kept = [e for e in engine.events() if name is None or e.name == name]
+    def events(limit: int = EVENTS_DEFAULT) -> list[dict[str, Any]]:
+        kept = engine.events()
         return [event_json(e) for e in reversed(kept[-max(1, limit) :])]
 
     @app.get("/api/stream")

@@ -48,7 +48,12 @@ def make_set():
                             "device": "U_HP_Vacuum",
                             "max_age_s": 3,
                         },
-                        {"kind": "external", "port": 5050, "source": "stage"},
+                        {
+                            "kind": "external",
+                            "port": 5050,
+                            "source": "stage",
+                            "sender": "10.0.0.5",
+                        },
                         {
                             "kind": "config_change",
                             "device": "U_Windmill",
@@ -108,8 +113,8 @@ class TestInterlockSet:
     def test_registered(self):
         assert SCHEMA_REGISTRY["interlocks"] is InterlockSet
 
-    def test_maintainer_tier(self):
-        """A limit change is a pull request, not a direct commit (the maintainer's call)."""
+    def test_operator_tier(self):
+        """A save commits to the configs repo's main, unreviewed; it runs at the next Reload."""
         assert InterlockSet.model_json_schema()["tier"] == "operator"
 
     def test_one_file_per_named_configuration(self):
@@ -175,6 +180,33 @@ class TestRefusals:
         with pytest.raises(ValidationError, match="never resume"):
             InterlockSet.model_validate(data)
 
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+    @pytest.mark.parametrize(
+        "where",
+        [
+            ("condition", 0, 0, "limit"),
+            ("condition", 0, 0, "hysteresis"),
+            ("condition", 1, 0, "tolerance"),
+            ("condition", 1, 0, "hysteresis"),
+            ("condition", 1, 1, "max_age_s"),
+            ("condition", 1, 2, "max_age_s"),
+            ("interlock", 0, None, "settle_s"),
+            ("set", None, None, "stale_after_s"),
+        ],
+    )
+    def test_numbers_are_finite(self, where, bad):
+        """A NaN limit compares false and reads safe forever; inf never trips or never clears."""
+        data = make_set().model_dump(mode="json")
+        scope, entry, condition, field = where
+        if scope == "set":
+            data[field] = bad
+        elif scope == "interlock":
+            data["interlocks"][entry][field] = bad
+        else:
+            data["interlocks"][entry]["conditions"][condition][field] = bad
+        with pytest.raises(ValidationError, match="finite"):
+            InterlockSet.model_validate(data)
+
     @pytest.mark.parametrize("port", [0, 70000])
     def test_external_port_range(self, port):
         data = make_set().model_dump(mode="json")
@@ -201,7 +233,7 @@ class TestRefusals:
             InterlockSet.model_validate({"stale_after_s": 0})
 
 
-@pytest.mark.parametrize("sender", ["10.0.0.5", " 10.0.0.5 ", ""])
+@pytest.mark.parametrize("sender", ["10.0.0.5", " 10.0.0.5 "])
 def test_an_external_sender_is_an_ipv4_address(sender):
     assert (
         ExternalCondition(kind="external", port=5050, sender=sender).sender
@@ -210,8 +242,14 @@ def test_an_external_sender_is_an_ipv4_address(sender):
 
 
 @pytest.mark.parametrize(
-    "sender", ["motion-pc", "10.0.0", "10.0.0.5:5050", "::1", "::ffff:10.0.0.5"]
+    "sender", ["", "motion-pc", "10.0.0", "10.0.0.5:5050", "::1", "::ffff:10.0.0.5"]
 )
 def test_a_sender_a_packet_could_never_carry_is_refused(sender):
+    """A blank sender is refused too: every external check names its sender."""
     with pytest.raises(ValidationError, match="IPv4 address"):
         ExternalCondition(kind="external", port=5050, sender=sender)
+
+
+def test_an_external_check_names_its_sender():
+    with pytest.raises(ValidationError, match="sender"):
+        ExternalCondition(kind="external", port=5050)

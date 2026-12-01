@@ -15,7 +15,7 @@
 # settings checks are armed from the web page by an operator.
 #
 # GEECS_INTERLOCKS_GATE_PORT unset or blank is an empty argument, which the
-# server reads as no value: config.ini's gate_port, else no shot gate.
+# server reads as no shot gate (never config.ini's gate_port).
 #
 # Upgrade: GEECS-Interlocks/DEPLOYMENT.md.
 

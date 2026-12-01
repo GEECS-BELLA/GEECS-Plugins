@@ -88,6 +88,9 @@ Each row says which.
 - **Delete…** first checks whether another document names this one. If one
   does, the delete is refused and the referrers are listed. Otherwise you
   confirm by typing the document's name. The file stays in git's history.
+  A delete goes as its tier says; an interlock configuration's delete is
+  always a proposal for the maintainer's review, though its saves commit
+  (the maintainer's ruling, not a safety check: a save can empty the set).
 
 ![The start form of a new recipe](assets/configurator_03_new.png)
 

@@ -43,8 +43,11 @@ def wait_for(predicate, timeout=2.0):
         (b"safe\n", False),
         (b"  Safe: motion done", False),
         (b"safe stage1 parked", False),
-        (b"safe: false", False),  # informative only, by the operators' rule
-        (b"safe-mode on", False),  # a hyphen ends the first word
+        # Punctuation ends the first word, so these read safe: held on
+        # purpose (the operators' rule, 2026-11-25), not by accident.
+        (b"safe: false", False),
+        (b"safe=0", False),
+        (b"safe-mode on", False),
         ("\ufeffsafe".encode(), True),  # a byte-order mark: never safe
         # Anything else is unsafe: no keyword needed.
         (b"stage1 safe", True),
@@ -90,6 +93,54 @@ class TestUdpListener:
         assert wait_for(lambda: listener.reading().raw == "NOT SAFE")
         assert listener.reading().state is True
 
+    def test_a_receive_error_is_retried(self, listener, monkeypatch):
+        from geecs_interlocks import external
+
+        monkeypatch.setattr(external, "RECV_BACKOFF_S", 0.01)
+        original, failures = socket.socket.recvfrom, [OSError(9, "Bad descriptor")]
+
+        def recvfrom(sock, size):
+            if failures:
+                raise failures.pop()
+            return original(sock, size)
+
+        monkeypatch.setattr(socket.socket, "recvfrom", recvfrom)
+        time.sleep(external.RECV_POLL_S + 0.1)  # the loop is in the patched call now
+        assert not failures
+        send(listener.address[1], "safe")
+        assert wait_for(lambda: listener.reading().state is False)
+
+    @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+    def test_a_dead_loop_reads_unsafe(self, listener, monkeypatch):
+        """A listener that stops other than by stop() keeps no last state."""
+        port = listener.address[1]
+        send(port, "safe")
+        assert wait_for(lambda: listener.reading("127.0.0.1").state is False)
+
+        def broken(payload, sender=""):
+            raise RuntimeError("bug")
+
+        monkeypatch.setattr(listener, "receive", broken)
+        send(port, "safe")
+        assert wait_for(lambda: listener.reading().state is True)
+        assert listener.reading("127.0.0.1").state is True
+        assert listener.reading("127.0.0.1").raw == "listener stopped"
+        never = listener.reading("10.0.0.9")  # a sender not heard from yet
+        assert never.state is True and never.raw == "listener stopped"
+        assert not listener.alive
+
+    def test_a_clean_stop_is_not_a_death(self):
+        """stop() ends the loop on purpose: the listener is not marked dead."""
+        listener = UdpListener(0, LOCAL)
+        listener.start()
+        send(listener.address[1], "safe")
+        assert wait_for(lambda: listener.reading().state is False)
+        listener.stop()
+        time.sleep(0.05)
+        assert listener.alive
+        assert listener.reading().raw != "listener stopped"
+        assert listener.reading("127.0.0.1").raw != "listener stopped"
+
     def test_a_taken_port_says_how_to_fix_it(self, listener):
         with pytest.raises(OSError, match="address of this machine"):
             UdpListener(listener.address[1], LOCAL).start()
@@ -126,7 +177,7 @@ def interlocks_file(path, *ports):
     entries = [
         {
             "name": f"ext {port}",
-            "conditions": [{"kind": "external", "port": port}],
+            "conditions": [{"kind": "external", "port": port, "sender": "127.0.0.1"}],
         }
         for port in ports
     ]
@@ -158,6 +209,25 @@ class TestEngineSignals:
         assert wait_for(lambda: self.state(engine) == "waiting")
         send(port, "safe")
         assert wait_for(lambda: self.state(engine) == "ok")
+
+    @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+    def test_a_reload_replaces_a_dead_listener(self, engine, port, monkeypatch):
+        dead = engine.signals.listener(port)
+
+        def broken(payload, sender=""):
+            raise RuntimeError("bug")
+
+        monkeypatch.setattr(dead, "receive", broken)
+        send(port, "safe")
+        assert wait_for(lambda: not dead.alive)
+        assert wait_for(
+            lambda: "listener stopped" in engine.snapshot().statuses[0].diagnostic
+        )
+        assert engine.reload().ok
+        fresh = engine.signals.listener(port)
+        assert fresh is not dead and fresh.alive
+        send(port, "safe")
+        assert wait_for(lambda: self.state(engine) in ("settling", "ok"))
 
     def test_the_last_state_survives_a_reload(self, engine, port):
         send(port, "safe")
@@ -202,7 +272,9 @@ class TestEngineSignals:
             {
                 "name": "a",
                 "enabled": False,
-                "conditions": [{"kind": "external", "port": 1234}],
+                "conditions": [
+                    {"kind": "external", "port": 1234, "sender": "127.0.0.1"}
+                ],
             }
         )
         assert external_ports(doc) == set()

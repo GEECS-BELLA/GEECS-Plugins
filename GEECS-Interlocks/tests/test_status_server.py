@@ -116,3 +116,112 @@ def test_a_stalled_evaluation_trips_the_stream():
     assert "WARNING" in message and "SAFE" not in message.upper().replace("UNSAFE", "")
     assert "evaluation stopped 5 s ago" in message
     assert not parse_status(message).safe
+
+
+def make_server():
+    snap = Snapshot((InterlockStatus("a", "", "", "ok"),))
+    srv = StatusServer(lambda: fresh(snap), "127.0.0.1", 0, interval=0.02)
+    srv.start()
+    return srv
+
+
+def test_an_accept_error_does_not_end_the_stream(monkeypatch):
+    """A pending connection's error (or EMFILE) is retried, never the loop's end."""
+    from geecs_interlocks import status_server
+
+    monkeypatch.setattr(status_server, "ACCEPT_BACKOFF_S", 0.01)
+    original, failures = socket.socket.accept, [OSError(24, "Too many open files")]
+
+    def accept(sock):
+        if failures:
+            raise failures.pop()
+        return original(sock)
+
+    monkeypatch.setattr(socket.socket, "accept", accept)
+    srv = make_server()
+    try:
+        with connect(srv) as sock:
+            assert read_frame(sock) == "SAFE | OK: a"
+        assert not failures
+    finally:
+        srv.stop()
+
+
+def test_a_failed_thread_start_drops_only_that_client(monkeypatch):
+    from geecs_interlocks import status_server
+
+    srv = make_server()
+    real, fail = status_server.threading.Thread, [True]
+
+    class Thread(real):
+        def start(self):
+            if fail:
+                fail.pop()
+                raise RuntimeError("can't start new thread")
+            super().start()
+
+    monkeypatch.setattr(status_server, "ACCEPT_BACKOFF_S", 0.01)
+    monkeypatch.setattr(status_server.threading, "Thread", Thread)
+    try:
+        with connect(srv) as first:
+            with pytest.raises(ConnectionError):
+                read_frame(first)
+        with connect(srv) as second:
+            assert read_frame(second) == "SAFE | OK: a"
+        assert len(srv.clients()) <= 1
+    finally:
+        srv.stop()
+
+
+def test_clients_beyond_the_cap_are_closed(monkeypatch):
+    from geecs_interlocks import status_server
+
+    monkeypatch.setattr(status_server, "MAX_CLIENTS", 2)
+    srv = make_server()
+    try:
+        with connect(srv) as one, connect(srv) as two:
+            read_frame(one), read_frame(two)
+            with connect(srv) as three:
+                with pytest.raises(ConnectionError):
+                    read_frame(three)
+            assert len(srv.clients()) == 2
+    finally:
+        srv.stop()
+
+
+def drain_until_closed(sock, timeout=3.0):
+    """Read frames until the server closes the stream; whether it did in time."""
+    sock.settimeout(timeout)
+    deadline = time.monotonic() + timeout
+    try:
+        while time.monotonic() < deadline:
+            read_frame(sock)
+    except ConnectionError:
+        return True
+    except TimeoutError:
+        pass
+    return False
+
+
+def test_a_peer_at_its_cap_loses_its_oldest_connection(monkeypatch):
+    """A reconnecting consumer always gets back in; another peer is untouched."""
+    from geecs_interlocks import status_server
+
+    monkeypatch.setattr(status_server, "MAX_PER_PEER", 2)
+    srv = make_server()
+    pairs = [socket.socketpair() for _ in range(4)]
+    try:
+        peers = ["10.0.0.5", "10.0.0.5", "10.0.0.9", "10.0.0.5"]
+        for (ours, _), host in zip(pairs, peers, strict=True):
+            srv._admit(ours, (host, 1000))
+        oldest, second, other, newest = (theirs for _, theirs in pairs)
+        assert drain_until_closed(oldest)
+        for sock in (second, other, newest):
+            sock.settimeout(2)
+            assert read_frame(sock) == "SAFE | OK: a"
+        hosts = sorted(c.address.split(":")[0] for c in srv.clients())
+        assert hosts == ["10.0.0.5", "10.0.0.5", "10.0.0.9"]
+    finally:
+        srv.stop()
+        for a, b in pairs:
+            a.close(), b.close()

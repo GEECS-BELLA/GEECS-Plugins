@@ -75,6 +75,13 @@ class TestThreshold:
         assert not evaluate(condition, Inputs(value=value), tripped=False).unsafe
         assert evaluate(condition, Inputs(value=value), tripped=True).unsafe
 
+    @pytest.mark.parametrize(
+        "op,value,clears", [(">", 9.5, "<=9"), ("<=", 10.5, ">11")]
+    )
+    def test_a_held_trip_names_the_band(self, op, value, clears):
+        verdict = evaluate(thr(op, hysteresis=1.0), Inputs(value=value), tripped=True)
+        assert verdict.diagnostic == f"P={value:g} (limit: {op}10, clear at {clears})"
+
     def test_hysteresis_releases_past_the_band(self):
         assert not evaluate(thr(hysteresis=1.0), Inputs(value=8.9), tripped=True).unsafe
 
@@ -88,6 +95,12 @@ class TestAlignment:
         condition = align(hysteresis=2.0)
         assert not evaluate(condition, Inputs(value=4, target=0), tripped=False).unsafe
         assert evaluate(condition, Inputs(value=4, target=0), tripped=True).unsafe
+
+    def test_a_held_trip_names_the_band(self):
+        verdict = evaluate(
+            align(hysteresis=2.0), Inputs(value=4, target=0), tripped=True
+        )
+        assert verdict.diagnostic.endswith("(tolerance: 5, clear under 3)")
 
     def test_missing_target_is_unsafe(self):
         verdict = evaluate(align(), Inputs(value=0), tripped=False)
@@ -144,7 +157,9 @@ class TestHelpers:
         )
         assert watched(change) == [("W", "Pos"), ("W", "Speed")]
         assert describe(change) == "W Pos, Speed unchanged"
-        external = ExternalCondition(kind="external", port=5050, source="stage")
+        external = ExternalCondition(
+            kind="external", port=5050, source="stage", sender="10.0.0.5"
+        )
         assert watched(external) == []
         assert describe(external) == "stage on UDP 5050"
 
@@ -152,11 +167,15 @@ class TestHelpers:
 class TestExternal:
     def ext(self, max_age=None):
         return ExternalCondition(
-            kind="external", port=5050, source="stage", max_age_s=max_age
+            kind="external",
+            port=5050,
+            source="stage",
+            sender="10.0.0.5",
+            max_age_s=max_age,
         )
 
     def check(self, state, raw="", age=1.0, max_age=None):
-        signal = SignalReading(state, 0.0, raw)
+        signal = SignalReading(state, 0.0, raw, "10.0.0.5")
         return evaluate(
             self.ext(max_age), Inputs(signal=signal, age_s=age), tripped=False
         )
@@ -236,9 +255,6 @@ class TestExternalSender:
     def test_any_other_host_cannot(self):
         verdict = self.check("10.0.0.9", "10.0.0.5")
         assert verdict.unsafe and "expected 10.0.0.5" in verdict.diagnostic
-
-    def test_no_sender_set_accepts_any(self):
-        assert not self.check("10.0.0.9", "").unsafe
 
 
 def test_an_unarmed_check_names_no_missing_control():

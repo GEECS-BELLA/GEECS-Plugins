@@ -65,10 +65,14 @@ class ThresholdCondition(SchemaModel):
             "'>' trips above the limit."
         )
     )
-    limit: float = Field(description="The limit the reading is compared against.")
+    limit: float = Field(
+        allow_inf_nan=False,
+        description="The limit the reading is compared against (a finite number).",
+    )
     hysteresis: float = Field(
         0.0,
         ge=0,
+        allow_inf_nan=False,
         description=(
             "How far back past the limit the reading must come before the "
             "interlock counts as safe again (0 = resume as soon as it is back)."
@@ -105,6 +109,7 @@ class AlignmentCondition(SchemaModel):
     target_variable: str = Field(description="The target variable, e.g. 'TargetX'.")
     tolerance: float = Field(
         gt=0,
+        allow_inf_nan=False,
         description=(
             "UNSAFE when |value - target| is this large or larger "
             "(in the variable's units)."
@@ -113,6 +118,7 @@ class AlignmentCondition(SchemaModel):
     hysteresis: float = Field(
         0.0,
         ge=0,
+        allow_inf_nan=False,
         description=(
             "How much closer than the tolerance the value must come before the "
             "interlock counts as safe again."
@@ -146,6 +152,7 @@ class StaleCondition(SchemaModel):
     max_age_s: float | None = Field(
         None,
         gt=0,
+        allow_inf_nan=False,
         description=(
             "Seconds without a new update before the device counts as "
             "stale. Leave empty to trip only on a disconnect."
@@ -162,7 +169,8 @@ class ExternalCondition(SchemaModel):
     makes the condition safe: it is OK to fire. Whatever follows is
     information only (``safe stage1 parked``). Every other packet makes it
     unsafe (``stage1 safe``, ``moving``); so does the time before the first
-    packet.
+    packet. Only packets from ``sender`` count, so no other host can clear
+    the signal.
     """
 
     kind: Literal["external"] = Field(
@@ -181,16 +189,16 @@ class ExternalCondition(SchemaModel):
         description="Optional name of the sending program, shown to operators.",
     )
     sender: str = Field(
-        "",
         description=(
-            "The sending computer's IPv4 address. When set, a packet from any "
-            "other address is unsafe: no other host can clear "
-            "the signal. Leave empty to accept any sender."
+            "The sending computer's IPv4 address. Only its packets count: a "
+            "packet from any other address is unsafe, so no other host can "
+            "clear the signal."
         ),
     )
     max_age_s: float | None = Field(
         None,
         gt=0,
+        allow_inf_nan=False,
         description=(
             "Seconds without a packet before the signal counts as lost. Leave "
             "empty when the sender transmits only on a change (silence is normal)."
@@ -205,8 +213,6 @@ class ExternalCondition(SchemaModel):
         The listener receives over IPv4, so a host name, an IPv6 address or a
         non-canonical spelling would never match a packet's address.
         """
-        if not sender:
-            return sender
         try:
             return str(ipaddress.IPv4Address(sender.strip()))
         except ValueError:
@@ -281,6 +287,7 @@ class Interlock(SchemaModel):
     settle_s: float = Field(
         0.0,
         ge=0,
+        allow_inf_nan=False,
         description=(
             "Seconds every condition must stay safe after a trip before the "
             "interlock reports OK again."
@@ -295,10 +302,16 @@ class InterlockSet(VersionedSchemaModel):
     -----
     One named configuration, stored as ``interlocks/<name>.yaml`` in the
     experiment's scanner configs.  The interlock server reads it at start
-    and on a reload; an edit takes effect at the next one.
+    and on a reload; an edit takes effect at the next one. A save is
+    operator tier (a commit to main); a delete is maintainer tier (a pull
+    request).
     """
 
     tier: ClassVar[Tier] = "operator"
+    #: A delete of the whole file is reviewed: the maintainer's ruling. It
+    #: is no safety guarantee, since an operator-tier save can empty or
+    #: loosen the set just as well.
+    delete_tier: ClassVar[Tier] = "maintainer"
 
     interlocks: list[Interlock] = Field(
         default_factory=list, description="The interlocks, in display order."
@@ -306,6 +319,7 @@ class InterlockSet(VersionedSchemaModel):
     stale_after_s: float | None = Field(
         5.0,
         gt=0,
+        allow_inf_nan=False,
         description=(
             "Seconds without an update from a device before every interlock "
             "reading it trips. Leave empty for devices that publish only on "

@@ -84,7 +84,7 @@ say). Master Control sees one line per interlock.
 | Threshold | A variable crosses a limit (`>`, `>=`, `<`, `<=`, `==`, `!=`) |
 | Alignment | A variable is the tolerance or further from a target variable |
 | Stale | A device disconnects, or (with a maximum age) stops publishing |
-| External signal | A program outside GEECS sends a UDP packet that does not start with `safe`, until it sends one that does (from its `sender` address, when one is set) |
+| External signal | A program outside GEECS sends a UDP packet that does not start with `safe`, until it sends one that does (from its `sender` address) |
 | Settings unchanged | A device's settings move from the values recorded when it was armed |
 
 An interlock is also unsafe before anything has been heard from its
@@ -101,9 +101,14 @@ character never reads safe. Every other packet is unsafe: `stage1 safe`,
 `not safe`, `moving` or an empty packet all trip the signal, so a sender
 needs no special word for a hazard, only to stop starting with `safe`. A
 sender that also sends keepalive or status packets trips the signal with
-each one unless they too start with `safe`. Set the check's `sender` to the sending computer's address so
-no other host can clear the signal: a packet from anywhere else counts as
-unsafe.
+each one unless they too start with `safe`. Every external check names its
+`sender`, the sending computer's address, so no other host can clear the
+signal: a packet from anywhere else counts as unsafe.
+
+If a check's reason reads **listener stopped**, the server's own UDP
+listener for that port has failed: the check stays unsafe until you press
+**Reload** (or the unit restarts), which opens the port again; the check
+then waits for the sender's next packet.
 
 !!! warning "Arming settings"
     A **settings unchanged** check is unsafe until it is armed, and arming
@@ -119,10 +124,18 @@ unsafe.
 Configurations are the `interlocks` kind in the
 [Configurator](configurator.md), tier **operator**: a save commits straight
 to the configs repository's main branch under your name, with no review, so
-check a new limit before you save it. Then press **Reload** on the web page (or restart the
+check a new limit before you save it. Deleting the whole file is the
+exception: it is a proposal for the maintainer's review. That review does
+not cover saves: a save that empties the file or loosens a limit commits
+like any other. Then press **Reload** on the web page (or restart the
 unit) to run it; every interlock then waits for fresh values before
-reporting safe, and the settings checks must be armed again. A file that
-does not validate is refused and the running interlocks are kept.
+reporting safe, and the settings checks must be armed again. A start or a
+reload treats every interlock as just tripped: its hysteresis applies, and
+it reports OK only after its settle time. A file that
+does not validate is refused and the running interlocks are kept. A file
+that is missing (deleted, or renamed away) is not refused: it reloads as
+no interlocks, which is never safe, so no shot fires until a configuration
+is restored and reloaded.
 
 ## The web page
 
@@ -132,9 +145,19 @@ It has two actions, both on the server, never on the experiment.
 
 ![The web page: the verdict, the interlocks, and the inspector with one trend per check against its limit](assets/interlocks_03_web.png)
 
-Click an interlock to see each check's last five minutes against its limit,
-and its history. The address keeps the selection
+Under the verdict, **What is tripping** lists each unsafe check while the
+verdict is not safe: the device it reads (or the external signal's
+source), the interlock, the check, its value and why. For an alignment
+against another device it names the device that fails, or both when they
+are too far apart. Click an interlock to see each check's last five
+minutes against its limit; the **Log** below lists every interlock's state
+changes, newest first. The address keeps the selection
 (`?interlock=pointing%20camera`), so you can send someone the link.
+
+The **Advanced** box at the bottom (closed until opened) shows where the
+server listens (the stream, the shot gate, the page, the external
+signals' ports with each one's last packet) and who is connected to each
+stream.
 
 ### Arm and Reload
 

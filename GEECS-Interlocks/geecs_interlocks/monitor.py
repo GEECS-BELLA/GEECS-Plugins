@@ -10,7 +10,10 @@ An interlock's state:
 
 ``waiting``
     Armed, nothing received yet. Unsafe: a server that has not heard from a
-    device never reports it safe.
+    device never reports it safe. The server cannot know whether it was
+    tripped before it (re)started, so ``waiting`` counts as tripped: the
+    hysteresis band applies, and the way out to ``ok`` is through
+    ``settling``.
 ``ok``
     The condition is safe.
 ``tripped``
@@ -79,11 +82,28 @@ class NothingToArm(ValueError):
     """No armed interlock (or not the one named) holds settings to arm."""
 
 
-def _reads(condition: InterlockCondition) -> str:
-    """What *condition* reads: its device, or an external signal's source."""
+def _reads(condition: InterlockCondition, inputs: Inputs | None = None) -> str:
+    """What *condition* reads: its device, or an external signal's source.
+
+    An alignment against another device names the one that fails on
+    *inputs* (down, stale or without its value), else both.
+    """
     if isinstance(condition, ExternalCondition):
         return condition.source or f"UDP {condition.port}"
-    return condition.device
+    if not isinstance(condition, AlignmentCondition):
+        return condition.device
+    target = condition.target_device
+    if target is None or target == condition.device:
+        return condition.device
+    if inputs is None:
+        return f"{condition.device}, {target}"
+    silent = set(inputs.disconnected) | {d for d, _ in inputs.stale}
+    failing = [
+        device
+        for device, value in ((condition.device, inputs.value), (target, inputs.target))
+        if device in silent or value is None
+    ]
+    return ", ".join(failing or (condition.device, target))
 
 
 @dataclass(frozen=True)
@@ -481,7 +501,8 @@ class Monitor:
                 since=tracker.since,
                 armable=armable,
             )
-        tripped = tracker.state in ("tripped", "settling")
+        # Waiting counts as tripped: a start or reload may follow a trip.
+        tripped = tracker.state != "ok"
         # Before the inputs are read: see _data_stamp.
         stamp = self._data_stamp(interlock, now_wall, now)
         inputs = [
@@ -495,7 +516,12 @@ class Monitor:
         verdict = _combine(verdicts)
         checks = tuple(
             CheckStatus(
-                describe(c), v.unsafe, v.diagnostic, *_measured(c, i), c.kind, _reads(c)
+                describe(c),
+                v.unsafe,
+                v.diagnostic,
+                *_measured(c, i),
+                c.kind,
+                _reads(c, i),
             )
             for c, i, v in zip(interlock.conditions, inputs, verdicts, strict=True)
         )
@@ -562,10 +588,10 @@ class Monitor:
             if verdict.waiting and tracker.state == "waiting":
                 return "waiting", verdict.diagnostic
             return "tripped", verdict.diagnostic
-        if tracker.state in ("waiting", "ok") or interlock.settle_s <= 0:
+        if tracker.state == "ok" or interlock.settle_s <= 0:
             tracker.settle_from = None
             return "ok", ""
-        # Safe after a trip: hold for settle_s before reporting OK.
+        # Safe after a trip, or after a start: hold for settle_s before OK.
         if tracker.settle_from is None:
             tracker.settle_from = now
         left = interlock.settle_s - (now - tracker.settle_from)

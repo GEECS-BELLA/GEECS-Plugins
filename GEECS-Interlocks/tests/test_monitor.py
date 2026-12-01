@@ -1,5 +1,7 @@
 """The monitor's states: waiting at start, trips, settling, off, staleness, the verdict."""
 
+import time
+
 import pytest
 from conftest import interlock_set, threshold
 
@@ -21,11 +23,49 @@ class TestStart:
         assert states(snapshot) == {"vac": "waiting"}
         assert not snapshot.safe
 
-    def test_first_safe_reading_is_ok_without_settling(self, source):
+    def test_first_safe_reading_settles_before_ok(self, source):
+        """A start may follow a trip, so the first OK waits out settle_s."""
         monitor = make(source, threshold(settle_s=10))
+        source.push("Gauge", P=1.0)
+        assert states(monitor.step()) == {"vac": "settling"}
+        assert not monitor.snapshot().safe
+        source.now += 10.1
         source.push("Gauge", P=1.0)
         assert states(monitor.step()) == {"vac": "ok"}
         assert monitor.step().safe
+
+    def test_first_safe_reading_is_ok_at_once_without_settle_s(self, source):
+        monitor = make(source, threshold())
+        source.push("Gauge", P=1.0)
+        assert states(monitor.step()) == {"vac": "ok"}
+
+    def test_a_new_monitor_applies_the_band(self, source):
+        """A reload or restart meeting a reading inside the band stays tripped."""
+        entry = threshold(condition={"hysteresis": 2.0})
+        old = make(source, entry)
+        source.push("Gauge", P=50.0)
+        old.step()
+        source.push("Gauge", P=9.0)
+        assert states(old.step()) == {"vac": "tripped"}
+        new = make(source, entry)  # what a reload builds
+        assert states(new.step()) == {"vac": "tripped"}
+        assert not new.snapshot().safe
+        source.push("Gauge", P=7.0)  # out of the band
+        assert states(new.step()) == {"vac": "ok"}
+
+    def test_a_new_monitor_does_not_skip_the_settle(self, source):
+        entry = threshold(settle_s=30)
+        old = make(source, entry)
+        source.push("Gauge", P=50.0)
+        old.step()
+        source.push("Gauge", P=1.0)
+        old.step()
+        source.now += 25
+        source.push("Gauge", P=1.0)
+        assert states(old.step()) == {"vac": "settling"}
+        new = make(source, entry)
+        assert states(new.step()) == {"vac": "settling"}
+        assert not new.snapshot().safe
 
     def test_first_unsafe_reading_trips(self, source):
         monitor = make(source, threshold())
@@ -83,6 +123,51 @@ class TestVerdict:
 
     def test_no_interlocks_is_not_safe(self, source):
         assert not make(source).step().safe
+
+
+class TestEvaluationError:
+    """A tick that raises publishes every armed interlock tripped, freshly stamped."""
+
+    def failing(self, source):
+        monitor = make(source, threshold(), threshold("spare", enabled=False))
+        source.push("Gauge", P=1.0)
+        before = monitor.step()
+        assert before.safe
+
+        def broken(device):
+            raise RuntimeError("source broke")
+
+        source.reading = broken
+        source.now += 1.0
+        return monitor, before
+
+    def check(self, monitor, before):
+        snapshot = monitor.snapshot()
+        assert not snapshot.safe
+        assert states(snapshot) == {"vac": "tripped", "spare": "off"}
+        assert "evaluation error" in snapshot.statuses[0].diagnostic
+        assert snapshot.mono > before.mono and snapshot.taken >= before.taken
+
+    def test_the_loop_publishes_a_trip(self, source):
+        monitor, before = self.failing(source)
+        monitor._tick = 0.01
+        monitor.start()
+        try:
+            deadline = time.monotonic() + 2
+            while monitor.snapshot() is before and time.monotonic() < deadline:
+                time.sleep(0.01)
+        finally:
+            monitor.stop()
+        self.check(monitor, before)
+
+    def test_each_failing_tick_restamps_the_trip(self, source):
+        monitor, before = self.failing(source)
+        monitor._fail_all("evaluation error (see the server log)")
+        first = monitor.snapshot()
+        self.check(monitor, before)
+        source.now += 1.0
+        monitor._fail_all("evaluation error (see the server log)")
+        assert monitor.snapshot().mono > first.mono
 
 
 class TestDevices:
@@ -218,7 +303,7 @@ class TestImplicitStaleness:
         assert states(monitor.step()) == {"alive": "ok"}
 
 
-EXT = {"kind": "external", "port": 5050, "source": "stage"}
+EXT = {"kind": "external", "port": 5050, "source": "stage", "sender": "127.0.0.1"}
 
 
 class TestExternal:
@@ -397,8 +482,44 @@ def test_a_check_names_what_it_reads():
     threshold = ThresholdCondition(
         kind="threshold", device="Gauge", variable="P", operator=">", limit=1
     )
+    ip = "10.0.0.5"
     assert _reads(threshold) == "Gauge"
+    stage = ExternalCondition(kind="external", port=5050, source="stage", sender=ip)
+    assert _reads(stage) == "stage"
     assert (
-        _reads(ExternalCondition(kind="external", port=5050, source="stage")) == "stage"
+        _reads(ExternalCondition(kind="external", port=5050, sender=ip)) == "UDP 5050"
     )
-    assert _reads(ExternalCondition(kind="external", port=5050)) == "UDP 5050"
+
+
+ALIGN = {
+    "kind": "alignment",
+    "device": "Cam",
+    "variable": "x",
+    "target_device": "Stage",
+    "target_variable": "pos",
+    "tolerance": 5,
+}
+
+
+class TestTwoDeviceAlignment:
+    """The tripping panel's device column names the device that fails."""
+
+    def device(self, source):
+        monitor = make(source, group(ALIGN, name="align"))
+        return monitor.step().statuses[0].checks[0].device
+
+    def test_a_down_target_is_named(self, source):
+        source.push("Cam", x=1.0)
+        source.push("Stage", pos=1.0)
+        source.drop("Stage")
+        assert self.device(source) == "Stage"
+
+    def test_a_missing_target_value_is_named(self, source):
+        source.push("Cam", x=1.0)
+        source.push("Stage", other=1.0)
+        assert self.device(source) == "Stage"
+
+    def test_a_distance_names_both(self, source):
+        source.push("Cam", x=1.0)
+        source.push("Stage", pos=10.0)
+        assert self.device(source) == "Cam, Stage"

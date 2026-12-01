@@ -34,6 +34,10 @@ the code.
   packet or after one it cannot read, a settings check not armed: all
   unsafe. A new condition kind or input path states its unsafe cases first
   and tests them.
+- **A start is a trip.** The server cannot know whether an interlock was
+  tripped before it started or reloaded, so `waiting` evaluates with the
+  hysteresis band (`tripped=True`) and reaches `ok` only through
+  `settling`. Pinned in `tests/test_monitor.py::TestStart`.
 - **Report only.** The `interlocks-edges` import contract keeps scan
   execution, analysis and the other surfaces out. No route acts on the
   experiment: the page's two actions act on the server alone.
@@ -60,8 +64,9 @@ the code.
   `SAFE` in a frame while another interlock was tripped. Pinned over every
   mix of states in `tests/test_wire.py`.
 - **The shot gate is a second stream, never a change to Master Control's.**
-  With `--gate-port` (site.env `GEECS_INTERLOCKS_GATE_PORT`; blank: config.ini's
-  `gate_port`, else none) the
+  With `--gate-port` (site.env `GEECS_INTERLOCKS_GATE_PORT`; blank: no gate,
+  never config.ini's, so an instance with its key unset cannot bind the
+  main experiment's gate; the flag absent: config.ini's `gate_port`) the
   same snapshot is served on that port, on the stream's host, as the JSON v1
   frame GeecsBluesky's `ShotGate` reads (`gate.py`); a trigger profile's
   `shot_gate {host, port}` names it, and the scan worker holds each strict
@@ -71,12 +76,22 @@ the code.
   data look fresh; external signals add none (they report on a change), and
   an interlock reading no device carries the tick's time.
   The worker compares it with its own clock: same host, or agreeing clocks.
+  `tests/test_gate.py::TestShotGateReadsIt` parses the frames with the
+  client's own `parse_frame`, loaded from GeecsBluesky's source (standard
+  library only), so this package's CI leg runs it without GeecsBluesky's
+  stack.
 - **UDP listeners outlive a reload.** Senders transmit only on a change, so
   a rebuilt listener would forget the last state and read unsafe until the
   next one. A reload that names a port it cannot bind is refused whole, and
   a failed reload closes only the ports it opened.
+- **A listener never outlives its loop with a state.** A receive error is
+  logged and retried (`external.RECV_BACKOFF_S`); a loop that ends other
+  than by `stop()` makes every reading on its port unsafe ("listener
+  stopped"), a sender's never heard from included, and
+  `ExternalSignals.open` (a reload) replaces it with a fresh listener.
 - **A packet reads safe only when its first word is `safe`** (any case, a
-  whole word: `safety` is not). What follows is information for operators
+  whole word: `safety` and `safe_mode` are not; punctuation ends the word,
+  so `safe: false` and `safe=0` read safe, on purpose). What follows is information for operators
   (`safe stage1 parked`); every other packet is unsafe (`stage1 safe`,
   `not safe`, `moving`), so a sender needs no hazard keyword, and no packet
   keeps the last state. The operators' rule (2026-11-25), replacing the
@@ -87,6 +102,14 @@ the code.
   (`Snapshot.mono`) so a wall-clock step cannot hide it, `StatusServer`
   sends `render_stalled` instead of re-sending the last verdict. Every
   reader treats an old snapshot as no snapshot.
+- **A stream keeps accepting until it is stopped.** An accept error or a
+  thread that cannot start is logged and retried after
+  `status_server.ACCEPT_BACKOFF_S`. One peer address holds at most
+  `status_server.MAX_PER_PEER` (4) connections: its next one closes its
+  oldest, so a consumer reconnecting past half-open sockets always gets
+  back in. Each stream serves at most `status_server.MAX_CLIENTS` (16) in
+  all and closes a connection beyond it at once, so idle connections
+  cannot exhaust the process.
 - **The page never keeps a verdict it stopped hearing.** Past 2 s without
   a snapshot it says "No signal", shows the last verdict with its time and
   greys every chip (`web/static/interlocks.js`).
@@ -114,9 +137,9 @@ the code.
   each evaluation that succeeds (rate-limited in `Notifier.watchdog`), so a
   stalled or failing loop gets the server restarted. Never feed it from
   another thread.
-- **An external signal can name its sender.** With `ExternalCondition.sender`
-  set (an IP address; a host name is refused), the condition reads only that
-  address's packets: each sender keeps its own reading on the listener, so
+- **An external signal names its sender.** `ExternalCondition.sender` is
+  required (an IPv4 address; a host name or a blank is refused), and the
+  condition reads only that address's packets: each sender keeps its own reading on the listener, so
   a stray host (or a forgotten `--fake-devices` run) can neither clear the
   signal nor overwrite its last state.
 - **Facility values have one home:** ports and bind hosts come from `config.ini [interlocks]`; without them every server listens

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import geecs_schemas
 import pytest
-from conftest import git, push_change
+from conftest import FakePullRequests, git, push_change
 from fastapi.testclient import TestClient
 
 from geecs_configurator.validation import main as validate_main
@@ -45,6 +45,19 @@ def test_a_document_nobody_names_is_deleted_as_the_operator_and_stays_in_history
     rows = committing.get("/api/log").json()
     assert (rows[0]["source"], rows[0]["path"]) == ("deleted", f"{SETUPS}/stamped.yaml")
     assert committing.get(f"/api/documents/setup/stamped.yaml{B}").status_code == 404
+
+
+def test_an_interlocks_delete_is_a_pull_request_though_its_save_is_a_commit(committing: TestClient, origin: Path, other: Path, prs: FakePullRequests) -> None:  # fmt: skip
+    """The maintainer's ruling: a delete of the whole file is reviewed; a save is not."""
+    rel = "scanner_configs/experiments/Bench/interlocks/main.yaml"
+    push_change(other, rel, "interlocks: []\n", "an interlock configuration")
+    head = git("rev-parse", "main", cwd=origin)
+    r = _delete(committing, "interlocks", "main.yaml")
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert (out["outcome"], out["tier"], out["deleted"]) == ("proposed", "maintainer", True)  # fmt: skip
+    assert len(prs.opened) == 1
+    assert git("rev-parse", "main", cwd=origin) == head and _on_main(origin, rel)
 
 
 def test_a_document_another_names_is_refused_with_its_referrers(committing: TestClient, origin: Path, other: Path) -> None:  # fmt: skip

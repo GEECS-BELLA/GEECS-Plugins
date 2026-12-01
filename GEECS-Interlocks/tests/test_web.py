@@ -102,16 +102,17 @@ class TestRoutes:
     def test_trend_of_an_unknown_interlock(self, client):
         assert client.get("/api/trend", params={"name": "nope"}).status_code == 404
 
-    def test_events_newest_first_and_by_name(self, client):
+    def test_events_newest_first(self, client):
         events = client.get("/api/events").json()
         assert events and events[0]["at"] >= events[-1]["at"]
-        only = client.get("/api/events", params={"name": "vac"}).json()
-        assert {e["name"] for e in only} == {"vac"}
 
     def test_the_page(self, client):
         page = client.get("/")
         assert page.status_code == 200
         assert 'id="verdict-box"' in page.text and "interlocks.js" in page.text
+        # Only the verdict is announced, never the freshness counter (2 Hz).
+        assert 'id="verdict-box" role=' not in page.text
+        assert '<span class="word" id="verdict" role="status"' in page.text
         assert client.get("/static/interlocks.js").status_code == 200
         assert client.get("/theme/kit.css").status_code == 200
 

@@ -255,7 +255,7 @@ second confirmation layer is added.
 - **Delete and copy are the save's.** A delete (`DELETE /api/documents/...`,
   `save.delete`) is a `git rm` through the same repository mechanics: the
   etag served, the operator the author, the tier of everything it removes
-  (a commit, or a proposal), the facility 403, a `deleted` row on `/log`.
+  or the model's `delete_tier` when stricter (a commit, or a proposal), the facility 403, a `deleted` row on `/log`.
   Only a document of a folder of named files is deleted (`validation.deletable`, served as the catalogue's `deletable`);
   a kind's one file (the archive policy, `home.yaml`) is a 405. It is
   refused while any document names it (`validation.referrers`, over
