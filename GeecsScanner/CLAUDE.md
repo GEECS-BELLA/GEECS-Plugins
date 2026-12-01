@@ -34,6 +34,8 @@ geecs_scanner/
                   the apply's questions and the item's md
     scanlog.py    read the run's scan.log from the folder the start document names
     preset_saver.py "Save as preset": a PUT to the configurator (stdlib HTTP), which commits it
+    interlocks.py the interlock server's configurations (stdlib HTTP): listed for the form,
+                  switched at submit (--interlocks-url); DemoInterlocks is its double
     scan_log_list.py the shared scan-log list (state-dir JSON, optimistic save) + the picker's logged variables
     settables.py  the movable panel's list: GEECS-Core's numeric_settables over GeecsDb rows, cached per process
     readback.py   one aioca caget of the gateway's readback PV (geecs_core.pv_naming) — the service's one async route
@@ -53,7 +55,8 @@ geecs_scanner/
   static/sweep-composer.js trajectory editing → Sweep payload
   static/trajectory-view.js draws returned coordinates only
   static/scanner.css       page-only classes; never re-skins a kit class
-  __main__.py     geecs-scanner: --experiment | --demo, --port 8300, --root-path, --portal-url
+  __main__.py     geecs-scanner: --experiment | --demo, --port 8300, --root-path, --portal-url,
+                  --configurator-url, --interlocks-url
 deploy/           the unit template + DEPLOYMENT.md
 ```
 
@@ -259,6 +262,23 @@ deploy/           the unit template + DEPLOYMENT.md
   worker's), and no preflight question, Start gate or refusal comes from
   it: the worker refuses a run whose gate does not connect and holds every
   fire for its permission.
+- **The interlocks choice switches the server's configuration, never the
+  gating.** With `--interlocks-url` (a site value) the Every scan block
+  offers `none` (the default: the server left as it is) and the interlock
+  server's saved configurations (`GET /api/interlocks`, read from its
+  `GET /api/configs`; `failed` when it does not answer, never a 500). A
+  name that differs from the running one is switched in `submit` under the
+  one lock, after the reopen check and before the add (`POST /api/reload`
+  with the operator, required): refused (`policy_refusal`) unless the
+  manager is idle and nothing waits (`verdicts.idle_refusal`) — a switch
+  would change the interlocks of a scan that runs or waits; the running
+  name switches nothing and is always allowed. A server refusal (409) is
+  `policy_refusal` with its message, a server that does not answer
+  `peer_unreachable` (502); either way the scan is not queued.
+  `md["geecs"]["interlocks"]` records `{configuration, switched}` (absent
+  for `none`). The switch is not persistent: a restart of the interlock
+  server returns it to its configured file. Whether shots wait for the
+  interlocks stays the trigger profile's `shot_gate` (the chip above).
 
 ## Testing
 

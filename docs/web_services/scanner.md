@@ -122,6 +122,10 @@ opens this page.
 - **New scan** — the form. **Load preset…** fills it from a saved scan
   document in the experiment's configs repository, or compose one. The
   top half is common to every scan: shots per step, trigger profile,
+  the interlock configuration (`none` leaves the interlock server as it
+  is; a name switches it before the scan is queued, allowed only while
+  nothing runs or waits, and lasts until the interlock server restarts;
+  shown only when the scanner is configured with one),
   whether LabVIEW saves its own files, shot period, a description, and
   the devices table (which devices to record, whether each saves images,
   and which are required: a required device is waited on every shot and

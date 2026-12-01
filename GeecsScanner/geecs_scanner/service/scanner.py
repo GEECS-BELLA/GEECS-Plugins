@@ -56,6 +56,7 @@ from geecs_scanner.service.models import (
     ConfigListOut,
     ConsoleLine,
     HealthOut,
+    InterlocksOut,
     ItemOut,
     MoveIn,
     OptimizationOut,
@@ -160,6 +161,10 @@ class ScannerService:
         (:mod:`~geecs_scanner.service.shot_gate`); default: one set for the
         process, started only when a profile names a gate.  The worker
         enforces the gate; this only shows it.
+    interlocks : InterlockServer, optional
+        The interlock server whose configuration a submit may switch
+        (:mod:`~geecs_scanner.service.interlocks`); default: none
+        configured, the choice hidden.
     """
 
     def __init__(
@@ -182,6 +187,7 @@ class ScannerService:
         presets: Any = None,
         device_types: Any = None,
         shot_gates: Any = None,
+        interlocks: Any = None,
     ) -> None:
         self.client = client
         self.resolver = resolver
@@ -212,6 +218,12 @@ class ScannerService:
             presets = NoConfigurator()
         #: Where "Save as preset" goes (the configurator; :mod:`.preset_saver`).
         self._presets = presets
+        if interlocks is None:
+            from geecs_scanner.service.interlocks import NoInterlockServer
+
+            interlocks = NoInterlockServer()
+        #: The interlock server a submit may switch (:mod:`.interlocks`).
+        self._interlocks = interlocks
         self._lock = threading.Lock()
         #: Set while :meth:`reopen_environment` closes and reopens the environment.
         self._reopening = threading.Event()
@@ -317,6 +329,27 @@ class ScannerService:
         if spec is None:
             return disabled(f"trigger profile {name!r} names no shot gate")
         return self._shot_gates.status(spec, name)
+
+    def interlocks(self) -> InterlocksOut:
+        """The interlock server's running and saved configurations, for the form's choice (never raises).
+
+        No lock, no manager call: one request to the interlock server. A
+        server that does not answer is ``failed`` with the reason.
+        """
+        if not self._interlocks.enabled:
+            return InterlocksOut(enabled=False, detail="no interlock server is configured for this scanner")  # fmt: skip
+        try:
+            configs = self._interlocks.configs()
+        except ScannerError as exc:
+            return InterlocksOut(enabled=True, state="failed", detail=exc.message)
+        running = f"running: {configs.running}" if configs.running else "running: nothing loaded"  # fmt: skip
+        return InterlocksOut(
+            enabled=True,
+            running=configs.running,
+            saved=configs.saved,
+            state="ok",
+            detail=running,
+        )
 
     def status(self) -> StatusOut:
         """One manager poll plus the readiness verdict (never raises)."""
@@ -515,8 +548,11 @@ class ScannerService:
         return out
 
     def submit(self, body: SubmitIn) -> SubmitOut:
-        """Preflight, require every question acknowledged, stamp, queue."""
+        """Preflight, require every question acknowledged, stamp, switch the interlocks if asked, queue."""
         preset = self._validate_preset(body.preset)
+        interlocks = _interlocks_choice(body.interlocks)
+        if interlocks is not None and not self._interlocks.enabled:
+            raise ScannerError("invalid_request", f"interlock configuration {interlocks!r} was asked for, but no interlock server is configured for this scanner")  # fmt: skip
         generation = self._reopen_guard()
         catalog = self._catalog()
         report = self._run_preflight(preset, catalog)
@@ -548,6 +584,8 @@ class ScannerService:
             md["geecs"]["scan_log_variables"] = scan_log_variables
         with self._lock:
             self._check_generation(generation)  # a reopen ran while this preflight did
+            if interlocks is not None:
+                md["geecs"]["interlocks"] = self._switch_interlocks(interlocks, body.operator)  # fmt: skip
             result = self.client.submit_preset(
                 preset,
                 catalog=catalog,
@@ -557,18 +595,27 @@ class ScannerService:
                 append=body.append,
             )
         if not result.ok:
+            # A switch stands when the add is refused (the server does not undo it): say so.
+            note = (
+                f"; the interlock server was switched to {interlocks!r} and stays on it"
+                if md["geecs"].get("interlocks", {}).get("switched")
+                else ""
+            )
             if result.pending_items:
                 raise ScannerError(
                     "policy_refusal",
-                    result.message
-                    or "the queue holds items; clear them or retry with clear_pending",
+                    (
+                        result.message
+                        or "the queue holds items; clear them or retry with clear_pending"
+                    )
+                    + note,
                     pending_items=[
                         _row(i, "queued", "queued").model_dump()
                         for i in result.pending_items
                     ],
                 )
             raise ScannerError(
-                "manager_unreachable", result.message or "submission refused"
+                "manager_unreachable", (result.message or "submission refused") + note
             )
         item = self._expand(preset, catalog)
         summary = summarize_item(
@@ -1249,6 +1296,36 @@ class ScannerService:
             summary=summary.text,
         )
 
+    def _switch_interlocks(self, name: str, operator: Optional[str]) -> dict[str, Any]:
+        """Under the lock, before the add: run *name* on the interlock server; the ``md["geecs"]["interlocks"]`` record.
+
+        The same name as the running one switches nothing and is always
+        allowed. A different one needs the operator and an idle manager
+        with nothing waiting (the idle-only rule): a switch would otherwise
+        change the interlocks of a scan that runs or waits. A refusal or an
+        unreachable server raises, so the scan is not queued.
+        """
+        current = self._interlocks.configs()
+        if current.running == name:
+            return {"configuration": name, "switched": False}
+        if not operator:
+            raise ScannerError("invalid_request", f"switching the interlocks to {name!r} needs the operator's name")  # fmt: skip
+        refusal = verdicts.idle_refusal(self.client.status(), "switching the interlocks")  # fmt: skip
+        if refusal is not None and refusal.kind == "policy_refusal":
+            keep = f"choose {current.running!r} or none to queue this scan behind it, or " if current.running else "choose none to queue this scan behind it, or "  # fmt: skip
+            raise ScannerError(
+                "policy_refusal",
+                f"not switching the interlocks from {current.running or 'nothing'!r} to {name!r}: "
+                f"that would change the interlocks of a scan that is running or waiting in the queue "
+                f"({refusal.message}); {keep}wait until the queue is empty",
+                **refusal.extra,
+            )
+        if refusal is not None:
+            raise refusal
+        message = self._interlocks.switch(name, operator=operator)
+        logger.info("interlocks switched to %r by %s: %s", name, operator, message)
+        return {"configuration": name, "switched": True}
+
     def _require_idle(self, what: str) -> None:
         """Refuse *what* unless the manager answers, nothing runs and nothing waits."""
         refusal = verdicts.idle_refusal(self.client.status(), what)
@@ -1297,6 +1374,14 @@ class ScannerService:
             return [scan_variable_reference(n) for n in names]
         except Exception as exc:
             raise ScannerError("invalid_request", str(exc)) from exc
+
+
+def _interlocks_choice(value: Optional[str]) -> Optional[str]:
+    """The submit's interlock configuration: ``None`` for no choice or ``"none"`` (the server left as it is)."""
+    from geecs_scanner.service.interlocks import NONE
+
+    name = (value or "").strip()
+    return None if not name or name.lower() == NONE else name
 
 
 def _preflight_out(report: Any) -> PreflightOut:

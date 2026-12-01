@@ -22,6 +22,7 @@ from geecs_scanner.service.models import (
     CalibrationOut,
     ConfigListOut,
     HealthOut,
+    InterlocksOut,
     ItemOut,
     LoggedVariablesOut,
     MoveIn,
@@ -168,6 +169,12 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
         """The shot gate of the profile the form submits under (empty: the default); for the chip."""
         response.headers.update(_NO_CACHE)
         return service.shot_gate(trigger_profile or None)
+
+    @router.get("/api/interlocks", response_model=InterlocksOut)
+    def interlocks(response: Response) -> InterlocksOut:
+        """The interlock server's running and saved configurations; for the form's choice."""
+        response.headers.update(_NO_CACHE)
+        return service.interlocks()
 
     @router.post("/api/preflight/trigger-profile", response_model=PreflightOut)
     def preflight_trigger_profile(body: TriggerProfilePreflightIn) -> PreflightOut:

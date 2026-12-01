@@ -42,7 +42,9 @@ front door that keeps the prefix (`/scan/...` as is) and sends no
 `X-Forwarded-Prefix` — a stripping proxy sends the header instead;
 `--portal-url <the portal's base URL>` so the rail's
 scan links open the Data Portal's run pages — behind the front door that
-is the `/portal` prefix).
+is the `/portal` prefix; `--interlocks-url <the interlock server's base
+URL>`, e.g. `http://127.0.0.1:8600`, so the form offers the interlock
+server's configurations — empty hides the choice).
 
 The scan.log tail reads `<scan_folder>/scan.log` as the worker's start
 document names the folder, so the scanner runs on the worker host (same
