@@ -253,8 +253,7 @@ qserver/                    # the worker: launcher, startup profile, permissions
   device (every axis's readback) with the `.scalars` view; a telemetry
   candidate (an axis read costs no shot).  `stop()` writes `.STOP`.  No
   `connected_status`: the liveness gate does not judge it yet (the
-  design's grown gate is a later slice, with the scanner's settables
-  list and the archive pass).
+  design's grown gate is a later slice).
 - **`NativeSetpointDevice`** (`devices/native_setpoint.py`,
   `NATIVE_DEVICES.md` §8) — a supply served by plain records (the
   registry's `setpoint_device`, the CAEN Easy-Driver pattern): one noun per

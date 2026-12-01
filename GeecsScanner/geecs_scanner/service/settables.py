@@ -9,6 +9,10 @@ settables change with a DB edit, and the CA gateway that serves them is
 restarted for that anyway (its roster is startup-only), so the scanner
 follows the same rule rather than polling the DB behind every page load.
 A failed read is not cached — the next request tries again.
+
+A device served by its own EPICS IOC is not in the DB: its axes come from
+the native device registry (:mod:`.native_settables`), re-read per
+request, as rows of the same shape through the same filter and order.
 """
 
 from __future__ import annotations
@@ -77,19 +81,55 @@ class CachedDbRead(Generic[T]):
 
 
 class DbSettables:
-    """The experiment's numeric settables from the GEECS DB, read once and kept."""
+    """The experiment's numeric settables: the GEECS DB's (read once and kept) and the native registry's.
 
-    def __init__(self, experiment: str, *, db: Any = None) -> None:
+    Parameters
+    ----------
+    experiment : str
+        The experiment (the DB's and the PV prefix's).
+    db : GeecsDb-like, optional
+        Tests inject a double.
+    native : NativeSettables-like, optional
+        The registry's axes (``rows()``); ``None`` lists the DB alone.
+    """
+
+    def __init__(self, experiment: str, *, db: Any = None, native: Any = None) -> None:
         self._read = CachedDbRead(
-            lambda db: build_settables(db.get_experiment_device_variables(experiment)),
+            lambda db: dict(db.get_experiment_device_variables(experiment)),
             what="settables",
             db=db,
         )
+        self.native = native
 
     def settables(self) -> SettablesOut:
-        """The cached list, or one DB read to fill it; a failed read is reported, not cached."""
-        items, detail = self._read.get()
-        return SettablesOut(items=items or [], source="db", detail=detail)
+        """The DB's rows (cached; a failed read reported, not cached) beside the registry's, one order.
+
+        One owner per device: the worker refuses to open when a registry
+        device is also an enabled DB device (compared normalized), so such
+        a device lists its registry axes only, and the detail names it.
+        """
+        from geecs_core.pv_naming import normalize_component
+
+        db_rows, detail = self._read.get()
+        rows: dict[str, Sequence[Mapping[str, Any]]] = dict(db_rows or {})
+        details = [detail] if detail else []
+        if self.native is not None:
+            native_rows, native_detail = self.native.rows()
+            if native_detail:
+                details.append(native_detail)
+            owners = {normalize_component(d) for d in native_rows}
+            both = sorted(d for d in rows if normalize_component(d) in owners)
+            for device in both:
+                del rows[device]
+            if both:
+                details.append(
+                    f"in the GEECS DB and the native device registry: {', '.join(both)} "
+                    "(the worker refuses to open; listed from the registry)"
+                )
+            rows.update(native_rows)
+        return SettablesOut(
+            items=build_settables(rows), source="db", detail="; ".join(details)
+        )
 
 
 class DbDeviceTypes:

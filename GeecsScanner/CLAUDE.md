@@ -35,8 +35,13 @@ geecs_scanner/
     scanlog.py    read the run's scan.log from the folder the start document names
     preset_saver.py "Save as preset": a PUT to the configurator (stdlib HTTP), which commits it
     scan_log_list.py the shared scan-log list (state-dir JSON, optimistic save) + the picker's logged variables
-    settables.py  the movable panel's list: GEECS-Core's numeric_settables over GeecsDb rows, cached per process
-    readback.py   one aioca caget of the gateway's readback PV (geecs_core.pv_naming) — the service's one async route
+    settables.py  the movable panel's list: GEECS-Core's numeric_settables over GeecsDb rows (cached per process)
+                  beside the native registry's rows, one order
+    native_settables.py the native IOCs' scan axes (native_devices.yaml through the resolver, per request):
+                  PVs from the family files' set roles, units/limits from one CTRL read of each
+                  setpoint PV per request (Canopy's write gate's source) + the readback PV map
+    readback.py   one aioca caget of the gateway's readback PV (geecs_core.pv_naming), or a native axis's
+                  own (verbatim, a motor's .RBV) — the service's one async route
     trajectory.py isolated hardware-free preview over shared Bluesky expansion
     shot_gate.py  the "shot gate" chip: the form's trigger profile's gate, one read-only
                   ShotGate reader per address on a daemon thread (closed when no page
@@ -92,7 +97,9 @@ deploy/           the unit template + DEPLOYMENT.md
   numerical expansion only), `geecs_schemas`, `geecs_web_theme`,
   `geecs_core.db` (the settables list and the scan-log picker), `geecs_core.pv_naming` + `aioca`
   (the readback — the scanner reads gateway PVs directly, like the
-  preflight does through the client seam), and
+  preflight does through the client seam; the native axes' units and limits
+  on `service/native_settables.py`'s own CA thread, since GeecsBluesky's
+  one-shot reader lives under `devices`), and
   `geecs_bluesky.tiled.spool` (the writer's heartbeat model and reader —
   the shared side of the spool, never `tiled_writer`, the service loop),
   and `geecs_bluesky.shot_gate` (the gate client, standard library only).

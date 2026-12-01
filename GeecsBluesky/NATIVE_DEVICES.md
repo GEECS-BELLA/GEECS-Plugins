@@ -327,10 +327,9 @@ every client (`GeecsCAGateway/PV_CONTRACT.md`) rather than inventing one.
 Status: **built** (2026-10-23) — the registry kind (`EpicsMotor`),
 `NativeMotor` / `NativeMotorAxis` (`devices/native_motor.py`), the
 namespace binding and the preset's kind-aware native set; proven on
-`simmotor1`.  Not yet: the gate grown by the movers, the scanner's
-settables list (§10, L — until it lands the web scanner's readback panel
-reads a native axis's default field, `.VAL`, the setpoint, not `.RBV`), the
-archive pass (R), a pseudo over native axes.
+`simmotor1`.  Not yet: the gate grown by the movers, a pseudo over native
+axes.  Since built: the archive pass (§10) and the scanner's settables list
+(§10, #1467).
 Found when built: the stock `Motor` already refuses an out-of-limit
 target before the put (`MotorMoveLogic.check_move`), so nothing was added
 for the limits; and it already carries `offset` as the record's own
@@ -411,8 +410,9 @@ Status: **built** (2026-11-03) — the registry kind (`SetpointDevice`, the
 family default `easydriver`), `NativeSetpoint` / `NativeSetpointDevice`
 (`devices/native_setpoint.py`), the namespace binding and the run gate's
 INVALID-readback judgement; proven on `eztest1-sim`. Not yet: the gate
-grown by the movers (§7's, shared), enum settables, the scanner's settables
-list (§10, L), the panel, a pseudo over native settables.
+grown by the movers (§7's, shared), enum settables, a pseudo over native
+settables.  Since built: the scanner's settables list (§10, #1467) and the
+panel (GeecsControlRoom's settables page).
 Found when built: a settable's setpoint record is not always `<record>:SP`
 (the FAST-PS writes `current_ramp:SP` beside `current`), so the one rule
 is the schema's `SetpointDevice.setpoint_records` (the family's setpoint
@@ -638,16 +638,23 @@ takes the camera's list plus §9's. The client's native set must be
 `native_devices` becomes names → kind, its `scalars_only` /
 `_native_run_refusal` rules applying to detector kinds only.
 
-**The scanner's settables list.** `DbSettables` builds `numeric_settables`
-from DB rows; natives have none. A second source over `NativeDevices`
-(*proposed*, beside `DbSettables` in `service/settables.py`) yields a
-`NumericSettable` per motor axis and numeric setpoint-device settable,
-appended after the DB list (the list-level `source` gaining a third word).
-Units, min and max come from one `DBR_CTRL` read per PV (`.EGU`,
-`.HLM`/`.LLM` or `DRVH`/`DRVL`), cached per process like `CachedDbRead`.
-The readback (`service/readback.py`) gets a per-kind PV — `<axis>.RBV` for
-a motor, the readback record for a setpoint device — instead of
-`pv_name`'s gateway spelling. The move path is untouched: `MoveIn` →
+**The scanner's settables list** (built, #1467: GeecsScanner's
+`service/native_settables.py`). The registry, read per request through the
+resolver's `resolve_native_devices` (the worker's own read), gives one row
+per motor axis and per setpoint-device settable, in the DB's row shape,
+through the same `numeric_settables` order as the DB's rows (`source`
+stays `db`). Every record name is the family file's: an axis's set role is
+the setpoint role confirmed on a readback within a tolerance (a setpoint
+device's `setpoint_role_for` each settable; a per-axis family's one such
+role, the motor's `val`), its readback that role's `readback` (`.RBV`,
+`current`). Units are the record's `EGU`, else the role's `units` (the
+schema's rule); limits the role's own `limits` where the family gives them,
+else the record's — one `FORMAT_CTRL` read of the setpoint PV per request, the
+source GeecsCanopy's write gate bounds by (an `ao`'s `DRVL`/`DRVH`, the
+motor record's `.VAL`: `LLM`/`HLM`; equal limits are none); an axis whose
+IOC does not answer lists without them. The readback (`service/readback.py`)
+reads a native axis at that readback PV instead of `pv_name`'s gateway
+spelling. The move path is untouched: `MoveIn` →
 `scan_variable_reference` → the worker's `mv`.
 
 **Archive set** (built: `geecs_archiver.native`, the registry pass;
