@@ -557,17 +557,20 @@ class Background:
 
 
 def _background_stamp(background: Optional[Background], device: str) -> object:
-    """What makes a cached tile stale with its background (folder time, rows).
+    """What makes a cached tile stale with its background (folder time, rows, files).
 
-    A background scan still being written changes both.
+    A background scan still being written changes the first two; a re-run
+    of an analysis output used as one changes its files' stamps
+    (:func:`_output_files_stamp`).
     """
     if background is None:
         return None
-    try:
-        stamp = (background.folder / device).stat().st_mtime_ns
-    except OSError:
-        stamp = None
-    return (stamp, len(background.frame))
+    rows = tuple(range(1, len(background.frame) + 1))
+    return (
+        _folder_stamp(background.folder, device),
+        len(background.frame),
+        _output_files_stamp(background.folder, background.frame, device, rows),
+    )
 
 
 def background_array(background: Background, device: str) -> np.ndarray:
@@ -732,6 +735,67 @@ def _folder_stamp(folder: Path, device: str) -> Optional[int]:
         return None
 
 
+def _file_stamp(path: Optional[Path]) -> Optional[tuple[int, int]]:
+    """*path*'s modification time and size (``None``: no path, or unreadable)."""
+    if path is None:
+        return None
+    try:
+        found = path.stat()
+    except OSError:
+        return None
+    return (found.st_mtime_ns, found.st_size)
+
+
+#: The latest file sweep per (source, output, rows, table length): (when, stamps).
+_files_swept: dict[tuple, tuple[float, tuple]] = {}
+_files_swept_lock = threading.Lock()
+_FILES_SWEPT_KEPT = 4096
+
+
+def _output_files_stamp(
+    source: Source, frame: pd.DataFrame, device: str, rows: tuple[int, ...]
+) -> tuple:
+    """Each file *rows* read of the analysis output *device*: its time and size.
+
+    A scan's own files are fixed once written, so its folder's time keys a
+    kept tile. An analysis output is rewritten in place when its analysis
+    runs again, which leaves its folder's time alone, so a kept tile of one
+    is keyed on its own files too (``shot_images.output_shot_file``, one
+    stat each). A sweep is reused for ``shot_images.OUTPUT_SERIES_TTL_S``,
+    timed from when it ends, so a page, its levels and its tiles share one:
+    a re-run is noticed within that bound plus the time one sweep takes.
+    ``()`` for a device.
+    """
+    if not analysis_outputs.is_output_name(device):
+        return ()
+    key = (_source_key(source), device, rows, len(frame))
+    with _files_swept_lock:
+        held = _files_swept.get(key)
+    if (
+        held is not None
+        and time.monotonic() - held[0] <= shot_images.OUTPUT_SERIES_TTL_S
+    ):
+        return held[1]
+    stamps = tuple(
+        _file_stamp(
+            shot_images.output_shot_file(
+                part.scan_folder,
+                device,
+                row,
+                shot_images.row_file_shot(part.frame, row),
+            )
+        )
+        for part in _parts(source, frame, rows)
+        for row in part.rows
+    )
+    with _files_swept_lock:
+        if len(_files_swept) >= _FILES_SWEPT_KEPT:
+            _files_swept.clear()
+        # Stamped when the sweep ends: a slow (cold SMB) one is reused too.
+        _files_swept[key] = (time.monotonic(), stamps)
+    return stamps
+
+
 def kept_tile_array(
     folder: Source,
     frame: pd.DataFrame,
@@ -743,7 +807,9 @@ def kept_tile_array(
     """:func:`tile_array`, remembered until the camera's folder changes.
 
     The key carries the device folder's modification time and the table's
-    length, so a file or a row added while a scan runs is read again. A
+    length, so a file or a row added while a scan runs is read again; an
+    analysis output's also carries its files' own (:func:`_output_files_stamp`),
+    so one its analysis rewrote is read again. A
     tile with no image is remembered for ``_REFUSAL_SECONDS`` only (its
     reason), so the page's ask for the reason does not search the share
     again while a passing failure is never made permanent. The store
@@ -763,6 +829,7 @@ def kept_tile_array(
         rows,
         len(frame),
         stamp,
+        _output_files_stamp(folder, frame, device, rows),
         prep,
         background,
         _background_stamp(background, device),
@@ -862,6 +929,17 @@ def calibrated_tile(
         raise NoImage(str(why)) from None
 
 
+def _file_number(frame: Optional[pd.DataFrame], row: int) -> int:
+    """The number in *row*'s shot-numbered file names.
+
+    ``shot_images.row_file_shot``: ``None`` (a run that announces no shot
+    numbers) means the row itself; its ``0`` (a scan-mode row with no
+    usable announced shot) is kept, a number no file carries.
+    """
+    found = shot_images.row_file_shot(frame, row)
+    return row if found is None else found
+
+
 def _calibrated_shot(
     part: ScanRows,
     row: int,
@@ -869,10 +947,15 @@ def _calibrated_shot(
     series: tuple,
     prepare: Optional[Callable[[np.ndarray], np.ndarray]],
 ) -> Union[Frame, str]:
-    """One row of *part* as charge density on its own axes, or why it has none."""
+    """One row of *part* as charge density on its own axes, or why it has none.
+
+    The files read are the row's file number (:func:`_file_number`): a
+    scan-mode row with no announced shot has none of its own and misses,
+    never reading the row index's (another shot's) files.
+    """
     if part.frame is not None and not 1 <= row <= len(part.frame):
         return f"no shot {row} in this scan"
-    number = shot_images.row_file_shot(part.frame, row) or row
+    number = _file_number(part.frame, row)
     try:
         shot = magspec.magspec_shot(part.scan_folder, device, number, series=series)
         if shot is None:
@@ -898,7 +981,8 @@ def kept_calibrated_tile(
     """:func:`calibrated_tile`, remembered as :func:`kept_tile_array` remembers.
 
     The key carries the image's and both axis tables' folder times
-    (:func:`_calibrated_stamp`), the table's length and the clean-ups.
+    (:func:`_calibrated_stamp`), the three outputs' files' own times and
+    sizes (:func:`_output_files_stamp`), the table's length and the clean-ups.
 
     Raises
     ------
@@ -916,6 +1000,10 @@ def kept_calibrated_tile(
         rows,
         len(frame),
         stamp,
+        tuple(
+            _output_files_stamp(folder, frame, n, rows)
+            for n in (device, *_axis_outputs(device))
+        ),
         prep,
         background,
         _background_stamp(background, device),
@@ -991,7 +1079,7 @@ def trace_tile_found(
     a bin whose shots' x axes differ has no mean (nothing is resampled),
     except an analysis output's, whose shots of one length average
     index-wise (the note says so). Remembered as :func:`kept_tile_array`
-    is, until the folder changes. *folder* is one scan's, or a
+    is, until the folder (or an analysis output's file) changes. *folder* is one scan's, or a
     :class:`ScanSet`.
 
     Raises
@@ -1012,7 +1100,17 @@ def trace_tile_found(
     stamp = _source_stamp(folder, device)
     if stamp is None:
         return compute()
-    key = ("trace", _source_key(folder), device, rows, len(frame), stamp, channel)
+    files = _output_files_stamp(folder, frame, device, rows)
+    key = (
+        "trace",
+        _source_key(folder),
+        device,
+        rows,
+        len(frame),
+        stamp,
+        files,
+        channel,
+    )
     found = _remembered(key, compute)
     assert isinstance(found, shot_traces.ShotTrace)
     return found

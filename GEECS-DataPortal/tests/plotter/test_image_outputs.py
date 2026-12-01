@@ -10,6 +10,7 @@ several scans pooled. GEECS-Data-Utils' ``io.analysis_outputs`` finds them.
 from __future__ import annotations
 
 import io
+import os
 from datetime import date
 from pathlib import Path
 
@@ -128,6 +129,78 @@ def test_a_table_output_is_a_trace_row_its_columns_the_channels(
     assert (figure["points"], figure["shots"]) == (3, 1)
     levels = _get(client, "levels", device=TABLE, strip="shots", channel=1).json()
     assert (levels["zmin"], levels["zmax"]) == (10.0, 40.0)
+
+
+def test_a_trace_its_analysis_rewrote_is_read_again(outputs: Path, monkeypatch) -> None:
+    """A re-run rewrites the table in place: its folder's time does not move."""
+    monkeypatch.setattr(images.shot_images, "OUTPUT_SERIES_TTL_S", 0.0)
+    scan = outputs.parent.parent / "scans" / "Scan001"
+    frame = pd.DataFrame({"Bin #": [1, 1, 2, 2]})
+    first = images.trace_tile(scan, frame, TABLE, (1,), channel=1)
+    assert first.data[:, 1].tolist() == [10.0, 10.0, 10.0]
+    folder = outputs / "py-spec"
+    held = folder.stat().st_mtime_ns
+    _table(folder / "Scan001_py-spec_001.txt", 7)  # 70 where it was 10
+    os.utime(folder, ns=(held, held))
+    again = images.trace_tile(scan, frame, TABLE, (1,), channel=1)
+    assert again.data[:, 1].tolist() == [70.0, 70.0, 70.0]
+
+
+def test_a_page_shares_one_stat_sweep_of_an_outputs_files(
+    outputs: Path, monkeypatch
+) -> None:
+    calls = []
+    real = images._file_stamp
+    monkeypatch.setattr(images, "_file_stamp", lambda p: calls.append(p) or real(p))
+    scan = outputs.parent.parent / "scans" / "Scan001"
+    frame = pd.DataFrame({"Bin #": [1, 1, 2, 2]})
+    for _ in range(3):  # the page, its levels, its tile
+        images.kept_tile_array(scan, frame, IMAGE, (1, 2))
+    assert len(calls) == 2  # one stat sweep: each file once, not once per ask
+
+
+def test_a_rerun_background_output_is_subtracted_anew(
+    outputs: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(images.shot_images, "OUTPUT_SERIES_TTL_S", 0.0)
+    scan = outputs.parent.parent / "scans" / "Scan001"
+    frame = pd.DataFrame({"Bin #": [1, 1, 2, 2]})
+    back = images.Background(scan, pd.DataFrame({"Bin #": [1, 1]}), "Scan001")
+    before = images.kept_tile_array(scan, frame, IMAGE, (4,), background=back)
+    folder = outputs / "py-magspec"
+    held = folder.stat().st_mtime_ns
+    shot = folder / "Scan001_py-magspec_001.png"
+    _image(shot, 30)  # the background's shot 1: 10 → 30
+    later = shot.stat().st_mtime_ns + 10**9
+    os.utime(shot, ns=(later, later))
+    os.utime(folder, ns=(held, held))
+    after = images.kept_tile_array(scan, frame, IMAGE, (4,), background=back)
+    assert after[1, 1] == pytest.approx(before[1, 1] - 10.0)
+
+
+def test_a_passing_listing_failure_is_never_kept(outputs: Path, monkeypatch) -> None:
+    monkeypatch.setattr(images.shot_images, "OUTPUT_SERIES_TTL_S", 0.0)
+    real = images.analysis_outputs.resolve_output
+    failed = []
+
+    def once_none(folder, name):
+        if not failed:
+            failed.append(name)
+            return None  # the listing hit a share blip
+        return real(folder, name)
+
+    monkeypatch.setattr(images.analysis_outputs, "resolve_output", once_none)
+    scan = outputs.parent.parent / "scans" / "Scan001"
+    frame = pd.DataFrame({"Bin #": [1, 1, 2, 2]})
+    assert images.kept_tile_array(scan, frame, IMAGE, (1,))[1, 1] == 10
+    folder = outputs / "py-magspec"
+    held = folder.stat().st_mtime_ns
+    shot = folder / "Scan001_py-magspec_001.png"
+    _image(shot, 50)
+    later = shot.stat().st_mtime_ns + 10**9
+    os.utime(shot, ns=(later, later))
+    os.utime(folder, ns=(held, held))
+    assert images.kept_tile_array(scan, frame, IMAGE, (1,))[1, 1] == 50
 
 
 def test_a_picked_folder_of_several_series_offers_each(

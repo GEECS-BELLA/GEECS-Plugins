@@ -461,6 +461,24 @@ class TestImageReviewPins:
         assert live.status_code == 200
         assert live.headers["cache-control"] == "no-cache"
 
+    def test_an_analysis_output_is_never_immutable(self, scan_folder):
+        # A completed run's own files are fixed; its analysis outputs are
+        # rewritten whenever the analysis runs again.
+        out = scan_folder.parent.parent / "analysis" / "Scan002" / "py-magspec"
+        out.mkdir(parents=True)
+        image = out / "Scan002_py-magspec_001.png"
+        pixels = np.zeros((4, 4), dtype=np.uint16)
+        pixels[0, 0] = 1000
+        Image.fromarray(pixels).save(image)
+        done = TestBinImages()._client(scan_folder)
+        params = {"device": "analysis:py-magspec", "shot": 1}
+        first = done.get("/run/uid-002/image.png", params=params)
+        assert first.status_code == 200
+        assert first.headers["cache-control"] == "no-cache"
+        Image.fromarray(pixels.T[::-1].copy()).save(image)  # a re-run moved it
+        again = done.get("/run/uid-002/image.png", params=params)
+        assert again.content != first.content  # not held in the data cache
+
     def test_unrenderable_array_degrades_never_raises(self, scan_folder):
         # A readable h5 whose /image is 4-D: the tier ladder loads it,
         # the display render cannot — must degrade to the missing card
