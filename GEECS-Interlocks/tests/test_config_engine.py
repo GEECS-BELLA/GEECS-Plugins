@@ -163,7 +163,12 @@ class TestReloadRollback:
             write(
                 path,
                 threshold(),
-                {"name": "ext", "conditions": [{"kind": "external", "port": port}]},
+                {
+                    "name": "ext",
+                    "conditions": [
+                        {"kind": "external", "port": port, "sender": "127.0.0.1"}
+                    ],
+                },
             )
             assert eng.reload().message.startswith("reload refused")
             assert eng.signals.ports() == []

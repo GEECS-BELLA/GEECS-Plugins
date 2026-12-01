@@ -82,11 +82,28 @@ class NothingToArm(ValueError):
     """No armed interlock (or not the one named) holds settings to arm."""
 
 
-def _reads(condition: InterlockCondition) -> str:
-    """What *condition* reads: its device, or an external signal's source."""
+def _reads(condition: InterlockCondition, inputs: Inputs | None = None) -> str:
+    """What *condition* reads: its device, or an external signal's source.
+
+    An alignment against another device names the one that fails on
+    *inputs* (down, stale or without its value), else both.
+    """
     if isinstance(condition, ExternalCondition):
         return condition.source or f"UDP {condition.port}"
-    return condition.device
+    if not isinstance(condition, AlignmentCondition):
+        return condition.device
+    target = condition.target_device
+    if target is None or target == condition.device:
+        return condition.device
+    if inputs is None:
+        return f"{condition.device}, {target}"
+    silent = set(inputs.disconnected) | {d for d, _ in inputs.stale}
+    failing = [
+        device
+        for device, value in ((condition.device, inputs.value), (target, inputs.target))
+        if device in silent or value is None
+    ]
+    return ", ".join(failing or (condition.device, target))
 
 
 @dataclass(frozen=True)
@@ -499,7 +516,12 @@ class Monitor:
         verdict = _combine(verdicts)
         checks = tuple(
             CheckStatus(
-                describe(c), v.unsafe, v.diagnostic, *_measured(c, i), c.kind, _reads(c)
+                describe(c),
+                v.unsafe,
+                v.diagnostic,
+                *_measured(c, i),
+                c.kind,
+                _reads(c, i),
             )
             for c, i, v in zip(interlock.conditions, inputs, verdicts, strict=True)
         )

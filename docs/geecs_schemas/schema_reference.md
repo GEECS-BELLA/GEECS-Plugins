@@ -435,7 +435,7 @@ interlocks:
       - {kind: alignment, device: UC_TapeCam, variable: CentroidY, target_variable: TargetY, tolerance: 5}
   - name: stage motion
     conditions:
-      - {kind: external, port: 5050, source: stage motion controller}
+      - {kind: external, port: 5050, source: stage motion controller, sender: 10.0.0.5}
   - name: windmill settings
     conditions:
       - {kind: config_change, device: U_Windmill, variables: [Position, Speed]}
@@ -499,7 +499,7 @@ Unsafe while an external program says so over UDP.
 | `kind` | `'external'` | yes | — | Condition type. 'external' follows UDP status packets. |
 | `port` | `int` | yes | — | UDP port the interlock server listens on for this signal. Conditions naming the same port share one signal. |
 | `source` | `str` | no | '' | Optional name of the sending program, shown to operators. |
-| `sender` | `str` | no | '' | The sending computer's IPv4 address. When set, a packet from any other address is unsafe: no other host can clear the signal. Leave empty to accept any sender. |
+| `sender` | `str` | yes | — | The sending computer's IPv4 address. Only its packets count: a packet from any other address is unsafe, so no other host can clear the signal. |
 | `max_age_s` | `float (optional)` | no | None | Seconds without a packet before the signal counts as lost. Leave empty when the sender transmits only on a change (silence is normal). |
 
 ### ConfigChangeCondition

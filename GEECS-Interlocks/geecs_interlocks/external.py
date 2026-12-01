@@ -186,10 +186,13 @@ class UdpListener:
     def _dead(self, port: int) -> None:
         """Make every reading unsafe: nothing listens any more, so no state is kept."""
         logger.error("UDP %d: listener stopped; the signal reads unsafe", port)
+        now = time.monotonic()
         with self._lock:
-            dead = SignalReading(True, time.monotonic(), "listener stopped")
-            self._reading = dead
-            self._by_sender = {s: dead for s in self._by_sender}
+            self._reading = SignalReading(True, now, "listener stopped")
+            self._by_sender = {
+                s: SignalReading(True, now, "listener stopped", s)
+                for s in self._by_sender
+            }
 
     def receive(self, payload: bytes, sender: str = "") -> None:
         """Take one packet: its state, its text and its time."""

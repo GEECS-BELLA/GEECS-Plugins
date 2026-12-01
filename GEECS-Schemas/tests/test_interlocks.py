@@ -48,7 +48,12 @@ def make_set():
                             "device": "U_HP_Vacuum",
                             "max_age_s": 3,
                         },
-                        {"kind": "external", "port": 5050, "source": "stage"},
+                        {
+                            "kind": "external",
+                            "port": 5050,
+                            "source": "stage",
+                            "sender": "10.0.0.5",
+                        },
                         {
                             "kind": "config_change",
                             "device": "U_Windmill",
@@ -108,8 +113,8 @@ class TestInterlockSet:
     def test_registered(self):
         assert SCHEMA_REGISTRY["interlocks"] is InterlockSet
 
-    def test_maintainer_tier(self):
-        """A limit change is a pull request, not a direct commit (the maintainer's call)."""
+    def test_operator_tier(self):
+        """A save commits to the configs repo's main, unreviewed; it runs at the next Reload."""
         assert InterlockSet.model_json_schema()["tier"] == "operator"
 
     def test_one_file_per_named_configuration(self):
@@ -228,7 +233,7 @@ class TestRefusals:
             InterlockSet.model_validate({"stale_after_s": 0})
 
 
-@pytest.mark.parametrize("sender", ["10.0.0.5", " 10.0.0.5 ", ""])
+@pytest.mark.parametrize("sender", ["10.0.0.5", " 10.0.0.5 "])
 def test_an_external_sender_is_an_ipv4_address(sender):
     assert (
         ExternalCondition(kind="external", port=5050, sender=sender).sender
@@ -237,8 +242,14 @@ def test_an_external_sender_is_an_ipv4_address(sender):
 
 
 @pytest.mark.parametrize(
-    "sender", ["motion-pc", "10.0.0", "10.0.0.5:5050", "::1", "::ffff:10.0.0.5"]
+    "sender", ["", "motion-pc", "10.0.0", "10.0.0.5:5050", "::1", "::ffff:10.0.0.5"]
 )
 def test_a_sender_a_packet_could_never_carry_is_refused(sender):
+    """A blank sender is refused too: every external check names its sender."""
     with pytest.raises(ValidationError, match="IPv4 address"):
         ExternalCondition(kind="external", port=5050, sender=sender)
+
+
+def test_an_external_check_names_its_sender():
+    with pytest.raises(ValidationError, match="sender"):
+        ExternalCondition(kind="external", port=5050)

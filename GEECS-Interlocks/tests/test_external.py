@@ -124,7 +124,7 @@ class TestUdpListener:
         send(port, "safe")
         assert wait_for(lambda: listener.reading().state is True)
         assert listener.reading("127.0.0.1").state is True
-        assert listener.reading().raw == "listener stopped"
+        assert listener.reading("127.0.0.1").raw == "listener stopped"
 
     def test_a_taken_port_says_how_to_fix_it(self, listener):
         with pytest.raises(OSError, match="address of this machine"):
@@ -162,7 +162,7 @@ def interlocks_file(path, *ports):
     entries = [
         {
             "name": f"ext {port}",
-            "conditions": [{"kind": "external", "port": port}],
+            "conditions": [{"kind": "external", "port": port, "sender": "127.0.0.1"}],
         }
         for port in ports
     ]
@@ -238,7 +238,9 @@ class TestEngineSignals:
             {
                 "name": "a",
                 "enabled": False,
-                "conditions": [{"kind": "external", "port": 1234}],
+                "conditions": [
+                    {"kind": "external", "port": 1234, "sender": "127.0.0.1"}
+                ],
             }
         )
         assert external_ports(doc) == set()

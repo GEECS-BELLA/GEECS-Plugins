@@ -47,6 +47,7 @@ interlocks:
       - kind: external
         port: 5050
         source: stage controller
+        sender: 127.0.0.1  # the demo's fake sender, on this computer
   - name: windmill settings
     description: Position and speed held at their armed values
     conditions:

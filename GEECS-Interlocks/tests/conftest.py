@@ -47,7 +47,7 @@ class FakeSignals:
         self._source = source
         self._readings: dict[tuple[int, str], SignalReading] = {}
 
-    def send(self, port: int, text: str, sender: str = "") -> None:
+    def send(self, port: int, text: str, sender: str = "127.0.0.1") -> None:
         from geecs_interlocks.external import decode
 
         state = decode(text.encode())

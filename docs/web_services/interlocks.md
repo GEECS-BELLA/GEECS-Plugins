@@ -84,7 +84,7 @@ say). Master Control sees one line per interlock.
 | Threshold | A variable crosses a limit (`>`, `>=`, `<`, `<=`, `==`, `!=`) |
 | Alignment | A variable is the tolerance or further from a target variable |
 | Stale | A device disconnects, or (with a maximum age) stops publishing |
-| External signal | A program outside GEECS sends a UDP packet that does not start with `safe`, until it sends one that does (from its `sender` address, when one is set) |
+| External signal | A program outside GEECS sends a UDP packet that does not start with `safe`, until it sends one that does (from its `sender` address) |
 | Settings unchanged | A device's settings move from the values recorded when it was armed |
 
 An interlock is also unsafe before anything has been heard from its
@@ -101,9 +101,9 @@ character never reads safe. Every other packet is unsafe: `stage1 safe`,
 `not safe`, `moving` or an empty packet all trip the signal, so a sender
 needs no special word for a hazard, only to stop starting with `safe`. A
 sender that also sends keepalive or status packets trips the signal with
-each one unless they too start with `safe`. Set the check's `sender` to the sending computer's address so
-no other host can clear the signal: a packet from anywhere else counts as
-unsafe.
+each one unless they too start with `safe`. Every external check names its
+`sender`, the sending computer's address, so no other host can clear the
+signal: a packet from anywhere else counts as unsafe.
 
 !!! warning "Arming settings"
     A **settings unchanged** check is unsafe until it is armed, and arming

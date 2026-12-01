@@ -105,8 +105,10 @@ class TestKeywordRule:
         from geecs_interlocks.conditions import Inputs, evaluate
         from geecs_interlocks.external import SignalReading
 
-        condition = ExternalCondition(kind="external", port=1, source="stage")
-        signal = SignalReading(True, 0.0, "x")
+        condition = ExternalCondition(
+            kind="external", port=1, source="stage", sender="10.0.0.5"
+        )
+        signal = SignalReading(True, 0.0, "x", "10.0.0.5")
         alarm = evaluate(condition, Inputs(signal=signal), tripped=False)
         for reason in (alarm.diagnostic, "clear again; OK in 2.0 s"):
             assert clean(reason) == reason

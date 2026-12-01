@@ -133,9 +133,9 @@ the code.
   each evaluation that succeeds (rate-limited in `Notifier.watchdog`), so a
   stalled or failing loop gets the server restarted. Never feed it from
   another thread.
-- **An external signal can name its sender.** With `ExternalCondition.sender`
-  set (an IP address; a host name is refused), the condition reads only that
-  address's packets: each sender keeps its own reading on the listener, so
+- **An external signal names its sender.** `ExternalCondition.sender` is
+  required (an IPv4 address; a host name or a blank is refused), and the
+  condition reads only that address's packets: each sender keeps its own reading on the listener, so
   a stray host (or a forgotten `--fake-devices` run) can neither clear the
   signal nor overwrite its last state.
 - **Facility values have one home:** ports and bind hosts come from `config.ini [interlocks]`; without them every server listens

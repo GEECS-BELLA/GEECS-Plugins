@@ -271,7 +271,7 @@ def _external(
     max_age = condition.max_age_s
     if max_age is not None and age_s is not None and age_s > max_age:
         return Verdict(True, f"{name}: no packet for {age_s:.1f} s (max {max_age:g} s)")
-    if condition.sender and signal.sender != condition.sender:
+    if signal.sender != condition.sender:
         # Any other host's packet is not this signal: never let it clear it.
         return Verdict(
             True,

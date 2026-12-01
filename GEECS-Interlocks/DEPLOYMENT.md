@@ -36,10 +36,9 @@ value below is a placeholder.
   to the subnet) or `127.0.0.1`, reached through an SSH tunnel
   (`ssh -L 8650:127.0.0.1:8650 <box>`). Read the journal's operator lines
   after an incident.
-- **Every external signal names its sender.** Without `sender`, a packet
-  from any host on the network is read, so a stray "safe" can clear what
-  the real sender reported unsafe. Set each `external` check's `sender` to
-  the sending computer's IP address.
+- **Every external signal names its sender.** `sender` is required: only
+  the sending computer's packets count, so a stray "safe" from another host
+  cannot clear what the real sender reported unsafe.
 - **Its own clone**, `<checkout root>/interlocks-checkout`: no other
   service's pull moves the code that reports to Master Control
   (`docs/platform/fleet_map.md` § "One clone per service").

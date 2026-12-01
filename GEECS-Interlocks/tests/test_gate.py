@@ -26,7 +26,10 @@ from geecs_interlocks.wire import read_frame
 
 
 def external(name="wiper", port=5005):
-    return {"name": name, "conditions": [{"kind": "external", "port": port}]}
+    return {
+        "name": name,
+        "conditions": [{"kind": "external", "port": port, "sender": "127.0.0.1"}],
+    }
 
 
 def gate_frame(snapshot):
@@ -179,7 +182,7 @@ class TestDataStamp:
         mixed = {
             "name": "m",
             "conditions": [
-                {"kind": "external", "port": 5005},
+                {"kind": "external", "port": 5005, "sender": "127.0.0.1"},
                 threshold()["conditions"][0],
             ],
         }

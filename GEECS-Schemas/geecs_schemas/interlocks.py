@@ -169,7 +169,8 @@ class ExternalCondition(SchemaModel):
     makes the condition safe: it is OK to fire. Whatever follows is
     information only (``safe stage1 parked``). Every other packet makes it
     unsafe (``stage1 safe``, ``moving``); so does the time before the first
-    packet.
+    packet. Only packets from ``sender`` count, so no other host can clear
+    the signal.
     """
 
     kind: Literal["external"] = Field(
@@ -188,11 +189,10 @@ class ExternalCondition(SchemaModel):
         description="Optional name of the sending program, shown to operators.",
     )
     sender: str = Field(
-        "",
         description=(
-            "The sending computer's IPv4 address. When set, a packet from any "
-            "other address is unsafe: no other host can clear "
-            "the signal. Leave empty to accept any sender."
+            "The sending computer's IPv4 address. Only its packets count: a "
+            "packet from any other address is unsafe, so no other host can "
+            "clear the signal."
         ),
     )
     max_age_s: float | None = Field(
@@ -213,8 +213,6 @@ class ExternalCondition(SchemaModel):
         The listener receives over IPv4, so a host name, an IPv6 address or a
         non-canonical spelling would never match a packet's address.
         """
-        if not sender:
-            return sender
         try:
             return str(ipaddress.IPv4Address(sender.strip()))
         except ValueError:

@@ -303,7 +303,7 @@ class TestImplicitStaleness:
         assert states(monitor.step()) == {"alive": "ok"}
 
 
-EXT = {"kind": "external", "port": 5050, "source": "stage"}
+EXT = {"kind": "external", "port": 5050, "source": "stage", "sender": "127.0.0.1"}
 
 
 class TestExternal:
@@ -482,8 +482,44 @@ def test_a_check_names_what_it_reads():
     threshold = ThresholdCondition(
         kind="threshold", device="Gauge", variable="P", operator=">", limit=1
     )
+    ip = "10.0.0.5"
     assert _reads(threshold) == "Gauge"
+    stage = ExternalCondition(kind="external", port=5050, source="stage", sender=ip)
+    assert _reads(stage) == "stage"
     assert (
-        _reads(ExternalCondition(kind="external", port=5050, source="stage")) == "stage"
+        _reads(ExternalCondition(kind="external", port=5050, sender=ip)) == "UDP 5050"
     )
-    assert _reads(ExternalCondition(kind="external", port=5050)) == "UDP 5050"
+
+
+ALIGN = {
+    "kind": "alignment",
+    "device": "Cam",
+    "variable": "x",
+    "target_device": "Stage",
+    "target_variable": "pos",
+    "tolerance": 5,
+}
+
+
+class TestTwoDeviceAlignment:
+    """The tripping panel's device column names the device that fails."""
+
+    def device(self, source):
+        monitor = make(source, group(ALIGN, name="align"))
+        return monitor.step().statuses[0].checks[0].device
+
+    def test_a_down_target_is_named(self, source):
+        source.push("Cam", x=1.0)
+        source.push("Stage", pos=1.0)
+        source.drop("Stage")
+        assert self.device(source) == "Stage"
+
+    def test_a_missing_target_value_is_named(self, source):
+        source.push("Cam", x=1.0)
+        source.push("Stage", other=1.0)
+        assert self.device(source) == "Stage"
+
+    def test_a_distance_names_both(self, source):
+        source.push("Cam", x=1.0)
+        source.push("Stage", pos=10.0)
+        assert self.device(source) == "Cam, Stage"
