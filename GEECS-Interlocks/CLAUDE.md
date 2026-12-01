@@ -76,6 +76,10 @@ the code.
   data look fresh; external signals add none (they report on a change), and
   an interlock reading no device carries the tick's time.
   The worker compares it with its own clock: same host, or agreeing clocks.
+  `tests/test_gate.py::TestShotGateReadsIt` parses the frames with the
+  client's own `parse_frame`, loaded from GeecsBluesky's source (standard
+  library only), so this package's CI leg runs it without GeecsBluesky's
+  stack.
 - **UDP listeners outlive a reload.** Senders transmit only on a change, so
   a rebuilt listener would forget the last state and read unsafe until the
   next one. A reload that names a port it cannot bind is refused whole, and
