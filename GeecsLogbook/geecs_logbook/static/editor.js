@@ -381,6 +381,7 @@
       template: form.dataset.template || "blank" };
     if (form.dataset.after !== undefined && form.dataset.after !== "") body.after = Number(form.dataset.after);
     else if (form.dataset.scan !== undefined && form.dataset.scan !== "") body.scan = Number(form.dataset.scan);
+    else if (form.dataset.section) body.section = form.dataset.section;
     form._creating = api("POST", "/entries", body).then((entry) => {
       form.dataset.entry = entry.entry_id;
       form.dataset.version = String(entry.version);

@@ -56,7 +56,7 @@
    page carried twenty-two open text boxes nobody asked for. The Close
    button added for the first case did nothing in the second, because
    there was no affordance to restore and no host to fold away. #}
-{% macro entries_block(anchor, scan, after, entries, writable, what='note') %}
+{% macro entries_block(anchor, scan, after, entries, writable, what='note', section=none) %}
   {% set es = entries.get(anchor, []) %}
   {% if es or writable %}
   <div class="entries">
@@ -64,7 +64,7 @@
     {% if writable %}
     {{ shared.insert_row(anchor, what) }}
     {% call shared.compose_host(anchor) %}
-      {{ shared.composer(seeds, scan=scan, after=after, anchor=anchor) }}
+      {{ shared.composer(seeds, scan=scan, after=after, anchor=anchor, section=section) }}
     {% endcall %}
     {% endif %}
   </div>
@@ -304,6 +304,23 @@
       {{ entries_block('day', none, none, entries, writable) }}
     </section>
     {% endif %}
+
+    {# The day's named sections, under the Day intro and above the scans.
+       Each is a day-level entry carrying its `section`; the anchor is the
+       section's name (LogEntry.anchor). #}
+    {% for key, title, purpose in [
+         ('summary', 'Summary', 'What the day came to'),
+         ('calibrations', 'Calibrations', 'The run-specific calibrations in use today')] %}
+    {% if entries.get(key) or writable %}
+    <section class="panel intro section-{{ key }}" id="section-{{ key }}">
+      <header class="scanhead" style="cursor:default">
+        <span class="scanid">{{ title }}</span>
+        <span class="scanpurpose">{{ purpose }}</span>
+      </header>
+      {{ entries_block(key, none, none, entries, writable, what=title | lower, section=key) }}
+    </section>
+    {% endif %}
+    {% endfor %}
 
     {% set ns = namespace(prev=0, prev_label='the start of the day') %}
     {# These are the scans that happened, in the order they happened. The

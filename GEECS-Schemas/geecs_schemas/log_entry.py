@@ -147,6 +147,11 @@ Book = Literal["scans", "ops"]
 #: entry is a valid stored state and must read back.
 EntryStatus = Literal["kept", "draft"]
 
+#: The named sections at the top of a scans-book day, under its Day intro:
+#: ``summary`` (what the day came to) and ``calibrations`` (the run's
+#: calibration sheet). A day-level entry with no section is a Day intro note.
+Section = Literal["summary", "calibrations"]
+
 
 class LogEntry(VersionedSchemaModel):
     """One entry in the scan logbook.
@@ -170,6 +175,11 @@ class LogEntry(VersionedSchemaModel):
     after : int or None
         For an interscan entry, the scan number it follows. ``0`` means
         before the first scan of the day.
+    section : Section or None
+        For a scans-book day-level entry, the named section it sits in
+        (``summary`` or ``calibrations``); ``None`` is the Day intro. Fixed
+        at creation, like ``scan`` and ``after``. Never set on a scan,
+        interscan or ops entry.
     author : str
         Who wrote it. ``"osprey"`` for the agent.
     kind : EntryKind
@@ -234,6 +244,10 @@ class LogEntry(VersionedSchemaModel):
         None, ge=0, description="For an interscan entry, the scan it follows."
     )
 
+    section: Optional[Section] = Field(
+        None, description="Day-level section; none for the Day intro."
+    )
+
     author: str = Field(min_length=1, description="Who wrote it.")
     kind: EntryKind = Field("note", description="Human note, or which agent output.")
     status: EntryStatus = Field("kept", description="Drafts await a human.")
@@ -263,6 +277,10 @@ class LogEntry(VersionedSchemaModel):
             raise ValueError("an entry is anchored to a scan or after one, not both")
         if self.book == "ops" and (self.scan is not None or self.after is not None):
             raise ValueError("an ops entry is about the day, not a scan")
+        if self.section is not None and (
+            self.book != "scans" or self.scan is not None or self.after is not None
+        ):
+            raise ValueError("a section holds scans-book day-level entries only")
         return self
 
     @property
@@ -285,9 +303,13 @@ class LogEntry(VersionedSchemaModel):
         """Return a stable, sortable key for where this entry belongs.
 
         Used to group entries onto the day document without the view
-        needing to know the ``scan``/``after`` encoding: ``day`` for a
-        day-level entry, ``scan-NNNN`` and ``after-NNNN`` otherwise.
+        needing to know the ``scan``/``after``/``section`` encoding:
+        ``day`` for a Day intro entry, the section's name (``summary``,
+        ``calibrations``) for a sectioned one, ``scan-NNNN`` and
+        ``after-NNNN`` otherwise.
         """
+        if self.section is not None:
+            return self.section
         if self.after is not None:
             return f"after-{self.after:04d}"
         if self.scan is None:

@@ -80,7 +80,8 @@ CREATE TABLE IF NOT EXISTS entries (
     mirrored_at  TEXT,
     mirror_attempted_at TEXT,
     book         TEXT NOT NULL DEFAULT 'scans',
-    tags         TEXT NOT NULL DEFAULT '[]'
+    tags         TEXT NOT NULL DEFAULT '[]',
+    section      TEXT
 );
 CREATE TABLE IF NOT EXISTS entry_history (
     seq          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,6 +115,7 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("edited_by", "TEXT", "NULL"),
     ("book", "TEXT NOT NULL DEFAULT 'scans'", "'scans'"),
     ("tags", "TEXT NOT NULL DEFAULT '[]'", "'[]'"),
+    ("section", "TEXT", "NULL"),
 )
 
 
@@ -477,6 +479,7 @@ class NotesStore:
         scan: Optional[int] = None,
         after: Optional[int] = None,
         book: str = "scans",
+        section: Optional[str] = None,
         kind: str = "note",
         status: str = "kept",
         template: str = "blank",
@@ -494,12 +497,18 @@ class NotesStore:
             to a scan, to the gap after one, or (neither) to the day; if an
             ``ops`` entry carries an anchor at all; or if an agent's entry
             arrives already ``kept``: only a human keeps an agent's draft,
-            and that has to hold at the API, not in the documentation.
+            and that has to hold at the API, not in the documentation; or
+            if a ``section`` is given for anything but a scans-book
+            day-level entry.
         """
         if scan is not None and after is not None:
             raise ValueError("an entry is anchored to a scan or after one, not both")
         if book == "ops" and (scan is not None or after is not None):
             raise ValueError("an ops entry is about the day, not a scan")
+        if section is not None and (
+            book != "scans" or scan is not None or after is not None
+        ):
+            raise ValueError("a section holds scans-book day-level entries only")
         if kind != "note" and status == "kept":
             raise ValueError(
                 f"a {kind} entry is created as a draft; a person keeps it afterwards"
@@ -517,6 +526,7 @@ class NotesStore:
                 book=book,
                 scan=scan,
                 after=after,
+                section=section,
                 author=author,
                 kind=kind,
                 status=status,
@@ -531,8 +541,8 @@ class NotesStore:
                 "INSERT INTO entries (entry_id, day, scan, after_scan, author, kind,"
                 " status, template, body_md, payload, attachments, created_at,"
                 " edited_at, edited_by, updated_at, deleted_at, version,"
-                " schema_version, book, tags, mirrored_at)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)",
+                " schema_version, book, tags, section, mirrored_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)",
                 _to_params(entry),
             )
         logger.info("entry %s created for %s by %s", entry.entry_id, day, author)
@@ -742,6 +752,7 @@ def _to_params(entry: LogEntry) -> tuple:
         entry.schema_version,
         entry.book,
         json.dumps(entry.tags),
+        entry.section,
     )
 
 
@@ -769,5 +780,6 @@ def _from_row(row: sqlite3.Row) -> LogEntry:
             "version": row["version"],
             "book": row["book"],
             "tags": json.loads(row["tags"] or "[]"),
+            "section": row["section"],
         }
     )
