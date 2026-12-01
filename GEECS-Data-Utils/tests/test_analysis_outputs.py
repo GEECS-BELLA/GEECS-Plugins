@@ -102,6 +102,41 @@ def test_an_image_output_reads_through_the_image_ladder(scan_folder):
     assert found.path.name == "Scan075_py-magspec_002.png"
 
 
+class _PixelCache:
+    """A :class:`shot_images.ShotPixelCache` holding native shots in a dict."""
+
+    def __init__(self):
+        self.shots = {}
+
+    def stack_entry(self, key):
+        return None
+
+    def stack_frames(self, key, stack_path):
+        return None
+
+    def native_shot(self, key, shot):
+        return self.shots.get((key, shot))
+
+    def store_native_shot(self, key, shot, array):
+        self.shots[(key, shot)] = array
+        return True
+
+
+def test_an_output_is_never_long_cached_a_rerun_rewrites_it(scan_folder):
+    name = "analysis:py-magspec"
+    cache, key = _PixelCache(), ("uid", name)
+    first = shot_images.load_shot_array(
+        scan_folder, name, 2, data_cache=cache, cache_key=key
+    )
+    assert (first.array.max(), first.cacheable, cache.shots) == (200, False, {})
+    path = first.path
+    Image.fromarray(np.full((4, 6), 7, dtype=np.uint16)).save(path)  # a re-run
+    again = shot_images.load_shot_array(
+        scan_folder, name, 2, data_cache=cache, cache_key=key
+    )
+    assert again.array.max() == 7
+
+
 def test_an_image_bin_averages_its_shots(scan_folder):
     found = shot_images.average_rows(scan_folder, None, "analysis:py-magspec", [1, 3])
     assert float(found.array.max()) == pytest.approx(200.0)

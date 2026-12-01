@@ -732,6 +732,54 @@ def _folder_stamp(folder: Path, device: str) -> Optional[int]:
         return None
 
 
+@functools.lru_cache(maxsize=256)
+def _stamped_series(
+    folder: str, device: str, stamp: int
+) -> Optional[analysis_outputs.OutputSeries]:
+    """``resolve_output``, remembered while the output folder's time *stamp* holds."""
+    return analysis_outputs.resolve_output(Path(folder), device)
+
+
+def _file_stamp(path: Path) -> Optional[tuple[int, int]]:
+    """*path*'s modification time and size (``None``: it cannot be read)."""
+    try:
+        found = path.stat()
+    except OSError:
+        return None
+    return (found.st_mtime_ns, found.st_size)
+
+
+def _output_files_stamp(
+    source: Source, frame: pd.DataFrame, device: str, rows: tuple[int, ...]
+) -> tuple:
+    """Each file *rows* read of the analysis output *device*: its time and size.
+
+    A scan's own files are fixed once written, so its folder's time keys a
+    kept tile. An analysis output is rewritten in place when its analysis
+    runs again, which leaves its folder's time alone, so a kept tile of one
+    is keyed on its own files too: one stat each (the series is listed only
+    when its folder's time moves). ``()`` for a device.
+    """
+    if not analysis_outputs.is_output_name(device):
+        return ()
+    stamps: list[Optional[tuple[int, int]]] = []
+    for part in _parts(source, frame, rows):
+        stamp = _folder_stamp(part.scan_folder, device)
+        series = (
+            None
+            if stamp is None
+            else _stamped_series(str(part.scan_folder), device, stamp)
+        )
+        for row in part.rows:
+            path = (
+                None
+                if series is None
+                else series.shot_file(_file_number(part.frame, row))
+            )
+            stamps.append(None if path is None else _file_stamp(path))
+    return tuple(stamps)
+
+
 def kept_tile_array(
     folder: Source,
     frame: pd.DataFrame,
@@ -743,7 +791,9 @@ def kept_tile_array(
     """:func:`tile_array`, remembered until the camera's folder changes.
 
     The key carries the device folder's modification time and the table's
-    length, so a file or a row added while a scan runs is read again. A
+    length, so a file or a row added while a scan runs is read again; an
+    analysis output's also carries its files' own (:func:`_output_files_stamp`),
+    so one its analysis rewrote is read again. A
     tile with no image is remembered for ``_REFUSAL_SECONDS`` only (its
     reason), so the page's ask for the reason does not search the share
     again while a passing failure is never made permanent. The store
@@ -763,6 +813,7 @@ def kept_tile_array(
         rows,
         len(frame),
         stamp,
+        _output_files_stamp(folder, frame, device, rows),
         prep,
         background,
         _background_stamp(background, device),
@@ -914,7 +965,8 @@ def kept_calibrated_tile(
     """:func:`calibrated_tile`, remembered as :func:`kept_tile_array` remembers.
 
     The key carries the image's and both axis tables' folder times
-    (:func:`_calibrated_stamp`), the table's length and the clean-ups.
+    (:func:`_calibrated_stamp`), the three outputs' files' own times and
+    sizes (:func:`_output_files_stamp`), the table's length and the clean-ups.
 
     Raises
     ------
@@ -932,6 +984,10 @@ def kept_calibrated_tile(
         rows,
         len(frame),
         stamp,
+        tuple(
+            _output_files_stamp(folder, frame, n, rows)
+            for n in (device, *_axis_outputs(device))
+        ),
         prep,
         background,
         _background_stamp(background, device),
@@ -1007,7 +1063,7 @@ def trace_tile_found(
     a bin whose shots' x axes differ has no mean (nothing is resampled),
     except an analysis output's, whose shots of one length average
     index-wise (the note says so). Remembered as :func:`kept_tile_array`
-    is, until the folder changes. *folder* is one scan's, or a
+    is, until the folder (or an analysis output's file) changes. *folder* is one scan's, or a
     :class:`ScanSet`.
 
     Raises
@@ -1028,7 +1084,17 @@ def trace_tile_found(
     stamp = _source_stamp(folder, device)
     if stamp is None:
         return compute()
-    key = ("trace", _source_key(folder), device, rows, len(frame), stamp, channel)
+    files = _output_files_stamp(folder, frame, device, rows)
+    key = (
+        "trace",
+        _source_key(folder),
+        device,
+        rows,
+        len(frame),
+        stamp,
+        files,
+        channel,
+    )
     found = _remembered(key, compute)
     assert isinstance(found, shot_traces.ShotTrace)
     return found

@@ -233,6 +233,28 @@ def test_a_bin_read_before_its_tables_landed_is_read_again(magspec: Path) -> Non
     np.testing.assert_allclose(late.data, (_density(1) + _density(2)) / 2)
 
 
+def test_a_tile_of_an_output_its_analysis_rewrote_is_read_again(
+    magspec: Path,
+) -> None:
+    """A re-run rewrites files in place: their folder's time does not move."""
+    frame = pd.DataFrame({"Bin #": [1, 1, 2, 2]})
+    assert images.kept_tile_array(magspec, frame, NAME, (1,)).max() == 10
+    np.testing.assert_allclose(
+        images.kept_calibrated_tile(magspec, frame, NAME, (1,)).data, _density(1)
+    )
+    folder = magspec.parent.parent / "analysis" / "Scan001" / "py-magspec"
+    held = folder.stat().st_mtime_ns
+    image = folder / "Scan001_py-magspec_001.png"
+    Image.fromarray(np.full((4, 6), 20, dtype=np.uint16)).save(image)
+    later = image.stat().st_mtime_ns + 10**9
+    os.utime(image, ns=(later, later))
+    os.utime(folder, ns=(held, held))  # the folder's time held
+    assert images.kept_tile_array(magspec, frame, NAME, (1,)).max() == 20
+    np.testing.assert_allclose(
+        images.kept_calibrated_tile(magspec, frame, NAME, (1,)).data, 2 * _density(1)
+    )
+
+
 def test_clean_ups_work_in_the_pngs_counts(magspec: Path) -> None:
     """A '10 aC/count' image: one count off is 10 aC off, not 1."""
     path = magspec.parent.parent / "analysis" / "Scan001" / "py-magspec"
