@@ -20,7 +20,9 @@ A document kind that is a file people edit declares its `tier`
 `model_config` stamps it into `model_json_schema()`, which is what an
 editor draws from. A field stricter than its document carries
 `json_schema_extra={"tier": ...}` on its `Field` (the archive policy's
-membership rules). A kind with no file has no tier (`None`); family files
+membership rules). A kind whose delete must be stricter than its saves
+declares `delete_tier` beside it (`InterlockSet`: saves operator, deletes
+maintainer). A kind with no file has no tier (`None`); family files
 are `code`. `storage.py`'s `KIND_STORAGE` names every `SCHEMA_REGISTRY`
 kind exactly once: a `FileStorage` (root `experiment` or `analysis`, the
 folder, the file pattern) or a `NotAFile` with its reason. The folder and

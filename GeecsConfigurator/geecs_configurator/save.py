@@ -251,7 +251,8 @@ class _Save:
             )
         # what a save that removed every field would change: its tier is the delete's
         changes = diff_documents(self.store.served(loaded), {}, self.schema)
-        tier = strictest(c.tier for c in changes) or SCHEMA_REGISTRY[self.kind].tier
+        model = SCHEMA_REGISTRY[self.kind]
+        tier = strictest([*(c.tier for c in changes), model.delete_tier]) or model.tier
         changes.insert(0, Change(path=[], op="delete", tier=tier))
         message = f"{self.kind} {loaded.path}: deleted by {author.name}\n\nThe file stays in git's history.\n"  # fmt: skip
         if tier == "operator":

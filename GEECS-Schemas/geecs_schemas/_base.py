@@ -88,6 +88,9 @@ class VersionedSchemaModel(SchemaModel):
     #: Who may change this document (:data:`Tier`); ``None`` for a kind that
     #: is not an edited file (a database row, a plan parameter, a sub-document).
     tier: ClassVar[Tier | None] = None
+    #: The tier a delete of the whole file takes when it is stricter than the
+    #: document's own (``None``: as its fields' tiers say).
+    delete_tier: ClassVar[Tier | None] = None
 
     schema_version: int = Field(
         default=1,

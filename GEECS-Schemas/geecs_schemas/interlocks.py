@@ -302,10 +302,15 @@ class InterlockSet(VersionedSchemaModel):
     -----
     One named configuration, stored as ``interlocks/<name>.yaml`` in the
     experiment's scanner configs.  The interlock server reads it at start
-    and on a reload; an edit takes effect at the next one.
+    and on a reload; an edit takes effect at the next one. A save is
+    operator tier (a commit to main); a delete is maintainer tier (a pull
+    request).
     """
 
     tier: ClassVar[Tier] = "operator"
+    #: Deleting the running file leaves no interlocks (never safe) at the
+    #: next reload, so a delete is reviewed even though a save is not.
+    delete_tier: ClassVar[Tier] = "maintainer"
 
     interlocks: list[Interlock] = Field(
         default_factory=list, description="The interlocks, in display order."

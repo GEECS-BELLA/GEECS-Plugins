@@ -314,7 +314,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "The experiment's software interlocks, watched by the interlock server.\n\nNotes\n-----\nOne named configuration, stored as ``interlocks/<name>.yaml`` in the\nexperiment's scanner configs.  The interlock server reads it at start\nand on a reload; an edit takes effect at the next one.",
+  "description": "The experiment's software interlocks, watched by the interlock server.\n\nNotes\n-----\nOne named configuration, stored as ``interlocks/<name>.yaml`` in the\nexperiment's scanner configs.  The interlock server reads it at start\nand on a reload; an edit takes effect at the next one. A save is\noperator tier (a commit to main); a delete is maintainer tier (a pull\nrequest).",
   "properties": {
     "schema_version": {
       "default": 1,
