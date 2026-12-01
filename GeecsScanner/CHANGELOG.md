@@ -4,6 +4,42 @@ All notable changes to `geecs-scanner` are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to semantic versioning.
 
+## [0.17.0] - 2026-12-01
+
+### Added
+
+- Native EPICS devices in the axis picker: `/api/settables` lists a native
+  supply's settables and a motor's axes from `native_devices.yaml` beside
+  the DB's rows, with units and limits from the records, and the readback
+  reads a native axis at its own PV (a motor's `.RBV`) (#1467, #1468).
+- A Start queue button runs what waits in a stopped queue (#1408).
+- Each shot records the device that held it; the page shows the rate and
+  which device holds it (#1393).
+- The shot gate chip, for a trigger profile that names a permission-to-fire
+  service (#1370).
+
+### Changed
+
+- The status carries the verbs' own verdicts (blockers, the run word), which
+  the page relays; an aborted run reads amber `aborted` (#1421).
+- One preflight outcome model (`geecs_schemas.PreflightOutcome`); a submit is
+  refused when the CA gateway answers gets but delivers no monitors (#1409,
+  #1427).
+- Devices a scan-mode run does not need are left out (#1405).
+- The portal links carry this scanner's experiment, so an instance's links
+  land on its own experiment (#1357).
+- One operator name for every web surface (theme-boot's `GeecsOperator`)
+  (#1437); an empty Operator field gets the save's own message (#1389).
+
+### Removed
+
+- The gated acquisition mode (#1345), the legacy trigger-profile dialect and
+  its convert prompt (#1412), the deprecated background-scan flag (#1428), and
+  the uncalled `GET /api/scanlog` route (#1424).
+
+Deployed to the services box on 2026-12-01: `qs-checkout` pulled to the #1468
+merge, `geecs-scanner` and `geecs-scanner@PulsedWire` restarted.
+
 ## [0.16.0] - 2026-11-14
 
 ### Changed
