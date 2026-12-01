@@ -8,6 +8,15 @@ project adheres to semantic versioning.
 
 ### Added
 
+- Setups in place of the action library (the configurator arc, promoted in
+  #1344): `GET /api/setups`, `/api/setups/{name}` (the preview with its
+  digest and hazard confirms), `/api/setups/{name}/diff` and
+  `POST /api/setups/{name}/apply`, with the apply's hazard confirmations
+  asked as preflight questions (#1325); setups capture, diff and apply on
+  the page, the dry run before Save, and the preset mini's embedded
+  configurator editor (#1327); `POST /api/preflight/trigger-profile` and
+  `POST /api/environment/reopen` (the configurator's dry runs and applies),
+  and a saved preset committed under the operator's name (#1321).
 - Native EPICS devices in the axis picker: `/api/settables` lists a native
   supply's settables and a motor's axes from `native_devices.yaml` beside
   the DB's rows, with units and limits from the records, and the readback
@@ -33,12 +42,20 @@ project adheres to semantic versioning.
 
 ### Removed
 
-- The gated acquisition mode (#1345), the legacy trigger-profile dialect and
-  its convert prompt (#1412), the deprecated background-scan flag (#1428), and
-  the uncalled `GET /api/scanlog` route (#1424).
+- The action library: `GET /api/actions`, `GET /api/actions/{name}`,
+  `POST /api/actions/{name}/run` and the scan request's action slots (#1326,
+  promoted in #1344).
+- The gated acquisition mode (#1345), the deprecated background-scan flag
+  (#1428), and the uncalled `GET /api/scanlog` route (#1424).
+- The configurator's trigger-profile convert prompt (its 428) is no longer
+  relayed: the legacy dialect is gone (#1412).
 
-Deployed to the services box on 2026-12-01: `qs-checkout` pulled to the #1468
-merge, `geecs-scanner` and `geecs-scanner@PulsedWire` restarted.
+### Deploy
+
+- Services box, 2026-12-01: `qs-checkout` pulled to the #1468 merge,
+  `geecs-scanner` and `geecs-scanner@PulsedWire` restarted. After this
+  release merges: pull, `poetry install` in `GeecsScanner`, restart both
+  units, so `/health` reports 0.17.0.
 
 ## [0.16.0] - 2026-11-14
 
