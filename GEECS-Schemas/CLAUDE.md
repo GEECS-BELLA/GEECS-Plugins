@@ -52,7 +52,9 @@ policy's `hazards` by device or family), reading a step's variable widely
 asking whenever a device's family cannot be told. `step_variable` /
 `split_step_variable` are the one grammar of a step's variable on a native
 device (`<role>`, `<axis>.<role>`, a bare axis its setpoint): the device
-module's executor writes and reads by it, and `setup_hazards` reads a
+module's executor writes and reads by it (GeecsCanopy's `actions.target()`
+adds the worker's spellings: case, and a settable named by its readback),
+and `setup_hazards` reads a
 step's variable as a superset of it (the worker's spellings too). Setups succeeded the action
 library (`action_library/actions.yaml`, converted once, one setup per plan),
 and with it went `ExperimentDefaults.actions` and the scan request's action

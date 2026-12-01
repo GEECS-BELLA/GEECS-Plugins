@@ -1,11 +1,15 @@
 """The action executor: each test pins one rule of a run (lane X's brief)."""
 
 import asyncio
+from types import SimpleNamespace
 
 import httpx
 import pytest
 import yaml
 
+from geecs_schemas import SetupSetStep
+
+from geecs_canopy.actions import target
 from geecs_canopy.testing import live, make_env
 
 SP, RB = "bench:ps1:current:SP", "bench:ps1:current"
@@ -203,3 +207,89 @@ async def test_a_misspelt_variable_still_names_no_role(env):
     refused = await run(env, "typo")
     assert (refused.status_code, refused.json()["code"]) == (422, "bad_request")
     assert env.hare.puts == []
+
+
+async def test_a_policy_hazard_on_the_readback_a_step_names_still_asks(env):
+    """``hazards: [current]`` (the worker's name) asks for ``set Current``, though the write lands on current_sp."""
+    policy = yaml.safe_load((env.folder / "operator_policy.yaml").read_text())
+    policy["hazards"] = [{"devices": ["ps1"], "roles": ["current"]}]
+    (env.folder / "operator_policy.yaml").write_text(yaml.safe_dump(policy))
+    library(env, zero=[{**SET, "variable": "Current"}])
+    refused = await run(env, "zero")
+    assert (refused.status_code, refused.json()["steps"]) == (428, [1])
+    assert env.hare.puts == []
+
+
+async def test_a_readback_with_no_tolerance_confirmed_setpoint_is_not_redirected(env):
+    """``output`` is no settable (output_sp has no set tolerance): a set on it is refused, nothing written."""
+    library(env, off=[{**SET, "variable": "output", "value": 0}])
+    refused = await run(env, "off")
+    assert refused.status_code in (403, 422) and env.hare.puts == []
+
+
+def _role(name, *, writable=False, type="readback", readback=None, tolerance_by=None):
+    return SimpleNamespace(
+        name=name,
+        writable=writable,
+        type=type,
+        readback=readback,
+        tolerance_by=tolerance_by,
+    )
+
+
+def _device(*roles, axes=()):
+    return SimpleNamespace(roles=roles, axes=axes)
+
+
+def _set(variable):
+    return SetupSetStep.model_validate(
+        {"do": "set", "device": "d", "variable": variable, "value": 0}
+    )
+
+
+def test_target_takes_an_exact_name_first_and_refuses_a_case_clash():
+    exact, other = (
+        _role("Current", writable=True, type="setpoint"),
+        _role("current", writable=True, type="setpoint"),
+    )
+    device = _device(exact, other)
+    assert (
+        target(device, _set("Current"))[0] is exact
+        and target(device, _set("current"))[0] is other
+    )
+    assert target(device, _set("CURRENT"))[0] is None
+
+
+def test_target_redirects_only_to_the_one_tolerance_confirmed_setpoint():
+    rb = _role("current")
+    sp = _role(
+        "current_sp",
+        writable=True,
+        type="setpoint",
+        readback="current",
+        tolerance_by="current_tol",
+    )
+    assert target(_device(rb, sp), _set("current"))[0] is sp
+    twin = _role(
+        "current_sp2",
+        writable=True,
+        type="setpoint",
+        readback="current",
+        tolerance_by="current_tol",
+    )
+    assert (
+        target(_device(rb, sp, twin), _set("current"))[0] is rb
+    )  # two setters: not guessed
+    untoleranced = _role(
+        "current_sp", writable=True, type="setpoint", readback="current"
+    )
+    assert target(_device(rb, untoleranced), _set("current"))[0] is rb
+
+
+def test_target_leaves_a_motor_readback_alone():
+    rbv, val = (
+        _role("rbv"),
+        _role("val", writable=True, type="setpoint", readback="rbv"),
+    )
+    role, axis = target(_device(rbv, val, axes=("m1",)), _set("m1.rbv"))
+    assert (role, axis) == (rbv, "m1")
