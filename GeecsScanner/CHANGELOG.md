@@ -12,9 +12,11 @@ project adheres to semantic versioning.
   #1344): `GET /api/setups`, `/api/setups/{name}` (the preview with its
   digest and hazard confirms), `/api/setups/{name}/diff` and
   `POST /api/setups/{name}/apply`, with the apply's hazard confirmations
-  asked as preflight questions (#1325); setups capture, diff and apply on
-  the page, the dry run before Save, and the preset mini's embedded
-  configurator editor (#1327); `POST /api/preflight/trigger-profile` and
+  asked as preflight questions (#1325); the page's setups panel: pick, arm,
+  apply (an idle-only `apply_setup` queue item) (#1326); the preset mini
+  opens the configurator's embedded editor, and `/api/readback` takes `word`
+  and flags `not_numeric` (for the configurator's capture) (#1327);
+  `POST /api/preflight/trigger-profile` and
   `POST /api/environment/reopen` (the configurator's dry runs and applies),
   and a saved preset committed under the operator's name (#1321).
 - Native EPICS devices in the axis picker: `/api/settables` lists a native
