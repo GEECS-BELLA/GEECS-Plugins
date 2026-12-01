@@ -115,7 +115,9 @@ sudo systemctl restart geecs-interlocks
 ```
 
 A restart, like a reload, starts every interlock waiting and every settings
-check unarmed: arm them again from the page.
+check unarmed: arm them again from the page. The server cannot know whether
+an interlock was tripped before, so a waiting one is held as tripped: its
+hysteresis applies and it reports OK only after its `settle_s`.
 
 ## A new configuration
 

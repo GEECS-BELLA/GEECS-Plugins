@@ -204,7 +204,8 @@ class Engine:
         An invalid file leaves the running interlocks (and the path) untouched. The new
         monitor starts with every armed interlock waiting, so the verdict is
         unsafe until fresh readings arrive — a reload never carries an old
-        OK over.
+        OK over. Waiting counts as tripped (the band applies, and OK comes
+        through ``settle_s``), so a reload never ends a trip early either.
         """
         with self._reloading:
             return self._reload(self.path if path is None else path)

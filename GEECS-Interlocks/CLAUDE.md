@@ -34,6 +34,10 @@ the code.
   packet or after one it cannot read, a settings check not armed: all
   unsafe. A new condition kind or input path states its unsafe cases first
   and tests them.
+- **A start is a trip.** The server cannot know whether an interlock was
+  tripped before it started or reloaded, so `waiting` evaluates with the
+  hysteresis band (`tripped=True`) and reaches `ok` only through
+  `settling`. Pinned in `tests/test_monitor.py::TestStart`.
 - **Report only.** The `interlocks-edges` import contract keeps scan
   execution, analysis and the other surfaces out. No route acts on the
   experiment: the page's two actions act on the server alone.

@@ -21,11 +21,49 @@ class TestStart:
         assert states(snapshot) == {"vac": "waiting"}
         assert not snapshot.safe
 
-    def test_first_safe_reading_is_ok_without_settling(self, source):
+    def test_first_safe_reading_settles_before_ok(self, source):
+        """A start may follow a trip, so the first OK waits out settle_s."""
         monitor = make(source, threshold(settle_s=10))
+        source.push("Gauge", P=1.0)
+        assert states(monitor.step()) == {"vac": "settling"}
+        assert not monitor.snapshot().safe
+        source.now += 10.1
         source.push("Gauge", P=1.0)
         assert states(monitor.step()) == {"vac": "ok"}
         assert monitor.step().safe
+
+    def test_first_safe_reading_is_ok_at_once_without_settle_s(self, source):
+        monitor = make(source, threshold())
+        source.push("Gauge", P=1.0)
+        assert states(monitor.step()) == {"vac": "ok"}
+
+    def test_a_new_monitor_applies_the_band(self, source):
+        """A reload or restart meeting a reading inside the band stays tripped."""
+        entry = threshold(condition={"hysteresis": 2.0})
+        old = make(source, entry)
+        source.push("Gauge", P=50.0)
+        old.step()
+        source.push("Gauge", P=9.0)
+        assert states(old.step()) == {"vac": "tripped"}
+        new = make(source, entry)  # what a reload builds
+        assert states(new.step()) == {"vac": "tripped"}
+        assert not new.snapshot().safe
+        source.push("Gauge", P=7.0)  # out of the band
+        assert states(new.step()) == {"vac": "ok"}
+
+    def test_a_new_monitor_does_not_skip_the_settle(self, source):
+        entry = threshold(settle_s=30)
+        old = make(source, entry)
+        source.push("Gauge", P=50.0)
+        old.step()
+        source.push("Gauge", P=1.0)
+        old.step()
+        source.now += 25
+        source.push("Gauge", P=1.0)
+        assert states(old.step()) == {"vac": "settling"}
+        new = make(source, entry)
+        assert states(new.step()) == {"vac": "settling"}
+        assert not new.snapshot().safe
 
     def test_first_unsafe_reading_trips(self, source):
         monitor = make(source, threshold())

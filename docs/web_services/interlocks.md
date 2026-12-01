@@ -121,7 +121,9 @@ Configurations are the `interlocks` kind in the
 to the configs repository's main branch under your name, with no review, so
 check a new limit before you save it. Then press **Reload** on the web page (or restart the
 unit) to run it; every interlock then waits for fresh values before
-reporting safe, and the settings checks must be armed again. A file that
+reporting safe, and the settings checks must be armed again. A start or a
+reload treats every interlock as just tripped: its hysteresis applies, and
+it reports OK only after its settle time. A file that
 does not validate is refused and the running interlocks are kept.
 
 ## The web page
