@@ -125,6 +125,9 @@ class TestUdpListener:
         assert wait_for(lambda: listener.reading().state is True)
         assert listener.reading("127.0.0.1").state is True
         assert listener.reading("127.0.0.1").raw == "listener stopped"
+        never = listener.reading("10.0.0.9")  # a sender not heard from yet
+        assert never.state is True and never.raw == "listener stopped"
+        assert not listener.alive
 
     def test_a_taken_port_says_how_to_fix_it(self, listener):
         with pytest.raises(OSError, match="address of this machine"):
@@ -194,6 +197,25 @@ class TestEngineSignals:
         assert wait_for(lambda: self.state(engine) == "waiting")
         send(port, "safe")
         assert wait_for(lambda: self.state(engine) == "ok")
+
+    @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+    def test_a_reload_replaces_a_dead_listener(self, engine, port, monkeypatch):
+        dead = engine.signals.listener(port)
+
+        def broken(payload, sender=""):
+            raise RuntimeError("bug")
+
+        monkeypatch.setattr(dead, "receive", broken)
+        send(port, "safe")
+        assert wait_for(lambda: not dead.alive)
+        assert wait_for(
+            lambda: "listener stopped" in engine.snapshot().statuses[0].diagnostic
+        )
+        assert engine.reload().ok
+        fresh = engine.signals.listener(port)
+        assert fresh is not dead and fresh.alive
+        send(port, "safe")
+        assert wait_for(lambda: self.state(engine) in ("settling", "ok"))
 
     def test_the_last_state_survives_a_reload(self, engine, port):
         send(port, "safe")

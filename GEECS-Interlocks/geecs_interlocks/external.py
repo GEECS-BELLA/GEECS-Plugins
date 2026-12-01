@@ -35,6 +35,8 @@ RECV_POLL_S = 0.5
 RECV_BACKOFF_S = 0.5
 #: The longest packet text kept for display.
 RAW_KEPT = 200
+#: The text every reading of a listener whose loop died carries.
+DEAD = "listener stopped"
 #: A safe packet: its first word is ``safe`` (a whole word: ``safety`` is not).
 _SAFE_FIRST = re.compile(r"^safe\b")
 
@@ -103,6 +105,13 @@ class UdpListener:
         self._socket: socket.socket | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        #: Set when the receive loop ended other than by :meth:`stop`.
+        self._died = False
+
+    @property
+    def alive(self) -> bool:
+        """Whether the receive loop still runs (a dead listener is replaced on open)."""
+        return not self._died
 
     @property
     def address(self) -> tuple[str, int]:
@@ -116,9 +125,13 @@ class UdpListener:
         """The latest state (any thread): from any address, or from *sender* only.
 
         Each sender keeps its own reading, so a packet from another host never
-        overwrites the named sender's last state.
+        overwrites the named sender's last state. Once the loop has died every
+        reading, a sender's never heard from included, is unsafe "listener
+        stopped", stamped now so no age rule replaces the reason.
         """
         with self._lock:
+            if self._died:
+                return SignalReading(True, time.monotonic(), DEAD, sender)
             if sender:
                 return self._by_sender.get(sender, NO_SIGNAL)
             return self._reading
@@ -185,14 +198,11 @@ class UdpListener:
 
     def _dead(self, port: int) -> None:
         """Make every reading unsafe: nothing listens any more, so no state is kept."""
-        logger.error("UDP %d: listener stopped; the signal reads unsafe", port)
-        now = time.monotonic()
+        logger.error(
+            "UDP %d: listener stopped; the signal reads unsafe until a reload", port
+        )
         with self._lock:
-            self._reading = SignalReading(True, now, "listener stopped")
-            self._by_sender = {
-                s: SignalReading(True, now, "listener stopped", s)
-                for s in self._by_sender
-            }
+            self._died = True
 
     def receive(self, payload: bytes, sender: str = "") -> None:
         """Take one packet: its state, its text and its time."""
@@ -238,7 +248,7 @@ class ExternalSignals:
         return NO_SIGNAL if listener is None else listener.reading(sender)
 
     def open(self, ports: Iterable[int]) -> None:
-        """Listen on every port in *ports* not listened on yet.
+        """Listen on every port in *ports* not listened on yet, replacing a dead listener.
 
         All or nothing: if one port cannot be bound, the ones this call
         opened are closed again before the error is raised.
@@ -251,8 +261,13 @@ class ExternalSignals:
         opened: list[UdpListener] = []
         try:
             for port in sorted(set(ports)):
-                if self.listener(port) is not None:
+                existing = self.listener(port)
+                if existing is not None and existing.alive:
                     continue
+                if existing is not None:  # its loop died: release the port, listen anew
+                    with self._lock:
+                        self._listeners.pop(port, None)
+                    existing.stop()
                 listener = UdpListener(port, self.host)
                 listener.start()
                 opened.append(listener)

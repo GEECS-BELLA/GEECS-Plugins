@@ -107,6 +107,10 @@ service yet.
   ("refused ... already 16 clients").
 - `journalctl -u geecs-interlocks`: the start line names the file and the
   stream's address; every arm and reload names the operator.
+- A check reading **listener stopped** (journal: "UDP <port>: listener
+  stopped") means the server's listener on that port failed. It stays
+  unsafe until a **Reload** from the page (or a restart), which listens on
+  the port anew.
 
 ## Upgrade
 

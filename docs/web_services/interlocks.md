@@ -105,6 +105,11 @@ each one unless they too start with `safe`. Every external check names its
 `sender`, the sending computer's address, so no other host can clear the
 signal: a packet from anywhere else counts as unsafe.
 
+If a check's reason reads **listener stopped**, the server's own UDP
+listener for that port has failed: the check stays unsafe until you press
+**Reload** (or the unit restarts), which opens the port again; the check
+then waits for the sender's next packet.
+
 !!! warning "Arming settings"
     A **settings unchanged** check is unsafe until it is armed, and arming
     records whatever values the device reports at that moment. Arm from the

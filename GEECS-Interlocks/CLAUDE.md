@@ -87,7 +87,8 @@ the code.
 - **A listener never outlives its loop with a state.** A receive error is
   logged and retried (`external.RECV_BACKOFF_S`); a loop that ends other
   than by `stop()` makes every reading on its port unsafe ("listener
-  stopped").
+  stopped"), a sender's never heard from included, and
+  `ExternalSignals.open` (a reload) replaces it with a fresh listener.
 - **A packet reads safe only when its first word is `safe`** (any case, a
   whole word: `safety` and `safe_mode` are not; punctuation ends the word,
   so `safe: false` and `safe=0` read safe, on purpose). What follows is information for operators
