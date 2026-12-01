@@ -57,7 +57,7 @@ without a worker.
 | `POST /api/submit` | `{preset, acknowledged[], operator, clear_pending, append}` → the queued item (`append`: behind a started queue only) |
 | `POST /api/pause` · `/resume` · `/stop` · `/clear` | the verbs |
 | `DELETE /api/queue/{uid}` | remove one waiting item (409 for the running one, 404 for an unknown uid) |
-| `GET /api/settables` | every numeric settable of the experiment from the GEECS DB, aliased first; the value is the canonical `Device:Variable` |
+| `GET /api/settables` | every numeric settable of the experiment — the GEECS DB's and the native IOCs' scan axes (`native_devices.yaml`: a supply's settables, a motor's axes, units and limits from the records) — aliased first; the value is the canonical `Device:Variable` |
 | `GET /api/readback?variable=&units=` | one live reading of the gateway's **readback** PV (never `:SP`): value, stamp, age; `ok: false` when the gateway does not answer |
 | `POST /api/move` | `{variable, value, operator}` → one `mv` queue item; idle-only (409 while a plan runs or anything waits) |
 | `GET /api/setups` · `GET /api/setups/{name}` | the experiment's setups; the preview: every step, nested `apply` setups inlined, the digest and the hazard confirms |

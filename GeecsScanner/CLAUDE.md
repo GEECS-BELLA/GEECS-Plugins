@@ -35,8 +35,12 @@ geecs_scanner/
     scanlog.py    read the run's scan.log from the folder the start document names
     preset_saver.py "Save as preset": a PUT to the configurator (stdlib HTTP), which commits it
     scan_log_list.py the shared scan-log list (state-dir JSON, optimistic save) + the picker's logged variables
-    settables.py  the movable panel's list: GEECS-Core's numeric_settables over GeecsDb rows, cached per process
-    readback.py   one aioca caget of the gateway's readback PV (geecs_core.pv_naming) — the service's one async route
+    settables.py  the movable panel's list: GEECS-Core's numeric_settables over GeecsDb rows (cached per process)
+                  beside the native registry's rows, one order
+    native_settables.py the native IOCs' scan axes (native_devices.yaml through the resolver, per request;
+                  units/limits read from the records once per registry, a miss retried) + their readback PVs
+    readback.py   one aioca caget of the gateway's readback PV (geecs_core.pv_naming), or a native axis's
+                  own (verbatim, a motor's .RBV) — the service's one async route
     trajectory.py isolated hardware-free preview over shared Bluesky expansion
     shot_gate.py  the "shot gate" chip: the form's trigger profile's gate, one read-only
                   ShotGate reader per address on a daemon thread (closed when no page
