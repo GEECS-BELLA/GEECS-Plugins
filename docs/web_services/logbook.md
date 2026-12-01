@@ -66,18 +66,20 @@ part of the record.
 
 ## Start a day's calibrations
 
-An empty **Calibrations** section offers two ways to start:
+An empty **Calibrations** section offers **Copy from <last run>**: it
+copies the most recent earlier day's calibration notes, images included,
+as new notes under your name. Edit what changed; the copy opens with a
+link to the note it came from. The offer goes once the day has a
+calibration note, so a sheet is never doubled.
 
-- **Copy from <last run>** copies the most recent earlier day's
-  calibration notes, images included, as new notes under your name. Edit
-  what changed; the copy opens with a link to the note it came from.
-- **Import** turns a Word calibration sheet (.docx) into one note: each
-  row of its table becomes a heading with the row's text and pictures
-  under it. A drawing made of shapes cannot be imported and is marked
-  where it was.
+A first sheet kept as a Word document (.docx) can be brought in once,
+through the logbook's API rather than the page: each row of its table
+becomes a heading with the row's text and pictures under it, and a
+drawing made of shapes is marked where it was.
 
-Neither runs once the day has calibration notes, so a sheet is never
-doubled.
+```bash
+curl -F "file=@calibrations.docx" --form-string "author=<your name>" http://<logbook>:8400/api/day/YYYY-MM-DD/sections/calibrations/import
+```
 
 ## Link notes together
 
