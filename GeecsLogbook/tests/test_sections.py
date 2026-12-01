@@ -274,6 +274,19 @@ class TestCopyForward:
             "50:50\n\nupdated: 60:40\n\n*Copied from [2026-09-10]"
         )
 
+    def test_a_printouts_blank_lines_survive_the_copy(
+        self, writable: TestClient
+    ) -> None:
+        body = "### APL\n\n```\n== A ==\nr: 660\n\n\n\n== B ==\nr: 660\n```"
+        _cal(writable, "2026-09-08", body)
+        writable.post(
+            "/api/day/2026-09-10/sections/calibrations/copy", json={"author": "a"}
+        )
+        [copy] = writable.post(
+            f"/api/day/{DAY}/sections/calibrations/copy", json={"author": "a"}
+        ).json()
+        assert copy["body_md"].startswith(body + "\n\n*Copied from [2026-09-10]")
+
     def test_the_first_cuts_leading_line_is_dropped(self, writable: TestClient) -> None:
         _cal(
             writable,

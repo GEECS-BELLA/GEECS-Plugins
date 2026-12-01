@@ -53,7 +53,7 @@ MAX_DOCX_BYTES = 50 * 1024 * 1024
 #: such line from its source, wherever an edit has left it, rather than
 #: stacking one per run — and the leading form the first cut wrote.
 _PROVENANCE = re.compile(
-    r"(?m)^\*Copied from \[\d{4}-\d{2}-\d{2}\]\(entry/[0-9a-f]{6,64}\)\.\*[ \t]*$"
+    r"(?m)\n*^\*Copied from \[\d{4}-\d{2}-\d{2}\]\(entry/[0-9a-f]{6,64}\)\.\*[ \t]*$\n*"
     r"|\ACopied from \[\d{4}-\d{2}-\d{2}\]\(entry/[0-9a-f]{6,64}\)\.\n+"
 )
 
@@ -224,7 +224,10 @@ def _prepare_copy(ctx: Context, src: LogEntry) -> _Prepared:
         template=src.template,
         origin=f"copied {src.entry_id} ({src.day})",
     )
-    text = re.sub(r"\n{3,}", "\n\n", _PROVENANCE.sub("", src.body_md)).strip()
+    # Each removed line takes its surrounding blank lines with it and leaves
+    # one paragraph break; nothing else in the body is touched (a printout's
+    # own blank lines are the author's).
+    text = _PROVENANCE.sub("\n\n", src.body_md).strip()
     try:
         for a in src.attachments:
             path = blobs.path(src.entry_id, a.filename)
