@@ -128,11 +128,14 @@ def test_equal_limits_are_no_limits() -> None:
     assert stage.units == "mm" and stage.min is None and stage.max is None
 
 
-def test_the_family_roles_own_units_and_limits_win() -> None:
+def test_units_follow_the_schema_and_limits_canopys_gate() -> None:
+    """A record's EGU wins (Role.units: "where the record carries none"); the role's limits win (the gate's order)."""
     from geecs_scanner.service.native_settables import NativeAxis, _metadata
 
     axis = NativeAxis("D", "x", "rb", "sp", units="V", limits=(-1.0, 1.0))
-    assert _metadata(axis, _ctrl("A", -8.0, 8.0)) == ("V", -1.0, 1.0)
+    assert _metadata(axis, _ctrl("A", -8.0, 8.0)) == ("A", -1.0, 1.0)
+    assert _metadata(axis, _ctrl("", -8.0, 8.0))[0] == "V"  # the record carries none
+    assert _metadata(axis, None) == ("V", -1.0, 1.0)  # its IOC did not answer
 
 
 def test_a_down_ioc_still_lists_its_axis_and_every_request_reads_afresh() -> None:

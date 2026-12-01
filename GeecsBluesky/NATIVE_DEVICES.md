@@ -647,8 +647,9 @@ stays `db`). Every record name is the family file's: an axis's set role is
 the setpoint role confirmed on a readback within a tolerance (a setpoint
 device's `setpoint_role_for` each settable; a per-axis family's one such
 role, the motor's `val`), its readback that role's `readback` (`.RBV`,
-`current`). Units and limits are the role's own where the family gives
-them, else one `FORMAT_CTRL` read of the setpoint PV per request — the
+`current`). Units are the record's `EGU`, else the role's `units` (the
+schema's rule); limits the role's own `limits` where the family gives them,
+else the record's — one `FORMAT_CTRL` read of the setpoint PV per request, the
 source GeecsCanopy's write gate bounds by (an `ao`'s `DRVL`/`DRVH`, the
 motor record's `.VAL`: `LLM`/`HLM`; equal limits are none); an axis whose
 IOC does not answer lists without them. The readback (`service/readback.py`)

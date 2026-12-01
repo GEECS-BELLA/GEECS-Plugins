@@ -18,8 +18,9 @@ each axis.  So a supply's ``current`` is written at ``current:SP`` and read
 back at ``current``; a motor axis ``m1`` at ``m1.VAL`` and ``m1.RBV``.
 Cameras and witnesses have no axes.
 
-Units and limits are the set role's own (``units``, ``limits``) where the
-family gives them, else the setpoint PV's control metadata — one
+Units are the record's ``EGU``, else the set role's ``units``; limits the
+role's own ``limits`` where the family gives them, else the record's — both
+from the setpoint PV's control metadata, one
 ``FORMAT_CTRL`` read per axis, the source GeecsCanopy's write gate bounds
 by (an ``ao``'s ``DRVL``/``DRVH``, a motor record's ``LLM``/``HLM``, and
 ``EGU``); equal limits are none.  Read on every request in one batch, so
@@ -124,8 +125,15 @@ def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
 def _metadata(
     axis: NativeAxis, ctrl: Any
 ) -> tuple[str, Optional[float], Optional[float]]:
-    """Units and limits: the family's where it gives them, else the control metadata's; equal limits are none."""
-    units = axis.units if axis.units is not None else getattr(ctrl, "units", "")
+    """Units and limits by the schema's precedence; equal limits are none.
+
+    Units: the record's ``EGU`` wins when it has one, else the role's
+    (``Role.units``: "where the record carries none").  Limits: the role's
+    own where the family gives them (the bridge's bounds where the record
+    enforces none), else the control limits — GeecsCanopy's gate's order.
+    """
+    record_units = str(getattr(ctrl, "units", "") or "").strip()
+    units = record_units or axis.units or ""
     low, high = axis.limits or (
         getattr(ctrl, "lower_ctrl_limit", None),
         getattr(ctrl, "upper_ctrl_limit", None),
