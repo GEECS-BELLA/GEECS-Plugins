@@ -4,10 +4,12 @@ A trigger profile's ``shot_gate {host, port}`` names a server that streams
 its interlocks' verdict one way over TCP, a frame on connect and then every
 ~0.1 s. The scan worker holds every strict fire until a frame says safe
 (GeecsBluesky's ``ShotGate``); GEECS-Interlocks serves it on its gate port.
-Both sides build and read the frame here, so they cannot drift apart.
+Both sides build and read the frame's body here, so it cannot drift apart.
 
 A frame is a 4-byte big-endian length (:data:`LENGTH`), then a UTF-8 JSON
-body of at most :data:`MAX_FRAME` bytes::
+body. A reader refuses a body over :data:`MAX_FRAME` (dropping the
+connection); GEECS-Interlocks prefixes its bodies with its own Master
+Control framing, the same ``>I``, and does not check that cap::
 
     {"v": 1, "ok": true, "reason": "",
      "interlocks": {"<name>": {"unsafe": false, "diagnostic": "",

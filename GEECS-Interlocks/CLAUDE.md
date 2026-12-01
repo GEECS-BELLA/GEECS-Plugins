@@ -77,9 +77,13 @@ the code.
   data look fresh; external signals add none (they report on a change), and
   an interlock reading no device carries the tick's time.
   The worker compares it with its own clock: same host, or agreeing clocks.
-  The frame is `geecs_core.shot_gate` (`render_frame`), the module the
-  worker parses with, so the two sides cannot drift: never build the JSON
-  here, and a change to the frame is a change there (it bumps `v`).
+  The frame's body is `geecs_core.shot_gate` (`render_frame`), the module
+  the worker parses with, so the two sides cannot drift: never build the
+  JSON here, and a change to the frame is a change there (it bumps `v`).
+  The length prefix is `wire.frame`'s, the same `>I` the reader expects;
+  nothing here holds the reader's 64 KiB cap (`MAX_FRAME`), which only
+  hundreds of armed interlocks or very long diagnostics would reach (the
+  readers would then drop every frame: closed, but with no reason shown).
   `tests/test_gate.py::TestShotGateReadsIt` reads this server's frames
   with that parser.
 - **UDP listeners outlive a reload.** Senders transmit only on a change, so
