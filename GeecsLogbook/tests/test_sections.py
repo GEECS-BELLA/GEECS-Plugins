@@ -123,8 +123,32 @@ class TestPage:
         page = writable.get(f"/day/{DAY}").text
         pos = [page.index(s) for s in ("Day intro", ">Summary<", ">Calibrations<")]
         assert pos == sorted(pos)
-        first_scan = re.search(r'class="panel scan"', page)
+        first_scan = re.search(r'<details class="panel scan"', page)
         assert first_scan is not None and pos[-1] < first_scan.start()
+
+    def test_each_section_folds_and_collapse_all_reaches_it(
+        self, writable: TestClient
+    ) -> None:
+        """The sections are <details> (open by default), counted, and in Collapse All's set."""
+        for _ in range(2):
+            writable.post(
+                "/api/entries",
+                json={
+                    "day": DAY,
+                    "author": "a",
+                    "body_md": "x",
+                    "section": "calibrations",
+                },
+            ).raise_for_status()
+        page = writable.get(f"/day/{DAY}").text
+        for key in ("day", "summary", "calibrations"):
+            assert (
+                f'<details class="panel daysec section-{key}" id="section-{key}" open>'
+                in page
+            )
+        cal = page.index('id="section-calibrations"')
+        assert page.index('<span class="seccount">2 notes</span>', cal) > cal
+        assert 'querySelectorAll("details.daysec, details.scan' in page
 
     def test_a_section_note_lands_in_its_panel(self, writable: TestClient) -> None:
         r = writable.post(
