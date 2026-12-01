@@ -375,5 +375,4 @@ details.lookup{overflow:visible}
 .copyform{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--rule-soft)}
 .copyform .copyhint{flex:1 1 220px;color:var(--muted)}
 .copyform .who{width:10em}
-.copyform .docx{max-width:16em}
 .copyform > .errmsg{flex-basis:100%}

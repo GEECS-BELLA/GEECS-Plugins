@@ -161,8 +161,9 @@ only thing that reads it, and only to draw it — plus the tag scan.
 ## Starting a day's Calibrations
 
 A calibration sheet changes a little from run to run, so an empty
-Calibrations section offers two starts (`routes/sections.py`), both a
-person's act and both refused (409) once the section has an entry. Each
+Calibrations section can be started two ways (`routes/sections.py`; the
+page offers the copy, the import is API-only), both a person's act and
+both refused (409) once the section has an entry. Each
 writes every file first and the rows after; the first row's create
 re-checks the section under the store's write lock
 (`require_empty_section` → `SectionStartedError`), so two simultaneous
@@ -177,7 +178,8 @@ the files it wrote (`AttachmentStore.discard`):
   day's mirror folder stands alone, and the body opens with a permalink
   line to its source (a copy of a copy replaces that line, never stacks).
 - **Import a Word sheet** — `POST …/import` (multipart: the .docx and
-  `author`) runs `docx_import.translate`: a two-column table becomes one
+  `author`; API only — the page offers the copy alone, the owner's call)
+  runs `docx_import.translate`: a two-column table becomes one
   `### label` heading per row (empty rows kept as places to fill), images
   become the entry's attachments (marked in the body by private-use
   delimiters the document's text cannot contain), monospace paragraphs a

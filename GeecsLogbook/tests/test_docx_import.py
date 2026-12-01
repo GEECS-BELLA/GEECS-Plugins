@@ -190,10 +190,11 @@ class TestImportRoute:
         assert writable.get(f"/{link}").content == PNG
         page = writable.get(f"/day/{DAY}").text
         assert page.index("Beamsplitter") > page.index('id="section-calibrations"')
-        assert "data-import-section" not in page
 
-    def test_the_empty_section_offers_the_import(self, writable: TestClient) -> None:
-        assert 'data-import-section="calibrations"' in writable.get(f"/day/{DAY}").text
+    def test_the_page_offers_no_import(self, writable: TestClient) -> None:
+        """The import is API-only: the empty section's page has no file picker."""
+        page = writable.get(f"/day/{DAY}").text
+        assert 'type="file" class="docx"' not in page and "import a Word" not in page
 
     def test_a_second_import_is_refused(self, writable: TestClient) -> None:
         assert _import(writable).status_code == 201
