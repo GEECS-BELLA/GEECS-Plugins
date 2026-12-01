@@ -785,6 +785,15 @@
     btn.title = !st ? "waiting for the manager" : !st.connected ? "manager unreachable" : busy ? "a scan is paused — resume or stop it first" : !S.formable ? S.formableNote : !valid ? "fix the form first" : "";
     $("preset-name").textContent = S.presetName ? "preset " + S.presetName + (S.formable ? "" : " · " + S.formableNote) : "";
     $("btn-append").title = btn.title || "Append to the end of the queue; no title dialog";
+    mirrorTopStart();
+  }
+
+  // The top Start is the form's Start, nearer the operator: it carries that
+  // button's gate and hover excuse, and its click is that button's click.
+  function mirrorTopStart() {
+    var top = $("btn-start-top"), btn = $("btn-start");
+    top.disabled = btn.disabled;
+    top.title = btn.title || "Start the New scan form below";
   }
 
   function buildPreset() {
@@ -913,6 +922,9 @@
     $("title-box").value = $("desc").value;
     window.GeecsKit.confirm($("dlg-title")).open();
   });
+  $("btn-start-top").addEventListener("click", function () {
+    if (!$("btn-start").disabled) $("btn-start").click();
+  });
   $("title-box").addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); $("do-title").click(); }
   });
@@ -932,6 +944,7 @@
     S.pendingAppend = append;
     $("btn-start").disabled = true;
     $("btn-append").disabled = true;
+    mirrorTopStart();
     post("/api/preflight", preset).then(function (out) {
       if (out.refusal) { showError("Refused: " + out.refusal); updateStartGate(); return; }
       if (out.questions.length) { openAck(out.questions, "Preflight found", submitAcked); return; }
