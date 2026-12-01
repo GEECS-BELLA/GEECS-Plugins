@@ -104,9 +104,12 @@ the code.
   reader treats an old snapshot as no snapshot.
 - **A stream keeps accepting until it is stopped.** An accept error or a
   thread that cannot start is logged and retried after
-  `status_server.ACCEPT_BACKOFF_S`; each stream serves at most
-  `status_server.MAX_CLIENTS` (16) clients and closes a connection beyond
-  it at once, so idle connections cannot exhaust the process.
+  `status_server.ACCEPT_BACKOFF_S`. One peer address holds at most
+  `status_server.MAX_PER_PEER` (4) connections: its next one closes its
+  oldest, so a consumer reconnecting past half-open sockets always gets
+  back in. Each stream serves at most `status_server.MAX_CLIENTS` (16) in
+  all and closes a connection beyond it at once, so idle connections
+  cannot exhaust the process.
 - **The page never keeps a verdict it stopped hearing.** Past 2 s without
   a snapshot it says "No signal", shows the last verdict with its time and
   greys every chip (`web/static/interlocks.js`).

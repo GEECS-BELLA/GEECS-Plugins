@@ -187,3 +187,41 @@ def test_clients_beyond_the_cap_are_closed(monkeypatch):
             assert len(srv.clients()) == 2
     finally:
         srv.stop()
+
+
+def drain_until_closed(sock, timeout=3.0):
+    """Read frames until the server closes the stream; whether it did in time."""
+    sock.settimeout(timeout)
+    deadline = time.monotonic() + timeout
+    try:
+        while time.monotonic() < deadline:
+            read_frame(sock)
+    except ConnectionError:
+        return True
+    except TimeoutError:
+        pass
+    return False
+
+
+def test_a_peer_at_its_cap_loses_its_oldest_connection(monkeypatch):
+    """A reconnecting consumer always gets back in; another peer is untouched."""
+    from geecs_interlocks import status_server
+
+    monkeypatch.setattr(status_server, "MAX_PER_PEER", 2)
+    srv = make_server()
+    pairs = [socket.socketpair() for _ in range(4)]
+    try:
+        peers = ["10.0.0.5", "10.0.0.5", "10.0.0.9", "10.0.0.5"]
+        for (ours, _), host in zip(pairs, peers, strict=True):
+            srv._admit(ours, (host, 1000))
+        oldest, second, other, newest = (theirs for _, theirs in pairs)
+        assert drain_until_closed(oldest)
+        for sock in (second, other, newest):
+            sock.settimeout(2)
+            assert read_frame(sock) == "SAFE | OK: a"
+        hosts = sorted(c.address.split(":")[0] for c in srv.clients())
+        assert hosts == ["10.0.0.5", "10.0.0.5", "10.0.0.9"]
+    finally:
+        srv.stop()
+        for a, b in pairs:
+            a.close(), b.close()
