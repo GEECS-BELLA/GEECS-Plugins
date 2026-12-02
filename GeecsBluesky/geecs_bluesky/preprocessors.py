@@ -125,8 +125,18 @@ def connect_on_demand(
 def _run_aliases(
     headers: Mapping[str, str], aliases: Mapping[str, str] | None
 ) -> dict[str, dict[str, str]]:
-    """``{"geecs_column_aliases": …}`` for the run's aliased headers, else ``{}``."""
-    named = {h: aliases[h] for h in headers.values() if aliases and h in aliases}
+    """``{"geecs_column_aliases": …}`` for the run's aliased columns, else ``{}``.
+
+    Keyed by **event key**, as ``geecs_scalar_headers`` is: the start
+    document's schema forbids ``.`` and ``/`` in a nested key, and a
+    ``Device Variable`` header often holds one (``Delay.Ch A``), so a map
+    keyed by header refuses the run at ``open_run``.
+    """
+    named = {
+        key: aliases[header]
+        for key, header in headers.items()
+        if aliases and header in aliases
+    }
     return {"geecs_column_aliases": named} if named else {}
 
 
@@ -147,8 +157,8 @@ def scalar_headers(
     A header map the plan already carries is kept.
 
     *aliases* (``"Device Variable"`` → the DB's alias,
-    ``GeecsNamespace.column_aliases``): the run's own headers that have one
-    ride as ``geecs_column_aliases``, so the s-file names those columns
+    ``GeecsNamespace.column_aliases``): the run's own columns that have one
+    ride as ``geecs_column_aliases`` (event key → alias), so the s-file names those columns
     ``Device Variable Alias:<alias>`` as Master Control does.  The header
     map stays plain: it is the variable's identity everywhere else.
     """

@@ -922,7 +922,7 @@ number on `open_run` — `scan_number`, `scan_folder`, `experiment`,
 pointed at `ScanNNN/`; a failed claim refuses the run), `scalar_headers`
 (the staged devices' `Device Variable` headers into
 `geecs_scalar_headers`, and the DB aliases of those headers as
-`geecs_column_aliases`, so the s-file writes `Device Variable
+`geecs_column_aliases`, keyed by event key like the header map, so the s-file writes `Device Variable
 Alias:<alias>` as Master Control does), and last `connect_on_demand` (outermost, so it
 sees the messages the others inject).  Four callbacks
 (`callbacks.subscribe_scan_outputs`) write **into** the claimed folder,
