@@ -177,7 +177,8 @@ def test_start_gate_needs_a_valid_form_not_a_loaded_preset() -> None:
             "  els = {}; S.status = { connected: true, re_state: re }; updateStartGate();",
             '  out[re] = { start: $("btn-start").disabled, title: $("btn-start").title,',
             '    save: $("btn-save-preset").disabled, note: $("preset-name").textContent,',
-            '    top: $("btn-start-top").disabled === $("btn-start").disabled };',
+            '    top: $("btn-start-top").disabled === $("btn-start").disabled',
+            '      && ($("btn-start").title === "" || $("btn-start-top").title === $("btn-start").title) };',
             "});",
             "console.log(JSON.stringify(out));",
         ]
@@ -867,7 +868,7 @@ def test_a_verdict_the_status_does_not_carry_blocks_the_control() -> None:
 
 
 def test_top_start_is_the_form_start(client: TestClient) -> None:
-    """A Start beside Pause and Stop, so Start is reachable without scrolling past the devices.
+    """A Start in the Current panel's row, reachable without scrolling past the devices.
 
     One code path: its click is the form Start's click (title dialog,
     preflight, acknowledgement), and its gate is that button's, mirrored
@@ -875,14 +876,16 @@ def test_top_start_is_the_form_start(client: TestClient) -> None:
     """
     html = client.get("/").text
     now = html[html.index('id="now"') : html.index('id="submit"')]
+    # At the far end of the row from Stop, and named apart from the form's Start.
     assert (
-        now.index('id="btn-pause"')
-        < now.index('id="btn-start-top"')
+        now.index('id="btn-start-top"')
+        < now.index('id="btn-pause"')
         < now.index('id="btn-stop"')
     )
     assert (
-        '<button class="btn primary" type="button" id="btn-start-top" disabled>' in now
-    )
+        '<button class="btn primary" type="button" id="btn-start-top" disabled>'
+        "Start new scan</button>"
+    ) in now
     script = (_PKG / "static" / "scanner.js").read_text()
     handler = script[script.index('$("btn-start-top").addEventListener') :]
     handler = handler[: handler.index("  });")]

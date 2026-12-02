@@ -99,13 +99,14 @@
         <p class="dim note" id="slowest-note"></p>
 
         <div class="row">
+          {# The New scan form's Start, within reach above the device list and at the
+             far end from Stop: a click is that button's click, and its gate is that
+             button's (updateStartGate). #}
+          <button class="btn primary" type="button" id="btn-start-top" disabled>Start new scan</button>
           <button class="btn" type="button" id="btn-pause" disabled>Pause</button>
           <button class="btn" type="button" id="btn-resume" hidden>Resume</button>
           <span class="dim note" id="verb-note">Pause takes effect after the current step.</span>
           <span class="spacer"></span>
-          {# The New scan form's Start, within reach above the device list: a click
-             is that button's click, and its gate is that button's (updateStartGate). #}
-          <button class="btn primary" type="button" id="btn-start-top" disabled>Start</button>
           <button class="btn danger" type="button" data-dialog-open="dlg-stop" id="btn-stop" disabled>Stop scan…</button>
         </div>
 
