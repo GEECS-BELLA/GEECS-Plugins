@@ -67,33 +67,35 @@ _NUMBER = re.compile(
 
 
 class ReasonLog:
-    """When a not-safe reason is worth a log line: its failing checks changed, or :data:`REASON_LOG_S` passed.
+    """When a not-safe reason is worth a log line: a *shape* not logged in the last :data:`REASON_LOG_S`.
 
     A server's reason carries live readings (``centroidx=1043.58 is 306.4
     from …``) that change on nearly every frame (~10 a second), so logging
     each new text fills the run's ``scan.log`` and the journal while a shot
-    holds. The *shape* (the reason with every number blanked) changes only
-    when another check starts or stops failing; that is logged at once, and
-    the same shape again once per interval with its current numbers. A safe
-    frame resets it, so the next not-safe reason is logged.
+    holds. The *shape* is the reason with every free-standing number
+    blanked: it changes only when a check starts or stops failing. Each
+    shape is logged at most once per interval, with its current numbers, so
+    a reading hovering at its limit (two shapes alternating every frame)
+    costs two lines per interval, and a shape not seen within it is logged
+    at once. Safe frames change nothing.
     """
 
     def __init__(self, interval: float = REASON_LOG_S) -> None:
         self.interval = interval
-        self._shape: str | None = None
-        self._at = 0.0
+        self._logged: dict[str, float] = {}  # shape → monotonic time it was last logged
 
     def due(self, reason: str, now: float) -> bool:
         """Whether *reason* (not safe, at monotonic *now*) should be logged; records it when so."""
         shape = _NUMBER.sub("#", reason)
-        if shape == self._shape and now - self._at < self.interval:
+        at = self._logged.get(shape)
+        if at is not None and now - at < self.interval:
             return False
-        self._shape, self._at = shape, now
+        # Forget shapes past the interval, so a long hold keeps no history.
+        self._logged = {
+            s: t for s, t in self._logged.items() if now - t < self.interval
+        }
+        self._logged[shape] = now
         return True
-
-    def clear(self) -> None:
-        """A safe frame: the next not-safe reason is logged whatever its shape."""
-        self._shape = None
 
 
 @dataclass(frozen=True)
@@ -255,9 +257,9 @@ class _Link:
             try:
                 async for body in read_frames(reader):
                     message = self.parse(body)
-                    if message.safe:
-                        reasons.clear()
-                    elif reasons.due(message.reason, time.monotonic()):
+                    if not message.safe and reasons.due(
+                        message.reason, time.monotonic()
+                    ):
                         logger.info("shot gate: not safe — %s", message.reason)
                     self.report(message, True)
                 reason = "the shot gate closed the connection"
