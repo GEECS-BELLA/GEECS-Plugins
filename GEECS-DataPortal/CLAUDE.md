@@ -612,8 +612,14 @@ design rules"). The rules that are the portal's own:
   name every surface shares, which would put a write under whoever typed
   last and trap the "Change" link. A link
   carries `set=`, which opens that set as
-  it is now (ruling 3 of the brief: the portal's old URL-carried plot
-  state is retired for this page).
+  it is now. A URL without `set=` (a scan opened from the day list, the
+  page's back link and back again) reopens the set this browser last
+  showed (`geecs-portal:open-set`, written on every page load; the
+  viewer's own when none, forgotten with the name by "Change"), and
+  the day page's **Plot these scans** copies from it, so leaving the
+  page never swaps an opened set for the viewer's older working copy
+  (ruling 3 of the brief: the portal's old URL-carried plot state is
+  retired for this page).
 - **Shared sets** (`plotter/shared_sets.py`, the author, 2026-11-23): Save
   as **shares** a set, never writes one here: a `PUT` to the configurator
   (`--configurator-url`, server to server, `ConfiguratorSets`, the scanner's
