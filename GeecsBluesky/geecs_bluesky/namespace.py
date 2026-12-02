@@ -1047,6 +1047,21 @@ class GeecsNamespace:
         except KeyError as exc:
             raise GeecsConfigurationError(str(exc.args[0])) from None
 
+    def column_aliases(self) -> dict[str, str]:
+        """``"Device Variable"`` → the DB's alias, for every variable that has one.
+
+        The s-file names such a column ``Device Variable Alias:<alias>``, as
+        Master Control does (:func:`~geecs_bluesky.preprocessors.scalar_headers`).
+        """
+        return {
+            f"{device} {row['name']}": alias
+            for device, rows in self.roster.variables.items()
+            for row in rows
+            # Whitespace folded: a tab or newline would break the s-file's
+            # header line.
+            if (alias := " ".join(str(row.get("alias") or "").split()))
+        }
+
     def telemetry(self) -> list[Any]:
         """Every subscribed scalar of the experiment, readable without a trigger.
 

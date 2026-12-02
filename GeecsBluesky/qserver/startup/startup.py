@@ -238,6 +238,7 @@ RE = make_run_engine(
     path_provider=_path_provider,
     ecs_dump_targets=_ecs_targets,
     ecs_dump_enabled=partial(ecs_live_dump_enabled, _resolver),
+    column_aliases=namespace.column_aliases() if namespace is not None else None,
 )
 if not _hermetic:
     # The background telemetry's candidates connect once, here, so a run's

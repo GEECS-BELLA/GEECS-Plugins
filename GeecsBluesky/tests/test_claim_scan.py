@@ -182,6 +182,23 @@ def test_staged_devices_headers_land_in_the_start_document(RE):
     assert second["geecs_scalar_headers"] == {"u_other-pressure": "U_Other Pressure"}
 
 
+def test_the_runs_aliased_headers_ride_beside_the_plain_map(RE):
+    from functools import partial
+
+    aliases = {"U_Gauge Pressure": "GaugeP", "U_Elsewhere Thing": "not in this run"}
+    RE.preprocessors.append(partial(scalar_headers, aliases=aliases))
+    gauge = _device(RE, "U_Gauge")
+    other = _device(RE, "U_Other")
+    col = DocCollector()
+    RE.subscribe(col)
+    RE(bp.count([gauge], 1))
+    RE(bp.count([other], 1))
+    first, second = col.docs["start"]
+    assert first["geecs_scalar_headers"] == {"u_gauge-pressure": "U_Gauge Pressure"}
+    assert first["geecs_column_aliases"] == {"U_Gauge Pressure": "GaugeP"}
+    assert "geecs_column_aliases" not in second  # no aliased column in the run
+
+
 def test_a_header_map_the_plan_carries_is_kept(RE):
     RE.preprocessors.append(scalar_headers)
     gauge = _device(RE)
