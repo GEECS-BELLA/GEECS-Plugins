@@ -56,7 +56,7 @@ def test_columns_and_order() -> None:
 def test_an_aliased_header_is_written_as_master_control_writes_it() -> None:
     start = {
         **_start_doc(),
-        "geecs_column_aliases": {"U_ESP_JetXYZ Position.Axis 1": "Jet_X (mm)"},
+        "geecs_column_aliases": {"jet_x-position": "Jet_X (mm)"},
     }
     df = build_legacy_scalar_dataframe(start, _primary_df())
     assert list(df.columns)[2:4] == [

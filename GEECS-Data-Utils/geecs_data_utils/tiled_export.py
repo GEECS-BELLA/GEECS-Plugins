@@ -130,8 +130,8 @@ def build_legacy_scalar_dataframe(
     -------
     pandas.DataFrame
         Columns ``Bin #``, ``scan``, ``<Device Variable>…`` (in
-        ``geecs_scalar_headers`` order; a header the start document's
-        ``geecs_column_aliases`` names is written as Master Control writes
+        ``geecs_scalar_headers`` order; a column whose event key the start
+        document's ``geecs_column_aliases`` names is written as Master Control writes
         it, ``Device Variable Alias:<alias>``), ``Announced Shot`` (scan-mode runs
         only), ``Shotnumber``.  The legacy
         ``Elapsed Time`` column is intentionally omitted.
@@ -162,7 +162,7 @@ def build_legacy_scalar_dataframe(
     # in the map (companion columns, row-identity columns) is dropped.
     for event_key, legacy_header in headers.items():
         if event_key in rows.columns:
-            alias = aliases.get(legacy_header)
+            alias = aliases.get(event_key)
             name = (
                 f"{legacy_header}{ALIAS_SEPARATOR}{alias}" if alias else legacy_header
             )

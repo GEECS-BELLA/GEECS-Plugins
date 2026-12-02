@@ -195,8 +195,36 @@ def test_the_runs_aliased_headers_ride_beside_the_plain_map(RE):
     RE(bp.count([other], 1))
     first, second = col.docs["start"]
     assert first["geecs_scalar_headers"] == {"u_gauge-pressure": "U_Gauge Pressure"}
-    assert first["geecs_column_aliases"] == {"U_Gauge Pressure": "GaugeP"}
+    assert first["geecs_column_aliases"] == {"u_gauge-pressure": "GaugeP"}
     assert "geecs_column_aliases" not in second  # no aliased column in the run
+
+
+def test_an_aliased_header_with_a_dot_or_slash_passes_the_start_schema(RE):
+    """A ``Device Variable`` header like ``Delay.Ch A`` must not become a nested key.
+
+    The start schema refuses ``.`` and ``/`` in a nested key (event-model's
+    ``^([^./]+)$``), so a map keyed by header refused every such run at
+    ``open_run`` (PW, 2026-12-02).
+    """
+    from functools import partial
+
+    import event_model
+
+    RE.preprocessors.append(
+        partial(scalar_headers, aliases={"U_Gauge Delay.Ch A/B": "DelayA"})
+    )
+    gauge = CaSnapshotReadable(
+        "U_Gauge", ["Delay.Ch A/B"], experiment="TestExp", name="u_gauge"
+    )
+    connect_mock(RE, gauge)
+    col = DocCollector()
+    RE.subscribe(col)
+    RE(bp.count([gauge], 1))
+    (start,) = col.docs["start"]
+    event_model.schema_validators[event_model.DocumentNames.start].validate(start)
+    (key,) = start["geecs_column_aliases"]
+    assert start["geecs_scalar_headers"][key] == "U_Gauge Delay.Ch A/B"
+    assert start["geecs_column_aliases"][key] == "DelayA"
 
 
 def test_a_header_map_the_plan_carries_is_kept(RE):
