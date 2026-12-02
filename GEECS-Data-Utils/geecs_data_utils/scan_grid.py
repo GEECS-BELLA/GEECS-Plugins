@@ -16,6 +16,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
 from geecs_data_utils.data.binning import BinningConfig, bin_frame
+from geecs_data_utils.data.sfile import sfile_column
 from geecs_data_utils.data.row_filters import RowFilters, filter_mask
 from geecs_data_utils.tiled_schema import (
     numeric_series,
@@ -81,10 +82,13 @@ def grid_axes(columns: list[str], start: Mapping) -> list[str]:
         elif candidates:
             axes.append(motor if motor in candidates else candidates[0])
         else:
+            # The s-file's own spelling: an aliased header is written
+            # ``Device Variable Alias:<alias>`` (Master Control's form).
             matched = [
-                v
+                column
                 for k, v in headers.items()
-                if (k == motor or k.startswith(motor + "-")) and v in columns
+                if k == motor or k.startswith(motor + "-")
+                if (column := sfile_column(v, columns)) is not None
             ]
             if matched:
                 axes.append(matched[0])

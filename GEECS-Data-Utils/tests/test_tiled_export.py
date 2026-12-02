@@ -53,6 +53,24 @@ def test_columns_and_order() -> None:
     ]
 
 
+def test_an_aliased_header_is_written_as_master_control_writes_it() -> None:
+    start = {
+        **_start_doc(),
+        "geecs_column_aliases": {"U_ESP_JetXYZ Position.Axis 1": "Jet_X (mm)"},
+    }
+    df = build_legacy_scalar_dataframe(start, _primary_df())
+    assert list(df.columns)[2:4] == [
+        "U_ESP_JetXYZ Position.Axis 1 Alias:Jet_X (mm)",
+        "UC_Wavemeter Wavelength (nm)",
+    ]
+    # The readers find it by the plain name, as they find Master Control's.
+    from geecs_data_utils.data.sfile import sfile_column
+
+    assert sfile_column("U_ESP_JetXYZ Position.Axis 1", list(df.columns)) == (
+        "U_ESP_JetXYZ Position.Axis 1 Alias:Jet_X (mm)"
+    )
+
+
 def test_companion_columns_dropped() -> None:
     df = build_legacy_scalar_dataframe(_start_doc(), _primary_df())
     for bad in ("wavemeter-acq_timestamp", "wavemeter-shot_id", "wavemeter-valid"):

@@ -32,6 +32,7 @@ adds:
 | `scan_folder` | `claim_scan` preprocessor | Absolute path of the claimed `scans/ScanNNN/` folder |
 | `scan_tag` | `claim_scan` preprocessor | `{year, month, day, number, experiment}` — the `geecs_data_utils.ScanTag` |
 | `geecs_scalar_headers` | `scalar_headers` preprocessor | Event key → legacy `Device Variable` header for every staged device (the s-file and the browser's display names) |
+| `geecs_column_aliases` | `scalar_headers` preprocessor | `Device Variable` → the DB's alias, for the run's headers that have one (absent when none): the s-file names those columns `Device Variable Alias:<alias>`, as Master Control does. The header map stays plain |
 | `shot_clock` / `shot_clock_column` | the bound plan (a recorded gated run) | The device whose `acq_timestamp` is the shot id, and the row column carrying it — what the s-file's join keys on |
 | `layout` | the bound plan (strict or fly `count` / `sweep`; `optimize`) | `"shot-table/1"`: `primary` is the shot table and every per-shot device is in its own stream (below). Absent on a recorded gated run and every earlier run (an earlier `optimize` run included); readers branch on it (`geecs_data_utils.shot_table`) |
 | `per_shot_streams` | the bound plan (shot-table) | Every per-shot device's stream, `<device>_stream` (ophyd name), in the run's device order |

@@ -14,7 +14,7 @@ claim is beside the claim itself,
 from __future__ import annotations
 
 import logging
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from functools import partial
 from typing import Any
 
@@ -122,7 +122,17 @@ def connect_on_demand(
     return (yield from plan_mutator(plan, _insert_connect))
 
 
-def scalar_headers(plan: Generator[Msg, Any, Any]) -> Generator[Msg, Any, Any]:
+def _run_aliases(
+    headers: Mapping[str, str], aliases: Mapping[str, str] | None
+) -> dict[str, dict[str, str]]:
+    """``{"geecs_column_aliases": …}`` for the run's aliased headers, else ``{}``."""
+    named = {h: aliases[h] for h in headers.values() if aliases and h in aliases}
+    return {"geecs_column_aliases": named} if named else {}
+
+
+def scalar_headers(
+    plan: Generator[Msg, Any, Any], aliases: Mapping[str, str] | None = None
+) -> Generator[Msg, Any, Any]:
     """Put ``geecs_scalar_headers`` into every start document.
 
     The s-file needs the legacy ``Device Variable`` header of every event
@@ -135,6 +145,12 @@ def scalar_headers(plan: Generator[Msg, Any, Any]) -> Generator[Msg, Any, Any]:
     primary stream (their root ancestors — so the walk covers every
     descendant: a settable child's header, a detector's ``scalars`` view).
     A header map the plan already carries is kept.
+
+    *aliases* (``"Device Variable"`` → the DB's alias,
+    ``GeecsNamespace.column_aliases``): the run's own headers that have one
+    ride as ``geecs_column_aliases``, so the s-file names those columns
+    ``Device Variable Alias:<alias>`` as Master Control does.  The header
+    map stays plain: it is the variable's identity everywhere else.
     """
     staged: list[Any] = []
 
@@ -158,14 +174,9 @@ def scalar_headers(plan: Generator[Msg, Any, Any]) -> Generator[Msg, Any, Any]:
         staged.clear()
         if "geecs_scalar_headers" in msg.kwargs:
             return msg
-        return Msg(
-            "open_run",
-            msg.obj,
-            *msg.args,
-            run=msg.run,
-            **msg.kwargs,
-            geecs_scalar_headers=headers,
-        )
+        extra: dict[str, Any] = {"geecs_scalar_headers": headers}
+        extra.update(_run_aliases(headers, aliases))
+        return Msg("open_run", msg.obj, *msg.args, run=msg.run, **msg.kwargs, **extra)
 
     return (yield from msg_mutator(plan, _mutate))
 
