@@ -162,7 +162,9 @@ def build_legacy_scalar_dataframe(
     # in the map (companion columns, row-identity columns) is dropped.
     for event_key, legacy_header in headers.items():
         if event_key in rows.columns:
-            alias = aliases.get(event_key)
+            # By event key; a run recorded before the map was re-keyed
+            # holds it by header.
+            alias = aliases.get(event_key) or aliases.get(legacy_header)
             name = (
                 f"{legacy_header}{ALIAS_SEPARATOR}{alias}" if alias else legacy_header
             )
