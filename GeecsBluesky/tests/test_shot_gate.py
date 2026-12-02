@@ -947,11 +947,11 @@ def test_a_reason_whose_numbers_change_is_logged_once_per_interval() -> None:
     assert log.due("stage2: centroidx=1041.0 is 309 from Target.X=1350 (tolerance: 20)", 30.0)  # fmt: skip
 
 
-def test_another_check_failing_or_clearing_is_logged_at_once() -> None:
+def test_another_check_failing_is_logged_at_once_a_shape_back_within_the_interval_not() -> None:  # fmt: skip
     log = ReasonLog()
     assert log.due("stage2: MeanCounts=0 (limit: <30)", 0.0)
     assert log.due("stage2: MeanCounts=0 (limit: <30); stage1: MeanCounts=198.7 (limit: >120)", 0.2)  # fmt: skip
-    assert log.due("stage2: MeanCounts=0 (limit: <30)", 0.4)
+    assert not log.due("stage2: MeanCounts=0 (limit: <30)", 0.4)  # logged 0.4 s ago
 
 
 def test_a_digit_in_a_name_is_part_of_the_shape() -> None:
@@ -963,11 +963,20 @@ def test_a_digit_in_a_name_is_part_of_the_shape() -> None:
     assert not log.due("UC_ALineEBeam4: MeanCounts=12.5 (limit: <30)", 0.4)
 
 
-def test_a_safe_frame_lets_the_next_not_safe_reason_through() -> None:
-    log = ReasonLog()
-    assert log.due("stage2: MeanCounts=0 (limit: <30)", 0.0)
-    log.clear()
-    assert log.due("stage2: MeanCounts=1 (limit: <30)", 0.1)
+def test_two_shapes_alternating_each_log_once_per_interval() -> None:
+    log = ReasonLog(interval=30.0)
+    a = "stage2: MeanCounts={} (limit: <5); centroidy={} (tolerance: 20)"
+    b = "stage2: centroidy={} (tolerance: 20)"
+    logged = [log.due((a if i % 2 else b).format(i, i), i * 0.5) for i in range(40)]
+    assert sum(logged) == 2  # a reading hovering at its limit: 20 s of flips, two lines
+    assert log.due(b.format(1, 1), 30.0) and not log.due(b.format(2, 2), 31.0)
+
+
+def test_a_long_hold_keeps_no_history() -> None:
+    log = ReasonLog(interval=30.0)
+    for i in range(1000):
+        log.due(f"check{i}: x=1 (limit: <5)", i * 1.0)
+    assert len(log._logged) <= 31
 
 
 async def test_a_holding_reader_logs_a_changing_reason_once(

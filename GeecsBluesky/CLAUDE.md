@@ -669,10 +669,13 @@ plan stubs.  The rules:
   framing); the freshness rule is `ShotGate.permits`.
 - **The not-safe reason is logged by its shape** (`shot_gate.ReasonLog`):
   a server's reason carries live readings that change on nearly every
-  frame, so the reader logs it when the failing checks change (the text
-  with its numbers blanked) and otherwise at most every `REASON_LOG_S`
-  (30 s); a safe frame resets it. Logging every new text put hundreds of
-  lines in one held scan's `scan.log`.
+  frame, so the reader logs each *shape* (the text with its free-standing
+  numbers blanked: which checks fail) at most once per `REASON_LOG_S`
+  (30 s). A shape not seen within it is logged at once; a reading
+  hovering at its limit (two shapes alternating every frame) costs two
+  lines per interval. Logging every new text put hundreds of lines in one
+  held scan's `scan.log`; logging every change of shape still put one a
+  second there on the PW box.
 - The worker reads profiles at environment open, so an edited gate applies
   after the configurator's apply (the reopen), like every profile edit, or
   the web scanner's reopen before a submit (the environment stamp,
