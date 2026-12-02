@@ -1,53 +1,23 @@
-"""``peak_centre``: a peak's centre to a target standard error, in as few steps as that takes.
+"""``peak_centre``: a peak's fitted centre to a target standard error, in as few steps as that takes.
 
-Sequential optimal experimental design over one variable. The objective
-is modelled as a known shape (GEECS-Analysis' ``fit_curve``: a
-``supergaussian``, every parameter free, or a ``gaussian``), weighted by
-each step's own standard error (the ``noise`` observable, a ``sem``
-measurement of the same signal). The quantity sought is the fitted
-centre; the run ends as soon as its standard error is at most
-``target_stderr``, and the recommendation — what ``on_finish: best``
-moves to — is that fitted centre, never the best observed step.
+Sequential experimental design over one variable. The objective is fitted
+with GEECS-Analysis' weighted ``fit_curve`` (``supergaussian``, every
+parameter free, or ``gaussian``), each step's error its ``noise``
+observable (a ``sem`` measurement) floored at the pooled RMS error.
 
-The rules:
-
-- **Openers.** One step per model parameter, evenly spaced across the
-  variable's domain less ``margin`` at each end, in ascending order. They
-  must bracket the peak (below).
-- **Each later step** goes where it shrinks the centre's predicted
-  variance most: for a candidate ``x`` with parameter gradient ``g`` and
-  the fit's covariance ``C``, the variance after one more step of error
-  ``s`` is ``C_cc − (C g)_c² / (s² + gᵀ C g)`` (one rank-one update), with
-  ``s`` the pooled step error so far. On a flat-topped peak that is on
-  the slopes, not the top. Without a usable fit — none made, an
-  undefined centre error, or a fit that is noise (no significant peak,
-  or one the wrong way) — the step fills the widest gap in the measured
-  positions instead, so a peak narrower than the openers' spacing is
-  still searched for.
-- **A step's error** is its ``noise`` value, floored at the pooled
-  error (the root mean square over the steps, whose square is unbiased),
-  so a step whose few shots happened to agree is not trusted above the
-  rest. A median floor reads low — five shots' standard error scatters by
-  about a third — and inflates χ² into false rejections.
-- **Accepted fit**: it converged, the centre's error is finite, the
-  amplitude has the objective's sign (a peak for ``MAXIMIZE``, a dip for
-  ``MINIMIZE``), the peak is significant (the χ² gained over a flat line,
-  on ``parameters − 1`` degrees of freedom, has probability below
-  ``min_fit_probability`` — never the amplitude's own error, which the
-  offset shares when the scan barely reaches the baseline), the power is
-  off its bound, and the peak is **bracketed**: on each side of the
-  centre a measured step clearly below the fitted peak (by three of its
-  errors and a quarter of the measured contrast). A peak beyond the range
-  fits a fake centre at its edge; this refuses it.
-- **Done** when the fit is accepted, at least ``min_points`` steps are in
-  (default: one more than the parameters, so the χ² test has a degree
-  of freedom) and the centre's error is at most ``target_stderr``.
-  **Also done, with no recommendation**, when the model is rejected —
-  χ² of the weighted residuals has probability below
-  ``min_fit_probability`` — since more steps cannot fix a wrong shape.
-  The plan's ``max_iterations`` stays the budget: a run that reaches it
-  first ends with no recommendation, so ``on_finish: best`` restores the
-  starting position.
+- **Openers**: one step per parameter, evenly across the domain less
+  ``margin``. **Later steps** go where the centre's predicted variance
+  falls most (``C_cc − (C g)_c² / (s² + gᵀ C g)``: on the slopes of a
+  flat top); a fit that is noise (no peak, wrong way) or none fills the
+  widest gap instead.
+- **Accepted**: the amplitude's sign is the objective's, the peak beats a
+  flat line (Δχ²), the power is off its bound, and a step clearly below
+  the peak lies on each side of the centre (else a peak past the range
+  fits a fake edge centre).
+- **Done** at ``min_points`` steps (default parameters + 1) with σ(centre)
+  ≤ ``target_stderr``: the recommendation, what ``on_finish: best`` moves
+  to, is the fitted centre. Done with none when χ² rejects the model.
+  ``max_iterations`` reached first: no recommendation, the start restored.
 """
 
 from __future__ import annotations
