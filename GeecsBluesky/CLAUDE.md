@@ -749,7 +749,16 @@ reduction/min_shots rules and `measurement.scalar` names.  Relative
 pseudos restore on unstage; the scanner's explicit Set to best uses the
 recorded physical targets, not a relative coordinate after its zero
 moved.  Optimizer listings retain validation errors through
-`optimizer_config_listing()`; the names-only listing delegates to it.
+`optimizer_config_listing()`; the names-only listing delegates to it.  A generator may **stop the run and recommend a point**
+(`optimization/generators/peak_centre.py`, the one so far: a peak's
+fitted centre to a target standard error, by sequential experimental
+design over GEECS-Analysis' weighted `fit_curve`): the plan breaks out
+of its loop when `XoptDriver.done` (Xopt's `Generator.is_done`; a
+generator that never sets it is never done) and logs the generator's
+`status` each iteration; `XoptDriver.best` is then the generator's
+`recommended()` alone — `None` restores initial positions, never a fall
+back to the best observed step.  A generator with `owns_cold_start`
+places its own first points (no random cold start).
 
 ### Scan mode (a trigger profile's flag)
 

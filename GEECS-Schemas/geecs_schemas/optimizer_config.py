@@ -30,6 +30,7 @@ GENERATOR_NAMES = (
     "multipoint_bax_alignment",
     "multipoint_bax_alignment_l2",
     "multipoint_bax_alignment_simulated",
+    "peak_centre",
 )
 
 MEASUREMENT_MATH = ExpressionWhitelist(
@@ -127,8 +128,14 @@ _VOCS_SCHEMA = {
 class MeasurementOptions(SchemaModel):
     """How valid shots are reduced into one iteration's measurement."""
 
-    reduce: Literal["mean", "median", "min", "max", "sum", "std"] = Field(
-        "mean", description="Reduction of valid per-shot scalar values."
+    reduce: Literal["mean", "median", "min", "max", "sum", "std", "sem"] = Field(
+        "mean",
+        description=(
+            "Reduction of valid per-shot scalar values; sem is the mean's"
+            " standard error, std(ddof=1)/sqrt(n), NaN under two shots (the"
+            " worker refuses it under two shots a step, or on a per_bin"
+            " diagnostic)."
+        ),
     )
     min_shots: int = Field(
         1, ge=1, description="Minimum valid shots needed for a finite measurement."
