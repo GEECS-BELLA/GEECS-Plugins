@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from geecs_schemas.analysis import AnalysisDocument
 
 from geecs_bluesky._fs import replace_text
-from geecs_bluesky.exceptions import GeecsConfigurationError
+from geecs_bluesky.exceptions import GeecsConfigurationError, GeecsNoCatalogError
 from geecs_core.configs_repo import (
     EXPERIMENTS_SUBDIR,
     scanner_configs_base,
@@ -457,7 +457,7 @@ class ConfigsRepoResolver:
             st = path.stat()
         except (FileNotFoundError, NotADirectoryError):
             # ``Path.exists`` read both as "missing"; keep that message.
-            raise GeecsConfigurationError(
+            raise GeecsNoCatalogError(
                 f"no scan-variable catalog for experiment "
                 f"{self._experiment!r}: expected {path}"
             ) from None
@@ -480,8 +480,10 @@ class ConfigsRepoResolver:
 
         Raises
         ------
+        GeecsNoCatalogError
+            No catalog file for the experiment (a ``GeecsConfigurationError``).
         GeecsConfigurationError
-            No catalog files for the experiment, or an invalid document.
+            An invalid document.
         """
         return self._scan_variables_catalog()
 

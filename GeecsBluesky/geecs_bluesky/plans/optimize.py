@@ -28,7 +28,7 @@ from bluesky.utils import Msg
 from geecs_bluesky.devices.ca._view import owner_of
 from geecs_bluesky.devices.native import refuse_native_cameras
 from geecs_bluesky.native_scope import NOT_OPTIMIZE
-from geecs_bluesky.exceptions import GeecsConfigurationError
+from geecs_bluesky.exceptions import GeecsConfigurationError, GeecsNoCatalogError
 from geecs_bluesky.optimization.events import (
     OptimizationRole,
     optimization_column as _column,
@@ -445,7 +445,10 @@ def optimize_plan(  # noqa: C901, PLR0915
             not math.isfinite(shot_period) or shot_period <= 0
         ):
             raise GeecsConfigurationError("shot_period must be finite and positive")
-        catalog = resolver.scan_variable_catalog().variables
+        try:
+            catalog = resolver.scan_variable_catalog().variables
+        except GeecsNoCatalogError:
+            catalog = {}  # optional: every variable is then Device:Variable
         movables = {}
         move_references = {}
         for name in cfg.vocs.variables:
