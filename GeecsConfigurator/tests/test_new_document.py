@@ -126,3 +126,22 @@ def test_a_new_optimizer_config_goes_in_its_own_experiments_folder(committing: T
     # Empty is an empty folder, which git does not carry: the live checkout has no such
     # experiment, so no place for it (an owned-elsewhere one is a 403, as a folder's is)
     assert committing.get("/api/blank/optimizer_config/Focus.yaml", params={"experiment": "Empty"}).status_code == 422  # fmt: skip
+
+
+def test_a_per_experiment_place_is_offered_only_in_an_owned_experiment(tmp_path: Path) -> None:  # fmt: skip
+    """The ownership branch itself: an existing experiment this box does not own has no place and refuses."""
+    import pytest
+
+    from geecs_configurator.blank import folders
+    from geecs_configurator.ownership import Ownership
+    from geecs_configurator.save import Refused, check_owned
+    from geecs_configurator.store import DocumentStore
+
+    for name in ("Bench", "Other"):
+        (tmp_path / "scanner_configs/experiments" / name).mkdir(parents=True)
+    store, own = DocumentStore(tmp_path), Ownership(experiments=("Bench",))
+    assert folders(store, own, "optimizer_config", "Bench") == [""]
+    assert folders(store, own, "optimizer_config", "Other") == []
+    with pytest.raises(Refused) as refused:
+        check_owned(store, own, "optimizer_config", "Other", "Focus.yaml", create=True)
+    assert refused.value.status == 403
