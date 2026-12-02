@@ -175,7 +175,7 @@ def test_no_feasible_point_restores_start(setup):
 def test_peak_centre_stops_at_its_target_and_finishes_at_the_fitted_centre(
     setup, caplog
 ):
-    """``peak_centre`` ends the run before its budget and moves to the fit, not a step."""
+    """``peak_centre`` ends before its budget, on a step at the fitted centre."""
     import asyncio
     import logging
 
@@ -188,16 +188,28 @@ def test_peak_centre_stops_at_its_target_and_finishes_at_the_fitted_centre(
     with caplog.at_level(logging.INFO, logger="geecs_bluesky.plans.optimize"):
         re(plan([ns.resolve("Motor")], optimizer_config="test"))
     events = _optimization_events(docs)
-    # Five openers and the sixth step min_points asks for; never the budget.
-    assert len(events) == 6 and box.fires == 12
-    assert "optimization finished at iteration 6 of 12" in caplog.text
+    # Five openers, the sixth step min_points asks for, then the confirmation
+    # at the centre; never the budget.
+    assert len(events) == 7 and box.fires == 14
+    assert "optimization finished at iteration 7 of 12" in caplog.text
     best = events[-1][optimization_column("best", "Motor:Current")]
     assert best == pytest.approx(0.2, abs=1e-3)
     proposals = [e[optimization_column("proposal", "Motor:Current")] for e in events]
-    assert all(abs(p - 0.2) > 1e-3 for p in proposals)  # no step sat on the centre
+    assert all(abs(p - 0.2) > 1e-3 for p in proposals[:-1])
+    assert proposals[-1] == pytest.approx(0.2, abs=1e-3)  # the last step measured it
     motor = ns.resolve("Motor:Current")
     reading = asyncio.run_coroutine_threadsafe(motor.read(), re.loop).result(5)
     assert reading[motor.reading_key]["value"] == pytest.approx(0.2, abs=1e-3)
+
+
+def test_without_confirm_the_run_ends_at_the_target_and_only_moves(setup):
+    re, ns, box, plan, cfg, docs, folder = setup
+    peaked = _peaked()
+    peaked.generator.options["confirm"] = False
+    for field in ("vocs", "measurements", "derived", "generator", "run"):
+        setattr(cfg, field, getattr(peaked, field))
+    re(plan([ns.resolve("Motor")], optimizer_config="test"))
+    assert len(_optimization_events(docs)) == 6 and box.fires == 12
 
 
 def _peaked(**options):
@@ -231,7 +243,7 @@ def test_a_run_its_seeds_already_finished_fires_nothing_and_moves_to_the_fit(set
     re, ns, box, plan, cfg, docs, folder = setup
     seeded = _peaked()
     seed = XoptDriver(VOCS(**seeded.vocs.model_dump()), seeded.generator)
-    for x in (-0.9, -0.45, 0.0, 0.45, 0.9, 0.3):
+    for x in (-0.9, -0.45, 0.0, 0.45, 0.9, 0.3, 0.2):  # the last, the confirmation
         value = 1000 * m.exp(-((abs(x - 0.2) / 0.4) ** 4)) + 100
         seed.tell({"Motor:Current": x}, {"peak": value, "noise": 5.0})
     assert seed.done

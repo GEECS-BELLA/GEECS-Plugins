@@ -70,8 +70,9 @@ def test_the_hpd_curve_reaches_2_mm_and_the_error_is_honest(seed):
     steps = run(d, peak, rng)
     best = d.best
     assert d.done and best is not None, d.status
-    # Five free parameters: min_points is 6; the budget is never needed.
-    assert 6 <= steps <= 8
+    # Five free parameters: min_points is 6, then the confirmation; the
+    # budget is never needed.
+    assert 7 <= steps <= 9
     assert abs(best["stage"] - CENTRE) < 2.0
     assert best["counts"] == pytest.approx(AMPLITUDE + OFFSET, rel=0.05)
 
@@ -159,7 +160,7 @@ def test_the_record_dumps_and_seeds(tmp_path):
     path = tmp_path / "xopt_dump.yaml"
     d.dump(path)
     _, data = load_xopt_dump(path)
-    assert len(data) == 6
+    assert len(data) == 7  # six to the target, then the confirmation
     seeded = XoptDriver(
         vocs(),
         OptimizerGenerator(
@@ -201,7 +202,7 @@ def test_a_peak_narrower_than_the_openers_spacing_is_still_found():
 
 def test_refresh_fits_once_so_reading_best_does_not_fit_again(monkeypatch):
     d = driver()
-    for x in np.linspace(16.5, 43.5, 6):
+    for x in [*np.linspace(16.5, 43.5, 6), CENTRE]:  # the last: the confirmation
         d.tell({"stage": x}, {"counts": float(peak(x)), "counts_sem": 10.0})
     d.refresh()
     generator = d.xopt.generator
@@ -210,3 +211,28 @@ def test_refresh_fits_once_so_reading_best_does_not_fit_again(monkeypatch):
     )
     # All three read the cache the refresh filled.
     assert d.done and d.best is not None and d.status.startswith("centre")
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_run_ends_on_a_step_at_the_fitted_centre(seed):
+    rng = np.random.default_rng(seed)
+    d = driver(target=2.0)
+    run(d, peak, rng)
+    last = d.xopt.data["stage"].to_numpy()[-1]
+    assert d.done and abs(last - d.best["stage"]) <= 1.0  # half the target
+
+
+def test_without_confirm_it_stops_at_the_target():
+    rng = np.random.default_rng(0)
+    with_confirm = run(driver(target=2.0), peak, np.random.default_rng(0))
+    d = driver(target=2.0, confirm=False)
+    assert run(d, peak, rng) == with_confirm - 1 and d.done
+
+
+def test_a_budget_ending_before_the_confirmation_still_recommends():
+    d = driver(target=2.0)
+    for x in np.linspace(16.5, 43.5, 6):
+        d.tell({"stage": x}, {"counts": float(peak(x)), "counts_sem": 10.0})
+    assert not d.done and "confirming" in d.status
+    assert d.ask()["stage"] == pytest.approx(d.best["stage"])
+    assert abs(d.best["stage"] - CENTRE) < 2.0

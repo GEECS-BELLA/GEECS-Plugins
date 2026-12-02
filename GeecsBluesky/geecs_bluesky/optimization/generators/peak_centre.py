@@ -17,7 +17,13 @@ observable (a ``sem`` measurement) floored at the pooled RMS error.
 - **Done** at ``min_points`` steps (default parameters + 1) with σ(centre)
   ≤ ``target_stderr``: the recommendation, what ``on_finish: best`` moves
   to, is the fitted centre. Done with none when χ² rejects the model.
-  ``max_iterations`` reached first: no recommendation, the start restored.
+- **Confirmed** (``confirm``, on by default): with the target met, the run
+  ends on one more step at the fitted centre — the measured objective
+  there — unless the last step is already within half the target of it;
+  the refit with that step decides again, so it is a check: a centre step
+  the model cannot fit (χ² rejected) ends the run with no recommendation.
+- ``max_iterations`` reached first: no recommendation unless the target
+  was met (a confirmation step cut off), else the start restored.
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ class _Assessment:
     usable: bool = False  # covariance fit to steer the next step
     done: bool = False
     centre: float | None = None  # the recommendation, when there is one
+    confirm: bool = False  # target met; the next step measures the centre
 
 
 class PeakCentreGenerator(Generator):
@@ -76,6 +83,13 @@ class PeakCentreGenerator(Generator):
     )
     grid_points: int = Field(
         201, ge=11, description="Candidate positions searched for each later step."
+    )
+    confirm: bool = Field(
+        True,
+        description=(
+            "End on one step at the fitted centre once the target is met (unless "
+            "the last step is within half the target of it)."
+        ),
     )
 
     _cache: tuple[int, _Assessment] | None = PrivateAttr(None)
@@ -176,6 +190,14 @@ class PeakCentreGenerator(Generator):
             return _Assessment(f"{status}: {problem}", fit, usable and steers)
         enough = x.size >= (self.min_points or self.parameters + 1)
         if centre.stderr <= self.target_stderr and enough:
+            if self.confirm and abs(x[-1] - centre.value) > self.target_stderr / 2:
+                return _Assessment(
+                    f"{status}: target met; confirming at the centre",
+                    fit,
+                    usable,
+                    centre=centre.value,
+                    confirm=True,
+                )
             return _Assessment(
                 f"{status} (target {self.target_stderr:g}) after {x.size} steps",
                 fit,
@@ -268,7 +290,11 @@ class PeakCentreGenerator(Generator):
         return self.assess().status
 
     def recommended(self) -> dict[str, float] | None:
-        """The fitted centre and the curve's value there, once the target is met."""
+        """The fitted centre and the curve's value there, once the target is met.
+
+        Also while the confirmation step is owed, so a budget that ends
+        before it still finishes at the centre.
+        """
         verdict = self.assess()
         if verdict.centre is None:
             return None
@@ -287,6 +313,9 @@ class PeakCentreGenerator(Generator):
         if x.size < openers.size:
             return float(openers[x.size])
         verdict = self.assess()
+        if verdict.confirm:
+            lo, hi = self._domain
+            return float(np.clip(verdict.centre, lo, hi))
         if verdict.usable:
             return self._most_informative(verdict.fit, float(np.mean(s**2)))
         return self._widest_gap(x)
