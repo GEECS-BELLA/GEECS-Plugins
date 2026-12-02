@@ -68,6 +68,28 @@ def setup(tmp_path):
     return re, ns, box, plan, cfg, docs, tmp_path
 
 
+def test_an_experiment_without_a_catalog_runs_on_device_variables(setup):
+    """No ``scan_variables.yaml`` is an empty catalog, never a refusal."""
+    from geecs_bluesky.exceptions import GeecsNoCatalogError
+
+    re, ns, box, plan, cfg, docs, folder = setup
+
+    def missing():
+        raise GeecsNoCatalogError("no scan-variable catalog for experiment 'Test'")
+
+    resolver = SimpleNamespace(
+        resolve_optimizer_config=lambda name: cfg,
+        scan_variable_catalog=missing,
+        optimizer_config_path=lambda name: folder / "optimizer.yaml",
+    )
+    sc = ShotControl(WRITES, experiment="Test", name="box2", setter_factory=box)
+    connect_mock(re, sc)
+    profiles = TriggerProfiles({"test": sc}, default="test")
+    bound = bind_plans(profiles, resolver=resolver, settables=ns)["optimize"]
+    re(bound([ns.resolve("Motor")], optimizer_config="test"))
+    assert box.fires == 6
+
+
 def test_scalar_optimization_records_and_dumps(setup):
     re, ns, box, plan, cfg, docs, folder = setup
     re(plan([ns.resolve("Motor")], optimizer_config="test"))
