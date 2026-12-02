@@ -93,6 +93,18 @@ class XoptDriver:
                 else pd.concat([previous, data], ignore_index=True)
             )
 
+    def refresh(self) -> None:
+        """Bring the generator's assessment up to date (its fit), off the RunEngine loop.
+
+        ``done``, ``status`` and ``best`` read a generator's cached
+        assessment; the plan calls this on its worker thread after each
+        tell so none of them fits on the loop. A no-op for a generator
+        that keeps none.
+        """
+        assess = getattr(self.xopt.generator, "assess", None)
+        if callable(assess):
+            assess()
+
     @property
     def done(self) -> bool:
         """Whether the generator says the run should stop before its budget.

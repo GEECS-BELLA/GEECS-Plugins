@@ -132,7 +132,9 @@ class MeasurementOptions(SchemaModel):
         "mean",
         description=(
             "Reduction of valid per-shot scalar values; sem is the mean's"
-            " standard error, std(ddof=1)/sqrt(n), NaN under two shots."
+            " standard error, std(ddof=1)/sqrt(n), NaN under two shots (the"
+            " worker refuses it under two shots a step, or on a per_bin"
+            " diagnostic)."
         ),
     )
     min_shots: int = Field(

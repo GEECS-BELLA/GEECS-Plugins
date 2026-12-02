@@ -277,6 +277,18 @@ def _measured(
     return out
 
 
+def _budget(driver: Any, iterations: int) -> int:
+    """The iterations to run: none when the seeds already finished the search.
+
+    The caller refreshes the driver on its worker thread first, so no fit
+    runs here on the RunEngine loop.
+    """
+    if driver.done:
+        logger.info("optimization already finished from its seeds: %s", driver.status)
+        return 0
+    return iterations
+
+
 def _stops(driver: Any, iteration: int, iterations: int) -> bool:
     """Log the generator's account of the search; True when it ends the run early."""
     if driver.status is not None:
@@ -631,7 +643,8 @@ def optimize_plan(  # noqa: C901, PLR0915
                 reading_keys[name] = key
                 initial[name] = float(value["value"])
             yield from bps.declare_stream(record, name="optimization")
-            for iteration in range(1, iterations + 1):
+            yield from _on_thread(pool, driver.refresh)  # the seeds' fit
+            for iteration in range(1, _budget(driver, iterations) + 1):
                 yield from bps.checkpoint()
                 proposal = yield from _on_thread(pool, driver.ask)
                 bins.value = iteration
@@ -659,6 +672,7 @@ def optimize_plan(  # noqa: C901, PLR0915
                 measured = _measured(rows, reading_keys, iteration)
                 if all(math.isfinite(v) for v in measured.values()):
                     driver.tell(measured, result.outputs)
+                yield from _on_thread(pool, driver.refresh)
                 best = driver.best or {}
                 physical_best = {}
                 if best:

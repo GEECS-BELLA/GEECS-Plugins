@@ -372,3 +372,10 @@ def test_an_initial_guess_starts_the_fit_where_given():
     fit = fit_curve(x, y, "supergaussian", initial=[90.0, 1.0, 5.0, 2.5, 15.0])
     assert params(fit)["center"] == pytest.approx(1.5, abs=1e-6)
     assert params(fit)["power"] == pytest.approx(3.0, abs=1e-6)
+
+
+def test_a_sigma_of_the_wrong_length_is_refused_by_name():
+    with pytest.raises(ValueError, match="sigma must pair with x"):
+        fit_curve(
+            [0.0, 1.0, 2.0, 3.0], [1.0, 2.0, 1.0, 0.0], "gaussian", sigma=[1.0, 2.0]
+        )

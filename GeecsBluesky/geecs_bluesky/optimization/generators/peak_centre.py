@@ -19,8 +19,11 @@ The rules:
   the fit's covariance ``C``, the variance after one more step of error
   ``s`` is ``C_cc − (C g)_c² / (s² + gᵀ C g)`` (one rank-one update), with
   ``s`` the pooled step error so far. On a flat-topped peak that is on
-  the slopes, not the top. Without a usable fit the step fills the
-  widest gap in the measured positions instead.
+  the slopes, not the top. Without a usable fit — none made, an
+  undefined centre error, or a fit that is noise (no significant peak,
+  or one the wrong way) — the step fills the widest gap in the measured
+  positions instead, so a peak narrower than the openers' spacing is
+  still searched for.
 - **A step's error** is its ``noise`` value, floored at the pooled
   error (the root mean square over the steps, whose square is unbiased),
   so a step whose few shots happened to agree is not trusted above the
@@ -198,9 +201,9 @@ class PeakCentreGenerator(Generator):
         if not math.isfinite(centre.stderr):
             return _Assessment("the centre's error is undefined", fit)
         status = f"centre {centre.value:.4g} ± {centre.stderr:.2g}"
-        problem = self._problem(x, y, s, fit)
+        problem, steers = self._problem(x, y, s, fit)
         if problem:
-            return _Assessment(f"{status}: {problem}", fit, usable)
+            return _Assessment(f"{status}: {problem}", fit, usable and steers)
         enough = x.size >= (self.min_points or self.parameters + 1)
         if centre.stderr <= self.target_stderr and enough:
             return _Assessment(
@@ -214,23 +217,29 @@ class PeakCentreGenerator(Generator):
 
     def _problem(
         self, x: np.ndarray, y: np.ndarray, s: np.ndarray, fit: Any
-    ) -> str | None:
-        """Why an otherwise good fit is not accepted (the module's rules), or None."""
+    ) -> tuple[str | None, bool]:
+        """Why an otherwise good fit is not accepted, and whether it may still steer.
+
+        A fit with no peak, or one the wrong way, is noise: steering by it
+        spends the budget around a spurious feature, so the next step
+        fills a gap instead. One whose power is pinned, or whose peak is
+        not yet bracketed, is a peak still being measured, and steers.
+        """
         from geecs_analysis.algorithms.curve_fit import POWER_BOUNDS
         from scipy.stats import chi2
 
         flat = float((((y - np.average(y, weights=s**-2)) / s) ** 2).sum())
         if (fit.parameters[_AMPLITUDE].value > 0) != self._maximize:
-            return "the fitted peak points the wrong way"
+            return "the fitted peak points the wrong way", False
         if chi2.sf(flat - fit.chi2, self.parameters - 1) >= self.min_fit_probability:
-            return "no significant peak: a flat line fits as well"
+            return "no significant peak: a flat line fits as well", False
         if self.model == "supergaussian" and any(
             math.isclose(fit.parameters[3].value, b, rel_tol=1e-3) for b in POWER_BOUNDS
         ):
-            return "the power sits on its bound"
+            return "the power sits on its bound", True
         if not self._bracketed(x, y, s, fit, fit.parameters[_CENTRE].value):
-            return "the peak is not bracketed by the measured positions"
-        return None
+            return "the peak is not bracketed by the measured positions", True
+        return None, True
 
     def _best_fit(self, x: np.ndarray, y: np.ndarray, s: np.ndarray) -> Any:
         """The lowest-χ² fit over several starts (a single start can land in a local minimum).
@@ -253,7 +262,10 @@ class PeakCentreGenerator(Generator):
         for extra in shape:
             extra = extra if isinstance(extra, list) else [extra]
             starts.append([float(y[top]) - base, float(x[top]), *extra, base])
-        fits = [fit_curve(x, y, self.model, sigma=s, initial=start) for start in starts]
+        with np.errstate(over="ignore", invalid="ignore"):  # a wild start overflows
+            fits = [
+                fit_curve(x, y, self.model, sigma=s, initial=start) for start in starts
+            ]
         made = [f for f in fits if f.ok and math.isfinite(f.chi2)]
         return min(made, key=lambda f: f.chi2) if made else fits[0]
 

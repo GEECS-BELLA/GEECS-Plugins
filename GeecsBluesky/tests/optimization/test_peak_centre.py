@@ -177,3 +177,36 @@ def test_a_generator_without_a_stop_rule_is_never_done():
     )
     d.tell({"x": 0.1}, {"score": 0.01})
     assert d.done is False and d.status is None
+
+
+def test_a_noise_fit_does_not_steer_the_next_steps_fill_the_gaps():
+    """Flat data's fit is rejected as noise; the steps then fill the widest gaps."""
+    d = driver()
+    for _ in range(5):
+        x = d.ask()["stage"]
+        d.tell({"stage": x}, {"counts": 700.0 + (x % 3), "counts_sem": 20.0})
+    assert "no significant peak" in d.status or "wrong way" in d.status
+    assert d.ask()["stage"] == pytest.approx((16.5 + 23.25) / 2)
+
+
+def test_a_peak_narrower_than_the_openers_spacing_is_still_found():
+    def narrow(x):
+        return 800 * np.exp(-((abs(x - 27.0) / 1.5) ** 4)) + 500
+
+    rng = np.random.default_rng(9)
+    d = driver(target=0.5)
+    run(d, narrow, rng, budget=15, shot_noise=20.0)
+    assert d.done and abs(d.best["stage"] - 27.0) < 1.0, d.status
+
+
+def test_refresh_fits_once_so_reading_best_does_not_fit_again(monkeypatch):
+    d = driver()
+    for x in np.linspace(16.5, 43.5, 6):
+        d.tell({"stage": x}, {"counts": float(peak(x)), "counts_sem": 10.0})
+    d.refresh()
+    generator = d.xopt.generator
+    monkeypatch.setattr(
+        generator.__class__, "_assess", lambda self: pytest.fail("refit on read")
+    )
+    # All three read the cache the refresh filled.
+    assert d.done and d.best is not None and d.status.startswith("centre")

@@ -484,9 +484,10 @@ def fit_curve(
         )
     errs = None
     if sigma is not None:
-        errs = np.broadcast_to(np.asarray(sigma, dtype=np.float64), xs.shape)
-        if errs.shape != xs.shape:
+        errs = np.asarray(sigma, dtype=np.float64)
+        if errs.ndim and errs.shape != xs.shape:
             raise ValueError(f"sigma must pair with x, got {errs.shape}")
+        errs = np.broadcast_to(errs, xs.shape)
     if model == "polynomial" and order < 0:
         raise ValueError(f"the polynomial order must be 0 or more, got {order}")
     keep = np.isfinite(xs) & np.isfinite(ys)

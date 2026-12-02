@@ -282,3 +282,29 @@ def test_sem_is_the_means_standard_error_and_nan_under_two_shots():
     assert result.outputs["mean"] == pytest.approx(3.5)
     assert result.outputs["sem"] == pytest.approx(np.std(values, ddof=1) / 2)
     assert np.isnan(compiled.evaluate_bin([{"signal": 1.0}], {}).outputs["sem"])
+
+
+@pytest.mark.parametrize(
+    "spec, shots, match",
+    [
+        ({"signal": "Motor:Current", "reduce": "sem"}, 1, "two shots per step"),
+        ({"diagnostic": "Camera", "reduce": "sem"}, 5, "frames: per_shot"),
+    ],
+)
+def test_a_sem_that_can_never_be_finite_is_refused_before_the_run(spec, shots, match):
+    config = OptimizerConfig(
+        vocs={
+            "variables": {"Motor:Current": [-1, 1]},
+            "objectives": {"mean": "MAXIMIZE"},
+            "observables": ["spread" if "signal" in spec else "spread.image_total"],
+        },
+        measurements={"mean": {"signal": "Motor:Current"}, "spread": spec},
+        generator={"name": "random"},
+    )
+    with pytest.raises(GeecsConfigurationError, match=match):
+        compile_measurements(
+            config,
+            namespace=SimpleNamespace(resolve=lambda name: SimpleNamespace(name="s")),
+            resolver=None,
+            shots_per_step=shots,
+        )

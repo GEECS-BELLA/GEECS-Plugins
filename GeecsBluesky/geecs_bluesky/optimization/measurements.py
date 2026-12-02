@@ -173,6 +173,28 @@ def _sem(values: Sequence[float]) -> float:
 _REDUCERS: dict[str, Callable[[Sequence[float]], float]] = {"sem": _sem}
 
 
+def _refuse_unreachable_sem(cfg: OptimizerConfig, shots_per_step: int) -> None:
+    """Refuse a ``sem`` reduction that can never be finite, before the claim.
+
+    It needs two values per step: under two shots a step, or on a
+    ``per_bin`` diagnostic (one averaged frame, one value), every step reads
+    NaN, is never told, and the run spends its budget repeating one point.
+    """
+    for name, spec in cfg.measurements.items():
+        if spec.reduce != "sem":
+            continue
+        if shots_per_step < 2:
+            raise GeecsConfigurationError(
+                f"measurement {name}: reduce sem needs at least two shots per step,"
+                f" not {shots_per_step}"
+            )
+        if isinstance(spec, DiagnosticMeasurement) and spec.frames == "per_bin":
+            raise GeecsConfigurationError(
+                f"measurement {name}: reduce sem needs frames: per_shot"
+                " (a per_bin diagnostic analyzes one averaged frame)"
+            )
+
+
 def compile_measurements(  # noqa: C901, PLR0912
     cfg: OptimizerConfig,
     *,
@@ -185,6 +207,7 @@ def compile_measurements(  # noqa: C901, PLR0912
     from geecs_analysis.recipe import compile_document
     from geecs_bluesky.namespace import capture_streams
 
+    _refuse_unreachable_sem(cfg, shots_per_step)
     measurements = []
     sources = {}
     diagnostic_devices = {}

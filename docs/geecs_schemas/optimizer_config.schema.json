@@ -7,7 +7,7 @@
       "properties": {
         "reduce": {
           "default": "mean",
-          "description": "Reduction of valid per-shot scalar values; sem is the mean's standard error, std(ddof=1)/sqrt(n), NaN under two shots.",
+          "description": "Reduction of valid per-shot scalar values; sem is the mean's standard error, std(ddof=1)/sqrt(n), NaN under two shots (the worker refuses it under two shots a step, or on a per_bin diagnostic).",
           "enum": [
             "mean",
             "median",
@@ -153,7 +153,7 @@
       "properties": {
         "reduce": {
           "default": "mean",
-          "description": "Reduction of valid per-shot scalar values; sem is the mean's standard error, std(ddof=1)/sqrt(n), NaN under two shots.",
+          "description": "Reduction of valid per-shot scalar values; sem is the mean's standard error, std(ddof=1)/sqrt(n), NaN under two shots (the worker refuses it under two shots a step, or on a per_bin diagnostic).",
           "enum": [
             "mean",
             "median",
