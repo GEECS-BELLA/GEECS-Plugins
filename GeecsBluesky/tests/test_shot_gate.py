@@ -583,6 +583,20 @@ def test_a_gated_profile_holds_the_bound_count_and_records_the_gate(
     _until(lambda: not server.clients)
 
 
+def test_an_ungated_run_stops_a_reader_a_halted_run_left(
+    RE: RunEngine, server: FakeGateServer
+) -> None:
+    box = FakeBox()
+    gated = _gated_profiles(RE, box, server.port).resolve("PW").shot_gate
+    RE(open_gate(gated))  # a halted run's leftover: started, never stopped
+    assert gated._link.task is not None
+    sc = ShotControl(WRITES, experiment="TestExp", name="htu", setter_factory=box)
+    connect_mock(RE, sc)
+    cam = _camera(RE, box, "UC_Cam")
+    RE(bind_plans(TriggerProfiles({"HTU": sc}, default="HTU"))["count"]([cam], 1))
+    assert gated._link.task is None and not gated._link.connected
+
+
 def test_an_ungated_profile_records_no_gate(RE: RunEngine) -> None:
     box = FakeBox()
     sc = ShotControl(WRITES, experiment="TestExp", name="htu", setter_factory=box)
@@ -668,6 +682,7 @@ def test_a_gated_calibration_paused_on_a_hold_never_replays_a_shot(
     finally:
         stop.set()
     assert box.fires == 3  # nothing replayed on resume
+    assert sc.shot_gate._link.task is None  # the reader outlives no run
 
 
 class _LapsingGate(ShotGate):

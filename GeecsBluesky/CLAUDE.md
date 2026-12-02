@@ -669,7 +669,9 @@ plan stubs.  The rules:
   framing); the freshness rule is `ShotGate.permits`.
 - **The reader lives for its run** (`plans.shot_gate.gated`, and the
   optimize plan's cleanup): opened before the claim, stopped when the run
-  ends however it ends, a refused open included. Left running (one reader
+  ends, a refused open included. A halt skips Bluesky's finalizers, so a
+  run that holds for no gate stops every reader at its open
+  (`open_gate(None)`, `shot_gate.stop_readers`). Left running (one reader
   per address for the process) it logged the server's verdicts into every
   later run's `scan.log`, a profile without a gate included. The last-fire
   mark stays on the link across the stop.

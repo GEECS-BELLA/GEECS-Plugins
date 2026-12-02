@@ -439,6 +439,30 @@ class ShotGate:
 _LINKS: dict[tuple[str, int], _Link] = {}
 
 
+async def stop_readers() -> None:
+    """Stop every gate reader of the process: the start of a run that holds for no gate.
+
+    A run's own reader is stopped when the run ends
+    (``plans.shot_gate.gated``), but a halt skips Bluesky's finalizers, so
+    one can outlive a halted run; an ungated run stops it before it claims
+    anything, and so never logs a gate. A reader on another loop (an
+    environment reopened) is cancelled there.
+    """
+    loop = asyncio.get_running_loop()
+    for link in list(_LINKS.values()):
+        task = link.task
+        if task is None:
+            continue
+        if task.get_loop() is loop:
+            await link.stop()
+        else:
+            link.task = None
+            with contextlib.suppress(
+                RuntimeError
+            ):  # a closed loop: its task died with it
+                task.get_loop().call_soon_threadsafe(task.cancel)
+
+
 def gate_for(spec: Any) -> ShotGate:
     """*spec*'s gate: the process's reader for its address, *spec*'s hold settings.
 
