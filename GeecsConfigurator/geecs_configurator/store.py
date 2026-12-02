@@ -205,6 +205,10 @@ class DocumentStore:
             raise NotFound(f"{kind!r} is not a file kind")
         return storage
 
+    def per_experiment(self, kind: str) -> bool:
+        """Whether the kind's documents are kept per experiment (its path names ``<experiment>``)."""
+        return "<experiment>" in self._storage(kind).path_pattern()
+
     def folder(self, kind: str, experiment: str | None) -> Path:
         """The kind's folder: the part of its path pattern before the file name."""
         pattern = self._storage(kind).path_pattern()

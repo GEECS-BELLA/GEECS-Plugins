@@ -86,6 +86,7 @@ def test_the_catalogue_says_which_kinds_start_blank(client: TestClient) -> None:
     blank = {k["kind"]: k["blank"] for k in client.get("/api/kinds").json()}
     assert bool(blank["analysis_recipe"]) and bool(blank["analysis_group"])
     assert bool(blank["scalar_job"])
+    assert bool(blank["optimizer_config"])
     assert (blank["himg_job"], blank["setup"], blank["preset"]) == ("", "", "")
 
 
@@ -99,3 +100,27 @@ def test_the_schema_blank_reads_an_analysis_output_from_the_input_folder() -> No
         schema_blank("analysis_recipe", "N", "camera", "UC_Cam", {})["device"]
         == "UC_Cam"
     )
+
+
+def test_a_new_optimizer_config_goes_in_its_own_experiments_folder(committing: TestClient, origin: Path) -> None:  # fmt: skip
+    """A kind kept per experiment has one place: an owned experiment's folder for it, none elsewhere."""
+    assert committing.get("/api/folders/optimizer_config", params={"experiment": "Bench"}).json() == [""]  # fmt: skip
+    assert committing.get("/api/folders/optimizer_config", params={"experiment": "Empty"}).json() == []  # fmt: skip
+    assert committing.get("/api/folders/optimizer_config", params={"experiment": "Nowhere"}).json() == []  # fmt: skip
+    before = git("rev-parse", "main", cwd=origin)
+    r = committing.get("/api/blank/optimizer_config/Focus.yaml", params={"experiment": "Bench"})  # fmt: skip
+    assert r.status_code == 200 and r.json()["source"].startswith("geecs-schemas")
+    draft = r.json()["document"]
+    from geecs_schemas import OptimizerConfig
+
+    OptimizerConfig.model_validate(draft)  # the placeholder is a valid document
+    assert git("rev-parse", "main", cwd=origin) == before  # a draft writes nothing
+    saved = committing.put("/api/documents/optimizer_config/Focus.yaml", params={"experiment": "Bench"}, json={"document": draft, "etag": "", "operator": "Ada", "create": True})  # fmt: skip
+    assert saved.status_code == 200 and saved.json()["outcome"] == "committed", (
+        saved.text
+    )
+    shown = git("show", "main:scanner_configs/experiments/Bench/optimizer_configs/Focus.yaml", cwd=origin)  # fmt: skip
+    assert "Device:Variable" in shown and "random" in shown
+    # the name is now taken, and another experiment is not this box's
+    assert committing.get("/api/blank/optimizer_config/Focus.yaml", params={"experiment": "Bench"}).status_code == 409  # fmt: skip
+    assert committing.get("/api/blank/optimizer_config/Focus.yaml", params={"experiment": "Empty"}).status_code in (403, 422)  # fmt: skip

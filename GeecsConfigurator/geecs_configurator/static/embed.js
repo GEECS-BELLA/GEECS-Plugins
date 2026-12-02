@@ -30,6 +30,8 @@
  *     the folder (this box's, /api/folders/<kind>) and, for a recipe, its data folder and frame kind (the
  *     schema's input kinds, and what each requires beyond its kind), then opens the configurator's draft
  *     (/api/blank/<kind>/<folder>/<name>.yaml: the portal's, which already binds) with open({..., draft}).
+ *     A kind kept per experiment (an optimizer config) has one place, `experiment`'s own folder for it
+ *     (/api/folders answers [""]): no folder is asked, and the draft is /api/blank/<kind>/<name>.yaml?experiment=.
  *
  * What a save does is the configurator's, exactly as on its own page (saveFlow below is that page's save
  * too): the kind's dry run first (a refusal stops it there, its errors drawn at their fields), then
@@ -621,16 +623,22 @@
       if (options.length) s.value = options[0];
       return s;
     }
-    Promise.all([call("GET", "/api/folders/" + opts.kind), call("GET", "/api/schema/" + opts.kind)]).then(function (got) {
+    var exp = opts.experiment ? "experiment=" + encodeURIComponent(opts.experiment) : "";
+    Promise.all([call("GET", "/api/folders/" + opts.kind + (exp ? "?" + exp : "")), call("GET", "/api/schema/" + opts.kind)]).then(function (got) {
       if (!open_()) return;
       if (got[0].status !== 200) throw new Error(got[0].status + " " + why(got[0].body));
       if (got[1].status !== 200) throw new Error("the schema did not answer: " + got[1].status + " " + why(got[1].body));
       var folders = Array.isArray(got[0].body) ? got[0].body : [], status = el("div");
-      if (!folders.length) { fill(host, [el("div", { class: "state", "data-state": "denied" }, "Nothing new is saved here: this configurator owns no folder of the " + opts.kind + " tree (or its commit path is off).")]); return; }
-      var name = el("input", { class: "btn sm", autocomplete: "off", placeholder: "UC_Name", "aria-label": "the new document's name" });
+      // [""]: a kind kept per experiment, whose one place is the experiment's own folder for it
+      var perExperiment = folders.length === 1 && folders[0] === "";
+      if (!folders.length) { fill(host, [el("div", { class: "state", "data-state": "denied" }, "Nothing new is saved here: this configurator owns no place for a new " + opts.kind + (opts.experiment ? " in " + opts.experiment : "") + " (or its commit path is off).")]); return; }
+      var name = el("input", { class: "btn sm", autocomplete: "off", placeholder: perExperiment ? "Name" : "UC_Name", "aria-label": "the new document's name" });
       var folder = select(folders, "the folder");
-      var kids = [el("p", { class: "dim" }, "A new " + opts.kind.replace(/^analysis_/, "") + ": its name is its file's stem, unique across the tree a run loads it from. Nothing is written until you save the draft."),
-        field("name", name, "letters, digits, _ . -"), field("folder", folder, "this box's folders")];
+      var kids = [el("p", { class: "dim" }, perExperiment
+        ? "A new " + opts.kind.replace(/_/g, " ") + " in " + opts.experiment + ": its name is its file's stem. It opens on a placeholder to edit; nothing is written until you save the draft."
+        : "A new " + opts.kind.replace(/^analysis_/, "") + ": its name is its file's stem, unique across the tree a run loads it from. Nothing is written until you save the draft."),
+        field("name", name, "letters, digits, _ . -")];
+      if (!perExperiment) kids.push(field("folder", folder, "this box's folders"));
       var device = null, input = null, extra = el("div", { class: "group" }), extras = [], choices = [];
       if (opts.kind === "analysis_recipe") {
         choices = startChoices(got[1].body);
@@ -648,7 +656,7 @@
       var go = button("Open the draft", "primary", function () {
         var stem = String(name.value || "").trim().replace(/\.ya?ml$/i, "");
         if (!NAME.test(stem)) { fill(status, [banner("A new name is letters, digits, _ . -", "error")]); return; }
-        var id = folder.value + "/" + stem + ".yaml", q = [];
+        var id = (perExperiment ? "" : folder.value + "/") + stem + ".yaml", q = exp ? [exp] : [];
         if (input) {
           var fields = {};
           extras.forEach(function (x) { if (x.el.value !== "") nest(x.path, x.el.value, fields); });
