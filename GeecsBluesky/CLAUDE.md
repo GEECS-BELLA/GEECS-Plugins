@@ -757,7 +757,11 @@ of its loop when `XoptDriver.done` (Xopt's `Generator.is_done`; a
 generator that never sets it is never done) and logs the generator's
 `status` each iteration; `XoptDriver.best` is then the generator's
 `recommended()` alone — `None` restores initial positions, never a fall
-back to the best observed step.  A generator with `owns_cold_start`
+back to the best observed step.  `peak_centre`'s `confirm` (on by
+default) ends the run on one step at the fitted centre once the target is
+met, so the record measures the objective where the stage is left; its
+recommendation stands from the target on, so a budget that cuts the
+confirmation off still finishes at the centre.  A generator with `owns_cold_start`
 places its own first points (no random cold start).
 
 ### Scan mode (a trigger profile's flag)

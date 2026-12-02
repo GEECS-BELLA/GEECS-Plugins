@@ -468,7 +468,9 @@ and invalidates it after a service-submitted move or action. It does not monitor
 out-of-band gateway writes. Observables-only BAX and multiobjective problems have no single
 best point, so `on_finish: best` restores initial positions instead. A generator that recommends a point (`peak_centre`: the fitted
 centre) is the one source of `best:`: its value is the recommendation,
-not an observed step, and NaN until it makes one — a run that ends
+not an observed step, and NaN until it makes one (`peak_centre`: from
+the target met, so with `confirm` the last iteration's `proposal:` is
+the step at that centre) — a run that ends
 without one restores initial positions too. Such a generator can end the
 run before `max_iterations`, so the stream may hold fewer iterations
 than the budget — none when its seed dumps already finished the search:
