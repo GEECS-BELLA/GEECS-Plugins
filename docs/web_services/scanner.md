@@ -102,7 +102,9 @@ opens this page.
 - **Current** — the running scan: state, the claimed scan number, progress
   against the planned shots, and a live tail of the scan's own `scan.log`
   (the manager's console text sits behind a toggle). **Pause**, **Resume**
-  and **Stop scan…** live here and act on the running item. Two tiles say
+  and **Stop scan…** live here and act on the running item. **Start new
+  scan**, at the other end of that row, is the New scan form's **Start**
+  within reach: the same click, the same dialogs, enabled when it is. Two tiles say
   why a scan runs at the rate it does. **rate** is one over the time
   between the latest two fires of one step, less any shot-gate hold (never
   across a step move or a pause), with the worker's own share of that time
