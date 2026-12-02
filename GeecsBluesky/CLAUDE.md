@@ -667,6 +667,12 @@ plan stubs.  The rules:
   (never a pause), the server's time to clear the shot.
 - **Swap points**: `parse_frame` (the frame's body) and `read_frames` (the
   framing); the freshness rule is `ShotGate.permits`.
+- **The reader lives for its run** (`plans.shot_gate.gated`, and the
+  optimize plan's cleanup): opened before the claim, stopped when the run
+  ends however it ends, a refused open included. Left running (one reader
+  per address for the process) it logged the server's verdicts into every
+  later run's `scan.log`, a profile without a gate included. The last-fire
+  mark stays on the link across the stop.
 - **The not-safe reason is logged by its shape** (`shot_gate.ReasonLog`):
   a server's reason carries live readings that change on nearly every
   frame, so the reader logs each *shape* (the text with its free-standing

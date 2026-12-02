@@ -577,6 +577,10 @@ def test_a_gated_profile_holds_the_bound_count_and_records_the_gate(
     start = col.docs["start"][0]
     assert start["shot_gate"]["address"] == f"127.0.0.1:{server.port}"
     assert all("gate_hold_s" in e["data"] for e in col.primary_events())
+    # The reader outlives no run: a later ungated run hears nothing from it.
+    link = profiles.resolve("PW").shot_gate._link
+    assert link.task is None and not link.connected
+    _until(lambda: not server.clients)
 
 
 def test_an_ungated_profile_records_no_gate(RE: RunEngine) -> None:
@@ -603,6 +607,9 @@ def test_an_unreachable_profile_gate_refuses_the_bound_count_before_the_box(
     with pytest.raises(GeecsShotGateError, match="did not answer"):
         RE(bind_plans(profiles)["count"]([cam], 1))
     assert box.fires == 0 and box.puts == []  # the box never driven
+    assert (
+        profiles.resolve("PW").shot_gate._link.task is None
+    )  # no reader left retrying
     assert not col.docs.get("start")  # nothing opened, nothing claimed
 
 
