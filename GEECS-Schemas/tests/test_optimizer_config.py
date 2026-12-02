@@ -88,3 +88,13 @@ def test_keeper_fixtures_validate():
     for path in fixtures:
         config = OptimizerConfig.model_validate(yaml.safe_load(path.read_text()))
         assert config.run.max_iterations == 30
+
+
+def test_the_blank_is_a_valid_placeholder_that_names_no_real_device():
+    from geecs_schemas.optimizer_config import blank_optimizer_config
+
+    first, second = blank_optimizer_config(), blank_optimizer_config()
+    assert first == second and first is not second  # a fresh draft each time
+    config = OptimizerConfig.model_validate(first)
+    assert list(config.vocs.variables) == ["Device:Variable"]
+    assert config.generator.name == "random" and config.run.max_iterations == 10

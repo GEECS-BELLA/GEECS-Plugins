@@ -378,3 +378,24 @@ def optimizer_required_devices(
         else diagnostic_devices[m.diagnostic]
         for m in cfg.measurements.values()
     )
+
+
+def blank_optimizer_config() -> dict[str, JsonValue]:
+    """A new optimizer config's starting draft: a placeholder to edit, valid as it stands.
+
+    One ``Device:Variable`` over 0 to 1, its own reading the objective,
+    the random generator: the worker refuses the placeholder device at
+    bind, before any claim, so a draft saved unedited fires nothing.
+    """
+    document: dict[str, JsonValue] = {
+        "schema_version": 1,
+        "vocs": {
+            "variables": {"Device:Variable": [0.0, 1.0]},
+            "objectives": {"reading": "MAXIMIZE"},
+        },
+        "measurements": {"reading": {"signal": "Device:Variable"}},
+        "generator": {"name": "random"},
+        "run": {"on_finish": "best", "shots_per_step": 5, "max_iterations": 10},
+    }
+    OptimizerConfig.model_validate(document)
+    return document
