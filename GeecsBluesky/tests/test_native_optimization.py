@@ -150,6 +150,50 @@ def test_no_feasible_point_restores_start(setup):
     assert reading[motor.reading_key]["value"] == pytest.approx(0.25)
 
 
+def test_peak_centre_stops_at_its_target_and_finishes_at_the_fitted_centre(
+    setup, caplog
+):
+    """``peak_centre`` ends the run before its budget and moves to the fit, not a step."""
+    import asyncio
+    import logging
+
+    from geecs_bluesky.optimization.events import optimization_column
+
+    re, ns, box, plan, cfg, docs, folder = setup
+    peaked = OptimizerConfig(
+        vocs={
+            "variables": {"Motor:Current": [-1, 1]},
+            "objectives": {"peak": "MAXIMIZE"},
+            "observables": ["noise"],
+        },
+        measurements={"current": {"signal": "Motor:Current"}},
+        derived={
+            "peak": "1000 * exp(-(abs(current - 0.2) / 0.4) ** 4) + 100",
+            "noise": "5 + 0 * current",
+        },
+        generator={
+            "name": "peak_centre",
+            "options": {"target_stderr": 0.01, "noise": "noise"},
+        },
+        run={"max_iterations": 12, "shots_per_step": 2},
+    )
+    for field in ("vocs", "measurements", "derived", "generator", "run"):
+        setattr(cfg, field, getattr(peaked, field))
+    with caplog.at_level(logging.INFO, logger="geecs_bluesky.plans.optimize"):
+        re(plan([ns.resolve("Motor")], optimizer_config="test"))
+    events = _optimization_events(docs)
+    # Five openers and the sixth step min_points asks for; never the budget.
+    assert len(events) == 6 and box.fires == 12
+    assert "optimization finished at iteration 6 of 12" in caplog.text
+    best = events[-1][optimization_column("best", "Motor:Current")]
+    assert best == pytest.approx(0.2, abs=1e-3)
+    proposals = [e[optimization_column("proposal", "Motor:Current")] for e in events]
+    assert all(abs(p - 0.2) > 1e-3 for p in proposals)  # no step sat on the centre
+    motor = ns.resolve("Motor:Current")
+    reading = asyncio.run_coroutine_threadsafe(motor.read(), re.loop).result(5)
+    assert reading[motor.reading_key]["value"] == pytest.approx(0.2, abs=1e-3)
+
+
 def test_relative_pseudo_restores_and_records_absolute_best(setup):
     import asyncio
     from gest_api.vocs import VOCS

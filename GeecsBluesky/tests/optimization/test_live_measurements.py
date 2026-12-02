@@ -256,3 +256,29 @@ def test_unsupported_recipe_is_refused_before_frame_source_creation(diagnostic_s
     with pytest.raises(GeecsConfigurationError, match="does not bind to the registry"):
         compile(overrides={"steps": [{"step": "flip_horizontal"}]})
     assert sources == []
+
+
+def test_sem_is_the_means_standard_error_and_nan_under_two_shots():
+    config = OptimizerConfig(
+        vocs={
+            "variables": {"Motor:Current": [-1, 1]},
+            "objectives": {"mean": "MAXIMIZE"},
+            "observables": ["sem"],
+        },
+        measurements={
+            "mean": {"signal": "Motor:Current"},
+            "sem": {"signal": "Motor:Current", "reduce": "sem"},
+        },
+        generator={"name": "random"},
+    )
+    compiled = compile_measurements(
+        config,
+        namespace=SimpleNamespace(resolve=lambda name: SimpleNamespace(name="signal")),
+        resolver=None,
+        shots_per_step=4,
+    )
+    values = [1.0, 2.0, 4.0, 7.0]
+    result = compiled.evaluate_bin([{"signal": v} for v in values], {})
+    assert result.outputs["mean"] == pytest.approx(3.5)
+    assert result.outputs["sem"] == pytest.approx(np.std(values, ddof=1) / 2)
+    assert np.isnan(compiled.evaluate_bin([{"signal": 1.0}], {}).outputs["sem"])

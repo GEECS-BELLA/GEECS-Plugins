@@ -466,7 +466,12 @@ on unstage; the operator can later submit these physical positions through
 Set to best. The scanner offers this only after success, for fifteen minutes,
 and invalidates it after a service-submitted move or action. It does not monitor
 out-of-band gateway writes. Observables-only BAX and multiobjective problems have no single
-best point, so `on_finish: best` restores initial positions instead.
+best point, so `on_finish: best` restores initial positions instead. A generator that recommends a point (`peak_centre`: the fitted
+centre) is the one source of `best:`: its value is the recommendation,
+not an observed step, and NaN until it makes one — a run that ends
+without one restores initial positions too. Such a generator can end the
+run before `max_iterations`, so the stream may hold fewer iterations
+than the budget.
 
 Acquisition is not rewindable (the strict slot): a pause inside a shot
 costs no refire and the bin resumes at its next shot; the bin's complete

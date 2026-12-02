@@ -54,12 +54,16 @@ class XoptDriver:
             generator.algorithm_results_file = str(folder / Path(value).name)
 
     def ask(self) -> dict[str, float]:
-        """Use random cold-start points until two valid observations exist."""
-        candidate = (
-            random_inputs(self.vocs, 1)[0]
-            if self._valid_count < 2
-            else self.xopt.generator.suggest(1)[0]
+        """Use random cold-start points until two valid observations exist.
+
+        A generator that declares ``owns_cold_start`` places its own first
+        points (``peak_centre``'s openers) and is asked from the start.
+        """
+        generator = self.xopt.generator
+        cold = self._valid_count < 2 and not getattr(
+            generator, "owns_cold_start", False
         )
+        candidate = random_inputs(self.vocs, 1)[0] if cold else generator.suggest(1)[0]
         proposal = {name: float(candidate[name]) for name in self.vocs.variables}
         for name, value in proposal.items():
             lo, hi = self.vocs.variables[name].domain
@@ -90,8 +94,31 @@ class XoptDriver:
             )
 
     @property
+    def done(self) -> bool:
+        """Whether the generator says the run should stop before its budget.
+
+        Xopt's ``Generator.is_done``; a generator that never sets it (the
+        base raises ``AttributeError`` then) is never done.
+        """
+        return bool(getattr(self.xopt.generator, "is_done", False))
+
+    @property
+    def status(self) -> str | None:
+        """The generator's one-line account of the search, when it keeps one."""
+        return getattr(self.xopt.generator, "status", None)
+
+    @property
     def best(self) -> dict[str, float] | None:
-        """Best feasible observed variables and outputs, or None for BAX/no feasible data."""
+        """The generator's recommendation, else the best feasible observation.
+
+        A generator with ``recommended()`` (``peak_centre``: the fitted
+        centre) decides alone: its ``None`` is no best, never a fallback to
+        an observed step. Otherwise the best feasible observed variables
+        and outputs, or None for BAX/no feasible data.
+        """
+        recommended = getattr(self.xopt.generator, "recommended", None)
+        if callable(recommended):
+            return recommended()
         data = self.xopt.data
         if len(self.vocs.objectives) != 1 or data is None:
             return None

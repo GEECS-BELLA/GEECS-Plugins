@@ -277,6 +277,47 @@ def _measured(
     return out
 
 
+def _stops(driver: Any, iteration: int, iterations: int) -> bool:
+    """Log the generator's account of the search; True when it ends the run early."""
+    if driver.status is not None:
+        logger.info("optimization iteration %d: %s", iteration, driver.status)
+    if driver.done:
+        logger.info(
+            "optimization finished at iteration %d of %d: %s",
+            iteration,
+            iterations,
+            driver.status,
+        )
+    return driver.done
+
+
+def _finish(
+    driver: Any,
+    movables: Mapping[str, Any],
+    initial: Mapping[str, float],
+    on_finish: str,
+) -> Generator[Msg, Any, None]:
+    """Move to the best point (or back to the start when there is none) on ``best``."""
+    best = driver.best
+    if driver.status is not None and best is None:
+        logger.warning(
+            "optimization ended with no recommendation (%s); on_finish=%s",
+            driver.status,
+            on_finish,
+        )
+    if on_finish != "best":
+        return
+    target = best or initial
+    moves = [
+        item
+        for name, obj in movables.items()
+        if not getattr(obj, "relative", False)
+        for item in (obj, target[name])
+    ]
+    if moves:
+        yield from bps.mv(*moves)
+
+
 def _on_thread(pool, function, *args):
     future = pool.submit(function, *args)
     while not future.done():
@@ -674,16 +715,9 @@ def optimize_plan(  # noqa: C901, PLR0915
                 )
                 yield from bps.trigger_and_read([record], name="optimization")
                 yield Msg("rewindable", None, True)
-            if cfg.run.on_finish == "best":
-                target = driver.best or initial
-                moves = [
-                    item
-                    for name, obj in movables.items()
-                    if not getattr(obj, "relative", False)
-                    for item in (obj, target[name])
-                ]
-                if moves:
-                    yield from bps.mv(*moves)
+                if _stops(driver, iteration, iterations):
+                    break
+            yield from _finish(driver, movables, initial, cfg.run.on_finish)
 
         def cleanup():
             # The gate's reader outlives no run (plans.shot_gate.gated's rule).

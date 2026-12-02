@@ -147,7 +147,7 @@ class CompiledMeasurements:
                 if isinstance(m.spec, SignalMeasurement)
                 else [f"{m.name}.{k}" for k in m.keys]
             )
-            reducer = getattr(np, m.spec.reduce)
+            reducer = _REDUCERS.get(m.spec.reduce) or getattr(np, m.spec.reduce)
             for key in keys:
                 outputs[key] = (
                     float(reducer([v[key] for v in values]))
@@ -161,6 +161,16 @@ class CompiledMeasurements:
                 logger.warning("derived %s failed", name, exc_info=True)
                 outputs[name] = math.nan
         return BinResult(outputs, counts)
+
+
+def _sem(values: Sequence[float]) -> float:
+    """The mean's standard error, ``std(ddof=1) / sqrt(n)``; NaN under two values."""
+    n = len(values)
+    return float(np.std(values, ddof=1) / math.sqrt(n)) if n >= 2 else math.nan
+
+
+#: Reductions numpy does not name (the rest are ``numpy.<reduce>``).
+_REDUCERS: dict[str, Callable[[Sequence[float]], float]] = {"sem": _sem}
 
 
 def compile_measurements(  # noqa: C901, PLR0912
