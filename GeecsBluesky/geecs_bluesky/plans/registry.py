@@ -69,7 +69,7 @@ from geecs_bluesky.plans.on_demand import (
     on_demand_per_step,
     start_keys,
 )
-from geecs_bluesky.plans.shot_gate import open_gate
+from geecs_bluesky.plans.shot_gate import gated, open_gate
 from geecs_bluesky.plans.streams import DeviceStreams, is_per_shot
 from geecs_bluesky.plans.strict import (
     down_devices,
@@ -978,18 +978,23 @@ def strict_plan(  # noqa: C901, PLR0915
                 inner, (yield from set_tolerance_gate(movers))
             )
             logger.info("%s", BOX_NOT_DRIVEN)
+            yield from open_gate(None)  # no gate: a reader a halted run left is stopped
             return (yield from name_failed_status(inner))
-        # Before the first move, before the claim.
-        yield from open_gate(gate)
-        inner = bpp.inject_md_wrapper(inner, (yield from set_tolerance_gate(movers)))
-        # A failure outside the stock plan's run_wrapper (the bracket's own
-        # move) is named here; one inside it is named by the hook, before
-        # run_wrapper writes the stop document.
-        return (
-            yield from name_failed_status(
-                run_bracket(inner, shot_control, TriggerState.ARMED)
+
+        def armed():
+            # After the gate opened (before the first move, before the claim).
+            tolerances = yield from set_tolerance_gate(movers)
+            body = bpp.inject_md_wrapper(inner, tolerances)
+            # A failure outside the stock plan's run_wrapper (the bracket's own
+            # move) is named here; one inside it is named by the hook, before
+            # run_wrapper writes the stop document.
+            return (
+                yield from name_failed_status(
+                    run_bracket(body, shot_control, TriggerState.ARMED)
+                )
             )
-        )
+
+        return (yield from gated(gate, armed()))
 
     # The stock ``*args`` annotations are informational (``list_scan`` even
     # annotates each element as a ``(motor, points)`` tuple while taking

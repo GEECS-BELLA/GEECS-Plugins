@@ -364,7 +364,7 @@ def optimize_plan(  # noqa: C901, PLR0915
             run_witness,
             witness_wrapper,
         )
-        from geecs_bluesky.plans.shot_gate import open_gate
+        from geecs_bluesky.plans.shot_gate import close_gate, open_gate
         from geecs_bluesky.optimization.driver import XoptDriver
         from geecs_bluesky.optimization.measurements import compile_measurements
 
@@ -686,6 +686,8 @@ def optimize_plan(  # noqa: C901, PLR0915
                     yield from bps.mv(*moves)
 
         def cleanup():
+            # The gate's reader outlives no run (plans.shot_gate.gated's rule).
+            yield from close_gate(gate)
             yield Msg("rewindable", None, True)
             yield from _on_thread(pool, lambda: None)
             for source in compiled.sources.values():

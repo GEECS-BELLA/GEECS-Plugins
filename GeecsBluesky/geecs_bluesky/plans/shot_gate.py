@@ -6,6 +6,11 @@ the plan stubs every firing plan shares:
 - :func:`open_gate` — before the box is driven and before the claim: start
   the reader and wait (bounded) for a connection and its first frame.  An unreachable gate
   refuses the run with nothing claimed, the liveness gate's posture.
+- :func:`gated` — a run with the gate opened first and its reader stopped
+  when the run ends (:func:`close_gate`; a halt skips it, so a run with no
+  gate stops every reader at its open), so no connection and no log line
+  outlives the gated run: a later run under a profile without a gate
+  hears nothing from it.
 - :func:`hold_for_permission` — before a fire's baseline: wait for one
   fresh verdict; a hold longer than the gate's ``hold_pause_s`` pauses
   the run with the gate's reason, and the operator's resume waits again.
@@ -23,18 +28,25 @@ from collections.abc import Callable
 from typing import Any
 
 import bluesky.plan_stubs as bps
+import bluesky.preprocessors as bpp
 
 from geecs_schemas.trigger_profile import TriggerState
 
-from geecs_bluesky.shot_gate import CONNECT_TIMEOUT_S, ShotGate
+from geecs_bluesky.shot_gate import CONNECT_TIMEOUT_S, ShotGate, stop_readers
 from geecs_bluesky.exceptions import GeecsShotGateError
 
 logger = logging.getLogger(__name__)
 
 
 def open_gate(gate: ShotGate | None, timeout: float = CONNECT_TIMEOUT_S):
-    """Plan: the gate's reader running and connected, else refuse the run."""
+    """Plan: the gate's reader running and connected, else refuse the run; no gate: every reader stopped.
+
+    A run that holds for no gate stops any reader left running (one a
+    halted gated run left: a halt skips the finalizer :func:`gated` relies
+    on), so it never logs a gate.
+    """
     if gate is None:
+        yield from bps.wait_for([stop_readers])
         return
     yield from bps.wait_for([gate.start])
     out: dict[str, bool] = {}
@@ -49,6 +61,32 @@ def open_gate(gate: ShotGate | None, timeout: float = CONNECT_TIMEOUT_S):
             f"({gate.reason}) — no shot can be permitted; refusing the run "
             "before anything moved"
         )
+
+
+def close_gate(gate: ShotGate | None):
+    """Plan: stop the gate's reader and drop its connection (the last-fire mark is kept)."""
+    if gate is None:
+        return
+    yield from bps.wait_for([gate.stop])
+
+
+def gated(gate: ShotGate | None, plan: Any):
+    """Plan: *plan* after :func:`open_gate`, the reader stopped when it ends; *plan* alone without a gate.
+
+    The reader is one per server address for the process, so left running
+    it kept logging the server's verdicts into every later run's
+    ``scan.log``, gated or not. A refused open stops it too; a halt skips
+    the finalizer, and the next ungated run's :func:`open_gate` stops it.
+    """
+    if gate is None:
+        yield from open_gate(None)  # every reader stopped: this run logs no gate
+        return (yield from plan)
+
+    def body():
+        yield from open_gate(gate)
+        return (yield from plan)
+
+    return (yield from bpp.finalize_wrapper(body(), close_gate(gate)))
 
 
 def hold_for_permission(gate: ShotGate | None, pause: Any = None):

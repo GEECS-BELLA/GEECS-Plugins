@@ -577,6 +577,24 @@ def test_a_gated_profile_holds_the_bound_count_and_records_the_gate(
     start = col.docs["start"][0]
     assert start["shot_gate"]["address"] == f"127.0.0.1:{server.port}"
     assert all("gate_hold_s" in e["data"] for e in col.primary_events())
+    # The reader outlives no run: a later ungated run hears nothing from it.
+    link = profiles.resolve("PW").shot_gate._link
+    assert link.task is None and not link.connected
+    _until(lambda: not server.clients)
+
+
+def test_an_ungated_run_stops_a_reader_a_halted_run_left(
+    RE: RunEngine, server: FakeGateServer
+) -> None:
+    box = FakeBox()
+    gated = _gated_profiles(RE, box, server.port).resolve("PW").shot_gate
+    RE(open_gate(gated))  # a halted run's leftover: started, never stopped
+    assert gated._link.task is not None
+    sc = ShotControl(WRITES, experiment="TestExp", name="htu", setter_factory=box)
+    connect_mock(RE, sc)
+    cam = _camera(RE, box, "UC_Cam")
+    RE(bind_plans(TriggerProfiles({"HTU": sc}, default="HTU"))["count"]([cam], 1))
+    assert gated._link.task is None and not gated._link.connected
 
 
 def test_an_ungated_profile_records_no_gate(RE: RunEngine) -> None:
@@ -603,6 +621,9 @@ def test_an_unreachable_profile_gate_refuses_the_bound_count_before_the_box(
     with pytest.raises(GeecsShotGateError, match="did not answer"):
         RE(bind_plans(profiles)["count"]([cam], 1))
     assert box.fires == 0 and box.puts == []  # the box never driven
+    assert (
+        profiles.resolve("PW").shot_gate._link.task is None
+    )  # no reader left retrying
     assert not col.docs.get("start")  # nothing opened, nothing claimed
 
 
@@ -661,6 +682,7 @@ def test_a_gated_calibration_paused_on_a_hold_never_replays_a_shot(
     finally:
         stop.set()
     assert box.fires == 3  # nothing replayed on resume
+    assert sc.shot_gate._link.task is None  # the reader outlives no run
 
 
 class _LapsingGate(ShotGate):
