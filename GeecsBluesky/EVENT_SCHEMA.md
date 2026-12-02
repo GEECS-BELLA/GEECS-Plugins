@@ -471,7 +471,9 @@ centre) is the one source of `best:`: its value is the recommendation,
 not an observed step, and NaN until it makes one — a run that ends
 without one restores initial positions too. Such a generator can end the
 run before `max_iterations`, so the stream may hold fewer iterations
-than the budget.
+than the budget — none when its seed dumps already finished the search:
+the run fires nothing, `on_finish: best` moves to the recommendation,
+and the recommendation is in the run's log (`scan.log`) alone.
 
 Acquisition is not rewindable (the strict slot): a pause inside a shot
 costs no refire and the bin resumes at its next shot; the bin's complete
