@@ -123,4 +123,6 @@ def test_a_new_optimizer_config_goes_in_its_own_experiments_folder(committing: T
     assert "Device:Variable" in shown and "random" in shown
     # the name is now taken, and another experiment is not this box's
     assert committing.get("/api/blank/optimizer_config/Focus.yaml", params={"experiment": "Bench"}).status_code == 409  # fmt: skip
-    assert committing.get("/api/blank/optimizer_config/Focus.yaml", params={"experiment": "Empty"}).status_code in (403, 422)  # fmt: skip
+    # Empty is an empty folder, which git does not carry: the live checkout has no such
+    # experiment, so no place for it (an owned-elsewhere one is a 403, as a folder's is)
+    assert committing.get("/api/blank/optimizer_config/Focus.yaml", params={"experiment": "Empty"}).status_code == 422  # fmt: skip

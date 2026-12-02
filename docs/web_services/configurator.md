@@ -84,8 +84,8 @@ Each row says which.
   written until you Save. A name another recipe or job already
   uses, anywhere in the analyzers tree, is refused.
 - **New optimizer config…** asks only for a name: it goes in the selected
-  experiment's `optimizer_configs/` folder, offered only for an experiment
-  this box owns. It opens on a placeholder (a `Device:Variable` from 0 to
+  experiment's `optimizer_configs/` folder, and is refused for an
+  experiment this box does not own. It opens on a placeholder (a `Device:Variable` from 0 to
   1, its own reading as the objective, the random generator): replace the
   variable, the measurement and the generator before you Save, since the
   worker refuses a device it does not know when the optimizer runs.

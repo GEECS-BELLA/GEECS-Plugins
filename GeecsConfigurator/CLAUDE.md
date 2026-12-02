@@ -312,7 +312,7 @@ second confirmation layer is added.
   optimizer config: an experiment's first has nothing to copy) has one
   place, `?experiment=`'s own folder for it: `/api/folders` answers `[""]`
   for an owned experiment, `[]` otherwise; the blank is the schema's
-  placeholder (`blank.OPTIMIZER_BLANK`), never the portal's, and the start
+  placeholder (GEECS-Schemas' `blank_optimizer_config`), never the portal's, and the start
   form asks no folder. Entry points: the page's "New
   recipe…" / "New group…" / "New optimizer config…" and the drawer's "New, copy or delete". Pinned
   by `tests/test_new_document.py`, `test_contract_portal.py` (every frame
