@@ -150,12 +150,6 @@ THEME_GUARDED_FILES = frozenset(
         "GEECS-DataPortal/geecs_portal/plotter/figures.py",
     }
 )
-# The same kind of reverse edge for one file: GEECS-Interlocks' gate tests
-# load GeecsBluesky's shot_gate.py from source (no dependency on
-# GeecsBluesky) to parse the server's real frames with the client's parser.
-CROSS_CHECKED_FILES = {
-    "GeecsBluesky/geecs_bluesky/shot_gate.py": "GEECS-Interlocks",
-}
 
 
 def discover_graph() -> dict[str, set[str]]:
@@ -257,10 +251,6 @@ def classify(  # noqa: C901
         if path.endswith(THEME_GUARDED_SUFFIXES) or path in THEME_GUARDED_FILES:
             legs.add("GeecsWebTheme")
             reasons.append(f"{path}: web asset — theme guard leg")
-
-        if path in CROSS_CHECKED_FILES:
-            legs.add(CROSS_CHECKED_FILES[path])
-            reasons.append(f"{path}: loaded by {CROSS_CHECKED_FILES[path]}'s tests")
 
         if (
             path in IGNORED_FILES

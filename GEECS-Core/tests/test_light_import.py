@@ -11,6 +11,7 @@ LIGHT_MODULES = (
     "geecs_core.exceptions",
     "geecs_core.configs_repo",
     "geecs_core.epics_env",
+    "geecs_core.shot_gate",
 )
 HEAVY_MODULES = ("pydantic", "mysql", "mysql.connector", "geecs_core.db")
 
