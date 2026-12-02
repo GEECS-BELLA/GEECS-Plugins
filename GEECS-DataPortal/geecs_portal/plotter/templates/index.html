@@ -889,7 +889,8 @@
   <div class="body">
     {# GEECSplotter's saved settings: one file per set. Switching sets is a
        plain GET (nothing is saved) that opens the scan the set last had, or
-       keeps the open one (here_*) for a set that has none; Save as posts the
+       keeps the open one (here_*) for a set that has none or when "Keep
+       this day and scan" is ticked (keep; remembered per browser); Save as posts the
        main form's controls to a new name. #}
     <form method="get" action="{{ root }}/{{ 'images' if page == 'images' else '' }}" id="sets" class="group">
       {% if day and scan %}<input type="hidden" name="here_day" value="{{ day }}">
@@ -915,9 +916,10 @@
           </select>
           <span class="hint" data-set-none hidden>No set holds every word typed.</span>
         </div>
+        {% if day and scan %}<label><input type="checkbox" name="keep" value="true" data-keep-scan> Keep this day and scan ({{ day }}, Scan{{ '%03d' % scan }})</label>{% endif %}
         {# The set saves itself, so a first-time user who looks here for a
            "load" sees why there is only one entry. #}
-        <span class="hint">Every pick, and each scan opened here, saves into your own set on this host; opening a set reopens its last scan. Save as shares a copy: it is committed to the configs repo under your name and opens as shared/&lt;name&gt; on every portal.</span>
+        <span class="hint">Every pick, and each scan opened here, saves into your own set on this host; opening a set reopens its last scan. Tick Keep this day and scan to open another set's settings on the scan shown here. Save as shares a copy: it is committed to the configs repo under your name and opens as shared/&lt;name&gt; on every portal.</span>
         <span class="hint mono settings-folder" title="{{ settings_folder }}">{{ settings_folder }}</span>
       </div>
       <div class="field">

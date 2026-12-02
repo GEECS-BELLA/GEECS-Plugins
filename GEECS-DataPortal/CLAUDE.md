@@ -729,7 +729,9 @@ GEECSplotter, the LabVIEW tool, as two pages of the portal (`/plot/`,
   is `?day=&scan=&set=`. The set keeps the last `day` and `scan` posted,
   so a URL with neither (a bare start, or switching sets) redirects to that
   scan; a URL's own day and scan win, a switch to a set with none keeps the
-  open scan (`here_day` / `here_scan`), and otherwise it is the empty form.
+  open scan (`here_day` / `here_scan`), as does any switch with the sets
+  list's **Keep this day and scan** ticked (`keep=true`, the tick
+  remembered per browser), and otherwise it is the empty form.
   `extra="allow"` keeps fields a newer portal wrote, so an older one (a
   rollback, a set copied from another host) can load and save every set. The form POSTs its controls;
   the server merges them into the set's file (`settings.merged`: a field

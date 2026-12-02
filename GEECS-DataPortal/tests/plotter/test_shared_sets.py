@@ -257,3 +257,23 @@ def test_plot_these_scans_under_a_shared_set_copies_it_into_the_viewers(
     post(client, scan=2, set="shared/team", owner="bo", scans="2026-10-02:1")
     mine = SettingsStore(settings_dir).load("bo")
     assert (mine.y_filter, mine.scan) == ("gas", 2)
+
+
+def test_keep_opens_another_sets_settings_on_the_scan_shown(
+    client: TestClient, settings_dir: Path
+) -> None:
+    """The sets list's "Keep this day and scan" overrides the set's own last scan."""
+    post(client, "/save-as", scan=1, yf="gas", save_as="team", owner="ada")
+    here = {"set": "shared/team", "here_day": "2026-10-02", "here_scan": "2"}
+    moved = client.get("/", params=here, follow_redirects=False)
+    assert "scan=1" in moved.headers["location"]  # the set's own scan
+    kept = client.get("/", params={**here, "keep": "true"}, follow_redirects=False)
+    assert kept.status_code == 303
+    assert "day=2026-10-02" in kept.headers["location"]
+    assert "scan=2" in kept.headers["location"]
+    page = client.get(kept.headers["location"]).text
+    assert "Scan002" in page and "data-keep-scan" in page
+    images = client.get(
+        "/images", params={**here, "keep": "true"}, follow_redirects=False
+    )
+    assert images.headers["location"].startswith("./images?")

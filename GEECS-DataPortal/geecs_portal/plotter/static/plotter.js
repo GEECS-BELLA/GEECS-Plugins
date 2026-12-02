@@ -41,6 +41,7 @@
   function rememberOpen(name) {
     try { localStorage.setItem(OPEN_KEY, name); } catch (_) { /* the viewer's own next time */ }
   }
+  const KEEP_KEY = "geecs-portal:keep-scan";
   const BAD_NAME = "Use letters, digits, spaces, '-', '_' and '.', starting with a letter or digit.";
 
   // A URL with no set asks the name; a remembered one answers at once.
@@ -338,6 +339,14 @@
       }));
       if (none) none.hidden = shown > 0;
     });
+    // "Keep this day and scan": the browser remembers the tick.
+    const keepScan = document.querySelector("[data-keep-scan]");
+    if (keepScan) {
+      try { keepScan.checked = localStorage.getItem(KEEP_KEY) === "true"; } catch (_) { /* unticked */ }
+      keepScan.addEventListener("change", () => {
+        try { localStorage.setItem(KEEP_KEY, String(keepScan.checked)); } catch (_) { /* not kept */ }
+      });
+    }
     const go = () => { if (setList.value && setList.value !== open) setList.form.submit(); };
     setList.addEventListener("click", (event) => { if (event.target.closest("option")) go(); });
     setList.addEventListener("keydown", (event) => {
