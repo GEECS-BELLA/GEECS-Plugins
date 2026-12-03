@@ -275,6 +275,20 @@ interpolated. No photodiode, or a photodiode peak below
 `photodiode_min_v` (a shot without the laser), → the laser scalars are
 NaN, with a note.
 
+The `slit_edges` measure (`algorithms.slit_edges`, new): a chicane slit's
+two jaw edges from a camera image. The steps are static only (a wide `roi`
+over the jaws' whole travel, never following the slit; a `rotate`; an
+optional `gaussian`); the measure averages a band of `rows` into one column
+profile, finds the gap anywhere in it (`bright_gap`: light through the gap;
+`dark_gap`: lit jaw faces), detrends with a line through two windows placed
+a fixed distance outside the gap found — never at fixed columns — and reads
+the outermost crossings of fractions of the gap's signal (a `dark_gap`
+level is a fraction of each side's own face level). Left in the image is
+the high-energy edge. `valid` is 0 under `min_gap_mm` (both edges blur
+into one) or when the profile falls back below a level between the edges
+(two horns); positions stay finite then. The jaw steps are pinned against
+the 26_1202 study on committed frames (`tests/data/chicane_slit/`).
+
 ## Array-level numerics for viewers (curve fits, image clean-ups)
 
 Two things here are called on plain arrays by the Data Portal's plot
