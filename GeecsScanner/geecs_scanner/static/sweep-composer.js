@@ -97,18 +97,25 @@
       if (!pattern && a.kind === "list") { var count = node("span", {class: "hint", "data-list-count": "true"}); row.appendChild(count); listCount(row, a.positions); }
       return row;
     }
+    function badStep(a) {
+      return Number.isFinite(num_(a.start)) && Number.isFinite(num_(a.stop)) ? "Step: enter a non-zero number; points unchanged." : "Enter start and stop first; points unchanged.";
+    }
     function linkStep(row, a, key) {
       var num = row.querySelector('[data-field="num"]'), step = row.querySelector('[data-field="step"]'),
           hint = row.querySelector("[data-step-hint]");
       hint.textContent = "";
       if (key === "step" || key === "num") a.keep = key;
-      if (key !== "step" && !(a.keep === "step" && stepToPoints(a.start, a.stop, a.step))) {
+      if (key !== "step" && a.keep === "step" && !stepToPoints(a.start, a.stop, a.step)) {
+        /* The typed step stays as typed until start and stop read as numbers. */
+        hint.textContent = badStep(a); return;
+      }
+      if (key !== "step" && a.keep !== "step") {
         step.value = stepText(pointsToStep(a.start, a.stop, a.num));
         if (Number(a.num) === 1) hint.textContent = "One point: start only, no step.";
         return;
       }
       var r = stepToPoints(a.start, a.stop, a.step);
-      if (!r) { hint.textContent = Number.isFinite(num_(a.start)) && Number.isFinite(num_(a.stop)) ? "Step: enter a non-zero number; points unchanged." : "Enter start and stop first; points unchanged."; return; }
+      if (!r) { hint.textContent = badStep(a); return; }
       a.num = r.num; num.value = r.num;
       if (r.step == null) hint.textContent = Number(a.start) === Number(a.stop) ? "Start = stop: one point." : "Step exceeds the range: one point, start only.";
       else if (Math.abs(Math.abs(r.step) - Math.abs(Number(a.step))) > 1e-9 * Math.abs(r.step)) hint.textContent = "Snapped to " + stepText(r.step) + " so " + r.num + " points land on start and stop.";

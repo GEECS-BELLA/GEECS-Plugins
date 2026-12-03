@@ -137,7 +137,8 @@ opens this page.
   updates the other (points = |stop − start| / step + 1, rounded). A step
   that does not divide the range snaps to the nearest one that does and
   the field shows it when you leave it; with start = stop the step reads 0
-  and a typed step means one point.
+  and a typed step means one point. Changing start or stop keeps
+  whichever of points and step you typed last.
   The devices table sits at the bottom
   (which devices to record, whether each saves images,
   and which are required: a required device is waited on every shot and

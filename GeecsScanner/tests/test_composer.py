@@ -208,6 +208,10 @@ type('num', '3'); type('stop', '4');
 seen.keep_points = {num: f('num').value, step: f('step').value};
 type('start', ''); type('step', '1');
 seen.blank_start = {num: f('num').value, hint: hint()};
+type('start', '0'); type('step', '0.1'); type('start', '');
+seen.blank_kept = {step: f('step').value, num: f('num').value, hint: hint()};
+type('start', '2');
+seen.recovered = {step: f('step').value, num: f('num').value};
 console.log(JSON.stringify(seen));
 """
     )
@@ -217,3 +221,10 @@ console.log(JSON.stringify(seen));
         "num": "3",
         "hint": "Enter start and stop first; points unchanged.",
     }
+    # a typed step survives a moment of blank start, then drives the points
+    assert result["blank_kept"] == {
+        "step": "0.1",
+        "num": 41,
+        "hint": "Enter start and stop first; points unchanged.",
+    }
+    assert result["recovered"] == {"step": "0.1", "num": 21}
