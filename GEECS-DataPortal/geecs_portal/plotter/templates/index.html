@@ -467,7 +467,7 @@
             {% for c in image_scalars %}
               <div class="fchip">
                 <span class="n">{{ ynames.get(c, c) }}</span>
-                {% if c not in columns %}<span class="hint level-problem">not in this scan</span>{% endif %}
+                {% if c not in columns and c not in text_columns %}<span class="hint level-problem">not in this scan</span>{% endif %}
                 <button type="submit" class="x" name="scaldrop" value="{{ c }}" aria-label="remove {{ c }}">✕</button>
               </div>
             {% else %}
@@ -476,7 +476,7 @@
             {% if image_scalars | length < max_scalars %}
             <div class="field">
               {% call picker("scaladd", "scalar", "add a scalar…", "scalf", scalf, "filter columns") %}
-                {% for c in columns %}{% if c not in image_scalars %}<option value="{{ c }}">{{ ynames.get(c, c) }}</option>{% endif %}{% endfor %}
+                {% for c in columns + text_columns %}{% if c not in image_scalars %}<option value="{{ c }}">{{ ynames.get(c, c) }}</option>{% endif %}{% endfor %}
               {% endcall %}
             </div>
             {% endif %}

@@ -1223,6 +1223,12 @@ summarized over the shots the strip shows (the shot filters apply) with
 one statistic for all (`image_scalar_stat`: mean ± std, median
 [quartiles], mean ± std. error) — `plotter.scans.scan_scalars` over
 Data-Utils' `binning.summarize_columns`, so no statistic is written here.
+A column of **words** (`tiled_schema.text_columns`: the s-file's text
+cells, such as a MANPAR boolean's `on`/`off`; the author, 2026-12-03) is
+offered in the same picker, never as a plot axis, and summarized by
+`binning.summarize_words`: the word when every shot that has one agrees,
+else `mixed — on ×30, off ×5`, most common first, with `(n=…)` when some
+kept shots have none.
 The copied/saved grid prints the conditions on one line and the scalars
 on the next (`data-conditions`, `data-scalars`); the export draws each
 tile at its on-screen size by default, the `full res` switch (per

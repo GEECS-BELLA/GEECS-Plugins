@@ -14,7 +14,7 @@ import pandas as pd
 from geecs_data_utils import tiled_schema
 from geecs_data_utils.data.sfile import column_alias
 from geecs_data_utils.folder_catalog import FolderScanCatalog, folder_uid
-from geecs_data_utils.data.binning import summarize_columns
+from geecs_data_utils.data.binning import summarize_columns, summarize_words
 from geecs_data_utils.scan_conditions import read_condition_labels, scan_conditions
 from geecs_data_utils.scan_frame import scan_frame
 from geecs_data_utils.scan_info import analysis_folder_for
@@ -152,14 +152,19 @@ def scan_scalars(
 
     *keep* is the strip's kept rows (from 1, :func:`images.shot_rows`;
     ``None`` is every shot). The numbers are ``summarize_columns``' (the
-    binning core's own statistics, the rows as one bin). Returns
-    ``{stat, label, shots, scalars}``, each scalar ``{column, name, text,
-    missing, center, err_low, err_high, count}``; a column the scan lacks
-    is ``missing`` and keeps its place.
+    binning core's own statistics, the rows as one bin). A column of
+    words (``summarize_words``) has no statistic: its text is the word
+    when every shot that has one agrees, else ``mixed`` with each word's
+    count, most common first, and the scalar carries ``words`` (word →
+    count) in place of the numbers. Returns ``{stat, label, shots,
+    scalars}``, each scalar ``{column, name, text, missing, center,
+    err_low, err_high, count}``; a column the scan lacks is ``missing``
+    and keeps its place.
     """
     agg, err, label = SCALAR_STATS.get(stat, SCALAR_STATS["mean_std"])
     rows = frame if keep is None else frame.iloc[sorted(r - 1 for r in keep)]
     found = summarize_columns(rows, columns, agg=agg, err=err)
+    worded = summarize_words(rows, columns)
     shots = len(rows)
     out = []
     for column in columns:
@@ -172,6 +177,26 @@ def scan_scalars(
                     "name": name,
                     "missing": True,
                     "text": f"{name}: not in this scan",
+                }
+            )
+            continue
+        words = worded.get(column) if summary.count == 0 else None
+        if words is not None:
+            if len(words.counts) == 1:
+                text = f"{name}: {next(iter(words.counts))}"
+            else:
+                tally = ", ".join(f"{w} ×{n}" for w, n in words.counts.items())
+                text = f"{name}: mixed — {tally}"
+            if words.count < shots:
+                text += f" (n={words.count})"
+            out.append(
+                {
+                    "column": column,
+                    "name": name,
+                    "missing": False,
+                    "text": text,
+                    "words": words.counts,
+                    "count": words.count,
                 }
             )
             continue
@@ -205,6 +230,11 @@ def scan_scalars(
 def columns(frame: pd.DataFrame) -> list[str]:
     """The columns offered as plot picks (the portal's rule, shared)."""
     return tiled_schema.plottable_columns(frame)
+
+
+def text_columns(frame: pd.DataFrame) -> list[str]:
+    """The columns of words, offered as scan scalars only (the shared rule)."""
+    return tiled_schema.text_columns(frame)
 
 
 def plot_series(frame: pd.DataFrame, names: list[str]) -> dict[str, pd.Series]:

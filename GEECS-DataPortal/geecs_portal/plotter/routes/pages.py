@@ -366,6 +366,7 @@ def _page(
         "scan": scan,
         "error": None,
         "columns": [],
+        "text_columns": [],
         "x": "",
         "y": "",
         "xalias": settings.x_alias,
@@ -542,13 +543,17 @@ def _fill(
         page["provenance"] = multi.provenance(
             [(page["day"], page["scan"])] + [(d, n) for d, n, _, _ in extras]
         )
-    page["columns"] = picks
+    # the plot picks, and the columns of words (scan scalars only, never an axis)
+    page["columns"], page["text_columns"] = picks, scans.text_columns(frame)
     # the condition columns' labels, for the shot filters' label menu
     page["condition_labels"] = scans.condition_labels(run, frame)
     page["uid"] = run.summary.uid
     page["logbook_send"] = logbook_send
     page["xnames"] = {c: scans.display_name(c, settings.x_alias) for c in picks}
-    page["ynames"] = {c: scans.display_name(c, settings.y_alias) for c in picks}
+    page["ynames"] = {
+        c: scans.display_name(c, settings.y_alias)
+        for c in [*picks, *page["text_columns"]]
+    }
     page["shots"] = len(frame)
     # GEECSplotter's "autofill par1": with x_auto (the default) X is the
     # scan variable of whichever scan is open. With it off, an unset X is
