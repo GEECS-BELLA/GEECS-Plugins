@@ -456,3 +456,40 @@ def summarize_columns(
             count,
         )
     return out
+
+
+@dataclass(frozen=True)
+class WordSummary:
+    """One column of words over a set of rows: each word's row count, and how many rows had one.
+
+    ``counts`` runs from the most common word to the least, ties in the
+    order the words first appear.
+    """
+
+    column: str
+    counts: dict[str, int]
+    count: int
+
+
+def summarize_words(
+    frame: "pd.DataFrame", columns: Iterable[str]
+) -> dict[str, WordSummary]:
+    """Each of *columns* that holds words, over all of *frame*'s rows.
+
+    The words are :func:`geecs_data_utils.tiled_schema.word_cells`' (empty
+    cells left out and not counted). A column *frame* lacks, or one of
+    numbers (:func:`summarize_columns`' job), is left out of the result.
+    """
+    from geecs_data_utils.tiled_schema import word_cells
+
+    out: dict[str, WordSummary] = {}
+    for column in columns:
+        words = word_cells(frame, column)
+        if words is None:
+            continue
+        counts = words.value_counts(sort=False)  # first-appearance order
+        ordered = sorted(counts.items(), key=lambda item: -item[1])  # stable
+        out[column] = WordSummary(
+            column, {str(w): int(n) for w, n in ordered}, len(words)
+        )
+    return out

@@ -358,7 +358,11 @@ binned = sd.binned_scalars   # stateful compat property (same shape)
 `summarize_columns(frame, columns, agg=, err=)` → `{column: ColumnSummary}`
 is the same reduction with every row one bin, each column on its own (a
 row missing one column still counts for the others) — the Data Portal's
-scan scalars.
+scan scalars. A column of words (an `on` / `off` flag written as text:
+`tiled_schema.word_cells`, listed by `tiled_schema.text_columns`, disjoint
+from `plottable_columns`) has no statistic; `summarize_words(frame,
+columns)` → `{column: WordSummary}` counts its words instead, most common
+first.
 
 `BinningConfig` also carries the numeric-binning options (`bin_edges` /
 `bin_width` / `quantile_bins`, `label`, `right`, `origin`); a
