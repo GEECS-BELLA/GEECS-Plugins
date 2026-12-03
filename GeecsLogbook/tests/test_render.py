@@ -76,13 +76,14 @@ class TestMarkdownFeatures:
         """Relative on disk; served path on the page."""
         body = "![p](attachments/abc/a.png) [pdf](attachments/abc/n.pdf)"
         offline = render_markdown(body)
-        assert offline.count('="attachments/abc/') == 2
+        # The image's src, its zoom link (render wraps every image) and the pdf.
+        assert offline.count('="attachments/abc/') == 3
         # The base REPLACES the ``attachments/`` prefix: it names the serving
         # route, whose own path already carries the day and the scope.
         served = render_markdown(
             body, attachment_base="/log/attachments/2026-09-11/Scan005/"
         )
-        assert served.count('="/log/attachments/2026-09-11/Scan005/abc/') == 2
+        assert served.count('="/log/attachments/2026-09-11/Scan005/abc/') == 3
         assert "attachments/abc" not in served.replace("/Scan005/abc", "")
 
     def test_empty_body_is_empty(self) -> None:
@@ -99,13 +100,13 @@ class TestImageGrid:
             "![a](attachments/x/a.png)\n\n![b](attachments/x/b.png)\n\n![c](attachments/x/c.png)\n"
         )
         assert out.count('<div class="figgrid">') == 1
-        assert out.count("<figure><img") == 3
-        assert "<p><img" not in out
+        assert out.count('<figure><a class="zoom"') == 3
+        assert '<p><a class="zoom"' not in out
 
     def test_a_single_image_stays_a_paragraph(self) -> None:
         """One figure is a figure, not a grid of one."""
         out = render_markdown("text\n\n![a](attachments/x/a.png)\n\nmore")
-        assert "figgrid" not in out and "<p><img" in out
+        assert "figgrid" not in out and '<p><a class="zoom"' in out
 
     def test_a_paragraph_breaks_the_run(self) -> None:
         """Images separated by prose are two runs, not one."""
@@ -121,3 +122,31 @@ class TestImageGrid:
             attachment_base="/log/attachments",
         )
         assert out.count('src="/log/attachments/x/') == 2 and "figgrid" in out
+
+
+class TestZoom:
+    """Every image is wrapped in a link to itself, which static/zoom.js turns into a toggle."""
+
+    def test_the_link_carries_the_served_path(self) -> None:
+        """The link is applied after the attachment rewrite, so it opens the served file."""
+        out = render_markdown(
+            "![a](attachments/x/a.png)", attachment_base="/log/attachments"
+        )
+        assert '<a class="zoom" href="/log/attachments/x/a.png" target="_blank"' in out
+        assert out.count("<img") == 1 and '<img src="/log/attachments/x/a.png"' in out
+
+    def test_every_image_in_a_grid_is_wrapped(self) -> None:
+        """Each figure holds one link around one image."""
+        out = render_markdown("![a](x/a.png)\n\n![b](x/b.png)")
+        assert out.count('<a class="zoom"') == 2 and out.count("<figure>") == 2
+
+    def test_an_image_the_author_linked_keeps_that_link(self) -> None:
+        """A linked image is not wrapped twice; the author's target stands."""
+        out = render_markdown("[![a](https://e.org/p.png)](https://e.org/page)")
+        assert "zoom" not in out and 'href="https://e.org/page"' in out
+
+    def test_no_markup_is_smuggled_through_the_src(self) -> None:
+        """The href is the sanitizer's own encoded src, so a quote cannot open an attribute."""
+        out = render_markdown('![a](x/a.png"onmouseover="alert(1))')
+        assert " onmouseover" not in out and '"onmouseover' not in out
+        assert 'href="x/a.png%22onmouseover=%22alert(1)"' in out
