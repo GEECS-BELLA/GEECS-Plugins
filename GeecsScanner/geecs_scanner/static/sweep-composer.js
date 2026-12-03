@@ -130,7 +130,7 @@
       $("sweep-axis-editor").hidden = tab !== "axes"; $("sweep-pattern-editor").hidden = tab === "axes";
       root.querySelectorAll("[data-sweep-tab]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.sweepTab === tab)); });
       $("sweep-combine").value = combine; $("sweep-snake").checked = snake; $("sweep-snake").disabled = combine !== "product" || order === "random";
-      $("sweep-random").checked = order === "random"; $("sweep-seed").value = seed; $("sweep-seed").disabled = order !== "random";
+      $("sweep-random").checked = order === "random"; if (!seedBad) $("sweep-seed").value = seed; $("sweep-seed").disabled = order !== "random";
       $("sweep-axes").replaceChildren(); axes.forEach(function (a, i) { $("sweep-axes").appendChild(axisRow(a, i, false)); });
       $("sweep-pattern").value = kind; $("sweep-pattern-fields").replaceChildren();
       pair.forEach(function (a, i) { $("sweep-pattern-fields").appendChild(axisRow(a, i, true)); });

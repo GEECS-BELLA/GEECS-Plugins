@@ -252,12 +252,16 @@ c2.load(random);
 const seedField = elements['#sweep-seed'];
 seedField.value = ''; seedField.validity = {badInput: true}; own.get(seedField).input.call(seedField);
 try { c2.value(); seen.badInput = 'accepted'; } catch (e) { seen.badInput = e.message; }
-seedField.validity = {badInput: false}; own.get(seedField).input.call(seedField);
+// A re-render keeps what the operator typed while the field cannot parse it.
+seedField.value = '1e'; const combineField = elements['#sweep-combine']; combineField.value = 'zip';
+own.get(combineField).change.call(combineField); seen.kept = seedField.value;
+seedField.value = ''; seedField.validity = {badInput: false}; own.get(seedField).input.call(seedField);
 seen.cleared = c2.value();
 console.log(JSON.stringify(seen));
 """
     )
     assert result["badInput"].startswith("Seed:")
+    assert result["kept"] == "1e"
     assert "seed" not in result["cleared"]
     assert result["loaded"]["order"] == "random" and result["loaded"]["seed"] == 42
     assert result["drawn"]["order"] == "random" and "seed" not in result["drawn"]
