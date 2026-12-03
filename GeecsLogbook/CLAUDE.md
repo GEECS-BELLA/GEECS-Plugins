@@ -253,6 +253,27 @@ strings and a naive value would be compared in a zone nobody stated.
 Scans are not in this feed; a since-filtered scan list waits for a
 caller that finds walking the day endpoints too slow.
 
+## The day stamp
+
+`GET /api/day/{day}/stamp` is the day page's "has anything changed": a
+short hash that moves whenever anything the page draws does, and is also
+the response's ETag (a matching `If-None-Match` is an empty 304). It is
+two halves:
+
+- **Scans** — a hash of the whole `DaySummary` (`Context.share_stamp`),
+  so a new folder, a ScanInfo rewritten in place when a run closes, or an
+  s-file arriving all move it. The share is read for a day **at most every
+  `SHARE_STAMP_TTL_S` (5 s)**, shared across requests: the cost of polling
+  is bounded per day, not per viewer.
+- **Entries** — `NotesStore.day_mark(day)`, one indexed aggregate over
+  both books (the day page shows the ops count): rows including
+  tombstones, live rows, the sum of versions, the latest `updated_at`.
+  Every create, edit, status change and delete moves it. Never memoised,
+  so a note shows on the next poll.
+
+A UI poll like this is read only and creates nothing (§ "A day is a
+query"); a day with no folder answers zero scans.
+
 ## The editor
 
 `static/editor.js` is the whole write path in the browser, one

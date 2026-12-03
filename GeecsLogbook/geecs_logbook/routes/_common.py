@@ -14,6 +14,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 import calendar
+import hashlib
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -44,6 +45,12 @@ RAIL_SPAN = 15
 #: often. Cheap when nothing is owed (an indexed query); bounded when the
 #: share is down so a broken mount does not add a timeout to every view.
 SYNC_INTERVAL_S = 60.0
+
+#: The day page's live check reads the share for a day at most this often,
+#: however many viewers are polling it: the scan half of a day's stamp is
+#: remembered for this long and shared across requests. The entry half is
+#: a store query and is never remembered, so a note shows on the next poll.
+SHARE_STAMP_TTL_S = 5.0
 
 
 @dataclass(frozen=True)
@@ -84,6 +91,7 @@ class Context:
     templates: Jinja2Templates
     seeds: SeedTemplates
     _last_sync: dict = field(default_factory=lambda: {"at": 0.0})
+    _share_stamps: dict = field(default_factory=dict)
 
     @property
     def writable(self) -> bool:
@@ -101,6 +109,26 @@ class Context:
             raise HTTPException(
                 status_code=503, detail=f"data share unavailable: {exc}"
             ) from exc
+
+    def share_stamp(self, day: date) -> tuple[str, int]:
+        """Return a hash of one day's scan summaries and their count, shared for ``SHARE_STAMP_TTL_S``.
+
+        The hash covers every derived fact the day page draws (the whole
+        :class:`DaySummary`), so a new scan folder, a scan finalising or its
+        s-file arriving all move it. Share trouble is the honest 503 of
+        :meth:`load_day`.
+        """
+        now = time.monotonic()
+        hit = self._share_stamps.get(day)
+        if hit is not None and now - hit[0] < SHARE_STAMP_TTL_S:
+            return hit[1], hit[2]
+        summary = self.load_day(day)
+        digest = hashlib.sha256(summary.model_dump_json().encode()).hexdigest()
+        self._share_stamps[day] = (now, digest, len(summary.scans))
+        # Keep the memo to the days being watched, not every day ever asked.
+        for old in [d for d, v in self._share_stamps.items() if now - v[0] > 60.0]:
+            self._share_stamps.pop(old, None)
+        return digest, len(summary.scans)
 
     def maybe_sync(self) -> None:
         """Pay the store's mirror debt, at most every ``SYNC_INTERVAL_S``."""
