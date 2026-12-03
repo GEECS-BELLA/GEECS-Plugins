@@ -187,26 +187,3 @@ class DaySummary(BaseModel):
     def failed(self) -> int:
         """Return how many scans on this day ended in a failure."""
         return sum(1 for s in self.scans if s.status == "failed")
-
-
-class DayStamp(BaseModel):
-    """A fingerprint of everything one day page shows, for a cheap "has it changed".
-
-    Attributes
-    ----------
-    day : date
-        The date fingerprinted.
-    stamp : str
-        A short hash of the day's scan summaries (every derived fact the
-        page draws) and of its entries' mark, both books. It changes when
-        anything on the page would, and is also the response's ETag.
-    scans : int
-        How many scan folders the day holds.
-    entries : int
-        How many live entries the day holds, both books.
-    """
-
-    day: date
-    stamp: str
-    scans: int
-    entries: int

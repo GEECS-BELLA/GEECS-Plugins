@@ -20,12 +20,13 @@ from datetime import date, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from geecs_schemas.log_entry import Book, LogEntry
 from geecs_web_theme.web import root_of
 
 from geecs_logbook.lookup import DayLookup, day_lookup
-from geecs_logbook.models import DaySummary, DayStamp
+from geecs_logbook.models import DaySummary
 from geecs_logbook.routes.attachments import ATTACHMENT_TYPES
 from geecs_logbook.routes._common import (
     Context,
@@ -147,6 +148,33 @@ def _register_lookup(router: APIRouter, ctx: Context) -> None:
         return day_lookup(ctx.load_day(parse_day(day)), col)
 
 
+class DayStamp(BaseModel):
+    """A fingerprint of what one day page shows, for a cheap "has it changed".
+
+    Here rather than in ``models``, which holds derived views of scan
+    folders alone: this one covers the day's notes too.
+
+    Attributes
+    ----------
+    day : date
+        The date fingerprinted.
+    stamp : str
+        A short hash of the day's scan summaries (every derived fact the
+        page draws), its entries' mark in both books, and the day an empty
+        Calibrations section would copy from. It moves when anything on the
+        page would, and is also the response's ETag.
+    scans : int
+        How many scan folders the day holds.
+    entries : int
+        How many live entries the day holds, both books.
+    """
+
+    day: date
+    stamp: str
+    scans: int
+    entries: int
+
+
 def _register_stamp(router: APIRouter, ctx: Context) -> None:
     """Add the day's fingerprint route — the day page's "has anything changed"."""
 
@@ -159,9 +187,16 @@ def _register_stamp(router: APIRouter, ctx: Context) -> None:
         there is reported as no scans, never created.
         """
         when = parse_day(day)
+        key = when.isoformat()  # the store's key, whatever spelling the URL used
         share, scans = ctx.share_stamp(when)
-        mark = ctx.store.day_mark(day) if ctx.store else (0, 0, 0, None)
-        stamp = hashlib.sha256(f"{share}|{mark}".encode()).hexdigest()[:20]
+        if ctx.store is not None:
+            mark = ctx.store.day_mark(key)
+            # The page offers "Copy from <day>" on an empty Calibrations
+            # section; that day is another day's fact, so it is hashed too.
+            copy_from = ctx.store.latest_section_day("calibrations", key)
+        else:
+            mark, copy_from = (0, 0, 0, None), None
+        stamp = hashlib.sha256(f"{share}|{mark}|{copy_from}".encode()).hexdigest()[:20]
         etag = f'"{stamp}"'
         headers = {"ETag": etag, "Cache-Control": "no-cache"}
         if etag in [

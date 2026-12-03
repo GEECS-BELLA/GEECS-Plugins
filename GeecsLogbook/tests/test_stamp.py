@@ -9,9 +9,14 @@ empty 304. A day with no folder is reported, never created.
 
 from __future__ import annotations
 
+import threading
+import time
+from datetime import date
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from geecs_data_utils.testing import make_scan_folder
 
@@ -169,3 +174,100 @@ def test_the_share_read_is_shared_between_polls(
 def test_a_bad_date_is_refused(writable: TestClient) -> None:
     """The date is parsed like every other day route."""
     assert writable.get("/api/day/not-a-day/stamp").status_code in (400, 404, 422)
+
+
+class TestShareMemo:
+    """However many viewers poll, the share is read once per window."""
+
+    @staticmethod
+    def slow_context(
+        share: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        delay: float,
+        fail: bool = False,
+    ):
+        """An app context whose share read sleeps, counts and optionally fails."""
+        # Only the share half is exercised, so no store, templates or seeds.
+        ctx = _common.Context(
+            experiment="Undulator",
+            base_directory=share,
+            store=None,
+            attachments=None,
+            templates=None,
+            seeds=None,
+        )
+        calls = {"n": 0}
+        real = ctx.load_day
+        lock = threading.Lock()
+
+        def load_day(day):
+            with lock:
+                calls["n"] += 1
+            time.sleep(delay)
+            if fail:
+                raise HTTPException(
+                    status_code=503, detail="data share unavailable: stub"
+                )
+            return real(day)
+
+        monkeypatch.setattr(ctx, "load_day", load_day)
+        return ctx, calls
+
+    def test_concurrent_polls_share_one_read(
+        self, share: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Ten polls arriving during one slow read wait for it rather than each reading."""
+        monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 5.0)
+        ctx, calls = self.slow_context(share, monkeypatch, delay=0.3)
+        with ThreadPoolExecutor(10) as pool:
+            got = list(
+                pool.map(lambda _: ctx.share_stamp(date(2026, 9, 11)), range(10))
+            )
+        assert calls["n"] == 1
+        assert len(set(got)) == 1
+
+    def test_a_slow_read_does_not_expire_its_own_answer(
+        self, share: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The window starts when the read ends: a read longer than the window is still reused."""
+        monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 0.2)
+        ctx, calls = self.slow_context(share, monkeypatch, delay=0.3)
+        ctx.share_stamp(date(2026, 9, 11))
+        ctx.share_stamp(date(2026, 9, 11))
+        assert calls["n"] == 1
+
+    def test_a_failed_read_is_remembered(
+        self, share: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A broken mount costs one timeout per window; every poll in it gets the 503."""
+        monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 5.0)
+        ctx, calls = self.slow_context(share, monkeypatch, delay=0.0, fail=True)
+        for _ in range(3):
+            with pytest.raises(HTTPException) as err:
+                ctx.share_stamp(date(2026, 9, 11))
+            assert err.value.status_code == 503
+        assert calls["n"] == 1
+
+
+def test_another_days_calibrations_move_it(writable: TestClient) -> None:
+    """The empty Calibrations section's "Copy from <day>" is drawn, so an earlier day's sheet is a change."""
+    before = stamp(writable)
+    writable.post(
+        "/api/entries",
+        json={
+            "day": "2026-09-01",
+            "author": "a",
+            "body_md": "gain",
+            "section": "calibrations",
+        },
+    ).raise_for_status()
+    assert stamp(writable) != before
+
+
+def test_an_unpadded_date_sees_the_same_entries(writable: TestClient) -> None:
+    """``2026-9-11`` parses to the same day, and its stamp counts that day's notes."""
+    post(writable, body_md="x")
+    padded = writable.get(f"/api/day/{DAY}/stamp").json()
+    loose = writable.get("/api/day/2026-9-11/stamp").json()
+    assert loose["entries"] == 1 and loose["stamp"] == padded["stamp"]

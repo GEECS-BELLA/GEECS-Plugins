@@ -11,6 +11,7 @@ mirroring an entry.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from dataclasses import dataclass, field
 import calendar
@@ -18,7 +19,7 @@ import hashlib
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Iterable, Optional, Union
+from typing import Iterable, Optional, Union, cast
 
 from fastapi import HTTPException, Request
 from fastapi.templating import Jinja2Templates
@@ -51,6 +52,13 @@ SYNC_INTERVAL_S = 60.0
 #: remembered for this long and shared across requests. The entry half is
 #: a store query and is never remembered, so a note shows on the next poll.
 SHARE_STAMP_TTL_S = 5.0
+
+
+def _replay(result: object) -> tuple[str, int]:
+    """Return a remembered share stamp, or raise the remembered share failure."""
+    if isinstance(result, HTTPException):
+        raise HTTPException(status_code=result.status_code, detail=result.detail)
+    return cast("tuple[str, int]", result)
 
 
 @dataclass(frozen=True)
@@ -92,6 +100,8 @@ class Context:
     seeds: SeedTemplates
     _last_sync: dict = field(default_factory=lambda: {"at": 0.0})
     _share_stamps: dict = field(default_factory=dict)
+    _share_locks: dict = field(default_factory=dict)
+    _share_lock: threading.Lock = field(default_factory=threading.Lock)
 
     @property
     def writable(self) -> bool:
@@ -115,20 +125,37 @@ class Context:
 
         The hash covers every derived fact the day page draws (the whole
         :class:`DaySummary`), so a new scan folder, a scan finalising or its
-        s-file arriving all move it. Share trouble is the honest 503 of
-        :meth:`load_day`.
+        s-file arriving all move it.
+
+        The share is read for a day at most once per window, however many
+        viewers poll: misses for one day are serialised, so polls that
+        arrive during a read wait for it and reuse its answer; the window
+        starts when the read *ends*, so a slow share does not expire its
+        own result; and a failed read is remembered too, so a broken mount
+        costs one timeout per window rather than one per poll (the honest
+        503 of :meth:`load_day`, raised again for each poll in the window).
         """
-        now = time.monotonic()
-        hit = self._share_stamps.get(day)
-        if hit is not None and now - hit[0] < SHARE_STAMP_TTL_S:
-            return hit[1], hit[2]
-        summary = self.load_day(day)
-        digest = hashlib.sha256(summary.model_dump_json().encode()).hexdigest()
-        self._share_stamps[day] = (now, digest, len(summary.scans))
-        # Keep the memo to the days being watched, not every day ever asked.
-        for old in [d for d, v in self._share_stamps.items() if now - v[0] > 60.0]:
-            self._share_stamps.pop(old, None)
-        return digest, len(summary.scans)
+        with self._share_lock:
+            lock = self._share_locks.setdefault(day, threading.Lock())
+        with lock:
+            hit = self._share_stamps.get(day)
+            if hit is not None and time.monotonic() - hit[0] < SHARE_STAMP_TTL_S:
+                return _replay(hit[1])
+            try:
+                summary = self.load_day(day)
+                digest = hashlib.sha256(summary.model_dump_json().encode()).hexdigest()
+                result: object = (digest, len(summary.scans))
+            except HTTPException as exc:
+                result = exc
+            done = time.monotonic()
+            with self._share_lock:
+                self._share_stamps[day] = (done, result)
+                # Keep the memo to the days being watched, not every day asked.
+                for old, v in list(self._share_stamps.items()):
+                    if done - v[0] > 60.0:
+                        self._share_stamps.pop(old, None)
+                        self._share_locks.pop(old, None)
+            return _replay(result)
 
     def maybe_sync(self) -> None:
         """Pay the store's mirror debt, at most every ``SYNC_INTERVAL_S``."""
