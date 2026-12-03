@@ -361,8 +361,10 @@ row missing one column still counts for the others) — the Data Portal's
 scan scalars. A column of words (an `on` / `off` flag written as text:
 `tiled_schema.word_cells`, listed by `tiled_schema.text_columns`, disjoint
 from `plottable_columns`) has no statistic; `summarize_words(frame,
-columns)` → `{column: WordSummary}` counts its words instead, most common
-first.
+columns)` counts its words instead, as the condition strip's own
+`scan_conditions.ScanCondition` (most common first, `unknown` the rows
+with none), so a word scalar and a condition read alike. Decide a
+column's kind on the whole scan before tallying a subset of its rows.
 
 `BinningConfig` also carries the numeric-binning options (`bin_edges` /
 `bin_width` / `quantile_bins`, `label`, `right`, `origin`); a

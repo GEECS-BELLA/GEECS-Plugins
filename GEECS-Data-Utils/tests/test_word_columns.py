@@ -42,6 +42,7 @@ def test_counts_most_common_first_ties_in_order():
     out = summarize_words(FRAME, ["GasJetOn", "charge", "absent"])
     assert list(out) == ["GasJetOn"]  # numbers and absent columns left out
     s = out["GasJetOn"]
-    assert s.counts == {"on": 3, "off": 1} and s.count == 4
+    assert s.counts == {"on": 3, "off": 1} and s.unknown == 1
+    assert s.label == "mixed" and s.detail == "on 3 · off 1 · unknown 1"
     tie = pd.DataFrame({"w": ["b", "a", "a", "b"]})
     assert list(summarize_words(tie, ["w"])["w"].counts) == ["b", "a"]
