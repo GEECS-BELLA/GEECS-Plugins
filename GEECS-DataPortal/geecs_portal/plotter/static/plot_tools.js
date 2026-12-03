@@ -373,6 +373,18 @@ window.PlotTools = (function () {
   // A plot's modebar sets it to that plot (plotPicture); the Images page's
   // header sets it to the strip's grid (openSendImage).
   let sendPicture = null;
+  let sendFits = [];  // the fits sent as text with it (a plot's; none for the grid)
+  // A plot's fits as the logbook's text: each table's heading, model and
+  // numbers as the page lists them under the plot (failed fits left out).
+  function fitsOf(plot) {
+    return (plot.geecsFits || []).filter((fit) => !fit.error).map((fit) => ({
+      title: `Y${fit.slot === 1 ? "" : fit.slot} ${fit.label} fit${fit.scan ? ` · ${fit.scan}` : ""}`,
+      formula: fit.formula || "",
+      terms: (fit.terms || []).map((term) => [term.name, term.text]),
+      r2: fit.r2 === undefined ? null : fit.r2,
+      points: fit.points || 0,
+    }));
+  }
   function plotPicture(gd) {
     // A fixed size, so the note's text reads the same in any window; an
     // explicit plot size wins, and a map keeps its plotting area square.
@@ -385,10 +397,16 @@ window.PlotTools = (function () {
   }
   function openSend(gd) {
     const plot = gd || host;
-    showSend(() => plotPicture(plot), plot.dataset.caption || data.caption || "plot");
+    showSend(() => plotPicture(plot), plot.dataset.caption || data.caption || "plot", fitsOf(plot));
   }
-  function showSend(make, caption) {
+  function showSend(make, caption, fits) {
     sendPicture = make;
+    sendFits = fits || [];
+    const fitsNote = document.getElementById("sl-fits");
+    if (fitsNote) {
+      fitsNote.hidden = !sendFits.length;
+      fitsNote.textContent = `With ${sendFits.length === 1 ? "its fit" : `its ${sendFits.length} fits`} as text, above the images.`;
+    }
     document.getElementById("sl-form").hidden = false;
     document.getElementById("sl-done").hidden = true;
     document.getElementById("sl-author").value = window.GeecsOperator.get();
@@ -422,7 +440,7 @@ window.PlotTools = (function () {
         body: JSON.stringify({
           author, image, caption: document.getElementById("sl-caption").value,
           source_url: location.href, entry: target === "same" ? remembered(ENTRY_KEY) : "",
-          settings, settings_name: setName,
+          settings, settings_name: setName, fits: sendFits,
         }),
       });
       const answer = await response.json().catch(() => ({}));

@@ -790,6 +790,7 @@
       state.hidden = true;
       document.getElementById("code").textContent = body.code;
       showFits(body.fits || []);
+      host.geecsFits = body.fits || [];  // what a send to the logbook writes as text
       tools.counted(body);
       draw();
     })
