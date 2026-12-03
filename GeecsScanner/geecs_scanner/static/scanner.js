@@ -367,10 +367,14 @@
   function failureNotice(q, shown) {
     var last = q && !q.running && q.finished[0];
     if (!last || last.state !== K.failed || last.item_uid === shown) return null;
-    // The manager puts a failed item back at the front of the queue.
-    var next = q.waiting.length
-      ? " The queue has stopped with the scan back at the front: Start queue… runs it again; remove it from Waiting to skip it."
-      : " The queue has stopped.";
+    // The manager puts a failed item back at the front under a new uid, so
+    // the front is told by its summary; a reload after the operator removed
+    // it names what does wait instead.
+    var front = q.waiting[0];
+    var next = !front ? " The queue has stopped."
+      : front.summary === last.summary
+        ? " The queue has stopped with the scan back at the front: Start queue… runs it again; remove it from Waiting to skip it."
+        : " The queue has stopped; Start queue… runs " + front.summary + " next.";
     return { uid: last.item_uid, text: "Last scan " + (last.word || "failed") + ": " + (last.detail || last.summary) + "." + next };
   }
 

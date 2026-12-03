@@ -80,6 +80,11 @@ def test_the_newest_failure_is_said_once(
     assert first["text"].startswith("Last scan failed: ") and TIMEOUT in first["text"]
     assert "back at the front" in first["text"] and "Start queue" in first["text"]
     assert again is None  # dismissed or already shown: never repeated
+    # the operator removed the failed scan's copy, then reloaded
+    skipped = dict(q, waiting=[_item("b", "queued")])
+    (after,) = _notices([(skipped, None)])
+    assert "back at the front" not in after["text"]
+    assert "runs count · b next" in after["text"]
 
 
 def test_a_halt_is_said_as_halted() -> None:
