@@ -81,8 +81,9 @@ _ENTRY_REF = re.compile(r'<a href="entry/([0-9a-f]{6,64})"')
 _IMAGE_RUN = re.compile(r"(?:<p>\s*<img\b[^>]*>\s*</p>\s*){2,}")
 _IMAGE = re.compile(r"<img\b[^>]*>")
 
-#: An image, and the link already around it if the author wrote one.
-_LINKED_IMAGE = re.compile(r"(<a\b[^>]*>\s*)?(<img\b[^>]*>)")
+#: Link openings and closings and images, in document order: an image is
+#: wrapped only when no author's link is open around it.
+_LINK_OR_IMAGE = re.compile(r"<a\b[^>]*>|</a>|<img\b[^>]*>")
 _SRC = re.compile(r'\bsrc="([^"]*)"')
 
 
@@ -140,22 +141,30 @@ def _zoomable(fragment: str) -> str:
     page without the script, opens the file itself in a new tab. An image
     the author already linked keeps the author's link. Runs last, so the
     link carries the final ``src`` (after the attachment rewrite).
+    An image anywhere inside a link the author wrote is left alone, since a
+    link inside a link is not HTML.
     """
+    depth = 0
 
     def wrap(match: re.Match[str]) -> str:
-        if match.group(1):
-            return match.group(0)
-        img = match.group(2)
-        src = _SRC.search(img)
-        if not src:
-            return img
+        nonlocal depth
+        tag = match.group(0)
+        if tag.startswith("</a"):
+            depth = max(depth - 1, 0)
+            return tag
+        if tag.startswith("<a"):
+            depth += 1
+            return tag
+        src = _SRC.search(tag)
+        if depth or not src:
+            return tag
         return (
             f'<a class="zoom" href="{src.group(1)}" target="_blank" rel="noopener"'
             ' title="Click to enlarge · ⌘/Ctrl-click opens the original">'
-            f"{img}</a>"
+            f"{tag}</a>"
         )
 
-    return _LINKED_IMAGE.sub(wrap, fragment)
+    return _LINK_OR_IMAGE.sub(wrap, fragment)
 
 
 def _image_grids(fragment: str) -> str:

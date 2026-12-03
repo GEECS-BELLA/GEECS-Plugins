@@ -246,9 +246,10 @@ details.scan[open] > .scanhead .twisty,details.daysec[open] > .scanhead .twisty{
    its own size); in a grid it takes the whole row. render.py wraps each image
    in the link that carries it. */
 a.zoom{display:block;width:fit-content;max-width:100%;cursor:zoom-in}
-.entry-body p > a.zoom{max-width:min(100%,430px)}
+.entry-body a.zoom{max-width:min(100%,430px)}
+.figgrid a.zoom{max-width:100%}
 .entry-body a.zoom img{max-width:100%}
-.entry-body p > a.zoom.zoomed{max-width:100%}
+.entry-body a.zoom.zoomed{max-width:100%}
 a.zoom.zoomed{cursor:zoom-out}
 .figgrid figure.zoomed{grid-column:1/-1}
 a.zoom:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}

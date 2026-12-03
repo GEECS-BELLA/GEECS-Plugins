@@ -6,6 +6,10 @@ here is what the sanitiser lets through — pinned case by case.
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from geecs_logbook.render import render_markdown
 
 
@@ -150,3 +154,30 @@ class TestZoom:
         out = render_markdown('![a](x/a.png"onmouseover="alert(1))')
         assert " onmouseover" not in out and '"onmouseover' not in out
         assert 'href="x/a.png%22onmouseover=%22alert(1)"' in out
+
+    def test_an_image_inside_linked_text_is_left_alone(self) -> None:
+        """Text before the image inside the author's link: still no link inside a link."""
+        out = render_markdown("[see ![a](x/a.png) here](https://e.org)")
+        assert "zoom" not in out and out.count("<a ") == 1
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "- ![a](x/a.png)",
+            "| h |\n|---|\n| ![a](x/a.png) |",
+            "> [!NOTE]\n> ![a](x/a.png)",
+        ],
+    )
+    def test_images_outside_a_paragraph_are_wrapped(self, body: str) -> None:
+        """A list item, a table cell and a callout draw their images zoomable too."""
+        assert '<a class="zoom" href="x/a.png"' in render_markdown(body)
+
+
+def test_every_zoom_link_in_a_note_is_capped_unless_enlarged() -> None:
+    """The page-size cap holds wherever the link sits (a list, a table, a callout), not only in a paragraph."""
+    css = (
+        Path(__file__).resolve().parents[1] / "geecs_logbook/static/scanlog.css"
+    ).read_text()
+    assert ".entry-body a.zoom{max-width:min(100%,430px)}" in css
+    assert ".entry-body a.zoom.zoomed{max-width:100%}" in css
+    assert "p > a.zoom" not in css
