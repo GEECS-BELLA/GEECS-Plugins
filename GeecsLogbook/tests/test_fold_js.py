@@ -21,7 +21,8 @@ _FOLD = Path(__file__).resolve().parents[1] / "geecs_logbook/static/fold.js"
 _HARNESS = r"""
 const vm = require("vm");
 const fs = require("fs");
-const [src, caseJson] = process.argv.slice(2);
+// `node -e` has no script path in argv, so the arguments are the LAST two.
+const [src, caseJson] = process.argv.slice(-2);
 const c = JSON.parse(caseJson);
 
 const listeners = {};
