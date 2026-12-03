@@ -234,10 +234,11 @@ def test_form_opens_on_what_every_scan_needs(client: TestClient) -> None:
     #896 moved the optional preset picker out of the body and into the
     footer, leaving the body opening on the mode-specific controls. The
     operator sweep inverts the body itself: shots / trigger profile / shot
-    period / description and the device table sit above the rule, and
-    everything the mode buttons swap sits below it, so the fields an
-    operator always fills never move when the mode changes. The footer half
-    of #896 is unchanged and still pinned below.
+    period / description sit above the rule, and everything the mode buttons
+    swap sits below it, so the fields an operator always fills never move
+    when the mode changes. The long device table is last, below the plan, so
+    shots per step sits next to the sweep's fields. The footer half of #896
+    is unchanged and still pinned below.
     """
     html = client.get("/").text
     sub = html[html.index('id="submit"') : html.index('id="queue"')]
@@ -249,6 +250,11 @@ def test_form_opens_on_what_every_scan_needs(client: TestClient) -> None:
         'id="sweep-composer"',
     ):
         assert invariants < body.index(plan_only), plan_only
+    devices = body.index('id="scan-devices"')
+    assert body.index('id="scan-plan"') < devices
+    assert body.index('id="sweep-composer"') < devices
+    assert devices < body.index('id="devs"')
+    assert body.index('id="shots"') < body.index('id="scan-plan"')
     # #896's other half: the optional picker is not in the body at all
     assert 'id="preset"' not in body
     footer = sub[sub.index("<footer>") :]

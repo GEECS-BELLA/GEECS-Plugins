@@ -150,9 +150,10 @@
       </header>
       <div class="body">
         <div class="well" id="optimizer-availability" role="status" hidden></div>
-        {# Everything above the rule is required by every scan type; everything
-           below it is what the mode buttons swap. Same order every time, so the
-           fields an operator always fills never move. #}
+        {# Above the first rule: what every scan type needs. Between the rules:
+           what the mode buttons swap. Below the second: the device table, long
+           and edited rarely, so it never sits between shots per step and the
+           sweep's start/stop/points/step. #}
         <div class="group" id="scan-invariants">
           <span class="eyebrow">Every scan</span>
           <div class="fields">
@@ -163,27 +164,13 @@
             <div class="field"><label for="period">shot period</label><input id="period" type="number" min="0" step="any" placeholder="auto"><span class="hint">seconds</span></div>
             <div class="field wide"><label for="desc">description</label><input id="desc" placeholder="what this scan is for"></div>
           </div>
-
-          <div class="group">
-            <div class="row">
-              <span class="eyebrow" id="devices-eyebrow">devices</span>
-              <span class="spacer"></span>
-              <button class="btn sm ghost" type="button" data-drawer-open="drw-devices" id="btn-add-device">Add device…</button>
-            </div>
-            <div class="tscroll">
-              <table class="devtable">
-                <thead><tr><th>device</th><th>save images</th><th>required</th><th></th></tr></thead>
-                <tbody id="devs"><tr><td class="dim" colspan="4">No devices — add one.</td></tr></tbody>
-              </table>
-            </div>
-          </div>
         </div>
 
         <div class="rule" role="separator"></div>
 
         <div class="group" id="scan-plan">
           <span class="eyebrow" id="plan-eyebrow">This plan</span>
-          <span class="dim note" id="plan-empty">The mode buttons fill this half — a trajectory or an optimizer. Everything above stays put.</span>
+          <span class="dim note" id="plan-empty">The mode buttons fill this part — a trajectory or an optimizer. The fields above stay put; the device table is below.</span>
           <span class="dim note" id="count-note" hidden>A count moves nothing: the shots above are the whole plan.</span>
           <div class="group" id="optimizer-form" hidden>
             <div class="field"><label for="optimizer-config">optimizer config</label><select id="optimizer-config"><option value="">Choose an optimizer…</option></select></div>
@@ -225,6 +212,21 @@
               <details class="disc"><summary>Points as a table</summary><div class="tscroll" id="sweep-table"></div></details>
               <details class="disc"><summary>What gets submitted · Sweep payload</summary><pre class="well" id="sweep-payload"></pre></details>
             </div>
+          </div>
+        </div>
+
+        <div class="rule" role="separator"></div>
+        <div class="group" id="scan-devices">
+          <div class="row">
+            <span class="eyebrow" id="devices-eyebrow">devices</span>
+            <span class="spacer"></span>
+            <button class="btn sm ghost" type="button" data-drawer-open="drw-devices" id="btn-add-device">Add device…</button>
+          </div>
+          <div class="tscroll">
+            <table class="devtable">
+              <thead><tr><th>device</th><th>save images</th><th>required</th><th></th></tr></thead>
+              <tbody id="devs"><tr><td class="dim" colspan="4">No devices — add one.</td></tr></tbody>
+            </table>
           </div>
         </div>
       </div>

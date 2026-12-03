@@ -100,3 +100,131 @@ disclosure.ontoggle();
 console.log(JSON.stringify({collapsed,count,first,after:table.children.length}));
 """)
     assert result == {"collapsed": 0, "count": 1, "first": "11", "after": 1}
+
+
+def test_step_and_points_convert_both_ways_and_snap():
+    """A range axis's step is the points said another way; an uneven step snaps."""
+    result = run_js("""
+const G = window.GEECS_SWEEP;
+console.log(JSON.stringify({
+  even: G.stepToPoints(0, 1, 0.1),
+  uneven: G.stepToPoints(0, 1, 0.3),
+  negative_step: G.stepToPoints(0, 1, -0.25),
+  descending: G.stepToPoints(5, 1, 1),
+  too_big: G.stepToPoints(0, 1, 5),
+  same: G.stepToPoints(2, 2, 0.5),
+  zero: G.stepToPoints(0, 1, 0),
+  blank: G.stepToPoints(0, 1, ''),
+  back: G.pointsToStep(0, 1, 11),
+  back_desc: G.pointsToStep(5, 1, 5),
+  one: G.pointsToStep(0, 1, 1),
+  same_back: G.pointsToStep(2, 2, 7),
+  fraction: G.pointsToStep(0, 1, 2.5),
+  text: [G.stepText(G.pointsToStep(0, 0.3, 4)), G.stepText(1/3), G.stepText(null)],
+}));
+""")
+    assert result["even"] == {"num": 11, "step": 0.1}
+    # 1 / 0.3 = 3.33 → 4 points, so the step runs at 1/3
+    assert result["uneven"]["num"] == 4
+    assert result["uneven"]["step"] == pytest.approx(1 / 3)
+    assert result["negative_step"] == {"num": 5, "step": 0.25}
+    # the direction is start → stop, whatever sign was typed
+    assert result["descending"] == {"num": 5, "step": -1}
+    assert result["too_big"] == {"num": 1, "step": None}
+    assert result["same"] == {"num": 1, "step": None}
+    assert result["zero"] is None and result["blank"] is None
+    assert result["back"] == pytest.approx(0.1)
+    assert result["back_desc"] == -1
+    assert result["one"] is None and result["fraction"] is None
+    assert result["same_back"] == 0
+    assert result["text"] == ["0.1", "0.3333333333", ""]
+
+
+# Event plumbing for the composer's own listeners: the root's handlers
+# captured, attribute-value selectors and closest() over the stub's parents.
+EVENTS = r"""
+const listeners = {};
+root.addEventListener = (t, fn) => { listeners[t] = fn; };
+const plainQuery = Element.prototype.querySelector;
+Element.prototype.querySelector = function (s) {
+  const m = /^\[([\w-]+)="([^"]*)"\]$/.exec(s);
+  if (!m) return plainQuery.call(this, s);
+  for (const c of this.children) { if (c.attrs[m[1]] === m[2]) return c; const f = c.querySelector(s); if (f) return f; }
+  return null;
+};
+Element.prototype.closest = function (s) {
+  if (s === 'details') return disclosure;
+  const m = /^\[([\w-]+)\]$/.exec(s);
+  for (let n = this; n; n = n.parent) if (m && Object.hasOwn(n.attrs, m[1])) return n;
+  return null;
+};
+const c = window.GEECS_SWEEP.create(root, () => new Promise(() => {}), () => {});
+c.load({trajectory:{kind:'axes',combine:'zip',snake:false,axes:[{kind:'range',axis:'A',relative:false,start:0,stop:1,num:11}]}});
+const row = elements['#sweep-axes'].children[0];
+const f = k => row.querySelector('[data-field="' + k + '"]');
+const hint = () => row.querySelector('[data-step-hint]').textContent;
+function type(k, v) { const el = f(k); el.value = v; listeners.input({target: el}); }
+function leave(k) { listeners.change({target: f(k)}); }
+const seen = {};
+"""
+
+
+def test_typing_a_step_sets_points_and_is_never_submitted():
+    """The step reaches the payload only as its point count; the snap is shown."""
+    result = run_js(
+        EVENTS
+        + """
+seen.initial = f('step').value;
+type('step', '0.3');
+seen.snap = {num: f('num').value, step: f('step').value, hint: hint()};
+leave('step'); seen.left = f('step').value;
+seen.payload = c.value();
+console.log(JSON.stringify(seen));
+"""
+    )
+    assert result["initial"] == "0.1"
+    assert result["snap"]["num"] == 4 and result["snap"]["step"] == "0.3"
+    assert result["snap"]["hint"].startswith("Snapped to 0.3333333333")
+    assert result["left"] == "0.3333333333"
+    axis = result["payload"]["trajectory"]["axes"][0]
+    assert axis == {
+        "axis": "A",
+        "relative": False,
+        "kind": "range",
+        "start": 0,
+        "stop": 1,
+        "num": 4,
+    }
+
+
+def test_start_or_stop_keeps_whichever_was_typed_last():
+    """A typed step survives a new stop; typed points survive it too."""
+    result = run_js(
+        EVENTS
+        + """
+type('step', '0.5'); type('stop', '10');
+seen.keep_step = {num: f('num').value, step: f('step').value};
+type('num', '3'); type('stop', '4');
+seen.keep_points = {num: f('num').value, step: f('step').value};
+type('start', ''); type('step', '1');
+seen.blank_start = {num: f('num').value, hint: hint()};
+type('start', '0'); type('step', '0.1'); type('start', '');
+seen.blank_kept = {step: f('step').value, num: f('num').value, hint: hint()};
+type('start', '2');
+seen.recovered = {step: f('step').value, num: f('num').value};
+console.log(JSON.stringify(seen));
+"""
+    )
+    assert result["keep_step"] == {"num": 21, "step": "0.5"}
+    assert result["keep_points"] == {"num": "3", "step": "2"}
+    assert result["blank_start"] == {
+        "num": "3",
+        "hint": "Enter start and stop first; points unchanged.",
+    }
+    # a typed step survives a moment of blank start, then drives the points
+    assert result["blank_kept"] == {
+        "step": "0.1",
+        "num": 41,
+        "hint": "Enter start and stop first; points unchanged.",
+    }
+    assert result["recovered"] == {"step": "0.1", "num": 21}

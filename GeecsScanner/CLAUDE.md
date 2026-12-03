@@ -388,6 +388,12 @@ The controls every scan type needs (the **Every scan** block) remain shared outs
 capture fields, and disables both Start and Save with an explanation. The
 points table is materialized only while its disclosure is open.
 
+A range axis's **Step** field is display-only arithmetic over start, stop and
+points (points = round(|span| / |step|) + 1, the step snapped to (stop − start) /
+(points − 1); the last typed of the two is kept when start or stop changes).
+It is never submitted — the payload stays the schema's `RangeAxis {start, stop,
+num}` — and the server preview stays the authority on positions.
+
 `sweep-composer.js` owns editing and numeric list parsing; `trajectory-view.js`
 only renders server results and can be reused independently of the form.
 Lists accept numeric comma/tab/space/newline values, preserving repeats. There

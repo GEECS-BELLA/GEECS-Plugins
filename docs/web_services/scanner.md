@@ -123,14 +123,24 @@ opens this page.
   throttle's by design, and the worker's share includes its sleep.
 - **New scan** — the form. **Load preset…** fills it from a saved scan
   document in the experiment's configs repository, or compose one. The
-  top half is common to every scan: shots per step, trigger profile,
+  top is common to every scan: shots per step, trigger profile,
   the interlock configuration (shows what the interlock server runs;
   picking another asks to confirm and switches the server at once, for
   every reader, allowed only while nothing runs or waits and with your
   name; it lasts until the interlock server restarts; shown only when the
   scanner is configured with one),
-  whether LabVIEW saves its own files, shot period, a description, and
-  the devices table (which devices to record, whether each saves images,
+  whether LabVIEW saves its own files, shot period and a description.
+  The mode buttons fill the middle:
+  **Count** (N shots at a fixed configuration), **Sweep** (one or more variables along a trajectory) or
+  **Optimize** (an optimizer drives the variables). A linear range axis
+  takes start, stop and either its points or its step: editing one
+  updates the other (points = |stop − start| / step + 1, rounded). A step
+  that does not divide the range snaps to the nearest one that does and
+  the field shows it when you leave it; with start = stop the step reads 0
+  and a typed step means one point. Changing start or stop keeps
+  whichever of points and step you typed last.
+  The devices table sits at the bottom
+  (which devices to record, whether each saves images,
   and which are required: a required device is waited on every shot and
   a shot it misses is refired; the others record what they take). A
   device that is not required and is down when the scan starts is left
@@ -142,9 +152,7 @@ opens this page.
   device up records it again. A gauge, a motor or a sweep's axis that is
   connected but whose LabVIEW loop has stopped updating (nothing new in
   30 s) is never waited on, so the scan warns about it in `scan.log` when
-  it starts and records it anyway: check the device. The mode buttons fill the bottom half:
-  **Count** (N shots at a fixed configuration), **Sweep** (one or more variables along a trajectory) or
-  **Optimize** (an optimizer drives the variables). Acquisition is
+  it starts and records it anyway: check the device. Acquisition is
   **strict** (one fire per shot, one row per fire); **fly** (a software
   tick, the box never driven) is a preset's `acquisition: fly`, with no
   button yet. The gated mode was deleted on 2026-11-14: a preset that
