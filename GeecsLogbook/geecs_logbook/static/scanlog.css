@@ -376,3 +376,14 @@ details.lookup{overflow:visible}
 .copyform .copyhint{flex:1 1 220px;color:var(--muted)}
 .copyform .who{width:10em}
 .copyform > .errmsg{flex-basis:100%}
+
+/* static/live.js: what arrived since the page loaded. A mark on the head
+   ("new", "edited"; warn-toned when someone else changed or deleted the
+   note you are editing) and an accent edge on the fold. Tokens only. */
+.live-tag{font-family:var(--ff-mono);font-size:10.5px;letter-spacing:var(--tk);text-transform:uppercase;
+  color:var(--accent);background:var(--accent-soft);border-radius:3px;padding:0 5px;margin-left:6px;white-space:nowrap}
+details.live-new > summary, details.live-edited > summary{box-shadow:inset 3px 0 0 var(--accent)}
+details.live-changed > summary .live-tag, details.live-deleted > summary .live-tag{color:var(--warn);background:var(--warn-soft);white-space:normal}
+details.live-changed > summary, details.live-deleted > summary{box-shadow:inset 3px 0 0 var(--warn)}
+/* The stale banner sits in the top bar, so it takes a button's height. */
+#live-status{padding:3px 10px;font-size:12px}

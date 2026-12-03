@@ -55,17 +55,21 @@ def test_every_literal_data_state_is_a_kit_state() -> None:
     with inherited colour and a ``currentColor`` dot, so it looks plausible
     in the browser and passes any test that asserts markup. That silent
     shape is precisely what ``geecs_web_theme.STATES`` exists to prevent.
+    A pane or banner state (``PANE_STATES``: live.js's ``stale`` banner) is
+    the kit's other vocabulary and counts too.
     """
-    from geecs_web_theme import STATES
+    from geecs_web_theme import PANE_STATES, STATES
+
+    known = {**STATES, **PANE_STATES}
 
     problems = []
     for template in _TEMPLATES:
         for m in re.finditer(r'data-state="([a-z_][\w-]*)"', template.read_text()):
-            if m.group(1) not in STATES:
+            if m.group(1) not in known:
                 problems.append(f"{template.name}: {m.group(1)}")  # noqa: PERF401 — clearer as a loop
     assert not problems, (
         f"literal data-state values the kit does not colour: {problems}; "
-        f"kit knows {sorted(STATES)}"
+        f"kit knows {sorted(known)}"
     )
 
 

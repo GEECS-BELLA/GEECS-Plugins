@@ -745,6 +745,19 @@
 
   document.querySelectorAll("form.composer").forEach(mount);
 
+  /* live.js merges a refetched page into this one and announces the nodes
+     it added — a new scan's composer, a new gap's, a copy offer. Wire them
+     as the page's own were at load. */
+  document.addEventListener("logbook:inserted", (ev) => {
+    for (const root of ev.detail || []) {
+      if (!root.querySelectorAll) continue;
+      if (root.matches("form.composer")) mount(root);
+      root.querySelectorAll("form.composer").forEach(mount);
+      if (root.matches("form.copyform")) wireCopy(root);
+      root.querySelectorAll("form.copyform").forEach(wireCopy);
+    }
+  });
+
   /* A day's empty section copied forward from the last run that wrote one
      (routes/sections.py). The button is disabled for the round trip so a
      double click cannot ask twice; the server refuses a second copy into a
@@ -754,7 +767,9 @@
       { author: name, from_day: form.dataset.from });
   }
 
-  document.querySelectorAll("form.copyform").forEach((form) => {
+  function wireCopy(form) {
+    if (form.dataset.mounted) return;
+    form.dataset.mounted = "1";
     const whoInput = form.querySelector(".who");
     if (whoInput && !whoInput.value) whoInput.value = window.GeecsOperator.get();
     form.addEventListener("submit", async (ev) => {
@@ -769,7 +784,9 @@
       }
       catch (err) { btn.disabled = false; fail(form, err); }
     });
-  });
+  }
+  document.querySelectorAll("form.copyform").forEach(wireCopy);
+
 
   // ------------------------------------------ entry buttons on the page
 

@@ -274,6 +274,10 @@ two halves:
   window starts when the read *ends* (a slow share does not expire its own
   answer), and a failed read is remembered too (a broken mount costs one
   timeout per window, not one per poll — `maybe_sync`'s rule).
+  The day page itself reads through the same memo
+  (`Context.shared_day`), so when the stamp moves, the refetch every open
+  page makes costs no share read of its own — and the page's
+  `data-stamp` is the digest of exactly the summary it drew.
 - **Entries** — `NotesStore.day_mark(day)`, one indexed aggregate over
   both books (the day page shows the ops count): rows including
   tombstones, live rows, the sum of versions, the latest `updated_at`.
@@ -285,6 +289,56 @@ two halves:
 
 A UI poll like this is read only and creates nothing (§ "A day is a
 query"); a day with no folder answers zero scans.
+
+## Live updates
+
+`static/live.js` polls the day stamp every 10 s while the tab is visible,
+sending the stamp the page was rendered at (`<main data-stamp>`, computed
+by the page route from the same summary it draws, with the entries half
+taken *before* the entries are read so a race refetches rather than
+misses). When the stamp moves it fetches the day page and merges it into
+the open one **by key**: every top-level block in `<main>` has an id,
+`data-block`, or (an entries block) `data-anchor`; inside, notes are keyed
+by id, composer hosts by `data-compose-host`, affordance rows by
+`data-insert`. A new block needs a key or the merge cannot place it —
+`tests/test_live_page.py` pins that every top-level block has one, once.
+
+The rules the merge keeps, each because breaking it loses someone's work
+or place:
+
+- **Never while the viewer is busy** — a button held, input/wheel/scroll in
+  the last 1.5 s, focus in a field on the page, a selection in it, an open
+  drawer or dialog, a save or upload in flight. It waits and retries.
+- **Never over the viewer's work** — composer hosts and affordance rows are
+  always kept as they are; a note with an in-place edit form, any form with
+  text, a pending upload or an autosaved entry is never replaced or
+  removed. A note changed or deleted by someone else while you edit it is
+  marked instead; your save still meets the version check.
+- **The lookup panel is never touched** (its table is filled on request).
+- **New notes and scans arrive shut and marked "new"**, counted in the top
+  bar (`#live-new` goes to the first); a changed note keeps its fold state
+  and is marked "edited". Marks clear on open.
+- **The reading position holds**: the first block in view stays put.
+- **A failed check says so**: `#live-status`, the kit's `stale` banner
+  (the page may be out of date — not a run state, so not a chip), with
+  the last good check's time.
+- **Only a complete merge moves the page's stamp**: one that held a note
+  for the viewer, waited on a removal or on the first scan's reload leaves
+  it, so the next poll fetches again and finishes the job.
+- **Scans leave only when two fetches agree**: a share that hides a folder
+  for one read must not empty every open page.
+
+Each rule is pinned by `tests/test_live_js.py`, which drives `merge` and
+`busy` under node over a small fake DOM (`tests/live_harness.js`, plain
+JavaScript with no node APIs, so it also runs under JavaScriptCore on a
+machine without node).
+
+Nodes the merge adds are announced as `logbook:inserted`: `editor.js` mounts
+any composer or copy form among them (its handlers are bound per form at
+load), `fold.js` relabels Expand all. The rail's scan list (`#rail-scans`)
+has no state and is replaced whole; its click handler is delegated for that
+reason. Your own saves still reload the page — `fold.js` keeps your folds
+and opens what you saved. The ops book does not poll.
 
 ## The editor
 

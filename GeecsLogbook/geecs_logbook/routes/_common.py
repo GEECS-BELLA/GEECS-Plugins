@@ -47,9 +47,10 @@ RAIL_SPAN = 15
 #: share is down so a broken mount does not add a timeout to every view.
 SYNC_INTERVAL_S = 60.0
 
-#: The day page's live check reads the share for a day at most this often,
-#: however many viewers are polling it: the scan half of a day's stamp is
-#: remembered for this long and shared across requests. The entry half is
+#: The day page and its live check read the share for a day at most this
+#: often, however many viewers are polling it: a day's summary (and the
+#: scan half of its stamp) is remembered for this long and shared across
+#: requests. The entry half is
 #: a store query and is never remembered, so a note shows on the next poll.
 SHARE_STAMP_TTL_S = 5.0
 
@@ -61,11 +62,16 @@ SHARE_STAMP_TTL_S = 5.0
 SHARE_STALE_S = 30.0
 
 
-def _replay(result: object) -> tuple[str, int]:
-    """Return a remembered share stamp, or raise the remembered share failure."""
+def summary_digest(summary: DaySummary) -> str:
+    """A hash of every derived fact a day page draws for one day's scans."""
+    return hashlib.sha256(summary.model_dump_json().encode()).hexdigest()
+
+
+def _replay(result: object) -> tuple[str, int, DaySummary]:
+    """Return a remembered share read, or raise the remembered share failure."""
     if isinstance(result, HTTPException):
         raise HTTPException(status_code=result.status_code, detail=result.detail)
-    return cast("tuple[str, int]", result)
+    return cast("tuple[str, int, DaySummary]", result)
 
 
 @dataclass(frozen=True)
@@ -129,7 +135,22 @@ class Context:
             ) from exc
 
     def share_stamp(self, day: date) -> tuple[str, int]:
-        """Return a hash of one day's scan summaries and their count, shared for ``SHARE_STAMP_TTL_S``.
+        """Return a hash of one day's scan summaries and their count, shared for ``SHARE_STAMP_TTL_S``."""
+        digest, count, _ = self._shared(day)
+        return digest, count
+
+    def shared_day(self, day: date) -> tuple[DaySummary, str]:
+        """Return one day's summary and its digest, from the same shared read as the stamp.
+
+        The day page reads through here, so the refetch every open page
+        makes when the stamp moves costs no share read of its own: the poll
+        that saw the change has just read the day.
+        """
+        digest, _, summary = self._shared(day)
+        return summary, digest
+
+    def _shared(self, day: date) -> tuple[str, int, DaySummary]:
+        """Read one day off the share at most once per ``SHARE_STAMP_TTL_S``, shared across requests.
 
         The hash covers every derived fact the day page draws (the whole
         :class:`DaySummary`), so a new scan folder, a scan finalising or its
@@ -168,8 +189,7 @@ class Context:
                 self._share_reading[day] = time.monotonic()
             try:
                 summary = self.load_day(day)
-                digest = hashlib.sha256(summary.model_dump_json().encode()).hexdigest()
-                result: object = (digest, len(summary.scans))
+                result: object = (summary_digest(summary), len(summary.scans), summary)
             except HTTPException as exc:
                 result = exc
             done = time.monotonic()

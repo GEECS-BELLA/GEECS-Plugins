@@ -31,6 +31,13 @@ those facts, so they can never disagree with the data.
   so a reload or a save leaves it as you had it. **Expand all** /
   **Collapse all** opens or folds everything at once. A note you have
   just saved opens.
+- The page keeps itself up to date: other people's notes, edits and new
+  scans appear within about ten seconds without a reload. New ones arrive
+  folded and marked **new**; the top bar counts them (**2 new ↓** jumps to
+  the first). Nothing changes while you are typing, selecting or clicking,
+  and a note you are writing or editing is never touched. If the logbook
+  or the data share stops answering, the top bar says the page **may be
+  out of date**, with the time live updates paused; reload to be sure.
 - **Ops book →** in the header goes to this month's ops book, and the
   day page says how many ops notes were written that day.
 

@@ -60,7 +60,7 @@
 {% macro entries_block(anchor, scan, after, entries, writable, what='note', section=none) %}
   {% set es = entries.get(anchor, []) %}
   {% if es or writable %}
-  <div class="entries">
+  <div class="entries" data-anchor="{{ anchor }}">
     {% for r in es %}{{ shared.entry_article(r, writable, seeds, permalink=permalink, open=false) }}{% endfor %}
     {% if writable %}
     {{ shared.insert_row(anchor, what) }}
@@ -176,6 +176,12 @@
     <div data-density-picker></div>
     <a class="btn booklink" href="{{ month_url }}">Ops book &rarr;</a>
     <a class="btn ghost" href="https://geecs-plugins.readthedocs.io/en/latest/web_services/logbook/" target="_blank" rel="noopener" title="How to use the logbook (opens the docs)">Docs</a>
+    {# static/live.js: the count of notes and scans that arrived since the
+       page loaded (a click goes to the first), and the kit's stale banner
+       when its check fails (the page may be out of date). Both hidden
+       until there is something to say. #}
+    <button class="btn ghost" type="button" id="live-new" hidden></button>
+    <span class="banner" data-state="stale" id="live-status" role="status" hidden></span>
     <button class="btn" type="button" id="toggle-all" data-expanded="false">Expand all</button>
   </div>
 </div>
@@ -211,7 +217,7 @@
     </section>
 
     {% if summary.scans %}
-    <section>
+    <section id="rail-scans">
       <h4>Scans &middot; {{ summary.scans | length }}</h4>
       <nav class="picklist">
         {% for s in summary.scans %}
@@ -227,12 +233,15 @@
   </aside>
 
   <main id="logbook" data-api="{{ api_base }}" data-day="{{ summary.day.isoformat() }}" data-book="scans" data-accept="{{ accept }}"
-        data-entry-base="{{ permalink }}"
+        data-entry-base="{{ permalink }}" data-stamp="{{ stamp }}"
         data-prev="{{ url_for('_day_page', day=prev_day.isoformat()).path }}"
         data-next="{{ url_for('_day_page', day=next_day.isoformat()).path }}"
         data-today="{{ url_for('_day_page', day=today.isoformat()).path }}">
 
-    <div class="dayhead">
+    {# Every top-level block in <main> carries a key — an id, data-block
+       or (an entries block) data-anchor — so static/live.js can match a
+       refetched page to this one block by block. #}
+    <div class="dayhead" data-block="dayhead">
       <div>
         <h1>{{ summary.day.strftime('%A, %-d %B %Y') }}</h1>
         <div class="sub">{{ summary.folder }}</div>
@@ -245,17 +254,17 @@
     </div>
 
     {% if ops_count %}
-    <a class="opsstrip" href="{{ ops_url }}">
+    <a class="opsstrip" data-block="ops" href="{{ ops_url }}">
       <span class="tlabel">Ops book</span>
       {{ ops_count }} ops note{{ '' if ops_count == 1 else 's' }} today &rarr;
     </a>
     {% endif %}
 
     {% if not summary.exists %}
-      <p class="empty">No <code>scans/</code> directory for this date. Nothing ran,
+      <p class="empty" data-block="empty">No <code>scans/</code> directory for this date. Nothing ran,
       or the share is not mounted where this service expects it.</p>
     {% elif not summary.scans %}
-      <p class="empty">The day folder exists but holds no scans yet.</p>
+      <p class="empty" data-block="empty">The day folder exists but holds no scans yet.</p>
     {% endif %}
 
     {% if summary.scans %}
@@ -338,7 +347,7 @@
       {{ between_block(ns.prev, entries, writable, ns.prev_label, 'the end of the day') }}
     {% endif %}
     {% if not writable %}
-    <p class="foot">Read-only: no notes store is configured, so this view renders
+    <p class="foot" data-block="foot">Read-only: no notes store is configured, so this view renders
     the scan folders and stores nothing.</p>
     {% endif %}
   </main>
@@ -361,11 +370,13 @@ document.getElementById("daypicker").addEventListener("change", ev => {
    hashchange — but not for a click on the row you are ALREADY at, which
    changes no hash and fires no event. That case is the whole remaining
    job of this handler; it is not dead code, it is the gap. */
-document.querySelectorAll(".scanrow").forEach(a => a.addEventListener("click", () => {
+document.addEventListener("click", ev => {
+  /* Delegated: live.js replaces the rail's scan list when a scan lands. */
+  const a = ev.target.closest && ev.target.closest(".scanrow");
+  if (!a) return;
   const el = document.querySelector(a.getAttribute("href"));
-  if (!el) return;
-  el.open = true;
-}));
+  if (el) el.open = true;
+});
 </script>
 {% if summary.scans %}
 {# The lookup's column picker: rung 2 of the kit's overlay ladder, the
@@ -398,6 +409,7 @@ document.querySelectorAll(".scanrow").forEach(a => a.addEventListener("click", (
 <script src="{{ root }}/theme/kit.js" defer></script>
 {# fold.js before nav.js: a permalink's reveal runs after the restore. #}
 <script src="{{ root }}/static/fold.js" defer></script>
+<script src="{{ root }}/static/live.js" defer></script>
 <script src="{{ root }}/static/nav.js" defer></script>
 <script src="{{ root }}/static/lookup.js" defer></script>
 <script src="{{ root }}/theme/theme.js" defer></script>
