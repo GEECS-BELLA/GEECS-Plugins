@@ -362,12 +362,16 @@
 
   // The newest history item when it failed and nothing runs: its exit
   // message, said once per failed item (a reload says it again while it is
-  // still the latest). A stopped item is the operator's own Stop: no notice.
+  // still the latest), in the item's own word (failed, halted). A stopped
+  // item is the operator's own Stop: no notice.
   function failureNotice(q, shown) {
     var last = q && !q.running && q.finished[0];
     if (!last || last.state !== K.failed || last.item_uid === shown) return null;
-    var next = q.waiting.length ? "Start queue… runs what waits again." : "Start submits a new scan.";
-    return { uid: last.item_uid, text: "Last scan failed: " + (last.detail || last.summary) + ". The queue has stopped; " + next };
+    // The manager puts a failed item back at the front of the queue.
+    var next = q.waiting.length
+      ? " The queue has stopped with the scan back at the front: Start queue… runs it again; remove it from Waiting to skip it."
+      : " The queue has stopped.";
+    return { uid: last.item_uid, text: "Last scan " + (last.word || "failed") + ": " + (last.detail || last.summary) + "." + next };
   }
 
   function renderQueue() {
@@ -393,7 +397,7 @@
     } else {
       var lastDone = q.finished[0];
       $("now-plan").textContent = !lastDone ? "Idle."
-        : lastDone.state === K.failed ? "Idle. Last failed: " + (lastDone.detail || lastDone.summary)
+        : lastDone.state === K.failed ? "Idle. Last " + (lastDone.word || "failed") + ": " + (lastDone.detail || lastDone.summary)
         : "Idle. Last: " + lastDone.summary;
       $("now-by").textContent = "";
     }

@@ -19,10 +19,11 @@ from geecs_web_theme.testing import node_available
 _PKG = Path(__file__).resolve().parents[1] / "geecs_scanner"
 
 
-def _item(uid: str, state: str, detail: str = "") -> dict:
+def _item(uid: str, state: str, detail: str = "", word: str | None = None) -> dict:
     return {
         "item_uid": uid,
         "state": state,
+        "word": word or state,
         "summary": f"count · {uid}",
         "detail": detail,
     }
@@ -47,24 +48,48 @@ def _notices(cases: list[tuple[dict, str | None]]) -> list:
     return json.loads(out.stdout)
 
 
-def test_the_newest_failure_is_said_once() -> None:
+TIMEOUT = "Plan failed: TimeoutError: ca://bella:cam_x:save:SP"
+
+
+def _failed_queue(client: TestClient, preset_doc: dict, manager) -> dict:
+    """The demo's own ``/api/queue`` answer just after a failure."""
+    body = {"preset": preset_doc, "acknowledged": ["gateway_liveness"]}
+    assert client.post("/api/submit", json=body).status_code == 200
+    manager.fail(TIMEOUT)
+    return client.get("/api/queue").json()
+
+
+def test_a_failed_item_reaches_the_queue_answer_with_its_message(
+    client: TestClient, preset_doc: dict, manager
+) -> None:
+    q = _failed_queue(client, preset_doc, manager)
+    done = q["finished"][0]
+    assert done["state"] == "failed" and TIMEOUT in done["detail"]
+    assert q["running"] is None and q["waiting"], "the failed scan waits at the front"
+
+
+def test_the_newest_failure_is_said_once(
+    client: TestClient, preset_doc: dict, manager
+) -> None:
     if not node_available():  # pragma: no cover
         pytest.skip("node not available")
-    timeout = "Plan failed: TimeoutError: ca://bella:cam_x:save:SP"
-    failed = _item("a", "failed", timeout)
-    idle_failed = {"running": None, "waiting": [], "finished": [failed]}
-    with_waiting = {
-        "running": None,
-        "waiting": [_item("b", "queued")],
-        "finished": [failed],
-    }
-    first, again, waiting = _notices(
-        [(idle_failed, None), (idle_failed, "a"), (with_waiting, None)]
-    )
-    assert first["uid"] == "a"
-    assert timeout in first["text"] and "Start submits a new scan" in first["text"]
+    q = _failed_queue(client, preset_doc, manager)
+    uid = q["finished"][0]["item_uid"]
+    first, again = _notices([(q, None), (q, uid)])
+    assert first["uid"] == uid
+    assert first["text"].startswith("Last scan failed: ") and TIMEOUT in first["text"]
+    assert "back at the front" in first["text"] and "Start queue" in first["text"]
     assert again is None  # dismissed or already shown: never repeated
-    assert "Start queue" in waiting["text"]
+
+
+def test_a_halt_is_said_as_halted() -> None:
+    if not node_available():  # pragma: no cover
+        pytest.skip("node not available")
+    halted = _item("h", "failed", "halted by the manager", word="halted")
+    (notice,) = _notices(
+        [({"running": None, "waiting": [], "finished": [halted]}, None)]
+    )
+    assert notice["text"].startswith("Last scan halted: ")
 
 
 def test_no_notice_for_success_stop_running_or_an_older_failure() -> None:
@@ -77,18 +102,14 @@ def test_no_notice_for_success_stop_running_or_an_older_failure() -> None:
             {"running": None, "waiting": [], "finished": [_item("c", "ok"), failed]},
             None,
         ),
-        ({"running": None, "waiting": [], "finished": [_item("d", "degraded")]}, None),
+        (
+            {
+                "running": None,
+                "waiting": [],
+                "finished": [_item("d", "degraded", word="stopped")],
+            },
+            None,
+        ),
         ({"running": _item("e", "running"), "waiting": [], "finished": [failed]}, None),
     ]
     assert _notices(cases) == [None, None, None, None]
-
-
-def test_a_failed_item_reaches_the_queue_answer_with_its_message(
-    client: TestClient, preset_doc: dict, manager
-) -> None:
-    body = {"preset": preset_doc, "acknowledged": ["gateway_liveness"]}
-    assert client.post("/api/submit", json=body).status_code == 200
-    manager.fail("Plan failed: TimeoutError: ca://bella:cam_x:save:SP")
-    done = client.get("/api/queue").json()["finished"][0]
-    assert done["state"] == "failed"
-    assert "TimeoutError: ca://bella:cam_x:save:SP" in done["detail"]
