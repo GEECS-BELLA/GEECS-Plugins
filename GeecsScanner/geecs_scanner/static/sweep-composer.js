@@ -28,14 +28,17 @@
      start| / |step|) + 1, so a step that does not divide the span snaps to the
      nearest even division, (stop − start) / (points − 1), shown back. Start =
      stop puts every point at start: the step reads 0 and a typed one means one
-     point. One point has no step. */
+     point. One point has no step. Whichever of points and step was typed last
+     is kept when start or stop changes; the other follows. Display only: the
+     server's preview stays the authority on positions. */
+  function num_(x) { return String(x == null ? "" : x).trim() === "" ? NaN : Number(x); }
   function pointsToStep(start, stop, num) {
-    start = Number(start); stop = Number(stop); num = Number(num);
+    start = num_(start); stop = num_(stop); num = num_(num);
     if (!Number.isFinite(start) || !Number.isFinite(stop) || !Number.isInteger(num) || num < 2) return null;
     return (stop - start) / (num - 1);
   }
   function stepToPoints(start, stop, step) {
-    start = Number(start); stop = Number(stop); step = Math.abs(Number(step));
+    start = num_(start); stop = num_(stop); step = Math.abs(num_(step));
     if (!Number.isFinite(start) || !Number.isFinite(stop) || !Number.isFinite(step) || step === 0) return null;
     var num = Math.round(Math.abs(stop - start) / step) + 1;
     return {num: num, step: num < 2 ? null : pointsToStep(start, stop, num)};
@@ -98,13 +101,14 @@
       var num = row.querySelector('[data-field="num"]'), step = row.querySelector('[data-field="step"]'),
           hint = row.querySelector("[data-step-hint]");
       hint.textContent = "";
-      if (key !== "step") {
+      if (key === "step" || key === "num") a.keep = key;
+      if (key !== "step" && !(a.keep === "step" && stepToPoints(a.start, a.stop, a.step))) {
         step.value = stepText(pointsToStep(a.start, a.stop, a.num));
         if (Number(a.num) === 1) hint.textContent = "One point: start only, no step.";
         return;
       }
       var r = stepToPoints(a.start, a.stop, a.step);
-      if (!r) { hint.textContent = "Step: enter a non-zero number; points unchanged."; return; }
+      if (!r) { hint.textContent = Number.isFinite(num_(a.start)) && Number.isFinite(num_(a.stop)) ? "Step: enter a non-zero number; points unchanged." : "Enter start and stop first; points unchanged."; return; }
       a.num = r.num; num.value = r.num;
       if (r.step == null) hint.textContent = Number(a.start) === Number(a.stop) ? "Start = stop: one point." : "Step exceeds the range: one point, start only.";
       else if (Math.abs(Math.abs(r.step) - Math.abs(Number(a.step))) > 1e-9 * Math.abs(r.step)) hint.textContent = "Snapped to " + stepText(r.step) + " so " + r.num + " points land on start and stop.";

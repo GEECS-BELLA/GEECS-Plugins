@@ -140,19 +140,80 @@ console.log(JSON.stringify({
     assert result["text"] == ["0.1", "0.3333333333", ""]
 
 
-def test_the_step_is_never_submitted():
-    """The payload keeps the schema's range axis: start, stop, num and nothing else."""
-    result = run_js("""
-const c = window.GEECS_SWEEP.create(root, ()=>new Promise(()=>{}), ()=>{});
-c.load({trajectory:{kind:'axes',combine:'zip',snake:false,axes:[{kind:'range',axis:'A',relative:false,start:0,stop:2,num:5}]}});
-console.log(JSON.stringify(c.value()));
-""")
-    axis = result["trajectory"]["axes"][0]
+# Event plumbing for the composer's own listeners: the root's handlers
+# captured, attribute-value selectors and closest() over the stub's parents.
+EVENTS = r"""
+const listeners = {};
+root.addEventListener = (t, fn) => { listeners[t] = fn; };
+const plainQuery = Element.prototype.querySelector;
+Element.prototype.querySelector = function (s) {
+  const m = /^\[([\w-]+)="([^"]*)"\]$/.exec(s);
+  if (!m) return plainQuery.call(this, s);
+  for (const c of this.children) { if (c.attrs[m[1]] === m[2]) return c; const f = c.querySelector(s); if (f) return f; }
+  return null;
+};
+Element.prototype.closest = function (s) {
+  if (s === 'details') return disclosure;
+  const m = /^\[([\w-]+)\]$/.exec(s);
+  for (let n = this; n; n = n.parent) if (m && Object.hasOwn(n.attrs, m[1])) return n;
+  return null;
+};
+const c = window.GEECS_SWEEP.create(root, () => new Promise(() => {}), () => {});
+c.load({trajectory:{kind:'axes',combine:'zip',snake:false,axes:[{kind:'range',axis:'A',relative:false,start:0,stop:1,num:11}]}});
+const row = elements['#sweep-axes'].children[0];
+const f = k => row.querySelector('[data-field="' + k + '"]');
+const hint = () => row.querySelector('[data-step-hint]').textContent;
+function type(k, v) { const el = f(k); el.value = v; listeners.input({target: el}); }
+function leave(k) { listeners.change({target: f(k)}); }
+const seen = {};
+"""
+
+
+def test_typing_a_step_sets_points_and_is_never_submitted():
+    """The step reaches the payload only as its point count; the snap is shown."""
+    result = run_js(
+        EVENTS
+        + """
+seen.initial = f('step').value;
+type('step', '0.3');
+seen.snap = {num: f('num').value, step: f('step').value, hint: hint()};
+leave('step'); seen.left = f('step').value;
+seen.payload = c.value();
+console.log(JSON.stringify(seen));
+"""
+    )
+    assert result["initial"] == "0.1"
+    assert result["snap"]["num"] == 4 and result["snap"]["step"] == "0.3"
+    assert result["snap"]["hint"].startswith("Snapped to 0.3333333333")
+    assert result["left"] == "0.3333333333"
+    axis = result["payload"]["trajectory"]["axes"][0]
     assert axis == {
         "axis": "A",
         "relative": False,
         "kind": "range",
         "start": 0,
-        "stop": 2,
-        "num": 5,
+        "stop": 1,
+        "num": 4,
+    }
+
+
+def test_start_or_stop_keeps_whichever_was_typed_last():
+    """A typed step survives a new stop; typed points survive it too."""
+    result = run_js(
+        EVENTS
+        + """
+type('step', '0.5'); type('stop', '10');
+seen.keep_step = {num: f('num').value, step: f('step').value};
+type('num', '3'); type('stop', '4');
+seen.keep_points = {num: f('num').value, step: f('step').value};
+type('start', ''); type('step', '1');
+seen.blank_start = {num: f('num').value, hint: hint()};
+console.log(JSON.stringify(seen));
+"""
+    )
+    assert result["keep_step"] == {"num": 21, "step": "0.5"}
+    assert result["keep_points"] == {"num": "3", "step": "2"}
+    assert result["blank_start"] == {
+        "num": "3",
+        "hint": "Enter start and stop first; points unchanged.",
     }
