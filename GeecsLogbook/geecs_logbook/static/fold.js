@@ -5,19 +5,25 @@
  * the day reads as a list and a reader opens what they came for.
  *
  * What a viewer opens is remembered per viewer and per day, in
- * localStorage under `scanlog.open.<day>`: the ids of the open folds.
- * A reload — the browser's, or the one after a save — restores exactly
- * that, rather than whatever the template says. It is a per-viewer
+ * localStorage under `scanlog.open.<day>`: the ids of the folds they
+ * opened. A reload — the browser's, or the one after a save — restores
+ * exactly that, rather than whatever the template says. It is a per-viewer
  * convenience, never shared and never sent to the server, so a private
  * window (where storage throws) simply starts shut every time.
+ *
+ * Only the viewer's own toggles count: a toggle within a moment of a click
+ * or a key press. What a script opens on arrival — nav.js revealing a
+ * permalink's target and the folds around it — is shown, not remembered,
+ * so following a cross-reference once does not open that day for good.
  *
  * Expand all / Collapse all opens or shuts every fold on the page and
  * records the result. The button names whichever of the two would change
  * something.
  *
- * Your own saved note opens after the reload: editor.js leaves its id in
- * sessionStorage (`scanlog.justSaved`) before reloading, and this file
- * opens it and the folds around it, once.
+ * Your own saved notes open after the reload: editor.js leaves their ids
+ * in sessionStorage (`scanlog.justSaved`, a JSON list) before reloading,
+ * and this file opens them and the folds around them, once, and
+ * remembers them.
  *
  * The ops book keeps its own inline Collapse All and its `scanlog.expandAll`
  * key; this page never reads that key, so an ops-book preference cannot
@@ -36,6 +42,9 @@
   if (!host || !btn) return;
   const KEY = "scanlog.open." + (host.dataset.day || "");
   const JUST = "scanlog.justSaved";
+  /* How long after a click or key press a toggle still counts as the
+     viewer's: a <summary> click's toggle event follows within a frame. */
+  const GESTURE_MS = 1000;
   /* Every fold Expand all reaches. The lookup panel is not one: opening it
      reads the day's s-files, so only a click on it does. A scan's device
      list has no id and is not remembered on its own — it sits inside a
@@ -44,6 +53,11 @@
   const cards = () => [...document.querySelectorAll(SELECTOR)];
   const remembered = () => cards().filter((c) => c.id);
 
+  function byId(id) {
+    const el = document.getElementById(id);
+    return el && el.tagName === "DETAILS" ? el : null;
+  }
+
   function load() {
     try {
       const v = JSON.parse(localStorage.getItem(KEY) || "[]");
@@ -51,10 +65,10 @@
     } catch (e) { return new Set(); }
   }
 
-  /* Written from the page, not accumulated: a note deleted since drops
-     out on the next toggle. An empty set removes the key. */
+  /* Only ids still on the page are written, so a note deleted since drops
+     out. An empty set removes the key. */
   function store() {
-    const ids = remembered().filter((c) => c.open).map((c) => c.id);
+    const ids = [...opened].filter((id) => byId(id));
     try {
       if (ids.length) localStorage.setItem(KEY, JSON.stringify(ids));
       else localStorage.removeItem(KEY);
@@ -68,36 +82,55 @@
     btn.textContent = allOpen ? "Collapse all" : "Expand all";
   }
 
-  function byId(id) {
-    const el = document.getElementById(id);
-    return el && el.tagName === "DETAILS" ? el : null;
+  function openWithAncestors(id) {
+    for (let n = byId(id); n; n = n.parentElement) {
+      if (n.tagName === "DETAILS") { n.open = true; if (n.id) opened.add(n.id); }
+    }
   }
 
   // ------------------------------------------------------------ restore
-  load().forEach((id) => { const el = byId(id); if (el) el.open = true; });
+  const opened = load();
+  opened.forEach((id) => { const el = byId(id); if (el) el.open = true; });
 
   let just = null;
   try { just = sessionStorage.getItem(JUST); sessionStorage.removeItem(JUST); }
   catch (e) { /* private window */ }
   if (just) {
-    for (let n = byId(just); n; n = n.parentElement) {
-      if (n.tagName === "DETAILS") n.open = true;
-    }
+    let ids;
+    try { ids = JSON.parse(just); } catch (e) { ids = just; }
+    (Array.isArray(ids) ? ids : [ids]).forEach((id) => {
+      if (typeof id === "string") openWithAncestors(id);
+    });
   }
   store();
   label();
 
   // ------------------------------------------------------------ record
+  let gestureAt = -Infinity;
+  const gesture = () => { gestureAt = Date.now(); };
+  document.addEventListener("pointerdown", gesture, true);
+  document.addEventListener("keydown", gesture, true);
+  document.addEventListener("click", gesture, true);
+
   /* `toggle` does not bubble; a capturing listener on the document hears
-     every fold, the ones this file opens included. */
+     every fold. The label follows every toggle; the remembered set only
+     the viewer's own. */
   document.addEventListener("toggle", (ev) => {
     const t = ev.target;
-    if (t && t.matches && t.matches(SELECTOR)) { store(); label(); }
+    if (!t || !t.matches || !t.matches(SELECTOR)) return;
+    if (t.id && Date.now() - gestureAt <= GESTURE_MS) {
+      if (t.open) opened.add(t.id); else opened.delete(t.id);
+      store();
+    }
+    label();
   }, true);
 
   btn.addEventListener("click", () => {
     const expand = btn.dataset.expanded !== "true";
-    cards().forEach((c) => { c.open = expand; });
+    cards().forEach((c) => {
+      c.open = expand;
+      if (c.id) { if (expand) opened.add(c.id); else opened.delete(c.id); }
+    });
     store();
     label();
   });

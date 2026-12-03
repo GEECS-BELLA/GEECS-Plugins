@@ -343,13 +343,17 @@ remembered folds because `fold.js` is loaded before it.
 **Folds.** The scan log's day page renders every fold shut — the Day
 intro, Summary and Calibrations sections, the scans and the notes — and
 `static/fold.js` reopens the ones this viewer opened on this day,
-remembered in `localStorage` under `scanlog.open.<day>` (the open folds'
-ids, written from the page on every toggle, so a deleted note drops out).
-Expand all / Collapse all opens or shuts every fold and records it; the
-lookup panel is never one of them (opening it reads every s-file). A
-viewer's own saved note opens after the save's reload: `editor.js` leaves
-its id in `sessionStorage` (`scanlog.justSaved`), and `fold.js` opens it
-and the folds around it, once. The ops book is unchanged: it draws its
+remembered in `localStorage` under `scanlog.open.<day>` (the ids; only
+those still on the page are written, so a deleted note drops out). Only
+the viewer's own toggles count — a toggle within a second of a click or
+key press — so what a script opens on arrival (nav.js revealing a
+permalink's target) is shown but not remembered. Expand all / Collapse
+all opens or shuts every fold and records it; the lookup panel is never
+one of them (opening it reads every s-file). The viewer's own saved
+notes open after the reload: `editor.js` leaves their ids in
+`sessionStorage` (`scanlog.justSaved`, a JSON list — one note after a
+save, every copied note after a section copy), and `fold.js` opens them
+and the folds around them, once. The ops book is unchanged: it draws its
 notes open (`entry_article(open=true)`, the default) with its own inline
 Collapse All under `scanlog.expandAll`, a key the day page never reads —
 a viewer who once pressed Expand all there would otherwise reopen every

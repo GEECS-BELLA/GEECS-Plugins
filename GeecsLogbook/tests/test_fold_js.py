@@ -77,11 +77,18 @@ const document = {
   addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
 };
 vm.runInNewContext(fs.readFileSync(src, "utf8"),
-  { document, localStorage: local, sessionStorage: session, JSON, Set, Array });
+  { document, localStorage: local, sessionStorage: session, JSON, Set, Array, Date });
 
+/* A bare id is the viewer's toggle (a pointerdown first, as a click on a
+   <summary> has); "script:<id>" is a toggle no gesture preceded — nav.js
+   opening a permalink's target on arrival. */
 for (const step of c.steps || []) {
   if (step === "click") btn._click();
-  else byId[step].open = !byId[step].open;
+  else if (step.startsWith("script:")) { const el = byId[step.slice(7)]; el.open = !el.open; }
+  else {
+    (listeners.pointerdown || []).forEach((fn) => fn({}));
+    byId[step].open = !byId[step].open;
+  }
 }
 console.log(JSON.stringify({
   open: all.filter((e) => e.open).map((e) => e.id || "devlist"),
@@ -151,7 +158,7 @@ def test_expand_all_then_collapse_all() -> None:
 
 def test_your_saved_note_opens_with_its_scan_once() -> None:
     """The note editor.js names opens, and the scan around it; the hand-off is consumed."""
-    out = run({"session": {"scanlog.justSaved": "entry-3"}})
+    out = run({"session": {"scanlog.justSaved": json.dumps(["entry-3"])}})
     assert sorted(out["open"]) == ["Scan002", "entry-3"]
     assert out["session"] == {}
     assert sorted(json.loads(out["local"][KEY])) == ["Scan002", "entry-3"]
@@ -169,3 +176,21 @@ def test_a_private_window_starts_shut_and_still_works() -> None:
     out = run({"local": "throws", "session": "throws", "steps": ["click"]})
     assert sorted(out["open"]) == sorted(IDS + ["devlist"])
     assert out["label"] == "Collapse all"
+
+
+def test_a_copy_opens_every_copied_note() -> None:
+    """A section copy names several notes; each opens, and a bare id (the older form) still works."""
+    out = run({"session": {"scanlog.justSaved": json.dumps(["entry-1", "entry-2"])}})
+    assert sorted(out["open"]) == ["entry-1", "entry-2"]
+    out = run({"session": {"scanlog.justSaved": "entry-1"}})
+    assert out["open"] == ["entry-1"]
+
+
+def test_an_arrival_is_shown_not_remembered() -> None:
+    """What a script opens with no gesture (a permalink's reveal) is open but not stored."""
+    out = run({"steps": ["script:Scan002", "script:entry-3"]})
+    assert sorted(out["open"]) == ["Scan002", "entry-3"]
+    assert KEY not in out["local"]
+    # and the viewer's own toggle afterwards is still recorded, alone
+    out = run({"steps": ["script:Scan002", "entry-1"]})
+    assert json.loads(out["local"][KEY]) == ["entry-1"]
