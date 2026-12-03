@@ -7,13 +7,13 @@ each scan, cropped to the recipes' static ROI) are read through the two
 recipes and their jaw shifts checked against the study's own analysis of
 the same scans (median frames; stored in ``data/expected/test_slit_edges``).
 One ``integration`` test reads whole flashlight scans from the data share
-(``GEECS_DATA_ROOT``) and checks the jaw-step sequence the study published.
+(through ``ScanPaths`` and config.ini) and checks the jaw-step sequence the study published.
 """
 
 from __future__ import annotations
 
 import glob
-import os
+
 from pathlib import Path
 
 import numpy as np
@@ -197,6 +197,15 @@ def test_dark_gap_edges_sit_at_each_faces_own_level():
     assert 140 <= e.left <= 150 and 175 <= e.right <= 185
 
 
+def test_a_window_cut_below_half_its_width_is_an_error():
+    # Offset 20, width 30: the left window is (left − 50, left − 20), cut at 0.
+    # A stripe from 45 keeps 24 samples (at least half: fine); one from 30
+    # keeps 9, under half of 30, and is refused.
+    slit_edges(stripe(left=45, right=75), "bright_gap", (0.5,), 20, 30)
+    with pytest.raises(ValueError, match="half|fall off"):
+        slit_edges(stripe(left=30, right=60), "bright_gap", (0.5,), 20, 30)
+
+
 def test_a_window_off_the_profile_is_an_error():
     with pytest.raises(ValueError, match="fall off"):
         slit_edges(stripe(left=10, right=40), "bright_gap", (0.5,), 20, 30)
@@ -367,7 +376,8 @@ def test_both_recipes_compile_and_emit_the_six_scalars():
 
 # -- whole scans on the share ------------------------------------------------
 
-DAY = "Undulator/Y2026/12-Dec/26_1202/scans"
+#: The experiment the 26_1202 scans belong to (resolved by ScanPaths through config.ini).
+EXPERIMENT = "Undulator"
 
 #: The study's flashlight steps (``side_studies/slit_jaws/result.yaml``):
 #: scan pairs, the jaw that moved between them, mm, and the tolerance. The
@@ -391,13 +401,24 @@ FLASHLIGHT_STEPS = [
 def test_flashlight_scans_reproduce_the_studys_jaw_steps():
     from PIL import Image
 
-    root = os.environ.get("GEECS_DATA_ROOT")
-    if not root or not (Path(root) / DAY).is_dir():
-        pytest.skip("26_1202 scans not reachable (set GEECS_DATA_ROOT)")
+    from geecs_data_utils import ScanPaths
+
+    def scan_folder(n: int) -> Path:
+        tag = ScanPaths.get_scan_tag(2026, 12, 2, n, experiment=EXPERIMENT)
+        return Path(ScanPaths(tag=tag).get_folder())
+
+    try:
+        scan_folder(6)
+    except (
+        OSError,
+        ValueError,
+        AttributeError,
+    ) as exc:  # no config, no share, no folder
+        pytest.skip(f"26_1202 scans not reachable through ScanPaths: {exc}")
     compiled = recipe(ROOMLIGHT)
 
     def scan(n: int) -> dict[str, float]:
-        folder = Path(root) / DAY / f"Scan{n:03d}" / "UC_ChicaneSlit"
+        folder = scan_folder(n) / "UC_ChicaneSlit"
         reads = [
             analyze_compiled(np.array(Image.open(f)), compiled).scalars
             for f in sorted(glob.glob(str(folder / "*.png")))

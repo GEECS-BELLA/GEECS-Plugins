@@ -191,8 +191,8 @@ def slit_edges(
     own face level (the median between the gap and that side's window) and
     the bottom of the band, so a level ``f`` is crossed where the profile
     has climbed ``f`` of the way to the face; the crossings are of that
-    normalised depth at ``1 − f``. Raises ``ValueError`` when a window falls
-    off the profile.
+    normalised depth at ``1 − f``. Raises ``ValueError`` when the profile cuts
+    either window to less than half its width.
     """
     p = np.asarray(profile, dtype=float)
     n = p.size
@@ -205,9 +205,11 @@ def slit_edges(
         gap.right + background_offset + 1 + background_width,
         n,
     )
-    if lw[1] - lw[0] < 2 or rw[1] - rw[0] < 2:
+    least = max(2, (background_width + 1) // 2)
+    if lw[1] - lw[0] < least or rw[1] - rw[0] < least:
         raise ValueError(
-            f"background windows {lw}, {rw} fall off the profile (gap at {gap.left}–{gap.right})"
+            f"background windows {lw}, {rw} fall off the profile: each needs "
+            f"{least} of its {background_width} samples (gap at {gap.left}–{gap.right})"
         )
     x = np.arange(n, dtype=float)
     xs = np.r_[x[lw[0] : lw[1]], x[rw[0] : rw[1]]]
