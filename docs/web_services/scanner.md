@@ -196,10 +196,13 @@ opens this page.
   and something waits. While the queue is stopped with items waiting, Add
   to Queue refuses until you start, remove or clear them.
 - **Devices · move** — every numeric settable variable of the experiment,
-  straight from the GEECS database, behind a type-ahead: type any fragment
-  of the device, the variable or its alias to narrow the list. Pick one and
-  the page shows its live **readback** (the gateway's readback PV, never the
-  setpoint) with the reading's age; enter a value and **Move** queues a
+  from the GEECS database and from the devices served by their own EPICS
+  IOCs (`native_devices.yaml`: a supply's current, a motor's axes, with the
+  units and limits their records hold), behind a type-ahead: type any
+  fragment of the device, the variable or its alias to narrow the list.
+  Pick one and the page shows its live **readback** (the gateway's readback
+  PV, or a native axis's own — a motor's `.RBV` — never the setpoint) with
+  the reading's age; enter a value and **Move** queues a
   single move. Moves run only while the worker environment is open and
   not reopening and the queue is idle — the panel's chip says `idle`, or
   why a move is held (a plan running, items waiting, the environment

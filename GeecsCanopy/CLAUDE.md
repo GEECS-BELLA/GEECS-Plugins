@@ -125,7 +125,9 @@ deploy/
   it in `attempt` (unless the journal cannot take one). An operator
   sequence is a setup (GEECS-Schemas' `Setup`, `setups/<name>.yaml`, the
   file the worker's `apply_setup` reads; one document, two executors, one
-  step-variable grammar: `split_step_variable`), applied by `actions.py`
+  step-variable grammar: `split_step_variable`, plus `actions.target()`'s
+  two worker spellings: a name matched ignoring case, and a settable named
+  by its readback, `current`, setting its tolerance-confirmed setpoint), applied by `actions.py`
   from a screen button: never by Bluesky, never scripted in a screen.
   Verdicts follow `Planning/operator_surfaces.md` §3 and these rules, each
   pinned by a test in `tests/test_module.py`: freshness is the producing

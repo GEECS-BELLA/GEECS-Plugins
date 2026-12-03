@@ -220,6 +220,7 @@ def test_recipe_schema_binds_the_registry_vocabulary():
         "magspec",
         "none",
         "pulsed_wire",
+        "slit_edges",
         "spectral_interferometry",
     }
     assert schema["$defs"]["RoiSpec"]["x-ndim"] == [1, 2]

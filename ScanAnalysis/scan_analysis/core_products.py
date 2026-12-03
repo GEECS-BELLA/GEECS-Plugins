@@ -90,6 +90,57 @@ def bin_of_shot(rows: pd.DataFrame) -> dict[int, int]:
     }
 
 
+def prepare_average(
+    recipe: CompiledRecipe, average: Measurement | None
+) -> Measurement | None:
+    """Give a noscan average the overlays its measure's figure layout draws.
+
+    The one preparation of a noscan average for its figure, shared by the
+    run's product planning and the editor's summary preview
+    (``core_preview.preview_summary``), so the two draw the same picture.
+    A noscan average keeps no shot overlays (``engine.average``). When the
+    measure names a per-shot figure layout (``Measurement.layout``) and
+    needs nothing bound (no service, frame input, table or channel), the
+    averaged frame is measured once more with the recipe's measure and
+    its overlays — edges, profile — go on the average. Only the overlays:
+    the average's scalars stay the means of the shots' (the core's rule,
+    never re-analyse the averaged frame for mean scalars), so the figure's
+    numbers are the scan's. A measure that fails on the averaged frame
+    leaves the average as it was, with a note.
+    """
+    from geecs_analysis.pipeline import apply_measure
+    from geecs_analysis.registry import measure_definition
+
+    spec = recipe.analysis.measure
+    declared = measure_definition(spec)
+    if (
+        average is None
+        or average.layout is None
+        or average.overlays
+        or declared.service is not None
+        or declared.input_field is not None
+        or declared.tables
+        or declared.channels
+    ):
+        return average
+    try:
+        remeasured = apply_measure(average.frame, spec)
+    except (ValueError, ArithmeticError) as exc:  # the figure is optional
+        return Measurement(
+            average.scalars,
+            average.frame,
+            notes=(*average.notes, f"Average not re-measured for its figure: {exc}"),
+            layout=average.layout,
+        )
+    return Measurement(
+        average.scalars,
+        average.frame,
+        remeasured.overlays,
+        notes=average.notes,
+        layout=average.layout,
+    )
+
+
 class ProductCollector:
     """Fold successful outcomes into the scan's products as the run streams them.
 
@@ -270,7 +321,7 @@ class ProductCollector:
         sort_sigma: float | None,
         parameter_column: str | None,
     ) -> ProductPlan:
-        average = self._whole.result()
+        average = prepare_average(self.recipe, self._whole.result())
         singles = (Product("average", average),) if average is not None else ()
         notes = (
             []

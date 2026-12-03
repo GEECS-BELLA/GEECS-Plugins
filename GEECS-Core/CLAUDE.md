@@ -2,8 +2,9 @@
 
 The GEECS access **library**: UDP/TCP wire protocol (`transport/`, including
 `scan_mode` — Master Control's scan-mode device protocol, client side),
-experiment MySQL DB (`db/`), PV naming contract (`pv_naming`), the one
-`GeecsError` tree (`exceptions`), the wire-protocol test doubles
+experiment MySQL DB (`db/`), PV naming contract (`pv_naming`), the shot
+gate's frame (`shot_gate`, protocol v1), the one `GeecsError` tree
+(`exceptions`), the wire-protocol test doubles
 (`testing/`: `FakeGeecsServer` and the scan-mode `FakeScanModeGroup`, plus
 the shared test fakes `patch_geecs_db` and `hand_fed_udp_client`), and
 the entry-level synchronous `GeecsDevice` client (`client/`).
@@ -15,7 +16,8 @@ GEECS devices needs it) and the config.ini stance. This package's value is
 what it refuses to contain.
 
 Consumers: GeecsCAGateway and GeecsPvaGateway (servers built on it),
-GeecsBluesky and GeecsScanner (`GeecsDb`, `pv_naming`, exceptions), and
+GeecsBluesky and GeecsScanner (`GeecsDb`, `pv_naming`, exceptions,
+`shot_gate`), GEECS-Interlocks (`client`, `shot_gate`), and
 end-user scripts (`client`). It was extracted from GeecsCAGateway
 (2026-08-20) — the operational wire-protocol history ("quirks that bit us")
 still lives in `GeecsCAGateway/CLAUDE.md`.

@@ -25,6 +25,8 @@ from typing import TYPE_CHECKING, Optional, Sequence
 import numpy as np
 from geecs_analysis.engine.compiled import analyze_compiled
 from geecs_analysis.engine.average import average_results
+
+from scan_analysis.core_products import prepare_average
 from geecs_analysis.recipe import AnalysisDocument, figure_of, summaries_of
 from geecs_analysis.registry import summary_definition
 from geecs_analysis.render import RenderError
@@ -129,7 +131,10 @@ def preview_summary(
     results = [measure_frame(prepared, array) for array in arrays]
     figure = figure_of(document)
     if summary_definition(options).consumes == "average":
-        averaged = average_results(results, prepared.recipe, mode="noscan")
+        averaged = prepare_average(
+            prepared.recipe,
+            average_results(results, prepared.recipe, mode="noscan"),
+        )
         if averaged is None:
             raise RenderError("the frames do not average: their shapes differ")
         return draw_summary(options, [averaged], [None], label, figure).figure

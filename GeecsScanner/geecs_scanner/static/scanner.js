@@ -1117,7 +1117,8 @@
   // The list is every numeric settable of the experiment, aliased ones first
   // (the DB's curated short names); the option VALUE is always the canonical
   // Device:Variable — what the request stores. The readback beside it is the
-  // gateway's readback PV, never the :SP echo.
+  // gateway's readback PV (a native axis: its own, a motor's .RBV), never the
+  // :SP echo.
   function settableFor(name) {
     return S.settables.filter(function (s) { return s.name === name; })[0] || null;
   }

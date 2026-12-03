@@ -1,23 +1,19 @@
-"""The shot gate's wire format: the snapshot as the JSON frame GeecsBluesky's ``ShotGate`` reads.
+"""The shot gate: the snapshot as the frame GeecsBluesky's ``ShotGate`` reads.
 
 A trigger profile's ``shot_gate: {host, port}`` names this server's gate
 port; the scan worker then holds every strict single-shot fire until a
-frame says safe (``geecs_bluesky.shot_gate``, protocol v1). The frame is
-the same 4-byte big-endian length prefix as the Master Control stream's,
-then UTF-8 JSON::
-
-    {"v": 1, "ok": true, "reason": "",
-     "interlocks": {"<name>": {"unsafe": false, "diagnostic": "",
-                               "data_stamp": 1795562899.04}}}
+frame says safe. The frame itself (protocol v1: the length prefix, the
+JSON body, what makes it safe) is :mod:`geecs_core.shot_gate`, which the
+worker reads with; this module only decides what this server puts in it:
 
 - ``ok`` is the snapshot's verdict: at least one interlock armed and every
   armed one OK. ``reason`` says why not.
 - ``interlocks`` lists the armed interlocks only (an ``off`` one is not in
   the verdict). None armed, or no interlocks file, sends an empty object,
-  which the client reads as not safe.
+  which the reader takes as not safe.
 - ``data_stamp`` (Unix seconds, this server's clock) is when the oldest
   device reading the interlock's verdict rests on arrived here. After a
-  fire the client counts a verdict only once every stamp is later than the
+  fire the worker counts a verdict only once every stamp is later than the
   fire (+ its ``holdoff_s``), so a shot never fires on readings taken
   before the last one. External (UDP) signals carry no stamp: a sender
   reports on a change, so its last packet may rightly predate the fire.
@@ -28,8 +24,9 @@ then UTF-8 JSON::
   delayed in transit past the fire counts as fresh, which the profile's
   ``holdoff_s`` covers. A device whose frames permanently leave out a
   watched variable keeps that variable's last value under a fresh stamp
-  (GEECS frames normally carry every subscribed variable). The worker compares stamps with its own clock, so
-  the two hosts' clocks must agree (the same host on a services box).
+  (GEECS frames normally carry every subscribed variable). The worker
+  compares stamps with its own clock, so the two hosts' clocks must agree
+  (the same host on a services box).
 - A stalled evaluation sends ``ok: false`` with one unsafe entry naming
   the server, never the last verdict again.
 
@@ -38,13 +35,10 @@ Nothing here imports the web stack.
 
 from __future__ import annotations
 
-import json
+from geecs_core.shot_gate import InterlockVerdict, render_frame
 
 from geecs_interlocks.monitor import Snapshot
 from geecs_interlocks.wire import STALLED_NAME
-
-#: The protocol version this server sends (``geecs_bluesky.shot_gate.PROTOCOL_VERSION``).
-GATE_PROTOCOL_VERSION = 1
 
 
 def _reason(snapshot: Snapshot) -> str:
@@ -61,36 +55,21 @@ def _reason(snapshot: Snapshot) -> str:
 def render_gate(snapshot: Snapshot) -> str:
     """The JSON body one gate frame carries for *snapshot*."""
     safe = snapshot.safe
-    body = {
-        "v": GATE_PROTOCOL_VERSION,
-        "ok": safe,
-        "reason": "" if safe else _reason(snapshot),
-        "interlocks": {
-            s.name: {
-                "unsafe": s.unsafe,
-                "diagnostic": s.diagnostic,
-                "data_stamp": s.data_stamp,
-            }
+    return render_frame(
+        safe,
+        "" if safe else _reason(snapshot),
+        {
+            s.name: InterlockVerdict(s.unsafe, s.diagnostic, s.data_stamp)
             for s in snapshot.statuses
             if s.armed
         },
-    }
-    return json.dumps(body, allow_nan=False)
+    )
 
 
 def render_gate_stalled(age_s: float) -> str:
     """The gate frame sent while no snapshot has replaced the last for *age_s*: not safe."""
     why = f"evaluation stopped {age_s:.0f} s ago"
-    return json.dumps(
-        {
-            "v": GATE_PROTOCOL_VERSION,
-            "ok": False,
-            "reason": why,
-            "interlocks": {
-                STALLED_NAME: {"unsafe": True, "diagnostic": why, "data_stamp": None}
-            },
-        }
-    )
+    return render_frame(False, why, {STALLED_NAME: InterlockVerdict(True, why)})
 
 
-__all__ = ["GATE_PROTOCOL_VERSION", "render_gate", "render_gate_stalled"]
+__all__ = ["render_gate", "render_gate_stalled"]

@@ -495,7 +495,8 @@ def _role_candidates(variable: str, family: FamilyFile | None) -> set[str]:
     """Every role a step's *variable* may name on a device of *family*, folded.
 
     A superset of what :func:`split_step_variable` (the module's grammar)
-    reads, so every role either executor writes is asked about: the
+    and GeecsCanopy's ``actions.target()`` (case, a settable named by its
+    readback) read, so every role either executor writes is asked about: the
     variable itself and the part after an axis (``m1.val``); a role
     whose name or record suffix it is (the worker names a supply's settable
     by its readback record); a bare axis's setpoint; and every role whose

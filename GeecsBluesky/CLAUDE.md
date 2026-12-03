@@ -179,10 +179,10 @@ geecs_bluesky/
                             #   worker's bind and the client's expansion
   log_markers.py            # log-line strings clients parse from the manager's text stream
   utils.py                  # safe_name, identifier_name, resolve_annotations
-  shot_gate.py              # ShotGate — a facility's software interlock server (one way,
-                            #   length-prefixed JSON frames): the reader, the heartbeat, one
-                            #   fresh verdict per fire by data_stamp, fail closed (stdlib
-                            #   only: the scanner's chip runs a reader too)
+  shot_gate.py              # ShotGate — the reader of a shot gate (the frame itself is
+                            #   geecs_core.shot_gate, shared with GEECS-Interlocks): the
+                            #   heartbeat, one fresh verdict per fire by data_stamp, fail
+                            #   closed (stdlib + GEECS-Core only: the scanner's chip runs one)
 qserver/                    # the worker: launcher, startup profile, permissions, deploy/
 ```
 
@@ -257,8 +257,7 @@ qserver/                    # the worker: launcher, startup profile, permissions
   device (every axis's readback) with the `.scalars` view; a telemetry
   candidate (an axis read costs no shot).  `stop()` writes `.STOP`.  No
   `connected_status`: the liveness gate does not judge it yet (the
-  design's grown gate is a later slice, with the scanner's settables
-  list and the archive pass).
+  design's grown gate is a later slice).
 - **`NativeSetpointDevice`** (`devices/native_setpoint.py`,
   `NATIVE_DEVICES.md` §8) — a supply served by plain records (the
   registry's `setpoint_device`, the CAEN Easy-Driver pattern): one noun per
@@ -622,10 +621,12 @@ across runs and profiles, and each profile's view keeps its own hold
 settings; `ShotControl.shot_gate` the profile's; `plans/shot_gate.py` the
 plan stubs.  The rules:
 
-- **The protocol** (v1): a 4-byte big-endian length then UTF-8 JSON, a
-  frame on connect and every ~0.1 s.  Safe only when `ok` and the
-  interlocks (at least one) all say safe; another version or a malformed
-  frame is not safe.  No frame for `HEARTBEAT_S` (1 s), or one over
+- **The protocol** (v1) is `geecs_core.shot_gate`, the one module the
+  server (GEECS-Interlocks' `gate.py`) renders with and this reader parses
+  with: a 4-byte big-endian length then UTF-8 JSON, a frame on connect and
+  every ~0.1 s.  Safe only when `ok` and the interlocks (at least one) all
+  say safe; another version or a malformed frame is not safe.  A change to
+  the frame is a change there and bumps `v`.  No frame for `HEARTBEAT_S` (1 s), or one over
   `MAX_FRAME` (64 KiB): not safe, drop and reconnect.  At the run's start
   the gate must connect **and deliver a frame** within 5 s, or the run is
   refused (`GeecsShotGateError`) before the box is driven and before the
@@ -634,10 +635,13 @@ plan stubs.  The rules:
   next only when every `data_stamp` it carries is later than the fire
   (+ `holdoff_s`), so it rests on data taken after the shot; a frame
   carrying none must be *received* that late.  The comparison is the
-  devices' clocks against the worker's: `holdoff_s` covers a device clock
-  **ahead** of the worker's; one **behind** it by more than the shot's
-  latency makes no verdict count, so every shot holds until the pause
-  (the clocks must agree, or the server sends null stamps).  Before the
+  stamping clock against the worker's — under GEECS-Interlocks the
+  server's own (a stamp is when a reading *arrived* there), never a
+  device's: `holdoff_s` covers that clock **ahead** of the worker's (and a
+  reading delayed in transit past the fire); one **behind** it by more
+  than the shot's latency makes no verdict count, so every shot holds
+  until the pause (the clocks must agree, or the server sends null
+  stamps).  Before the
   first fire any safe frame permits.
 - **It governs the SINGLESHOT put, nothing else** (`registry.gate_for_run`):
   every strict `count` / `sweep` / `optimize` fire and every
@@ -665,8 +669,8 @@ plan stubs.  The rules:
   hold and the fire pauses once its lapses have lasted `hold_pause_s`
   (`pause_on_lapses`: timed from its first lapse, again after any pause).  Each row records `gate_hold_s`, the waiting alone
   (never a pause), the server's time to clear the shot.
-- **Swap points**: `parse_frame` (the frame's body) and `read_frames` (the
-  framing); the freshness rule is `ShotGate.permits`.
+- **Swap points**: `ShotGate(parse=)` (default `geecs_core.shot_gate.parse_frame`)
+  and `read_frames` (the framing); the freshness rule is `ShotGate.permits`.
 - **The reader lives for its run** (`plans.shot_gate.gated`, and the
   optimize plan's cleanup): opened before the claim, stopped when the run
   ends, a refused open included. A halt skips Bluesky's finalizers, so a

@@ -18,6 +18,10 @@ geecs_core/
                     #   THIS module; naming must never drift by copy
   configs_repo.py   # the client site profile (config.ini) and the configs
                     #   repository's per-experiment files (stdlib-only)
+  shot_gate.py      # contract: the shot gate's frame, protocol v1 (stdlib-
+                    #   only) — GEECS-Interlocks renders it, GeecsBluesky's
+                    #   ShotGate (and the scanner's chip) reads it; one
+                    #   module, so the two sides never drift by copy
   epics_env.py      # config.ini [epics]/[pva] → EPICS_*_ADDR_LIST, applied
                     #   before a CA client imports aioca (stdlib-only) —
                     #   every CA client that takes its addressing from
@@ -85,6 +89,14 @@ geecs_core/
    worker (#1084). Admitted as wire protocol: stdlib-only, with an offline
    fake every consumer's tests can import, and expected to shrink when the
    device-side contract that issue describes replaces the TCP channel.
+   A fifth, on the `pv_naming` precedent: `shot_gate.py`, the shot gate's
+   frame (a permission-to-fire server's verdict, read before every fire).
+   Its producer (GEECS-Interlocks) and its consumers (GeecsBluesky's
+   reader, the web scanner's chip) may not import each other, and before
+   it lived here the server's test loaded the client's source by path to
+   keep the two in step. Admitted as a contract: stdlib-only, the frame
+   alone — the reader, its connection and the freshness rule stay in
+   GeecsBluesky, what a server puts in the frame stays in the server.
 
 Two supporting conventions:
 
