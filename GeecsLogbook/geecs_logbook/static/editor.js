@@ -586,6 +586,15 @@
     }
   }
 
+  /* The scan log renders every note shut; fold.js opens the notes named
+     here, once, after the reload that follows a save or a copy. The ops
+     book draws its notes open and has no reader for the key. */
+  function justSaved(entryIds) {
+    if (BOOK !== "scans" || !entryIds.length) return;
+    try { sessionStorage.setItem("scanlog.justSaved", JSON.stringify(entryIds.map((id) => `entry-${id}`))); }
+    catch (e) { /* private window */ }
+  }
+
   function save(form) {
     return exclusive(form, async () => {
       const ta = form.querySelector(".ta");
@@ -606,6 +615,7 @@
         } else {
           await ensureEntry(form);
         }
+        if (form.dataset.entry) justSaved([form.dataset.entry]);
         location.reload();
       } catch (err) { if (!err.silent) fail(form, err); }
     });
@@ -752,7 +762,11 @@
       const name = authorName(form); if (!name) return;
       const btn = form.querySelector("button[type=submit]");
       btn.disabled = true;
-      try { await startSection(form, name); location.reload(); }
+      try {
+        const copied = await startSection(form, name);
+        if (Array.isArray(copied)) justSaved(copied.map((e) => e.entry_id));
+        location.reload();
+      }
       catch (err) { btn.disabled = false; fail(form, err); }
     });
   });

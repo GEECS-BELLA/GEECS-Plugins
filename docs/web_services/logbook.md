@@ -25,8 +25,12 @@ those facts, so they can never disagree with the data.
   run-specific calibrations in use).
 - The rail has a calendar (**Go to a day**), previous and next day, and
   a list of the day's scans to jump to.
-- Each scan block folds; **Collapse all** / **Expand all** folds them
-  together, and a day with many scans opens folded.
+- Everything starts folded: the day sections, the scans and the notes
+  (a folded note still shows its first words). Open what you want to
+  read; the page remembers what you opened on each day, in your browser,
+  so a reload or a save leaves it as you had it. **Expand all** /
+  **Collapse all** opens or folds everything at once. A note you have
+  just saved opens.
 - **Ops book →** in the header goes to this month's ops book, and the
   day page says how many ops notes were written that day.
 
