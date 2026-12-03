@@ -13,6 +13,7 @@ from . import (
     magspec,
     none,
     pulsed_wire,
+    slit,
     spectral_interferometry,
 )
 
@@ -29,5 +30,6 @@ __all__ = [
     "magspec",
     "none",
     "pulsed_wire",
+    "slit",
     "spectral_interferometry",
 ]
