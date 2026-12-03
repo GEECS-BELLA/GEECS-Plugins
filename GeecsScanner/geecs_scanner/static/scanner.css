@@ -51,16 +51,16 @@
 .kit .rail h4 a{color:inherit}
 
 /* New scan: the fields every scan type needs, then a hairline, then the part
-   the mode buttons swap. A rule, not a box — the kit spends border+fill+radius
+   the mode buttons swap, then the device table. A rule, not a box — the kit spends border+fill+radius
    on .panel alone, and a second frame inside one competes with it. */
 .kit #submit .rule{height:var(--bw);background:var(--rule-soft);margin:2px 0}
 
 /* Scanner-specific inline trajectory editor and read-only plot layout. */
 .kit .sweep-layout { display:grid; grid-template-columns:11rem minmax(0,1fr); gap:calc(var(--gap) * 1.5); align-items:start; }
 .kit .sweep-axis { margin-bottom:var(--gap); }
-.kit .sweep-axis-fields { display:grid; grid-template-columns:minmax(12rem,1.7fr) minmax(8rem,1fr) repeat(3,minmax(4.2rem,.65fr)); gap:calc(var(--gap) * .65); }
+.kit .sweep-axis-fields { display:grid; grid-template-columns:minmax(12rem,1.7fr) minmax(8rem,1fr) repeat(4,minmax(4.2rem,.65fr)); gap:calc(var(--gap) * .65); }
 .kit .sweep-axis-fields textarea { min-height:3rem; resize:vertical; }
-.kit .sweep-axis-fields .field:has(textarea) { grid-column:span 3; }
+.kit .sweep-axis-fields .field:has(textarea) { grid-column:span 4; }
 .kit .sweep-plots { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:var(--gap); }
 .kit .trajectory-chart { margin:0; padding:calc(var(--gap) * .65); min-width:0; max-width:34rem; }
 .kit .trajectory-chart figcaption { overflow-wrap:anywhere; font-weight:600; }
@@ -71,8 +71,14 @@
 .kit .trajectory-dot { fill:var(--accent); }
 @media(max-width:1000px) {
   .kit .sweep-layout { grid-template-columns:1fr; }
-  .kit .sweep-axis-fields { grid-template-columns:repeat(3,minmax(0,1fr)); }
-  .kit .sweep-axis-fields .field:first-child { grid-column:span 2; }
+}
+/* An axis row narrower than its six fields: variable and spacing over start,
+   stop, points and step, so the step stays beside the points. */
+.kit .sweep-axis { container-type:inline-size; }
+@container (max-width:44rem) {
+  .kit .sweep-axis[data-pattern="false"] .sweep-axis-fields { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .kit .sweep-axis[data-pattern="false"] .sweep-axis-fields .field:nth-child(-n+2) { grid-column:span 2; }
+  .kit .sweep-axis[data-pattern="false"] .sweep-axis-fields .field:has(textarea) { grid-column:1 / -1; }
 }
 
 .kit .sweep-axis[data-pattern="true"] .sweep-axis-fields { grid-template-columns:1fr; }

@@ -100,3 +100,59 @@ disclosure.ontoggle();
 console.log(JSON.stringify({collapsed,count,first,after:table.children.length}));
 """)
     assert result == {"collapsed": 0, "count": 1, "first": "11", "after": 1}
+
+
+def test_step_and_points_convert_both_ways_and_snap():
+    """A range axis's step is the points said another way; an uneven step snaps."""
+    result = run_js("""
+const G = window.GEECS_SWEEP;
+console.log(JSON.stringify({
+  even: G.stepToPoints(0, 1, 0.1),
+  uneven: G.stepToPoints(0, 1, 0.3),
+  negative_step: G.stepToPoints(0, 1, -0.25),
+  descending: G.stepToPoints(5, 1, 1),
+  too_big: G.stepToPoints(0, 1, 5),
+  same: G.stepToPoints(2, 2, 0.5),
+  zero: G.stepToPoints(0, 1, 0),
+  blank: G.stepToPoints(0, 1, ''),
+  back: G.pointsToStep(0, 1, 11),
+  back_desc: G.pointsToStep(5, 1, 5),
+  one: G.pointsToStep(0, 1, 1),
+  same_back: G.pointsToStep(2, 2, 7),
+  fraction: G.pointsToStep(0, 1, 2.5),
+  text: [G.stepText(G.pointsToStep(0, 0.3, 4)), G.stepText(1/3), G.stepText(null)],
+}));
+""")
+    assert result["even"] == {"num": 11, "step": 0.1}
+    # 1 / 0.3 = 3.33 → 4 points, so the step runs at 1/3
+    assert result["uneven"]["num"] == 4
+    assert result["uneven"]["step"] == pytest.approx(1 / 3)
+    assert result["negative_step"] == {"num": 5, "step": 0.25}
+    # the direction is start → stop, whatever sign was typed
+    assert result["descending"] == {"num": 5, "step": -1}
+    assert result["too_big"] == {"num": 1, "step": None}
+    assert result["same"] == {"num": 1, "step": None}
+    assert result["zero"] is None and result["blank"] is None
+    assert result["back"] == pytest.approx(0.1)
+    assert result["back_desc"] == -1
+    assert result["one"] is None and result["fraction"] is None
+    assert result["same_back"] == 0
+    assert result["text"] == ["0.1", "0.3333333333", ""]
+
+
+def test_the_step_is_never_submitted():
+    """The payload keeps the schema's range axis: start, stop, num and nothing else."""
+    result = run_js("""
+const c = window.GEECS_SWEEP.create(root, ()=>new Promise(()=>{}), ()=>{});
+c.load({trajectory:{kind:'axes',combine:'zip',snake:false,axes:[{kind:'range',axis:'A',relative:false,start:0,stop:2,num:5}]}});
+console.log(JSON.stringify(c.value()));
+""")
+    axis = result["trajectory"]["axes"][0]
+    assert axis == {
+        "axis": "A",
+        "relative": False,
+        "kind": "range",
+        "start": 0,
+        "stop": 2,
+        "num": 5,
+    }

@@ -23,6 +23,24 @@
       return Number(token);
     });
   }
+  /* A range axis submits start, stop and a point count; the step is the
+     operator's other way to say the count, never sent. points = round(|stop −
+     start| / |step|) + 1, so a step that does not divide the span snaps to the
+     nearest even division, (stop − start) / (points − 1), shown back. Start =
+     stop puts every point at start: the step reads 0 and a typed one means one
+     point. One point has no step. */
+  function pointsToStep(start, stop, num) {
+    start = Number(start); stop = Number(stop); num = Number(num);
+    if (!Number.isFinite(start) || !Number.isFinite(stop) || !Number.isInteger(num) || num < 2) return null;
+    return (stop - start) / (num - 1);
+  }
+  function stepToPoints(start, stop, step) {
+    start = Number(start); stop = Number(stop); step = Math.abs(Number(step));
+    if (!Number.isFinite(start) || !Number.isFinite(stop) || !Number.isFinite(step) || step === 0) return null;
+    var num = Math.round(Math.abs(stop - start) / step) + 1;
+    return {num: num, step: num < 2 ? null : pointsToStep(start, stop, num)};
+  }
+  function stepText(step) { return step == null ? "" : String(Number(step.toPrecision(10))); }
   function create(root, api, changed) {
     var axes = [{axis: "", kind: "range", relative: false, start: 0, stop: 1, num: 11}],
         tab = "axes", combine = "zip", snake = false, kind = "spiral",
@@ -68,11 +86,28 @@
           fields.appendChild(field(a.kind === "log" ? "Start exponent (10ⁿ)" : "Start", a.kind === "log" ? "start_exp" : "start", a.kind === "log" ? a.start_exp : a.start));
           fields.appendChild(field(a.kind === "log" ? "Stop exponent (10ⁿ)" : "Stop", a.kind === "log" ? "stop_exp" : "stop", a.kind === "log" ? a.stop_exp : a.stop));
           fields.appendChild(field("Points", "num", a.num));
+          if (a.kind === "range") fields.appendChild(field("Step", "step", stepText(pointsToStep(a.start, a.stop, a.num))));
         }
       }
       row.appendChild(fields);
+      if (!pattern && a.kind === "range") row.appendChild(node("span", {class: "hint", "data-step-hint": "true"}));
       if (!pattern && a.kind === "list") { var count = node("span", {class: "hint", "data-list-count": "true"}); row.appendChild(count); listCount(row, a.positions); }
       return row;
+    }
+    function linkStep(row, a, key) {
+      var num = row.querySelector('[data-field="num"]'), step = row.querySelector('[data-field="step"]'),
+          hint = row.querySelector("[data-step-hint]");
+      hint.textContent = "";
+      if (key !== "step") {
+        step.value = stepText(pointsToStep(a.start, a.stop, a.num));
+        if (Number(a.num) === 1) hint.textContent = "One point: start only, no step.";
+        return;
+      }
+      var r = stepToPoints(a.start, a.stop, a.step);
+      if (!r) { hint.textContent = "Step: enter a non-zero number; points unchanged."; return; }
+      a.num = r.num; num.value = r.num;
+      if (r.step == null) hint.textContent = Number(a.start) === Number(a.stop) ? "Start = stop: one point." : "Step exceeds the range: one point, start only.";
+      else if (Math.abs(Math.abs(r.step) - Math.abs(Number(a.step))) > 1e-9 * Math.abs(r.step)) hint.textContent = "Snapped to " + stepText(r.step) + " so " + r.num + " points land on start and stop.";
     }
     function listCount(row, positions) {
       var hint = row.querySelector("[data-list-count]"); if (!hint) return;
@@ -157,11 +192,19 @@
       var row = input.closest("[data-axis]"), a = row ? (row.dataset.pattern === "true" ? pair : axes)[Number(row.dataset.axis)] : params;
       a[key] = input.type === "checkbox" ? input.checked : input.value;
       if (key === "positions") listCount(row, a.positions);
+      if (row && a.kind === "range" && ["start", "stop", "num", "step"].indexOf(key) >= 0) linkStep(row, a, key);
       if (key === "kind") { if (a.num == null) a.num = 11; render(); }
       update();
     }
     root.addEventListener("input", function (e) { if (e.target.tagName !== "SELECT" && e.target.type !== "checkbox") edit(e); });
-    root.addEventListener("change", function (e) { if (e.target.tagName === "SELECT" || e.target.type === "checkbox") edit(e); });
+    root.addEventListener("change", function (e) {
+      if (e.target.tagName === "SELECT" || e.target.type === "checkbox") edit(e);
+      else if (e.target.dataset.field === "step") {
+        /* Typing is left alone; leaving the field shows the step that will run. */
+        var row = e.target.closest("[data-axis]"), a = axes[Number(row.dataset.axis)], r = stepToPoints(a.start, a.stop, a.step);
+        if (r) e.target.value = stepText(r.step == null ? pointsToStep(a.start, a.stop, a.num) : r.step);
+      }
+    });
     root.addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b) return;
       if (b.dataset.sweepTab) tab = b.dataset.sweepTab;
@@ -199,5 +242,5 @@
       }
     };
   }
-  window.GEECS_SWEEP = {create: create, parseList: parseList};
+  window.GEECS_SWEEP = {create: create, parseList: parseList, pointsToStep: pointsToStep, stepToPoints: stepToPoints, stepText: stepText};
 }());
