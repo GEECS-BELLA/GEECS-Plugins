@@ -75,7 +75,13 @@ def register(router: APIRouter, ctx: Context) -> None:
     def _day_page(request: Request, day: str) -> HTMLResponse:
         """Render the day document."""
         when = parse_day(day)
+        # The entries half of the stamp is taken BEFORE the entries are read:
+        # a note written in between is then on the page but not in the
+        # stamp, so the first poll refetches (harmless). The other order
+        # could miss it until the next change.
+        entry_mark = _entry_mark(ctx, when)
         summary = ctx.load_day(when)
+        stamp = _combine(ctx.remember_share(when, summary), entry_mark)
         ctx.maybe_sync()
         entries = grouped(request, day)
         # The other book's count is the cross-link: "3 ops notes today →".
@@ -112,6 +118,9 @@ def register(router: APIRouter, ctx: Context) -> None:
                 "permalink": entry_base(request) if ctx.writable else "",
                 "accept": ",".join(sorted(ATTACHMENT_TYPES)),
                 "seeds": ctx.page_seeds("scans"),
+                # The page's own stamp: static/live.js polls the stamp
+                # route and refetches the page only when it moves.
+                "stamp": stamp,
             },
         )
 
@@ -175,6 +184,31 @@ class DayStamp(BaseModel):
     entries: int
 
 
+def _entry_mark(ctx: Context, when: date) -> tuple[tuple, Optional[str]]:
+    """The entries half of a day's stamp: the store's day mark and the Calibrations copy source.
+
+    The page offers "Copy from <day>" on an empty Calibrations section;
+    that day is another day's fact, so it is part of the mark too. Keyed by
+    the date's ISO form, whatever spelling the URL used.
+    """
+    if ctx.store is None:
+        return (0, 0, 0, None), None
+    key = when.isoformat()
+    return ctx.store.day_mark(key), ctx.store.latest_section_day("calibrations", key)
+
+
+def _combine(share: str, entries: tuple[tuple, Optional[str]]) -> str:
+    """The stamp: one short hash of the scans half and the entries half."""
+    mark, copy_from = entries
+    return hashlib.sha256(f"{share}|{mark}|{copy_from}".encode()).hexdigest()[:20]
+
+
+def _fingerprint(ctx: Context, when: date, share: str) -> tuple[tuple, str]:
+    """The day's entry mark and its full stamp, given the scans half."""
+    entries = _entry_mark(ctx, when)
+    return entries[0], _combine(share, entries)
+
+
 def _register_stamp(router: APIRouter, ctx: Context) -> None:
     """Add the day's fingerprint route — the day page's "has anything changed"."""
 
@@ -187,16 +221,8 @@ def _register_stamp(router: APIRouter, ctx: Context) -> None:
         there is reported as no scans, never created.
         """
         when = parse_day(day)
-        key = when.isoformat()  # the store's key, whatever spelling the URL used
         share, scans = ctx.share_stamp(when)
-        if ctx.store is not None:
-            mark = ctx.store.day_mark(key)
-            # The page offers "Copy from <day>" on an empty Calibrations
-            # section; that day is another day's fact, so it is hashed too.
-            copy_from = ctx.store.latest_section_day("calibrations", key)
-        else:
-            mark, copy_from = (0, 0, 0, None), None
-        stamp = hashlib.sha256(f"{share}|{mark}|{copy_from}".encode()).hexdigest()[:20]
+        mark, stamp = _fingerprint(ctx, when, share)
         etag = f'"{stamp}"'
         headers = {"ETag": etag, "Cache-Control": "no-cache"}
         if etag in [

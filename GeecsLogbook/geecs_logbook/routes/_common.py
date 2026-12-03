@@ -61,6 +61,11 @@ SHARE_STAMP_TTL_S = 5.0
 SHARE_STALE_S = 30.0
 
 
+def summary_digest(summary: DaySummary) -> str:
+    """A hash of every derived fact a day page draws for one day's scans."""
+    return hashlib.sha256(summary.model_dump_json().encode()).hexdigest()
+
+
 def _replay(result: object) -> tuple[str, int]:
     """Return a remembered share stamp, or raise the remembered share failure."""
     if isinstance(result, HTTPException):
@@ -168,8 +173,7 @@ class Context:
                 self._share_reading[day] = time.monotonic()
             try:
                 summary = self.load_day(day)
-                digest = hashlib.sha256(summary.model_dump_json().encode()).hexdigest()
-                result: object = (digest, len(summary.scans))
+                result: object = (summary_digest(summary), len(summary.scans))
             except HTTPException as exc:
                 result = exc
             done = time.monotonic()
@@ -187,6 +191,23 @@ class Context:
             return _replay(result)
         finally:
             lock.release()
+
+    def remember_share(self, day: date, summary: DaySummary) -> str:
+        """Seed the share memo from a summary a page just read; return its digest.
+
+        The day page reads the share anyway; remembering it means the first
+        poll from that page does not read it again. A read already running
+        for the day is left alone — it will store its own, newer answer.
+        """
+        digest = summary_digest(summary)
+        with self._share_lock:
+            held = self._share_locks.get(day)
+            if not (held and held.locked()):
+                self._share_stamps[day] = (
+                    time.monotonic(),
+                    (digest, len(summary.scans)),
+                )
+        return digest
 
     def maybe_sync(self) -> None:
         """Pay the store's mirror debt, at most every ``SYNC_INTERVAL_S``."""

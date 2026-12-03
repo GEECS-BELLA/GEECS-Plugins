@@ -125,6 +125,13 @@
     label();
   }, true);
 
+  /* live.js merged a refetched page in: relabel, and reopen any arrival
+     this viewer had opened before (a scan that came back, say). */
+  document.addEventListener("logbook:inserted", () => {
+    opened.forEach((id) => { const el = byId(id); if (el && !el.open) el.open = true; });
+    label();
+  });
+
   btn.addEventListener("click", () => {
     const expand = btn.dataset.expanded !== "true";
     cards().forEach((c) => {
