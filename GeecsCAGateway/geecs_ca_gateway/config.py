@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 # the gateway, the PVA gateway and GeecsBluesky.  The private aliases keep this
 # module's call sites and `audit.py` unchanged.
 from geecs_core.db.variable_types import (  # noqa: E402
+    has_set_tolerance,
     DType,
     SKIP_VARTYPES as _SKIP_VARTYPES,
     VARTYPE_TO_DTYPE as _VARTYPE_TO_DTYPE,
@@ -35,14 +36,6 @@ from geecs_core.db.variable_types import (  # noqa: E402
 # description is truncated by CA clients, so we clip it at the source with a
 # warning rather than silently shipping something that displays wrong.
 _MAX_DESC_LENGTH = 40
-
-
-def _positive(value: Any) -> bool:
-    """Whether a DB tolerance is set: a number above zero (``0``/NULL is none)."""
-    try:
-        return value is not None and float(value) > 0
-    except (TypeError, ValueError):
-        return False
 
 
 class VariableSpec(BaseModel):
@@ -234,7 +227,7 @@ class DeviceSpec(BaseModel):
                     # it here froze sub-tolerance motion out of readbacks
                     # (shipped bug; see CLAUDE.md quirks).
                     deadband=0.0,
-                    converges=_positive(meta.get("tolerance")),
+                    converges=has_set_tolerance(meta.get("tolerance")),
                     # The archive-only deadband has its own DB column; it
                     # never touches what live clients and scans see.
                     archive_deadband=meta.get("archive_deadband"),

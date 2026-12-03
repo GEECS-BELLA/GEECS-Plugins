@@ -28,7 +28,7 @@ Actual CLI flags (`geecs_ca_gateway/__main__.py`):
 | `--derived-channels PATH` | configs-repo convention if present | Load a geecs-schemas YAML/JSON derived-channel overlay and expose computed read-only numeric PVs |
 | `--show-missing` | off | Keep the transport's "missing variable(s)" notices (quiet by default — subscribed-but-idle variables are normal for monitoring) |
 | `--set-timeout SECONDS` | `600` | Ceiling on waiting for a device's *executed* reply to a `:SP` put that converges (a positive DB tolerance; `PV_CONTRACT.md` §2, #906). Must stay above every CA client's own put wait; the 1.5 s command-ACK budget is separate and fixed. Per-host override: append it to the unit's `ExecStart` |
-| `--plain-set-timeout SECONDS` | `60` | The same ceiling for every other `:SP` put (no DB tolerance: applied and answered at once). Short so a lost reply holds that device's sets for a minute, not the long ceiling; keep it above those clients' own waits (10 s) |
+| `--plain-set-timeout SECONDS` | `120` | The same ceiling for every other `:SP` put (no DB tolerance: applied and answered at once). Short so a lost reply holds that device's sets for two minutes, not the long ceiling; keep it above every client's wait for such a set — GeecsBluesky's `CaMotor` waits 90 s for a catalog-only motor (`kind: motor`, no DB tolerance) |
 | `--log-level LEVEL` | `INFO` | Python logging level |
 
 Startup is fault-tolerant per device: unreachable devices are not fatal (their

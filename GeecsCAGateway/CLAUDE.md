@@ -90,7 +90,7 @@ One asyncio event loop runs everything:
   device fails here) and the exe reply, the device's verdict once the set
   converged; a converging set (positive DB tolerance) waits minutes for that
   reply (`_SET_REPLY_CEILING_S`, `--set-timeout`; a 19 mm stage move answered
-  at 32 s, #906), every other set a minute (`_PLAIN_SET_REPLY_CEILING_S`,
+  at 32 s, #906), every other set two minutes (`_PLAIN_SET_REPLY_CEILING_S`,
   `--plain-set-timeout`), so a lost reply holds the device's sets no longer —
   past the ceiling a reply is dropped unread as stale. Gets keep 10 s.
 - **Per-device TCP subscriber** (`GeecsTcpSubscriber`) sends `Wait>>var1,var2`

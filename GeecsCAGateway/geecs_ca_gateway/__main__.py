@@ -119,8 +119,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=(
             "The same ceiling for every other :SP put — one the device applies "
             f"and answers at once (default {_PLAIN_SET_REPLY_CEILING_S:g} s). Short, "
-            "so a lost reply holds the device's sets for a minute, not the long "
-            "ceiling; keep it above those clients' own put waits."
+            "so a lost reply holds the device's sets for two minutes, not the "
+            "long ceiling; keep it above every client's wait for such a set "
+            "(GeecsBluesky's CaMotor waits 90 s for a catalog-only motor)."
         ),
     )
     parser.add_argument(

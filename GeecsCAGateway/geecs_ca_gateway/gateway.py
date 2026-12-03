@@ -118,12 +118,14 @@ _SET_REPLY_CEILING_S = 600.0
 # Every other set — a camera's save flag, a path, a mode, a delay — is applied
 # and answered at once, and its clients wait seconds (ophyd's 10 s default
 # put, the trigger box's 10 s).  Its reply ceiling is short so a lost reply
-# holds the device's sets for a minute, not ten: past it the put fails, the
-# lock is released, and the device's next command goes out.  A move the
-# catalog alone makes a motor (`kind: motor`, no DB tolerance) gets this
-# ceiling too; giving it a DB tolerance restores the long one.
+# holds the device's sets for two minutes, not ten: past it the put fails,
+# the lock is released, and the device's next command goes out.  Two minutes,
+# not less: a move the catalog alone makes a motor (`kind: motor`, no DB
+# tolerance) gets this ceiling too, and GeecsBluesky's `CaMotor` waits 90 s
+# (its REPLY_WAIT) for a reply before taking the readback's word — the
+# gateway must outlast it.  A DB tolerance restores the long ceiling.
 # `--plain-set-timeout`.
-_PLAIN_SET_REPLY_CEILING_S = 60.0
+_PLAIN_SET_REPLY_CEILING_S = 120.0
 
 _ALARM_SEVERITY = {
     AlarmSeverityName.MINOR: AlarmSeverity.MINOR_ALARM,
@@ -213,7 +215,7 @@ class GeecsCaGateway:
     plain_set_timeout_s : float
         The same ceiling for every other set, which the device applies and
         answers at once (``_PLAIN_SET_REPLY_CEILING_S``): short, so a lost
-        reply holds the device's sets for a minute rather than ten.
+        reply holds the device's sets for two minutes rather than ten.
     endpoint_resolver : callable, optional
         ``device_name -> (host, port) | None`` — re-queried (off-loop, with a
         timeout) once a device's reconnect backoff hits its ceiling, so a
