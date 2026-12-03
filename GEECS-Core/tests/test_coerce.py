@@ -101,7 +101,6 @@ class TestFormatFloat:
             # Large magnitudes where repr switches to exponent form.
             (1e16, "10000000000000000.0"),
             (1.5e17, "150000000000000000.0"),
-            (123456789.123456789, "123456789.12345679"),
             # Integers-as-floats keep a decimal point, as %.12f did.
             (1.0, "1.0"),
             (0.0, "0.0"),
@@ -118,6 +117,26 @@ class TestFormatFloat:
         text = format_float(value)
         assert text == expected
         assert float(text) == value  # exact round trip, not approx
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            # A sweep's spaced position: the SRS delay generator stored
+            # 0.00204527 and refused the command as "not changed".
+            (0.0020452699999999996, "0.00204527"),
+            (0.1 + 0.2, "0.3"),  # a relative move's sum
+            (0.002 + 0.00004527, "0.00204527"),
+            (1e-9 * 3, "0.000000003"),
+            # Beyond 15 significant digits is rounded off.
+            (123456789.123456789, "123456789.123457"),
+        ],
+    )
+    def test_arithmetic_noise_is_rounded_off(self, value: float, expected: str) -> None:
+        assert format_float(value) == expected
+
+    def test_fifteen_typed_digits_survive(self) -> None:
+        for typed in ("0.123456789012345", "12345.6789012345", "-9.87654321098765"):
+            assert format_float(float(typed)) == typed
 
     def test_non_finite_pass_through(self) -> None:
         """inf/nan render as before (%.12f gave the same tokens)."""
@@ -147,4 +166,4 @@ class TestFormatFloat:
                 text = format_float(value)
                 assert "e" not in text and "E" not in text, (value, text)
                 assert "." in text
-                assert float(text) == value
+                assert float(text) == float(f"{value:.15g}")  # noise rounded off
