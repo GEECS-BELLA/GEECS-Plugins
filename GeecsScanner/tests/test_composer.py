@@ -244,9 +244,21 @@ for (const bad of ['-1', '1.5', '4294967296']) {
   try { c.load(Object.assign({}, random, {seed: bad})); c.value(); seen[bad] = 'accepted'; }
   catch (e) { seen[bad] = e.message; }
 }
+// Text a number field cannot parse reads as "" with validity.badInput set.
+const own = new Map();
+Element.prototype.addEventListener = function (t, fn) { own.set(this, Object.assign(own.get(this) || {}, {[t]: fn})); };
+const c2 = window.GEECS_SWEEP.create(root, () => new Promise(() => {}), () => {});
+c2.load(random);
+const seedField = elements['#sweep-seed'];
+seedField.value = ''; seedField.validity = {badInput: true}; own.get(seedField).input.call(seedField);
+try { c2.value(); seen.badInput = 'accepted'; } catch (e) { seen.badInput = e.message; }
+seedField.validity = {badInput: false}; own.get(seedField).input.call(seedField);
+seen.cleared = c2.value();
 console.log(JSON.stringify(seen));
 """
     )
+    assert result["badInput"].startswith("Seed:")
+    assert "seed" not in result["cleared"]
     assert result["loaded"]["order"] == "random" and result["loaded"]["seed"] == 42
     assert result["drawn"]["order"] == "random" and "seed" not in result["drawn"]
     assert "order" not in result["authored"] and "seed" not in result["authored"]

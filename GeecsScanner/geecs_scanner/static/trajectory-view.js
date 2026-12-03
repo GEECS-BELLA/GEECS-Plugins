@@ -30,16 +30,18 @@
   function render(plots, tableRoot, data) {
     plots.replaceChildren();
     var steps = data.indices.map(function (i) { return i + 1; });
-    data.axes.forEach(function (a) { plots.appendChild(chart(a.axis + (a.relative ? " · offsets" : " · absolute"), steps, a.positions, "Step", a.axis)); });
+    // A random order's x is the visit, not the bin: the bins ride beside it.
+    var bins = data.bins || null, stepLabel = bins ? "Visit" : "Step";
+    data.axes.forEach(function (a) { plots.appendChild(chart(a.axis + (a.relative ? " · offsets" : " · absolute"), steps, a.positions, stepLabel, a.axis)); });
     if (data.axes.length === 2) { var x = data.axes[0], y = data.axes[1]; plots.appendChild(chart("X–Y trajectory · " + x.axis + " / " + y.axis, x.positions, y.positions, x.axis, y.axis)); }
     tableRoot.replaceChildren();
     var disclosure = tableRoot.closest("details"), built = false;
     function buildTable() {
     if (!disclosure.open || built) return;
     built = true;
-    var table = el("table"), head = el("thead"), row = el("tr"); row.appendChild(el("th", "Step"));
+    var table = el("table"), head = el("thead"), row = el("tr"); row.appendChild(el("th", stepLabel)); if (bins) row.appendChild(el("th", "Bin"));
     data.axes.forEach(function (a) { row.appendChild(el("th", a.axis + (a.relative ? " (offset)" : ""))); }); head.appendChild(row); table.appendChild(head);
-    var body = el("tbody"); data.indices.forEach(function (step, i) { var r = el("tr"); r.appendChild(el("td", String(step + 1))); data.axes.forEach(function (a) { r.appendChild(el("td", String(a.positions[i]))); }); body.appendChild(r); });
+    var body = el("tbody"); data.indices.forEach(function (step, i) { var r = el("tr"); r.appendChild(el("td", String(step + 1))); if (bins) r.appendChild(el("td", String(bins[i]))); data.axes.forEach(function (a) { r.appendChild(el("td", String(a.positions[i]))); }); body.appendChild(r); });
     table.appendChild(body); tableRoot.appendChild(table);
     }
     disclosure.ontoggle = buildTable; buildTable();

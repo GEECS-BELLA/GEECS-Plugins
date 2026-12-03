@@ -113,11 +113,15 @@ def sweep_plan(namespace: Mapping[str, Any]) -> Callable:
         grid = (
             isinstance(spec, AxisSweep) and spec.combine == "product" and not shuffled
         )
-        first = (
-            axis_positions(spec.axes[0])
-            if isinstance(spec, AxisSweep)
-            else points[motors[0]]
-        )
+        # The first axis in authored order, as the bins number it: a shuffled
+        # pattern's points are re-expanded unshuffled for this projection.
+        if isinstance(spec, AxisSweep):
+            first = axis_positions(spec.axes[0])
+        elif shuffled:
+            authored = payload.model_copy(update={"order": "authored", "seed": None})
+            first = sweep_to_cycler(authored, resolve).by_key()[motors[0]]
+        else:
+            first = points[motors[0]]
         shape = (
             [len(axis_positions(a)) for a in spec.axes] if grid else [len(trajectory)]
         )

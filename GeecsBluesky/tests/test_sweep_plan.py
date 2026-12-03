@@ -281,6 +281,43 @@ def test_a_random_grid_claims_no_raster_shape():
     assert start["shape"] == [4] and start["snaking"] == [False, False]
 
 
+def test_a_random_pattern_records_its_first_axis_in_authored_order():
+    from geecs_bluesky.trajectory import sweep_to_cycler
+
+    body = {
+        "trajectory": {
+            "kind": "spiral",
+            "x": {"axis": "X.current"},
+            "y": {"axis": "Y.current"},
+            "x_center": 0,
+            "y_center": 0,
+            "x_range": 2,
+            "y_range": 2,
+            "dr": 1,
+            "nth": 4,
+        },
+        "order": "random",
+        "seed": 3,
+    }
+    engine = RunEngine()
+    x, y = setup_axes(engine)
+    col = DocCollector()
+    engine.subscribe(col)
+    engine(sweep_plan({"X": x, "Y": y})([], sweep=body, per_step=_counting_hook()))
+    recorded = col.docs["start"][0]["sweep_first_axis"]
+    authored = {k: v for k, v in body.items() if k not in {"order", "seed"}}
+    expected = sweep_to_cycler(Sweep.model_validate(authored), str).by_key()[
+        "X.current"
+    ]
+    shuffled = sweep_to_cycler(Sweep.model_validate(body), str).by_key()["X.current"]
+
+    def projection(xs):
+        return [xs[0], xs[-1], xs[1] - xs[0]]
+
+    assert projection(shuffled) != pytest.approx(projection(expected))
+    assert recorded == pytest.approx(projection(expected))
+
+
 def test_a_random_sweep_refuses_a_hook_that_cannot_number_bins():
     body = payload(False)
     body.update(order="random", seed=1)

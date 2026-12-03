@@ -46,7 +46,7 @@
   function stepText(step) { return step == null ? "" : String(Number(step.toPrecision(10))); }
   function create(root, api, changed) {
     var axes = [{axis: "", kind: "range", relative: false, start: 0, stop: 1, num: 11}],
-        tab = "axes", combine = "zip", snake = false, kind = "spiral", order = "authored", seed = "",
+        tab = "axes", combine = "zip", snake = false, kind = "spiral", order = "authored", seed = "", seedBad = false,
         pair = [{axis: "", relative: false}, {axis: "", relative: false}],
         params = {}, result = null, current = null, generation = 0, timer, controller;
     var $ = function (id) { return root.querySelector("#" + id); };
@@ -125,6 +125,7 @@
       try { hint.textContent = parseList(positions || "").length + " positions"; }
       catch (e) { hint.textContent = e.message; }
     }
+    var SEED_ERROR = "Seed: a whole number from 0 to 4294967295, or blank to draw one per run.";
     function render() {
       $("sweep-axis-editor").hidden = tab !== "axes"; $("sweep-pattern-editor").hidden = tab === "axes";
       root.querySelectorAll("[data-sweep-tab]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.sweepTab === tab)); });
@@ -158,9 +159,12 @@
       var payload = {trajectory: t};
       if (order === "random") {
         payload.order = "random";
+        // A number field reads "" for text it cannot parse ("1e"): refused,
+        // never sent as a blank that draws a fresh order.
+        if (seedBad) throw new Error(SEED_ERROR);
         if (String(seed).trim() !== "") {
           var n = Number(seed);
-          if (!Number.isInteger(n) || n < 0 || n >= 4294967296) throw new Error("Seed: a whole number from 0 to 4294967295, or blank to draw one per run.");
+          if (!Number.isInteger(n) || n < 0 || n >= 4294967296) throw new Error(SEED_ERROR);
           payload.seed = n;
         }
       }
@@ -173,7 +177,7 @@
       $("sweep-payload").textContent = "";
     }
     function reset() {
-      invalidate(); tab = "axes"; combine = "zip"; snake = false; kind = "spiral"; params = {}; order = "authored"; seed = "";
+      invalidate(); tab = "axes"; combine = "zip"; snake = false; kind = "spiral"; params = {}; order = "authored"; seed = ""; seedBad = false;
       axes = [{axis: "", kind: "range", relative: false, start: 0, stop: 1, num: 11}];
       pair = [{axis: "", relative: false}, {axis: "", relative: false}]; render();
       $("sweep-message").textContent = "Choose a variable to compose a trajectory.";
@@ -238,7 +242,7 @@
     $("sweep-combine").addEventListener("change", function () { combine = this.value; if (combine !== "product") snake = false; render(); update(); });
     $("sweep-snake").addEventListener("change", function () { snake = this.checked; update(); });
     $("sweep-random").addEventListener("change", function () { order = this.checked ? "random" : "authored"; if (this.checked) snake = false; render(); update(); });
-    $("sweep-seed").addEventListener("input", function () { seed = this.value; update(); });
+    $("sweep-seed").addEventListener("input", function () { seed = this.value; seedBad = !!(this.validity && this.validity.badInput); update(); });
     $("sweep-pattern").addEventListener("change", function () { kind = this.value; params = {}; render(); update(); });
     render();
     return {
@@ -260,7 +264,7 @@
             if (!Object.prototype.hasOwnProperty.call(patterns, t.kind) || !reference(t.x) || !reference(t.y)) throw new Error("Unsupported or incomplete Sweep pattern.");
             tab = "patterns"; kind = t.kind; pair = [t.x, t.y]; params = t;
           }
-          order = payload.order === "random" ? "random" : "authored"; seed = payload.seed == null ? "" : String(payload.seed);
+          order = payload.order === "random" ? "random" : "authored"; seed = payload.seed == null ? "" : String(payload.seed); seedBad = false;
           render(); update();
         } catch (e) { reset(); throw e; }
       }
