@@ -151,3 +151,5 @@ def test_the_strip_can_be_sent_to_the_scans_log_entry(
     assert "data-strip-send" in sending and 'id="send-drawer"' in sending
     assert 'id="bigview"' in sending and 'data-logbook-send="true"' in sending
     assert "data-strip-send" not in page("")  # no logbook, no button
+    # The big view sends its rows too, under the same rule.
+    assert "data-big-send" in sending and "data-big-send" not in page("")

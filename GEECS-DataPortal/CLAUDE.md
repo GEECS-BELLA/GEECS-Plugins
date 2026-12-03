@@ -1178,15 +1178,24 @@ the shared scale is in that unit, and the row's one bar names it.
 it is ignored. A tile is kept under the image's and both tables' folder
 times, so a table landing after its image is read again; whether a device
 has its tables is remembered while those three times hold. The ROI stays in pixels (the axes crop with it).
-`plotter/static/images.js` draws the **big view**: the tile
-clicked (or stepped to with ‹ › along its camera's row; a click on another
-row moves it to that camera) at full size: the tile's own picture
-(its ROI, levels and colour map), redrawn whenever the tile's picture
-changes (a shared z scale read late, a new colour map) through a
-`MutationObserver`. With a recipe picked, a shot is the portal's
-processing preview instead (`image.png?processing=`, the whole frame on
-its own levels; the choices are `/api/run/{uid}/device`'s
-`processing_options`). A bin has no processing (the author's choice:
+`plotter/static/images.js` draws the **big view**: one bin or shot at
+full size with **every camera row stacked in it** (the author, 2026-12-02:
+the rows line up tile by tile, so one index serves all; a click on any
+row's tile opens that bin or shot, ‹ › steps every row together; one
+`<figure class="big-row">` slot per row with tiles, the first row's ids
+plain, the others' `@N`, each named when there are several). Each row is
+its tile's own picture (its ROI, levels and colour map), redrawn whenever
+that tile's picture changes (a shared z scale read late, a new colour map)
+through a `MutationObserver`; a trace row is its figure. With a recipe
+picked for a camera row (each row its own choice, remembered per device),
+a shot there is the portal's processing preview instead
+(`image.png?processing=`, the whole frame on its own levels; the choices
+are `/api/run/{uid}/device`'s `processing_options`). **Send to logbook**
+on the big view (with `--logbook-url`) posts the rows as shown as one
+picture, each under its row's name and all under the scan and the
+bin or shot (`GeecsExport.stacked` in `strip_export.js`, the grid
+export's white ground), through the same send drawer and route as the
+grid's. A bin has no processing (the author's choice:
 it always matches its tile). The shot filters apply here too (the
 author, 2026-11-03, reversing the strip-shows-every-shot rule): the
 rail shows the same Shot filters group, and a strip keeps only the
