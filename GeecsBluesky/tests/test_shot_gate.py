@@ -503,6 +503,32 @@ def test_a_resume_after_a_mid_hold_pause_waits_on_and_fires_once(
     assert row["gate_hold_s"] < 2.5  # the waiting, never the pause
 
 
+def test_a_mid_hold_pause_spends_no_hold_time(
+    RE: RunEngine, server: FakeGateServer
+) -> None:
+    # The operator's pause outlasts hold_pause_s; the resume must wait on, not
+    # pause again at once for a deadline the pause used up.
+    box = FakeBox()
+    sc = _shot_control(RE, box)
+    cam = _camera(RE, box, "UC_Cam")
+    gate = ShotGate("127.0.0.1", server.port, hold_pause_s=1.5)
+    RE(open_gate(gate))
+    server.wait_client()
+    server.send("not_safe: chiller flow low")
+    _until(lambda: gate.reason == "chiller flow low")
+    col = DocCollector()
+    RE.subscribe(col)
+    threading.Timer(0.2, RE.request_pause, kwargs={"defer": True}).start()
+    with pytest.raises(RunEngineInterrupted):
+        RE(strict_count(sc, [cam], 1, gate=gate))
+    time.sleep(2.0)  # paused longer than hold_pause_s
+    threading.Timer(0.3, server.send, args=("safe",)).start()
+    RE.resume()  # no second pause: the deadline moved by the pause
+    assert box.fires == 1
+    (row,) = [e["data"] for e in col.primary_events()]
+    assert row["gate_hold_s"] < 1.5  # the waiting, never the 2 s pause
+
+
 def test_a_server_that_connects_but_sends_nothing_refuses_the_run(
     RE: RunEngine,
 ) -> None:
