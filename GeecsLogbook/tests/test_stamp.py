@@ -35,12 +35,6 @@ DAY = "2026-09-11"
 SCANS = ("Undulator", "Y2026", "09-Sep", "26_0911", "scans")
 
 
-@pytest.fixture(autouse=True)
-def _no_share_memo(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Read the share on every request, so a test sees its own folder change."""
-    monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 0.0)
-
-
 @pytest.fixture
 def writable(share: Path, tmp_path: Path) -> TestClient:
     """The app with a notes store."""
@@ -169,6 +163,26 @@ def test_the_share_read_is_shared_between_polls(
     assert stamp(writable) == before
     post(writable, body_md="seen at once")
     assert stamp(writable) != before
+
+
+def test_the_page_and_the_stamp_share_one_read(
+    writable: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The refetch every open page makes when the stamp moves reads no share of its own."""
+    monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 3600.0)
+    calls = {"n": 0}
+    real = _common.read_day
+
+    def counting(*args, **kwargs):
+        calls["n"] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(_common, "read_day", counting)
+    route = stamp(writable)
+    for _ in range(3):
+        page = writable.get(f"/day/{DAY}")
+        assert page.status_code == 200 and f'data-stamp="{route}"' in page.text
+    assert calls["n"] == 1
 
 
 def test_a_bad_date_is_refused(writable: TestClient) -> None:

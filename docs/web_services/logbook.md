@@ -36,8 +36,8 @@ those facts, so they can never disagree with the data.
   folded and marked **new**; the top bar counts them (**2 new ↓** jumps to
   the first). Nothing changes while you are typing, selecting or clicking,
   and a note you are writing or editing is never touched. If the logbook
-  or the data share stops answering, the top bar says **live updates
-  paused**.
+  or the data share stops answering, the top bar says the page **may be
+  out of date**, with the time live updates paused; reload to be sure.
 - **Ops book →** in the header goes to this month's ops book, and the
   day page says how many ops notes were written that day.
 

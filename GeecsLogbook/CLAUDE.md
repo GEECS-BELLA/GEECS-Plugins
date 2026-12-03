@@ -274,6 +274,10 @@ two halves:
   window starts when the read *ends* (a slow share does not expire its own
   answer), and a failed read is remembered too (a broken mount costs one
   timeout per window, not one per poll — `maybe_sync`'s rule).
+  The day page itself reads through the same memo
+  (`Context.shared_day`), so when the stamp moves, the refetch every open
+  page makes costs no share read of its own — and the page's
+  `data-stamp` is the digest of exactly the summary it drew.
 - **Entries** — `NotesStore.day_mark(day)`, one indexed aggregate over
   both books (the day page shows the ops count): rows including
   tombstones, live rows, the sum of versions, the latest `updated_at`.
@@ -315,8 +319,19 @@ or place:
   bar (`#live-new` goes to the first); a changed note keeps its fold state
   and is marked "edited". Marks clear on open.
 - **The reading position holds**: the first block in view stays put.
-- **A failed check says so**: `#live-status`, the kit's `paused` chip, with
+- **A failed check says so**: `#live-status`, the kit's `stale` banner
+  (the page may be out of date — not a run state, so not a chip), with
   the last good check's time.
+- **Only a complete merge moves the page's stamp**: one that held a note
+  for the viewer, waited on a removal or on the first scan's reload leaves
+  it, so the next poll fetches again and finishes the job.
+- **Scans leave only when two fetches agree**: a share that hides a folder
+  for one read must not empty every open page.
+
+Each rule is pinned by `tests/test_live_js.py`, which drives `merge` and
+`busy` under node over a small fake DOM (`tests/live_harness.js`, plain
+JavaScript with no node APIs, so it also runs under JavaScriptCore on a
+machine without node).
 
 Nodes the merge adds are announced as `logbook:inserted`: `editor.js` mounts
 any composer or copy form among them (its handlers are bound per form at

@@ -17,7 +17,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from geecs_logbook.app import create_app
-from geecs_logbook.routes import _common
 
 DAY = "2026-09-11"
 VOID = {
@@ -90,11 +89,6 @@ def _parse(html: str) -> _Main:
     p = _Main()
     p.feed(html)
     return p
-
-
-@pytest.fixture(autouse=True)
-def _no_share_memo(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 0.0)
 
 
 @pytest.fixture
@@ -180,7 +174,7 @@ def test_live_js_loads_between_fold_and_nav(writable: TestClient) -> None:
     assert (
         'id="live-new"' in html
         and 'id="live-status"' in html
-        and 'data-state="paused"' in html
+        and 'class="banner" data-state="stale" id="live-status"' in html
     )
 
 

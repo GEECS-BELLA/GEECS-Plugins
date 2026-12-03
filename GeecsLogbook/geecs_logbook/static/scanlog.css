@@ -385,3 +385,5 @@ details.lookup{overflow:visible}
 details.live-new > summary, details.live-edited > summary{box-shadow:inset 3px 0 0 var(--accent)}
 details.live-changed > summary .live-tag, details.live-deleted > summary .live-tag{color:var(--warn);background:var(--warn-soft);white-space:normal}
 details.live-changed > summary, details.live-deleted > summary{box-shadow:inset 3px 0 0 var(--warn)}
+/* The stale banner sits in the top bar, so it takes a button's height. */
+#live-status{padding:3px 10px;font-size:12px}

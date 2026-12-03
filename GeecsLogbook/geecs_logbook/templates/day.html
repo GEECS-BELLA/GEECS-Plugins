@@ -177,10 +177,11 @@
     <a class="btn booklink" href="{{ month_url }}">Ops book &rarr;</a>
     <a class="btn ghost" href="https://geecs-plugins.readthedocs.io/en/latest/web_services/logbook/" target="_blank" rel="noopener" title="How to use the logbook (opens the docs)">Docs</a>
     {# static/live.js: the count of notes and scans that arrived since the
-       page loaded (a click goes to the first), and the paused state when
-       its check fails. Both hidden until there is something to say. #}
+       page loaded (a click goes to the first), and the kit's stale banner
+       when its check fails (the page may be out of date). Both hidden
+       until there is something to say. #}
     <button class="btn ghost" type="button" id="live-new" hidden></button>
-    <span class="chip" data-state="paused" id="live-status" hidden></span>
+    <span class="banner" data-state="stale" id="live-status" role="status" hidden></span>
     <button class="btn" type="button" id="toggle-all" data-expanded="false">Expand all</button>
   </div>
 </div>

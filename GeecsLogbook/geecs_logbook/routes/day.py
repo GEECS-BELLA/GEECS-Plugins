@@ -80,8 +80,8 @@ def register(router: APIRouter, ctx: Context) -> None:
         # stamp, so the first poll refetches (harmless). The other order
         # could miss it until the next change.
         entry_mark = _entry_mark(ctx, when)
-        summary = ctx.load_day(when)
-        stamp = _combine(ctx.remember_share(when, summary), entry_mark)
+        summary, share = ctx.shared_day(when)
+        stamp = _combine(share, entry_mark)
         ctx.maybe_sync()
         entries = grouped(request, day)
         # The other book's count is the cross-link: "3 ops notes today →".
