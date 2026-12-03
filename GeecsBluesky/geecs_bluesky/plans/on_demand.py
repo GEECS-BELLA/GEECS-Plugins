@@ -822,7 +822,7 @@ def on_demand_per_step(
         motors = list(step.keys())
         yield from bps.move_per_step(step, pos_cache)
         run.restart()
-        bins.value += 1
+        bins.advance()
         for _ in range(shots_per_step):
             # A checkpoint per shot: a deferred pause lands between shots.
             yield from bps.checkpoint()
@@ -834,6 +834,8 @@ def on_demand_per_step(
         return (yield from name_failed_status(one_step(detectors, step, pos_cache)))
 
     per_step.__name__ = per_step.__qualname__ = "on_demand_per_step"
+    # A random-order sweep names each step's bin through it (BinCounter.assign).
+    per_step.bins = bins  # type: ignore[attr-defined]
     return per_step
 
 

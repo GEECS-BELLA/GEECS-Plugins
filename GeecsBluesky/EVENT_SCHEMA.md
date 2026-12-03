@@ -99,6 +99,17 @@ Bluesky LiveGrid's uniform, single-event cell assumptions.
 requested frame. `hints.dimensions` groups correlated axes into one dimension.
 `shots_per_step` retains the acquisition meaning above.
 
+**A random-order sweep** (`sweep.order == "random"`) visits the same
+positions in a seeded permutation (`geecs_bluesky.trajectory.visit_order`);
+`sweep.seed` is always present in the start document — the authored one,
+or the one the plan drew — so the order can be reproduced. Each row's
+`bin_number` is the position's place in the **authored** order, not the
+visit order: bin 3 is always the third authored position, so analysis bins
+a shuffled scan as an ordered one (and a two-axis grid's bin → planned
+cell mapping is unchanged). The time order is the rows' own order. A
+shuffled grid emits one trajectory dimension (`shape` = `[num_points]`, no
+per-axis dimension hints, `snaking` all false): its events are no raster.
+
 `sweep_first_axis` is `[start, end, first_increment]`, the legacy ScanInfo
 projection: the first axis's spacing list for axes sweeps, otherwise its
 ordered pattern points. Repeated values are retained; a singleton's increment
@@ -249,7 +260,7 @@ key), `optimize` included.
 | `<det>-nonscalar_save_path` | The directory the detector's native files landed in this run — present only when the detector saved natively (`geecs_data_utils.tiled_schema.COMPANION_SUFFIXES` names the suffix) |
 | `<device>-<variable>` | A scalar-only device's subscribed readbacks (`CaSnapshotReadable`); a native setpoint device's listed `readbacks` (`NativeSetpointDevice`) |
 | `<device>-<settable>-position` / `-readback` | A settable child's readback when the DB subscribes it (`CaMotor` / `CaSettable`) or always, for a native setpoint device's settable (`NativeSetpoint`), and the scan motor's column |
-| `bin_number` | The scan step the row belongs to, from 1 (the GEECS `per_step`; every row of a `count` is bin 1) — the s-file's `Bin #` |
+| `bin_number` | The scan step the row belongs to, from 1 (the GEECS `per_step`; every row of a `count` is bin 1) — the s-file's `Bin #`. In a random-order sweep, the step's place in the authored order, not the visit order (§ "Predetermined moving scans") |
 | `announced_shot` | Scan mode only (`use_scan_mode`): the run-wide shot number announced for the row's shot, from 1 — every fire increments it, refires included, so a partial row keeps its number and the retake takes the next; a number is never re-sent. The join key for a device's shot-numbered files (`ScanNNN_<device>_SSS.<ext>`): the s-file's row index is not it — the s-file's `Announced Shot` |
 | `witness_count` | A strict run with a witness (`witness.read`): the witness's hardware count as its record stood when the row was read (after every detector's frame) — the shot is `(witness_epoch, witness_count)`, never the count alone. `NaN` when the witness did not answer (a WARNING; the run continues). In a run with no triggered device (the start record's `note`) nothing waits for the shot, so a row may carry the previous shot's count while its steps still read +1. Audited against the previous row — row 1 against the baseline the stage reads (count and epoch; when it does not answer, the audit starts at row 2) — never failed: a step other than +1 (a doubled edge, a fire it did not see, a read before its update) is one WARNING naming the row, and the run's close logs one summary line (fires against what it counted: every row's fire from the baseline, else the fires after row 1) |
 | `witness_stamp` | The count record's own CA timestamp (Unix seconds) — the IOC's clock at the poll that saw the edge, never the worker's read time; `NaN` with the count |
