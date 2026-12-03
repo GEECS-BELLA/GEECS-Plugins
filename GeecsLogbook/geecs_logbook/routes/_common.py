@@ -108,6 +108,7 @@ class Context:
     _last_sync: dict = field(default_factory=lambda: {"at": 0.0})
     _share_stamps: dict = field(default_factory=dict)
     _share_locks: dict = field(default_factory=dict)
+    _share_reading: dict = field(default_factory=dict)
     _share_lock: threading.Lock = field(default_factory=threading.Lock)
 
     @property
@@ -138,8 +139,8 @@ class Context:
         viewers poll: misses for one day are serialised, and a poll that
         arrives while a read is running answers from the last result
         instead of waiting (only a day never read before waits), unless
-        that result is older than ``SHARE_STALE_S`` — then the read is taken
-        to be hung and the poll gets a 503; the window
+        the running read started more than ``SHARE_STALE_S`` ago — then it
+        is taken to be hung and the poll gets a 503; the window
         starts when the read *ends*, so a slow share does not expire its
         own result; and a failed read is remembered too, so a broken mount
         costs one timeout per window rather than one per poll (the honest
@@ -148,11 +149,12 @@ class Context:
         with self._share_lock:
             lock = self._share_locks.setdefault(day, threading.Lock())
             last = self._share_stamps.get(day)
+            reading = self._share_reading.get(day)
         # A read already running for this day: answer from the last result
         # rather than queue behind it, so a hung mount holds one server
         # thread, not one per poll. Only a day never read before waits.
         if not lock.acquire(blocking=last is None):
-            if time.monotonic() - last[0] > SHARE_STALE_S:
+            if reading is not None and time.monotonic() - reading > SHARE_STALE_S:
                 raise HTTPException(
                     status_code=503,
                     detail="data share unavailable: a read of this day has not returned",
@@ -162,6 +164,8 @@ class Context:
             hit = self._share_stamps.get(day)
             if hit is not None and time.monotonic() - hit[0] < SHARE_STAMP_TTL_S:
                 return _replay(hit[1])
+            with self._share_lock:
+                self._share_reading[day] = time.monotonic()
             try:
                 summary = self.load_day(day)
                 digest = hashlib.sha256(summary.model_dump_json().encode()).hexdigest()
@@ -170,6 +174,7 @@ class Context:
                 result = exc
             done = time.monotonic()
             with self._share_lock:
+                self._share_reading.pop(day, None)
                 self._share_stamps[day] = (done, result)
                 # Keep the memo to the days being watched, not every day asked.
                 # A day whose read is still running is being watched: its

@@ -271,6 +271,21 @@ class TestShareMemo:
             assert err.value.status_code == 503
             rereading.result()
 
+    def test_an_old_result_alone_is_no_503(
+        self, share: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An old memo with a read only just started still replays: staleness is the running read's age."""
+        monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 0.0)
+        ctx, _ = self.slow_context(share, monkeypatch, delay=0.5)
+        day = date(2026, 9, 11)
+        first = ctx.share_stamp(day)
+        ctx._share_stamps[day] = (time.monotonic() - 45.0, ctx._share_stamps[day][1])
+        with ThreadPoolExecutor(1) as pool:
+            rereading = pool.submit(ctx.share_stamp, day)
+            time.sleep(0.1)
+            assert ctx.share_stamp(day) == first
+            rereading.result()
+
     def test_a_running_read_is_not_swept(
         self, share: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

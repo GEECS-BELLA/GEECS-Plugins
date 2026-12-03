@@ -267,7 +267,7 @@ two halves:
   polling is bounded per day, not per viewer: misses for a day are
   serialised (a poll arriving during a re-read answers from the last result
   at once, so a hung mount holds one server thread; only a day never read
-  before waits; past `SHARE_STALE_S` (30 s) a running read is taken to be
+  before waits; once the running read is older than `SHARE_STALE_S` (30 s) it is taken to be
   hung and polls get a 503, so a mount that blocks with no timeout shows
   as trouble rather than as a day that stopped changing; a day whose read
   is running is never swept from the memo), the
