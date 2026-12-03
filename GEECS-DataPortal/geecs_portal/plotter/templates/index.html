@@ -128,7 +128,7 @@
                 {% if c.roi %}<button class="btn sm ghost" type="button" data-roi-clear="{{ k }}" title="Back to the whole image">whole</button>{% endif %}
                 {% elif c.channel_names | length <= 1 %}<span class="hint">{{ c.trace }}s</span>
                 {% endif %}
-                {% if k > 1 %}<span class="spacer"></span>
+                {% if k > 1 or cams | length > 1 %}<span class="spacer"></span>
                 <button class="btn sm ghost" type="submit" form="pick" name="dropcam" value="{{ k }}" aria-label="Remove this camera" title="Remove this camera">✕</button>{% endif %}
               </div>
               {% if c.window_problem %}<span class="hint level-problem" role="alert">{{ c.window_problem }}</span>{% endif %}
