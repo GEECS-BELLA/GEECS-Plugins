@@ -158,6 +158,21 @@ def test_the_first_row_has_its_remove_only_with_others(
     assert f'data-device="{CAM}"' not in page
 
 
+def test_the_big_view_stacks_every_row(client: TestClient, two_cameras: Path) -> None:
+    post(client, scan=1, page="images", device=CAM, addcam="1")
+    page = post(client, scan=1, page="images", **{"device@2": CAM2})
+    big = page[page.index('id="bigview"') :]
+    big = big[: big.index("</section>")]
+    # One slot per row, the first with the plain ids, each named.
+    assert 'id="big-image"' in big and 'id="big-image@2"' in big
+    assert 'id="big-processing@2"' in big
+    assert f'<figcaption class="big-name">{CAM}</figcaption>' in big
+    assert f'<figcaption class="big-name">{CAM2}</figcaption>' in big
+    alone = post(client, scan=1, page="images", dropcam="2")
+    alone = alone[alone.index('id="bigview"') :]
+    assert "big-name" not in alone[: alone.index("</section>")]  # one row: no name
+
+
 def test_a_dropped_camera_leaves_the_first_as_it_was(
     client: TestClient, two_cameras: Path
 ) -> None:

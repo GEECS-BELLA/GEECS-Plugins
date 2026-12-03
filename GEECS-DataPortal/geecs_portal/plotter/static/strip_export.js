@@ -12,10 +12,49 @@
 // Each tile is drawn at the size it has on screen (times the screen's pixel
 // density: sharp where it is pasted, a fraction of the file); the "full res"
 // switch beside the buttons draws the pictures at their own resolution
-// instead, remembered per browser.
+// instead, remembered per browser. GeecsExport.stacked draws the big
+// view's rows the same way, one under another (images.js's send).
 "use strict";
 
 (function () {
+  const FONT = 'px system-ui, -apple-system, "Segoe UI", sans-serif';
+  // The big view's rows as one picture (images.js's send): each part
+  // ({name, image}: a decoded picture) drawn at one width, under its name
+  // when there are several, all under *title*, white with dark text like
+  // the grid. Resolves to a PNG data URL.
+  const STACK_MAX_WIDTH = 2400;  // px; a wider part is scaled down to this
+  window.GeecsExport = {
+    stacked(parts, title) {
+      if (!parts.length) return Promise.reject(new Error("no row has a picture here"));
+      const width = Math.min(STACK_MAX_WIDTH, Math.max(...parts.map((p) => p.image.naturalWidth)));
+      const font = Math.max(14, Math.round(width * 0.016));
+      const gap = Math.round(font * 0.8);
+      const titleH = Math.round(font * 2.2);
+      const nameH = parts.length > 1 ? Math.round(font * 1.8) : 0;
+      // every part at the one width, so a narrow image is not left small
+      const heights = parts.map((p) => Math.round(p.image.naturalHeight * (width / p.image.naturalWidth)));
+      const canvas = document.createElement("canvas");
+      canvas.width = width + 2 * gap;
+      canvas.height = titleH + heights.reduce((h, ph) => h + nameH + ph + gap, 0) + gap;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#111";
+      ctx.textBaseline = "middle";
+      ctx.font = `600 ${font}${FONT}`;
+      ctx.fillText(title || "", gap, titleH / 2, width);
+      let top = titleH;
+      parts.forEach((part, k) => {
+        if (nameH) {
+          ctx.fillText(part.name, gap, top + nameH / 2, width);
+          top += nameH;
+        }
+        ctx.drawImage(part.image, gap, top, width, heights[k]);
+        top += heights[k] + gap;
+      });
+      return Promise.resolve(canvas.toDataURL("image/png"));
+    },
+  };
   const holder = document.getElementById("strips");
   const copyButton = document.querySelector("[data-strip-copy]");
   const saveButton = document.querySelector("[data-strip-save]");
@@ -41,7 +80,6 @@
       toast(full ? "Grid exports at the pictures' full resolution" : "Grid exports at screen size");
     });
   }
-  const FONT = 'px system-ui, -apple-system, "Segoe UI", sans-serif';
 
   // Tiles across as a strip lays them out now: in one row, every tile shown;
   // in a grid, the tiles sharing the first one's row.

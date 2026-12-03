@@ -232,11 +232,14 @@
               {% for c in columns %}<option value="{{ c }}"{% if c == picked %} selected{% endif %}>{{ names[c] }}{{ cov(c) }}</option>{% endfor %}
             {% endcall %}
           </div>
-{% endmacro %}{# The big view: the tile clicked in the strip at full size. A shot is
-   drawn by the portal's own image route, which takes a recipe's
-   processing preview; a bin is its strip average; a trace tile is its
-   trace as a plot that zooms (images.js). #}
-{%- macro big_view(mode) %}
+{% endmacro %}{# The big view: one bin or shot at full size, every row of the strip
+   stacked in it (rows = the camera rows that have tiles), stepped together
+   with ‹ ›. Each row is drawn as its tile is: a camera's shot by the
+   portal's own image route (which takes that camera's recipe preview), a
+   bin as its strip average, a trace row as its trace in a plot that zooms
+   (images.js). The first row keeps the plain ids, the others the row's
+   ``@N``. Send to logbook posts the rows as one picture. #}
+{%- macro big_view(mode, rows) %}
             <section class="group bigview" id="bigview" aria-label="Big view" data-mode="{{ mode }}" data-device="{{ device }}"
                      data-day="{{ day }}" data-scan="{{ scan }}" data-uid="{{ uid }}" data-shots="{{ shots }}" data-cmap="{{ cmap }}"
                      data-in-portal="{{ 'true' if in_portal else 'false' }}" data-portal-root="{{ portal_root }}" data-multi="{{ 'true' if pooled else 'false' }}" data-provenance="{{ provenance }}"
@@ -246,12 +249,18 @@
                 <span class="mono" id="big-caption" aria-live="polite"></span>
                 <button class="btn sm" type="button" data-big-step="1" aria-label="Next">›</button>
                 <span class="spacer"></span>
-                <label class="hint row" id="big-processing-box" hidden>processing
-                  <select id="big-processing" aria-label="Processing preview"><option value="">raw</option></select></label>
+                {% if logbook_send %}<button class="btn sm ghost" type="button" data-big-send title="Send this {{ 'bin' if mode == 'bins' else 'shot' }}'s pictures, every row, to this scan's logbook entry as one picture, with the settings set as it is now">Send to logbook</button>{% endif %}
               </div>
-              <img id="big-image" class="big-image" alt="">
-              <div id="big-trace" class="plot" hidden></div>
-              <p class="hint" id="big-note" role="status"></p>
+              {% for c in rows %}
+              <figure class="big-row" id="big-row{{ c.sfx }}" data-cam="{{ c.place }}">
+                {% if rows | length > 1 %}<figcaption class="big-name">{{ (device_labels or {}).get(c.device, c.device) }}</figcaption>{% endif %}
+                <label class="hint row" id="big-processing-box{{ c.sfx }}" hidden>processing
+                  <select id="big-processing{{ c.sfx }}" aria-label="Processing preview{{ ' for ' ~ c.device if rows | length > 1 }}"><option value="">raw</option></select></label>
+                <img id="big-image{{ c.sfx }}" class="big-image" alt="">
+                <div id="big-trace{{ c.sfx }}" class="plot" hidden></div>
+                <p class="hint" id="big-note{{ c.sfx }}" role="status"></p>
+              </figure>
+              {% endfor %}
             </section>
 {%- endmacro %}<!doctype html>
 <html lang="en">
@@ -751,7 +760,7 @@
             </div>
           {% endif %}
           {% if shown_tiles %}
-            {{ big_view(strip) }}
+            {{ big_view(strip, shown_tiles) }}
             <details class="disc">
               <summary>Notebook code</summary>
               <pre class="well mono" id="code">{{ strip_code }}</pre>
