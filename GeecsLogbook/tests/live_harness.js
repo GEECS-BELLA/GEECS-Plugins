@@ -84,6 +84,7 @@ function matchList(el, list, scope) {
 }
 
 // ------------------------------------------------------------ elements
+const LAYOUT = { on: false, y: 0 };
 const camel = (k) => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 const kebab = (k) => k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
 
@@ -166,7 +167,21 @@ class El {
   querySelectorAll(sel) { const l = parseSelector(sel); return this.descendants().filter((e) => matchList(e, l, this)); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   getElementById(id) { return this.descendants().find((e) => e.id === id) || null; }
-  getBoundingClientRect() { return { top: -10, bottom: -5 }; }   // nothing on screen: no anchor
+  /* Off screen unless a case turns LAYOUT on: then every drawn element is
+     a 50px row in document order, scrolled by LAYOUT.y, and an element that
+     is hidden or inside one reports the zero rect a browser gives it. */
+  getBoundingClientRect() {
+    if (!LAYOUT.on) return { top: -10, bottom: -5, height: 5 };
+    for (let n = this; n; n = n.parentElement) if (n.hidden) return { top: 0, bottom: 0, height: 0 };
+    let root = this; while (root.parentElement) root = root.parentElement;
+    // The top bar is sticky: out of the flow, so its "2 new" button moves nothing.
+    const drawn = root.descendants().filter((e) => {
+      for (let n = e; n; n = n.parentElement) if (n.hidden || n.classList.contains("topbar")) return false;
+      return true;
+    });
+    const top = 50 * drawn.indexOf(this) - LAYOUT.y;
+    return { top, bottom: top + 50, height: 50 };
+  }
   clone() {
     const c = new El(this.tagName, {}, []);
     c.attrs = new Map(this.attrs);
@@ -234,7 +249,7 @@ function load(src, page) {
     innerHeight: 800,
     addEventListener: on,
     getSelection: () => ({ isCollapsed: true, anchorNode: null }),
-    scrollBy: () => {},
+    scrollBy: (x, dy) => { LAYOUT.y += dy; },
   };
   const location = { pathname: "/day/2026-09-11", search: "", reload: () => { reloads.n += 1; } };
   class CustomEvent { constructor(type, init) { this.type = type; this.detail = (init || {}).detail; } }
@@ -359,6 +374,23 @@ const CASES = {
     const after_other = !!page.getElementById("Scan001");
     const agree = t.live.merge(...fetched(Object.assign({}, gone, { stamp: "s3" })));
     return { first, after_first, other, after_other, agree, after_agree: !!page.getElementById("Scan001") };
+  },
+
+  the_reading_position_holds(src) {
+    // A composer open in the Day intro hides its affordance row; the viewer
+    // has scrolled down to Scan003. A note lands above them, in Scan001.
+    const page = dayPage({ scans: ["Scan001", "Scan002", "Scan003"], rail: ["Scan001", "Scan002", "Scan003"] });
+    page.querySelector('[data-insert="day"]').hidden = true;
+    const t = load(src, page);
+    LAYOUT.on = true;
+    const reading = page.getElementById("Scan003");
+    LAYOUT.y = reading.getBoundingClientRect().top - 200;   // Scan003 sits 200px down the window
+    const before = reading.getBoundingClientRect().top;
+    const outcome = t.live.merge(...fetched({ stamp: "s2", scans: ["Scan001", "Scan002", "Scan003"],
+      rail: ["Scan001", "Scan002", "Scan003"], notes: { day: [["a", 1, "first"]], "scan-001": [["n", 1, "above you"]] } }));
+    const after = page.getElementById("Scan003").getBoundingClientRect().top;
+    LAYOUT.on = false;
+    return { outcome, before, after, inserted: !!page.getElementById("entry-n") };
   },
 
   busy_states(src) {

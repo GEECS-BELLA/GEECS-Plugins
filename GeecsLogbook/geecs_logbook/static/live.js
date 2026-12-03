@@ -250,13 +250,14 @@
     [...parent.children].forEach((c) => { if (!wanted.has(c) && !held.has(c)) c.remove(); });
   }
 
-  /* The first block that starts on screen: an entry inside a long open
-     scan rather than the scan, whose top is usually scrolled away. */
+  /* The first drawn block that starts on screen: an entry inside a long
+     open scan rather than the scan, whose top is usually scrolled away. */
   function anchor() {
     const all = host.querySelectorAll("details.entry, details.scan, details.daysec, [data-block], [data-anchor], .insert");
     let fallback = null;
     for (const el of all) {
       const r = el.getBoundingClientRect();
+      if (!r.height) continue;   // not drawn (a hidden row, a shut fold's inside): its top is 0
       if (r.top >= 0 && r.top < (window.innerHeight || 1e9)) return { el, top: r.top };
       if (!fallback && r.bottom > 0) fallback = { el, top: r.top };
     }

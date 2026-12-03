@@ -155,3 +155,15 @@ def test_a_mark_clears_only_on_the_viewers_open() -> None:
     assert r["by_script"] == {"a": "edited", "b": "new"}
     assert r["by_viewer"] == {"a": None, "b": None}
     assert r["counter"] is True
+
+
+def test_the_reading_position_holds() -> None:
+    """A note landing above the viewer does not move what they are reading.
+
+    The page has a composer open above (its affordance row hidden, which a
+    browser reports as a zero rect at top 0): the anchor must be a block
+    that is drawn, not that row.
+    """
+    r = run("the_reading_position_holds")
+    assert r["inserted"] and r["outcome"] == "done"
+    assert r["after"] == r["before"] == 200
