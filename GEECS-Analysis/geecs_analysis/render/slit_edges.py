@@ -82,8 +82,20 @@ def _draw_image(ax, result: Measurement, style: FigureSpec) -> tuple:
     """Draw the image in its stored orientation (row 0 at the top); return its extent."""
     import numpy as np
 
+    from geecs_analysis.render import RenderError
+
     frame = result.frame
     ys, xs = (axis.values for axis in frame.axes)
+    if "extent" in style.imshow:
+        raise RenderError("Image extent is derived from Frame coordinates")
+    if style.imshow.get("origin", "upper") != "upper":
+        raise RenderError(
+            "The slit_edges figure draws the stored orientation (origin upper)"
+        )
+    for values in (ys, xs):
+        steps = np.diff(values)
+        if steps.size > 1 and not np.allclose(steps, steps[0], rtol=1e-10, atol=0):
+            raise RenderError("The slit_edges figure draws evenly spaced axes only")
     dx = float(xs[1] - xs[0]) if xs.size > 1 else 1.0
     dy = float(ys[1] - ys[0]) if ys.size > 1 else 1.0
     extent = (xs[0] - dx / 2, xs[-1] + dx / 2, ys[-1] + dy / 2, ys[0] - dy / 2)
@@ -92,7 +104,6 @@ def _draw_image(ax, result: Measurement, style: FigureSpec) -> tuple:
     imshow = {"cmap": "gray", "vmin": lo, "vmax": hi, "aspect": "auto"}
     imshow.update(deepcopy(style.imshow))
     imshow.pop("origin", None)
-    imshow.pop("extent", None)
     ax.imshow(frame.data, extent=extent, origin="upper", **imshow)
     ax.set_ylabel(f"{frame.axes[0].label or 'row'} ({frame.axes[0].unit or 'px'})")
     return extent

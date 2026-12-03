@@ -450,6 +450,27 @@ def test_the_figure_follows_the_measurement_through_averages_and_pickling():
     assert "high-energy edge" in text and "±0.15 mm under laser" in text
 
 
+def test_the_figure_refuses_what_it_would_draw_wrong():
+    from geecs_data_utils.frames import Axis
+
+    from geecs_analysis.render import RenderError, single
+    from geecs_analysis.render.specs import FigureSpec
+
+    shot = analyze_compiled(committed("amplified_wide"), recipe(LASER))
+    for imshow in ({"extent": (0, 1, 0, 1)}, {"origin": "lower"}):
+        with pytest.raises(RenderError):
+            single(shot, FigureSpec(imshow=imshow))
+    single(shot, FigureSpec(imshow={"origin": "upper", "cmap": "magma"}))
+    ys, xs = (a.values for a in shot.frame.axes)
+    uneven = Frame.from_array(
+        shot.frame.data,
+        axes=(Axis(ys, unit="px"), Axis(xs + 1e-3 * (xs - xs[0]) ** 2, unit="px")),
+    )
+    bent = type(shot)(shot.scalars, uneven, shot.overlays, layout=shot.layout)
+    with pytest.raises(RenderError, match="evenly spaced"):
+        single(bent, FigureSpec())
+
+
 def test_a_measurement_without_a_layout_draws_as_before():
     from geecs_analysis.render import single
     from geecs_analysis.render.specs import FigureSpec
