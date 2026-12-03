@@ -18,10 +18,9 @@ observable (a ``sem`` measurement) floored at the pooled RMS error.
   ≤ ``target_stderr``: the recommendation, what ``on_finish: best`` moves
   to, is the fitted centre. Done with none when χ² rejects the model.
 - **Confirmed** (``confirm``, on by default): with the target met, the run
-  ends on one more step at the fitted centre — the measured objective
-  there — unless the last step is already within half the target of it;
-  the refit with that step decides again, so it is a check: a centre step
-  the model cannot fit (χ² rejected) ends the run with no recommendation.
+  ends on one more step at the fitted centre (unless the last step is within
+  half the target of it); the refit decides again, and a centre step the
+  model cannot fit (χ² rejected) ends the run with no recommendation.
 - ``max_iterations`` reached first: no recommendation unless the target
   was met (a confirmation step cut off), else the start restored.
 """
