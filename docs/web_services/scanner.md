@@ -317,7 +317,8 @@ The column contract is `GeecsBluesky/EVENT_SCHEMA.md` in the repository.
   the worker is waiting for the gate's permission (the reason is in the
   chip's tooltip and the scan log). After `hold_pause_s` (default 60 s)
   the scan pauses with that reason; **Resume** waits for safe again and
-  never fires without it. `shot gate: unreachable` refuses new scans
+  never fires without it. **Pause** and **Stop** take effect within about
+  a second during the wait, without firing. `shot gate: unreachable` refuses new scans
   before anything moves, and so does a server that connects but sends
   nothing. The `gate_hold_s` column records each shot's wait.
 - **`doc stream` chip down while a scan runs** — the page still shows the

@@ -15,6 +15,8 @@ the plan stubs every firing plan shares:
   fresh verdict; a hold longer than the gate's ``hold_pause_s`` pauses
   the run with the gate's reason, and the operator's resume waits again.
   A pause never fires: permission is always checked again after one.
+  The wait passes a checkpoint every :data:`HOLD_CHECKPOINT_S`, so the
+  operator's pause, and the stop that goes through it, lands mid-hold.
 - :func:`fire_gated` — the last check and the SINGLESHOT put, the fire
   marked at dispatch; a lapsed permission fires nothing, and
   :func:`pause_on_lapses` pauses a shot whose permission keeps lapsing.
@@ -36,6 +38,11 @@ from geecs_bluesky.shot_gate import CONNECT_TIMEOUT_S, ShotGate, stop_readers
 from geecs_bluesky.exceptions import GeecsShotGateError
 
 logger = logging.getLogger(__name__)
+
+#: The longest a hold waits between checkpoints: a deferred pause (the
+#: operator's Pause, and Stop, which pauses first) lands within this of its
+#: request instead of when the hold ends.
+HOLD_CHECKPOINT_S = 1.0
 
 
 def open_gate(gate: ShotGate | None, timeout: float = CONNECT_TIMEOUT_S):
@@ -96,6 +103,12 @@ def hold_for_permission(gate: ShotGate | None, pause: Any = None):
     permission; a verdict that lapses as the wait returns waits again.
     The seconds returned are the waiting alone, never a pause's.
 
+    The wait yields a checkpoint every :data:`HOLD_CHECKPOINT_S`, so a
+    deferred pause requested during a hold lands there; the resume waits
+    on with the same deadline. Every caller holds outside an event bundle
+    and non-rewindable (the strict slot, the calibration), so the
+    checkpoint caches nothing and a resume replays nothing.
+
     Parameters
     ----------
     gate :
@@ -117,15 +130,22 @@ def hold_for_permission(gate: ShotGate | None, pause: Any = None):
             if remaining <= 0:
                 break
             t0 = time.monotonic()
+            piece = min(remaining, HOLD_CHECKPOINT_S)
 
-            async def wait(remaining: float = remaining) -> None:
-                await gate.wait_safe(remaining)
+            async def wait(piece: float = piece) -> None:
+                await gate.wait_safe(piece)
 
             yield from bps.wait_for([wait])
             held += time.monotonic() - t0
             if gate.permits():
                 logger.info("shot gate: safe after %.1f s", held)
                 return held
+            # Where a requested pause (the operator's, or a stop's) lands.
+            mark = time.monotonic()
+            yield from bps.checkpoint()
+            # A pause here is the operator's, not the server's: it spends no
+            # hold time, so the deadline moves by the time it took.
+            deadline += time.monotonic() - mark
         yield from _pause_run(
             f"shot gate {gate.address}: no permission to fire for "
             f"{gate.hold_pause_s:g} s — {gate.reason or 'not safe'}; "
@@ -211,6 +231,7 @@ def fire_gated(shot_control: Any, gate: ShotGate | None):
 
 
 __all__ = [
+    "HOLD_CHECKPOINT_S",
     "LapseClock",
     "fire_gated",
     "hold_for_permission",

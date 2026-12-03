@@ -665,7 +665,10 @@ plan stubs.  The rules:
   resume replays no SINGLESHOT.  A hold pauses the run with the server's
   reason only after `hold_pause_s` without permission (a verdict that
   lapses as a wait returns is waited for again); the resume waits again —
-  a pause never fires.  A shot whose permission keeps lapsing between the
+  a pause never fires.  The wait passes a checkpoint every
+  `HOLD_CHECKPOINT_S` (1 s), so the operator's Pause, and Stop (which
+  pauses first), lands mid-hold rather than when the hold ends; that pause
+  spends no hold time.  A shot whose permission keeps lapsing between the
   hold and the fire pauses once its lapses have lasted `hold_pause_s`
   (`pause_on_lapses`: timed from its first lapse, again after any pause).  Each row records `gate_hold_s`, the waiting alone
   (never a pause), the server's time to clear the shot.
