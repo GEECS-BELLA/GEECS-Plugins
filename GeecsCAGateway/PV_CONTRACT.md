@@ -223,7 +223,7 @@ GEECS device  <--blocking UDP set-----------  setpoint PV   (caput :SP)
   only in the CA client library's asynchronous exception handler and the
   alarm/error PVs above. This is Channel Access protocol semantics, not a
   gateway limitation.
-- **Set reply ceiling: 600 s default, configurable** (`GeecsCaGateway(set_timeout_s=…)`,
+- **Set reply ceiling: 600 s default for a converging set, configurable** (`GeecsCaGateway(set_timeout_s=…)`,
   CLI `--set-timeout SECONDS`). A GEECS set has two device replies and the
   ceiling bounds only the second: the command **ACK** (1.5 s, unchanged —
   a dead or refusing device still fails the put in ~1.5 s) and the
@@ -245,8 +245,18 @@ GEECS device  <--blocking UDP set-----------  setpoint PV   (caput :SP)
   at their own client budgets (the device itself would have rejected them at
   once, in ~1.5 s). A reply lost on the wire, or a device that ACKs and then
   never replies, turns that into a ceiling-long stall for the device's sets —
-  its readbacks are unaffected. Gets keep the transport's short 10 s default: a read
-  that takes 10 s *is* a dead device.
+  its readbacks are unaffected. **That ceiling is a converging set's**: a
+  variable with a positive DB `tolerance` (`VariableSpec.converges`, the
+  worker's `CaMotor` rule). **Every other set waits the plain ceiling, 60 s
+  default** (`plain_set_timeout_s`, CLI `--plain-set-timeout SECONDS`): the
+  device applies it and answers at once, and its clients wait seconds
+  (ophyd's 10 s default put, the trigger box's 10 s), so a lost reply holds
+  the device's sets for a minute, not the long ceiling — a lost reply to a
+  camera's `Save` put held every later set to that camera for ten minutes,
+  and every scan in between failed on it. A move the catalog alone makes a
+  motor (`kind: motor` with no DB tolerance) waits the plain ceiling too;
+  a DB tolerance restores the long one. Gets keep the transport's short
+  10 s default: a read that takes 10 s *is* a dead device.
 - The setpoint PV reflects the last *successfully forwarded* put, not the
   device readback. Read state from the readback PV; the `:SP` value is the
   commanded value.
@@ -763,6 +773,7 @@ that branch and are part of this contract's target behavior.
 | Failure alarm published, transition-only; clear rides the value publish | `test_pv_contract.py::test_failed_set_alarm_is_published_on_transition_only` |
 | Out-of-range set end-to-end: ACK accepted + exe error ⇒ put fails, alarm, sticky `LAST_SET_ERROR`; PV only on settable devices | `test_gateway.py::test_out_of_range_set_fails_put_alarms_sp_and_records_error`, `::test_last_set_error_pv_exists_only_for_settable_devices` |
 | Minutes-long configurable set reply ceiling (an ACKed set answered at 32 s completes; a reply is dropped as stale only past the ceiling); 10 s get budget | `test_gateway.py::test_setpoint_write_uses_move_budget_timeout`, `::test_set_timeout_is_configurable`, `::test_acknowledged_set_replying_after_30s_completes_the_put`, `::test_reply_past_the_ceiling_is_the_only_stale_discard`, `::test_get_uses_standard_exe_timeout`; `test_entrypoint.py::test_set_timeout_flag` |
+| The long ceiling for a converging set (positive DB tolerance) only; every other set waits the 60 s plain ceiling, configurable | `test_gateway.py::test_a_set_that_does_not_converge_waits_the_plain_ceiling`, `::test_plain_set_timeout_is_configurable`; `test_config_from_db.py::test_a_positive_db_tolerance_makes_a_set_converge`; `test_entrypoint.py::test_main_returns_normally_without_restart` |
 | Timestamp ladder, LabVIEW→Unix, implausible rejected | `test_gateway.py::test_extract_timestamp_converts_labview_to_unix`, `::test_extract_timestamp_ladder_prefers_first_present`, `::test_extract_timestamp_none_when_absent_or_implausible`; `test_config_from_db.py::test_timestamp_ladder_default_prefers_acq_then_sys` |
 | PV stamped with device time; timestamp PVs carry raw LabVIEW value | `test_gateway.py::test_pv_timestamp_from_systimestamp`, `::test_timestamp_vars_exposed_as_pvs_with_raw_value` |
 | `0.0` pre-acquisition placeholder | `test_pv_contract.py::test_float_readback_initializes_to_zero_placeholder` |

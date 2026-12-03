@@ -112,8 +112,18 @@ _UNSET = object()
 # stall for the device's sets — its readbacks are unaffected. Gets keep the shorter
 # GeecsUdpClient default — a read that takes 10 s *is* a dead device.
 # Overridable per host with `--set-timeout` — keep it above every client's
-# wait.
+# wait.  It applies only to a set that converges (a positive DB tolerance):
 _SET_REPLY_CEILING_S = 600.0
+
+# Every other set — a camera's save flag, a path, a mode, a delay — is applied
+# and answered at once, and its clients wait seconds (ophyd's 10 s default
+# put, the trigger box's 10 s).  Its reply ceiling is short so a lost reply
+# holds the device's sets for a minute, not ten: past it the put fails, the
+# lock is released, and the device's next command goes out.  A move the
+# catalog alone makes a motor (`kind: motor`, no DB tolerance) gets this
+# ceiling too; giving it a DB tolerance restores the long one.
+# `--plain-set-timeout`.
+_PLAIN_SET_REPLY_CEILING_S = 60.0
 
 _ALARM_SEVERITY = {
     AlarmSeverityName.MINOR: AlarmSeverity.MINOR_ALARM,
@@ -197,8 +207,13 @@ class GeecsCaGateway:
         write. GEECS sets block until convergence and only the device knows
         how long that takes, so this is minutes by default — past it a late
         reply is dropped as stale and the put fails, so it must outlast the
-        slowest legitimate move (see ``_SET_REPLY_CEILING_S``). Gets are
-        unaffected.
+        slowest legitimate move (see ``_SET_REPLY_CEILING_S``). It bounds a
+        set that converges (``VariableSpec.converges``: a positive DB
+        tolerance). Gets are unaffected.
+    plain_set_timeout_s : float
+        The same ceiling for every other set, which the device applies and
+        answers at once (``_PLAIN_SET_REPLY_CEILING_S``): short, so a lost
+        reply holds the device's sets for a minute rather than ten.
     endpoint_resolver : callable, optional
         ``device_name -> (host, port) | None`` — re-queried (off-loop, with a
         timeout) once a device's reconnect backoff hits its ceiling, so a
@@ -221,6 +236,7 @@ class GeecsCaGateway:
         reconnect_min_s: float = 0.5,
         reconnect_max_s: float = 30.0,
         set_timeout_s: float = _SET_REPLY_CEILING_S,
+        plain_set_timeout_s: float = _PLAIN_SET_REPLY_CEILING_S,
         endpoint_resolver: Callable[[str], tuple[str, int] | None] | None = None,
         hard_exit_grace_s: float | None = None,
     ) -> None:
@@ -229,6 +245,7 @@ class GeecsCaGateway:
         self._reconnect_min = reconnect_min_s
         self._reconnect_max = reconnect_max_s
         self._set_timeout = set_timeout_s
+        self._plain_set_timeout = plain_set_timeout_s
         self._endpoint_resolver = endpoint_resolver
         self._supervisors: list[asyncio.Task] = []
         # device name -> {geecs_var -> last value written} for deadband suppression
@@ -302,7 +319,9 @@ class GeecsCaGateway:
                 if var.settable:
                     sp_name = setpoint_pv(full)
                     if self._register(sp_name, dev.name, var.geecs_var, "setpoint"):
-                        setter = self._make_setter(dev.name, var.geecs_var)
+                        setter = self._make_setter(
+                            dev.name, var.geecs_var, converges=var.converges
+                        )
                         self.pvdb[sp_name] = make_setpoint_channel(var, setter)
 
             # Intrinsic timestamp variables (systimestamp/acq_timestamp) aren't in
@@ -442,14 +461,19 @@ class GeecsCaGateway:
         self.manifest[pv] = (device, geecs_var, kind)
         return True
 
-    def _make_setter(self, device_name: str, geecs_var: str):
+    def _make_setter(
+        self, device_name: str, geecs_var: str, *, converges: bool = False
+    ):
         """Return an async setter closure that forwards a value over UDP.
 
         The set exchange gets the (much longer) ``set_timeout_s`` ceiling rather
         than the client's default exe timeout: GEECS sets block until the device
         reports convergence, and a legitimate slow move (a 19 mm stage travel
         answered at 32 s, #906) must not be failed as a dead connection
-        mid-flight — its reply would then be discarded unread as stale.
+        mid-flight — its reply would then be discarded unread as stale.  That
+        ceiling is a converging set's (``converges``); any other set waits
+        ``plain_set_timeout_s``, since its device answers at once and a lost
+        reply would otherwise hold the device's sets for the long ceiling.
 
         Any failure is recorded on the device's ``LAST_SET_ERROR`` PV before it
         propagates (and fails the caput) — put-completion is invisible to
@@ -469,7 +493,8 @@ class GeecsCaGateway:
                         f"or endpoint rebind failed/in progress); "
                         f"cannot forward set of {geecs_var!r}"
                     )
-                return await udp.set(geecs_var, value, timeout=self._set_timeout)
+                ceiling = self._set_timeout if converges else self._plain_set_timeout
+                return await udp.set(geecs_var, value, timeout=ceiling)
             except Exception as exc:
                 await self._record_set_error(device_name, exc)
                 raise

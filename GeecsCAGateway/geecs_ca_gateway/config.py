@@ -37,6 +37,14 @@ from geecs_core.db.variable_types import (  # noqa: E402
 _MAX_DESC_LENGTH = 40
 
 
+def _positive(value: Any) -> bool:
+    """Whether a DB tolerance is set: a number above zero (``0``/NULL is none)."""
+    try:
+        return value is not None and float(value) > 0
+    except (TypeError, ValueError):
+        return False
+
+
 class VariableSpec(BaseModel):
     """One GEECS variable exposed as EPICS PV(s).
 
@@ -55,6 +63,11 @@ class VariableSpec(BaseModel):
     hi: float | None = None
     choices: list[str] = Field(default_factory=list)  # ordered options for enum
     deadband: float = 0.0  # float monitor deadband; only post when |Δ| > deadband
+    # Whether a set converges: the DB gives the variable a positive
+    # tolerance, so the device answers a set only once the move settled and
+    # the gateway waits the long set ceiling for that reply. Every other set
+    # is applied and answered at once, and waits the plain ceiling.
+    converges: bool = False
     # Float archive deadband (the EPICS ADEL): a change is flagged DBE_LOG —
     # what the Archiver Appliance subscribes to — only when it moves more than
     # this from the last archived value. None: every change is archived.
@@ -221,6 +234,7 @@ class DeviceSpec(BaseModel):
                     # it here froze sub-tolerance motion out of readbacks
                     # (shipped bug; see CLAUDE.md quirks).
                     deadband=0.0,
+                    converges=_positive(meta.get("tolerance")),
                     # The archive-only deadband has its own DB column; it
                     # never touches what live clients and scans see.
                     archive_deadband=meta.get("archive_deadband"),
