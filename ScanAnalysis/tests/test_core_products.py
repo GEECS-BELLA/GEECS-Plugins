@@ -579,3 +579,48 @@ def test_a_sorted_waterfall_without_a_band_never_reads_the_bins():
     assert len(plan.summary) == 6 and plan.shots == ()
     with pytest.raises(ValueError, match="integers"):
         plan_products(recipe(True), outcomes, frame, keep_shots=True, **kwargs)
+
+
+SLIT = compile_recipe(
+    AnalysisRecipe.model_validate(
+        {
+            "device": "Device",
+            "input": {"kind": "camera"},
+            "measure": {
+                "kind": "slit_edges",
+                "rows": [10, 49],
+                "mm_per_px": 0.1,
+                "background_offset_mm": 2.0,
+                "background_width_mm": 3.0,
+            },
+        }
+    )
+)
+
+
+def slit_shot(key: int, left: float):
+    """One synthetic slit shot through the slit_edges measure: a blurred stripe."""
+    from scipy.special import erf
+
+    from geecs_analysis.engine.compiled import analyze_compiled
+
+    x = np.arange(400, dtype=float)
+    stripe = 0.5 * (erf((x - left) / 2.0) - erf((x - left - 30) / 2.0))
+    image = np.tile(1000.0 - 0.5 * x + 500.0 * stripe, (60, 1))
+    return UnitResult(ShotGroup(key, (key,)), (key,), analyze_compiled(image, SLIT))
+
+
+def test_a_noscan_average_with_a_layout_is_re_measured_for_its_figure_only():
+    shots = [slit_shot(n, left) for n, left in ((1, 180.0), (2, 182.0), (3, 184.0))]
+    plan = plan_products(
+        SLIT, shots, rows(), average_before_analysis=False, noscan=True
+    )
+    average = plan.singles[0].measurement
+    assert average.layout == "slit_edges.bright_gap"
+    ids = {o.id for o in average.overlays}
+    assert {"high_energy_edge", "low_energy_edge", "jaw_profile"} <= ids
+    # The scalars stay the means of the shots', never the averaged frame's.
+    left = [s.measurement.scalars["high_energy_edge_mm"] for s in shots]
+    assert average.scalars["high_energy_edge_mm"] == pytest.approx(np.mean(left))
+    edge = next(o for o in average.overlays if o.id == "high_energy_edge")
+    assert edge.x0 == pytest.approx(182.0, abs=0.5)  # the averaged frame's edge
