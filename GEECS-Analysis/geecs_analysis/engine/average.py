@@ -226,6 +226,8 @@ class RunningAverage:
         )
         self._axis_sums: list[_Sum] | None = None
         self._axes_moved = False
+        # The first result's per-shot figure (``Measurement.layout``).
+        self._layout: str | None = None
 
     def add(self, result: Measurement) -> None:  # noqa: C901, PLR0912
         """Fold one more processed result."""
@@ -239,6 +241,7 @@ class RunningAverage:
         if first is None:
             self._first = first = frame
             self._first_has_scalars = bool(result.scalars)
+            self._layout = result.layout
         self.count += 1
         if frame.data.shape != first.data.shape:
             self.mixed = True
@@ -338,7 +341,7 @@ class RunningAverage:
             for averaged in (running.result() for running in self._overlays.values())
             if averaged is not None
         )
-        return Measurement(scalars, frame, overlays)
+        return Measurement(scalars, frame, overlays, layout=self._layout)
 
 
 def average_results(

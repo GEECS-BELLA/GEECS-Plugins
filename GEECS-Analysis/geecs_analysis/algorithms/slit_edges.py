@@ -158,6 +158,11 @@ class SlitEdges:
     enclose a second crossing (:class:`Crossings`). ``detrended`` is the
     profile less the background line (oriented and normalised for
     ``dark_gap``: 0 at the faces, 1 at the bottom of the band).
+    ``normalised`` is the profile as a fraction of the way from the gap's
+    feature to its reference, so each level ``f`` is crossed at ``f``:
+    ``bright_gap`` 0 on the background and 1 at the stripe's top,
+    ``dark_gap`` 0 at the bottom of the band and 1 at each side's face.
+    ``levels`` are the fractions the crossings were read at, in order.
     """
 
     left: float
@@ -168,6 +173,8 @@ class SlitEdges:
     background: tuple[tuple[int, int], tuple[int, int]]
     crossings: tuple[Crossings, ...]
     detrended: np.ndarray
+    normalised: np.ndarray
+    levels: tuple[float, ...]
 
 
 def _window(lo: int, hi: int, n: int) -> tuple[int, int]:
@@ -221,6 +228,7 @@ def slit_edges(
     if polarity == "bright_gap":
         top = float(np.max(q[inner[0] : inner[1]]))
         signal, d = top, q
+        normalised = q / top if top else np.full_like(q, np.nan)
         crossings = edge_crossings(q, levels, inner, top)
     else:
         bottom_i = inner[0] + int(np.argmin(q[inner[0] : inner[1]]))
@@ -230,6 +238,7 @@ def slit_edges(
         face = np.where(x < bottom_i, face_l, face_r)
         d = (face - q) / (face - bottom)
         signal = 0.5 * (face_l + face_r) - bottom
+        normalised = 1.0 - d
         crossings = edge_crossings(d, [1.0 - f for f in levels], inner, 1.0)
     left = float(np.median([c.left for c in crossings]))
     right = float(np.median([c.right for c in crossings]))
@@ -242,4 +251,6 @@ def slit_edges(
         background=(lw, rw),
         crossings=tuple(crossings),
         detrended=d,
+        normalised=normalised,
+        levels=tuple(float(f) for f in levels),
     )

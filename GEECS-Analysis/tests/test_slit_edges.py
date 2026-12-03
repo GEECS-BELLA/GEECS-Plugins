@@ -51,6 +51,7 @@ LASER = {
     "output_name": "chicane_slit_laser",
     "input": {"kind": "camera"},
     "steps": STEPS,
+    "summaries": [{"kind": "average"}],
     "measure": {
         "kind": "slit_edges",
         "polarity": "bright_gap",
@@ -59,7 +60,7 @@ LASER = {
         "mm_per_px": MM_PER_PX,
         "background_offset_mm": 2.5,
         "background_width_mm": 2.7,
-        "min_gap_mm": 0.8,
+        "min_gap_mm": 1.0,  # the high-energy edge is approximate below ~1 mm under laser
     },
 }
 ROOMLIGHT = {
@@ -240,7 +241,16 @@ def test_the_measure_reports_mm_from_the_reference():
     assert s["valid"] == 1.0
     assert s["contrast"] > 0
     ids = {o.id for o in res.overlays}
-    assert ids == {"jaw_profile", "high_energy_edge", "low_energy_edge"}
+    assert ids == {
+        "jaw_profile",
+        "high_energy_edge",
+        "low_energy_edge",
+        "band_top",
+        "band_bottom",
+        "crossing_left_0.5",
+        "crossing_right_0.5",
+    }
+    assert res.layout == "slit_edges.bright_gap"
     unset = measure(synthetic_image(180, 210)).scalars
     assert unset["centre_mm"] == pytest.approx(19.5, abs=0.01)
 
@@ -372,6 +382,86 @@ def test_both_recipes_compile_and_emit_the_six_scalars():
         compiled = recipe(document)
         assert compiled is not None
     assert set(read(LASER, "amplified_narrow")) == SCALARS
+
+
+# -- the per-shot figure ------------------------------------------------------
+
+
+def _texts(fig) -> str:
+    return "\n".join(t.get_text() for ax in fig.axes for t in ax.texts)
+
+
+def _line_colours(ax) -> set:
+    from matplotlib.colors import to_hex
+
+    return {to_hex(line.get_color()) for line in ax.get_lines()}
+
+
+@pytest.mark.parametrize(
+    ("document", "name", "laser"),
+    [(LASER, "amplified_wide", True), (ROOMLIGHT, "flashlight_wide", False)],
+)
+def test_the_shot_figure_draws_the_image_the_profile_and_the_numbers(
+    document, name, laser
+):
+    from geecs_analysis.render import single
+    from geecs_analysis.render.specs import FigureSpec
+
+    result = analyze_compiled(committed(name), recipe(document))
+    fig = single(result, FigureSpec())
+    image_ax, profile_ax = fig.axes[:2]
+    # Stored orientation: row 0 at the top (the y axis runs downward).
+    bottom, top = image_ax.get_ylim()
+    assert top < bottom
+    assert {"#00ffff", "#ff0000"} <= _line_colours(image_ax)  # cyan HE, red LE
+    assert {"#00ffff", "#ff0000"} <= _line_colours(profile_ax)
+    text = _texts(fig)
+    assert "high-energy edge" in text and "gap" in text and "valid 1" in text
+    assert f"{result.scalars['gap_mm']:.3f} mm" in text
+    assert ("±0.15 mm under laser" in text) is laser
+    levels = {
+        round(line.get_ydata()[0], 3)
+        for line in profile_ax.get_lines()
+        if line.get_linestyle() == ":"
+    }
+    assert levels == set(document["measure"]["levels"])
+
+
+def test_the_figure_follows_the_measurement_through_averages_and_pickling():
+    import pickle
+
+    from geecs_analysis.engine.average import average_results
+    from geecs_analysis.render import single
+    from geecs_analysis.render.specs import FigureSpec
+
+    compiled = recipe(LASER)
+    shots = [
+        analyze_compiled(committed(n), compiled)
+        for n in ("amplified_wide", "amplified_target_wide")
+    ]
+    assert pickle.loads(pickle.dumps(shots[0])).layout == "slit_edges.bright_gap"
+    binned = average_results(shots, compiled, mode="bin")
+    assert binned.layout == "slit_edges.bright_gap"
+    assert "jaw_profile" in {o.id for o in binned.overlays}
+    single(binned, FigureSpec())
+    noscan = average_results(shots, compiled, mode="noscan")
+    assert noscan.layout == "slit_edges.bright_gap" and not noscan.overlays
+    text = _texts(single(noscan, FigureSpec()))
+    assert "high-energy edge" in text and "±0.15 mm under laser" in text
+
+
+def test_a_measurement_without_a_layout_draws_as_before():
+    from geecs_analysis.render import single
+    from geecs_analysis.render.specs import FigureSpec
+
+    shot = analyze_compiled(committed("amplified_wide"), recipe(LASER))
+    plain = type(shot)(shot.scalars, shot.frame, shot.overlays)
+    assert plain.layout is None
+    titles = {ax.get_title() for ax in single(plain, FigureSpec()).axes}
+    assert not any("jaw profile" in t for t in titles)
+    assert any(
+        "jaw profile" in ax.get_title() for ax in single(shot, FigureSpec()).axes
+    )
 
 
 # -- whole scans on the share ------------------------------------------------

@@ -286,8 +286,13 @@ the outermost crossings of fractions of the gap's signal (a `dark_gap`
 level is a fraction of each side's own face level). Left in the image is
 the high-energy edge. `valid` is 0 under `min_gap_mm` (both edges blur
 into one) or when the profile falls back below a level between the edges
-(two horns); positions stay finite then. The jaw steps are pinned against
-the 26_1202 study on committed frames (`tests/data/chicane_slit/`).
+(two horns); positions stay finite then. Under laser light (`bright_gap`)
+the high-energy edge is approximate, about ±0.15 mm (the stripe's side is a
+ramp with a shoulder; its steps read ~15 % short of the flashlight's), and
+the laser recipe flags gaps under 1.0 mm; the low-energy edge holds 0.02–0.03
+mm under either light. No correction is applied. Its per-shot figure is the
+`slit_edges.<polarity>` layout. The jaw steps are pinned against the 26_1202 study on
+committed frames (`tests/data/chicane_slit/`).
 
 ## Array-level numerics for viewers (curve fits, image clean-ups)
 
@@ -334,6 +339,12 @@ averaging. Waterfall requires matching trace grids and units; positions are
 explicit coordinates, not inferred indices. Uniform images use imshow,
 nonuniform rectilinear images use pcolormesh with midpoint cell edges;
 nonmonotonic/duplicate image axes are refused. Both retain original samples.
+A measurement that names a `layout` (`Measurement.layout`, data, kept
+by the bin and noscan averages and through pickling) is drawn by that
+layout instead (`render.layouts.LAYOUTS`: name → `module:function`, taking
+the measurement and the recipe's `FigureSpec`), so every caller of `single`
+gets it with no change of its own; a layout draws only what the
+measurement carries. One so far: `slit_edges.bright_gap` / `.dark_gap` (two panels and a text box; the name carries the polarity, which a noscan average keeps and its dropped overlays would not).
 `render.specs.FigureSpec` remains numpy-free. Matplotlib kwargs are intentionally
 open-ended and validated by preview rendering, with RenderError at the layout
 boundary. Deep-copy kwargs before passing to matplotlib; normalization objects

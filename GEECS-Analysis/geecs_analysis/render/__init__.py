@@ -269,11 +269,23 @@ def single(result: Measurement, style: FigureSpec | None = None) -> Figure:
     ``style.fit_canvas`` says so, by default when ``style.fig`` names no
     ``figsize``; the other side keeps its size, and an explicit
     ``(width, height)`` is drawn exactly as given.
+
+    A measurement that names a ``layout`` is drawn by that layout instead
+    (:mod:`geecs_analysis.render.layouts`), with the same style.
     """
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
     style = style or FigureSpec()
+    if result.layout is not None:
+        from geecs_analysis.render.layouts import draw_layout
+
+        try:
+            return draw_layout(result, style)
+        except RenderError:
+            raise
+        except Exception as exc:
+            raise RenderError(f"{type(exc).__name__}: {exc}") from exc
     fit_canvas = style.fit_canvas
     if fit_canvas is None:
         fit_canvas = "figsize" not in style.fig

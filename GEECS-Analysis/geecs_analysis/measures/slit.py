@@ -6,6 +6,18 @@ covering the jaws' whole travel (never following the slit) and a
 averages a band of rows along the jaw into one column profile and reads
 the gap's edges from it (``algorithms.slit_edges``). The left edge in the
 image is the high-energy jaw's, the right one the low-energy jaw's.
+
+How far each edge can be trusted depends on the light. Under the
+flashlight (``dark_gap``) both edges are good to ~0.02 mm. Under laser
+light through the gap (``bright_gap``) the low-energy edge is good to
+0.02–0.03 mm, but the high-energy side of the stripe is a ramp with a
+shoulder: its edge moves ±0.1–0.15 mm with the other jaw at gaps below
+about 1 mm, and its jaw steps read about 15 % short of the flashlight's.
+Read it as approximate, ±0.15 mm. No correction is applied for this.
+
+The per-shot figure is the ``slit_edges`` layout
+(``geecs_analysis.render.slit_edges``): the image with the edges and the
+row band, the jaw profile with its crossing levels, and the numbers.
 """
 
 from __future__ import annotations
@@ -23,11 +35,13 @@ if TYPE_CHECKING:
 SCALARS: Mapping[str, str] = {
     "high_energy_edge_mm": (
         "The gap's left edge in the image (the high-energy jaw), mm from "
-        "reference_px (or from pixel 0 when unset)"
+        "reference_px (or from pixel 0 when unset); approximate under laser "
+        "light (bright_gap), about ±0.15 mm, and its steps read ~15 % short"
     ),
     "low_energy_edge_mm": (
         "The gap's right edge in the image (the low-energy jaw), mm from "
-        "reference_px (or from pixel 0 when unset)"
+        "reference_px (or from pixel 0 when unset); good to ~0.03 mm under "
+        "either light"
     ),
     "gap_mm": "Distance between the two edges, mm",
     "centre_mm": "Midpoint of the two edges, mm from reference_px (or from pixel 0)",
@@ -92,7 +106,10 @@ class SlitEdgesSpec(MeasureSpec):
     min_gap_mm: float = Field(
         0.8,
         ge=0,
-        description="Narrower gaps are flagged invalid: both edges blur into one, mm.",
+        description=(
+            "Narrower gaps are flagged invalid: both edges blur into one, mm "
+            "(1.0 under laser light, 0.7 under the flashlight)."
+        ),
     )
     reference_px: Optional[float] = Field(
         None,
@@ -125,21 +142,84 @@ def _samples(mm: float, spec: SlitEdgesSpec, step: float) -> int:
     return max(int(round(mm / spec.mm_per_px / step)), 0)
 
 
+def _overlays(
+    frame: Frame, spec: SlitEdgesSpec, band, edges, left: float, right: float
+) -> list:
+    """Build the overlays the ``slit_edges`` layout draws (see the measure's docstring)."""
+    import numpy as np
+    from geecs_data_utils.frames import Axis, Frame
+
+    from geecs_analysis.measurement import Marker, Projection, Segment
+
+    ys, xs = (axis.values for axis in frame.axes)
+    index = np.arange(xs.size)
+
+    def at(i: float) -> float:
+        return float(np.interp(i, index, xs)) if np.isfinite(i) else float("nan")
+
+    y0, y1 = float(ys[band[0]]), float(ys[band[1] - 1])
+    middle = 0.5 * (y0 + y1)
+    overlays: list[Projection | Segment | Marker] = [
+        Segment("band_top", float(xs[0]), y0, float(xs[-1]), y0),
+        Segment("band_bottom", float(xs[0]), y1, float(xs[-1]), y1),
+    ]
+    if edges is not None:
+        overlays.append(
+            Projection(
+                "jaw_profile",
+                1,
+                Frame.from_array(
+                    np.nan_to_num(edges.normalised, nan=0.0),
+                    axes=(
+                        Axis(xs, unit=frame.axes[1].unit, label=frame.axes[1].label),
+                    ),
+                    shot=frame.shot,
+                    unit="fraction",
+                    label=f"Jaw profile ({spec.polarity})",
+                ),
+            )
+        )
+        for f, crossing in zip(edges.levels, edges.crossings, strict=True):
+            for side, i in (("left", crossing.left), ("right", crossing.right)):
+                x = at(i)
+                if np.isfinite(x):
+                    overlays.append(Marker(f"crossing_{side}_{f:g}", x, middle))
+    overlays += [
+        Segment(name, x, y0, x, y1)
+        for name, x in (("high_energy_edge", left), ("low_energy_edge", right))
+        if np.isfinite(x)
+    ]
+    return overlays
+
+
+#: The name of this measure's per-shot figure (``render.layouts``), one per
+#: polarity: the name survives a noscan average, which drops the overlays.
+LAYOUT = "slit_edges.{polarity}"
+
+
 @measure(SlitEdgesSpec, ndim={2})
 def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
     """Read the gap's two edges from the band-averaged column profile.
 
-    The frame is returned unchanged. Overlays: the profile as the
-    ``jaw_profile`` projection along x, and each edge as a segment across
-    the band, omitted when undefined. A profile whose background windows
-    fall off the frame yields NaN positions, ``valid`` 0 and a note.
+    The frame is returned unchanged, drawn by the ``slit_edges.<polarity>`` layout.
+    Overlays, each omitted when undefined:
+
+    - ``jaw_profile``: the profile along x as a fraction of the gap's
+      signal (each level is crossed at its own fraction; the label names
+      the polarity);
+    - ``high_energy_edge`` / ``low_energy_edge``: each edge as a segment
+      across the row band;
+    - ``band_top`` / ``band_bottom``: the averaged row band's limits;
+    - ``crossing_left_<f>`` / ``crossing_right_<f>``: each level's crossing,
+      at the band's middle row.
+
+    A profile whose background windows fall off the frame yields NaN
+    positions, ``valid`` 0 and a note.
     """
     import numpy as np
-    from geecs_data_utils.frames import Frame
-
     from geecs_analysis.algorithms.slit_edges import jaw_profile
     from geecs_analysis.algorithms.slit_edges import slit_edges as read_edges
-    from geecs_analysis.measurement import Measurement, Projection, Segment
+    from geecs_analysis.measurement import Measurement
 
     if frame.data.ndim != 2:
         raise ValueError("slit_edges requires a 2D frame")
@@ -154,7 +234,13 @@ def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
     profile = jaw_profile(frame.data, band)
     step = float(np.median(np.abs(np.diff(xs)))) if xs.size > 1 else 1.0
     nan = float("nan")
+    index = np.arange(xs.size)
+
+    def at(i: float) -> float:
+        return float(np.interp(i, index, xs)) if np.isfinite(i) else nan
+
     notes: list[str] = []
+    edges = None
     try:
         edges = read_edges(
             profile,
@@ -163,10 +249,7 @@ def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
             _samples(spec.background_offset_mm, spec, step),
             max(_samples(spec.background_width_mm, spec, step), 2),
         )
-        left, right = (
-            float(np.interp(i, np.arange(xs.size), xs)) if np.isfinite(i) else nan
-            for i in (edges.left, edges.right)
-        )
+        left, right = at(edges.left), at(edges.right)
         contrast, split = edges.contrast, edges.split
     except ValueError as exc:
         left = right = contrast = nan
@@ -194,25 +277,11 @@ def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
         "contrast": contrast,
         "valid": float(valid),
     }
-    y0, y1 = float(ys[band[0]]), float(ys[band[1] - 1])
-    overlays: list[Projection | Segment] = [
-        Projection(
-            "jaw_profile",
-            1,
-            Frame.from_array(
-                profile,
-                axes=(frame.axes[1],),
-                shot=frame.shot,
-                unit=frame.unit,
-                label="Jaw profile",
-            ),
-        )
-    ]
-    overlays += [
-        Segment(name, x, y0, x, y1)
-        for name, x in (("high_energy_edge", left), ("low_energy_edge", right))
-        if np.isfinite(x)
-    ]
+    overlays = _overlays(frame, spec, band, edges, left, right)
     return Measurement(
-        scalars=scalars, frame=frame, overlays=tuple(overlays), notes=tuple(notes)
+        scalars=scalars,
+        frame=frame,
+        overlays=tuple(overlays),
+        notes=tuple(notes),
+        layout=LAYOUT.format(polarity=spec.polarity),
     )
