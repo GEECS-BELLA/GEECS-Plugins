@@ -2,7 +2,7 @@
 
 Three layers. Synthetic profiles pin :func:`find_gap` and
 :func:`edge_crossings` (polarity, the outermost crossings, the split flag)
-and the measure's ``valid`` rules. Eight real frames (26_1202, frame 10 of
+and the measure's notes. Eight real frames (26_1202, frame 10 of
 each scan, cropped to the recipes' static ROI) are read through the two
 recipes and their jaw shifts checked against the study's own analysis of
 the same scans (median frames; stored in ``data/expected/test_slit_edges``).
@@ -34,6 +34,8 @@ from geecs_analysis.specs import Analysis
 
 FRAMES = Path(__file__).parent / "data" / "chicane_slit"
 MM_PER_PX = 0.03388
+#: The laser axis column (an old note, unverified) the recipes measure from.
+REFERENCE_PX = 222.0
 
 #: The two recipe documents: one measure, two lights. The ROI is static and
 #: covers the jaws' whole travel; the rotation turns the jaw faces toward
@@ -58,9 +60,9 @@ LASER = {
         "levels": [0.5],
         "rows": [100, 329],
         "mm_per_px": MM_PER_PX,
+        "reference_px": REFERENCE_PX,
         "background_offset_mm": 2.5,
         "background_width_mm": 2.7,
-        "min_gap_mm": 1.0,  # the high-energy edge is approximate below ~1 mm under laser
     },
 }
 ROOMLIGHT = {
@@ -70,7 +72,6 @@ ROOMLIGHT = {
         **LASER["measure"],
         "polarity": "dark_gap",
         "levels": [0.3, 0.5, 0.7],
-        "min_gap_mm": 0.7,
     },
 }
 SCALARS = {
@@ -79,7 +80,6 @@ SCALARS = {
     "gap_mm",
     "centre_mm",
     "contrast",
-    "valid",
 }
 
 
@@ -231,14 +231,13 @@ def measure(frame: Frame, **params) -> dict:
 
 
 def test_the_measure_reports_mm_from_the_reference():
-    res = measure(synthetic_image(180, 210), reference_px=200.0, min_gap_mm=1.0)
+    res = measure(synthetic_image(180, 210), reference_px=200.0)
     s = res.scalars
     assert set(s) == SCALARS
     assert s["high_energy_edge_mm"] == pytest.approx(-2.0, abs=0.01)
     assert s["low_energy_edge_mm"] == pytest.approx(1.0, abs=0.01)
     assert s["gap_mm"] == pytest.approx(3.0, abs=0.01)
     assert s["centre_mm"] == pytest.approx(-0.5, abs=0.01)
-    assert s["valid"] == 1.0
     assert s["contrast"] > 0
     ids = {o.id for o in res.overlays}
     assert ids == {
@@ -255,22 +254,18 @@ def test_the_measure_reports_mm_from_the_reference():
     assert unset["centre_mm"] == pytest.approx(19.5, abs=0.01)
 
 
-def test_a_narrow_gap_is_invalid():
-    s = measure(synthetic_image(180, 210), min_gap_mm=3.5).scalars
-    assert s["valid"] == 0.0 and s["gap_mm"] == pytest.approx(3.0, abs=0.01)
-
-
-def test_two_horns_are_invalid():
+def test_two_horns_keep_their_positions_with_a_note():
     frame = synthetic_image(150, 250)
     data = frame.data.copy()
     data[:, 185:215] -= 400.0  # the middle of a wide stripe sags below half
-    s = measure(Frame.from_array(data)).scalars
-    assert s["valid"] == 0.0
+    res = measure(Frame.from_array(data))
+    assert any("two horns" in n for n in res.notes)
+    assert res.scalars["gap_mm"] == pytest.approx(10.0, abs=0.05)
 
 
 def test_no_edges_is_nan_with_a_note():
     res = measure(synthetic_image(10, 40))
-    assert np.isnan(res.scalars["gap_mm"]) and res.scalars["valid"] == 0.0
+    assert np.isnan(res.scalars["gap_mm"])
     assert any("No edges" in n for n in res.notes)
 
 
@@ -325,7 +320,6 @@ def test_jaw_shifts_match_the_study(light, expected):
         ours = wide[scalar] - narrow[scalar]
         theirs = float(study["wide"][key] - study["narrow"][key]) * MM_PER_PX
         assert ours == pytest.approx(theirs, abs=tol), f"{light} {scalar}"
-    assert narrow["valid"] == 1.0 and wide["valid"] == 1.0
 
 
 @pytest.mark.parametrize(
@@ -344,8 +338,9 @@ def test_edges_sit_near_the_studys(name, expected):
         ("high_energy_edge_mm", "high_energy_edge_px"),
         ("low_energy_edge_mm", "low_energy_edge_px"),
     ):
-        assert s[scalar] == pytest.approx(float(study[key]) * MM_PER_PX, abs=0.1)
-    assert s["valid"] == 1.0
+        assert s[scalar] == pytest.approx(
+            (float(study[key]) - REFERENCE_PX) * MM_PER_PX, abs=0.1
+        )
 
 
 def test_the_recipes_rotation_leans_against_the_jaw_faces():
@@ -413,12 +408,15 @@ def test_the_shot_figure_draws_the_image_the_profile_and_the_numbers(
     # Stored orientation: row 0 at the top (the y axis runs downward).
     bottom, top = image_ax.get_ylim()
     assert top < bottom
-    assert {"#00ffff", "#ff0000"} <= _line_colours(image_ax)  # cyan HE, red LE
-    assert {"#00ffff", "#ff0000"} <= _line_colours(profile_ax)
+    assert {"#ff00ff", "#ffa500"} <= _line_colours(image_ax)  # magenta HE, orange LE
+    assert {"#ff00ff", "#ffa500"} <= _line_colours(profile_ax)
     text = _texts(fig)
-    assert "high-energy edge" in text and "gap" in text and "valid 1" in text
+    assert "high-energy edge" in text and "gap" in text and "valid" not in text
     assert f"{result.scalars['gap_mm']:.3f} mm" in text
     assert ("±0.15 mm under laser" in text) is laser
+    assert image_ax.images[0].get_cmap().name == "viridis"  # the default map
+    styled = single(result, FigureSpec(imshow={"cmap": "magma"}))
+    assert styled.axes[0].images[0].get_cmap().name == "magma"  # the recipe's map
     levels = {
         round(line.get_ydata()[0], 3)
         for line in profile_ax.get_lines()
@@ -538,9 +536,6 @@ def test_flashlight_scans_reproduce_the_studys_jaw_steps():
         return {k: float(np.median([r[k] for r in reads])) for k in SCALARS}
 
     edges = {n: scan(n) for n in range(6, 15)}
-    # Scan014's gap (0.68 mm in the study) is under the 0.7 mm the flashlight
-    # needs: flagged, though its high-energy step still reads right.
-    assert [n for n in edges if edges[n]["valid"] != 1.0] == [14]
     for a, b, edge, step, tol in FLASHLIGHT_STEPS:
         assert edges[b][edge] - edges[a][edge] == pytest.approx(step, abs=tol), (
             f"Scan{a:03d}→{b:03d} {edge}"

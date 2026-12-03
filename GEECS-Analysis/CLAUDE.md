@@ -284,13 +284,15 @@ profile, finds the gap anywhere in it (`bright_gap`: light through the gap;
 a fixed distance outside the gap found — never at fixed columns — and reads
 the outermost crossings of fractions of the gap's signal (a `dark_gap`
 level is a fraction of each side's own face level). Left in the image is
-the high-energy edge. `valid` is 0 under `min_gap_mm` (both edges blur
-into one) or when the profile falls back below a level between the edges
-(two horns); positions stay finite then. Under laser light (`bright_gap`)
-the high-energy edge is approximate, about ±0.15 mm (the stripe's side is a
-ramp with a shoulder; its steps read ~15 % short of the flashlight's), and
-the laser recipe flags gaps under 1.0 mm; the low-energy edge holds 0.02–0.03
-mm under either light. No correction is applied. Its per-shot figure is the
+the high-energy edge. The measure flags nothing: it reports `gap_mm`,
+and a user applies their own cut (below ~0.8 mm the two edges blur
+together and follow each other); a profile that falls back below a level
+between the edges (two horns at a very wide gap) keeps its positions with
+a note. Under laser light (`bright_gap`) the high-energy edge is
+approximate, about ±0.15 mm (the stripe's side is a ramp with a shoulder;
+its steps read ~15 % short of the flashlight's), which the figure marks;
+the low-energy edge holds 0.02–0.03 mm under either light. No correction
+is applied. Its per-shot figure is the
 `slit_edges.<polarity>` layout. The jaw steps are pinned against the 26_1202 study on
 committed frames (`tests/data/chicane_slit/`).
 

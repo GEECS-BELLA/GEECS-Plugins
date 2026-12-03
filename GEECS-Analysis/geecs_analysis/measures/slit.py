@@ -15,6 +15,11 @@ shoulder: its edge moves ±0.1–0.15 mm with the other jaw at gaps below
 about 1 mm, and its jaw steps read about 15 % short of the flashlight's.
 Read it as approximate, ±0.15 mm. No correction is applied for this.
 
+Under any light the two edges blur together at narrow gaps, below about
+0.8 mm: each edge then follows the other jaw. The measure reports
+``gap_mm`` and flags nothing; a user applies the cut that suits the
+question.
+
 The per-shot figure is the ``slit_edges`` layout
 (``geecs_analysis.render.slit_edges``): the image with the edges and the
 row band, the jaw profile with its crossing levels, and the numbers.
@@ -44,16 +49,14 @@ SCALARS: Mapping[str, str] = {
         "reference_px (or from pixel 0 when unset); good to ~0.03 mm under "
         "either light"
     ),
-    "gap_mm": "Distance between the two edges, mm",
+    "gap_mm": (
+        "Distance between the two edges, mm; below ~0.8 mm the edges blur "
+        "together and follow each other (apply your own cut)"
+    ),
     "centre_mm": "Midpoint of the two edges, mm from reference_px (or from pixel 0)",
     "contrast": (
         "The gap's signal (stripe height, or the dark band's depth) over the "
         "background line's level at the gap"
-    ),
-    "valid": (
-        "1 when the edges can be trusted; 0 when the gap is narrower than "
-        "min_gap_mm (both edges blur into one), the profile is split between "
-        "the edges (two horns at a very wide gap), or no edge was found"
     ),
 }
 
@@ -104,14 +107,6 @@ class SlitEdgesSpec(MeasureSpec):
     background_width_mm: float = Field(
         2.7, gt=0, description="Width of each background window, mm."
     )
-    min_gap_mm: float = Field(
-        0.8,
-        ge=0,
-        description=(
-            "Narrower gaps are flagged invalid: both edges blur into one, mm "
-            "(1.0 under laser light, 0.7 under the flashlight)."
-        ),
-    )
     reference_px: Optional[float] = Field(
         None,
         description=(
@@ -134,7 +129,7 @@ class SlitEdgesSpec(MeasureSpec):
         return self
 
     def emitted_scalars(self) -> frozenset[str]:
-        """Every frame emits the six scalars (NaN and valid 0 when no edge is found)."""
+        """Every frame emits the five scalars (NaN when no edge is found)."""
         return frozenset(SCALARS)
 
 
@@ -220,7 +215,9 @@ def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
       at the band's middle row.
 
     A profile whose background windows fall off the frame yields NaN
-    positions, ``valid`` 0 and a note.
+    positions and a note; so does a level no crossing was found at. A
+    profile that falls back below a level between the edges (two horns at
+    a very wide gap) keeps its positions, with a note.
     """
     import numpy as np
     from geecs_analysis.algorithms.slit_edges import jaw_profile
@@ -260,14 +257,9 @@ def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
 
     origin = spec.reference_px if spec.reference_px is not None else 0.0
     gap = (right - left) * spec.mm_per_px
-    valid = bool(np.isfinite(gap))
-    if not valid and not notes:
+    if not np.isfinite(gap) and not notes:
         notes.append("An edge was not crossed at every level")
-    if valid and gap < spec.min_gap_mm:
-        valid = False
-        notes.append(f"Gap {gap:.2f} mm is under min_gap_mm {spec.min_gap_mm} mm")
     if split:
-        valid = False
         notes.append(
             "The profile falls back below a level between the edges (two horns)"
         )
@@ -277,7 +269,6 @@ def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
         "gap_mm": gap,
         "centre_mm": (0.5 * (left + right) - origin) * spec.mm_per_px,
         "contrast": contrast,
-        "valid": float(valid),
     }
     overlays = _overlays(frame, spec, band, edges, left, right)
     return Measurement(

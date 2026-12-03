@@ -3,20 +3,24 @@
 Two panels sharing the column axis, drawn from what the ``slit_edges``
 measure returns:
 
-- the processed image in its stored orientation (row 0 at the top), grey
-  by default, zoomed on the gap; the high-energy edge as a cyan line, the
-  low-energy edge as a red one, the averaged row band as two dotted lines;
+- the processed image in its stored orientation (row 0 at the top), in
+  the recipe's ``figure.imshow`` colour map (``viridis`` by default),
+  zoomed on the gap; the high-energy edge as a magenta line, the
+  low-energy edge as an orange one (both visible on viridis), the averaged
+  row band as two dotted lines;
 - the jaw profile as a fraction of the gap's signal, a dotted line at each
-  crossing level, the crossings as points and the two edges as lines;
-- a text box with both edges, the gap and the centre in mm and the
-  ``valid`` flag. Under laser light (layout ``slit_edges.bright_gap``) the
-  high-energy edge is marked ±0.15 mm (the measure's ``scalar_docs`` say why).
+  crossing level, the crossings as points and the two edges as lines, in
+  the same colours;
+- a text box with both edges, the gap and the centre in mm. Under laser
+  light (layout ``slit_edges.bright_gap``) the high-energy edge is marked
+  ±0.15 mm (the measure's ``scalar_docs`` say why).
 
 The recipe's ``figure`` block applies as in the standard draw: ``fig``
 (figure keywords), ``imshow`` (the image), ``axes`` (the image panel: a bin
 product's title arrives here) and ``overlays`` keyed by the measure's
-overlay ids (``hidden`` hides one). A noscan average carries no overlays,
-so it is drawn with the numbers alone.
+overlay ids (``hidden`` hides one). A noscan average carries the overlays
+its scan host measured on the averaged frame (ScanAnalysis' product
+planning); without them it is drawn with the numbers alone.
 """
 
 from __future__ import annotations
@@ -32,7 +36,9 @@ if TYPE_CHECKING:
     from geecs_analysis.render.specs import FigureSpec
 
 #: The edges' colours, high energy then low energy (the study's figures).
-EDGE_COLOURS = {"high_energy_edge": "cyan", "low_energy_edge": "red"}
+EDGE_COLOURS = {"high_energy_edge": "magenta", "low_energy_edge": "orange"}
+#: The image's colour map unless the recipe's ``figure.imshow`` names one.
+DEFAULT_CMAP = "viridis"
 #: Half the width of the zoom around the edges, in column-axis units.
 ZOOM_HALF_WIDTH = 90.0
 #: The profile panel's vertical range, in fractions of the gap's signal.
@@ -60,7 +66,7 @@ def _kwargs(style: FigureSpec, overlay_id: str, defaults: dict) -> dict:
 
 
 def _numbers(result: Measurement, laser: bool) -> str:
-    """Write the text box: edges, gap, centre in mm and the valid flag."""
+    """Write the text box: edges, gap and centre in mm."""
     s = result.scalars
 
     def mm(key: str) -> str:
@@ -68,12 +74,10 @@ def _numbers(result: Measurement, laser: bool) -> str:
         return "n/a" if value != value else f"{value:.3f} mm"
 
     caveat = f" (±{LASER_HIGH_ENERGY_UNCERTAINTY_MM:g} mm under laser)" if laser else ""
-    valid = s.get("valid", float("nan"))
     lines = [
         f"high-energy edge {mm('high_energy_edge_mm')}{caveat}",
         f"low-energy edge  {mm('low_energy_edge_mm')}",
         f"gap {mm('gap_mm')}   centre {mm('centre_mm')}",
-        f"valid {'n/a' if valid != valid else f'{valid:g}'}",
     ]
     return "\n".join(lines)
 
@@ -101,7 +105,7 @@ def _draw_image(ax, result: Measurement, style: FigureSpec) -> tuple:
     extent = (xs[0] - dx / 2, xs[-1] + dx / 2, ys[-1] + dy / 2, ys[0] - dy / 2)
     finite = frame.data[np.isfinite(frame.data)]
     lo, hi = np.percentile(finite, (1, 99.5)) if finite.size else (0.0, 1.0)
-    imshow = {"cmap": "gray", "vmin": lo, "vmax": hi, "aspect": "auto"}
+    imshow = {"cmap": DEFAULT_CMAP, "vmin": lo, "vmax": hi, "aspect": "auto"}
     imshow.update(deepcopy(style.imshow))
     imshow.pop("origin", None)
     ax.imshow(frame.data, extent=extent, origin="upper", **imshow)
