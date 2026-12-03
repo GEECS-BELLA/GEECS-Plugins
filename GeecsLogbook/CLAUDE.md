@@ -265,7 +265,9 @@ two halves:
   s-file arriving all move it. The share is read for a day **at most once
   per `SHARE_STAMP_TTL_S` (5 s)**, shared across requests, so the cost of
   polling is bounded per day, not per viewer: misses for a day are
-  serialised (polls arriving during a read wait for it and reuse it), the
+  serialised (a poll arriving during a re-read answers from the last result
+  at once, so a hung mount holds one server thread; only a day never read
+  before waits), the
   window starts when the read *ends* (a slow share does not expire its own
   answer), and a failed read is remembered too (a broken mount costs one
   timeout per window, not one per poll — `maybe_sync`'s rule).

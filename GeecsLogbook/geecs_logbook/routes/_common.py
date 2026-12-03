@@ -128,8 +128,9 @@ class Context:
         s-file arriving all move it.
 
         The share is read for a day at most once per window, however many
-        viewers poll: misses for one day are serialised, so polls that
-        arrive during a read wait for it and reuse its answer; the window
+        viewers poll: misses for one day are serialised, and a poll that
+        arrives while a read is running answers from the last result
+        instead of waiting (only a day never read before waits); the window
         starts when the read *ends*, so a slow share does not expire its
         own result; and a failed read is remembered too, so a broken mount
         costs one timeout per window rather than one per poll (the honest
@@ -137,7 +138,13 @@ class Context:
         """
         with self._share_lock:
             lock = self._share_locks.setdefault(day, threading.Lock())
-        with lock:
+            last = self._share_stamps.get(day)
+        # A read already running for this day: answer from the last result
+        # rather than queue behind it, so a hung mount holds one server
+        # thread, not one per poll. Only a day never read before waits.
+        if not lock.acquire(blocking=last is None):
+            return _replay(last[1])
+        try:
             hit = self._share_stamps.get(day)
             if hit is not None and time.monotonic() - hit[0] < SHARE_STAMP_TTL_S:
                 return _replay(hit[1])
@@ -156,6 +163,8 @@ class Context:
                         self._share_stamps.pop(old, None)
                         self._share_locks.pop(old, None)
             return _replay(result)
+        finally:
+            lock.release()
 
     def maybe_sync(self) -> None:
         """Pay the store's mirror debt, at most every ``SYNC_INTERVAL_S``."""

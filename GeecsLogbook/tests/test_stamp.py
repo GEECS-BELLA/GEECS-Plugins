@@ -237,6 +237,23 @@ class TestShareMemo:
         ctx.share_stamp(date(2026, 9, 11))
         assert calls["n"] == 1
 
+    def test_a_poll_during_a_reread_answers_at_once(
+        self, share: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Once a day has a result, a poll that finds a re-read running returns the last one without waiting."""
+        monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 0.0)
+        ctx, calls = self.slow_context(share, monkeypatch, delay=0.4)
+        day = date(2026, 9, 11)
+        first = ctx.share_stamp(day)
+        with ThreadPoolExecutor(1) as pool:
+            rereading = pool.submit(ctx.share_stamp, day)
+            time.sleep(0.1)  # the re-read is under way
+            t0 = time.monotonic()
+            assert ctx.share_stamp(day) == first
+            assert time.monotonic() - t0 < 0.2
+            rereading.result()
+        assert calls["n"] == 2
+
     def test_a_failed_read_is_remembered(
         self, share: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
