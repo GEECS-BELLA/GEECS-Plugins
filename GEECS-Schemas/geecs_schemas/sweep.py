@@ -191,9 +191,32 @@ class Sweep(SchemaModel):
     under ``trajectory={kind: axes, combine: zip, axes: [...]}``. Ten
     values on each axis mean ten steps, not 100,000. ``count`` remains a
     distinct plan; an empty sweep is a validation error.
+
+    ``order="random"`` visits the trajectory's positions in a shuffled order
+    (against slow drifts), every position once; ``seed`` fixes that order,
+    and the executing plan draws and records one when it is absent. The
+    positions, their count and each one's bin are the authored order's: the
+    bin of a position is its place in that order, whenever it is visited.
     """
 
     trajectory: SweepTrajectory
+    order: Literal["authored", "random"] = "authored"
+    seed: Annotated[int, Field(strict=True, ge=0, lt=2**32)] | None = None
+
+    @model_validator(mode="after")
+    def _validate_order(self) -> Self:
+        if self.order == "authored" and self.seed is not None:
+            raise ValueError("A seed applies to order='random' only.")
+        trajectory = self.trajectory
+        if (
+            self.order == "random"
+            and isinstance(trajectory, AxisSweep)
+            and trajectory.snake
+        ):
+            raise ValueError(
+                "Snake orders a grid's traversal; a random order has none."
+            )
+        return self
 
     def axis_references(self) -> tuple[SweepAxis, ...]:
         """Return every axis in authored order, including its relative flag."""

@@ -228,3 +228,27 @@ console.log(JSON.stringify(seen));
         "hint": "Enter start and stop first; points unchanged.",
     }
     assert result["recovered"] == {"step": "0.1", "num": 21}
+
+
+def test_random_order_rides_the_payload_and_a_bad_seed_is_refused():
+    result = run_js(
+        EVENTS
+        + """
+const random = {trajectory:{kind:'axes',combine:'product',snake:false,axes:[
+  {kind:'range',axis:'A',relative:false,start:0,stop:1,num:3},
+  {kind:'list',axis:'B',relative:false,positions:[1,2]}]}, order:'random', seed:42};
+c.load(random); seen.loaded = c.value();
+c.load(Object.assign({}, random, {seed: undefined})); seen.drawn = c.value();
+c.load({trajectory: random.trajectory}); seen.authored = c.value();
+for (const bad of ['-1', '1.5', '4294967296']) {
+  try { c.load(Object.assign({}, random, {seed: bad})); c.value(); seen[bad] = 'accepted'; }
+  catch (e) { seen[bad] = e.message; }
+}
+console.log(JSON.stringify(seen));
+"""
+    )
+    assert result["loaded"]["order"] == "random" and result["loaded"]["seed"] == 42
+    assert result["drawn"]["order"] == "random" and "seed" not in result["drawn"]
+    assert "order" not in result["authored"] and "seed" not in result["authored"]
+    for bad in ("-1", "1.5", "4294967296"):
+        assert result[bad].startswith("Seed:"), bad

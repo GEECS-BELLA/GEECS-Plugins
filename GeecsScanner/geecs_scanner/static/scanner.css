@@ -86,6 +86,8 @@
 .kit .sweep-axis-fields .field { min-width:0; }
 .kit .sweep-axis-fields input, .kit .sweep-axis-fields select, .kit .sweep-axis-fields textarea { min-width:0; width:100%; box-sizing:border-box; }
 .kit #sweep-composer > .row { margin-bottom:var(--gap); }
+.kit #sweep-order { align-items:end; }
+.kit #sweep-order .field input { width:9rem; }
 .kit #submit { scroll-margin-top:5rem; }
 @media(max-width:600px) { .kit #submit { scroll-margin-top:13rem; } }
 

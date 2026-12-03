@@ -9,7 +9,12 @@ from geecs_schemas import Sweep
 from geecs_schemas.sweep import AxisSweep
 
 from geecs_bluesky.exceptions import GeecsConfigurationError
-from geecs_bluesky.trajectory import axis_positions, sweep_to_cycler
+from geecs_bluesky.trajectory import (
+    axis_positions,
+    sweep_to_cycler,
+    visit_order,
+    with_seed,
+)
 
 from .strict import name_failed_status
 
@@ -55,6 +60,30 @@ def sweep_movers(payload: Any, namespace: Mapping[str, Any]) -> list[Movable]:
         return []
 
 
+def _bins_by_position(per_step: Callable | None, order: list[int]) -> Callable:
+    """Wrap the GEECS ``per_step`` so each visited step keeps its authored bin.
+
+    *order* lists the authored indices in visit order; the step visited
+    ``k``-th is bin ``order[k] + 1``. Only the GEECS hook counts bins
+    (``per_step.bins``, a ``BinCounter``): any other hook is refused, since
+    its rows would carry time-order bins under a shuffled trajectory.
+    """
+    bins = getattr(per_step, "bins", None)
+    if per_step is None or bins is None:
+        raise GeecsConfigurationError(
+            "A random-order sweep needs the GEECS per_step hook, which numbers "
+            "each step's bin by its authored position."
+        )
+    visits = iter(order)
+
+    def per_step_by_position(detectors, step, pos_cache, *args, **kwargs):
+        bins.assign(next(visits) + 1)
+        return (yield from per_step(detectors, step, pos_cache, *args, **kwargs))
+
+    per_step_by_position.__name__ = getattr(per_step, "__name__", "per_step")
+    return per_step_by_position
+
+
 def sweep_plan(namespace: Mapping[str, Any]) -> Callable:
     """Bind expanded axis names to the worker's existing namespace objects.
 
@@ -67,14 +96,23 @@ def sweep_plan(namespace: Mapping[str, Any]) -> Callable:
     # the acquisition binder constructs the plan, BEFORE its first box move.
     def sweep(detectors, *, sweep: dict, per_step=None, md=None):
         """Run a validated JSON Sweep with the worker's acquisition hook."""
-        payload = Sweep.model_validate(sweep)
+        # A random order is fixed here, once, and recorded below as it ran.
+        payload = with_seed(Sweep.model_validate(sweep))
         trajectory = sweep_to_cycler(payload, resolve)
+        shuffled = payload.order == "random"
+        if shuffled:
+            per_step = _bins_by_position(
+                per_step, visit_order(payload, len(trajectory))
+            )
         refs = payload.axis_references()
         motors = [resolve(ref.axis) for ref in refs]
         relative = [motor for motor, ref in zip(motors, refs) if ref.relative]
         points = trajectory.by_key()
         spec = payload.trajectory
-        grid = isinstance(spec, AxisSweep) and spec.combine == "product"
+        # A shuffled grid is no raster: no shape or per-axis dimension hints.
+        grid = (
+            isinstance(spec, AxisSweep) and spec.combine == "product" and not shuffled
+        )
         first = (
             axis_positions(spec.axes[0])
             if isinstance(spec, AxisSweep)
