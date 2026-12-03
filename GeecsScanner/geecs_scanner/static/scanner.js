@@ -63,7 +63,8 @@
     pendingPreset: null, pendingAck: [],
     devices: [], setups: [], setupName: null, armed: false, calibration: null,
     settables: [], settablesNote: "", readbackVar: null, readbackTimer: null,
-    tail: "scanlog", logFolder: null, logLines: [], consoleLines: []
+    tail: "scanlog", logFolder: null, logLines: [], consoleLines: [],
+    failureShown: null
   };
 
   var composer = window.GEECS_SWEEP.create($("sweep-composer"), function (payload, signal) {
@@ -359,9 +360,29 @@
     return tr;
   }
 
+  // The newest history item when it failed and nothing runs: its exit
+  // message, said once per failed item (a reload says it again while it is
+  // still the latest), in the item's own word (failed, halted). A stopped
+  // item is the operator's own Stop: no notice.
+  function failureNotice(q, shown) {
+    var last = q && !q.running && q.finished[0];
+    if (!last || last.state !== K.failed || last.item_uid === shown) return null;
+    // The manager puts a failed item back at the front under a new uid, so
+    // the front is told by its summary; a reload after the operator removed
+    // it names what does wait instead.
+    var front = q.waiting[0];
+    var next = !front ? " The queue has stopped."
+      : front.summary === last.summary
+        ? " The queue has stopped with the scan back at the front: Start queue… runs it again; remove it from Waiting to skip it."
+        : " The queue has stopped; Start queue… runs " + front.summary + " next.";
+    return { uid: last.item_uid, text: "Last scan " + (last.word || "failed") + ": " + (last.detail || last.summary) + "." + next };
+  }
+
   function renderQueue() {
     var q = S.queue;
     if (!q) return;
+    var notice = failureNotice(q, S.failureShown);
+    if (notice) { S.failureShown = notice.uid; showError(notice.text); }
     section("q-run", q.running ? [q.running] : [], "Nothing running.", false);
     section("q-wait", q.waiting, "Nothing waiting.", true);
     section("q-done", q.finished, "Nothing finished today.", false);
@@ -378,7 +399,10 @@
       $("now-by").textContent = q.running.user ? "submitted by " + q.running.user : "";
       $("dlg-stop-scan").textContent = S.progress && S.progress.scan_number ? "Scan " + String(S.progress.scan_number).padStart(3, "0") : "the running scan";
     } else {
-      $("now-plan").textContent = q.finished.length ? "Idle. Last: " + q.finished[0].summary : "Idle.";
+      var lastDone = q.finished[0];
+      $("now-plan").textContent = !lastDone ? "Idle."
+        : lastDone.state === K.failed ? "Idle. Last " + (lastDone.word || "failed") + ": " + (lastDone.detail || lastDone.summary)
+        : "Idle. Last: " + lastDone.summary;
       $("now-by").textContent = "";
     }
     var recent = $("recent");
