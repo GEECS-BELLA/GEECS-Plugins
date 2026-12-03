@@ -134,7 +134,9 @@ class TestFormatFloat:
             (0.002014285714285714, "0.00201428571428571"),
         ],
     )
-    def test_arithmetic_noise_is_rounded_off(self, value: float, expected: str) -> None:
+    def test_past_fifteen_significant_digits_is_rounded_off(
+        self, value: float, expected: str
+    ) -> None:
         assert format_float(value) == expected
 
     def test_fifteen_typed_digits_survive(self) -> None:
