@@ -35,9 +35,14 @@ def format_float(value: float) -> str:
     sweep's spaced position or a relative move's sum such as
     ``0.0020452699999999996`` goes out as ``0.00204527``. A device whose
     driver checks that its setting equals the command (the SRS delay
-    generators do) stores the rounded value either way, and refuses the
-    noisy one. Fifteen digits is the most every double carries faithfully,
-    so any number of up to 15 significant digits survives intact, and
+    generators do) refuses the noisy digits. Rounding removes noise only: a
+    value genuinely finer than a device's resolution (``0.002014285714285714``,
+    eight points over an uneven range) still goes out at 15 significant
+    digits, and such a driver still refuses it; that is the device's
+    resolution, which this formatter does not know. Fifteen digits is the
+    most every double carries faithfully, so a number of up to 15
+    significant digits goes out intact, and one of more is rounded (an
+    integral float such as ``2**53`` included, to ``9007199254740990.0``).
     ``1e-05`` (a DB minimum) and ``0.001`` (a DB tolerance) are never zeroed,
     as a fixed-decimals format would zero them.
 

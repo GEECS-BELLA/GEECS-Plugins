@@ -129,6 +129,9 @@ class TestFormatFloat:
             (1e-9 * 3, "0.000000003"),
             # Beyond 15 significant digits is rounded off.
             (123456789.123456789, "123456789.123457"),
+            (float(2**53), "9007199254740990.0"),  # 16 digits, integral too
+            # Finer than 15 significant digits is not noise but is still cut.
+            (0.002014285714285714, "0.00201428571428571"),
         ],
     )
     def test_arithmetic_noise_is_rounded_off(self, value: float, expected: str) -> None:
