@@ -104,14 +104,14 @@ const want = {json.dumps(BOTH)};
 const pausedStop = S.cues({json.dumps(frame(7, 4, "paused"))}, {json.dumps(frame(7, 4, "done"))}, want);
 const pausedAbort = S.cues({json.dumps(frame(7, 4, "paused"))}, {json.dumps(frame(7, 4, "aborted"))}, want);
 const short = S.cues({json.dumps(frame(7, 3, "done"))}, {json.dumps(frame(8, 1, "done"))}, want);
-const recovered = S.cues({{scan_number: null, shots_done: 0, state: null}}, {json.dumps(frame(8, 1, "done"))}, want);
-console.log(JSON.stringify({{pausedStop, pausedAbort, short, recovered}}));
+const freshProcess = S.cues({{scan_number: null, shots_done: 0, state: null}}, {json.dumps(frame(8, 1, "done"))}, want);
+console.log(JSON.stringify({{pausedStop, pausedAbort, short, freshProcess}}));
 """
     )
     assert out["pausedStop"]["end"] == "done"
     assert out["pausedAbort"]["end"] == "aborted"
     assert out["short"] == {"beeps": [], "end": "done"}
-    assert out["recovered"]["end"] is None
+    assert out["freshProcess"]["end"] is None
 
 
 def test_each_sound_is_its_own_opt_in():
