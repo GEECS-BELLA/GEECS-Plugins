@@ -332,14 +332,28 @@ an ordinary relative link that happens to sit under that prefix is left
 exactly as the author wrote it.
 
 **Arrival.** Everything on these pages folds — an entry is a `<details>`,
-so is the scan block around it, and Collapse All is a stored per-viewer
-preference — so a permalink routinely points *into* something shut, where
+so is the scan block around it, and the scan log renders every fold shut
+— so a permalink routinely points *into* something shut, where
 the browser scrolls to nothing and the reader sees the top of a day.
 `nav.js` opens the target's ancestors, aligns it under the sticky topbar
 (whose height it measures — the bar wraps on a narrow window) and lets
 `:target` mark it. It runs on load and on `hashchange`, and beats the
-Collapse All preference because that is applied by an inline script while
-this file is deferred.
+remembered folds because `fold.js` is loaded before it.
+
+**Folds.** The scan log's day page renders every fold shut — the Day
+intro, Summary and Calibrations sections, the scans and the notes — and
+`static/fold.js` reopens the ones this viewer opened on this day,
+remembered in `localStorage` under `scanlog.open.<day>` (the open folds'
+ids, written from the page on every toggle, so a deleted note drops out).
+Expand all / Collapse all opens or shuts every fold and records it; the
+lookup panel is never one of them (opening it reads every s-file). A
+viewer's own saved note opens after the save's reload: `editor.js` leaves
+its id in `sessionStorage` (`scanlog.justSaved`), and `fold.js` opens it
+and the folds around it, once. The ops book is unchanged: it draws its
+notes open (`entry_article(open=true)`, the default) with its own inline
+Collapse All under `scanlog.expandAll`, a key the day page never reads —
+a viewer who once pressed Expand all there would otherwise reopen every
+day.
 
 The composer's half is a paste: a pasted permalink is fetched and becomes
 `[author · 12 Sep](entry/<id>)`. The label's date is spelled out from the

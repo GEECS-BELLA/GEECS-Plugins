@@ -3,8 +3,9 @@
 
   A day reads top to bottom, one block per scan folder. Every value shown
   is derived from the share at request time — the logbook stores none of
-  it. Scans collapse individually (native <details>, so keyboard and
-  no-JS both work) and a day with many scans opens collapsed.
+  it. Everything folds (native <details>, so keyboard and no-JS both
+  work) and everything renders shut: the sections, the scans, the notes.
+  static/fold.js reopens what this viewer opened on this day.
 #}<!doctype html>
 <html lang="en">
 <head>
@@ -60,7 +61,7 @@
   {% set es = entries.get(anchor, []) %}
   {% if es or writable %}
   <div class="entries">
-    {% for r in es %}{{ shared.entry_article(r, writable, seeds, permalink=permalink) }}{% endfor %}
+    {% for r in es %}{{ shared.entry_article(r, writable, seeds, permalink=permalink, open=false) }}{% endfor %}
     {% if writable %}
     {{ shared.insert_row(anchor, what) }}
     {% call shared.compose_host(anchor) %}
@@ -86,9 +87,8 @@
                    'note after ' ~ prev_label) }}
 {% endmacro %}
 
-{% macro scan_block(s, expanded, entries, writable) %}
-  <details class="panel scan" id="{{ s.label }}"
-           {% if expanded %}open{% endif %}>
+{% macro scan_block(s, entries, writable) %}
+  <details class="panel scan" id="{{ s.label }}">
     <summary class="scanhead">
       <span class="twisty" aria-hidden="true"></span>
       <span class="scanid">{{ s.label }}</span>
@@ -166,11 +166,6 @@
   </details>
 {% endmacro %}
 
-{# Volume only: a long day opens collapsed so it reads as a list.
-   This is a fact about how many scans there are, not a claim about
-   what they were for. #}
-{% set many = summary.scans | length > 20 %}
-
 <div class="topbar">
   <div class="topbar-in">
     <div class="brand">
@@ -181,10 +176,7 @@
     <div data-density-picker></div>
     <a class="btn booklink" href="{{ month_url }}">Ops book &rarr;</a>
     <a class="btn ghost" href="https://geecs-plugins.readthedocs.io/en/latest/web_services/logbook/" target="_blank" rel="noopener" title="How to use the logbook (opens the docs)">Docs</a>
-    <button class="btn" type="button" id="toggle-all"
-            data-expanded="{{ 'false' if many else 'true' }}">
-      {{ 'Expand all' if many else 'Collapse all' }}
-    </button>
+    <button class="btn" type="button" id="toggle-all" data-expanded="false">Expand all</button>
   </div>
 </div>
 
@@ -297,15 +289,15 @@
 
     {# The day's sections, above the scans: the Day intro (day-level
        entries with no `section`) and the named ones (LogEntry.anchor is
-       the section's name). Each folds like a scan block — open by default,
-       shut by Collapse All, and the note count stays in its head. #}
+       the section's name). Each folds like a scan block — shut until this
+       viewer opens it, and the note count stays in its head. #}
     {% for key, title, purpose, section in [
          ('day', 'Day intro', 'What today is for, and the machine state going in', none),
          ('summary', 'Summary', 'What the day came to', 'summary'),
          ('calibrations', 'Calibrations', 'The run-specific calibrations in use today', 'calibrations')] %}
     {% set es = entries.get(key, []) %}
     {% if es or writable %}
-    <details class="panel daysec section-{{ key }}" id="section-{{ key }}" open>
+    <details class="panel daysec section-{{ key }}" id="section-{{ key }}">
       <summary class="scanhead">
         <span class="twisty" aria-hidden="true"></span>
         <span class="scanid">{{ title }}</span>
@@ -338,7 +330,7 @@
        for. Notes fall between them wherever their timestamps put them. #}
     {% for s in summary.scans %}
       {{ between_block(ns.prev, entries, writable, ns.prev_label, s.label) }}
-      {{ scan_block(s, not many, entries, writable) }}
+      {{ scan_block(s, entries, writable) }}
       {% set ns.prev = s.number %}{% set ns.prev_label = s.label %}
     {% endfor %}
 
@@ -354,30 +346,8 @@
 
 <script>
 "use strict";
-/* Collapse state is a per-viewer convenience, so localStorage is the right
-   home for it — it never needs to reach another viewer or the server. */
-const KEY = "scanlog.expandAll";
-const btn = document.getElementById("toggle-all");
-/* The day's sections, scans, entries and a scan's device list alike. Collapse All means every
-   collapsible thing on the page, which is what it says — an entry that could
-   not be folded while the scan around it could was an accident of history,
-   not a decision. The lookup panel is the exception: opening it reads the
-   day's s-files, so only a click on it does — never a stored "expand all". */
-const cards = () => [...document.querySelectorAll("details.daysec, details.scan:not(.lookup), details.entry, details.devlist")];
-
-function applyAll(expand){
-  cards().forEach(c => { c.open = expand; });
-  btn.dataset.expanded = String(expand);
-  btn.textContent = expand ? "Collapse all" : "Expand all";
-  try { localStorage.setItem(KEY, String(expand)); } catch (e) {}
-}
-
-try {
-  const saved = localStorage.getItem(KEY);
-  if (saved !== null) applyAll(saved === "true");
-} catch (e) {}
-
-btn.addEventListener("click", () => applyAll(btn.dataset.expanded !== "true"));
+/* The folds — what opens, what is remembered, Expand all — are
+   static/fold.js. */
 
 /* The picker navigates straight to any date, including ones the quick-link
    window does not reach. */
@@ -426,6 +396,8 @@ document.querySelectorAll(".scanrow").forEach(a => a.addEventListener("click", (
 {{ shared.seeds_json(seeds) }}
 <script src="{{ root }}/static/editor.js" defer></script>
 <script src="{{ root }}/theme/kit.js" defer></script>
+{# fold.js before nav.js: a permalink's reveal runs after the restore. #}
+<script src="{{ root }}/static/fold.js" defer></script>
 <script src="{{ root }}/static/nav.js" defer></script>
 <script src="{{ root }}/static/lookup.js" defer></script>
 <script src="{{ root }}/theme/theme.js" defer></script>

@@ -242,7 +242,11 @@ class TestTheDayPage:
         assert "recording — the values arrive when the scan closes" in html  # Scan003
         assert "data-lookup" in html and "/static/lookup.js" in html
         # Expand-all never opens the lookup: opening it reads every s-file.
-        assert "details.scan:not(.lookup)" in html
+        assert "/static/fold.js" in html
+        fold = (
+            Path(__file__).resolve().parents[1] / "geecs_logbook/static/fold.js"
+        ).read_text()
+        assert "details.scan:not(.lookup)" in fold
 
 
 #: A DOM just big enough for lookup.js: the elements it looks up, listeners

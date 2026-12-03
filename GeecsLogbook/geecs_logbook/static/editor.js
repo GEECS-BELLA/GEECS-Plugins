@@ -606,6 +606,13 @@
         } else {
           await ensureEntry(form);
         }
+        /* The scan log renders every note shut; fold.js opens the one you
+           just saved, once, after this reload. The ops book draws its
+           notes open and has no reader for the key. */
+        if (BOOK === "scans" && form.dataset.entry) {
+          try { sessionStorage.setItem("scanlog.justSaved", `entry-${form.dataset.entry}`); }
+          catch (e) { /* private window */ }
+        }
         location.reload();
       } catch (err) { if (!err.silent) fail(form, err); }
     });

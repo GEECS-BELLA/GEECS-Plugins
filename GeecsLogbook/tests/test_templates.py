@@ -128,20 +128,27 @@ def test_inline_scripts_parse(template: Path) -> None:
         )
 
 
-def test_both_books_share_one_collapse_preference() -> None:
-    """The two Collapse-All blocks agree on their storage key.
-
-    They are deliberately two: the scan log folds scans *and* entries, the
-    ops book only entries, and a third file for ~20 lines is not worth it.
-    What genuinely couples them is the key — how dense a logbook reads is
-    one preference, not two — and nothing pinned it.
-    """
+def _inline_storage_keys(template: Path) -> set[str]:
+    """The localStorage keys a template's inline scripts name."""
     keys: set[str] = set()
-    for template in _TEMPLATES:
-        text = re.sub(r"\{#.*?#\}", " ", template.read_text(), flags=re.S)
-        for block in re.findall(
-            r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", text, re.S
-        ):
-            keys |= set(re.findall(r"localStorage\.\w+\(\s*[\"\']([^\"\']+)", block))
-            keys |= set(re.findall(r'(?:const|let|var)\s+KEY\s*=\s*"([^"]+)"', block))
-    assert keys == {"scanlog.expandAll"}, keys
+    text = re.sub(r"\{#.*?#\}", " ", template.read_text(), flags=re.S)
+    for block in re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", text, re.S):
+        keys |= set(re.findall(r"localStorage\.\w+\(\s*[\"\']([^\"\']+)", block))
+        keys |= set(re.findall(r'(?:const|let|var)\s+KEY\s*=\s*"([^"]+)"', block))
+    return keys
+
+
+def test_the_two_books_keep_separate_fold_preferences() -> None:
+    """The ops book's Collapse All key never reaches the scan log.
+
+    The ops book draws its notes open and remembers one Collapse All flag,
+    ``scanlog.expandAll``. The scan log draws everything shut and remembers
+    the folds a viewer opened, per day, in static/fold.js. A viewer who
+    once pressed Expand all in the ops book carries ``expandAll = true``;
+    if the day page read it, every day would open again.
+    """
+    assert _inline_storage_keys(_PKG / "templates/month.html") == {"scanlog.expandAll"}
+    assert _inline_storage_keys(_PKG / "templates/day.html") == set()
+    fold = (_PKG / "static/fold.js").read_text()
+    assert '"scanlog.open." +' in fold
+    assert '"scanlog.expandAll"' not in fold
