@@ -410,6 +410,14 @@ points (points = round(|span| / |step|) + 1, the step snapped to (stop − start
 It is never submitted — the payload stays the schema's `RangeAxis {start, stop,
 num}` — and the server preview stays the authority on positions.
 
+**Random order** sends `order: "random"` and the seed when one is typed (a
+blank seed is omitted and the worker draws one per run; a seed the number
+field cannot parse is refused, never sent as blank). It clears and disables
+snake, as the schema refuses both together. The preview returns each sampled
+visit's authored bin (`TrajectoryOut.bins`, drawn under one seed with the
+points), and the view labels a random order's x "Visit" with a Bin column:
+the bin, not the visit, is the s-file's `Bin #`.
+
 `sweep-composer.js` owns editing and numeric list parsing; `trajectory-view.js`
 only renders server results and can be reused independently of the form.
 Lists accept numeric comma/tab/space/newline values, preserving repeats. There

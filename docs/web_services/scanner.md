@@ -151,6 +151,12 @@ opens this page.
   the field shows it when you leave it; with start = stop the step reads 0
   and a typed step means one point. Changing start or stop keeps
   whichever of points and step you typed last.
+  **Random order** visits a sweep's positions in a shuffled order, so a
+  slow drift does not line up with the scan variable. Each position keeps
+  the bin number it has in the authored order (Bin # still maps to the
+  position), and the seed is recorded in the run's metadata: leave it
+  blank to draw one per run, or type one to repeat an order. A grid with
+  random order has no snake.
   The devices table sits at the bottom
   (which devices to record, whether each saves images,
   and which are required: a required device is waited on every shot and

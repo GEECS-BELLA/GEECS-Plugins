@@ -706,6 +706,16 @@ reset failure fails the run.  Never put `reset_positions_wrapper` outside
 metadata follow `EVENT_SCHEMA.md`.  `count` retains its distinct noscan
 metadata.
 
+**Random order** (`Sweep.order = "random"`): the plan fixes the seed once
+(`trajectory.with_seed`, drawn when the payload has none) and records it in
+the start document's `sweep`; `sweep_to_cycler` permutes the positions by
+`visit_order`, the one shuffle, which the scanner's preview shares.  Each
+step keeps the bin of its authored position: the plan wraps the GEECS
+`per_step` and assigns it before the step (`BinCounter.assign`, through
+`per_step.bins`), and refuses a hook without `bins` rather than write
+time-order bins under a shuffled trajectory.  A shuffled grid claims no
+raster shape.
+
 ### Optimize
 
 The bound `optimize` plan (`plans/optimize.py`) runs strict acquisition in

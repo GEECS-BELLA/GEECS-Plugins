@@ -190,7 +190,11 @@
                 <button type="button" data-sweep-tab="patterns" aria-pressed="false">Patterns</button>
               </div>
               <span class="spacer"></span>
-              <details class="disc"><summary>How trajectories work</summary><p>Moving together pairs corresponding positions and requires equal point counts. A grid visits every combination, with the first axis outermost. Relative axes use offsets from the starting readback and return there when the run completes or is aborted.</p></details>
+              <details class="disc"><summary>How trajectories work</summary><p>Moving together pairs corresponding positions and requires equal point counts. A grid visits every combination, with the first axis outermost. Relative axes use offsets from the starting readback and return there when the run completes or is aborted. Random order visits the same positions shuffled, so a slow drift does not line up with the scan variable; each position keeps its bin number from the authored order.</p></details>
+            </div>
+            <div class="row" id="sweep-order">
+              <label class="note" title="Visit the positions in a shuffled order, so a slow drift does not line up with the scan variable. Bin numbers stay those of the authored order."><input id="sweep-random" type="checkbox"> Random order</label>
+              <label class="field"><span>Seed</span><input id="sweep-seed" type="number" min="0" step="1" placeholder="drawn per run" disabled></label>
             </div>
             <div class="sweep-layout" id="sweep-axis-editor">
               <div class="group">

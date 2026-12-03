@@ -46,7 +46,7 @@
   function stepText(step) { return step == null ? "" : String(Number(step.toPrecision(10))); }
   function create(root, api, changed) {
     var axes = [{axis: "", kind: "range", relative: false, start: 0, stop: 1, num: 11}],
-        tab = "axes", combine = "zip", snake = false, kind = "spiral",
+        tab = "axes", combine = "zip", snake = false, kind = "spiral", order = "authored", seed = "", seedBad = false,
         pair = [{axis: "", relative: false}, {axis: "", relative: false}],
         params = {}, result = null, current = null, generation = 0, timer, controller;
     var $ = function (id) { return root.querySelector("#" + id); };
@@ -125,10 +125,12 @@
       try { hint.textContent = parseList(positions || "").length + " positions"; }
       catch (e) { hint.textContent = e.message; }
     }
+    var SEED_ERROR = "Seed: a whole number from 0 to 4294967295, or blank to draw one per run.";
     function render() {
       $("sweep-axis-editor").hidden = tab !== "axes"; $("sweep-pattern-editor").hidden = tab === "axes";
       root.querySelectorAll("[data-sweep-tab]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.sweepTab === tab)); });
-      $("sweep-combine").value = combine; $("sweep-snake").checked = snake; $("sweep-snake").disabled = combine !== "product";
+      $("sweep-combine").value = combine; $("sweep-snake").checked = snake; $("sweep-snake").disabled = combine !== "product" || order === "random";
+      $("sweep-random").checked = order === "random"; if (!seedBad) $("sweep-seed").value = seed; $("sweep-seed").disabled = order !== "random";
       $("sweep-axes").replaceChildren(); axes.forEach(function (a, i) { $("sweep-axes").appendChild(axisRow(a, i, false)); });
       $("sweep-pattern").value = kind; $("sweep-pattern-fields").replaceChildren();
       pair.forEach(function (a, i) { $("sweep-pattern-fields").appendChild(axisRow(a, i, true)); });
@@ -154,7 +156,19 @@
         t = {kind: kind, x: axisRef(pair[0], 0, kind === "x2x" ? true : null), y: axisRef(pair[1], 1, kind === "x2x" ? true : null)};
         patterns[kind].forEach(function (p) { var v = params[p[0]] == null ? p[2] : params[p[0]]; if (p[0] === "dr_y" && v === "") return; t[p[0]] = numeric(v, p[1], p[3]); });
       }
-      return {trajectory: t};
+      var payload = {trajectory: t};
+      if (order === "random") {
+        payload.order = "random";
+        // A number field reads "" for text it cannot parse ("1e"): refused,
+        // never sent as a blank that draws a fresh order.
+        if (seedBad) throw new Error(SEED_ERROR);
+        if (String(seed).trim() !== "") {
+          var n = Number(seed);
+          if (!Number.isInteger(n) || n < 0 || n >= 4294967296) throw new Error(SEED_ERROR);
+          payload.seed = n;
+        }
+      }
+      return payload;
     }
     function invalidate() {
       ++generation; clearTimeout(timer); if (controller) controller.abort(); result = null; current = null;
@@ -163,7 +177,7 @@
       $("sweep-payload").textContent = "";
     }
     function reset() {
-      invalidate(); tab = "axes"; combine = "zip"; snake = false; kind = "spiral"; params = {};
+      invalidate(); tab = "axes"; combine = "zip"; snake = false; kind = "spiral"; params = {}; order = "authored"; seed = ""; seedBad = false;
       axes = [{axis: "", kind: "range", relative: false, start: 0, stop: 1, num: 11}];
       pair = [{axis: "", relative: false}, {axis: "", relative: false}]; render();
       $("sweep-message").textContent = "Choose a variable to compose a trajectory.";
@@ -182,7 +196,7 @@
         api(sent, controller.signal).then(function (data) {
           if (request !== generation) return;
           result = data; $("sweep-message").textContent = data.total_steps + " positions · " + data.axes.length + (data.axes.length === 1 ? " axis" : " axes");
-          $("sweep-preview-note").textContent = (data.sampled ? "Sampled preview: " + data.indices.length + " of " + data.total_steps + " positions. " : "All positions shown. ") + "Relative axes show offsets; the starting readback is captured when the run begins.";
+          $("sweep-preview-note").textContent = (data.sampled ? "Sampled preview: " + data.indices.length + " of " + data.total_steps + " positions. " : "All positions shown. ") + "Relative axes show offsets; the starting readback is captured when the run begins." + (sent.order === "random" ? (sent.seed == null ? " Random order: this is one example; the run draws its own order and records its seed." : " Random order: seed " + sent.seed + ", the order the run will use.") + " Each position keeps its bin from the authored order." : "");
           window.GEECS_TRAJECTORY.render($("sweep-plots"), $("sweep-table"), data);
           changed();
         }).catch(function (e) {
@@ -227,6 +241,8 @@
     });
     $("sweep-combine").addEventListener("change", function () { combine = this.value; if (combine !== "product") snake = false; render(); update(); });
     $("sweep-snake").addEventListener("change", function () { snake = this.checked; update(); });
+    $("sweep-random").addEventListener("change", function () { order = this.checked ? "random" : "authored"; if (this.checked) snake = false; render(); update(); });
+    $("sweep-seed").addEventListener("input", function () { seed = this.value; seedBad = !!(this.validity && this.validity.badInput); update(); });
     $("sweep-pattern").addEventListener("change", function () { kind = this.value; params = {}; render(); update(); });
     render();
     return {
@@ -248,6 +264,7 @@
             if (!Object.prototype.hasOwnProperty.call(patterns, t.kind) || !reference(t.x) || !reference(t.y)) throw new Error("Unsupported or incomplete Sweep pattern.");
             tab = "patterns"; kind = t.kind; pair = [t.x, t.y]; params = t;
           }
+          order = payload.order === "random" ? "random" : "authored"; seed = payload.seed == null ? "" : String(payload.seed); seedBad = false;
           render(); update();
         } catch (e) { reset(); throw e; }
       }
