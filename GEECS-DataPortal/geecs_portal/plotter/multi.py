@@ -219,6 +219,21 @@ def column_coverage(frames: dict[Any, pd.DataFrame]) -> dict[str, int]:
     return counts
 
 
+def text_columns(frames: list[pd.DataFrame], picks: list[str]) -> list[str]:
+    """The columns of words over *frames*, union order, the plot *picks* left out.
+
+    A column that holds numbers in any of the scans is a plot pick, and
+    the merged frame summarizes it as numbers, so it is never offered twice.
+    """
+    taken = set(picks)
+    found: dict[str, None] = {}
+    for frame in frames:
+        for column in scans.text_columns(frame):
+            if column not in taken:
+                found.setdefault(column)
+    return list(found)
+
+
 def scan_part(run, frame: pd.DataFrame, day: date, number: int) -> images.ScanPart:
     """One scan of a strip's :class:`images.ScanSet`: folder, s-file, name and uid."""
     return images.ScanPart(
