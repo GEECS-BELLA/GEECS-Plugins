@@ -286,6 +286,45 @@ two halves:
 A UI poll like this is read only and creates nothing (§ "A day is a
 query"); a day with no folder answers zero scans.
 
+## Live updates
+
+`static/live.js` polls the day stamp every 10 s while the tab is visible,
+sending the stamp the page was rendered at (`<main data-stamp>`, computed
+by the page route from the same summary it draws, with the entries half
+taken *before* the entries are read so a race refetches rather than
+misses). When the stamp moves it fetches the day page and merges it into
+the open one **by key**: every top-level block in `<main>` has an id,
+`data-block`, or (an entries block) `data-anchor`; inside, notes are keyed
+by id, composer hosts by `data-compose-host`, affordance rows by
+`data-insert`. A new block needs a key or the merge cannot place it —
+`tests/test_live_page.py` pins that every top-level block has one, once.
+
+The rules the merge keeps, each because breaking it loses someone's work
+or place:
+
+- **Never while the viewer is busy** — a button held, input/wheel/scroll in
+  the last 1.5 s, focus in a field on the page, a selection in it, an open
+  drawer or dialog, a save or upload in flight. It waits and retries.
+- **Never over the viewer's work** — composer hosts and affordance rows are
+  always kept as they are; a note with an in-place edit form, any form with
+  text, a pending upload or an autosaved entry is never replaced or
+  removed. A note changed or deleted by someone else while you edit it is
+  marked instead; your save still meets the version check.
+- **The lookup panel is never touched** (its table is filled on request).
+- **New notes and scans arrive shut and marked "new"**, counted in the top
+  bar (`#live-new` goes to the first); a changed note keeps its fold state
+  and is marked "edited". Marks clear on open.
+- **The reading position holds**: the first block in view stays put.
+- **A failed check says so**: `#live-status`, the kit's `paused` chip, with
+  the last good check's time.
+
+Nodes the merge adds are announced as `logbook:inserted`: `editor.js` mounts
+any composer or copy form among them (its handlers are bound per form at
+load), `fold.js` relabels Expand all. The rail's scan list (`#rail-scans`)
+has no state and is replaced whole; its click handler is delegated for that
+reason. Your own saves still reload the page — `fold.js` keeps your folds
+and opens what you saved. The ops book does not poll.
+
 ## The editor
 
 `static/editor.js` is the whole write path in the browser, one
