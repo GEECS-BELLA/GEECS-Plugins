@@ -139,10 +139,9 @@ def _zoomable(fragment: str) -> str:
     ``static/zoom.js`` turns a plain click on it into a toggle between the
     page's size and the note's full width; a ⌘/Ctrl- or middle-click, or a
     page without the script, opens the file itself in a new tab. An image
-    the author already linked keeps the author's link. Runs last, so the
-    link carries the final ``src`` (after the attachment rewrite).
-    An image anywhere inside a link the author wrote is left alone, since a
-    link inside a link is not HTML.
+    anywhere inside a link the author wrote keeps that link (a link inside
+    a link is not HTML). Runs last, so the link carries the final ``src``
+    (after the attachment rewrite).
     """
     depth = 0
 

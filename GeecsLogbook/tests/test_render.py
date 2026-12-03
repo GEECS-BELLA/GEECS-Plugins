@@ -180,4 +180,8 @@ def test_every_zoom_link_in_a_note_is_capped_unless_enlarged() -> None:
     ).read_text()
     assert ".entry-body a.zoom{max-width:min(100%,430px)}" in css
     assert ".entry-body a.zoom.zoomed{max-width:100%}" in css
+    # Grid figures stay uncapped: equal specificity, so the later rule must win.
+    assert css.index(".figgrid a.zoom{max-width:100%}") > css.index(
+        ".entry-body a.zoom{max-width:min(100%,430px)}"
+    )
     assert "p > a.zoom" not in css
