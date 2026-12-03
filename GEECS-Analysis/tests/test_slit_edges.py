@@ -58,7 +58,7 @@ LASER = {
         "kind": "slit_edges",
         "polarity": "bright_gap",
         "levels": [0.5],
-        "rows": [100, 329],
+        "rows": [175, 225],  # the averaged band along the jaw
         "mm_per_px": MM_PER_PX,
         "reference_px": REFERENCE_PX,
         "background_offset_mm": 2.5,
@@ -71,6 +71,7 @@ ROOMLIGHT = {
     "measure": {
         **LASER["measure"],
         "polarity": "dark_gap",
+        "rows": [100, 329],
         "levels": [0.3, 0.5, 0.7],
     },
 }
