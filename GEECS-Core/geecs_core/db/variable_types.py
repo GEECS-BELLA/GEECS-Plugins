@@ -59,6 +59,22 @@ SKIP_VARTYPES: frozenset[str] = frozenset({"image", "1darray"})
 CHOICE_TYPE_DESCRIPTORS: frozenset[str] = SKIP_VARTYPES | {"numeric", "string", "path"}
 
 
+def has_set_tolerance(tolerance: object) -> bool:
+    """Whether a DB ``tolerance`` is set: a number above zero (``0``/NULL/unparsable: none).
+
+    A settable with one converges: the device answers its set only once the
+    value settled within it.  The one rule for both readers of the column:
+    GeecsBluesky binds such a float settable as a ``CaMotor`` (confirm on
+    the readback), and the CA gateway gives its set the long reply ceiling
+    (every other set the short one), so a variable the worker treats as a
+    move is never one the gateway treats as an instant set.
+    """
+    try:
+        return tolerance is not None and float(tolerance) > 0  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+
+
 def effective_vartype(variabletype: str | None, choices: str | None) -> str:
     """Resolve the effective GEECS variable type from DB metadata.
 
