@@ -18,6 +18,7 @@
   var LOW = 440, HIGH = 1760;
   var MAX_BEEPS = 8;
   var SPREAD_S = 0.9;
+  var TERMINAL = { done: true, aborted: true };
   var ctx = null;
 
   function prefs() {
@@ -52,7 +53,12 @@
       var k = Math.min(n, MAX_BEEPS);
       for (var i = 1; i <= k; i++) out.beeps.push(pitch(from + Math.round(i * n / k), p.planned_total));
     }
-    if (want.end && was.state === "running" && (p.state === "done" || p.state === "aborted")) out.end = p.state;
+    // An end: a terminal frame after a running or paused one of the same run
+    // (a failed move pauses, and Stop may end it there), or after another
+    // run's frame (a short scan can start and end between two polls).
+    if (want.end && TERMINAL[p.state]) {
+      if (same ? !TERMINAL[was.state] && was.state != null : was.scan_number != null && p.scan_number != null) out.end = p.state;
+    }
     return out;
   }
 

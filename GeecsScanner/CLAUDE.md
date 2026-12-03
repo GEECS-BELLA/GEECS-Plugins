@@ -337,8 +337,10 @@ resolves a variable to a device.
 
 `static/scan-sounds.js` turns the `progress` frames the page already
 receives into Web Audio cues: a beep per new shot, its pitch a log sweep from
-A4 to A6 over `planned_total`, and a chime when the documents' `state` leaves
-`running` (done: arpeggio; aborted: falling pair). The two opt-ins are per
+A4 to A6 over `planned_total`, and a chime when a run's documents turn `done` or
+`aborted` from `running` or `paused` (a failed move pauses; Stop may end it
+there), or when a frame is already another run's end (a short scan can start
+and end between two polls) — done: arpeggio; aborted: falling pair. The two opt-ins are per
 browser, in `localStorage`. Nothing reaches the server and no frame is added:
 the stream sends progress at most once a second (`POLL_S`), so a frame's new
 shots are spread over the next second, capped at eight. A new scan number's
