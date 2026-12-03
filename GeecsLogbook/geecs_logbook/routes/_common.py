@@ -53,6 +53,13 @@ SYNC_INTERVAL_S = 60.0
 #: a store query and is never remembered, so a note shows on the next poll.
 SHARE_STAMP_TTL_S = 5.0
 
+#: While a day's re-read is running, polls answer from its last result —
+#: but only while that result is younger than this. Past it the read is
+#: taken to be hung and polls get a 503, so a mount that blocks without a
+#: timeout shows as trouble on the page rather than as a day that stopped
+#: changing.
+SHARE_STALE_S = 30.0
+
 
 def _replay(result: object) -> tuple[str, int]:
     """Return a remembered share stamp, or raise the remembered share failure."""
@@ -130,7 +137,9 @@ class Context:
         The share is read for a day at most once per window, however many
         viewers poll: misses for one day are serialised, and a poll that
         arrives while a read is running answers from the last result
-        instead of waiting (only a day never read before waits); the window
+        instead of waiting (only a day never read before waits), unless
+        that result is older than ``SHARE_STALE_S`` — then the read is taken
+        to be hung and the poll gets a 503; the window
         starts when the read *ends*, so a slow share does not expire its
         own result; and a failed read is remembered too, so a broken mount
         costs one timeout per window rather than one per poll (the honest
@@ -143,6 +152,11 @@ class Context:
         # rather than queue behind it, so a hung mount holds one server
         # thread, not one per poll. Only a day never read before waits.
         if not lock.acquire(blocking=last is None):
+            if time.monotonic() - last[0] > SHARE_STALE_S:
+                raise HTTPException(
+                    status_code=503,
+                    detail="data share unavailable: a read of this day has not returned",
+                )
             return _replay(last[1])
         try:
             hit = self._share_stamps.get(day)
@@ -158,8 +172,11 @@ class Context:
             with self._share_lock:
                 self._share_stamps[day] = (done, result)
                 # Keep the memo to the days being watched, not every day asked.
+                # A day whose read is still running is being watched: its
+                # memo and lock stay, or polls would pile up behind a second read.
                 for old, v in list(self._share_stamps.items()):
-                    if done - v[0] > 60.0:
+                    held = self._share_locks.get(old)
+                    if done - v[0] > 60.0 and not (held and held.locked()):
                         self._share_stamps.pop(old, None)
                         self._share_locks.pop(old, None)
             return _replay(result)

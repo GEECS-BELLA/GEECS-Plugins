@@ -242,7 +242,7 @@ class TestShareMemo:
     ) -> None:
         """Once a day has a result, a poll that finds a re-read running returns the last one without waiting."""
         monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 0.0)
-        ctx, calls = self.slow_context(share, monkeypatch, delay=0.4)
+        ctx, calls = self.slow_context(share, monkeypatch, delay=0.8)
         day = date(2026, 9, 11)
         first = ctx.share_stamp(day)
         with ThreadPoolExecutor(1) as pool:
@@ -250,9 +250,44 @@ class TestShareMemo:
             time.sleep(0.1)  # the re-read is under way
             t0 = time.monotonic()
             assert ctx.share_stamp(day) == first
-            assert time.monotonic() - t0 < 0.2
+            assert time.monotonic() - t0 < 0.4
             rereading.result()
         assert calls["n"] == 2
+
+    def test_a_hung_reread_becomes_a_503(
+        self, share: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Past SHARE_STALE_S a running re-read is taken as hung: polls get a 503, not a frozen day."""
+        monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 0.0)
+        monkeypatch.setattr(_common, "SHARE_STALE_S", 0.0)
+        ctx, _ = self.slow_context(share, monkeypatch, delay=0.5)
+        day = date(2026, 9, 11)
+        ctx.share_stamp(day)
+        with ThreadPoolExecutor(1) as pool:
+            rereading = pool.submit(ctx.share_stamp, day)
+            time.sleep(0.1)
+            with pytest.raises(HTTPException) as err:
+                ctx.share_stamp(day)
+            assert err.value.status_code == 503
+            rereading.result()
+
+    def test_a_running_read_is_not_swept(
+        self, share: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Another day's sweep keeps a day whose read is still running, memo and lock."""
+        ctx, _ = self.slow_context(share, monkeypatch, delay=0.0)
+        watched, other = date(2026, 9, 11), date(2026, 9, 12)
+        lock = threading.Lock()
+        ctx._share_locks[watched] = lock
+        ctx._share_stamps[watched] = (time.monotonic() - 120.0, ("old", 1))
+        lock.acquire()  # its re-read is running
+        try:
+            ctx.share_stamp(other)  # finishes a read and sweeps
+            assert watched in ctx._share_stamps and ctx._share_locks[watched] is lock
+        finally:
+            lock.release()
+        ctx.share_stamp(other.replace(day=13))
+        assert watched not in ctx._share_stamps  # swept once idle
 
     def test_a_failed_read_is_remembered(
         self, share: Path, monkeypatch: pytest.MonkeyPatch
