@@ -397,14 +397,17 @@ def scalars_code(
     return (
         "from datetime import date\n"
         "from geecs_data_utils.data.binning import summarize_columns, summarize_words\n"
+        "from geecs_data_utils import tiled_schema\n"
         "from geecs_portal.plotter import images, scans\n\n"
         f"run = scans.find_scan(date({day.year}, {day.month}, {day.day}), {scan}{where})\n"
         "frame = scans.load_frame(run)\n"
         f"{keep}"
         f"for column, s in summarize_columns(rows, {columns!r}, agg={agg!r}, err={err!r}).items():\n"
-        "    print(column, s.center, s.err_low, s.err_high, s.count)\n"
-        f"for column, w in summarize_words(rows, {columns!r}).items():\n"
-        "    print(column, w.counts, w.count)  # the columns of words\n"
+        "    if s.count:  # a column of words has no numbers\n"
+        "        print(column, s.center, s.err_low, s.err_high, s.count)\n"
+        "words = set(tiled_schema.text_columns(frame))  # the whole scan's kind\n"
+        f"for column, w in summarize_words(rows, [c for c in {columns!r} if c in words]).items():\n"
+        "    print(column, w.label, w.detail)  # the columns of words\n"
     )
 
 

@@ -543,8 +543,12 @@ def _fill(
         page["provenance"] = multi.provenance(
             [(page["day"], page["scan"])] + [(d, n) for d, n, _, _ in extras]
         )
-    # the plot picks, and the columns of words (scan scalars only, never an axis)
-    page["columns"], page["text_columns"] = picks, scans.text_columns(frame)
+    # the plot picks, and the columns of words (scan scalars only, never an
+    # axis) over every open scan; a column numbers in any one is a pick
+    page["columns"], page["text_columns"] = (
+        picks,
+        multi.text_columns([frame, *(f for _, _, f, _ in extras or [])], picks),
+    )
     # the condition columns' labels, for the shot filters' label menu
     page["condition_labels"] = scans.condition_labels(run, frame)
     page["uid"] = run.summary.uid

@@ -153,10 +153,12 @@ def scan_scalars(
     *keep* is the strip's kept rows (from 1, :func:`images.shot_rows`;
     ``None`` is every shot). The numbers are ``summarize_columns``' (the
     binning core's own statistics, the rows as one bin). A column of
-    words (``summarize_words``) has no statistic: its text is the word
-    when every shot that has one agrees, else ``mixed`` with each word's
-    count, most common first, and the scalar carries ``words`` (word →
-    count) in place of the numbers. Returns ``{stat, label, shots,
+    words (``tiled_schema.text_columns`` of the whole *frame*) has no
+    statistic: it reads like a condition (``summarize_words``' tally, a
+    ``ScanCondition``): the word, or ``mixed``, with the split when there
+    is more than one word or some kept shots have none (``on 30 · off 5
+    · unknown 2``), and the scalar carries ``words`` (word → shots) in
+    place of the numbers. Returns ``{stat, label, shots,
     scalars}``, each scalar ``{column, name, text, missing, center,
     err_low, err_high, count}``; a column the scan lacks is ``missing``
     and keeps its place.
@@ -164,7 +166,10 @@ def scan_scalars(
     agg, err, label = SCALAR_STATS.get(stat, SCALAR_STATS["mean_std"])
     rows = frame if keep is None else frame.iloc[sorted(r - 1 for r in keep)]
     found = summarize_columns(rows, columns, agg=agg, err=err)
-    worded = summarize_words(rows, columns)
+    # a column's kind is the whole scan's, so a kept subset cannot turn a
+    # numeric column's stray text cell into its value
+    texts = set(tiled_schema.text_columns(frame))
+    worded = summarize_words(rows, [c for c in columns if c in texts])
     shots = len(rows)
     out = []
     for column in columns:
@@ -180,15 +185,11 @@ def scan_scalars(
                 }
             )
             continue
-        words = worded.get(column) if summary.count == 0 else None
+        words = worded.get(column)
         if words is not None:
-            if len(words.counts) == 1:
-                text = f"{name}: {next(iter(words.counts))}"
-            else:
-                tally = ", ".join(f"{w} ×{n}" for w, n in words.counts.items())
-                text = f"{name}: mixed — {tally}"
-            if words.count < shots:
-                text += f" (n={words.count})"
+            text = f"{name}: {words.label}"
+            if words.detail:
+                text += f" ({words.detail})"
             out.append(
                 {
                     "column": column,
@@ -196,7 +197,7 @@ def scan_scalars(
                     "missing": False,
                     "text": text,
                     "words": words.counts,
-                    "count": words.count,
+                    "count": sum(words.counts.values()),
                 }
             )
             continue
