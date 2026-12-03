@@ -257,7 +257,8 @@ GEECS device  <--blocking UDP set-----------  setpoint PV   (caput :SP)
   and every scan in between failed on it. A move the catalog alone makes a
   motor (`kind: motor` with no DB tolerance) waits the plain ceiling too,
   which outlasts `CaMotor`'s 90 s wait for a reply before it takes the
-  readback's word (its paused-device path, a 300 s wait, is capped at it); a
+  readback's word (its still-moving wait past 90 s and its paused-device path,
+  each up to 300 s, are capped at it); a
   DB tolerance restores the long one. A write from Phoebus or `caput -c` to
   such a variable that takes longer fails the put and sets
   `LAST_SET_ERROR`, though the device completes the set. Gets keep the transport's short
