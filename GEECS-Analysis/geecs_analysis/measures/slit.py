@@ -5,7 +5,9 @@ covering the jaws' whole travel (never following the slit) and a
 ``rotate`` that lines the jaw edges up with the columns. This measure
 averages a band of rows along the jaw into one column profile and reads
 the gap's edges from it (``algorithms.slit_edges``). The left edge in the
-image is the high-energy jaw's, the right one the low-energy jaw's.
+image (the lower sample index) is the high-energy jaw's, the right one the
+low-energy jaw's, whichever way the column coordinates run; ``gap_mm`` is
+their distance, positive on a descending axis too.
 
 How far each edge can be trusted depends on the light. Under the
 flashlight (``dark_gap``) both edges are good to ~0.02 mm. Under laser
@@ -120,6 +122,8 @@ class SlitEdgesSpec(MeasureSpec):
     def _fractions(cls, levels: tuple[float, ...]) -> tuple[float, ...]:
         if any(not 0 < f < 1 for f in levels):
             raise ValueError("every level is a fraction strictly between 0 and 1")
+        if len(set(levels)) != len(levels):
+            raise ValueError("levels repeat a fraction; list each once")
         return levels
 
     @model_validator(mode="after")
@@ -184,7 +188,7 @@ def _overlays(
             for side, i in (("left", crossing.left), ("right", crossing.right)):
                 x = at(i)
                 if np.isfinite(x):
-                    overlays.append(Marker(f"crossing_{side}_{f:g}", x, middle))
+                    overlays.append(Marker(f"crossing_{side}_{f!r}", x, middle))
     overlays += [
         Segment(name, x, y0, x, y1)
         for name, x in (("high_energy_edge", left), ("low_energy_edge", right))
@@ -211,7 +215,8 @@ def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
     - ``high_energy_edge`` / ``low_energy_edge``: each edge as a segment
       across the row band;
     - ``band_top`` / ``band_bottom``: the averaged row band's limits;
-    - ``crossing_left_<f>`` / ``crossing_right_<f>``: each level's crossing,
+    - ``crossing_left_<f>`` / ``crossing_right_<f>``: each level's crossing
+      (``<f>`` the level's exact ``repr``; levels never repeat),
       at the band's middle row.
 
     A profile whose background windows fall off the frame yields NaN
@@ -256,7 +261,9 @@ def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
         notes.append(f"No edges: {exc}")
 
     origin = spec.reference_px if spec.reference_px is not None else 0.0
-    gap = (right - left) * spec.mm_per_px
+    # A distance: on a descending column axis the left (high-energy, by
+    # sample order) edge has the larger coordinate.
+    gap = abs(right - left) * spec.mm_per_px
     if not np.isfinite(gap) and not notes:
         notes.append("An edge was not crossed at every level")
     if split:

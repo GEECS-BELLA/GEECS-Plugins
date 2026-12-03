@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from geecs_data_utils.frames import Frame
+from geecs_data_utils.frames import Axis, Frame
 from geecs_schemas.analysis import AnalysisRecipe
 
 from geecs_analysis.algorithms.slit_edges import (
@@ -285,6 +285,37 @@ def test_the_spec_checks_its_settings():
     with pytest.raises(ValidationError):
         SlitEdgesSpec(rows=(5, 10), mm_per_px=0.1, levels=(0.5, 1.0))
     assert SlitEdgesSpec(rows=(5, 10), mm_per_px=0.1).emitted_scalars() == SCALARS
+
+
+def test_repeated_levels_are_refused():
+    from pydantic import ValidationError
+
+    from geecs_analysis.measures.slit import SlitEdgesSpec
+
+    with pytest.raises(ValidationError, match="repeat"):
+        SlitEdgesSpec(rows=(5, 10), mm_per_px=0.1, levels=(0.5, 0.5))
+
+
+def test_close_but_distinct_levels_get_distinct_crossing_ids():
+    from geecs_analysis.render.slit_edges import _CROSSING
+
+    res = measure(synthetic_image(180, 210), levels=[0.50000001, 0.50000002])
+    ids = [o.id for o in res.overlays if o.id.startswith("crossing_")]
+    assert len(ids) == len(set(ids)) == 4
+    levels = {float(_CROSSING.fullmatch(i).group(2)) for i in ids}
+    assert levels == {0.50000001, 0.50000002}  # the renderer reads them back exactly
+
+
+def test_a_descending_column_axis_keeps_the_gap_positive():
+    image = synthetic_image(180, 210).data
+    xs = np.arange(399, -1, -1, dtype=float)  # column coordinates run 399 → 0
+    frame = Frame.from_array(
+        image, axes=(Axis(np.arange(60, dtype=float), unit="px"), Axis(xs, unit="px"))
+    )
+    s = measure(frame).scalars
+    assert s["gap_mm"] == pytest.approx(3.0, abs=0.01)
+    # High energy is the left edge in sample order: the larger coordinate here.
+    assert s["high_energy_edge_mm"] > s["low_energy_edge_mm"]
 
 
 # -- the committed frames, against the study --------------------------------
