@@ -121,6 +121,18 @@ opens this page.
   with most of the time in the worker's share means no device is to blame,
   and unticking one will not help. With a throttle set, the rate is the
   throttle's by design, and the worker's share includes its sleep.
+  Under the progress bar, two boxes add sound, each remembered by this
+  browser and off by default. **Beep per shot** beeps as shots land, the
+  pitch climbing two octaves from the first shot to the last, so you can
+  hear progress from across the room. **Chime when a scan ends** plays a
+  rising arpeggio when the scan's documents say done and a falling pair
+  when it aborts. Stop ends a run with done, so it chimes too. The sounds
+  come from the page's progress updates, which arrive at most once a
+  second: at more than one shot a second the beeps are a faster patter,
+  not one exactly on each fire, and at most eight per second. They cost the
+  worker and the devices nothing; only this browser makes them, and only
+  while the page is open. After a reload, the first click or key on the
+  page wakes the sound, because browsers play nothing until then.
 - **New scan** — the form. **Load preset…** fills it from a saved scan
   document in the experiment's configs repository, or compose one. The
   top is common to every scan: shots per step, trigger profile,

@@ -87,6 +87,10 @@
           <div class="track"><i class="fill" id="meter-fill" style="width:0%"></i></div>
           <div class="lbl"><span id="meter-l">—</span><span id="meter-r"></span></div>
         </div>
+        <div class="row" id="sounds" title="Sounds play in this browser only, and only while this page is open; nothing changes on the worker.">
+          <label class="note"><input id="sound-shots" type="checkbox"> Beep per shot <span class="dim">(pitch climbs with progress)</span></label>
+          <label class="note"><input id="sound-end" type="checkbox"> Chime when a scan ends</label>
+        </div>
 
         <div class="grid tight">
           <div class="live"><span class="k">shots</span><span class="v" id="lv-shots">—</span><span class="age" id="ag-shots"></span></div>
@@ -533,6 +537,7 @@
 <script src="{{ root }}/theme/kit.js" defer></script>
 <script src="{{ url_for('scanner_static', path='trajectory-view.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='sweep-composer.js').path }}" defer></script>
+<script src="{{ url_for('scanner_static', path='scan-sounds.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='scanner.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='scan-log-list.js').path }}" defer></script>
 {% if configurator %}{# the embedded editor (the configurator's mount contract): the theme's form.js from this process, embed.js from the configurator #}

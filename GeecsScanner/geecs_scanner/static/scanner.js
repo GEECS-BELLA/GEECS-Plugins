@@ -444,6 +444,7 @@
     es.addEventListener("optimization", function (e) { S.optimization = JSON.parse(e.data); renderOptimization(); });
     es.addEventListener("progress", function (ev) {
       var p = JSON.parse(ev.data), was = S.progress || {};
+      if (window.GEECS_SOUNDS) window.GEECS_SOUNDS.onProgress(S.progress, p);
       var finished = S.progress && S.progress.state !== p.state && (p.state === "done" || p.state === "aborted");
       S.progress = p;
       renderProgress();
