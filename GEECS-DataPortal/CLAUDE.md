@@ -104,7 +104,13 @@ extending this package.
   cannot read stops the send instead, since that is the portal's own
   trouble and an unfrozen plot is what this exists to prevent.  The portal keeps the document as sent and does not
   validate it as `PlotterSettings` (the route knows nothing of the
-  plotter); its size is capped (`MAX_SETTINGS_BYTES`).  Nothing loads a
+  plotter); its size is capped (`MAX_SETTINGS_BYTES`).  A plot sent with **fits** (the
+  tables under the plot, the author 2026-12-02) carries them as `fits`
+  (`FitToLogbook`: heading, model, the terms as shown, r², points; at most
+  `MAX_FIT_LINES`), written as **text**: one item each in the body's
+  `Fit results as sent:` list (`logbook_send.fit_item` / `with_fit_items`),
+  named by the plot's caption, directly above the first image like the
+  settings line, so the images stay one grid.  Nothing loads a
   frozen document back into a set yet: it is a `PlotterSettings` file
   under `settings`, so saved as `<name>.json` in the settings folder it
   opens as that set.  `create_app(logbook_client=…)` injects the
