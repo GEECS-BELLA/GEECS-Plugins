@@ -128,3 +128,26 @@ def test_the_big_view_s_exported_trace_names_its_scan(
     bigview = page[page.index('id="bigview"') :]
     bigview = bigview[: bigview.index(">")]
     assert 'data-provenance="Scan001 · 2026-10-02"' in bigview
+
+
+def test_the_strip_can_be_sent_to_the_scans_log_entry(
+    share: Path, camera: Path, settings_dir: Path
+) -> None:
+    from geecs_portal.plotter.app import create_app
+    from tests.plotter.conftest import EXPERIMENT
+
+    def page(logbook_url: str) -> str:
+        app = create_app(
+            EXPERIMENT,
+            base_directory=share,
+            settings_dir=settings_dir,
+            logbook_url=logbook_url,
+        )
+        return post(TestClient(app), scan=1, page="images", device=CAM)
+
+    sending = page("http://logbook.example:8400")
+    # The header's button, the shared send drawer, and the big view that
+    # tells plot_tools.js which run to send to.
+    assert "data-strip-send" in sending and 'id="send-drawer"' in sending
+    assert 'id="bigview"' in sending and 'data-logbook-send="true"' in sending
+    assert "data-strip-send" not in page("")  # no logbook, no button

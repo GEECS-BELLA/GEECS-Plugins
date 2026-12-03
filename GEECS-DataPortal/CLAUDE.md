@@ -1211,7 +1211,11 @@ Data-Utils' `binning.summarize_columns`, so no statistic is written here.
 The copied/saved grid prints the conditions on one line and the scalars
 on the next (`data-conditions`, `data-scalars`); the export draws each
 tile at its on-screen size by default, the `full res` switch (per
-browser) at the pictures' own resolution.
+browser) at the pictures' own resolution. **Send to logbook** (with
+`--logbook-url`, the author 2026-12-02) posts that same picture through the
+Plot tab's send drawer and route (`PlotTools.openSendImage`, the settings
+set frozen with it as a plot's is); a full-res grid over the send cap
+(`MAX_PLOT_BYTES`) is refused with the reason.
 `/plot/api/images/scalars?day=&scan=&cols=&stat=&filters=` answers the
 same numbers with the snippet that rebuilds them.
 

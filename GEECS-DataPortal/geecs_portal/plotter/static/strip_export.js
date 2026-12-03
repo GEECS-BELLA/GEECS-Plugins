@@ -190,6 +190,20 @@
     }
     catch (error) { toast(`Could not save the grid: ${reason(error)}`); }
   });
+  // Send to the scan's log entry: the same picture Save makes, posted by
+  // the Plot tab's send drawer (PlotTools) with the settings set frozen.
+  const sendButton = document.querySelector("[data-strip-send]");
+  const dataUrl = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error("could not read the PNG"));
+    reader.readAsDataURL(blob);
+  });
+  sendButton?.addEventListener("click", () => {
+    if (!window.PlotTools || !window.PlotTools.sendable) { toast("Sending to the logbook is not set up on this portal"); return; }
+    window.PlotTools.openSendImage(() => render().then(dataUrl), holder.dataset.title);
+  });
+
   copyButton.addEventListener("click", async () => {
     // A bitmap reaches the clipboard only on a secure (https or localhost)
     // page; elsewhere the grid downloads, and a dialog says why and how to
