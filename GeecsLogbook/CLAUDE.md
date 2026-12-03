@@ -253,6 +253,39 @@ strings and a naive value would be compared in a zone nobody stated.
 Scans are not in this feed; a since-filtered scan list waits for a
 caller that finds walking the day endpoints too slow.
 
+## The day stamp
+
+`GET /api/day/{day}/stamp` is the day page's "has anything changed": a
+short hash that moves whenever anything the page draws does, and is also
+the response's ETag (a matching `If-None-Match` is an empty 304). It is
+two halves:
+
+- **Scans** — a hash of the whole `DaySummary` (`Context.share_stamp`),
+  so a new folder, a ScanInfo rewritten in place when a run closes, or an
+  s-file arriving all move it. The share is read for a day **at most once
+  per `SHARE_STAMP_TTL_S` (5 s)**, shared across requests, so the cost of
+  polling is bounded per day, not per viewer: misses for a day are
+  serialised (a poll arriving during a re-read answers from the last result
+  at once, so a hung mount holds one server thread; only a day never read
+  before waits; once the running read is older than `SHARE_STALE_S` (30 s) it is taken to be
+  hung and polls get a 503, so a mount that blocks with no timeout shows
+  as trouble rather than as a day that stopped changing; a day whose read
+  is running is never swept from the memo), the
+  window starts when the read *ends* (a slow share does not expire its own
+  answer), and a failed read is remembered too (a broken mount costs one
+  timeout per window, not one per poll — `maybe_sync`'s rule).
+- **Entries** — `NotesStore.day_mark(day)`, one indexed aggregate over
+  both books (the day page shows the ops count): rows including
+  tombstones, live rows, the sum of versions, the latest `updated_at`.
+  Every create, edit, status change and delete moves it. Never memoised,
+  so a note shows on the next poll. The day an empty Calibrations section
+  would copy from is hashed too: it is another day's fact the page draws.
+  The store is keyed by the parsed date's ISO form, so an unpadded URL
+  (`2026-9-11`) sees the same notes.
+
+A UI poll like this is read only and creates nothing (§ "A day is a
+query"); a day with no folder answers zero scans.
+
 ## The editor
 
 `static/editor.js` is the whole write path in the browser, one

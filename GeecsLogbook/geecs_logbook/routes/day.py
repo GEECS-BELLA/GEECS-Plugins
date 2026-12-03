@@ -6,6 +6,7 @@
 ``GET /api/day/{day}``            the derived half (scan folders) as JSON
 ``GET /api/day/{day}/entries``    the commentary half as JSON (both books)
 ``GET /api/day/{day}/lookup``     first-shot values per scan (``?col=`` repeats)
+``GET /api/day/{day}/stamp``      a fingerprint of the page, for the live check (ETag)
 
 The page's own assets are the app's named ``/static`` mount
 (:func:`geecs_logbook.app.create_app`), not a route here.
@@ -13,11 +14,13 @@ The page's own assets are the app's named ``/static`` mount
 
 from __future__ import annotations
 
+import hashlib
 from datetime import date, timedelta
 
 from typing import Optional
 
 from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from geecs_schemas.log_entry import Book, LogEntry
 from geecs_web_theme.web import root_of
@@ -126,6 +129,7 @@ def register(router: APIRouter, ctx: Context) -> None:
         return ctx.store.for_day(day, book=book)
 
     _register_lookup(router, ctx)
+    _register_stamp(router, ctx)
 
 
 def _register_lookup(router: APIRouter, ctx: Context) -> None:
@@ -142,3 +146,64 @@ def _register_lookup(router: APIRouter, ctx: Context) -> None:
         """
         response.headers["Cache-Control"] = "no-cache"
         return day_lookup(ctx.load_day(parse_day(day)), col)
+
+
+class DayStamp(BaseModel):
+    """A fingerprint of what one day page shows, for a cheap "has it changed".
+
+    Here rather than in ``models``, which holds derived views of scan
+    folders alone: this one covers the day's notes too.
+
+    Attributes
+    ----------
+    day : date
+        The date fingerprinted.
+    stamp : str
+        A short hash of the day's scan summaries (every derived fact the
+        page draws), its entries' mark in both books, and the day an empty
+        Calibrations section would copy from. It moves when anything on the
+        page would, and is also the response's ETag.
+    scans : int
+        How many scan folders the day holds.
+    entries : int
+        How many live entries the day holds, both books.
+    """
+
+    day: date
+    stamp: str
+    scans: int
+    entries: int
+
+
+def _register_stamp(router: APIRouter, ctx: Context) -> None:
+    """Add the day's fingerprint route — the day page's "has anything changed"."""
+
+    @router.get("/api/day/{day}/stamp", response_model=DayStamp)
+    def _stamp_json(request: Request, day: str) -> Response:
+        """One day's fingerprint: scans (the share, read at most every few seconds) and entries, both books.
+
+        The stamp is also the ETag: a request whose ``If-None-Match``
+        names it gets an empty 304. Read only — a day folder that is not
+        there is reported as no scans, never created.
+        """
+        when = parse_day(day)
+        key = when.isoformat()  # the store's key, whatever spelling the URL used
+        share, scans = ctx.share_stamp(when)
+        if ctx.store is not None:
+            mark = ctx.store.day_mark(key)
+            # The page offers "Copy from <day>" on an empty Calibrations
+            # section; that day is another day's fact, so it is hashed too.
+            copy_from = ctx.store.latest_section_day("calibrations", key)
+        else:
+            mark, copy_from = (0, 0, 0, None), None
+        stamp = hashlib.sha256(f"{share}|{mark}|{copy_from}".encode()).hexdigest()[:20]
+        etag = f'"{stamp}"'
+        headers = {"ETag": etag, "Cache-Control": "no-cache"}
+        if etag in [
+            t.strip() for t in request.headers.get("if-none-match", "").split(",")
+        ]:
+            return Response(status_code=304, headers=headers)
+        body = DayStamp(day=when, stamp=stamp, scans=scans, entries=mark[1])
+        return Response(
+            body.model_dump_json(), media_type="application/json", headers=headers
+        )
