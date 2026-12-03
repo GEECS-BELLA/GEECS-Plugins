@@ -391,6 +391,23 @@ that day. Revealing, dating, focusing and scrolling all happen in
 button, and the scroll ran while the composer was still hidden.
 Pinned by `tests/test_composer_fold.py`.
 
+## Images
+
+A note's image is drawn at most 430px wide, and a run of consecutive
+images is one grid (`render._image_grids`). `render._zoomable` then wraps
+every image in `<a class="zoom" href=<its own file>>` — last, so the link
+carries the served path — and `static/zoom.js` (both books, one delegated
+listener, so notes the live merge adds work at once) turns a plain click
+into a toggle: the image grows to the note's width, never past its own
+size, and in a grid takes a row of its own. A ⌘/Ctrl/Shift/Alt- or
+middle-click, or a page without the script, opens the file in a new tab;
+the link makes the image focusable, so Enter toggles too. An image
+anywhere inside a link the author wrote keeps that link (a link inside a
+link is not HTML). The 430px cap is on the link wherever it sits in a
+note — a list, a table cell, a callout — never only under a paragraph. The enlargement is not remembered: an
+inline toggle, the overlay ladder's lowest rung, chosen over a lightbox.
+Pinned by `tests/test_render.py::TestZoom` and `tests/test_zoom_js.py`.
+
 ## References between notes
 
 A logbook whose notes cannot cite each other makes the reader carry the

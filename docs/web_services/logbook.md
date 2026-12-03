@@ -63,7 +63,9 @@ Both books use the same composer.
    carries its tag.
 3. Write in markdown. Type `#tag` anywhere to tag the note. Paste or
    drop an image to attach it; paste a table from a spreadsheet and it
-   becomes a markdown table.
+   becomes a markdown table. In a saved note, click an image to enlarge it
+   to the note's full width and click again to shrink it; ⌘-click
+   (Ctrl-click) opens the original in a new tab.
 4. Enter your name and press **Save**. The name box starts with the name
    remembered in this browser, shared with the other GEECS surfaces, so
    on a shared machine check it is yours.
