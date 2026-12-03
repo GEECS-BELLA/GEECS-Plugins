@@ -145,10 +145,13 @@ class ScannerService:
         embedded editor; empty hides the button.
     settables : SettablesSource, optional
         The movable panel's list of numeric settables; defaults to the
-        GEECS DB (:class:`~geecs_scanner.service.settables.DbSettables`).
+        GEECS DB beside the native device registry
+        (:class:`~geecs_scanner.service.settables.DbSettables` over
+        :class:`~geecs_scanner.service.native_settables.NativeSettables`).
     readback : ReadbackSource, optional
         Where a variable's live value comes from; defaults to the CA
-        gateway (:class:`~geecs_scanner.service.readback.CaReadback`).
+        gateway, or a native axis's own IOC
+        (:class:`~geecs_scanner.service.readback.CaReadback`).
     device_types : DbDeviceTypes-like, optional
         Each DB device's device type, the family a setup's hazard rules
         name (``by_device()``); defaults to the GEECS DB
@@ -243,11 +246,27 @@ class ScannerService:
 
     def settables(self) -> SettablesOut:
         """Every numeric settable of the experiment, alias-first (the movable panel's list)."""
+        return self._settables_source().settables()
+
+    def _settables_source(self) -> Any:
+        """The injected list, else the DB's beside the native registry's (built once, no I/O)."""
         if self._settables is None:
+            from geecs_scanner.service.native_settables import NativeSettables
             from geecs_scanner.service.settables import DbSettables
 
-            self._settables = DbSettables(self.experiment)
-        return self._settables.settables()
+            self._settables = DbSettables(
+                self.experiment, native=NativeSettables(self.resolver, self.experiment)
+            )
+        return self._settables
+
+    def _readback_source(self) -> Any:
+        """The injected readback, else the CA one, told the native axes by the list's registry source."""
+        if self._readback is None:
+            from geecs_scanner.service.readback import CaReadback
+
+            native = getattr(self._settables_source(), "native", None)
+            self._readback = CaReadback(self.experiment, native=native)
+        return self._readback
 
     # ------------------------------------------------------------ scan-log list
 
@@ -288,11 +307,7 @@ class ScannerService:
         from geecs_scanner.service.readback import parse_device_variable
 
         device, var = parse_device_variable(variable)
-        if self._readback is None:
-            from geecs_scanner.service.readback import CaReadback
-
-            self._readback = CaReadback(self.experiment)
-        return await self._readback.read(device, var, units=units, word=word)
+        return await self._readback_source().read(device, var, units=units, word=word)
 
     # ------------------------------------------------------------- reads
 
@@ -916,13 +931,10 @@ class ScannerService:
 
         flat = await asyncio.to_thread(self._flattened, name)
         sets = [(i, s) for i, (s, _) in enumerate(flat.steps, 1) if s.do == "set"]
-        if self._readback is None:
-            from geecs_scanner.service.readback import CaReadback
-
-            self._readback = CaReadback(self.experiment)
+        readback = self._readback_source()
         readings = await asyncio.gather(
             *(
-                self._readback.read(s.device, s.variable, word=isinstance(s.value, str))
+                readback.read(s.device, s.variable, word=isinstance(s.value, str))
                 for _, s in sets
             )
         )

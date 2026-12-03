@@ -53,6 +53,12 @@ class Segment:
 Overlay = Projection | Marker | Segment
 
 
+def _check_layout(layout: object) -> None:
+    """Refuse a layout that is neither ``None`` nor a nonempty name."""
+    if layout is not None and (not isinstance(layout, str) or not layout):
+        raise ValueError("A layout is a nonempty name or None")
+
+
 @dataclass(frozen=True)
 class Measurement:
     """Bare scalar keys, processed frame, typed overlays and explicit validity notes.
@@ -67,6 +73,11 @@ class Measurement:
     frame (the FROG retrieval's temporal and spectral lineouts). They are
     neither drawn nor averaged; a scan host may persist them per shot as the
     measure's registered ``sidecar`` table.
+
+    ``layout`` names the per-shot figure that draws this measurement
+    (:mod:`geecs_analysis.render.layouts`); ``None`` is the standard draw,
+    the frame and its overlays. It is data, never a callback: a bin average
+    keeps the first result's.
     """
 
     scalars: Mapping[str, float]
@@ -74,6 +85,7 @@ class Measurement:
     overlays: tuple[Overlay, ...] = ()
     notes: tuple[str, ...] = ()
     extras: Mapping[str, Frame] = field(default_factory=dict)
+    layout: str | None = None
 
     def __post_init__(self) -> None:
         """Own the results and annotate invalid scalars without hiding them."""
@@ -106,6 +118,7 @@ class Measurement:
         object.__setattr__(self, "overlays", overlays)
         object.__setattr__(self, "notes", notes)
         object.__setattr__(self, "extras", MappingProxyType(extras))
+        _check_layout(self.layout)
 
     def __getstate__(self) -> dict:
         """Pickle the owned values as plain containers (a proxy view cannot be)."""
@@ -115,6 +128,7 @@ class Measurement:
             "overlays": self.overlays,
             "notes": self.notes,
             "extras": dict(self.extras),
+            "layout": self.layout,
         }
 
     def __setstate__(self, state: dict) -> None:
@@ -124,3 +138,4 @@ class Measurement:
         object.__setattr__(self, "overlays", tuple(state["overlays"]))
         object.__setattr__(self, "notes", tuple(state["notes"]))
         object.__setattr__(self, "extras", MappingProxyType(dict(state["extras"])))
+        object.__setattr__(self, "layout", state.get("layout"))

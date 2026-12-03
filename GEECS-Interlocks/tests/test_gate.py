@@ -1,13 +1,9 @@
 """The shot gate: the snapshot as GeecsBluesky's ShotGate reads it, on its own port."""
 
 import dataclasses
-import importlib.util
 import json
 import socket
-import sys
 import time
-from pathlib import Path
-from types import ModuleType
 
 import pytest
 import yaml
@@ -16,11 +12,9 @@ from conftest import FakeSource, interlock_set, threshold
 from geecs_interlocks import __main__ as cli
 from geecs_interlocks.config import Settings
 from geecs_interlocks.engine import Engine
-from geecs_interlocks.gate import (
-    GATE_PROTOCOL_VERSION,
-    render_gate,
-    render_gate_stalled,
-)
+from geecs_core.shot_gate import PROTOCOL_VERSION, parse_frame
+
+from geecs_interlocks.gate import render_gate, render_gate_stalled
 from geecs_interlocks.monitor import InterlockStatus, Monitor, Snapshot
 from geecs_interlocks.wire import read_frame
 
@@ -42,7 +36,7 @@ class TestFrame:
             Snapshot((InterlockStatus("a", "", "", "ok", data_stamp=12.5),))
         )
         assert frame == {
-            "v": GATE_PROTOCOL_VERSION,
+            "v": PROTOCOL_VERSION,
             "ok": True,
             "reason": "",
             "interlocks": {
@@ -91,34 +85,12 @@ class TestFrame:
         assert entry["unsafe"] is True and "3 s" in frame["reason"]
 
 
-#: The client's module in this checkout: standard library only, so it loads
-#: from source without GeecsBluesky's stack in this package's env. CI runs
-#: this leg when it changes: ``scripts/ci_select.py``'s CROSS_CHECKED_FILES.
-SHOT_GATE_SOURCE = (
-    Path(__file__).resolve().parents[2] / "GeecsBluesky/geecs_bluesky/shot_gate.py"
-)
-
-
-def _client_shot_gate() -> ModuleType:
-    """GeecsBluesky's ``shot_gate`` module, loaded from the checkout's source."""
-    if not SHOT_GATE_SOURCE.is_file():
-        pytest.skip(f"no client source at {SHOT_GATE_SOURCE}")
-    name = "_client_shot_gate"
-    spec = importlib.util.spec_from_file_location(name, SHOT_GATE_SOURCE)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module  # dataclasses resolve their module by name
-    spec.loader.exec_module(module)
-    return module
-
-
 class TestShotGateReadsIt:
-    """The client's own parser (GeecsBluesky's source, in every env that has the checkout)."""
+    """The reader's own parser (``geecs_core.shot_gate``, which the worker reads with)."""
 
     @pytest.fixture
     def parse(self):
-        shot_gate = _client_shot_gate()
-        return lambda text: shot_gate.parse_frame(text.encode("utf-8"))
+        return lambda text: parse_frame(text.encode("utf-8"))
 
     def test_safe_with_its_stamps(self, parse):
         msg = parse(
@@ -228,7 +200,7 @@ class TestEndpoint:
                     frame = json.loads(read_frame(sock))
                     if frame["ok"] or time.time() > deadline:
                         break
-            assert frame["ok"] is True and frame["v"] == GATE_PROTOCOL_VERSION
+            assert frame["ok"] is True and frame["v"] == PROTOCOL_VERSION
             assert frame["interlocks"]["vac"]["data_stamp"] is not None
             with socket.create_connection(eng.stream.address, timeout=2) as sock:
                 assert read_frame(sock).split(" | ")[0] in ("SAFE", "WARNING! TRIPPED")

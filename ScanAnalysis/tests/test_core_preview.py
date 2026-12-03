@@ -128,3 +128,58 @@ def test_band_preview_draws_the_shots_as_one_group(tmp_path):
     assert len(ax.lines) == 1
     np.testing.assert_allclose(ax.lines[0].get_ydata(), 2 * x)
     assert "over 3 shots" in ax.get_title()
+
+
+SLIT = {
+    "schema_version": 3,
+    "device": "cam",
+    "input": {"kind": "camera"},
+    "measure": {
+        "kind": "slit_edges",
+        "rows": [10, 49],
+        "mm_per_px": 0.1,
+        "background_offset_mm": 2.0,
+        "background_width_mm": 3.0,
+    },
+    "figure": {"fig": {"dpi": 40}},
+    "summaries": [{"kind": "average"}],
+}
+
+
+def _slit_frames():
+    from scipy.special import erf
+
+    x = np.arange(400, dtype=float)
+    frames = []
+    for left in (180.0, 182.0, 184.0):
+        stripe = 0.5 * (erf((x - left) / 2.0) - erf((x - left - 30) / 2.0))
+        frames.append(np.tile(1000.0 - 0.5 * x + 500.0 * stripe, (60, 1)))
+    return frames
+
+
+def test_a_layout_average_previews_as_the_run_saves_it(scan):
+    """The noscan average's overlays (re-measured for the figure) reach the preview too."""
+    import pandas as pd
+
+    from geecs_analysis.engine.stream import ShotGroup, UnitResult
+
+    from scan_analysis.core_products import plan_products
+
+    document = load_analysis_document(SLIT)
+    frames = _slit_frames()
+    prepared = prepare_document(document, scan_folder=scan)
+    outcomes = [
+        UnitResult(ShotGroup(n, (n,)), (n,), measure_frame(prepared, f))
+        for n, f in enumerate(frames, start=1)
+    ]
+    rows = pd.DataFrame({"Shotnumber": [1, 2, 3], "Bin #": [1, 1, 1]})
+    plan = plan_products(
+        prepared.recipe, outcomes, rows, average_before_analysis=False, noscan=True
+    )
+    assert "high_energy_edge" in {o.id for o in plan.singles[0].measurement.overlays}
+    saved = save_products(plan, scan_recipe(document), scan)
+    by_name = {p.name: p for p in saved.files}
+    preview = preview_summary(
+        document, frames, [1.0, 2.0, 3.0], "Shot Number", 0, scan_folder=scan
+    )
+    assert _png(preview) == by_name["cam_average_processed_visual.png"].read_bytes()

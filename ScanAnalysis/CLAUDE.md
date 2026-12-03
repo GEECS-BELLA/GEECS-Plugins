@@ -173,7 +173,11 @@ Noscan means are unweighted over successful units; scanned per-shot summaries
 use NaN-aware post-analysis bin averages, while raw-bin mode reuses its outcomes.
 Scan positions average all scalar rows in each bin, including missing inputs.
 Line sort requests bypass scanned-bin rendering; finite/bounds/sigma filtering
-changes waterfall rows only, not the all-unit average. Omitted products carry
+changes waterfall rows only, not the all-unit average. A camera noscan average whose
+measure names a figure layout (`Measurement.layout`) and binds nothing
+(no service, frame input, table or channel) is measured once more on the
+averaged frame for its overlays only, so its figure shows what a shot's
+does; its scalars stay the means of the shots' (`prepare_average`, the one preparation shared by product planning and `core_preview.preview_summary`, so a preview draws the saved figure). Omitted products carry
 notes; the sink owns logging and file naming.
 
 `ProductCollector` is that planning **as the run streams** (#1003), and

@@ -18,7 +18,10 @@ run per setup at a time; a device written by one run makes another run's
 ``set`` on it wait. On a per-axis device a step's ``variable`` names the
 axis (its setpoint to set, that setpoint's readback to check, as the
 worker's namespace has it) or ``<axis>.<role>``: GEECS-Schemas'
-``split_step_variable``, the one grammar. A set waits as ``put_role``
+``split_step_variable``, the one grammar; a variable naming no role
+exactly is matched ignoring case, and a ``set`` naming a setpoint device's
+settable by its readback writes its setpoint (:func:`target`: the worker's
+spelling, so one setup runs on both). A set waits as ``put_role``
 waits. A run's devices are locked per ``set``, not
 for the run: another run may write a device between this run's steps. The last
 ``RUNS_KEPT`` runs are kept in memory; the journal is the durable record.
@@ -124,7 +127,15 @@ class Run:
         return body | ({"endedAt": self.ended} if self.ended else {})
 
 
-__all__ = ["Executor", "Run", "StepRun", "split_variable", "step_variable", "target"]
+__all__ = [
+    "Executor",
+    "Run",
+    "StepRun",
+    "named",
+    "split_variable",
+    "step_variable",
+    "target",
+]
 
 
 def split_variable(device: Resolved, variable: str) -> tuple[str, str | None]:
@@ -132,13 +143,49 @@ def split_variable(device: Resolved, variable: str) -> tuple[str, str | None]:
     return split_step_variable(variable, axes=list(device.axes), roles=device.roles)
 
 
-def target(device: Resolved, step: SetupSetStep | SetupCheckStep) -> tuple[Role | None, str | None]:  # fmt: skip
-    """The step's role and axis on ``device`` (``None``: no such role); a ``check`` on a bare axis reads the setpoint's readback."""
+def named(device: Resolved, step: SetupSetStep | SetupCheckStep) -> tuple[Role | None, str | None]:  # fmt: skip
+    """The role and axis the step's ``variable`` names on ``device``, before :func:`target` redirects a ``set``.
+
+    An exact role name first; else the one role whose name equals it
+    ignoring case (case only: the worker's other spellings, a GEECS
+    variable's ``safe_name``, an axis or a device name in another case, are
+    still no role here, a refusal).
+    """
     roles = {r.name: r for r in device.roles}
     name, axis = split_variable(device, step.variable)
     role = roles.get(name)
+    if role is None:
+        folded = [r for r in device.roles if r.name.lower() == name.lower()]
+        role = folded[0] if len(folded) == 1 else None
+    return role, axis
+
+
+def target(device: Resolved, step: SetupSetStep | SetupCheckStep) -> tuple[Role | None, str | None]:  # fmt: skip
+    """The step's role and axis on ``device`` (``None``: no such role); a ``check`` on a bare axis reads the setpoint's readback.
+
+    A ``set`` on a setpoint device's settable, which the registry and the
+    worker name by its readback (``current``), writes the one setpoint that
+    reads it back and is confirmed by a set tolerance (a ``setpoint`` with
+    ``tolerance_by``, the registry's settable rule): ``current`` sets
+    ``current_sp`` and a ``check`` on it still reads ``current``, as the
+    worker's steps do. On a per-device role only: a per-axis device's set
+    names its axis (the worker binds the bare axis), so ``m1.rbv`` stays a
+    readback, as does any other (``output``): not writable, refused. A grant names the role written
+    (``current_sp``); a policy hazard on either name asks (:meth:`Executor._hazards`).
+    """
+    role, axis = named(device, step)
+    roles = {r.name: r for r in device.roles}
     if axis is not None and "." not in step.variable and role is not None and isinstance(step, SetupCheckStep):  # fmt: skip
         return roles.get(role.readback or ""), axis
+    if (
+        role is not None
+        and axis is None
+        and isinstance(step, SetupSetStep)
+        and not role.writable
+    ):
+        setters = [r for r in device.roles if r.writable and r.type == "setpoint" and r.tolerance_by and r.readback == role.name]  # fmt: skip
+        if len(setters) == 1:
+            return setters[0], axis
     return role, axis
 
 
@@ -207,7 +254,10 @@ class Executor:
         for i, step in enumerate(steps, 1):
             if isinstance(step, SetupSetStep) and (d := devices.get(step.device)):
                 role, _ = target(d, step)
-                if role is not None and hazardous(policy, d, role):
+                said, _ = named(
+                    d, step
+                )  # a policy hazard on the readback the step names asks too
+                if role is not None and (hazardous(policy, d, role) or (said is not None and policy.hazardous(d.name, d.family, said.name))):  # fmt: skip
                     found.append({"index": i, "device": d.name, "role": role.name, "value": step.value})  # fmt: skip
         return found
 

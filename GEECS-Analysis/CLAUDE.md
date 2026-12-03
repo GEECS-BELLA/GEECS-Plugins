@@ -275,6 +275,27 @@ interpolated. No photodiode, or a photodiode peak below
 `photodiode_min_v` (a shot without the laser), → the laser scalars are
 NaN, with a note.
 
+The `slit_edges` measure (`algorithms.slit_edges`, new): a chicane slit's
+two jaw edges from a camera image. The steps are static only (a wide `roi`
+over the jaws' whole travel, never following the slit; a `rotate`; an
+optional `gaussian`); the measure averages a band of `rows` into one column
+profile, finds the gap anywhere in it (`bright_gap`: light through the gap;
+`dark_gap`: lit jaw faces), detrends with a line through two windows placed
+a fixed distance outside the gap found — never at fixed columns — and reads
+the outermost crossings of fractions of the gap's signal (a `dark_gap`
+level is a fraction of each side's own face level). Left in the image is
+the high-energy edge. The measure flags nothing: it reports `gap_mm`,
+and a user applies their own cut (below ~0.8 mm the two edges blur
+together and follow each other); a profile that falls back below a level
+between the edges (two horns at a very wide gap) keeps its positions with
+a note. Under laser light (`bright_gap`) the high-energy edge is
+approximate, about ±0.15 mm (the stripe's side is a ramp with a shoulder;
+its steps read ~15 % short of the flashlight's), which the figure marks;
+the low-energy edge holds 0.02–0.03 mm under either light. No correction
+is applied. Its per-shot figure is the
+`slit_edges.<polarity>` layout. The jaw steps are pinned against the 26_1202 study on
+committed frames (`tests/data/chicane_slit/`).
+
 ## Array-level numerics for viewers (curve fits, image clean-ups)
 
 Two things here are called on plain arrays by the Data Portal's plot
@@ -325,6 +346,12 @@ averaging. Waterfall requires matching trace grids and units; positions are
 explicit coordinates, not inferred indices. Uniform images use imshow,
 nonuniform rectilinear images use pcolormesh with midpoint cell edges;
 nonmonotonic/duplicate image axes are refused. Both retain original samples.
+A measurement that names a `layout` (`Measurement.layout`, data, kept
+by the bin and noscan averages and through pickling) is drawn by that
+layout instead (`render.layouts.LAYOUTS`: name → `module:function`, taking
+the measurement and the recipe's `FigureSpec`), so every caller of `single`
+gets it with no change of its own; a layout draws only what the
+measurement carries. One so far: `slit_edges.bright_gap` / `.dark_gap` (two panels and a text box; the name carries the polarity, which a noscan average keeps and its dropped overlays would not).
 `render.specs.FigureSpec` remains numpy-free. Matplotlib kwargs are intentionally
 open-ended and validated by preview rendering, with RenderError at the layout
 boundary. Deep-copy kwargs before passing to matplotlib; normalization objects
