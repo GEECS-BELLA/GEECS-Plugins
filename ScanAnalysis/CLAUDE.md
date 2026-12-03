@@ -177,7 +177,7 @@ changes waterfall rows only, not the all-unit average. A camera noscan average w
 measure names a figure layout (`Measurement.layout`) and binds nothing
 (no service, frame input, table or channel) is measured once more on the
 averaged frame for its overlays only, so its figure shows what a shot's
-does; its scalars stay the means of the shots' (`_drawable`). Omitted products carry
+does; its scalars stay the means of the shots' (`prepare_average`, the one preparation shared by product planning and `core_preview.preview_summary`, so a preview draws the saved figure). Omitted products carry
 notes; the sink owns logging and file naming.
 
 `ProductCollector` is that planning **as the run streams** (#1003), and
