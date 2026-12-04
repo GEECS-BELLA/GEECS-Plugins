@@ -144,14 +144,21 @@
     const lines = (conditions.length ? 1 : 0) + (scalars ? 1 : 0);
     const condH = lines ? lines * lineH + Math.round(font * 0.4) : 0;
     const nameH = named ? Math.round(font * 1.8) : 0;
-    const rowH = cellH + captionH + gap;
+    // Each camera's cells are as tall as its own pictures need at the shared
+    // width, never taller than the tallest picture's: a row of wide pictures
+    // (a spectrum, a magspec) under a tall camera keeps no blank band.
+    for (const p of parts) {
+      const own = p.images.filter(Boolean).map((i) => i.naturalHeight * (cellW / i.naturalWidth));
+      p.cellH = own.length ? Math.min(cellH, Math.round(Math.max(...own))) : cellH;
+      p.rowH = p.cellH + captionH + gap;
+    }
     // A camera's one colour bar (a shared or fixed scale) stands in a
-    // narrow column at the right, beside its last row, as tall as a picture.
+    // narrow column at the right, beside its last row, as tall as its pictures.
     const barW = Math.max(0, ...parts.filter((p) => p.bar)
-      .map((p) => Math.round(p.bar.naturalWidth * (cellH / p.bar.naturalHeight))));
+      .map((p) => Math.round(p.bar.naturalWidth * (p.cellH / p.bar.naturalHeight))));
     const canvas = document.createElement("canvas");
     canvas.width = gap + cols * (cellW + gap) + (barW ? barW + gap : 0);
-    canvas.height = titleH + condH + parts.reduce((h, p) => h + nameH + p.rows * rowH, 0) + gap;
+    canvas.height = titleH + condH + parts.reduce((h, p) => h + nameH + p.rows * p.rowH, 0) + gap;
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -166,12 +173,12 @@
       line += 1;
     }
     if (scalars) ctx.fillText(scalars, gap, titleH + line * lineH + lineH / 2, canvas.width - 2 * gap);
-    const fit = (image, x, y) => {
-      // Fit the cell, keeping the picture's shape.
-      const f = Math.min(cellW / image.naturalWidth, cellH / image.naturalHeight);
+    const fit = (image, x, y, h0) => {
+      // Fit the cell (cellW by h0), keeping the picture's shape.
+      const f = Math.min(cellW / image.naturalWidth, h0 / image.naturalHeight);
       const w = image.naturalWidth * f;
       const h = image.naturalHeight * f;
-      ctx.drawImage(image, x + (cellW - w) / 2, y + (cellH - h) / 2, w, h);
+      ctx.drawImage(image, x + (cellW - w) / 2, y + (h0 - h) / 2, w, h);
     };
     let top = titleH + condH;
     for (const part of parts) {
@@ -183,21 +190,22 @@
       }
       ctx.font = `${font}${FONT}`;
       ctx.textAlign = "center";
+      const { cellH: h0, rowH } = part;
       const at = (k) => [gap + (k % part.cols) * (cellW + gap), top + Math.floor(k / part.cols) * rowH];
       part.tiles.forEach((tile, k) => {
         const [x, y] = at(k);
-        if (part.images[k]) fit(part.images[k], x, y);
+        if (part.images[k]) fit(part.images[k], x, y, h0);
         else {
           ctx.fillStyle = "#eee";
-          ctx.fillRect(x, y, cellW, cellH);
+          ctx.fillRect(x, y, cellW, h0);
           ctx.fillStyle = "#111";
         }
-        ctx.fillText(tile.dataset.caption || "", x + cellW / 2, y + cellH + captionH / 2, cellW);
+        ctx.fillText(tile.dataset.caption || "", x + cellW / 2, y + h0 + captionH / 2, cellW);
       });
       if (part.bar) {
-        const f = cellH / part.bar.naturalHeight;
+        const f = h0 / part.bar.naturalHeight;
         const y = top + (part.rows - 1) * rowH;
-        ctx.drawImage(part.bar, gap + cols * (cellW + gap), y, part.bar.naturalWidth * f, cellH);
+        ctx.drawImage(part.bar, gap + cols * (cellW + gap), y, part.bar.naturalWidth * f, h0);
       }
       top += part.rows * rowH;
     }
