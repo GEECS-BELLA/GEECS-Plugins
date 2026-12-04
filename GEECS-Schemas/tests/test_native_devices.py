@@ -7,6 +7,7 @@ from geecs_schemas import (
     DETECTOR_KINDS,
     SCHEMA_REGISTRY,
     AravisCamera,
+    ArrayDetector,
     EpicsMotor,
     REGISTRY_KIND_FAMILIES,
     NativeDevices,
@@ -46,6 +47,55 @@ def test_a_motor_entry_names_its_axes_and_nothing_else() -> None:
     stage = registry.devices["U_ESP_JetXYZ"]
     assert isinstance(stage, EpicsMotor) and stage.axes == ["x", "y", "z"]
     assert registry.model_dump(mode="json") == doc
+
+
+def test_an_array_detector_defaults_to_the_scope_contract_and_round_trips() -> None:
+    doc = {
+        "schema_version": 1,
+        "devices": {
+            "U_ExampleScope": {"kind": "array_detector", "trigger_source": "external"},
+            "U_SimScope": {"kind": "array_detector", "trigger_source": "free_run"},
+            "U_ExampleSpec": {
+                "kind": "array_detector",
+                "trigger_source": "external",
+                "template": "spectrometer_contract",
+            },
+        },
+    }
+    registry = NativeDevices.model_validate(doc)
+    scope = registry.devices["U_ExampleScope"]
+    assert isinstance(scope, ArrayDetector) and scope.trigger_source == "external"
+    assert scope.family_template == "scope_contract"  # the kind's default
+    assert registry.devices["U_SimScope"].trigger_source == "free_run"
+    # The spectrometer shares the kind through its family.
+    assert registry.devices["U_ExampleSpec"].family_template == "spectrometer_contract"
+    assert "array_detector" in DETECTOR_KINDS
+    assert registry.model_dump(mode="json") == doc
+
+
+@pytest.mark.parametrize(
+    "entry, why",
+    [
+        ({"kind": "array_detector"}, "trigger_source"),  # required
+        ({"kind": "array_detector", "trigger_source": "software"}, "external"),
+        ({"kind": "array_detector", "trigger_source": "line1"}, "external"),
+        (
+            {"kind": "array_detector", "trigger_source": "external", "template": "ad_camera_chain"},
+            "'aravis_camera' family, not 'array_detector'",
+        ),  # another kind's family
+        (
+            {"kind": "aravis_camera", "trigger_source": "line1", "template": "scope_contract"},
+            "'array_detector' family, not 'aravis_camera'",
+        ),  # and the other way round
+        (
+            {"kind": "array_detector", "trigger_source": "external", "scalars": {}},
+            "extra",
+        ),  # not built: an unknown key bites
+    ],
+)  # fmt: skip
+def test_a_bad_array_detector_is_refused(entry, why) -> None:
+    with pytest.raises(ValidationError, match=why):
+        NativeDevices.model_validate({"devices": {"U_Scope": entry}})
 
 
 def test_a_positioner_is_not_a_detector_kind() -> None:

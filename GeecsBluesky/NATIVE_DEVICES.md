@@ -620,7 +620,7 @@ discriminated by `kind`; `NativeDevices.devices` is unchanged; docgen follows.
 | `aravis_camera` (built) | `trigger_source` | `NativeCamera` |
 | epics_motor | axes | a noun with one stock `Motor` per axis |
 | setpoint_device | settables (timeout; the tolerance is the IOC's record), readbacks, status | one confirm-on-readback Movable per settable |
-| array_detector | `trigger_source`, scalars | the camera's path over the alias records |
+| `array_detector` (schema built; the worker refuses it at open until its noun lands) | `trigger_source` (`external`: the trigger input, box-gated; `free_run`: the device's own clock), `template` (`scope_contract` default, `spectrometer_contract`); `scalars` not built | the camera's path over the alias records |
 | `witness` (built) | `counter` (default `Counter1`), `domain` (default `main`) | `Witness`: recorded, never waited on — its count, stamp and epoch in each strict row; one per domain (`EVENT_SCHEMA.md`) |
 
 **One owner** is unchanged: `GeecsNamespace._add_native_devices` compares

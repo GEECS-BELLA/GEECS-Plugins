@@ -43,6 +43,47 @@
       "title": "AravisCamera",
       "type": "object"
     },
+    "ArrayDetector": {
+      "additionalProperties": false,
+      "description": "A scope or spectrometer behind its contract's areaDetector chain (``NATIVE_DEVICES.md`` \u00a79).\n\nThe camera's path over the contract's alias records: one capture per\nshot, all channels in one frame, written to the run's HDF5 stack by the\nIOC's own file plugin. The family is the device's contract\n(``template``: ``scope_contract``, the kind's default, or\n``spectrometer_contract``); its settings are the IOC's records, never\nthe entry's.",
+      "properties": {
+        "kind": {
+          "const": "array_detector",
+          "description": "Device kind: 'array_detector' (a scope or spectrometer behind its contract's areaDetector chain).",
+          "title": "Kind",
+          "type": "string"
+        },
+        "template": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
+          "title": "Template"
+        },
+        "trigger_source": {
+          "description": "Where each capture comes from. 'external': an edge at the device's trigger input (TriggerMode Normal), wired to a timing-system output gated by the trigger box, as a camera's line is. 'free_run': the device captures on its own clock (a scope's auto trigger, the simulator), not on the shot's edge, so a capture is matched to a row by its stamp alone. Which run shapes admit each source is the scan worker's rule.",
+          "enum": [
+            "external",
+            "free_run"
+          ],
+          "title": "Trigger Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "trigger_source"
+      ],
+      "title": "ArrayDetector",
+      "type": "object"
+    },
     "EpicsMotor": {
       "additionalProperties": false,
       "description": "A positioner: one device, one EPICS motor record per axis.\n\nThe axes are the record names under the device's prefix\n(``<experiment>:<device>:<axis>``), so the entry still carries names\nonly; tolerance, units and limits live in the record (``.RDBD``,\n``.EGU``, ``.HLM``/``.LLM``), the one home for device facts.  Each axis\nbinds as a scan axis ``Device:axis`` (the same spelling as a DB\ndevice's settable), and the device as a whole is a per-row scalar\ndevice (every axis's readback).",
@@ -217,6 +258,7 @@
         "discriminator": {
           "mapping": {
             "aravis_camera": "#/$defs/AravisCamera",
+            "array_detector": "#/$defs/ArrayDetector",
             "epics_motor": "#/$defs/EpicsMotor",
             "setpoint_device": "#/$defs/SetpointDevice",
             "witness": "#/$defs/Witness"
@@ -226,6 +268,9 @@
         "oneOf": [
           {
             "$ref": "#/$defs/AravisCamera"
+          },
+          {
+            "$ref": "#/$defs/ArrayDetector"
           },
           {
             "$ref": "#/$defs/EpicsMotor"
