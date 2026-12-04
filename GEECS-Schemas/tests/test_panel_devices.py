@@ -256,27 +256,22 @@ def test_a_file_validates_against_the_installed_families(tmp_path: Path) -> None
         PanelDevices.from_path(path)
 
 
-#: What each niusb model lacks of the niusb_daq superset (ioc-daq's USB<model>.substitutions).
-_NIUSB_MISSING = {
-    "6211": [f"bi{n}" for n in range(5, 9)],
-    "6210": ["ao1", "ao2", *[f"bi{n}" for n in range(5, 9)]],
-    "6008": [f"ai{n}" for n in range(9, 17)],
-}
-
-
-@pytest.mark.parametrize("model", sorted(_NIUSB_MISSING))
-def test_every_niusb_model_is_the_daq_family_less_what_it_lacks(model: str) -> None:
-    daq = load_families()["niusb_daq"]
-    doc = {"devices": {"U_Daq": {"family": "niusb_daq", "omit": _NIUSB_MISSING[model]}}}
+def test_the_6210_is_the_621x_family_less_its_outputs() -> None:
+    """The 6210 has the 6211's records less Ao1-2: its one model-level omit."""
+    daq = load_families()["niusb_621x"]
+    doc = {"devices": {"U_Daq": {"family": "niusb_621x", "omit": ["ao1", "ao2"]}}}
     device = PanelDevices.model_validate(doc).devices["U_Daq"]
-    assert {r.name for r in device.resolve(daq)} == set(daq.role_names()) - set(_NIUSB_MISSING[model])  # fmt: skip
+    assert {r.name for r in device.resolve(daq)} == set(daq.role_names()) - {
+        "ao1",
+        "ao2",
+    }
 
 
 def test_a_daq_wiring_one_output_serves_that_output_alone() -> None:
     """A device that wires one AO omits every other channel: its page draws that output and the unit's state, its label and hazard its own."""
-    daq = load_families()["niusb_daq"]
+    daq = load_families()["niusb_621x"]
     channels = [r.name for r in daq.roles if r.name[:2] in ("ai", "ao", "bi", "bo")]
-    doc = {"devices": {"U_Jet": {"family": "niusb_daq", "omit": [c for c in channels if c != "ao1"],
+    doc = {"devices": {"U_Jet": {"family": "niusb_621x", "omit": [c for c in channels if c != "ao1"],
                                  "labels": {"ao1": "jet pressure"}, "hazard": ["ao1"]}}}  # fmt: skip
     device = PanelDevices.model_validate(doc).devices["U_Jet"]
     kept = {r.name: r for r in device.resolve(daq)}
@@ -295,5 +290,18 @@ def test_a_daq_wiring_one_output_serves_that_output_alone() -> None:
     ]
     PanelDevices.model_validate(doc)
     doc["devices"]["U_Jet"]["omit"].append("bo1_rbv")
+    with pytest.raises(ValidationError, match=r"omits 'bo1_rbv', which 'bo1' needs"):
+        PanelDevices.model_validate(doc)
+
+
+def test_a_relay_unit_labels_and_guards_what_each_relay_drives() -> None:
+    """A 6525 device names each relay for what it drives and marks it a hazard; keeping a relay keeps its readback."""
+    relays = load_families()["niusb_6525"]
+    doc = {"devices": {"U_Plungers": {"family": "niusb_6525",
+                                      "labels": {"bo1": "VisaPlunger8"}, "hazard": [f"bo{n}" for n in range(1, 9)]}}}  # fmt: skip
+    device = PanelDevices.model_validate(doc).devices["U_Plungers"]
+    kept = {r.name: r for r in device.resolve(relays)}
+    assert (kept["bo1"].label, kept["bo1"].confirm) == ("VisaPlunger8", "hazard")
+    doc["devices"]["U_Plungers"]["omit"] = ["bo1_rbv"]
     with pytest.raises(ValidationError, match=r"omits 'bo1_rbv', which 'bo1' needs"):
         PanelDevices.model_validate(doc)

@@ -1,18 +1,16 @@
 {
   "schema_version": 1,
-  "template": "niusb_daq",
+  "template": "niusb_621x",
   "kind": "setpoint_device",
-  "description": "An NI USB DAQ on GEECS-BELLA/ioc-daq's niusb driver (USB-6211, USB-6210, USB-6008: measComp's record names, one superset): Ai1-16, Ao1-2 (no readback: reads 0 until written after an IOC start), Bi1-8, Bo1-4 with Bo<n>_RBV, the unit's identity and state. A device omits the records its model lacks (6211: bi5-8; 6210: ao1-2, bi5-8; 6008: ai9-16) and the channels it does not wire.",
+  "description": "An NI USB-6211 or USB-6210 on GEECS-BELLA/ioc-daq's niusb driver (its USB6211 record set, measComp's names): Ai1-16, Ao1-2 (no readback: reads 0 until written after an IOC start; the 6210 has none and omits ao1-2), Bi1-4 (P0.0-3), Bo1-4 (P1.0-3) with Bo<n>_RBV, the unit's identity and state. A device omits the channels it does not wire.",
   "roles": [
     {"name": "connected", "suffix": "Connected", "type": "enum", "label": "connected", "fields": ["SEVR", "STAT"], "archive": true},
     {"name": "last_error", "suffix": "LastError", "type": "readback", "label": "last error", "text": "char_array"},
     {"name": "model", "suffix": "Model", "type": "readback", "label": "model", "text": "string"},
     {"name": "serial", "suffix": "SerialNumber", "type": "readback", "label": "serial number", "text": "string", "level": "expert"},
     {"name": "firmware", "suffix": "Firmware", "type": "readback", "label": "firmware folder", "text": "char_array", "level": "expert"},
-
     {"name": "ao1", "suffix": "Ao1", "type": "setpoint", "label": "Ao1 (AO0)", "units": "V", "writable": true, "fields": ["DRVH", "DRVL", "EGU", "PREC", "SEVR", "STAT"], "archive": true},
     {"name": "ao2", "suffix": "Ao2", "type": "setpoint", "label": "Ao2 (AO1)", "units": "V", "writable": true, "fields": ["DRVH", "DRVL", "EGU", "PREC", "SEVR", "STAT"], "archive": true},
-
     {"name": "ai1", "suffix": "Ai1", "type": "readback", "label": "Ai1 (AI0)", "units": "V", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},
     {"name": "ai2", "suffix": "Ai2", "type": "readback", "label": "Ai2 (AI1)", "units": "V", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},
     {"name": "ai3", "suffix": "Ai3", "type": "readback", "label": "Ai3 (AI2)", "units": "V", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},
@@ -29,30 +27,24 @@
     {"name": "ai14", "suffix": "Ai14", "type": "readback", "label": "Ai14 (AI13)", "units": "V", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},
     {"name": "ai15", "suffix": "Ai15", "type": "readback", "label": "Ai15 (AI14)", "units": "V", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},
     {"name": "ai16", "suffix": "Ai16", "type": "readback", "label": "Ai16 (AI15)", "units": "V", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},
-
     {"name": "bi1", "suffix": "Bi1", "type": "bit", "label": "Bi1 (P0.0)", "archive": true},
     {"name": "bi2", "suffix": "Bi2", "type": "bit", "label": "Bi2 (P0.1)", "archive": true},
     {"name": "bi3", "suffix": "Bi3", "type": "bit", "label": "Bi3 (P0.2)", "archive": true},
     {"name": "bi4", "suffix": "Bi4", "type": "bit", "label": "Bi4 (P0.3)", "archive": true},
-    {"name": "bi5", "suffix": "Bi5", "type": "bit", "label": "Bi5 (P0.4)", "archive": true},
-    {"name": "bi6", "suffix": "Bi6", "type": "bit", "label": "Bi6 (P0.5)", "archive": true},
-    {"name": "bi7", "suffix": "Bi7", "type": "bit", "label": "Bi7 (P0.6)", "archive": true},
-    {"name": "bi8", "suffix": "Bi8", "type": "bit", "label": "Bi8 (P0.7)", "archive": true},
-
     {"name": "bo1", "suffix": "Bo1", "type": "bit", "label": "Bo1 (P1.0)", "writable": true, "readback": "bo1_rbv", "archive": true},
-    {"name": "bo1_rbv", "suffix": "Bo1_RBV", "type": "bit", "label": "Bo1 read back (P1.0)", "archive": true},
+    {"name": "bo1_rbv", "suffix": "Bo1_RBV", "type": "bit", "label": "Bo1 as last written (P1.0)", "archive": true},
     {"name": "bo2", "suffix": "Bo2", "type": "bit", "label": "Bo2 (P1.1)", "writable": true, "readback": "bo2_rbv", "archive": true},
-    {"name": "bo2_rbv", "suffix": "Bo2_RBV", "type": "bit", "label": "Bo2 read back (P1.1)", "archive": true},
+    {"name": "bo2_rbv", "suffix": "Bo2_RBV", "type": "bit", "label": "Bo2 as last written (P1.1)", "archive": true},
     {"name": "bo3", "suffix": "Bo3", "type": "bit", "label": "Bo3 (P1.2)", "writable": true, "readback": "bo3_rbv", "archive": true},
-    {"name": "bo3_rbv", "suffix": "Bo3_RBV", "type": "bit", "label": "Bo3 read back (P1.2)", "archive": true},
+    {"name": "bo3_rbv", "suffix": "Bo3_RBV", "type": "bit", "label": "Bo3 as last written (P1.2)", "archive": true},
     {"name": "bo4", "suffix": "Bo4", "type": "bit", "label": "Bo4 (P1.3)", "writable": true, "readback": "bo4_rbv", "archive": true},
-    {"name": "bo4_rbv", "suffix": "Bo4_RBV", "type": "bit", "label": "Bo4 read back (P1.3)", "archive": true}
+    {"name": "bo4_rbv", "suffix": "Bo4_RBV", "type": "bit", "label": "Bo4 as last written (P1.3)", "archive": true}
   ],
   "panel": {
     "rail": [
       {"title": "Analog outputs", "roles": ["ao1", "ao2"]},
       {"title": "Digital outputs", "roles": ["bo1", "bo2", "bo3", "bo4"], "layout": "grid"}
     ],
-    "readings": ["connected", "last_error", "ai1", "ai2", "ai3", "ai4", "ai5", "ai6", "ai7", "ai8", "ai9", "ai10", "ai11", "ai12", "ai13", "ai14", "ai15", "ai16", "bi1", "bi2", "bi3", "bi4", "bi5", "bi6", "bi7", "bi8", "bo1_rbv", "bo2_rbv", "bo3_rbv", "bo4_rbv"]
+    "readings": ["connected", "last_error", "ai1", "ai2", "ai3", "ai4", "ai5", "ai6", "ai7", "ai8", "ai9", "ai10", "ai11", "ai12", "ai13", "ai14", "ai15", "ai16", "bi1", "bi2", "bi3", "bi4", "bo1_rbv", "bo2_rbv", "bo3_rbv", "bo4_rbv"]
   }
 }
