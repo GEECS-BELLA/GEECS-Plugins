@@ -63,7 +63,7 @@
   <div class="entries" data-anchor="{{ anchor }}">
     {% for r in es %}{{ shared.entry_article(r, writable, seeds, permalink=permalink, open=false) }}{% endfor %}
     {% if writable %}
-    {{ shared.insert_row(anchor, what) }}
+    {{ shared.insert_row(anchor, what, conclude=scan is not none) }}
     {% call shared.compose_host(anchor) %}
       {{ shared.composer(seeds, scan=scan, after=after, anchor=anchor, section=section) }}
     {% endcall %}
@@ -88,6 +88,7 @@
 {% endmacro %}
 
 {% macro scan_block(s, entries, writable) %}
+  {% set c = conclusions.get('scan-%04d' % s.number) %}
   <details class="panel scan" id="{{ s.label }}">
     <summary class="scanhead">
       <span class="twisty" aria-hidden="true"></span>
@@ -108,6 +109,20 @@
               'aborted':'aborted','unknown':'check'}[s.status] }}
         {%- endif -%}
       </span>
+      {# What the scan taught: the newest kept #conclusion note on it
+         (conclusion.py), on a row of its own so it reads while the scan
+         is shut. Text only — a click toggles the scan like the rest of
+         the head, and the note itself is among the scan's notes. #}
+      {% if c %}
+      <span class="scanconclusion" title="{{ c.author }} · {{ c.created_at.astimezone().strftime('%H:%M') }}">
+        <span class="concl-label">Conclusion</span>
+        <span class="concl-text">{{ c.text }}</span>
+        {%- if c.more %}<span class="concl-more">+{{ c.more }} more</span>{% endif -%}
+      </span>
+      {% elif writable %}
+      <span class="scanconclusion none"><span class="concl-label">Conclusion</span>
+        <span class="concl-text">none yet</span></span>
+      {% endif %}
     </summary>
 
     {% if s.failure_reason %}

@@ -31,6 +31,14 @@ those facts, so they can never disagree with the data.
   so a reload or a save leaves it as you had it. **Expand all** /
   **Collapse all** opens or folds everything at once. A note you have
   just saved opens.
+- A scan's **Conclusion** sits under its description in the scan's
+  header, so you can read why a scan was run and what came of it while
+  every scan is folded. Press **+ conclusion** under a scan to write one:
+  it is an ordinary note on that scan tagged `#conclusion`, and you can
+  also type the tag into any note on the scan yourself. The header shows
+  the newest one and counts the rest (**+1 more**). To withdraw a
+  conclusion, edit the tag out or delete the note. An agent's draft is not
+  shown until someone keeps it.
 - The page keeps itself up to date: other people's notes, edits and new
   scans appear within about ten seconds without a reload. New ones arrive
   folded and marked **new**; the top bar counts them (**2 new ↓** jumps to
