@@ -91,6 +91,18 @@ def test_a_planned_grid_is_a_heatmap_with_cell_statuses():
     assert center["layout"]["paper_bgcolor"] == "$tok:--surface"
 
 
+def test_each_maps_colour_bar_names_its_quantity():
+    """The bar's title travels with every copy, save and logbook send.
+
+    The panel heading naming the mapped value stays behind on the page.
+    """
+    data = _map_document({"value": "signal", "average": "mean", "error": "std"})
+    center = data["figures"]["center"]["data"][0]["colorbar"]["title"]
+    error = data["figures"]["error"]["data"][0]["colorbar"]["title"]
+    assert center["text"] == "Mean · signal"
+    assert error["text"] == "signal · Standard deviation"
+
+
 def test_log_and_index_axes_place_the_cells():
     data = _map_document({"value": "signal", "yscale": "log", "xscale": "index"})
     fig = data["figures"]["center"]
