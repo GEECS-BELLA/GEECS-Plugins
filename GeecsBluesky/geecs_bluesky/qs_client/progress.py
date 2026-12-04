@@ -3,7 +3,8 @@
 :class:`ProgressStream` consumes the worker's document stream and the
 manager's console-output stream on daemon threads and reduces them to one
 :class:`RunProgress`: the start document seeds the scan number and the
-planned total, row events advance ``shots_done``, the stop document
+planned total, row events advance ``shots_done`` and the position (the step,
+its bin and each scanned motor's readback), the stop document
 records the exit, and a failed-move console line is the paused reason.
 Clients render that snapshot in their own wire shape.
 
@@ -43,6 +44,19 @@ class SlowDevice(BaseModel):
 
     device: str
     held: int = Field(description="Rows it was the last required device to deliver")
+
+
+class AxisPosition(BaseModel):
+    """One scanned variable's readback in the latest shot."""
+
+    motor: str = Field(description="The motor's ophyd name, as the start's ``motors``")
+    label: str = Field(
+        description="Its ``Device Variable`` header (``geecs_scalar_headers``), "
+        "else the ophyd name"
+    )
+    value: Optional[float] = Field(
+        default=None, description="Its readback in the latest row; None if unread"
+    )
 
 
 class RunProgress(BaseModel):
@@ -95,6 +109,24 @@ class RunProgress(BaseModel):
         default_factory=list,
         description="The devices that delivered last on the most rows, most first",
     )
+    num_points: Optional[int] = Field(
+        default=None, description="The trajectory's positions (start ``num_points``)"
+    )
+    step: Optional[int] = Field(
+        default=None,
+        description="The position being visited, from 1, in visit order: one more "
+        "each time the rows' ``bin_number`` changes",
+    )
+    bin_number: Optional[int] = Field(
+        default=None,
+        description="The latest row's bin: its place in the authored order, which a "
+        "random-order sweep visits shuffled",
+    )
+    positions: list[AxisPosition] = Field(
+        default_factory=list,
+        description="Each scanned motor's readback in the latest row, in the "
+        "start's ``motors`` order (empty for a motionless run)",
+    )
 
 
 class ProgressStream:
@@ -119,6 +151,7 @@ class ProgressStream:
         self._rows: set[str] = set()
         self._version = 0
         self._timing = _RowTiming()
+        self._where = _RowPosition({})
 
     # ---------------------------------------------------------------- read
 
@@ -165,6 +198,7 @@ class ProgressStream:
         elif name == "descriptor":
             if doc.get("name") in ROW_STREAMS and doc.get("uid"):
                 self._rows.add(str(doc["uid"]))
+                self._where.describe(doc)
         elif name in ("event", "event_page"):
             if str(doc.get("descriptor")) in self._rows:
                 seq = doc.get("seq_num")
@@ -177,12 +211,15 @@ class ProgressStream:
                     doc.get("data") or {}, numbers, page=name == "event_page"
                 )
                 self._timing.write(self._progress)
+                self._where.take(doc.get("data") or {}, page=name == "event_page")
+                self._where.write(self._progress)
         elif name == "stop":
             self._stop(doc, now)
 
     def _start(self, doc: dict, now: float) -> None:
         self._rows = set()
         self._timing = _RowTiming()
+        self._where = _RowPosition(doc)
         self._progress = RunProgress(
             available=self._progress.available,
             detail=self._progress.detail,
@@ -192,6 +229,8 @@ class ProgressStream:
             day=_scan_day(doc.get("scan_tag")),
             plan_name=_as_str(doc.get("plan_name")),
             planned_total=_planned_total(doc),
+            num_points=_as_int(doc.get("num_points")),
+            positions=self._where.positions(),
             state="running",
             updated_at=now,
         )
@@ -346,11 +385,7 @@ class _RowTiming:
 
     def take(self, data: dict, seqs: list[int | None], *, page: bool) -> None:
         """One event's ``data`` (or an event page's, columns of lists) and its ``seq_num``."""
-        rows = (
-            [dict(zip(data, vals, strict=False)) for vals in zip(*data.values())]
-            if page
-            else [data]
-        )
+        rows = _rows_of(data, page=page)
         for i, row in enumerate(rows):
             self._row(row, seqs[i] if i < len(seqs) else None)
 
@@ -399,6 +434,87 @@ class _RowTiming:
         progress.slowest = [
             SlowDevice(device=device, held=n) for device, n in ranked[:SLOWEST_KEPT]
         ]
+
+
+def _rows_of(data: dict, *, page: bool) -> list[dict]:
+    """An event's ``data`` as one row, or an event page's columns as rows."""
+    if not page:
+        return [data]
+    return [dict(zip(data, vals, strict=False)) for vals in zip(*data.values())]
+
+
+class _RowPosition:
+    """Where the run is: the step, its bin and each scanned motor's readback.
+
+    The start's ``motors`` name the scanned devices; the row stream's
+    descriptor names each one's column (its hinted field, else the first
+    key the device owns).  The step counts the bin changes, so a
+    random-order sweep's visits count 1, 2, 3 while their bins jump.
+    """
+
+    def __init__(self, start: dict) -> None:
+        self.motors = [str(m) for m in start.get("motors") or []]
+        headers = start.get("geecs_scalar_headers") or {}
+        self.headers: dict[str, str] = (
+            {str(k): str(v) for k, v in headers.items()}
+            if isinstance(headers, dict)
+            else {}
+        )
+        self.columns: dict[str, str] = {}
+        self.values: dict[str, float | None] = {}
+        self.step: int | None = None
+        self.bin: int | None = None
+
+    def describe(self, descriptor: dict) -> None:
+        """Find each motor's column in the row stream's descriptor."""
+        keys = descriptor.get("data_keys") or {}
+        hints = descriptor.get("hints") or {}
+        owned = descriptor.get("object_keys") or {}
+        for motor in self.motors:
+            fields = (hints.get(motor) or {}).get("fields") or []
+            candidates = [*fields, *(owned.get(motor) or [])]
+            candidates += [k for k in keys if k == motor or k.startswith(motor + "-")]
+            column = next((str(k) for k in candidates if k in keys), None)
+            if column is not None:
+                self.columns[motor] = column
+
+    def take(self, data: dict, *, page: bool) -> None:
+        """One event's ``data`` (or an event page's)."""
+        for row in _rows_of(data, page=page):
+            number = _as_int(row.get("bin_number"))
+            if number is not None and number != self.bin:
+                self.bin = number
+                self.step = (self.step or 0) + 1
+            for motor, column in self.columns.items():
+                if column in row:
+                    self.values[motor] = _finite(row[column])
+
+    def positions(self) -> list[AxisPosition]:
+        """Each motor's latest readback, in the start's order."""
+        return [
+            AxisPosition(
+                motor=motor,
+                label=self._label(motor),
+                value=self.values.get(motor),
+            )
+            for motor in self.motors
+        ]
+
+    def _label(self, motor: str) -> str:
+        """The motor column's header; before the descriptor, its first own header."""
+        column = self.columns.get(motor)
+        if column in self.headers:
+            return self.headers[column]
+        for key, header in self.headers.items():
+            if key == motor or key.startswith(motor + "-"):
+                return header
+        return motor
+
+    def write(self, progress: RunProgress) -> None:
+        """Set the picture's position fields."""
+        progress.step = self.step
+        progress.bin_number = self.bin
+        progress.positions = self.positions()
 
 
 def _finite(value: Any) -> float | None:

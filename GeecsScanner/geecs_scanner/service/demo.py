@@ -763,12 +763,17 @@ class DemoQueueClient:
                 self._finish("completed", self._nonrun)
                 return
             self._shots += 1
+            step_now = (self._shots - 1) // self._per_step + 1
             self.streams.on_document(
                 "event",
                 {
                     "descriptor": self._desc_uid,
                     "seq_num": self._shots,
                     "time": self._clock(),
+                    # A sweep's rows carry its motor's readback and the bin.
+                    "data": {"bin_number": step_now, "demo_axis": 0.5 * step_now}
+                    if self._running["name"] == "sweep"
+                    else {},
                 },
             )
             boundary = self._shots % self._per_step == 0
@@ -882,11 +887,18 @@ class DemoQueueClient:
                 "shots_per_step": 1 if is_count else self._per_step,
                 "time": self._clock(),
                 "geecs": dict(md.get("geecs") or {}),
+                "motors": ["demo_axis"] if item["name"] == "sweep" else [],
+                "geecs_scalar_headers": {"demo_axis": "Demo Axis Position"},
             },
         )
         self.streams.on_document(
             "descriptor",
-            {"uid": self._desc_uid, "run_start": self._run_uid, "name": "primary"},
+            {
+                "uid": self._desc_uid,
+                "run_start": self._run_uid,
+                "name": "primary",
+                "data_keys": {"demo_axis": {}, "bin_number": {}},
+            },
         )
         if item["name"] == "optimize":
             self.streams.on_document(

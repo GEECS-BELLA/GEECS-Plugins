@@ -287,6 +287,7 @@
     $("now-scan").textContent = p.scan_number ? "Scan " + String(p.scan_number).padStart(3, "0") : "—";
     if (p.paused_reason) $("paused-reason").textContent = "paused: " + p.paused_reason;
     renderRate(p);
+    renderPosition(p);
     $("lv-docs").textContent = p.available ? (done ? "event #" + done : (p.scan_number ? "start" : "quiet")) : "off";
     if (!p.available) setChip($("chip-docs"), K.degraded, "doc stream", p.detail || "not consuming");
   }
@@ -303,6 +304,36 @@
     $("slowest-note").textContent = slow.length
       ? "Delivered last most often: " + slow.map(function (d) { return d.device + " (" + d.held + " shots)"; }).join("; ")
       : "";
+  }
+
+  // Where the run is (the shared progress stream: the step counts bin
+  // changes, the readbacks are the latest row's): one cell per scanned variable.
+  function renderPosition(p) {
+    var box = $("now-position"), axes = p.positions || [];
+    box.hidden = !axes.length;
+    if (!axes.length) return;
+    $("lv-step").textContent = p.step == null ? "—" : p.step + (p.num_points ? " / " + p.num_points : "");
+    $("ag-step").textContent = p.bin_number == null || p.bin_number === p.step ? "" : "bin " + p.bin_number;
+    var cells = box.querySelectorAll("[data-axis]");
+    if (cells.length !== axes.length) {
+      cells.forEach(function (c) { c.remove(); });
+      axes.forEach(function () {
+        var cell = document.createElement("div");
+        cell.className = "live"; cell.setAttribute("data-axis", "");
+        cell.innerHTML = '<span class="k"></span><span class="v"></span>';
+        box.appendChild(cell);
+      });
+      cells = box.querySelectorAll("[data-axis]");
+    }
+    axes.forEach(function (a, i) {
+      cells[i].title = a.label;
+      cells[i].querySelector(".k").textContent = a.label;
+      cells[i].querySelector(".v").textContent = a.value == null ? "—" : fmtPosition(a.value);
+    });
+  }
+  function fmtPosition(x) {
+    var m = Math.abs(x);
+    return m !== 0 && (m >= 1e5 || m < 1e-3) ? x.toExponential(3) : String(Number(x.toPrecision(6)));
   }
 
   function tickAges() {

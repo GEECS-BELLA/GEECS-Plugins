@@ -122,6 +122,10 @@ def test_the_progress_wire_keys() -> None:
         "waiting_s",
         "worker_s",
         "slowest",
+        "num_points",
+        "step",
+        "bin_number",
+        "positions",
     ]
 
 

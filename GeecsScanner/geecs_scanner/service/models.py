@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Optional
 
-from geecs_bluesky.qs_client.progress import SlowDevice
+from geecs_bluesky.qs_client.progress import AxisPosition, SlowDevice
 from geecs_schemas import PreflightOutcome
 from pydantic import BaseModel, Field
 
@@ -334,6 +334,20 @@ class ProgressOut(BaseModel):
     slowest: list[SlowDevice] = Field(
         default_factory=list,
         description="The devices that delivered last on the most shots",
+    )
+    num_points: Optional[int] = Field(
+        default=None, description="The trajectory's positions"
+    )
+    step: Optional[int] = Field(
+        default=None, description="The position being visited, from 1, in visit order"
+    )
+    bin_number: Optional[int] = Field(
+        default=None,
+        description="Its bin: the place in the authored order (a random order visits them shuffled)",
+    )
+    positions: list[AxisPosition] = Field(
+        default_factory=list,
+        description="Each scanned variable's readback in the latest shot (empty for a count)",
     )
 
     @classmethod

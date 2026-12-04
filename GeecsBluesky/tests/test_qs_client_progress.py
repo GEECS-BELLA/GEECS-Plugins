@@ -198,3 +198,106 @@ def test_a_run_without_timing_columns_has_no_rates() -> None:
     snap = stream.snapshot()
     assert snap.current_rate_hz is None
     assert snap.waiting_on is None and snap.slowest == []
+
+
+def _two_axis_sweep(stream: ProgressStream) -> None:
+    """A shuffled two-motor sweep: bins 3, 1, 2, two shots each."""
+    stream.on_document(
+        "start",
+        {
+            "uid": "run-p",
+            "plan_name": "sweep",
+            "motors": ["jet_x", "jet_y"],
+            "num_points": 3,
+            "shots_per_step": 2,
+            "geecs_scalar_headers": {
+                "jet_x": "U_ESP_JetXYZ Position.Axis 1",
+                "jet_y-position": "U_ESP_JetXYZ Position.Axis 2",
+            },
+        },
+    )
+    stream.on_document(
+        "descriptor",
+        {
+            "uid": "p",
+            "name": "primary",
+            "data_keys": {
+                "jet_x": {},
+                "jet_x-setpoint": {},
+                "jet_y-setpoint": {},
+                "jet_y-position": {},
+                "bin_number": {},
+            },
+            # jet_x hinted; jet_y found by the key it owns that is a column
+            "hints": {"jet_x": {"fields": ["jet_x"]}},
+            "object_keys": {"jet_y": ["jet_y-position"]},
+        },
+    )
+
+
+def test_a_sweep_reports_where_it_is() -> None:
+    stream = ProgressStream()
+    _two_axis_sweep(stream)
+    snap = stream.snapshot()
+    assert snap.num_points == 3 and snap.step is None
+    assert [(p.label, p.value) for p in snap.positions] == [
+        ("U_ESP_JetXYZ Position.Axis 1", None),
+        ("U_ESP_JetXYZ Position.Axis 2", None),
+    ]
+    seq = 0
+    for bin_number, x, y in ((3, 1.5, -2.0), (1, 0.5, 0.0), (2, 1.0, -1.0)):
+        for _ in range(2):
+            seq += 1
+            stream.on_document(
+                "event",
+                {
+                    "descriptor": "p",
+                    "seq_num": seq,
+                    "data": {
+                        "jet_x": x,
+                        "jet_x-setpoint": 99.0,
+                        "jet_y-position": y,
+                        "bin_number": bin_number,
+                    },
+                },
+            )
+        if bin_number == 1:
+            snap = stream.snapshot()
+            # the second visit, in bin 1 of the authored order
+            assert (snap.step, snap.bin_number) == (2, 1)
+            assert [p.value for p in snap.positions] == [0.5, 0.0]
+    snap = stream.snapshot()
+    assert (snap.step, snap.bin_number) == (3, 2)
+    assert [p.value for p in snap.positions] == [1.0, -1.0]
+
+
+def test_an_event_page_moves_the_position_to_its_last_row() -> None:
+    stream = ProgressStream()
+    _two_axis_sweep(stream)
+    stream.on_document(
+        "event_page",
+        {
+            "descriptor": "p",
+            "seq_num": [1, 2, 3],
+            "data": {
+                "jet_x": [1.5, 1.5, 0.5],
+                "jet_y-position": [-2.0, -2.0, float("nan")],
+                "bin_number": [3, 3, 1],
+            },
+        },
+    )
+    snap = stream.snapshot()
+    assert (snap.step, snap.bin_number) == (2, 1)
+    assert snap.positions[0].value == 0.5 and snap.positions[1].value is None
+
+
+def test_a_new_run_resets_the_position() -> None:
+    stream = ProgressStream()
+    _two_axis_sweep(stream)
+    stream.on_document(
+        "event",
+        {"descriptor": "p", "seq_num": 1, "data": {"jet_x": 1.0, "bin_number": 1}},
+    )
+    stream.on_document("start", {"uid": "run-c", "plan_name": "count"})
+    snap = stream.snapshot()
+    assert snap.positions == [] and snap.step is None and snap.bin_number is None

@@ -92,6 +92,12 @@
           <label class="note"><input id="sound-end" type="checkbox"> Chime when a scan ends</label>
         </div>
 
+        {# Where the run is: the step (visit order) with its bin, and each scanned
+           variable's readback in the latest shot (renderPosition). #}
+        <div class="grid tight" id="now-position" hidden>
+          <div class="live" title="The position being visited, in visit order, of the trajectory's positions. The bin is its place in the authored order, which a random-order sweep visits shuffled."><span class="k">step</span><span class="v" id="lv-step">—</span><span class="age" id="ag-step"></span></div>
+        </div>
+
         <div class="grid tight">
           <div class="live"><span class="k">shots</span><span class="v" id="lv-shots">—</span><span class="age" id="ag-shots"></span></div>
           <div class="live"><span class="k">planned</span><span class="v" id="lv-planned">—</span><span class="age" id="ag-planned"></span></div>
