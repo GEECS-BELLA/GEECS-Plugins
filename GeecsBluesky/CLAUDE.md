@@ -344,7 +344,10 @@ qserver/                    # the worker: launcher, startup profile, permissions
   `NativeMotor` whose axes bind by `settable_attribute` (the rule a
   `Device:axis` reference expands by), a `setpoint_device` a
   `NativeSetpointDevice` whose settables and readbacks bind the same way, a
-  `witness` a `Witness` (`namespace.witnesses()`, by domain);
+  `witness` a `Witness` (`namespace.witnesses()`, by domain); an
+  `array_detector` (a scope or spectrometer) has no noun yet, so its entry
+  refuses environment open (`_native_noun`'s `else`, a schema kind this
+  worker does not build), never skipped;
   **one owner per device**: a registry name whose `safe_name` is also a DB
   roster device's (enabled, built or not) refuses to open, naming both.
   `telemetry()` is the background-telemetry candidate set (a native

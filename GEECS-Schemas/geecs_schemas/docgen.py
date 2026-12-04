@@ -234,6 +234,7 @@ devices:
   UC_FlirCam: {kind: aravis_camera, trigger_source: line0}
   # A scope (or, with template: spectrometer_contract, a spectrometer): one
   # capture per shot, every channel in one frame of the run's HDF5 stack.
+  # Not built by the scan worker yet: an entry refuses its environment.
   U_ExampleScope: {kind: array_detector, trigger_source: external}
   # A positioner: one motor record per axis, <experiment>:u_examplestage:x …
   U_ExampleStage: {kind: epics_motor, axes: [x, y, z]}

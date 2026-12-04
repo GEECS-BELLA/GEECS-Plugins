@@ -126,6 +126,11 @@ class ArrayDetector(_NativeEntry):
     (``template``: ``scope_contract``, the kind's default, or
     ``spectrometer_contract``); its settings are the IOC's records, never
     the entry's.
+
+    Schema first: the scan worker builds no device for this kind yet and
+    refuses to open an environment whose registry lists one (as it does any
+    kind it does not build), and readers on an older schema refuse the whole
+    file over the unknown kind. List one only once the worker builds it.
     """
 
     kind: Literal["array_detector"] = Field(
@@ -137,12 +142,15 @@ class ArrayDetector(_NativeEntry):
     trigger_source: Literal["external", "free_run"] = Field(
         description=(
             "Where each capture comes from. 'external': an edge at the "
-            "device's trigger input (TriggerMode Normal), wired to a "
-            "timing-system output gated by the trigger box, as a camera's "
-            "line is. 'free_run': the device captures on its own clock "
-            "(a scope's auto trigger, the simulator), not on the shot's edge, "
-            "so a capture is matched to a row by its stamp alone. Which run "
-            "shapes admit each source is the scan worker's rule."
+            "device's trigger input (the scope contract's TriggerMode Normal, "
+            "the spectrometer contract's External), wired to a timing-system "
+            "output gated by the trigger box, as a camera's line is. "
+            "'free_run': the device captures on its own clock, answering no "
+            "edge (the scope contract's Free run, the spectrometer's Internal, "
+            "the simulator), so a capture is matched to a row by its stamp "
+            "alone. Which run shapes admit each source is the scan worker's "
+            "rule. The scan worker does not build this kind yet: an entry "
+            "refuses its environment until it does."
         )
     )
 
