@@ -27,3 +27,6 @@
 
 # Wire payload fixtures are byte-exact captures: no line-ending conversion.
 GEECS-Data-Utils/tests/data/wire/* -text
+
+# Scope capture stacks are the IOC writer's own bytes.
+GEECS-Data-Utils/tests/data/scope_stacks/*.h5 binary

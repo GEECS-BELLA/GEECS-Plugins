@@ -26,7 +26,7 @@ from bluesky import plan_stubs as bps, preprocessors as bpp
 from bluesky.protocols import Movable, Readable
 from bluesky.utils import Msg
 from geecs_bluesky.devices.ca._view import owner_of
-from geecs_bluesky.devices.native import refuse_native_cameras
+from geecs_bluesky.devices.native import refuse_native_detectors
 from geecs_bluesky.native_scope import NOT_OPTIMIZE
 from geecs_bluesky.exceptions import GeecsConfigurationError, GeecsNoCatalogError
 from geecs_bluesky.optimization.events import (
@@ -426,7 +426,7 @@ def optimize_plan(  # noqa: C901, PLR0915
                 "optimize needs a configs resolver and device namespace"
             )
         detectors = list(detectors)
-        refuse_native_cameras(detectors, NOT_OPTIMIZE)
+        refuse_native_detectors(detectors, NOT_OPTIMIZE)
         refuse_listed_witness(detectors)
         per_shot = [d for d in detectors if is_per_shot(d)]
         _refuse_twice_listed(per_shot)

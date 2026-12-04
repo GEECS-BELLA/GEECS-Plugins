@@ -43,6 +43,47 @@
       "title": "AravisCamera",
       "type": "object"
     },
+    "ArrayDetector": {
+      "additionalProperties": false,
+      "description": "A scope or spectrometer behind its contract's areaDetector chain (``NATIVE_DEVICES.md`` \u00a79).\n\nThe camera's path over the contract's alias records: one capture per\nshot, all channels in one frame, written to the run's HDF5 stack by the\nIOC's own file plugin. The family is the device's contract\n(``template``: ``scope_contract``, the kind's default, or\n``spectrometer_contract``); its settings are the IOC's records, never\nthe entry's.\n\nThe scan worker builds a scope (``scope_contract``); a\n``spectrometer_contract`` entry still refuses its environment until the\nworker builds that template. Readers on an older schema refuse the whole\nfile over the unknown kind: list one only once the readers that see the\nfile (the worker, Canopy, the archiver) are deployed with this kind.",
+      "properties": {
+        "kind": {
+          "const": "array_detector",
+          "description": "Device kind: 'array_detector' (a scope or spectrometer behind its contract's areaDetector chain).",
+          "title": "Kind",
+          "type": "string"
+        },
+        "template": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
+          "title": "Template"
+        },
+        "trigger_source": {
+          "description": "Where each capture comes from. 'external': an edge at the device's trigger input (the scope contract's TriggerMode Normal, the spectrometer contract's External), wired to a timing-system output gated by the trigger box, as a camera's line is. 'free_run': the device captures on its own clock, answering no edge (the scope contract's Free run, the spectrometer's Internal, the simulator), so a capture is matched to a row by its stamp alone; the scan worker admits it in fly runs only (a strict run is trigger-gated). The worker builds the scope_contract template (a spectrometer_contract entry refuses its environment until built); readers on an older schema refuse the whole file.",
+          "enum": [
+            "external",
+            "free_run"
+          ],
+          "title": "Trigger Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "trigger_source"
+      ],
+      "title": "ArrayDetector",
+      "type": "object"
+    },
     "EpicsMotor": {
       "additionalProperties": false,
       "description": "A positioner: one device, one EPICS motor record per axis.\n\nThe axes are the record names under the device's prefix\n(``<experiment>:<device>:<axis>``), so the entry still carries names\nonly; tolerance, units and limits live in the record (``.RDBD``,\n``.EGU``, ``.HLM``/``.LLM``), the one home for device facts.  Each axis\nbinds as a scan axis ``Device:axis`` (the same spelling as a DB\ndevice's settable), and the device as a whole is a per-row scalar\ndevice (every axis's readback).",
@@ -217,6 +258,7 @@
         "discriminator": {
           "mapping": {
             "aravis_camera": "#/$defs/AravisCamera",
+            "array_detector": "#/$defs/ArrayDetector",
             "epics_motor": "#/$defs/EpicsMotor",
             "setpoint_device": "#/$defs/SetpointDevice",
             "witness": "#/$defs/Witness"
@@ -226,6 +268,9 @@
         "oneOf": [
           {
             "$ref": "#/$defs/AravisCamera"
+          },
+          {
+            "$ref": "#/$defs/ArrayDetector"
           },
           {
             "$ref": "#/$defs/EpicsMotor"

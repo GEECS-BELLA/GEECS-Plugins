@@ -122,7 +122,7 @@ def plugin_save_path(save_path: str) -> str:
 
 
 def read_native_ioc_data_base_path() -> str | None:
-    """The data root as a native EPICS camera's IOC sees it (``[Paths] geecs_native_ioc_data_base_path``).
+    """The data root as a native EPICS detector's IOC sees it (``[Paths] geecs_native_ioc_data_base_path``).
 
     Absent = the worker's own root: the IOC hosts mount the share at the
     worker's path and bind it unchanged into the container, so the
@@ -132,7 +132,7 @@ def read_native_ioc_data_base_path() -> str | None:
 
 
 def native_ioc_save_path(save_path: str) -> str:
-    """Return the POSIX path to send to a native camera's ``FilePath`` control.
+    """Return the POSIX path to send to a native detector's ``FilePath`` control.
 
     The worker's own path unless ``[Paths] geecs_native_ioc_data_base_path``
     is set; then the scan path rebased onto it by

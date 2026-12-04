@@ -5,10 +5,11 @@ file formats, similar to how `read_imaq_image` handles 2D image data. The data t
 is specified via a configuration dataclass rather than relying solely on file extensions.
 
 One of those formats is not a per-shot file: ``pva_stack`` reads one shot
-out of the PVA gateway's per-device capture stack
-(:mod:`geecs_data_utils.io.scan_stack`), so a Bluesky scan's scope traces
-and spectra reach the same 1-D analyzers that read a native scope file —
-the path handed in is a
+out of a per-device capture stack (:mod:`geecs_data_utils.io.scan_stack`):
+the PVA gateway's array stacks, and a native EPICS scope's
+(:mod:`geecs_data_utils.io.scope_stack`, one channel by ``trace_index``),
+so a Bluesky scan's scope traces and spectra reach the same 1-D analyzers
+that read a native scope file — the path handed in is a
 :class:`~geecs_data_utils.io.scan_stack.ShotRef` and nothing above this
 module changes.
 """
@@ -641,7 +642,10 @@ def _read_pva_stack(  # noqa: C901, PLR0912
     :class:`~geecs_data_utils.io.scan_stack.ShotRef` — the stack holds
     every shot of the scan, so the frame index travels with the path.
 
-    Two stack shapes, one result.  A **lineout** stack (``(n, 2)`` frames:
+    A native **scope** stack (``(samples, channels)`` captures) gives
+    channel ``trace_index`` (A = 0) against its time axis, through
+    :func:`~geecs_data_utils.io.scope_stack.scope_trace`; a channel the
+    capture has off is refused.  Otherwise, two stack shapes, one result.  A **lineout** stack (``(n, 2)`` frames:
     the MagSpec spectra) carries its own axis in column 0.  A
     **waveform** stack (``(n,)`` frames: the scope traces) carries values
     only, and its axis is rebuilt from the per-frame ``wave_x0`` /
@@ -681,6 +685,17 @@ def _read_pva_stack(  # noqa: C901, PLR0912
                 f"shot_index {shot_index} outside stack of {frames.shape[0]} "
                 f"frames: {file_path}"
             )
+        if kind == "scope":
+            from geecs_data_utils.io.scope_stack import scope_trace
+
+            result = scope_trace(f, shot_index, config.trace_index)
+            metadata = {
+                "x_units": result.x_units,
+                "y_units": result.y_units,
+                "x_label": result.x_label,
+                "y_label": result.y_label,
+            }
+            return result.data, metadata, {}
         frame = np.asarray(frames[shot_index], dtype=np.float64)
         group = f[ATTRIBUTES_GROUP]
         axis: dict[str, float] = {}

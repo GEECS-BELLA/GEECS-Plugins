@@ -539,31 +539,56 @@ geecs-epics' own docs PR, not yet opened**; this note defines only what
 GEECS consumes: the stack, the stamp pair, which STAT values become
 columns, the refusals.
 
-**Reuse, stated**: the kind (*proposed* NativeArrayDetector) is
-`NativeCamera`'s path with the alias names in place of `cam1:`'s — armed
+**Built** (2026-12-04, geecs-epics #207 S2): `NativeArrayDetector` on the
+base it shares with `NativeCamera`, `NativeAreaDetector` (open question 8,
+(a)), for the `scope_contract` template; a `spectrometer_contract` entry
+refuses environment open until its driver (`SPEC1:`) and trigger states
+(Internal / External, no source) are built. `scalars` is not built.
+
+**Reuse, stated**: the kind is `NativeCamera`'s path over the scope
+driver's own records (`SCOPE1:`, which the contract's root names alias)
+in place of `cam1:`'s — armed
 once per run (`NativeTriggerLogic`'s stop → trigger setup → capture
 start, `NativeAcquireLogic`'s restore at unstage), the run lock taken
 first (#1136, still open for the camera too), a shot =
-`HDF1:NumCaptured_RBV` advancing, `Software` pressed in `trigger()` or an
-external edge on the scope's trigger input, box-gated like a camera's
-line; the stack `ScanNNN/<device>/<device>.h5` through `PluginPathProvider`
+`HDF1:NumCaptured_RBV` advancing on an external edge at the device's
+trigger input, box-gated like a camera's line, or on the device's own
+clock (`trigger_source: free_run`) — no software trigger, since neither
+contract has one (geecs-epics' scope and spectrometer contracts); the stack `ScanNNN/<device>/<device>.h5` through `PluginPathProvider`
 and `native_ioc_save_path`; the row stamp from the EPICS pair
 (`_StampProvider`, `epics_timestamp_to_unix`); the `/entry` finalized
 layout kept by `NativeHdfDataLogic`; `find_stack_file`, `StackCheckCallback`
 and Tiled's stock consolidator unchanged; one capture per row, its own
-miss fails the step, never rewindable, strict only in v1 with the camera's
-refusals. The two classes share a base (open question 8) whose helpers
-`native_cameras()` and `refuse_native_cameras` become.
+miss fails the step, never rewindable, strict or fly with the camera's
+refusals (and a `free_run` scope in fly only, below). The two classes share a base (open question 8) whose helpers
+are `native_detectors()`, `down_native_detectors` and
+`refuse_native_detectors`. The trigger: `external` puts `TriggerMode
+Normal` and `TriggerSource External`, `free_run` `TriggerMode Free run`
+(the source untouched), each checked against the PV's choices before the
+scope is touched and restored at `unstage` (the IOC pins neither: the
+resting state is the operator's). **Strict runs are trigger-gated only**
+(the maintainer, 2026-12-03): a `free_run` scope is refused in a strict
+run at bind (`refuse_free_running`) and at preset expansion, admitted in a
+fly run. Liveness is the driver's `Connected_RBV` (the PicoScope driver
+never disconnects its asyn port, so `AsynIO.CNCT` would not say): its
+verdict as of its last SDK call, so a scope left stopped whose USB link
+then drops still reads Connected at the gate, and the run's first shot
+times out instead. The stream's frame shape is `(NumSamples_RBV,
+NumChannels_RBV)`, not `ArraySize*_RBV`, which the driver sets only when
+it publishes a capture.
 
 **Where the waveform goes — decided by the reuse**: the stack, frames
-`(N, channels, samples)` in `/entry/data/data`, the capture atomic across
-channels, one datum per shot. Rejected: one HDF plugin per channel (N
+`(N, samples, channels)` in `/entry/data/data` (NDFileHDF5 reverses the
+driver's NDArray dimensions `[channels, samples]`, which are listed
+fastest-first; measured on the simulator and the PicoScope, 2026-12), the
+capture atomic across channels, one datum per shot. Rejected: one HDF plugin per channel (N
 files and arms for no gain); StdArrays into the row (a row is scalars).
 The reader learns the shape: `stack_content_kind` knows the PVA gateway's
 `(N, n)` waveform and `(N, n, 2)` lineout by their `wave_*` attributes
 (`WAVEFORM_ATTRIBUTE_SUFFIXES`); a native scope stack carries the
-contract's axis NDAttributes instead, so a third marker and a per-channel
-view in `read_1d_data` are the GEECS-Data-Utils change.
+contract's axis NDAttributes instead. Built: the `"scope"` stack kind and
+its per-channel view (`io.scope_stack`, `read_1d_data`'s `trace_index`),
+`GEECS-Data-Utils/CLAUDE.md` § "Four kinds of stack".
 
 **Derived scalars** (ICT charge, peak, baseline): the chain's STAT plugin
 on each channel's ROI gives Total, Net, Min, Max and Centroid per capture;
@@ -596,14 +621,22 @@ outside the prefix (bind); a STAT plugin with callbacks disabled or the
 declared scalar's compute flag off (prepare, "declared scalar not
 computed"); `X.scalars` only when the entry declares scalars.
 
-**Timestamp**: the EPICS pair stamps the capture's arrival, after the
-post-trigger samples; the drain offset, hand-set per camera and measured
-on the bench (ruled 2026-10-22), absorbs that span.
+**Timestamp**: the EPICS pair stamps the capture when the scope reports
+it ready (ioc-picoscope's driver polls every 2 ms), after the post-trigger
+samples; the run's first prepare adds that span to the stored
+`drain_offset`, as a camera adds its exposure: `(NumSamples_RBV −
+floor(NumSamples_RBV × PreTrigger_RBV / 100)) × SampleInterval_RBV` plus
+half the poll, read under the run lock.
 
-**Simulator**: ADCSimDetector, off the shelf, the same chain under the
-real prefix; it free-runs, so the sim entry says software triggering.
+**Simulator**: geecs-epics' scope simulator (ADSimDetector under the real
+prefix with the scope's records and the family's chain, run lock and
+layout); its `Normal` mode captures once per put to `SCOPE1:SimTrigger`,
+which a relay puts once per fire of the trigger-box simulator, so the sim
+entry says `trigger_source: external` and a strict run proves on it. The
+stack's frames are `(samples, channels)` (NDFileHDF5 writes the driver's
+`[channels, samples]` slowest first; measured on the simulator).
 **Acceptance**: the PicoScope 5242D after its driver rework — a strict
-10-shot `count` gives one finalized stack of 10 `(2, samples)` frames, 10
+10-shot `count` gives one finalized stack of 10 `(samples, 2)` frames, 10
 rows each joined by stamp with the declared scalar columns coherent (a
 deliberately slowed STAT yields `NaN`, never a stale value; `ComputeStatistics`
 switched off mid-run while callbacks continue yields `NaN` from that shot
@@ -620,7 +653,7 @@ discriminated by `kind`; `NativeDevices.devices` is unchanged; docgen follows.
 | `aravis_camera` (built) | `trigger_source` | `NativeCamera` |
 | epics_motor | axes | a noun with one stock `Motor` per axis |
 | setpoint_device | settables (timeout; the tolerance is the IOC's record), readbacks, status | one confirm-on-readback Movable per settable |
-| array_detector | `trigger_source`, scalars | the camera's path over the alias records |
+| `array_detector` (built for `scope_contract`; `spectrometer_contract` refuses at open) | `trigger_source` (`external`: the trigger input, box-gated; `free_run`: the device's own clock, fly runs only), `template` (`scope_contract` default, `spectrometer_contract`); `scalars` not built | `NativeArrayDetector`: the camera's path over the driver's `SCOPE1:` records |
 | `witness` (built) | `counter` (default `Counter1`), `domain` (default `main`) | `Witness`: recorded, never waited on — its count, stamp and epoch in each strict row; one per domain (`EVENT_SCHEMA.md`) |
 
 **One owner** is unchanged: `GeecsNamespace._add_native_devices` compares
@@ -685,7 +718,7 @@ need — become data beside the kind models in `geecs_schemas.epics`.
 
 | kind | down when |
 |---|---|
-| camera / array detector | `AsynIO.CNCT` reads Disconnect, or the IOC does not answer (`down_native_cameras`'s rule) |
+| camera / array detector | a camera's `AsynIO.CNCT` reads Disconnect, a scope's `Connected_RBV` reads Disconnected, or the IOC does not answer (`down_native_detectors`'s rule) |
 | positioner | an axis at INVALID severity (COMM/UDF) |
 | setpoint device | a readback at INVALID severity (TIMEOUT/COMM) |
 
@@ -752,12 +785,13 @@ rules move into `CLAUDE.md` and the section here is deleted.
    Recommend (a): a read costs no shot, and the baseline has every DB scalar.
 8. **The native-detector base.** (a) a shared base for `NativeCamera` and
    the array detector; (b) a subclass of `NativeCamera`. Recommend (a).
+   Built as (a), 2026-12-04: `NativeAreaDetector`.
 9. **Archive membership for natives.** (a) a per-kind rule in
    `archive_set`; (b) policy `include` lists only; (c) EPICS `info(archive)`
    tags. Recommend (a): (b) cannot even spell them — `ArchivePolicy.include`'s
    validator admits only lowercase `a:b[:SP]`, never `.RBV` or `_RBV` —
    and (c) needs a tool the appliance does not ship.
-10. **The scope's stack shape.** (a) `(N, channels, samples)` from the
+10. **The scope's stack shape.** (a) `(N, samples, channels)` from the
     full-array HDF plugin; (b) one file per channel. Recommend (a).
 
 ### Review dispositions (PR #1140)

@@ -6,7 +6,7 @@ joined to the rows by stamp afterwards, never a placeholder:
 - a **plugin-backed** :class:`~geecs_bluesky.devices.detector.GeecsDetector`
   listed whole flies itself: its frames and their per-frame scalars go to
   its stack, the stream is datum-only;
-- a :class:`~geecs_bluesky.devices.native.NativeCamera` is the same,
+- a native detector (:class:`~geecs_bluesky.devices.native.NativeAreaDetector`: a camera or a scope) is the same,
   through its own HDF writer (no count to zero: the writer starts at 0);
 - a triggered device **without** a plugin (a LabVIEW-native saver, a
   scalar device with a stamp, any detector's ``.scalars`` view) is
@@ -38,7 +38,7 @@ from geecs_data_utils.shot_join import device_stream
 
 from geecs_bluesky.devices.ca._view import owner_of
 from geecs_bluesky.devices.detector import UNBOUNDED_TRIGGER_INFO, GeecsDetector
-from geecs_bluesky.devices.native import NativeCamera
+from geecs_bluesky.devices.native import NativeAreaDetector
 from geecs_bluesky.devices.stamp_stream import StampStream
 
 logger = logging.getLogger(__name__)
@@ -48,12 +48,12 @@ COMPANION_SUFFIX = "_stamps"
 
 
 def is_per_shot(obj: Any) -> bool:
-    """A per-shot device: a GEECS detector, its ``.scalars`` view, or a native camera.
+    """A per-shot device: a GEECS detector, its ``.scalars`` view, or a native detector.
 
     Everything else a run lists (a stampless scalar device, a setpoint
     device) is a condition, read in every row.
     """
-    return isinstance(owner_of(obj), (GeecsDetector, NativeCamera))
+    return isinstance(owner_of(obj), (GeecsDetector, NativeAreaDetector))
 
 
 def stream_name(obj: Any) -> str:
@@ -67,7 +67,7 @@ class DeviceStreams:
     Parameters
     ----------
     devices :
-        The listed devices (whole detectors, views, native cameras).
+        The listed devices (whole detectors, views, native detectors).
     companions :
         Plugin cameras among *devices* whose per-shot stamp a plan needs
         during the run (optimize's live frames; the stack has it only once
@@ -92,7 +92,7 @@ class DeviceStreams:
         self.plugin = [
             d for d in self.devices if isinstance(d, GeecsDetector) and d.plugin_backed
         ]
-        self.natives = [d for d in self.devices if isinstance(d, NativeCamera)]
+        self.natives = [d for d in self.devices if isinstance(d, NativeAreaDetector)]
         framed = [*self.plugin, *self.natives]
         self.stamped = [StampStream(d) for d in self.devices if d not in framed]
         self.savers = [

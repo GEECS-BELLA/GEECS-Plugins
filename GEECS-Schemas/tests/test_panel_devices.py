@@ -254,3 +254,46 @@ def test_a_file_validates_against_the_installed_families(tmp_path: Path) -> None
     path.write_text("devices:\n  U_X: {family: motor_record, allow: [move]}\n")
     with pytest.raises(ValidationError, match=r"allowing 'move' needs \['stop'\]"):
         PanelDevices.from_path(path)
+
+
+#: What each niusb model lacks of the niusb_daq superset (ioc-daq's USB<model>.substitutions).
+_NIUSB_MISSING = {
+    "6211": [f"bi{n}" for n in range(5, 9)],
+    "6210": ["ao1", "ao2", *[f"bi{n}" for n in range(5, 9)]],
+    "6008": [f"ai{n}" for n in range(9, 17)],
+}
+
+
+@pytest.mark.parametrize("model", sorted(_NIUSB_MISSING))
+def test_every_niusb_model_is_the_daq_family_less_what_it_lacks(model: str) -> None:
+    daq = load_families()["niusb_daq"]
+    doc = {"devices": {"U_Daq": {"family": "niusb_daq", "omit": _NIUSB_MISSING[model]}}}
+    device = PanelDevices.model_validate(doc).devices["U_Daq"]
+    assert {r.name for r in device.resolve(daq)} == set(daq.role_names()) - set(_NIUSB_MISSING[model])  # fmt: skip
+
+
+def test_a_daq_wiring_one_output_serves_that_output_alone() -> None:
+    """A device that wires one AO omits every other channel: its page draws that output and the unit's state, its label and hazard its own."""
+    daq = load_families()["niusb_daq"]
+    channels = [r.name for r in daq.roles if r.name[:2] in ("ai", "ao", "bi", "bo")]
+    doc = {"devices": {"U_Jet": {"family": "niusb_daq", "omit": [c for c in channels if c != "ao1"],
+                                 "labels": {"ao1": "jet pressure"}, "hazard": ["ao1"]}}}  # fmt: skip
+    device = PanelDevices.model_validate(doc).devices["U_Jet"]
+    kept = {r.name: r for r in device.resolve(daq)}
+    assert set(kept) == {
+        "connected",
+        "last_error",
+        "model",
+        "serial",
+        "firmware",
+        "ao1",
+    }
+    assert (kept["ao1"].label, kept["ao1"].confirm) == ("jet pressure", "hazard")
+    # a digital output kept without its readback is refused: the page would show no state for it
+    doc["devices"]["U_Jet"]["omit"] = [
+        c for c in channels if c not in ("ao1", "bo1", "bo1_rbv")
+    ]
+    PanelDevices.model_validate(doc)
+    doc["devices"]["U_Jet"]["omit"].append("bo1_rbv")
+    with pytest.raises(ValidationError, match=r"omits 'bo1_rbv', which 'bo1' needs"):
+        PanelDevices.model_validate(doc)

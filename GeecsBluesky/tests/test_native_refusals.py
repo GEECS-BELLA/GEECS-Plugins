@@ -29,7 +29,7 @@ from tests.test_native_camera import _camera as _native_camera
 from tests.test_strict_plans import WRITES, FakeBox, _camera, _plugin_camera
 
 STRICT_ONLY = (
-    "ADTEST_CAM1: native EPICS cameras run in strict and fly scans only for now"
+    "ADTEST_CAM1: native EPICS detectors run in strict and fly scans only for now"
 )
 #: The strict states plus OFF (the calibration's bracket).
 STATES = {

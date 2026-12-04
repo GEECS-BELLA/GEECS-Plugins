@@ -95,8 +95,9 @@ geecs_bluesky/
   devices/scan_mode.py      # ScanModeControl — GEECS scan mode's client side as one Movable
                             #   (enter / announce a shot / exit) + Readable (announced_shot);
                             #   the state file, release_stale at environment open
-  devices/native.py         # NativeCamera — a native EPICS areaDetector camera (geecs-epics
-                            #   IOC) as a strict or fly detector; NATIVE_DEVICES.md is its design
+  devices/native.py         # NativeAreaDetector and its kinds: NativeCamera (a camera) and
+                            #   NativeArrayDetector (a scope) — a native EPICS areaDetector
+                            #   (geecs-epics IOC) as a strict or fly detector; NATIVE_DEVICES.md
   devices/native_motor.py   # NativeMotor — a positioner's EPICS motor records (one stock
                             #   ophyd-async Motor per axis) as Movable children of one noun
   devices/native_setpoint.py # NativeSetpointDevice — a supply's plain records: each settable
@@ -175,7 +176,7 @@ geecs_bluesky/
                             #   import-light, the scanner imports it)
   # import-light modules the scanner imports (no bluesky, ophyd-async or aioca):
   plan_names.py             # GEECS_PLAN_NAMES and the roster's subsets, ACQUISITION_MODES
-  native_scope.py           # a native camera's refused run shapes, worded once for the
+  native_scope.py           # a native detector's refused run shapes, worded once for the
                             #   worker's bind and the client's expansion
   log_markers.py            # log-line strings clients parse from the manager's text stream
   utils.py                  # safe_name, identifier_name, resolve_annotations
@@ -232,7 +233,26 @@ qserver/                    # the worker: launcher, startup profile, permissions
   makes it a datum-only stream (its datums the frames written, from 0; a
   `Software` source pressed by `press()` at the fire), armed and guarded as
   a strict run; a bounded fly prepare (a counted batch) is refused.  Built by the namespace from the native device
-  registry (below).  The IOCs themselves (instances, decisions, hardware
+  registry (below).  Everything but the driver, its trigger settings, its
+  liveness record and the stamp's lag is the base's,
+  **`NativeAreaDetector`**, which **`NativeArrayDetector`** shares
+  (`NATIVE_DEVICES.md` §9): a scope behind geecs-epics' scope contract,
+  its driver records under `SCOPE1:`, one capture of every channel per
+  frame in the same stack, run lock and stream; no software trigger —
+  `external` sets `TriggerMode Normal` + `TriggerSource External` (an edge
+  at its trigger input, box-gated), `free_run` sets `TriggerMode Free run`
+  (source untouched) and is refused in a strict run (strict runs are
+  trigger-gated only: `refuse_free_running`, at bind and in
+  `expand_preset`), admitted in a fly run; both put at the first prepare
+  (after choices checked against the PV's) and restored at `unstage`.
+  Its stamp is taken when the scope reports the capture ready, so the
+  first prepare adds the post-trigger window (`NumSamples_RBV` less
+  `floor(NumSamples × PreTrigger_RBV / 100)`, × `SampleInterval_RBV` ns)
+  plus half the driver's 2 ms ready poll to `drain_offset`; liveness is
+  its `Connected_RBV` (the PicoScope driver never disconnects its asyn
+  port; the verdict of its last SDK call, so an idle scope's dropped link
+  shows only at the first shot); the stream's frame shape is
+  `(NumSamples_RBV, NumChannels_RBV)`, set before any capture.  The IOCs themselves (instances, decisions, hardware
   runbooks) live in the private repo `GEECS-BELLA/geecs-epics`, whose
   `CLAUDE.md` is the entry point.
 - **`NativeMotor`** (`devices/native_motor.py`, `NATIVE_DEVICES.md` §7) —
@@ -350,11 +370,16 @@ qserver/                    # the worker: launcher, startup profile, permissions
   `NativeMotor` whose axes bind by `settable_attribute` (the rule a
   `Device:axis` reference expands by), a `setpoint_device` a
   `NativeSetpointDevice` whose settables and readbacks bind the same way, a
-  `witness` a `Witness` (`namespace.witnesses()`, by domain);
+  `witness` a `Witness` (`namespace.witnesses()`, by domain), an
+  `array_detector` a `NativeArrayDetector` (the `scope_contract` template
+  only: a `spectrometer_contract` entry refuses environment open until its
+  driver and trigger states are built); a kind the schema knows and this
+  worker does not build refuses environment open (`_native_noun`'s `else`),
+  never skipped;
   **one owner per device**: a registry name whose `safe_name` is also a DB
   roster device's (enabled, built or not) refuses to open, naming both.
   `telemetry()` is the background-telemetry candidate set (a native
-  positioner or setpoint device is one — its readbacks; never a native camera: no
+  positioner or setpoint device is one — its readbacks; never a native detector: no
   scalars, and a read would wait for a shot).
 - The scalar devices and children keep their contracts: `CaMotor` (readback
   convergence within the DB tolerance, no `stop()` — GEECS has no universal
@@ -446,8 +471,8 @@ own offsets.
 
 **Strict** (`plans/on_demand.py`, the shot-table layout): each run
 bracketed ARMED → STANDBY through the profile's `ShotControl`.  Every
-per-shot device — a `GeecsDetector`, its `.scalars` view, a `NativeCamera`
-— records into its own `<device>_stream` (`plans/streams.DeviceStreams`:
+per-shot device — a `GeecsDetector`, its `.scalars` view, a native
+detector — records into its own `<device>_stream` (`plans/streams.DeviceStreams`:
 staged, prepared unbounded and kicked off after `open_run`, collected per
 fire, closed before `close_run`, every step after the open a contingency);
 a stampless device (`CaSnapshotReadable`, a setpoint device) is a
@@ -486,7 +511,7 @@ reason; a non-required one is never waited on, never refires anything,
 and is logged once when down — from then on it is neither read nor
 collected per fire (each try would wait out a CA timeout; its stream is
 still collected at the run's close).  A gateway plugin camera (a `GeecsDetector`;
-a `NativeCamera` arms its own trigger mode) that counted more than one
+a native detector arms its own trigger mode) that counted more than one
 frame since the previous fire is on the row (`extra_frames`); one such
 fire is no fault (a missed shot's late frame can land before the
 refire's), but two in a row pause the run naming the camera and its
@@ -556,8 +581,9 @@ gate (`plans/registry.py::liveness_gate`): one `CONNECTED` read for
 the trigger profile's device(s) (`ShotControl.liveness_signals`), every
 listed detector, through the one verdict
 rule in `devices/ca/liveness.py` (`read_disconnected`, fail-open — only
-the exact `Disconnected` string counts; a native camera is judged by its
-IOC's own `AsynIO.CNCT` instead — `devices/native.down_native_cameras`,
+the exact `Disconnected` string counts; a native detector is judged by its
+IOC's own record instead — a camera's `AsynIO.CNCT`, a scope's
+`Connected_RBV`: `devices/native.down_native_detectors`,
 connected if needed and read within 5 s, where unreadable means down).  A dead **needed**
 device — a required one, a device the run moves (judged even when the
 preset does not list it; a pseudo positioner's components, `plans/strict.mover_roots`), or the box (`plans/strict.needed_device_names`,
@@ -592,17 +618,19 @@ stock `run_wrapper` that writes `str(exc)` into the stop document, so
 `<AsyncStatus …>`; the settables log a failed set at ERROR with the
 `:SP` PV before the status fails (`CaSettable._set_logged`).
 
-**A native camera** (`NativeCamera`) is, for now, a per-shot device of a
+**A native detector** (`NativeCamera`, `NativeArrayDetector`) is, for now, a per-shot device of a
 strict `count`/`sweep` under a box-fired profile, or of a fly one —
 required or not, beside gateway plugin cameras or not: its own datum-only
-stream, a Software source pressed at the fire (fly: at the tick).  A scan-mode profile
-is refused at bind, naming the camera, before the box moves and the claim
+stream, a camera's Software source pressed at the fire (fly: at the tick).  A scan-mode profile
+is refused at bind, naming the detector, before the box moves and the claim
 (`registry.refuse_native_run`; `optimize` and the calibration plans
-through `devices/native.refuse_native_cameras`); the cabling check and the
+through `devices/native.refuse_native_detectors`), and so is a
+`free_run` scope in a strict run (`refuse_free_running`); the cabling check and the
 run lock hold at its prepare.  `expand_preset` refuses its `X.scalars`
 (`native_devices=`) and, in the worker's own words (`native_scope`), the
-shape a preset alone shows — `optimize` — so the preflight's
-device rules never refuse a native camera for a reason that is not the
+shapes a preset alone shows — `optimize`, a `free_run` scope without
+`acquisition='fly'` — so the preflight's
+device rules never refuse a native detector for a reason that is not the
 real one.
 
 ### The shot gate (a trigger profile's field)
@@ -1367,7 +1395,7 @@ with no dependency edge between them.
   `signal.set()`: the detector's `save` / `localsavingpath` puts
   (`LvNativeFileDataLogic`) and the HDF plugin's signals (`GeecsHdfIO`,
   the stock `ADHDFDataLogic` puts) — a refused one reads as success there;
-  likewise `NativeCamera`'s driver and writer puts, except its trigger
+  likewise a native detector's driver and writer puts, except its trigger
   setup, whose readbacks it checks before the capture starts, and its
   run-lock take, whose readback refuses the run (the release is unchecked:
   a lock left set is the safe failure); and `NativeMotor`'s `.VAL` put
