@@ -684,10 +684,16 @@ analyzer reads a Bluesky scan without learning a new concept. For a scope,
 - **Disabled channels are never offered.** A channel is on when the
   capture's `Enabled<CH>` says so; without that attribute, when its column
   holds a value. A disabled column is `NaN` and is dropped; a column
-  declared on that holds no value is refused (frame and declaration
-  disagree). `scope_channel_names` lists the enabled letters, and
-  `shot_traces` offers those as the device's channels, so a gallery's
-  channel index maps to a letter, then to a column.
+  declared on that holds no value is refused when asked for (frame and
+  declaration disagree), without refusing that capture's other channels.
+  `scope_channel_names` lists the letters any capture has on (without
+  `Enabled<CH>`, the first capture's columns that hold values — the one
+  per-run judgement, since the run lock holds the set), and `shot_traces`
+  offers those as the device's channels: a gallery's channel index maps to
+  a letter, then to a column. **A letter, never an index, crosses scans**:
+  a pooled bin reads the letter the first scan's index names in every
+  scan, and a scan without it enabled adds nothing (the enabled sets can
+  differ, so one index can be B in one scan and C in the next).
 - **Read the right way round.** NDFileHDF5 writes the driver's
   `[channels, samples]` NDArray slowest-first; a frame whose `Enabled<CH>`
   letters do not end at its last column is refused as not

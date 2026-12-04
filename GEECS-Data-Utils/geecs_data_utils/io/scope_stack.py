@@ -47,9 +47,12 @@ from geecs_data_utils.io.scan_stack import (
     FRAMES_DATASET,
     SCOPE_PRE_TRIGGER_SAMPLES,
     SCOPE_SAMPLE_INTERVAL,
-    epics_pair_stamps,
+    EPICS_TS_NSEC,
+    EPICS_TS_SEC,
+    epics_timestamp_to_unix,
     open_stack,
     stack_content_kind,
+    timestamps_dataset,
 )
 
 #: The per-channel NDAttribute prefixes; the channel letter follows
@@ -119,11 +122,29 @@ class ScopeCapture:
     pre_trigger_samples: int
     #: ``NaN`` when the file does not say.
     resolution_bits: float
-    #: The capture's EPICS stamp in Unix seconds, ``None`` without the pair.
+    #: The capture's frame stamp in Unix seconds (``scan_stack.frame_stamps``'
+    #: rule: a GEECS stamp, else the EPICS pair), ``None`` without one.
     stamp: Optional[float]
+    #: Channels this capture declares on whose trace holds no value: the
+    #: frame and its attributes disagree, so they are refused when asked
+    #: for, without refusing the capture's healthy channels.
+    disagreeing: tuple[str, ...] = ()
 
     def channel(self, name: str) -> ScopeChannel:
-        """The enabled channel *name*; ``KeyError`` when it is off or absent."""
+        """The enabled channel *name*.
+
+        Raises
+        ------
+        ValueError
+            The capture declares *name* on but its trace holds no value.
+        KeyError
+            *name* is off or absent.
+        """
+        if name in self.disagreeing:
+            raise ValueError(
+                f"capture {self.index} declares channel {name} enabled but its "
+                "trace holds no value — the frame and its attributes disagree"
+            )
         for one in self.channels:
             if one.name == name:
                 return one
@@ -217,12 +238,15 @@ def _column(frame: np.ndarray, column: int) -> np.ndarray:
     return frame if frame.ndim == 1 else frame[:, column]
 
 
-def _enabled(f: h5py.File, index: int, column: int, volts: np.ndarray) -> bool:
-    """Whether channel *column* is on in capture *index*.
+def _enabled(
+    f: h5py.File, index: int, column: int, volts: np.ndarray
+) -> Optional[bool]:
+    """Whether channel *column* is on in capture *index*; ``None`` if it cannot say.
 
     The capture's ``Enabled<CH>`` when it has one; otherwise whether the
     column holds a value.  A channel declared on whose column is all
-    ``NaN`` is a frame and a declaration that disagree: refused.
+    ``NaN`` is a frame and a declaration that disagree: ``None``, and the
+    channel is refused when asked for (:attr:`ScopeCapture.disagreeing`).
     """
     name = channel_name(column)
     declared = _attribute(f.get(ATTRIBUTES_GROUP), f"{ENABLED_PREFIX}{name}", index)
@@ -230,11 +254,26 @@ def _enabled(f: h5py.File, index: int, column: int, volts: np.ndarray) -> bool:
     if not np.isfinite(declared):
         return has_values
     if declared != 0 and not has_values:
-        raise ValueError(
-            f"{f.filename}: capture {index} declares channel {name} enabled but "
-            "its trace holds no value — the frame and its attributes disagree"
-        )
+        return None
     return declared != 0
+
+
+def _stamp(f: h5py.File, index: int) -> Optional[float]:
+    """Capture *index*'s stamp by :func:`frame_stamps`' rule, one value read."""
+    dataset = timestamps_dataset(f)
+    if dataset is not None:
+        values = f[dataset]
+    else:
+        group = f.get(ATTRIBUTES_GROUP)
+        if group is None or EPICS_TS_SEC not in group or EPICS_TS_NSEC not in group:
+            return None
+        sec, nsec = group[EPICS_TS_SEC], group[EPICS_TS_NSEC]
+        if not (sec.ndim == nsec.ndim == 1 and index < min(len(sec), len(nsec))):
+            return None
+        return float(epics_timestamp_to_unix(sec[index], nsec[index]))
+    if values.ndim != 1 or index >= len(values):
+        return None
+    return float(values[index])
 
 
 def _axis(f: h5py.File, index: int) -> tuple[float, int]:
@@ -265,11 +304,16 @@ def _capture(f: h5py.File, index: int) -> ScopeCapture:
     interval, pre = _axis(f, index)
     group = f.get(ATTRIBUTES_GROUP)
     channels = []
+    disagreeing = []
     for column in range(count):
         volts = _column(frame, column)
-        if not _enabled(f, index, column, volts):
-            continue
         name = channel_name(column)
+        enabled = _enabled(f, index, column, volts)
+        if enabled is None:
+            disagreeing.append(name)
+            continue
+        if not enabled:
+            continue
         channels.append(
             ScopeChannel(
                 name=name,
@@ -279,12 +323,6 @@ def _capture(f: h5py.File, index: int) -> ScopeCapture:
                 offset_v=_attribute(group, f"{OFFSET_PREFIX}{name}", index),
             )
         )
-    stamps = epics_pair_stamps(group)
-    stamp = (
-        float(stamps[index])
-        if stamps is not None and np.ndim(stamps) == 1 and index < len(stamps)
-        else None
-    )
     return ScopeCapture(
         index=index,
         time=scope_time_axis(frame.shape[0], interval, pre),
@@ -292,7 +330,8 @@ def _capture(f: h5py.File, index: int) -> ScopeCapture:
         sample_interval=interval,
         pre_trigger_samples=pre,
         resolution_bits=_attribute(group, RESOLUTION_BITS, index),
-        stamp=stamp,
+        stamp=_stamp(f, index),
+        disagreeing=tuple(disagreeing),
     )
 
 
@@ -311,7 +350,8 @@ def read_scope_capture(stack: _Stack, shot_index: Optional[int] = None) -> Scope
     ------
     ValueError
         Not a scope stack; frames not ``(samples, channels)``; no usable
-        time axis; a channel declared enabled with no value.
+        time axis.  (A channel declared enabled with no value is refused
+        only when asked for: :meth:`ScopeCapture.channel`.)
     IndexError
         *shot_index* outside the stack.
     """
@@ -339,7 +379,7 @@ def scope_trace(f: h5py.File, shot_index: int, column: int) -> Data1DResult:
         raise ValueError(f"{f.filename}: {err}") from err
     try:
         return capture.trace(name)
-    except KeyError as err:
+    except (KeyError, ValueError) as err:
         raise ValueError(f"{f.filename}: {err.args[0]}") from err
 
 
@@ -349,7 +389,8 @@ def scope_channel_names(stack: _Stack) -> tuple[str, ...]:
     A channel counts when any capture's ``Enabled<CH>`` says on; one
     without that attribute counts when the first capture's column holds a
     value (one frame read, not the whole stack — the run lock keeps the
-    channel set for a run). What a gallery offers as the device's channels.
+    channel set for a run; the one place the set is judged per run, not
+    per capture). What a gallery offers as the device's channels.
     """
     if isinstance(stack, h5py.File):
         return _channel_names(stack)

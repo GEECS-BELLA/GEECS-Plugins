@@ -273,12 +273,32 @@ def test_without_enabled_a_nan_channel_is_dropped(tmp_path):
     assert [c.name for c in read_scope_capture(path, 1).channels] == ["A"]
 
 
-def test_a_channel_declared_on_with_no_value_is_refused(tmp_path):
-    path = write_scope_stack(
-        tmp_path / "s.h5", _with_b_off(_volts()), enabled=[True, True]
-    )
+def test_a_channel_declared_on_with_no_value_is_refused_alone(tmp_path):
+    """Capture 1 says B is on but B holds nothing: B is refused, A still reads."""
+    volts = _volts()
+    volts[1, :, 1] = np.nan
+    path = write_scope_stack(tmp_path / "s.h5", volts, enabled=[True, True])
+    capture = read_scope_capture(path, 1)
+    assert [c.name for c in capture.channels] == ["A"]
+    assert capture.disagreeing == ("B",)
     with pytest.raises(ValueError, match="frame and its attributes disagree"):
-        read_scope_capture(path, 0)
+        capture.channel("B")
+    with pytest.raises(ValueError, match="frame and its attributes disagree"):
+        read_1d_data(ShotRef(path, 1), _trace_config(1))
+    np.testing.assert_allclose(
+        read_1d_data(ShotRef(path, 1), _trace_config(0)).data[:, 1], volts[1, :, 0]
+    )
+
+
+def test_enabled_is_read_per_capture(tmp_path):
+    """B switched on from capture 1: listed for the stack, offered per capture."""
+    volts = _volts()
+    volts[0, :, 1] = np.nan
+    flags = np.array([[True, False], [True, True], [True, True]])
+    path = write_scope_stack(tmp_path / "s.h5", volts, enabled=flags)
+    assert scope_channel_names(path) == ("A", "B")
+    assert [c.name for c in read_scope_capture(path, 0).channels] == ["A"]
+    assert [c.name for c in read_scope_capture(path, 2).channels] == ["A", "B"]
 
 
 def test_a_channel_past_the_frame_is_refused(tmp_path):
@@ -358,6 +378,33 @@ def test_a_bin_averages_one_channel_over_its_rows(scan_folder):
     found = shot_traces.average_trace_rows(scan_folder, _rows(), DEVICE, [1, 3], 0)
     # Captures 0 and 1 of channel A: k + i / 100, averaged.
     np.testing.assert_allclose(found.result.data[:, 1], 0.5 + np.arange(8) / 100)
+
+
+def test_a_pooled_bin_reads_one_letter_across_scans(scan_folder, tmp_path):
+    """Scan 1 has A, B on and scan 2 A, C: channel 1 of scan 1 is B, never scan 2's C."""
+    other = tmp_path / "Expt" / "Y2026" / "12-Dec" / "26_1204" / "scans" / "Scan008"
+    (other / DEVICE).mkdir(parents=True)
+    volts = _volts(captures=4, channels=3)
+    volts[:, :, 1] = np.nan
+    write_scope_stack(
+        other / DEVICE / f"{DEVICE}.h5",
+        volts,
+        enabled=[True, False, True],
+        unix_stamps=[1.8e9 + 0.125, 1.8e9 + 2.125, 1.8e9 + 3.125, 1.8e9 + 3.625],
+        sample_interval=1e-9,
+        pre_trigger_samples=2,
+    )
+    assert shot_traces.trace_device(other, DEVICE).channels == ("A", "C")
+    parts = [
+        shot_traces.ScanRows(scan_folder, _rows(), (1,)),
+        shot_traces.ScanRows(other, _rows(), (1,)),
+    ]
+    found = shot_traces.average_trace_scan_rows(parts, DEVICE, 1)
+    # Only scan 1's capture 0, channel B: 10 + i / 100 (C would be 20 + ...).
+    np.testing.assert_allclose(found.result.data[:, 1], 10 + np.arange(8) / 100)
+    # Channel A is in both scans: the mean of the two captures 0 (both 0 + i / 100).
+    both = shot_traces.average_trace_scan_rows(parts, DEVICE, 0)
+    np.testing.assert_allclose(both.result.data[:, 1], np.arange(8) / 100)
 
 
 def test_the_shot_join_sees_the_stamp_and_no_scope_setting_column(scan_folder):

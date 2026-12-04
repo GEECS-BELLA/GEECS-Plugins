@@ -621,7 +621,9 @@ def average_trace_scan_rows(
     device : str
         The device folder (in every scan).
     channel : int
-        The scope channel.
+        The scope channel, an index into the first part's
+        ``TraceDevice.channels``; for a scope stack the letter it names is
+        read in every part (a part without that letter enabled adds nothing).
     probes : sequence of TraceDevice, optional
         :func:`trace_device` per part, already made.
 
@@ -632,14 +634,30 @@ def average_trace_scan_rows(
     found: list[ShotTrace] = []
     last = ShotTrace(kind="missing", reason="no shots")
     per_shot_axes = True
+    letter: Optional[str] = None
     for i, part in enumerate(parts):
         probe = (
             probes[i] if probes is not None else trace_device(part.scan_folder, device)
         )
         per_shot_axes = per_shot_axes and probe.table
+        index = channel
+        if probe.content == "scope" and 0 <= channel < len(probe.channels):
+            # A scope stack's channels are its enabled letters, which can
+            # differ between scans: the first scan's index names the
+            # letter, and every other scan reads that letter or nothing —
+            # never another channel at the same index.
+            if letter is None:
+                letter = probe.channels[channel]
+            elif letter not in probe.channels:
+                last = ShotTrace(
+                    kind="missing",
+                    reason=f"channel {letter} is not enabled in {part.scan_folder.name}",
+                )
+                continue
+            index = probe.channels.index(letter)
         for row in part.rows:
             one = load_row_trace(
-                part.scan_folder, part.frame, device, row, channel, probe
+                part.scan_folder, part.frame, device, row, index, probe
             )
             if one.result is None:
                 last = one

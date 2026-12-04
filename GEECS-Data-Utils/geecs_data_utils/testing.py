@@ -155,7 +155,7 @@ def write_scope_stack(
     *,
     sample_interval: float = 4e-9,
     pre_trigger_samples: int = 0,
-    enabled: Iterable[bool] | None = None,
+    enabled: object | None = None,
     unix_stamps: Iterable[float] | None = None,
     integer_attributes: bool = False,
     axis_on_dataset: bool = True,
@@ -178,8 +178,9 @@ def write_scope_stack(
         ``(N, samples, channels)`` values; a disabled channel's column
         ``NaN``, as the driver writes it.
     enabled :
-        Per channel; ``None`` writes no ``Enabled<CH>`` (a writer that
-        leaves it out), else one value per capture per channel.
+        ``None`` writes no ``Enabled<CH>`` (a writer that leaves it out);
+        one flag per channel (the same for every capture); or an
+        ``(N, channels)`` array of flags, per capture.
     unix_stamps :
         Per capture, written as the EPICS pair; default one a second.
     integer_attributes :
@@ -218,13 +219,17 @@ def write_scope_stack(
             group["SampleInterval"] = per(sample_interval, np.float64)
             group["PreTriggerSamples"] = per(pre_trigger_samples, whole)
         group["ResolutionBits"] = per(12, whole)
-        flags = None if enabled is None else list(enabled)
+        flags = None
+        if enabled is not None:
+            flags = np.asarray(enabled, dtype=bool)
+            if flags.ndim == 1:
+                flags = np.broadcast_to(flags, (count, channels))
         for k in range(channels):
             letter = chr(ord("A") + k)
             group[f"Range{letter}"] = per(0.1, np.float64)
             group[f"Offset{letter}"] = per(0.0, np.float64)
             if flags is not None:
-                group[f"Enabled{letter}"] = per(int(bool(flags[k])), whole)
+                group[f"Enabled{letter}"] = flags[:, k].astype(whole)
         group["NDArrayEpicsTSSec"] = (sec - _EPICS_EPOCH_UNIX).astype(np.uint32)
         group["NDArrayEpicsTSnSec"] = np.round((stamps - sec) * 1e9).astype(np.uint32)
         group["NDArrayUniqueId"] = np.arange(1, count + 1, dtype=np.int32)
