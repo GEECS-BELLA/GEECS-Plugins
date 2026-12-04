@@ -33,7 +33,7 @@ from geecs_bluesky.devices.shot_control import ShotControl, ShotControlWrites
 from geecs_bluesky.exceptions import GeecsShotGateError
 from geecs_bluesky.plans.registry import TriggerProfiles, bind_plans, gate_for_run
 from geecs_bluesky.shot_gate import ReasonLog, ShotGate, gate_for
-from geecs_bluesky.plans.shot_gate import open_gate
+from geecs_bluesky.plans.shot_gate import HOLD_CHECKPOINT_S, open_gate
 from tests.ca_mock_helpers import DocCollector, connect_mock
 from tests.test_strict_plans import WRITES, FakeBox, _camera, strict_count
 
@@ -450,6 +450,83 @@ def test_a_long_hold_pauses_and_the_resume_waits_again(
     (row,) = [e["data"] for e in col.primary_events()]
     # the hold before the pause, not the pause: gate_hold_s audits the server
     assert 0.15 <= row["gate_hold_s"] < 0.5
+
+
+def test_a_pause_requested_during_a_hold_lands_mid_hold_and_stop_ends_it(
+    RE: RunEngine, server: FakeGateServer
+) -> None:
+    # Stop from running is a deferred pause, then a stop: the pause must land
+    # within a checkpoint of the request, not when a long hold ends.
+    box = FakeBox()
+    sc = _shot_control(RE, box)
+    cam = _camera(RE, box, "UC_Cam")
+    gate = ShotGate("127.0.0.1", server.port, hold_pause_s=30.0)
+    RE(open_gate(gate))
+    server.wait_client()
+    server.send("not_safe: chiller flow low")
+    _until(lambda: gate.reason == "chiller flow low")
+    col = DocCollector()
+    RE.subscribe(col)
+    threading.Timer(0.3, RE.request_pause, kwargs={"defer": True}).start()
+    t0 = time.monotonic()
+    with pytest.raises(RunEngineInterrupted):
+        RE(strict_count(sc, [cam], 1, gate=gate))
+    assert time.monotonic() - t0 < 0.3 + HOLD_CHECKPOINT_S + 1.5
+    assert box.fires == 0
+    RE.stop()
+    assert box.fires == 0  # stopped while held: never fired
+    assert col.docs["stop"][-1]["exit_status"] == "success"
+    assert not col.primary_events()
+
+
+def test_a_resume_after_a_mid_hold_pause_waits_on_and_fires_once(
+    RE: RunEngine, server: FakeGateServer
+) -> None:
+    box = FakeBox()
+    sc = _shot_control(RE, box)
+    cam = _camera(RE, box, "UC_Cam")
+    gate = ShotGate("127.0.0.1", server.port, hold_pause_s=30.0)
+    RE(open_gate(gate))
+    server.wait_client()
+    server.send("not_safe: chiller flow low")
+    _until(lambda: gate.reason == "chiller flow low")
+    col = DocCollector()
+    RE.subscribe(col)
+    threading.Timer(0.2, RE.request_pause, kwargs={"defer": True}).start()
+    with pytest.raises(RunEngineInterrupted):
+        RE(strict_count(sc, [cam], 1, gate=gate))
+    threading.Timer(0.3, server.send, args=("safe",)).start()
+    RE.resume()
+    assert box.fires == 1
+    assert col.docs["stop"][-1]["exit_status"] == "success"
+    (row,) = [e["data"] for e in col.primary_events()]
+    assert row["gate_hold_s"] < 2.5  # the waiting, never the pause
+
+
+def test_a_mid_hold_pause_spends_no_hold_time(
+    RE: RunEngine, server: FakeGateServer
+) -> None:
+    # The operator's pause outlasts hold_pause_s; the resume must wait on, not
+    # pause again at once for a deadline the pause used up.
+    box = FakeBox()
+    sc = _shot_control(RE, box)
+    cam = _camera(RE, box, "UC_Cam")
+    gate = ShotGate("127.0.0.1", server.port, hold_pause_s=2.5)
+    RE(open_gate(gate))
+    server.wait_client()
+    server.send("not_safe: chiller flow low")
+    _until(lambda: gate.reason == "chiller flow low")
+    col = DocCollector()
+    RE.subscribe(col)
+    threading.Timer(0.2, RE.request_pause, kwargs={"defer": True}).start()
+    with pytest.raises(RunEngineInterrupted):
+        RE(strict_count(sc, [cam], 1, gate=gate))
+    time.sleep(3.0)  # paused longer than hold_pause_s
+    threading.Timer(0.3, server.send, args=("safe",)).start()
+    RE.resume()  # no second pause: the deadline moved by the pause
+    assert box.fires == 1
+    (row,) = [e["data"] for e in col.primary_events()]
+    assert row["gate_hold_s"] < 2.5  # the waiting, never the 3 s pause
 
 
 def test_a_server_that_connects_but_sends_nothing_refuses_the_run(
