@@ -658,10 +658,12 @@
     const ta = hostEl.querySelector(".ta");
     /* "+ conclusion" opens the same composer with its tag in it: a scan's
        conclusion is just a note tagged #conclusion. Added at the front of
-       an unsaved body that lacks it; never twice, never to a saved entry. */
+       an unsaved body; never to a saved entry. The "already there" test is
+       a plain substring on purpose, not a third copy of tags.py's rule: a
+       body that holds the text only inside code is the author's to fix. */
     const tag = opener && opener.dataset.composeTag;
     if (ta && tag && form && !form.dataset.entry
-        && !new RegExp(`(^|[^\\w#&/.?])#${tag}(?![\\w-])`, "i").test(ta.value)) {
+        && !ta.value.toLowerCase().includes(`#${tag}`)) {
       ta.value = `#${tag} ` + ta.value;
       ta.setSelectionRange(tag.length + 2, tag.length + 2);
       ta.dispatchEvent(new Event("input", { bubbles: true }));

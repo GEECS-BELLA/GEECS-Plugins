@@ -156,3 +156,12 @@ class TestThePage:
         assert openers and all(a.startswith("scan-") for a in openers)
         assert len(openers) == html.count('<details class="panel scan" id="Scan')
         assert "data-compose-tag" not in client.get("/month/2026-09").text
+
+
+def test_without_tag_leaves_code_alone() -> None:
+    """Text inside a code span or a fence is not a tag, so it is kept."""
+    body = "#conclusion run `grep #conclusion`\n\n```\n#conclusion\n```"
+    assert (
+        without_tag(body, "conclusion")
+        == " run `grep #conclusion`\n\n```\n#conclusion\n```"
+    )

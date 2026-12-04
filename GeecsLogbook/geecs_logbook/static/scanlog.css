@@ -104,7 +104,7 @@ details.scan[open] > .scanhead .twisty,details.daysec[open] > .scanhead .twisty{
 .scanpurpose.none{color:var(--muted)}
 /* A scan's conclusion (conclusion.py): a row of its own under the head's
    first line, indented past the twisty, two lines at most. */
-.scanconclusion{flex:1 0 100%;display:flex;gap:8px;align-items:baseline;margin:-4px 0 0 21px;
+.scanconclusion{flex:1 0 calc(100% - 21px);display:flex;gap:8px;align-items:baseline;margin:-4px 0 0 21px;
   font-size:13.5px;color:var(--ink);min-width:0}
 .concl-label{flex:none;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent)}
 .concl-text{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
