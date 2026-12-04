@@ -108,7 +108,8 @@ opens this page.
   sweep a row above the shot counts says where the scan is: **step** is the
   position being visited out of the trajectory's positions, in the order
   they are visited (in a random order, the position's **bin**, its place in
-  the order you typed, shows under it whenever it differs from the step), and one tile per scan variable shows its
+  the order you typed, shows under it whenever it differs from the step),
+  and one tile per scan variable shows its
   readback in the latest shot. Two tiles say
   why a scan runs at the rate it does. **rate** is one over the time
   between the latest two fires of one step, less any shot-gate hold (never

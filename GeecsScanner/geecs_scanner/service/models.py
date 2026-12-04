@@ -345,7 +345,7 @@ class ProgressOut(BaseModel):
     )
     bin_number: Optional[int] = Field(
         default=None,
-        description="Its bin: the place in the authored order (a random order visits them shuffled)",
+        description="Its bin: the place in the authored order (a random order visits them shuffled); None for a run that moves nothing",
     )
     positions: list[AxisPosition] = Field(
         default_factory=list,
