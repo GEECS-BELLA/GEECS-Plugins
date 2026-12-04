@@ -244,6 +244,7 @@ def test_the_installed_families_load_by_template() -> None:
         "fastps",
         "loop_contract",
         "motor_record",
+        "niusb_daq",
         "scope_contract",
         "spectrometer_contract",
         "witness_counter",
@@ -267,6 +268,8 @@ def test_the_installed_families_mark_their_hazards() -> None:
     assert hazards["motor_record"] == ["homf", "homr"]
     assert hazards["fastps"] == hazards["easydriver"] == ["output_sp"]
     assert hazards["scope_contract"] == hazards["spectrometer_contract"] == []
+    # a DAQ's output is hazardous by what it drives: a device's `hazard`, never the family's
+    assert hazards["niusb_daq"] == []
 
 
 def test_autosaved_round_trips_and_defaults_false() -> None:
@@ -286,6 +289,8 @@ def test_the_installed_families_mark_what_autosave_restores() -> None:
     assert {"trigger_level", "ch_a_range"} <= saved["scope_contract"]
     # the spectrometer IOC writes nothing at boot: its output records take the board's values
     assert saved["motor_record"] == saved["fastps"] == saved["easydriver"] == saved["spectrometer_contract"] == set()  # fmt: skip
+    # the NI DAQ's outputs have PINI NO and no request file: an IOC start leaves them as the unit holds them
+    assert saved["niusb_daq"] == set()
 
 
 def test_the_loader_refuses_a_file_named_for_another_template(
@@ -823,3 +828,26 @@ def test_the_loop_family_serves_the_actuator_and_names_its_trends() -> None:
         ("Value", ["value_display", "setpoint_display"]),
         ("Actuator", ["actuator", "target"]),
     ]
+
+
+def test_the_niusb_daq_family_is_ioc_daqs_record_names() -> None:
+    """GEECS-BELLA/ioc-daq's niusb records (measComp's names): one superset of the 6211, 6210 and 6008, written only at the outputs."""
+    daq = load_families()["niusb_daq"]
+    assert daq.kind == "setpoint_device" and not daq.per_axis and not daq.actions
+    suffixes = {r.suffix for r in daq.roles}
+    want = {"Model", "SerialNumber", "Connected", "LastError", "Firmware", "Ao1", "Ao2"}
+    want |= {f"Ai{n}" for n in range(1, 17)} | {f"Bi{n}" for n in range(1, 9)}
+    want |= {f"Bo{n}" for n in range(1, 5)} | {f"Bo{n}_RBV" for n in range(1, 5)}
+    assert suffixes == want
+    writable = sorted(r.name for r in daq.roles if r.writable)
+    assert writable == ["ao1", "ao2", "bo1", "bo2", "bo3", "bo4"]
+    # an AO has no readback record: the setpoint is its own value, bounded by the record's DRVL/DRVH
+    ao = daq.role("ao1")
+    assert ao.type == "setpoint" and ao.readback is None and ao.write_suffix == "Ao1"
+    assert {"DRVH", "DRVL"} <= set(ao.fields) and ao.limits is None
+    assert daq.role("bo2").readback == "bo2_rbv" and not daq.role("bo2_rbv").writable
+    _railed_is_writable(daq)
+    assert [(g.title, g.layout) for g in daq.panel.rail] == [("Analog outputs", "fields"), ("Digital outputs", "grid")]  # fmt: skip
+    # the text roles are text; the char arrays are never archived (the appliance keeps scalars)
+    assert {r.name: r.text for r in daq.roles if r.text} == {"last_error": "char_array", "model": "string", "serial": "string", "firmware": "char_array"}  # fmt: skip
+    assert not any(r.archive for r in daq.roles if r.text == "char_array")

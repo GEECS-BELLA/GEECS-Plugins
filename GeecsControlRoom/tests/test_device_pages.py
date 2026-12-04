@@ -339,3 +339,16 @@ def test_a_loop_is_drawn_whole_by_the_settables_page() -> None:
     # the actuator's readback beside the last target, and the two histories an operator reads a loop by
     assert drawn["readings"][drawn["readings"].index("target") + 1] == "actuator"
     assert [(t.title, t.roles) for t in family.panel.trends] == [("Value", ["value_display", "setpoint_display"]), ("Actuator", ["actuator", "target"])]  # fmt: skip
+
+
+def test_a_daq_draws_only_the_channels_it_wires() -> None:
+    """An NI DAQ (``niusb_daq``) is a settables page under ``supply``; a device that wires one AO draws that output and the unit's state, nothing else."""
+    from geecs_control_room.device_pages import kind_of
+
+    family = load_families()["niusb_daq"]
+    assert kind_of("niusb_daq") == "supply"
+    kept = {"ao1", "connected", "last_error", "model", "serial", "firmware"}
+    body = {"roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": None} for r in family.roles if r.name in kept]}  # fmt: skip
+    drawn = page_panel(body, family, [], kind="supply")["panel"]
+    assert drawn["rail"] == [{"title": "Analog outputs", "roles": ["ao1"], "layout": "fields"}]  # fmt: skip
+    assert drawn["readings"] == ["connected", "last_error"]
