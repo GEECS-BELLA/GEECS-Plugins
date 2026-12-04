@@ -246,7 +246,9 @@ qserver/                    # the worker: launcher, startup profile, permissions
   `floor(NumSamples × PreTrigger_RBV / 100)`, × `SampleInterval_RBV` ns)
   plus half the driver's 2 ms ready poll to `drain_offset`; liveness is
   its `Connected_RBV` (the PicoScope driver never disconnects its asyn
-  port).  The IOCs themselves (instances, decisions, hardware
+  port; the verdict of its last SDK call, so an idle scope's dropped link
+  shows only at the first shot); the stream's frame shape is
+  `(NumSamples_RBV, NumChannels_RBV)`, set before any capture.  The IOCs themselves (instances, decisions, hardware
   runbooks) live in the private repo `GEECS-BELLA/geecs-epics`, whose
   `CLAUDE.md` is the entry point.
 - **`NativeMotor`** (`devices/native_motor.py`, `NATIVE_DEVICES.md` §7) —

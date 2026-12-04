@@ -559,8 +559,8 @@ and `native_ioc_save_path`; the row stamp from the EPICS pair
 (`_StampProvider`, `epics_timestamp_to_unix`); the `/entry` finalized
 layout kept by `NativeHdfDataLogic`; `find_stack_file`, `StackCheckCallback`
 and Tiled's stock consolidator unchanged; one capture per row, its own
-miss fails the step, never rewindable, strict only in v1 with the camera's
-refusals. The two classes share a base (open question 8) whose helpers
+miss fails the step, never rewindable, strict or fly with the camera's
+refusals (and a `free_run` scope in fly only, below). The two classes share a base (open question 8) whose helpers
 are `native_detectors()`, `down_native_detectors` and
 `refuse_native_detectors`. The trigger: `external` puts `TriggerMode
 Normal` and `TriggerSource External`, `free_run` `TriggerMode Free run`
@@ -570,7 +570,12 @@ resting state is the operator's). **Strict runs are trigger-gated only**
 (the maintainer, 2026-12-03): a `free_run` scope is refused in a strict
 run at bind (`refuse_free_running`) and at preset expansion, admitted in a
 fly run. Liveness is the driver's `Connected_RBV` (the PicoScope driver
-never disconnects its asyn port, so `AsynIO.CNCT` would not say).
+never disconnects its asyn port, so `AsynIO.CNCT` would not say): its
+verdict as of its last SDK call, so a scope left stopped whose USB link
+then drops still reads Connected at the gate, and the run's first shot
+times out instead. The stream's frame shape is `(NumSamples_RBV,
+NumChannels_RBV)`, not `ArraySize*_RBV`, which the driver sets only when
+it publishes a capture.
 
 **Where the waveform goes — decided by the reuse**: the stack, frames
 `(N, samples, channels)` in `/entry/data/data` (NDFileHDF5 reverses the driver's `[channels, samples]`), the capture atomic across

@@ -169,13 +169,16 @@ class ScopeDriverIO(ADBaseIO):
     has more sources than a 2-channel one), checked against the PV's
     choices at the first prepare.  The capture window
     (``SampleInterval_RBV`` in ns, ``NumSamples_RBV``, ``PreTrigger_RBV`` in
-    %) times the stamp; ``Connected_RBV`` is the driver's own verdict on the
-    USB link (the PicoScope driver never disconnects its asyn port).
+    %) times the stamp; ``NumSamples_RBV`` and ``NumChannels_RBV`` are the
+    frame's shape (set before any capture, unlike ``ArraySize*_RBV``);
+    ``Connected_RBV`` is the driver's verdict on the USB link as of its last
+    SDK call (the PicoScope driver never disconnects its asyn port).
     """
 
     trigger_mode: A[SignalRW[str], PvSuffix.rbv("TriggerMode")]
     trigger_source: A[SignalRW[str], PvSuffix.rbv("TriggerSource")]
     connected: A[SignalR[str], PvSuffix("Connected_RBV")]
+    num_channels: A[SignalR[int], PvSuffix("NumChannels_RBV")]
     sample_interval: A[SignalR[float], PvSuffix("SampleInterval_RBV")]
     num_samples: A[SignalR[int], PvSuffix("NumSamples_RBV")]
     pre_trigger: A[SignalR[float], PvSuffix("PreTrigger_RBV")]
@@ -211,7 +214,7 @@ def run_owner() -> str:
     return f"{socket.gethostname()[:22]}:{os.getpid()} @{time.strftime('%H:%M')}"
 
 
-def liveness_word(value: AsynConnect) -> str:
+def camera_liveness_word(value: AsynConnect) -> str:
     """The liveness verdict's words: ``Disconnected`` only when the driver lost the camera."""
     return "Disconnected" if value == AsynConnect.DISCONNECT else "Connected"
 
@@ -612,7 +615,7 @@ class _StampDataLogic(DetectorDataLogic):
 class NativeAreaDetector(StandardDetector):
     """The base of the native areaDetector kinds: the run lock, the stack, the stamp, the stream.
 
-    A kind gives its driver, its trigger settings (:class:`TriggerSetting`,
+    A kind gives its driver, its frame's shape records, its trigger settings (:class:`TriggerSetting`,
     put at the run's first prepare and restored at ``unstage``), the record
     its liveness is read from, and the lag from the trigger to the frame's
     EPICS stamp (:meth:`_stamp_lag`).  Everything else — the run lock, the
@@ -655,6 +658,7 @@ class NativeAreaDetector(StandardDetector):
         settings: Sequence[TriggerSetting],
         liveness: SignalR[Any],
         liveness_rule: Callable[[Any], str],
+        frame_shape: Sequence[SignalR[int]],
         path_provider: PathProvider,
         name: str = "",
         drain_offset: float = 0.0,
@@ -687,11 +691,7 @@ class NativeAreaDetector(StandardDetector):
             self._native_acquire,
             NativeHdfDataLogic(
                 array_description=NDArrayDescription(
-                    shape_signals=[
-                        driver.array_size_z,
-                        driver.array_size_y,
-                        driver.array_size_x,
-                    ],
+                    shape_signals=list(frame_shape),
                     data_type_signal=driver.data_type,
                     color_mode_signal=driver.color_mode,
                 ),
@@ -924,7 +924,9 @@ class NativeCamera(NativeAreaDetector):
                 TriggerSetting("ImageMode", driver.image_mode, ADImageMode.CONTINUOUS),
             ],
             liveness=driver.asyn_connect,
-            liveness_rule=liveness_word,
+            liveness_rule=camera_liveness_word,
+            # The camera's geometry, set by ADAravis from the camera itself.
+            frame_shape=[driver.array_size_z, driver.array_size_y, driver.array_size_x],
             path_provider=path_provider,
             name=name,
             drain_offset=drain_offset,
@@ -1095,6 +1097,12 @@ class NativeArrayDetector(NativeAreaDetector):
             ],
             liveness=driver.connected,
             liveness_rule=scope_liveness_word,
+            # (samples, channels): the driver's [channels, samples], slowest first.
+            # Not ArraySize*_RBV: the PicoScope driver sets those only when it
+            # publishes a capture, so a scope stopped since its IOC started, or
+            # resized while stopped, would declare a stale or empty shape;
+            # these two are set before any capture and locked for the run.
+            frame_shape=[driver.num_samples, driver.num_channels],
             path_provider=path_provider,
             name=name,
             drain_offset=drain_offset,

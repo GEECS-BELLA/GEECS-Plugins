@@ -111,8 +111,11 @@ def _scope(
     set_mock_value(d.connected, "Connected")
     set_mock_value(d.data_type, "Float32")
     set_mock_value(d.color_mode, "Mono")
-    set_mock_value(d.array_size_x, 2)  # channels, fastest
-    set_mock_value(d.array_size_y, 3000)  # samples
+    set_mock_value(d.num_channels, 2)
+    # The driver's ArraySize*_RBV stay 0 until a capture is published: the
+    # stream's shape must come from NumSamples_RBV and NumChannels_RBV.
+    set_mock_value(d.array_size_x, 0)
+    set_mock_value(d.array_size_y, 0)
     set_mock_value(d.sample_interval, 4.0)  # ns
     set_mock_value(d.num_samples, 3000)
     set_mock_value(d.pre_trigger, 50.0)  # %
@@ -404,7 +407,9 @@ def test_a_stream_collects_the_captures_written(RE: RunEngine, tmp_path: Path) -
     keys, docs = _run(RE, run)
     builtins = [name for name, _ in native.BUILTIN_ATTRIBUTES]
     assert list(keys) == ["u_bcaveict", *builtins]
-    assert keys["u_bcaveict"]["shape"][-2:] == [3000, 2]  # (samples, channels)
+    # (samples, channels), from NumSamples_RBV and NumChannels_RBV although no
+    # capture has set ArraySize*_RBV (a scope stopped since its IOC started).
+    assert keys["u_bcaveict"]["shape"][-2:] == [3000, 2]
     datums = [doc for name, doc in docs if name == "stream_datum"]
     assert {d["indices"]["stop"] for d in datums} == {3}
     with pytest.raises(GeecsConfigurationError, match="never triggered"):
