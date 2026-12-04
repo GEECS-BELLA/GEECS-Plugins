@@ -57,6 +57,13 @@ from geecs_data_utils.io.images import (
     read_tsv_file,
 )
 from geecs_data_utils.io.tables import read_table
+from geecs_data_utils.io.scope_stack import (
+    ScopeCapture,
+    ScopeChannel,
+    read_scope_capture,
+    scope_channel_names,
+    scope_time_axis,
+)
 from geecs_data_utils.io.scan_stack import (
     LABVIEW_EPOCH_OFFSET,
     ShotRef,
@@ -86,6 +93,8 @@ __all__ = [
     "WAVEFORM_ATTRIBUTE_KEYS",
     "WAVEFORM_ATTRIBUTE_SUFFIXES",
     "WAVEFORM_AXIS_KEYS",
+    "ScopeCapture",
+    "ScopeChannel",
     "ShotRef",
     "average_frames",
     "convert_himg_folder",
@@ -106,11 +115,14 @@ __all__ = [
     "read_himg",
     "read_imaq_image",
     "read_imaq_png_image",
+    "read_scope_capture",
     "read_shot",
     "parse_attribute_name",
     "read_stack_attributes",
     "read_stack_timestamps",
     "read_table",
+    "scope_channel_names",
+    "scope_time_axis",
     "stack_content_kind",
     "stack_scalar_variables",
     "read_tsv_file",

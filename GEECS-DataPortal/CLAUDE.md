@@ -968,8 +968,10 @@ every lookup — hit or miss — must leave the tree untouched (pinned in
 ### Not every stack is pixels (0.30.0)
 
 The same file plugin captures a device's **array** variables — scope
-traces and spectra — so a scan folder holds three kinds of stack through
-one layout. `shot_images.stack_content(probe)` (Data-Utils) names which a device has,
+traces and spectra — and a native EPICS scope's IOC writes its captures
+the same way, so a scan folder holds four kinds of stack through one layout
+(`GEECS-Data-Utils/CLAUDE.md` § "Four kinds of stack"; a scope stack's
+channels, `TraceDevice.channels`, are its enabled letters). `shot_images.stack_content(probe)` (Data-Utils) names which a device has,
 from the stack's own declaration (`stack_content_kind` in
 `geecs_data_utils.io.scan_stack`: the plugin writes `wave_*` attributes
 for an array variable and never for an image one, and **rank alone

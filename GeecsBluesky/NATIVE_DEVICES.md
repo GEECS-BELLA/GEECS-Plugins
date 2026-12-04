@@ -557,14 +557,17 @@ refusals. The two classes share a base (open question 8) whose helpers
 `native_cameras()` and `refuse_native_cameras` become.
 
 **Where the waveform goes — decided by the reuse**: the stack, frames
-`(N, channels, samples)` in `/entry/data/data`, the capture atomic across
-channels, one datum per shot. Rejected: one HDF plugin per channel (N
+`(N, samples, channels)` in `/entry/data/data` (NDFileHDF5 writes the
+driver's `[channels, samples]` slowest-first; measured on the simulator and
+the PicoScope, 2026-12), the capture atomic across channels, one datum per
+shot. Rejected: one HDF plugin per channel (N
 files and arms for no gain); StdArrays into the row (a row is scalars).
 The reader learns the shape: `stack_content_kind` knows the PVA gateway's
 `(N, n)` waveform and `(N, n, 2)` lineout by their `wave_*` attributes
 (`WAVEFORM_ATTRIBUTE_SUFFIXES`); a native scope stack carries the
-contract's axis NDAttributes instead, so a third marker and a per-channel
-view in `read_1d_data` are the GEECS-Data-Utils change.
+contract's axis NDAttributes instead. Built: the `"scope"` stack kind and
+its per-channel view (`io.scope_stack`, `read_1d_data`'s `trace_index`),
+`GEECS-Data-Utils/CLAUDE.md` § "Four kinds of stack".
 
 **Derived scalars** (ICT charge, peak, baseline): the chain's STAT plugin
 on each channel's ROI gives Total, Net, Min, Max and Centroid per capture;
@@ -758,7 +761,7 @@ rules move into `CLAUDE.md` and the section here is deleted.
    tags. Recommend (a): (b) cannot even spell them — `ArchivePolicy.include`'s
    validator admits only lowercase `a:b[:SP]`, never `.RBV` or `_RBV` —
    and (c) needs a tool the appliance does not ship.
-10. **The scope's stack shape.** (a) `(N, channels, samples)` from the
+10. **The scope's stack shape.** (a) `(N, samples, channels)` from the
     full-array HDF plugin; (b) one file per channel. Recommend (a).
 
 ### Review dispositions (PR #1140)

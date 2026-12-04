@@ -80,9 +80,17 @@ geecs_data_utils/
                                #   incl. ShotRef — a Path carrying a
                                #   frame index for per-shot pipelines,
                                #   and stack_content_kind: image /
-                               #   lineout / waveform, from the plugin's
-                               #   own wave_* declaration plus the frame
-                               #   rank (see "Three kinds of stack")
+                               #   lineout / waveform / scope, from the
+                               #   writer's own declaration (the plugin's
+                               #   wave_*, a scope's time-axis attributes)
+                               #   plus the frame rank (see "Four kinds
+                               #   of stack")
+                               #   + scope_stack.py: a native EPICS scope's
+                               #   stack per capture: time axis from
+                               #   SampleInterval / PreTriggerSamples, the
+                               #   enabled channels by letter
+                               #   (read_scope_capture, scope_trace,
+                               #   scope_channel_names)
                                #   + himg.py: the SDK-free codec for the HASO
                                #   .himg container (header bytes + uint16
                                #   frame; rebuilds byte-identically)
@@ -638,24 +646,68 @@ Data Utils has no intra-repo dependencies. `scan_info.LABVIEW_EPOCH_OFFSET`
 constant. GeecsBluesky (which already depends on both) pins their equality;
 sharing this integer does not justify an access-library dependency here.
 
-## Three kinds of stack (0.36.0)
+## Four kinds of stack (0.36.0; scope added with geecs-epics' scope arc)
 
 Since GeecsPvaGateway 0.13 the file plugin writes array variables as well
-as images, so a scan folder holds three kinds of stack through one layout:
+as images, and a native EPICS scope's IOC writes its captures with
+NDFileHDF5 as a native camera does, so a scan folder holds four kinds of
+stack through one layout:
 
 | content | frames | the axis lives in |
 |---|---|---|
 | image | `(N, H, W)` | pixel indices |
 | lineout (MagSpec spectra) | `(N, n, 2)` | column 0 of the data |
-| waveform (scope traces) | `(N, n)` | the per-frame `wave_x0` / `wave_dx` |
+| waveform (gateway scope traces) | `(N, n)` | the per-frame `wave_x0` / `wave_dx` |
+| scope (a native scope's captures) | `(N, samples, channels)` volts, A = column 0 | the per-capture `SampleInterval` (s) and `PreTriggerSamples`: `t_i = (i - PreTriggerSamples) * SampleInterval` |
 
 `scan_stack.stack_content_kind` tells them apart, and it does **not** guess
-from the rank — `(N, H, W)` pixels and `(N, n, 2)` rows are both rank 3.
-The plugin declares it: it writes the `wave_*` attributes for an array
-variable and never for an image one. Read an array stack's shot with
+from the rank or the device name — `(N, H, W)` pixels, `(N, n, 2)` rows and
+a two-channel scope's `(N, samples, 2)` are all rank 3. The writer declares
+it: the gateway's plugin writes the `wave_*` attributes for an array
+variable and never for an image one; a scope's layout writes both
+`SampleInterval` and `PreTriggerSamples` (on the frames dataset, the first
+capture's, and per capture under `NDAttributes`), which no camera has.
+Read an array or scope stack's shot with
 `read_1d_data(ShotRef(stack, index), Data1DConfig(data_type="pva_stack"))`,
 which returns the same `Data1DResult` a native scope file does — so a 1D
-analyzer reads a Bluesky scan without learning a new concept.
+analyzer reads a Bluesky scan without learning a new concept. For a scope,
+`trace_index` is the channel column (A = 0).
+
+**The scope stack's rules** (`io.scope_stack`; the writer's half is
+`geecs-epics/docs/scope-contract.md`):
+
+- **Per capture, never per run.** The axis comes from the capture's own
+  NDAttributes (the dataset attributes only as fallback), Float64 (the
+  simulator) and Int32 (the PicoScope driver) alike. A `SampleInterval`
+  that is not positive, or a `PreTriggerSamples` that is not a whole
+  number ≥ 0, is refused, never defaulted.
+- **Disabled channels are never offered.** A channel is on when the
+  capture's `Enabled<CH>` says so; without that attribute, when its column
+  holds a value. A disabled column is `NaN` and is dropped; a column
+  declared on that holds no value is refused when asked for (frame and
+  declaration disagree), without refusing that capture's other channels.
+  `scope_channel_names` lists the letters any capture has on (without
+  `Enabled<CH>`, the first capture's columns that hold values — the one
+  per-run judgement, since the run lock holds the set), and `shot_traces`
+  offers those as the device's channels: a gallery's channel index maps to
+  a letter, then to a column. **A letter, never an index, crosses scans**:
+  a pooled bin reads the letter the first scan's index names in every
+  scan, and a scan without it enabled adds nothing (the enabled sets can
+  differ, so one index can be B in one scan and C in the next).
+- **Read the right way round.** NDFileHDF5 writes the driver's
+  `[channels, samples]` NDArray slowest-first; a frame whose `Enabled<CH>`
+  letters do not end at its last column is refused as not
+  `(samples, channels)`.
+- **Volts as stored**: no trimming (a capture has a fixed length, so there
+  is no padding) and no resampling.
+- **Joined like a camera**: the EPICS stamp pair is the frame stamp
+  (`frame_stamps`), the scope's bare NDAttributes are writer bookkeeping
+  and never row columns (`shot_join._native_stamps`), and
+  `shot_images.load_shot_trace` joins a row by stamp, refusing a missed
+  row. Fixtures: `testing.write_scope_stack` writes the layout;
+  `tests/data/scope_stacks/` holds the writers' own stacks (each checked
+  by one conformance test; its README says how a lab capture is scrubbed
+  of the IOC host's name first).
 
 **Never hand a consumer a padded frame.** The gateway serves arrays at
 native length (GeecsPvaGateway 0.14.0), but the MagSpec lineout stacks it
