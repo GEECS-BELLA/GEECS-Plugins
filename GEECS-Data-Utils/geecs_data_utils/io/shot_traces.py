@@ -598,6 +598,23 @@ def average_trace_rows(
     )
 
 
+def _scope_letter(probes: Sequence[TraceDevice], channel: int) -> Optional[str]:
+    """The letter *channel* names in the first scope stack among *probes*, if any.
+
+    A scope stack's channels are its enabled letters, which can differ
+    between scans: the first scope scan's index names the letter, and every
+    scan reads that letter wherever it sits, or nothing — never another
+    channel at the same index. None when no probe is a scope stack or the
+    index is out of the first one's range (the read then refuses it).
+    """
+    for probe in probes:
+        if probe.content == "scope":
+            if 0 <= channel < len(probe.channels):
+                return probe.channels[channel]
+            return None
+    return None
+
+
 def average_trace_scan_rows(
     parts: Sequence[ScanRows],
     device: str,
@@ -634,21 +651,14 @@ def average_trace_scan_rows(
     found: list[ShotTrace] = []
     last = ShotTrace(kind="missing", reason="no shots")
     per_shot_axes = True
-    letter: Optional[str] = None
-    for i, part in enumerate(parts):
-        probe = (
-            probes[i] if probes is not None else trace_device(part.scan_folder, device)
-        )
+    if probes is None:
+        probes = [trace_device(part.scan_folder, device) for part in parts]
+    letter = _scope_letter(probes, channel)
+    for part, probe in zip(parts, probes):
         per_shot_axes = per_shot_axes and probe.table
         index = channel
-        if probe.content == "scope" and 0 <= channel < len(probe.channels):
-            # A scope stack's channels are its enabled letters, which can
-            # differ between scans: the first scan's index names the
-            # letter, and every other scan reads that letter or nothing —
-            # never another channel at the same index.
-            if letter is None:
-                letter = probe.channels[channel]
-            elif letter not in probe.channels:
+        if probe.content == "scope" and letter is not None:
+            if letter not in probe.channels:
                 last = ShotTrace(
                     kind="missing",
                     reason=f"channel {letter} is not enabled in {part.scan_folder.name}",

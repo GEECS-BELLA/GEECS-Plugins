@@ -407,6 +407,35 @@ def test_a_pooled_bin_reads_one_letter_across_scans(scan_folder, tmp_path):
     np.testing.assert_allclose(both.result.data[:, 1], np.arange(8) / 100)
 
 
+def test_a_pooled_bin_finds_the_letter_when_a_later_scan_has_fewer_channels(
+    scan_folder, tmp_path
+):
+    """Scan 1 has A, B on and scan 2 only B: channel 1 of scan 1 is B, read at index 0 in scan 2."""
+    other = tmp_path / "Expt" / "Y2026" / "12-Dec" / "26_1204" / "scans" / "Scan009"
+    (other / DEVICE).mkdir(parents=True)
+    volts = _volts(captures=4)
+    volts[:, :, 0] = np.nan
+    write_scope_stack(
+        other / DEVICE / f"{DEVICE}.h5",
+        volts,
+        enabled=[False, True],
+        unix_stamps=[1.8e9 + 0.125, 1.8e9 + 2.125, 1.8e9 + 3.125, 1.8e9 + 3.625],
+        sample_interval=1e-9,
+        pre_trigger_samples=2,
+    )
+    assert shot_traces.trace_device(other, DEVICE).channels == ("B",)
+    parts = [
+        shot_traces.ScanRows(scan_folder, _rows(), (1,)),
+        shot_traces.ScanRows(other, _rows(), (3,)),
+    ]
+    found = shot_traces.average_trace_scan_rows(parts, DEVICE, 1)
+    # Scan 1's capture 0 of B (10 + i / 100) and scan 2's capture 1 of B (11 + i / 100).
+    np.testing.assert_allclose(found.result.data[:, 1], 10.5 + np.arange(8) / 100)
+    # Channel A is not enabled in scan 2: scan 1's capture alone.
+    alone = shot_traces.average_trace_scan_rows(parts, DEVICE, 0)
+    np.testing.assert_allclose(alone.result.data[:, 1], np.arange(8) / 100)
+
+
 def test_the_shot_join_sees_the_stamp_and_no_scope_setting_column(scan_folder):
     """The scope's NDAttributes are the writer's, not row columns: only the stamp joins."""
     path = scan_folder / DEVICE / f"{DEVICE}.h5"
