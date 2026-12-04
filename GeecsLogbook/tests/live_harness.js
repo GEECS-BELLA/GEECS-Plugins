@@ -213,7 +213,8 @@ function dayPage(o) {
     ...(o.lookup ? [h("details", { class: "panel scan lookup", id: "lookup" }, h("summary", {}, "Look up"),
       h("table", {}, o.lookupText || ""))] : []),
     ...o.scans.map((s) => h("details", { class: "scan", id: s },
-      h("summary", {}, h("span", { class: "scantime" }, "10:00"), " " + s),
+      h("summary", {}, h("span", { class: "scantime" }, "10:00"), " " + s,
+        ...(o.concl && o.concl[s] ? [h("span", { class: "scanconclusion" }, o.concl[s])] : [])),
       entries("scan-" + s.slice(4)))),
     h("footer", { "data-block": "foot" }, "end"));
   const body = h("body", {},
@@ -332,6 +333,17 @@ const CASES = {
     const t = load(src, page);
     const outcome = t.live.merge(...fetched({ stamp: "s2", head: "2 scans · 1 failed" }));
     return { outcome, head: page.querySelector('[data-block="dayhead"]').textContent };
+  },
+
+  a_scan_head_takes_a_new_conclusion(src) {
+    const page = dayPage({ concl: { Scan001: "old" } });
+    const scan = page.getElementById("Scan001");
+    scan.open = true;
+    const t = load(src, page);
+    const outcome = t.live.merge(...fetched({ stamp: "s2", concl: { Scan001: "2.1 mm is best" } }));
+    const now = page.getElementById("Scan001");
+    return { outcome, same: now === scan, open: now.open,
+      text: now.querySelector(":scope > summary > .scanconclusion").textContent };
   },
 
   what_this_page_added_is_not_a_change(src) {

@@ -25,6 +25,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from geecs_schemas.log_entry import Book, LogEntry
 from geecs_web_theme.web import root_of
 
+from geecs_logbook.conclusion import conclusion
 from geecs_logbook.lookup import DayLookup, day_lookup
 from geecs_logbook.models import DaySummary
 from geecs_logbook.routes.attachments import ATTACHMENT_TYPES
@@ -84,6 +85,13 @@ def register(router: APIRouter, ctx: Context) -> None:
         stamp = _combine(share, entry_mark)
         ctx.maybe_sync()
         entries = grouped(request, day)
+        # Each scan's conclusion, for its head line: drawn while it is shut.
+        conclusions = {
+            anchor: c
+            for anchor, rs in entries.items()
+            if anchor.startswith("scan-")
+            and (c := conclusion(r.entry for r in rs)) is not None
+        }
         # The other book's count is the cross-link: "3 ops notes today →".
         ops_count = len(ctx.store.for_day(day, book="ops")) if ctx.store else 0
         # Where an empty Calibrations section can be copied from: the last
@@ -104,6 +112,7 @@ def register(router: APIRouter, ctx: Context) -> None:
                 "prev_day": when - timedelta(days=1),
                 "next_day": when + timedelta(days=1),
                 "entries": entries,
+                "conclusions": conclusions,
                 "entry_count": sum(len(v) for v in entries.values()),
                 "ops_count": ops_count,
                 "copy_from": copy_from,

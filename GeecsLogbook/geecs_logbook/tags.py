@@ -36,3 +36,16 @@ def parse_tags(body_md: str) -> list[str]:
     for match in _TAG.finditer(text):
         seen.setdefault(match.group(1).lower(), None)
     return list(seen)
+
+
+def without_tag(body_md: str, tag: str) -> str:
+    """Return ``body_md`` with every ``#tag`` (any case) taken out.
+
+    The same rule as :func:`parse_tags`, so only what counts as that tag
+    goes; ``#conclusions`` or ``C#conclusion`` stay. Code is not
+    special-cased here: a summary skips fenced code anyway.
+    """
+    want = tag.lower()
+    return _TAG.sub(
+        lambda m: "" if m.group(1).lower() == want else m.group(0), body_md or ""
+    )

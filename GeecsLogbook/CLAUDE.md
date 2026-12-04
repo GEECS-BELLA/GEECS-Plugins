@@ -391,6 +391,23 @@ that day. Revealing, dating, focusing and scrolling all happen in
 button, and the scroll ran while the composer was still hidden.
 Pinned by `tests/test_composer_fold.py`.
 
+## Scan conclusions
+
+A scan's head line draws its **conclusion** under the purpose, so a
+reader skimming a day of shut scans sees why each ran (the purpose,
+ScanInfo's) and what came of it (this, the store's). It is an ordinary
+note on the scan carrying `#conclusion` (`conclusion.py`): no column, no
+kind, the tag rule every type follows. The newest kept one is drawn and
+the rest counted; an agent's draft is never drawn (what a scan taught is
+a person's claim, made when they keep it); a note *after* the scan is not
+its conclusion. Text only in the head: a click toggles the scan like the
+rest of the summary, and the note is edited among the scan's notes.
+"+ conclusion" (`data-compose-tag` on the scan's insert row) opens the
+scan's composer with the tag already in the text. The live merge needs
+nothing new: the head is an unkeyed child of the scan block, replaced when
+it differs, and the scan's fold state is kept. Pinned by
+`tests/test_conclusion.py` and `test_live_js.py`'s scan-head case.
+
 ## Images
 
 A note's image is drawn at most 430px wide, and a run of consecutive

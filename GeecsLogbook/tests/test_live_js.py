@@ -167,3 +167,14 @@ def test_the_reading_position_holds() -> None:
     r = run("the_reading_position_holds")
     assert r["inserted"] and r["outcome"] == "done"
     assert r["after"] == r["before"] == 200
+
+
+def test_a_scan_head_takes_a_new_conclusion() -> None:
+    """Someone's conclusion reaches an open page's scan head; the scan stays open."""
+    r = run("a_scan_head_takes_a_new_conclusion")
+    assert r == {
+        "outcome": "done",
+        "same": True,
+        "open": True,
+        "text": "2.1 mm is best",
+    }
