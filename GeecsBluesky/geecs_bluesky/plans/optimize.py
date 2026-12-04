@@ -41,7 +41,6 @@ from .on_demand import OnDemand, _Progress, start_keys
 from .streams import DeviceStreams, is_per_shot
 from .scan_mode import (
     EnterScanMode,
-    paused_device_names,
     entered_device_names,
     in_scan_mode,
     reset_shot_stamps,
@@ -830,7 +829,6 @@ def optimize_plan(  # noqa: C901, PLR0915
                     EnterScanMode(
                         run_devices,
                         scan_parameter_for("optimize"),
-                        paused=paused_device_names(detectors),
                     ),
                     stamped=in_scan_mode(
                         [d for d in detectors if is_per_shot(d)], run_devices
