@@ -47,7 +47,7 @@ from geecs_bluesky.devices.native import (
     AsynConnect,
     NativeCamera,
     NativeTriggerSource,
-    liveness_word,
+    camera_liveness_word,
 )
 from geecs_bluesky.exceptions import (
     GeecsConfigurationError,
@@ -582,7 +582,7 @@ def test_liveness_reads_the_asyn_connection(RE: RunEngine, tmp_path: Path) -> No
     assert _run(RE, lambda: cam.connected_status.get_value()) == "Connected"
     set_mock_value(cam.driver.asyn_connect, AsynConnect.DISCONNECT)
     assert _run(RE, lambda: cam.connected_status.get_value()) == "Disconnected"
-    assert liveness_word(AsynConnect.CONNECT) == "Connected"
+    assert camera_liveness_word(AsynConnect.CONNECT) == "Connected"
 
 
 @pytest.mark.parametrize(

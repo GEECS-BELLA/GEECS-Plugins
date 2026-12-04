@@ -61,11 +61,23 @@ from geecs_bluesky.devices.ca.snapshot import CaSnapshotReadable
 from geecs_bluesky.devices.detector import GeecsDetector
 from geecs_bluesky.devices.hdf_plugin import PluginPathProvider
 from geecs_bluesky.devices.hdf_plugin import file_plugin_hosts as _hosts_from_config
-from geecs_bluesky.devices.native import NativeCamera, NativeTriggerSource
+from geecs_bluesky.devices.native import (
+    ArrayTriggerSource,
+    NativeAreaDetector,
+    NativeArrayDetector,
+    NativeCamera,
+    NativeTriggerSource,
+)
 from geecs_bluesky.devices.native_motor import NativeMotor
 from geecs_bluesky.devices.native_setpoint import NativeSetpointDevice
 from geecs_bluesky.devices.witness import Witness
-from geecs_schemas import AravisCamera, EpicsMotor, SetpointDevice, load_families
+from geecs_schemas import (
+    AravisCamera,
+    ArrayDetector,
+    EpicsMotor,
+    SetpointDevice,
+    load_families,
+)
 from geecs_schemas import Witness as WitnessEntry
 from geecs_bluesky.exceptions import GeecsConfigurationError
 from geecs_bluesky.plan_names import GEECS_PLAN_NAMES
@@ -399,6 +411,8 @@ class GeecsNamespace:
         ``ConfigsRepoResolver.resolve_native_devices``): per entry, by its
         kind, a :class:`~geecs_bluesky.devices.native.NativeCamera`
         (``aravis_camera``) or a
+        :class:`~geecs_bluesky.devices.native.NativeArrayDetector`
+        (``array_detector``, a scope behind its contract) or a
         :class:`~geecs_bluesky.devices.native_motor.NativeMotor`
         (``epics_motor``: one stock motor record per axis, each a Movable
         child ``Device.axis``) or a
@@ -477,7 +491,7 @@ class GeecsNamespace:
                 ", ".join(sorted(skipped)),
             )
         self._log_drain_offsets(
-            [*detectors, *(n for n in natives if isinstance(n, NativeCamera))]
+            [*detectors, *(n for n in natives if isinstance(n, NativeAreaDetector))]
         )
         self._log_unhonoured_motor_targets()
 
@@ -592,13 +606,19 @@ class GeecsNamespace:
             built.append(dev)
         if built:
             cameras = [d for d in built if isinstance(d, NativeCamera)]
+            scopes = [d for d in built if isinstance(d, NativeArrayDetector)]
             motors = [d for d in built if isinstance(d, NativeMotor)]
             supplies = [d for d in built if isinstance(d, NativeSetpointDevice)]
             logger.info(
-                "device namespace: %d native EPICS camera(s): %s; %d positioner(s): "
-                "%s; %d setpoint device(s): %s",
+                "device namespace: %d native EPICS camera(s): %s; %d array "
+                "detector(s): %s; %d positioner(s): %s; %d setpoint device(s): %s",
                 len(cameras),
                 ", ".join(c._geecs_device_name for c in cameras) or "none",
+                len(scopes),
+                ", ".join(
+                    f"{d._geecs_device_name} ({d.trigger_source.value})" for d in scopes
+                )
+                or "none",
                 len(motors),
                 ", ".join(
                     f"{m._geecs_device_name} ({', '.join(a._variable for a in m.axes)})"
@@ -658,25 +678,8 @@ class GeecsNamespace:
                     device,
                     entry.domain,
                 )
-        elif isinstance(entry, AravisCamera):
-            if self._path_provider is None:
-                raise GeecsConfigurationError(
-                    f"device namespace: native camera {device!r} needs the "
-                    "run's path provider"
-                )
-            dev = NativeCamera(
-                device,
-                prefix,
-                trigger_source=NativeTriggerSource[entry.trigger_source.upper()],
-                path_provider=PluginPathProvider(
-                    self._path_provider,
-                    device,
-                    plugin_path=native_ioc_save_path,
-                    path_type=PurePosixPath,
-                ),
-                name=name,
-                drain_offset=self._drain_offsets.get(name, 0.0),
-            )
+        elif isinstance(entry, (AravisCamera, ArrayDetector)):
+            dev = self._native_detector(device, entry, name, prefix)
         else:  # a kind the schema knows and this namespace does not build yet
             raise GeecsConfigurationError(
                 f"device namespace: {device!r} is a native {entry.kind!r}, a "
@@ -684,6 +687,52 @@ class GeecsNamespace:
                 "native_devices.yaml until its noun lands"
             )
         return dev, attrs
+
+    def _native_detector(
+        self, device: str, entry: AravisCamera | ArrayDetector, name: str, prefix: str
+    ) -> NativeAreaDetector:
+        """A camera or scope entry's detector, its stack in the run's folder."""
+        offset = self._drain_offsets.get(name, 0.0)
+        if isinstance(entry, AravisCamera):
+            return NativeCamera(
+                device,
+                prefix,
+                trigger_source=NativeTriggerSource[entry.trigger_source.upper()],
+                path_provider=self._native_path_provider(device, "camera"),
+                name=name,
+                drain_offset=offset,
+            )
+        if entry.family_template != "scope_contract":
+            # The spectrometer contract's driver (SPEC1:) and trigger states
+            # (Internal / External, no source) are not built.
+            raise GeecsConfigurationError(
+                f"device namespace: {device!r} is a native array detector on the "
+                f"{entry.family_template!r} template; this worker builds only "
+                "scope_contract's — drop it from native_devices.yaml until its "
+                "template is built"
+            )
+        return NativeArrayDetector(
+            device,
+            prefix,
+            trigger_source=ArrayTriggerSource(entry.trigger_source),
+            path_provider=self._native_path_provider(device, "array detector"),
+            name=name,
+            drain_offset=offset,
+        )
+
+    def _native_path_provider(self, device: str, noun: str) -> PluginPathProvider:
+        """Where a native detector's IOC writes its stack: the run's folder, as a POSIX path."""
+        if self._path_provider is None:
+            raise GeecsConfigurationError(
+                f"device namespace: native {noun} {device!r} needs the run's "
+                "path provider"
+            )
+        return PluginPathProvider(
+            self._path_provider,
+            device,
+            plugin_path=native_ioc_save_path,
+            path_type=PurePosixPath,
+        )
 
     # ------------------------------------------------------------------ build
     def _build(  # noqa: C901, PLR0912
@@ -1080,9 +1129,9 @@ class GeecsNamespace:
         for dev in self._devices.values():
             if isinstance(dev, GeecsDetector):
                 objects.extend(dev._scalar_signals())
-            elif isinstance(dev, (CaPseudoPositioner, NativeCamera, Witness)):
+            elif isinstance(dev, (CaPseudoPositioner, NativeAreaDetector, Witness)):
                 # a pseudo derives from components the baseline already
-                # carries; a native camera has no scalars and reads only per
+                # carries; a native detector has no scalars and reads only per
                 # shot; a witness is read by the strict shot alone
                 continue
             else:

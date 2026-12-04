@@ -14,8 +14,9 @@ only — the PV prefix is derived from the experiment and device name
 are the kind's own, and hosts and paths are facility values with a home of
 their own.  An absent file means the experiment has no native devices.
 
-Four kinds so far: ``aravis_camera`` (an areaDetector camera, a detector
-of the scan), ``epics_motor`` (one or more EPICS motor records, scan axes),
+Five kinds so far: ``aravis_camera`` (an areaDetector camera, a detector
+of the scan), ``array_detector`` (a scope or spectrometer behind its
+contract's areaDetector chain, a detector of the scan), ``epics_motor`` (one or more EPICS motor records, scan axes),
 ``setpoint_device`` (a supply's plain records: settables confirmed on
 their readbacks, extra readbacks, status bits) and ``witness`` (a hardware
 count of one trigger domain's edges, recorded in every strict row).
@@ -112,6 +113,46 @@ class AravisCamera(_NativeEntry):
             "own TriggerSource choices. 'software': the scan worker presses "
             "the camera's software trigger at each shot (exposed when the "
             "worker says go, not when the laser fires)."
+        )
+    )
+
+
+class ArrayDetector(_NativeEntry):
+    """A scope or spectrometer behind its contract's areaDetector chain (``NATIVE_DEVICES.md`` §9).
+
+    The camera's path over the contract's alias records: one capture per
+    shot, all channels in one frame, written to the run's HDF5 stack by the
+    IOC's own file plugin. The family is the device's contract
+    (``template``: ``scope_contract``, the kind's default, or
+    ``spectrometer_contract``); its settings are the IOC's records, never
+    the entry's.
+
+    The scan worker builds a scope (``scope_contract``); a
+    ``spectrometer_contract`` entry still refuses its environment until the
+    worker builds that template. Readers on an older schema refuse the whole
+    file over the unknown kind: list one only once the readers that see the
+    file (the worker, Canopy, the archiver) are deployed with this kind.
+    """
+
+    kind: Literal["array_detector"] = Field(
+        description=(
+            "Device kind: 'array_detector' (a scope or spectrometer behind its "
+            "contract's areaDetector chain)."
+        )
+    )
+    trigger_source: Literal["external", "free_run"] = Field(
+        description=(
+            "Where each capture comes from. 'external': an edge at the "
+            "device's trigger input (the scope contract's TriggerMode Normal, "
+            "the spectrometer contract's External), wired to a timing-system "
+            "output gated by the trigger box, as a camera's line is. "
+            "'free_run': the device captures on its own clock, answering no "
+            "edge (the scope contract's Free run, the spectrometer's Internal, "
+            "the simulator), so a capture is matched to a row by its stamp "
+            "alone; the scan worker admits it in fly runs only (a strict run "
+            "is trigger-gated). The worker builds the scope_contract template "
+            "(a spectrometer_contract entry refuses its environment until "
+            "built); readers on an older schema refuse the whole file."
         )
     )
 
@@ -427,7 +468,7 @@ class Witness(_NativeEntry):
 
 #: Every native device kind, discriminated by ``kind`` (a new kind is one more member).
 NativeDevice = Annotated[
-    Union[AravisCamera, EpicsMotor, SetpointDevice, Witness],
+    Union[AravisCamera, ArrayDetector, EpicsMotor, SetpointDevice, Witness],
     Field(discriminator="kind"),
 ]
 
@@ -435,7 +476,7 @@ NativeDevice = Annotated[
 #: stack, a stamp) and take the detector rules (``save_images``, the run
 #: shapes a native camera is refused in).  A positioner and a setpoint
 #: device are settables: never in this set.
-DETECTOR_KINDS: frozenset[str] = frozenset({"aravis_camera"})
+DETECTOR_KINDS: frozenset[str] = frozenset({"aravis_camera", "array_detector"})
 
 
 class NativeDevices(VersionedSchemaModel):
