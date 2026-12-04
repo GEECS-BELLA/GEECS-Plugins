@@ -6,8 +6,8 @@
 // it), a camera's one colour bar (a shared or fixed scale) in a narrow
 // column at the right beside its last row, and with several cameras each row under its camera's name;
 // all under the panel's title line and the scan's conditions (the page's
-// list above the strip, on one line) and the picked scan scalars (a line
-// under them). White background and dark text whatever
+// list above the strip) and the picked scan scalars, each wrapped between
+// its items onto as many lines as it needs. White background and dark text whatever
 // the page's theme, so it pastes cleanly into slides and the logbook.
 // Each tile is drawn at the size it has on screen (times the screen's pixel
 // density: sharp where it is pasted, a fraction of the file); the "full res"
@@ -89,6 +89,24 @@
     return Math.max(1, tiles.filter((t) => t.offsetTop === top).length);
   }
 
+  // A header line as lines that fit *width*: broken between its "  ·  "
+  // items (an item wider than the width alone on its line, squeezed only
+  // then), so a long list of conditions or scalars wraps instead of being
+  // squashed to fit.
+  const SEP = "  ·  ";
+  function wrapped(ctx, text, width) {
+    if (!text) return [];
+    const lines = [];
+    let line = "";
+    for (const item of text.split(SEP)) {
+      const next = line ? line + SEP + item : item;
+      if (line && ctx.measureText(next).width > width) { lines.push(line); line = item; }
+      else line = next;
+    }
+    lines.push(line);
+    return lines;
+  }
+
   async function loaded(src) {
     if (!src) return null;
     const image = new Image();
@@ -134,15 +152,13 @@
     const font = Math.max(11, Math.round(cellW * 0.07));
     const captionH = Math.round(font * 1.5);
     const titleH = Math.round(font * 2.2);
-    // the scan's conditions (the Images page's list), on one line under the title
+    // the scan's conditions (the Images page's list) under the title, then the
+    // picked scan scalars; each wrapped below (never squeezed) once the width is known
     let conditions = [];
     try { conditions = JSON.parse(holder.dataset.conditions || "[]"); } catch (e) { conditions = []; }
     const lineH = Math.round(font * 1.4);
-    // the picked scan scalars, one line under the conditions
     let scalars = "";
     try { scalars = JSON.parse(holder.dataset.scalars || '""'); } catch (e) { scalars = ""; }
-    const lines = (conditions.length ? 1 : 0) + (scalars ? 1 : 0);
-    const condH = lines ? lines * lineH + Math.round(font * 0.4) : 0;
     const nameH = named ? Math.round(font * 1.8) : 0;
     // Each camera's cells are as tall as its own pictures need at the shared
     // width, never taller than the tallest picture's: a row of wide pictures
@@ -158,8 +174,15 @@
       .map((p) => Math.round(p.bar.naturalWidth * (p.cellH / p.bar.naturalHeight))));
     const canvas = document.createElement("canvas");
     canvas.width = gap + cols * (cellW + gap) + (barW ? barW + gap : 0);
-    canvas.height = titleH + condH + parts.reduce((h, p) => h + nameH + p.rows * p.rowH, 0) + gap;
     const ctx = canvas.getContext("2d");
+    ctx.font = `${font}${FONT}`;
+    const textW = canvas.width - 2 * gap;
+    const textLines = [
+      ...wrapped(ctx, conditions.join(SEP), textW),
+      ...wrapped(ctx, scalars, textW),
+    ];
+    const condH = textLines.length ? textLines.length * lineH + Math.round(font * 0.4) : 0;
+    canvas.height = titleH + condH + parts.reduce((h, p) => h + nameH + p.rows * p.rowH, 0) + gap;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#111";
@@ -167,12 +190,7 @@
     ctx.font = `600 ${font}${FONT}`;
     ctx.fillText(holder.dataset.title || "", gap, titleH / 2, canvas.width - 2 * gap);
     ctx.font = `${font}${FONT}`;
-    let line = 0;
-    if (conditions.length) {
-      ctx.fillText(conditions.join("  ·  "), gap, titleH + lineH / 2, canvas.width - 2 * gap);
-      line += 1;
-    }
-    if (scalars) ctx.fillText(scalars, gap, titleH + line * lineH + lineH / 2, canvas.width - 2 * gap);
+    textLines.forEach((text, k) => ctx.fillText(text, gap, titleH + k * lineH + lineH / 2, textW));
     const fit = (image, x, y, h0) => {
       // Fit the cell (cellW by h0), keeping the picture's shape.
       const f = Math.min(cellW / image.naturalWidth, h0 / image.naturalHeight);
