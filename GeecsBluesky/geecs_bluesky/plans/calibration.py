@@ -44,7 +44,7 @@ from geecs_schemas.shot_offsets import DeviceOffset, ShotOffsets
 from geecs_schemas.trigger_profile import TriggerState
 
 from geecs_bluesky.devices.detector import GeecsDetector
-from geecs_bluesky.devices.native import refuse_native_cameras
+from geecs_bluesky.devices.native import refuse_native_detectors
 from geecs_bluesky.native_scope import NOT_CALIBRATION
 from geecs_bluesky.exceptions import GeecsConfigurationError
 from geecs_bluesky.plans.shot_gate import (
@@ -668,7 +668,7 @@ def _stamp_views(detectors: Sequence[Any]) -> list[Any]:
     Passing the detector or its view is therefore the same request, and
     both normalise here.
     """
-    refuse_native_cameras(detectors, NOT_CALIBRATION)
+    refuse_native_detectors(detectors, NOT_CALIBRATION)
     views: list[Any] = []
     seen: set[int] = set()
     for device in separate_devices(list(detectors)):

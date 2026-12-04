@@ -127,10 +127,11 @@ class ArrayDetector(_NativeEntry):
     ``spectrometer_contract``); its settings are the IOC's records, never
     the entry's.
 
-    Schema first: the scan worker builds no device for this kind yet and
-    refuses to open an environment whose registry lists one (as it does any
-    kind it does not build), and readers on an older schema refuse the whole
-    file over the unknown kind. List one only once the worker builds it.
+    The scan worker builds a scope (``scope_contract``); a
+    ``spectrometer_contract`` entry still refuses its environment until the
+    worker builds that template. Readers on an older schema refuse the whole
+    file over the unknown kind: list one only once the readers that see the
+    file (the worker, Canopy, the archiver) are deployed with this kind.
     """
 
     kind: Literal["array_detector"] = Field(
@@ -148,10 +149,10 @@ class ArrayDetector(_NativeEntry):
             "'free_run': the device captures on its own clock, answering no "
             "edge (the scope contract's Free run, the spectrometer's Internal, "
             "the simulator), so a capture is matched to a row by its stamp "
-            "alone. Which run shapes admit each source is the scan worker's "
-            "rule. The scan worker does not build this kind yet: an entry "
-            "refuses its environment until it does, and readers on an older "
-            "schema refuse the whole file."
+            "alone; the scan worker admits it in fly runs only (a strict run "
+            "is trigger-gated). The worker builds the scope_contract template "
+            "(a spectrometer_contract entry refuses its environment until "
+            "built); readers on an older schema refuse the whole file."
         )
     )
 

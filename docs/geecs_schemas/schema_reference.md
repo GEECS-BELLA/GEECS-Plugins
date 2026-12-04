@@ -695,7 +695,7 @@ devices:
   UC_FlirCam: {kind: aravis_camera, trigger_source: line0}
   # A scope (or, with template: spectrometer_contract, a spectrometer): one
   # capture per shot, every channel in one frame of the run's HDF5 stack.
-  # Not built by the scan worker yet: an entry refuses its environment.
+  # The scan worker builds the scope; a spectrometer refuses its environment.
   U_ExampleScope: {kind: array_detector, trigger_source: external}
   # A positioner: one motor record per axis, <experiment>:u_examplestage:x …
   U_ExampleStage: {kind: epics_motor, axes: [x, y, z]}
@@ -730,7 +730,7 @@ A scope or spectrometer behind its contract's areaDetector chain (``NATIVE_DEVIC
 |---|---|---|---|---|
 | `kind` | `'array_detector'` | yes | — | Device kind: 'array_detector' (a scope or spectrometer behind its contract's areaDetector chain). |
 | `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
-| `trigger_source` | `'external' \| 'free_run'` | yes | — | Where each capture comes from. 'external': an edge at the device's trigger input (the scope contract's TriggerMode Normal, the spectrometer contract's External), wired to a timing-system output gated by the trigger box, as a camera's line is. 'free_run': the device captures on its own clock, answering no edge (the scope contract's Free run, the spectrometer's Internal, the simulator), so a capture is matched to a row by its stamp alone. Which run shapes admit each source is the scan worker's rule. The scan worker does not build this kind yet: an entry refuses its environment until it does, and readers on an older schema refuse the whole file. |
+| `trigger_source` | `'external' \| 'free_run'` | yes | — | Where each capture comes from. 'external': an edge at the device's trigger input (the scope contract's TriggerMode Normal, the spectrometer contract's External), wired to a timing-system output gated by the trigger box, as a camera's line is. 'free_run': the device captures on its own clock, answering no edge (the scope contract's Free run, the spectrometer's Internal, the simulator), so a capture is matched to a row by its stamp alone; the scan worker admits it in fly runs only (a strict run is trigger-gated). The worker builds the scope_contract template (a spectrometer_contract entry refuses its environment until built); readers on an older schema refuse the whole file. |
 
 ### EpicsMotor
 

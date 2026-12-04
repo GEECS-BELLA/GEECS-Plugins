@@ -25,7 +25,7 @@ from geecs_schemas.trigger_profile import TriggerState
 
 from geecs_bluesky.devices.ca._view import geecs_device_name, geecs_device_of, owner_of
 from geecs_bluesky.devices.ca.liveness import probe_stale_pvs, read_disconnected
-from geecs_bluesky.devices.native import down_native_cameras, native_cameras
+from geecs_bluesky.devices.native import down_native_detectors, native_detectors
 from geecs_bluesky.devices.native_setpoint import (
     down_native_setpoint_devices,
     native_setpoint_devices,
@@ -64,8 +64,8 @@ def down_devices(devices: Sequence[Any], signals: Mapping[str, Any] | None = Non
     The rule every gate before a write shares (the run's
     :func:`~geecs_bluesky.plans.registry.liveness_gate`, a setup's
     :func:`~geecs_bluesky.plans.apply_setup.apply_setup_plan`): a native
-    camera is judged by its IOC
-    (:func:`~geecs_bluesky.devices.native.down_native_cameras`: unreadable =
+    detector (a camera or a scope) is judged by its IOC
+    (:func:`~geecs_bluesky.devices.native.down_native_detectors`: unreadable =
     down), a native setpoint device by its readbacks' severity
     (:func:`~geecs_bluesky.devices.native_setpoint.down_native_setpoint_devices`:
     INVALID or unreadable = down), and every other device carrying a
@@ -88,8 +88,8 @@ def down_devices(devices: Sequence[Any], signals: Mapping[str, Any] | None = Non
     list of str
         The devices judged down: the natives first, then the gateway's.
     """
-    natives = [*native_cameras(devices), *native_setpoint_devices(devices)]
-    native_down = yield from down_native_cameras(natives)
+    natives = [*native_detectors(devices), *native_setpoint_devices(devices)]
+    native_down = yield from down_native_detectors(natives)
     native_down += yield from down_native_setpoint_devices(natives)
     to_read: dict[str, Any] = dict(signals or {})
     for obj in devices:

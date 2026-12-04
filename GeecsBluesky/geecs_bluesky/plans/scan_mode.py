@@ -89,7 +89,7 @@ def run_device_names(
 def paused_device_names(detectors: Sequence[Any]) -> tuple[str, ...]:
     """The run devices that pause between announced shots: its per-shot detectors' owners.
 
-    A GEECS detector, its ``.scalars`` view or a native camera
+    A GEECS detector, its ``.scalars`` view or a native detector
     (:func:`~geecs_bluesky.plans.streams.is_per_shot`).  A condition (a
     stampless scalar device) and the trigger box acknowledge ``ScanStart``
     but keep their readbacks flowing, so a move on them still confirms on

@@ -45,7 +45,7 @@
     },
     "ArrayDetector": {
       "additionalProperties": false,
-      "description": "A scope or spectrometer behind its contract's areaDetector chain (``NATIVE_DEVICES.md`` \u00a79).\n\nThe camera's path over the contract's alias records: one capture per\nshot, all channels in one frame, written to the run's HDF5 stack by the\nIOC's own file plugin. The family is the device's contract\n(``template``: ``scope_contract``, the kind's default, or\n``spectrometer_contract``); its settings are the IOC's records, never\nthe entry's.\n\nSchema first: the scan worker builds no device for this kind yet and\nrefuses to open an environment whose registry lists one (as it does any\nkind it does not build), and readers on an older schema refuse the whole\nfile over the unknown kind. List one only once the worker builds it.",
+      "description": "A scope or spectrometer behind its contract's areaDetector chain (``NATIVE_DEVICES.md`` \u00a79).\n\nThe camera's path over the contract's alias records: one capture per\nshot, all channels in one frame, written to the run's HDF5 stack by the\nIOC's own file plugin. The family is the device's contract\n(``template``: ``scope_contract``, the kind's default, or\n``spectrometer_contract``); its settings are the IOC's records, never\nthe entry's.\n\nThe scan worker builds a scope (``scope_contract``); a\n``spectrometer_contract`` entry still refuses its environment until the\nworker builds that template. Readers on an older schema refuse the whole\nfile over the unknown kind: list one only once the readers that see the\nfile (the worker, Canopy, the archiver) are deployed with this kind.",
       "properties": {
         "kind": {
           "const": "array_detector",
@@ -68,7 +68,7 @@
           "title": "Template"
         },
         "trigger_source": {
-          "description": "Where each capture comes from. 'external': an edge at the device's trigger input (the scope contract's TriggerMode Normal, the spectrometer contract's External), wired to a timing-system output gated by the trigger box, as a camera's line is. 'free_run': the device captures on its own clock, answering no edge (the scope contract's Free run, the spectrometer's Internal, the simulator), so a capture is matched to a row by its stamp alone. Which run shapes admit each source is the scan worker's rule. The scan worker does not build this kind yet: an entry refuses its environment until it does, and readers on an older schema refuse the whole file.",
+          "description": "Where each capture comes from. 'external': an edge at the device's trigger input (the scope contract's TriggerMode Normal, the spectrometer contract's External), wired to a timing-system output gated by the trigger box, as a camera's line is. 'free_run': the device captures on its own clock, answering no edge (the scope contract's Free run, the spectrometer's Internal, the simulator), so a capture is matched to a row by its stamp alone; the scan worker admits it in fly runs only (a strict run is trigger-gated). The worker builds the scope_contract template (a spectrometer_contract entry refuses its environment until built); readers on an older schema refuse the whole file.",
           "enum": [
             "external",
             "free_run"
