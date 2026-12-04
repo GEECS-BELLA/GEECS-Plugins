@@ -52,7 +52,6 @@ from geecs_bluesky.plans.calibration import (
 )
 from geecs_bluesky.plans.scan_mode import (
     EnterScanMode,
-    paused_device_names,
     entered_device_names,
     in_scan_mode,
     release_scan_mode_plan,
@@ -966,7 +965,6 @@ def strict_plan(  # noqa: C901, PLR0915
                 EnterScanMode(
                     run_devices,
                     scan_parameter_for(stock.__name__),
-                    paused=paused_device_names(detectors),
                     optional=tuple(d for d in run_devices if d not in needed),
                 ),
                 stamped=in_scan_mode(per_shot, run_devices),

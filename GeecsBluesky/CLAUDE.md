@@ -854,25 +854,24 @@ connection dies, so environment open logs the fact and clears it
 and the next entry ends that run first — `release_scan_mode` does it on
 demand.  The preflight also refuses a device-side root that is no drive
 or UNC path: `ScanStart` is multicast, so every saving device of the
-experiment would create a POSIX folder on its own drive.  **Movers keep
-their normal acquisition**: a device's DB `scanmode_lock` is its opt-out of
-the paused per-shot loop, and a mover's is never `enabled`.  It still
-acknowledges `ScanStart` and connects, but its readbacks keep flowing, so a
-`CaMotor` move between shots completes on its readback as outside scan
-mode.  A mover with the lock `enabled` is a DB mistake to fix in the DB;
-the preflight neither checks nor warns about a mover.  (The readbacks that froze at the
-last shot on the stand were the run's detectors, which do pause.)  **A
-run detector's own variable moved by a `CaMotor`** (a camera scanning its
-exposure with a DB tolerance) can never confirm on its frozen readback, so
-while a device is paused — the run's per-shot detectors
-(`plans/scan_mode.paused_device_names`, carried by `EnterScanMode.paused`)
-that acknowledged `ScanStart`, marked by `ScanModeControl` in
-`devices/scan_pause.py` and cleared at every exit; a condition and the box
-acknowledge but are never marked — its motor takes the device's `no error`
-reply as the verdict (the
-device ran its check-values against the same DB tolerance before
-answering); an error reply still fails the move, and every other motor
-keeps the readback confirm.  `CaConfirmSettable` has no such carve-out
+experiment would create a POSIX folder on its own drive.  **A device in scan mode sends its values once per announced shot** — a
+run detector, and equally a mover whose DB `scanmode_lock` is not
+`disabled`: `ScanStart` is multicast, so every enabled device with the lock
+on enters, though the entry waits only for the run devices.  A device may
+need its lock on for its own scan start/end rows (a delay generator moved
+by the scan), so a mover in scan mode is not a DB mistake.  No shot fires
+while a move waits, so a `CaMotor` on such a device can never confirm on
+its readback: while a run is in scan mode — from the first acknowledged
+`ScanStart` to the exit, every run device that acknowledged it and every
+other enabled device whose lock is not `disabled` (`ScanModeControl` marks
+them in `devices/scan_pause.py` and clears them at every exit) — its motor
+takes the device's `no error` executed reply as the verdict (the device ran
+its check-values against the same DB tolerance before answering, as an
+error reply's own text shows: SRS2's "not change acording to the command.
+actual value= …"); an error reply still fails the move, and every motor
+outside scan mode keeps the readback confirm.  The trade: a driver that
+answered `no error` before finishing its move would pass unchecked there,
+so the completion is logged at INFO naming the device.  `CaConfirmSettable` has no such carve-out
 yet.  A
 device whose `acq_timestamp` reads `0.0` at the run's start (its LabVIEW
 driver never sets it: the DAQs, the LeCroy scope) takes its shots from

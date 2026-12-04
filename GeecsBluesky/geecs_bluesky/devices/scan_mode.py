@@ -91,12 +91,6 @@ class EnterScanMode:
     scan_parameter :
         The second ``ScanStart`` argument — Master Control's scan-tab
         selection, which the device stores and reads nothing from.
-    paused :
-        The run's per-shot detectors among *devices*: the ones that pause
-        their acquisition between announced shots.  Once acknowledged
-        they are marked paused (:mod:`~geecs_bluesky.devices.scan_pause`);
-        every other run device — a condition, the trigger box — keeps its
-        readbacks flowing and is never marked.
     optional :
         The run devices the run can go without (not required, not the
         box): one silent after the retry, or acknowledging with an error,
@@ -108,7 +102,6 @@ class EnterScanMode:
 
     devices: tuple[str, ...]
     scan_parameter: str = "Shot #"
-    paused: tuple[str, ...] = ()
     optional: tuple[str, ...] = ()
 
 
@@ -277,7 +270,6 @@ class ScanModeControl:
         self._shot = 0
         self._last_path: str | None = None
         self._acked_devices: tuple[str, ...] = ()
-        self._pausing: frozenset[str] = frozenset()
         self._entry_task: asyncio.Task[None] | None = None
 
     @property
@@ -289,10 +281,31 @@ class ScanModeControl:
     def _acked(self, devices: tuple[str, ...]) -> None:
         # The one writer of the paused set (devices/scan_pause.py): every
         # change of who is in scan mode — the acks, a retry's reset, the
-        # exit — changes it with them.  Only the entry's per-shot detectors
-        # pause; a condition or the box acknowledges and keeps streaming.
+        # exit — changes it with them.
         self._acked_devices = devices
-        mark_paused(d for d in devices if d in self._pausing)
+        mark_paused(self._in_scan_mode(devices))
+
+    def _in_scan_mode(self, acked: tuple[str, ...]) -> tuple[str, ...]:
+        """Every device in scan mode while *acked* run devices have entered it.
+
+        A device in scan mode sends its values once per announced shot, so
+        its readbacks are still between shots.  ``ScanStart`` is multicast:
+        besides the run devices that acknowledged it, every other enabled
+        device of the experiment whose ``scanmode_lock`` is not
+        ``disabled`` enters too — a mover such as a delay generator
+        included — though the entry waits for none of them.  A run device
+        that did not acknowledge is not in scan mode.  Nothing is in scan
+        mode before the first acknowledgement or after the exit.
+        """
+        if not acked:
+            return ()
+        others = (
+            (set(self._device_endpoints) | set(self.scan_mode_locks))
+            - self.scan_mode_disabled
+            - set(self._run_devices)
+            - set(acked)
+        )
+        return (*acked, *sorted(others))
 
     # ------------------------------------------------------------ building
 
@@ -636,7 +649,6 @@ class ScanModeControl:
         check_announce_address(announced, local_ip)
         server = await self._open_channels(local_ip, announced, ports)
         self._run_devices = devices
-        self._pausing = frozenset(entry.paused) & frozenset(devices)
         self._scan_parameter = entry.scan_parameter
         self._local_ip, self._announced_as = local_ip, announced
         self._shot = 0
