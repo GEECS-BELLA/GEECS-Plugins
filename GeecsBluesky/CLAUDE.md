@@ -314,7 +314,9 @@ qserver/                    # the worker: launcher, startup profile, permissions
   state's ordered writes through one cached `CaPutSetter` per target (every
   value as its wire string, 10 s budget — pinned by
   `tests/test_gateway_put.py`); `Pausable` keyed on the standing state
-  (ARMED → nothing; SCAN/STANDBY → OFF and back).  Neither
+  (the pause: ARMED → nothing, SCAN/STANDBY → OFF; the resume drives the
+  standing state the pause found again, ARMED included: the box may be
+  changed while a run is paused).  Neither
   notification ever raises.  Not a flyer: the box has no counter.
   `pause_count` is how the strict slot learns a pause cut into it.
 - **`StampStream`** (`devices/stamp_stream.py`) — a streamed triggered

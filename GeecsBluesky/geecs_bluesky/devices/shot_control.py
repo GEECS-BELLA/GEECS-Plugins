@@ -4,11 +4,11 @@
   "ARMED")`` replays that state's ordered ``(device, variable, value)``
   writes, each completing before the next.  ``"SINGLESHOT"`` is the
   momentary fire, never a standing state.
-- **Pausable**, keyed on the standing state: ``ARMED`` is quiescent by
-  construction, so ``pause()`` does nothing; ``SCAN`` and ``STANDBY`` pass
-  external edges (:data:`QUIESCE_FROM`), so a pause there drives ``OFF``
-  and ``resume()`` restores what the plan had (the RunEngine calls both on
-  every Pausable it has seen in a message).  Neither ever raises.
+- **Pausable**: ``pause()`` drives ``OFF`` from a state that passes
+  external edges (:data:`QUIESCE_FROM`), else writes nothing; ``resume()``
+  drives the standing state the pause found **again, whatever the pause
+  wrote** — the box can change while paused, and ``ARMED`` lost refuses
+  the next fire.  Neither ever raises.
 
 The box's devices carry the gateway's ``CONNECTED`` PV as one ``str``
 signal each (:attr:`ShotControl.liveness_signals`), read once by the
@@ -319,6 +319,9 @@ class ShotControl(StandardReadable):
         self.pause_count += 1
         try:
             standing = self.standing_state
+            # Whatever happens to the box while paused, the resume takes it
+            # back to the state the run had.
+            self._resume_to = standing or None
             if standing not in QUIESCE_FROM:
                 logger.debug("%s: pause — %r needs no quiesce", self.name, standing)
                 return
@@ -330,7 +333,6 @@ class ShotControl(StandardReadable):
                     self.profile_name,
                 )
                 return
-            self._resume_to = standing
             await self._drive(TriggerState.OFF)
             logger.info("%s: pause — %s → OFF", self.name, standing)
         except Exception:
@@ -341,7 +343,11 @@ class ShotControl(StandardReadable):
             )
 
     async def resume(self) -> None:
-        """Restore, on RunEngine resume, the state ``pause`` left."""
+        """Drive, on RunEngine resume, the standing state ``pause`` found.
+
+        Driven even when the pause wrote nothing (``ARMED``): the box may
+        have been changed while the run was paused.
+        """
         standing, self._resume_to = self._resume_to, None
         if standing is None:
             return
