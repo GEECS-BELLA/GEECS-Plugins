@@ -265,7 +265,9 @@ def grid_figures(
             "y": 0,
             "yanchor": "bottom",
             "thickness": 10,
-            "title": {"text": colour_titles[measure], "side": "top"},
+            # Under the tick labels: a title on top of a bar anchored at
+            # the container's bottom is drawn into the bar itself.
+            "title": {"text": colour_titles[measure], "side": "bottom"},
         }
         hover = (
             "Bin %{customdata[0]}<br>X %{customdata[1]} · Y %{customdata[2]}"

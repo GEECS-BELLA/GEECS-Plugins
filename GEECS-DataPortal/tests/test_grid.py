@@ -101,6 +101,8 @@ def test_each_maps_colour_bar_names_its_quantity():
     error = data["figures"]["error"]["data"][0]["colorbar"]["title"]
     assert center["text"] == "Mean · signal"
     assert error["text"] == "signal · Standard deviation"
+    # Under the ticks: on top, the bar (anchored at the bottom) runs into it.
+    assert center["side"] == error["side"] == "bottom"
 
 
 def test_log_and_index_axes_place_the_cells():
