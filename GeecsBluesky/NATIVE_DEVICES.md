@@ -544,9 +544,10 @@ columns, the refusals.
 once per run (`NativeTriggerLogic`'s stop → trigger setup → capture
 start, `NativeAcquireLogic`'s restore at unstage), the run lock taken
 first (#1136, still open for the camera too), a shot =
-`HDF1:NumCaptured_RBV` advancing, `Software` pressed in `trigger()` or an
-external edge on the scope's trigger input, box-gated like a camera's
-line; the stack `ScanNNN/<device>/<device>.h5` through `PluginPathProvider`
+`HDF1:NumCaptured_RBV` advancing on an external edge at the device's
+trigger input, box-gated like a camera's line, or on the device's own
+clock (`trigger_source: free_run`) — no software trigger, since neither
+contract has one (geecs-epics' scope and spectrometer contracts); the stack `ScanNNN/<device>/<device>.h5` through `PluginPathProvider`
 and `native_ioc_save_path`; the row stamp from the EPICS pair
 (`_StampProvider`, `epics_timestamp_to_unix`); the `/entry` finalized
 layout kept by `NativeHdfDataLogic`; `find_stack_file`, `StackCheckCallback`
@@ -601,7 +602,7 @@ post-trigger samples; the drain offset, hand-set per camera and measured
 on the bench (ruled 2026-10-22), absorbs that span.
 
 **Simulator**: ADCSimDetector, off the shelf, the same chain under the
-real prefix; it free-runs, so the sim entry says software triggering.
+real prefix; it free-runs, so the sim entry says `trigger_source: free_run`.
 **Acceptance**: the PicoScope 5242D after its driver rework — a strict
 10-shot `count` gives one finalized stack of 10 `(2, samples)` frames, 10
 rows each joined by stamp with the declared scalar columns coherent (a
@@ -620,7 +621,7 @@ discriminated by `kind`; `NativeDevices.devices` is unchanged; docgen follows.
 | `aravis_camera` (built) | `trigger_source` | `NativeCamera` |
 | epics_motor | axes | a noun with one stock `Motor` per axis |
 | setpoint_device | settables (timeout; the tolerance is the IOC's record), readbacks, status | one confirm-on-readback Movable per settable |
-| array_detector | `trigger_source`, scalars | the camera's path over the alias records |
+| `array_detector` (schema built; the worker refuses it at open until its noun lands) | `trigger_source` (`external`: the trigger input, box-gated; `free_run`: the device's own clock), `template` (`scope_contract` default, `spectrometer_contract`); `scalars` not built | the camera's path over the alias records |
 | `witness` (built) | `counter` (default `Counter1`), `domain` (default `main`) | `Witness`: recorded, never waited on — its count, stamp and epoch in each strict row; one per domain (`EVENT_SCHEMA.md`) |
 
 **One owner** is unchanged: `GeecsNamespace._add_native_devices` compares

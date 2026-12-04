@@ -681,7 +681,7 @@ The experiment's devices served by native EPICS IOCs, by GEECS device name.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `schema_version` | `1` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
-| `devices` | `dict[str, AravisCamera \| EpicsMotor \| SetpointDevice \| Witness]` | no | empty | GEECS device name (e.g. 'UC_ExampleCam') → its kind and settings. The IOC serves it under the derived prefix '<experiment>:<device>:'; the device must not also be enabled in the GEECS DB. |
+| `devices` | `dict[str, AravisCamera \| ArrayDetector \| EpicsMotor \| SetpointDevice \| Witness]` | no | empty | GEECS device name (e.g. 'UC_ExampleCam') → its kind and settings. The IOC serves it under the derived prefix '<experiment>:<device>:'; the device must not also be enabled in the GEECS DB. |
 
 Example:
 
@@ -693,6 +693,10 @@ devices:
   UC_ExampleCam: {kind: aravis_camera, trigger_source: software}
   UC_OtherCam: {kind: aravis_camera, trigger_source: line1}
   UC_FlirCam: {kind: aravis_camera, trigger_source: line0}
+  # A scope (or, with template: spectrometer_contract, a spectrometer): one
+  # capture per shot, every channel in one frame of the run's HDF5 stack.
+  # Not built by the scan worker yet: an entry refuses its environment.
+  U_ExampleScope: {kind: array_detector, trigger_source: external}
   # A positioner: one motor record per axis, <experiment>:u_examplestage:x …
   U_ExampleStage: {kind: epics_motor, axes: [x, y, z]}
   # A supply: each settable is its readback record, written at the family's
@@ -717,6 +721,16 @@ A GigE Vision camera behind ADAravis, writing HDF5 through its IOC's own file pl
 | `kind` | `'aravis_camera'` | yes | — | Device kind: 'aravis_camera' (an areaDetector ADAravis camera). |
 | `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `trigger_source` | `'line0' \| 'line1' \| 'software'` | yes | — | Where each frame comes from. 'line0' / 'line1': the camera's hardware input on that line (a Basler's opto-isolated input is Line1, a FLIR Blackfly's Line0), wired to a timing-system output gated by the trigger box; the line must be one of the camera's own TriggerSource choices. 'software': the scan worker presses the camera's software trigger at each shot (exposed when the worker says go, not when the laser fires). |
+
+### ArrayDetector
+
+A scope or spectrometer behind its contract's areaDetector chain (``NATIVE_DEVICES.md`` §9).
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `kind` | `'array_detector'` | yes | — | Device kind: 'array_detector' (a scope or spectrometer behind its contract's areaDetector chain). |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `trigger_source` | `'external' \| 'free_run'` | yes | — | Where each capture comes from. 'external': an edge at the device's trigger input (the scope contract's TriggerMode Normal, the spectrometer contract's External), wired to a timing-system output gated by the trigger box, as a camera's line is. 'free_run': the device captures on its own clock, answering no edge (the scope contract's Free run, the spectrometer's Internal, the simulator), so a capture is matched to a row by its stamp alone. Which run shapes admit each source is the scan worker's rule. The scan worker does not build this kind yet: an entry refuses its environment until it does, and readers on an older schema refuse the whole file. |
 
 ### EpicsMotor
 
