@@ -143,3 +143,92 @@ def forge_imaq_blob(
     wrapper = b"nivissvc.*" + _IMAQ_CLASS_MARKER + b"\x00" * 8 + struct_bytes
     gap = prefixed if before_payload is None else before_payload
     return prefixed + wrapper + gap + payload
+
+
+#: The EPICS epoch in Unix seconds (``io.scan_stack.EPICS_EPOCH_OFFSET``).
+_EPICS_EPOCH_UNIX = 631_152_000
+
+
+def write_scope_stack(
+    path: Path,
+    volts: object,
+    *,
+    sample_interval: float = 4e-9,
+    pre_trigger_samples: int = 0,
+    enabled: Iterable[bool] | None = None,
+    unix_stamps: Iterable[float] | None = None,
+    integer_attributes: bool = False,
+    axis_on_dataset: bool = True,
+    axis_in_group: bool = True,
+    finalized: bool = True,
+) -> Path:
+    """Write a native scope's capture stack as its IOC's NDFileHDF5 does.
+
+    The scope family's layout: ``/entry/data/data`` the ``(N, samples,
+    channels)`` Float32 volts, the first capture's ``SampleInterval`` and
+    ``PreTriggerSamples`` on that dataset, every NDAttribute per capture
+    under ``/entry/instrument/NDAttributes`` (the time axis,
+    ``ResolutionBits``, per channel letter ``Range``/``Offset``/``Enabled``,
+    the EPICS stamp pair, ``NDArrayUniqueId``, ``NDArrayTimeStamp``) and
+    ``finalized`` on ``/entry``.
+
+    Parameters
+    ----------
+    volts :
+        ``(N, samples, channels)`` values; a disabled channel's column
+        ``NaN``, as the driver writes it.
+    enabled :
+        Per channel; ``None`` writes no ``Enabled<CH>`` (a writer that
+        leaves it out), else one value per capture per channel.
+    unix_stamps :
+        Per capture, written as the EPICS pair; default one a second.
+    integer_attributes :
+        Write the integral attributes as Int32 (the PicoScope driver) rather
+        than Float64 (the simulator).
+    axis_on_dataset, axis_in_group :
+        Where the time-axis attributes go (the detection reads either).
+    """
+    import h5py
+    import numpy as np
+
+    data = np.asarray(volts, dtype=np.float32)
+    count, _, channels = data.shape
+    whole = np.int32 if integer_attributes else np.float64
+    stamps = (
+        np.asarray(list(unix_stamps), dtype=float)
+        if unix_stamps is not None
+        else 1.8e9 + np.arange(count, dtype=float)
+    )
+    sec = np.floor(stamps)
+    with h5py.File(path, "w") as f:
+        entry = f.create_group("entry")
+        frames = entry.create_dataset(
+            "instrument/detector/data", data=data, chunks=(1, *data.shape[1:])
+        )
+        entry["data/data"] = frames
+        if axis_on_dataset:
+            frames.attrs["SampleInterval"] = np.float64(sample_interval)
+            frames.attrs["PreTriggerSamples"] = whole(pre_trigger_samples)
+        group = entry.create_group("instrument/NDAttributes")
+
+        def per(value: float, dtype: object) -> np.ndarray:
+            return np.full(count, value, dtype=dtype)
+
+        if axis_in_group:
+            group["SampleInterval"] = per(sample_interval, np.float64)
+            group["PreTriggerSamples"] = per(pre_trigger_samples, whole)
+        group["ResolutionBits"] = per(12, whole)
+        flags = None if enabled is None else list(enabled)
+        for k in range(channels):
+            letter = chr(ord("A") + k)
+            group[f"Range{letter}"] = per(0.1, np.float64)
+            group[f"Offset{letter}"] = per(0.0, np.float64)
+            if flags is not None:
+                group[f"Enabled{letter}"] = per(int(bool(flags[k])), whole)
+        group["NDArrayEpicsTSSec"] = (sec - _EPICS_EPOCH_UNIX).astype(np.uint32)
+        group["NDArrayEpicsTSnSec"] = np.round((stamps - sec) * 1e9).astype(np.uint32)
+        group["NDArrayUniqueId"] = np.arange(1, count + 1, dtype=np.int32)
+        group["NDArrayTimeStamp"] = stamps - _EPICS_EPOCH_UNIX
+        if finalized:
+            entry.attrs["finalized"] = np.int32(1)
+    return path

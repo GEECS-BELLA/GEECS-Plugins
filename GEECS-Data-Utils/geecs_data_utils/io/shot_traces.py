@@ -5,6 +5,10 @@ A device records traces in one of three ways:
 
 - an **array capture stack** (the PVA gateway's file plugin: lineouts and
   waveforms, ``shot_images.stack_content``), one channel;
+- a **native scope's capture stack** (its IOC's NDFileHDF5,
+  :mod:`~geecs_data_utils.io.scope_stack`): every channel of a capture in
+  one frame, the enabled ones offered by letter (``A``, ``B``), joined to
+  the rows by stamp as a native camera's frames are;
 - **per-shot native scope files**: an NI-HWS waveform HDF5 (what the
   LeCroy and Tektronix scope VIs save, ``ScanNNN_<device>_SSS.dat``),
   read by :func:`~geecs_data_utils.io.array1d.read_1d_data` as
@@ -54,6 +58,7 @@ from geecs_data_utils.io.array1d import (
     read_1d_data,
 )
 from geecs_data_utils.io import analysis_outputs
+from geecs_data_utils.io.scope_stack import channel_column, scope_channel_names
 from geecs_data_utils.io.shot_images import (
     ScanRows,
     ShotTrace,
@@ -94,12 +99,13 @@ class TraceDevice:
     """
 
     kind: str = ""
-    #: ``"lineout"`` / ``"waveform"`` for a stack, ``"waveform"`` for a scope
-    #: file, ``"lineout"`` for text columns.
+    #: ``"lineout"`` / ``"waveform"`` / ``"scope"`` for a stack,
+    #: ``"waveform"`` for a scope file, ``"lineout"`` for text columns.
     content: str = ""
     #: The native files' extension (``"dat"``, ``"txt"``); ``""`` for a stack.
     ext: str = ""
-    #: The channels' names, in ``trace_index`` order (one, unnamed, for a stack).
+    #: The channels' names, in ``trace_index`` order (one, unnamed, for a
+    #: gateway stack; a scope stack's enabled letters).
     channels: tuple[str, ...] = ()
     path: Optional[Path] = None
     #: The files are column tables (an analysis output's): the channel is
@@ -324,7 +330,8 @@ def trace_device(
     """Whether *device* records traces, and how (:class:`TraceDevice`).
 
     The image ladder's probe (``shot_images.device_kind``) first: an
-    array stack is a trace device; a device whose native files are an
+    array stack is a trace device, and so is a scope stack (its channels
+    the enabled letters, :func:`~geecs_data_utils.io.scope_stack.scope_channel_names`); a device whose native files are an
     extension in :data:`NATIVE_TRACE_EXTS` is one when one of its first files
     (by name) is an NI-HWS waveform (its channels named from that file), and
     one in :data:`TEXT_TRACE_EXTS` when one of its first files is x/y columns
@@ -339,6 +346,13 @@ def trace_device(
         content = stack_content(probe)
         if content == "image":
             return TraceDevice()
+        if content == "scope":
+            try:
+                names = scope_channel_names(probe.path)
+            except (KeyError, OSError, TypeError, ValueError) as exc:
+                logger.warning("cannot read %s as a scope stack: %s", probe.path, exc)
+                return TraceDevice()
+            return TraceDevice("stack", content, channels=names, path=probe.path)
         return TraceDevice("stack", content, channels=("",), path=probe.path)
     if probe.kind == "unrenderable" and probe.ext in TEXT_TRACE_EXTS:
         if not _text_device(scan_folder / device, probe.ext):
@@ -378,7 +392,8 @@ def load_row_trace(
     row : int
         1-based row.
     channel : int
-        The scope channel (``trace_index``); a stack has one, and ignores it.
+        The scope channel, an index into ``probe.channels``; a gateway
+        stack has one, and ignores it.
     probe : TraceDevice, optional
         :func:`trace_device` already made, to spare the probe.
 
@@ -395,12 +410,20 @@ def load_row_trace(
     stamp, present = row_acq_timestamp(frame, device, row, scan_folder)
     if present and stamp is None:
         return ShotTrace(kind="missing", reason="the device missed this shot")
-    if probe.kind == "stack":
+    if probe.kind == "stack" and probe.content != "scope":
         return load_shot_trace(scan_folder, device, row, acq_timestamp=stamp)
     if not 0 <= channel < len(probe.channels):
         return ShotTrace(
             kind="missing",
             reason=f"no channel {channel}: the scope has {len(probe.channels)}",
+        )
+    if probe.kind == "stack":
+        return load_shot_trace(
+            scan_folder,
+            device,
+            row,
+            acq_timestamp=stamp,
+            channel=channel_column(probe.channels[channel]),
         )
     path, _, reason = native_shot_file(
         scan_folder, device, probe.ext, row, stamp, row_file_shot(frame, row)

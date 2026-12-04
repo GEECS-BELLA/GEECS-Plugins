@@ -25,9 +25,11 @@ This module is the read side of that contract, deliberately small:
   :func:`read_frame` is the same read against a handle the caller keeps
   open across a run), and :func:`frame_index_for_acq_timestamp` for a caller that wants to
   address a frame (by :class:`ShotRef`) rather than receive it.
-- :func:`stack_content_kind` — whether the frames are pixels or an
-  x-vs-y array (the gateway serves both through one file plugin), which
-  is what a renderer and the 1-D reader dispatch on.
+- :func:`stack_content_kind` — whether the frames are pixels, an
+  x-vs-y array (the gateway serves both through one file plugin) or a
+  native scope's multi-channel captures, which is what a renderer and
+  the 1-D reader dispatch on (:mod:`geecs_data_utils.io.scope_stack`
+  reads the last per channel).
 - :class:`ShotRef` — a :class:`pathlib.Path` subclass carrying a frame
   index, so per-shot analysis pipelines can pass "this shot inside that
   stack" anywhere a per-shot file path travels today (including through
@@ -60,7 +62,8 @@ _T = TypeVar("_T")
 
 #: The frame stack — areaDetector's NDFileHDF5 dataset path.  ``(N, H, W)``
 #: for a camera; since GeecsPvaGateway 0.13 also ``(N, n)`` for a stack of
-#: waveforms and ``(N, n, 2)`` for one of lineouts (:func:`stack_content_kind`).
+#: waveforms and ``(N, n, 2)`` for one of lineouts; ``(N, samples,
+#: channels)`` for a native scope (:func:`stack_content_kind`).
 FRAMES_DATASET = "/entry/data/data"
 #: The per-frame attribute datasets' group (NDFileHDF5's ``NDAttributes``).
 ATTRIBUTES_GROUP = "/entry/instrument/NDAttributes"
@@ -394,15 +397,42 @@ def read_frame(stack: "h5py.File", shot_index: int) -> np.ndarray:
 
 #: What one frame of a stack holds.  The gateway serves images and arrays
 #: through the same file plugin, so the stack layout alone does not say
-#: which — ``(N, H, W)`` pixels and ``(N, M, 2)`` lineout rows are both
-#: rank 3.  What does say is the plugin's own declaration: it writes the
-#: waveform axis attributes (:data:`~geecs_data_utils.io.arrays.WAVEFORM_ATTRIBUTE_SUFFIXES`)
-#: for an array variable and never for an image one.
-StackContent = Literal["image", "lineout", "waveform"]
+#: which — ``(N, H, W)`` pixels, ``(N, M, 2)`` lineout rows and a two-channel
+#: scope's ``(N, samples, 2)`` captures are all rank 3.  What does say is the
+#: writer's own declaration: the gateway's plugin writes the waveform axis
+#: attributes (:data:`~geecs_data_utils.io.arrays.WAVEFORM_ATTRIBUTE_SUFFIXES`)
+#: for an array variable and never for an image one, and a native scope's
+#: NDFileHDF5 writes the scope contract's time-axis attributes
+#: (:data:`SCOPE_AXIS_ATTRIBUTES`), which no camera has.
+StackContent = Literal["image", "lineout", "waveform", "scope"]
 
 #: The attribute whose presence marks a stack as an array stack (any of the
 #: three would do; the plugin writes them together).
 _ARRAY_MARKER_SUFFIX = WAVEFORM_ATTRIBUTE_SUFFIXES[1]  # "wave_dx"
+
+#: The scope contract's time-axis NDAttributes
+#: (``geecs-epics/docs/scope-contract.md``, "Data"): seconds between samples and the
+#: samples recorded before the trigger, ``t_i = (i - PreTriggerSamples) *
+#: SampleInterval``.  Both together mark a stack as a native scope's — on
+#: the frames dataset (the family layout writes the first capture's there)
+#: or as per-capture datasets in the attributes group (every NDAttribute
+#: lands there).  Never the device name.
+SCOPE_SAMPLE_INTERVAL = "SampleInterval"
+SCOPE_PRE_TRIGGER_SAMPLES = "PreTriggerSamples"
+SCOPE_AXIS_ATTRIBUTES = (SCOPE_SAMPLE_INTERVAL, SCOPE_PRE_TRIGGER_SAMPLES)
+
+
+def declares_scope_axis(f: "h5py.File") -> bool:
+    """Whether the open stack carries the scope contract's time-axis attributes.
+
+    Both of :data:`SCOPE_AXIS_ATTRIBUTES`, either as attributes of the
+    frames dataset or as datasets in the attributes group.
+    """
+    frames = f.get(FRAMES_DATASET)
+    if frames is not None and all(a in frames.attrs for a in SCOPE_AXIS_ATTRIBUTES):
+        return True
+    group = f.get(ATTRIBUTES_GROUP)
+    return group is not None and all(a in group for a in SCOPE_AXIS_ATTRIBUTES)
 
 
 def _content_kind(f: "h5py.File") -> StackContent:
@@ -411,7 +441,15 @@ def _content_kind(f: "h5py.File") -> StackContent:
     if group is None or not any(
         key.endswith(f"-{_ARRAY_MARKER_SUFFIX}") for key in group
     ):
-        return "image"
+        if not declares_scope_axis(f):
+            return "image"
+        shape = f[FRAMES_DATASET].shape
+        if len(shape) in (2, 3):
+            return "scope"
+        raise ValueError(
+            f"{f.filename}: scope stack of frame shape {shape[1:]} is neither "
+            "(samples, channels) nor (samples,)"
+        )
     shape = f[FRAMES_DATASET].shape
     if len(shape) == 2:
         return "waveform"
@@ -427,22 +465,27 @@ def stack_content_kind(stack: "str | Path | h5py.File") -> StackContent:
     """What one frame of *stack* (a path, or an already-open stack) holds.
 
     ``"image"`` for a camera stack, ``"waveform"`` for a stack of 1-D
-    arrays (a scope trace: values only, its axis in the per-frame
-    ``wave_*`` attributes) and ``"lineout"`` for a stack of ``(n, 2)``
-    rows (a spectrum: its axis in column 0).
+    arrays (a scope trace through the PVA gateway: values only, its axis
+    in the per-frame ``wave_*`` attributes), ``"lineout"`` for a stack of
+    ``(n, 2)`` rows (a spectrum: its axis in column 0) and ``"scope"``
+    for a native EPICS scope's stack (``(samples, channels)`` volts per
+    capture, its time axis in the scope contract's
+    :data:`SCOPE_AXIS_ATTRIBUTES`; :mod:`geecs_data_utils.io.scope_stack`).
 
     The distinction is the renderer's and the reader's: an image is
-    pixels, an array is x-vs-y, and an ``(n, 2)`` lineout drawn as
-    pixels is a two-pixel-wide strip.  Use
+    pixels, an array is x-vs-y, and an ``(n, 2)`` lineout or a
+    two-channel capture drawn as pixels is a two-pixel-wide strip.  Use
     :func:`~geecs_data_utils.io.array1d.read_1d_data` with
     :attr:`~geecs_data_utils.io.array1d.Data1DType.PVA_STACK` to read one
-    shot of an array stack as x-vs-y.
+    shot of an array or scope stack as x-vs-y (a scope's channel is
+    ``trace_index``, A = 0).
 
     Raises
     ------
     ValueError
         The stack declares itself an array stack but its frames are
-        neither ``(n,)`` nor ``(n, 2)``.
+        neither ``(n,)`` nor ``(n, 2)``, or a scope stack whose frames
+        are neither ``(samples, channels)`` nor ``(samples,)``.
     """
     if isinstance(stack, h5py.File):
         return _content_kind(stack)
