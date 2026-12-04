@@ -901,7 +901,7 @@ class ShotTrace:
 
     kind: str  # "stack" | "missing"
     result: Optional[Data1DResult] = None
-    #: ``"lineout"`` or ``"waveform"`` — see ``stack_content_kind``.
+    #: ``"lineout"``, ``"waveform"`` or ``"scope"`` — see ``stack_content_kind``.
     content: str = ""
     path: Optional[Path] = None
     reason: str = ""
@@ -917,7 +917,7 @@ _TRACE_CONFIG = Data1DConfig(data_type=Data1DType.PVA_STACK)
 
 
 def stack_content(probe: DeviceKind) -> str:
-    """What a probed device's shots hold: ``"image"``, ``"lineout"`` or ``"waveform"``.
+    """What a probed device's shots hold: ``"image"``, ``"lineout"``, ``"waveform"`` or ``"scope"``.
 
     Takes the :func:`device_kind` probe the caller already has, so a
     gallery costs one directory scan.  Anything that is not a
@@ -940,6 +940,7 @@ def load_shot_trace(
     shot: int,
     acq_timestamp: Optional[float] = None,
     devices: Optional[list[str]] = None,
+    channel: int = 0,
 ) -> ShotTrace:
     """Resolve one device shot of an ARRAY capture stack as x-vs-y.
 
@@ -967,6 +968,9 @@ def load_shot_trace(
         The event row's device ``acq_timestamp`` (LabVIEW-epoch double).
     devices : list of str, optional
         An already-computed :func:`image_devices` listing.
+    channel : int
+        A scope stack's channel column (A = 0; ``trace_index``); the
+        gateway's single-channel stacks ignore it.
 
     Returns
     -------
@@ -996,7 +1000,12 @@ def load_shot_trace(
                 )
         else:
             index = shot - 1
-        result = read_1d_data(ShotRef(stack, index), _TRACE_CONFIG)
+        config = (
+            _TRACE_CONFIG
+            if channel == 0
+            else Data1DConfig(data_type=Data1DType.PVA_STACK, trace_index=channel)
+        )
+        result = read_1d_data(ShotRef(stack, index), config)
     # Same enumeration the image path degrades on: a malformed stack must
     # 404, never 500.
     except (IndexError, KeyError, OSError, TypeError, ValueError) as exc:
