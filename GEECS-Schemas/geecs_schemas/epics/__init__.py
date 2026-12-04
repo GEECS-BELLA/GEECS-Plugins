@@ -150,7 +150,8 @@ class ArrayDetector(_NativeEntry):
             "the simulator), so a capture is matched to a row by its stamp "
             "alone. Which run shapes admit each source is the scan worker's "
             "rule. The scan worker does not build this kind yet: an entry "
-            "refuses its environment until it does."
+            "refuses its environment until it does, and readers on an older "
+            "schema refuse the whole file."
         )
     )
 

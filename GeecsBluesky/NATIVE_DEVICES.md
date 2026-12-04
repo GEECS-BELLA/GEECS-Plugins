@@ -544,7 +544,7 @@ columns, the refusals.
 once per run (`NativeTriggerLogic`'s stop → trigger setup → capture
 start, `NativeAcquireLogic`'s restore at unstage), the run lock taken
 first (#1136, still open for the camera too), a shot =
-`HDF1:NumCaptured_RBV` advancing on an external edge at the scope's
+`HDF1:NumCaptured_RBV` advancing on an external edge at the device's
 trigger input, box-gated like a camera's line, or on the device's own
 clock (`trigger_source: free_run`) — no software trigger, since neither
 contract has one (geecs-epics' scope and spectrometer contracts); the stack `ScanNNN/<device>/<device>.h5` through `PluginPathProvider`
