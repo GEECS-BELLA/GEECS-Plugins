@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 from geecs_bluesky.exceptions import GeecsConfigurationError
 from geecs_bluesky.native_scope import (
     NOT_OPTIMIZE,
+    free_run_refusal,
     native_refusal,
 )
 from geecs_bluesky.plan_names import (
@@ -197,10 +198,10 @@ def expand_preset(  # noqa: C901, PLR0912, PLR0915
     native_devices :
         The experiment's native-devices registry — its ``devices`` (name →
         entry, judged by kind: :func:`_detector_names`) or bare names (every
-        one a camera).  A native camera has no ``.scalars`` view, so a
-        ``save_images: false`` entry for one is refused here; a positioner
-        takes none of the camera's rules.  Unset = the resolver's registry
-        (none without a resolver).
+        one a detector).  A native detector (a camera or a scope) has no
+        ``.scalars`` view, so a ``save_images: false`` entry for one is
+        refused here; a positioner takes none of the detector rules.  Unset =
+        the resolver's registry (none without a resolver).
     device_tree :
         The manager's device tree as dotted names
         (``QueueClient.allowed_device_names``).  A device with neither an
@@ -217,9 +218,10 @@ def expand_preset(  # noqa: C901, PLR0912, PLR0915
     ------
     GeecsConfigurationError
         No plan call, a plan that is not a scan verb the worker registers,
-        ``save_images: false`` on a native camera, a native camera in a
-        run shape the worker refuses at bind (``optimize`` —
-        :func:`_native_run_refusal`), or an acquisition mode the worker
+        ``save_images: false`` on a native detector, a native detector in a
+        run shape the worker refuses at bind (``optimize``, a free-running
+        scope in a strict run — :func:`_native_run_refusal`), or an
+        acquisition mode the worker
         does not run (the retired ``gated`` by name —
         :func:`~geecs_bluesky.plan_names.acquisition_refusal`).
     """
@@ -283,11 +285,14 @@ def expand_preset(  # noqa: C901, PLR0912, PLR0915
     if scalars_only:
         raise GeecsConfigurationError(
             f"preset {preset.name!r}: {', '.join(scalars_only)} is a native EPICS "
-            "camera and has no scalars-only view — set save_images: true (its "
+            "detector and has no scalars-only view — set save_images: true (its "
             "frames and stamps go to its stack)"
         )
     refusal = _native_run_refusal(
-        plan.name, [d for d in devices if d.device.casefold() in native]
+        plan.name,
+        [d for d in devices if d.device.casefold() in native],
+        free_running=_free_running_names(native_devices),
+        fly=str(plan.kwargs.get("acquisition") or "strict") == "fly",
     )
     if refusal is not None:
         raise GeecsConfigurationError(refusal)
@@ -440,49 +445,71 @@ def _axis_devices(
     return [by_reference.get(base, base)]
 
 
+def _field(entry: Any, key: str) -> Any:
+    """A registry entry's *key*: a model, a raw mapping, or a stand-in's ``None``."""
+    return entry.get(key) if isinstance(entry, Mapping) else getattr(entry, key, None)
+
+
 def _detector_names(native_devices: Collection[str] | Mapping[str, Any]) -> set[str]:
-    """The registry names the native-camera rules bind, case-folded: detector kinds only.
+    """The registry names the native-detector rules bind, case-folded: detector kinds only.
 
     A positioner (``epics_motor``) is a scan axis, never a detector — it
     has no stack, no stamp and no run-shape refusal.  A bare collection of
     names (a stand-in resolver without kinds, the tests) counts every name
-    as a camera, as does an entry without a ``kind``.
+    as a detector, as does an entry without a ``kind``.
     """
     from geecs_schemas import DETECTOR_KINDS
-
-    def kind(entry: Any) -> Any:  # a model, a raw mapping, or a stand-in's None
-        return (
-            entry.get("kind")
-            if isinstance(entry, Mapping)
-            else getattr(entry, "kind", None)
-        )
 
     if isinstance(native_devices, Mapping):
         return {
             name.casefold()
             for name, entry in native_devices.items()
-            if kind(entry) in (None, *DETECTOR_KINDS)
+            if _field(entry, "kind") in (None, *DETECTOR_KINDS)
         }
     return {name.casefold() for name in native_devices}
 
 
-def _native_run_refusal(plan_name: str, natives: list[Any]) -> str | None:
-    """The worker's bind-time refusal of a native camera's run shape, said here first.
+def _free_running_names(
+    native_devices: Collection[str] | Mapping[str, Any],
+) -> set[str]:
+    """The registry's free-running array detectors, case-folded (none from bare names)."""
+    if not isinstance(native_devices, Mapping):
+        return set()
+    return {
+        name.casefold()
+        for name, entry in native_devices.items()
+        if _field(entry, "kind") == "array_detector"
+        and _field(entry, "trigger_source") == "free_run"
+    }
 
-    *natives* are the preset's device entries the registry names.  The
-    worker refuses these shapes at bind
-    (:func:`~geecs_bluesky.plans.registry.refuse_native_run`, ``optimize``)
-    in the same words (:mod:`geecs_bluesky.native_scope`); saying so at
-    expansion keeps the preflight's device rules — which read a native
-    camera as a device with no ``acq_timestamp`` — from refusing for a
-    reason that is not the real one.  The shapes needing the worker's
-    state (a scan-mode profile, a gateway plugin camera beside it) are
-    left to the bind.
+
+def _native_run_refusal(
+    plan_name: str,
+    natives: list[Any],
+    *,
+    free_running: Collection[str] = (),
+    fly: bool = False,
+) -> str | None:
+    """The worker's bind-time refusal of a native detector's run shape, said here first.
+
+    *natives* are the preset's device entries the registry names;
+    *free_running* the registry's ``free_run`` array detectors (case-folded).
+    The worker refuses these shapes at bind
+    (:func:`~geecs_bluesky.plans.registry.refuse_native_run`: ``optimize``,
+    and a free-running scope unless the run is ``fly``) in the same words
+    (:mod:`geecs_bluesky.native_scope`); saying so at expansion keeps the
+    preflight's device rules — which read a native detector as a device
+    with no ``acq_timestamp`` — from refusing for a reason that is not the
+    real one.  The shapes needing the worker's state (a scan-mode profile,
+    a gateway plugin camera beside it) are left to the bind.
     """
     if not natives:
         return None
     if plan_name == "optimize":
         return native_refusal((d.device for d in natives), NOT_OPTIMIZE)
+    clocked = [d.device for d in natives if d.device.casefold() in free_running]
+    if clocked and not fly:
+        return free_run_refusal(clocked)
     return None
 
 

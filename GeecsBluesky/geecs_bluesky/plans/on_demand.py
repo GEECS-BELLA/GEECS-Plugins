@@ -38,9 +38,10 @@ from geecs_data_utils.shot_table import (
 from geecs_bluesky.devices.ca._view import ScalarsView, owner_of
 from geecs_bluesky.devices.detector import DEFAULT_SHOT_TIMEOUT
 from geecs_bluesky.devices.native import (
+    NativeAreaDetector,
     NativeCamera,
     NativeTriggerSource,
-    down_native_cameras,
+    down_native_detectors,
 )
 from geecs_bluesky.devices.scan_mode import ANNOUNCE
 from geecs_bluesky.shot_gate import ShotGate
@@ -349,7 +350,8 @@ class OnDemand:
         self.presses = [
             d
             for d in streams.natives
-            if d.trigger_source == NativeTriggerSource.SOFTWARE
+            if isinstance(d, NativeCamera)
+            and d.trigger_source == NativeTriggerSource.SOFTWARE
         ]
         self.columns = SlotColumns(
             [p.name for p in self.required],
@@ -364,7 +366,7 @@ class OnDemand:
         self._reported_down: set[str] = set()
         self._refused_press: set[str] = set()
         #: The gateway plugin cameras the free-running check reads (a
-        #: NativeCamera arms its own trigger mode); none in a fly run.
+        #: native detector arms its own trigger mode); none in a fly run.
         self.checked = (
             [self.progress[id(d)] for d in streams.plugin] if self.FRAME_CHECK else []
         )
@@ -520,8 +522,8 @@ class OnDemand:
         """Plan: the GEECS names of the *quiet* devices whose liveness reads down."""
         down: list[str] = []
         for p in quiet:
-            if isinstance(p.owner, NativeCamera):
-                down += yield from down_native_cameras([p.owner])
+            if isinstance(p.owner, NativeAreaDetector):
+                down += yield from down_native_detectors([p.owner])
             elif (yield from _confirmed_down([p.owner], geecs_name(p.owner))):
                 down.append(geecs_name(p.owner))
         return down

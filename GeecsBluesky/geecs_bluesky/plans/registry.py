@@ -28,7 +28,8 @@ from geecs_bluesky.devices.ca._view import owner_of
 from geecs_bluesky.devices.ca.liveness import stale_text
 from geecs_bluesky.devices.detector import GeecsDetector
 from geecs_bluesky.devices.native import (
-    refuse_native_cameras,
+    refuse_free_running,
+    refuse_native_detectors,
 )
 from geecs_bluesky.devices.native_setpoint import (
     native_set_tolerances,
@@ -187,7 +188,7 @@ def liveness_gate(
     *devices* and the trigger box's device(s)
     (:attr:`~geecs_bluesky.devices.shot_control.ShotControl.liveness_signals`):
     the gateway's ``CONNECTED`` (fail-open) for a GEECS device, its IOC for
-    a native camera, its readbacks' severity for a native setpoint device.
+    a native detector (a camera or a scope), its readbacks' severity for a native setpoint device.
     Runs before the bracket's first move and before ``open_run``: nothing
     is driven and nothing is claimed for a run this refuses.
 
@@ -638,22 +639,28 @@ def native_image_save_wrapper(
     return (yield from bpp.finalize_wrapper(plan, restore()))
 
 
-def refuse_native_run(detectors: Sequence[Any], *, shot_control: Any) -> None:
-    """Refuse a scan verb's run shape a native camera cannot take part in yet.
+def refuse_native_run(
+    detectors: Sequence[Any], *, shot_control: Any, fly: bool = False
+) -> None:
+    """Refuse a scan verb's run shape a native detector cannot take part in yet.
 
-    Called before anything moves and before the claim: a native camera
-    takes part in a strict run under a box-fired profile, required or not,
-    beside gateway plugin cameras or not (its own stream).  Refused: a
-    scan-mode profile (LabVIEW-only).  The
-    cabling check and the run lock hold at the camera's prepare.
+    Called before anything moves and before the claim: a native detector
+    (a camera or a scope) takes part in a strict run under a box-fired
+    profile, required or not, beside gateway plugin cameras or not (its own
+    stream), and in a fly run.  Refused: a scan-mode profile
+    (LabVIEW-only), and a free-running scope in a strict run (strict runs
+    are trigger-gated only).  The cabling check and the run lock hold at
+    the detector's prepare.
 
     Raises
     ------
     GeecsConfigurationError
-        Naming the native camera(s) and the reason.
+        Naming the native detector(s) and the reason.
     """
     if shot_control.use_scan_mode:
-        refuse_native_cameras(detectors, NOT_SCAN_MODE)
+        refuse_native_detectors(detectors, NOT_SCAN_MODE)
+    if not fly:
+        refuse_free_running(detectors)
 
 
 def resolve_required(per_shot: Sequence[Any], required: Any) -> list[Any]:
@@ -819,7 +826,7 @@ def strict_plan(  # noqa: C901, PLR0915
             shot_period = DEFAULT_TICK_PERIOD_S
         bound_args = signature.bind_partial(*args, **kwargs).arguments
         detectors = list(bound_args.get("detectors") or ())
-        refuse_native_run(detectors, shot_control=shot_control)
+        refuse_native_run(detectors, shot_control=shot_control, fly=fly)
         refuse_listed_witness(detectors)
         per_shot = [d for d in detectors if is_per_shot(d)]
         _refuse_twice_listed(per_shot)

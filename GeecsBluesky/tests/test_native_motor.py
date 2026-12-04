@@ -188,15 +188,16 @@ def test_an_axis_that_would_shadow_the_noun_is_refused(axis: str) -> None:
 def test_a_kind_the_worker_does_not_build_refuses_to_open() -> None:
     """A schema kind without a noun here fails loudly at environment open, not with a traceback.
 
-    ``array_detector`` is in the schema (and ``DETECTOR_KINDS``) before its
-    noun lands: an entry must refuse the environment, never be skipped.
+    Every kind the schema knows today is built, so a stand-in entry plays
+    the next one: a schema that gains a kind before its noun lands must
+    refuse the environment, never skip the entry.
     """
-    registry = _registry(
-        U_Scope={"kind": "array_detector", "trigger_source": "external"}
-    )
+    from types import SimpleNamespace
+
+    registry = SimpleNamespace(devices={"U_Next": SimpleNamespace(kind="next_kind")})
     with pytest.raises(
         GeecsConfigurationError,
-        match="'U_Scope' is a native 'array_detector'.*does not build",
+        match="'U_Next' is a native 'next_kind'.*does not build",
     ):
         GeecsNamespace(ROSTER, file_plugin_hosts=None, native_devices=registry)
 
