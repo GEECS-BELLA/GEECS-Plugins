@@ -336,10 +336,12 @@ class ProgressOut(BaseModel):
         description="The devices that delivered last on the most shots",
     )
     num_points: Optional[int] = Field(
-        default=None, description="The trajectory's positions"
+        default=None,
+        description="The trajectory's positions; None for a run that moves nothing",
     )
     step: Optional[int] = Field(
-        default=None, description="The position being visited, from 1, in visit order"
+        default=None,
+        description="The position being visited, from 1, in visit order; None for a run that moves nothing",
     )
     bin_number: Optional[int] = Field(
         default=None,

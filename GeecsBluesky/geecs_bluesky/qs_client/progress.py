@@ -110,17 +110,20 @@ class RunProgress(BaseModel):
         description="The devices that delivered last on the most rows, most first",
     )
     num_points: Optional[int] = Field(
-        default=None, description="The trajectory's positions (start ``num_points``)"
+        default=None,
+        description="The trajectory's positions (start ``num_points``); None for a "
+        "run with no ``motors`` (a count's ``num_points`` is its shots)",
     )
     step: Optional[int] = Field(
         default=None,
         description="The position being visited, from 1, in visit order: one more "
-        "each time the rows' ``bin_number`` changes",
+        "each time the rows' ``bin_number`` changes; None for a run with no "
+        "``motors``",
     )
     bin_number: Optional[int] = Field(
         default=None,
         description="The latest row's bin: its place in the authored order, which a "
-        "random-order sweep visits shuffled",
+        "random-order sweep visits shuffled; None for a run with no ``motors``",
     )
     positions: list[AxisPosition] = Field(
         default_factory=list,
@@ -229,7 +232,8 @@ class ProgressStream:
             day=_scan_day(doc.get("scan_tag")),
             plan_name=_as_str(doc.get("plan_name")),
             planned_total=_planned_total(doc),
-            num_points=_as_int(doc.get("num_points")),
+            # A count's num_points is its shots: positions only when it moves.
+            num_points=_as_int(doc.get("num_points")) if doc.get("motors") else None,
             positions=self._where.positions(),
             state="running",
             updated_at=now,
@@ -511,7 +515,9 @@ class _RowPosition:
         return motor
 
     def write(self, progress: RunProgress) -> None:
-        """Set the picture's position fields."""
+        """Set the picture's position fields (none for a run that moves nothing)."""
+        if not self.motors:
+            return
         progress.step = self.step
         progress.bin_number = self.bin
         progress.positions = self.positions()

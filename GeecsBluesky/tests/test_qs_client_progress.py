@@ -301,3 +301,16 @@ def test_a_new_run_resets_the_position() -> None:
     stream.on_document("start", {"uid": "run-c", "plan_name": "count"})
     snap = stream.snapshot()
     assert snap.positions == [] and snap.step is None and snap.bin_number is None
+
+
+def test_a_count_reports_no_position() -> None:
+    stream = ProgressStream()
+    stream.on_document("start", {"uid": "c", "plan_name": "count", "num_points": 10})
+    stream.on_document("descriptor", {"uid": "p", "name": "primary"})
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 1, "data": {"bin_number": 1}}
+    )
+    snap = stream.snapshot()
+    assert snap.shots_done == 1
+    assert (snap.num_points, snap.step, snap.bin_number) == (None, None, None)
+    assert snap.positions == []
