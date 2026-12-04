@@ -270,6 +270,9 @@ class ScanModeControl:
         self._shot = 0
         self._last_path: str | None = None
         self._acked_devices: tuple[str, ...] = ()
+        #: Every run device the entry announced to, the ones it later left
+        #: out included: never a bystander (only its own ack puts it in).
+        self._entry_devices: frozenset[str] = frozenset()
         self._entry_task: asyncio.Task[None] | None = None
 
     @property
@@ -290,22 +293,27 @@ class ScanModeControl:
 
         A device in scan mode sends its values once per announced shot, so
         its readbacks are still between shots.  ``ScanStart`` is multicast:
-        besides the run devices that acknowledged it, every other enabled
-        device of the experiment whose ``scanmode_lock`` is not
-        ``disabled`` enters too — a mover such as a delay generator
-        included — though the entry waits for none of them.  A run device
-        that did not acknowledge is not in scan mode.  Nothing is in scan
-        mode before the first acknowledgement or after the exit.
+        besides the run devices that acknowledged it, every other device of
+        the experiment whose DB ``scanmode_lock`` is explicitly ``enabled``
+        enters too — a mover such as a delay generator included — though
+        the entry waits for none of them.  A null or unreadable lock is not
+        taken as ``enabled`` here: the mark only ever relaxes a move's
+        readback confirm, so it needs the DB's word.  A run device that did
+        not acknowledge is not in scan mode.  Nothing is in scan mode before
+        the first acknowledgement or after the exit.  Names compare
+        case-insensitively.
         """
         if not acked:
             return ()
-        others = (
-            (set(self._device_endpoints) | set(self.scan_mode_locks))
-            - self.scan_mode_disabled
-            - set(self._run_devices)
-            - set(acked)
+        excluded = {d.casefold() for d in self._entry_devices | set(acked)}
+        others = sorted(
+            device
+            for device, lock in self.scan_mode_locks.items()
+            if lock is not None
+            and lock.strip().lower() == "enabled"
+            and device.casefold() not in excluded
         )
-        return (*acked, *sorted(others))
+        return (*acked, *others)
 
     # ------------------------------------------------------------ building
 
@@ -649,6 +657,7 @@ class ScanModeControl:
         check_announce_address(announced, local_ip)
         server = await self._open_channels(local_ip, announced, ports)
         self._run_devices = devices
+        self._entry_devices = frozenset(devices)
         self._scan_parameter = entry.scan_parameter
         self._local_ip, self._announced_as = local_ip, announced
         self._shot = 0

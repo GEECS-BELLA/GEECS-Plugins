@@ -9,9 +9,9 @@ check-values against the DB tolerance before answering ``no error``).
 
 :class:`~geecs_bluesky.devices.scan_mode.ScanModeControl` is the one writer:
 while a run is in scan mode it marks every device in it — the run devices
-that acknowledged ``ScanStart`` and every other enabled device whose
-``scanmode_lock`` is not ``disabled`` (the multicast reaches them all) —
-and clears them on every exit.  One worker drives one run at a time, so a process-wide set is
+that acknowledged ``ScanStart`` and every other device whose DB
+``scanmode_lock`` is ``enabled`` (the multicast reaches them all) — and
+clears them on every exit.  One worker drives one run at a time, so a process-wide set is
 the run's state.  Names compare case-insensitively, as GEECS names do.
 """
 

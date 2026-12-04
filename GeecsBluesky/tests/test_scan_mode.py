@@ -296,17 +296,25 @@ def test_every_device_in_scan_mode_is_paused_until_the_exit(
     # A device in scan mode sends its values once per announced shot; the
     # paused set is what tells a readback-confirming move so
     # (devices/scan_pause.py).  ScanStart is multicast, so besides the run
-    # devices that acknowledged it, every other enabled device whose lock is
-    # not disabled is in it too — a mover such as a delay generator (scans
+    # devices that acknowledged it, every other device whose DB lock is
+    # enabled is in it too — a mover such as a delay generator (scans
     # 064–067 of 26_1203: DDG-AA-SRS2 scanned under a scan-mode profile).
     from geecs_bluesky.devices.scan_pause import is_paused
 
     stack.start()
     endpoints = {name: (LOOPBACK, port) for name, port in stack.ports.items()}
-    endpoints |= {"DDG-Delay": (LOOPBACK, 1), "U_Free": (LOOPBACK, 2)}
+    endpoints |= {
+        "DDG-Delay": (LOOPBACK, 1),
+        "U_Free": (LOOPBACK, 2),
+        "U_Null": (LOOPBACK, 3),
+    }
     control = stack.make_control(
         device_endpoints=endpoints,
-        scan_mode_locks={"DDG-Delay": "enabled", "U_Free": " Disabled "},
+        scan_mode_locks={
+            "DDG-Delay": " Enabled ",
+            "U_Free": "disabled",
+            "U_Null": None,
+        },
     )
     assert not is_paused(CAM)
     RE(bps.mv(control, EnterScanMode((CAM, BOX), "Shot #")))
@@ -315,8 +323,29 @@ def test_every_device_in_scan_mode_is_paused_until_the_exit(
     assert is_paused(BOX)  # a run device that acknowledged
     assert is_paused("ddg-delay")  # a bystander the multicast put in scan mode
     assert not is_paused("U_Free")  # its lock is disabled: never in scan mode
+    # A null lock relaxes nothing: the mark only weakens a move's readback
+    # confirm, so it takes the DB's explicit word.
+    assert not is_paused("U_Null")
     RE(bps.mv(control, EXIT))
     assert not any(is_paused(d) for d in (CAM, BOX, "DDG-Delay"))
+
+
+def test_a_run_device_left_out_silent_is_not_paused(
+    RE: RunEngine, stack: Stack
+) -> None:
+    # An optional run device that never acknowledged is not in scan mode,
+    # even with its lock enabled: only its own ack would put it there.
+    from geecs_bluesky.devices.scan_pause import is_paused
+
+    stack.start(**{CAM: {"acknowledge": False}})
+    control = stack.make_control(
+        ack_timeout_s=0.3, scan_mode_locks={CAM.upper(): "enabled", BOX: "enabled"}
+    )
+    RE(bps.mv(control, EnterScanMode((CAM, BOX), "Shot #", optional=(CAM,))))
+    assert control.run_devices == (BOX,)
+    assert is_paused(BOX) and not is_paused(CAM)
+    RE(bps.mv(control, EXIT))
+    assert not is_paused(BOX)
 
 
 def test_a_refused_entry_leaves_nothing_paused(RE: RunEngine, stack: Stack) -> None:
