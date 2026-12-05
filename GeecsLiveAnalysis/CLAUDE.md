@@ -1,0 +1,69 @@
+# GeecsLiveAnalysis: Developer Context for Claude
+
+A live analysis. It runs a GEECS-Analysis recipe on each frame of a device's
+raw PVA stream and serves the results as PVs, from a pythonSoftIOC: one
+process (one container) per analysis, on the device's host. The names it
+serves are `PV_CONTRACT.md`. The facility's rule for it is decision 25 in
+the private facility repo (`geecs-epics/docs/decisions.md`).
+
+## Layout
+
+```
+geecs_live_analysis/
+  config.py     # InstanceConfig (prefix, stream, recipe, sample layout, flag rules); read_recipe (bytes + sha256)
+  analysis.py   # compile_live (refuses what a live host cannot bind); Analyzer: RawFrame -> Result; the flag bits
+  source.py     # LatestSlot (newest frame wins, the rest counted as dropped); PvaSource (one p4p monitor)
+  ioc.py        # Records: the softioc records of PV_CONTRACT.md and posting a Result to them
+  __main__.py   # geecs-live-analysis <instance.yaml>: build, iocInit, monitor, analyse forever
+deploy/
+  Dockerfile    # the image; context = the repository root
+tests/
+  test_analysis.py  # the core's numbers, the sample, the flags, the refusals
+  test_source.py    # the slot; NTNDArray id, stamp and copy
+  test_ioc.py       # end to end on loopback: a p4p fake camera in, the real command, aioca reads
+```
+
+## Rules
+
+- **One algorithm, one home.** Every number comes from GEECS-Analysis'
+  `analyze_compiled` on the raw frame, the call ScanAnalysis and the
+  optimizer make. This package computes no analysis of its own beyond
+  two host values on the raw frame (`raw_max`, `saturated_pixels`). A
+  new analysis is a GEECS-Analysis measure, never code here.
+  `test_scalars_are_the_cores_own` pins it.
+- **Raw frames only.** The stream is the driver's own NTNDArray (an
+  areaDetector camera's `PVA:OUTPUT`), never a frame after a transform or
+  ROI plugin. The frames are then the ones a scan saves, so a recipe
+  means the same thing live and offline.
+- **A failed frame is a flagged result.** An exception from the core
+  becomes that frame's `NoResult` flag, NaN scalars and `LastError_RBV`.
+  It never ends the IOC.
+- **The analysis judges no result.** Flags report conditions, and a
+  client's masks decide what they mean. A saturated spot keeps its
+  numbers.
+- **Newest frame wins.** A frame not yet analysed when a newer one
+  arrives is dropped and counted, so a slow recipe shows as
+  `Dropped_RBV` rather than as lag.
+- **The frame's stamp everywhere.** Every per-frame record is set with
+  the NTNDArray's `timeStamp` (`TSE=-2`). The sample is set last, so a
+  monitor on it sees the frame's other records already posted.
+- **The sample is append-only.** Elements are added only at the end
+  (`PV_CONTRACT.md`).
+- **Refused at start:** a line recipe, frame or table inputs, a
+  per-shot-scalar measure, a service measure. `compile_document` refuses
+  the inputs itself when no source host is given, as it does for the
+  optimizer.
+- **Imports:** GEECS-Analysis, GEECS-Schemas and GEECS-Data-Utils only
+  (the `live-analysis-edges` import contract). Nothing imports this
+  package: it is consumed as PVs (`gateways-are-services`).
+
+## Not yet (the facility arc's next slices)
+
+Settings that can be changed live, calibration inputs, PV inputs from
+other devices, and the published image's CI workflow.
+
+## Tests
+
+From the package dir: `poetry install --with dev && poetry run pytest -q`.
+`test_ioc.py` starts the real command in a subprocess on 127.0.0.1, on
+ports picked at random, with every automatic address list off.

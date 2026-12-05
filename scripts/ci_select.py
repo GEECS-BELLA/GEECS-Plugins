@@ -82,6 +82,7 @@ OWN_ENV_PKGS = (
     "GeecsCanopy",
     "GeecsConfigurator",
     "GeecsControlRoom",
+    "GeecsLiveAnalysis",
     "GeecsLogbook",
     "GeecsPvaGateway",
     "GeecsScanner",

@@ -1,0 +1,27 @@
+# The live analysis image: GeecsLiveAnalysis and the three packages it
+# imports, at the versions its poetry.lock pins. Context = the repository
+# root, filtered by Dockerfile.dockerignore:
+#   docker build -f GeecsLiveAnalysis/deploy/Dockerfile -t geecs-live-analysis .
+FROM python:3.11-slim
+
+# opencv-python (GEECS-Analysis) needs these two system libraries.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir "poetry>=2,<3" \
+    && useradd --create-home --uid 1000 analysis
+
+# The path dependencies keep their relative layout; Poetry installs them
+# from it, so the sources stay in the image.
+COPY GEECS-Schemas /src/GEECS-Schemas
+COPY GEECS-Data-Utils /src/GEECS-Data-Utils
+COPY GEECS-Analysis /src/GEECS-Analysis
+COPY GeecsLiveAnalysis /src/GeecsLiveAnalysis
+WORKDIR /src/GeecsLiveAnalysis
+RUN poetry config virtualenvs.create false \
+    && poetry install --only main --no-interaction --no-ansi \
+    && pip uninstall -y poetry
+
+USER analysis
+ENTRYPOINT ["geecs-live-analysis"]
+CMD ["/config/instance.yaml"]

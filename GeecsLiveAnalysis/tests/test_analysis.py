@@ -1,0 +1,164 @@
+"""The analyzer: the scan's numbers on live frames, the sample and its flags."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+import yaml
+from conftest import RECIPE, spot
+from geecs_analysis.engine.compiled import analyze_compiled
+
+from geecs_live_analysis.analysis import (
+    FLAG_NO_BEAM,
+    FLAG_NO_RESULT,
+    FLAG_SATURATED,
+    Analyzer,
+    LiveRecipeError,
+    RawFrame,
+)
+from geecs_live_analysis.config import load_config, read_recipe
+
+
+def make(instance_path) -> Analyzer:
+    config = load_config(instance_path)
+    return Analyzer(config, read_recipe(config.recipe))
+
+
+def test_scalars_are_the_cores_own(instance_path):
+    """The live value is the core's value for the same recipe and frame: no second copy."""
+    analyzer = make(instance_path)
+    data = spot()
+    result = analyzer.analyze(RawFrame(data, 41, 1700000000.5))
+    offline = analyze_compiled(data, analyzer.recipe)
+    assert set(result.scalars) == set(
+        analyzer.recipe.analysis.measure.emitted_scalars()
+    )
+    for key, value in result.scalars.items():
+        assert value == pytest.approx(float(offline.scalars[key]), nan_ok=True), key
+    assert result.scalars["x_CoM"] == pytest.approx(70.0, abs=0.5)
+    assert result.scalars["y_CoM"] == pytest.approx(50.0, abs=0.5)
+
+
+def test_sample_layout(instance_path):
+    analyzer = make(instance_path)
+    result = analyzer.analyze(RawFrame(spot(), 41, 1700000000.5))
+    assert analyzer.sample_names == (
+        "UniqueId",
+        "Flags",
+        "x_CoM",
+        "y_CoM",
+        "image_total",
+        "saturated_pixels",
+    )
+    assert result.sample[0] == 41.0
+    assert result.sample[1] == 0.0
+    assert result.sample[2:5] == (
+        result.scalars["x_CoM"],
+        result.scalars["y_CoM"],
+        result.scalars["image_total"],
+    )
+    assert result.flags == 0
+    assert result.error == ""
+    assert result.elapsed_ms > 0
+
+
+def test_saturation_is_reported_not_judged(instance_path):
+    """A saturated spot sets the flag and keeps its numbers: the client decides."""
+    analyzer = make(instance_path)
+    result = analyzer.analyze(RawFrame(spot(peak=9000.0), 1, 0.0))
+    assert result.flags == FLAG_SATURATED
+    assert result.host["saturated_pixels"] > 0
+    assert result.sample[-1] == result.host["saturated_pixels"]
+    assert math.isfinite(result.scalars["x_CoM"])
+
+
+def test_no_beam(instance_path):
+    analyzer = make(instance_path)
+    result = analyzer.analyze(RawFrame(np.full((120, 160), 10, np.uint16), 2, 0.0))
+    assert result.flags & FLAG_NO_BEAM
+
+
+def test_a_failed_frame_is_a_flagged_result(instance_path):
+    """An exception in the core is one frame's NoResult, never the IOC's end."""
+    analyzer = make(instance_path)
+    result = analyzer.analyze(RawFrame(np.zeros(5, np.uint16), 3, 0.0))
+    assert result.flags & FLAG_NO_RESULT
+    assert result.error
+    assert all(math.isnan(v) for v in result.scalars.values())
+    assert result.sample[0] == 3.0
+
+
+def test_unknown_sample_element_is_refused(tmp_path, instance):
+    instance["sample"]["elements"] = ["x_CoM", "x_centroid"]
+    path = tmp_path / "bad.yaml"
+    path.write_text(yaml.safe_dump(instance))
+    with pytest.raises(LiveRecipeError, match="x_centroid"):
+        make(path)
+
+
+def test_saturated_pixels_needs_a_level(tmp_path, instance):
+    instance["saturation"] = None
+    path = tmp_path / "bad.yaml"
+    path.write_text(yaml.safe_dump(instance))
+    with pytest.raises(LiveRecipeError, match="saturation level"):
+        make(path)
+
+
+@pytest.mark.parametrize(
+    "change, match",
+    [
+        (
+            {
+                "steps": [{"step": "background_frame", "source": "bg"}],
+                "inputs": {"bg": {"path": "/data/bg.npy"}},
+            },
+            "need a source host",
+        ),
+        (
+            {
+                "input": {
+                    "kind": "line",
+                    "file_tail": ".txt",
+                    "loading": {"data_type": "tsv"},
+                },
+                "steps": [],
+                "measure": {"kind": "line"},
+            },
+            "camera frames",
+        ),
+        (
+            {
+                "measure": {
+                    "kind": "magspec",
+                    "calibration": {"kind": "dnn_axis", "camera_number": 1},
+                    "camera_table": "camera_table",
+                    "trajectory_table": "trajectory_table",
+                    "energy_range": [1.0, 100.0],
+                    "magnetic_field_column": "Teslameter Field",
+                },
+                "inputs": {
+                    "camera_table": {"table": "cal/camera.tsv"},
+                    "trajectory_table": {"table": "cal/trajectory.tsv"},
+                },
+            },
+            "need a source host",
+        ),
+    ],
+    ids=["frame input", "line input", "tables and a per-shot field"],
+)
+def test_recipes_this_host_cannot_bind_are_refused(tmp_path, instance, change, match):
+    recipe = {**RECIPE, **change}
+    (tmp_path / "UC_TestFocus.yaml").write_text(yaml.safe_dump(recipe))
+    path = tmp_path / "instance.yaml"
+    path.write_text(yaml.safe_dump(instance))
+    with pytest.raises(LiveRecipeError, match=match):
+        make(path)
+
+
+def test_recipe_identity_changes_with_its_bytes(recipe_path):
+    first = read_recipe(recipe_path).identity
+    recipe_path.write_text(recipe_path.read_text() + "\n# tuned\n")
+    second = read_recipe(recipe_path).identity
+    assert first.startswith("UC_TestFocus.yaml@") and first != second

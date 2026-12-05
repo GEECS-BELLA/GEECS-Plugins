@@ -1,0 +1,110 @@
+"""An instance: which stream, which recipe, and what the IOC serves from it.
+
+One YAML file per instance (the facility repo keeps them, one per analysis
+folder). The recipe is the analysis-configs document a scan's analysis
+runs, read whole and compiled by GEECS-Analysis; the instance adds only
+what a live host needs and a recipe has no place for: the PV prefix, the
+stream, the loop sample's layout and the conditions reported as flags.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+#: Values the host computes from the raw frame itself, beside the recipe's
+#: scalars: a sample element or a no-beam rule may name them.
+HOST_VALUES = ("raw_max", "saturated_pixels")
+
+
+class NoBeamRule(BaseModel):
+    """Flag ``NoBeam`` when a value is below a level (or not finite)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: str = Field(..., description="A recipe scalar or a host value.")
+    below: float
+
+
+class SampleLayout(BaseModel):
+    """The loop sample's values after its fixed head (``UniqueId``, ``Flags``).
+
+    Append-only: a client reads by index, so a new element goes at the
+    end and an element is never removed or reordered while a loop reads it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    elements: tuple[str, ...] = Field(..., min_length=1)
+
+    @field_validator("elements")
+    @classmethod
+    def _unique(cls, elements: tuple[str, ...]) -> tuple[str, ...]:
+        if len(set(elements)) != len(elements):
+            raise ValueError("sample elements repeat a name")
+        return elements
+
+
+class InstanceConfig(BaseModel):
+    """One live analysis instance."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    prefix: str = Field(
+        ..., description="The analysis's own prefix, `<experiment>:<analysis>:`."
+    )
+    stream: str = Field(
+        ..., description="The device's raw NTNDArray PV (the driver's PVA plugin)."
+    )
+    recipe: Path = Field(..., description="The recipe document; relative to this file.")
+    sample: SampleLayout
+    saturation: float | None = Field(
+        None,
+        description="Raw counts at or above which a pixel is saturated; unset, never flagged.",
+    )
+    no_beam: NoBeamRule | None = None
+    prec: int = Field(3, ge=0, le=12, description="PREC of the scalar records.")
+
+    @field_validator("prefix")
+    @classmethod
+    def _prefix(cls, prefix: str) -> str:
+        if not prefix.endswith(":") or prefix.count(":") < 2:
+            raise ValueError("prefix is `<experiment>:<analysis>:`, ending with ':'")
+        return prefix
+
+
+@dataclass(frozen=True)
+class RecipeFile:
+    """A recipe as read: its parsed document and the identity of its bytes."""
+
+    path: Path
+    document: dict
+    sha256: str
+
+    @property
+    def identity(self) -> str:
+        """``<file name>@<first 12 hex of sha256>``: what a result came from."""
+        return f"{self.path.name}@{self.sha256[:12]}"
+
+
+def load_config(path: Path) -> InstanceConfig:
+    """Read and validate an instance file; a relative recipe path is the file's sibling."""
+    path = Path(path)
+    data = yaml.safe_load(path.read_text())
+    config = InstanceConfig.model_validate(data)
+    if not config.recipe.is_absolute():
+        config = config.model_copy(update={"recipe": path.parent / config.recipe})
+    return config
+
+
+def read_recipe(path: Path) -> RecipeFile:
+    """Read a recipe document and hash its bytes (the hash is the served identity)."""
+    raw = Path(path).read_bytes()
+    document = yaml.safe_load(raw)
+    if not isinstance(document, dict):
+        raise ValueError(f"{path}: not a recipe document")
+    return RecipeFile(Path(path), document, hashlib.sha256(raw).hexdigest())
