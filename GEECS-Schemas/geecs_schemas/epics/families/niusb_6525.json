@@ -9,7 +9,7 @@
     {"name": "model", "suffix": "Model", "type": "readback", "label": "model", "text": "string"},
     {"name": "serial", "suffix": "SerialNumber", "type": "readback", "label": "serial number", "text": "string", "level": "expert"},
     {"name": "firmware", "suffix": "Firmware", "type": "readback", "label": "firmware folder", "text": "char_array", "level": "expert"},
-    {"name": "all_off", "suffix": "AllOff", "type": "command", "label": "every relay off (after an IOC start: makes the relays known)", "writable": true, "confirm": "hazard"},
+    {"name": "all_off", "suffix": "AllOff", "type": "command", "label": "all relays off", "writable": true, "confirm": "hazard"},
     {"name": "bo_word", "suffix": "BoWord", "type": "setpoint", "label": "all eight relays (0-255, bit n = Bo<n+1>)", "writable": true, "readback": "bo_word_rbv", "confirm": "hazard", "fields": ["DRVH", "DRVL", "SEVR", "STAT"], "archive": true},
     {"name": "bo_word_rbv", "suffix": "BoWord_RBV", "type": "readback", "label": "all eight relays as last written (INVALID until known)", "fields": ["SEVR", "STAT"], "archive": true},
     {"name": "bo1", "suffix": "Bo1", "type": "bit", "label": "Bo1 (P0.0)", "writable": true, "readback": "bo1_rbv", "archive": true},
