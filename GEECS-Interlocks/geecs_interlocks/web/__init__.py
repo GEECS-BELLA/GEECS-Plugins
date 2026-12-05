@@ -18,8 +18,15 @@ Routes (JSON for the browser only — every file this package writes is YAML):
 
 ``POST /api/arm`` ``{"operator", "interlock"?}``
     Arm the settings checks (of one interlock, when named): ``Monitor.arm``.
-``POST /api/reload`` ``{"operator"}``
-    Re-read the running configuration file: ``Engine.reload``.
+``GET /api/configs``
+    The configuration running now and the ones saved beside it
+    (``{"running", "saved"}``), for a client that offers a switch.
+
+``POST /api/reload`` ``{"operator", "config"?}``
+    Re-read the running configuration file (``Engine.reload``), or, with
+    ``config``, switch to that saved configuration (``Engine.switch``: a
+    name ``/api/configs`` lists, never a path). A switch lasts until the
+    server restarts, which runs the file it was started with.
 
 The two actions act on the server, never on the experiment. Each needs the
 operator's name (400 without it), is logged with it, and answers the
@@ -76,6 +83,17 @@ class ActionIn(BaseModel):
     interlock: str | None = Field(
         None, description="Arm this interlock only (arm; ignored by reload)"
     )
+    config: str | None = Field(
+        None,
+        description="Reload: switch to this saved configuration (a name, never a path)",
+    )
+
+
+class ConfigsOut(BaseModel):
+    """The configuration running now (``None``: no file) and the ones saved beside it."""
+
+    running: str | None
+    saved: list[str] = Field(default_factory=list)
 
 
 class ActionOut(BaseModel):
@@ -325,11 +343,21 @@ def _add_actions(app: FastAPI, engine: Engine) -> None:
         logger.info("%s by %s", message, operator)
         return _answer(ActionOut(ok=True, message=message, armed=armed))
 
+    @app.get("/api/configs", response_model=ConfigsOut)
+    def configs() -> ConfigsOut:
+        running = engine.path.stem if engine.path is not None else None
+        return ConfigsOut(running=running, saved=engine.configurations())
+
     @app.post("/api/reload", response_model=ActionOut, dependencies=json_only)
     def reload(body: ActionIn) -> JSONResponse:
         operator = _operator(body)
-        logger.info("reload asked by %s", operator)
-        result = engine.reload()
+        name = (body.config or "").strip() or None
+        if name is None:
+            logger.info("reload asked by %s", operator)
+            result = engine.reload()
+        else:
+            logger.info("switch to %s asked by %s", name, operator)
+            result = engine.switch(name)
         log = logger.info if result.ok else logger.warning
         log("%s (by %s)", result.message, operator)
         return _answer(ActionOut(ok=result.ok, message=result.message))
@@ -338,6 +366,7 @@ def _add_actions(app: FastAPI, engine: Engine) -> None:
 __all__ = [
     "ActionIn",
     "ActionOut",
+    "ConfigsOut",
     "EVENTS_DEFAULT",
     "STREAM_HZ",
     "create_app",

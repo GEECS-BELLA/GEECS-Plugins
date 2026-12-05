@@ -3,10 +3,17 @@
 :func:`fit_curve` fits ``y(x)`` over the finite pairs with one of
 :data:`FitModel` and returns a :class:`CurveFit`: the parameters with
 standard errors, derived widths, ``r2``, and enough to evaluate the curve
-again (:meth:`CurveFit.evaluate`, :meth:`CurveFit.curve`). The fit is
-unweighted; the standard errors come from the covariance scaled by the
-residual variance (``chi2 / (n - p)``), so they assume equal, unknown
-per-point errors.
+again (:meth:`CurveFit.evaluate`, :meth:`CurveFit.curve`). Unweighted
+(the plotter's case), the standard errors come from the covariance scaled
+by the residual variance (``chi2 / (n - p)``), so they assume equal,
+unknown per-point errors. Given ``sigma`` — each point's known standard
+error — the fit is weighted by ``1/sigma²`` and the covariance is
+**absolute**, not rescaled by the residuals: the errors are what those
+``sigma`` imply, defined even for an exact fit, and ``chi2`` says whether
+the model and the errors agree. :attr:`CurveFit.covariance` holds the
+whole matrix and :meth:`CurveFit.gradient` the curve's derivative in each
+parameter, so a caller can predict how a further point would shrink an
+error.
 
 The models (``x0`` is ``center``, ``C`` is ``offset``; the ``_no_offset``
 kinds fix ``C = 0``):
@@ -151,6 +158,17 @@ class CurveFit(BaseModel):
     x_shift: float = Field(
         0.0, description="The polynomial's origin: its powers are of x - x_shift."
     )
+    weighted: bool = Field(
+        False, description="Fitted with known per-point errors (absolute covariance)."
+    )
+    chi2: Number = Field(
+        math.nan,
+        description="Sum of squared residuals over sigma²; NaN when unweighted.",
+    )
+    covariance: list[list[Number]] = Field(
+        default_factory=list,
+        description="The parameters' covariance, in their order; empty with no fit.",
+    )
     error: str | None = None
     notes: list[str] = Field(default_factory=list)
 
@@ -180,8 +198,33 @@ class CurveFit(BaseModel):
         """Evaluate the fitted curve at ``x``; refuses a fit that was not made."""
         if not self.ok:
             raise ValueError(f"no fit to evaluate: {self.error}")
+        values = np.array([p.value for p in self.parameters], dtype=np.float64)
+        return self._evaluate_at(np.asarray(x, dtype=np.float64), values)
+
+    def gradient(self, x: Sequence[float] | np.ndarray) -> np.ndarray:
+        """The fitted curve's derivative in each parameter at ``x``, shape ``(len(x), p)``.
+
+        Central differences, each step a millionth of the parameter (or of
+        the fitted ``x`` range, whichever is larger), so a centre far from
+        zero is stepped on the scale of the data, not of its value.
+        """
+        if not self.ok:
+            raise ValueError(f"no fit to differentiate: {self.error}")
         xs = np.asarray(x, dtype=np.float64)
-        values = [p.value for p in self.parameters]
+        values = np.array([p.value for p in self.parameters], dtype=np.float64)
+        span = float(self.x_max - self.x_min) or 1.0
+        columns = []
+        for i, value in enumerate(values):
+            step = 1e-6 * max(abs(value), span)
+            up, down = values.copy(), values.copy()
+            up[i] += step
+            down[i] -= step
+            columns.append(
+                (self._evaluate_at(xs, up) - self._evaluate_at(xs, down)) / (2 * step)
+            )
+        return np.stack(columns, axis=-1)
+
+    def _evaluate_at(self, xs: np.ndarray, values: np.ndarray) -> np.ndarray:
         if self.model == "polynomial":
             return np.polynomial.polynomial.polyval(xs - self.x_shift, values)
         function, _ = _NONLINEAR[self.model]
@@ -267,7 +310,7 @@ def _stderrs(cov: np.ndarray) -> np.ndarray:
 
 
 def _notes(
-    model: str, values: np.ndarray, errors: np.ndarray, exact: bool
+    model: str, values: np.ndarray, errors: np.ndarray, exact: bool, weighted: bool
 ) -> list[str]:
     """Say why standard errors are missing, and when the power is pinned."""
     notes: list[str] = []
@@ -275,7 +318,7 @@ def _notes(
         math.isclose(values[3], bound, rel_tol=1e-3) for bound in POWER_BOUNDS
     ):
         notes.append(f"the power sits on its bound {values[3]:.3g}")
-    if exact:
+    if exact and not weighted:
         notes.append(
             f"{len(values)} points for {len(values)} parameters: the curve is"
             " exact and has no standard errors"
@@ -296,9 +339,16 @@ def _poly_condition(xs: np.ndarray, order: int) -> float:
 
 
 def _solve_polynomial(
-    xs: np.ndarray, ys: np.ndarray, order: int, exact: bool
+    xs: np.ndarray, ys: np.ndarray, order: int, exact: bool, sigma: np.ndarray | None
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Coefficients by ascending power and their covariance (NaN when exact)."""
+    """Coefficients by ascending power and their covariance.
+
+    Unweighted, the covariance is residual-scaled and NaN when exact;
+    weighted, it is the absolute ``(Aᵀ W A)⁻¹``, defined when exact too.
+    """
+    if sigma is not None:
+        coefficients, cov = np.polyfit(xs, ys, order, w=1.0 / sigma, cov="unscaled")
+        return coefficients[::-1], cov[::-1, ::-1]
     if exact:
         values = np.polyfit(xs, ys, order)[::-1]
         return values, np.full((order + 1, order + 1), np.nan)
@@ -307,13 +357,18 @@ def _solve_polynomial(
 
 
 def _solve_nonlinear(
-    model: str, xs: np.ndarray, ys: np.ndarray, max_evaluations: int
+    model: str,
+    xs: np.ndarray,
+    ys: np.ndarray,
+    max_evaluations: int,
+    sigma: np.ndarray | None,
+    initial: Sequence[float] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Bounded least squares from :func:`_initial_guess`; raises when it fails."""
+    """Bounded least squares from ``initial`` or :func:`_initial_guess`; raises when it fails."""
     from scipy.optimize import OptimizeWarning, curve_fit
 
     function, names = _NONLINEAR[model]
-    guess = _initial_guess(model, xs, ys)
+    guess = list(initial) if initial is not None else _initial_guess(model, xs, ys)
     low = [-np.inf] * len(names)
     high = [np.inf] * len(names)
     low[2] = 0.0  # sigma or width
@@ -326,6 +381,8 @@ def _solve_nonlinear(
             xs,
             ys,
             p0=guess,
+            sigma=sigma,
+            absolute_sigma=sigma is not None,
             bounds=(low, high),
             x_scale="jac",
             max_nfev=max_evaluations,
@@ -343,6 +400,8 @@ def _solve(
     order: int,
     exact: bool,
     max_evaluations: int,
+    sigma: np.ndarray | None,
+    initial: Sequence[float] | None,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """The values (in ``x``), their covariance, and the polynomial's ``x_shift``.
 
@@ -355,19 +414,25 @@ def _solve(
     if model == "polynomial":
         shift = middle if _poly_condition(xs, order) > POLY_CONDITION else 0.0
         try:
-            values, cov = _solve_polynomial(xs - shift, ys, order, exact)
+            values, cov = _solve_polynomial(xs - shift, ys, order, exact, sigma)
         except (np.linalg.LinAlgError, ValueError) as exc:
             raise _NoFit(f"the polynomial could not be solved: {exc}") from None
         return values, cov, shift
     if np.ptp(ys) == 0:
         raise _NoFit("the y values do not vary: no peak to fit")
     try:
-        values, cov = _solve_nonlinear(model, xs - middle, ys, max_evaluations)
+        start = None
+        if initial is not None:
+            start = [float(v) for v in initial]
+            start[1] -= middle  # solved about the middle, like the data
+        values, cov = _solve_nonlinear(
+            model, xs - middle, ys, max_evaluations, sigma, start
+        )
     except (RuntimeError, ValueError) as exc:
         raise _NoFit(f"the fit did not converge: {exc}") from None
     values = values.copy()
     values[1] += middle  # the centre, back in x; the covariance is unchanged
-    if exact:
+    if exact and sigma is None:
         cov = np.full((len(values), len(values)), np.nan)
     return values, cov, 0.0
 
@@ -379,6 +444,8 @@ def fit_curve(
     *,
     order: int = 2,
     max_evaluations: int = 10_000,
+    sigma: Sequence[float] | np.ndarray | float | None = None,
+    initial: Sequence[float] | None = None,
 ) -> CurveFit:
     """Fit ``y(x)`` with ``model`` over the finite pairs (see the module docstring).
 
@@ -392,6 +459,15 @@ def fit_curve(
         The polynomial order (``polynomial`` only; 0 or more).
     max_evaluations : int
         The nonlinear optimizer's budget of function evaluations.
+    sigma : sequence of float or float, optional
+        Each point's known standard error (one number for all), positive:
+        the fit is weighted and its covariance absolute (module docstring).
+        A pair whose ``sigma`` is not finite and positive is dropped.
+    initial : sequence of float, optional
+        A nonlinear model's starting parameters, in its order and in ``x``
+        (the centre too), instead of the guess from the data — to refit
+        from a previous fit, or from several starts when one may land in a
+        local minimum. Ignored for ``polynomial``.
 
     Returns
     -------
@@ -406,9 +482,18 @@ def fit_curve(
         raise ValueError(
             f"x and y must be 1-D and paired, got {xs.shape} and {ys.shape}"
         )
+    errs = None
+    if sigma is not None:
+        errs = np.asarray(sigma, dtype=np.float64)
+        if errs.ndim and errs.shape != xs.shape:
+            raise ValueError(f"sigma must pair with x, got {errs.shape}")
+        errs = np.broadcast_to(errs, xs.shape)
     if model == "polynomial" and order < 0:
         raise ValueError(f"the polynomial order must be 0 or more, got {order}")
     keep = np.isfinite(xs) & np.isfinite(ys)
+    if errs is not None:
+        keep &= np.isfinite(errs) & (errs > 0)
+        errs = np.array(errs[keep])
     xs, ys = xs[keep], ys[keep]
     n = int(xs.size)
     if model == "polynomial":
@@ -419,6 +504,7 @@ def fit_curve(
         "model": model,
         "order": order if model == "polynomial" else None,
         "points": n,
+        "weighted": errs is not None,
     }
     distinct = int(np.unique(xs).size)
     if distinct < len(names):
@@ -433,16 +519,28 @@ def fit_curve(
     head |= {"x_min": low, "x_max": high}
     exact = n == len(names)
     try:
-        values, cov, shift = _solve(model, xs, ys, order, exact, max_evaluations)
+        values, cov, shift = _solve(
+            model, xs, ys, order, exact, max_evaluations, errs, initial
+        )
     except _NoFit as why:
         return CurveFit(**head, error=str(why))
     head["x_shift"] = shift
     derived = [] if model == "polynomial" else _derived(model, values, cov)
     errors = _stderrs(cov)
-    notes = _notes(model, values, errors, exact)
+    notes = _notes(model, values, errors, exact, errs is not None)
     parameters = [
         FitParameter(name=name, value=float(v), stderr=float(e))
         for name, v, e in zip(names, values, errors)
     ]
-    result = CurveFit(**head, parameters=parameters, derived=derived, notes=notes)
-    return result.model_copy(update={"r2": _r2(ys, result.evaluate(xs))})
+    result = CurveFit(
+        **head,
+        parameters=parameters,
+        derived=derived,
+        notes=notes,
+        covariance=[[float(v) for v in row] for row in cov],
+    )
+    fitted = result.evaluate(xs)
+    update: dict[str, float] = {"r2": _r2(ys, fitted)}
+    if errs is not None:
+        update["chi2"] = float((((ys - fitted) / errs) ** 2).sum())
+    return result.model_copy(update=update)

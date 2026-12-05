@@ -28,7 +28,7 @@ from bluesky.utils import Msg
 from geecs_bluesky.devices.ca._view import owner_of
 from geecs_bluesky.devices.native import refuse_native_detectors
 from geecs_bluesky.native_scope import NOT_OPTIMIZE
-from geecs_bluesky.exceptions import GeecsConfigurationError
+from geecs_bluesky.exceptions import GeecsConfigurationError, GeecsNoCatalogError
 from geecs_bluesky.optimization.events import (
     OptimizationRole,
     optimization_column as _column,
@@ -41,7 +41,6 @@ from .on_demand import OnDemand, _Progress, start_keys
 from .streams import DeviceStreams, is_per_shot
 from .scan_mode import (
     EnterScanMode,
-    paused_device_names,
     entered_device_names,
     in_scan_mode,
     reset_shot_stamps,
@@ -277,6 +276,59 @@ def _measured(
     return out
 
 
+def _budget(driver: Any, iterations: int) -> int:
+    """The iterations to run: none when the seeds already finished the search.
+
+    The caller refreshes the driver on its worker thread first, so no fit
+    runs here on the RunEngine loop.
+    """
+    if driver.done:
+        logger.info("optimization already finished from its seeds: %s", driver.status)
+        return 0
+    return iterations
+
+
+def _stops(driver: Any, iteration: int, iterations: int) -> bool:
+    """Log the generator's account of the search; True when it ends the run early."""
+    if driver.status is not None:
+        logger.info("optimization iteration %d: %s", iteration, driver.status)
+    if driver.done:
+        logger.info(
+            "optimization finished at iteration %d of %d: %s",
+            iteration,
+            iterations,
+            driver.status,
+        )
+    return driver.done
+
+
+def _finish(
+    driver: Any,
+    movables: Mapping[str, Any],
+    initial: Mapping[str, float],
+    on_finish: str,
+) -> Generator[Msg, Any, None]:
+    """Move to the best point (or back to the start when there is none) on ``best``."""
+    best = driver.best
+    if driver.status is not None and best is None:
+        logger.warning(
+            "optimization ended with no recommendation (%s); on_finish=%s",
+            driver.status,
+            on_finish,
+        )
+    if on_finish != "best":
+        return
+    target = best or initial
+    moves = [
+        item
+        for name, obj in movables.items()
+        if not getattr(obj, "relative", False)
+        for item in (obj, target[name])
+    ]
+    if moves:
+        yield from bps.mv(*moves)
+
+
 def _on_thread(pool, function, *args):
     future = pool.submit(function, *args)
     while not future.done():
@@ -364,7 +416,7 @@ def optimize_plan(  # noqa: C901, PLR0915
             run_witness,
             witness_wrapper,
         )
-        from geecs_bluesky.plans.shot_gate import open_gate
+        from geecs_bluesky.plans.shot_gate import close_gate, open_gate
         from geecs_bluesky.optimization.driver import XoptDriver
         from geecs_bluesky.optimization.measurements import compile_measurements
 
@@ -392,7 +444,10 @@ def optimize_plan(  # noqa: C901, PLR0915
             not math.isfinite(shot_period) or shot_period <= 0
         ):
             raise GeecsConfigurationError("shot_period must be finite and positive")
-        catalog = resolver.scan_variable_catalog().variables
+        try:
+            catalog = resolver.scan_variable_catalog().variables
+        except GeecsNoCatalogError:
+            catalog = {}  # optional: every variable is then Device:Variable
         movables = {}
         move_references = {}
         for name in cfg.vocs.variables:
@@ -590,7 +645,8 @@ def optimize_plan(  # noqa: C901, PLR0915
                 reading_keys[name] = key
                 initial[name] = float(value["value"])
             yield from bps.declare_stream(record, name="optimization")
-            for iteration in range(1, iterations + 1):
+            yield from _on_thread(pool, driver.refresh)  # the seeds' fit
+            for iteration in range(1, _budget(driver, iterations) + 1):
                 yield from bps.checkpoint()
                 proposal = yield from _on_thread(pool, driver.ask)
                 bins.value = iteration
@@ -618,6 +674,7 @@ def optimize_plan(  # noqa: C901, PLR0915
                 measured = _measured(rows, reading_keys, iteration)
                 if all(math.isfinite(v) for v in measured.values()):
                     driver.tell(measured, result.outputs)
+                yield from _on_thread(pool, driver.refresh)
                 best = driver.best or {}
                 physical_best = {}
                 if best:
@@ -674,18 +731,13 @@ def optimize_plan(  # noqa: C901, PLR0915
                 )
                 yield from bps.trigger_and_read([record], name="optimization")
                 yield Msg("rewindable", None, True)
-            if cfg.run.on_finish == "best":
-                target = driver.best or initial
-                moves = [
-                    item
-                    for name, obj in movables.items()
-                    if not getattr(obj, "relative", False)
-                    for item in (obj, target[name])
-                ]
-                if moves:
-                    yield from bps.mv(*moves)
+                if _stops(driver, iteration, iterations):
+                    break
+            yield from _finish(driver, movables, initial, cfg.run.on_finish)
 
         def cleanup():
+            # The gate's reader outlives no run (plans.shot_gate.gated's rule).
+            yield from close_gate(gate)
             yield Msg("rewindable", None, True)
             yield from _on_thread(pool, lambda: None)
             for source in compiled.sources.values():
@@ -777,7 +829,6 @@ def optimize_plan(  # noqa: C901, PLR0915
                     EnterScanMode(
                         run_devices,
                         scan_parameter_for("optimize"),
-                        paused=paused_device_names(detectors),
                     ),
                     stamped=in_scan_mode(
                         [d for d in detectors if is_per_shot(d)], run_devices

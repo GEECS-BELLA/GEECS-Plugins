@@ -24,7 +24,7 @@ geecs_log_triage/
 The parser targets **two** per-scan log formats (both accepted by one regex;
 the context token is captured as `shot` either way):
 
-- Legacy engine (`GEECS-Scanner-GUI/geecs_scanner/logging_setup.py`):
+- Legacy engine (the deleted scanner GUI's `logging_setup` module, at the tag `legacy-scanner-final`):
 
   ```
   %(asctime)s.%(msecs)03d %(levelname)s %(name)s [%(threadName)s] shot=%(shot_id)s - %(message)s

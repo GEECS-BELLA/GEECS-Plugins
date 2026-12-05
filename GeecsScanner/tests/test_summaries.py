@@ -144,3 +144,26 @@ def test_sweep_summary_retains_axis_range_or_list_count(spec, expected):
     )
     assert summary.text.startswith(expected)
     assert summary.planned_shots == summary.steps * 2
+
+
+def test_a_random_order_sweep_says_so_in_its_line():
+    summary = summarize_item(
+        _item(
+            "sweep",
+            [[]],
+            sweep={
+                "trajectory": {
+                    "kind": "axes",
+                    "axes": [
+                        {"axis": "M", "kind": "range", "start": 0, "stop": 1, "num": 3}
+                    ],
+                },
+                "order": "random",
+            },
+            shots_per_step=2,
+        )
+    )
+    assert summary.text.startswith(
+        "sweep M 0 → 1 · 3 steps · random order · 2 shots/step"
+    )
+    assert summary.planned_shots == 6

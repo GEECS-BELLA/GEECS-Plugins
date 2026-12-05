@@ -289,3 +289,93 @@ def test_a_polynomial_formula_follows_its_order_and_shift():
     t = 1.7e9 + np.arange(10.0)
     shifted = fit_curve(t, np.arange(10.0) ** 2, "polynomial", order=2)
     assert shifted.formula == "c0 + c1·(x − 1700000004.5) + c2·(x − 1700000004.5)^2"
+
+
+class TestWeighted:
+    """``sigma``: known per-point errors give an absolute covariance."""
+
+    def _data(self, n=9, noise=5.0, seed=4):
+        rng = np.random.default_rng(seed)
+        x = np.linspace(-10.0, 10.0, n)
+        truth = supergaussian(x, 100.0, 1.5, 4.0, 3.0, 20.0)
+        return x, truth + rng.normal(0.0, noise, n), noise
+
+    def test_the_covariance_is_scipys_absolute_one(self):
+        from scipy.optimize import curve_fit
+
+        x, y, noise = self._data()
+        fit = fit_curve(x, y, "supergaussian", sigma=noise)
+        assert fit.ok and fit.weighted
+        values = [p.value for p in fit.parameters]
+        _, expected = curve_fit(
+            lambda x, *p: supergaussian(x, *p),
+            x,
+            y,
+            p0=values,
+            sigma=np.full_like(x, noise),
+            absolute_sigma=True,
+        )
+        assert np.allclose(fit.covariance, expected, rtol=1e-3)
+        assert fit.value("center") == pytest.approx(
+            1.5, abs=4 * np.sqrt(expected[1, 1])
+        )
+
+    def test_errors_do_not_follow_the_residuals(self):
+        x, y, noise = self._data()
+        small = fit_curve(x, y, "supergaussian", sigma=noise)
+        large = fit_curve(x, y, "supergaussian", sigma=10 * noise)
+        center = [f.parameters[1].stderr for f in (small, large)]
+        assert center[1] == pytest.approx(10 * center[0], rel=1e-2)
+        assert large.chi2 == pytest.approx(small.chi2 / 100, rel=1e-2)
+
+    def test_an_exact_weighted_fit_still_has_errors(self):
+        x, y, noise = self._data(n=5)
+        fit = fit_curve(x, y, "supergaussian", sigma=noise)
+        assert fit.ok and all(np.isfinite(p.stderr) for p in fit.parameters)
+        assert not any("exact" in note for note in fit.notes)
+
+    def test_a_point_without_a_usable_sigma_is_dropped(self):
+        x, y, noise = self._data()
+        sigma = np.full_like(x, noise)
+        sigma[0], sigma[1] = np.nan, 0.0
+        assert fit_curve(x, y, "gaussian", sigma=sigma).points == len(x) - 2
+
+    def test_a_weighted_polynomial_has_the_unscaled_covariance(self):
+        x = np.array([0.0, 1.0, 2.0, 3.0])
+        y = np.array([1.0, 3.1, 4.9, 7.2])
+        fit = fit_curve(x, y, "polynomial", order=1, sigma=0.5)
+        a = np.vander(x, 2)[:, ::-1] / 0.5
+        assert np.allclose(fit.covariance, np.linalg.inv(a.T @ a))
+
+    def test_unweighted_fits_are_unchanged(self):
+        x, y, _ = self._data()
+        fit = fit_curve(x, y, "supergaussian")
+        assert not fit.weighted and math.isnan(fit.chi2)
+        assert len(fit.covariance) == 5
+
+    def test_the_gradient_is_the_curves_derivative(self):
+        x, y, noise = self._data()
+        fit = fit_curve(x, y, "supergaussian", sigma=noise)
+        at = np.array([-3.0, 0.5, 4.0])
+        grad = fit.gradient(at)
+        assert grad.shape == (3, 5)
+        a, c, w, p, o = (q.value for q in fit.parameters)
+        u = np.abs(at - c) / w
+        # d/d offset is 1 and d/d amplitude is the bare exponential
+        assert np.allclose(grad[:, 4], 1.0)
+        assert np.allclose(grad[:, 0], np.exp(-(u**p)), rtol=1e-5)
+
+
+def test_an_initial_guess_starts_the_fit_where_given():
+    x = np.linspace(-10.0, 10.0, 21)
+    y = supergaussian(x, 100.0, 1.5, 4.0, 3.0, 20.0)
+    fit = fit_curve(x, y, "supergaussian", initial=[90.0, 1.0, 5.0, 2.5, 15.0])
+    assert params(fit)["center"] == pytest.approx(1.5, abs=1e-6)
+    assert params(fit)["power"] == pytest.approx(3.0, abs=1e-6)
+
+
+def test_a_sigma_of_the_wrong_length_is_refused_by_name():
+    with pytest.raises(ValueError, match="sigma must pair with x"):
+        fit_curve(
+            [0.0, 1.0, 2.0, 3.0], [1.0, 2.0, 1.0, 0.0], "gaussian", sigma=[1.0, 2.0]
+        )

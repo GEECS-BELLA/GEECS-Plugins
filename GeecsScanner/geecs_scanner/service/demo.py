@@ -181,15 +181,70 @@ class DemoPresets:
         return SavedPreset(path=f"demo/presets/{name}.yaml", commit=None, message=f"preset {name!r} kept in memory (demo: the configurator would commit it)")  # fmt: skip
 
 
+class DemoInterlocks:
+    """The interlock server, in memory: sample configurations, a switch kept until the process ends.
+
+    *refuse* names configurations the server refuses (its 409, the old
+    interlocks kept); *down* makes every request fail as an unreachable
+    server does.
+    """
+
+    enabled = True
+
+    def __init__(
+        self,
+        saved: Optional[list[str]] = None,
+        running: Optional[str] = "standard",
+        *,
+        refuse: Optional[set[str]] = None,
+        down: bool = False,
+    ) -> None:
+        self.saved = sorted(saved if saved is not None else ["standard", "laser_only", "gas_jet"])  # fmt: skip
+        self.running = running
+        self.refuse = set(refuse or ())
+        self.down = down
+        self.switches: list[tuple[str, str]] = []  # (config, operator)
+
+    def _check(self) -> None:
+        from geecs_scanner.service.errors import ScannerError
+
+        if self.down:
+            raise ScannerError("peer_unreachable", "the interlock server did not answer (demo: down)")  # fmt: skip
+
+    def configs(self) -> Any:
+        """The running and saved configurations."""
+        from geecs_scanner.service.interlocks import InterlockConfigs
+
+        self._check()
+        return InterlockConfigs(running=self.running, saved=list(self.saved))
+
+    def switch(self, name: str, *, operator: str) -> str:
+        """Run *name*; refused (the old interlocks kept) for an unknown or refused name."""
+        from geecs_scanner.service.errors import ScannerError
+
+        self._check()
+        if name not in self.saved or name in self.refuse:
+            raise ScannerError("policy_refusal", f"the interlock server refused to switch to {name!r} and keeps its current interlocks: no valid configuration {name!r}")  # fmt: skip
+        self.running = name
+        self.switches.append((name, operator))
+        return f"now running {name!r} (demo)"
+
+
 class DemoResolver:
     """An in-memory stand-in for ``ConfigsRepoResolver``."""
 
     def __init__(self) -> None:
         self._presets = {p.name: p for p in demo_presets()}
+        #: What :meth:`environment_inputs` answers (tests edit it to stand for a saved file).
+        self.inputs: dict[str, str] = {}
 
     def list_presets(self) -> list[str]:
         """Preset names."""
         return sorted(self._presets)
+
+    def environment_inputs(self) -> dict[str, str]:
+        """The open-time inputs' digests, as ``ConfigsRepoResolver.environment_inputs`` answers."""
+        return dict(self.inputs)
 
     def resolve_preset(self, name: str) -> Any:
         """One preset, or ``KeyError``."""
@@ -708,12 +763,17 @@ class DemoQueueClient:
                 self._finish("completed", self._nonrun)
                 return
             self._shots += 1
+            step_now = (self._shots - 1) // self._per_step + 1
             self.streams.on_document(
                 "event",
                 {
                     "descriptor": self._desc_uid,
                     "seq_num": self._shots,
                     "time": self._clock(),
+                    # A sweep's rows carry its motor's readback and the bin.
+                    "data": {"bin_number": step_now, "demo_axis": 0.5 * step_now}
+                    if self._running["name"] == "sweep"
+                    else {},
                 },
             )
             boundary = self._shots % self._per_step == 0
@@ -827,11 +887,18 @@ class DemoQueueClient:
                 "shots_per_step": 1 if is_count else self._per_step,
                 "time": self._clock(),
                 "geecs": dict(md.get("geecs") or {}),
+                "motors": ["demo_axis"] if item["name"] == "sweep" else [],
+                "geecs_scalar_headers": {"demo_axis": "Demo Axis Position"},
             },
         )
         self.streams.on_document(
             "descriptor",
-            {"uid": self._desc_uid, "run_start": self._run_uid, "name": "primary"},
+            {
+                "uid": self._desc_uid,
+                "run_start": self._run_uid,
+                "name": "primary",
+                "data_keys": {"demo_axis": {}, "bin_number": {}},
+            },
         )
         if item["name"] == "optimize":
             self.streams.on_document(

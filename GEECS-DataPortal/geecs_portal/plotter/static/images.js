@@ -1,13 +1,18 @@
-// The Images page's big view: the tile clicked in a camera's strip at full
-// size, stepped with ‹ › along that camera's row (a click on another
-// row's tile moves the big view to that camera). It is the tile's own picture (its ROI, levels and
-// colour map, following the tile as they change); with a recipe picked, a
+// The Images page's big view: one bin or shot at full size, every camera
+// row of the strip stacked in it, stepped together with ‹ › (a click on any
+// row's tile opens that bin or shot). The rows line up tile by tile (the
+// same bins in the same order), so the big view's place is one index for
+// all. Each row is its tile's own picture (its ROI, levels and colour map,
+// following the tile as they change); with a recipe picked for that row, a
 // shot is the portal's processing preview instead (image.png, the whole
 // frame on its own levels). A trace row's tile (a scope's shot, or its
 // bin's mean) is drawn as a plot that zooms, from the strip's trace route
-// (api/images/trace, the tile's own rows). The selection is the browser tab's
-// (sessionStorage, per scan, device and strip), never the set's; a 2-D map
-// cell opens the page on its bin (?bin=).
+// (api/images/trace, the tile's own rows). The selection is the browser
+// tab's (sessionStorage, per scan and strip), never the set's; a 2-D map
+// cell opens the page on its bin (?bin=). Send to logbook draws the rows,
+// as shown, into one picture (strip_export.js's GeecsExport.stacked: white,
+// each under its row's name) and posts it through the Plot tab's send
+// drawer (PlotTools.openSendImage).
 "use strict";
 
 (function () {
@@ -18,76 +23,79 @@
   const mode = d.mode;  // "bins", "shots" or "pick" (one shot per bin)
   const single = mode === "shots" || mode === "pick";  // each tile one shot
   const tools = window.PlotTools || { config: () => ({ responsive: true }), themed: (v) => v };
-  const strips = Array.from(document.querySelectorAll(".strip[data-cam]"));
-  const ROW_KEY = `geecs-plot:big-row:${d.day}:${d.scan}:${mode}`;
-  // The camera row shown: the one last clicked in this tab, else the first.
-  let strip = strips.find((s) => s.dataset.cam === kept0(ROW_KEY)) || strips[0] || null;
-  let tiles = strip ? Array.from(strip.querySelectorAll(".tile")) : [];
-  const device = () => (strip ? strip.dataset.device : d.device);
-  const total = () => tiles.length;
-  const traceRow = () => Boolean(strip && strip.dataset.kind === "trace");
-  function kept0(key) { try { return sessionStorage.getItem(key) || ""; } catch (_) { return ""; } }
-  const note = $("big-note");
-  const caption = $("big-caption");
   const portal = d.inPortal === "true";
-  const key = () => `geecs-plot:big:${d.day}:${d.scan}:${device()}:${mode}`;
-  const PROCESSING_KEY = "geecs-plot:processing";
   const kept = (key) => { try { return sessionStorage.getItem(key) || ""; } catch (_) { return ""; } };
   const keep = (key, value) => { try { sessionStorage.setItem(key, value); } catch (_) { /* storage off */ } };
-  if (!total()) { note.textContent = "Nothing to show: this scan has no shots."; return; }
+  const key = `geecs-plot:big:${d.day}:${d.scan}:${mode}`;
+  const PROCESSING_KEY = "geecs-plot:processing";
+
+  // One entry per camera row that has tiles: its strip, tiles and big-view
+  // slot (the first row's ids are plain, the others carry "@N").
+  const rows = Array.from(document.querySelectorAll(".strip[data-cam]")).map((strip) => {
+    const sfx = strip.dataset.cam === "1" ? "" : `@${strip.dataset.cam}`;
+    return {
+      strip, sfx,
+      tiles: Array.from(strip.querySelectorAll(".tile")),
+      device: strip.dataset.device || d.device,
+      trace: strip.dataset.kind === "trace",
+      image: $(`big-image${sfx}`), plot: $(`big-trace${sfx}`), note: $(`big-note${sfx}`),
+      processing: $(`big-processing${sfx}`), box: $(`big-processing-box${sfx}`),
+      figure: null,  // the trace figure drawn, re-themed on a theme change
+    };
+  }).filter((row) => row.tiles.length && row.image);
+  const note = $("big-note");
+  const caption = $("big-caption");
+  const total = () => Math.max(0, ...rows.map((row) => row.tiles.length));
+  if (!rows.length || !total()) { if (note) note.textContent = "Nothing to show: this scan has no shots."; return; }
 
   // ---- where to start: the map's bin, else this tab's last pick ----
   function start() {
     // A map cell names the open scan's bin; pooled scans number their own.
     const wanted = d.multi === "true" ? null : new URLSearchParams(location.search).get("bin");
     if (wanted !== null) {
-      const i = tiles.findIndex((t) => t.dataset.bin === wanted);
+      const i = rows[0].tiles.findIndex((t) => t.dataset.bin === wanted);
       if (i >= 0) return i;
     }
-    const last = Number(kept(key()));
+    const last = Number(kept(key));
     return Number.isInteger(last) && last >= 0 && last < total() ? last : 0;
   }
   let current = start();
 
   // ---- the processing preview (a shot's pixels, ephemeral, write-free) ----
   // The choices are the device route's: recipes, for a device that renders.
-  // Asked per camera (each has its own recipes), once each.
-  const processing = $("big-processing");
-  const offered = new Map();  // device -> its recipe names
-  function offerProcessing() {
-    if (!(portal && single) || traceRow()) return;  // a recipe draws a camera's shot
-    const name = device();
+  // Asked per camera row (each camera has its own recipes), once each.
+  function offerProcessing(row) {
+    if (!(portal && single) || row.trace || !row.processing) return;
     const fill = (names) => {
-      if (device() !== name) return;
-      while (processing.options.length > 1) processing.remove(1);
-      for (const n of names) processing.add(new Option(n, n));
-      const last = kept(PROCESSING_KEY);
-      processing.value = names.includes(last) ? last : "";
-      $("big-processing-box").hidden = !names.length;
-      if (processing.value) show(current);
+      while (row.processing.options.length > 1) row.processing.remove(1);
+      for (const n of names) row.processing.add(new Option(n, n));
+      const last = kept(`${PROCESSING_KEY}:${row.device}`);
+      row.processing.value = names.includes(last) ? last : "";
+      row.box.hidden = !names.length;
+      if (row.processing.value) picture(row, current);
     };
-    if (offered.has(name)) { fill(offered.get(name)); return; }
-    const query = new URLSearchParams({ device: name, day: d.day });
+    const query = new URLSearchParams({ device: row.device, day: d.day });
     fetch(`${d.portalRoot}/api/run/${encodeURIComponent(d.uid)}/device?${query}`)
       .then((r) => (r.ok ? r.json() : { processing_options: [] }))
-      .then(({ processing_options: names }) => { offered.set(name, names); fill(names); })
+      .then(({ processing_options: names }) => fill(names || []))
       .catch(() => { /* no choice offered */ });
-  }
-  if (portal && single) {
-    processing.addEventListener("change", () => { keep(PROCESSING_KEY, processing.value); show(current); });
+    row.processing.addEventListener("change", () => {
+      keep(`${PROCESSING_KEY}:${row.device}`, row.processing.value);
+      picture(row, current);
+    });
   }
 
-  // ---- drawing one ----
-  function shotUrl(tile) {
+  // ---- drawing one row ----
+  function shotUrl(row, tile) {
     // The colour map as it is now (the rail changes it without a reload).
-    const field = strip && strip.dataset.cam !== "1" ? `cmap@${strip.dataset.cam}` : "cmap";
+    const field = row.sfx ? `cmap${row.sfx}` : "cmap";
     const cmap = (document.querySelector(`[name="${field}"]`) || {}).value || d.cmap;
     // A shot of another scan (pooled scans) opens that scan, at its own row.
     const uid = tile.dataset.uid || d.uid;
-    const row = tile.dataset.row || tile.dataset.index;
-    const query = new URLSearchParams({ device: device(), shot: String(row), day: tile.dataset.day || d.day });
+    const shot = tile.dataset.row || tile.dataset.index;
+    const query = new URLSearchParams({ device: row.device, shot: String(shot), day: tile.dataset.day || d.day });
     query.set("display", JSON.stringify({ cmap }));
-    query.set("processing", processing.value);
+    query.set("processing", row.processing.value);
     return `${d.portalRoot}/run/${encodeURIComponent(uid)}/image.png?${query}`;
   }
   async function why(url) {
@@ -97,96 +105,127 @@
       return body.detail || "no image";
     } catch (_) { return "no image"; }
   }
-  function picture(i) {
-    const tile = tiles[i];
-    const image = $("big-image");
-    image.hidden = traceRow();
-    $("big-trace").hidden = !traceRow();
-    if (traceRow()) { trace(i); return; }
+  function picture(row, i) {
+    const tile = row.tiles[i];
+    row.image.hidden = row.trace || !tile;
+    row.plot.hidden = !row.trace || !tile;
+    if (!tile) { row.note.textContent = "This row has no tile here."; return; }
+    if (row.trace) { trace(row, i); return; }
     const thumb = tile.querySelector("img");
-    const processed = single && portal && processing.value;
+    const processed = single && portal && row.processing && row.processing.value;
     // The tile's picture, drawn with a colour bar beside it.
     // (without the tile's slim bar: the big view draws its own, with axes)
     const own = (thumb.getAttribute("src") || "").replace(/&cbar=true/, "");
-    const src = processed ? shotUrl(tile) : own && `${own}&bar=true`;
+    const src = processed ? shotUrl(row, tile) : own && `${own}&bar=true`;
     if (!src) {
       // A shared z scale: the strip's levels are still being read; the
       // tile's picture arriving redraws this (the observer below).
-      note.textContent = "Waiting for the strip's levels…";
+      row.note.textContent = "Waiting for the strip's levels…";
       return;
     }
-    note.textContent = processed
-      ? `${processing.value}, previewed: the whole frame on its own levels.`
+    row.note.textContent = processed
+      ? `${row.processing.value}, previewed: the whole frame on its own levels.`
       : mode === "bins" ? "The bin's average, as its tile draws it." : "";
-    image.alt = `${device()} ${tile.dataset.caption}`;
-    image.onerror = async () => { if (current === i) note.textContent = await why(src); };
-    image.src = src;
+    row.image.alt = `${row.device} ${tile.dataset.caption}`;
+    row.image.onerror = async () => { if (current === i) row.note.textContent = await why(src); };
+    row.image.src = src;
   }
-  let shownFigure = null;  // the trace figure drawn, re-themed on a theme change
-  function drawFigure(figure) {
-    shownFigure = figure;
+  function drawFigure(row, figure) {
+    row.figure = figure;
     const fig = tools.themed(JSON.parse(JSON.stringify(figure)));
-    Plotly.react($("big-trace"), fig.data, fig.layout, tools.config());
+    Plotly.react(row.plot, fig.data, fig.layout, tools.config());
   }
-  function trace(i) {
+  function trace(row, i) {
     // The tile's own URL (its rows, channel and filters), as a figure.
-    const host = $("big-trace");
-    const own = tiles[i].querySelector("img").dataset.tile || "";
+    const own = row.tiles[i].querySelector("img").dataset.tile || "";
     const url = own.replace("/api/images/tile.png?", "/api/images/trace?");
-    host.dataset.caption = `${device()} · ${tiles[i].dataset.caption}`;
-    note.textContent = "Loading the trace…";
+    row.plot.dataset.caption = `${row.device} · ${row.tiles[i].dataset.caption}`;
+    row.note.textContent = "Loading the trace…";
     fetch(url)
       .then((r) => r.json().then((body) => ({ r, body })))
       .then(({ r, body }) => {
-        if (current !== i || !traceRow()) return;
-        if (!r.ok) { shownFigure = null; Plotly.purge(host); note.textContent = String(body.detail || r.statusText); return; }
+        if (current !== i) return;
+        if (!r.ok) { row.figure = null; Plotly.purge(row.plot); row.note.textContent = String(body.detail || r.statusText); return; }
         const how = body.note
           ? `The bin's mean: ${body.note}. Drag to zoom, double-click to reset.`
           : "The bin's mean, sample by sample: drag to zoom, double-click to reset.";
         const lacks = (body.missing || []).length ? `Not drawn: ${body.missing.join("; ")}. ` : "";
-        note.textContent = lacks + (mode === "bins" && body.shots > 1 ? how : "Drag to zoom, double-click to reset.");
-        drawFigure(body.figure);
+        row.note.textContent = lacks + (mode === "bins" && body.shots > 1 ? how : "Drag to zoom, double-click to reset.");
+        drawFigure(row, body.figure);
       })
-      .catch((error) => { note.textContent = String(error); });
+      .catch((error) => { row.note.textContent = String(error); });
   }
   function show(i) {
     current = Math.max(0, Math.min(total() - 1, i));
-    keep(key(), String(current));
-    for (const s of strips) {
-      for (const t of s.querySelectorAll(".tile")) t.toggleAttribute("aria-current", t === tiles[current]);
+    keep(key, String(current));
+    for (const row of rows) {
+      row.tiles.forEach((t, k) => t.toggleAttribute("aria-current", k === current));
     }
-    caption.textContent = strips.length > 1
-      ? `${device()} · ${tiles[current].dataset.caption}` : tiles[current].dataset.caption;
-    picture(current);
-  }
-  // A click on another camera's tile moves the big view to that row.
-  function useRow(next) {
-    if (next === strip) return;
-    strip = next;
-    tiles = Array.from(strip.querySelectorAll(".tile"));
-    keep(ROW_KEY, strip.dataset.cam);
-    // A recipe is one camera's: never draw another camera's shot through
-    // it. The new camera's own list (offerProcessing) may pick one again.
-    processing.value = "";
-    $("big-processing-box").hidden = true;
-    offerProcessing();
+    const named = rows.find((row) => row.tiles[current]);
+    caption.textContent = named ? named.tiles[current].dataset.caption : "";
+    for (const row of rows) picture(row, current);
   }
 
-  for (const s of strips) {
-    Array.from(s.querySelectorAll(".tile")).forEach((tile, i) => tile.addEventListener("click", () => { useRow(s); show(i); }));
+  for (const row of rows) {
+    row.tiles.forEach((tile, i) => tile.addEventListener("click", () => show(i)));
+    offerProcessing(row);
   }
-  offerProcessing();
-  // The tile's picture changes under the big view (a shared z scale read,
-  // a new colour map, levels or ROI): follow it.
+  // A tile's picture changes under the big view (a shared z scale read,
+  // a new colour map, levels or ROI): follow it, in its own row.
   if (typeof MutationObserver !== "undefined") {
     const observer = new MutationObserver((changes) => {
-      // (a trace's figure does not change with its tile's y range)
-      if (!traceRow() && changes.some((c) => c.target === tiles[current]?.querySelector("img"))) picture(current);
+      for (const row of rows) {
+        // (a trace's figure does not change with its tile's y range)
+        const img = row.tiles[current] && row.tiles[current].querySelector("img");
+        if (!row.trace && changes.some((c) => c.target === img)) picture(row, current);
+      }
     });
     for (const img of document.querySelectorAll(".strip .tile img")) observer.observe(img, { attributes: true, attributeFilter: ["src"] });
   }
   for (const button of document.querySelectorAll("[data-big-step]"))
     button.addEventListener("click", () => show(current + Number(button.dataset.bigStep)));
-  window.addEventListener("geecs:theme", () => { if (traceRow() && shownFigure) drawFigure(shownFigure); });
+  window.addEventListener("geecs:theme", () => {
+    for (const row of rows) if (row.trace && row.figure) drawFigure(row, row.figure);
+  });
+
+  // ---- send the rows, as shown, to the scan's logbook entry ----
+  async function loaded(src) {
+    if (!src) return null;
+    const image = new Image();
+    image.src = src;
+    try { await image.decode(); return image; } catch (_) { return null; }
+  }
+  // One row's picture: the image shown, or the trace's plot as a PNG.
+  async function rowPicture(row) {
+    if (row.trace) {
+      if (!row.figure || row.plot.hidden) return null;
+      const width = Math.round(row.plot.getBoundingClientRect().width) || 900;
+      const url = await Plotly.toImage(row.plot, { format: "png", width, height: 420, scale: 2 });
+      return loaded(url);
+    }
+    return row.image.hidden ? null : loaded(row.image.getAttribute("src"));
+  }
+  // The rows as one picture, drawn by strip_export.js (GeecsExport.stacked,
+  // the grid export's white ground), each named as the page names it.
+  async function render() {
+    const parts = [];
+    for (const row of rows) {
+      const image = await rowPicture(row);
+      const label = $(`big-row${row.sfx}`)?.querySelector("figcaption");
+      if (image) parts.push({ name: (label && label.textContent) || row.device, image });
+    }
+    return window.GeecsExport.stacked(parts, title());
+  }
+  // The scan and the bin or shot, as the caption names it.
+  const title = () => [d.provenance, caption.textContent].filter(Boolean).join("  ·  ");
+  const sendButton = document.querySelector("[data-big-send]");
+  sendButton?.addEventListener("click", () => {
+    if (!window.PlotTools || !window.PlotTools.sendable) {
+      if (window.GeecsKit) window.GeecsKit.toast("Sending to the logbook is not set up on this portal");
+      return;
+    }
+    window.PlotTools.openSendImage(render, title());
+  });
+
   show(current);
 })();

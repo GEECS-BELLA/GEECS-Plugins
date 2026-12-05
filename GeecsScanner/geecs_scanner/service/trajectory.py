@@ -38,6 +38,8 @@ class TrajectoryOut(BaseModel):
 
     axes: list[TrajectoryAxisOut]
     indices: list[int]
+    bins: list[int] | None = None
+    """A random order's authored bin (1-based) for each sampled visit."""
     total_steps: int
     sampled: bool
 
@@ -141,8 +143,10 @@ def preview(sweep: Sweep, cancelled: threading.Event | None = None) -> Trajector
 
 
 def _expand(sweep: Sweep) -> TrajectoryOut:
-    from geecs_bluesky.trajectory import sweep_to_cycler
+    from geecs_bluesky.trajectory import sweep_to_cycler, visit_order, with_seed
 
+    # One seed for the points and their bins: a blank one is drawn once here.
+    sweep = with_seed(sweep)
     points = sweep_to_cycler(sweep, str)
     axes = sweep.axis_references()
     count = len(points)
@@ -156,6 +160,10 @@ def _expand(sweep: Sweep) -> TrajectoryOut:
     if indices[-1] != count - 1:
         indices.append(count - 1)
     values = points.by_key()
+    bins = None
+    if sweep.order == "random":
+        order = visit_order(sweep, count)
+        bins = [order[i] + 1 for i in indices]
     return TrajectoryOut(
         axes=[
             TrajectoryAxisOut(
@@ -166,6 +174,7 @@ def _expand(sweep: Sweep) -> TrajectoryOut:
             for a in axes
         ],
         indices=indices,
+        bins=bins,
         total_steps=count,
         sampled=len(indices) != count,
     )

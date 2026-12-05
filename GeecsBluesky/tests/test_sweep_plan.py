@@ -223,3 +223,119 @@ def test_multishot_nonuniform_grid_does_not_claim_livegrid_layout(RE, box, profi
     assert start["snaking"] == [False, True]
     assert len(col.primary_events()) == 12
     assert "gridding" not in start["hints"]
+
+
+def test_random_order_bins_each_step_by_its_authored_position(RE, box, profiles):
+    """Bin # is the position's place in the authored order, whenever it ran."""
+    from geecs_bluesky.trajectory import visit_order
+
+    x, y = setup_axes(RE)
+    body = payload(False)
+    body["trajectory"]["axes"][0]["positions"] = [1, 3, 5, 7, 9]
+    body["trajectory"]["axes"][1]["positions"] = [2, 4, 6, 8, 10]
+    body.update(order="random", seed=11)
+    col = DocCollector()
+    RE.subscribe(col)
+    RE(
+        bind_plans(profiles, settables={"X": x, "Y": y})["sweep"](
+            [], sweep=body, shots_per_step=2
+        )
+    )
+    start = col.docs["start"][0]
+    assert start["sweep"]["order"] == "random" and start["sweep"]["seed"] == 11
+    order = visit_order(Sweep.model_validate(body), 5)
+    assert order != list(range(5))
+    rows = col.primary_events()
+    assert len(rows) == 10
+    bins = [row["data"]["bin_number"] for row in rows]
+    assert bins == [i + 1 for i in order for _ in range(2)]
+    authored = [1, 3, 5, 7, 9]
+    for row in rows:
+        moved = [
+            v for k, v in row["data"].items() if k.startswith("x") and "current" in k
+        ]
+        assert moved and moved[0] == authored[row["data"]["bin_number"] - 1]
+
+
+def test_a_random_sweep_without_a_seed_records_the_one_it_drew(RE, box, profiles):
+    x, y = setup_axes(RE)
+    body = payload(False)
+    body["order"] = "random"
+    col = DocCollector()
+    RE.subscribe(col)
+    RE(bind_plans(profiles, settables={"X": x, "Y": y})["sweep"]([], sweep=body))
+    seed = col.docs["start"][0]["sweep"]["seed"]
+    assert isinstance(seed, int) and 0 <= seed < 2**32
+
+
+def test_a_random_grid_claims_no_raster_shape():
+    body = payload(False)
+    body["trajectory"]["combine"] = "product"
+    body.update(order="random", seed=1)
+    engine = RunEngine()
+    x, y = setup_axes(engine)
+    col = DocCollector()
+    engine.subscribe(col)
+    engine(sweep_plan({"X": x, "Y": y})([], sweep=body, per_step=_counting_hook()))
+    start = col.docs["start"][0]
+    assert start["shape"] == [4] and start["snaking"] == [False, False]
+
+
+def test_a_random_pattern_records_its_first_axis_in_authored_order():
+    from geecs_bluesky.trajectory import sweep_to_cycler
+
+    body = {
+        "trajectory": {
+            "kind": "spiral",
+            "x": {"axis": "X.current"},
+            "y": {"axis": "Y.current"},
+            "x_center": 0,
+            "y_center": 0,
+            "x_range": 2,
+            "y_range": 2,
+            "dr": 1,
+            "nth": 4,
+        },
+        "order": "random",
+        "seed": 3,
+    }
+    engine = RunEngine()
+    x, y = setup_axes(engine)
+    col = DocCollector()
+    engine.subscribe(col)
+    engine(sweep_plan({"X": x, "Y": y})([], sweep=body, per_step=_counting_hook()))
+    recorded = col.docs["start"][0]["sweep_first_axis"]
+    authored = {k: v for k, v in body.items() if k not in {"order", "seed"}}
+    expected = sweep_to_cycler(Sweep.model_validate(authored), str).by_key()[
+        "X.current"
+    ]
+    shuffled = sweep_to_cycler(Sweep.model_validate(body), str).by_key()["X.current"]
+
+    def projection(xs):
+        return [xs[0], xs[-1], xs[1] - xs[0]]
+
+    assert projection(shuffled) != pytest.approx(projection(expected))
+    assert recorded == pytest.approx(projection(expected))
+
+
+def test_a_random_sweep_refuses_a_hook_that_cannot_number_bins():
+    body = payload(False)
+    body.update(order="random", seed=1)
+    engine = RunEngine()
+    x, y = setup_axes(engine)
+    with pytest.raises(GeecsConfigurationError, match="per_step"):
+        sweep_plan({"X": x, "Y": y})([], sweep=body)
+
+
+def _counting_hook():
+    from bluesky.plan_stubs import one_nd_step
+
+    from geecs_bluesky.plans.strict import BinCounter
+
+    def per_step(detectors, step, pos_cache, take_reading=None):
+        bins.advance()
+        return (yield from one_nd_step(detectors, step, pos_cache))
+
+    bins = BinCounter()
+    per_step.bins = bins
+    return per_step

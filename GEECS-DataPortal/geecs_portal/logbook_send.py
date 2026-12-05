@@ -100,6 +100,94 @@ MAX_SETTINGS_BYTES = 256 * 1024
 #: The body paragraph that links each plot's settings document.
 SETTINGS_LINE = "Plot settings as sent:"
 
+#: The body's list of fit results, one item per fitted Y list of each plot
+#: sent with fits: above the images, like the settings line.
+FITS_LINE = "Fit results as sent:"
+
+#: The most fit items one send may add (three Y lists, eight scans each).
+MAX_FIT_LINES = 24
+
+
+@dataclass(frozen=True)
+class SentFit:
+    """One fit's numbers as the page lists them under the plot.
+
+    *title* is the table's heading (``"Y Polynomial fit"``), *formula* its
+    model, *terms* ``(name, "value ± error")`` pairs as shown, then r² and
+    the points fitted.
+    """
+
+    title: str
+    formula: str = ""
+    terms: tuple[tuple[str, str], ...] = ()
+    r2: Optional[float] = None
+    points: int = 0
+
+
+def fit_item(caption: str, fit: SentFit) -> str:
+    """One list item of the fit results: the plot, the fit, its numbers, as text.
+
+    ``- FROG save vs stage — Y Polynomial fit, c0 + c1·x: c0 = 3 ± 1,
+    c1 = 2.0 ± 0.1, r² = 0.9927, 18 points``. Markdown in a column name
+    is escaped, so the line reads as written.
+    """
+    numbers = [f"{_text(name)} = {_text(value)}" for name, value in fit.terms]
+    numbers.append("r² = undefined" if fit.r2 is None else f"r² = {fit.r2:.4f}")
+    numbers.append(f"{fit.points} point{'s' if fit.points != 1 else ''}")
+    model = (
+        f"{_text(fit.title)}, {_text(fit.formula)}" if fit.formula else _text(fit.title)
+    )
+    where = f"{_text(caption)} — " if caption.strip() else ""
+    return f"- {where}{model}: {', '.join(numbers)}"
+
+
+def with_fit_items(body_md: str, items: list[str]) -> str:
+    """``body_md`` with *items* added to its fit results list.
+
+    The list is its own block, made on the first plot sent with fits:
+    directly above the first image (where the settings line also sits),
+    or at the end of a body that has none yet (the image is appended after
+    it). Never between two images, which would split the run the renderer
+    grids. Later plots add their items at the list's end.
+    """
+    if not items:
+        return body_md
+    lines = body_md.split("\n")
+    for index, line in enumerate(lines):
+        if line.startswith(FITS_LINE):
+            end = index + 1
+            while end < len(lines) and lines[end].strip():
+                end += 1
+            return "\n".join(lines[:end] + items + lines[end:])
+    return _above_first_image(body_md, "\n".join([FITS_LINE, *items]))
+
+
+def _above_first_image(body_md: str, block: str) -> str:
+    """``body_md`` with *block* as a paragraph directly above its first image.
+
+    At the end when it has no image yet (the image is appended after it).
+    """
+    lines = body_md.split("\n")
+    for index, line in enumerate(lines):
+        # Up to three spaces of indent is still an image paragraph.
+        if line.lstrip(" ").startswith("![") and len(line) - len(line.lstrip(" ")) < 4:
+            above = "\n".join(lines[:index]).rstrip()
+            below = "\n".join(lines[index:])
+            return f"{above}\n\n{block}\n\n{below}" if above else f"{block}\n\n{below}"
+    return appended_body(body_md, block)
+
+
+def _text(value: str) -> str:
+    """Plain text in a markdown line: its emphasis, code and link characters escaped.
+
+    An underscore is left as it is: inside a name (``U_Jet``) it is never
+    emphasis, and the stored text stays readable.
+    """
+    out = str(value).replace("\\", "\\\\")
+    for char in "*`[]<>":
+        out = out.replace(char, "\\" + char)
+    return out.replace("\n", " ").strip()
+
 
 class LogbookUnreachable(RuntimeError):
     """The logbook did not answer at all — down, or the URL is wrong."""
@@ -265,18 +353,7 @@ def with_settings_link(body_md: str, label: str, link: str) -> str:
         if line.startswith(SETTINGS_LINE):
             lines[index] = f"{line.rstrip()} · {item}"
             return "\n".join(lines)
-    paragraph = f"{SETTINGS_LINE} {item}"
-    for index, line in enumerate(lines):
-        # Up to three spaces of indent is still an image paragraph.
-        if line.lstrip(" ").startswith("![") and len(line) - len(line.lstrip(" ")) < 4:
-            above = "\n".join(lines[:index]).rstrip()
-            below = "\n".join(lines[index:])
-            return (
-                f"{above}\n\n{paragraph}\n\n{below}"
-                if above
-                else f"{paragraph}\n\n{below}"
-            )
-    return appended_body(body_md, paragraph)
+    return _above_first_image(body_md, f"{SETTINGS_LINE} {item}")
 
 
 def _plain(text: str) -> str:
@@ -310,6 +387,7 @@ def send_plot(
     entry_required: bool = False,
     settings: Optional[dict] = None,
     settings_name: str = "",
+    fits: tuple[SentFit, ...] = (),
 ) -> SendResult:
     """Put one PNG into the scans book, on ``day`` against ``scan``.
 
@@ -351,6 +429,11 @@ def send_plot(
         Stored in the entry beside the image (:func:`frozen_settings`).
     settings_name : str, optional
         The name that set had; recorded, never dereferenced.
+    fits : tuple of SentFit, optional
+        The plot's fit results, as the page lists them: written as text,
+        one item each, to the body's fit results list above the images
+        (:func:`with_fit_items`), named by *caption*. At most
+        :data:`MAX_FIT_LINES`.
 
     Returns
     -------
@@ -366,6 +449,8 @@ def send_plot(
     LogbookRefused
         An answer that was not a success.
     """
+    if len(fits) > MAX_FIT_LINES:
+        raise ValueError(f"{len(fits)} fits, over the {MAX_FIT_LINES} a send may add")
     if not png:
         raise ValueError("nothing to send: the rendered plot is empty")
     if len(png) > MAX_PLOT_BYTES:
@@ -404,6 +489,7 @@ def send_plot(
             entry_required=entry_required,
             settings=settings,
             settings_name=settings_name,
+            fits=fits,
         )
     except httpx.HTTPError as exc:
         raise LogbookUnreachable(f"no answer from the logbook at {base}") from exc
@@ -448,6 +534,7 @@ def _send(
     entry_required: bool = False,
     settings: Optional[dict] = None,
     settings_name: str = "",
+    fits: tuple[SentFit, ...] = (),
 ) -> SendResult:
     """The four calls, with the create skipped when appending."""
     # The link goes in at creation, above the images: a paragraph
@@ -487,6 +574,7 @@ def _send(
             content_type=content_type,
             settings=settings,
             settings_name=settings_name,
+            fits=fits,
         )
 
     link = str(_field(uploaded, "link"))
@@ -513,6 +601,7 @@ def _send(
         author=author,
         block=image_markdown(caption, link),
         settings=(PurePosixPath(link).stem, settings_link) if settings_link else None,
+        fit_items=[fit_item(caption, fit) for fit in fits],
     )
     return SendResult(
         entry_id=entry_id, appended=appended, link=link, settings_link=settings_link
@@ -559,11 +648,13 @@ def _append_image(
     author: str,
     block: str,
     settings: Optional[tuple[str, str]] = None,
+    fit_items: Optional[list[str]] = None,
 ) -> None:
     """Read the body, add the image paragraph, write it back.
 
     With *settings* (a label and the settings document's link), the same
-    write adds that link to the body's settings line.
+    write adds that link to the body's settings line; with *fit_items*,
+    those lines to its fit results list (:func:`with_fit_items`).
 
     Retried once on a conflict: between the read and the write someone
     may have saved the entry from the logbook, and the right answer is to
@@ -587,6 +678,7 @@ def _append_image(
             )
         if settings is not None:
             body_md = with_settings_link(body_md, *settings)
+        body_md = with_fit_items(body_md, fit_items or [])
         patch = http.patch(
             f"{base}/api/entries/{entry_id}",
             json={

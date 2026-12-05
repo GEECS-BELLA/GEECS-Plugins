@@ -129,7 +129,7 @@ class TestPage:
     def test_each_section_folds_and_collapse_all_reaches_it(
         self, writable: TestClient
     ) -> None:
-        """The sections are <details> (open by default), counted, and in Collapse All's set."""
+        """The sections are <details> (shut until opened), counted, and in Expand All's set."""
         for _ in range(2):
             writable.post(
                 "/api/entries",
@@ -143,12 +143,16 @@ class TestPage:
         page = writable.get(f"/day/{DAY}").text
         for key in ("day", "summary", "calibrations"):
             assert (
-                f'<details class="panel daysec section-{key}" id="section-{key}" open>'
+                f'<details class="panel daysec section-{key}" id="section-{key}">'
                 in page
             )
         cal = page.index('id="section-calibrations"')
         assert page.index('<span class="seccount">2 notes</span>', cal) > cal
-        assert 'querySelectorAll("details.daysec, details.scan' in page
+        assert "/static/fold.js" in page
+        fold = (
+            Path(__file__).resolve().parents[1] / "geecs_logbook/static/fold.js"
+        ).read_text()
+        assert '"details.daysec, details.scan' in fold
 
     def test_a_section_note_lands_in_its_panel(self, writable: TestClient) -> None:
         r = writable.post(

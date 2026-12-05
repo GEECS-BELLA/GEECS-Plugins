@@ -31,8 +31,9 @@
    generalised, so the scan log could fold a scan but not a note, and the ops
    book could fold nothing at all.
 
-   Open by default — the notes are what you came to read — and Collapse All
-   shuts them. The summary row is the head that was always there plus
+   `open` is the caller's: the ops book draws its notes open, the scan log
+   draws them shut and static/fold.js reopens the ones this viewer opened.
+   The summary row is the head that was always there plus
    `r.summary` — `render.summarize()`, which reads the markdown parser's
    token stream rather than stripping characters, so a shut entry says what
    it is rather than just who wrote it and when.
@@ -40,8 +41,8 @@
    Edit/Delete stay in the summary. A click inside a <summary> toggles it,
    so editor.js calls preventDefault on those and opens the entry itself.
 #}
-{% macro entry_article(r, writable, seeds, hay=false, permalink=none) %}
-    <details class="entry{% if r.entry.kind.startswith('agent') %} entry-agent{% endif %}" open
+{% macro entry_article(r, writable, seeds, hay=false, permalink=none, open=true) %}
+    <details class="entry{% if r.entry.kind.startswith('agent') %} entry-agent{% endif %}"{% if open %} open{% endif %}
              id="entry-{{ r.entry.entry_id }}"
              data-entry="{{ r.entry.entry_id }}" data-version="{{ r.entry.version }}"
              {%- if hay %} data-hay="{{ (r.entry.author ~ ' ' ~ r.entry.body_md ~ ' ' ~ r.entry.tags | join(' ')) | lower }}"{% endif %}>
@@ -162,11 +163,15 @@
 {% endmacro %}
 
 {# The day page's positional affordance. `what` names it: "+ note",
-   "+ note after Scan007". #}
-{% macro insert_row(anchor, what='note') %}
+   "+ note after Scan007"; `conclude` adds a scan's "+ conclusion". #}
+{% macro insert_row(anchor, what='note', conclude=false) %}
   <div class="insert" data-insert="{{ anchor }}">
     <div class="insert-rule"></div>
     <button class="insert-btn" type="button" data-open-composer="{{ anchor }}">+ {{ what }}</button>
+    {#- A scan's conclusion is a note tagged #conclusion (conclusion.py):
+        the same composer, opened with the tag already in it. #}
+    {% if conclude %}<button class="insert-btn" type="button" data-open-composer="{{ anchor }}"
+            data-compose-tag="conclusion">+ conclusion</button>{% endif %}
     <div class="insert-rule"></div>
   </div>
 {% endmacro %}

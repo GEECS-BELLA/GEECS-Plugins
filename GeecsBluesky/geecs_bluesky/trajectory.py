@@ -2,7 +2,8 @@
 
 Only this module turns the schema into numerical positions. NumPy supplies
 range/log spacing, and Bluesky's plan_patterns owns every traversal and
-spiral. A browser draws the resulting coordinates; it never expands them.
+spiral. A browser draws the resulting coordinates; it never expands them. A random
+order is a seeded permutation of the authored positions, applied here too.
 
 Relative coordinates remain offsets here. The plan applies the starting
 readbacks and restores the relative axes through Bluesky preprocessors;
@@ -11,13 +12,16 @@ preview can therefore work without a live readback, namespace or gateway.
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
+from functools import reduce
+from operator import add
 from typing import TypeVar
 
 import numpy as np
 from bluesky import plan_patterns
-from cycler import Cycler
+from cycler import Cycler, cycler
 from geecs_schemas.sweep import (
     Axis,
     AxisSweep,
@@ -72,6 +76,32 @@ def axis_positions(axis: Axis) -> list[float]:
     return points.tolist()
 
 
+def with_seed(sweep: Sweep) -> Sweep:
+    """The sweep with its random order fixed: a seed drawn when none was authored.
+
+    The executing plan calls this once, before expansion, and records the
+    result, so the run's metadata names the order it ran. An authored sweep,
+    or one with a seed, comes back unchanged.
+    """
+    if sweep.order != "random" or sweep.seed is not None:
+        return sweep
+    return sweep.model_copy(update={"seed": secrets.randbelow(2**32)})
+
+
+def visit_order(sweep: Sweep, n: int) -> list[int]:
+    """Zero-based authored indices in the order a sweep of *n* positions visits them.
+
+    The identity for ``order="authored"``; a seeded permutation for
+    ``order="random"`` (a sweep without a seed gets a fresh one, as a
+    preview does — the plan fixes it first with :func:`with_seed`). The
+    authored index is the position's bin: ``index + 1``.
+    """
+    if sweep.order != "random":
+        return list(range(n))
+    seed = with_seed(sweep).seed
+    return np.random.default_rng(seed).permutation(n).tolist()
+
+
 def sweep_to_cycler(  # noqa: C901, PLR0912
     sweep: Sweep, resolve: Callable[[str], AxisKey]
 ) -> Cycler[AxisKey, float]:
@@ -89,7 +119,8 @@ def sweep_to_cycler(  # noqa: C901, PLR0912
     Returns
     -------
     Cycler
-        Positions keyed by the resolved axes, in Bluesky traversal order.
+        Positions keyed by the resolved axes, in Bluesky traversal order,
+        then in :func:`visit_order` for a random sweep.
 
     Notes
     -----
@@ -160,6 +191,10 @@ def sweep_to_cycler(  # noqa: C901, PLR0912
     for ref, values in result.by_key().items():
         if not np.isfinite(values).all():
             raise ValueError(f"Axis {ref.name!r} produces unrepresentable positions.")
+    if sweep.order == "random":
+        by_key = result.by_key()
+        order = visit_order(sweep, len(result))
+        result = reduce(add, (cycler(r, [by_key[r][i] for i in order]) for r in refs))
     for ref, key in zip(refs, keys):
         result.change_key(ref, key)
     return result

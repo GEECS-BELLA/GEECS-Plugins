@@ -15,7 +15,7 @@ import pytest
 import yaml
 
 from geecs_bluesky.config_resolver import ConfigsRepoResolver
-from geecs_bluesky.exceptions import GeecsConfigurationError
+from geecs_bluesky.exceptions import GeecsNoCatalogError
 
 
 def _catalog(*names: str) -> dict:
@@ -72,5 +72,6 @@ def test_removed_file_raises_instead_of_serving_the_cache(repo):
     resolver = ConfigsRepoResolver("TestExp", experiments_root=root)
     resolver.scan_variable_catalog()
     path.unlink()
-    with pytest.raises(GeecsConfigurationError, match="no scan-variable catalog"):
+    # The subclass: a caller with Device:Variable references reads it as empty.
+    with pytest.raises(GeecsNoCatalogError, match="no scan-variable catalog"):
         resolver.scan_variable_catalog()

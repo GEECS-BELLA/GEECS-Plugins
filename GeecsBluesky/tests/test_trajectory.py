@@ -202,3 +202,63 @@ def test_x2x_y_traverses_half_of_x_and_both_are_relative():
         sweep_to_cycler(sweep, str), patterns.inner_product(4, ["x", -4, 2, "y", -2, 1])
     )
     assert all(a.relative for a in sweep.axis_references())
+
+
+def _shuffled(seed=None, **trajectory):
+    return Sweep.model_validate(
+        {
+            "trajectory": {"kind": "axes", **trajectory},
+            "order": "random",
+            **({} if seed is None else {"seed": seed}),
+        }
+    )
+
+
+def test_random_order_permutes_the_authored_positions_by_its_seed():
+    from geecs_bluesky.trajectory import visit_order
+
+    axes = [{"kind": "range", "axis": "x", "start": 0, "stop": 9, "num": 10}]
+    sweep = _shuffled(seed=7, axes=axes)
+    order = visit_order(sweep, 10)
+    assert sorted(order) == list(range(10)) and order != list(range(10))
+    # the same seed, the same order: preview and execution agree
+    assert visit_order(_shuffled(seed=7, axes=axes), 10) == order
+    assert visit_order(_shuffled(seed=8, axes=axes), 10) != order
+    positions = sweep_to_cycler(sweep, str).by_key()["x"]
+    assert positions == [float(i) for i in order]
+
+
+def test_random_grid_keeps_every_combination_and_zip_keeps_axes_paired():
+    grid = _shuffled(
+        seed=3,
+        combine="product",
+        axes=[
+            {"kind": "list", "axis": "x", "positions": [1, 2, 3]},
+            {"kind": "list", "axis": "y", "positions": [10, 20]},
+        ],
+    )
+    by = sweep_to_cycler(grid, str).by_key()
+    pairs = list(zip(by["x"], by["y"]))
+    assert sorted(pairs) == sorted((a, b) for a in (1, 2, 3) for b in (10, 20))
+    assert len(pairs) == 6
+    zipped = _shuffled(
+        seed=3,
+        axes=[
+            {"kind": "list", "axis": "x", "positions": [1, 2, 3, 4]},
+            {"kind": "list", "axis": "y", "positions": [10, 20, 30, 40]},
+        ],
+    )
+    by = sweep_to_cycler(zipped, str).by_key()
+    assert all(y == 10 * x for x, y in zip(by["x"], by["y"]))
+
+
+def test_with_seed_draws_one_only_when_needed():
+    from geecs_bluesky.trajectory import with_seed
+
+    axes = [{"kind": "range", "axis": "x", "start": 0, "stop": 1, "num": 3}]
+    drawn = with_seed(_shuffled(axes=axes))
+    assert isinstance(drawn.seed, int) and 0 <= drawn.seed < 2**32
+    kept = _shuffled(seed=5, axes=axes)
+    assert with_seed(kept) is kept
+    authored = Sweep.model_validate({"trajectory": {"kind": "axes", "axes": axes}})
+    assert with_seed(authored) is authored

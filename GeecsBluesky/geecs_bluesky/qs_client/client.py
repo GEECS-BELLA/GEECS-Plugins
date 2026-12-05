@@ -891,7 +891,8 @@ class ZmqQueueClient:
         the manager only accepts stop while paused, so this sequences
         deferred-pause → wait for ``paused`` → ``re_stop``.  The wait is
         bounded but long (a deferred pause waits out an in-flight blocking
-        move).  Also stops the queue so no follow-on item auto-starts.
+        move; a shot gate's hold passes a checkpoint every second, so it
+        lands there).  Also stops the queue so no follow-on item auto-starts.
         """
         api = self._manager()
         try:

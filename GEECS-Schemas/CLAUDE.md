@@ -238,6 +238,13 @@ allocating positions for axis/square/x2x trajectories and returns `None`
 for curved spirals. Never copy Bluesky's geometry here to compute their
 count; `geecs_bluesky.trajectory` expands them and owns the exact result.
 
+`order` is `authored` (the default) or `random`: the same positions visited
+in a shuffled order, `seed` fixing it (absent: the executing plan draws one
+and records it in the run's `sweep` metadata). A position's bin is its index
+in the authored order, so analysis bins a shuffled scan as an ordered one.
+A random grid refuses `snake`; a seed without `random` is refused. The
+shuffle itself is `geecs_bluesky.trajectory`'s, never re-derived here.
+
 ## Tests
 
 Use the root Poetry environment (`scripts/check.sh GEECS-Schemas`), not a

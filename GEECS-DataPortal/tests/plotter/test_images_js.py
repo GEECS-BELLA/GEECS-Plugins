@@ -48,11 +48,23 @@ const els = {
 // trace row on a shots strip.
 const strip = node({dataset: {cam: "1", device: "UC_Cam", ...(MODE === "trace" ? {kind: "trace"} : {})}});
 strip.querySelectorAll = (sel) => (sel === ".tile" ? tiles : []);
+// ROWS 2: a second camera row under it, the same bins, its slot "@2".
+const tiles2 = ROWS > 1 ? BINS.map((bin, i) => node({
+  dataset: {index: String(MODE === "shots" ? i + 1 : i), bin, caption: `tile ${i}`},
+  img: {getAttribute: () => `/plot/api/images/tile.png?index=${i}&cam=2`,
+    dataset: {tile: `/plot/api/images/tile.png?index=${i}&cam=2`}},
+})) : [];
+const strip2 = node({dataset: {cam: "2", device: "UC_Cam2"}});
+strip2.querySelectorAll = (sel) => (sel === ".tile" ? tiles2 : []);
+if (ROWS > 1) Object.assign(els, {
+  "big-image@2": node(), "big-trace@2": node(), "big-note@2": node(),
+  "big-processing@2": node(), "big-processing-box@2": node({hidden: true}),
+});
 const document = {
   getElementById: (id) => els[id],
   querySelector: () => null,
-  querySelectorAll: (sel) => (sel === ".strip[data-cam]" ? [strip]
-    : sel === ".strip .tile img" ? tiles.map((t) => t.img) : []),
+  querySelectorAll: (sel) => (sel === ".strip[data-cam]" ? (ROWS > 1 ? [strip, strip2] : [strip])
+    : sel === ".strip .tile img" ? tiles.concat(tiles2).map((t) => t.img) : []),
 };
 const location = {search: SEARCH};
 const sessionStorage = new Map([["store", 1]]);
@@ -68,13 +80,15 @@ const Option = class { constructor(text, value) { this.text = text; this.value =
 """
 
 
-def _run(tmp_path: Path, mode: str, bins: list[str], search: str, body: str) -> None:
+def _run(
+    tmp_path: Path, mode: str, bins: list[str], search: str, body: str, rows: int = 1
+) -> None:
     node = shutil.which("node")
     if not node:
         pytest.skip("node is required to run images.js")
     script = tmp_path / "images.cjs"
     script.write_text(
-        f"const MODE = {json.dumps(mode)}, BINS = {json.dumps(bins)}, SEARCH = {json.dumps(search)};\n"
+        f"const MODE = {json.dumps(mode)}, BINS = {json.dumps(bins)}, SEARCH = {json.dumps(search)}, ROWS = {rows};\n"
         + _HARNESS
         + IMAGES_JS.read_text().replace('"use strict";', "")
         + "\n(async () => {\nawait new Promise(setImmediate);\n"
@@ -175,4 +189,26 @@ tiles[2]._on.click();
 await new Promise(setImmediate);
 assert.ok(fetched.includes("/plot/api/images/trace?index=2&cmap=gray"), fetched.join(" "));
 """,
+    )
+
+
+def test_every_row_shows_the_same_bin_and_steps_together(tmp_path: Path) -> None:
+    """The big view stacks every camera row: one index for all, so a click
+    on either row's tile, or a step, moves both."""
+    _run(
+        tmp_path,
+        "bins",
+        ["1", "2", "3"],
+        "",
+        r"""
+assert.equal(els["big-image"].src, "/plot/api/images/tile.png?index=0&cmap=gray&bar=true");
+assert.equal(els["big-image@2"].src, "/plot/api/images/tile.png?index=0&cam=2&bar=true");
+tiles2[2]._on.click();
+assert.equal(tiles[2]["aria-current"], true);
+assert.equal(tiles2[2]["aria-current"], true);
+assert.equal(els["big-image"].src, "/plot/api/images/tile.png?index=2&cmap=gray&bar=true");
+assert.equal(els["big-image@2"].src, "/plot/api/images/tile.png?index=2&cam=2&bar=true");
+assert.equal(els["big-caption"].textContent, "tile 2");
+""",
+        rows=2,
     )

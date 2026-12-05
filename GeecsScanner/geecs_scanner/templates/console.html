@@ -87,6 +87,16 @@
           <div class="track"><i class="fill" id="meter-fill" style="width:0%"></i></div>
           <div class="lbl"><span id="meter-l">—</span><span id="meter-r"></span></div>
         </div>
+        <div class="row" id="sounds" title="Sounds play in this browser only, and only while this page is open; nothing changes on the worker.">
+          <label class="note"><input id="sound-shots" type="checkbox"> Beep per shot <span class="dim">(pitch climbs with progress)</span></label>
+          <label class="note"><input id="sound-end" type="checkbox"> Chime when a scan ends</label>
+        </div>
+
+        {# Where the run is: the step (visit order) with its bin, and each scanned
+           variable's readback in the latest shot (renderPosition). #}
+        <div class="grid tight" id="now-position" hidden>
+          <div class="live" title="The position being visited, in visit order, of the trajectory's positions. The bin is its place in the authored order, which a random-order sweep visits shuffled."><span class="k">step</span><span class="v" id="lv-step">—</span><span class="age" id="ag-step"></span></div>
+        </div>
 
         <div class="grid tight">
           <div class="live"><span class="k">shots</span><span class="v" id="lv-shots">—</span><span class="age" id="ag-shots"></span></div>
@@ -99,6 +109,10 @@
         <p class="dim note" id="slowest-note"></p>
 
         <div class="row">
+          {# The New scan form's Start, within reach above the device list and at the
+             far end from Stop: a click is that button's click, and its gate is that
+             button's (updateStartGate). #}
+          <button class="btn primary" type="button" id="btn-start-top" disabled>Start new scan</button>
           <button class="btn" type="button" id="btn-pause" disabled>Pause</button>
           <button class="btn" type="button" id="btn-resume" hidden>Resume</button>
           <span class="dim note" id="verb-note">Pause takes effect after the current step.</span>
@@ -146,31 +160,19 @@
       </header>
       <div class="body">
         <div class="well" id="optimizer-availability" role="status" hidden></div>
-        {# Everything above the rule is required by every scan type; everything
-           below it is what the mode buttons swap. Same order every time, so the
-           fields an operator always fills never move. #}
+        {# Above the first rule: what every scan type needs. Between the rules:
+           what the mode buttons swap. Below the second: the device table, long
+           and edited rarely, so it never sits between shots per step and the
+           sweep's start/stop/points/step. #}
         <div class="group" id="scan-invariants">
           <span class="eyebrow">Every scan</span>
           <div class="fields">
             <div class="field"><label for="shots">shots per step</label><input id="shots" type="number" min="1" step="1" value="10"><span class="hint" id="shots-hint">shots_per_step</span><span class="err" id="err-shots">At least one shot.</span></div>
             <div class="field"><label for="trig">trigger profile</label><select id="trig" title="shot_control_configurations/ · the worker learns new or edited profiles at its next environment open; a scan naming one before that is refused there"></select></div>
+            <div class="field" id="interlocks-field" hidden><label for="interlocks">interlocks</label><select id="interlocks" title="The configuration the interlock server runs now. Picking another asks to confirm, then switches the server at once, for every reader (Master Control included); allowed only while nothing runs or waits, and it needs your name. The switch lasts until the interlock server restarts, which returns it to its configured file. Whether shots wait for the interlocks is the trigger profile&#39;s shot gate."><option value="" disabled>— nothing loaded —</option></select><span class="hint" id="interlocks-hint">running: —</span></div>
             <div class="field"><label for="native-save">LabVIEW files</label><select id="native-save" title="Whether cameras on a file-plugin host also write their LabVIEW per-shot files (PNGs) beside the plugin's HDF5 stack. Experiment default = experiment_defaults.yaml, read by the worker at every scan. Cameras without a file plugin always write their native files."><option value="">experiment default</option><option value="true">on · PNGs beside the stack</option><option value="false">off · plugin stacks only</option></select></div>
             <div class="field"><label for="period">shot period</label><input id="period" type="number" min="0" step="any" placeholder="auto"><span class="hint">seconds</span></div>
             <div class="field wide"><label for="desc">description</label><input id="desc" placeholder="what this scan is for"></div>
-          </div>
-
-          <div class="group">
-            <div class="row">
-              <span class="eyebrow" id="devices-eyebrow">devices</span>
-              <span class="spacer"></span>
-              <button class="btn sm ghost" type="button" data-drawer-open="drw-devices" id="btn-add-device">Add device…</button>
-            </div>
-            <div class="tscroll">
-              <table class="devtable">
-                <thead><tr><th>device</th><th>save images</th><th>required</th><th></th></tr></thead>
-                <tbody id="devs"><tr><td class="dim" colspan="4">No devices — add one.</td></tr></tbody>
-              </table>
-            </div>
           </div>
         </div>
 
@@ -178,7 +180,7 @@
 
         <div class="group" id="scan-plan">
           <span class="eyebrow" id="plan-eyebrow">This plan</span>
-          <span class="dim note" id="plan-empty">The mode buttons fill this half — a trajectory or an optimizer. Everything above stays put.</span>
+          <span class="dim note" id="plan-empty">The mode buttons fill this part — a trajectory or an optimizer. The fields above stay put; the device table is below.</span>
           <span class="dim note" id="count-note" hidden>A count moves nothing: the shots above are the whole plan.</span>
           <div class="group" id="optimizer-form" hidden>
             <div class="field"><label for="optimizer-config">optimizer config</label><select id="optimizer-config"><option value="">Choose an optimizer…</option></select></div>
@@ -194,7 +196,11 @@
                 <button type="button" data-sweep-tab="patterns" aria-pressed="false">Patterns</button>
               </div>
               <span class="spacer"></span>
-              <details class="disc"><summary>How trajectories work</summary><p>Moving together pairs corresponding positions and requires equal point counts. A grid visits every combination, with the first axis outermost. Relative axes use offsets from the starting readback and return there when the run completes or is aborted.</p></details>
+              <details class="disc"><summary>How trajectories work</summary><p>Moving together pairs corresponding positions and requires equal point counts. A grid visits every combination, with the first axis outermost. Relative axes use offsets from the starting readback and return there when the run completes or is aborted. Random order visits the same positions shuffled, so a slow drift does not line up with the scan variable; each position keeps its bin number from the authored order.</p></details>
+            </div>
+            <div class="row" id="sweep-order">
+              <label class="note" title="Visit the positions in a shuffled order, so a slow drift does not line up with the scan variable. Bin numbers stay those of the authored order."><input id="sweep-random" type="checkbox"> Random order</label>
+              <label class="field"><span>Seed</span><input id="sweep-seed" type="number" min="0" step="1" placeholder="drawn per run" disabled></label>
             </div>
             <div class="sweep-layout" id="sweep-axis-editor">
               <div class="group">
@@ -220,6 +226,21 @@
               <details class="disc"><summary>Points as a table</summary><div class="tscroll" id="sweep-table"></div></details>
               <details class="disc"><summary>What gets submitted · Sweep payload</summary><pre class="well" id="sweep-payload"></pre></details>
             </div>
+          </div>
+        </div>
+
+        <div class="rule" role="separator"></div>
+        <div class="group" id="scan-devices">
+          <div class="row">
+            <span class="eyebrow" id="devices-eyebrow">devices</span>
+            <span class="spacer"></span>
+            <button class="btn sm ghost" type="button" data-drawer-open="drw-devices" id="btn-add-device">Add device…</button>
+          </div>
+          <div class="tscroll">
+            <table class="devtable">
+              <thead><tr><th>device</th><th>save images</th><th>required</th><th></th></tr></thead>
+              <tbody id="devs"><tr><td class="dim" colspan="4">No devices — add one.</td></tr></tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -454,6 +475,15 @@
   </div>
 </dialog>
 
+<dialog id="dlg-interlocks" aria-labelledby="dlg-interlocks-title">
+  <div class="body">
+    <h4 id="dlg-interlocks-title">Switch the interlocks to <strong id="dlg-interlocks-to">—</strong>?</h4>
+    <p>The interlock server stops running <strong id="dlg-interlocks-from">—</strong> and runs the new configuration now, for every reader, Master Control included. It reads unsafe until the new interlocks settle.</p>
+    <p class="dim">Refused while a scan runs or waits. Lasts until the interlock server restarts.</p>
+    <div class="row end"><button class="btn" type="button" data-dialog-close autofocus>Keep it</button><button class="btn primary" type="button" id="do-interlocks">Switch</button></div>
+  </div>
+</dialog>
+
 <dialog id="dlg-stop" aria-labelledby="dlg-stop-title">
   <div class="body">
     <h4 id="dlg-stop-title">Stop <span id="dlg-stop-scan">the running scan</span>?</h4>
@@ -517,6 +547,7 @@
 <script src="{{ root }}/theme/kit.js" defer></script>
 <script src="{{ url_for('scanner_static', path='trajectory-view.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='sweep-composer.js').path }}" defer></script>
+<script src="{{ url_for('scanner_static', path='scan-sounds.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='scanner.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='scan-log-list.js').path }}" defer></script>
 {% if configurator %}{# the embedded editor (the configurator's mount contract): the theme's form.js from this process, embed.js from the configurator #}
