@@ -49,9 +49,12 @@ invalid masks.
 | 1 | 2 | `NoBeam` | on a frame the analysis ran on, the instance's `no_beam` rule holds: its value is below its level, or not finite. Never set with `NoResult` |
 | 2 | 4 | `Saturated` | a raw pixel is at or above the instance's `saturation` level |
 
-These bit values match the wavefront sensor's `FitFailed | LowPower`
-(no beam) and `Saturated`. Only on a camera whose spot is meant to
-saturate does a loop leave bit 2 out of its invalid mask.
+**A loop on a live analysis sets its no-beam mask to 2 and puts bit 0 in
+its invalid mask** (`invalid_mask` 5, or 1 on a camera whose spot is
+meant to saturate). The bit values match the wavefront sensor's
+(`FitFailed` 1, `LowPower` 2, `Saturated` 4), but its masks do not
+apply here: a no-beam mask of 3, the WFS's and the loop engine's
+default, would read a failed analysis as no beam.
 
 ## Counters and identity
 
