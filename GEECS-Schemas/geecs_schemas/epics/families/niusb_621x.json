@@ -32,13 +32,13 @@
     {"name": "bi3", "suffix": "Bi3", "type": "bit", "label": "Bi3 (P0.2)", "archive": true},
     {"name": "bi4", "suffix": "Bi4", "type": "bit", "label": "Bi4 (P0.3)", "archive": true},
     {"name": "bo1", "suffix": "Bo1", "type": "bit", "label": "Bo1 (P1.0)", "writable": true, "readback": "bo1_rbv", "archive": true},
-    {"name": "bo1_rbv", "suffix": "Bo1_RBV", "type": "bit", "label": "Bo1 as last written (P1.0)", "archive": true},
+    {"name": "bo1_rbv", "suffix": "Bo1_RBV", "type": "bit", "label": "Bo1 read back (P1.0)", "archive": true},
     {"name": "bo2", "suffix": "Bo2", "type": "bit", "label": "Bo2 (P1.1)", "writable": true, "readback": "bo2_rbv", "archive": true},
-    {"name": "bo2_rbv", "suffix": "Bo2_RBV", "type": "bit", "label": "Bo2 as last written (P1.1)", "archive": true},
+    {"name": "bo2_rbv", "suffix": "Bo2_RBV", "type": "bit", "label": "Bo2 read back (P1.1)", "archive": true},
     {"name": "bo3", "suffix": "Bo3", "type": "bit", "label": "Bo3 (P1.2)", "writable": true, "readback": "bo3_rbv", "archive": true},
-    {"name": "bo3_rbv", "suffix": "Bo3_RBV", "type": "bit", "label": "Bo3 as last written (P1.2)", "archive": true},
+    {"name": "bo3_rbv", "suffix": "Bo3_RBV", "type": "bit", "label": "Bo3 read back (P1.2)", "archive": true},
     {"name": "bo4", "suffix": "Bo4", "type": "bit", "label": "Bo4 (P1.3)", "writable": true, "readback": "bo4_rbv", "archive": true},
-    {"name": "bo4_rbv", "suffix": "Bo4_RBV", "type": "bit", "label": "Bo4 as last written (P1.3)", "archive": true}
+    {"name": "bo4_rbv", "suffix": "Bo4_RBV", "type": "bit", "label": "Bo4 read back (P1.3)", "archive": true}
   ],
   "panel": {
     "rail": [

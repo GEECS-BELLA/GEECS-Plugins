@@ -270,7 +270,9 @@ def test_the_installed_families_mark_their_hazards() -> None:
     assert hazards["fastps"] == hazards["easydriver"] == ["output_sp"]
     assert hazards["scope_contract"] == hazards["spectrometer_contract"] == []
     # a DAQ's output is hazardous by what it drives: a device's `hazard`, never the family's
-    assert hazards["niusb_621x"] == hazards["niusb_6525"] == []
+    assert hazards["niusb_621x"] == []
+    # the 6525's whole-byte write drives all eight relays at once: always confirmed
+    assert hazards["niusb_6525"] == ["bo_word"]
 
 
 def test_autosaved_round_trips_and_defaults_false() -> None:
@@ -852,6 +854,8 @@ def test_the_niusb_621x_family_is_ioc_daqs_6211_record_names() -> None:
         "Bi1 (P0.0)",
         "Bo1 (P1.0)",
     )
+    # its output readback is a read of the port (pfiRead), valid before any write
+    assert daq.role("bo1_rbv").label == "Bo1 read back (P1.0)"
     _railed_is_writable(daq)
     assert [(g.title, g.layout) for g in daq.panel.rail] == [("Analog outputs", "fields"), ("Digital outputs", "grid")]  # fmt: skip
     # the text roles are text; the char arrays are never archived (the appliance keeps scalars)
@@ -866,13 +870,22 @@ def test_the_niusb_6525_family_is_ioc_daqs_6525_record_names() -> None:
         relays.kind == "setpoint_device" and not relays.per_axis and not relays.actions
     )
     suffixes = {r.suffix for r in relays.roles}
-    want = {"Model", "SerialNumber", "Connected", "LastError", "Firmware"}
+    want = {
+        "Model",
+        "SerialNumber",
+        "Connected",
+        "LastError",
+        "Firmware",
+        "BoWord",
+        "BoWord_RBV",
+    }
     want |= {f"Bo{n}{s}" for n in range(1, 9) for s in ("", "_RBV", "_Known")}
     want |= {f"Bi{n}" for n in range(1, 9)}
     assert suffixes == want
-    assert sorted(r.name for r in relays.roles if r.writable) == [
-        f"bo{n}" for n in range(1, 9)
-    ]
+    assert sorted(r.name for r in relays.roles if r.writable) == sorted([f"bo{n}" for n in range(1, 9)] + ["bo_word"])  # fmt: skip
+    # the whole-byte write: the only way to make the relays known after a start, so the page offers it, confirmed
+    word = relays.role("bo_word")
+    assert word.readback == "bo_word_rbv" and word.confirm == "hazard" and word.write_suffix == "BoWord"  # fmt: skip
     assert all(relays.role(f"bo{n}").readback == f"bo{n}_rbv" for n in range(1, 9))
     # the 6525's relays are port 0, its inputs port 1 (the 621x's the other way round)
     assert (relays.role("bo1").label, relays.role("bi1").label) == (
@@ -880,5 +893,8 @@ def test_the_niusb_6525_family_is_ioc_daqs_6525_record_names() -> None:
         "Bi1 (P1.0)",
     )
     _railed_is_writable(relays)
-    assert [(g.title, g.layout) for g in relays.panel.rail] == [("Relays", "grid")]
+    assert [g.title for g in relays.panel.rail] == [
+        "All relays (first, after every IOC start)",
+        "Relays",
+    ]
     assert not any(r.archive for r in relays.roles if r.text == "char_array")
