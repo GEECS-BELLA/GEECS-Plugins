@@ -2,13 +2,14 @@
   "schema_version": 1,
   "template": "niusb_6525",
   "kind": "setpoint_device",
-  "description": "An NI USB-6525 on GEECS-BELLA/ioc-daq's niusb driver (its USB6525 record set): eight solid-state relays Bo1-8 (P0.0-7) with Bo<n>_RBV (the state last written since the IOC opened the unit: the unit has no relay readback) and Bo<n>_Known, eight isolated inputs Bi1-8 (P1.0-7), the unit's identity and state. The unit takes every relay write as the whole byte, so after each IOC start or reconnect a single relay (bo1-8) is refused until one whole-byte write (bo_word, 0-255, bit n = Bo<n+1>) sets all eight: that write drives every relay to its value, so it is the relays' actual or intended state, never a neutral step, and it always asks for the hazard confirm. A device omits the channels it does not wire; what a relay drives (its label, its hazard) is the device's.",
+  "description": "An NI USB-6525 on GEECS-BELLA/ioc-daq's niusb driver (its USB6525 record set): eight solid-state relays Bo1-8 (P0.0-7) with Bo<n>_RBV (the state last written since the IOC opened the unit: the unit has no relay readback) and Bo<n>_Known, eight isolated inputs Bi1-8 (P1.0-7), the unit's identity and state. The unit takes every relay write as the whole byte, so after each IOC start or reconnect a single relay (bo1-8) is refused until one whole-byte write sets all eight: all_off (one press, every relay off) or bo_word (0-255, bit n = Bo<n+1>, a chosen pattern); that write drives every relay to its value, so it is the relays' actual or intended state, never a neutral step, and it always asks for the hazard confirm. A device omits the channels it does not wire; what a relay drives (its label, its hazard) is the device's.",
   "roles": [
     {"name": "connected", "suffix": "Connected", "type": "enum", "label": "connected", "fields": ["SEVR", "STAT"], "archive": true},
     {"name": "last_error", "suffix": "LastError", "type": "readback", "label": "last error", "text": "char_array"},
     {"name": "model", "suffix": "Model", "type": "readback", "label": "model", "text": "string"},
     {"name": "serial", "suffix": "SerialNumber", "type": "readback", "label": "serial number", "text": "string", "level": "expert"},
     {"name": "firmware", "suffix": "Firmware", "type": "readback", "label": "firmware folder", "text": "char_array", "level": "expert"},
+    {"name": "all_off", "suffix": "AllOff", "type": "command", "label": "every relay off (after an IOC start: makes the relays known)", "writable": true, "confirm": "hazard"},
     {"name": "bo_word", "suffix": "BoWord", "type": "setpoint", "label": "all eight relays (0-255, bit n = Bo<n+1>)", "writable": true, "readback": "bo_word_rbv", "confirm": "hazard", "fields": ["DRVH", "DRVL", "SEVR", "STAT"], "archive": true},
     {"name": "bo_word_rbv", "suffix": "BoWord_RBV", "type": "readback", "label": "all eight relays as last written (INVALID until known)", "fields": ["SEVR", "STAT"], "archive": true},
     {"name": "bo1", "suffix": "Bo1", "type": "bit", "label": "Bo1 (P0.0)", "writable": true, "readback": "bo1_rbv", "archive": true},
@@ -46,7 +47,7 @@
   ],
   "panel": {
     "rail": [
-      {"title": "All relays (first, after every IOC start)", "roles": ["bo_word"]},
+      {"title": "All relays (first, after every IOC start)", "roles": ["all_off", "bo_word"]},
       {"title": "Relays", "roles": ["bo1", "bo2", "bo3", "bo4", "bo5", "bo6", "bo7", "bo8"], "layout": "grid"}
     ],
     "readings": ["connected", "last_error", "bo_word_rbv", "bo1_known", "bo2_known", "bo3_known", "bo4_known", "bo5_known", "bo6_known", "bo7_known", "bo8_known", "bo1_rbv", "bo2_rbv", "bo3_rbv", "bo4_rbv", "bo5_rbv", "bo6_rbv", "bo7_rbv", "bo8_rbv", "bi1", "bi2", "bi3", "bi4", "bi5", "bi6", "bi7", "bi8"]
