@@ -1,7 +1,9 @@
 # The live analysis image: GeecsLiveAnalysis and the three packages it
 # imports, at the versions its poetry.lock pins. Context = the repository
 # root, filtered by Dockerfile.dockerignore:
-#   docker build -f GeecsLiveAnalysis/deploy/Dockerfile -t geecs-live-analysis .
+#   docker build --platform linux/amd64 -f GeecsLiveAnalysis/deploy/Dockerfile -t geecs-live-analysis .
+# amd64 only: epicscorelibs, p4p and softioc have no linux-aarch64 cp311
+# wheels in the lock, and this base image has no compiler to build them.
 FROM python:3.11-slim
 
 # opencv-python (GEECS-Analysis) needs these two system libraries.

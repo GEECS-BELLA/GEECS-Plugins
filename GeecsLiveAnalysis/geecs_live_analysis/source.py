@@ -7,12 +7,15 @@ shows as a rising count rather than as results lagging behind the camera.
 
 from __future__ import annotations
 
+import logging
 import threading
 from typing import Callable
 
 import numpy as np
 
 from geecs_live_analysis.analysis import RawFrame
+
+log = logging.getLogger(__name__)
 
 
 class LatestSlot:
@@ -71,11 +74,12 @@ class PvaSource:
         pv: str,
         slot: LatestSlot,
         *,
-        on_error: Callable[[str], None] | None = None,
+        on_status: Callable[[str], None] | None = None,
     ) -> None:
         self.pv = pv
         self.slot = slot
-        self._on_error = on_error
+        self._on_status = on_status
+        self._connected = False
         self._context = None
         self._monitor = None
 
@@ -89,11 +93,32 @@ class PvaSource:
         )
 
     def _on_update(self, value: object) -> None:
-        if isinstance(value, Exception):
-            if self._on_error is not None:
-                self._on_error(f"{self.pv}: {type(value).__name__} {value}")
+        """p4p's callback. It must never raise: p4p closes a subscription for good when it does.
+
+        p4p reports a disconnect (always once, before the first value) but no
+        reconnect: values simply resume, so the first value after an
+        exception is the reconnect.
+        """
+        try:
+            if isinstance(value, Exception):
+                self._connected = False
+                self._status(f"{self.pv}: {type(value).__name__} {value}")
+                return
+            if not self._connected:
+                self._connected = True
+                self._status(f"{self.pv}: connected")
+            self.slot.put(frame_from_ntndarray(value))
+        except Exception as exc:
+            log.exception("frame from %s refused", self.pv)
+            self._status(f"{self.pv}: frame refused: {type(exc).__name__} {exc}")
+
+    def _status(self, message: str) -> None:
+        if self._on_status is None:
             return
-        self.slot.put(frame_from_ntndarray(value))
+        try:
+            self._on_status(message)
+        except Exception:
+            log.exception("stream status not shown")
 
     def close(self) -> None:
         """Release the monitor and the context."""

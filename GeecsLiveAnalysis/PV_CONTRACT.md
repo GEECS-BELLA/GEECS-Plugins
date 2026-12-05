@@ -45,8 +45,8 @@ invalid masks.
 
 | Bit | Value | Name | When |
 |---|---|---|---|
-| 0 | 1 | `NoResult` | the analysis raised, or a value the sample carries is not finite |
-| 1 | 2 | `NoBeam` | the instance's `no_beam` rule holds: its value is below its level, or not finite |
+| 0 | 1 | `NoResult` | the analysis raised: every recipe scalar is NaN. A NaN in one value (a width on a weak spot) does not set it, so appending an element never changes the flags; a client checks the finiteness of the elements it uses |
+| 1 | 2 | `NoBeam` | on a frame the analysis ran on, the instance's `no_beam` rule holds: its value is below its level, or not finite. Never set with `NoResult` |
 | 2 | 4 | `Saturated` | a raw pixel is at or above the instance's `saturation` level |
 
 These bit values match the wavefront sensor's `FitFailed | LowPower`

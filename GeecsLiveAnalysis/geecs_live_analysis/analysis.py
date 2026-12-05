@@ -26,9 +26,12 @@ from geecs_schemas.analysis import load_analysis_document
 
 from geecs_live_analysis.config import HOST_VALUES, InstanceConfig, RecipeFile
 
-#: The analysis raised, or a value the sample carries is not finite.
+#: The analysis raised: every recipe scalar is NaN. Never set by a NaN in
+#: one value (a fwhm on a weak spot), so appending a sample element never
+#: changes the flags existing elements are read with: a loop checks the
+#: finiteness of the elements it uses itself.
 FLAG_NO_RESULT = 1
-#: The instance's no-beam rule holds.
+#: The instance's no-beam rule holds, on a frame the analysis ran on.
 FLAG_NO_BEAM = 2
 #: A raw pixel is at or above the instance's saturation level.
 FLAG_SATURATED = 4
@@ -141,10 +144,11 @@ class Analyzer:
         values = {**scalars, **host}
         elements = tuple(values[name] for name in self.config.sample.elements)
         flags = 0
-        if error or not all(math.isfinite(v) for v in elements):
+        if error:
             flags |= FLAG_NO_RESULT
         rule = self.config.no_beam
-        if rule is not None:
+        # A failed analysis is NoResult alone: it must never read as no beam.
+        if rule is not None and not error:
             level = values[rule.value]
             if not math.isfinite(level) or level < rule.below:
                 flags |= FLAG_NO_BEAM

@@ -20,6 +20,7 @@ deploy/
 tests/
   test_analysis.py  # the core's numbers, the sample, the flags, the refusals
   test_source.py    # the slot; NTNDArray id, stamp and copy
+  test_resilience.py  # long text, a dying worker, a raising callback: never a quiet stop
   test_ioc.py       # end to end on loopback: a p4p fake camera in, the real command, aioca reads
 ```
 
@@ -36,8 +37,16 @@ tests/
   ROI plugin. The frames are then the ones a scan saves, so a recipe
   means the same thing live and offline.
 - **A failed frame is a flagged result.** An exception from the core
-  becomes that frame's `NoResult` flag, NaN scalars and `LastError_RBV`.
-  It never ends the IOC.
+  becomes that frame's `NoResult` flag (alone: never also `NoBeam`),
+  NaN scalars and `LastError_RBV`. It never ends the IOC. `NoResult`
+  means the analysis raised, never "a sample element is NaN", so
+  appending an element changes no flag.
+- **Nothing stops quietly.** Anything else that raises in the analysis
+  thread ends the process (`os._exit`): a stopped container is seen and
+  restarted, frozen records are not. The p4p callback never raises (p4p
+  closes a subscription for good when it does): a bad frame is reported
+  in `StreamStatus_RBV`. Long-string records are cut by UTF-8 bytes
+  (`ioc.fit_text`), which is what softioc counts.
 - **The analysis judges no result.** Flags report conditions, and a
   client's masks decide what they mean. A saturated spot keeps its
   numbers.

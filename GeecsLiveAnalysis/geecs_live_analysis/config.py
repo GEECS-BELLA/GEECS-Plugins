@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
+from geecs_data_utils.analysis_configs import read_yaml_mapping
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 #: Values the host computes from the raw frame itself, beside the recipe's
@@ -102,9 +103,14 @@ def load_config(path: Path) -> InstanceConfig:
 
 
 def read_recipe(path: Path) -> RecipeFile:
-    """Read a recipe document and hash its bytes (the hash is the served identity)."""
-    raw = Path(path).read_bytes()
-    document = yaml.safe_load(raw)
-    if not isinstance(document, dict):
-        raise ValueError(f"{path}: not a recipe document")
-    return RecipeFile(Path(path), document, hashlib.sha256(raw).hexdigest())
+    """Read a recipe document with the configs' one YAML reader, and hash its bytes.
+
+    The hash is the served identity, so it must name the bytes parsed: a
+    file that changes between the hash and the parse is refused.
+    """
+    path = Path(path)
+    before = hashlib.sha256(path.read_bytes()).hexdigest()
+    document = read_yaml_mapping(path)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != before:
+        raise ValueError(f"{path}: changed while being read")
+    return RecipeFile(path, document, before)

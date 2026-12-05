@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -10,6 +11,7 @@ import yaml
 from conftest import RECIPE, spot
 from geecs_analysis.engine.compiled import analyze_compiled
 
+import geecs_live_analysis.analysis as analysis_module
 from geecs_live_analysis.analysis import (
     FLAG_NO_BEAM,
     FLAG_NO_RESULT,
@@ -84,10 +86,30 @@ def test_a_failed_frame_is_a_flagged_result(instance_path):
     """An exception in the core is one frame's NoResult, never the IOC's end."""
     analyzer = make(instance_path)
     result = analyzer.analyze(RawFrame(np.zeros(5, np.uint16), 3, 0.0))
-    assert result.flags & FLAG_NO_RESULT
+    assert (
+        result.flags == FLAG_NO_RESULT
+    )  # never also NoBeam: a broken analysis is not "no beam"
     assert result.error
     assert all(math.isnan(v) for v in result.scalars.values())
     assert result.sample[0] == 3.0
+
+
+def test_a_nan_element_is_not_no_result(tmp_path, instance, monkeypatch):
+    """NoResult never depends on the layout: a sometimes-NaN element sets no flag."""
+    instance["sample"]["elements"] = ["x_CoM", "x_fwhm"]
+    path = tmp_path / "nan.yaml"
+    path.write_text(yaml.safe_dump(instance))
+    analyzer = make(path)
+    real = analysis_module.analyze_compiled
+
+    def fwhm_undefined(*args, **kwargs):
+        measurement = real(*args, **kwargs)
+        return replace(measurement, scalars={**measurement.scalars, "x_fwhm": math.nan})
+
+    monkeypatch.setattr(analysis_module, "analyze_compiled", fwhm_undefined)
+    result = analyzer.analyze(RawFrame(spot(), 4, 0.0))
+    assert math.isnan(result.sample[-1])
+    assert result.flags == 0 and result.error == ""
 
 
 def test_unknown_sample_element_is_refused(tmp_path, instance):

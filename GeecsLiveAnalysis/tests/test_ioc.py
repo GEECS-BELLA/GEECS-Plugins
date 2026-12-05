@@ -121,16 +121,18 @@ def test_frames_in_records_out(instance_path, camera, ioc):
         x = await caget(prefix + "x_CoM_RBV", format=FORMAT_TIME)
         layout = await caget(prefix + "SampleLayout_RBV", datatype=DBR_CHAR_STR)
         recipe = await caget(prefix + "Recipe_RBV", datatype=DBR_CHAR_STR)
+        status = await caget(prefix + "StreamStatus_RBV", datatype=DBR_CHAR_STR)
         purge_channel_caches()  # no channel outlives this loop to see the IOC go
-        return sample, x, layout, recipe
+        return sample, x, layout, recipe, status
 
-    sample, x, layout, recipe = asyncio.run(run())
+    sample, x, layout, recipe, status = asyncio.run(run())
     config = load_config(instance_path)
     expected = Analyzer(config, read_recipe(config.recipe)).analyze(
         RawFrame(data, 42, STAMP)
     )
     assert layout == "UniqueId,Flags,x_CoM,y_CoM,image_total,saturated_pixels"
     assert recipe.startswith("UC_TestFocus.yaml@")
+    assert status.endswith(": connected")  # p4p's initial Disconnected is cleared
     assert list(sample) == pytest.approx(list(expected.sample))
     assert sample[0] == 42 and int(sample[1]) == FLAG_SATURATED
     assert float(x) == pytest.approx(expected.scalars["x_CoM"])

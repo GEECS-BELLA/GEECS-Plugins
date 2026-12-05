@@ -18,6 +18,15 @@ FRAME = dict(TSE=-2)  # the record takes the stamp it is set with
 TEXT = 256
 
 
+def fit_text(text: str, nelm: int = TEXT) -> str:
+    """*text* cut to what a long-string record of *nelm* holds: UTF-8 bytes, NUL included.
+
+    softioc refuses a value whose encoding (plus its NUL) is longer than
+    the record, and counts bytes, not characters: an en-dash is three.
+    """
+    return text.encode("utf-8")[: nelm - 1].decode("utf-8", errors="ignore")
+
+
 def record_name(scalar: str) -> str:
     """A recipe scalar's record: its name as the recipe declares it, then ``_RBV``."""
     return f"{scalar}_RBV"
@@ -96,8 +105,8 @@ class Records:
             self.dropped.set(self.slot.dropped)
             self.analysed_rec.set(self.analysed)
             if result.error:
-                self.last_error.set(result.error[: TEXT - 1])
+                self.last_error.set(fit_text(result.error))
 
-    def stream_error(self, message: str) -> None:
-        """Show the stream's last connection event."""
-        self.stream_status.set(message[: TEXT - 1])
+    def stream_status_changed(self, message: str) -> None:
+        """Show the stream's last connection event (``connected`` once frames flow)."""
+        self.stream_status.set(fit_text(message))

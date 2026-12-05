@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import threading
 from pathlib import Path
@@ -15,16 +16,31 @@ from geecs_live_analysis.source import LatestSlot, PvaSource
 log = logging.getLogger("geecs_live_analysis")
 
 
-def _work(analyzer: Analyzer, slot: LatestSlot, records) -> None:
-    """Analyse the newest frame, post it, repeat; never returns while the slot is open."""
-    while True:
-        frame = slot.take()
-        if frame is None:
-            return
-        result = analyzer.analyze(frame)
-        if result.error:
-            log.warning("frame %d: %s", result.unique_id, result.error)
-        records.post(result)
+def _work(analyzer: Analyzer, slot: LatestSlot, records, on_fatal=None) -> None:
+    """Analyse the newest frame, post it, repeat; never returns while the slot is open.
+
+    A frame's analysis failing is that frame's flag (``Analyzer.analyze``
+    never raises for it). Anything else that raises here would leave the
+    IOC serving its last values forever, so it ends the process instead:
+    a stopped container is seen and restarted, frozen records are not.
+    """
+    try:
+        while True:
+            frame = slot.take()
+            if frame is None:
+                return
+            result = analyzer.analyze(frame)
+            if result.error:
+                log.warning("frame %d: %s", result.unique_id, result.error)
+            records.post(result)
+    except BaseException:
+        log.exception("the analysis thread failed: stopping the IOC")
+        (on_fatal or _die)()
+
+
+def _die() -> None:
+    logging.shutdown()
+    os._exit(1)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -48,7 +64,7 @@ def main(argv: list[str] | None = None) -> None:
     dispatcher = asyncio_dispatcher.AsyncioDispatcher()
     builder.LoadDatabase()
     softioc.iocInit(dispatcher, enable_pva=False)
-    source = PvaSource(config.stream, slot, on_error=records.stream_error)
+    source = PvaSource(config.stream, slot, on_status=records.stream_status_changed)
     source.open()
     threading.Thread(target=_work, args=(analyzer, slot, records), daemon=True).start()
     log.info("%s: %s on %s", config.prefix, recipe.identity, config.stream)
