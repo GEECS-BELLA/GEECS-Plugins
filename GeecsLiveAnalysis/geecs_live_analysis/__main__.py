@@ -29,10 +29,7 @@ def _work(analyzer: Analyzer, slot: LatestSlot, records, on_fatal=None) -> None:
             frame = slot.take()
             if frame is None:
                 return
-            result = analyzer.analyze(frame)
-            if result.error:
-                log.warning("frame %d: %s", result.unique_id, result.error)
-            records.post(result)
+            records.post(analyzer.analyze(frame))
     except BaseException:
         log.exception("the analysis thread failed: stopping the IOC")
         (on_fatal or _die)()

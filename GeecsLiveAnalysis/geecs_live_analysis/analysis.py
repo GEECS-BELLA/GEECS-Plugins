@@ -12,6 +12,7 @@ flags. It judges no result: a flag reports a condition, and the client
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 from dataclasses import dataclass
@@ -25,6 +26,8 @@ from geecs_data_utils.frames import ShotMeta
 from geecs_schemas.analysis import load_analysis_document
 
 from geecs_live_analysis.config import HOST_VALUES, InstanceConfig, RecipeFile
+
+log = logging.getLogger(__name__)
 
 #: The analysis raised: every recipe scalar is NaN. Never set by a NaN in
 #: one value (a fwhm on a weak spot), so appending a sample element never
@@ -98,6 +101,7 @@ class Analyzer:
 
     def __init__(self, config: InstanceConfig, recipe: RecipeFile) -> None:
         self.config = config
+        self._last_error = ""
         self.recipe_file = recipe
         self.recipe = compile_live(recipe)
         self.keys = tuple(sorted(self.recipe.analysis.measure.emitted_scalars()))
@@ -138,9 +142,13 @@ class Analyzer:
                 key: _as_float(measurement.scalars.get(key, math.nan))
                 for key in self.keys
             }
-        except Exception as exc:  # noqa: BLE001 -- one bad frame must not stop the IOC
+        except Exception as exc:  # one bad frame must not stop the IOC
             scalars = dict.fromkeys(self.keys, math.nan)
             error = f"{type(exc).__name__}: {exc}"
+            # A recipe failing on every frame logs its traceback once, not per frame.
+            if error != self._last_error:
+                log.error("frame %d: %s", frame.unique_id, error, exc_info=True)
+        self._last_error = error
         values = {**scalars, **host}
         elements = tuple(values[name] for name in self.config.sample.elements)
         flags = 0
