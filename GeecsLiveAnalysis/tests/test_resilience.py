@@ -60,7 +60,7 @@ def test_the_monitor_callback_never_raises_and_reports_reconnects():
 
     nt = NTNDArray()
     source._on_update(nt.unwrap(nt.wrap(np.ones((2, 2), np.uint16))))
-    assert any(s.endswith(": connected") for s in statuses)
+    assert statuses[-1].endswith(": connected")  # a refusal does not stick
     assert slot.take(0) is not None
 
 

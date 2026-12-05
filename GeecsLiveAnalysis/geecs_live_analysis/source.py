@@ -109,6 +109,8 @@ class PvaSource:
                 self._status(f"{self.pv}: connected")
             self.slot.put(frame_from_ntndarray(value))
         except Exception as exc:
+            # The next good frame shows "connected" again, not this message.
+            self._connected = False
             log.exception("frame from %s refused", self.pv)
             self._status(f"{self.pv}: frame refused: {type(exc).__name__} {exc}")
 
