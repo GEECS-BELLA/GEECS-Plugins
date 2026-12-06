@@ -48,7 +48,6 @@ The package is created private on its first publish. Once, after that,
 the maintainer sets it public in its package settings (the source is this
 public repo): the IOC hosts pull without credentials.
 
-
 `deploy/smoke.sh <image> [<commit>]` is the smoke test: the image starts
 with no network, runs as a non-root user, and names the commit.
 
