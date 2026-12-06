@@ -106,13 +106,15 @@ not by timestamp.
 
 ## Movers
 
-A device's DB `scanmode_lock` is its opt-out of the paused per-shot loop,
-and a mover's is never `enabled`. A mover acknowledges `ScanStart` like
-every device but keeps its readbacks flowing, so a sweep moves it between
-shots exactly as outside scan mode. A mover with the lock `enabled` is a
-database mistake: fix the row, then relaunch the device. A device reads
-its lock only at launch, so a running one keeps the old value. The worker
-neither checks a mover's lock nor warns about it.
+`ScanStart` is multicast, so a mover whose DB `scanmode_lock` is `enabled`
+enters scan mode too, even though the worker does not wait for its
+acknowledgement. Some devices need this: a delay generator applies its own
+scan start and end values only in scan mode. A device in scan mode sends its
+values once per announced shot, and no shot fires while a move waits, so
+its readback cannot confirm a move made between shots (see below). A mover
+whose lock is `disabled` keeps its normal acquisition and is moved exactly
+as outside scan mode. A device reads its lock only at launch, so a running
+one keeps the old value.
 
 A run device (a camera, a DAQ) with its lock `disabled` keeps its normal
 acquisition, so the worker does not wait for its `ScanStart`
@@ -123,17 +125,18 @@ fire. They save no shot-numbered files. The trigger box is always waited
 for. The worker follows the DB, but the device follows the value it read
 at launch: after editing a lock, relaunch the device before the next run.
 
-### Scanning a detector's own variable
+### Moving a device that is in scan mode
 
-A run's per-shot detectors (its cameras, recorded with images or as
-scalars) do pause, so their readbacks freeze between shots. Scanning one
-of their own variables — a camera's exposure, say — therefore cannot wait
-for the readback to reach the new value. For such a move the device's own
-reply settles it: the device has already checked the value against its DB
-tolerance before answering `no error`, and an error reply still fails the
-scan. `scan.log` says so on each step (`confirmed by the device's reply
-(paused in scan mode …)`). Every other move — a stage, a supply, the
-trigger box — still waits for its readback.
+A device in scan mode — a run detector that acknowledged `ScanStart`, or any
+other device whose lock is `enabled`, such as a delay generator a sweep
+moves — sends its values only once per shot. A move on it (a camera's own
+exposure, a delay) therefore cannot wait for the readback to reach the new
+value. For such a move the device's own reply settles it: the device has
+already checked the value against its DB tolerance before answering
+`no error`, and an error reply still fails the scan. `scan.log` says so on
+each step (`confirmed by the device's reply (paused in scan mode …)`).
+Every move on a device outside scan mode — its lock `disabled`, or null in
+the DB — still waits for its readback.
 
 ## Preflight refusals
 

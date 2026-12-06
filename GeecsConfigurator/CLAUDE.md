@@ -291,8 +291,9 @@ second confirmation layer is added.
   (Save creates it again). Pinned per write by
   `tests/test_embed_write_edits_js.py` and `test_new_document_js.py`.
 - **A new document starts from its consumer's blank.** A kind the
-  catalogue marks `blank` (`kinds.BLANKS`: recipes, groups and scalar-columns jobs; a `.himg`
-  job and every other kind are copied, never started blank) is created from
+  catalogue marks `blank` (`kinds.BLANKS`: recipes, groups, scalar-columns jobs and
+  optimizer configs; a `.himg` job and every other kind are copied, never started
+  blank) is created from
   a draft: `GET /api/blank/{kind}/{folder}/{name}.yaml` refuses first (not
   a stem 422, a folder this box does not own 403, a file there or, in the
   analyzers tree, another file's stem 409, no commit path 405), then relays
@@ -307,8 +308,13 @@ second confirmation layer is added.
   folder, and for a recipe its data folder and frame kind with what each
   kind requires, read off the schema: `startChoices`) and opens the draft
   with `open({..., draft})`: no read at the id, the first Save a create, the
-  file opened as stored once committed. Entry points: the page's "New
-  recipe…" / "New group…" and the drawer's "New, copy or delete". Pinned
+  file opened as stored once committed. A kind kept per experiment (an
+  optimizer config: an experiment's first has nothing to copy) has one
+  place, `?experiment=`'s own folder for it: `/api/folders` answers `[""]`
+  for an owned experiment, `[]` otherwise; the blank is the schema's
+  placeholder (GEECS-Schemas' `blank_optimizer_config`), never the portal's, and the start
+  form asks no folder. Entry points: the page's "New
+  recipe…" / "New group…" / "New optimizer config…" and the drawer's "New, copy or delete". Pinned
   by `tests/test_new_document.py`, `test_contract_portal.py` (every frame
   kind's draft binds and commits; a taken stem refused) and
   `test_new_document_js.py`.

@@ -54,7 +54,7 @@ A subscribed scalar in the shot reading.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std'` | no | 'mean' | Reduction of valid per-shot scalar values. |
+| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std' \| 'sem'` | no | 'mean' | Reduction of valid per-shot scalar values; sem is the mean's standard error, std(ddof=1)/sqrt(n), NaN under two shots (the worker refuses it under two shots a step, or on a per_bin diagnostic). |
 | `min_shots` | `int` | no | 1 | Minimum valid shots needed for a finite measurement. |
 | `signal` | `str` | yes | — | Device:Variable to read on every shot. |
 
@@ -64,7 +64,7 @@ A diagnostic document applied to live frames.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std'` | no | 'mean' | Reduction of valid per-shot scalar values. |
+| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std' \| 'sem'` | no | 'mean' | Reduction of valid per-shot scalar values; sem is the mean's standard error, std(ddof=1)/sqrt(n), NaN under two shots (the worker refuses it under two shots a step, or on a per_bin diagnostic). |
 | `min_shots` | `int` | no | 1 | Minimum valid shots needed for a finite measurement. |
 | `diagnostic` | `str` | yes | — | Diagnostic document ID (file stem). |
 | `frames` | `'per_bin' \| 'per_shot'` | no | 'per_bin' | Analyze the mean frame, or analyze each frame before reducing scalars. |

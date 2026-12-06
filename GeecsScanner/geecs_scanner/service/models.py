@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Optional
 
-from geecs_bluesky.qs_client.progress import SlowDevice
+from geecs_bluesky.qs_client.progress import AxisPosition, SlowDevice
 from geecs_schemas import PreflightOutcome
 from pydantic import BaseModel, Field
 
@@ -60,6 +60,33 @@ class ShotGateOut(BaseModel):
     safe: bool = False
     address: Optional[str] = Field(default=None, description="host:port, when enabled")
     profile: str = Field(default="", description="The trigger profile asked about")
+
+
+class InterlocksOut(BaseModel):
+    """The interlock server's configurations, for the form's choice (``GET /api/interlocks``).
+
+    ``enabled`` false when no server is configured (the choice hidden).
+    ``state``: ``ok`` read, ``failed`` the server did not answer
+    (``detail`` says why). A switch (``POST /api/interlocks``) lasts until
+    the interlock server restarts, which returns it to its configured file.
+    """
+
+    enabled: bool = False
+    running: Optional[str] = Field(default=None, description="What the server runs now")
+    saved: list[str] = Field(
+        default_factory=list, description="The saved configurations, sorted"
+    )
+    state: str = Field(default="unknown", description="A kit status word")
+    detail: str = ""
+
+
+class InterlocksSwitchIn(BaseModel):
+    """Run a saved interlock configuration now (``POST /api/interlocks``)."""
+
+    configuration: str = Field(description="A name GET /api/interlocks lists in saved")
+    operator: Optional[str] = Field(
+        default=None, description="Who switches (required for a change)"
+    )
 
 
 class StatusOut(BaseModel):
@@ -228,6 +255,12 @@ class SubmitIn(BaseModel):
         default=False,
         description="Add behind the waiting items of a started queue (refused when stopped)",
     )
+    interlocks: Optional[str] = Field(
+        default=None,
+        description="Retired (a page from before switch-on-pick): a configuration "
+        "named here is refused, so an open old page fails loud instead of queuing "
+        "under the interlocks it did not ask for; null or 'none' is accepted",
+    )
 
 
 class SubmitOut(BaseModel):
@@ -238,6 +271,10 @@ class SubmitOut(BaseModel):
     submitted_as: str
     planned_shots: Optional[int] = None
     summary: str = ""
+    reopened: Optional[str] = Field(
+        default=None,
+        description="Set when the worker environment was reopened before queuing, saying which configs changed.",
+    )
 
 
 class VerbIn(BaseModel):
@@ -297,6 +334,22 @@ class ProgressOut(BaseModel):
     slowest: list[SlowDevice] = Field(
         default_factory=list,
         description="The devices that delivered last on the most shots",
+    )
+    num_points: Optional[int] = Field(
+        default=None,
+        description="The trajectory's positions; None for a run that moves nothing",
+    )
+    step: Optional[int] = Field(
+        default=None,
+        description="The position being visited, from 1, in visit order; None for a run that moves nothing",
+    )
+    bin_number: Optional[int] = Field(
+        default=None,
+        description="Its bin: the place in the authored order (a random order visits them shuffled); None for a run that moves nothing",
+    )
+    positions: list[AxisPosition] = Field(
+        default_factory=list,
+        description="Each scanned variable's readback in the latest shot (empty for a count)",
     )
 
     @classmethod

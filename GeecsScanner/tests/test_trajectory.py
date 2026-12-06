@@ -381,3 +381,25 @@ def test_pattern_preview_matches_execution_coordinates(client, kind, params):
     assert not result["sampled"]
     assert result["total_steps"] == len(expected["X"])
     assert [a["positions"] for a in result["axes"]] == [expected["X"], expected["Y"]]
+
+
+def test_a_random_preview_names_each_visit_s_authored_bin(client):
+    body = payload(count=5)
+    body.update(order="random", seed=7)
+    result = client.post("/api/trajectory", json=body).json()
+    authored = [-1, -0.5, 0, 0.5, 1]
+    positions = result["axes"][0]["positions"]
+    assert sorted(result["bins"]) == [1, 2, 3, 4, 5]
+    assert result["bins"] != [1, 2, 3, 4, 5]
+    assert [authored[b - 1] for b in result["bins"]] == positions
+    assert client.post("/api/trajectory", json=payload()).json()["bins"] is None
+
+
+def test_a_random_preview_without_a_seed_keeps_points_and_bins_together(client):
+    body = payload(count=7)
+    body["order"] = "random"
+    result = client.post("/api/trajectory", json=body).json()
+    authored = [-1 + i / 3 for i in range(7)]
+    assert [authored[b - 1] for b in result["bins"]] == pytest.approx(
+        result["axes"][0]["positions"]
+    )

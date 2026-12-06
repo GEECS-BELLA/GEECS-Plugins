@@ -54,6 +54,17 @@ class TestSettings:
         s = merged(s, {"dropcam": "2"})
         assert [c.hits for c in s.image_more] == ["median3"]
 
+    def test_dropping_the_first_camera_moves_the_second_up(self) -> None:
+        s = merged(PlotterSettings(), {"device": CAM, "cmap": "jet", "addcam": "1"})
+        s = merged(s, {"device@2": CAM2, "cmap@2": "magma", "zmax@2": "40"})
+        s = merged(s, {"dropcam": "1"})
+        assert (s.image_device, s.image_cmap, s.image_zmax) == (CAM2, "magma", 40.0)
+        assert s.image_more == []
+
+    def test_the_only_camera_is_not_dropped(self) -> None:
+        s = merged(PlotterSettings(), {"device": CAM})
+        assert merged(s, {"dropcam": "1"}).image_device == CAM
+
     def test_a_camera_field_is_checked_as_the_first_cameras_is(self) -> None:
         s = merged(PlotterSettings(), {"addcam": "1"})
         with pytest.raises(SettingsError, match="zscale@2"):
@@ -132,6 +143,34 @@ def test_a_camera_without_pictures_says_so_on_its_row(
     page = post(client, scan=1, page="images", **{"device@2": "U_Haso"})
     assert 'id="strip"' in page and 'id="strip@2"' not in page
     assert "U_Haso has no pictures" in page
+
+
+def test_the_first_row_has_its_remove_only_with_others(
+    client: TestClient, two_cameras: Path
+) -> None:
+    page = post(client, scan=1, page="images", device=CAM)
+    assert 'name="dropcam"' not in page  # the only row: nothing to remove
+    post(client, scan=1, page="images", addcam="1")
+    page = post(client, scan=1, page="images", **{"device@2": CAM2})
+    assert 'name="dropcam" value="1"' in page and 'name="dropcam" value="2"' in page
+    page = post(client, scan=1, page="images", dropcam="1")
+    assert 'id="strip@2"' not in page and f'data-device="{CAM2}"' in page
+    assert f'data-device="{CAM}"' not in page
+
+
+def test_the_big_view_stacks_every_row(client: TestClient, two_cameras: Path) -> None:
+    post(client, scan=1, page="images", device=CAM, addcam="1")
+    page = post(client, scan=1, page="images", **{"device@2": CAM2})
+    big = page[page.index('id="bigview"') :]
+    big = big[: big.index("</section>")]
+    # One slot per row, the first with the plain ids, each named.
+    assert 'id="big-image"' in big and 'id="big-image@2"' in big
+    assert 'id="big-processing@2"' in big
+    assert f'<figcaption class="big-name">{CAM}</figcaption>' in big
+    assert f'<figcaption class="big-name">{CAM2}</figcaption>' in big
+    alone = post(client, scan=1, page="images", dropcam="2")
+    alone = alone[alone.index('id="bigview"') :]
+    assert "big-name" not in alone[: alone.index("</section>")]  # one row: no name
 
 
 def test_a_dropped_camera_leaves_the_first_as_it_was(

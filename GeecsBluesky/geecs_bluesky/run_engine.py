@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import logging
 from functools import partial
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 from bluesky import RunEngine
@@ -56,6 +56,7 @@ def make_run_engine(
     path_provider: GeecsScanPathProvider | None = None,
     ecs_dump_targets: EcsTargets | None = None,
     ecs_dump_enabled: Callable[[], bool] | None = None,
+    column_aliases: Mapping[str, str] | None = None,
 ) -> RunEngine:
     """Build the RunEngine every GEECS plan runs on.
 
@@ -90,6 +91,10 @@ def make_run_engine(
         Asked at each claimed open whether to write the dump (the worker
         passes ``ExperimentDefaults.ecs_live_dump``, off by default);
         ``None`` writes it for every claimed run.
+    column_aliases :
+        ``"Device Variable"`` → the DB's alias
+        (``GeecsNamespace.column_aliases``): those s-file columns are named
+        ``Device Variable Alias:<alias>``, as Master Control names them.
 
     Returns
     -------
@@ -115,7 +120,7 @@ def make_run_engine(
                 path_provider=path_provider,
             )
         )
-        RE.preprocessors.append(scalar_headers)
+        RE.preprocessors.append(partial(scalar_headers, aliases=column_aliases))
         if ecs_dump_targets is not None:
             # Outside the claim: it reads the claimed folder off open_run.
             RE.preprocessors.append(

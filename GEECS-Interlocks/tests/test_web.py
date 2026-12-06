@@ -251,6 +251,49 @@ class TestActions:
         assert eng.monitor is not before
         assert eng.monitor.baseline("stage", 0) is None
 
+    def test_configs_lists_the_running_file_and_its_siblings(self, armable):
+        _, path, client = armable
+        (path.parent / "other.yaml").write_text(path.read_text())
+        (path.parent / "notes.txt").write_text("not a configuration")
+        r = client.get("/api/configs")
+        assert r.json() == {"running": path.stem, "saved": sorted([path.stem, "other"])}
+
+    def test_reload_with_a_config_switches_to_that_file(self, armable, caplog):
+        eng, path, client = armable
+        caplog.set_level("INFO")
+        other = path.parent / "other.yaml"
+        other.write_text(path.read_text())
+        before = eng.monitor
+        r = client.post("/api/reload", json={"operator": "Ada", "config": "other"})
+        assert r.status_code == 200 and r.json()["ok"]
+        assert eng.path == other and eng.monitor is not before
+        assert client.get("/api/configs").json()["running"] == "other"
+        assert "switch to other asked by Ada" in caplog.text
+
+    @pytest.mark.parametrize("name", ["missing", "../main", "/etc/passwd", "main.yaml"])
+    def test_a_switch_names_only_a_saved_configuration(self, armable, name):
+        eng, path, client = armable
+        before = eng.monitor
+        r = client.post("/api/reload", json={"operator": "Ada", "config": name})
+        assert r.status_code == 409 and "no saved configuration" in r.json()["message"]
+        assert eng.path == path and eng.monitor is before
+
+    def test_a_switch_to_an_invalid_file_keeps_the_running_interlocks(self, armable):
+        eng, path, client = armable
+        (path.parent / "bad.yaml").write_text(
+            "schema_version: 1\ninterlocks: [{name: x}]\n"
+        )
+        before = eng.monitor
+        r = client.post("/api/reload", json={"operator": "Ada", "config": "bad"})
+        assert r.status_code == 409 and r.json()["message"].startswith("reload refused")
+        assert eng.path == path and eng.monitor is before
+
+    def test_a_switch_needs_an_operator(self, armable):
+        eng, path, client = armable
+        (path.parent / "other.yaml").write_text(path.read_text())
+        r = client.post("/api/reload", json={"config": "other"})
+        assert r.status_code == 400 and eng.path == path
+
     def test_reload_refused_keeps_the_running_interlocks(self, armable):
         eng, path, client = armable
         before = eng.monitor

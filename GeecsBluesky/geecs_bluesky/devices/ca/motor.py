@@ -196,9 +196,10 @@ class CaMotor(CaSettable):
         (a NaN, a ripple wider than the tolerance) fails the move instead
         of holding the scan forever.
 
-        A device paused in scan mode (a run detector whose own variable is
-        moved, :mod:`~geecs_bluesky.devices.scan_pause`) freezes its
-        readbacks between shots, so nothing would ever confirm: there the
+        A device in scan mode (:mod:`~geecs_bluesky.devices.scan_pause`: a
+        run detector, or a mover whose lock is not disabled) sends its
+        readbacks once per shot, and no shot fires while a move waits, so
+        nothing would ever confirm: there the
         device's ``no error`` reply is the verdict on its own — it ran its
         check-values against the DB tolerance before answering — and an
         error reply fails the move as always.

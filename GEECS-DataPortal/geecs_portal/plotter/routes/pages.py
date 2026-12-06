@@ -111,6 +111,7 @@ def register(router: APIRouter, ctx: Context) -> None:
         name: Optional[str] = Query(None, alias="set"),
         here_day: Optional[date] = None,
         here_scan: Optional[int] = None,
+        keep: bool = False,
     ) -> Response:
         """The Plot tab; without a day and scan, the set's last scan.
 
@@ -118,8 +119,10 @@ def register(router: APIRouter, ctx: Context) -> None:
         switched: kept when the new set has none of its own. A set that
         has never opened a scan, with nothing open, is the empty form.
         Without a set, the page asks the viewer's name (their own set).
+        ``keep`` (the sets list's "Keep this scan") opens the new set on
+        ``here_day`` / ``here_scan`` instead of the set's own last scan.
         """
-        return _entry(ctx, request, "plot", day, scan, name, here_day, here_scan)
+        return _entry(ctx, request, "plot", day, scan, name, here_day, here_scan, keep)
 
     @router.get("/images", response_class=HTMLResponse)
     def images_page(
@@ -129,9 +132,12 @@ def register(router: APIRouter, ctx: Context) -> None:
         name: Optional[str] = Query(None, alias="set"),
         here_day: Optional[date] = None,
         here_scan: Optional[int] = None,
+        keep: bool = False,
     ) -> Response:
         """The Images tab: the set's image strip, the big view under it."""
-        return _entry(ctx, request, "images", day, scan, name, here_day, here_scan)
+        return _entry(
+            ctx, request, "images", day, scan, name, here_day, here_scan, keep
+        )
 
     @router.post("/", response_class=HTMLResponse)
     async def apply(request: Request) -> Response:
@@ -153,8 +159,15 @@ def _entry(
     name: Optional[str],
     here_day: Optional[date],
     here_scan: Optional[int],
+    keep: bool = False,
 ) -> Response:
     """Either page of a set: its name asked, its last scan, or the scan."""
+    kept = keep and day is None and scan is None and name is not None
+    if kept and here_day is not None and here_scan is not None:
+        # The open scan, kept across the switch: the set's other settings,
+        # this day and scan.
+        here = {"day": here_day.isoformat(), "scan": str(here_scan), "page": page}
+        return RedirectResponse(_opened(here, name), status_code=303)
     if name is None:
         return ctx.templates.TemplateResponse(
             request,
@@ -353,6 +366,7 @@ def _page(
         "scan": scan,
         "error": None,
         "columns": [],
+        "text_columns": [],
         "x": "",
         "y": "",
         "xalias": settings.x_alias,
@@ -529,13 +543,21 @@ def _fill(
         page["provenance"] = multi.provenance(
             [(page["day"], page["scan"])] + [(d, n) for d, n, _, _ in extras]
         )
-    page["columns"] = picks
+    # the plot picks, and the columns of words (scan scalars only, never an
+    # axis) over every open scan; a column numbers in any one is a pick
+    page["columns"], page["text_columns"] = (
+        picks,
+        multi.text_columns([frame, *(f for _, _, f, _ in extras or [])], picks),
+    )
     # the condition columns' labels, for the shot filters' label menu
     page["condition_labels"] = scans.condition_labels(run, frame)
     page["uid"] = run.summary.uid
     page["logbook_send"] = logbook_send
     page["xnames"] = {c: scans.display_name(c, settings.x_alias) for c in picks}
-    page["ynames"] = {c: scans.display_name(c, settings.y_alias) for c in picks}
+    page["ynames"] = {
+        c: scans.display_name(c, settings.y_alias)
+        for c in [*picks, *page["text_columns"]]
+    }
     page["shots"] = len(frame)
     # GEECSplotter's "autofill par1": with x_auto (the default) X is the
     # scan variable of whichever scan is open. With it off, an unset X is

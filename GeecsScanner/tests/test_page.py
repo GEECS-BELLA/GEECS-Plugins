@@ -159,6 +159,7 @@ def test_start_gate_needs_a_valid_form_not_a_loaded_preset() -> None:
         _script_function(script, "recalc"),
         _script_function(script, "updateStartGate"),
     )
+    mirror = _script_function(script, "mirrorTopStart")
     assert "presetDoc" not in recalc, "the form's validity must not depend on a preset"
     assert "presetDoc" not in gate, "the Start gate must not depend on a preset"
     assert "load a preset" not in script
@@ -170,11 +171,14 @@ def test_start_gate_needs_a_valid_form_not_a_loaded_preset() -> None:
             'var S = { status: null, formable: true, formableNote: "", presetDoc: null, presetName: null };',
             "var valid = true;",
             f"function updateStartGate() {{\n{gate}\n}}",
+            f"function mirrorTopStart() {{\n{mirror}\n}}",
             "var out = {};",
             '["idle", "running", "paused"].forEach(function (re) {',
             "  els = {}; S.status = { connected: true, re_state: re }; updateStartGate();",
             '  out[re] = { start: $("btn-start").disabled, title: $("btn-start").title,',
-            '    save: $("btn-save-preset").disabled, note: $("preset-name").textContent };',
+            '    save: $("btn-save-preset").disabled, note: $("preset-name").textContent,',
+            '    top: $("btn-start-top").disabled === $("btn-start").disabled',
+            '      && ($("btn-start").title === "" || $("btn-start-top").title === $("btn-start").title) };',
             "});",
             "console.log(JSON.stringify(out));",
         ]
@@ -183,10 +187,11 @@ def test_start_gate_needs_a_valid_form_not_a_loaded_preset() -> None:
         ["node", "-"], input=harness, capture_output=True, text=True, check=True
     )
     got = json.loads(out.stdout)
-    enabled = {"start": False, "title": "", "save": False, "note": ""}
+    enabled = {"start": False, "title": "", "save": False, "note": "", "top": True}
     assert got["idle"] == enabled, got
     assert got["running"] == enabled, got
     assert got["paused"]["start"] is True and "paused" in got["paused"]["title"], got
+    assert got["paused"]["top"] is True, "the top Start carries the form Start's gate"
 
 
 def test_presets_and_setups_are_dropdowns(client: TestClient) -> None:
@@ -229,10 +234,11 @@ def test_form_opens_on_what_every_scan_needs(client: TestClient) -> None:
     #896 moved the optional preset picker out of the body and into the
     footer, leaving the body opening on the mode-specific controls. The
     operator sweep inverts the body itself: shots / trigger profile / shot
-    period / description and the device table sit above the rule, and
-    everything the mode buttons swap sits below it, so the fields an
-    operator always fills never move when the mode changes. The footer half
-    of #896 is unchanged and still pinned below.
+    period / description sit above the rule, and everything the mode buttons
+    swap sits below it, so the fields an operator always fills never move
+    when the mode changes. The long device table is last, below the plan, so
+    shots per step sits next to the sweep's fields. The footer half of #896
+    is unchanged and still pinned below.
     """
     html = client.get("/").text
     sub = html[html.index('id="submit"') : html.index('id="queue"')]
@@ -244,6 +250,11 @@ def test_form_opens_on_what_every_scan_needs(client: TestClient) -> None:
         'id="sweep-composer"',
     ):
         assert invariants < body.index(plan_only), plan_only
+    devices = body.index('id="scan-devices"')
+    assert body.index('id="scan-plan"') < devices
+    assert body.index('id="sweep-composer"') < devices
+    assert devices < body.index('id="devs"')
+    assert body.index('id="shots"') < body.index('id="scan-plan"')
     # #896's other half: the optional picker is not in the body at all
     assert 'id="preset"' not in body
     footer = sub[sub.index("<footer>") :]
@@ -565,6 +576,7 @@ def test_malformed_preset_replaces_capture_fields_but_cannot_start_or_save():
             ("fillFormFromPreset", "doc"),
             ("recalc", ""),
             ("updateStartGate", ""),
+            ("mirrorTopStart", ""),
         ]
     )
     result = run_js(
@@ -859,3 +871,31 @@ def test_a_verdict_the_status_does_not_carry_blocks_the_control() -> None:
     assert got["allowed"] == ""
     assert got["blocked"] == "a plan is running"
     assert got["none"] == "waiting for the manager"
+
+
+def test_top_start_is_the_form_start(client: TestClient) -> None:
+    """A Start in the Current panel's row, reachable without scrolling past the devices.
+
+    One code path: its click is the form Start's click (title dialog,
+    preflight, acknowledgement), and its gate is that button's, mirrored
+    wherever the form Start's is written.
+    """
+    html = client.get("/").text
+    now = html[html.index('id="now"') : html.index('id="submit"')]
+    # At the far end of the row from Stop, and named apart from the form's Start.
+    assert (
+        now.index('id="btn-start-top"')
+        < now.index('id="btn-pause"')
+        < now.index('id="btn-stop"')
+    )
+    assert (
+        '<button class="btn primary" type="button" id="btn-start-top" disabled>'
+        "Start new scan</button>"
+    ) in now
+    script = (_PKG / "static" / "scanner.js").read_text()
+    handler = script[script.index('$("btn-start-top").addEventListener') :]
+    handler = handler[: handler.index("  });")]
+    assert 'if (!$("btn-start").disabled) $("btn-start").click();' in handler
+    assert "startScan" not in handler and "/api/" not in handler
+    for name in ("updateStartGate", "startScan"):
+        assert "mirrorTopStart();" in _script_function(script, name), name

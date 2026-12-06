@@ -104,7 +104,13 @@ extending this package.
   cannot read stops the send instead, since that is the portal's own
   trouble and an unfrozen plot is what this exists to prevent.  The portal keeps the document as sent and does not
   validate it as `PlotterSettings` (the route knows nothing of the
-  plotter); its size is capped (`MAX_SETTINGS_BYTES`).  Nothing loads a
+  plotter); its size is capped (`MAX_SETTINGS_BYTES`).  A plot sent with **fits** (the
+  tables under the plot, the author 2026-12-02) carries them as `fits`
+  (`FitToLogbook`: heading, model, the terms as shown, r², points; at most
+  `MAX_FIT_LINES`), written as **text**: one item each in the body's
+  `Fit results as sent:` list (`logbook_send.fit_item` / `with_fit_items`),
+  named by the plot's caption, directly above the first image like the
+  settings line, so the images stay one grid.  Nothing loads a
   frozen document back into a set yet: it is a `PlotterSettings` file
   under `settings`, so saved as `<name>.json` in the settings folder it
   opens as that set.  `create_app(logbook_client=…)` injects the
@@ -612,8 +618,14 @@ design rules"). The rules that are the portal's own:
   name every surface shares, which would put a write under whoever typed
   last and trap the "Change" link. A link
   carries `set=`, which opens that set as
-  it is now (ruling 3 of the brief: the portal's old URL-carried plot
-  state is retired for this page).
+  it is now. A URL without `set=` (a scan opened from the day list, the
+  page's back link and back again) reopens the set this browser last
+  showed (`geecs-portal:open-set`, written on every page load; the
+  viewer's own when none, forgotten with the name by "Change"), and
+  the day page's **Plot these scans** copies from it, so leaving the
+  page never swaps an opened set for the viewer's older working copy
+  (ruling 3 of the brief: the portal's old URL-carried plot state is
+  retired for this page).
 - **Shared sets** (`plotter/shared_sets.py`, the author, 2026-11-23): Save
   as **shares** a set, never writes one here: a `PUT` to the configurator
   (`--configurator-url`, server to server, `ConfiguratorSets`, the scanner's
@@ -723,7 +735,9 @@ GEECSplotter, the LabVIEW tool, as two pages of the portal (`/plot/`,
   is `?day=&scan=&set=`. The set keeps the last `day` and `scan` posted,
   so a URL with neither (a bare start, or switching sets) redirects to that
   scan; a URL's own day and scan win, a switch to a set with none keeps the
-  open scan (`here_day` / `here_scan`), and otherwise it is the empty form.
+  open scan (`here_day` / `here_scan`), as does any switch with the sets
+  list's **Keep this day and scan** ticked (`keep=true`, the tick
+  remembered per browser), and otherwise it is the empty form.
   `extra="allow"` keeps fields a newer portal wrote, so an older one (a
   rollback, a set copied from another host) can load and save every set. The form POSTs its controls;
   the server merges them into the set's file (`settings.merged`: a field
@@ -1166,15 +1180,24 @@ the shared scale is in that unit, and the row's one bar names it.
 it is ignored. A tile is kept under the image's and both tables' folder
 times, so a table landing after its image is read again; whether a device
 has its tables is remembered while those three times hold. The ROI stays in pixels (the axes crop with it).
-`plotter/static/images.js` draws the **big view**: the tile
-clicked (or stepped to with ‹ › along its camera's row; a click on another
-row moves it to that camera) at full size: the tile's own picture
-(its ROI, levels and colour map), redrawn whenever the tile's picture
-changes (a shared z scale read late, a new colour map) through a
-`MutationObserver`. With a recipe picked, a shot is the portal's
-processing preview instead (`image.png?processing=`, the whole frame on
-its own levels; the choices are `/api/run/{uid}/device`'s
-`processing_options`). A bin has no processing (the author's choice:
+`plotter/static/images.js` draws the **big view**: one bin or shot at
+full size with **every camera row stacked in it** (the author, 2026-12-02:
+the rows line up tile by tile, so one index serves all; a click on any
+row's tile opens that bin or shot, ‹ › steps every row together; one
+`<figure class="big-row">` slot per row with tiles, the first row's ids
+plain, the others' `@N`, each named when there are several). Each row is
+its tile's own picture (its ROI, levels and colour map), redrawn whenever
+that tile's picture changes (a shared z scale read late, a new colour map)
+through a `MutationObserver`; a trace row is its figure. With a recipe
+picked for a camera row (each row its own choice, remembered per device),
+a shot there is the portal's processing preview instead
+(`image.png?processing=`, the whole frame on its own levels; the choices
+are `/api/run/{uid}/device`'s `processing_options`). **Send to logbook**
+on the big view (with `--logbook-url`) posts the rows as shown as one
+picture, each under its row's name and all under the scan and the
+bin or shot (`GeecsExport.stacked` in `strip_export.js`, the grid
+export's white ground), through the same send drawer and route as the
+grid's. A bin has no processing (the author's choice:
 it always matches its tile). The shot filters apply here too (the
 author, 2026-11-03, reversing the strip-shows-every-shot rule): the
 rail shows the same Shot filters group, and a strip keeps only the
@@ -1202,10 +1225,21 @@ summarized over the shots the strip shows (the shot filters apply) with
 one statistic for all (`image_scalar_stat`: mean ± std, median
 [quartiles], mean ± std. error) — `plotter.scans.scan_scalars` over
 Data-Utils' `binning.summarize_columns`, so no statistic is written here.
+A column of **words** (`tiled_schema.text_columns`: the s-file's text
+cells, such as a MANPAR boolean's `on`/`off`; the author, 2026-12-03) is
+offered in the same picker, never as a plot axis, and reads like a
+condition (`binning.summarize_words`, a `ScanCondition`): `on`, or
+`mixed (on 30 · off 5 · unknown 2)`. Its kind is the whole scan's (with
+several scans open, a column numbers in any one is a plot pick), so a
+kept subset never turns a numeric column's stray text into its value.
 The copied/saved grid prints the conditions on one line and the scalars
 on the next (`data-conditions`, `data-scalars`); the export draws each
 tile at its on-screen size by default, the `full res` switch (per
-browser) at the pictures' own resolution.
+browser) at the pictures' own resolution. **Send to logbook** (with
+`--logbook-url`, the author 2026-12-02) posts that same picture through the
+Plot tab's send drawer and route (`PlotTools.openSendImage`, the settings
+set frozen with it as a plot's is); a full-res grid over the send cap
+(`MAX_PLOT_BYTES`) is refused with the reason.
 `/plot/api/images/scalars?day=&scan=&cols=&stat=&filters=` answers the
 same numbers with the snippet that rebuilds them.
 

@@ -49,6 +49,7 @@ from geecs_core.db.variable_types import (
     effective_vartype,
     image_variables,
     is_scalar_vartype,
+    has_set_tolerance,
 )
 
 from geecs_bluesky.data_paths import native_ioc_save_path
@@ -891,8 +892,9 @@ class GeecsNamespace:
     ) -> Any:
         """One served settable → ``CaMotor`` (DB tolerance or catalog opt-in) or ``CaSettable``."""
         tolerance = row.get("tolerance")
-        if py is float and tolerance is not None and float(tolerance) > 0:
-            # A positive DB tolerance means "confirm the readback converged".
+        if py is float and has_set_tolerance(tolerance):
+            # A positive DB tolerance means "confirm the readback converged";
+            # the gateway gives the same variables its long set ceiling.
             self._bound_motors.add(f"{device}:{var}".lower())
             return CaMotor(
                 device, var, experiment=experiment, tolerance=float(tolerance)
@@ -904,7 +906,8 @@ class GeecsNamespace:
             logger.warning(
                 "device namespace: %s:%s is a catalog 'kind: motor' but its DB "
                 "tolerance is %s — bound as a motor with the default tolerance "
-                "%g (set the DB tolerance to make it the device's own)",
+                "%g (set the DB tolerance to make it the device's own; until "
+                "then the gateway waits only its plain set ceiling for a reply)",
                 device,
                 var,
                 tolerance,
@@ -1095,6 +1098,21 @@ class GeecsNamespace:
             return self.variable(device, variable)
         except KeyError as exc:
             raise GeecsConfigurationError(str(exc.args[0])) from None
+
+    def column_aliases(self) -> dict[str, str]:
+        """``"Device Variable"`` → the DB's alias, for every variable that has one.
+
+        The s-file names such a column ``Device Variable Alias:<alias>``, as
+        Master Control does (:func:`~geecs_bluesky.preprocessors.scalar_headers`).
+        """
+        return {
+            f"{device} {row['name']}": alias
+            for device, rows in self.roster.variables.items()
+            for row in rows
+            # Whitespace folded: a tab or newline would break the s-file's
+            # header line.
+            if (alias := " ".join(str(row.get("alias") or "").split()))
+        }
 
     def telemetry(self) -> list[Any]:
         """Every subscribed scalar of the experiment, readable without a trigger.

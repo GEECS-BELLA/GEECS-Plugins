@@ -188,15 +188,17 @@
   /* Land on what a fragment names.
    *
    * Everything on these pages folds: an entry is a <details>, so is a scan
-   * block, and Collapse All is a stored per-viewer preference — so a
-   * permalink to a note routinely points INTO something shut, where the
-   * browser scrolls to nothing and the reader sees the top of a day.
-   * Opening the ancestors first is the whole job; `:target` does the
-   * marking in CSS.
+   * block, and the scan log renders every fold shut — so a permalink to a
+   * note routinely points INTO something shut, where the browser scrolls
+   * to nothing and the reader sees the top of a day. Opening the ancestors
+   * first is the whole job; `:target` does the marking in CSS.
    *
-   * This runs after the pages' own inline scripts (they are inline, this
-   * file is deferred), which is what makes it beat the Collapse All
-   * preference rather than lose to it.
+   * This must run after the page's fold restore, or the restore could shut
+   * what it opened: on the day page that is fold.js, deferred like this
+   * file and loaded BEFORE it (deferred scripts run in document order —
+   * keep the tags in that order); on the ops book it is an inline script,
+   * which always runs first. fold.js does not remember what this opens:
+   * an arrival is shown, not recorded as the viewer's choice.
    */
   function reveal() {
     const id = window.location.hash.slice(1);

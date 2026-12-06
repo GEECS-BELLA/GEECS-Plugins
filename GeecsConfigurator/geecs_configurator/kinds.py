@@ -111,6 +111,7 @@ BLANKS: dict[str, str] = {
     "analysis_recipe": "the portal's blank: the input, no steps, the analysis core's default measure for its frames",
     "analysis_group": "an empty group",
     "scalar_job": "one formula column over a placeholder input, to edit",
+    "optimizer_config": "one placeholder variable and its own reading as the objective, the random generator, to edit",
 }
 
 

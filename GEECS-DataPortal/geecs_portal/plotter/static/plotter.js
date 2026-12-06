@@ -25,6 +25,23 @@
   function remember(name) {
     try { localStorage.setItem(OWN_KEY, name); } catch (_) { /* asked again next time */ }
   }
+  // The set this browser last showed (the viewer's own, someone else's or
+  // a shared one): a URL with no set (a scan opened from the day list)
+  // reopens it, so leaving the page never drops what was open for the
+  // viewer's older working copy. Only once the viewer's name is known.
+  const OPEN_KEY = "geecs-portal:open-set";
+  const SHARED_SET = /^shared\/[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9_-])?$/;
+  function openedSet() {
+    try {
+      const name = localStorage.getItem(OPEN_KEY) || "";
+      if (SET_NAME.test(name) || SHARED_SET.test(name)) return name;
+    } catch (_) { /* nothing kept: the viewer's own */ }
+    return "";
+  }
+  function rememberOpen(name) {
+    try { localStorage.setItem(OPEN_KEY, name); } catch (_) { /* the viewer's own next time */ }
+  }
+  const KEEP_KEY = "geecs-portal:keep-scan";
   const BAD_NAME = "Use letters, digits, spaces, '-', '_' and '.', starting with a letter or digit.";
 
   // A URL with no set asks the name; a remembered one answers at once.
@@ -32,7 +49,7 @@
   if (ask) {
     const box = document.getElementById("own-set");
     const known = ownName();
-    if (known) { box.value = known; ask.submit(); return; }
+    if (known) { box.value = openedSet() || known; ask.submit(); return; }
     ask.addEventListener("submit", (event) => {
       const name = folded(box.value);
       if (!SET_NAME.test(name)) {
@@ -48,6 +65,7 @@
   }
 
   const form = document.getElementById("pick");
+  if (form && form.elements.set && form.elements.set.value) rememberOpen(form.elements.set.value);
   let owner = ownName();
   if (form && form.elements.owner) form.elements.owner.value = owner;
   const you = document.getElementById("you");
@@ -57,10 +75,10 @@
     you.hidden = false;
   };
   showYou();
-  // "Change" forgets the name (this page's own key), so the page without
-  // a set asks again.
+  // "Change" forgets the name (this page's own key) and the set last
+  // shown, so the page without a set asks again.
   document.getElementById("you-change")?.addEventListener("click", () => {
-    try { localStorage.removeItem(OWN_KEY); } catch (_) { /* nothing kept */ }
+    try { localStorage.removeItem(OWN_KEY); localStorage.removeItem(OPEN_KEY); } catch (_) { /* nothing kept */ }
   });
   // No name known (a shared link opened first): the first change waits for
   // it. Save as names its own target, so it goes ahead.
@@ -321,6 +339,14 @@
       }));
       if (none) none.hidden = shown > 0;
     });
+    // "Keep this day and scan": the browser remembers the tick.
+    const keepScan = document.querySelector("[data-keep-scan]");
+    if (keepScan) {
+      try { keepScan.checked = localStorage.getItem(KEEP_KEY) === "true"; } catch (_) { /* unticked */ }
+      keepScan.addEventListener("change", () => {
+        try { localStorage.setItem(KEEP_KEY, String(keepScan.checked)); } catch (_) { /* not kept */ }
+      });
+    }
     const go = () => { if (setList.value && setList.value !== open) setList.form.submit(); };
     setList.addEventListener("click", (event) => { if (event.target.closest("option")) go(); });
     setList.addEventListener("keydown", (event) => {
@@ -764,6 +790,7 @@
       state.hidden = true;
       document.getElementById("code").textContent = body.code;
       showFits(body.fits || []);
+      host.geecsFits = body.fits || [];  // what a send to the logbook writes as text
       tools.counted(body);
       draw();
     })

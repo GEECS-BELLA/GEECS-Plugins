@@ -42,7 +42,9 @@ ExecStart=@POETRY@ run geecs-scanner --experiment ${GEECS_EXPERIMENT} $GEECS_SCA
 # <GEECS_TILED_WRITER_STATE>/heartbeat.json for its "tiled writer" chip and
 # the tiled_writer field of /health (a warning, never a gate on submit) —
 # the same directory the geecs-qserver and geecs-tiled-writer units own
-# (their StateDirectory). Read-only here.
+# (their StateDirectory). Read-only here; the worker's environment stamp
+# (environment.json, what its last environment open loaded) is read there
+# too, so a submit can reopen a stale environment first.
 # Not a site value — the same path on every host.
 Environment=GEECS_TILED_WRITER_STATE=/var/lib/geecs-tiled-writer
 # The scanner's own state: the shared scan-log list

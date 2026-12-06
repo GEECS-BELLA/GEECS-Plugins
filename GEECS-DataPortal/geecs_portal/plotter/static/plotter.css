@@ -99,6 +99,9 @@
 .kit .bigview { margin-top: var(--pad); }
 .kit .bigbar { gap: 6px; align-items: center; flex-wrap: wrap; }
 .kit .big-image { display: block; max-width: 100%; height: auto; margin-top: 6px; background: var(--surface-2); }
+/* The big view's rows, stacked: each its row's name over its picture. */
+.kit .big-row { margin: 0 0 var(--pad); }
+.kit .big-name { font-weight: 600; margin-top: 6px; }
 /* One row: only the tiles spread over the scan show (plotter.js). */
 .kit .strip .tile[hidden] { display: none; }
 /* The way back to the day's list of scans, above the tabs. */

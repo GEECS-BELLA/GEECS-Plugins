@@ -1139,3 +1139,91 @@ class TestArtifactSource:
         assert not book.created
         without = _post_path(client, entry_required=True)
         assert without.status_code == 422  # entry_required needs an entry
+
+
+# -- the fit results, sent as text ---------------------------------------------
+
+_FIT = logbook_send.SentFit(
+    "Y Polynomial fit",
+    "c0 + c1·x",
+    (("c0", "-1461000 ± 31000"), ("c1", "7.14e+08 ± 1.5e+07")),
+    0.99271,
+    18,
+)
+
+
+class TestSendWritesTheFits:
+    """The Plot tab's fit tables reach the entry as text, above the images."""
+
+    def test_a_fit_is_one_line_of_text(self) -> None:
+        assert logbook_send.fit_item("FROG save vs stage", _FIT) == (
+            "- FROG save vs stage — Y Polynomial fit, c0 + c1·x: "
+            "c0 = -1461000 ± 31000, c1 = 7.14e+08 ± 1.5e+07, r² = 0.9927, 18 points"
+        )
+
+    def test_markdown_in_a_name_reads_as_written(self) -> None:
+        item = logbook_send.fit_item("U_Jet *pos* [mm]", _FIT)
+        assert item.startswith("- U_Jet \\*pos\\* \\[mm\\] — ")
+
+    def test_an_undefined_r2_and_one_point_say_so(self) -> None:
+        fit = logbook_send.SentFit("Y Gaussian fit", "", (), None, 1)
+        assert (
+            logbook_send.fit_item("", fit)
+            == "- Y Gaussian fit: r² = undefined, 1 point"
+        )
+
+    def test_the_fits_sit_above_the_images_and_the_grid_stays_whole(self) -> None:
+        book = FakeLogbook()
+        first = _send(book, fits=(_FIT,))
+        second = logbook_send.SentFit(
+            "Y2 Gaussian fit", "", (("σ", "2.0 ± 0.1"),), 0.5, 9
+        )
+        _send(book, entry_id=first.entry_id, caption="charge vs shot", fits=(second,))
+        paragraphs = book.only_entry()["body_md"].strip().split("\n\n")
+        assert paragraphs[0].startswith("[Plotted in the data portal]")
+        lines = paragraphs[1].split("\n")
+        assert lines[0] == "Fit results as sent:"
+        assert lines[1].startswith("- jet_pressure vs shot — Y Polynomial fit")
+        assert lines[2].startswith("- charge vs shot — Y2 Gaussian fit")
+        # The two images are still consecutive paragraphs: one figure grid.
+        assert [p.startswith("![") for p in paragraphs[2:]] == [True, True]
+
+    def test_fits_and_settings_share_the_space_above_the_images(self) -> None:
+        book = FakeLogbook()
+        _send(book, fits=(_FIT,), settings=_SETTINGS, settings_name="ada")
+        paragraphs = book.only_entry()["body_md"].strip().split("\n\n")
+        assert paragraphs[1].startswith("Plot settings as sent:")
+        assert paragraphs[2].startswith("Fit results as sent:")
+        assert paragraphs[3].startswith("![")
+
+    def test_a_send_without_fits_writes_no_list(self) -> None:
+        book = FakeLogbook()
+        _send(book)
+        assert "Fit results" not in book.only_entry()["body_md"]
+
+    def test_too_many_fits_are_refused_before_any_call(self) -> None:
+        book = FakeLogbook()
+        with pytest.raises(ValueError, match="fits"):
+            _send(book, fits=(_FIT,) * (logbook_send.MAX_FIT_LINES + 1))
+        assert book.entries == {}
+
+    def test_the_route_passes_the_pages_fits_on(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stub = _StubSend()
+        monkeypatch.setattr(logbook_send, "send_plot", stub)
+        fit = {
+            "title": "Y Polynomial fit",
+            "formula": "c0 + c1·x",
+            "terms": [["c0", "1 ± 2"]],
+            "r2": 0.9,
+            "points": 5,
+        }
+        assert _post(_client(), fits=[fit]).status_code == 201
+        assert stub.calls[0]["fits"] == (
+            logbook_send.SentFit(
+                "Y Polynomial fit", "c0 + c1·x", (("c0", "1 ± 2"),), 0.9, 5
+            ),
+        )
+        bad = {**fit, "terms": [["c0", "x" * 200]]}
+        assert _post(_client(), fits=[bad]).status_code == 422

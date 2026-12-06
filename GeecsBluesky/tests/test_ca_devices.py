@@ -959,8 +959,8 @@ async def test_a_paused_device_s_error_reply_still_fails_the_move(paused) -> Non
 
 
 async def test_another_device_paused_leaves_the_readback_confirm(paused) -> None:
-    # Only the run's detectors pause; a mover on another device still
-    # confirms on its readback (the stall rule still fires).
+    # A device not in scan mode (its lock disabled, or no run in scan mode)
+    # still confirms on its readback (the stall rule still fires).
     motor = _slow_stage()
     await motor.connect(mock=True)
     set_mock_value(motor.position, 0.0)

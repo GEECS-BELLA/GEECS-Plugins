@@ -352,6 +352,10 @@ def merged(settings: PlotterSettings, form: dict[str, str]) -> PlotterSettings:
     if scalars != settings.image_scalars:
         changes["image_scalars"] = scalars
     more = _more_cameras(settings.image_more, form, rois)
+    if form.get("dropcam") == "1" and more:
+        # The first camera goes: the second moves up into the set's own fields.
+        changes.update(_first_camera_fields(more[0]))
+        more = more[1:]
     if more != settings.image_more:
         changes["image_more"] = more
     if rois != settings.image_rois:
@@ -382,6 +386,11 @@ def _set_roi(rois: dict[str, list[int]], device: Optional[str], text: str) -> No
         rois[device] = roi
 
 
+def _first_camera_fields(camera: ImageCamera) -> dict[str, object]:
+    """*camera* as the set's own first-camera fields (``device`` → ``image_device``)."""
+    return {f"image_{name}": getattr(camera, name) for name in ImageCamera.model_fields}
+
+
 def _more_cameras(
     cameras: list[ImageCamera], form: dict[str, str], rois: dict[str, list[int]]
 ) -> list[ImageCamera]:
@@ -390,7 +399,8 @@ def _more_cameras(
     Each field is checked as the first camera's is (``cmap@2`` as
     ``cmap``); one naming a camera not there is ignored (a page from
     before a drop). ``addcam`` stacks a camera under the rest; ``dropcam``
-    (its place) takes one away.
+    (its place) takes one away. ``dropcam=1``, the first camera, is
+    :func:`merged`'s: the set's own fields take the second's.
     """
     more = list(cameras)
     # Regions last: a region is its camera's, whose device may change here.
