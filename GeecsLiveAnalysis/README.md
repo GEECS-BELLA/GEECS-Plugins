@@ -35,9 +35,19 @@ inputs, per-shot scalars and service measures are refused at start.
 
 ## Deploy
 
-The image is `deploy/Dockerfile` (its header has the build line; pass
-`--build-arg GEECS_BUILD_COMMIT=$(git rev-parse HEAD)` so `Core_RBV` names
-the commit the core was frozen at). It sets every numeric library's thread
+An instance runs the published image,
+`ghcr.io/geecs-bella/geecs-live-analysis:<version>`, pinned by version.
+The `live-analysis-image` workflow builds and smoke-tests it on every pull
+request that can change it, and publishes it only from a release tag
+`geecs-live-analysis-v<version>`. The tag must name the version in
+`pyproject.toml`, and a published version is never overwritten. So a
+release is: `poetry version patch|minor`, the CHANGELOG entry, merge, tag.
+`deploy/smoke.sh <image> [<commit>]` is the smoke test: the image starts
+with no network, runs as a non-root user, and names the commit.
+
+To build by hand, use `deploy/Dockerfile` (its header has the build line;
+pass `--build-arg GEECS_BUILD_COMMIT=$(git rev-parse HEAD)` so `Core_RBV`
+names the commit the core was frozen at). It sets every numeric library's thread
 count to 1: an instance analyses one frame at a time, and a host runs
 several beside its camera IOCs. Size a host by about 190 MB resident per
 instance (one instance, 1600x1200 uint16 frames, the `beam` measure,

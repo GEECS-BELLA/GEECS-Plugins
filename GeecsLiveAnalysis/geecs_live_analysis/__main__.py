@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> None:
 
     from softioc import asyncio_dispatcher, builder, softioc
 
-    from geecs_live_analysis.ioc import Records
+    from geecs_live_analysis.ioc import Records, core_identity
 
     config = load_config(args.config)
     recipe = read_recipe(config.recipe)
@@ -69,7 +69,13 @@ def main(argv: list[str] | None = None) -> None:
     )
     source.open()
     threading.Thread(target=_work, args=(analyzer, slot, records), daemon=True).start()
-    log.info("%s: %s on %s", config.prefix, recipe.identity, config.stream)
+    log.info(
+        "%s: %s on %s, %s",
+        config.prefix,
+        recipe.identity,
+        config.stream,
+        core_identity(),
+    )
     softioc.non_interactive_ioc()
 
 
