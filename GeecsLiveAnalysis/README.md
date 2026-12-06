@@ -49,9 +49,9 @@ GEECS-Analysis, GEECS-Schemas and GEECS-Data-Utils as they stand at the
 tag, so a fix in one of them alone reaches an instance only through a new
 version of this package.
 
-The package is created private on its first publish. Once, after that,
-the maintainer sets it public in its package settings (the source is this
-public repo): the IOC hosts pull without credentials.
+The package is public: it took this public repo's visibility on its first
+publish (0.1.0, 2026-12-06; an anonymous pull of the manifest succeeds), so
+the IOC hosts pull without credentials.
 
 `deploy/smoke.sh <image> [<commit>]` is the smoke test: the image starts
 with no network, runs as a non-root user, and names the commit.
