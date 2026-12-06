@@ -145,10 +145,10 @@ class Analyzer:
         except Exception as exc:  # one bad frame must not stop the IOC
             scalars = dict.fromkeys(self.keys, math.nan)
             error = f"{type(exc).__name__}: {exc}"
-            # A recipe failing on every frame logs its traceback once, not per frame.
+            # An error logs its traceback once, until a different error replaces it.
             if error != self._last_error:
                 log.error("frame %d: %s", frame.unique_id, error, exc_info=True)
-        self._last_error = error
+                self._last_error = error
         values = {**scalars, **host}
         elements = tuple(values[name] for name in self.config.sample.elements)
         flags = 0

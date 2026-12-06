@@ -9,13 +9,27 @@ and the sample is the one record a loop reads.
 from __future__ import annotations
 
 import math
+import os
 import threading
+from importlib.metadata import version
 
 from geecs_live_analysis.analysis import Analyzer, Result
 from geecs_live_analysis.source import LatestSlot
 
-FRAME = dict(TSE=-2)  # the record takes the stamp it is set with
+#: A per-frame record takes the stamp it is set with, and posts a monitor
+#: on every frame, an unchanged value included (MDEL -1), so a monitor
+#: client sees each frame's stamp.
+FRAME = dict(TSE=-2, MDEL=-1)
 TEXT = 256
+#: The image's build commit, set by its Dockerfile; unset outside the image.
+BUILD_COMMIT_VAR = "GEECS_BUILD_COMMIT"
+
+
+def core_identity() -> str:
+    """The analysis core that computes every number: its version, and the image's commit."""
+    identity = f"geecs-analysis {version('geecs-analysis')}"
+    commit = os.environ.get(BUILD_COMMIT_VAR, "")
+    return f"{identity} @{commit[:12]}" if commit else identity
 
 
 def fit_text(text: str, nelm: int = TEXT) -> str:
@@ -60,7 +74,10 @@ class Records:
         }
         names = analyzer.sample_names
         self.sample = builder.WaveformIn(
-            "Sample_RBV", initial_value=[math.nan] * len(names), FTVL="DOUBLE", **FRAME
+            "Sample_RBV",
+            initial_value=[math.nan] * len(names),
+            FTVL="DOUBLE",
+            TSE=-2,
         )
         self.unique_id = builder.longIn("UniqueId_RBV", initial_value=0, **FRAME)
         self.flags = builder.longIn("Flags_RBV", initial_value=0, **FRAME)
@@ -76,7 +93,11 @@ class Records:
         builder.longStringIn(
             "Recipe_RBV", initial_value=analyzer.recipe_file.identity, length=TEXT
         )
+        builder.longStringIn("Core_RBV", initial_value=core_identity(), length=TEXT)
         builder.longStringIn("Stream_RBV", initial_value=config.stream, length=TEXT)
+        self.connected = builder.boolIn(
+            "Connected_RBV", "Disconnected", "Connected", initial_value=0
+        )
         self.last_error = builder.longStringIn(
             "LastError_RBV", initial_value="", length=TEXT
         )
@@ -107,6 +128,7 @@ class Records:
             if result.error:
                 self.last_error.set(fit_text(result.error))
 
-    def stream_status_changed(self, message: str) -> None:
-        """Show the stream's last connection event (``connected`` once frames flow)."""
+    def stream_status_changed(self, message: str, connected: bool) -> None:
+        """Show the stream's last event, and whether good frames flow."""
+        self.connected.set(int(connected))
         self.stream_status.set(fit_text(message))

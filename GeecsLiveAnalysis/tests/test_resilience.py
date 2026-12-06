@@ -38,34 +38,24 @@ def test_a_worker_failure_is_fatal_not_silent():
     assert died == [True]
 
 
-class _NoId(np.ndarray):
-    """An unwrapped value whose raw Value lacks ``uniqueId``."""
-
-    def __new__(cls):
-        obj = np.zeros((2, 2)).view(cls)
-        obj.raw = {}
-        return obj
-
-
 def test_the_monitor_callback_never_raises_and_reports_reconnects():
     statuses: list[str] = []
     slot = LatestSlot()
-    source = PvaSource("t:img", slot, on_status=statuses.append)
+    source = PvaSource("t:img", slot, on_status=lambda m, _c: statuses.append(m))
     source._on_update(RuntimeError("Disconnected"))  # p4p's first event
-    source._on_update(_NoId())  # no uniqueId: refused, never raised
+    source._on_update({})  # not an NTNDArray: refused, never raised
     assert statuses[0].endswith("RuntimeError Disconnected")
     assert "frame refused" in statuses[-1]
 
     from p4p.nt import NTNDArray
 
-    nt = NTNDArray()
-    source._on_update(nt.unwrap(nt.wrap(np.ones((2, 2), np.uint16))))
+    source._on_update(NTNDArray().wrap(np.ones((2, 2), np.uint16)))
     assert statuses[-1].endswith(": connected")  # a refusal does not stick
     assert slot.take(0) is not None
 
 
 def test_a_failing_status_callback_does_not_end_the_stream():
-    def broken(message: str) -> None:
+    def broken(message: str, connected: bool) -> None:
         raise UnicodeError(message)
 
     slot = LatestSlot()
@@ -73,8 +63,7 @@ def test_a_failing_status_callback_does_not_end_the_stream():
     source._on_update(RuntimeError("Disconnected"))
     from p4p.nt import NTNDArray
 
-    nt = NTNDArray()
-    source._on_update(nt.unwrap(nt.wrap(np.ones((2, 2), np.uint16))))
+    source._on_update(NTNDArray().wrap(np.ones((2, 2), np.uint16)))
     assert slot.take(0) is not None
 
 

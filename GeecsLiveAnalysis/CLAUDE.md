@@ -35,7 +35,11 @@ tests/
 - **Raw frames only.** The stream is the driver's own NTNDArray (an
   areaDetector camera's `PVA:OUTPUT`), never a frame after a transform or
   ROI plugin. The frames are then the ones a scan saves, so a recipe
-  means the same thing live and offline.
+  means the same thing live and offline. A compressed frame (`codec.name`
+  set) is refused, as is one whose pixel count disagrees with its
+  dimensions: `source.frame_from_ntndarray` decodes the structure itself
+  (`nt=False`), because p4p's automatic unwrap runs before the callback
+  and an unwrap that raises closes the subscription for good.
 - **A failed frame is a flagged result.** An exception from the core
   becomes that frame's `NoResult` flag (alone: never also `NoBeam`),
   NaN scalars and `LastError_RBV`. It never ends the IOC. `NoResult`
@@ -45,16 +49,21 @@ tests/
   thread ends the process (`os._exit`): a stopped container is seen and
   restarted, frozen records are not. The p4p callback never raises (p4p
   closes a subscription for good when it does): a bad frame is reported
-  in `StreamStatus_RBV`. Long-string records are cut by UTF-8 bytes
+  in `StreamStatus_RBV` and `Connected_RBV`. A subscription p4p drops
+  anyway is seen by the source's watchdog, which ends the process. Long-string records are cut by UTF-8 bytes
   (`ioc.fit_text`), which is what softioc counts.
 - **The analysis judges no result.** Flags report conditions, and a
   client's masks decide what they mean. A saturated spot keeps its
   numbers.
+- **A frame is analysed once.** A PVA monitor delivers the server's held
+  value again on every reconnect; the source drops a frame whose
+  `uniqueId` and stamp equal the last one's.
 - **Newest frame wins.** A frame not yet analysed when a newer one
   arrives is dropped and counted, so a slow recipe shows as
   `Dropped_RBV` rather than as lag.
 - **The frame's stamp everywhere.** Every per-frame record is set with
-  the NTNDArray's `timeStamp` (`TSE=-2`). The sample is set last, so a
+  the NTNDArray's `timeStamp` (`TSE=-2`) and posts on every frame
+  (`MDEL=-1`). The sample is set last, so a
   monitor on it sees the frame's other records already posted.
 - **The sample is append-only.** Elements are added only at the end
   (`PV_CONTRACT.md`).
@@ -70,6 +79,13 @@ tests/
 
 Settings that can be changed live, calibration inputs, PV inputs from
 other devices, and the published image's CI workflow.
+
+Calibration inputs need a move first. Binding a recipe's tables and file
+backgrounds (with the rule that a failed background load falls back to
+`background_constant`) lives only in ScanAnalysis' `prepare_recipe`,
+which this package may not import. Its scan-independent half moves down
+(beside the core, taking the readers as callables), and both hosts call
+it; a second copy here is where live and offline would drift.
 
 ## Tests
 

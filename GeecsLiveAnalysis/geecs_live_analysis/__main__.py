@@ -61,7 +61,12 @@ def main(argv: list[str] | None = None) -> None:
     dispatcher = asyncio_dispatcher.AsyncioDispatcher()
     builder.LoadDatabase()
     softioc.iocInit(dispatcher, enable_pva=False)
-    source = PvaSource(config.stream, slot, on_status=records.stream_status_changed)
+    source = PvaSource(
+        config.stream,
+        slot,
+        on_status=records.stream_status_changed,
+        on_lost=_die,
+    )
     source.open()
     threading.Thread(target=_work, args=(analyzer, slot, records), daemon=True).start()
     log.info("%s: %s on %s", config.prefix, recipe.identity, config.stream)

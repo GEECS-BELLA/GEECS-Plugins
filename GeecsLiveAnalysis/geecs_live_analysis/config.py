@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from geecs_data_utils.analysis_configs import read_yaml_mapping
@@ -55,6 +56,9 @@ class InstanceConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    schema_version: Literal[1] = Field(
+        ..., description="The instance file's version: 1 until live settings change it."
+    )
     prefix: str = Field(
         ..., description="The analysis's own prefix, `<experiment>:<analysis>:`."
     )

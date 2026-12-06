@@ -19,6 +19,7 @@ geecs-live-analysis instance.yaml
 An instance file:
 
 ```yaml
+schema_version: 1
 prefix: "experiment:analysis_name:"         # the analysis's own prefix
 stream: "experiment:device:PVA:OUTPUT"      # the driver's raw NTNDArray
 recipe: Device.yaml                         # a recipe document; relative to this file
@@ -31,6 +32,18 @@ prec: 3
 
 The recipe may not need anything but the frame yet: frame and table
 inputs, per-shot scalars and service measures are refused at start.
+
+## Deploy
+
+The image is `deploy/Dockerfile` (its header has the build line; pass
+`--build-arg GEECS_BUILD_COMMIT=$(git rev-parse HEAD)` so `Core_RBV` names
+the commit the core was frozen at). It sets every numeric library's thread
+count to 1: an instance analyses one frame at a time, and a host runs
+several beside its camera IOCs. Size a host by about 190 MB resident per
+instance (one instance, 1600x1200 uint16 frames, the `beam` measure,
+measured 2026-12-05 before the thread pin). The process exits when its
+analysis thread fails or its stream subscription is lost, so its compose
+service needs a restart policy.
 
 ## Develop
 

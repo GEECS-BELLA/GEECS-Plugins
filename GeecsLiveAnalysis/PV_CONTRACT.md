@@ -7,7 +7,17 @@ written against this page. `geecs_live_analysis/ioc.py` builds it, and
 
 Every per-frame record carries **the frame's own stamp**: the NTNDArray's
 `timeStamp`, the driver's time for that frame. Its time is never the
-moment the analysis finished.
+moment the analysis finished. Each one posts a monitor on every analysed
+frame, an unchanged value included, so a monitor sees every frame's stamp.
+
+A frame is analysed once. The camera's held frame, delivered again when
+the stream reconnects, is not a new frame and posts nothing. The first
+sample after the analysis starts may be a frame taken before the start
+(the camera's held frame): judge it by its stamp.
+
+A compressed stream (a codec plugin upstream), or a frame whose pixel
+count disagrees with its dimensions, is refused frame by frame: nothing
+is posted for it, and `StreamStatus_RBV` says why.
 
 ## Per frame
 
@@ -18,7 +28,7 @@ moment the analysis finished.
 | `SaturatedPixels_RBV` | longin | raw pixels at or above the instance's `saturation` level (0 when no level is set) |
 | `UniqueId_RBV` | longin | the frame's id (the NTNDArray's `uniqueId`, areaDetector's `UniqueId`) |
 | `Flags_RBV` | longin | the frame's flags, the same word as the sample's element 1 |
-| `AnalysisTime_RBV` | ai, ms | the time from taking the frame to its result |
+| `AnalysisTime_RBV` | ai, ms | the analysis's own time for the frame: the recipe and the host values. It excludes the wait for the frame and the post |
 | `Sample_RBV` | waveform DOUBLE | **what a loop reads**: one frame's values, posted after the records above (see below) |
 
 ## The sample
@@ -61,12 +71,14 @@ default, would read a failed analysis as no beam.
 | Record | Type | What |
 |---|---|---|
 | `Received_RBV` | longin | frames the stream delivered since start |
-| `Dropped_RBV` | longin | frames replaced by a newer one before they were analysed. The analysis takes the newest frame, so a rising count means the recipe is slower than the camera |
+| `Dropped_RBV` | longin | frames dropped by the analysis: replaced by a newer one before they were analysed. The analysis takes the newest frame, so a rising count means the recipe is slower than the camera. Frames the PVA monitor's own queue squashed are not counted; the gap between consecutive `UniqueId`s is the camera's full count |
 | `Analysed_RBV` | longin | frames analysed since start |
 | `Recipe_RBV` | long string | `<recipe file>@<first 12 hex of its sha256>`: the recipe every result came from |
+| `Core_RBV` | long string | `geecs-analysis <version> @<commit>`: the analysis core that computed every result, and the commit its image was built from (no commit outside the image). The same recipe gives the scan's numbers only under the same core |
 | `SampleLayout_RBV` | long string | the sample's element names, comma-joined |
 | `Stream_RBV` | long string | the PV the frames come from |
-| `StreamStatus_RBV` | long string | the stream's last connection event (empty while it has had none) |
+| `Connected_RBV` | bi | `Connected` while good frames arrive; `Disconnected` after a disconnect or a refused frame, until the next good frame. A loop puts it in its checks: the per-frame records keep their last values while it is `Disconnected` |
+| `StreamStatus_RBV` | long string | the stream's last event, in words (empty while it has had none) |
 | `LastError_RBV` | long string | the last failed frame's error |
 
 ## Not yet

@@ -46,6 +46,7 @@ def recipe_path(tmp_path: Path) -> Path:
 @pytest.fixture
 def instance(tmp_path: Path, recipe_path: Path) -> dict:
     return {
+        "schema_version": 1,
         "prefix": "test:testfocus_com:",
         "stream": "test:uc_testfocus:PVA:OUTPUT",
         "recipe": recipe_path.name,
