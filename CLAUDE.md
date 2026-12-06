@@ -532,7 +532,10 @@ Git tags (`geecs-scanner-v0.8.0` style) are cut at **milestones** — a state
 deployed across experiments or one we may need to reproduce (e.g. the
 access-layer landing, 2026-07-06) — not on every merge. The per-package
 `CHANGELOG.md` + `pyproject.toml` versions, bumped at each deploy, are
-the routine record.
+the routine record. One exception: GeecsLiveAnalysis is released by its
+tag, since a tag `geecs-live-analysis-v<version>` on master is what
+publishes its image (`.github/workflows/live-analysis-image.yml`; the steps
+and the digest pin are its README's § Deploy).
 
 ## Cross-package invariants
 

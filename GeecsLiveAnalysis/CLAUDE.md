@@ -17,6 +17,7 @@ geecs_live_analysis/
   __main__.py   # geecs-live-analysis <instance.yaml>: build, iocInit, monitor, analyse forever
 deploy/
   Dockerfile    # the image; context = the repository root
+  smoke.sh      # the image starts (no network), non-root, names its commit; CI runs it
 tests/
   test_analysis.py  # the core's numbers, the sample, the flags, the refusals
   test_source.py    # the slot; NTNDArray id, stamp and copy
@@ -78,7 +79,10 @@ tests/
 ## Not yet (the facility arc's next slices)
 
 Settings that can be changed live, calibration inputs, PV inputs from
-other devices, and the published image's CI workflow.
+other devices.
+
+The image is published from a release tag `geecs-live-analysis-v<version>`
+by `.github/workflows/live-analysis-image.yml` (the README's Deploy).
 
 Calibration inputs need a move first. Binding a recipe's tables and file
 backgrounds (with the rule that a failed background load falls back to

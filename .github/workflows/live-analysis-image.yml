@@ -1,0 +1,162 @@
+name: live-analysis-image
+
+# The GeecsLiveAnalysis image: built and smoke-tested on every pull request
+# that can change it and on every merge to master, published to ghcr.io
+# only from a release tag.
+#
+# A tag `geecs-live-analysis-v<version>` (the repo's release-tag form, e.g.
+# geecs-ca-gateway-v0.5.1) must name the version in
+# GeecsLiveAnalysis/pyproject.toml and a commit on master; it publishes
+# ghcr.io/geecs-bella/geecs-live-analysis:<version>. The master gate
+# guards against accident, not against a writer: a tag runs this file as
+# it stands at the tagged commit, and any pushed branch can carry a
+# workflow that asks for `packages: write`. An instance therefore pins the
+# digest Publish prints, never the tag alone. No `latest` and no branch
+# tags: the image freezes GEECS-Analysis at the tagged commit, which
+# Core_RBV serves (GEECS_BUILD_COMMIT). A version already published is
+# never overwritten, so re-running a tag's run (or dispatching this
+# workflow on a tag ref) publishes only a version whose push failed.
+#
+# Two jobs, so that only a tag's run ever holds a registry write token:
+# `image` builds and smoke-tests with read access alone (on a pull
+# request too, where Renovate automerges action bumps on green), and
+# `publish` pushes the very image `image` tested, handed over as an
+# artifact, logged in with the docker CLI rather than a third-party
+# action.
+#
+# linux/amd64 only: the lock's epicscorelibs, p4p and softioc have no
+# linux-aarch64 cp311 wheels (deploy/Dockerfile).
+on:
+  pull_request:
+    paths:
+      - GeecsLiveAnalysis/**
+      - GEECS-Analysis/**
+      - GEECS-Schemas/**
+      - GEECS-Data-Utils/**
+      - .github/workflows/live-analysis-image.yml
+  push:
+    branches: [master]
+    paths:
+      - GeecsLiveAnalysis/**
+      - GEECS-Analysis/**
+      - GEECS-Schemas/**
+      - GEECS-Data-Utils/**
+      - .github/workflows/live-analysis-image.yml
+    tags:
+      - geecs-live-analysis-v*
+  workflow_dispatch:
+
+concurrency:
+  group: live-analysis-image-${{ github.ref }}
+  # Never cancel a tag's run (it is the publish) or master's.
+  cancel-in-progress: ${{ github.ref_type != 'tag' && github.ref != 'refs/heads/master' }}
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The tag gate below asks whether the commit is on master.
+          fetch-depth: 0
+
+      - name: The tag names the package's version and a commit on master
+        id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' GeecsLiveAnalysis/pyproject.toml | head -1)
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            if [ "${GITHUB_REF_NAME}" != "geecs-live-analysis-v${version}" ]; then
+              echo "::error::tag ${GITHUB_REF_NAME} does not name pyproject's version ${version}"
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/master; then
+              echo "::error::${GITHUB_SHA} is not on master: only a merged commit is published"
+              exit 1
+            fi
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: GeecsLiveAnalysis/deploy/Dockerfile
+          platforms: linux/amd64
+          build-args: GEECS_BUILD_COMMIT=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+          tags: geecs-live-analysis:ci
+          load: true
+          cache-from: type=gha,scope=live-analysis
+          # min: the final image's layers only, to spare the repo's cache
+          # budget (unit-tests' Poetry caches share it).
+          cache-to: type=gha,mode=min,scope=live-analysis
+
+      - name: Smoke test
+        run: GeecsLiveAnalysis/deploy/smoke.sh geecs-live-analysis:ci "${GITHUB_SHA}"
+
+      - name: Hand the tested image to publish
+        if: github.ref_type == 'tag'
+        run: |
+          set -o pipefail
+          docker save geecs-live-analysis:ci | gzip -1 > image.tar.gz
+
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+          # Already gzipped.
+          compression-level: 0
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    env:
+      # Lower case: Docker refuses an upper-case repository name, and the
+      # owner is GEECS-BELLA.
+      IMAGE: ghcr.io/geecs-bella/geecs-live-analysis
+      VERSION: ${{ needs.image.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+
+      - name: Load the tested image
+        run: gunzip -c image.tar.gz | docker load
+
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin <<<"${TOKEN}"
+
+      - name: Publish
+        run: |
+          tag="${IMAGE}:${VERSION}"
+          # Only a clear "not there" lets the push go ahead: a network error
+          # or a denied read must never be taken for an unpublished version.
+          if answer=$(docker manifest inspect "${tag}" 2>&1); then
+            echo "::error::${tag} is already published: a version is never overwritten"
+            exit 1
+          fi
+          if ! grep -qiE "manifest unknown|not found|name unknown" <<<"${answer}"; then
+            echo "${answer}"
+            echo "::error::could not tell whether ${tag} is published"
+            exit 1
+          fi
+          docker tag geecs-live-analysis:ci "${tag}"
+          docker push "${tag}"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${tag}")
+          echo "Published ${digest}: an instance pins this" >> "$GITHUB_STEP_SUMMARY"
