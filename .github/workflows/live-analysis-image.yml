@@ -6,14 +6,23 @@ name: live-analysis-image
 #
 # A tag `geecs-live-analysis-v<version>` (the repo's release-tag form, e.g.
 # geecs-ca-gateway-v0.5.1) must name the version in
-# GeecsLiveAnalysis/pyproject.toml and a commit on master (the maintainer
-# merges master, so a tag cannot publish unreviewed code); it publishes
-# ghcr.io/geecs-bella/geecs-live-analysis:<version>. No `latest` and no
-# branch tags: an instance pins a version, and the image freezes
-# GEECS-Analysis at the tagged commit, which Core_RBV serves
-# (GEECS_BUILD_COMMIT). A version already published is never overwritten,
-# so re-running a tag's run (or dispatching this workflow on a tag ref)
-# publishes only a version whose push failed.
+# GeecsLiveAnalysis/pyproject.toml and a commit on master; it publishes
+# ghcr.io/geecs-bella/geecs-live-analysis:<version>. The master gate
+# guards against accident, not against a writer: a tag runs this file as
+# it stands at the tagged commit, and any pushed branch can carry a
+# workflow that asks for `packages: write`. An instance therefore pins the
+# digest Publish prints, never the tag alone. No `latest` and no branch
+# tags: the image freezes GEECS-Analysis at the tagged commit, which
+# Core_RBV serves (GEECS_BUILD_COMMIT). A version already published is
+# never overwritten, so re-running a tag's run (or dispatching this
+# workflow on a tag ref) publishes only a version whose push failed.
+#
+# Two jobs, so that only a tag's run ever holds a registry write token:
+# `image` builds and smoke-tests with read access alone (on a pull
+# request too, where Renovate automerges action bumps on green), and
+# `publish` pushes the very image `image` tested, handed over as an
+# artifact, logged in with the docker CLI rather than a third-party
+# action.
 #
 # linux/amd64 only: the lock's epicscorelibs, p4p and softioc have no
 # linux-aarch64 cp311 wheels (deploy/Dockerfile).
@@ -47,11 +56,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      packages: write
-    env:
-      # Lower case: Docker refuses an upper-case repository name, and the
-      # owner is GEECS-BELLA.
-      IMAGE: ghcr.io/geecs-bella/geecs-live-analysis
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -76,16 +82,6 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      # Logged in on every run the token allows (not a fork's pull request),
-      # so a breaking bump of this action fails a pull request, not a release.
-      - name: Log in to ghcr.io
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Build
         uses: docker/build-push-action@v7
         with:
@@ -107,10 +103,44 @@ jobs:
       - name: Smoke test
         run: GeecsLiveAnalysis/deploy/smoke.sh geecs-live-analysis:ci "${GITHUB_SHA}"
 
-      - name: Publish
+      - name: Hand the tested image to publish
         if: github.ref_type == 'tag'
+        run: docker save geecs-live-analysis:ci | gzip -1 > image.tar.gz
+
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    env:
+      # Lower case: Docker refuses an upper-case repository name, and the
+      # owner is GEECS-BELLA.
+      IMAGE: ghcr.io/geecs-bella/geecs-live-analysis
+      VERSION: ${{ needs.image.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+
+      - name: Load the tested image
+        run: gunzip -c image.tar.gz | docker load
+
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin <<<"${TOKEN}"
+
+      - name: Publish
         run: |
-          tag="${IMAGE}:${{ steps.version.outputs.version }}"
+          tag="${IMAGE}:${VERSION}"
           # Only a clear "not there" lets the push go ahead: a network error
           # or a denied read must never be taken for an unpublished version.
           if answer=$(docker manifest inspect "${tag}" 2>&1); then
@@ -125,4 +155,4 @@ jobs:
           docker tag geecs-live-analysis:ci "${tag}"
           docker push "${tag}"
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${tag}")
-          echo "Published ${digest}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Published ${digest}: an instance pins this" >> "$GITHUB_STEP_SUMMARY"

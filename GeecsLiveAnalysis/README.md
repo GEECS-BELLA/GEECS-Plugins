@@ -35,14 +35,19 @@ inputs, per-shot scalars and service measures are refused at start.
 
 ## Deploy
 
-An instance runs the published image,
-`ghcr.io/geecs-bella/geecs-live-analysis:<version>`, pinned by version.
-The `live-analysis-image` workflow builds and smoke-tests it on every pull
-request that can change it and on every merge to master. It publishes only
-from a release tag `geecs-live-analysis-v<version>`: the tag must name the
-version in `pyproject.toml` and a commit on master, and a published
+An instance runs the published image, pinned by digest:
+`ghcr.io/geecs-bella/geecs-live-analysis:<version>@sha256:…`, the digest
+from the publishing run's summary. The version alone is not a pin: a
+registry tag can be moved, and only this workflow refuses to overwrite one.
+The `live-analysis-image` workflow builds and smoke-tests the image on every
+pull request that can change it and on every merge to master. It publishes
+only from a release tag `geecs-live-analysis-v<version>`: the tag must name
+the version in `pyproject.toml` and a commit on master, and a published
 version is never overwritten. So a release is: `poetry version
-patch|minor`, the CHANGELOG entry, merge, tag.
+patch|minor`, the CHANGELOG entry, merge, tag. The image freezes
+GEECS-Analysis, GEECS-Schemas and GEECS-Data-Utils as they stand at the
+tag, so a fix in one of them alone reaches an instance only through a new
+version of this package.
 
 The package is created private on its first publish. Once, after that,
 the maintainer sets it public in its package settings (the source is this
