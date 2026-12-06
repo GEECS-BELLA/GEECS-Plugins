@@ -105,7 +105,9 @@ jobs:
 
       - name: Hand the tested image to publish
         if: github.ref_type == 'tag'
-        run: docker save geecs-live-analysis:ci | gzip -1 > image.tar.gz
+        run: |
+          set -o pipefail
+          docker save geecs-live-analysis:ci | gzip -1 > image.tar.gz
 
       - if: github.ref_type == 'tag'
         uses: actions/upload-artifact@v7
@@ -113,6 +115,8 @@ jobs:
           name: image
           path: image.tar.gz
           retention-days: 1
+          # Already gzipped.
+          compression-level: 0
 
   publish:
     if: github.ref_type == 'tag'
