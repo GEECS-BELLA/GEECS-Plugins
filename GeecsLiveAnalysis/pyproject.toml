@@ -1,0 +1,36 @@
+[tool.poetry]
+name = "geecs-live-analysis"
+version = "0.1.0"
+description = "Live analysis: a GEECS-Analysis recipe run on each frame of a device's PVA stream, served as PVs by a pythonSoftIOC"
+authors = ["GEECS-BELLA"]
+readme = "README.md"
+packages = [{ include = "geecs_live_analysis" }]
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.12"
+numpy = ">=2.0,<3.0"
+pydantic = "^2.0"
+pyyaml = "^6.0"
+# EPICS base's records and servers under Python (Diamond), the engine the
+# loop IOC (GEECS-BELLA/ioc-loop) runs on, at the same pin.
+softioc = "4.7.2"
+# The frame source: one PVA monitor on the device's raw NTNDArray.
+p4p = ">=4.2"
+# The analysis: the same core and recipe document a scan's analysis runs.
+geecs-analysis = { path = "../GEECS-Analysis", develop = true }
+geecs-schemas = { path = "../GEECS-Schemas", develop = true }
+geecs-data-utils = { path = "../GEECS-Data-Utils", develop = true }
+
+[tool.poetry.group.dev.dependencies]
+pytest = ">=8.0"
+aioca = "2.1"
+
+[tool.poetry.scripts]
+geecs-live-analysis = "geecs_live_analysis.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

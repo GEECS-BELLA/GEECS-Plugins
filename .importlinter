@@ -40,6 +40,7 @@ root_packages =
     geecs_mcp
     geecs_configurator
     geecs_analysis_worker
+    geecs_live_analysis
 include_external_packages = True
 exclude_type_checking_imports = True
 
@@ -56,7 +57,7 @@ name = Package layers: edges point down the dependency graph; packages on one la
 type = layers
 layers =
     geecs_scanner | geecs_mcp | geecs_portal | geecs_logbook | geecs_control_room | geecs_configurator | geecs_interlocks | geecs_analysis_worker
-    geecs_bluesky | scan_analysis | geecs_ca_gateway | geecs_pva_gateway | geecs_archiver | geecs_canopy | geecs_log_triage
+    geecs_bluesky | scan_analysis | geecs_ca_gateway | geecs_pva_gateway | geecs_archiver | geecs_canopy | geecs_log_triage | geecs_live_analysis
     geecs_analysis
     geecs_core | geecs_data_utils | geecs_schemas | geecs_web_theme | logmaker_4_googledocs
 
@@ -92,9 +93,10 @@ forbidden_modules =
     geecs_mcp
     geecs_configurator
     geecs_analysis_worker
+    geecs_live_analysis
 
 [importlinter:contract:gateways-are-services]
-name = Nothing imports a gateway's code: the gateways are consumed as services (the PVs), never as libraries
+name = Nothing imports a gateway's or the live analysis' code: they are consumed as services (the PVs), never as libraries
 type = forbidden
 source_modules =
     geecs_core
@@ -118,6 +120,7 @@ source_modules =
 forbidden_modules =
     geecs_ca_gateway
     geecs_pva_gateway
+    geecs_live_analysis
 
 [importlinter:contract:logmaker-retired]
 name = Nothing imports LogMaker4GoogleDocs: it is being replaced, and analysis no longer depends on it
@@ -141,6 +144,7 @@ source_modules =
     geecs_interlocks
     geecs_mcp
     geecs_analysis_worker
+    geecs_live_analysis
 forbidden_modules =
     logmaker_4_googledocs
 
@@ -559,6 +563,33 @@ forbidden_modules =
     ophyd_async
 allow_indirect_imports = True
 
+[importlinter:contract:live-analysis-edges]
+name = GeecsLiveAnalysis imports GEECS-Analysis and the two foundations it reads (GEECS-Schemas, GEECS-Data-Utils) only: never ScanAnalysis, Core, Bluesky or a surface
+type = forbidden
+source_modules =
+    geecs_live_analysis
+forbidden_modules =
+    scan_analysis
+    geecs_core
+    geecs_web_theme
+    geecs_bluesky
+    geecs_scanner
+    geecs_portal
+    geecs_logbook
+    geecs_mcp
+    geecs_canopy
+    geecs_control_room
+    geecs_configurator
+    geecs_archiver
+    geecs_log_triage
+    geecs_interlocks
+    geecs_analysis_worker
+    geecs_ca_gateway
+    geecs_pva_gateway
+    bluesky
+    ophyd_async
+allow_indirect_imports = True
+
 # The other half of "ScanAnalysis has no web code": the job runner never
 # reaches a web framework, even indirectly. The HTTP API over it is
 # GeecsAnalysisWorker's.
@@ -590,5 +621,6 @@ source_modules =
     geecs_portal
     geecs_logbook
     geecs_analysis_worker
+    geecs_live_analysis
 forbidden_modules =
     geecs_data_utils.testing

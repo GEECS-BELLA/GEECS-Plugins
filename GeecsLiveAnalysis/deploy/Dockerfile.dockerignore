@@ -1,0 +1,16 @@
+# Send only the four packages the image installs.
+*
+!GEECS-Schemas/geecs_schemas
+!GEECS-Schemas/pyproject.toml
+!GEECS-Schemas/README.md
+!GEECS-Data-Utils/geecs_data_utils
+!GEECS-Data-Utils/pyproject.toml
+!GEECS-Data-Utils/README.md
+!GEECS-Analysis/geecs_analysis
+!GEECS-Analysis/pyproject.toml
+!GEECS-Analysis/README.md
+!GeecsLiveAnalysis/geecs_live_analysis
+!GeecsLiveAnalysis/pyproject.toml
+!GeecsLiveAnalysis/poetry.lock
+!GeecsLiveAnalysis/README.md
+**/__pycache__
