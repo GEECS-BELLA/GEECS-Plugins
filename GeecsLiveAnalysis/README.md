@@ -38,10 +38,15 @@ inputs, per-shot scalars and service measures are refused at start.
 An instance runs the published image,
 `ghcr.io/geecs-bella/geecs-live-analysis:<version>`, pinned by version.
 The `live-analysis-image` workflow builds and smoke-tests it on every pull
-request that can change it, and publishes it only from a release tag
-`geecs-live-analysis-v<version>`. The tag must name the version in
-`pyproject.toml`, and a published version is never overwritten. So a
-release is: `poetry version patch|minor`, the CHANGELOG entry, merge, tag.
+request that can change it and on every merge to master. It publishes only
+from a release tag `geecs-live-analysis-v<version>`: the tag must name the
+version in `pyproject.toml` and a commit on master, and a published
+version is never overwritten. So a release is: `poetry version
+patch|minor`, the CHANGELOG entry, merge, tag.
+
+The package is created private on its first publish. Once, after that,
+the maintainer sets it public in its package settings (the source is this
+public repo): the IOC hosts pull without credentials.
 `deploy/smoke.sh <image> [<commit>]` is the smoke test: the image starts
 with no network, runs as a non-root user, and names the commit.
 

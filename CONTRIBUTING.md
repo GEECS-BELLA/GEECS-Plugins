@@ -359,8 +359,9 @@ GeecsPvaGateway and GeecsLiveAnalysis each from its **own env**. Not in CI — r
 touching it: GEECS-LogTriage. Everything is hermetic — no lab network, no
 hardware. One package publishes an image:
 `.github/workflows/live-analysis-image.yml` builds and smoke-tests
-GeecsLiveAnalysis' image on the pull requests that can change it, and
-pushes it to ghcr.io only from its release tag.
+GeecsLiveAnalysis' image on the pull requests and master merges that can
+change it, and pushes it to ghcr.io only from its release tag on a master
+commit.
 `integration`-marked tests need the lab and are deselected by default;
 never run the top-level hardware scripts without lab access and operator
 coordination.

@@ -60,7 +60,7 @@ if [ "$uid" = 0 ]; then
     exit 1
 fi
 if [ -n "$commit" ] && ! grep -q "geecs-analysis .* @${commit:0:12}" <<<"$started"; then
-    echo "::error::Core_RBV does not name commit ${commit:0:12}" >&2
+    echo "::error::the start line (Core_RBV's identity) does not name commit ${commit:0:12}" >&2
     exit 1
 fi
 echo "smoke: ok (uid $uid)"

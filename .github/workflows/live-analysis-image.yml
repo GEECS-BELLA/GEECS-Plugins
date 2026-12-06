@@ -1,14 +1,19 @@
 name: live-analysis-image
 
 # The GeecsLiveAnalysis image: built and smoke-tested on every pull request
-# that can change it, published to ghcr.io only from a release tag.
+# that can change it and on every merge to master, published to ghcr.io
+# only from a release tag.
 #
 # A tag `geecs-live-analysis-v<version>` (the repo's release-tag form, e.g.
 # geecs-ca-gateway-v0.5.1) must name the version in
-# GeecsLiveAnalysis/pyproject.toml; it publishes
-# ghcr.io/<owner>/geecs-live-analysis:<version>. No `latest` and no branch
-# tags: an instance pins a version, and the image freezes GEECS-Analysis at
-# the tagged commit, which Core_RBV serves (GEECS_BUILD_COMMIT).
+# GeecsLiveAnalysis/pyproject.toml and a commit on master (the maintainer
+# merges master, so a tag cannot publish unreviewed code); it publishes
+# ghcr.io/geecs-bella/geecs-live-analysis:<version>. No `latest` and no
+# branch tags: an instance pins a version, and the image freezes
+# GEECS-Analysis at the tagged commit, which Core_RBV serves
+# (GEECS_BUILD_COMMIT). A version already published is never overwritten,
+# so re-running a tag's run (or dispatching this workflow on a tag ref)
+# publishes only a version whose push failed.
 #
 # linux/amd64 only: the lock's epicscorelibs, p4p and softioc have no
 # linux-aarch64 cp311 wheels (deploy/Dockerfile).
@@ -21,14 +26,21 @@ on:
       - GEECS-Data-Utils/**
       - .github/workflows/live-analysis-image.yml
   push:
+    branches: [master]
+    paths:
+      - GeecsLiveAnalysis/**
+      - GEECS-Analysis/**
+      - GEECS-Schemas/**
+      - GEECS-Data-Utils/**
+      - .github/workflows/live-analysis-image.yml
     tags:
       - geecs-live-analysis-v*
   workflow_dispatch:
 
 concurrency:
   group: live-analysis-image-${{ github.ref }}
-  # A release tag's run is never cancelled: it is the publish.
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  # Never cancel a tag's run (it is the publish) or master's.
+  cancel-in-progress: ${{ github.ref_type != 'tag' && github.ref != 'refs/heads/master' }}
 
 jobs:
   image:
@@ -37,24 +49,45 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGE: ghcr.io/${{ github.repository_owner }}/geecs-live-analysis
+      # Lower case: Docker refuses an upper-case repository name, and the
+      # owner is GEECS-BELLA.
+      IMAGE: ghcr.io/geecs-bella/geecs-live-analysis
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The tag gate below asks whether the commit is on master.
+          fetch-depth: 0
 
-      - name: The tag names the package's version
+      - name: The tag names the package's version and a commit on master
         id: version
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' GeecsLiveAnalysis/pyproject.toml | head -1)
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "geecs-live-analysis-v${version}" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} does not name pyproject's version ${version}"
-            exit 1
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            if [ "${GITHUB_REF_NAME}" != "geecs-live-analysis-v${version}" ]; then
+              echo "::error::tag ${GITHUB_REF_NAME} does not name pyproject's version ${version}"
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/master; then
+              echo "::error::${GITHUB_SHA} is not on master: only a merged commit is published"
+              exit 1
+            fi
           fi
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
+
+      # Logged in on every run the token allows (not a fork's pull request),
+      # so a breaking bump of this action fails a pull request, not a release.
+      - name: Log in to ghcr.io
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: GeecsLiveAnalysis/deploy/Dockerfile
@@ -67,25 +100,26 @@ jobs:
           tags: geecs-live-analysis:ci
           load: true
           cache-from: type=gha,scope=live-analysis
-          cache-to: type=gha,mode=max,scope=live-analysis
+          # min: the final image's layers only, to spare the repo's cache
+          # budget (unit-tests' Poetry caches share it).
+          cache-to: type=gha,mode=min,scope=live-analysis
 
       - name: Smoke test
         run: GeecsLiveAnalysis/deploy/smoke.sh geecs-live-analysis:ci "${GITHUB_SHA}"
-
-      - name: Log in to ghcr.io
-        if: github.ref_type == 'tag'
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish
         if: github.ref_type == 'tag'
         run: |
           tag="${IMAGE}:${{ steps.version.outputs.version }}"
-          if docker manifest inspect "${tag}" > /dev/null 2>&1; then
+          # Only a clear "not there" lets the push go ahead: a network error
+          # or a denied read must never be taken for an unpublished version.
+          if answer=$(docker manifest inspect "${tag}" 2>&1); then
             echo "::error::${tag} is already published: a version is never overwritten"
+            exit 1
+          fi
+          if ! grep -qiE "manifest unknown|not found|name unknown" <<<"${answer}"; then
+            echo "${answer}"
+            echo "::error::could not tell whether ${tag} is published"
             exit 1
           fi
           docker tag geecs-live-analysis:ci "${tag}"
