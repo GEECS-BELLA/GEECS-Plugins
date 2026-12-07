@@ -46,11 +46,16 @@ def _watch(analyzer: Analyzer, records, limit: float, period: float = 1.0) -> No
 
     while True:
         time.sleep(period)
-        if analyzer.overdue(time.monotonic(), limit):
-            log.error(
-                "a frame took longer than %g s with steps put live: reverting", limit
-            )
-            records.timed_out(limit)
+        try:
+            revision = analyzer.overdue(time.monotonic(), limit)
+            # said once: the slow frame stays in flight after its steps are reverted
+            if revision is not None and records.timed_out(limit, revision):
+                log.error(
+                    "a frame took longer than %g s with steps put live: reverted",
+                    limit,
+                )
+        except Exception:  # the watch outlives one bad look
+            log.exception("the watch on steps put live failed once")
 
 
 def _die() -> None:

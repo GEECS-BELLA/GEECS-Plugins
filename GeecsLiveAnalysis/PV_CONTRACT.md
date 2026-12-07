@@ -125,7 +125,9 @@ frame). With steps put, a frame that takes longer than the instance's
 back to the file's steps, counted in `Refused_RBV` and worded in
 `SettingsError_RBV`. The frame in flight still runs to its end on the
 steps it started with, and until it ends the per-frame records do not
-move. The file's own steps are never timed: their cost is the file's.
+move. What is timed, and reverted, is the steps that frame started with:
+steps put while it is still in flight stay, and run from the next frame.
+The file's own steps are never timed: their cost is the file's.
 
 Any client whose Channel Access reaches the IOC can put: an instance says
 `live_steps` only where that is meant. A recipe file whose steps are 4096

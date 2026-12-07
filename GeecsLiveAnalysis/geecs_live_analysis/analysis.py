@@ -146,8 +146,9 @@ class Analyzer:
                 "can serve"
             )
         self.steps = self.file_steps
-        #: When the frame being analysed was started (monotonic), or None between frames.
-        self.busy_since: float | None = None
+        #: The frame being analysed: when it started (monotonic), the steps'
+        #: revision it runs with and whether those are edited; None between frames.
+        self._busy: tuple[float, int, bool] | None = None
         #: Counts every accepted change of the steps since the start (a revert
         #: included): a client that must know the recipe changed under it
         #: watches this number.
@@ -228,19 +229,33 @@ class Analyzer:
         """Run steps already checked (:meth:`check_steps`'s answer) from the next frame on."""
         self._take(steps, compiled)
 
-    def overdue(self, now: float, limit: float) -> bool:
-        """Whether a frame has been in analysis for longer than *limit* with edited steps.
+    def overdue(self, now: float, limit: float) -> int | None:
+        """The revision of edited steps a frame has run with for longer than *limit*, or None.
 
         A step put live can cost far more than the file's (a filter over the
-        whole frame): the host reverts when this says so, rather than serve
-        frozen records under a recipe nobody committed.
+        whole frame): the host reverts that revision (:meth:`revert_if`),
+        rather than serve frozen records under a recipe nobody committed.
+        The steps timed are the ones the frame in flight started with, not
+        the ones running now: steps put since are not this frame's cost.
         """
-        started = self.busy_since
-        return self.edited and started is not None and now - started > limit
+        busy = self._busy
+        if busy is None:
+            return None
+        started, revision, edited = busy
+        return revision if edited and now - started > limit else None
 
     def revert(self) -> None:
         """Back to the recipe file's steps, as read at the start."""
         self._take(self.file_steps, self._file_recipe)
+
+    def revert_if(self, revision: int) -> bool:
+        """Back to the file's steps if *revision* is still the one running; whether it was."""
+        with self._swap:
+            if self.revision != revision or self.steps == self.file_steps:
+                return False
+            self.recipe, self.steps = self._file_recipe, self.file_steps
+            self.revision += 1
+            return True
 
     def _take(self, steps: str, compiled: CompiledRecipe) -> None:
         # Between frames: a frame is analysed, and flagged, with one recipe.
@@ -261,11 +276,11 @@ class Analyzer:
         with self._swap:
             recipe, edited = self.recipe, self.edited
             revision, applied = self.revision, self.applied
-        self.busy_since = time.monotonic()
+            self._busy = (time.monotonic(), revision, edited)
         try:
             return self._analyze(frame, start, recipe, edited, revision, applied)
         finally:
-            self.busy_since = None
+            self._busy = None
 
     def _analyze(self, frame, start, recipe, edited, revision, applied) -> Result:
         host = self._host_values(frame.data)

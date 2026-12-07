@@ -318,15 +318,31 @@ def test_a_frame_carries_the_revision_it_was_computed_with(live_instance_path):
 def test_a_frame_too_long_in_analysis_is_overdue_only_with_steps_put(
     live_instance_path,
 ):
+    analyzer = make(live_instance_path)
+    analyzer._busy = (100.0, 0, False)  # a frame on the file's steps
+    assert analyzer.overdue(200.0, 10.0) is None  # their cost is the file's
+    analyzer._busy = (100.0, 1, True)  # a frame on steps put live
+    assert analyzer.overdue(105.0, 10.0) is None and analyzer.overdue(111.0, 10.0) == 1
+    analyzer._busy = None
+    assert analyzer.overdue(1e9, 10.0) is None  # between frames
+
+
+def test_steps_put_while_a_slow_frame_is_in_flight_are_not_the_ones_reverted(
+    live_instance_path,
+):
     import json
 
     analyzer = make(live_instance_path)
-    analyzer.busy_since = 100.0
-    assert not analyzer.overdue(200.0, 10.0)  # the file's steps: its cost is the file's
-    analyzer.apply_steps(json.dumps(EDIT))
-    assert not analyzer.overdue(105.0, 10.0) and analyzer.overdue(111.0, 10.0)
-    analyzer.busy_since = None
-    assert not analyzer.overdue(1e9, 10.0)  # between frames
+    analyzer.apply_steps(json.dumps(EDIT))  # revision 1: the slow steps
+    analyzer._busy = (100.0, 1, True)  # a frame started with them, still in flight
+    assert analyzer.overdue(111.0, 10.0) == 1
+    assert analyzer.revert_if(1) and not analyzer.edited  # revision 2: the file's
+    analyzer.apply_steps('[{"step": "background_constant", "level": 25}]')  # 3
+    assert analyzer.overdue(112.0, 10.0) == 1  # the frame in flight is still slow
+    assert not analyzer.revert_if(1) and analyzer.edited and analyzer.revision == 3
+    # and steps put while a frame on the file's steps is slow are never timed by it
+    analyzer._busy = (100.0, 2, False)
+    assert analyzer.overdue(1e9, 10.0) is None
 
 
 def test_a_file_too_long_to_serve_is_refused_only_with_live_steps(tmp_path, instance):
