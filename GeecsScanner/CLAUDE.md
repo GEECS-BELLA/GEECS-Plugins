@@ -419,12 +419,17 @@ It is never submitted — the payload stays the schema's `RangeAxis {start, stop
 num}` — and the server preview stays the authority on positions.
 
 **Now** under each axis's variable is its live value (`/api/readback` on
-the catalog entry's `target`, a settable's name, or a typed
-`Device:Variable`; a pseudo has no single reading), read when the variable
-is picked and every 2 s while the composer shows. A newly picked absolute
-variable seeds a range axis's start, or a pattern's center on that axis,
-with that value: a display read and a default, never a binding, and never
-for a relative, list or log axis.
+the exact text the payload carries: a catalog entry's `target`, or a typed
+`Device:Variable` itself; no alias or case folding; a pseudo has no single
+reading), read when the variable is picked and every 2 s for the visible
+tab's axes while the composer shows (no poll without the page's readback,
+so the test harness keeps no timer). A newly picked absolute variable seeds
+a range axis's start, or a pattern's center on that axis (`seedKey`), with
+that value: a display read and a default, never a binding. The seed lands
+only if that field still holds what it held at the pick (a value typed
+while the read was out wins), rewrites that one field, and is put back to
+0 when Relative is ticked while the seed is untouched, since a reading kept
+as an offset would move the axis that far.
 
 **Random order** sends `order: "random"` and the seed when one is typed (a
 blank seed is omitted and the worker draws one per run; a seed the number

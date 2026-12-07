@@ -268,3 +268,47 @@ console.log(JSON.stringify(seen));
     assert "order" not in result["authored"] and "seed" not in result["authored"]
     for bad in ("-1", "1.5", "4294967296"):
         assert result[bad].startswith("Seed:"), bad
+
+
+def test_a_picked_variable_seeds_only_an_absolute_range_start_or_a_center():
+    result = run_js(
+        """
+const k = window.GEECS_SWEEP.seedKey, spiral = [['x_center'],['y_center'],['dr']], x2x = [['start'],['stop'],['num']];
+console.log(JSON.stringify({
+  range: k({kind:'range', relative:false}, false, 0, spiral),
+  relative: k({kind:'range', relative:true}, false, 0, spiral),
+  list: k({kind:'list', relative:false}, false, 0, spiral),
+  log: k({kind:'log', relative:false}, false, 0, spiral),
+  x: k({relative:false}, true, 0, spiral),
+  y: k({relative:false}, true, 1, spiral),
+  relativeCenter: k({relative:true}, true, 0, spiral),
+  x2x: k({relative:false}, true, 0, x2x),
+}));
+"""
+    )
+    assert result == {
+        "range": "start",
+        "relative": None,
+        "list": None,
+        "log": None,
+        "x": "x_center",
+        "y": "y_center",
+        "relativeCenter": None,
+        "x2x": None,
+    }
+
+
+def test_the_now_poll_runs_only_with_a_readback_and_never_keeps_node_alive():
+    result = run_js(
+        """
+const started = [];
+globalThis.setInterval = (fn, ms) => { started.push(ms); return 1; };
+document.addEventListener = (t) => { started.push(t); };
+window.GEECS_SWEEP.create(root, () => new Promise(() => {}), () => {});
+const without = started.length;
+window.GEECS_SWEEP.create(root, () => new Promise(() => {}), () => {}, () => null);
+console.log(JSON.stringify({without, with: started}));
+"""
+    )
+    assert result["without"] == 0
+    assert result["with"] == [2000, "visibilitychange"]

@@ -160,8 +160,10 @@ opens this page.
   Under each axis's variable, **Now** shows its current value, read again
   every two seconds. Picking a variable (absolute, not relative) puts that
   value in the axis's start, or in a pattern's center on that axis, so the
-  scan begins where the variable is; type over it to start elsewhere. A
-  pseudo variable has no single reading and changes nothing.
+  scan begins where the variable is; type over it to start elsewhere.
+  Ticking Relative afterwards puts that start back to 0, since an offset
+  that large would move the axis far away. A pseudo variable has no single
+  reading and changes nothing.
   **Random order** visits a sweep's positions in a shuffled order, so a
   slow drift does not line up with the scan variable. Each position keeps
   the bin number it has in the authored order (Bin # still maps to the

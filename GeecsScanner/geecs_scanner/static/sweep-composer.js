@@ -43,6 +43,15 @@
     var num = Math.round(Math.abs(stop - start) / step) + 1;
     return {num: num, step: num < 2 ? null : pointsToStep(start, stop, num)};
   }
+  /* Which field a newly picked variable's reading seeds: a range axis's start,
+     or a pattern's center on that axis when the pattern has one. Nothing for
+     a relative axis (offsets), a list, a log axis or x2x. */
+  function seedKey(a, isPattern, index, patternFields) {
+    if (!a || a.relative) return null;
+    if (!isPattern) return a.kind === "range" ? "start" : null;
+    var key = index ? "y_center" : "x_center";
+    return patternFields.some(function (p) { return p[0] === key; }) ? key : null;
+  }
   function stepText(step) { return step == null ? "" : String(Number(step.toPrecision(10))); }
   /* readback(name) → Promise of {ok, value, units, age_s, detail} for one
      variable's live reading, or null when it has no single one (a pseudo). */
@@ -132,29 +141,40 @@
     function pollNow() {
       if (root.hidden || document.hidden) return;
       var names = {};
-      axes.concat(pair).forEach(function (a) { var n = String(a.axis || "").trim(); if (n) names[n] = true; });
+      (tab === "axes" ? axes : pair).forEach(function (a) { var n = String(a.axis || "").trim(); if (n) names[n] = true; });
       Object.keys(names).forEach(readNow);
     }
-    /* A newly picked absolute variable starts the scan where it is now: a
-       range axis's start, a pattern's center on that axis. A relative axis
-       (offsets), a list, a log axis and a typed-over value are left alone. */
+    /* A newly picked absolute variable starts the scan where it is now
+       (seedKey). The seed lands only if the field still holds what it held at
+       the pick: a value typed while the read was out is kept. Only that one
+       field is rewritten, so focus elsewhere is not lost. */
     function seedStart(row, name) {
       var isPattern = row.dataset.pattern === "true", i = Number(row.dataset.axis);
-      var a = (isPattern ? pair : axes)[i];
+      var a = (isPattern ? pair : axes)[i], key = seedKey(a, isPattern, i, patterns[kind]);
+      if (!key) { readNow(name); return; }
+      var holder = isPattern ? params : a, before = holder[key];
       readNow(name).then(function (r) {
-        if (!r || !r.ok || r.value == null || String(a.axis).trim() !== name || a.relative) return;
+        if (!r || !r.ok || r.value == null) return;
+        a.seededFor = name;
+        if (String(a.axis).trim() !== name || seedKey(a, isPattern, i, patterns[kind]) !== key || holder[key] !== before) return;
         var value = Number(r.value.toPrecision(6));
-        if (!isPattern) {
-          if (a.kind !== "range") return;
-          a.start = value;
-          if (a.keep === "step") { var r2 = stepToPoints(a.start, a.stop, a.step); if (r2) a.num = r2.num; }
-        } else {
-          var key = i ? "y_center" : "x_center";
-          if (!patterns[kind].some(function (p) { return p[0] === key; })) return;
-          params[key] = value;
-        }
-        render(); update();
+        holder[key] = value; a.seeded = {key: key, value: value};
+        var field = (isPattern ? $("sweep-pattern-fields") : row).querySelector('[data-field="' + key + '"]');
+        if (!field || !root.contains(field)) { render(); update(); return; }
+        field.value = value;
+        if (!isPattern && a.kind === "range") linkStep(row, a, "start");
+        update();
       });
+    }
+    /* Ticking Relative turns a seeded reading into an offset that large: put
+       back the default (0) if the seed is still untouched. */
+    function unseedOnRelative(a, isPattern) {
+      if (!a.relative || !a.seeded) return false;
+      var holder = isPattern ? params : a, seeded = a.seeded;
+      a.seeded = null;
+      if (Number(holder[seeded.key]) !== seeded.value) return false;
+      holder[seeded.key] = 0;
+      return true;
     }
     function badStep(a) {
       return Number.isFinite(num_(a.start)) && Number.isFinite(num_(a.stop)) ? "Step: enter a non-zero number; points unchanged." : "Enter start and stop first; points unchanged.";
@@ -280,6 +300,8 @@
       if (row && a.kind === "range" && ["start", "stop", "num", "step"].indexOf(key) >= 0) linkStep(row, a, key);
       if (key === "kind") { if (a.num == null) a.num = 11; render(); }
       if (key === "axis") { var hint = row.querySelector("[data-now]"); if (hint) hint.textContent = nowText(String(a.axis).trim()); }
+      if (row && a.seeded && key === a.seeded.key) a.seeded = null;
+      if (key === "relative" && unseedOnRelative(a, row && row.dataset.pattern === "true")) { render(); update(); return; }
       update();
     }
     root.addEventListener("input", function (e) { if (e.target.tagName !== "SELECT" && e.target.type !== "checkbox") edit(e); });
@@ -288,7 +310,7 @@
       else if (e.target.dataset.field === "axis") {
         var picked = e.target.value.trim(), row = e.target.closest("[data-axis]"),
             item = (row.dataset.pattern === "true" ? pair : axes)[Number(row.dataset.axis)];
-        if (picked && picked !== item.seededFor) { item.seededFor = picked; seedStart(row, picked); }
+        if (picked && picked !== item.seededFor) seedStart(row, picked);
       }
       else if (e.target.dataset.field === "step") {
         /* Typing is left alone; leaving the field shows the step that will run. */
@@ -311,8 +333,10 @@
     $("sweep-seed").addEventListener("input", function () { seed = this.value; seedBad = !!(this.validity && this.validity.badInput); update(); });
     $("sweep-pattern").addEventListener("change", function () { kind = this.value; params = {}; render(); update(); });
     render();
-    nowTimer = setInterval(pollNow, NOW_S);
-    document.addEventListener("visibilitychange", pollNow);
+    if (readback) {
+      nowTimer = setInterval(pollNow, NOW_S);
+      document.addEventListener("visibilitychange", pollNow);
+    }
     return {
       value: build,
       result: function () { return result; },
@@ -338,5 +362,5 @@
       }
     };
   }
-  window.GEECS_SWEEP = {create: create, parseList: parseList, pointsToStep: pointsToStep, stepToPoints: stepToPoints, stepText: stepText};
+  window.GEECS_SWEEP = {create: create, seedKey: seedKey, parseList: parseList, pointsToStep: pointsToStep, stepToPoints: stepToPoints, stepText: stepText};
 }());

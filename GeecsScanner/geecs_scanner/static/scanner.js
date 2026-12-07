@@ -71,17 +71,15 @@
     return api("/api/trajectory", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(payload), signal: signal});
   }, recalc, axisReadback);
 
-  // An axis's live value for the composer: a catalog entry reads its target,
-  // a settable (or a typed Device:Variable) itself; a pseudo has no single
-  // readback (null). The page binds nothing: this is a display read only.
+  // An axis's live value for the composer, for exactly the text the payload
+  // will carry: a catalog entry reads its target, a settable's name or a typed
+  // Device:Variable itself; a pseudo has no single readback (null). No alias
+  // or case folding (the axis field is sent as typed). A display read only.
   function axisReadback(name) {
     var entry = (S.variables || []).filter(function (v) { return v.name === name; })[0];
-    var target = entry ? entry.target : null;
-    if (!target) {
-      var s = settableMatch(name);
-      target = s ? s.name : (!entry && name.indexOf(":") > 0 ? name : null);
-    }
-    if (!target) return null;
+    if (entry && !entry.target) return null;
+    var target = entry ? entry.target : (name.indexOf(":") > 0 ? name : null);
+    if (!target) return Promise.resolve({ok: false, detail: "not a listed variable or Device:Variable"});
     var units = (settableFor(target) || {}).units;
     return api("/api/readback?variable=" + encodeURIComponent(target) + (units ? "&units=" + encodeURIComponent(units) : ""));
   }
