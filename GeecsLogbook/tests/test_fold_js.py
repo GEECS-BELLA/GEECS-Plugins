@@ -77,6 +77,7 @@ const e1 = fold("entry-1", main, ["entry"]);
 const e2 = fold("entry-2", main, ["entry"]);
 const e3 = fold("entry-3", scanB, ["entry"]);
 const dev = fold("", scanA, ["devlist"]);  // a device list: no id
+if (c.devOpen) dev._open = true;          // three or fewer devices: drawn open
 const all = [secDay, scanA, scanB, e1, e2, e3, dev];
 
 const document = {
@@ -162,6 +163,14 @@ def test_expand_all_then_collapse_all() -> None:
     out = run({"steps": ["click", "click"]})
     assert out["open"] == [] and KEY not in out["local"]
     assert out["label"] == "Expand all"
+
+
+def test_a_device_list_drawn_open_survives_collapse_all() -> None:
+    """A list of three or fewer devices is drawn open, and neither button changes it."""
+    out = run({"devOpen": True, "steps": ["click"]})
+    assert "devlist" in out["open"]
+    out = run({"devOpen": True, "steps": ["click", "click"]})
+    assert out["open"] == ["devlist"] and out["label"] == "Expand all"
 
 
 def test_your_saved_note_opens_with_its_scan_once() -> None:

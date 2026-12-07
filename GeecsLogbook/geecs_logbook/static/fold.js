@@ -16,8 +16,9 @@
  * permalink's target and the folds around it — is shown, not remembered,
  * so following a cross-reference once does not open that day for good.
  *
- * Expand all / Collapse all opens or shuts every fold on the page and
- * records the result. The button names whichever of the two would change
+ * Expand all / Collapse all opens or shuts every fold on the page — the
+ * day's sections, the scans and the notes; not the lookup panel or a scan's
+ * device list — and records the result. The button names whichever of the two would change
  * something.
  *
  * Your own saved notes open after the reload: editor.js leaves their ids
