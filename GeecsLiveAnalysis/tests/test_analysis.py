@@ -149,7 +149,7 @@ def test_saturated_pixels_needs_a_level(tmp_path, instance):
                 "steps": [],
                 "measure": {"kind": "line"},
             },
-            "camera frames",
+            "scope's captures",
         ),
         (
             {
@@ -169,7 +169,7 @@ def test_saturated_pixels_needs_a_level(tmp_path, instance):
             "need a source host",
         ),
     ],
-    ids=["frame input", "line input", "tables and a per-shot field"],
+    ids=["frame input", "a line recipe on files", "tables and a per-shot field"],
 )
 def test_recipes_this_host_cannot_bind_are_refused(tmp_path, instance, change, match):
     recipe = {**RECIPE, **change}

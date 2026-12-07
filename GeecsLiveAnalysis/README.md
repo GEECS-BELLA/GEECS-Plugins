@@ -37,7 +37,10 @@ prec: 3
 ```
 
 The recipe may not need anything but the frame yet: frame and table
-inputs, per-shot scalars and service measures are refused at start.
+inputs, per-shot scalars and service measures are refused at start. A
+camera recipe reads the camera's frames; a line recipe reads one channel
+of a scope's captures (`loading: {data_type: pva_stack, trace_index: 0}`
+for channel A), so its stream is the scope's `PVA:OUTPUT`.
 
 ## Deploy
 

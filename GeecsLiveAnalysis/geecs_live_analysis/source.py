@@ -68,7 +68,9 @@ def frame_from_ntndarray(value: object) -> RawFrame:
 
     The array is copied (p4p may reuse the buffer); the id is the
     NTNDArray's ``uniqueId`` (areaDetector's ``UniqueId``), the stamp its
-    ``timeStamp``, the driver's frame time.
+    ``timeStamp``, the driver's frame time. Its numeric ``attribute``
+    entries are kept by name (a scope's time axis and channel states are
+    there); a text one is left out.
     """
     codec = value["codec.name"]
     if codec:
@@ -86,7 +88,18 @@ def frame_from_ntndarray(value: object) -> RawFrame:
         data,
         int(value["uniqueId"]),
         float(stamp["secondsPastEpoch"]) + float(stamp["nanoseconds"]) * 1e-9,
+        _numeric_attributes(value["attribute"]),
     )
+
+
+def _numeric_attributes(entries: object) -> dict[str, float]:
+    """The NTNDArray's numeric attributes by name; text and unset values left out."""
+    found: dict[str, float] = {}
+    for entry in entries or ():
+        item = entry["value"]
+        if isinstance(item, (bool, int, float, np.number)):
+            found[str(entry["name"])] = float(item)
+    return found
 
 
 class PvaSource:

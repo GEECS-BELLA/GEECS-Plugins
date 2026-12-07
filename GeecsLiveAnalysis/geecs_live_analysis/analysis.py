@@ -3,7 +3,10 @@
 The analysis is GEECS-Analysis' ``analyze_compiled`` on the raw frame, the
 call the optimizer and the scan analysis make, so a live number and an
 offline number from the same recipe and the same frame are the same
-number. This module adds no analysis of its own: it compiles the recipe,
+number. A camera recipe reads the frame itself; a line recipe reads one
+channel of a scope's capture, built from the frame and its NDAttributes
+by GEECS-Data-Utils' ``scope_capture``, the builder the scan's stack
+reader uses. This module adds no analysis of its own: it compiles the recipe,
 refuses what a live host cannot bind, and turns a measurement into the
 served values — every scalar the recipe declares, the loop sample and its
 flags. It judges no result: a flag reports a condition, and the client
@@ -18,7 +21,8 @@ import logging
 import math
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Mapping
 
 import numpy as np
 from geecs_analysis.engine.compiled import CompiledRecipe, analyze_compiled
@@ -26,6 +30,7 @@ from geecs_analysis.pipeline import shot_scalar_columns
 from geecs_analysis.recipe import compile_document
 from geecs_analysis.registry import measure_definition
 from geecs_data_utils.frames import ShotMeta
+from geecs_data_utils.io.scope_stack import channel_name, scope_capture
 from geecs_schemas.analysis import load_analysis_document
 
 from geecs_live_analysis.config import HOST_VALUES, InstanceConfig, RecipeFile
@@ -61,6 +66,9 @@ class RawFrame:
     data: np.ndarray
     unique_id: int
     timestamp: float
+    #: The NTNDArray's numeric attributes by name (a scope's
+    #: ``SampleInterval``, ``PreTriggerSamples``, ``Enabled<CH>`` ...).
+    attributes: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -82,11 +90,16 @@ class Result:
 
 
 def compile_live(recipe: RecipeFile) -> CompiledRecipe:
-    """Compile a camera recipe that needs nothing bound but the frame.
+    """Compile a recipe that needs nothing bound but the frame.
 
-    Frame and table inputs, a per-shot scalar and a host service are
-    refused: this host binds none of them yet. ``compile_document`` refuses
-    the inputs itself (no source host), as it does for the optimizer.
+    A camera recipe, or a line recipe on a scope's captures: its input is
+    the scan's capture stack (``loading.data_type: pva_stack``), whose
+    frames are the stream's, and ``loading.trace_index`` names the channel.
+    A line recipe on a file format (a LabVIEW ``.tdms``), a stitched trace
+    or auxiliary channels is refused. Frame and table inputs, a per-shot
+    scalar and a host service are refused: this host binds none of them
+    yet. ``compile_document`` refuses the inputs itself (no source host),
+    as it does for the optimizer.
     """
     return _compile(recipe.document, recipe.path.name)
 
@@ -94,11 +107,26 @@ def compile_live(recipe: RecipeFile) -> CompiledRecipe:
 def _compile(document: dict, name: str) -> CompiledRecipe:
     """``compile_live`` for a document: the file's, or the file's with steps put live."""
     try:
-        compiled = compile_document(load_analysis_document(document))
+        loaded = load_analysis_document(document)
+        compiled = compile_document(loaded)
     except ValueError as exc:
         raise LiveRecipeError(f"{name}: {exc}") from exc
-    if compiled.input_kind != "camera":
-        raise LiveRecipeError(f"{name}: a live analysis reads camera frames")
+    if compiled.input_kind == "line":
+        source = loaded.input
+        if source.loading.data_type != "pva_stack":
+            raise LiveRecipeError(
+                f"{name}: a live line recipe reads a scope's captures: "
+                f"its input is the scan's capture stack (pva_stack), "
+                f"not {source.loading.data_type.value!r} files"
+            )
+        if source.siblings or compiled.channels:
+            raise LiveRecipeError(
+                f"{name}: a stitched trace or auxiliary channels are not read live yet"
+            )
+    elif compiled.input_kind != "camera":
+        raise LiveRecipeError(
+            f"{name}: a live analysis reads camera frames or scope captures"
+        )
     measure = compiled.analysis.measure
     if measure_definition(measure).service is not None:
         raise LiveRecipeError(f"{name}: measure {measure.kind!r} needs a host service")
@@ -155,6 +183,16 @@ class Analyzer:
         self.revision = 0
         self._file_recipe = self.recipe
         self._swap = threading.Lock()
+        #: The scope channel a line recipe measures (A = 0); None for a camera.
+        self.channel: str | None = None
+        if self.recipe.input_kind == "line":
+            loading = load_analysis_document(recipe.document).input.loading
+            try:
+                self.channel = channel_name(loading.trace_index)
+            except ValueError as exc:
+                raise LiveRecipeError(
+                    f"{recipe.path.name}: trace_index: {exc}"
+                ) from exc
         self.keys = tuple(sorted(self.recipe.analysis.measure.emitted_scalars()))
         if not self.keys:
             raise LiveRecipeError(
@@ -292,11 +330,15 @@ class Analyzer:
             self._busy = None
 
     def _analyze(self, frame, start, recipe, edited, revision, applied) -> Result:
-        host = self._host_values(frame.data)
         error = ""
+        host = None
         try:
+            # A capture the builder refuses is that frame's failure, as an
+            # exception in the core is.
+            data = self._input(frame)
+            host = self._host_values(self._raw(data))
             measurement = analyze_compiled(
-                frame.data,
+                data,
                 recipe,
                 shot=ShotMeta(device=recipe.device, acq_timestamp=frame.timestamp),
             )
@@ -311,6 +353,13 @@ class Analyzer:
             if error != self._last_error:
                 log.error("frame %d: %s", frame.unique_id, error, exc_info=True)
                 self._last_error = error
+        if host is None:
+            # A scope capture the builder refused has no measured channel to read.
+            host = (
+                self._host_values(frame.data)
+                if self.channel is None
+                else {"raw_max": math.nan, "saturated_pixels": 0.0}
+            )
         values = {**scalars, **host}
         elements = tuple(values[name] for name in self.config.sample.elements)
         flags = 0
@@ -340,6 +389,32 @@ class Analyzer:
             revision,
             applied,
         )
+
+    def _input(self, frame: RawFrame) -> np.ndarray:
+        """What ``analyze_compiled`` reads: the frame, or the channel's ``[time, volts]``.
+
+        The trace is the scan reader's for the same capture (one builder),
+        so a live charge and an offline one are the same number.
+        """
+        if self.channel is None:
+            return frame.data
+        capture = scope_capture(
+            frame.data,
+            frame.attributes,
+            index=frame.unique_id,
+            stamp=frame.timestamp,
+            source="stream",
+        )
+        try:
+            return capture.trace(self.channel).data
+        except (
+            KeyError
+        ) as exc:  # the channel off: its message, without a KeyError's quotes
+            raise ValueError(exc.args[0]) from exc
+
+    def _raw(self, data: np.ndarray) -> np.ndarray:
+        """The raw values the host values read: the frame, or the channel's volts."""
+        return data if self.channel is None else data[:, 1]
 
     def _host_values(self, data: np.ndarray) -> dict[str, float]:
         if data.size == 0:
