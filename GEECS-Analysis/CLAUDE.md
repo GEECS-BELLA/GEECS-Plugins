@@ -68,7 +68,7 @@ compile and run v3 recipes through it.
   on averaged frames: `compile_recipe` refuses it with
   `scan.average_frames_first` (the legacy per-bin override used the bin's
   mean field). One measure does
-  both: `magspec`. A measure whose host writes per-shot files beside the raw
+  both: `magspec` (and `magspec_columns`). A measure whose host writes per-shot files beside the raw
   folder declares them: `sibling_outputs=(SiblingOutput(suffix, source,
   "png16"|"tsv", scale), ...)` (magspec's `-interp` frame × 1000 and
   `-interpSpec` spectrum; ScanAnalysis' `core_sink` writes them). A measure
@@ -246,6 +246,23 @@ shot from `ShotMeta.scalars` with the spec's `magnetic_field_t` as the
 fallback. The `array` calibration is inline `values` only. The resampled image replaces the processed frame (rows as
 they were, `Energy` in MeV across; `fC/MeV` with a lanex table) and the
 `spectrum` extra is the legacy `-interpSpec` column (pC/MeV).
+
+The `magspec_columns` measure (`algorithms.magspec_columns`) is the
+native-camera spectrometer: energy per column of the frame a camera row was
+fitted in, never resampled. Two table inputs: a camera table (one row per
+camera: screen, the frame it was fitted in, `k`, `sign`, `c_ref`, `r_ref`,
+`s_ref`, `theta`, the sensor settings and the fiducials it came from) and
+the trajectory table (screen position to `p/B`, tracked at 1 T). Each shot's
+field is a recorded column (`field_column` × `field_scale`); `energy_scale`
+is recorded on its own and never folded into the camera's scale or the
+field. `p/B` per column is computed apart from the multiply by the field,
+so a live host can supply the field as a second input. The frame is kept;
+the energy, `p/B`, the column sums and the spectrum per MeV are 1D extras
+on the frame's own sensor columns (its `energy_per_column` sidecar). A row
+fitted in another frame than the recipe's (`raw_ad`, `labview_stored`) is
+refused: a LabVIEW image is mirrored and cropped against the raw sensor's.
+The scan-median field check is not the measure's (it sees one shot): it
+emits `field_T` and `field_recorded` on every shot.
 
 Legacy camera ROI empty selections keep the full image, and beam coordinates
 use the configured origin once even when ROI is inactive/repeated. Legacy

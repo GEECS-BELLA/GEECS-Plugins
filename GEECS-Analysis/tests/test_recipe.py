@@ -218,6 +218,7 @@ def test_recipe_schema_binds_the_registry_vocabulary():
         "ict",
         "line",
         "magspec",
+        "magspec_columns",
         "none",
         "pulsed_wire",
         "slit_edges",

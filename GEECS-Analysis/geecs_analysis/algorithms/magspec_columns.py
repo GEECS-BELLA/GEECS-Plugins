@@ -1,0 +1,235 @@
+"""A magnetic spectrometer's energy per camera column, in the raw sensor frame, never resampled.
+
+Three layers; only the last depends on the shot:
+
+1. **Camera** (static, one row of the camera table): pixel ``(c, r)`` to
+   screen coordinate ``s`` [mm],
+   ``s = s_ref + sign·k·[(c − c_ref)·cos θ + (r − r_ref)·sin θ]``, evaluated
+   at ``r = r_ref`` for a column's energy. ``c`` and ``r`` are 0-based
+   pixel coordinates of the frame the row was fitted in (its ``frame``).
+2. **Spectrometer** (static, the trajectory table): ``s`` to
+   ``p_eff = p / B`` [MeV/c per T]. The table is tracked at 1 T, so its
+   momentum column *is* ``p_eff``. Linear in ``s``; NaN outside the
+   screen's reach.
+3. **Shot**: ``p = f_E·B·p_eff``, ``E = √(p² + m²) − m`` (kinetic, MeV).
+   ``f_E`` is the energy-scale factor, recorded on its own and never folded
+   into ``k`` or ``B``.
+
+Layers 1–2 are :func:`p_eff_per_column`, separable from the multiply by
+the field (:func:`kinetic_energy`): live, the field arrives as a second
+input.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Mapping
+
+if TYPE_CHECKING:
+    import numpy as np
+    from geecs_data_utils.tables import Table
+
+#: Electron rest energy, MeV (CODATA 2018).
+ELECTRON_MASS_MEV = 0.51099895
+#: The camera table's row key.
+CAMERA = "camera"
+#: The frames a camera row may be fitted in: the raw areaDetector frame (the
+#: driver's NDArray before any plugin flips it, the frames a native scan
+#: saves) or a LabVIEW-stored image (flipped and cropped by the old server).
+FRAMES = ("raw_ad", "labview_stored")
+#: The trajectory table's columns, as the tracking file names them.
+SIDE_LOGIC = "side logic"
+MOMENTUM = "momentum [MeV/c]"
+SCREEN_COLUMNS = {"side": "side screen [m]", "front": "front screen [m]"}
+#: Front-screen rows above this momentum are the table's far tail and its
+#: sentinel rows (1e9, 1e10 MeV/c), dropped before the interpolation.
+FRONT_MAX_MOMENTUM = 2000.0
+
+
+@dataclass(frozen=True)
+class CameraRow:
+    """One camera's calibration: the layer-1 parameters and the frame they hold in.
+
+    ``width`` and ``height`` are the sensor image the fit was made on;
+    a frame whose pixel coordinates fall outside them is not that image.
+    """
+
+    camera: str
+    screen: str
+    frame: str
+    k_mm_per_px: float
+    sign: int
+    c_ref: float
+    r_ref: float
+    s_ref_mm: float
+    theta_deg: float
+    width: int
+    height: int
+
+
+@dataclass(frozen=True)
+class ScreenTable:
+    """One screen's ``p_eff`` against ``s`` [mm], ``s`` strictly increasing."""
+
+    s_mm: np.ndarray
+    p_eff: np.ndarray
+
+
+def camera_row(table: Table, camera: str) -> CameraRow:
+    """The camera table's row for *camera*, parsed and checked."""
+    for index in range(len(table)):
+        row = table.row(index)
+        if row[CAMERA].strip() == camera:
+            return _parse_row(row)
+    raise ValueError(f"camera {camera!r} is not in the camera table")
+
+
+def _parse_row(row: Mapping[str, str]) -> CameraRow:
+    parsed = CameraRow(
+        camera=row[CAMERA].strip(),
+        screen=row["screen"].strip(),
+        frame=row["frame"].strip(),
+        k_mm_per_px=float(row["k_mm_per_px"]),
+        sign=int(float(row["sign"])),
+        c_ref=float(row["c_ref"]),
+        r_ref=float(row["r_ref"]),
+        s_ref_mm=float(row["s_ref_mm"]),
+        theta_deg=float(row["theta_deg"]),
+        width=int(float(row["width"])),
+        height=int(float(row["height"])),
+    )
+    name = parsed.camera
+    if parsed.screen not in SCREEN_COLUMNS:
+        raise ValueError(
+            f"camera {name}: screen {parsed.screen!r} is not side or front"
+        )
+    if parsed.frame not in FRAMES:
+        raise ValueError(
+            f"camera {name}: frame {parsed.frame!r} is not one of {FRAMES}"
+        )
+    if parsed.sign not in (-1, 1):
+        raise ValueError(f"camera {name}: sign must be +1 or -1")
+    if not parsed.k_mm_per_px > 0:
+        raise ValueError(f"camera {name}: k_mm_per_px must be positive")
+    if parsed.width <= 0 or parsed.height <= 0:
+        raise ValueError(f"camera {name}: width and height must be positive")
+    return parsed
+
+
+def screen_table(table: Table, screen: str) -> ScreenTable:
+    """The trajectory rows of *screen*, sorted by screen position, in mm.
+
+    Side-screen rows have ``side logic`` 1, front-screen rows 0; only that
+    screen's cells are converted (the other screen's may be blank). Front
+    rows above :data:`FRONT_MAX_MOMENTUM` are dropped: on the front screen
+    the position falls as the momentum rises, towards the sentinel rows.
+    Two rows at one position would make ``p_eff`` ambiguous and are refused.
+    """
+    import numpy as np
+
+    if screen not in SCREEN_COLUMNS:
+        raise ValueError(f"screen {screen!r} is not side or front")
+    wanted = 1.0 if screen == "side" else 0.0
+    logic = table.strings(SIDE_LOGIC)
+    rows = [i for i, cell in enumerate(logic) if float(cell) == wanted]
+    positions = table.strings(SCREEN_COLUMNS[screen])
+    momenta = table.strings(MOMENTUM)
+    s = np.array([1000.0 * float(positions[i]) for i in rows])
+    p = np.array([float(momenta[i]) for i in rows])
+    if screen == "front":
+        keep = p <= FRONT_MAX_MOMENTUM
+        s, p = s[keep], p[keep]
+    if s.size < 2:
+        raise ValueError(
+            f"the trajectory table has fewer than two {screen}-screen rows"
+        )
+    order = np.argsort(s, kind="stable")
+    s, p = s[order], p[order]
+    if not np.all(np.diff(s) > 0):
+        raise ValueError(
+            f"the {screen}-screen positions repeat: p_eff would be ambiguous"
+        )
+    return ScreenTable(s, p)
+
+
+def screen_position(row: CameraRow, columns: np.ndarray) -> np.ndarray:
+    """Layer 1: each column's screen coordinate [mm], at ``r = r_ref``."""
+    import numpy as np
+
+    theta = math.radians(row.theta_deg)
+    return row.s_ref_mm + row.sign * row.k_mm_per_px * (
+        (np.asarray(columns, dtype=float) - row.c_ref) * math.cos(theta)
+    )
+
+
+def p_eff_per_column(
+    row: CameraRow, table: ScreenTable, columns: np.ndarray
+) -> np.ndarray:
+    """Layers 1–2: ``p / B`` [MeV/c per T] per column, NaN off the screen's table."""
+    import numpy as np
+
+    s = screen_position(row, columns)
+    return np.interp(s, table.s_mm, table.p_eff, left=np.nan, right=np.nan)
+
+
+def kinetic_energy(
+    p_eff: np.ndarray, field_t: float, energy_scale: float
+) -> np.ndarray:
+    """Layer 3: kinetic energy [MeV] from ``p = f_E·B·p_eff``."""
+    import numpy as np
+
+    p = energy_scale * field_t * np.asarray(p_eff, dtype=float)
+    return np.sqrt(p * p + ELECTRON_MASS_MEV**2) - ELECTRON_MASS_MEV
+
+
+def density_per_energy(
+    counts: np.ndarray, energy: np.ndarray, columns: np.ndarray
+) -> np.ndarray:
+    """``counts / |dE/dc|`` per column: the spectrum per MeV, on the columns.
+
+    ``dE/dc`` is the centred difference over the column coordinates
+    (one-sided at the ends); NaN wherever an energy it needs is NaN.
+    """
+    import numpy as np
+
+    if energy.size < 2:
+        return np.full(energy.shape, np.nan)
+    slope = np.gradient(
+        np.asarray(energy, dtype=float), np.asarray(columns, dtype=float)
+    )
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.asarray(counts, dtype=float) / np.abs(slope)
+
+
+def camera_metrics(
+    counts: np.ndarray, energy: np.ndarray, density: np.ndarray
+) -> dict[str, float]:
+    """The spectrum on this camera only: peak and mean energy, total counts.
+
+    The peak is the energy where the spectrum per MeV (*density*) is
+    largest, not the brightest column: the dispersion changes along the
+    screen, so a column spans more MeV at one end than the other. The mean
+    weights each column's energy by its counts (a column's counts are its
+    electrons). Columns with no energy (off the table) are left out. The
+    camera's frame edges and an overlap with the next camera cut the
+    spectrum, so these say nothing about the beam beyond this camera.
+    """
+    import numpy as np
+
+    on = np.isfinite(energy) & np.isfinite(counts)
+    total = float(np.sum(counts[on])) if on.any() else math.nan
+    peak = mean = math.nan
+    dense = on & np.isfinite(density)
+    if dense.any():
+        peak = float(energy[dense][int(np.argmax(density[dense]))])
+    if on.any() and total > 0:
+        mean = float(np.sum(counts[on] * energy[on]) / total)
+    finite = energy[np.isfinite(energy)]
+    return {
+        "E_peak_cam_MeV": peak,
+        "E_mean_cam_MeV": mean,
+        "counts_cam": total,
+        "E_min_cam_MeV": float(finite.min()) if finite.size else math.nan,
+        "E_max_cam_MeV": float(finite.max()) if finite.size else math.nan,
+    }
