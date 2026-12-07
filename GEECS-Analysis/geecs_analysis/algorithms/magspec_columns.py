@@ -120,8 +120,13 @@ def _parse_row(row: Mapping[str, str]) -> CameraRow:
 def screen_table(table: Table, screen: str) -> ScreenTable:
     """The trajectory rows of *screen*, sorted by screen position, in mm.
 
-    Side-screen rows have ``side logic`` 1, front-screen rows 0; only that
-    screen's cells are converted (the other screen's may be blank). Front
+    Side-screen rows have ``side logic`` 1, front-screen rows 0, each row
+    chosen by its own cell: the HTU tracking file lists the side rows first,
+    so the legacy ``magspec`` split (the first 1 starts the side rows,
+    :func:`magspec_calibration.trajectory`) does not apply. A blank ``side
+    logic`` cell is refused, naming the row: this reader cannot tell its
+    screen. Only that screen's position and momentum cells are converted
+    (the other screen's may be blank). Front
     rows above :data:`FRONT_MAX_MOMENTUM` are dropped: on the front screen
     the position falls as the momentum rises, towards the sentinel rows.
     Two rows at one position would make ``p_eff`` ambiguous and are refused.
@@ -132,6 +137,12 @@ def screen_table(table: Table, screen: str) -> ScreenTable:
         raise ValueError(f"screen {screen!r} is not side or front")
     wanted = 1.0 if screen == "side" else 0.0
     logic = table.strings(SIDE_LOGIC)
+    blank = next((i for i, cell in enumerate(logic) if not cell.strip()), None)
+    if blank is not None:
+        raise ValueError(
+            f"the trajectory table's 'side logic' is blank on data row {blank + 1}: "
+            "each row's screen is read from its own cell"
+        )
     rows = [i for i, cell in enumerate(logic) if float(cell) == wanted]
     positions = table.strings(SCREEN_COLUMNS[screen])
     momenta = table.strings(MOMENTUM)

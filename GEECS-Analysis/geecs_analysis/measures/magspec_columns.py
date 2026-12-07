@@ -103,8 +103,11 @@ class MagspecColumnsSpec(MeasureSpec):
     )
     field_scale: float = Field(
         1.0,
-        gt=0,
-        description="Multiplies the field column's value into tesla (1e-3 for mT).",
+        description=(
+            "Multiplies the field column's value into tesla (1e-3 for mT; "
+            "negative for a probe that reads the field reversed). The scaled "
+            "field must be positive."
+        ),
     )
     field_t: Optional[float] = Field(
         None,
@@ -130,9 +133,11 @@ class MagspecColumnsSpec(MeasureSpec):
 
     @model_validator(mode="after")
     def _both_tables(self) -> "MagspecColumnsSpec":
-        """Both tables are bound: there is no calibration without them."""
+        """Both tables are bound (no calibration without them); a scale is nonzero."""
         if self.camera_table is None or self.trajectory_table is None:
             raise ValueError("magspec_columns needs camera_table and trajectory_table")
+        if self.field_scale == 0:
+            raise ValueError("field_scale must not be zero")
         return self
 
     def emitted_scalars(self) -> frozenset[str]:
@@ -163,9 +168,11 @@ def magspec_columns(
     recipe's ROI and background decide which rows and what level). The
     frame's coordinates must be the camera row's pixels: within its width
     and height, with ``r_ref`` among the frame's rows. The ``roi`` step
-    keeps the sensor coordinates; the frame cannot say its binning, so a
-    row is valid only for frames taken at the row's own (its ``binning``
-    cell, its pixels).
+    keeps the sensor coordinates. The frame cannot say its binning, its
+    sensor offset (areaDetector MinX/MinY) or its reversal, so a row is
+    valid only for frames taken at the row's own (its ``binning``,
+    ``offset_x``/``offset_y`` and ``reverse_x``/``reverse_y`` cells): a
+    frame taken at another offset is mapped shifted, not refused.
     """
     import numpy as np
     from geecs_data_utils.frames import Frame
@@ -201,7 +208,7 @@ def magspec_columns(
     if spec.current_column is not None:
         scalars["field_from_current_T"] = _field_from_current(frame, spec)
     notes = []
-    if not recorded:
+    if not recorded and spec.field_column is not None:
         notes.append(
             f"no {spec.field_column!r} value for this shot: the field is field_t "
             f"({field:g} T), not a reading"

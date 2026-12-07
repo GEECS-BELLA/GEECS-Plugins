@@ -355,7 +355,7 @@ def test_an_unknown_camera_is_refused(paths):
     [
         ({"camera_table": None}, "needs camera_table and trajectory_table"),
         ({"energy_scale": 0}, "greater than 0"),
-        ({"field_scale": -1}, "greater than 0"),
+        ({"field_scale": 0}, "field_scale must not be zero"),
     ],
 )
 def test_spec_refusals(paths, change, needle):
@@ -400,3 +400,41 @@ def test_negative_counts_are_noted(paths):
     result = run(paths, "SideCam", raw=raw.astype(np.float64), steps=None)
     assert any("of the summed counts are negative" in n for n in result.notes)
     assert not any("negative" in n for n in run(paths, "SideCam").notes)
+
+
+def test_a_fixed_field_without_a_column_is_quiet(paths):
+    result = run(paths, "SideCam", field_column=None, field_t=0.7)
+    assert result.scalars["field_T"] == 0.7 and result.scalars["field_recorded"] == 0.0
+    assert not result.notes
+
+
+def test_a_reversed_probe_is_a_negative_scale(paths):
+    shot = ShotMeta("TestMagCam", 1, scalars={FIELD: -800.0})
+    flipped = run(paths, "SideCam", shot=shot, field_scale=-1e-3)
+    assert flipped.scalars["field_T"] == pytest.approx(0.8)
+    with pytest.raises(ValueError, match="not positive"):
+        run(paths, "SideCam", shot=shot)
+
+
+def test_a_blank_side_logic_is_refused_by_row(paths):
+    path = paths["trajectory_table"]
+    lines = path.read_text().splitlines()
+    lines[40] = "\t" + lines[40].split("\t", 1)[1]
+    path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match="'side logic' is blank on data row 40"):
+        run(paths, "SideCam")
+
+
+def test_the_side_rows_may_come_first(paths, tmp_path):
+    # The HTU tracking file lists the side rows before the front rows.
+    path = paths["trajectory_table"]
+    header, *rows = path.read_text().splitlines()
+    side = [r for r in rows if r.startswith("1")]
+    front = [r for r in rows if r.startswith("0")]
+    flipped = tmp_path / "side_first.tsv"
+    flipped.write_text("\n".join([header, *side, *front]) + "\n")
+    before = run(paths, "FrontCam").extras["energy"].data
+    after = (
+        run({**paths, "trajectory_table": flipped}, "FrontCam").extras["energy"].data
+    )
+    np.testing.assert_array_equal(before, after)

@@ -68,7 +68,7 @@ compile and run v3 recipes through it.
   on averaged frames: `compile_recipe` refuses it with
   `scan.average_frames_first` (the legacy per-bin override used the bin's
   mean field). One measure does
-  both: `magspec` (and `magspec_columns`). A measure whose host writes per-shot files beside the raw
+  both: `magspec` and `magspec_columns`. A measure whose host writes per-shot files beside the raw
   folder declares them: `sibling_outputs=(SiblingOutput(suffix, source,
   "png16"|"tsv", scale), ...)` (magspec's `-interp` frame × 1000 and
   `-interpSpec` spectrum; ScanAnalysis' `core_sink` writes them). A measure
@@ -261,6 +261,8 @@ the energy, `p/B`, the column sums and the spectrum per MeV are 1D extras
 on the frame's own sensor columns (its `energy_per_column` sidecar). A row
 fitted in another frame than the recipe's (`raw_ad`, `labview_stored`) is
 refused: a LabVIEW image is mirrored and cropped against the raw sensor's.
+A row holds only at its own binning, sensor offset and reversal, which a
+frame cannot state: a frame taken at another offset is mapped shifted.
 The scan-median field check is not the measure's (it sees one shot): it
 emits `field_T` and `field_recorded` on every shot.
 
