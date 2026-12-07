@@ -156,6 +156,8 @@
       readNow(name).then(function (r) {
         if (!r || !r.ok || r.value == null) return;
         a.seededFor = name;
+        // A pattern change while the read was out replaces params: no seed.
+        if (isPattern && holder !== params) return;
         if (String(a.axis).trim() !== name || seedKey(a, isPattern, i, patterns[kind]) !== key || holder[key] !== before) return;
         var value = Number(r.value.toPrecision(6));
         holder[key] = value; a.seeded = {key: key, value: value};
