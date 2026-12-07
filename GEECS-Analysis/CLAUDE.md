@@ -67,7 +67,7 @@ compile and run v3 recipes through it.
   lacks it — no shared state between shots. Such a column cannot be read
   on averaged frames: `compile_recipe` refuses it with
   `scan.average_frames_first` (the legacy per-bin override used the bin's
-  mean field). One measure does
+  mean field). Two measures do
   both: `magspec` and `magspec_columns`. A measure whose host writes per-shot files beside the raw
   folder declares them: `sibling_outputs=(SiblingOutput(suffix, source,
   "png16"|"tsv", scale), ...)` (magspec's `-interp` frame × 1000 and

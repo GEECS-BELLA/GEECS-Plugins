@@ -60,7 +60,7 @@ class MagspecColumnsSpec(MeasureSpec):
         ),
         "field_recorded": (
             "1 when the field is the shot's recorded value, 0 when it is "
-            "field_t (the reading was missing)"
+            "field_t (no field column, or no reading for this shot)"
         ),
         "energy_scale": "The energy-scale factor applied (f_E)",
         "E_peak_cam_MeV": (
