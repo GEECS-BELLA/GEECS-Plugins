@@ -438,3 +438,13 @@ def test_the_side_rows_may_come_first(paths, tmp_path):
         run({**paths, "trajectory_table": flipped}, "FrontCam").extras["energy"].data
     )
     np.testing.assert_array_equal(before, after)
+
+
+@pytest.mark.parametrize("level", [0, -5])
+def test_a_spectrum_with_no_positive_value_has_no_peak(paths, level):
+    # Beam off, or a background-subtracted frame left at or below zero.
+    raw = np.full((H, W), level, dtype=float)
+    scalars = run(paths, "SideCam", raw=raw).scalars
+    assert math.isnan(scalars["E_peak_cam_MeV"])
+    assert math.isnan(scalars["E_mean_cam_MeV"])
+    assert scalars["counts_cam"] == level * H * W
