@@ -470,7 +470,9 @@ the viewer's own toggles count — a toggle within a second of a click or
 key press — so what a script opens on arrival (nav.js revealing a
 permalink's target) is shown but not remembered. Expand all / Collapse
 all opens or shuts every fold and records it; the lookup panel is never
-one of them (opening it reads every s-file). The viewer's own saved
+one of them (opening it reads every s-file), nor is a scan's device list
+(it keeps its own open-with-three-or-fewer rule: twenty device names in
+every scan would bury the notes Expand all is for). The viewer's own saved
 notes open after the reload: `editor.js` leaves their ids in
 `sessionStorage` (`scanlog.justSaved`, a JSON list — one note after a
 save, every copied note after a section copy), and `fold.js` opens them

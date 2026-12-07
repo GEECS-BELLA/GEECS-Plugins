@@ -46,10 +46,11 @@
      viewer's: a <summary> click's toggle event follows within a frame. */
   const GESTURE_MS = 1000;
   /* Every fold Expand all reaches. The lookup panel is not one: opening it
-     reads the day's s-files, so only a click on it does. A scan's device
-     list has no id and is not remembered on its own — it sits inside a
-     scan, and keeps its own few-devices-open rule. */
-  const SELECTOR = "details.daysec, details.scan:not(.lookup), details.entry, details.devlist";
+     reads the day's s-files, so only a click on it does. Nor is a scan's
+     device list: twenty device names in every open scan bury the notes
+     Expand all is for, so it keeps its own rule (open with three or fewer)
+     and only a click on it changes that. */
+  const SELECTOR = "details.daysec, details.scan:not(.lookup), details.entry";
   const cards = () => [...document.querySelectorAll(SELECTOR)];
   const remembered = () => cards().filter((c) => c.id);
 

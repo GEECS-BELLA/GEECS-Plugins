@@ -43,10 +43,17 @@ const local = storage(c.local);
 const session = storage(c.session);
 
 const byId = {};
-function fold(id, parent, foldable = true) {
+/* A selector list of `details.<class>` parts (`:not(...)` ignored, the
+   lookup panel not being modelled), matched against an element's classes,
+   so the page answers fold.js's SELECTOR as a browser would. */
+const hits = (el, sel) => sel.split(",").some((part) => {
+  const want = part.trim().replace(/:not\([^)]*\)/g, "").split(".").slice(1);
+  return want.length > 0 && want.every((c) => el.cls.includes(c));
+});
+function fold(id, parent, cls) {
   const el = {
-    tagName: "DETAILS", id, parentElement: parent || null, _open: false,
-    matches: () => foldable,
+    tagName: "DETAILS", id, parentElement: parent || null, _open: false, cls,
+    matches: (sel) => hits(el, sel),
     get open() { return this._open; },
     set open(v) {
       const was = this._open; this._open = !!v;
@@ -63,18 +70,18 @@ const btn = {
   addEventListener: (ev, fn) => { btn._click = fn; },
 };
 byId["toggle-all"] = btn;
-const secDay = fold("section-day", main);
-const scanA = fold("Scan001", main);
-const scanB = fold("Scan002", main);
-const e1 = fold("entry-1", main);
-const e2 = fold("entry-2", main);
-const e3 = fold("entry-3", scanB);
-const dev = fold("", scanA);              // a device list: no id
+const secDay = fold("section-day", main, ["daysec"]);
+const scanA = fold("Scan001", main, ["panel", "scan"]);
+const scanB = fold("Scan002", main, ["panel", "scan"]);
+const e1 = fold("entry-1", main, ["entry"]);
+const e2 = fold("entry-2", main, ["entry"]);
+const e3 = fold("entry-3", scanB, ["entry"]);
+const dev = fold("", scanA, ["devlist"]);  // a device list: no id
 const all = [secDay, scanA, scanB, e1, e2, e3, dev];
 
 const document = {
   getElementById: (id) => byId[id] || null,
-  querySelectorAll: () => all,
+  querySelectorAll: (sel) => all.filter((el) => hits(el, sel)),
   addEventListener: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); },
 };
 vm.runInNewContext(fs.readFileSync(src, "utf8"),
@@ -147,9 +154,9 @@ def test_a_deleted_note_drops_out() -> None:
 
 
 def test_expand_all_then_collapse_all() -> None:
-    """Expand all opens every fold, device list included; Collapse all shuts them and clears the key."""
+    """Expand all opens every fold but a scan's device list; Collapse all shuts them and clears the key."""
     out = run({"steps": ["click"]})
-    assert sorted(out["open"]) == sorted(IDS + ["devlist"])
+    assert sorted(out["open"]) == sorted(IDS)
     assert sorted(json.loads(out["local"][KEY])) == sorted(IDS)
     assert out["label"] == "Collapse all" and out["expanded"] == "true"
     out = run({"steps": ["click", "click"]})
@@ -175,7 +182,7 @@ def test_the_ops_books_expand_all_is_not_read() -> None:
 def test_a_private_window_starts_shut_and_still_works() -> None:
     """Storage that throws: nothing restores, and Expand all still opens everything."""
     out = run({"local": "throws", "session": "throws", "steps": ["click"]})
-    assert sorted(out["open"]) == sorted(IDS + ["devlist"])
+    assert sorted(out["open"]) == sorted(IDS)
     assert out["label"] == "Collapse all"
 
 
