@@ -357,7 +357,9 @@ def camera_metrics(
     largest, not the brightest column: the dispersion changes along the
     screen, so a column spans more MeV at one end than the other. The mean
     weights each column's energy by its counts (a column's counts are its
-    electrons). Columns with no energy (off the table) are left out. The
+    electrons). A spectrum with no positive value (beam off, or all
+    background) has no peak: NaN, as the mean when the counts do not sum
+    positive. Columns with no energy (off the table) are left out. The
     camera's frame edges and an overlap with the next camera cut the
     spectrum, so these say nothing about the beam beyond this camera.
     """
@@ -367,7 +369,7 @@ def camera_metrics(
     total = float(np.sum(counts[on])) if on.any() else math.nan
     peak = mean = math.nan
     dense = on & np.isfinite(density)
-    if dense.any():
+    if dense.any() and np.max(density[dense]) > 0:
         peak = float(energy[dense][int(np.argmax(density[dense]))])
     if on.any() and total > 0:
         mean = float(np.sum(counts[on] * energy[on]) / total)

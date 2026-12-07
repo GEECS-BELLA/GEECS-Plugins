@@ -65,7 +65,8 @@ class MagspecColumnsSpec(MeasureSpec):
         "energy_scale": "The energy-scale factor applied (f_E)",
         "E_peak_cam_MeV": (
             "Kinetic energy where the spectrum per MeV peaks on this camera, "
-            "in MeV; cut by the frame's edges, so only this camera's view"
+            "in MeV; cut by the frame's edges, so only this camera's view; "
+            "NaN when no value of the spectrum is positive"
         ),
         "E_mean_cam_MeV": (
             "Counts-weighted mean kinetic energy over this camera's columns, "
