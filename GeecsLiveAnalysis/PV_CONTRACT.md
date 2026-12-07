@@ -58,6 +58,7 @@ invalid masks.
 | 0 | 1 | `NoResult` | the analysis raised: every recipe scalar is NaN. A NaN in one value (a width on a weak spot) does not set it, so appending an element never changes the flags; a client checks the finiteness of the elements it uses |
 | 1 | 2 | `NoBeam` | on a frame the analysis ran on, the instance's `no_beam` rule holds: its value is below its level, or not finite. Never set with `NoResult` |
 | 2 | 4 | `Saturated` | a raw pixel is at or above the instance's `saturation` level |
+| 3 | 8 | `Edited` | the frame was analysed with steps put while the analysis ran that differ from the recipe file's ("Settings" below): its numbers are not the file's recipe's |
 
 **A loop on a live analysis sets its no-beam mask to 2 and puts bit 0 in
 its invalid mask** (`invalid_mask` 5, or 1 on a camera whose spot is
@@ -71,7 +72,7 @@ default, would read a failed analysis as no beam.
 | Record | Type | What |
 |---|---|---|
 | `Received_RBV` | longin | frames the stream delivered since start |
-| `Dropped_RBV` | longin | frames dropped by the analysis: replaced by a newer one before they were analysed. The analysis takes the newest frame, so a rising count means the recipe is slower than the camera. Frames the PVA monitor's own queue squashed are not counted; the gap between consecutive `UniqueId`s is the camera's full count |
+| `Dropped_RBV` | longin | frames dropped by the analysis: replaced by a newer one before they were analysed, or analysed with steps that changed before the result could be posted (below, "Settings"). The analysis takes the newest frame, so a rising count means the recipe is slower than the camera. Frames the PVA monitor's own queue squashed are not counted; the gap between consecutive `UniqueId`s is the camera's full count |
 | `Analysed_RBV` | longin | frames analysed since start |
 | `Recipe_RBV` | long string | `<recipe file>@<first 12 hex of its sha256>`: the recipe every result came from |
 | `Core_RBV` | long string | `geecs-analysis <version> @<commit>`: the analysis core that computed every result, and the commit its image was built from (no commit outside the image). The same recipe gives the scan's numbers only under the same core |
@@ -81,9 +82,62 @@ default, would read a failed analysis as no beam.
 | `StreamStatus_RBV` | long string | the stream's last event, in words (empty while it has had none) |
 | `LastError_RBV` | long string | the last failed frame's error |
 
+## Settings: the recipe's steps, changed while it runs
+
+An instance that says `live_steps: true` takes the recipe's **steps** (its
+ROI, background, masks, filters) while it runs. The recipe file stays what
+the analysis starts on: an edit is not written to it and does not survive a
+restart. The input, the measure, and so the scalars and the sample's layout
+are the file's and cannot be put.
+
+| Record | Type | What |
+|---|---|---|
+| `Steps` | long string (4096) | **put**: the steps as a JSON list, the recipe's own `steps` (`[{"step": "roi", "bounds": [[200, 300], [200, 400]]}, …]`). Validated as the file's recipe is, with these steps in place of the file's; taken between frames, so a frame is analysed and flagged with one recipe. It holds the text as last put and taken (the file's steps at start and after a revert): display `Steps_RBV` |
+| `Steps_RBV` | long string (4096) | the steps running, in one spelling: JSON with sorted keys and no spaces, each step its name and the parameters that differ from the step's defaults, as validated (`"10"`, `10` and `10.0` are one level) |
+| `Revert` | bo | put 1: the recipe file's steps again, as read at the start |
+| `Edited_RBV` | bi | `File`, or `Edited` while the steps running differ from the file's, compared as validated |
+| `Revision_RBV` | longin | counts every change of the steps taken since the start, a revert included; 0 is the file as started. Posted before the sample of the first frame computed with it, and no sample computed with an older revision is posted after it: a frame in analysis when the steps change is dropped, counted in `Dropped_RBV`. **A loop that must not act across a change of its measurement puts this in its snapshot** (it trips `Changed`), and sees an edit lost to a restart the same way |
+| `Applied_RBV` | long string | what computes a frame now: `Recipe_RBV`'s identity, then `+<first 12 hex of the sha256 of Steps_RBV>` while edited. The same steps in two spellings are one identity |
+| `Refused_RBV` | longin | puts of steps refused since the start, and reverts the analysis made itself (below) |
+| `SettingsError_RBV` | long string | why the last put was refused; empty after one that was taken |
+
+**A put completes once it is settled.** `Steps` and `Revert` are blocking:
+when a put with callback returns, the steps are taken and every record
+above shows it, or the put was refused. A refused put changes nothing and
+completes **without a Channel Access error**: the record keeps its value,
+`Refused_RBV` counts it and `SettingsError_RBV` says why. So after its put
+completes a client reads `Steps_RBV`: the steps it put, in the one
+spelling, or what ran before. (Counters are shared between clients: which
+of `Revision_RBV` and `Refused_RBV` moved says what happened, not whose
+put it was. Steps that already run move neither.) Refused: an instance
+without `live_steps` (every put), text that is not a JSON list, steps
+whose one spelling is 4096 bytes or longer, and whatever the file's own
+recipe would be refused for at start. Nothing a client can put raises in
+the IOC.
+
+Every frame analysed while `Edited` carries flag bit 3 (8), in
+`Flags_RBV` and the sample: a scan or a loop can tell a live number that
+is not the committed recipe's.
+
+**A step put live can cost more than the file's** (a filter over the whole
+frame). With steps put, a frame that takes longer than the instance's
+`live_steps_timeout_s` (10 s unless it says otherwise) sends the analysis
+back to the file's steps, counted in `Refused_RBV` and worded in
+`SettingsError_RBV`. The frame in flight still runs to its end on the
+steps it started with, and until it ends the per-frame records do not
+move. What is timed, and reverted, is the steps that frame started with:
+steps put while it is still in flight stay, and run from the next frame.
+The file's own steps are never timed: their cost is the file's.
+
+Any client whose Channel Access reaches the IOC can put: an instance says
+`live_steps` only where that is meant. A recipe file whose steps are 4096
+bytes or longer as text is refused at start by an instance with
+`live_steps`; without it the instance runs and `Steps_RBV` is cut.
+
 ## Not yet
 
-- Settings that can be changed live (named recipe variants, tunable fields).
+- Named recipe variants; keeping an edit by committing it to the recipe.
+- Access security on the settings (who may put).
 - Calibration inputs and their versions.
 - Inputs from other devices.
 

@@ -13,6 +13,7 @@ from geecs_analysis.engine.compiled import analyze_compiled
 
 import geecs_live_analysis.analysis as analysis_module
 from geecs_live_analysis.analysis import (
+    FLAG_EDITED,
     FLAG_NO_BEAM,
     FLAG_NO_RESULT,
     FLAG_SATURATED,
@@ -184,3 +185,190 @@ def test_recipe_identity_changes_with_its_bytes(recipe_path):
     recipe_path.write_text(recipe_path.read_text() + "\n# tuned\n")
     second = read_recipe(recipe_path).identity
     assert first.startswith("UC_TestFocus.yaml@") and first != second
+
+
+# ---- steps put while the analysis runs
+EDIT = [
+    {"step": "roi", "bounds": [[20, 100], [40, 140]]},
+    {"step": "background_constant", "level": 25},
+    {"step": "clip_below", "level": 0},
+]
+
+
+def test_steps_put_live_give_the_cores_numbers_for_the_edited_recipe(
+    live_instance_path,
+):
+    import json
+
+    from geecs_analysis.recipe import compile_document
+    from geecs_schemas.analysis import load_analysis_document
+
+    analyzer = make(live_instance_path)
+    data = spot()
+    before = analyzer.analyze(RawFrame(data, 1, 1700000000.0))
+    assert not before.flags & FLAG_EDITED and analyzer.revision == 0
+    assert analyzer.applied == analyzer.recipe_file.identity
+
+    analyzer.apply_steps(json.dumps(EDIT))
+    after = analyzer.analyze(RawFrame(data, 2, 1700000001.0))
+    offline = analyze_compiled(
+        data, compile_document(load_analysis_document({**RECIPE, "steps": EDIT}))
+    )
+    for key, value in after.scalars.items():
+        assert value == pytest.approx(float(offline.scalars[key]), nan_ok=True)
+    assert after.scalars["image_total"] != before.scalars["image_total"]
+    assert after.flags & FLAG_EDITED and analyzer.edited and analyzer.revision == 1
+    assert json.loads(analyzer.steps) == EDIT
+    assert analyzer.applied.startswith(analyzer.recipe_file.identity + "+")
+    assert (
+        analyzer.keys == make(live_instance_path).keys
+    )  # the scalars served are the file's
+
+
+def test_a_refused_put_changes_nothing(live_instance_path):
+    import json
+
+    analyzer = make(live_instance_path)
+    data = spot()
+    analyzer.apply_steps(json.dumps(EDIT))
+    held = analyzer.analyze(RawFrame(data, 1, 1700000000.0))
+    for text, why in (
+        ("not json", "not JSON"),
+        ('{"step": "roi"}', "a JSON list"),
+        ('[{"step": "no_such_step"}]', "no_such_step"),
+        ('[{"step": "background_constant", "level": "high"}]', "level"),
+        (
+            json.dumps([{"step": "background_constant", "level": 1}] * 200),
+            "longer than",
+        ),
+        # nested past the parser's depth: a refusal like any other
+        ("[" * 3000, "not JSON"),
+    ):
+        with pytest.raises(LiveRecipeError, match=why):
+            analyzer.apply_steps(text)
+    again = analyzer.analyze(RawFrame(data, 2, 1700000001.0))
+    assert analyzer.revision == 1 and json.loads(analyzer.steps) == EDIT
+    assert again.scalars == held.scalars and again.flags == held.flags
+
+
+def test_an_instance_takes_live_steps_only_when_it_says_so(instance_path):
+    import json
+
+    analyzer = make(instance_path)
+    with pytest.raises(LiveRecipeError, match="live_steps: false"):
+        analyzer.apply_steps(json.dumps(EDIT))
+    assert analyzer.revision == 0 and not analyzer.edited
+
+
+def test_revert_and_the_files_own_steps_put_back_are_the_file_again(live_instance_path):
+    import json
+
+    analyzer = make(live_instance_path)
+    data = spot()
+    file_result = analyzer.analyze(RawFrame(data, 1, 1700000000.0))
+    analyzer.apply_steps(
+        analyzer.steps
+    )  # what already runs: no change, nothing counted
+    assert analyzer.revision == 0
+    analyzer.apply_steps(json.dumps(EDIT))
+    analyzer.revert()
+    back = analyzer.analyze(RawFrame(data, 2, 1700000001.0))
+    assert analyzer.revision == 2 and not analyzer.edited
+    assert back.scalars == file_result.scalars and not back.flags & FLAG_EDITED
+    assert analyzer.applied == analyzer.recipe_file.identity
+    analyzer.apply_steps(json.dumps(EDIT))
+    analyzer.apply_steps(
+        json.dumps(RECIPE["steps"])
+    )  # the file's steps, put: not edited
+    assert analyzer.revision == 4 and not analyzer.edited
+    assert not analyzer.analyze(RawFrame(data, 3, 1700000002.0)).flags & FLAG_EDITED
+
+
+def test_steps_are_compared_as_validated_not_as_written(live_instance_path):
+    """The file's steps in another spelling are the file's: not edited, nothing counted."""
+    import json
+
+    analyzer = make(live_instance_path)
+    spelled = [
+        {"level": "10", "step": "background_constant"},  # a number as text
+        {"step": "clip_below", "level": 0.0},
+    ]
+    analyzer.apply_steps(json.dumps(spelled, indent=2))
+    assert analyzer.revision == 0 and not analyzer.edited
+    assert analyzer.applied == analyzer.recipe_file.identity
+    # and two spellings of one edit are one identity
+    analyzer.apply_steps('[{"step": "background_constant", "level": 25}]')
+    first = analyzer.applied
+    analyzer.revert()
+    analyzer.apply_steps('[ {"level": "25.0", "step": "background_constant"} ]')
+    assert analyzer.applied == first and analyzer.edited
+
+
+def test_a_frame_carries_the_revision_it_was_computed_with(live_instance_path):
+    import json
+
+    analyzer = make(live_instance_path)
+    data = spot()
+    assert analyzer.analyze(RawFrame(data, 1, 1700000000.0)).revision == 0
+    analyzer.apply_steps(json.dumps(EDIT))
+    result = analyzer.analyze(RawFrame(data, 2, 1700000001.0))
+    assert result.revision == 1 and result.applied == analyzer.applied
+
+
+def test_a_result_of_steps_changed_since_is_superseded(live_instance_path):
+    import json
+
+    analyzer = make(live_instance_path)
+    data = spot()
+    before = analyzer.analyze(RawFrame(data, 1, 1700000000.0))
+    assert not analyzer.superseded(before)
+    analyzer.apply_steps(json.dumps(EDIT))  # put while frame 1 was in analysis
+    assert analyzer.superseded(before)  # not to be posted under revision 1
+    after = analyzer.analyze(RawFrame(data, 2, 1700000001.0))
+    assert not analyzer.superseded(after)
+    analyzer.revert()  # edit to edit, or back to the file: the same rule
+    assert analyzer.superseded(after)
+
+
+def test_a_frame_too_long_in_analysis_is_overdue_only_with_steps_put(
+    live_instance_path,
+):
+    analyzer = make(live_instance_path)
+    analyzer._busy = (100.0, 0, False)  # a frame on the file's steps
+    assert analyzer.overdue(200.0, 10.0) is None  # their cost is the file's
+    analyzer._busy = (100.0, 1, True)  # a frame on steps put live
+    assert analyzer.overdue(105.0, 10.0) is None and analyzer.overdue(111.0, 10.0) == 1
+    analyzer._busy = None
+    assert analyzer.overdue(1e9, 10.0) is None  # between frames
+
+
+def test_steps_put_while_a_slow_frame_is_in_flight_are_not_the_ones_reverted(
+    live_instance_path,
+):
+    import json
+
+    analyzer = make(live_instance_path)
+    analyzer.apply_steps(json.dumps(EDIT))  # revision 1: the slow steps
+    analyzer._busy = (100.0, 1, True)  # a frame started with them, still in flight
+    assert analyzer.overdue(111.0, 10.0) == 1
+    assert analyzer.revert_if(1) and not analyzer.edited  # revision 2: the file's
+    analyzer.apply_steps('[{"step": "background_constant", "level": 25}]')  # 3
+    assert analyzer.overdue(112.0, 10.0) == 1  # the frame in flight is still slow
+    assert not analyzer.revert_if(1) and analyzer.edited and analyzer.revision == 3
+    # and steps put while a frame on the file's steps is slow are never timed by it
+    analyzer._busy = (100.0, 2, False)
+    assert analyzer.overdue(1e9, 10.0) is None
+
+
+def test_a_file_too_long_to_serve_is_refused_only_with_live_steps(tmp_path, instance):
+    steps = [{"step": "background_constant", "level": i} for i in range(160)]
+    (tmp_path / "long.yaml").write_text(yaml.safe_dump({**RECIPE, "steps": steps}))
+    plain = tmp_path / "plain.yaml"
+    plain.write_text(yaml.safe_dump({**instance, "recipe": "long.yaml"}))
+    assert make(plain).revision == 0  # runs, as it did before live steps existed
+    live = tmp_path / "live.yaml"
+    live.write_text(
+        yaml.safe_dump({**instance, "recipe": "long.yaml", "live_steps": True})
+    )
+    with pytest.raises(LiveRecipeError, match="live_steps"):
+        make(live)

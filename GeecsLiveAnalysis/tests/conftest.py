@@ -61,3 +61,11 @@ def instance_path(tmp_path: Path, instance: dict) -> Path:
     path = tmp_path / "instance.yaml"
     path.write_text(yaml.safe_dump(instance))
     return path
+
+
+@pytest.fixture
+def live_instance_path(tmp_path: Path, instance: dict) -> Path:
+    """The instance, taking steps put while it runs."""
+    path = tmp_path / "live-instance.yaml"
+    path.write_text(yaml.safe_dump({**instance, "live_steps": True}))
+    return path

@@ -11,12 +11,13 @@ the private facility repo (`geecs-epics/docs/decisions.md`).
 
 ```
 geecs_live_analysis/
-  config.py     # InstanceConfig (prefix, stream, recipe, sample layout, flag rules); read_recipe (bytes + sha256)
+  config.py     # InstanceConfig (prefix, stream, recipe, sample layout, flag rules, live_steps); read_recipe (bytes + sha256)
   analysis.py   # compile_live (refuses what a live host cannot bind); Analyzer: RawFrame -> Result (a line
-                #   recipe: the channel's trace by GEECS-Data-Utils' scope_capture); the flag bits
+                #   recipe: the channel's trace by GEECS-Data-Utils' scope_capture); the flag bits;
+                #   check_steps / apply_steps / revert: the recipe's steps changed while it runs
   source.py     # LatestSlot (newest frame wins, the rest counted as dropped); PvaSource (one p4p monitor);
                 #   the NTNDArray's numeric attributes kept on the frame
-  ioc.py        # Records: the softioc records of PV_CONTRACT.md and posting a Result to them
+  ioc.py        # Records: the softioc records of PV_CONTRACT.md, posting a Result to them, the settings' puts
   __main__.py   # geecs-live-analysis <instance.yaml>: build, iocInit, monitor, analyse forever
 deploy/
   Dockerfile    # the image; context = the repository root
@@ -72,6 +73,37 @@ tests/
   monitor on it sees the frame's other records already posted.
 - **The sample is append-only.** Elements are added only at the end
   (`PV_CONTRACT.md`).
+- **Live steps are the file's recipe with other steps.** A put of
+  `Steps` (`live_steps: true` only) replaces the recipe's `steps` and
+  nothing else: the document is compiled by the same `_compile` the file
+  is, so a put is refused for exactly what a file would be. The measure
+  is never put: the records are built from its scalars before `iocInit`.
+  The swap is under the lock `analyze` takes for its recipe, so a frame is
+  analysed and flagged (`Edited`, bit 3) with one recipe, and it carries
+  the revision it was computed with: `post` shows the revision before the
+  sample, and never moves it backwards. The file is the truth at start:
+  an edit is never written to it and is gone at a restart, which
+  `Revision_RBV` going back to 0 shows a client.
+- **Steps are compared as validated.** `compiled_steps_text` is the one
+  spelling (each step's name and its non-default parameters, from the
+  validated model): the file's steps and a put's are both made by it, so
+  `Edited`, `Applied_RBV` and "nothing to change" never depend on how
+  JSON was written.
+- **Nothing a client puts raises into softioc.** softioc does not handle
+  an exception out of `validate`: the put goes through and the record
+  shows text that is not running. `_steps_valid` therefore refuses on any
+  exception (a `RecursionError` from a deep nest was the case found), and
+  a refusal is `validate` returning False, which keeps the record's value
+  and does **not** become a CA put error: hence `Refused_RBV`. `Steps`
+  and `Revert` are blocking, so a put's completion is its settlement and
+  two clients' puts are judged one after the other. The IOC's own write
+  to `Steps` (the file's steps after a revert) is processed through the
+  same handlers, which let that one text through, so monitors see it.
+- **A put's cost is bounded by a revert, not by the schema.** A valid
+  step can take minutes a frame (`gaussian` with a huge sigma). `_watch`
+  (a thread, `live_steps` only) reverts when a frame has been in analysis
+  longer than `live_steps_timeout_s` with steps put. The file's steps are
+  never timed.
 - **A scope's channel is built as the scan reader builds it.** A line
   recipe reads one channel (`loading.trace_index`, A = 0) of a scope's
   capture: the frame `(samples, channels)` and its NDAttributes
@@ -93,8 +125,8 @@ tests/
 
 ## Not yet (the facility arc's next slices)
 
-Settings that can be changed live, calibration inputs, PV inputs from
-other devices.
+Calibration inputs, PV inputs from other devices; named recipe variants
+and committing a live edit to the recipe; access security on `Steps`.
 
 The image is published from a release tag `geecs-live-analysis-v<version>`
 by `.github/workflows/live-analysis-image.yml` (the README's Deploy).

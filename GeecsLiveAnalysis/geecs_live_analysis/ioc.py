@@ -8,13 +8,21 @@ and the sample is the one record a loop reads.
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 import threading
 from importlib.metadata import version
 
-from geecs_live_analysis.analysis import Analyzer, Result
+from geecs_live_analysis.analysis import (
+    STEPS_BYTES,
+    Analyzer,
+    LiveRecipeError,
+    Result,
+)
 from geecs_live_analysis.source import LatestSlot
+
+log = logging.getLogger(__name__)
 
 #: A per-frame record takes the stamp it is set with, and posts a monitor
 #: on every frame, an unchanged value included (MDEL -1), so a monitor
@@ -104,11 +112,155 @@ class Records:
         self.stream_status = builder.longStringIn(
             "StreamStatus_RBV", initial_value="", length=TEXT
         )
+        # The recipe's steps, changed while it runs (PV_CONTRACT.md, "Settings").
+        # Blocking: a put completes once the steps are taken (or refused) and
+        # the records below show it, and one put is judged whole before the next.
+        shown = fit_text(
+            analyzer.steps, STEPS_BYTES
+        )  # cut only where live_steps is off
+        self.steps = builder.longStringOut(
+            "Steps",
+            initial_value=shown,
+            length=STEPS_BYTES,
+            validate=self._steps_valid,
+            on_update=self._steps_put,
+            always_update=True,
+            blocking=True,
+        )
+        self.steps_rbv = builder.longStringIn(
+            "Steps_RBV", initial_value=shown, length=STEPS_BYTES
+        )
+        self.revert = builder.Action(
+            "Revert", on_update=self._revert_put, blocking=True
+        )
+        self.edited = builder.boolIn("Edited_RBV", "File", "Edited", initial_value=0)
+        self.revision = builder.longIn("Revision_RBV", initial_value=0)
+        self.applied = builder.longStringIn(
+            "Applied_RBV", initial_value=analyzer.applied, length=TEXT
+        )
+        self.settings_error = builder.longStringIn(
+            "SettingsError_RBV", initial_value="", length=TEXT
+        )
+        # A refused put completes without an error over CA (the record keeps
+        # its value): it is counted here and worded in SettingsError_RBV.
+        self.refused = builder.longIn("Refused_RBV", initial_value=0)
+        self._refused = 0
+        #: Frames analysed with steps that changed before the result was posted.
+        self.superseded = 0
+        self._checked = (
+            None  # (text as put, canonical text, compiled): validate's answer
+        )
+        self._own: str | None = None  # the IOC's own write to Steps, to be let through
+        self._shown = (
+            0,
+            analyzer.applied,
+        )  # the revision and identity the records show
+
+    # ------------------------------------------------------------------ settings
+    def _steps_valid(self, record, text: str) -> bool:
+        """Whether a put of steps is taken: a refusal keeps the record's value and says why.
+
+        Nothing raises out of here: softioc would let the put through, and
+        the record would show steps that are not running.
+        """
+        if self._own is not None and text == self._own:
+            return True  # the IOC showing the steps running (a revert)
+        try:
+            canonical, compiled = self.analyzer.check_steps(text)
+        except LiveRecipeError as exc:
+            self._refuse(str(exc))
+            return False
+        except Exception as exc:  # anything else from the check is a refusal too
+            log.exception("a put of steps was refused for an exception of the check's")
+            self._refuse(f"steps: refused ({type(exc).__name__}: {exc})")
+            return False
+        self._checked = (text, canonical, compiled)
+        return True
+
+    def _refuse(self, why: str) -> None:
+        with self._lock:  # counted from the CA, dispatcher and watchdog threads
+            self._refused += 1
+            self.settings_error.set(fit_text(why))
+            self.refused.set(self._refused)
+
+    def _steps_put(self, text: str) -> None:
+        """A put that validated: the steps run from the next frame on."""
+        if self._own is not None and text == self._own:
+            self._own = None
+            return
+        checked, self._checked = self._checked, None
+        try:
+            if checked is not None and checked[0] == text:
+                self.analyzer.take(checked[1], checked[2])  # compiled once, in validate
+            else:
+                self.analyzer.apply_steps(text)
+        except Exception as exc:  # never out of a record's handler
+            log.exception("steps that validated were not taken")
+            self._refuse(f"steps: refused ({type(exc).__name__}: {exc})")
+        else:
+            self.settings_error.set("")
+        self._show_settings()
+
+    def _revert_put(self, value) -> None:
+        if value:
+            self.analyzer.revert()
+            self.settings_error.set("")
+            self._show_settings(rewrite=True)
+
+    def timed_out(self, limit: float, revision: int) -> bool:
+        """A frame took too long with the steps of *revision*: the file's again, and why.
+
+        Nothing happens (False) if steps were put since: those are not the
+        ones that were slow.
+        """
+        if not self.analyzer.revert_if(revision):
+            return False
+        self._refuse(
+            f"reverted to the file's steps: one frame took longer than {limit:g} s "
+            "with the steps put"
+        )
+        self._show_settings(rewrite=True)
+        return True
+
+    def _show_settings(self, rewrite: bool = False) -> None:
+        analyzer = self.analyzer
+        with self._lock:  # one look at the analyzer, shown whole
+            self._show(analyzer.revision, analyzer.applied)
+            self.steps_rbv.set(fit_text(analyzer.steps, STEPS_BYTES))
+        # After a revert the setting shows the file's steps again, posted to
+        # its monitors: the record is processed with the IOC's own text,
+        # which the handlers above let through. (After a put it keeps the
+        # text as put; Steps_RBV is the steps running, in one spelling.)
+        # (An instance without live_steps never changes its steps, and its
+        # file's may be longer than the record: nothing to rewrite.)
+        if (
+            rewrite
+            and analyzer.config.live_steps
+            and self.steps.get() != analyzer.steps
+        ):
+            self._own = analyzer.steps
+            self.steps.set(analyzer.steps)
+
+    def _show(self, revision: int, applied: str) -> None:
+        """Revision, edited and identity, never moved backwards (the lock is held)."""
+        if revision < self._shown[0] or (revision, applied) == self._shown:
+            return
+        self._shown = (revision, applied)
+        self.revision.set(revision)
+        self.edited.set(int(applied != self.analyzer.recipe_file.identity))
+        self.applied.set(fit_text(applied))
 
     def post(self, result: Result) -> None:
         """Post one frame's result, every value with the frame's stamp."""
         stamp = result.timestamp
         with self._lock:
+            # Under the lock a put's records are shown with: either this
+            # sample is posted before the new revision is, or it is not posted.
+            if self.analyzer.superseded(result):
+                self.superseded += 1
+                self.received.set(self.slot.received)
+                self.dropped.set(self.slot.dropped + self.superseded)
+                return
             self.analysed += 1
             for key, record in self.scalars.items():
                 record.set(result.scalars[key], timestamp=stamp)
@@ -116,6 +268,8 @@ class Records:
             self.host["saturated_pixels"].set(
                 int(result.host["saturated_pixels"]), timestamp=stamp
             )
+            # the steps' revision before the sample: a sample is never ahead of it
+            self._show(result.revision, result.applied)
             self.unique_id.set(result.unique_id, timestamp=stamp)
             self.flags.set(result.flags, timestamp=stamp)
             self.analysis_time.set(result.elapsed_ms, timestamp=stamp)
@@ -123,7 +277,7 @@ class Records:
             # sample sees the frame's other records already posted.
             self.sample.set(list(result.sample), timestamp=stamp)
             self.received.set(self.slot.received)
-            self.dropped.set(self.slot.dropped)
+            self.dropped.set(self.slot.dropped + self.superseded)
             self.analysed_rec.set(self.analysed)
             if result.error:
                 self.last_error.set(fit_text(result.error))

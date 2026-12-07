@@ -10,6 +10,12 @@ Why it exists, and its rules, are the facility repo's decision 25
 file is the same one ScanAnalysis reads, so a live number and the scan's
 number for the same frame agree.
 
+An instance that says `live_steps: true` also takes the recipe's steps
+(ROI, background, masks, filters) while it runs, by a put to `Steps`: the
+edit applies from the next frame, is flagged on every frame it computes,
+and is gone at a restart, where the file is the recipe again
+(`PV_CONTRACT.md`, "Settings").
+
 ## Run
 
 ```
