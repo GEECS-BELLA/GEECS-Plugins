@@ -244,6 +244,12 @@ and records it in the run's `sweep` metadata). A position's bin is its index
 in the authored order, so analysis bins a shuffled scan as an ordered one.
 A random grid refuses `snake`; a seed without `random` is refused. The
 shuffle itself is `geecs_bluesky.trajectory`'s, never re-derived here.
+`center_out` (with a required finite `center`, refused under any other
+order) visits the position nearest the center first, then alternates
+outward by the first axis's values: the nearest below, the nearest above,
+and so on, one side's remainder last. It is for one axis or a `zip` sweep
+(a grid or a pattern has no single nearest-first order: refused), and
+refuses `snake` as every non-authored order does; bins stay authored.
 
 ## Tests
 

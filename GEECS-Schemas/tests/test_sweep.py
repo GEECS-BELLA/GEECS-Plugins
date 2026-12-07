@@ -224,3 +224,21 @@ def test_a_random_grid_refuses_snake():
     with pytest.raises(ValidationError, match="Snake"):
         Sweep(trajectory=grid, order="random")
     assert Sweep(trajectory=grid).trajectory.snake
+
+
+def test_center_out_needs_a_center_and_one_ordering_axis():
+    zipped = AxisSweep(axes=[line("x"), line("y")])
+    assert Sweep(trajectory=zipped, order="center_out", center=1.5).center == 1.5
+    with pytest.raises(ValidationError, match="center"):
+        Sweep(trajectory=zipped, order="center_out")
+    with pytest.raises(ValidationError, match="order='center_out'"):
+        Sweep(trajectory=zipped, center=1.0)
+    with pytest.raises(ValidationError, match="order='random'"):
+        Sweep(trajectory=zipped, order="center_out", center=0, seed=3)
+    grid = AxisSweep(axes=[line("x"), line("y")], combine="product")
+    with pytest.raises(ValidationError, match="grid"):
+        Sweep(trajectory=grid, order="center_out", center=0)
+    one = AxisSweep(axes=[line("x")], combine="product")
+    assert Sweep(trajectory=one, order="center_out", center=0).order == "center_out"
+    with pytest.raises(ValidationError):
+        Sweep(trajectory=zipped, order="center_out", center=float("nan"))

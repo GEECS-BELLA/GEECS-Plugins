@@ -66,12 +66,12 @@ def _bins_by_position(per_step: Callable | None, order: list[int]) -> Callable:
     *order* lists the authored indices in visit order; the step visited
     ``k``-th is bin ``order[k] + 1``. Only the GEECS hook counts bins
     (``per_step.bins``, a ``BinCounter``): any other hook is refused, since
-    its rows would carry time-order bins under a shuffled trajectory.
+    its rows would carry time-order bins under a reordered trajectory.
     """
     bins = getattr(per_step, "bins", None)
     if per_step is None or bins is None:
         raise GeecsConfigurationError(
-            "A random-order sweep needs the GEECS per_step hook, which numbers "
+            "A reordered sweep needs the GEECS per_step hook, which numbers "
             "each step's bin by its authored position."
         )
     visits = iter(order)
@@ -100,7 +100,7 @@ def sweep_plan(namespace: Mapping[str, Any]) -> Callable:
         payload = with_seed(Sweep.model_validate(sweep))
         trajectory = sweep_to_cycler(payload, resolve)
         shuffled = payload.order == "random"
-        if shuffled:
+        if payload.order != "authored":
             per_step = _bins_by_position(
                 per_step, visit_order(payload, len(trajectory))
             )

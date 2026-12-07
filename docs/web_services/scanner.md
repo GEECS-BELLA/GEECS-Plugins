@@ -107,7 +107,7 @@ opens this page.
   within reach: the same click, the same dialogs, enabled when it is. During a
   sweep a row above the shot counts says where the scan is: **step** is the
   position being visited out of the trajectory's positions, in the order
-  they are visited (in a random order, the position's **bin**, its place in
+  they are visited (in a random or centre-out order, the position's **bin**, its place in
   the order you typed, shows under it whenever it differs from the step),
   and one tile per scan variable shows its
   readback in the latest shot. Two tiles say
@@ -170,6 +170,13 @@ opens this page.
   position), and the seed is recorded in the run's metadata: leave it
   blank to draw one per run, or type one to repeat an order. A grid with
   random order has no snake.
+  **Centre-out** is a one-dimensional spiral: the scan starts at the
+  position nearest the **Centre**, then takes the nearest position below
+  it, the nearest above, the next below, and so on outward. The Centre is
+  filled from the first axis's current value (0 for a relative axis) and
+  can be typed over. It works for one axis or axes moving together (the
+  first axis sets the order), not for a grid or a pattern; bins keep the
+  authored order, as with random order.
   The devices table sits at the bottom
   (which devices to record, whether each saves images,
   and which are required: a required device is waited on every shot and

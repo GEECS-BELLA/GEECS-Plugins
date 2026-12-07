@@ -161,7 +161,7 @@ def _expand(sweep: Sweep) -> TrajectoryOut:
         indices.append(count - 1)
     values = points.by_key()
     bins = None
-    if sweep.order == "random":
+    if sweep.order != "authored":
         order = visit_order(sweep, count)
         bins = [order[i] + 1 for i in indices]
     return TrajectoryOut(

@@ -262,3 +262,41 @@ def test_with_seed_draws_one_only_when_needed():
     assert with_seed(kept) is kept
     authored = Sweep.model_validate({"trajectory": {"kind": "axes", "axes": axes}})
     assert with_seed(authored) is authored
+
+
+def test_center_out_starts_nearest_the_center_then_alternates_below_and_above():
+    from geecs_bluesky.trajectory import center_out_order
+
+    positions = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    assert center_out_order(positions, 3.2) == [3, 2, 4, 1, 5, 0, 6]
+    # one side runs out: the rest of the other side follows in order
+    assert center_out_order(positions, 1.0) == [1, 0, 2, 3, 4, 5, 6]
+    # a centre outside the range starts at the nearest end
+    assert center_out_order(positions, 9.0) == [6, 5, 4, 3, 2, 1, 0]
+    # a descending authored axis is ordered by value, not by index
+    assert center_out_order([5.0, 4.0, 3.0, 2.0], 3.0) == [2, 3, 1, 0]
+    # repeats: the earlier index first, every index once
+    order = center_out_order([1.0, 2.0, 2.0, 3.0], 2.0)
+    assert order[:2] == [1, 2] and sorted(order) == [0, 1, 2, 3]
+
+
+def test_a_center_out_sweep_visits_its_positions_nearest_first():
+    from geecs_bluesky.trajectory import visit_order
+
+    sweep = Sweep.model_validate(
+        {
+            "trajectory": {
+                "kind": "axes",
+                "axes": [
+                    {"kind": "range", "axis": "x", "start": 0, "stop": 4, "num": 5},
+                    {"kind": "range", "axis": "y", "start": 0, "stop": 40, "num": 5},
+                ],
+            },
+            "order": "center_out",
+            "center": 2.4,
+        }
+    )
+    assert visit_order(sweep, 5) == [2, 1, 3, 0, 4]
+    by = sweep_to_cycler(sweep, str).by_key()
+    assert by["x"] == [2.0, 1.0, 3.0, 0.0, 4.0]
+    assert by["y"] == [10 * x for x in by["x"]]

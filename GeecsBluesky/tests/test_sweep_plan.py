@@ -257,6 +257,26 @@ def test_random_order_bins_each_step_by_its_authored_position(RE, box, profiles)
         assert moved and moved[0] == authored[row["data"]["bin_number"] - 1]
 
 
+def test_center_out_bins_each_step_by_its_authored_position(RE, box, profiles):
+    x, y = setup_axes(RE)
+    body = payload(False)
+    body["trajectory"]["axes"][0]["positions"] = [1, 3, 5, 7, 9]
+    body["trajectory"]["axes"][1]["positions"] = [2, 4, 6, 8, 10]
+    body.update(order="center_out", center=4.5)
+    col = DocCollector()
+    RE.subscribe(col)
+    RE(
+        bind_plans(profiles, settables={"X": x, "Y": y})["sweep"](
+            [], sweep=body, shots_per_step=1
+        )
+    )
+    start = col.docs["start"][0]
+    assert start["sweep"]["order"] == "center_out" and start["sweep"]["center"] == 4.5
+    bins = [row["data"]["bin_number"] for row in col.primary_events()]
+    # 5 is nearest 4.5, then 3 below, 7 above, 1, 9
+    assert bins == [3, 2, 4, 1, 5]
+
+
 def test_a_random_sweep_without_a_seed_records_the_one_it_drew(RE, box, profiles):
     x, y = setup_axes(RE)
     body = payload(False)
