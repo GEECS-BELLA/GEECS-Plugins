@@ -552,7 +552,6 @@ def test_a_converted_row_names_its_parent_and_the_raw_camera(paths):
         ({"width": W}, {}, "outside the raw frame's 200"),
         ({"a": -1, "x0": 150}, {}, "maps to raw pixels 150..-49"),
         ({"x0": 24.5}, {}, "must be whole numbers"),
-        ({"a": -1.0, "x0": 224}, {}, None),
         ({}, {"binning": "1.9"}, "fitted at binning 1.9"),
         ({"measured_from": "Scan002\tScan001"}, {}, "tab or line break"),
         ({"y0": 40}, {}, "outside the raw frame's 90"),
@@ -560,11 +559,6 @@ def test_a_converted_row_names_its_parent_and_the_raw_camera(paths):
 )
 def test_a_conversion_is_refused(paths, change, row_change, needle):
     row = {**stored_row(paths), **row_change}
-    if needle is None:  # accepted: a whole float is the integer it equals
-        assert calibration.raw_ad_row(
-            row, dataclasses.replace(stored_to_raw(1, 1), **change)
-        )["sign"] in ("1", "-1")
-        return
     with pytest.raises(ValueError, match=needle):
         calibration.raw_ad_row(row, dataclasses.replace(stored_to_raw(1, 1), **change))
 
@@ -584,3 +578,17 @@ def test_a_table_without_a_note_column_is_refused(paths):
     del row["note"]
     with pytest.raises(ValueError, match="no note column"):
         calibration.raw_ad_row(row, stored_to_raw(1, 1))
+
+
+def test_whole_floats_are_written_as_the_integers_they_equal(paths):
+    m = dataclasses.replace(
+        stored_to_raw(-1, 1), a=-1.0, x0=224.0, binning=1.0, reverse_x=1.0, offset_x=8.0
+    )
+    converted = calibration.raw_ad_row(stored_row(paths), m)
+    assert converted["sign"] == "1"  # the parent's -1 times a = -1
+    assert (converted["binning"], converted["reverse_x"], converted["offset_x"]) == (
+        "1",
+        "1",
+        "8",
+    )
+    assert "a=-1 b=1 x0=224 y0=10" in converted["note"]

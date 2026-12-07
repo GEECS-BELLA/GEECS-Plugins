@@ -180,7 +180,10 @@ def raw_ad_row(row: Mapping[str, str], transform: StoredToRaw) -> dict[str, str]
             f"camera {name}: measured_from holds a tab or line break, which would "
             "split the table's cell"
         )
-    whole = ("a", "b", "x0", "y0", "width", "height", "binning")
+    whole = (
+        "a", "b", "x0", "y0", "width", "height", "binning",
+        "reverse_x", "reverse_y", "offset_x", "offset_y",
+    )  # fmt: skip
     if not all(float(getattr(transform, field)).is_integer() for field in whole):
         raise ValueError(
             f"camera {name}: the map's {', '.join(whole)} must be whole numbers "
@@ -217,9 +220,10 @@ def raw_ad_row(row: Mapping[str, str], transform: StoredToRaw) -> dict[str, str]
                 f"outside the raw frame's {size}"
             )
     a, b = int(transform.a), int(transform.b)
+    x0, y0 = int(transform.x0), int(transform.y0)
     note = (
         f"raw_ad from the labview_stored row: stored (cl, rl) -> raw "
-        f"(x0 + a*cl, y0 + b*rl) with a={a} b={b} x0={transform.x0} y0={transform.y0}, "
+        f"(x0 + a*cl, y0 + b*rl) with a={a} b={b} x0={x0} y0={y0}, "
         f"measured from {transform.measured_from}"
     )
     parent_note = row["note"].strip()
@@ -227,16 +231,16 @@ def raw_ad_row(row: Mapping[str, str], transform: StoredToRaw) -> dict[str, str]
     converted.update(
         frame="raw_ad",
         sign=str(a * parent.sign),
-        c_ref=_number(transform.x0 + a * parent.c_ref),
-        r_ref=_number(transform.y0 + b * parent.r_ref),
+        c_ref=_number(x0 + a * parent.c_ref),
+        r_ref=_number(y0 + b * parent.r_ref),
         theta_deg=_number(a * b * parent.theta_deg),
         width=str(int(transform.width)),
         height=str(int(transform.height)),
         binning=str(int(transform.binning)),
-        reverse_x=str(transform.reverse_x),
-        reverse_y=str(transform.reverse_y),
-        offset_x=str(transform.offset_x),
-        offset_y=str(transform.offset_y),
+        reverse_x=str(int(transform.reverse_x)),
+        reverse_y=str(int(transform.reverse_y)),
+        offset_x=str(int(transform.offset_x)),
+        offset_y=str(int(transform.offset_y)),
         note=f"{note}; parent's note: {parent_note}" if parent_note else note,
     )
     _parse_row(converted)
