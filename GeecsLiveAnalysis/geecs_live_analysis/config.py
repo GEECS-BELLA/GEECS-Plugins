@@ -72,6 +72,13 @@ class InstanceConfig(BaseModel):
         description="Raw counts at or above which a pixel is saturated; unset, never flagged.",
     )
     no_beam: NoBeamRule | None = None
+    live_steps: bool = Field(
+        False,
+        description=(
+            "Whether the recipe's steps may be changed while the analysis runs "
+            "(a put to `Steps`). False: every such put is refused."
+        ),
+    )
     prec: int = Field(3, ge=0, le=12, description="PREC of the scalar records.")
 
     @field_validator("prefix")

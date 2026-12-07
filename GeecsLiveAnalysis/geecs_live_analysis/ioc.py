@@ -13,7 +13,12 @@ import os
 import threading
 from importlib.metadata import version
 
-from geecs_live_analysis.analysis import Analyzer, Result
+from geecs_live_analysis.analysis import (
+    STEPS_BYTES,
+    Analyzer,
+    LiveRecipeError,
+    Result,
+)
 from geecs_live_analysis.source import LatestSlot
 
 #: A per-frame record takes the stamp it is set with, and posts a monitor
@@ -104,6 +109,73 @@ class Records:
         self.stream_status = builder.longStringIn(
             "StreamStatus_RBV", initial_value="", length=TEXT
         )
+        # The recipe's steps, changed while it runs (PV_CONTRACT.md, "Settings").
+        self.steps = builder.longStringOut(
+            "Steps",
+            initial_value=analyzer.steps,
+            length=STEPS_BYTES,
+            validate=self._steps_valid,
+            on_update=self._steps_put,
+            always_update=True,
+        )
+        self.steps_rbv = builder.longStringIn(
+            "Steps_RBV", initial_value=analyzer.steps, length=STEPS_BYTES
+        )
+        self.revert = builder.Action("Revert", on_update=self._revert_put)
+        self.edited = builder.boolIn("Edited_RBV", "File", "Edited", initial_value=0)
+        self.revision = builder.longIn("Revision_RBV", initial_value=0)
+        self.applied = builder.longStringIn(
+            "Applied_RBV", initial_value=analyzer.applied, length=TEXT
+        )
+        self.settings_error = builder.longStringIn(
+            "SettingsError_RBV", initial_value="", length=TEXT
+        )
+        # A refused put completes without an error over CA (the record keeps
+        # its value): a client tells its put's fate by which of Revision_RBV
+        # and Refused_RBV moved.
+        self.refused = builder.longIn("Refused_RBV", initial_value=0)
+        self._refused = 0
+
+    # ------------------------------------------------------------------ settings
+    def _steps_valid(self, record, text: str) -> bool:
+        """Whether a put of steps is taken: a refusal keeps the record's value and says why."""
+        try:
+            self.analyzer.check_steps(text)
+        except LiveRecipeError as exc:
+            self._refuse(str(exc))
+            return False
+        return True
+
+    def _refuse(self, why: str) -> None:
+        self._refused += 1
+        self.settings_error.set(fit_text(why))
+        self.refused.set(self._refused)
+
+    def _steps_put(self, text: str) -> None:
+        """A put that validated: the steps run from the next frame on."""
+        try:
+            self.analyzer.apply_steps(text)
+        except LiveRecipeError as exc:  # refused between the check and here
+            self._refuse(str(exc))
+        else:
+            self.settings_error.set("")
+        self._show_settings()
+
+    def _revert_put(self, value) -> None:
+        if value:
+            self.analyzer.revert()
+            self.settings_error.set("")
+            self._show_settings()
+
+    def _show_settings(self) -> None:
+        analyzer = self.analyzer
+        self.steps_rbv.set(analyzer.steps)
+        # the setting shows what runs: the text as the analysis keeps it
+        if self.steps.get() != analyzer.steps:
+            self.steps.set(analyzer.steps, process=False)
+        self.edited.set(int(analyzer.edited))
+        self.revision.set(analyzer.revision)
+        self.applied.set(fit_text(analyzer.applied))
 
     def post(self, result: Result) -> None:
         """Post one frame's result, every value with the frame's stamp."""

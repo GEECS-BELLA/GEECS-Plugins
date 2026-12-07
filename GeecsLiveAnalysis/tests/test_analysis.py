@@ -13,6 +13,7 @@ from geecs_analysis.engine.compiled import analyze_compiled
 
 import geecs_live_analysis.analysis as analysis_module
 from geecs_live_analysis.analysis import (
+    FLAG_EDITED,
     FLAG_NO_BEAM,
     FLAG_NO_RESULT,
     FLAG_SATURATED,
@@ -184,3 +185,98 @@ def test_recipe_identity_changes_with_its_bytes(recipe_path):
     recipe_path.write_text(recipe_path.read_text() + "\n# tuned\n")
     second = read_recipe(recipe_path).identity
     assert first.startswith("UC_TestFocus.yaml@") and first != second
+
+
+# ---- steps put while the analysis runs
+EDIT = [
+    {"step": "roi", "bounds": [[20, 100], [40, 140]]},
+    {"step": "background_constant", "level": 25},
+    {"step": "clip_below", "level": 0},
+]
+
+
+def test_steps_put_live_give_the_cores_numbers_for_the_edited_recipe(
+    live_instance_path,
+):
+    import json
+
+    from geecs_analysis.recipe import compile_document
+    from geecs_schemas.analysis import load_analysis_document
+
+    analyzer = make(live_instance_path)
+    data = spot()
+    before = analyzer.analyze(RawFrame(data, 1, 1700000000.0))
+    assert not before.flags & FLAG_EDITED and analyzer.revision == 0
+    assert analyzer.applied == analyzer.recipe_file.identity
+
+    analyzer.apply_steps(json.dumps(EDIT))
+    after = analyzer.analyze(RawFrame(data, 2, 1700000001.0))
+    offline = analyze_compiled(
+        data, compile_document(load_analysis_document({**RECIPE, "steps": EDIT}))
+    )
+    for key, value in after.scalars.items():
+        assert value == pytest.approx(float(offline.scalars[key]), nan_ok=True)
+    assert after.scalars["image_total"] != before.scalars["image_total"]
+    assert after.flags & FLAG_EDITED and analyzer.edited and analyzer.revision == 1
+    assert json.loads(analyzer.steps) == EDIT
+    assert analyzer.applied.startswith(analyzer.recipe_file.identity + "+")
+    assert (
+        analyzer.keys == make(live_instance_path).keys
+    )  # the scalars served are the file's
+
+
+def test_a_refused_put_changes_nothing(live_instance_path):
+    import json
+
+    analyzer = make(live_instance_path)
+    data = spot()
+    analyzer.apply_steps(json.dumps(EDIT))
+    held = analyzer.analyze(RawFrame(data, 1, 1700000000.0))
+    for text, why in (
+        ("not json", "not JSON"),
+        ('{"step": "roi"}', "a JSON list"),
+        ('[{"step": "no_such_step"}]', "no_such_step"),
+        ('[{"step": "background_constant", "level": "high"}]', "level"),
+        (
+            json.dumps([{"step": "background_constant", "level": 1}] * 200),
+            "longer than",
+        ),
+    ):
+        with pytest.raises(LiveRecipeError, match=why):
+            analyzer.apply_steps(text)
+    again = analyzer.analyze(RawFrame(data, 2, 1700000001.0))
+    assert analyzer.revision == 1 and json.loads(analyzer.steps) == EDIT
+    assert again.scalars == held.scalars and again.flags == held.flags
+
+
+def test_an_instance_takes_live_steps_only_when_it_says_so(instance_path):
+    import json
+
+    analyzer = make(instance_path)
+    with pytest.raises(LiveRecipeError, match="live_steps: false"):
+        analyzer.apply_steps(json.dumps(EDIT))
+    assert analyzer.revision == 0 and not analyzer.edited
+
+
+def test_revert_and_the_files_own_steps_put_back_are_the_file_again(live_instance_path):
+    import json
+
+    analyzer = make(live_instance_path)
+    data = spot()
+    file_result = analyzer.analyze(RawFrame(data, 1, 1700000000.0))
+    analyzer.apply_steps(
+        analyzer.steps
+    )  # what already runs: no change, nothing counted
+    assert analyzer.revision == 0
+    analyzer.apply_steps(json.dumps(EDIT))
+    analyzer.revert()
+    back = analyzer.analyze(RawFrame(data, 2, 1700000001.0))
+    assert analyzer.revision == 2 and not analyzer.edited
+    assert back.scalars == file_result.scalars and not back.flags & FLAG_EDITED
+    assert analyzer.applied == analyzer.recipe_file.identity
+    analyzer.apply_steps(json.dumps(EDIT))
+    analyzer.apply_steps(
+        json.dumps(RECIPE["steps"])
+    )  # the file's steps, put: not edited
+    assert analyzer.revision == 4 and not analyzer.edited
+    assert not analyzer.analyze(RawFrame(data, 3, 1700000002.0)).flags & FLAG_EDITED

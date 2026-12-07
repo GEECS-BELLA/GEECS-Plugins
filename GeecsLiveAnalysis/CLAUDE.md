@@ -10,10 +10,11 @@ the private facility repo (`geecs-epics/docs/decisions.md`).
 
 ```
 geecs_live_analysis/
-  config.py     # InstanceConfig (prefix, stream, recipe, sample layout, flag rules); read_recipe (bytes + sha256)
-  analysis.py   # compile_live (refuses what a live host cannot bind); Analyzer: RawFrame -> Result; the flag bits
+  config.py     # InstanceConfig (prefix, stream, recipe, sample layout, flag rules, live_steps); read_recipe (bytes + sha256)
+  analysis.py   # compile_live (refuses what a live host cannot bind); Analyzer: RawFrame -> Result; the flag bits;
+                # check_steps / apply_steps / revert: the recipe's steps changed while it runs
   source.py     # LatestSlot (newest frame wins, the rest counted as dropped); PvaSource (one p4p monitor)
-  ioc.py        # Records: the softioc records of PV_CONTRACT.md and posting a Result to them
+  ioc.py        # Records: the softioc records of PV_CONTRACT.md, posting a Result to them, the settings' puts
   __main__.py   # geecs-live-analysis <instance.yaml>: build, iocInit, monitor, analyse forever
 deploy/
   Dockerfile    # the image; context = the repository root
@@ -68,6 +69,18 @@ tests/
   monitor on it sees the frame's other records already posted.
 - **The sample is append-only.** Elements are added only at the end
   (`PV_CONTRACT.md`).
+- **Live steps are the file's recipe with other steps.** A put of
+  `Steps` (`live_steps: true` only) replaces the recipe's `steps` and
+  nothing else: the document is compiled by the same `_compile` the file
+  is, so a put is refused for exactly what a file would be. The measure
+  is never put: the records are built from its scalars before `iocInit`.
+  The swap is under the lock `analyze` takes for its recipe, so a frame is
+  analysed and flagged (`Edited`, bit 3) with one recipe. The file is the
+  truth at start: an edit is never written to it and is gone at a restart,
+  which `Revision_RBV` going back to 0 shows a client. A refused put never
+  raises into softioc: `validate` returns False (the record keeps its
+  value) and the refusal is counted and worded. softioc does not turn that
+  into a CA put error, which is why `Refused_RBV` exists.
 - **Refused at start:** a line recipe, frame or table inputs, a
   per-shot-scalar measure, a service measure. `compile_document` refuses
   the inputs itself when no source host is given, as it does for the
@@ -78,8 +91,8 @@ tests/
 
 ## Not yet (the facility arc's next slices)
 
-Settings that can be changed live, calibration inputs, PV inputs from
-other devices.
+Calibration inputs, PV inputs from other devices; named recipe variants
+and committing a live edit to the recipe; access security on `Steps`.
 
 The image is published from a release tag `geecs-live-analysis-v<version>`
 by `.github/workflows/live-analysis-image.yml` (the README's Deploy).

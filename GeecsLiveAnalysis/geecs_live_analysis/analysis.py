@@ -12,8 +12,11 @@ flags. It judges no result: a flag reports a condition, and the client
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import math
+import threading
 import time
 from dataclasses import dataclass
 
@@ -38,6 +41,11 @@ FLAG_NO_RESULT = 1
 FLAG_NO_BEAM = 2
 #: A raw pixel is at or above the instance's saturation level.
 FLAG_SATURATED = 4
+#: The frame was analysed with steps put while the analysis ran that differ
+#: from the recipe file's: its numbers are not the file's recipe's.
+FLAG_EDITED = 8
+#: The most a put of steps may hold, in UTF-8 bytes: the ``Steps`` record's size.
+STEPS_BYTES = 4096
 #: The sample's fixed head, before the instance's elements.
 SAMPLE_HEAD = ("UniqueId", "Flags")
 
@@ -76,24 +84,30 @@ def compile_live(recipe: RecipeFile) -> CompiledRecipe:
     refused: this host binds none of them yet. ``compile_document`` refuses
     the inputs itself (no source host), as it does for the optimizer.
     """
+    return _compile(recipe.document, recipe.path.name)
+
+
+def _compile(document: dict, name: str) -> CompiledRecipe:
+    """``compile_live`` for a document: the file's, or the file's with steps put live."""
     try:
-        compiled = compile_document(load_analysis_document(recipe.document))
+        compiled = compile_document(load_analysis_document(document))
     except ValueError as exc:
-        raise LiveRecipeError(f"{recipe.path.name}: {exc}") from exc
+        raise LiveRecipeError(f"{name}: {exc}") from exc
     if compiled.input_kind != "camera":
-        raise LiveRecipeError(
-            f"{recipe.path.name}: a live analysis reads camera frames"
-        )
+        raise LiveRecipeError(f"{name}: a live analysis reads camera frames")
     measure = compiled.analysis.measure
     if measure_definition(measure).service is not None:
-        raise LiveRecipeError(
-            f"{recipe.path.name}: measure {measure.kind!r} needs a host service"
-        )
+        raise LiveRecipeError(f"{name}: measure {measure.kind!r} needs a host service")
     if shot_scalar_columns(measure):
         raise LiveRecipeError(
-            f"{recipe.path.name}: measure {measure.kind!r} reads per-shot scalars"
+            f"{name}: measure {measure.kind!r} reads per-shot scalars"
         )
     return compiled
+
+
+def steps_text(steps: list) -> str:
+    """Steps as the text served and compared: JSON, keys sorted, no spaces."""
+    return json.dumps(steps, sort_keys=True, separators=(",", ":"))
 
 
 class Analyzer:
@@ -104,6 +118,15 @@ class Analyzer:
         self._last_error = ""
         self.recipe_file = recipe
         self.recipe = compile_live(recipe)
+        #: The steps running now, as their text; the file's until a put changes them.
+        self.file_steps = steps_text(list(recipe.document.get("steps", [])))
+        self.steps = self.file_steps
+        #: Counts every accepted change of the steps since the start (a revert
+        #: included): a client that must know the recipe changed under it
+        #: watches this number.
+        self.revision = 0
+        self._file_recipe = self.recipe
+        self._swap = threading.Lock()
         self.keys = tuple(sorted(self.recipe.analysis.measure.emitted_scalars()))
         if not self.keys:
             raise LiveRecipeError(
@@ -122,6 +145,69 @@ class Analyzer:
         if "saturated_pixels" in names and config.saturation is None:
             raise LiveRecipeError("saturated_pixels needs a saturation level")
 
+    # ---------------------------------------------------------------- live steps
+    @property
+    def edited(self) -> bool:
+        """Whether the steps running differ from the recipe file's."""
+        return self.steps != self.file_steps
+
+    @property
+    def applied(self) -> str:
+        """What computes a frame now.
+
+        The file's identity, then the edit's while edited:
+        ``+<first 12 hex of the sha256 of the steps' text>``.
+        """
+        identity = self.recipe_file.identity
+        if not self.edited:
+            return identity
+        return f"{identity}+{hashlib.sha256(self.steps.encode()).hexdigest()[:12]}"
+
+    def check_steps(self, text: str) -> tuple[str, CompiledRecipe]:
+        """Steps as put: their canonical text and the recipe compiled with them.
+
+        The recipe is the file's with its ``steps`` replaced: the input, the
+        measure and so the scalars served stay the file's. Refused
+        (:class:`LiveRecipeError`): an instance that takes no live steps,
+        text that is not a JSON list or is too long to be served back, and
+        anything the file's own recipe would be refused for.
+        """
+        if not self.config.live_steps:
+            raise LiveRecipeError(
+                "this instance takes no live steps (live_steps: false)"
+            )
+        try:
+            steps = json.loads(text)
+        except (TypeError, ValueError) as exc:
+            raise LiveRecipeError(f"steps: not JSON ({exc})") from exc
+        if not isinstance(steps, list):
+            raise LiveRecipeError("steps: a JSON list of steps")
+        canonical = steps_text(steps)
+        if len(canonical.encode()) >= STEPS_BYTES:
+            raise LiveRecipeError(f"steps: longer than {STEPS_BYTES - 1} bytes")
+        document = {**self.recipe_file.document, "steps": steps}
+        compiled = _compile(
+            document, f"{self.recipe_file.path.name} with the steps put"
+        )
+        return canonical, compiled
+
+    def apply_steps(self, text: str) -> None:
+        """Run the steps put from the next frame on; a refusal changes nothing."""
+        canonical, compiled = self.check_steps(text)
+        self._take(canonical, compiled)
+
+    def revert(self) -> None:
+        """Back to the recipe file's steps, as read at the start."""
+        self._take(self.file_steps, self._file_recipe)
+
+    def _take(self, steps: str, compiled: CompiledRecipe) -> None:
+        # Between frames: a frame is analysed, and flagged, with one recipe.
+        with self._swap:
+            if steps == self.steps:
+                return
+            self.recipe, self.steps = compiled, steps
+            self.revision += 1
+
     @property
     def sample_names(self) -> tuple[str, ...]:
         """Every element of the sample, by index."""
@@ -130,13 +216,15 @@ class Analyzer:
     def analyze(self, frame: RawFrame) -> Result:
         """Analyse one frame; a failure is a flagged result, never an exception."""
         start = time.perf_counter()
+        with self._swap:
+            recipe, edited = self.recipe, self.edited
         host = self._host_values(frame.data)
         error = ""
         try:
             measurement = analyze_compiled(
                 frame.data,
-                self.recipe,
-                shot=ShotMeta(device=self.recipe.device, acq_timestamp=frame.timestamp),
+                recipe,
+                shot=ShotMeta(device=recipe.device, acq_timestamp=frame.timestamp),
             )
             scalars = {
                 key: _as_float(measurement.scalars.get(key, math.nan))
@@ -162,6 +250,8 @@ class Analyzer:
                 flags |= FLAG_NO_BEAM
         if host["saturated_pixels"] > 0:
             flags |= FLAG_SATURATED
+        if edited:
+            flags |= FLAG_EDITED
         sample = (float(frame.unique_id), float(flags), *elements)
         elapsed_ms = (time.perf_counter() - start) * 1e3
         return Result(

@@ -22,7 +22,12 @@ from p4p.nt import NTNDArray
 from p4p.server import Server
 from p4p.server.thread import SharedPV
 
-from geecs_live_analysis.analysis import FLAG_SATURATED, Analyzer, RawFrame
+from geecs_live_analysis.analysis import (
+    FLAG_EDITED,
+    FLAG_SATURATED,
+    Analyzer,
+    RawFrame,
+)
 from geecs_live_analysis.config import load_config, read_recipe
 
 STAMP = 1_700_000_123.25
@@ -63,10 +68,18 @@ def camera():
         server.stop()
 
 
-@pytest.fixture
-def ioc(instance_path, camera, monkeypatch):
+#: One CA port for every IOC this module starts, one after another: the CA
+#: client library reads its address list once per process, so a second
+#: test's IOC on another port would never be found.
+CA_PORT: list[int] = []
+
+
+def run_ioc(instance_path, camera, monkeypatch):
+    """The real command on an instance file, on this module's CA port; killed after."""
     _, pva = camera
-    ca_port = free_port()
+    if not CA_PORT:
+        CA_PORT.append(free_port())
+    ca_port = CA_PORT[0]
     env = {
         **os.environ,
         "EPICS_PVA_ADDR_LIST": f"127.0.0.1:{pva['EPICS_PVAS_BROADCAST_PORT']}",
@@ -91,6 +104,17 @@ def ioc(instance_path, camera, monkeypatch):
         process.kill()
         output = process.communicate(timeout=10)[0].decode(errors="replace")
         print(output)
+
+
+@pytest.fixture
+def ioc(instance_path, camera, monkeypatch):
+    yield from run_ioc(instance_path, camera, monkeypatch)
+
+
+@pytest.fixture
+def live_ioc(live_instance_path, camera, monkeypatch):
+    """The IOC on an instance that takes steps put while it runs."""
+    yield from run_ioc(live_instance_path, camera, monkeypatch)
 
 
 async def wait_for(pv: str, predicate, timeout: float = 30.0, **kwargs):
@@ -175,6 +199,110 @@ def test_frames_in_records_out(instance_path, camera, ioc):
     assert x.timestamp == pytest.approx(STAMP, abs=1e-6)
 
 
+def test_steps_put_over_ca_run_from_the_next_frame(
+    live_instance_path, camera, live_ioc
+):
+    """A put of steps is taken between frames, a bad one refused, a revert the file again."""
+    import json
+
+    from aioca import DBR_CHAR_STR, caget, caput, purge_channel_caches
+
+    pv, _ = camera
+    prefix = "test:testfocus_com:"
+    data = spot(centre=(90.0, 40.0))
+    edit = [
+        {"step": "roi", "bounds": [[10, 110], [30, 150]]},
+        {"step": "background_constant", "level": 40},
+        {"step": "clip_below", "level": 0},
+    ]
+
+    async def text(name):
+        return await caget(prefix + name, datatype=DBR_CHAR_STR)
+
+    async def frame(uid):
+        pv.post(ntndarray(data, uid, STAMP + uid))
+        await wait_for(prefix + "UniqueId_RBV", lambda v: v == uid)
+        return await caget(prefix + "Sample_RBV")
+
+    async def run():
+        await wait_for(prefix + "Analysed_RBV", lambda v: v > 0)
+        out = {"file": await frame(50), "file_steps": await text("Steps_RBV")}
+        await caput(
+            prefix + "Steps", json.dumps(edit), datatype=DBR_CHAR_STR, wait=True
+        )
+        await wait_for(prefix + "Revision_RBV", lambda v: v == 1)
+        out["edited"] = await frame(51)
+        out["steps"] = await text("Steps_RBV")
+        out["applied"] = await text("Applied_RBV")
+        out["edited_rbv"] = await caget(prefix + "Edited_RBV")
+        await caput(
+            prefix + "Steps",
+            '[{"step": "no_such_step"}]',
+            datatype=DBR_CHAR_STR,
+            wait=True,
+            throw=False,
+        )
+        out["refused"] = await wait_for(prefix + "Refused_RBV", lambda v: v == 1)
+        out["error"] = await text("SettingsError_RBV")
+        out["after_bad"] = await frame(52)
+        out["revision_after_bad"] = await caget(prefix + "Revision_RBV")
+        out["setting_after_bad"] = await text("Steps")
+        await caput(prefix + "Revert", 1, wait=True)
+        await wait_for(prefix + "Revision_RBV", lambda v: v == 2)
+        out["reverted"] = await frame(53)
+        out["reverted_setting"] = await text("Steps")
+        out["reverted_edited"] = await caget(prefix + "Edited_RBV")
+        out["reverted_applied"] = await text("Applied_RBV")
+        purge_channel_caches()
+        return out
+
+    out = asyncio.run(run())
+    config = load_config(live_instance_path)
+    analyzer = Analyzer(config, read_recipe(config.recipe))
+    analyzer.apply_steps(json.dumps(edit))
+    expected = analyzer.analyze(RawFrame(data, 51, STAMP + 51))
+    assert list(out["edited"]) == pytest.approx(list(expected.sample))
+    assert int(out["edited"][1]) & FLAG_EDITED and not int(out["file"][1]) & FLAG_EDITED
+    assert (
+        json.loads(out["steps"]) == edit
+        and out["edited_rbv"] == 1
+        and (out["applied"] == analyzer.applied and "+" in out["applied"])
+    )
+    # the refused put: counted, says why, and what runs is unchanged
+    assert out["refused"] == 1 and "no_such_step" in out["error"]
+    assert out["revision_after_bad"] == 1
+    assert list(out["after_bad"])[2:] == pytest.approx(list(out["edited"])[2:])
+    assert json.loads(out["setting_after_bad"]) == edit
+    # the revert: the file's numbers and identity, the setting showing the file's steps
+    assert list(out["reverted"])[2:] == pytest.approx(list(out["file"])[2:])
+    assert not int(out["reverted"][1]) & FLAG_EDITED and out["reverted_edited"] == 0
+    assert out["reverted_setting"] == out["file_steps"]
+    applied = out["reverted_applied"]
+    assert applied.startswith("UC_TestFocus.yaml@") and "+" not in applied
+
+
+def test_an_instance_without_live_steps_refuses_the_put(instance_path, camera, ioc):
+    from aioca import DBR_CHAR_STR, caget, caput, purge_channel_caches
+
+    prefix = "test:testfocus_com:"
+
+    async def run():
+        await wait_for(prefix + "Analysed_RBV", lambda v: v > 0)
+        await caput(
+            prefix + "Steps", "[]", datatype=DBR_CHAR_STR, wait=True, throw=False
+        )
+        refused = await wait_for(prefix + "Refused_RBV", lambda v: v == 1)
+        error = await caget(prefix + "SettingsError_RBV", datatype=DBR_CHAR_STR)
+        revision = await caget(prefix + "Revision_RBV")
+        steps = await caget(prefix + "Steps", datatype=DBR_CHAR_STR)
+        purge_channel_caches()
+        return refused, error, revision, steps
+
+    refused, error, revision, steps = asyncio.run(run())
+    assert refused == 1 and "live_steps: false" in error and revision == 0
+    assert steps != "[]"  # the setting keeps the file's steps
+
+
 #: The contract's records (PV_CONTRACT.md) for the fixture's recipe: the
 #: beam measure's scalars, then the host's. A rename here is a contract change.
 CONTRACT = {
@@ -194,6 +322,14 @@ CONTRACT = {
     "Connected_RBV": "bi",
     "LastError_RBV": "waveform",
     "StreamStatus_RBV": "waveform",
+    "Steps": "waveform",
+    "Steps_RBV": "waveform",
+    "Revert": "bo",
+    "Edited_RBV": "bi",
+    "Revision_RBV": "longin",
+    "Applied_RBV": "waveform",
+    "SettingsError_RBV": "waveform",
+    "Refused_RBV": "longin",
 }
 PER_FRAME = {
     "RawMax_RBV",

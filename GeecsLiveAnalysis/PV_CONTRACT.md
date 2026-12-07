@@ -58,6 +58,7 @@ invalid masks.
 | 0 | 1 | `NoResult` | the analysis raised: every recipe scalar is NaN. A NaN in one value (a width on a weak spot) does not set it, so appending an element never changes the flags; a client checks the finiteness of the elements it uses |
 | 1 | 2 | `NoBeam` | on a frame the analysis ran on, the instance's `no_beam` rule holds: its value is below its level, or not finite. Never set with `NoResult` |
 | 2 | 4 | `Saturated` | a raw pixel is at or above the instance's `saturation` level |
+| 3 | 8 | `Edited` | the frame was analysed with steps put while the analysis ran that differ from the recipe file's ("Settings" below): its numbers are not the file's recipe's |
 
 **A loop on a live analysis sets its no-beam mask to 2 and puts bit 0 in
 its invalid mask** (`invalid_mask` 5, or 1 on a camera whose spot is
@@ -81,9 +82,42 @@ default, would read a failed analysis as no beam.
 | `StreamStatus_RBV` | long string | the stream's last event, in words (empty while it has had none) |
 | `LastError_RBV` | long string | the last failed frame's error |
 
+## Settings: the recipe's steps, changed while it runs
+
+An instance that says `live_steps: true` takes the recipe's **steps** (its
+ROI, background, masks, filters) while it runs. The recipe file stays what
+the analysis starts on: an edit is not written to it and does not survive a
+restart. The input, the measure, and so the scalars and the sample's layout
+are the file's and cannot be put.
+
+| Record | Type | What |
+|---|---|---|
+| `Steps` | long string (4096) | **put**: the steps as a JSON list, the recipe's own `steps` (`[{"step": "roi", "bounds": [[200, 300], [200, 400]]}, …]`). Validated as the file's recipe is, with these steps in place of the file's; taken between frames, so a frame is analysed and flagged with one recipe. Reads back the steps running |
+| `Steps_RBV` | long string (4096) | the steps running, as JSON with sorted keys and no spaces |
+| `Revert` | bo | put 1: the recipe file's steps again, as read at the start |
+| `Edited_RBV` | bi | `File`, or `Edited` while the steps running differ from the file's |
+| `Revision_RBV` | longin | counts every change of the steps taken since the start, a revert included; 0 is the file as started. **A loop that must not act across a change of its measurement puts this in its snapshot** (it trips `Changed`), and sees an edit lost to a restart the same way |
+| `Applied_RBV` | long string | what computes a frame now: `Recipe_RBV`'s identity, then `+<first 12 hex of the sha256 of Steps_RBV>` while edited |
+| `Refused_RBV` | longin | puts of steps refused since the start |
+| `SettingsError_RBV` | long string | why the last put was refused; empty after one that was taken |
+
+**A refused put changes nothing and completes without a Channel Access
+error.** The record keeps the steps running, `Refused_RBV` counts it and
+`SettingsError_RBV` says why. A client tells its put's fate by which of
+`Revision_RBV` and `Refused_RBV` moved. Refused: an instance without
+`live_steps` (every put), text that is not a JSON list or is 4096 bytes or
+longer, and whatever the file's own recipe would be refused for at start.
+Putting the steps already running changes nothing and counts nothing.
+
+Every frame analysed while `Edited` carries flag bit 3 (8), in
+`Flags_RBV` and the sample: a scan or a loop can tell a live number that
+is not the committed recipe's. Any client whose Channel Access reaches the
+IOC can put: an instance says `live_steps` only where that is meant.
+
 ## Not yet
 
-- Settings that can be changed live (named recipe variants, tunable fields).
+- Named recipe variants; keeping an edit by committing it to the recipe.
+- Access security on the settings (who may put).
 - Calibration inputs and their versions.
 - Inputs from other devices.
 
