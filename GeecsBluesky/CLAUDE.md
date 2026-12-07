@@ -750,7 +750,10 @@ the start document's `sweep`; `sweep_to_cycler` permutes the positions by
 step keeps the bin of its authored position: the plan wraps the GEECS
 `per_step` and assigns it before the step (`BinCounter.assign`, through
 `per_step.bins`), and refuses a hook without `bins` rather than write
-time-order bins under a shuffled trajectory.  A shuffled grid claims no
+time-order bins under a shuffled trajectory.  A **centre-out order**
+(`order = "center_out"`, `center`; `trajectory.center_out_order`) is
+permuted and binned the same way: nearest the centre first, then
+alternating below and above along the first axis.  A shuffled grid claims no
 raster shape.
 
 ### Optimize

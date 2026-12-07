@@ -39,7 +39,7 @@ class TrajectoryOut(BaseModel):
     axes: list[TrajectoryAxisOut]
     indices: list[int]
     bins: list[int] | None = None
-    """A random order's authored bin (1-based) for each sampled visit."""
+    """A reordered (random or centre-out) sweep's authored bin (1-based) for each sampled visit."""
     total_steps: int
     sampled: bool
 

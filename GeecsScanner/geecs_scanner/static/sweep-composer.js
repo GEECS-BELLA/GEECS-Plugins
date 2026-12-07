@@ -155,9 +155,9 @@
       if (!key) { readNow(name).then(function () { if (!isPattern && i === 0 && String(a.axis).trim() === name) { seedCenter(); update(); } }); return; }
       var holder = isPattern ? params : a, before = holder[key];
       readNow(name).then(function (r) {
+        if (!isPattern && i === 0 && String(a.axis).trim() === name) { seedCenter(); update(); }
         if (!r || !r.ok || r.value == null) return;
         a.seededFor = name;
-        if (!isPattern && i === 0 && String(a.axis).trim() === name) seedCenter();
         // A pattern change while the read was out replaces params: no seed.
         if (isPattern && holder !== params) return;
         if (String(a.axis).trim() !== name || seedKey(a, isPattern, i, patterns[kind]) !== key || holder[key] !== before) return;
@@ -269,7 +269,11 @@
       var a = axes[0], name = String(a.axis || "").trim(), r = now[name];
       if (a.relative) center = 0;
       else if (r && r.ok && r.value != null) center = Number(r.value.toPrecision(6));
-      else return;
+      else {
+        // No reading for this variable: never keep another variable's.
+        if (centerAuto) { center = ""; $("sweep-center").value = ""; }
+        return;
+      }
       centerAuto = true; $("sweep-center").value = center;
     }
     function invalidate() {

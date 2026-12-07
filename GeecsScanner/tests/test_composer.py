@@ -318,10 +318,24 @@ def test_center_out_takes_its_center_from_now_and_keeps_a_typed_one():
     result = run_js(
         """
 globalThis.setInterval = () => 1; document.addEventListener = () => {};
-const own = new Map(), seen = {};
+const own = new Map(), seen = {}, root_listeners = {};
+root.addEventListener = (t, fn) => { root_listeners[t] = fn; };
+const plainQuery = Element.prototype.querySelector;
+Element.prototype.querySelector = function (s) {
+  const m = /^\[([\w-]+)="([^"]*)"\]$/.exec(s);
+  if (!m) return plainQuery.call(this, s);
+  for (const ch of this.children) { if (ch.attrs[m[1]] === m[2]) return ch; const f = ch.querySelector(s); if (f) return f; }
+  return null;
+};
+Element.prototype.closest = function (s) {
+  if (s === 'details') return disclosure;
+  const m = /^\[([\w-]+)\]$/.exec(s);
+  for (let n = this; n; n = n.parent) if (m && Object.hasOwn(n.attrs, m[1])) return n;
+  return null;
+};
 Element.prototype.addEventListener = function (t, fn) { own.set(this, Object.assign(own.get(this) || {}, {[t]: fn})); };
 const c = window.GEECS_SWEEP.create(root, () => new Promise(() => {}), () => {},
-  (name) => Promise.resolve({ok: true, value: name === 'A' ? 2.375 : 9}));
+  (name) => name === 'Pseudo' ? null : Promise.resolve({ok: true, value: name === 'A' ? 2.375 : 9}));
 const zip = {trajectory:{kind:'axes',combine:'zip',snake:false,axes:[
   {kind:'range',axis:'A',relative:false,start:0,stop:4,num:5},
   {kind:'range',axis:'B',relative:false,start:0,stop:8,num:5}]}};
@@ -339,6 +353,15 @@ seen.off = c.value();
 c.load(Object.assign({}, zip, {trajectory: Object.assign({}, zip.trajectory, {combine:'product'}), order:'center_out', center:0}));
 try { c.value(); seen.grid = 'accepted'; } catch (e) { seen.grid = e.message; }
 seen.gridBox = box.disabled;
+// A new axis-1 variable with no reading clears an auto-filled centre.
+c.load(zip); box.checked = true; own.get(box).change.call(box);
+await new Promise(setImmediate); await new Promise(setImmediate);
+const row = elements['#sweep-axes'].children[0], ax = row.querySelector('[data-field="axis"]');
+const before = centre.value;
+ax.value = 'Pseudo'; root_listeners.input({target: ax}); root_listeners.change({target: ax});
+await new Promise(setImmediate); await new Promise(setImmediate);
+seen.before = before; seen.after = centre.value;
+try { c.value(); seen.stale = 'accepted'; } catch (e) { seen.stale = e.message; }
 console.log(JSON.stringify(seen));
 """
     )
@@ -350,3 +373,5 @@ console.log(JSON.stringify(seen));
     assert "order" not in result["off"] and "center" not in result["off"]
     assert result["grid"].startswith("Centre-out is for one axis")
     assert result["gridBox"] is False
+    assert result["before"] == 2.375 and result["after"] == ""
+    assert result["stale"].startswith("Centre:")
