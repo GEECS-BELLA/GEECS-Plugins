@@ -28,7 +28,7 @@ M = calibration.ELECTRON_MASS_MEV
 CAMERA_COLUMNS = [
     "camera", "screen", "frame", "k_mm_per_px", "sign", "c_ref", "r_ref",
     "s_ref_mm", "theta_deg", "reverse_x", "reverse_y", "offset_x", "offset_y",
-    "width", "height", "binning", "fiducial_scan", "fitted_by", "date",
+    "width", "height", "binning", "fiducial_scan", "fitted_by", "date", "note",
 ]  # fmt: skip
 CAMERAS = {
     # side screen, s falling with the column, as Cam1's stored fit
@@ -79,6 +79,7 @@ def write_tables(directory: Path) -> dict[str, Path]:
                     "Scan001",
                     "test",
                     "2026-12-07",
+                    "",
                 ]
             )  # fmt: skip
         )
@@ -468,7 +469,7 @@ def stored_to_raw(a, b, **change):
 
 def stored_row(paths, note=""):
     row = dict(read_table(paths["camera_table"]).row(3))
-    assert row["camera"] == "OldCam"
+    assert row["camera"] == "OldCam" and row["note"] == ""
     return {**row, "theta_deg": "1.5", "note": note}
 
 
@@ -549,10 +550,37 @@ def test_a_converted_row_names_its_parent_and_the_raw_camera(paths):
         ({"binning": 2}, {}, "binning 1, the raw frame is binned 2"),
         ({}, {"binning": ""}, "has no binning"),
         ({"width": W}, {}, "outside the raw frame's 200"),
+        ({"a": -1, "x0": 150}, {}, "maps to raw pixels 150..-49"),
+        ({"x0": 24.5}, {}, "must be whole numbers"),
+        ({"a": -1.0, "x0": 224}, {}, None),
+        ({}, {"binning": "1.9"}, "fitted at binning 1.9"),
+        ({"measured_from": "Scan002\tScan001"}, {}, "tab or line break"),
         ({"y0": 40}, {}, "outside the raw frame's 90"),
     ],
 )
 def test_a_conversion_is_refused(paths, change, row_change, needle):
     row = {**stored_row(paths), **row_change}
+    if needle is None:  # accepted: a whole float is the integer it equals
+        assert calibration.raw_ad_row(
+            row, dataclasses.replace(stored_to_raw(1, 1), **change)
+        )["sign"] in ("1", "-1")
+        return
     with pytest.raises(ValueError, match=needle):
         calibration.raw_ad_row(row, dataclasses.replace(stored_to_raw(1, 1), **change))
+
+
+def test_a_row_read_from_the_table_converts_and_writes_back(paths, tmp_path):
+    table = read_table(paths["camera_table"])
+    converted = calibration.raw_ad_row(dict(table.row(3)), stored_to_raw(-1, 1))
+    assert list(converted) == list(table.columns)
+    path = write_row(tmp_path / "back.tsv", converted)
+    row = calibration.camera_row(read_table(path), "OldCam")
+    assert row.frame == "raw_ad"
+    assert "a=-1 b=1" in read_table(path).row(0)["note"]
+
+
+def test_a_table_without_a_note_column_is_refused(paths):
+    row = dict(read_table(paths["camera_table"]).row(3))
+    del row["note"]
+    with pytest.raises(ValueError, match="no note column"):
+        calibration.raw_ad_row(row, stored_to_raw(1, 1))

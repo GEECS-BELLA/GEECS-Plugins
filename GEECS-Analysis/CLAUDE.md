@@ -251,7 +251,8 @@ The `magspec_columns` measure (`algorithms.magspec_columns`) is the
 native-camera spectrometer: energy per column of the frame a camera row was
 fitted in, never resampled. Two table inputs: a camera table (one row per
 camera: screen, the frame it was fitted in, `k`, `sign`, `c_ref`, `r_ref`,
-`s_ref`, `theta`, the sensor settings and the fiducials it came from) and
+`s_ref`, `theta`, the sensor settings, the fiducials it came from and a
+`note`) and
 the trajectory table (screen position to `p/B`, tracked at 1 T). Each shot's
 field is a recorded column (`field_column` × `field_scale`); `energy_scale`
 is recorded on its own and never folded into the camera's scale or the

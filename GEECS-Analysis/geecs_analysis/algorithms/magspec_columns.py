@@ -154,18 +154,37 @@ def raw_ad_row(row: Mapping[str, str], transform: StoredToRaw) -> dict[str, str]
     screen position, so its energy. ``k`` is unchanged, so the two frames
     must share their binning; the map is pixel for pixel, so a LabVIEW path
     that decimated or rescaled is not such a map and must not be converted.
-    The new row's sensor cells are the raw camera's, its fiducials, fitter
-    and date its parent's, and its ``note`` starts with the map and what it
-    was measured from, so a converted row always names its stored parent.
-    Refused: a row not fitted on a stored image, a flip other than ±1, a
-    binning the row lacks or the raw camera does not share, and a stored
-    image that does not fit inside the raw frame.
+    The new row's sensor cells are the raw camera's; its ``fiducial_scan``,
+    ``fitted_by`` and ``date`` stay its parent's (the fit's, not the
+    conversion's: ``measured_from`` dates the map), and its ``note`` starts
+    with the map and what it was measured from, then the parent's note, so a
+    converted row always names its stored parent. Refused: a row not fitted
+    on a stored image or without a ``note`` cell, a flip other than ±1, a
+    map or binning that is not a whole number, a binning the row lacks or
+    the raw camera does not share, a stored image that does not fit inside
+    the raw frame, and a tab or line break in ``measured_from`` (it is
+    written into a cell).
     """
     parent = _parse_row(row)
     name = parent.camera
     if parent.frame != "labview_stored":
         raise ValueError(
             f"camera {name}: its row is fitted in {parent.frame}, not labview_stored"
+        )
+    if "note" not in row:
+        raise ValueError(
+            f"camera {name}: the camera table has no note column to record the map in"
+        )
+    if any(ch in transform.measured_from for ch in "\t\r\n"):
+        raise ValueError(
+            f"camera {name}: measured_from holds a tab or line break, which would "
+            "split the table's cell"
+        )
+    whole = ("a", "b", "x0", "y0", "width", "height", "binning")
+    if not all(float(getattr(transform, field)).is_integer() for field in whole):
+        raise ValueError(
+            f"camera {name}: the map's {', '.join(whole)} must be whole numbers "
+            "(the map is pixel for pixel)"
         )
     if transform.a not in (-1, 1) or transform.b not in (-1, 1):
         raise ValueError(f"camera {name}: a and b must be +1 or -1")
@@ -174,9 +193,9 @@ def raw_ad_row(row: Mapping[str, str], transform: StoredToRaw) -> dict[str, str]
         raise ValueError(
             f"camera {name}: its row has no binning, so the map's binning cannot be checked"
         )
-    if int(float(binning)) != transform.binning:
+    if float(binning) != transform.binning:
         raise ValueError(
-            f"camera {name}: the row was fitted at binning {int(float(binning))}, the raw "
+            f"camera {name}: the row was fitted at binning {binning}, the raw "
             f"frame is binned {transform.binning}: k and the pixels differ, not a flip and shift"
         )
     corners = (
@@ -197,13 +216,13 @@ def raw_ad_row(row: Mapping[str, str], transform: StoredToRaw) -> dict[str, str]
                 f"camera {name}: the stored image maps to raw pixels {first}..{last}, "
                 f"outside the raw frame's {size}"
             )
-    a, b = transform.a, transform.b
+    a, b = int(transform.a), int(transform.b)
     note = (
         f"raw_ad from the labview_stored row: stored (cl, rl) -> raw "
         f"(x0 + a*cl, y0 + b*rl) with a={a} b={b} x0={transform.x0} y0={transform.y0}, "
         f"measured from {transform.measured_from}"
     )
-    parent_note = row.get("note", "").strip()
+    parent_note = row["note"].strip()
     converted = dict(row)
     converted.update(
         frame="raw_ad",
@@ -211,9 +230,9 @@ def raw_ad_row(row: Mapping[str, str], transform: StoredToRaw) -> dict[str, str]
         c_ref=_number(transform.x0 + a * parent.c_ref),
         r_ref=_number(transform.y0 + b * parent.r_ref),
         theta_deg=_number(a * b * parent.theta_deg),
-        width=str(transform.width),
-        height=str(transform.height),
-        binning=str(transform.binning),
+        width=str(int(transform.width)),
+        height=str(int(transform.height)),
+        binning=str(int(transform.binning)),
         reverse_x=str(transform.reverse_x),
         reverse_y=str(transform.reverse_y),
         offset_x=str(transform.offset_x),
