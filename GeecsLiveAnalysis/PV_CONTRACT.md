@@ -92,27 +92,45 @@ are the file's and cannot be put.
 
 | Record | Type | What |
 |---|---|---|
-| `Steps` | long string (4096) | **put**: the steps as a JSON list, the recipe's own `steps` (`[{"step": "roi", "bounds": [[200, 300], [200, 400]]}, …]`). Validated as the file's recipe is, with these steps in place of the file's; taken between frames, so a frame is analysed and flagged with one recipe. Reads back the steps running |
-| `Steps_RBV` | long string (4096) | the steps running, as JSON with sorted keys and no spaces |
+| `Steps` | long string (4096) | **put**: the steps as a JSON list, the recipe's own `steps` (`[{"step": "roi", "bounds": [[200, 300], [200, 400]]}, …]`). Validated as the file's recipe is, with these steps in place of the file's; taken between frames, so a frame is analysed and flagged with one recipe. It holds the text as last put and taken (the file's steps at start and after a revert): display `Steps_RBV` |
+| `Steps_RBV` | long string (4096) | the steps running, in one spelling: JSON with sorted keys and no spaces, each step its name and the parameters that differ from the step's defaults, as validated (`"10"`, `10` and `10.0` are one level) |
 | `Revert` | bo | put 1: the recipe file's steps again, as read at the start |
-| `Edited_RBV` | bi | `File`, or `Edited` while the steps running differ from the file's |
-| `Revision_RBV` | longin | counts every change of the steps taken since the start, a revert included; 0 is the file as started. **A loop that must not act across a change of its measurement puts this in its snapshot** (it trips `Changed`), and sees an edit lost to a restart the same way |
-| `Applied_RBV` | long string | what computes a frame now: `Recipe_RBV`'s identity, then `+<first 12 hex of the sha256 of Steps_RBV>` while edited |
-| `Refused_RBV` | longin | puts of steps refused since the start |
+| `Edited_RBV` | bi | `File`, or `Edited` while the steps running differ from the file's, compared as validated |
+| `Revision_RBV` | longin | counts every change of the steps taken since the start, a revert included; 0 is the file as started. Posted before the sample of the first frame computed with it. **A loop that must not act across a change of its measurement puts this in its snapshot** (it trips `Changed`), and sees an edit lost to a restart the same way |
+| `Applied_RBV` | long string | what computes a frame now: `Recipe_RBV`'s identity, then `+<first 12 hex of the sha256 of Steps_RBV>` while edited. The same steps in two spellings are one identity |
+| `Refused_RBV` | longin | puts of steps refused since the start, and reverts the analysis made itself (below) |
 | `SettingsError_RBV` | long string | why the last put was refused; empty after one that was taken |
 
-**A refused put changes nothing and completes without a Channel Access
-error.** The record keeps the steps running, `Refused_RBV` counts it and
-`SettingsError_RBV` says why. A client tells its put's fate by which of
-`Revision_RBV` and `Refused_RBV` moved. Refused: an instance without
-`live_steps` (every put), text that is not a JSON list or is 4096 bytes or
-longer, and whatever the file's own recipe would be refused for at start.
-Putting the steps already running changes nothing and counts nothing.
+**A put completes once it is settled.** `Steps` and `Revert` are blocking:
+when a put with callback returns, the steps are taken and every record
+above shows it, or the put was refused. A refused put changes nothing and
+completes **without a Channel Access error**: the record keeps its value,
+`Refused_RBV` counts it and `SettingsError_RBV` says why. So after its put
+completes a client reads `Steps_RBV`: the steps it put, in the one
+spelling, or what ran before. (Counters are shared between clients: which
+of `Revision_RBV` and `Refused_RBV` moved says what happened, not whose
+put it was. Steps that already run move neither.) Refused: an instance
+without `live_steps` (every put), text that is not a JSON list, steps
+whose one spelling is 4096 bytes or longer, and whatever the file's own
+recipe would be refused for at start. Nothing a client can put raises in
+the IOC.
 
 Every frame analysed while `Edited` carries flag bit 3 (8), in
 `Flags_RBV` and the sample: a scan or a loop can tell a live number that
-is not the committed recipe's. Any client whose Channel Access reaches the
-IOC can put: an instance says `live_steps` only where that is meant.
+is not the committed recipe's.
+
+**A step put live can cost more than the file's** (a filter over the whole
+frame). With steps put, a frame that takes longer than the instance's
+`live_steps_timeout_s` (10 s unless it says otherwise) sends the analysis
+back to the file's steps, counted in `Refused_RBV` and worded in
+`SettingsError_RBV`. The frame in flight still runs to its end on the
+steps it started with, and until it ends the per-frame records do not
+move. The file's own steps are never timed: their cost is the file's.
+
+Any client whose Channel Access reaches the IOC can put: an instance says
+`live_steps` only where that is meant. A recipe file whose steps are 4096
+bytes or longer as text is refused at start by an instance with
+`live_steps`; without it the instance runs and `Steps_RBV` is cut.
 
 ## Not yet
 

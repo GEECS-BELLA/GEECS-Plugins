@@ -75,6 +75,10 @@ class Result:
     sample: tuple[float, ...]
     elapsed_ms: float
     error: str
+    #: The steps' revision this frame was computed with, and what computed it:
+    #: posted before the sample, so a sample is never ahead of its revision.
+    revision: int = 0
+    applied: str = ""
 
 
 def compile_live(recipe: RecipeFile) -> CompiledRecipe:
@@ -110,6 +114,21 @@ def steps_text(steps: list) -> str:
     return json.dumps(steps, sort_keys=True, separators=(",", ":"))
 
 
+def compiled_steps_text(compiled: CompiledRecipe) -> str:
+    """A compiled recipe's steps as text: what was validated, not how it was written.
+
+    Each step is its name and the parameters that differ from the step's
+    defaults, as the validated model holds them: ``"10"``, ``10`` and
+    ``10.0`` are one level, and a default spelled out is no difference. Two
+    recipes that run the same steps have the same text.
+    """
+    steps = [
+        {"step": spec.step, **spec.model_dump(mode="json", exclude_defaults=True)}
+        for spec in compiled.analysis.steps
+    ]
+    return steps_text(steps)
+
+
 class Analyzer:
     """A compiled recipe and an instance's layout: frames in, results out."""
 
@@ -119,8 +138,16 @@ class Analyzer:
         self.recipe_file = recipe
         self.recipe = compile_live(recipe)
         #: The steps running now, as their text; the file's until a put changes them.
-        self.file_steps = steps_text(list(recipe.document.get("steps", [])))
+        self.file_steps = compiled_steps_text(self.recipe)
+        if config.live_steps and len(self.file_steps.encode()) >= STEPS_BYTES:
+            raise LiveRecipeError(
+                f"{recipe.path.name}: its steps are {len(self.file_steps.encode())} bytes "
+                f"as text, more than the {STEPS_BYTES - 1} an instance with live_steps "
+                "can serve"
+            )
         self.steps = self.file_steps
+        #: When the frame being analysed was started (monotonic), or None between frames.
+        self.busy_since: float | None = None
         #: Counts every accepted change of the steps since the start (a revert
         #: included): a client that must know the recipe changed under it
         #: watches this number.
@@ -178,23 +205,38 @@ class Analyzer:
             )
         try:
             steps = json.loads(text)
-        except (TypeError, ValueError) as exc:
-            raise LiveRecipeError(f"steps: not JSON ({exc})") from exc
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise LiveRecipeError(
+                f"steps: not JSON ({type(exc).__name__}: {exc})"
+            ) from exc
         if not isinstance(steps, list):
             raise LiveRecipeError("steps: a JSON list of steps")
-        canonical = steps_text(steps)
-        if len(canonical.encode()) >= STEPS_BYTES:
-            raise LiveRecipeError(f"steps: longer than {STEPS_BYTES - 1} bytes")
         document = {**self.recipe_file.document, "steps": steps}
         compiled = _compile(
             document, f"{self.recipe_file.path.name} with the steps put"
         )
+        canonical = compiled_steps_text(compiled)
+        if len(canonical.encode()) >= STEPS_BYTES:
+            raise LiveRecipeError(f"steps: longer than {STEPS_BYTES - 1} bytes")
         return canonical, compiled
 
     def apply_steps(self, text: str) -> None:
         """Run the steps put from the next frame on; a refusal changes nothing."""
-        canonical, compiled = self.check_steps(text)
-        self._take(canonical, compiled)
+        self.take(*self.check_steps(text))
+
+    def take(self, steps: str, compiled: CompiledRecipe) -> None:
+        """Run steps already checked (:meth:`check_steps`'s answer) from the next frame on."""
+        self._take(steps, compiled)
+
+    def overdue(self, now: float, limit: float) -> bool:
+        """Whether a frame has been in analysis for longer than *limit* with edited steps.
+
+        A step put live can cost far more than the file's (a filter over the
+        whole frame): the host reverts when this says so, rather than serve
+        frozen records under a recipe nobody committed.
+        """
+        started = self.busy_since
+        return self.edited and started is not None and now - started > limit
 
     def revert(self) -> None:
         """Back to the recipe file's steps, as read at the start."""
@@ -218,6 +260,14 @@ class Analyzer:
         start = time.perf_counter()
         with self._swap:
             recipe, edited = self.recipe, self.edited
+            revision, applied = self.revision, self.applied
+        self.busy_since = time.monotonic()
+        try:
+            return self._analyze(frame, start, recipe, edited, revision, applied)
+        finally:
+            self.busy_since = None
+
+    def _analyze(self, frame, start, recipe, edited, revision, applied) -> Result:
         host = self._host_values(frame.data)
         error = ""
         try:
@@ -263,6 +313,8 @@ class Analyzer:
             sample,
             elapsed_ms,
             error,
+            revision,
+            applied,
         )
 
     def _host_values(self, data: np.ndarray) -> dict[str, float]:

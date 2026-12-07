@@ -35,6 +35,24 @@ def _work(analyzer: Analyzer, slot: LatestSlot, records, on_fatal=None) -> None:
         (on_fatal or _die)()
 
 
+def _watch(analyzer: Analyzer, records, limit: float, period: float = 1.0) -> None:
+    """Go back to the file's steps when a frame takes too long with steps put live.
+
+    A step put while the analysis runs can cost far more than the file's.
+    The frame in flight still runs to its end, on the steps it started with:
+    the revert is what the frames after it are analysed with.
+    """
+    import time
+
+    while True:
+        time.sleep(period)
+        if analyzer.overdue(time.monotonic(), limit):
+            log.error(
+                "a frame took longer than %g s with steps put live: reverting", limit
+            )
+            records.timed_out(limit)
+
+
 def _die() -> None:
     logging.shutdown()
     os._exit(1)
@@ -69,6 +87,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     source.open()
     threading.Thread(target=_work, args=(analyzer, slot, records), daemon=True).start()
+    if config.live_steps:
+        threading.Thread(
+            target=_watch,
+            args=(analyzer, records, config.live_steps_timeout_s),
+            daemon=True,
+        ).start()
     log.info(
         "%s: %s on %s, %s",
         config.prefix,

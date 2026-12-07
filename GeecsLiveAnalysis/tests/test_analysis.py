@@ -241,6 +241,8 @@ def test_a_refused_put_changes_nothing(live_instance_path):
             json.dumps([{"step": "background_constant", "level": 1}] * 200),
             "longer than",
         ),
+        # nested past the parser's depth: a refusal like any other
+        ("[" * 3000, "not JSON"),
     ):
         with pytest.raises(LiveRecipeError, match=why):
             analyzer.apply_steps(text)
@@ -280,3 +282,62 @@ def test_revert_and_the_files_own_steps_put_back_are_the_file_again(live_instanc
     )  # the file's steps, put: not edited
     assert analyzer.revision == 4 and not analyzer.edited
     assert not analyzer.analyze(RawFrame(data, 3, 1700000002.0)).flags & FLAG_EDITED
+
+
+def test_steps_are_compared_as_validated_not_as_written(live_instance_path):
+    """The file's steps in another spelling are the file's: not edited, nothing counted."""
+    import json
+
+    analyzer = make(live_instance_path)
+    spelled = [
+        {"level": "10", "step": "background_constant"},  # a number as text
+        {"step": "clip_below", "level": 0.0},
+    ]
+    analyzer.apply_steps(json.dumps(spelled, indent=2))
+    assert analyzer.revision == 0 and not analyzer.edited
+    assert analyzer.applied == analyzer.recipe_file.identity
+    # and two spellings of one edit are one identity
+    analyzer.apply_steps('[{"step": "background_constant", "level": 25}]')
+    first = analyzer.applied
+    analyzer.revert()
+    analyzer.apply_steps('[ {"level": "25.0", "step": "background_constant"} ]')
+    assert analyzer.applied == first and analyzer.edited
+
+
+def test_a_frame_carries_the_revision_it_was_computed_with(live_instance_path):
+    import json
+
+    analyzer = make(live_instance_path)
+    data = spot()
+    assert analyzer.analyze(RawFrame(data, 1, 1700000000.0)).revision == 0
+    analyzer.apply_steps(json.dumps(EDIT))
+    result = analyzer.analyze(RawFrame(data, 2, 1700000001.0))
+    assert result.revision == 1 and result.applied == analyzer.applied
+
+
+def test_a_frame_too_long_in_analysis_is_overdue_only_with_steps_put(
+    live_instance_path,
+):
+    import json
+
+    analyzer = make(live_instance_path)
+    analyzer.busy_since = 100.0
+    assert not analyzer.overdue(200.0, 10.0)  # the file's steps: its cost is the file's
+    analyzer.apply_steps(json.dumps(EDIT))
+    assert not analyzer.overdue(105.0, 10.0) and analyzer.overdue(111.0, 10.0)
+    analyzer.busy_since = None
+    assert not analyzer.overdue(1e9, 10.0)  # between frames
+
+
+def test_a_file_too_long_to_serve_is_refused_only_with_live_steps(tmp_path, instance):
+    steps = [{"step": "background_constant", "level": i} for i in range(160)]
+    (tmp_path / "long.yaml").write_text(yaml.safe_dump({**RECIPE, "steps": steps}))
+    plain = tmp_path / "plain.yaml"
+    plain.write_text(yaml.safe_dump({**instance, "recipe": "long.yaml"}))
+    assert make(plain).revision == 0  # runs, as it did before live steps existed
+    live = tmp_path / "live.yaml"
+    live.write_text(
+        yaml.safe_dump({**instance, "recipe": "long.yaml", "live_steps": True})
+    )
+    with pytest.raises(LiveRecipeError, match="live_steps"):
+        make(live)

@@ -79,6 +79,14 @@ class InstanceConfig(BaseModel):
             "(a put to `Steps`). False: every such put is refused."
         ),
     )
+    live_steps_timeout_s: float = Field(
+        10.0,
+        gt=0,
+        description=(
+            "With steps put live, the longest one frame's analysis may take "
+            "before the analysis goes back to the file's steps."
+        ),
+    )
     prec: int = Field(3, ge=0, le=12, description="PREC of the scalar records.")
 
     @field_validator("prefix")

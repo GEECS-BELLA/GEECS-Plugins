@@ -281,6 +281,51 @@ def test_steps_put_over_ca_run_from_the_next_frame(
     assert applied.startswith("UC_TestFocus.yaml@") and "+" not in applied
 
 
+def test_a_put_completes_applied_a_revert_is_posted_a_deep_nest_refused(
+    live_instance_path, camera, live_ioc
+):
+    """What a client sees: completion means applied, monitors see a revert, nothing slips past."""
+    import json
+
+    from aioca import DBR_CHAR_STR, caget, camonitor, caput, purge_channel_caches
+
+    prefix = "test:testfocus_com:"
+    edit = [{"step": "background_constant", "level": 40}]
+
+    async def text(name):
+        return await caget(prefix + name, datatype=DBR_CHAR_STR)
+
+    async def run():
+        await wait_for(prefix + "Analysed_RBV", lambda v: v > 0)
+        file_steps = await text("Steps_RBV")
+        seen: list[str] = []
+        watch = camonitor(prefix + "Steps", seen.append, datatype=DBR_CHAR_STR)
+        await caput(
+            prefix + "Steps", json.dumps(edit), datatype=DBR_CHAR_STR, wait=True
+        )
+        at_completion = (await caget(prefix + "Revision_RBV"), await text("Steps_RBV"))
+        await caput(prefix + "Revert", 1, wait=True)
+        reverted = (await caget(prefix + "Revision_RBV"), await text("Steps"))
+        await caput(
+            prefix + "Steps", "[" * 3000, datatype=DBR_CHAR_STR, wait=True, throw=False
+        )
+        refused = await wait_for(prefix + "Refused_RBV", lambda v: v == 1)
+        deep = (await text("Steps"), await text("SettingsError_RBV"))
+        await asyncio.sleep(0.3)
+        watch.close()
+        purge_channel_caches()
+        return file_steps, at_completion, reverted, refused, deep, list(seen)
+
+    file_steps, at_completion, reverted, refused, deep, seen = asyncio.run(run())
+    # blocking records: once the put completes the steps are taken and shown
+    assert at_completion[0] == 1 and json.loads(at_completion[1]) == edit
+    assert reverted == (2, file_steps)
+    # a monitor on the setting saw the edit and then the file's steps again
+    assert file_steps in seen[2:]
+    # nested past the JSON parser's depth: counted and worded, the record unchanged
+    assert refused == 1 and deep[0] == file_steps and "not JSON" in deep[1]
+
+
 def test_an_instance_without_live_steps_refuses_the_put(instance_path, camera, ioc):
     from aioca import DBR_CHAR_STR, caget, caput, purge_channel_caches
 
