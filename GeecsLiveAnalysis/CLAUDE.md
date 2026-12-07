@@ -1,7 +1,8 @@
 # GeecsLiveAnalysis: Developer Context for Claude
 
 A live analysis. It runs a GEECS-Analysis recipe on each frame of a device's
-raw PVA stream and serves the results as PVs, from a pythonSoftIOC: one
+raw PVA stream (a camera's frames, or a scope's captures) and serves the
+results as PVs, from a pythonSoftIOC: one
 process (one container) per analysis, on the device's host. The names it
 serves are `PV_CONTRACT.md`. The facility's rule for it is decision 25 in
 the private facility repo (`geecs-epics/docs/decisions.md`).
@@ -11,8 +12,10 @@ the private facility repo (`geecs-epics/docs/decisions.md`).
 ```
 geecs_live_analysis/
   config.py     # InstanceConfig (prefix, stream, recipe, sample layout, flag rules); read_recipe (bytes + sha256)
-  analysis.py   # compile_live (refuses what a live host cannot bind); Analyzer: RawFrame -> Result; the flag bits
-  source.py     # LatestSlot (newest frame wins, the rest counted as dropped); PvaSource (one p4p monitor)
+  analysis.py   # compile_live (refuses what a live host cannot bind); Analyzer: RawFrame -> Result (a line
+                #   recipe: the channel's trace by GEECS-Data-Utils' scope_capture); the flag bits
+  source.py     # LatestSlot (newest frame wins, the rest counted as dropped); PvaSource (one p4p monitor);
+                #   the NTNDArray's numeric attributes kept on the frame
   ioc.py        # Records: the softioc records of PV_CONTRACT.md and posting a Result to them
   __main__.py   # geecs-live-analysis <instance.yaml>: build, iocInit, monitor, analyse forever
 deploy/
@@ -20,6 +23,7 @@ deploy/
   smoke.sh      # the image starts (no network), non-root, names its commit; CI runs it
 tests/
   test_analysis.py  # the core's numbers, the sample, the flags, the refusals
+  test_scope.py     # a line recipe on scope captures: the live charge is the stack reader's, bit for bit
   test_source.py    # the slot; NTNDArray id, stamp and copy
   test_resilience.py  # long text, a dying worker, a raising callback: never a quiet stop
   test_ioc.py       # end to end on loopback: a p4p fake camera in, the real command, aioca reads
@@ -34,8 +38,8 @@ tests/
   new analysis is a GEECS-Analysis measure, never code here.
   `test_scalars_are_the_cores_own` pins it.
 - **Raw frames only.** The stream is the driver's own NTNDArray (an
-  areaDetector camera's `PVA:OUTPUT`), never a frame after a transform or
-  ROI plugin. The frames are then the ones a scan saves, so a recipe
+  areaDetector camera's or a scope's `PVA:OUTPUT`), never a frame after a
+  transform or ROI plugin. The frames are then the ones a scan saves, so a recipe
   means the same thing live and offline. A compressed frame (`codec.name`
   set) is refused, as is one whose pixel count disagrees with its
   dimensions: `source.frame_from_ntndarray` decodes the structure itself
@@ -68,8 +72,19 @@ tests/
   monitor on it sees the frame's other records already posted.
 - **The sample is append-only.** Elements are added only at the end
   (`PV_CONTRACT.md`).
-- **Refused at start:** a line recipe, frame or table inputs, a
-  per-shot-scalar measure, a service measure. `compile_document` refuses
+- **A scope's channel is built as the scan reader builds it.** A line
+  recipe reads one channel (`loading.trace_index`, A = 0) of a scope's
+  capture: the frame `(samples, channels)` and its NDAttributes
+  (`SampleInterval`, `PreTriggerSamples`, `Enabled<CH>` ...) go to
+  GEECS-Data-Utils' `scope_capture`, the builder the `pva_stack` reader
+  uses, and its `[time, volts]` to `analyze_compiled`, so a live charge
+  and the scan's are the same number (`test_the_live_charge_is_the_stack_readers`).
+  A capture the builder refuses (no time axis, the channel off) is that
+  frame's `NoResult`. The host values read the measured channel's volts.
+- **Refused at start:** a line recipe whose input is not the scan's
+  capture stack (`loading.data_type: pva_stack`: a LabVIEW `.tdms` file is
+  not what the stream carries), a stitched trace or auxiliary channels,
+  frame or table inputs, a per-shot-scalar measure, a service measure. `compile_document` refuses
   the inputs itself when no source host is given, as it does for the
   optimizer.
 - **Imports:** GEECS-Analysis, GEECS-Schemas and GEECS-Data-Utils only

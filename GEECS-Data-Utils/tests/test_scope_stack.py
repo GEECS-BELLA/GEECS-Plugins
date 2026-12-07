@@ -27,6 +27,7 @@ from geecs_data_utils.io import (
     ShotRef,
     read_1d_data,
     read_scope_capture,
+    scope_capture,
     scope_channel_names,
     scope_time_axis,
     stack_content_kind,
@@ -514,3 +515,58 @@ def test_the_simulator_stack_reads_as_measured():
     assert capture.pre_trigger_samples == 1500
     assert capture.time[0] == pytest.approx(-1500 * 4e-9)
     assert capture.channel("A").volts.shape == (3000,)
+
+
+# --------------------------------------------------------------------------
+# One builder: a capture from its frame and attributes (a live stream's)
+# --------------------------------------------------------------------------
+
+
+def _stream_attributes(enabled=(1, 1)):
+    """A capture's NDAttributes as a live client receives them from the stream."""
+    attributes = {
+        "SampleInterval": 4e-9,
+        "PreTriggerSamples": 3.0,
+        "ResolutionBits": 12.0,
+    }
+    for k, flag in enumerate(enabled):
+        letter = chr(ord("A") + k)
+        attributes |= {
+            f"Enabled{letter}": float(flag),
+            f"Range{letter}": 0.1,
+            f"Offset{letter}": 0.0,
+        }
+    return attributes
+
+
+def test_a_capture_from_the_stream_is_the_stacks(tmp_path):
+    """The live builder and the stack reader give the same time axis and volts, bit for bit."""
+    volts = _volts()
+    path = write_scope_stack(
+        tmp_path / "s.h5", volts, pre_trigger_samples=3, enabled=[True, True]
+    )
+    for index in range(volts.shape[0]):
+        stored = read_scope_capture(path, index)
+        live = scope_capture(volts[index], _stream_attributes(), index=index)
+        assert np.array_equal(live.time, stored.time)
+        for name in ("A", "B"):
+            assert np.array_equal(live.trace(name).data, stored.trace(name).data)
+        trace = read_1d_data(ShotRef(path, index), _trace_config(1)).data
+        assert np.array_equal(live.trace("B").data, trace)
+
+
+def test_a_stream_capture_is_refused_as_the_stacks_are():
+    volts = _volts()[0]
+    with pytest.raises(
+        ValueError, match="frame 9: capture 0 has no usable SampleInterval"
+    ):
+        scope_capture(volts, {"PreTriggerSamples": 0.0}, source="frame 9")
+    with pytest.raises(ValueError, match="not \\(samples, channels\\)"):
+        scope_capture(volts, _stream_attributes(enabled=(1, 1, 1)))
+    off = scope_capture(volts, _stream_attributes(enabled=(1, 0)))
+    assert [c.name for c in off.channels] == ["A"]
+    with pytest.raises(KeyError, match="channel B is not enabled"):
+        off.channel("B")
+    # A text attribute (the model's name) reads as absent, not as a failure.
+    named = scope_capture(volts, {**_stream_attributes(), "Model": "5242D"})
+    assert [c.name for c in named.channels] == ["A", "B"]

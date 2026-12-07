@@ -90,7 +90,9 @@ geecs_data_utils/
                                #   SampleInterval / PreTriggerSamples, the
                                #   enabled channels by letter
                                #   (read_scope_capture, scope_trace,
-                               #   scope_channel_names)
+                               #   scope_channel_names; scope_capture the
+                               #   one builder from a frame and its
+                               #   attributes, a live stream's too)
                                #   + himg.py: the SDK-free codec for the HASO
                                #   .himg container (header bytes + uint16
                                #   frame; rebuilds byte-identically)
@@ -700,6 +702,12 @@ analyzer reads a Bluesky scan without learning a new concept. For a scope,
   `(samples, channels)`.
 - **Volts as stored**: no trimming (a capture has a fixed length, so there
   is no padding) and no resampling.
+- **One builder, stack and stream.** `scope_capture(frame, attributes)`
+  builds every capture: the stack reader passes the stored frame and the
+  capture's attributes, a live analysis (GeecsLiveAnalysis) the
+  stream's NTNDArray and its attributes, so a trace taken live and read
+  back from the scan's stack are the same array. A rule about the axis or
+  the channels changes there, once.
 - **Joined like a camera**: the EPICS stamp pair is the frame stamp
   (`frame_stamps`), the scope's bare NDAttributes are writer bookkeeping
   and never row columns (`shot_join._native_stamps`), and

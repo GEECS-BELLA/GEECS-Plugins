@@ -27,7 +27,11 @@ never from the device name.  :func:`read_scope_capture` reads one capture
 with its enabled channels only; :func:`scope_trace` one channel as the
 :class:`~geecs_data_utils.io.array1d.Data1DResult` every 1-D consumer
 takes, which is what ``read_1d_data(ShotRef(stack, i),
-Data1DConfig(data_type="pva_stack", trace_index=k))`` returns.  Values are
+Data1DConfig(data_type="pva_stack", trace_index=k))`` returns.
+Both build the capture with :func:`scope_capture` from the frame and its
+attributes, as a live client of the scope's PVA stream does with the
+NTNDArray's, so a trace taken live and read back from the stack are the
+same array.  Values are
 volts as stored: nothing is trimmed (a scope records a fixed length, so
 there is no padding to remove) and nothing is resampled.
 """
@@ -36,7 +40,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Union
+from typing import Mapping, Optional, Union
 
 import h5py
 import numpy as np
@@ -238,18 +242,24 @@ def _column(frame: np.ndarray, column: int) -> np.ndarray:
     return frame if frame.ndim == 1 else frame[:, column]
 
 
+def _number(value: object) -> float:
+    """An attribute's value as a float; absent or not a number reads ``NaN``."""
+    if isinstance(value, (bool, int, float, np.number)):
+        return float(value)
+    return float("nan")
+
+
 def _enabled(
-    f: h5py.File, index: int, column: int, volts: np.ndarray
+    attributes: Mapping[str, object], name: str, volts: np.ndarray
 ) -> Optional[bool]:
-    """Whether channel *column* is on in capture *index*; ``None`` if it cannot say.
+    """Whether channel *name* is on in this capture; ``None`` if it cannot say.
 
     The capture's ``Enabled<CH>`` when it has one; otherwise whether the
     column holds a value.  A channel declared on whose column is all
     ``NaN`` is a frame and a declaration that disagree: ``None``, and the
     channel is refused when asked for (:attr:`ScopeCapture.disagreeing`).
     """
-    name = channel_name(column)
-    declared = _attribute(f.get(ATTRIBUTES_GROUP), f"{ENABLED_PREFIX}{name}", index)
+    declared = _number(attributes.get(f"{ENABLED_PREFIX}{name}"))
     has_values = bool(np.isfinite(volts).any())
     if not np.isfinite(declared):
         return has_values
@@ -276,17 +286,19 @@ def _stamp(f: h5py.File, index: int) -> Optional[float]:
     return float(values[index])
 
 
-def _axis(f: h5py.File, index: int) -> tuple[float, int]:
-    interval = _axis_value(f, SCOPE_SAMPLE_INTERVAL, index)
-    pre = _axis_value(f, SCOPE_PRE_TRIGGER_SAMPLES, index)
+def _axis(
+    attributes: Mapping[str, object], index: int, source: str
+) -> tuple[float, int]:
+    interval = _number(attributes.get(SCOPE_SAMPLE_INTERVAL))
+    pre = _number(attributes.get(SCOPE_PRE_TRIGGER_SAMPLES))
     if not (np.isfinite(interval) and interval > 0):
         raise ValueError(
-            f"{f.filename}: capture {index} has no usable {SCOPE_SAMPLE_INTERVAL} "
+            f"{source}: capture {index} has no usable {SCOPE_SAMPLE_INTERVAL} "
             f"({interval!r})"
         )
     if not (np.isfinite(pre) and pre >= 0 and abs(pre - round(pre)) < 1e-6):
         raise ValueError(
-            f"{f.filename}: capture {index} has no usable "
+            f"{source}: capture {index} has no usable "
             f"{SCOPE_PRE_TRIGGER_SAMPLES} ({pre!r}): a whole number of samples"
         )
     return interval, int(round(pre))
@@ -300,15 +312,88 @@ def _capture(f: h5py.File, index: int) -> ScopeCapture:
             f"{f.filename}"
         )
     count = _channel_count(f, frames)
-    frame = np.asarray(frames[index])
-    interval, pre = _axis(f, index)
     group = f.get(ATTRIBUTES_GROUP)
+    attributes: dict[str, float] = {
+        name: _axis_value(f, name, index)
+        for name in (SCOPE_SAMPLE_INTERVAL, SCOPE_PRE_TRIGGER_SAMPLES)
+    }
+    attributes[RESOLUTION_BITS] = _attribute(group, RESOLUTION_BITS, index)
+    for column in range(count):
+        for prefix in (ENABLED_PREFIX, RANGE_PREFIX, OFFSET_PREFIX):
+            key = f"{prefix}{channel_name(column)}"
+            attributes[key] = _attribute(group, key, index)
+    return scope_capture(
+        np.asarray(frames[index]),
+        attributes,
+        index=index,
+        stamp=_stamp(f, index),
+        source=str(f.filename),
+    )
+
+
+def scope_capture(
+    frame: np.ndarray,
+    attributes: Mapping[str, object],
+    *,
+    index: int = 0,
+    stamp: Optional[float] = None,
+    source: str = "capture",
+) -> ScopeCapture:
+    """One capture from its frame and its NDAttributes: the one builder.
+
+    The stack reader (:func:`read_scope_capture`, and so ``read_1d_data``'s
+    ``pva_stack``) and a live client of the scope's PVA stream (a live
+    analysis) both build a capture here, so a trace taken live and the same
+    capture read back from the scan's stack are the same array.
+
+    Parameters
+    ----------
+    frame : np.ndarray
+        ``(samples, channels)`` volts, the channel axis fastest (the stack's
+        frame, and the stream's NTNDArray with its dimensions reversed);
+        ``(samples,)`` is channel A alone.
+    attributes : Mapping[str, object]
+        NDAttribute name to value. ``SampleInterval`` and
+        ``PreTriggerSamples`` are required; ``Enabled<CH>``, ``Range<CH>``,
+        ``Offset<CH>`` and ``ResolutionBits`` are read when present. An
+        absent or non-numeric value reads as absent.
+    index : int
+        The capture's frame index (named in errors and kept on the capture).
+    stamp : float, optional
+        The capture's stamp in Unix seconds.
+    source : str
+        What the capture came from, named in an error.
+
+    Raises
+    ------
+    ValueError
+        Not ``(samples, channels)``, or no usable time axis.
+    """
+    frame = np.asarray(frame)
+    if frame.ndim not in (1, 2) or (frame.ndim == 2 and frame.shape[1] > _MAX_CHANNELS):
+        raise ValueError(
+            f"{source}: a capture of shape {frame.shape} is not (samples, channels)"
+        )
+    count = 1 if frame.ndim == 1 else int(frame.shape[1])
+    declared = [
+        channel_column(key[len(ENABLED_PREFIX) :])
+        for key in attributes
+        if key.startswith(ENABLED_PREFIX)
+        and len(key) == len(ENABLED_PREFIX) + 1
+        and key[-1].isupper()
+    ]
+    if declared and max(declared) >= count:
+        raise ValueError(
+            f"{source}: Enabled attributes for {max(declared) + 1} channel(s) "
+            f"but a capture of shape {frame.shape}; not (samples, channels)"
+        )
+    interval, pre = _axis(attributes, index, source)
     channels = []
     disagreeing = []
     for column in range(count):
         volts = _column(frame, column)
         name = channel_name(column)
-        enabled = _enabled(f, index, column, volts)
+        enabled = _enabled(attributes, name, volts)
         if enabled is None:
             disagreeing.append(name)
             continue
@@ -319,8 +404,8 @@ def _capture(f: h5py.File, index: int) -> ScopeCapture:
                 name=name,
                 column=column,
                 volts=volts,
-                range_v=_attribute(group, f"{RANGE_PREFIX}{name}", index),
-                offset_v=_attribute(group, f"{OFFSET_PREFIX}{name}", index),
+                range_v=_number(attributes.get(f"{RANGE_PREFIX}{name}")),
+                offset_v=_number(attributes.get(f"{OFFSET_PREFIX}{name}")),
             )
         )
     return ScopeCapture(
@@ -329,8 +414,8 @@ def _capture(f: h5py.File, index: int) -> ScopeCapture:
         channels=tuple(channels),
         sample_interval=interval,
         pre_trigger_samples=pre,
-        resolution_bits=_attribute(group, RESOLUTION_BITS, index),
-        stamp=_stamp(f, index),
+        resolution_bits=_number(attributes.get(RESOLUTION_BITS)),
+        stamp=stamp,
         disagreeing=tuple(disagreeing),
     )
 
@@ -433,6 +518,7 @@ __all__ = [
     "channel_column",
     "channel_name",
     "read_scope_capture",
+    "scope_capture",
     "scope_channel_names",
     "scope_time_axis",
     "scope_trace",
