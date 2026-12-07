@@ -5,6 +5,14 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to semantic versioning.
 
 
+## [0.2.0] - 2026-12-07
+
+### Added
+
+- GeecsLiveAnalysis: the recipe's steps changed while the analysis runs (live_steps) (#1526)
+- GeecsLiveAnalysis: a line recipe on a scope's captures, its trace built by the scan reader's one builder (#1527)
+
+
 ## [0.1.0] - 2026-12-05
 
 ### Added
