@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -438,3 +439,120 @@ def test_the_side_rows_may_come_first(paths, tmp_path):
         run({**paths, "trajectory_table": flipped}, "FrontCam").extras["energy"].data
     )
     np.testing.assert_array_equal(before, after)
+
+
+# --- A stored row converted to the raw frame by a measured map ---
+
+RAW_W, RAW_H = 240, 90
+
+
+def stored_to_raw(a, b, **change):
+    """A map placing the 200×60 stored image at raw origin (25, 10), flipped by a, b."""
+    fields = dict(
+        a=a,
+        b=b,
+        x0=25 if a == 1 else 25 + W - 1,
+        y0=10 if b == 1 else 10 + H - 1,
+        width=RAW_W,
+        height=RAW_H,
+        binning=1,
+        reverse_x=0,
+        reverse_y=0,
+        offset_x=0,
+        offset_y=0,
+        measured_from="Scan002 raw frame against Scan001 stored image",
+    )
+    fields.update(change)
+    return calibration.StoredToRaw(**fields)
+
+
+def stored_row(paths, note=""):
+    row = dict(read_table(paths["camera_table"]).row(3))
+    assert row["camera"] == "OldCam"
+    return {**row, "theta_deg": "1.5", "note": note}
+
+
+def write_row(path: Path, row) -> Path:
+    path.write_text("\t".join(row) + "\n" + "\t".join(row.values()) + "\n")
+    return path
+
+
+def full_screen_position(row, c, r):
+    """Layer 1 at any pixel, rows included: the rotation's sign matters here."""
+    theta = math.radians(float(row["theta_deg"]))
+    return float(row["s_ref_mm"]) + float(row["sign"]) * float(row["k_mm_per_px"]) * (
+        (c - float(row["c_ref"])) * math.cos(theta)
+        + (r - float(row["r_ref"])) * math.sin(theta)
+    )
+
+
+@pytest.mark.parametrize("a, b", [(1, 1), (1, -1), (-1, 1), (-1, -1)])
+def test_a_converted_row_gives_each_physical_pixel_its_energy(paths, tmp_path, a, b):
+    m = stored_to_raw(a, b)
+    parent = stored_row(paths)
+    converted = calibration.raw_ad_row(parent, m)
+    rng = np.random.default_rng(1)
+    cl, rl = np.arange(W), np.arange(H)
+    inside = np.ix_(m.y0 + b * rl, m.x0 + a * cl)
+    raw = np.zeros((RAW_H, RAW_W), dtype=np.uint16)
+    raw[inside] = (rng.random((H, W)) * 100).astype(np.uint16)
+    stored = raw[inside]
+    old = run(
+        {**paths, "camera_table": write_row(tmp_path / "lv.tsv", parent)},
+        "OldCam",
+        raw=stored,
+        frame="labview_stored",
+    )
+    new = run(
+        {**paths, "camera_table": write_row(tmp_path / "raw.tsv", converted)},
+        "OldCam",
+        raw=raw,
+    )
+    e_old = old.extras["energy"].data
+    e_new = new.extras["energy"].data[m.x0 + a * cl]
+    np.testing.assert_array_equal(np.isnan(e_old), np.isnan(e_new))
+    np.testing.assert_allclose(e_new, e_old, rtol=1e-12)
+    np.testing.assert_allclose(
+        new.extras["counts"].data[m.x0 + a * cl], old.extras["counts"].data
+    )
+    # The rotation, at pixels off r_ref: the same screen position.
+    for c, r in [(0, 0), (W - 1, H - 1), (50, 7)]:
+        assert full_screen_position(
+            converted, m.x0 + a * c, m.y0 + b * r
+        ) == pytest.approx(full_screen_position(parent, c, r), abs=1e-9)
+
+
+def test_a_converted_row_names_its_parent_and_the_raw_camera(paths):
+    m = stored_to_raw(-1, 1, reverse_x=1, offset_x=8, offset_y=4)
+    converted = calibration.raw_ad_row(stored_row(paths, note="screw at col 100"), m)
+    assert converted["frame"] == "raw_ad"
+    assert converted["sign"] == "1"
+    assert float(converted["c_ref"]) == m.x0 - 100
+    assert (converted["width"], converted["height"]) == (str(RAW_W), str(RAW_H))
+    assert (converted["reverse_x"], converted["offset_x"], converted["offset_y"]) == (
+        "1",
+        "8",
+        "4",
+    )
+    assert (converted["fiducial_scan"], converted["fitted_by"]) == ("Scan001", "test")
+    note = converted["note"]
+    assert f"a=-1 b=1 x0={m.x0} y0={m.y0}" in note
+    assert "Scan002 raw frame against Scan001 stored image" in note
+    assert note.endswith("parent's note: screw at col 100")
+
+
+@pytest.mark.parametrize(
+    "change, row_change, needle",
+    [
+        ({}, {"frame": "raw_ad"}, "fitted in raw_ad, not labview_stored"),
+        ({"b": 2}, {}, "a and b must be"),
+        ({"binning": 2}, {}, "binning 1, the raw frame is binned 2"),
+        ({}, {"binning": ""}, "has no binning"),
+        ({"width": W}, {}, "outside the raw frame's 200"),
+        ({"y0": 40}, {}, "outside the raw frame's 90"),
+    ],
+)
+def test_a_conversion_is_refused(paths, change, row_change, needle):
+    row = {**stored_row(paths), **row_change}
+    with pytest.raises(ValueError, match=needle):
+        calibration.raw_ad_row(row, dataclasses.replace(stored_to_raw(1, 1), **change))

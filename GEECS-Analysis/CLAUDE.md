@@ -261,6 +261,10 @@ the energy, `p/B`, the column sums and the spectrum per MeV are 1D extras
 on the frame's own sensor columns (its `energy_per_column` sidecar). A row
 fitted in another frame than the recipe's (`raw_ad`, `labview_stored`) is
 refused: a LabVIEW image is mirrored and cropped against the raw sensor's.
+`raw_ad_row` rewrites a `labview_stored` row for the raw frame from a
+measured map (`StoredToRaw`: flips and the stored image's origin on the
+sensor), pixel for pixel at equal binning only; the new row's `note` names
+the map, what it was measured from and its parent.
 A row holds only at its own binning, sensor offset and reversal, which a
 frame cannot state: a frame taken at another offset is mapped shifted.
 The scan-median field check is not the measure's (it sees one shot): it

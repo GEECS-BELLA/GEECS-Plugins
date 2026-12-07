@@ -117,6 +117,118 @@ def _parse_row(row: Mapping[str, str]) -> CameraRow:
     return parsed
 
 
+@dataclass(frozen=True)
+class StoredToRaw:
+    """A measured map from a LabVIEW-stored image to the raw sensor frame.
+
+    Stored pixel ``(cl, rl)`` is raw pixel ``(x0 + a·cl, y0 + b·rl)``;
+    ``a = -1`` is a stored image mirrored left-right, ``b = -1`` one
+    mirrored top-bottom. ``x0``/``y0`` place the stored image's pixel 0 on
+    the raw frame. ``width``, ``height``, ``binning``, ``reverse_x``,
+    ``reverse_y``, ``offset_x`` and ``offset_y`` are the raw camera's
+    settings the raw frame was taken at (areaDetector's), which the
+    converted row then holds for. ``measured_from`` names the images the
+    map was measured on.
+    """
+
+    a: int
+    b: int
+    x0: int
+    y0: int
+    width: int
+    height: int
+    binning: int
+    reverse_x: int
+    reverse_y: int
+    offset_x: int
+    offset_y: int
+    measured_from: str
+
+
+def raw_ad_row(row: Mapping[str, str], transform: StoredToRaw) -> dict[str, str]:
+    """A ``labview_stored`` camera row rewritten for the raw frame, by a measured map.
+
+    With ``cl = a·(cr − x0)`` and ``rl = b·(rr − y0)``, layer 1 holds on
+    the raw frame with ``c_ref' = x0 + a·c_ref``, ``r_ref' = y0 + b·r_ref``,
+    ``sign' = a·sign`` and ``θ' = a·b·θ``: every physical pixel keeps its
+    screen position, so its energy. ``k`` is unchanged, so the two frames
+    must share their binning; the map is pixel for pixel, so a LabVIEW path
+    that decimated or rescaled is not such a map and must not be converted.
+    The new row's sensor cells are the raw camera's, its fiducials, fitter
+    and date its parent's, and its ``note`` starts with the map and what it
+    was measured from, so a converted row always names its stored parent.
+    Refused: a row not fitted on a stored image, a flip other than ±1, a
+    binning the row lacks or the raw camera does not share, and a stored
+    image that does not fit inside the raw frame.
+    """
+    parent = _parse_row(row)
+    name = parent.camera
+    if parent.frame != "labview_stored":
+        raise ValueError(
+            f"camera {name}: its row is fitted in {parent.frame}, not labview_stored"
+        )
+    if transform.a not in (-1, 1) or transform.b not in (-1, 1):
+        raise ValueError(f"camera {name}: a and b must be +1 or -1")
+    binning = row.get("binning", "").strip()
+    if not binning:
+        raise ValueError(
+            f"camera {name}: its row has no binning, so the map's binning cannot be checked"
+        )
+    if int(float(binning)) != transform.binning:
+        raise ValueError(
+            f"camera {name}: the row was fitted at binning {int(float(binning))}, the raw "
+            f"frame is binned {transform.binning}: k and the pixels differ, not a flip and shift"
+        )
+    corners = (
+        (
+            transform.x0,
+            transform.x0 + transform.a * (parent.width - 1),
+            transform.width,
+        ),
+        (
+            transform.y0,
+            transform.y0 + transform.b * (parent.height - 1),
+            transform.height,
+        ),
+    )
+    for first, last, size in corners:
+        if min(first, last) < 0 or max(first, last) > size - 1:
+            raise ValueError(
+                f"camera {name}: the stored image maps to raw pixels {first}..{last}, "
+                f"outside the raw frame's {size}"
+            )
+    a, b = transform.a, transform.b
+    note = (
+        f"raw_ad from the labview_stored row: stored (cl, rl) -> raw "
+        f"(x0 + a*cl, y0 + b*rl) with a={a} b={b} x0={transform.x0} y0={transform.y0}, "
+        f"measured from {transform.measured_from}"
+    )
+    parent_note = row.get("note", "").strip()
+    converted = dict(row)
+    converted.update(
+        frame="raw_ad",
+        sign=str(a * parent.sign),
+        c_ref=_number(transform.x0 + a * parent.c_ref),
+        r_ref=_number(transform.y0 + b * parent.r_ref),
+        theta_deg=_number(a * b * parent.theta_deg),
+        width=str(transform.width),
+        height=str(transform.height),
+        binning=str(transform.binning),
+        reverse_x=str(transform.reverse_x),
+        reverse_y=str(transform.reverse_y),
+        offset_x=str(transform.offset_x),
+        offset_y=str(transform.offset_y),
+        note=f"{note}; parent's note: {parent_note}" if parent_note else note,
+    )
+    _parse_row(converted)
+    return converted
+
+
+def _number(value: float) -> str:
+    """A cell for *value*: exact (``repr``), and ``0.0`` never ``-0.0``."""
+    return repr(float(value) + 0.0)
+
+
 def screen_table(table: Table, screen: str) -> ScreenTable:
     """The trajectory rows of *screen*, sorted by screen position, in mm.
 
