@@ -145,6 +145,8 @@ class Records:
         # its value): it is counted here and worded in SettingsError_RBV.
         self.refused = builder.longIn("Refused_RBV", initial_value=0)
         self._refused = 0
+        #: Frames analysed with steps that changed before the result was posted.
+        self.superseded = 0
         self._checked = (
             None  # (text as put, canonical text, compiled): validate's answer
         )
@@ -252,6 +254,13 @@ class Records:
         """Post one frame's result, every value with the frame's stamp."""
         stamp = result.timestamp
         with self._lock:
+            # Under the lock a put's records are shown with: either this
+            # sample is posted before the new revision is, or it is not posted.
+            if self.analyzer.superseded(result):
+                self.superseded += 1
+                self.received.set(self.slot.received)
+                self.dropped.set(self.slot.dropped + self.superseded)
+                return
             self.analysed += 1
             for key, record in self.scalars.items():
                 record.set(result.scalars[key], timestamp=stamp)
@@ -268,7 +277,7 @@ class Records:
             # sample sees the frame's other records already posted.
             self.sample.set(list(result.sample), timestamp=stamp)
             self.received.set(self.slot.received)
-            self.dropped.set(self.slot.dropped)
+            self.dropped.set(self.slot.dropped + self.superseded)
             self.analysed_rec.set(self.analysed)
             if result.error:
                 self.last_error.set(fit_text(result.error))

@@ -248,6 +248,15 @@ class Analyzer:
         """Back to the recipe file's steps, as read at the start."""
         self._take(self.file_steps, self._file_recipe)
 
+    def superseded(self, result: Result) -> bool:
+        """Whether the steps changed while *result*'s frame was being analysed.
+
+        Such a result is not posted: a client that reads the revision after
+        its put completes must never then be handed a sample of the steps
+        before it.
+        """
+        return result.revision < self.revision
+
     def revert_if(self, revision: int) -> bool:
         """Back to the file's steps if *revision* is still the one running; whether it was."""
         with self._swap:

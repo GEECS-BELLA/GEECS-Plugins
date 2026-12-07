@@ -72,7 +72,7 @@ default, would read a failed analysis as no beam.
 | Record | Type | What |
 |---|---|---|
 | `Received_RBV` | longin | frames the stream delivered since start |
-| `Dropped_RBV` | longin | frames dropped by the analysis: replaced by a newer one before they were analysed. The analysis takes the newest frame, so a rising count means the recipe is slower than the camera. Frames the PVA monitor's own queue squashed are not counted; the gap between consecutive `UniqueId`s is the camera's full count |
+| `Dropped_RBV` | longin | frames dropped by the analysis: replaced by a newer one before they were analysed, or analysed with steps that changed before the result could be posted (below, "Settings"). The analysis takes the newest frame, so a rising count means the recipe is slower than the camera. Frames the PVA monitor's own queue squashed are not counted; the gap between consecutive `UniqueId`s is the camera's full count |
 | `Analysed_RBV` | longin | frames analysed since start |
 | `Recipe_RBV` | long string | `<recipe file>@<first 12 hex of its sha256>`: the recipe every result came from |
 | `Core_RBV` | long string | `geecs-analysis <version> @<commit>`: the analysis core that computed every result, and the commit its image was built from (no commit outside the image). The same recipe gives the scan's numbers only under the same core |
@@ -96,7 +96,7 @@ are the file's and cannot be put.
 | `Steps_RBV` | long string (4096) | the steps running, in one spelling: JSON with sorted keys and no spaces, each step its name and the parameters that differ from the step's defaults, as validated (`"10"`, `10` and `10.0` are one level) |
 | `Revert` | bo | put 1: the recipe file's steps again, as read at the start |
 | `Edited_RBV` | bi | `File`, or `Edited` while the steps running differ from the file's, compared as validated |
-| `Revision_RBV` | longin | counts every change of the steps taken since the start, a revert included; 0 is the file as started. Posted before the sample of the first frame computed with it. **A loop that must not act across a change of its measurement puts this in its snapshot** (it trips `Changed`), and sees an edit lost to a restart the same way |
+| `Revision_RBV` | longin | counts every change of the steps taken since the start, a revert included; 0 is the file as started. Posted before the sample of the first frame computed with it, and no sample computed with an older revision is posted after it: a frame in analysis when the steps change is dropped, counted in `Dropped_RBV`. **A loop that must not act across a change of its measurement puts this in its snapshot** (it trips `Changed`), and sees an edit lost to a restart the same way |
 | `Applied_RBV` | long string | what computes a frame now: `Recipe_RBV`'s identity, then `+<first 12 hex of the sha256 of Steps_RBV>` while edited. The same steps in two spellings are one identity |
 | `Refused_RBV` | longin | puts of steps refused since the start, and reverts the analysis made itself (below) |
 | `SettingsError_RBV` | long string | why the last put was refused; empty after one that was taken |

@@ -315,6 +315,21 @@ def test_a_frame_carries_the_revision_it_was_computed_with(live_instance_path):
     assert result.revision == 1 and result.applied == analyzer.applied
 
 
+def test_a_result_of_steps_changed_since_is_superseded(live_instance_path):
+    import json
+
+    analyzer = make(live_instance_path)
+    data = spot()
+    before = analyzer.analyze(RawFrame(data, 1, 1700000000.0))
+    assert not analyzer.superseded(before)
+    analyzer.apply_steps(json.dumps(EDIT))  # put while frame 1 was in analysis
+    assert analyzer.superseded(before)  # not to be posted under revision 1
+    after = analyzer.analyze(RawFrame(data, 2, 1700000001.0))
+    assert not analyzer.superseded(after)
+    analyzer.revert()  # edit to edit, or back to the file: the same rule
+    assert analyzer.superseded(after)
+
+
 def test_a_frame_too_long_in_analysis_is_overdue_only_with_steps_put(
     live_instance_path,
 ):
