@@ -69,7 +69,22 @@
 
   var composer = window.GEECS_SWEEP.create($("sweep-composer"), function (payload, signal) {
     return api("/api/trajectory", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(payload), signal: signal});
-  }, recalc);
+  }, recalc, axisReadback);
+
+  // An axis's live value for the composer: a catalog entry reads its target,
+  // a settable (or a typed Device:Variable) itself; a pseudo has no single
+  // readback (null). The page binds nothing: this is a display read only.
+  function axisReadback(name) {
+    var entry = (S.variables || []).filter(function (v) { return v.name === name; })[0];
+    var target = entry ? entry.target : null;
+    if (!target) {
+      var s = settableMatch(name);
+      target = s ? s.name : (!entry && name.indexOf(":") > 0 ? name : null);
+    }
+    if (!target) return null;
+    var units = (settableFor(target) || {}).units;
+    return api("/api/readback?variable=" + encodeURIComponent(target) + (units ? "&units=" + encodeURIComponent(units) : ""));
+  }
 
   /* ------------------------------------------------------------- errors */
 

@@ -44,11 +44,14 @@
     return {num: num, step: num < 2 ? null : pointsToStep(start, stop, num)};
   }
   function stepText(step) { return step == null ? "" : String(Number(step.toPrecision(10))); }
-  function create(root, api, changed) {
+  /* readback(name) → Promise of {ok, value, units, age_s, detail} for one
+     variable's live reading, or null when it has no single one (a pseudo). */
+  function create(root, api, changed, readback) {
     var axes = [{axis: "", kind: "range", relative: false, start: 0, stop: 1, num: 11}],
         tab = "axes", combine = "zip", snake = false, kind = "spiral", order = "authored", seed = "", seedBad = false,
         pair = [{axis: "", relative: false}, {axis: "", relative: false}],
-        params = {}, result = null, current = null, generation = 0, timer, controller;
+        params = {}, result = null, current = null, generation = 0, timer, controller,
+        now = {}, nowTimer = null;
     var $ = function (id) { return root.querySelector("#" + id); };
     var patterns = {
       spiral: [["x_center", "X center", 0], ["y_center", "Y center", 0], ["x_range", "X width", 10], ["y_range", "Y width", 10], ["dr", "Radial step", 1], ["nth", "First-ring points", 16, true], ["dr_y", "Y radial step (optional)", ""], ["tilt", "Tilt (radians)", 0]],
@@ -80,6 +83,7 @@
       row.appendChild(head);
       var fields = node("div", {class: "sweep-axis-fields"}), variable = field("Variable", "axis", a.axis, "text");
       variable.querySelector("input").setAttribute("list", "sweep-variables"); variable.querySelector("input").placeholder = "Choose or type Device:Variable";
+      variable.appendChild(node("span", {class: "hint", "data-now": "true"}));
       fields.appendChild(variable);
       if (!pattern) {
         fields.appendChild(select("Spacing", "kind", a.kind, [["range", "Linear range"], ["list", "Position list"], ["log", "Logarithmic"]]));
@@ -96,6 +100,61 @@
       if (!pattern && a.kind === "range") row.appendChild(node("span", {class: "hint", "data-step-hint": "true"}));
       if (!pattern && a.kind === "list") { var count = node("span", {class: "hint", "data-list-count": "true"}); row.appendChild(count); listCount(row, a.positions); }
       return row;
+    }
+    /* The variable's live value, beside its field: read when it is picked and
+       every NOW_S while the composer shows; never sent. */
+    var NOW_S = 2000;
+    function fmtNow(x) {
+      var m = Math.abs(x);
+      return m !== 0 && (m >= 1e5 || m < 1e-3) ? x.toExponential(3) : String(Number(x.toPrecision(6)));
+    }
+    function nowText(name) {
+      var r = now[name];
+      if (!name) return "";
+      if (r === undefined) return "Now: reading…";
+      if (r === null) return "Now: no single readback";
+      if (!r.ok || r.value == null) return "Now: — " + (r.detail || "no reading");
+      return "Now: " + fmtNow(r.value) + (r.units ? " " + r.units : "") + (r.age_s != null && r.age_s >= 10 ? " · " + Math.round(r.age_s) + " s old" : "");
+    }
+    function showNow() {
+      root.querySelectorAll("[data-axis]").forEach(function (row) {
+        var input = row.querySelector('[data-field="axis"]'), hint = row.querySelector("[data-now]");
+        if (input && hint) hint.textContent = nowText(input.value.trim());
+      });
+    }
+    function readNow(name) {
+      if (!readback || !name) return Promise.resolve(null);
+      var asked = readback(name);
+      if (!asked) { now[name] = null; showNow(); return Promise.resolve(null); }
+      return asked.then(function (r) { now[name] = r; showNow(); return r; })
+        .catch(function (e) { now[name] = {ok: false, detail: e.message}; showNow(); return null; });
+    }
+    function pollNow() {
+      if (root.hidden || document.hidden) return;
+      var names = {};
+      axes.concat(pair).forEach(function (a) { var n = String(a.axis || "").trim(); if (n) names[n] = true; });
+      Object.keys(names).forEach(readNow);
+    }
+    /* A newly picked absolute variable starts the scan where it is now: a
+       range axis's start, a pattern's center on that axis. A relative axis
+       (offsets), a list, a log axis and a typed-over value are left alone. */
+    function seedStart(row, name) {
+      var isPattern = row.dataset.pattern === "true", i = Number(row.dataset.axis);
+      var a = (isPattern ? pair : axes)[i];
+      readNow(name).then(function (r) {
+        if (!r || !r.ok || r.value == null || String(a.axis).trim() !== name || a.relative) return;
+        var value = Number(r.value.toPrecision(6));
+        if (!isPattern) {
+          if (a.kind !== "range") return;
+          a.start = value;
+          if (a.keep === "step") { var r2 = stepToPoints(a.start, a.stop, a.step); if (r2) a.num = r2.num; }
+        } else {
+          var key = i ? "y_center" : "x_center";
+          if (!patterns[kind].some(function (p) { return p[0] === key; })) return;
+          params[key] = value;
+        }
+        render(); update();
+      });
     }
     function badStep(a) {
       return Number.isFinite(num_(a.start)) && Number.isFinite(num_(a.stop)) ? "Step: enter a non-zero number; points unchanged." : "Enter start and stop first; points unchanged.";
@@ -137,6 +196,7 @@
       var group = node("div", {class: "fields", "data-params": "true"});
       patterns[kind].forEach(function (p) { group.appendChild(field(p[1], p[0], params[p[0]] == null ? p[2] : params[p[0]])); });
       $("sweep-pattern-fields").appendChild(group);
+      showNow();
     }
     function axisRef(a, i, relative) {
       if (!a.axis.trim()) throw new Error("Choose a variable for axis " + (i + 1) + ".");
@@ -219,11 +279,17 @@
       if (key === "positions") listCount(row, a.positions);
       if (row && a.kind === "range" && ["start", "stop", "num", "step"].indexOf(key) >= 0) linkStep(row, a, key);
       if (key === "kind") { if (a.num == null) a.num = 11; render(); }
+      if (key === "axis") { var hint = row.querySelector("[data-now]"); if (hint) hint.textContent = nowText(String(a.axis).trim()); }
       update();
     }
     root.addEventListener("input", function (e) { if (e.target.tagName !== "SELECT" && e.target.type !== "checkbox") edit(e); });
     root.addEventListener("change", function (e) {
       if (e.target.tagName === "SELECT" || e.target.type === "checkbox") edit(e);
+      else if (e.target.dataset.field === "axis") {
+        var picked = e.target.value.trim(), row = e.target.closest("[data-axis]"),
+            item = (row.dataset.pattern === "true" ? pair : axes)[Number(row.dataset.axis)];
+        if (picked && picked !== item.seededFor) { item.seededFor = picked; seedStart(row, picked); }
+      }
       else if (e.target.dataset.field === "step") {
         /* Typing is left alone; leaving the field shows the step that will run. */
         var row = e.target.closest("[data-axis]"), a = axes[Number(row.dataset.axis)], r = stepToPoints(a.start, a.stop, a.step);
@@ -245,6 +311,8 @@
     $("sweep-seed").addEventListener("input", function () { seed = this.value; seedBad = !!(this.validity && this.validity.badInput); update(); });
     $("sweep-pattern").addEventListener("change", function () { kind = this.value; params = {}; render(); update(); });
     render();
+    nowTimer = setInterval(pollNow, NOW_S);
+    document.addEventListener("visibilitychange", pollNow);
     return {
       value: build,
       result: function () { return result; },

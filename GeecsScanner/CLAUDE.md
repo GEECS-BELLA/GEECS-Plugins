@@ -418,6 +418,14 @@ points (points = round(|span| / |step|) + 1, the step snapped to (stop − start
 It is never submitted — the payload stays the schema's `RangeAxis {start, stop,
 num}` — and the server preview stays the authority on positions.
 
+**Now** under each axis's variable is its live value (`/api/readback` on
+the catalog entry's `target`, a settable's name, or a typed
+`Device:Variable`; a pseudo has no single reading), read when the variable
+is picked and every 2 s while the composer shows. A newly picked absolute
+variable seeds a range axis's start, or a pattern's center on that axis,
+with that value: a display read and a default, never a binding, and never
+for a relative, list or log axis.
+
 **Random order** sends `order: "random"` and the seed when one is typed (a
 blank seed is omitted and the worker draws one per run; a seed the number
 field cannot parse is refused, never sent as blank). It clears and disables
