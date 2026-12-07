@@ -167,3 +167,24 @@ def test_a_random_order_sweep_says_so_in_its_line():
         "sweep M 0 → 1 · 3 steps · random order · 2 shots/step"
     )
     assert summary.planned_shots == 6
+
+
+def test_a_center_out_sweep_names_its_center():
+    summary = summarize_item(
+        _item(
+            "sweep",
+            [[]],
+            sweep={
+                "trajectory": {
+                    "kind": "axes",
+                    "axes": [
+                        {"axis": "M", "kind": "range", "start": 0, "stop": 1, "num": 3}
+                    ],
+                },
+                "order": "center_out",
+                "center": 0.5,
+            },
+            shots_per_step=1,
+        )
+    )
+    assert "center-out from 0.5" in summary.text

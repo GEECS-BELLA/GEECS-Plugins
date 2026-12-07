@@ -110,6 +110,13 @@ cell mapping is unchanged). The time order is the rows' own order. A
 shuffled grid emits one trajectory dimension (`shape` = `[num_points]`, no
 per-axis dimension hints, `snaking` all false): its events are no raster.
 
+**A center-out sweep** (`sweep.order == "center_out"`, `sweep.center` the
+first axis's value it starts from) visits the position nearest the center,
+then alternates outward along the first axis — the nearest below, the
+nearest above — (`geecs_bluesky.trajectory.center_out_order`); one axis
+or axes moving together only. Its `bin_number` is the authored position's,
+as for a random order.
+
 `sweep_first_axis` is `[start, end, first_increment]`, the legacy ScanInfo
 projection: the first axis's spacing list for axes sweeps, otherwise its
 ordered pattern points. Repeated values are retained; a singleton's increment

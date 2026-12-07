@@ -123,7 +123,7 @@ class RunProgress(BaseModel):
     bin_number: Optional[int] = Field(
         default=None,
         description="The latest row's bin: its place in the authored order, which a "
-        "random-order sweep visits shuffled; None for a run with no ``motors``",
+        "random or centre-out sweep visits out of order; None for a run with no ``motors``",
     )
     positions: list[AxisPosition] = Field(
         default_factory=list,
@@ -453,7 +453,7 @@ class _RowPosition:
     The start's ``motors`` name the scanned devices; the row stream's
     descriptor names each one's column (its hinted field, else the first
     key the device owns).  The step counts the bin changes, so a
-    random-order sweep's visits count 1, 2, 3 while their bins jump.
+    random or centre-out sweep's visits count 1, 2, 3 while their bins jump.
     """
 
     def __init__(self, start: dict) -> None:

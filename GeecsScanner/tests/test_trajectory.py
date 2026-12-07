@@ -395,6 +395,14 @@ def test_a_random_preview_names_each_visit_s_authored_bin(client):
     assert client.post("/api/trajectory", json=payload()).json()["bins"] is None
 
 
+def test_a_center_out_preview_visits_nearest_first_with_authored_bins(client):
+    body = payload(count=5)
+    body.update(order="center_out", center=0.4)
+    result = client.post("/api/trajectory", json=body).json()
+    assert result["axes"][0]["positions"] == [0.5, 0, 1, -0.5, -1]
+    assert result["bins"] == [4, 3, 5, 2, 1]
+
+
 def test_a_random_preview_without_a_seed_keeps_points_and_bins_together(client):
     body = payload(count=7)
     body["order"] = "random"

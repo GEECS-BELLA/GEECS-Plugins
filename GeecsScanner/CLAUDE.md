@@ -439,6 +439,14 @@ visit's authored bin (`TrajectoryOut.bins`, drawn under one seed with the
 points), and the view labels a random order's x "Visit" with a Bin column:
 the bin, not the visit, is the s-file's `Bin #`.
 
+**Centre-out** sends `order: "center_out"` and `center`, exclusive with
+Random order (both clear snake). The Centre field is filled from axis 1's
+Now reading (0 while axis 1 is relative) when the box is ticked or axis 1
+is picked, until the operator types one, which is never replaced. The box
+is disabled for a pattern or a multi-axis grid, and a payload that reaches
+that shape anyway is refused in `build()` with the reason. The order is the
+server's (`trajectory.center_out_order`); the page never computes it.
+
 `sweep-composer.js` owns editing and numeric list parsing; `trajectory-view.js`
 only renders server results and can be reused independently of the form.
 Lists accept numeric comma/tab/space/newline values, preserving repeats. There

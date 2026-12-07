@@ -13,7 +13,7 @@ preview can therefore work without a live readback, namespace or gateway.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 from functools import reduce
 from operator import add
@@ -88,14 +88,51 @@ def with_seed(sweep: Sweep) -> Sweep:
     return sweep.model_copy(update={"seed": secrets.randbelow(2**32)})
 
 
+def center_out_order(positions: Sequence[float], center: float) -> list[int]:
+    """Zero-based indices of *positions* visited outward from *center*.
+
+    The position nearest *center* first (the earliest of equals), then
+    alternately the nearest at or below that start and the nearest above it,
+    until both sides are spent; a side that runs out leaves the rest to the
+    other. Equal positions keep their authored order.
+    """
+    if not positions:
+        return []
+    first = min(range(len(positions)), key=lambda i: (abs(positions[i] - center), i))
+    origin = positions[first]
+    rest = [i for i in range(len(positions)) if i != first]
+    below = sorted(
+        (i for i in rest if positions[i] <= origin),
+        key=lambda i: (origin - positions[i], i),
+    )
+    above = sorted(
+        (i for i in rest if positions[i] > origin),
+        key=lambda i: (positions[i] - origin, i),
+    )
+    order = [first]
+    for k in range(max(len(below), len(above))):
+        order.extend(side[k] for side in (below, above) if k < len(side))
+    return order
+
+
 def visit_order(sweep: Sweep, n: int) -> list[int]:
     """Zero-based authored indices in the order a sweep of *n* positions visits them.
 
     The identity for ``order="authored"``; a seeded permutation for
     ``order="random"`` (a sweep without a seed gets a fresh one, as a
-    preview does — the plan fixes it first with :func:`with_seed`). The
-    authored index is the position's bin: ``index + 1``.
+    preview does — the plan fixes it first with :func:`with_seed`);
+    :func:`center_out_order` over the first axis's positions for
+    ``order="center_out"``. The authored index is the position's bin:
+    ``index + 1``.
     """
+    if sweep.order == "center_out":
+        trajectory = sweep.trajectory
+        if not isinstance(trajectory, AxisSweep) or sweep.center is None:
+            raise ValueError("A center_out order needs an axis sweep and a center.")
+        positions = axis_positions(trajectory.axes[0])
+        if len(positions) != n:
+            raise ValueError("A center_out order needs one position per step.")
+        return center_out_order(positions, sweep.center)
     if sweep.order != "random":
         return list(range(n))
     seed = with_seed(sweep).seed
@@ -120,7 +157,7 @@ def sweep_to_cycler(  # noqa: C901, PLR0912
     -------
     Cycler
         Positions keyed by the resolved axes, in Bluesky traversal order,
-        then in :func:`visit_order` for a random sweep.
+        then in :func:`visit_order` for a random or center-out sweep.
 
     Notes
     -----
@@ -191,7 +228,7 @@ def sweep_to_cycler(  # noqa: C901, PLR0912
     for ref, values in result.by_key().items():
         if not np.isfinite(values).all():
             raise ValueError(f"Axis {ref.name!r} produces unrepresentable positions.")
-    if sweep.order == "random":
+    if sweep.order != "authored":
         by_key = result.by_key()
         order = visit_order(sweep, len(result))
         result = reduce(add, (cycler(r, [by_key[r][i] for i in order]) for r in refs))

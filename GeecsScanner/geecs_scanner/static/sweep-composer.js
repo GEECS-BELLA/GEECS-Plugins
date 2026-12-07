@@ -58,6 +58,7 @@
   function create(root, api, changed, readback) {
     var axes = [{axis: "", kind: "range", relative: false, start: 0, stop: 1, num: 11}],
         tab = "axes", combine = "zip", snake = false, kind = "spiral", order = "authored", seed = "", seedBad = false,
+        center = "", centerAuto = false,
         pair = [{axis: "", relative: false}, {axis: "", relative: false}],
         params = {}, result = null, current = null, generation = 0, timer, controller,
         now = {}, nowTimer = null;
@@ -151,9 +152,10 @@
     function seedStart(row, name) {
       var isPattern = row.dataset.pattern === "true", i = Number(row.dataset.axis);
       var a = (isPattern ? pair : axes)[i], key = seedKey(a, isPattern, i, patterns[kind]);
-      if (!key) { readNow(name); return; }
+      if (!key) { readNow(name).then(function () { if (!isPattern && i === 0 && String(a.axis).trim() === name) { seedCenter(); update(); } }); return; }
       var holder = isPattern ? params : a, before = holder[key];
       readNow(name).then(function (r) {
+        if (!isPattern && i === 0 && String(a.axis).trim() === name) { seedCenter(); update(); }
         if (!r || !r.ok || r.value == null) return;
         a.seededFor = name;
         // A pattern change while the read was out replaces params: no seed.
@@ -210,8 +212,10 @@
     function render() {
       $("sweep-axis-editor").hidden = tab !== "axes"; $("sweep-pattern-editor").hidden = tab === "axes";
       root.querySelectorAll("[data-sweep-tab]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.sweepTab === tab)); });
-      $("sweep-combine").value = combine; $("sweep-snake").checked = snake; $("sweep-snake").disabled = combine !== "product" || order === "random";
+      $("sweep-combine").value = combine; $("sweep-snake").checked = snake; $("sweep-snake").disabled = combine !== "product" || order !== "authored";
       $("sweep-random").checked = order === "random"; if (!seedBad) $("sweep-seed").value = seed; $("sweep-seed").disabled = order !== "random";
+      $("sweep-center-out").checked = order === "center_out"; $("sweep-center-out").disabled = order !== "center_out" && !centerOutAllowed();
+      $("sweep-center").value = center; $("sweep-center").disabled = order !== "center_out";
       $("sweep-axes").replaceChildren(); axes.forEach(function (a, i) { $("sweep-axes").appendChild(axisRow(a, i, false)); });
       $("sweep-pattern").value = kind; $("sweep-pattern-fields").replaceChildren();
       pair.forEach(function (a, i) { $("sweep-pattern-fields").appendChild(axisRow(a, i, true)); });
@@ -250,7 +254,27 @@
           payload.seed = n;
         }
       }
+      if (order === "center_out") {
+        if (!centerOutAllowed()) throw new Error("Centre-out is for one axis or axes moving together; untick it for a grid or a pattern.");
+        payload.order = "center_out"; payload.center = numeric(center, "Centre");
+      }
       return payload;
+    }
+    /* Centre-out is for one axis or axes moving together, ordered by axis 1. */
+    function centerOutAllowed() { return tab === "axes" && (combine === "zip" || axes.length === 1); }
+    /* The centre defaults to axis 1's reading (0 for a relative axis, whose
+       positions are offsets); a centre typed by the operator is never replaced. */
+    function seedCenter() {
+      if (order !== "center_out" || (String(center).trim() !== "" && !centerAuto)) return;
+      var a = axes[0], name = String(a.axis || "").trim(), r = now[name];
+      if (a.relative) center = 0;
+      else if (r && r.ok && r.value != null) center = Number(r.value.toPrecision(6));
+      else {
+        // No reading for this variable: never keep another variable's.
+        if (centerAuto) { center = ""; $("sweep-center").value = ""; }
+        return;
+      }
+      centerAuto = true; $("sweep-center").value = center;
     }
     function invalidate() {
       ++generation; clearTimeout(timer); if (controller) controller.abort(); result = null; current = null;
@@ -259,7 +283,7 @@
       $("sweep-payload").textContent = "";
     }
     function reset() {
-      invalidate(); tab = "axes"; combine = "zip"; snake = false; kind = "spiral"; params = {}; order = "authored"; seed = ""; seedBad = false;
+      invalidate(); tab = "axes"; combine = "zip"; snake = false; kind = "spiral"; params = {}; order = "authored"; seed = ""; seedBad = false; center = ""; centerAuto = false;
       axes = [{axis: "", kind: "range", relative: false, start: 0, stop: 1, num: 11}];
       pair = [{axis: "", relative: false}, {axis: "", relative: false}]; render();
       $("sweep-message").textContent = "Choose a variable to compose a trajectory.";
@@ -278,7 +302,7 @@
         api(sent, controller.signal).then(function (data) {
           if (request !== generation) return;
           result = data; $("sweep-message").textContent = data.total_steps + " positions · " + data.axes.length + (data.axes.length === 1 ? " axis" : " axes");
-          $("sweep-preview-note").textContent = (data.sampled ? "Sampled preview: " + data.indices.length + " of " + data.total_steps + " positions. " : "All positions shown. ") + "Relative axes show offsets; the starting readback is captured when the run begins." + (sent.order === "random" ? (sent.seed == null ? " Random order: this is one example; the run draws its own order and records its seed." : " Random order: seed " + sent.seed + ", the order the run will use.") + " Each position keeps its bin from the authored order." : "");
+          $("sweep-preview-note").textContent = (data.sampled ? "Sampled preview: " + data.indices.length + " of " + data.total_steps + " positions. " : "All positions shown. ") + "Relative axes show offsets; the starting readback is captured when the run begins." + (sent.order === "random" ? (sent.seed == null ? " Random order: this is one example; the run draws its own order and records its seed." : " Random order: seed " + sent.seed + ", the order the run will use.") + " Each position keeps its bin from the authored order." : sent.order === "center_out" ? " Centre-out from " + sent.center + ": the order the run will use. Each position keeps its bin from the authored order." : "");
           window.GEECS_TRAJECTORY.render($("sweep-plots"), $("sweep-table"), data);
           changed();
         }).catch(function (e) {
@@ -303,6 +327,7 @@
       if (key === "kind") { if (a.num == null) a.num = 11; render(); }
       if (key === "axis") { var hint = row.querySelector("[data-now]"); if (hint) hint.textContent = nowText(String(a.axis).trim()); }
       if (row && a.seeded && key === a.seeded.key) a.seeded = null;
+      if (key === "relative" && row && row.dataset.pattern !== "true" && Number(row.dataset.axis) === 0 && centerAuto) { centerAuto = false; center = ""; seedCenter(); }
       if (key === "relative" && unseedOnRelative(a, row && row.dataset.pattern === "true")) { render(); update(); return; }
       update();
     }
@@ -332,6 +357,12 @@
     $("sweep-combine").addEventListener("change", function () { combine = this.value; if (combine !== "product") snake = false; render(); update(); });
     $("sweep-snake").addEventListener("change", function () { snake = this.checked; update(); });
     $("sweep-random").addEventListener("change", function () { order = this.checked ? "random" : "authored"; if (this.checked) snake = false; render(); update(); });
+    $("sweep-center-out").addEventListener("change", function () {
+      order = this.checked ? "center_out" : "authored";
+      if (this.checked) { snake = false; seedCenter(); var name = String(axes[0].axis || "").trim(); if (name && !now[name]) readNow(name).then(function () { seedCenter(); update(); }); }
+      render(); update();
+    });
+    $("sweep-center").addEventListener("input", function () { center = this.value; centerAuto = false; update(); });
     $("sweep-seed").addEventListener("input", function () { seed = this.value; seedBad = !!(this.validity && this.validity.badInput); update(); });
     $("sweep-pattern").addEventListener("change", function () { kind = this.value; params = {}; render(); update(); });
     render();
@@ -358,7 +389,7 @@
             if (!Object.prototype.hasOwnProperty.call(patterns, t.kind) || !reference(t.x) || !reference(t.y)) throw new Error("Unsupported or incomplete Sweep pattern.");
             tab = "patterns"; kind = t.kind; pair = [t.x, t.y]; params = t;
           }
-          order = payload.order === "random" ? "random" : "authored"; seed = payload.seed == null ? "" : String(payload.seed); seedBad = false;
+          order = payload.order === "random" || payload.order === "center_out" ? payload.order : "authored"; center = payload.center == null ? "" : String(payload.center); seed = payload.seed == null ? "" : String(payload.seed); seedBad = false;
           render(); update();
         } catch (e) { reset(); throw e; }
       }

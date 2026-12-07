@@ -201,6 +201,8 @@
             <div class="row" id="sweep-order">
               <label class="note" title="Visit the positions in a shuffled order, so a slow drift does not line up with the scan variable. Bin numbers stay those of the authored order."><input id="sweep-random" type="checkbox"> Random order</label>
               <label class="field"><span>Seed</span><input id="sweep-seed" type="number" min="0" step="1" placeholder="drawn per run" disabled></label>
+              <label class="note" title="Start at the position nearest the centre, then alternate outward: the nearest position below it, the nearest above, and so on. For one axis or axes moving together. Bin numbers stay those of the authored order."><input id="sweep-center-out" type="checkbox"> Centre-out</label>
+              <label class="field"><span>Centre</span><input id="sweep-center" type="number" step="any" placeholder="axis 1's current value" disabled></label>
             </div>
             <div class="sweep-layout" id="sweep-axis-editor">
               <div class="group">
