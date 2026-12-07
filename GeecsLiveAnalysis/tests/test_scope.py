@@ -13,7 +13,12 @@ from geecs_data_utils.io.scan_stack import ShotRef
 from geecs_data_utils.testing import write_scope_stack
 from p4p.nt import NTNDArray
 
-from geecs_live_analysis.analysis import FLAG_NO_RESULT, Analyzer, RawFrame
+from geecs_live_analysis.analysis import (
+    FLAG_NO_RESULT,
+    Analyzer,
+    LiveRecipeError,
+    RawFrame,
+)
 from geecs_live_analysis.config import load_config, read_recipe
 from geecs_live_analysis.source import frame_from_ntndarray
 
@@ -106,8 +111,12 @@ def test_a_capture_with_no_time_axis_is_no_result(ict_analyzer):
     bare = {k: v for k, v in attributes().items() if k != "SampleInterval"}
     result = ict_analyzer.analyze(RawFrame(captures(1)[0], 7, 1.8e9, bare))
     assert result.flags == FLAG_NO_RESULT
-    assert "SampleInterval" in result.error
+    assert result.error.startswith(
+        "ValueError: stream: capture 7 has no usable SampleInterval"
+    )
     assert math.isnan(result.scalars["charge_pC"])
+    # No measured channel: the host values say nothing, never another channel's.
+    assert math.isnan(result.host["raw_max"]) and result.host["saturated_pixels"] == 0
 
 
 def test_the_measured_channel_off_is_no_result(ict_analyzer):
@@ -115,7 +124,8 @@ def test_the_measured_channel_off_is_no_result(ict_analyzer):
     volts[:, 0] = np.nan  # the driver writes a disabled channel as NaN
     result = ict_analyzer.analyze(RawFrame(volts, 8, 1.8e9, attributes(enabled_a=0.0)))
     assert result.flags == FLAG_NO_RESULT
-    assert "channel A is not enabled" in result.error
+    assert result.error.startswith("ValueError: channel A is not enabled in capture 8")
+    assert math.isnan(result.host["raw_max"])
 
 
 def test_the_stream_carries_the_scope_attributes():
@@ -138,3 +148,26 @@ def test_the_stream_carries_the_scope_attributes():
         "PreTriggerSamples": float(PRE),
         "EnabledA": 1.0,
     }
+
+
+def test_a_channel_past_z_is_refused_at_start(tmp_path):
+    recipe = {
+        **ICT_RECIPE,
+        "input": {
+            **ICT_RECIPE["input"],
+            "loading": {"data_type": "pva_stack", "trace_index": 30},
+        },
+    }
+    (tmp_path / "U_TestICT.yaml").write_text(yaml.safe_dump(recipe))
+    instance = {
+        "schema_version": 1,
+        "prefix": "test:testict_charge:",
+        "stream": "test:u_testict:PVA:OUTPUT",
+        "recipe": "U_TestICT.yaml",
+        "sample": {"elements": ["charge_pC"]},
+    }
+    path = tmp_path / "instance.yaml"
+    path.write_text(yaml.safe_dump(instance))
+    config = load_config(path)
+    with pytest.raises(LiveRecipeError, match="U_TestICT.yaml: trace_index"):
+        Analyzer(config, read_recipe(config.recipe))

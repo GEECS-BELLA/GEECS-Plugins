@@ -24,8 +24,8 @@ is posted for it, and `StreamStatus_RBV` says why.
 | Record | Type | What |
 |---|---|---|
 | `<scalar>_RBV` | ai | each scalar the recipe's measure declares (`emitted_scalars()`), named as the recipe names it (`x_CoM_RBV`, `image_total_RBV`). NaN when the frame's analysis failed |
-| `RawMax_RBV` | ai | the raw frame's largest pixel, before any recipe step (a scope: the measured channel's largest sample, in volts) |
-| `SaturatedPixels_RBV` | longin | raw pixels at or above the instance's `saturation` level (0 when no level is set) |
+| `RawMax_RBV` | ai | the raw frame's largest pixel, before any recipe step (a scope: the measured channel's largest sample, in volts; NaN when the capture was refused) |
+| `SaturatedPixels_RBV` | longin | raw pixels at or above the instance's `saturation` level (0 when no level is set). A scope: the measured channel's samples at or above the level, in volts; one-sided, so a negative pulse clipped at the range's bottom is not counted |
 | `UniqueId_RBV` | longin | the frame's id (the NTNDArray's `uniqueId`, areaDetector's `UniqueId`) |
 | `Flags_RBV` | longin | the frame's flags, the same word as the sample's element 1 |
 | `AnalysisTime_RBV` | ai, ms | the analysis's own time for the frame: the recipe and the host values. It excludes the wait for the frame and the post |

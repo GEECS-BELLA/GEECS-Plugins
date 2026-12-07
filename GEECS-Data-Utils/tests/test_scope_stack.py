@@ -558,11 +558,13 @@ def test_a_capture_from_the_stream_is_the_stacks(tmp_path):
 def test_a_stream_capture_is_refused_as_the_stacks_are():
     volts = _volts()[0]
     with pytest.raises(
-        ValueError, match="frame 9: capture 0 has no usable SampleInterval"
+        ValueError, match="stream: capture 9 has no usable SampleInterval"
     ):
-        scope_capture(volts, {"PreTriggerSamples": 0.0}, source="frame 9")
-    with pytest.raises(ValueError, match="not \\(samples, channels\\)"):
-        scope_capture(volts, _stream_attributes(enabled=(1, 1, 1)))
+        scope_capture(volts, {"PreTriggerSamples": 0.0}, index=9, source="stream")
+    # Enabled letters that do not end at the last column, either way, as the stack's.
+    for enabled in ((1, 1, 1), (1,)):
+        with pytest.raises(ValueError, match="not \\(samples, channels\\)"):
+            scope_capture(volts, _stream_attributes(enabled=enabled))
     off = scope_capture(volts, _stream_attributes(enabled=(1, 0)))
     assert [c.name for c in off.channels] == ["A"]
     with pytest.raises(KeyError, match="channel B is not enabled"):

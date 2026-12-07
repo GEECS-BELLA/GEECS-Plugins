@@ -135,7 +135,12 @@ class Analyzer:
         self.channel: str | None = None
         if self.recipe.input_kind == "line":
             loading = load_analysis_document(recipe.document).input.loading
-            self.channel = channel_name(loading.trace_index)
+            try:
+                self.channel = channel_name(loading.trace_index)
+            except ValueError as exc:
+                raise LiveRecipeError(
+                    f"{recipe.path.name}: trace_index: {exc}"
+                ) from exc
         self.keys = tuple(sorted(self.recipe.analysis.measure.emitted_scalars()))
         if not self.keys:
             raise LiveRecipeError(
@@ -186,7 +191,12 @@ class Analyzer:
                 log.error("frame %d: %s", frame.unique_id, error, exc_info=True)
                 self._last_error = error
         if host is None:
-            host = self._host_values(frame.data)
+            # A scope capture the builder refused has no measured channel to read.
+            host = (
+                self._host_values(frame.data)
+                if self.channel is None
+                else {"raw_max": math.nan, "saturated_pixels": 0.0}
+            )
         values = {**scalars, **host}
         elements = tuple(values[name] for name in self.config.sample.elements)
         flags = 0
@@ -224,10 +234,16 @@ class Analyzer:
         capture = scope_capture(
             frame.data,
             frame.attributes,
+            index=frame.unique_id,
             stamp=frame.timestamp,
-            source=f"frame {frame.unique_id}",
+            source="stream",
         )
-        return capture.trace(self.channel).data
+        try:
+            return capture.trace(self.channel).data
+        except (
+            KeyError
+        ) as exc:  # the channel off: its message, without a KeyError's quotes
+            raise ValueError(exc.args[0]) from exc
 
     def _raw(self, data: np.ndarray) -> np.ndarray:
         """The raw values the host values read: the frame, or the channel's volts."""

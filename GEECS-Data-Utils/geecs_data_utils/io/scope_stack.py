@@ -382,7 +382,7 @@ def scope_capture(
         and len(key) == len(ENABLED_PREFIX) + 1
         and key[-1].isupper()
     ]
-    if declared and max(declared) >= count:
+    if declared and max(declared) + 1 != count:
         raise ValueError(
             f"{source}: Enabled attributes for {max(declared) + 1} channel(s) "
             f"but a capture of shape {frame.shape}; not (samples, channels)"
