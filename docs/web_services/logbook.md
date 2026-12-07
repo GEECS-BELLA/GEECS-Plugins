@@ -29,7 +29,8 @@ those facts, so they can never disagree with the data.
   (a folded note still shows its first words). Open what you want to
   read; the page remembers what you opened on each day, in your browser,
   so a reload or a save leaves it as you had it. **Expand all** /
-  **Collapse all** opens or folds everything at once. A note you have
+  **Collapse all** opens or folds everything at once, except each scan's
+  list of saved devices, which stays as it was. A note you have
   just saved opens.
 - A scan's **Conclusion** sits under its description in the scan's
   header, so you can read why a scan was run and what came of it while

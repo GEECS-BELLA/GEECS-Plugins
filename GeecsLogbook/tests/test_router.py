@@ -112,10 +112,11 @@ class TestDayPage:
             "details.daysec",
             "details.scan",
             "details.entry",
-            "details.devlist",
         ):
             assert kind in selector.group(1), kind
         assert ":not(.lookup)" in selector.group(1)
+        # A scan's device list keeps its own rule; Expand all leaves it.
+        assert "devlist" not in selector.group(1)
 
     def test_a_day_renders_every_scan_shut(self, client: TestClient) -> None:
         """Every scan block renders shut, and the button offers to expand."""
