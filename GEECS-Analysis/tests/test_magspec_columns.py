@@ -305,7 +305,10 @@ def test_columns_off_the_table_are_nan_and_left_out(paths):
 def test_an_roi_keeps_the_sensor_columns(paths):
     full = run(paths, "SideCam")
     cut = run(
-        paths, "SideCam", steps=[{"step": "roi", "bounds": [[20, 41], [50, 150]]}]
+        paths,
+        "SideCam",
+        steps=[{"step": "roi", "bounds": [[20, 41], [50, 150]]}],
+        whole_width=False,
     )
     np.testing.assert_allclose(
         cut.extras["energy"].data, full.extras["energy"].data[50:150], rtol=0
@@ -740,3 +743,16 @@ def test_the_cos_weight_moves_the_peak(paths, tmp_path):
         == plain.scalars["counts_cam"]
         == H * np.sum(np.isfinite(e))
     )
+
+
+def test_a_frame_narrower_than_the_cameras_image_is_refused(paths):
+    # Another crop of the sensor: its column 0 is not the row's.
+    with pytest.raises(ValueError, match="not the row's whole 0..199"):
+        run(paths, "SideCam", raw=np.zeros((H, W - 3), dtype=np.uint16))
+
+
+def test_a_column_cut_is_refused_unless_the_recipe_allows_it(paths):
+    steps = [{"step": "roi", "bounds": [[0, H], [10, W]]}]
+    with pytest.raises(ValueError, match="columns 10..199 are not the row's whole"):
+        run(paths, "SideCam", steps=steps)
+    assert run(paths, "SideCam", steps=steps, whole_width=False).scalars

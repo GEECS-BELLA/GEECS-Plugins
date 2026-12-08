@@ -268,6 +268,10 @@ sensor), pixel for pixel at equal binning only; the new row's `note` names
 the map, what it was measured from and its parent.
 A row holds only at its own binning, sensor offset and reversal, which a
 frame cannot state: a frame taken at another offset is mapped shifted.
+`whole_width` (default true) refuses a frame whose columns are not the
+row's whole `0..width-1`: a crop of another width is another origin on the
+sensor; a recipe that cuts columns sets it false, which also accepts a
+narrower frame, mapped as if its column 0 were the row's.
 The scan-median field check is not the measure's (it sees one shot): it
 emits `field_T` and `field_recorded` on every shot.
 `incidence_weight: cos` multiplies each column sum by the cosine of the

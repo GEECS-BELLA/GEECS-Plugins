@@ -137,6 +137,16 @@ class MagspecColumnsSpec(MeasureSpec):
     energy_scale: float = Field(
         1.0, gt=0, description="The energy-scale factor f_E: p = f_E × B × p/B."
     )
+    whole_width: bool = Field(
+        True,
+        description=(
+            "The frame keeps every column of the camera row's image: a frame "
+            "whose columns are not 0..width-1 is refused, since a frame of "
+            "another width is another crop of the sensor and would be mapped "
+            "shifted. False lets the recipe's roi cut columns, and also accepts "
+            "a narrower frame, mapped as if its column 0 were the row's."
+        ),
+    )
     incidence_weight: Literal["none", "cos"] = Field(
         "none",
         description=(
@@ -184,12 +194,14 @@ def magspec_columns(
     The column sums are the processed frame summed over its rows (the
     recipe's ROI and background decide which rows and what level). The
     frame's coordinates must be the camera row's pixels: within its width
-    and height, with ``r_ref`` among the frame's rows. The ``roi`` step
-    keeps the sensor coordinates. The frame cannot say its binning, its
-    sensor offset (areaDetector MinX/MinY) or its reversal, so a row is
-    valid only for frames taken at the row's own (its ``binning``,
-    ``offset_x``/``offset_y`` and ``reverse_x``/``reverse_y`` cells): a
-    frame taken at another offset is mapped shifted, not refused.
+    and height, with ``r_ref`` among the frame's rows, and (``whole_width``,
+    the default) its columns exactly the row's ``0..width-1``, so a crop of
+    another width is refused. The ``roi`` step keeps the sensor coordinates.
+    The frame cannot say its binning, its sensor offset (areaDetector
+    MinX/MinY) or its reversal, so a row is valid only for frames taken at
+    the row's own (its ``binning``, ``offset_x``/``offset_y`` and
+    ``reverse_x``/``reverse_y`` cells): a frame of the row's width taken at
+    another offset is mapped shifted, not refused.
     """
     import numpy as np
     from geecs_data_utils.frames import Frame
@@ -209,7 +221,7 @@ def magspec_columns(
         )
     rows_axis, columns_axis = frame.axes
     rows, columns = rows_axis.values, columns_axis.values
-    _check_coordinates(row, rows, columns)
+    _check_coordinates(row, rows, columns, whole_width=spec.whole_width)
     field, recorded = _field(frame, spec)
     table = calibration.screen_table(
         trajectory_table, row.screen, angles=spec.incidence_weight == "cos"
@@ -276,12 +288,25 @@ def _notes(spec, row, field, recorded, counts, energy, rows) -> list[str]:
     return notes
 
 
-def _check_coordinates(row, rows, columns) -> None:
-    """The frame is the row's image: inside its pixels, ``r_ref`` among its rows."""
+def _check_coordinates(row, rows, columns, *, whole_width: bool) -> None:
+    """The frame is the row's image: inside its pixels, ``r_ref`` among its rows.
+
+    With *whole_width*, its columns are exactly the row's ``0..width-1``.
+    """
     if columns.min() < 0 or columns.max() > row.width - 1:
         raise ValueError(
             f"camera {row.camera}: columns {columns.min():g}..{columns.max():g} are "
             f"outside its {row.width}-pixel width"
+        )
+    if whole_width and (
+        columns.size != row.width
+        or columns.min() != 0
+        or columns.max() != row.width - 1
+    ):
+        raise ValueError(
+            f"camera {row.camera}: the frame's columns {columns.min():g}..{columns.max():g} "
+            f"are not the row's whole 0..{row.width - 1}: another crop of the sensor "
+            "(whole_width: false lets a recipe cut columns)"
         )
     if rows.min() < 0 or rows.max() > row.height - 1:
         raise ValueError(
