@@ -171,7 +171,7 @@
             <div class="field"><label for="trig">trigger profile</label><select id="trig" title="shot_control_configurations/ · the worker learns new or edited profiles at its next environment open; a scan naming one before that is refused there"></select></div>
             <div class="field" id="interlocks-field" hidden><label for="interlocks">interlocks</label><select id="interlocks" title="The configuration the interlock server runs now. Picking another asks to confirm, then switches the server at once, for every reader (Master Control included); allowed only while nothing runs or waits, and it needs your name. The switch lasts until the interlock server restarts, which returns it to its configured file. Whether shots wait for the interlocks is the trigger profile&#39;s shot gate."><option value="" disabled>— nothing loaded —</option></select><span class="hint" id="interlocks-hint">running: —</span></div>
             <div class="field"><label for="native-save">LabVIEW files</label><select id="native-save" title="Whether cameras on a file-plugin host also write their LabVIEW per-shot files (PNGs) beside the plugin's HDF5 stack. Experiment default = experiment_defaults.yaml, read by the worker at every scan. Cameras without a file plugin always write their native files."><option value="">experiment default</option><option value="true">on · PNGs beside the stack</option><option value="false">off · plugin stacks only</option></select></div>
-            <div class="field"><label for="period">shot period</label><input id="period" type="number" min="0" step="any" placeholder="auto"><span class="hint">seconds</span></div>
+            <div class="field"><label for="period">shot period</label><input id="period" type="text" inputmode="decimal" autocomplete="off" placeholder="auto" title="Seconds; SI prefixes allowed, e.g. 500m for 0.5"><span class="hint">seconds</span></div>
             <div class="field wide"><label for="desc">description</label><input id="desc" placeholder="what this scan is for"></div>
           </div>
         </div>
@@ -202,7 +202,7 @@
               <label class="note" title="Visit the positions in a shuffled order, so a slow drift does not line up with the scan variable. Bin numbers stay those of the authored order."><input id="sweep-random" type="checkbox"> Random order</label>
               <label class="field"><span>Seed</span><input id="sweep-seed" type="number" min="0" step="1" placeholder="drawn per run" disabled></label>
               <label class="note" title="Start at the position nearest the centre, then alternate outward: the nearest position below it, the nearest above, and so on. For one axis or axes moving together. Bin numbers stay those of the authored order."><input id="sweep-center-out" type="checkbox"> Centre-out</label>
-              <label class="field"><span>Centre</span><input id="sweep-center" type="number" step="any" placeholder="axis 1's current value" disabled></label>
+              <label class="field"><span>Centre</span><input id="sweep-center" type="text" inputmode="decimal" autocomplete="off" placeholder="axis 1's current value" disabled></label>
             </div>
             <div class="sweep-layout" id="sweep-axis-editor">
               <div class="group">
@@ -304,7 +304,7 @@
           <div class="live" id="mv-live" hidden><span class="k" id="mv-k">—</span><span class="v" id="mv-rb">—</span><span class="age" id="mv-age"></span></div>
           <div class="fields">
             <div class="field"><label for="mv-var">variable</label><input id="mv-var" list="mv-variables" placeholder="Choose or type Device:Variable" autocomplete="off"><datalist id="mv-variables"></datalist><span class="hint" id="mv-hint"></span></div>
-            <div class="field"><label for="mv-val">set to</label><input id="mv-val" type="number" step="any" placeholder="value"><span class="err" id="err-mv-val">Enter a number.</span></div>
+            <div class="field"><label for="mv-val">set to</label><input id="mv-val" type="text" inputmode="decimal" autocomplete="off" placeholder="value · 3m = 0.003"><span class="hint" id="mv-val-hint"></span><span class="err" id="err-mv-val">Enter a number.</span></div>
           </div>
           <div class="row">
             <span class="dim note" id="mv-note">A move is an <code>mv</code> queue item: it runs only while nothing runs or waits.</span>
@@ -547,6 +547,7 @@
 
 <script src="{{ root }}/theme/theme.js" defer></script>
 <script src="{{ root }}/theme/kit.js" defer></script>
+<script src="{{ url_for('scanner_static', path='si-number.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='trajectory-view.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='sweep-composer.js').path }}" defer></script>
 <script src="{{ url_for('scanner_static', path='scan-sounds.js').path }}" defer></script>

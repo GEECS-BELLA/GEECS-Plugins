@@ -41,6 +41,7 @@ def run_js(body):
         pytest.skip("Node is not installed")
     script = (
         DOM
+        + (STATIC / "si-number.js").read_text()
         + (STATIC / "trajectory-view.js").read_text()
         + (STATIC / "sweep-composer.js").read_text()
     )
@@ -195,6 +196,24 @@ console.log(JSON.stringify(seen));
         "stop": 1,
         "num": 4,
     }
+
+
+def test_si_prefixes_reach_the_payload_as_numbers():
+    """Start, stop and step take SI prefixes (list entries: test_trajectory); a unit is refused."""
+    result = run_js(
+        EVENTS
+        + """
+type('start', '1m'); type('stop', '3m'); type('step', '500u');
+seen.range = {num: f('num').value, payload: c.value()};
+type('stop', '3 ms');
+try { c.value(); seen.unit = 'sent'; } catch (e) { seen.unit = e.message; }
+console.log(JSON.stringify(seen));
+"""
+    )
+    assert result["range"]["num"] == 5
+    axis = result["range"]["payload"]["trajectory"]["axes"][0]
+    assert (axis["start"], axis["stop"], axis["num"]) == (0.001, 0.003, 5)
+    assert "e.g. 2.5, 1e-3 or 3m" in result["unit"]
 
 
 def test_start_or_stop_keeps_whichever_was_typed_last():

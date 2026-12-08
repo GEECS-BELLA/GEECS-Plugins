@@ -148,6 +148,15 @@ opens this page.
   name; it lasts until the interlock server restarts; shown only when the
   scanner is configured with one),
   whether LabVIEW saves its own files, shot period and a description.
+  With a shot period typed, the footer estimates the scan's length in
+  hours, minutes and seconds (planned shots × period; moves and refires
+  not counted). Decimal fields (shot period, a sweep's start, stop, step,
+  centre, list entries and log exponents, pattern sizes, Move's value —
+  which shows the number it will move to, e.g. `= 3000000` for `3M`) take an SI
+  prefix: `3m` is 0.003, `2.5k` is 2500, `500u` (or `500µ`) is 0.0005.
+  The prefix is case-sensitive (`m` milli, `M` mega); units are not
+  accepted (`3 ms` is refused). Whole-number fields (shots, points,
+  iterations, seed) take plain numbers.
   The mode buttons fill the middle:
   **Count** (N shots at a fixed configuration), **Sweep** (one or more variables along a trajectory) or
   **Optimize** (an optimizer drives the variables). A linear range axis

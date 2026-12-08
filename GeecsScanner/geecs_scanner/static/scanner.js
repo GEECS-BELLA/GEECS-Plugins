@@ -13,6 +13,8 @@
   var PORTAL = (document.body.dataset.portal || "").replace(/\/$/, "");
   var EXPERIMENT = document.body.dataset.experiment || "";
   var $ = function (id) { return document.getElementById(id); };
+  // Decimal fields take SI prefixes ("3m" = 0.003): si-number.js.
+  var parseNumber = window.GeecsNumber.parse;
   var STALE_DOCS_S = 5;      // a running scan whose documents go quiet
   var STALE_MANAGER_S = 4;   // the status poll is every second
 
@@ -800,10 +802,6 @@
     $(id).addEventListener("input", recalc);
   });
 
-  function fmtSecs(secs) {
-    var m = Math.floor(secs / 60), s = Math.round(secs % 60);
-    return (m ? m + " min " : "") + s + " s";
-  }
   function setInvalid(id, bad) {
     var el = $(id);
     if (bad) el.setAttribute("aria-invalid", "true"); else el.removeAttribute("aria-invalid");
@@ -826,10 +824,10 @@
       var preview = composer.result(); steps = preview ? preview.total_steps : 0;
     }
     var total = count ? shots : steps * shots;
-    var period = $("period").value !== "" ? Number($("period").value) : null;
+    var period = $("period").value.trim() !== "" ? parseNumber($("period").value) : null;
     var periodOk = period === null || (Number.isFinite(period) && period > 0);
     setInvalid("period", !periodOk); ok = ok && periodOk;
-    var time = period ? " · ~<b>" + fmtSecs(total * period) + "</b> at " + period + " s/shot" : "";
+    var time = period && periodOk ? " · ~<b>" + window.GeecsNumber.duration(total * period) + "</b> at " + Number(period.toPrecision(6)) + " s/shot" : "";
     $("est").innerHTML = count
       ? "<b>" + shots + "</b> shots" + time
       : (S.mode === "optimize" ? "≤ " : "") + "<b>" + steps + "</b> " + (S.mode === "optimize" ? "iteration" : "step") + (steps === 1 ? "" : "s") + " × <b>" + shots + "</b> shots = <b>" + total + "</b> shots" + time;
@@ -881,7 +879,7 @@
       if (name === "count") kwargs.num = shots;
       else { kwargs.shots_per_step = shots; kwargs.sweep = composer.value(); }
     }
-    if ($("period").value !== "") kwargs.shot_period = Number($("period").value);
+    if ($("period").value.trim() !== "") kwargs.shot_period = parseNumber($("period").value);
     else delete kwargs.shot_period;
     return {name: S.presetName || "adhoc", description: $("desc").value.trim(), trigger_profile: $("trig").value || null,
       native_image_save: nativeSave === "" ? null : nativeSave === "true",
@@ -1252,9 +1250,15 @@
       renderIdleGates();
     });
   });
+  // A prefixed value is shown as the number it moves to before Move is
+  // pressed: "3M" is 3e6, never a silent slip for 3m.
+  $("mv-val").addEventListener("input", function () {
+    var v = parseNumber(this.value);
+    $("mv-val-hint").textContent = /[a-zµμ]\s*$/i.test(this.value.trim()) && Number.isFinite(v) ? "= " + v : "";
+  });
   $("btn-move").addEventListener("click", function () {
-    var v = Number($("mv-val").value);
-    var bad = $("mv-val").value === "" || !isFinite(v);
+    var v = parseNumber($("mv-val").value);
+    var bad = !Number.isFinite(v);
     setInvalid("mv-val", bad);
     if (bad) return;
     $("btn-move").disabled = true;

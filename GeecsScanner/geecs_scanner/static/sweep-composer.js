@@ -7,9 +7,12 @@
     if (text != null) n.textContent = text;
     return n;
   }
+  /* Decimal fields and list entries take an SI prefix ("3m" = 0.003):
+     si-number.js. Whole-number fields stay plain. */
+  var parseNumber = window.GeecsNumber.parse;
   function numeric(value, label, integer) {
-    if (String(value).trim() === "" || !Number.isFinite(Number(value))) throw new Error(label + ": enter a finite number.");
-    var n = Number(value);
+    var n = integer ? (String(value).trim() === "" ? NaN : Number(value)) : parseNumber(value);
+    if (!Number.isFinite(n)) throw new Error(label + ": enter a finite number" + (integer ? "." : ", e.g. 2.5, 1e-3 or 3m."));
     if (integer && (!Number.isInteger(n) || n < 1)) throw new Error(label + ": enter a positive whole number.");
     return n;
   }
@@ -17,10 +20,11 @@
     text = String(text).trim();
     if (!text || /(^,|,$|,\s*,)/.test(text)) throw new Error("Positions: supply numbers separated by commas, tabs, spaces or newlines; no empty entries.");
     return text.split(/[,\s]+/).map(function (token) {
-      if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(token) || !Number.isFinite(Number(token))) {
-        throw new Error("Invalid position: “" + token.slice(0, 40) + "”. Use numeric values, not expressions.");
+      var n = parseNumber(token);
+      if (!Number.isFinite(n)) {
+        throw new Error("Invalid position: “" + token.slice(0, 40) + "”. Use numbers (SI prefixes allowed, e.g. 3m), not expressions.");
       }
-      return Number(token);
+      return n;
     });
   }
   /* A range axis submits start, stop and a point count; the step is the
@@ -31,9 +35,10 @@
      point. One point has no step. Whichever of points and step was typed last
      is kept when start or stop changes; the other follows. Display only: the
      server's preview stays the authority on positions. */
-  function num_(x) { return String(x == null ? "" : x).trim() === "" ? NaN : Number(x); }
+  function num_(x) { return parseNumber(x); }
+  function int_(x) { return String(x == null ? "" : x).trim() === "" ? NaN : Number(x); }
   function pointsToStep(start, stop, num) {
-    start = num_(start); stop = num_(stop); num = num_(num);
+    start = num_(start); stop = num_(stop); num = int_(num);
     if (!Number.isFinite(start) || !Number.isFinite(stop) || !Number.isInteger(num) || num < 2) return null;
     return (stop - start) / (num - 1);
   }
@@ -72,7 +77,9 @@
     function field(label, key, value, type) {
       var wrap = node("label", {class: "field"}); wrap.appendChild(node("span", {}, label));
       var input = node(type === "textarea" ? "textarea" : "input", {"data-field": key});
-      if (type !== "textarea") { input.type = type || "number"; if (input.type === "number") input.step = "any"; }
+      if (type === "integer") { input.type = "number"; input.step = "1"; input.min = "1"; }
+      else if (type === "text") input.type = "text";
+      else if (type !== "textarea") { input.type = "text"; input.setAttribute("inputmode", "decimal"); input.setAttribute("autocomplete", "off"); }
       input.value = value == null ? "" : value;
       wrap.appendChild(input); return wrap;
     }
@@ -102,7 +109,7 @@
         } else {
           fields.appendChild(field(a.kind === "log" ? "Start exponent (10ⁿ)" : "Start", a.kind === "log" ? "start_exp" : "start", a.kind === "log" ? a.start_exp : a.start));
           fields.appendChild(field(a.kind === "log" ? "Stop exponent (10ⁿ)" : "Stop", a.kind === "log" ? "stop_exp" : "stop", a.kind === "log" ? a.stop_exp : a.stop));
-          fields.appendChild(field("Points", "num", a.num));
+          fields.appendChild(field("Points", "num", a.num, "integer"));
           if (a.kind === "range") fields.appendChild(field("Step", "step", stepText(pointsToStep(a.start, a.stop, a.num))));
         }
       }
@@ -176,7 +183,7 @@
       if (!a.relative || !a.seeded) return false;
       var holder = isPattern ? params : a, seeded = a.seeded;
       a.seeded = null;
-      if (Number(holder[seeded.key]) !== seeded.value) return false;
+      if (num_(holder[seeded.key]) !== seeded.value) return false;
       holder[seeded.key] = 0;
       return true;
     }
@@ -200,8 +207,8 @@
       var r = stepToPoints(a.start, a.stop, a.step);
       if (!r) { hint.textContent = badStep(a); return; }
       a.num = r.num; num.value = r.num;
-      if (r.step == null) hint.textContent = Number(a.start) === Number(a.stop) ? "Start = stop: one point." : "Step exceeds the range: one point, start only.";
-      else if (Math.abs(Math.abs(r.step) - Math.abs(Number(a.step))) > 1e-9 * Math.abs(r.step)) hint.textContent = "Snapped to " + stepText(r.step) + " so " + r.num + " points land on start and stop.";
+      if (r.step == null) hint.textContent = num_(a.start) === num_(a.stop) ? "Start = stop: one point." : "Step exceeds the range: one point, start only.";
+      else if (Math.abs(Math.abs(r.step) - Math.abs(num_(a.step))) > 1e-9 * Math.abs(r.step)) hint.textContent = "Snapped to " + stepText(r.step) + " so " + r.num + " points land on start and stop.";
     }
     function listCount(row, positions) {
       var hint = row.querySelector("[data-list-count]"); if (!hint) return;
@@ -220,7 +227,7 @@
       $("sweep-pattern").value = kind; $("sweep-pattern-fields").replaceChildren();
       pair.forEach(function (a, i) { $("sweep-pattern-fields").appendChild(axisRow(a, i, true)); });
       var group = node("div", {class: "fields", "data-params": "true"});
-      patterns[kind].forEach(function (p) { group.appendChild(field(p[1], p[0], params[p[0]] == null ? p[2] : params[p[0]])); });
+      patterns[kind].forEach(function (p) { group.appendChild(field(p[1], p[0], params[p[0]] == null ? p[2] : params[p[0]], p[3] ? "integer" : null)); });
       $("sweep-pattern-fields").appendChild(group);
       showNow();
     }

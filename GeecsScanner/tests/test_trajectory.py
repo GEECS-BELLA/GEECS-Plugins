@@ -308,10 +308,11 @@ def test_numeric_list_parser_accepts_delimiters_and_rejects_expressions():
     )
     harness = (
         "var window = {};\n"
+        + (script.parent / "si-number.js").read_text()
         + script.read_text()
         + """
 const parse = window.GEECS_SWEEP.parseList;
-const good = parse("1, -2.5\\t3e2\\n1");
+const good = parse("1, -2.5\\t3e2\\n1 4m");
 const bad = ["1,,2", "1,", "NaN", "Infinity", "np.arange(3)", "0x12", "1e999"].map(v => { try {parse(v); return false;} catch(e) {return true;} });
 console.log(JSON.stringify({good, bad}));
 """
@@ -320,7 +321,7 @@ console.log(JSON.stringify({good, bad}));
         ["node", "-"], input=harness, text=True, capture_output=True, check=True
     )
     data = json.loads(result.stdout)
-    assert data["good"] == [1, -2.5, 300, 1]
+    assert data["good"] == [1, -2.5, 300, 1, 0.004]
     assert all(data["bad"])
 
 
