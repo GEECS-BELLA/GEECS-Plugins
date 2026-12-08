@@ -59,6 +59,7 @@ geecs_scanner/
   static/scan-log-list.js  the scan-log list panel (its own fetches; no SSE)
   static/scan-sounds.js    opt-in audible progress: a beep per shot, a chime at the end
   static/sweep-composer.js trajectory editing → Sweep payload
+  static/si-number.js      the decimal fields' reader (SI prefixes) and the estimate's h/min/s text
   static/trajectory-view.js draws returned coordinates only
   static/scanner.css       page-only classes; never re-skins a kit class
   __main__.py     geecs-scanner: --experiment | --demo, --port 8300, --root-path, --portal-url,
@@ -449,7 +450,12 @@ server's (`trajectory.center_out_order`); the page never computes it.
 
 `sweep-composer.js` owns editing and numeric list parsing; `trajectory-view.js`
 only renders server results and can be reused independently of the form.
-Lists accept numeric comma/tab/space/newline values, preserving repeats. There
+Lists accept numeric comma/tab/space/newline values, preserving repeats.
+Decimal fields (the shot period, Move's value, a sweep's start/stop/step,
+centre, list entries and pattern sizes) are text inputs read by
+`static/si-number.js`: a number with one case-sensitive SI prefix
+(f p n u µ m k M G T; `3m` = 0.003), never a unit, so a browser number input
+never blanks "3m". Whole-number fields stay number inputs and plain. There
 is no axis-count ceiling or evaluator. Presets seed the form; no preset is
 automatically selected. Optimize retains its existing required-device and
 Set to best controls.
