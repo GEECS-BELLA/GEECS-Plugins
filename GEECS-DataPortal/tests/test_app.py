@@ -739,6 +739,20 @@ class TestPlotTabPolish:
         # scan 99 doesn't exist that day → the newest run (uid-002).
         assert response.headers["location"].startswith("/run/uid-002?")
 
+    def test_the_newest_is_the_highest_number_not_the_first_listed(self):
+        """A folder scan with no timestamp on its day lists at noon, under
+        the evening's scans: the jump's newest is still the highest number."""
+        from types import SimpleNamespace
+
+        from geecs_portal.routes.common import _jump_target
+
+        runs = [SimpleNamespace(scan_number=n) for n in (7, 9, None, 8)]
+        assert _jump_target(runs, 0).scan_number == 9
+        assert _jump_target(runs, 8).scan_number == 8
+        unnumbered = [SimpleNamespace(scan_number=None) for _ in range(2)]
+        assert _jump_target(unnumbered, 0) is unnumbered[0]
+        assert _jump_target([], 0) is None
+
     def test_jump_on_an_empty_day_lands_on_the_day_page(self):
         from geecs_data_utils.tiled_catalog import StubCatalog
 
@@ -760,6 +774,22 @@ class TestPlotTabPolish:
         assert "Scan 002" in response.text  # the sibling run is offered
         assert "/run/jump/" in response.text  # day steppers stay in-tab
         assert "prefer=1" in response.text  # carry this run's number
+
+    def test_the_latest_link_opens_the_days_newest_scan(self):
+        """The rail's "latest" asks the jump without prefer: the newest run
+        as the day is listed at the click, the page's state carried."""
+        import re
+
+        client = _client(FakeCatalog(), default_experiment="Undulator")
+        page = client.get(f"/run/uid-001?day={TEST_DAY.isoformat()}&tab=overview").text
+        link = re.search(r'href="([^"]*)"[^>]*data-latest-scan', page)
+        assert link, "the scan page has no latest link"
+        href = link.group(1).replace("&amp;", "&")
+        assert href.startswith(f"/run/jump/{TEST_DAY.isoformat()}?")
+        assert "prefer=" not in href and "tab=overview" in href
+        location = client.get(href, follow_redirects=False).headers["location"]
+        assert location.startswith("/run/uid-002?")  # scan 2, the newest
+        assert "tab=overview" in location
 
     def test_plot_config_suite_is_on(self):
         # The free-suite pin: wheel zoom, draw tools, spike lines are

@@ -382,6 +382,9 @@
           {% endfor %}
           <div class="row">
             <button class="btn primary sm" type="submit">Open</button>
+            {# The day's newest scan, as the share lists it at the click
+               (a scan taken since this page opened included). #}
+            <button class="btn sm" type="button" data-latest-scan title="Open the newest scan of the day above">Latest</button>
             <span class="spacer"></span>
             <button class="btn sm" type="button" data-drawer-open="settings-drawer" title="settings set, Save as">&#9881; Settings</button>
           </div>
