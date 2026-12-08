@@ -124,3 +124,15 @@ outside the scan folders (the Summary and Calibrations notes in
 `summary/` and `calibrations/` under each day). That copy is readable without the logbook
 running and is backed up with the share. The logbook never creates or
 changes anything inside a scan folder.
+
+### Reading from the share alone
+
+Where the logbook runs with snapshots on (`--snapshot-interval`), each
+day is also saved as one web page, `day.html`, in that day's folder under
+`{experiment}/logbook/`, and `logbook/index.html` lists them, newest
+first. Open either in a browser straight from the share — no logbook
+service needed, so this works wherever the share is reachable. The page
+is the day as the logbook drew it, read-only and marked with the time it
+was saved: scans, notes and images, Expand all, links to other saved
+days. It cannot take notes, does not update itself, and has no variable
+lookup or calendar; it is redrawn within a tick of the next change.

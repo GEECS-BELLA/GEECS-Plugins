@@ -197,6 +197,21 @@ book and order, and its body is the prefill. Adding a file adds a button
 within a minute, no restart. Without the directory the composers are
 plain.
 
+## Snapshots on the share
+
+`--snapshot-interval SECONDS` (in `GEECS_LOGBOOK_EXTRA_ARGS`; 600 is a
+good start) runs a thread in the service that saves each changed day as
+one self-contained `day.html` in its `{experiment}/logbook/Y/M/D/` folder,
+plus `logbook/index.html`, so a reader who can reach the share but not
+this host reads the logbook from files. The thread reads the service over
+loopback on its own `--port`, so it needs nothing else; each tick checks
+today, yesterday and every day the change feed names, and redraws a day
+only when its stamp moved. `--snapshot-backfill DAYS` saves older days on
+the first tick after a start. A day whose images are not on the share yet
+is written and redrawn next tick. Nothing is written while the share is
+unmounted (the mirror's experiment-directory sentinel). The journal says
+`snapshots written: …` for each tick that wrote.
+
 ## Behind a reverse proxy
 
 Two proxy shapes, one flag each — they are not interchangeable:

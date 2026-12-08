@@ -189,14 +189,22 @@
     </div>
     <div data-theme-picker></div>
     <div data-density-picker></div>
+    {% if snapshot %}
+    {# snapshot.py's copy on the share: drawn once, read from a file. #}
+    <span class="banner" data-state="stale" id="snapshot-note">Read-only snapshot &middot;
+      {{ snapshot_at.strftime('%-d %b %H:%M') }}</span>
+    {% else %}
     <a class="btn booklink" href="{{ month_url }}">Ops book &rarr;</a>
+    {% endif %}
     <a class="btn ghost" href="https://geecs-plugins.readthedocs.io/en/latest/web_services/logbook/" target="_blank" rel="noopener" title="How to use the logbook (opens the docs)">Docs</a>
     {# static/live.js: the count of notes and scans that arrived since the
        page loaded (a click goes to the first), and the kit's stale banner
        when its check fails (the page may be out of date). Both hidden
        until there is something to say. #}
+    {% if not snapshot %}
     <button class="btn ghost" type="button" id="live-new" hidden></button>
     <span class="banner" data-state="stale" id="live-status" role="status" hidden></span>
+    {% endif %}
     <button class="btn" type="button" id="toggle-all" data-expanded="false">Expand all</button>
   </div>
 </div>
@@ -209,8 +217,9 @@
       <div class="daypick">
         <a class="stepday" href="{{ url_for('_day_page', day=prev_day.isoformat()).path }}"
            title="Previous day" aria-label="Previous day">&lsaquo;</a>
+        {% if snapshot %}<span class="snapday">{{ summary.day.strftime('%-d %b %Y') }}</span>{% else %}
         <input type="date" id="daypicker" value="{{ summary.day.isoformat() }}"
-               aria-label="Jump to a date">
+               aria-label="Jump to a date">{% endif %}
         <a class="stepday" href="{{ url_for('_day_page', day=next_day.isoformat()).path }}"
            title="Next day" aria-label="Next day">&rsaquo;</a>
       </div>
@@ -218,7 +227,7 @@
       <a class="todaylink" href="{{ url_for('_day_page', day=today.isoformat()).path }}">
         Back to today</a>
       {% endif %}
-      {{ shared.calendar('day') }}
+      {% if not snapshot %}{{ shared.calendar('day') }}{% endif %}
       <nav class="picklist">
         {% for d in rail_days %}
         <a class="day{% if d > today %} future{% endif %}"
@@ -268,7 +277,7 @@
       </div>
     </div>
 
-    {% if ops_count %}
+    {% if ops_count and not snapshot %}
     <a class="opsstrip" data-block="ops" href="{{ ops_url }}">
       <span class="tlabel">Ops book</span>
       {{ ops_count }} ops note{{ '' if ops_count == 1 else 's' }} today &rarr;
@@ -282,7 +291,7 @@
       <p class="empty" data-block="empty">The day folder exists but holds no scans yet.</p>
     {% endif %}
 
-    {% if summary.scans %}
+    {% if summary.scans and not snapshot %}
     {# Folded until asked: opening it is the only thing that reads the
        day's s-files (two lines each). lookup.js fills it. #}
     <details class="panel scan lookup" id="lookup" data-lookup>
@@ -361,7 +370,7 @@
     {% if summary.scans %}
       {{ between_block(ns.prev, entries, writable, ns.prev_label, 'the end of the day') }}
     {% endif %}
-    {% if not writable %}
+    {% if not writable and not snapshot %}
     <p class="foot" data-block="foot">Read-only: no notes store is configured, so this view renders
     the scan folders and stores nothing.</p>
     {% endif %}
@@ -375,7 +384,8 @@
 
 /* The picker navigates straight to any date, including ones the quick-link
    window does not reach. */
-document.getElementById("daypicker").addEventListener("change", ev => {
+const daypicker = document.getElementById("daypicker");
+if (daypicker) daypicker.addEventListener("change", ev => {
   if (ev.target.value) window.location.pathname =
     window.location.pathname.replace(/[^/]+$/, ev.target.value);
 });
@@ -393,7 +403,7 @@ document.addEventListener("click", ev => {
   if (el) el.open = true;
 });
 </script>
-{% if summary.scans %}
+{% if summary.scans and not snapshot %}
 {# The lookup's column picker: rung 2 of the kit's overlay ladder, the
    scanner's device picker's shape — search, click to select, shift-click
    for a range, one Add for the lot. #}
@@ -420,14 +430,16 @@ document.addEventListener("click", ev => {
 </aside>
 {% endif %}
 {{ shared.seeds_json(seeds) }}
-<script src="{{ root }}/static/editor.js" defer></script>
+{# A snapshot is a file on the share: nothing that writes, polls or asks
+   the service is loaded into it. #}
+{% if not snapshot %}<script src="{{ root }}/static/editor.js" defer></script>{% endif %}
 <script src="{{ root }}/static/zoom.js" defer></script>
 <script src="{{ root }}/theme/kit.js" defer></script>
 {# fold.js before nav.js: a permalink's reveal runs after the restore. #}
 <script src="{{ root }}/static/fold.js" defer></script>
-<script src="{{ root }}/static/live.js" defer></script>
+{% if not snapshot %}<script src="{{ root }}/static/live.js" defer></script>{% endif %}
 <script src="{{ root }}/static/nav.js" defer></script>
-<script src="{{ root }}/static/lookup.js" defer></script>
+{% if not snapshot %}<script src="{{ root }}/static/lookup.js" defer></script>{% endif %}
 <script src="{{ root }}/theme/theme.js" defer></script>
 </body>
 </html>

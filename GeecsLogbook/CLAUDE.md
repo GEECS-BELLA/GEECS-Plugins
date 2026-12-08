@@ -675,7 +675,7 @@ is where that is tracked.
 | Two day views — the portal's `/day/` (Tiled runs) and the logbook's `/day/` (scan folders) — can disagree | A scan Tiled never received appears in one; a folder predating the catalog appears in the other. **Owner ruling (2026-09-13): the scan folders are canonical for now** — that matches the LabVIEW Master Control implementation the lab runs today. The folders are not downstream of Tiled: the s-file, `ScanInfo` and the per-device files are written from the same RunEngine document stream Tiled records (and by the device servers), which is exactly why the two views can differ. Tiled is expected to become canonical later; when it does, this row is where the logbook's reader changes. Until then a disagreement is resolved in the folders' favour, never by writing one. |
 | Package name vs `geecs_data_utils.scan_log_loader` and `GEECS-LogTriage`, which read `scan.log` | This package is about the *logbook*, not `scan.log`, and `scan_reader` now imports `scan_log_loader`. Renaming costs one commit today and more later. |
 | Separating "running" from "aborted" from churn, for folders with no ScanInfo | Open, not impossible — `scan.log` is in every such folder. Add a `running` status when it is done. |
-| Off-site reading | The mirror tree is one folder, so a text-only `git push` of it to a private repository is cheap whenever wanted; the Google Doc exporter (blocked on credential rotation) is the route that carries images. Neither is needed for a functional logbook. |
+| Off-site reading beyond the share | The share snapshot (§ "The share snapshot") covers a reader who reaches the share. Past it, the mirror tree is one folder, so a `git push` of it to a private repository is cheap whenever wanted; the Google Doc exporter (blocked on credential rotation) is the other route. |
 | The scan index | A month-partitioned scan index (Data-Utils' early Parquet scan catalog was deleted in 0.52.0, superseded by Tiled) with an `update(day)` entry point, the portal as its writer. Parked by the owner (2026-09-11) until the two books are live. |
 | A second private atomic-write helper (`_fs.replace_with`; `task_queue` has its own) and `logbook_root` re-deriving the daily folder | Fold into the `ScanPaths`/`ScanData` review, #839 — same home, same issue. |
 | One home for the entry-id alphabet | The store mints `uuid4().hex[:12]`; `render._ENTRY_REF` and `editor.js`'s `ENTRY_ID` each re-declare it, and `LogEntry.entry_id` carries no `pattern` (unlike `day`). A pattern in `geecs_schemas` is the real home, but it is a cross-package change for a UX fix. Until then `tests/test_crosslinks.py::TestTheIdAlphabetHasNotDrifted` ties both matchers to a freshly minted id, so a change to the minting fails loudly instead of silently breaking paste-recognition and reference-marking. Raised in the review of #890. |
@@ -685,6 +685,35 @@ is where that is tracked.
 | Which template "started" an entry when several buttons were pressed | The last one pressed is recorded. Provenance only; nothing reads it back but the chip. |
 | `scan_reader.month_folder` / `days_with_folders` are a third copy of the share-layout walk (`.parent` chains up from `get_daily_scan_folder`; a `YY_MMDD` parser beside `ScanPaths.get_scan_tag`'s `strptime("%y_%m%d")`), after `mirror.logbook_root` and `read_day` | The layout has one builder in `geecs_data_utils.scan_paths` and should have one reader there (`day_folder_date(name)`, `list_day_folders(month)`), which is exactly #839's brief. Recorded on #839 at the review of #844; not lifted here so the logbook keeps depending on `ScanPaths` alone. |
 | `seed_templates.parse_template` is the package's first front-matter reader, while `mirror.render` is its writer | One reader, one writer, different shapes today (the template header has no lists). When the mirror *reader* lands (off-site/rebuild, deferred above), extract one `parse_front_matter` beside `mirror` and point both at it — not before there is a second caller. Waived in the review of #842. |
+
+## The share snapshot
+
+`snapshot.py` saves each day page as one file that stands alone,
+`logbook/Y/M/D/day.html` (and `logbook/index.html`), for a reader who
+reaches the share but not the service. It is the off-site reading the
+deferred table names, done as files rather than a second server. The
+page is the service's own: `GET /day/{d}?snapshot=1` draws it with
+`writable` false and no composer, live check, lookup panel, calendar or
+date picker, and a stale banner with the time it was drawn. The writer
+then makes it stand alone: every linked stylesheet and script is inlined
+(`</script` escaped); an attachment link becomes the relative path of the
+mirror's copy beside the note; a permalink becomes `#entry-<id>` on its
+own day, the relative path of its day's `day.html` when that file exists,
+and otherwise loses its `href` (an ops note, an unsaved day): a link to a
+host the reader cannot reach is worse than none. The `/day/` links and
+nav.js's `data-prev/next/today` follow the same rule.
+
+It runs on a thread in the service (`--snapshot-interval`, 0 = off) and
+reads the service over loopback like any client — `Snapshotter` takes a
+`fetch` callable, so tests pass the app's test client. A day is redrawn
+only when its stamp moved, and a day with an image not on the share yet is
+written with its stamp unrecorded, so the next tick redraws it. Days come
+from today, yesterday, the change feed since the last tick, and
+`--snapshot-backfill` on the first. Writes go through `mirror.logbook_root`
+(the experiment sentinel, the own-tree check) and `_fs.replace_with`.
+Known limit: a day whose link to another day was dropped because that
+day had no snapshot yet keeps the dead text until its own stamp moves.
+Pinned by `tests/test_snapshot.py`.
 
 ## Deployment
 
