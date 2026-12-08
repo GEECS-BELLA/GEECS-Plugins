@@ -228,6 +228,19 @@ def test_values_are_two_numbers_on_a_toggle_or_flipper(widget: dict) -> None:
         screen(widget)
 
 
+def test_a_filter_wheels_select_binds_its_filter_by_name_not_its_number() -> None:
+    """A native FW102C on a screen: the select is the filter (an enum of the wheel's names), the number a setpoint."""
+    wheel = PanelDevices.model_validate({"devices": {"U_Wheel": {"family": "fw102c"}}})
+    s = screen(
+        {"kind": "select", "bind": {"device": "U_Wheel", "role": "filter"}},
+        {"kind": "setpoint", "bind": {"device": "U_Wheel", "role": "position_sp"}},
+    )  # fmt: skip
+    (row,) = resolve_screen(s, load_families(), wheel)
+    assert [(b.role.name, b.readback and b.readback.name) for b in row] == [("filter", None), ("position_sp", "position")]  # fmt: skip
+    with pytest.raises(ScreenError, match="position_sp is a setpoint"):
+        resolve_screen(screen({"kind": "select", "bind": {"device": "U_Wheel", "role": "position_sp"}}), load_families(), wheel)  # fmt: skip
+
+
 def test_a_deferred_valued_toggle_fits_a_setpoint_and_a_select_an_enum() -> None:
     s = screen(
         {"kind": "toggle", "bind": {"device": "U_Gaia", "role": "InternalShutterA"}, "values": VALUES},
