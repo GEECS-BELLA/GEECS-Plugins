@@ -407,6 +407,13 @@ class NativeSetpoint(StandardReadable):
         Each poll is bounded by the time left, so a slow or stalled CA read
         cannot carry the set past its timeout, and a value that arrives
         after the deadline is not accepted.
+
+        Every read is a fresh CA get (``cached=False``), never a monitor's
+        cached value: an IOC may mark its readback pending inside the put's
+        own processing (the EMQ triplet's settled current reads NaN from
+        then until its step ends), and the monitor that carries that mark
+        can arrive after the put's callback, so a cached value read
+        straight after the put may be the one from before it.
         """
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self._timeout
