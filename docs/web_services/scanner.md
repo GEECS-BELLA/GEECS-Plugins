@@ -151,7 +151,8 @@ opens this page.
   With a shot period typed, the footer estimates the scan's length in
   hours, minutes and seconds (planned shots × period; moves and refires
   not counted). Decimal fields (shot period, a sweep's start, stop, step,
-  centre and list entries, pattern sizes, Move's value) take an SI
+  centre, list entries and log exponents, pattern sizes, Move's value —
+  which shows the number it will move to, e.g. `= 3000000` for `3M`) take an SI
   prefix: `3m` is 0.003, `2.5k` is 2500, `500u` (or `500µ`) is 0.0005.
   The prefix is case-sensitive (`m` milli, `M` mega); units are not
   accepted (`3 ms` is refused). Whole-number fields (shots, points,

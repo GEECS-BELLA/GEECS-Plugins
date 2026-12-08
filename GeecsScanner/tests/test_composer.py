@@ -213,7 +213,7 @@ console.log(JSON.stringify(seen));
     assert result["range"]["num"] == 5
     axis = result["range"]["payload"]["trajectory"]["axes"][0]
     assert (axis["start"], axis["stop"], axis["num"]) == (0.001, 0.003, 5)
-    assert "enter a finite number" in result["unit"]
+    assert "e.g. 2.5, 1e-3 or 3m" in result["unit"]
 
 
 def test_start_or_stop_keeps_whichever_was_typed_last():

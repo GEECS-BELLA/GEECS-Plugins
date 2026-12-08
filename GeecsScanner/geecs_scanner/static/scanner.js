@@ -1250,6 +1250,12 @@
       renderIdleGates();
     });
   });
+  // A prefixed value is shown as the number it moves to before Move is
+  // pressed: "3M" is 3e6, never a silent slip for 3m.
+  $("mv-val").addEventListener("input", function () {
+    var v = parseNumber(this.value);
+    $("mv-val-hint").textContent = /[a-zµμ]\s*$/i.test(this.value.trim()) && Number.isFinite(v) ? "= " + v : "";
+  });
   $("btn-move").addEventListener("click", function () {
     var v = parseNumber($("mv-val").value);
     var bad = !Number.isFinite(v);

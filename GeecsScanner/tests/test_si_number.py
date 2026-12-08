@@ -96,3 +96,12 @@ def test_the_page_loads_it_first_and_its_decimal_fields_keep_text() -> None:
         start = page.index(f'id="{field}"')
         tag = page[start : page.index(">", start)]
         assert 'type="text"' in tag and 'inputmode="decimal"' in tag, field
+
+
+def test_move_shows_the_number_a_prefixed_value_moves_to() -> None:
+    """Move goes straight to a device: a prefix is echoed as its number before the click."""
+    page = (_PKG / "templates/console.html").read_text()
+    assert 'id="mv-val-hint"' in page
+    script = (_PKG / "static/scanner.js").read_text()
+    start = script.index('$("mv-val").addEventListener("input"')
+    assert '$("mv-val-hint").textContent' in script[start : start + 400]

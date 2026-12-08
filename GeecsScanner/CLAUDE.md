@@ -452,7 +452,7 @@ server's (`trajectory.center_out_order`); the page never computes it.
 only renders server results and can be reused independently of the form.
 Lists accept numeric comma/tab/space/newline values, preserving repeats.
 Decimal fields (the shot period, Move's value, a sweep's start/stop/step,
-centre, list entries and pattern sizes) are text inputs read by
+centre, list entries, log exponents and pattern sizes) are text inputs read by
 `static/si-number.js`: a number with one case-sensitive SI prefix
 (f p n u µ m k M G T; `3m` = 0.003), never a unit, so a browser number input
 never blanks "3m". Whole-number fields stay number inputs and plain. There
