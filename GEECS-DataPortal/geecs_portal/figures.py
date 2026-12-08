@@ -508,8 +508,16 @@ def point_style(display: Optional[Mapping], colour: str) -> dict:
     colourway, so it is the marker's.
     """
     if (display or {}).get("lines") is True:
-        return {"mode": "markers+lines", "line": {"color": colour, "width": 1}}
+        return joined_style(colour)
     return {"mode": "markers"}
+
+
+def joined_style(colour: str) -> dict:
+    """A joined trace's ``mode`` and line: thin, in the markers' colour.
+
+    Every binned trace, and a per-shot one with the display's ``lines``.
+    """
+    return {"mode": "markers+lines", "line": {"color": colour, "width": 1}}
 
 
 def _axis_range(lo: Any, hi: Any, log: bool) -> Optional[list]:
@@ -725,10 +733,9 @@ def add_binned_trace(
     fig.add_scatter(
         x=positions,
         y=list(values["center"]),
-        mode="markers+lines",
         name=name,
         marker={"color": colour, "size": marker_size(display) + 1},
-        line={"color": colour, "width": 1},
+        **joined_style(colour),
         error_y={
             "type": "data",
             "symmetric": False,
