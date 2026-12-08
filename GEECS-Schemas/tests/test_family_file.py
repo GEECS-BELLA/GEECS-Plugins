@@ -252,6 +252,7 @@ def test_the_installed_families_load_by_template() -> None:
         "fastps",
         "fw102c",
         "loop_contract",
+        "ls455",
         "motor_record",
         "niusb_621x",
         "niusb_6525",
@@ -288,6 +289,8 @@ def test_the_installed_families_mark_their_hazards() -> None:
     assert hazards["fw102c"] == []
     # a coil is hazardous by what it drives: a device's `hazard`, never the family's
     assert hazards["plc_dio"] == []
+    # a gaussmeter GEECS only reads: nothing to confirm
+    assert hazards["ls455"] == []
     # every output asks first, as a supply's does: the magnets' requests, and each unit's on the chain
     assert hazards["emq_triplet_bipolar"] == ["output_ch1_sp", "output_ch2_sp", "output_ch3_sp"]  # fmt: skip
     assert hazards["tdk_zplus_chain"] == [f"enable_output_ch{n}_sp" for n in (1, 2, 3, 4)]  # fmt: skip
@@ -316,6 +319,8 @@ def test_the_installed_families_mark_what_autosave_restores() -> None:
     assert saved["fw102c"] == set()
     # the PLC's setpoints start from a read of the coils and the triplet starts latched: neither IOC runs autosave
     assert saved["plc_dio"] == saved["emq_triplet_bipolar"] == saved["tdk_zplus_chain"] == set()  # fmt: skip
+    # the gaussmeter's IOC runs no autosave and writes nothing at boot
+    assert saved["ls455"] == set()
 
 
 def test_the_loader_refuses_a_file_named_for_another_template(
@@ -1071,3 +1076,46 @@ def test_the_tdk_chain_family_is_four_units_each_its_own_action() -> None:
     # a chain whose ch1-3 a composite drives offers the trim alone
     doc = {"devices": {"U_Chain": {"family": "tdk_zplus_chain", "allow": ["ch4"]}}}
     assert PanelDevices.model_validate(doc).devices["U_Chain"].allowed_actions(chain) == ["ch4"]  # fmt: skip
+
+
+def test_the_ls455_family_reads_the_gaussmeter_and_writes_nothing() -> None:
+    """geecs-epics' ls455.template: the field raw and calibrated, the settings and the status register, every role read only."""
+    gauss = load_families()["ls455"]
+    assert gauss.kind == "setpoint_device" and not gauss.per_axis and not gauss.actions
+    assert {r.suffix for r in gauss.roles} == {
+        "rawfield",
+        "field",
+        "unit",
+        "range",
+        "autorange",
+        "meas_mode",
+        "dc_resolution",
+        "opst_fault",
+        "opst_no_probe",
+        "opst_overload",
+        "opst_cal_error",
+        "idn",
+        "self_test",
+        *(f"calibrationcoefficient{n}" for n in range(4)),
+    }
+    # read only: no role a page may write, so no rail, and no setpoint a scan could confirm a set on
+    assert not any(r.writable for r in gauss.roles) and not gauss.panel.rail
+    assert all(r.type in ("readback", "enum", "bit") for r in gauss.roles)
+    assert gauss.setpoint_role_for("rawfield") is None
+    # the field's units are the record's EGU (tesla as deployed), never the family's
+    assert (
+        gauss.role("rawfield").units is None and "EGU" in gauss.role("rawfield").fields
+    )
+    assert {r.name for r in gauss.roles if r.archive} == {
+        "rawfield",
+        "field",
+        "unit",
+        "opst_fault",
+        "opst_no_probe",
+        "opst_overload",
+        "opst_cal_error",
+    }
+    assert sorted(r.name for r in gauss.roles if r.fault) == ["opst_cal_error", "opst_no_probe", "opst_overload"]  # fmt: skip
+    assert gauss.role("idn").text == "string"
+    _railed_is_writable(gauss)
+    assert [t.roles for t in gauss.panel.trends] == [["rawfield"]]

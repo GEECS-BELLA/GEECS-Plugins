@@ -448,3 +448,14 @@ def test_two_witnesses_of_one_domain_are_refused_naming_both() -> None:
         NativeDevices.model_validate({"devices": devices})
     devices["U_WitnessB"]["domain"] = "probe"
     assert len(NativeDevices.model_validate({"devices": devices}).devices) == 2
+
+
+def test_a_gaussmeter_is_no_setpoint_device_settable() -> None:
+    """The ls455 family serves no setpoint: its field cannot be a registry settable (a panel device only)."""
+    entry = {
+        "kind": "setpoint_device",
+        "template": "ls455",
+        "settables": {"rawfield": {}},
+    }
+    with pytest.raises(ValidationError, match="ls455.*no setpoint role"):
+        NativeDevices.model_validate({"devices": {"U_Probe": entry}})
