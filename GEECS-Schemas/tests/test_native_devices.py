@@ -166,18 +166,21 @@ def test_the_chicane_r56_is_a_setpoint_device_with_its_one_settable() -> None:
 
 
 def test_the_emq_triplet_is_a_setpoint_device_with_three_settables() -> None:
-    """Each magnet: a settable named by its signed programmed current, written at :SP, confirmed within :TOL."""
+    """Each magnet: a settable named by its settled current, written at current_limit_chN:SP, confirmed within its :TOL."""
     channels = ("ch1", "ch2", "ch3")
     entry = {
         "kind": "setpoint_device",
         "template": "emq_triplet_bipolar",
-        "settables": {f"current_limit_{ch}": {"timeout": 30} for ch in channels},
+        "settables": {f"current_settled_{ch}": {"timeout": 30} for ch in channels},
         "readbacks": [f"current_{ch}" for ch in channels],
     }
     emq = NativeDevices.model_validate({"devices": {"U_Triplet": entry}}).devices["U_Triplet"]  # fmt: skip
     family = load_families()["emq_triplet_bipolar"]
-    assert emq.setpoint_records(family) == {f"current_limit_{ch}": f"current_limit_{ch}:SP" for ch in channels}  # fmt: skip
-    assert emq.tolerance_records(family) == {f"current_limit_{ch}": f"current_limit_{ch}:TOL" for ch in channels}  # fmt: skip
+    assert emq.setpoint_records(family) == {f"current_settled_{ch}": f"current_limit_{ch}:SP" for ch in channels}  # fmt: skip
+    assert emq.tolerance_records(family) == {f"current_settled_{ch}": f"current_settled_{ch}:TOL" for ch in channels}  # fmt: skip
+    # the programmed current confirms no set: a registry still naming it is refused, not judged on it
+    with pytest.raises(ValidationError, match="current_limit_ch1.*no setpoint role"):
+        NativeDevices.model_validate({"devices": {"U_Triplet": entry | {"settables": {"current_limit_ch1": {}}}}})  # fmt: skip
     # busy is no fault bit: listed as a status bit it would fail every set (it rises while the sequence runs)
     with pytest.raises(ValidationError, match="busy_ch1.*is not a fault bit"):
         NativeDevices.model_validate({"devices": {"U_Triplet": entry | {"status": ["busy_ch1"]}}})  # fmt: skip

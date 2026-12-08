@@ -1027,20 +1027,29 @@ def test_the_emq_triplet_family_is_the_composites_record_names() -> None:
     emq = load_families()["emq_triplet_bipolar"]
     assert emq.kind == "setpoint_device" and not emq.per_axis
     for ch in ("ch1", "ch2", "ch3"):
-        sp, tol = emq.role(f"current_limit_{ch}_sp"), emq.role(f"current_limit_{ch}_tol")  # fmt: skip
-        assert (sp.suffix, sp.readback, sp.tolerance_by, sp.tolerance) == (f"current_limit_{ch}:SP", f"current_limit_{ch}", f"current_limit_{ch}_tol", None)  # fmt: skip
-        assert (tol.suffix, tol.type, tol.level, tol.read_mode) == (f"current_limit_{ch}:TOL", "readback", "expert", "once")  # fmt: skip
+        sp, tol = emq.role(f"current_limit_{ch}_sp"), emq.role(f"current_settled_{ch}_tol")  # fmt: skip
+        # a set is judged on the settled current: NaN while its step runs, then the signed measured current
+        assert (sp.suffix, sp.readback, sp.tolerance_by, sp.tolerance) == (f"current_limit_{ch}:SP", f"current_settled_{ch}", f"current_settled_{ch}_tol", None)  # fmt: skip
+        assert (tol.suffix, tol.type, tol.level, tol.read_mode) == (f"current_settled_{ch}:TOL", "readback", "expert", "once")  # fmt: skip
         assert not (tol.writable or tol.archive)
-        assert emq.setpoint_for(f"current_limit_{ch}") == f"current_limit_{ch}:SP"
-        assert emq.tolerance_for(f"current_limit_{ch}") == f"current_limit_{ch}:TOL"
+        assert emq.setpoint_for(f"current_settled_{ch}") == f"current_limit_{ch}:SP"
+        assert emq.tolerance_for(f"current_settled_{ch}") == f"current_settled_{ch}:TOL"
+        # no set is judged on the programmed or the raw measured current: both are plain readbacks
+        assert emq.setpoint_for(f"current_limit_{ch}") is None and emq.setpoint_for(f"current_{ch}") is None  # fmt: skip
+        assert f"current_limit_{ch}_tol" not in emq.role_names()
+        # the settled current is NaN while a step runs: archived as the measured current and busy instead
+        assert {emq.role(f"current_{ch}").archive, emq.role(f"current_settled_{ch}").archive} == {True, False}  # fmt: skip
         # the sequence's words are enums read by name; busy is no fault bit (it rises on every set)
         assert {emq.role(f"{r}_{ch}").type for r in ("state", "busy", "polarity")} == {"enum"}  # fmt: skip
         assert emq.role(f"message_{ch}").text == "string"
         assert emq.role(f"reset_{ch}").type == "command"
-        request = emq.role(f"output_{ch}_sp")
-        # the composite serves no output readback and the request reads 0 after every start: written, never read
-        assert (request.suffix, request.type, request.readback, request.confirm) == (f"output_{ch}:SP", "bit", None, "hazard")  # fmt: skip
+        request, state = emq.role(f"output_{ch}_sp"), emq.role(f"output_{ch}")
+        # the request reads 0 after every start whatever the unit does: written, never read; the unit's state is its readback
+        assert (request.suffix, request.type, request.readback, request.confirm) == (f"output_{ch}:SP", "bit", f"output_{ch}", "hazard")  # fmt: skip
         assert request.read_mode == "never" and request.writable and request.archive
+        assert (state.suffix, state.type, state.read_mode, state.writable, state.fault) == (f"output_{ch}", "bit", "monitor", False, False)  # fmt: skip
+        # the request's buttons show no state, so the state is a reading; the raw measured current too (the setpoint's own is NaN mid-step)
+        assert {f"output_{ch}", f"current_{ch}", f"message_{ch}"} <= set(emq.panel.readings)  # fmt: skip
     # nothing of the trim's (ch4): it is the chain's
     assert not [r for r in emq.roles if "ch4" in r.suffix]
     assert not any(r.fault for r in emq.roles)
