@@ -143,7 +143,8 @@ class MagspecColumnsSpec(MeasureSpec):
             "The frame keeps every column of the camera row's image: a frame "
             "whose columns are not 0..width-1 is refused, since a frame of "
             "another width is another crop of the sensor and would be mapped "
-            "shifted. False lets the recipe's roi cut columns."
+            "shifted. False lets the recipe's roi cut columns, and also accepts "
+            "a narrower frame, mapped as if its column 0 were the row's."
         ),
     )
     incidence_weight: Literal["none", "cos"] = Field(
