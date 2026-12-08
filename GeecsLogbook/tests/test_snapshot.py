@@ -162,6 +162,24 @@ class TestADay:
         assert snap.snapshot_day(DAY) is not None  # redrawn, now complete
         assert DAY.isoformat() in snap._written
 
+    def test_a_link_to_a_file_never_uploaded_does_not_hold_the_day(
+        self, app: TestClient, snap: snapshot.Snapshotter, share: Path
+    ) -> None:
+        """No bytes anywhere for the mirror to copy: dropped, not owed forever."""
+        entry = _note(app, "x")
+        current = app.get(f"/api/entries/{entry['entry_id']}").json()
+        app.patch(
+            f"/api/entries/{entry['entry_id']}",
+            json={
+                "editor": "S. Barber",
+                "body_md": f"![typo](attachments/{entry['entry_id']}/nope.png)",
+                "expected_version": current["version"],
+            },
+        ).raise_for_status()
+        snap.snapshot_day(DAY)
+        assert DAY not in snap._pending and DAY.isoformat() in snap._written
+        assert not re.search(r'(src|href)="[^"]*nope\.png"', _page(share))
+
     def test_an_unchanged_day_is_not_rewritten(
         self, app: TestClient, snap: snapshot.Snapshotter, share: Path
     ) -> None:

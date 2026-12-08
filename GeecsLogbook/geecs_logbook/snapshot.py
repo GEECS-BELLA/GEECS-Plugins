@@ -320,6 +320,13 @@ class Snapshotter:
             entry, filename
         )
         if not file.is_file():
+            # Owed only if the service has the bytes for the mirror to copy;
+            # a link to a file never uploaded would keep the day owed forever.
+            status, _ = self.fetch(
+                f"{self.root}/attachments/{entry_id}/{quote(filename)}", {}
+            )
+            if status != 200:
+                return None
             missing.append(file)
         return quote(os.path.relpath(file, day_root))
 
