@@ -394,7 +394,11 @@ if (jumpLatest) jumpLatest.addEventListener("click", () => {
   const scans = document.querySelectorAll("main details.scan:not(.lookup)");
   const last = scans[scans.length - 1];
   if (!last) return;
-  history.replaceState(null, "", location.pathname + location.search);
+  /* Already there: clear the fragment so setting it again fires
+     hashchange. Only then — rewriting another fragment's history entry
+     would cost the reader their Back to the note they came from. */
+  if (location.hash.slice(1) === last.id)
+    history.replaceState(null, "", location.pathname + location.search);
   location.hash = last.id;
 });
 

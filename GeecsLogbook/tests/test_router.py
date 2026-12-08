@@ -126,7 +126,9 @@ class TestDayPage:
         rail = html[html.index('<aside class="rail">') :]
         assert rail.index('id="jump-latest"') < rail.index("Go to a day")
         assert "Jump to latest scan" in rail
-        assert 'id="jump-latest"' not in client.get("/day/2026-09-12").text
+        empty = client.get("/day/2026-09-12")
+        assert empty.status_code == 200 and '<aside class="rail">' in empty.text
+        assert 'id="jump-latest"' not in empty.text
 
     def test_a_day_renders_every_scan_shut(self, client: TestClient) -> None:
         """Every scan block renders shut, and the button offers to expand."""
