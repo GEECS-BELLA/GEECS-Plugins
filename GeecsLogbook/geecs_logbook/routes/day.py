@@ -15,7 +15,7 @@ The page's own assets are the app's named ``/static`` mount
 from __future__ import annotations
 
 import hashlib
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from typing import Optional
 
@@ -73,7 +73,15 @@ def register(router: APIRouter, ctx: Context) -> None:
         )
 
     @router.get("/day/{day}", response_class=HTMLResponse)
-    def _day_page(request: Request, day: str) -> HTMLResponse:
+    def _day_page(
+        request: Request,
+        day: str,
+        snapshot: bool = Query(
+            False,
+            description="Draw the read-only form snapshot.py saves to the share: "
+            "no composers, no live updates, no lookup panel, no calendar",
+        ),
+    ) -> HTMLResponse:
         """Render the day document."""
         when = parse_day(day)
         # The entries half of the stamp is taken BEFORE the entries are read:
@@ -118,13 +126,17 @@ def register(router: APIRouter, ctx: Context) -> None:
                 "copy_from": copy_from,
                 "month_url": month_url(request, when),
                 "ops_url": month_url(request, when, anchor=True),
-                "writable": ctx.writable,
+                "writable": ctx.writable and not snapshot,
+                "snapshot": snapshot,
+                "snapshot_at": datetime.now().astimezone() if snapshot else None,
                 "api_base": api_base(request),
                 # The permalink prefix, for the entry tools and for editor.js
                 # to recognise a pasted link. Empty without a store: the
                 # route is registered with the write verbs, and a read-only
                 # logbook draws neither the tools nor a composer.
-                "permalink": entry_base(request) if ctx.writable else "",
+                "permalink": entry_base(request)
+                if ctx.writable and not snapshot
+                else "",
                 "accept": ",".join(sorted(ATTACHMENT_TYPES)),
                 "seeds": ctx.page_seeds("scans"),
                 # The page's own stamp: static/live.js polls the stamp
