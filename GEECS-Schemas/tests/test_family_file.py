@@ -240,6 +240,7 @@ def test_the_installed_families_load_by_template() -> None:
     families = load_families()
     assert set(families) == {
         "ad_camera_chain",
+        "chicane_r56",
         "easydriver",
         "fastps",
         "fw102c",
@@ -763,6 +764,25 @@ def test_a_supplys_setpoint_is_judged_by_its_iocs_set_tolerance_record(template:
     assert "current_tol" not in {r for a in family.actions.values() for r in a.roles}
     # the worker's setpoint for the measured current is still the setpoint role's, never the tolerance record
     assert family.setpoint_for("current") == setpoint
+
+
+def test_the_chicane_r56_setpoint_is_judged_by_its_iocs_set_tolerance_record() -> None:
+    """The soft R56 device: r56:SP beside its computed r56, judged within r56:TOL (read once, expert, never written, archived or railed)."""
+    family = load_families()["chicane_r56"]
+    assert (
+        family.kind == "setpoint_device" and not family.per_axis and not family.actions
+    )
+    sp, tol = family.role("r56_sp"), family.role("r56_tol")
+    assert (sp.suffix, sp.readback, sp.tolerance_by, sp.tolerance) == ("r56:SP", "r56", "r56_tol", None)  # fmt: skip
+    assert (tol.suffix, tol.type, tol.level, tol.read_mode) == ("r56:TOL", "readback", "expert", "once")  # fmt: skip
+    assert not (tol.writable or tol.archive) and tol.write_suffix is None
+    assert family.setpoint_for("r56") == "r56:SP"
+    assert family.tolerance_for("r56") == "r56:TOL"
+    # one write: the setpoint; the calcouts' currents are what it computes, read only
+    assert [r.name for r in family.roles if r.writable] == ["r56_sp"]
+    assert {r.suffix for r in family.roles} == {"r56:SP", "r56", "r56:TOL", "outer_mismatch", "inner_current:CALC", "outer_current:CALC"}  # fmt: skip
+    assert {r.name for r in family.roles if r.archive} == {"r56_sp", "r56", "outer_mismatch"}  # fmt: skip
+    _railed_is_writable(family)
 
 
 def test_a_motors_target_is_judged_within_its_retry_deadband() -> None:

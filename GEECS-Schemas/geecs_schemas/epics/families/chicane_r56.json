@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "template": "chicane_r56",
+  "kind": "setpoint_device",
+  "description": "The chicane's R56 at 100 MeV as one soft setpoint device (geecs-epics services/undulator/supplies/u-chicaner56, chicane_r56.db): a put to r56:SP drives the two chicane FAST-PS supplies' ramped current setpoints to equal and opposite currents (inner sqrt(1e4 R56 / 560968.636) A, outer its negative); r56 is computed from the inner supply's measured current, outer_mismatch is how far the outer sits from minus the inner. The supplies' own outputs and faults are their devices' (family fastps).",
+  "roles": [
+    {"name": "r56_sp", "suffix": "r56:SP", "type": "setpoint", "label": "R56 setpoint", "writable": true, "readback": "r56", "tolerance_by": "r56_tol", "fields": ["DRVH", "DRVL", "HIHI", "LOLO", "HHSV", "LLSV", "EGU", "PREC", "SEVR", "STAT"], "archive": true},
+    {"name": "r56", "suffix": "r56", "type": "readback", "label": "R56", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},
+    {"name": "r56_tol", "suffix": "r56:TOL", "type": "readback", "label": "R56 set tolerance", "level": "expert", "read": "once", "fields": ["EGU", "PREC", "SEVR", "STAT"]},
+    {"name": "outer_mismatch", "suffix": "outer_mismatch", "type": "readback", "label": "outer current minus -inner", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},
+    {"name": "inner_current", "suffix": "inner_current:CALC", "type": "readback", "label": "inner current for the setpoint", "level": "expert", "fields": ["EGU", "PREC", "SEVR", "STAT"]},
+    {"name": "outer_current", "suffix": "outer_current:CALC", "type": "readback", "label": "outer current for the setpoint", "level": "expert", "fields": ["EGU", "PREC", "SEVR", "STAT"]}
+  ],
+  "panel": {
+    "rail": [
+      {"title": "R56", "roles": ["r56_sp"]}
+    ],
+    "readings": ["r56", "outer_mismatch"]
+  }
+}
