@@ -42,6 +42,13 @@ FRAMES = ("raw_ad", "labview_stored")
 SIDE_LOGIC = "side logic"
 MOMENTUM = "momentum [MeV/c]"
 SCREEN_COLUMNS = {"side": "side screen [m]", "front": "front screen [m]"}
+#: The electron's angle to each screen's normal where it lands, in degrees
+#: (the tracking file's names; the side column is the bending angle less
+#: 90°, the front column the bending angle itself).
+ANGLE_COLUMNS = {
+    "side": "bending angle at side screen [dgr]",
+    "front": "bending angle at front screen [dgr]",
+}
 #: Front-screen rows above this momentum are the table's far tail and its
 #: sentinel rows (1e9, 1e10 MeV/c), dropped before the interpolation.
 FRONT_MAX_MOMENTUM = 2000.0
@@ -70,10 +77,15 @@ class CameraRow:
 
 @dataclass(frozen=True)
 class ScreenTable:
-    """One screen's ``p_eff`` against ``s`` [mm], ``s`` strictly increasing."""
+    """One screen's ``p_eff`` against ``s`` [mm], ``s`` strictly increasing.
+
+    ``angle_deg`` is the electron's angle to the screen's normal at each
+    row, or ``None`` when the table has no angle column for the screen.
+    """
 
     s_mm: np.ndarray
     p_eff: np.ndarray
+    angle_deg: np.ndarray | None = None
 
 
 def camera_row(table: Table, camera: str) -> CameraRow:
@@ -261,7 +273,8 @@ def screen_table(table: Table, screen: str) -> ScreenTable:
     :func:`magspec_calibration.trajectory`) does not apply. A blank ``side
     logic`` cell is refused, naming the row: this reader cannot tell its
     screen. Only that screen's position and momentum cells are converted
-    (the other screen's may be blank). Front
+    (the other screen's may be blank), and that screen's angle
+    (:data:`ANGLE_COLUMNS`) when the table has the column. Front
     rows above :data:`FRONT_MAX_MOMENTUM` are dropped: on the front screen
     the position falls as the momentum rises, towards the sentinel rows.
     Two rows at one position would make ``p_eff`` ambiguous and are refused.
@@ -283,20 +296,26 @@ def screen_table(table: Table, screen: str) -> ScreenTable:
     momenta = table.strings(MOMENTUM)
     s = np.array([1000.0 * float(positions[i]) for i in rows])
     p = np.array([float(momenta[i]) for i in rows])
+    angle = None
+    if ANGLE_COLUMNS[screen] in table.columns:
+        angles = table.strings(ANGLE_COLUMNS[screen])
+        angle = np.array([float(angles[i]) for i in rows])
     if screen == "front":
         keep = p <= FRONT_MAX_MOMENTUM
         s, p = s[keep], p[keep]
+        angle = None if angle is None else angle[keep]
     if s.size < 2:
         raise ValueError(
             f"the trajectory table has fewer than two {screen}-screen rows"
         )
     order = np.argsort(s, kind="stable")
     s, p = s[order], p[order]
+    angle = None if angle is None else angle[order]
     if not np.all(np.diff(s) > 0):
         raise ValueError(
             f"the {screen}-screen positions repeat: p_eff would be ambiguous"
         )
-    return ScreenTable(s, p)
+    return ScreenTable(s, p, angle)
 
 
 def screen_position(row: CameraRow, columns: np.ndarray) -> np.ndarray:
@@ -317,6 +336,23 @@ def p_eff_per_column(
 
     s = screen_position(row, columns)
     return np.interp(s, table.s_mm, table.p_eff, left=np.nan, right=np.nan)
+
+
+def incidence_per_column(
+    row: CameraRow, table: ScreenTable, columns: np.ndarray
+) -> np.ndarray:
+    """Each column's angle to the screen's normal [deg], NaN off the screen's table.
+
+    Like ``p_eff``, a property of the screen position alone: no field.
+    """
+    import numpy as np
+
+    if table.angle_deg is None:
+        raise ValueError(
+            f"the trajectory table has no {ANGLE_COLUMNS[row.screen]!r} column"
+        )
+    s = screen_position(row, columns)
+    return np.interp(s, table.s_mm, table.angle_deg, left=np.nan, right=np.nan)
 
 
 def kinetic_energy(
@@ -351,7 +387,10 @@ def density_per_energy(
 def camera_metrics(
     counts: np.ndarray, energy: np.ndarray, density: np.ndarray
 ) -> dict[str, float]:
-    """The spectrum on this camera only: peak and mean energy, total counts.
+    """The spectrum on this camera only: peak and mean energy, total.
+
+    *counts* are the column values the spectrum is made of (the column sums,
+    or the sums times a per-column weight); *density* is them per MeV.
 
     The peak is the energy where the spectrum per MeV (*density*) is
     largest, not the brightest column: the dispersion changes along the

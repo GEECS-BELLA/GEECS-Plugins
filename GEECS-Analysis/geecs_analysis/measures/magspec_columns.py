@@ -7,7 +7,9 @@ trajectory table (screen coordinate to ``p / B``). Each shot's field is the
 scan's recorded column ``field_column`` names, times ``field_scale``. The
 processed frame is kept as it is; the energy, ``p / B``, the column sums
 and the spectrum per MeV are 1D extras on the frame's own column
-coordinates, which a scan host writes beside each shot.
+coordinates, which a scan host writes beside each shot. ``incidence_weight``
+weights the column sums by the electrons' path through the screen before
+the spectrum is formed, per column, so the frame is never rewritten.
 """
 
 from __future__ import annotations
@@ -64,15 +66,19 @@ class MagspecColumnsSpec(MeasureSpec):
         ),
         "energy_scale": "The energy-scale factor applied (f_E)",
         "E_peak_cam_MeV": (
-            "Kinetic energy where the spectrum per MeV peaks on this camera, "
+            "Kinetic energy where the spectrum per MeV (weighted by "
+            "incidence_weight) peaks on this camera, "
             "in MeV; cut by the frame's edges, so only this camera's view; "
             "NaN when no value of the spectrum is positive"
         ),
         "E_mean_cam_MeV": (
-            "Counts-weighted mean kinetic energy over this camera's columns, "
-            "in MeV; NaN when the counts do not sum positive"
+            "Mean kinetic energy over this camera's columns, each weighted by "
+            "its column sum times incidence_weight, in MeV; NaN when those do "
+            "not sum positive"
         ),
-        "counts_cam": "Sum of the frame over the columns with an energy",
+        "counts_cam": (
+            "Sum of the frame over the columns with an energy (never weighted)"
+        ),
         "E_min_cam_MeV": "The lowest energy any column of this frame has, in MeV",
         "E_max_cam_MeV": "The highest energy any column of this frame has, in MeV",
     }
@@ -130,6 +136,16 @@ class MagspecColumnsSpec(MeasureSpec):
     )
     energy_scale: float = Field(
         1.0, gt=0, description="The energy-scale factor f_E: p = f_E × B × p/B."
+    )
+    incidence_weight: Literal["none", "cos"] = Field(
+        "none",
+        description=(
+            "Weight each column sum by the electrons' path through the screen: "
+            "cos multiplies it by the cosine of the angle to the screen's "
+            "normal there (the trajectory table's angle column for the "
+            "camera's screen), so an electron crossing obliquely counts once. "
+            "The spectrum, the peak and the mean use the weighted sums."
+        ),
     )
 
     @model_validator(mode="after")
@@ -199,22 +215,48 @@ def magspec_columns(
     p_eff = calibration.p_eff_per_column(row, table, columns)
     energy = calibration.kinetic_energy(p_eff, field, spec.energy_scale)
     counts = np.sum(np.asarray(frame.data, dtype=float), axis=0)
-    density = calibration.density_per_energy(counts, energy, columns)
+    weighted, incidence = counts, None
+    if spec.incidence_weight == "cos":
+        incidence = calibration.incidence_per_column(row, table, columns)
+        weighted = counts * np.cos(np.radians(incidence))
+    density = calibration.density_per_energy(weighted, energy, columns)
     scalars = {
         "field_T": field,
         "field_recorded": 1.0 if recorded else 0.0,
         "energy_scale": spec.energy_scale,
-        **calibration.camera_metrics(counts, energy, density),
+        **calibration.camera_metrics(weighted, energy, density),
     }
+    on = np.isfinite(energy)
+    scalars["counts_cam"] = float(np.sum(counts[on])) if on.any() else math.nan
     if spec.current_column is not None:
         scalars["field_from_current_T"] = _field_from_current(frame, spec)
+    notes = _notes(spec, row, field, recorded, counts, energy, rows)
+
+    def extra(values, unit: str, label: str) -> Frame:
+        return Frame(values, (columns_axis,), frame.shot, unit, label)
+
+    extras = {
+        "energy": extra(energy, "MeV", "Energy"),
+        "p_eff": extra(p_eff, "MeV/c/T", "p/B"),
+        "counts": extra(counts, frame.unit or "counts", "Column sum"),
+        "density": extra(density, "counts/MeV", "Spectrum"),
+    }
+    if incidence is not None:
+        extras["incidence"] = extra(incidence, "deg", "Angle to the screen's normal")
+    return Measurement(scalars=scalars, frame=frame, notes=tuple(notes), extras=extras)
+
+
+def _notes(spec, row, field, recorded, counts, energy, rows) -> list[str]:
+    """The shot's notes: a fallback field, negative counts, a wide rotation, no table."""
+    import numpy as np
+
+    on = np.isfinite(energy)
     notes = []
     if not recorded and spec.field_column is not None:
         notes.append(
             f"no {spec.field_column!r} value for this shot: the field is field_t "
             f"({field:g} T), not a reading"
         )
-    on = np.isfinite(energy)
     negative = -float(np.sum(counts[on][counts[on] < 0]))
     if negative > NEGATIVE_NOTE_FRACTION * float(np.sum(np.abs(counts[on]))):
         notes.append(
@@ -231,21 +273,7 @@ def magspec_columns(
         notes.append(
             f"camera {row.camera}: no column is on the {row.screen} screen's table"
         )
-
-    def extra(values, unit: str, label: str) -> Frame:
-        return Frame(values, (columns_axis,), frame.shot, unit, label)
-
-    return Measurement(
-        scalars=scalars,
-        frame=frame,
-        notes=tuple(notes),
-        extras={
-            "energy": extra(energy, "MeV", "Energy"),
-            "p_eff": extra(p_eff, "MeV/c/T", "p/B"),
-            "counts": extra(counts, frame.unit or "counts", "Column sum"),
-            "density": extra(density, "counts/MeV", "Spectrum"),
-        },
-    )
+    return notes
 
 
 def _check_coordinates(row, rows, columns) -> None:
