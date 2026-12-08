@@ -33,6 +33,11 @@ those facts, so they can never disagree with the data.
   **Collapse all** opens or folds everything at once, except each scan's
   list of saved devices, which stays as it was. A note you have
   just saved opens.
+- An **interscan operation** (press **+ interscan operation** in the gap
+  between two scans, or **+ operation before Scan001** above the first)
+  is a note about what was done between them. It
+  starts open and Expand all / Collapse all leave it open, so you can
+  read it with every scan folded.
 - A scan's **Conclusion** sits under its description in the scan's
   header, so you can read why a scan was run and what came of it while
   every scan is folded. Press **+ conclusion** under a scan to write one:
@@ -66,7 +71,8 @@ so it stays fast when the share is slow.
 
 Both books use the same composer.
 
-1. Pick where the note goes: a scan's block, the gap between two scans,
+1. Pick where the note goes: a scan's block, the gap between two scans
+   (an interscan operation),
    the day (**Day intro**), or a day in the ops book.
 2. Optionally start from a type button (the site's templates, such as
    *result*, *fault*, *laser*, *handover* or *maintenance*). A template

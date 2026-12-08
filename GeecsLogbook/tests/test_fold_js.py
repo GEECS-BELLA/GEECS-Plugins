@@ -43,12 +43,14 @@ const local = storage(c.local);
 const session = storage(c.session);
 
 const byId = {};
-/* A selector list of `details.<class>` parts (`:not(...)` ignored, the
-   lookup panel not being modelled), matched against an element's classes,
-   so the page answers fold.js's SELECTOR as a browser would. */
+/* A selector list of `details.<class>` parts, each with optional
+   `:not(.<class>)`, matched against an element's classes, so the page
+   answers fold.js's SELECTOR as a browser would. */
 const hits = (el, sel) => sel.split(",").some((part) => {
+  const not = [...part.matchAll(/:not\(\.([\w-]+)\)/g)].map((m) => m[1]);
   const want = part.trim().replace(/:not\([^)]*\)/g, "").split(".").slice(1);
-  return want.length > 0 && want.every((c) => el.cls.includes(c));
+  return want.length > 0 && want.every((c) => el.cls.includes(c))
+    && !not.some((c) => el.cls.includes(c));
 });
 function fold(id, parent, cls) {
   const el = {
@@ -79,6 +81,11 @@ const e3 = fold("entry-3", scanB, ["entry"]);
 const dev = fold("", scanA, ["devlist"]);  // a device list: no id
 if (c.devOpen) dev._open = true;          // three or fewer devices: drawn open
 const all = [secDay, scanA, scanB, e1, e2, e3, dev];
+if (c.gap) {                              // an interscan operation: drawn open
+  const gap = fold("entry-gap", main, ["entry", "entry-interscan"]);
+  gap._open = true;
+  all.push(gap);
+}
 
 const document = {
   getElementById: (id) => byId[id] || null,
@@ -171,6 +178,26 @@ def test_a_device_list_drawn_open_survives_collapse_all() -> None:
     assert "devlist" in out["open"]
     out = run({"devOpen": True, "steps": ["click", "click"]})
     assert out["open"] == ["devlist"] and out["label"] == "Expand all"
+
+
+def test_an_interscan_operation_stays_open_through_both_buttons() -> None:
+    """Drawn open, it is neither shut by Collapse all nor counted by the label."""
+    out = run({"gap": True})
+    assert out["open"] == ["entry-gap"] and out["label"] == "Expand all"
+    out = run({"gap": True, "steps": ["click"]})
+    assert sorted(out["open"]) == sorted([*IDS, "entry-gap"])
+    assert out["label"] == "Collapse all"
+    assert "entry-gap" not in json.loads(out["local"][KEY])
+    out = run({"gap": True, "steps": ["click", "click"]})
+    assert out["open"] == ["entry-gap"] and out["label"] == "Expand all"
+
+
+def test_a_saved_interscan_operation_is_not_remembered() -> None:
+    """Its save hand-off opens it but stores nothing: nothing would ever forget the id."""
+    out = run(
+        {"gap": True, "session": {"scanlog.justSaved": json.dumps(["entry-gap"])}}
+    )
+    assert out["open"] == ["entry-gap"] and KEY not in out["local"]
 
 
 def test_your_saved_note_opens_with_its_scan_once() -> None:

@@ -157,6 +157,15 @@ def test_a_mark_clears_only_on_the_viewers_open() -> None:
     assert r["counter"] is True
 
 
+def test_a_note_arriving_open_clears_when_seen() -> None:
+    """An interscan operation arrives open and marked; a click in its body or the counter's jump clears it."""
+    r = run("an_open_arrival_clears_when_seen")
+    assert r["arrived"] == {"open": True, "tag": "new", "counter": "1 new ↓"}
+    assert r["head_click"] == "new"
+    assert r["body_click"] == {"tag": None, "hidden": True}
+    assert r["counter_jump"] == {"tag": None, "hidden": True}
+
+
 def test_the_reading_position_holds() -> None:
     """A note landing above the viewer does not move what they are reading.
 

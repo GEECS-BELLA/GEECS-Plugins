@@ -23,9 +23,11 @@
  *     on the first merge after you finish; your save meets the store's
  *     version check as before;
  *   - a note that changed keeps its fold state and is marked "edited"; new
- *     notes and scans come in shut, marked "new", counted in the top bar
- *     ("2 new ↓" goes to the first) — a mark clears when the viewer opens
- *     it;
+ *     notes and scans come in as the page draws them (shut, but for an
+ *     interscan operation, which is drawn open), marked "new", counted in
+ *     the top bar ("2 new ↓" goes to the first) — a mark clears when the
+ *     viewer opens it, or, on a note already open, when they click in its
+ *     body or the counter takes them to it;
  *   - the variable lookup panel is never touched. A page opened before the
  *     day's first scan reloads when it lands (the panel needs its own
  *     script set up), unless the viewer has work on the page — then it
@@ -390,11 +392,27 @@
     else if (t.classList.contains("live-edited")) unmark(t);
   }, true);
 
+  /* A note already open (an interscan operation is drawn open) cannot be
+     opened, so its mark clears when the viewer clicks in its body — the
+     nearest fold around the click, when that is open and marked. A click
+     on a head toggles the fold instead, and the rule above has that. */
+  function seen(n) {
+    for (; n && n !== host; n = n.parentElement) {
+      if (n.tagName === "SUMMARY") return;
+      if (n.tagName !== "DETAILS") continue;
+      if (n.open && n.classList.contains("live-new")) { unmark(n); counter(); }
+      else if (n.open && n.classList.contains("live-edited")) unmark(n);
+      return;
+    }
+  }
+  document.addEventListener("click", (ev) => seen(ev.target), true);
+
   if (newBtn) newBtn.addEventListener("click", () => {
     const first = host.querySelector(".live-new");
     if (!first) return;
     for (let n = first.parentElement; n; n = n.parentElement) if (n.tagName === "DETAILS") n.open = true;
     first.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (first.open) { unmark(first); counter(); }   // drawn open: now in view, seen
   });
 
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") poll(); });
