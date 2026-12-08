@@ -450,12 +450,52 @@ def test_two_witnesses_of_one_domain_are_refused_naming_both() -> None:
     assert len(NativeDevices.model_validate({"devices": devices}).devices) == 2
 
 
-def test_a_gaussmeter_is_no_setpoint_device_settable() -> None:
-    """The ls455 family serves no setpoint: its field cannot be a registry settable (a panel device only)."""
-    entry = {
-        "kind": "setpoint_device",
-        "template": "ls455",
-        "settables": {"rawfield": {}},
+# ---- the sensor --------------------------------------------------------------
+
+
+def test_a_sensor_names_its_readbacks_defaults_to_ls455_and_round_trips() -> None:
+    from geecs_schemas import Sensor
+
+    doc = {
+        "devices": {"U_Probe": {"kind": "sensor", "readbacks": ["rawfield", "field"]}}
     }
-    with pytest.raises(ValidationError, match="ls455.*no setpoint role"):
+    registry = NativeDevices.model_validate(doc)
+    probe = registry.devices["U_Probe"]
+    assert isinstance(probe, Sensor) and probe.readbacks == ["rawfield", "field"]
+    assert probe.family_template == "ls455"
+    # a row's scalars, never a detector: no stack, no stamp, no run-shape refusal
+    assert "sensor" not in DETECTOR_KINDS
+    assert NativeDevices.model_validate(registry.model_dump(mode="json")) == registry
+    assert "template" not in registry.model_dump(mode="json")["devices"]["U_Probe"]
+
+
+@pytest.mark.parametrize(
+    "entry, why",
+    [
+        ({"kind": "sensor"}, "readbacks"),
+        ({"kind": "sensor", "readbacks": []}, "at least 1"),
+        ({"kind": "sensor", "readbacks": ["unit"]}, "'unit'.*has it as a enum"),
+        ({"kind": "sensor", "readbacks": ["idn"]}, "'idn'.*text readback"),
+        ({"kind": "sensor", "readbacks": ["opst_overload"]}, "has it as a bit"),
+        ({"kind": "sensor", "readbacks": ["no_such"]}, "names no such record"),
+        ({"kind": "sensor", "readbacks": ["rawfield", "RawField"]}, "same record"),
+        (
+            {"kind": "sensor", "readbacks": ["rawfield"], "settables": {}},
+            "Extra inputs",
+        ),
+        (
+            {"kind": "sensor", "template": "easydriver", "readbacks": ["current"]},
+            "is a 'setpoint_device' family",
+        ),  # fmt: skip
+    ],
+)
+def test_a_bad_sensor_is_refused(entry, why) -> None:
+    with pytest.raises(ValidationError, match=why):
+        NativeDevices.model_validate({"devices": {"U_Probe": entry}})
+
+
+def test_a_gaussmeter_is_no_setpoint_device() -> None:
+    """The ls455 family is a sensor's: a setpoint_device entry naming it is refused, so its field is never a settable."""
+    entry = {"kind": "setpoint_device", "template": "ls455", "settables": {"rawfield": {}}}  # fmt: skip
+    with pytest.raises(ValidationError, match="'ls455' is a 'sensor' family"):
         NativeDevices.model_validate({"devices": {"U_Probe": entry}})

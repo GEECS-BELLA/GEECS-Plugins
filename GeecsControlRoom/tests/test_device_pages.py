@@ -157,7 +157,7 @@ def test_a_silent_module_is_stale_and_the_page_asks_again(settings: Settings, fo
 def test_the_home_pickers_carry_their_kind(settings: Settings, folder: Path) -> None:  # fmt: skip
     (folder / "home.yaml").write_text("device_pages:\n  - {title: Cameras, families: [ad_camera_chain]}\n  - {title: Mixed, families: [ad_camera_chain, motor_record]}\n")  # fmt: skip
     assert [p.kind for p in launcher(settings).device_pages] == ["camera", None]
-    assert set(KINDS) == {"camera", "trace", "motor", "supply", "settables"}
+    assert set(KINDS) == {"camera", "trace", "motor", "supply", "sensor", "settables"}
 
 
 @pytest.mark.parametrize("status, state", [(401, "denied"), (403, "denied"), (409, "error"), (503, "stale")])  # fmt: skip
@@ -352,3 +352,17 @@ def test_a_daq_draws_only_the_channels_it_wires() -> None:
     drawn = page_panel(body, family, [], kind="supply")["panel"]
     assert drawn["rail"] == [{"title": "Analog outputs", "roles": ["ao1"], "layout": "fields"}]  # fmt: skip
     assert drawn["readings"] == ["connected", "last_error"]
+
+
+def test_a_gaussmeter_is_a_settables_page_under_sensor_with_readings_and_no_rail() -> (
+    None
+):
+    """A sensor's family (``ls455``) draws on the settables page under ``sensor``: its readings, nothing to write."""
+    from geecs_control_room.device_pages import kind_of
+
+    family = load_families()["ls455"]
+    assert kind_of("ls455") == "sensor" and KINDS["sensor"].template == "device.html"
+    body = {"roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": None} for r in family.roles]}  # fmt: skip
+    drawn = page_panel(body, family, [], kind="sensor")["panel"]
+    assert drawn["rail"] == []
+    assert drawn["readings"][:2] == ["rawfield", "field"]

@@ -681,7 +681,7 @@ The experiment's devices served by native EPICS IOCs, by GEECS device name.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `schema_version` | `1` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
-| `devices` | `dict[str, AravisCamera \| ArrayDetector \| EpicsMotor \| SetpointDevice \| Witness]` | no | empty | GEECS device name (e.g. 'UC_ExampleCam') → its kind and settings. The IOC serves it under the derived prefix '<experiment>:<device>:'; the device must not also be enabled in the GEECS DB. |
+| `devices` | `dict[str, AravisCamera \| ArrayDetector \| EpicsMotor \| SetpointDevice \| Sensor \| Witness]` | no | empty | GEECS device name (e.g. 'UC_ExampleCam') → its kind and settings. The IOC serves it under the derived prefix '<experiment>:<device>:'; the device must not also be enabled in the GEECS DB. |
 
 Example:
 
@@ -705,6 +705,9 @@ devices:
   U_ExampleSupply: {kind: setpoint_device,
                     settables: {current: {timeout: 10}},
                     readbacks: [voltage], status: [fault, interlock]}
+  # A sensor: a read-only device's readbacks, one row column each; nothing
+  # written (no scan axis). Each must be a numeric readback of its family.
+  U_ExampleProbe: {kind: sensor, template: ls455, readbacks: [rawfield, field]}
   # A witness: the hardware count of one trigger domain's edges (Counter1Counts),
   # recorded in every strict row; at most one per domain.
   U_ExampleWitness: {kind: witness, counter: Counter1, domain: main}
@@ -762,6 +765,16 @@ One settable of a setpoint device: how long a scan waits for its readback.
 |---|---|---|---|---|
 | `timeout` | `float` | no | 10.0 | Seconds the scan worker waits for the readback to arrive within the IOC's set tolerance after the write, before the set fails: the client's patience, not a device fact. Size it for the slowest ramp plus the readback's scan period. The tolerance itself is the IOC's record (the family's tolerance_by role, e.g. current:TOL), never written here. |
 
+### Sensor
+
+A sensor: a read-only device's plain readbacks, recorded in every row (a gaussmeter's field).
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `kind` | `'sensor'` | yes | — | Device kind: 'sensor' (a read-only device's readbacks, one row column each; nothing written). |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `readbacks` | `list[str]` | yes | — | The numeric readback records read into each row, by record name under the device's prefix (e.g. ['rawfield', 'field'] for '<experiment>:<device>:rawfield' …). Each must be a numeric readback role of the family. |
+
 ### Witness
 
 A trigger domain's witness: a hardware count of its edges, the count's stamp, an epoch.
@@ -785,7 +798,7 @@ The records of one IOC record template, by role: what every device of the family
 |---|---|---|---|---|
 | `schema_version` | `1` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
 | `template` | `str` | yes | — | The record template's name (the file's stem), e.g. 'motor_record'. |
-| `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'witness'` | yes | — | The native-device kind whose devices instantiate the template. |
+| `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'sensor' \| 'witness'` | yes | — | The native-device kind whose devices instantiate the template. |
 | `description` | `str` | yes | — | One line: what the template is and where it comes from. |
 | `per_axis` | `bool` | no | False | The records repeat per axis (the motor record): every suffix is under '<prefix><axis>' for each axis the device names. |
 | `roles` | `list[Role]` | yes | — | The template's records, by role, in the page's order. |

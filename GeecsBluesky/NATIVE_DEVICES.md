@@ -654,6 +654,7 @@ discriminated by `kind`; `NativeDevices.devices` is unchanged; docgen follows.
 | epics_motor | axes | a noun with one stock `Motor` per axis |
 | setpoint_device | settables (timeout; the tolerance is the IOC's record), readbacks, status | one confirm-on-readback Movable per settable |
 | `array_detector` (built for `scope_contract`; `spectrometer_contract` refuses at open) | `trigger_source` (`external`: the trigger input, box-gated; `free_run`: the device's own clock, fly runs only), `template` (`scope_contract` default, `spectrometer_contract`); `scalars` not built | `NativeArrayDetector`: the camera's path over the driver's `SCOPE1:` records |
+| `sensor` (built) | `readbacks` (each a numeric readback role of the family; default family `ls455`) | `NativeSensor`: a setpoint device with no settables — each readback a row column `<device>-<record>` (s-file `Device record`), the `.scalars` view, a telemetry candidate; no scan axis, no setup target, nothing written |
 | `witness` (built) | `counter` (default `Counter1`), `domain` (default `main`) | `Witness`: recorded, never waited on — its count, stamp and epoch in each strict row; one per domain (`EVENT_SCHEMA.md`) |
 
 **One owner** is unchanged: `GeecsNamespace._add_native_devices` compares
@@ -697,7 +698,7 @@ reads only DB rows and a native device has none, so the registry pass reads
 configs-repo wrappers and archives each device's family-file `archive`
 roles. For a family marking none, the per-kind rule applies: a motor's
 `.RBV`, `.VAL` (under `include_setpoints`), `.DMOV` and the limit
-switches; a setpoint device's readbacks, `:SP`s and bits; a detector's
+switches; a setpoint device's or a sensor's readbacks, `:SP`s and bits; a detector's
 settings readbacks (`cam1:AcquireTime_RBV`, the contract's `_RBV`s) and
 the run lock. Under `include_status` it adds the camera's `AsynIO.CNCT`
 and devIocStats' heartbeat once per IOC a device's panel data names
@@ -720,7 +721,7 @@ need — become data beside the kind models in `geecs_schemas.epics`.
 |---|---|
 | camera / array detector | a camera's `AsynIO.CNCT` reads Disconnect, a scope's `Connected_RBV` reads Disconnected, or the IOC does not answer (`down_native_detectors`'s rule) |
 | positioner | an axis at INVALID severity (COMM/UDF) |
-| setpoint device | a readback at INVALID severity (TIMEOUT/COMM) |
+| setpoint device, sensor | a readback at INVALID severity (TIMEOUT/COMM, or the family's own alarm: a gaussmeter's field in a unit other than its IOC's) |
 
 **Panels** (GeecsPanels, #1131–#1138; the package was deleted 2026-11-06,
 superseded by GeecsControlRoom's device pages, whose every write goes

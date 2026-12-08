@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "template": "ls455",
-  "kind": "setpoint_device",
+  "kind": "sensor",
   "description": "A Lake Shore Model 455 DSP gaussmeter on its serial line (StreamDevice; the private geecs-epics repo's ls455.template), read only: GEECS writes nothing to it, and the IOC's access security refuses every client but a named test writer. rawfield is the instrument's own reading in the IOC's units (EGU, tesla as deployed; LabVIEW's RawField was mT) and field the IOC's cubic calibration of it (field = c0 + c1 r + c2 r^2 + c3 r^3, the coefficients the IOC's own numbers, never the instrument's). A unit other than the IOC's, set at the front panel, makes unit, rawfield and field INVALID, so a reading in the wrong unit is never served as a number. The opst bits are the operational status register (not latched); a lost line shows as the readings' INVALID alarm.",
   "roles": [
     {"name": "rawfield", "suffix": "rawfield", "type": "readback", "label": "field (raw)", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},

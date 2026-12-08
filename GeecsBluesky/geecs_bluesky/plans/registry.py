@@ -188,7 +188,7 @@ def liveness_gate(
     *devices* and the trigger box's device(s)
     (:attr:`~geecs_bluesky.devices.shot_control.ShotControl.liveness_signals`):
     the gateway's ``CONNECTED`` (fail-open) for a GEECS device, its IOC for
-    a native detector (a camera or a scope), its readbacks' severity for a native setpoint device.
+    a native detector (a camera or a scope), its readbacks' severity for a native setpoint device or sensor.
     Runs before the bracket's first move and before ``open_run``: nothing
     is driven and nothing is claimed for a run this refuses.
 
@@ -221,8 +221,8 @@ def liveness_gate(
         names = ", ".join(needed)
         raise GeecsDeviceDownError(
             f"{names} DISCONNECTED (the gateway's CONNECTED, a native "
-            "camera's IOC not answering, or a native setpoint device's readback "
-            "INVALID) — needed by the run (required, moved, or the trigger "
+            "camera's IOC not answering, or a native setpoint device's or "
+            "sensor's readback INVALID) — needed by the run (required, moved, or the trigger "
             "profile's box), so it was refused before the trigger box was "
             "driven (nothing claimed, no scan folder). Check the device(s), "
             "then resubmit.",
