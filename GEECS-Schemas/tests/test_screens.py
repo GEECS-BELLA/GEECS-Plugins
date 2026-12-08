@@ -257,6 +257,15 @@ def test_a_native_plcs_toggle_binds_its_coil_role_not_the_geecs_variable() -> No
         resolve_screen(screen({"kind": "toggle", "bind": {"device": "U_Plc", "role": "di3"}}), load_families(), plc)  # fmt: skip
 
 
+def test_a_native_gaussmeters_readout_binds_its_field_role() -> None:
+    """A native Lake Shore 455 on a screen: a readout of the field's role; no control fits a read-only role."""
+    probe = PanelDevices.model_validate({"devices": {"U_Probe": {"family": "ls455"}}})
+    (row,) = resolve_screen(screen({"kind": "readout", "bind": {"device": "U_Probe", "role": "rawfield"}}), load_families(), probe)  # fmt: skip
+    assert [b.role.suffix for b in row] == ["rawfield"]
+    with pytest.raises(ScreenError, match="rawfield"):
+        resolve_screen(screen({"kind": "setpoint", "bind": {"device": "U_Probe", "role": "rawfield"}}), load_families(), probe)  # fmt: skip
+
+
 def test_a_deferred_valued_toggle_fits_a_setpoint_and_a_select_an_enum() -> None:
     s = screen(
         {"kind": "toggle", "bind": {"device": "U_Gaia", "role": "InternalShutterA"}, "values": VALUES},

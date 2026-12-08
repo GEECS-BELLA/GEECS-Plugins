@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "template": "ls455",
+  "kind": "setpoint_device",
+  "description": "A Lake Shore Model 455 DSP gaussmeter on its serial line (StreamDevice; the private geecs-epics repo's ls455.template), read only: GEECS writes nothing to it, and the IOC's access security refuses every client but a named test writer. rawfield is the instrument's own reading in the IOC's units (EGU, tesla as deployed; LabVIEW's RawField was mT) and field the IOC's cubic calibration of it (field = c0 + c1 r + c2 r^2 + c3 r^3, the coefficients the IOC's own numbers, never the instrument's). A unit other than the IOC's, set at the front panel, makes unit, rawfield and field INVALID, so a reading in the wrong unit is never served as a number. The opst bits are the operational status register (not latched); a lost line shows as the readings' INVALID alarm.",
+  "roles": [
+    {"name": "rawfield", "suffix": "rawfield", "type": "readback", "label": "field (raw)", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},
+    {"name": "field", "suffix": "field", "type": "readback", "label": "field (calibrated)", "fields": ["EGU", "PREC", "SEVR", "STAT"], "archive": true},
+    {"name": "unit", "suffix": "unit", "type": "enum", "label": "units", "fields": ["SEVR", "STAT"], "archive": true},
+    {"name": "range", "suffix": "range", "type": "readback", "label": "range (1-5, low to high)", "fields": ["SEVR", "STAT"]},
+    {"name": "autorange", "suffix": "autorange", "type": "bit", "label": "autorange"},
+    {"name": "meas_mode", "suffix": "meas_mode", "type": "enum", "label": "measurement mode"},
+    {"name": "dc_resolution", "suffix": "dc_resolution", "type": "enum", "label": "DC resolution", "level": "expert"},
+    {"name": "opst_fault", "suffix": "opst_fault", "type": "bit", "label": "no probe, overload or calibration error", "fields": ["SEVR", "STAT"], "archive": true},
+    {"name": "opst_no_probe", "suffix": "opst_no_probe", "type": "bit", "label": "no probe", "fault": true, "archive": true},
+    {"name": "opst_overload", "suffix": "opst_overload", "type": "bit", "label": "field overload", "fault": true, "archive": true},
+    {"name": "opst_cal_error", "suffix": "opst_cal_error", "type": "bit", "label": "calibration error", "fault": true, "archive": true},
+    {"name": "idn", "suffix": "idn", "type": "readback", "label": "identity", "text": "string", "level": "expert"},
+    {"name": "self_test", "suffix": "self_test", "type": "readback", "label": "self-test (0 = no errors)", "level": "expert"},
+    {"name": "c0", "suffix": "calibrationcoefficient0", "type": "readback", "label": "calibration c0 (field = c0 + c1 r + c2 r^2 + c3 r^3)", "level": "expert"},
+    {"name": "c1", "suffix": "calibrationcoefficient1", "type": "readback", "label": "calibration c1", "level": "expert"},
+    {"name": "c2", "suffix": "calibrationcoefficient2", "type": "readback", "label": "calibration c2", "level": "expert"},
+    {"name": "c3", "suffix": "calibrationcoefficient3", "type": "readback", "label": "calibration c3", "level": "expert"}
+  ],
+  "panel": {
+    "readings": ["rawfield", "field", "unit", "range", "autorange", "meas_mode", "opst_no_probe", "opst_overload", "opst_cal_error"],
+    "trends": [
+      {"title": "Field", "roles": ["rawfield"]}
+    ]
+  }
+}
