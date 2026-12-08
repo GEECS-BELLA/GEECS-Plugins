@@ -226,13 +226,21 @@ def _parse_iso_day(day: str) -> date:
 def _jump_target(runs: list[RunSummary], prefer: int) -> Optional[RunSummary]:
     """The day steppers' rule — the run numbered ``prefer``, else the newest.
 
-    ONE implementation for the HTML redirect and the JSON twin, so the
-    two cannot drift (``None`` only for a day with no runs).
+    The newest is the highest scan number, as the Plot page's Latest
+    picks it, not the listing's first run: a folder scan with no
+    timestamp on its day is listed at that day's noon, under the
+    evening's scans. A day whose runs carry no number falls back to the
+    listing's first. ONE implementation for the HTML redirect and the
+    JSON twin, so the two cannot drift (``None`` only for a day with no
+    runs).
     """
-    return next(
-        (run for run in runs if prefer and run.scan_number == prefer),
-        runs[0] if runs else None,
+    numbered = [run for run in runs if run.scan_number is not None]
+    newest = (
+        max(numbered, key=lambda run: run.scan_number)
+        if numbered
+        else (runs[0] if runs else None)
     )
+    return next((run for run in runs if prefer and run.scan_number == prefer), newest)
 
 
 def _png_headers(detail) -> dict:

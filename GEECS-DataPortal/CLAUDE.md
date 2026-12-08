@@ -354,7 +354,8 @@ tabs — Plot and Images are links to the plotter's pages `/plot/` and
 `?tab=` is the page's state, and `tab=images` redirects to the Images
 page) · `/run/jump/{iso}` (day-step
 redirect: `?prefer=<scan number>`, all other params carried to the
-target day's matching/newest run; empty day → the day page) ·
+target day's matching run, else its highest-numbered one — the
+newest, as the Plot page's Latest picks it; empty day → the day page) ·
 `/api/run/{uid}/columns` (union pick list with provenance, a
 `timestamp` flag on ts_ columns, + default X) ·
 `/api/run/{uid}/binned?cols=&x=&filters=&bincfg=` (centers + asymmetric

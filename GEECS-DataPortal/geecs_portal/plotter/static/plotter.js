@@ -183,12 +183,7 @@
     const say = (text) => { if (window.GeecsKit) window.GeecsKit.toast(text); };
     latest.disabled = true;
     try {
-      const url = new URL("api/day", form.action);
-      url.search = new URLSearchParams({ day }).toString();
-      const response = await fetch(url);
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.detail || response.statusText);
-      const newest = newestScan(body.scans);
+      const newest = newestScan(await listDay(day));
       if (day !== form.elements.day.value) return;
       if (!newest) { say(`No scans on ${day}`); return; }
       scanBox.value = String(newest);
@@ -199,6 +194,15 @@
       latest.disabled = false;
     }
   });
+  /** The day's scans as /api/day lists them now; rejects with the server's reason. */
+  async function listDay(day) {
+    const url = new URL("api/day", form.action);
+    url.search = new URLSearchParams({ day }).toString();
+    const response = await fetch(url);
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.detail || response.statusText);
+    return body.scans || [];
+  }
   /** The highest scan number in an /api/day listing; 0 for none. */
   function newestScan(scans) {
     return (scans || []).reduce((most, s) => (Number.isInteger(s.scan) && s.scan > most ? s.scan : most), 0);
@@ -322,15 +326,12 @@
       listed = { day, scans: [], error: "" };
       picker.open();
       hint.textContent = "listing…";
-      const url = new URL("api/day", form.action);
-      url.search = new URLSearchParams({ day }).toString();
-      fetch(url)
-        .then((r) => r.json().then((b) => (r.ok ? b : Promise.reject(new Error(b.detail || r.statusText)))))
+      listDay(day)
         // A new day starts the picks afresh (open() clears them): a row is
         // named by its number alone, so a pick kept across days would add
         // that number on the new day, not the scan ticked.
         // An answer for a day no longer in the box is dropped.
-        .then((body) => { if (day !== dayBox.value) return; listed = { day, scans: body.scans, error: "" }; picker.open(); })
+        .then((scans) => { if (day !== dayBox.value) return; listed = { day, scans, error: "" }; picker.open(); })
         .catch((error) => { if (day !== dayBox.value) return; listed = { day, scans: [], error: error.message }; picker.open(); });
     };
     dayBox.addEventListener("change", load);

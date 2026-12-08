@@ -739,6 +739,20 @@ class TestPlotTabPolish:
         # scan 99 doesn't exist that day → the newest run (uid-002).
         assert response.headers["location"].startswith("/run/uid-002?")
 
+    def test_the_newest_is_the_highest_number_not_the_first_listed(self):
+        """A folder scan with no timestamp on its day lists at noon, under
+        the evening's scans: the jump's newest is still the highest number."""
+        from types import SimpleNamespace
+
+        from geecs_portal.routes.common import _jump_target
+
+        runs = [SimpleNamespace(scan_number=n) for n in (7, 9, None, 8)]
+        assert _jump_target(runs, 0).scan_number == 9
+        assert _jump_target(runs, 8).scan_number == 8
+        unnumbered = [SimpleNamespace(scan_number=None) for _ in range(2)]
+        assert _jump_target(unnumbered, 0) is unnumbered[0]
+        assert _jump_target([], 0) is None
+
     def test_jump_on_an_empty_day_lands_on_the_day_page(self):
         from geecs_data_utils.tiled_catalog import StubCatalog
 

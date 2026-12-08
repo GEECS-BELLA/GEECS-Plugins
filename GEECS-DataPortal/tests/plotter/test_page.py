@@ -196,8 +196,10 @@ def test_latest_opens_the_days_newest_scan_like_a_step(client: TestClient) -> No
     assert "data-auto-open" in group and "data-latest-scan" in group
     script = (_PKG / "static" / "plotter.js").read_text()
     handler = script[script.index('querySelector("[data-latest-scan]")') :]
-    handler = handler[: handler.index("function newestScan")]
-    assert 'new URL("api/day", form.action)' in handler
+    handler = handler[: handler.index("function listDay")]
+    assert "newestScan(await listDay(day))" in handler
+    # One listing for Latest and the Add-scan drawer.
+    assert script.count('new URL("api/day", form.action)') == 1
     assert "scanBox.value = String(newest)" in handler
     assert "form.requestSubmit()" in handler
     # A reply for a day the box no longer holds opens nothing.
