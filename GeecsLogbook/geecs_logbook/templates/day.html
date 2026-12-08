@@ -204,6 +204,12 @@
 <div class="shell">
 
   <aside class="rail">
+    {# The day's newest scan, found at click time: the live merge adds scans
+       to a page that is already open, so a link drawn at render time would
+       go stale. #}
+    {% if summary.scans %}
+    <button class="btn sm jumplatest" type="button" id="jump-latest">Jump to latest scan</button>
+    {% endif %}
     <section>
       <h4>Go to a day</h4>
       <div class="daypick">
@@ -378,6 +384,18 @@
 document.getElementById("daypicker").addEventListener("change", ev => {
   if (ev.target.value) window.location.pathname =
     window.location.pathname.replace(/[^/]+$/, ev.target.value);
+});
+
+/* Jump to latest scan: the last scan block on the page, opened and
+   aligned under the topbar by nav.js's reveal(), which runs on hashchange.
+   The hash is cleared first, so a second press still fires one. */
+const jumpLatest = document.getElementById("jump-latest");
+if (jumpLatest) jumpLatest.addEventListener("click", () => {
+  const scans = document.querySelectorAll("main details.scan:not(.lookup)");
+  const last = scans[scans.length - 1];
+  if (!last) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  location.hash = last.id;
 });
 
 /* Jumping from the rail should reveal what you jumped to.

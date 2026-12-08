@@ -130,6 +130,7 @@ details.scan[open] > .scanhead .twisty,details.daysec[open] > .scanhead .twisty{
   color:var(--slate);text-decoration:none;font-size:15px;line-height:1}
 .stepday:hover{border-color:var(--accent);color:var(--accent)}
 .todaylink{display:inline-block;font-size:11.5px;margin-bottom:9px}
+.jumplatest{width:100%;margin-bottom:14px}
 .day.future{opacity:.45}
 .scantime.approx{color:var(--muted);font-style:italic}
 

@@ -100,7 +100,9 @@ class TestDayPage:
         assert "<summary>12 saved</summary>" in html
         assert '<details class="devlist" open>' not in html
 
-    def test_collapse_all_reaches_the_device_list(self, client: TestClient) -> None:
+    def test_expand_all_reaches_every_fold_but_the_device_list(
+        self, client: TestClient
+    ) -> None:
         """Expand all says every collapsible thing on the page; a new one has to join the selector."""
         assert "static/fold.js" in client.get("/day/2026-09-11").text
         fold = (
@@ -117,6 +119,14 @@ class TestDayPage:
         assert ":not(.lookup)" in selector.group(1)
         # A scan's device list keeps its own rule; Expand all leaves it.
         assert "devlist" not in selector.group(1)
+
+    def test_the_rail_offers_jump_to_latest_scan(self, client: TestClient) -> None:
+        """The rail's first control on a day with scans; none on a day without."""
+        html = client.get("/day/2026-09-11").text
+        rail = html[html.index('<aside class="rail">') :]
+        assert rail.index('id="jump-latest"') < rail.index("Go to a day")
+        assert "Jump to latest scan" in rail
+        assert 'id="jump-latest"' not in client.get("/day/2026-09-12").text
 
     def test_a_day_renders_every_scan_shut(self, client: TestClient) -> None:
         """Every scan block renders shut, and the button offers to expand."""
