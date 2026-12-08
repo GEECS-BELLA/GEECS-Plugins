@@ -325,7 +325,7 @@ class Snapshotter:
             status, _ = self.fetch(
                 f"{self.root}/attachments/{entry_id}/{quote(filename)}", {}
             )
-            if status != 200:
+            if status == 404:  # an error is not proof: owed, retried
                 return None
             missing.append(file)
         return quote(os.path.relpath(file, day_root))
