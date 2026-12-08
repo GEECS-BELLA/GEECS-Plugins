@@ -778,9 +778,11 @@ def test_the_chicane_r56_setpoint_is_judged_by_its_iocs_set_tolerance_record() -
     assert not (tol.writable or tol.archive) and tol.write_suffix is None
     assert family.setpoint_for("r56") == "r56:SP"
     assert family.tolerance_for("r56") == "r56:TOL"
-    # one write: the setpoint; the calcouts' currents are what it computes, read only
+    # one write: the setpoint. The calcouts that carry it to the supplies are not roles: processed
+    # only by a put (no PINI: a boot-time process would write 0 A), a read-only role on them would
+    # hold the device word at unknown after every IOC start
     assert [r.name for r in family.roles if r.writable] == ["r56_sp"]
-    assert {r.suffix for r in family.roles} == {"r56:SP", "r56", "r56:TOL", "outer_mismatch", "inner_current:CALC", "outer_current:CALC"}  # fmt: skip
+    assert {r.suffix for r in family.roles} == {"r56:SP", "r56", "r56:TOL", "outer_mismatch"}  # fmt: skip
     assert {r.name for r in family.roles if r.archive} == {"r56_sp", "r56", "outer_mismatch"}  # fmt: skip
     _railed_is_writable(family)
 
