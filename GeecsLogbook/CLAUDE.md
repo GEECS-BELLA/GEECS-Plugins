@@ -238,6 +238,12 @@ minutes without asking, so a scan that landed between the hover and the
 click appears on the next reload. `/today` and `/month/today`
 are the bookmarkable names.
 
+**Jump to latest scan** heads the day page's rail when the day has scans.
+It finds the last scan block at click time (the live merge adds scans to a
+page already open, so a link drawn at render time would go stale) and sets
+the hash, clearing it first so a second press fires `hashchange` again;
+nav.js's `reveal()` opens the scan and aligns it under the topbar.
+
 ## The change feed
 
 `GET /api/entries?since=<aware ISO 8601>` (`NotesStore.changed_since`) is

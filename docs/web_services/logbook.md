@@ -23,7 +23,8 @@ those facts, so they can never disagree with the data.
 - Above the scans sit three day sections: **Day intro** (what today is
   for), **Summary** (what the day came to) and **Calibrations** (the
   run-specific calibrations in use).
-- The rail has a calendar (**Go to a day**), previous and next day, and
+- The rail has **Jump to latest scan** at the top, which opens the day's
+  newest scan, a calendar (**Go to a day**), previous and next day, and
   a list of the day's scans to jump to.
 - Everything starts folded: the day sections, the scans and the notes
   (a folded note still shows its first words). Open what you want to
