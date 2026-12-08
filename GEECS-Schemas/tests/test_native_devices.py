@@ -155,6 +155,16 @@ def test_a_settable_that_still_gives_a_tolerance_is_refused() -> None:
         NativeDevices.model_validate({"schema_version": 1, "devices": {"U": kept}})
 
 
+def test_the_chicane_r56_is_a_setpoint_device_with_its_one_settable() -> None:
+    """The soft R56 device: its settable r56 is written at r56:SP and confirmed within r56:TOL."""
+    entry = {"kind": "setpoint_device", "template": "chicane_r56", "settables": {"r56": {"timeout": 30}}}  # fmt: skip
+    r56 = NativeDevices.model_validate({"devices": {"U_ChicaneR56": entry}}).devices["U_ChicaneR56"]  # fmt: skip
+    family = load_families()["chicane_r56"]
+    assert r56.family_template == "chicane_r56" and r56.settables["r56"].timeout == 30
+    assert r56.setpoint_records(family) == {"r56": "r56:SP"}
+    assert family.tolerance_for("r56") == "r56:TOL"
+
+
 def test_a_setpoint_device_is_not_a_detector_kind() -> None:
     assert "setpoint_device" not in DETECTOR_KINDS
 

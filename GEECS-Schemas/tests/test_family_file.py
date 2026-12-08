@@ -240,8 +240,10 @@ def test_the_installed_families_load_by_template() -> None:
     families = load_families()
     assert set(families) == {
         "ad_camera_chain",
+        "chicane_r56",
         "easydriver",
         "fastps",
+        "fw102c",
         "loop_contract",
         "motor_record",
         "niusb_621x",
@@ -273,6 +275,8 @@ def test_the_installed_families_mark_their_hazards() -> None:
     assert hazards["niusb_621x"] == []
     # the 6525's whole-byte write drives all eight relays at once: always confirmed
     assert hazards["niusb_6525"] == ["all_off", "bo_word"]
+    # a filter wheel's move is hazardous by what it sits in front of: a device's `hazard`
+    assert hazards["fw102c"] == []
 
 
 def test_autosaved_round_trips_and_defaults_false() -> None:
@@ -294,6 +298,8 @@ def test_the_installed_families_mark_what_autosave_restores() -> None:
     assert saved["motor_record"] == saved["fastps"] == saved["easydriver"] == saved["spectrometer_contract"] == set()  # fmt: skip
     # the NI DAQ's outputs have PINI NO and no request file: an IOC start leaves them as the unit holds them
     assert saved["niusb_621x"] == saved["niusb_6525"] == set()
+    # the filter wheel's IOC runs no autosave and no output record has PINI: the wheel keeps its position
+    assert saved["fw102c"] == set()
 
 
 def test_the_loader_refuses_a_file_named_for_another_template(
@@ -760,6 +766,27 @@ def test_a_supplys_setpoint_is_judged_by_its_iocs_set_tolerance_record(template:
     assert family.setpoint_for("current") == setpoint
 
 
+def test_the_chicane_r56_setpoint_is_judged_by_its_iocs_set_tolerance_record() -> None:
+    """The soft R56 device: r56:SP beside its computed r56, judged within r56:TOL (read once, expert, never written, archived or railed)."""
+    family = load_families()["chicane_r56"]
+    assert (
+        family.kind == "setpoint_device" and not family.per_axis and not family.actions
+    )
+    sp, tol = family.role("r56_sp"), family.role("r56_tol")
+    assert (sp.suffix, sp.readback, sp.tolerance_by, sp.tolerance) == ("r56:SP", "r56", "r56_tol", None)  # fmt: skip
+    assert (tol.suffix, tol.type, tol.level, tol.read_mode) == ("r56:TOL", "readback", "expert", "once")  # fmt: skip
+    assert not (tol.writable or tol.archive) and tol.write_suffix is None
+    assert family.setpoint_for("r56") == "r56:SP"
+    assert family.tolerance_for("r56") == "r56:TOL"
+    # one write: the setpoint. The calcouts that carry it to the supplies are not roles: processed
+    # only by a put (no PINI: a boot-time process would write 0 A), a read-only role on them would
+    # hold the device word at unknown after every IOC start
+    assert [r.name for r in family.roles if r.writable] == ["r56_sp"]
+    assert {r.suffix for r in family.roles} == {"r56:SP", "r56", "r56:TOL", "outer_mismatch"}  # fmt: skip
+    assert {r.name for r in family.roles if r.archive} == {"r56_sp", "r56", "outer_mismatch"}  # fmt: skip
+    _railed_is_writable(family)
+
+
 def test_a_motors_target_is_judged_within_its_retry_deadband() -> None:
     val = load_families()["motor_record"].role("val")
     assert (val.readback, val.settled_by, val.tolerance_by) == ("rbv", "dmov", "rdbd")
@@ -907,3 +934,39 @@ def test_the_niusb_6525_family_is_ioc_daqs_6525_record_names() -> None:
         "Relays",
     ]
     assert not any(r.archive for r in relays.roles if r.text == "char_array")
+
+
+def test_the_fw102c_family_is_the_wheels_record_names() -> None:
+    """geecs-epics' fw102c.template at channel 0: the position by number and by name, both written through the position setpoint; the sensor mode read only."""
+    wheel = load_families()["fw102c"]
+    assert wheel.kind == "setpoint_device" and not wheel.per_axis and not wheel.actions
+    assert {r.suffix for r in wheel.roles} == {
+        "pos_channel0",
+        "pos_channel0:SP",
+        "filter_channel0",
+        "status_channel0",
+        "sensors_channel0",
+        "speed_channel0",
+        "trig_channel0",
+        "pcount_channel0",
+        "id_channel0",
+    }
+    # two writes, both a move: the number (a longout, 1..6) and the name (an mbbo into it)
+    assert {r.name: r.write_suffix for r in wheel.roles if r.writable} == {
+        "filter": "filter_channel0:SP",
+        "position_sp": "pos_channel0:SP",
+    }
+    # a screen's select binds the name: an enum whose choices are the mbbi's own states
+    name = wheel.role("filter")
+    assert name.type == "enum" and name.choices is None
+    # a move's put completes when the wheel reports the position: the module waits on it as a move
+    number = wheel.role("position_sp")
+    assert name.settled_by == number.settled_by == "position"
+    assert (number.readback, number.integer, number.limits) == ("position", True, (1, 6))  # fmt: skip
+    # the sensor mode is the wheel's setting (LabVIEW's connect-time choice), never the page's
+    sensors = wheel.role("sensors")
+    assert sensors.level == "expert" and not sensors.writable
+    assert {r.name for r in wheel.roles if r.archive} == {"position", "position_sp", "status", "sensors"}  # fmt: skip
+    assert wheel.role("model").text == "string"
+    _railed_is_writable(wheel)
+    assert wheel.panel.rail[0].roles == ["filter", "position_sp"]
