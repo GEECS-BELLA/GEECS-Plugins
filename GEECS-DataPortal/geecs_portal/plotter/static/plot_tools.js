@@ -242,6 +242,7 @@ window.PlotTools = (function () {
     const d = DISPLAY;
     document.getElementById("ds-logx").checked = !!d.logx;
     document.getElementById("ds-logy").checked = !!d.logy;
+    document.getElementById("ds-lines").checked = d.lines === true;
     for (const key of ["xmin", "xmax", "ymin", "ymax", "msize", "width", "height"])
       document.getElementById(`ds-${key}`).value = Number.isFinite(d[key]) ? d[key] : "";
     document.getElementById("ds-layout").value = d.layout ? JSON.stringify(d.layout) : "";
@@ -256,6 +257,7 @@ window.PlotTools = (function () {
     for (const key of ["cmap", "plo", "phi", "mode"]) if (key in DISPLAY) d[key] = DISPLAY[key];
     if (document.getElementById("ds-logx").checked) d.logx = true;
     if (document.getElementById("ds-logy").checked) d.logy = true;
+    if (document.getElementById("ds-lines").checked) d.lines = true;
     for (const key of ["xmin", "xmax", "ymin", "ymax"]) {
       const v = parseFloat(document.getElementById(`ds-${key}`).value);
       if (Number.isFinite(v)) d[key] = v;

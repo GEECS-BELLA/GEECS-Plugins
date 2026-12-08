@@ -499,6 +499,19 @@ def marker_size(display: Optional[Mapping]) -> float:
     return MARKER_SIZE_DEFAULT
 
 
+def point_style(display: Optional[Mapping], colour: str) -> dict:
+    """A per-shot trace's ``mode`` (and line): its points alone, or joined.
+
+    With the display's ``lines`` on, a thin line in the trace's own colour
+    joins the points in the order they are drawn (shot order); off, or
+    unset, markers alone. The line colour is given, never left to the
+    colourway, so it is the marker's.
+    """
+    if (display or {}).get("lines") is True:
+        return {"mode": "markers+lines", "line": {"color": colour, "width": 1}}
+    return {"mode": "markers"}
+
+
 def _axis_range(lo: Any, hi: Any, log: bool) -> Optional[list]:
     """Build a [lo, hi] axis range (log axes take exponents).
 
