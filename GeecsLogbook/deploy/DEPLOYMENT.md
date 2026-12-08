@@ -208,7 +208,7 @@ loopback on its own `--port`, so it needs nothing else; each tick checks
 today, yesterday and every day the change feed names, and redraws a day
 only when its stamp moved. `--snapshot-backfill DAYS` saves older days on
 the first tick after a start. A day whose images are not on the share yet
-is written and redrawn next tick. Nothing is written while the share is
+is written, and checked every tick until it is complete. Nothing is written while the share is
 unmounted (the mirror's experiment-directory sentinel). The journal says
 `snapshots written: …` for each tick that wrote.
 

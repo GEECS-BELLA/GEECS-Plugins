@@ -12,19 +12,23 @@ live updates, no lookup panel, no calendar) and then made to stand alone:
   already keeps beside the note's markdown, so images resolve from the
   share;
 - a link to another day, or a permalink to a note on another day, becomes
-  the relative path of that day's snapshot when one exists; a link the
-  share cannot serve (the ops book, a day with no snapshot) loses its
-  ``href`` rather than pointing at a host the reader cannot reach.
+  the relative path of that day's ``day.html``, written whether or not that
+  file exists yet (a page is redrawn only when its own day changes); a
+  link the share cannot serve (an ops note) loses its ``href`` rather than
+  pointing at a host the reader cannot reach.
 
 ``logbook/index.html`` lists every day with a snapshot, newest first.
 
 The writer runs in the service's process, on a thread, and reads the
 service over HTTP like any client (:class:`Snapshotter` takes a ``fetch``
 callable so tests pass the app's own test client). Each tick checks a few
-days — today, yesterday, and every day the change feed says a note moved
-on — and redraws a day only when its stamp moved. A day whose images are
-not on the share yet (the mirror is behind) is written anyway and its
-stamp is not recorded, so the next tick redraws it.
+days — today, yesterday, every day the change feed says a note moved on
+since the writer was built, and every day still owed — and redraws a day
+only when its stamp moved. A day not finished (an image not on the share
+yet, an error, the share down before it was reached) is owed: written if
+it can be, and checked every tick until it is complete. A day with no
+scan folder and no scans-book note is not saved (the page draws no ops
+notes).
 
 Writes stay in the logbook's own tree: the day root comes from
 :func:`geecs_logbook.mirror.logbook_root`, which refuses anything else and
@@ -72,6 +76,15 @@ _ENTRY_PATH = re.compile(r"/entry/([0-9a-z]+)$")
 _ATTACHMENT_PATH = re.compile(r"/attachments/([0-9a-z]+)/([^/]+)$")
 
 
+def loopback_url(host: str, port: int) -> str:
+    """Where this process answers itself: loopback for a wildcard bind, else the bind."""
+    if host in ("", "0.0.0.0"):
+        host = "127.0.0.1"
+    elif host == "::":
+        host = "::1"
+    return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
+
+
 def urllib_fetch(base_url: str, timeout: float = 60.0) -> Fetch:
     """Return a :data:`Fetch` that GETs ``base_url + path`` with the standard library."""
 
@@ -113,8 +126,14 @@ class Snapshotter:
     #: The stamp each day was last written at, complete (images present).
     _written: dict[str, str] = field(default_factory=dict)
     #: The change feed's resume point: an aware ISO time, then a cursor.
-    _since: Optional[str] = None
+    #: Taken when the writer is built, so a note edited before the first
+    #: tick is in the first tick's feed.
+    _since: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     _cursor: Optional[str] = None
+    #: Days owed a redraw: written incomplete, failed, or not reached.
+    _pending: set[date] = field(default_factory=set)
+    _first: bool = True
+    _index_owed: bool = False
     _assets: dict[str, str] = field(default_factory=dict)
     _entries: dict[str, Optional[LogEntry]] = field(default_factory=dict)
 
@@ -123,43 +142,45 @@ class Snapshotter:
     def tick(self, today: Optional[date] = None) -> list[str]:
         """Redraw every day worth checking whose stamp moved; return the days written."""
         today = today or date.today()
-        days = {today, today - timedelta(days=1)}
-        if self._since is None and self._cursor is None:
+        days = {today, today - timedelta(days=1)} | self._pending
+        if self._first:
             days.update(
                 today - timedelta(days=n) for n in range(self.backfill_days + 1)
             )
+            self._first = False
         days.update(self._changed_days())
         self._entries.clear()
         self._assets.clear()  # a redeploy may change them; a tick reads each once
         written = []
-        new_day = False
-        for d in sorted(days):
+        order = sorted(days)
+        for i, d in enumerate(order):
             try:
                 state = self.snapshot_day(d)
             except mirror.MirrorUnavailable as exc:
-                logger.info("snapshot of %s deferred: %s", d, exc)
+                # The share is down: every day not reached is still owed.
+                logger.info("snapshots deferred from %s: %s", d, exc)
+                self._pending.update(order[i:])
                 return written
             except Exception:
                 logger.exception("snapshot of %s failed", d)
+                self._pending.add(d)
                 continue
             if state is not None:
                 written.append(d.isoformat())
-                new_day = new_day or state
-        if new_day:
+                self._index_owed = self._index_owed or state
+        if self._index_owed:
             self.write_index()
+            self._index_owed = False
         return written
 
     def _changed_days(self) -> set[date]:
         """Days on which a note moved since the last tick (the change feed)."""
-        if self._since is None and self._cursor is None:
-            self._since = datetime.now(timezone.utc).isoformat()
-            return set()
         days: set[date] = set()
         while True:
             if self._cursor:
                 query = f"cursor={quote(self._cursor)}"
             else:
-                query = f"since={quote(self._since or '')}"
+                query = f"since={quote(self._since)}"
             status, body = self.fetch(f"{self.root}/api/entries?{query}", {})
             if status != 200:
                 return days
@@ -176,22 +197,28 @@ class Snapshotter:
     def snapshot_day(self, day: date) -> Optional[bool]:
         """Write one day's snapshot if it changed.
 
-        Returns None when nothing was written (unchanged, or an empty day),
-        else whether the file is new (the index lists it).
+        Returns None when nothing was written (unchanged, or nothing the
+        scans book draws), else whether the file is new (the index lists
+        it). A day that could not be finished — the service answered an
+        error, or an image is not on the share yet — is kept in
+        ``_pending`` and checked again every tick until it is.
         """
         key = day.isoformat()
         status, body = self.fetch(f"{self.root}/api/day/{key}/stamp", {})
         if status != 200:
+            self._pending.add(day)
             return None
         stamp = json.loads(body)
-        if stamp["scans"] == 0 and stamp["entries"] == 0:
-            return None
-        if self._written.get(key) == stamp["stamp"]:
+        if self._written.get(key) == stamp["stamp"] or not self._draws_anything(
+            key, stamp
+        ):
+            self._pending.discard(day)
             return None
         day_root = mirror.logbook_root(day, self.experiment, self.base_directory)
         target = day_root / DAY_FILE
         status, page = self.fetch(f"{self.root}/day/{key}?snapshot=1", {})
         if status != 200:
+            self._pending.add(day)
             return None
         missing: list[Path] = []
         text = self._standalone(page.decode("utf-8"), day, day_root, missing)
@@ -208,9 +235,20 @@ class Snapshotter:
                 len(missing),
             )
             self._written.pop(key, None)
+            self._pending.add(day)
         else:
             self._written[key] = stamp["stamp"]
+            self._pending.discard(day)
         return is_new
+
+    def _draws_anything(self, key: str, stamp: dict) -> bool:
+        """A scan folder or a scans-book note: the stamp's entries count both books."""
+        if stamp["scans"]:
+            return True
+        if not stamp["entries"]:
+            return False
+        status, body = self.fetch(f"{self.root}/api/day/{key}/entries?book=scans", {})
+        return status != 200 or bool(json.loads(body))
 
     # ------------------------------------------------------- making it stand
 
@@ -285,15 +323,19 @@ class Snapshotter:
             missing.append(file)
         return quote(os.path.relpath(file, day_root))
 
-    def _day_link(self, other: date, day: date, frag: str) -> Optional[str]:
-        """``#frag`` on this day; that day's snapshot's relative path; else None."""
+    def _day_link(self, other: date, day: date, frag: str) -> str:
+        """``#frag`` on this day, else the relative path of that day's ``day.html``.
+
+        Written whether or not that file exists yet: a page is redrawn only
+        when its own day changes, so a link written only to days already
+        saved would leave every page with no way forward. The worst a reader
+        meets is the share's own "file not found" for a day nobody wrote in.
+        """
         tail = f"#{frag}" if frag else ""
         if other == day:
             return tail or DAY_FILE
         here = mirror.logbook_root(day, self.experiment, self.base_directory)
         there = mirror.logbook_root(other, self.experiment, self.base_directory)
-        if not (there / DAY_FILE).is_file():
-            return None
         return quote(os.path.relpath(there / DAY_FILE, here)) + tail
 
     def _entry(self, entry_id: str) -> Optional[LogEntry]:

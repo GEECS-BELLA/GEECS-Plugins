@@ -698,21 +698,25 @@ date picker, and a stale banner with the time it was drawn. The writer
 then makes it stand alone: every linked stylesheet and script is inlined
 (`</script` escaped); an attachment link becomes the relative path of the
 mirror's copy beside the note; a permalink becomes `#entry-<id>` on its
-own day, the relative path of its day's `day.html` when that file exists,
-and otherwise loses its `href` (an ops note, an unsaved day): a link to a
-host the reader cannot reach is worse than none. The `/day/` links and
-nav.js's `data-prev/next/today` follow the same rule.
+own day, or the relative path of its day's `day.html` — written whether
+or not that file exists yet, since a page is redrawn only when its own day
+changes and a link to saved days only would leave no way forward; an ops
+note's loses its `href`: a link to a host the reader cannot reach is worse
+than none. The `/day/` links and nav.js's `data-prev/next/today` follow
+the same rule.
 
 It runs on a thread in the service (`--snapshot-interval`, 0 = off) and
 reads the service over loopback like any client — `Snapshotter` takes a
 `fetch` callable, so tests pass the app's test client. A day is redrawn
-only when its stamp moved, and a day with an image not on the share yet is
-written with its stamp unrecorded, so the next tick redraws it. Days come
-from today, yesterday, the change feed since the last tick, and
-`--snapshot-backfill` on the first. Writes go through `mirror.logbook_root`
+only when its stamp moved. Days come from today, yesterday, the change
+feed (from when the writer was built, so the first interval is covered),
+`--snapshot-backfill` on the first tick, and `_pending`: a day written
+with an image not on the share yet, one that failed, or one not reached
+while the share was down is checked every tick until it is written
+complete. A day with no scan folder and no scans-book note is not saved:
+the stamp's entry count covers both books, and the page draws no ops
+notes. Writes go through `mirror.logbook_root`
 (the experiment sentinel, the own-tree check) and `_fs.replace_with`.
-Known limit: a day whose link to another day was dropped because that
-day had no snapshot yet keeps the dead text until its own stamp moves.
 Pinned by `tests/test_snapshot.py`.
 
 ## Deployment

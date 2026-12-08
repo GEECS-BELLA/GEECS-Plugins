@@ -133,6 +133,6 @@ day is also saved as one web page, `day.html`, in that day's folder under
 first. Open either in a browser straight from the share — no logbook
 service needed, so this works wherever the share is reachable. The page
 is the day as the logbook drew it, read-only and marked with the time it
-was saved: scans, notes and images, Expand all, links to other saved
-days. It cannot take notes, does not update itself, and has no variable
+was saved: scans, notes and images, Expand all, links to other days (a day nobody wrote in has no file, so
+the browser says it cannot find it). It cannot take notes, does not update itself, and has no variable
 lookup or calendar; it is redrawn within a tick of the next change.

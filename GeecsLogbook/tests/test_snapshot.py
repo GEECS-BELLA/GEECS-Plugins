@@ -198,19 +198,13 @@ class TestLinks:
         snap.snapshot_day(DAY)
         assert f'href="#entry-{target["entry_id"]}"' in _page(share)
 
-    def test_a_permalink_to_another_day_follows_its_snapshot(
+    def test_a_permalink_to_another_day_is_that_days_file(
         self, app: TestClient, snap: snapshot.Snapshotter, share: Path
     ) -> None:
+        """Written before that day is saved too: this page is not redrawn when it is."""
         other = date(2026, 9, 10)
         target = _note(app, "yesterday's jet", day=other.isoformat())
         _note(app, f"see [it](entry/{target['entry_id']})")
-        snap.snapshot_day(DAY)
-        assert "entryref" in _page(share)
-        assert f"#entry-{target['entry_id']}" not in _page(
-            share
-        )  # no file to point at yet
-        snap.snapshot_day(other)
-        snap._written.clear()
         snap.snapshot_day(DAY)
         href = f'href="../26_0910/day.html#entry-{target["entry_id"]}"'
         assert href in _page(share)
@@ -225,16 +219,15 @@ class TestLinks:
         assert link and "href" not in link.group(0), link
         assert "../" not in link.group(0)
 
-    def test_day_links_point_only_at_saved_days(
+    def test_day_steps_go_both_ways_before_the_next_day_is_saved(
         self, app: TestClient, snap: snapshot.Snapshotter, share: Path
     ) -> None:
+        """Forward stepping works on a page drawn before tomorrow existed."""
         _note(app)
-        _note(app, "before", day="2026-09-10")
-        snap.snapshot_day(date(2026, 9, 10))
         snap.snapshot_day(DAY)
         page = _page(share)
         assert 'data-prev="../26_0910/day.html"' in page
-        assert 'data-next=""' in page  # 12 Sep has no snapshot
+        assert 'data-next="../26_0912/day.html"' in page
 
 
 class TestTheTree:
@@ -306,3 +299,87 @@ class TestTheTree:
             backfill_days=7,
         )
         assert "2026-09-05" in snap.tick(today=DAY)
+
+
+class TestRetries:
+    """A day not finished is checked every tick until it is."""
+
+    def test_an_old_day_with_an_image_not_mirrored_is_redrawn_later(
+        self,
+        app: TestClient,
+        snap: snapshot.Snapshotter,
+        share: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Neither today nor yesterday, and gone from the feed after one tick."""
+        today = date(2026, 10, 20)
+        snap.tick(today=today)
+        monkeypatch.setattr(
+            "geecs_logbook.routes._common.Context.maybe_sync", lambda *a, **k: None
+        )
+        monkeypatch.setattr(
+            "geecs_logbook.routes._common.Context.mirror", lambda *a, **k: None
+        )
+        record = LogEntry.model_validate(_with_image(app))
+        assert DAY.isoformat() in snap.tick(today=today)
+        assert DAY in snap._pending
+        copy = mirror.entry_dir(record, _root(share)) / mirror.attachment_link(
+            record, "shot_1.png"
+        )
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_bytes(PNG)
+        assert DAY.isoformat() in snap.tick(today=today)
+        assert DAY not in snap._pending
+        assert snap.tick(today=today) == []
+
+    def test_days_not_reached_while_the_share_is_down_are_kept(
+        self,
+        app: TestClient,
+        snap: snapshot.Snapshotter,
+        share: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        today = date(2026, 10, 20)
+        snap.tick(today=today)
+        _note(app, "late")
+
+        def down(*a: object, **k: object) -> Path:
+            raise mirror.MirrorUnavailable("share not mounted")
+
+        real = mirror.logbook_root
+        monkeypatch.setattr(mirror, "logbook_root", down)
+        assert snap.tick(today=today) == []
+        assert DAY in snap._pending
+        monkeypatch.setattr(mirror, "logbook_root", real)
+        assert DAY.isoformat() in snap.tick(today=today)
+        assert (share / "Undulator" / "logbook" / snapshot.INDEX_FILE).is_file()
+
+    def test_a_note_before_the_first_tick_is_in_its_feed(
+        self, app: TestClient, snap: snapshot.Snapshotter
+    ) -> None:
+        """The feed starts when the writer is built, not at its first tick."""
+        _note(app, "written during the first interval", day="2026-08-03")
+        assert "2026-08-03" in snap.tick(today=DAY)
+
+
+class TestWhatIsSaved:
+    def test_a_day_with_only_ops_notes_is_not_saved(
+        self, app: TestClient, snap: snapshot.Snapshotter, share: Path
+    ) -> None:
+        """The snapshot draws no ops notes, so such a day would be an empty page."""
+        quiet = date(2026, 9, 20)
+        _note(app, "vacuum", day=quiet.isoformat(), book="ops")
+        assert snap.snapshot_day(quiet) is None
+        assert not (_root(share, quiet) / snapshot.DAY_FILE).exists()
+
+    @pytest.mark.parametrize(
+        ("host", "url"),
+        [
+            ("0.0.0.0", "http://127.0.0.1:8400"),
+            ("::", "http://[::1]:8400"),
+            ("::1", "http://[::1]:8400"),
+            ("10.0.0.5", "http://10.0.0.5:8400"),
+        ],
+    )
+    def test_the_loopback_url_follows_the_bind(self, host: str, url: str) -> None:
+        assert snapshot.loopback_url(host, 8400) == url

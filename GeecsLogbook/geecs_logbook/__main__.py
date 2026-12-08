@@ -108,14 +108,13 @@ def main() -> None:
     if args.snapshot_interval > 0:
         from geecs_logbook import snapshot
 
-        # A wildcard bind answers on loopback; a specific one only there.
-        local = "127.0.0.1" if args.host in ("0.0.0.0", "", "::") else args.host
-
         # The thread reads this process over loopback like any client, so a
         # snapshot is exactly the page the service draws.
         snapshot.start(
             snapshot.Snapshotter(
-                fetch=snapshot.urllib_fetch(f"http://{local}:{args.port}"),
+                fetch=snapshot.urllib_fetch(
+                    snapshot.loopback_url(args.host, args.port)
+                ),
                 experiment=args.experiment,
                 root=args.root_path,
                 backfill_days=args.snapshot_backfill,
