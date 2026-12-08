@@ -1038,8 +1038,9 @@ def test_the_emq_triplet_family_is_the_composites_record_names() -> None:
         assert emq.role(f"message_{ch}").text == "string"
         assert emq.role(f"reset_{ch}").type == "command"
         request = emq.role(f"output_{ch}_sp")
-        # the composite serves no output readback: the request is its own record
+        # the composite serves no output readback and the request reads 0 after every start: written, never read
         assert (request.suffix, request.type, request.readback, request.confirm) == (f"output_{ch}:SP", "bit", None, "hazard")  # fmt: skip
+        assert request.read_mode == "never" and request.writable and request.archive
     # nothing of the trim's (ch4): it is the chain's
     assert not [r for r in emq.roles if "ch4" in r.suffix]
     assert not any(r.fault for r in emq.roles)
