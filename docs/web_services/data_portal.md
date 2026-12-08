@@ -56,6 +56,9 @@ which asks first.
   scan's logbook entry. A sent plot takes its settings with it: the
   entry's "Plot settings as sent" line links a copy of your settings set
   as it was at that moment, which later changes to the set do not touch.
+  The send drawer's **description** box takes your own words about the
+  plot: they go into the entry as text, in its "Notes on the plots" list
+  above the pictures, named by the plot.
   Scans from another experiment than the portal's
   own have no Plot tab.
 

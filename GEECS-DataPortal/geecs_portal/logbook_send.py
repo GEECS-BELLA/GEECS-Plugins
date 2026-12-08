@@ -107,6 +107,13 @@ FITS_LINE = "Fit results as sent:"
 #: The most fit items one send may add (three Y lists, eight scans each).
 MAX_FIT_LINES = 24
 
+#: The body's list of the senders' own descriptions, one item per plot sent
+#: with one: above the images, like the settings line and the fit results.
+NOTES_LINE = "Notes on the plots:"
+
+#: The longest description one send may carry.
+MAX_DESCRIPTION_CHARS = 2000
+
 
 @dataclass(frozen=True)
 class SentFit:
@@ -141,25 +148,47 @@ def fit_item(caption: str, fit: SentFit) -> str:
     return f"- {where}{model}: {', '.join(numbers)}"
 
 
-def with_fit_items(body_md: str, items: list[str]) -> str:
-    """``body_md`` with *items* added to its fit results list.
+def note_item(caption: str, description: str) -> str:
+    """One list item of the notes: the plot, then what its sender wrote.
 
-    The list is its own block, made on the first plot sent with fits:
-    directly above the first image (where the settings line also sits),
-    or at the end of a body that has none yet (the image is appended after
-    it). Never between two images, which would split the run the renderer
-    grids. Later plots add their items at the list's end.
+    ``- FROG save vs stage — the peak moved after the realignment``. The
+    description is the sender's own markdown, kept as typed, on one line:
+    a line break would end the list item, and a blank line the list.
+    """
+    text = " ".join(description.split())
+    where = f"{_text(caption)} — " if caption.strip() else ""
+    return f"- {where}{text}"
+
+
+def with_fit_items(body_md: str, items: list[str]) -> str:
+    """``body_md`` with *items* added to its fit results list (:func:`_with_list`)."""
+    return _with_list(body_md, FITS_LINE, items)
+
+
+def with_note_items(body_md: str, items: list[str]) -> str:
+    """``body_md`` with *items* added to its notes list (:func:`_with_list`)."""
+    return _with_list(body_md, NOTES_LINE, items)
+
+
+def _with_list(body_md: str, header: str, items: list[str]) -> str:
+    """``body_md`` with *items* added to the list under *header*.
+
+    The list is its own block, made on the first plot sent with such
+    items: directly above the first image (where the settings line also
+    sits), or at the end of a body that has none yet (the image is
+    appended after it). Never between two images, which would split the
+    run the renderer grids. Later plots add their items at the list's end.
     """
     if not items:
         return body_md
     lines = body_md.split("\n")
     for index, line in enumerate(lines):
-        if line.startswith(FITS_LINE):
+        if line.startswith(header):
             end = index + 1
             while end < len(lines) and lines[end].strip():
                 end += 1
             return "\n".join(lines[:end] + items + lines[end:])
-    return _above_first_image(body_md, "\n".join([FITS_LINE, *items]))
+    return _above_first_image(body_md, "\n".join([header, *items]))
 
 
 def _above_first_image(body_md: str, block: str) -> str:
@@ -388,6 +417,7 @@ def send_plot(
     settings: Optional[dict] = None,
     settings_name: str = "",
     fits: tuple[SentFit, ...] = (),
+    description: str = "",
 ) -> SendResult:
     """Put one PNG into the scans book, on ``day`` against ``scan``.
 
@@ -434,6 +464,10 @@ def send_plot(
         one item each, to the body's fit results list above the images
         (:func:`with_fit_items`), named by *caption*. At most
         :data:`MAX_FIT_LINES`.
+    description : str, optional
+        What the sender wrote about the plot: one item of the body's notes
+        list above the images (:func:`with_note_items`), named by
+        *caption*. Empty writes none. At most :data:`MAX_DESCRIPTION_CHARS`.
 
     Returns
     -------
@@ -449,6 +483,11 @@ def send_plot(
     LogbookRefused
         An answer that was not a success.
     """
+    if len(description) > MAX_DESCRIPTION_CHARS:
+        raise ValueError(
+            f"the description is {len(description)} characters, over "
+            f"the {MAX_DESCRIPTION_CHARS} a send may carry"
+        )
     if len(fits) > MAX_FIT_LINES:
         raise ValueError(f"{len(fits)} fits, over the {MAX_FIT_LINES} a send may add")
     if not png:
@@ -490,6 +529,7 @@ def send_plot(
             settings=settings,
             settings_name=settings_name,
             fits=fits,
+            description=description,
         )
     except httpx.HTTPError as exc:
         raise LogbookUnreachable(f"no answer from the logbook at {base}") from exc
@@ -535,6 +575,7 @@ def _send(
     settings: Optional[dict] = None,
     settings_name: str = "",
     fits: tuple[SentFit, ...] = (),
+    description: str = "",
 ) -> SendResult:
     """The four calls, with the create skipped when appending."""
     # The link goes in at creation, above the images: a paragraph
@@ -575,6 +616,7 @@ def _send(
             settings=settings,
             settings_name=settings_name,
             fits=fits,
+            description=description,
         )
 
     link = str(_field(uploaded, "link"))
@@ -602,6 +644,7 @@ def _send(
         block=image_markdown(caption, link),
         settings=(PurePosixPath(link).stem, settings_link) if settings_link else None,
         fit_items=[fit_item(caption, fit) for fit in fits],
+        note_items=[note_item(caption, description)] if description.strip() else [],
     )
     return SendResult(
         entry_id=entry_id, appended=appended, link=link, settings_link=settings_link
@@ -649,12 +692,15 @@ def _append_image(
     block: str,
     settings: Optional[tuple[str, str]] = None,
     fit_items: Optional[list[str]] = None,
+    note_items: Optional[list[str]] = None,
 ) -> None:
     """Read the body, add the image paragraph, write it back.
 
-    With *settings* (a label and the settings document's link), the same
-    write adds that link to the body's settings line; with *fit_items*,
-    those lines to its fit results list (:func:`with_fit_items`).
+    With *note_items*, the same write adds those lines to the body's notes
+    list (:func:`with_note_items`) — first, so on a new entry the people's
+    words sit above the machine's; with *settings* (a label and the
+    settings document's link), that link to its settings line; with
+    *fit_items*, those lines to its fit results list (:func:`with_fit_items`).
 
     Retried once on a conflict: between the read and the write someone
     may have saved the entry from the logbook, and the right answer is to
@@ -676,6 +722,7 @@ def _append_image(
             raise LogbookRefused(
                 502, "the logbook reply's 'body_md' is not text; refusing to overwrite"
             )
+        body_md = with_note_items(body_md, note_items or [])
         if settings is not None:
             body_md = with_settings_link(body_md, *settings)
         body_md = with_fit_items(body_md, fit_items or [])

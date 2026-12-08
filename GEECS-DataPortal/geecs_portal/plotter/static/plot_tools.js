@@ -413,6 +413,7 @@ window.PlotTools = (function () {
     document.getElementById("sl-done").hidden = true;
     document.getElementById("sl-author").value = window.GeecsOperator.get();
     document.getElementById("sl-caption").value = caption;
+    document.getElementById("sl-description").value = "";
     const row = document.getElementById("sl-targetrow");
     row.hidden = !remembered(ENTRY_KEY);
     if (!row.hidden) document.getElementById("sl-target").value = "same";
@@ -441,6 +442,7 @@ window.PlotTools = (function () {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           author, image, caption: document.getElementById("sl-caption").value,
+          description: document.getElementById("sl-description").value.trim(),
           source_url: location.href, entry: target === "same" ? remembered(ENTRY_KEY) : "",
           settings, settings_name: setName, fits: sendFits,
         }),
