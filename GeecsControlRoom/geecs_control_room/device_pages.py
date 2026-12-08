@@ -58,6 +58,7 @@ KINDS = {
     "trace": Kind("array_detector", "device_trace.html"),
     "motor": Kind("epics_motor", "device.html"),
     "supply": Kind("setpoint_device", "device.html"),
+    "sensor": Kind("sensor", "device.html"),
     DB_KIND: Kind(None, "device.html"),
 }
 _WORD = {k.family_kind: word for word, k in KINDS.items() if k.family_kind}

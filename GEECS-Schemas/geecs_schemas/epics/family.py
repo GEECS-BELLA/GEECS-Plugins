@@ -52,8 +52,9 @@ ReadMode = Literal["monitor", "on_request", "once", "never"]
 
 #: The registry kind a family serves: ``geecs_schemas.epics``' kinds.
 FamilyKind = Literal[
-    "aravis_camera", "epics_motor", "setpoint_device", "array_detector", "witness"
-]
+    "aravis_camera", "epics_motor", "setpoint_device", "array_detector", "sensor",
+    "witness",
+]  # fmt: skip
 
 #: Registry kind (``NativeDevices``) → the family a registry device
 #: instantiates when its panel data names none. One table for every
@@ -64,6 +65,7 @@ REGISTRY_KIND_FAMILIES: Mapping[str, str] = MappingProxyType(
         "aravis_camera": "ad_camera_chain",
         "array_detector": "scope_contract",
         "epics_motor": "motor_record",
+        "sensor": "ls455",
         "setpoint_device": "easydriver",
         "witness": "witness_counter",
     }

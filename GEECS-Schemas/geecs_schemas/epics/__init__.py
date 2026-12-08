@@ -14,12 +14,14 @@ only — the PV prefix is derived from the experiment and device name
 are the kind's own, and hosts and paths are facility values with a home of
 their own.  An absent file means the experiment has no native devices.
 
-Five kinds so far: ``aravis_camera`` (an areaDetector camera, a detector
+Six kinds so far: ``aravis_camera`` (an areaDetector camera, a detector
 of the scan), ``array_detector`` (a scope or spectrometer behind its
 contract's areaDetector chain, a detector of the scan), ``epics_motor`` (one or more EPICS motor records, scan axes),
 ``setpoint_device`` (a supply's plain records: settables confirmed on
-their readbacks, extra readbacks, status bits) and ``witness`` (a hardware
-count of one trigger domain's edges, recorded in every strict row).
+their readbacks, extra readbacks, status bits), ``sensor`` (a read-only
+device's plain readbacks, recorded in every row, nothing written) and
+``witness`` (a hardware count of one trigger domain's edges, recorded in
+every strict row).
 """
 
 from __future__ import annotations
@@ -410,6 +412,56 @@ class SetpointDevice(_NativeEntry):
         return family.setpoint_for(record), family.tolerance_for(record)  # type: ignore[return-value]
 
 
+class Sensor(_NativeEntry):
+    """A sensor: a read-only device's plain readbacks, recorded in every row (a gaussmeter's field).
+
+    Nothing is written: the device has no settable, so it is no scan axis
+    and no setup's target, and its IOC may refuse every client write.  The
+    entry names the readback records under the device's prefix
+    (``<experiment>:<device>:<record>``) a row reads, each a numeric
+    readback role of the family; the units are the record's ``EGU``.  The
+    device is judged down when one of them reads INVALID, a setpoint
+    device's rule.
+    """
+
+    kind: Literal["sensor"] = Field(
+        description=(
+            "Device kind: 'sensor' (a read-only device's readbacks, one row "
+            "column each; nothing written)."
+        )
+    )
+    readbacks: list[str] = Field(
+        min_length=1,
+        description=(
+            "The numeric readback records read into each row, by record name "
+            "under the device's prefix (e.g. ['rawfield', 'field'] for "
+            "'<experiment>:<device>:rawfield' …). Each must be a numeric "
+            "readback role of the family."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _the_familys_numeric_readbacks(self, info: ValidationInfo) -> "Sensor":
+        _record_names("readback", self.readbacks, {})
+        family = families_from(info).get(self.family_template)
+        if family is None:  # an unknown template is _NativeEntry's refusal
+            return self
+        by_suffix = {r.suffix: r for r in family.roles}
+        for record in self.readbacks:
+            role = by_suffix.get(record)
+            if role is None or role.type != "readback" or role.text is not None:
+                what = (
+                    "names no such record"
+                    if role is None
+                    else f"has it as a {'text ' if role.text else ''}{role.type}"
+                )
+                raise ValueError(
+                    f"readback {record!r}: family {family.template!r} {what}, "
+                    "not a numeric readback"
+                )
+        return self
+
+
 class Witness(_NativeEntry):
     """A trigger domain's witness: a hardware count of its edges, the count's stamp, an epoch.
 
@@ -468,14 +520,14 @@ class Witness(_NativeEntry):
 
 #: Every native device kind, discriminated by ``kind`` (a new kind is one more member).
 NativeDevice = Annotated[
-    Union[AravisCamera, ArrayDetector, EpicsMotor, SetpointDevice, Witness],
+    Union[AravisCamera, ArrayDetector, EpicsMotor, SetpointDevice, Sensor, Witness],
     Field(discriminator="kind"),
 ]
 
 #: The kinds that are detectors of the scan — they acquire per shot (a
 #: stack, a stamp) and take the detector rules (``save_images``, the run
 #: shapes a native camera is refused in).  A positioner and a setpoint
-#: device are settables: never in this set.
+#: device are settables and a sensor a row's scalars: never in this set.
 DETECTOR_KINDS: frozenset[str] = frozenset({"aravis_camera", "array_detector"})
 
 

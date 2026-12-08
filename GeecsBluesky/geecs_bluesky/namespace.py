@@ -68,7 +68,7 @@ from geecs_bluesky.devices.native import (
     NativeTriggerSource,
 )
 from geecs_bluesky.devices.native_motor import NativeMotor
-from geecs_bluesky.devices.native_setpoint import NativeSetpointDevice
+from geecs_bluesky.devices.native_setpoint import NativeSensor, NativeSetpointDevice
 from geecs_bluesky.devices.witness import Witness
 from geecs_schemas import (
     AravisCamera,
@@ -77,6 +77,7 @@ from geecs_schemas import (
     SetpointDevice,
     load_families,
 )
+from geecs_schemas import Sensor as SensorEntry
 from geecs_schemas import Witness as WitnessEntry
 from geecs_bluesky.exceptions import GeecsConfigurationError
 from geecs_bluesky.plan_names import GEECS_PLAN_NAMES
@@ -417,7 +418,9 @@ class GeecsNamespace:
         child ``Device.axis``) or a
         :class:`~geecs_bluesky.devices.native_setpoint.NativeSetpointDevice`
         (``setpoint_device``: each settable a Movable child
-        ``Device.record`` confirmed on its readback).  A name that is also a
+        ``Device.record`` confirmed on its readback) or a
+        :class:`~geecs_bluesky.devices.native_setpoint.NativeSensor`
+        (``sensor``: its readbacks, row columns, nothing settable).  A name that is also a
         DB roster device raises — one owner per device.
     """
 
@@ -607,10 +610,17 @@ class GeecsNamespace:
             cameras = [d for d in built if isinstance(d, NativeCamera)]
             scopes = [d for d in built if isinstance(d, NativeArrayDetector)]
             motors = [d for d in built if isinstance(d, NativeMotor)]
-            supplies = [d for d in built if isinstance(d, NativeSetpointDevice)]
+            sensors = [d for d in built if isinstance(d, NativeSensor)]
+            supplies = [
+                d
+                for d in built
+                if isinstance(d, NativeSetpointDevice)
+                and not isinstance(d, NativeSensor)
+            ]
             logger.info(
                 "device namespace: %d native EPICS camera(s): %s; %d array "
-                "detector(s): %s; %d positioner(s): %s; %d setpoint device(s): %s",
+                "detector(s): %s; %d positioner(s): %s; %d setpoint device(s): %s; "
+                "%d sensor(s): %s",
                 len(cameras),
                 ", ".join(c._geecs_device_name for c in cameras) or "none",
                 len(scopes),
@@ -631,6 +641,12 @@ class GeecsNamespace:
                     for d in supplies
                 )
                 or "none",
+                len(sensors),
+                ", ".join(
+                    f"{d._geecs_device_name} ({', '.join(d._readbacks)})"
+                    for d in sensors
+                )
+                or "none",
             )
         return built
 
@@ -649,16 +665,8 @@ class GeecsNamespace:
                 # A catalog ``kind: motor`` opt-in on a native axis is
                 # redundant, never unhonoured.
                 self._bound_motors.add(f"{device}:{axis}".lower())
-        elif isinstance(entry, SetpointDevice):
-            dev = _setpoint_device(device, prefix, entry, name)
-            for record in [*entry.settables, *entry.readbacks]:
-                attr = settable_attribute(record)  # the child or the column
-                attrs[record.lower()] = attr
-                attrs[attr.lower()] = attr
-            for record in entry.settables:
-                # Confirmed on its readback: a catalog ``kind: motor``
-                # opt-in is redundant, never unhonoured.
-                self._bound_motors.add(f"{device}:{record}".lower())
+        elif isinstance(entry, (SetpointDevice, SensorEntry)):
+            dev, attrs = self._records_noun(device, entry, name, prefix)
         elif isinstance(entry, WitnessEntry):  # one per domain: the schema's rule
             count, epoch = entry.records(load_families()[entry.family_template])
             dev = Witness(
@@ -685,6 +693,29 @@ class GeecsNamespace:
                 "kind this worker does not build — drop it from "
                 "native_devices.yaml until its noun lands"
             )
+        return dev, attrs
+
+    def _records_noun(
+        self, device: str, entry: SetpointDevice | SensorEntry, name: str, prefix: str
+    ) -> tuple[NativeSetpointDevice, dict[str, str]]:
+        """A setpoint device's or a sensor's noun, and its records' lookups: each settable's child, each readback's column."""
+        if isinstance(entry, SensorEntry):
+            dev: NativeSetpointDevice = NativeSensor(
+                device, prefix, entry.readbacks, name=name
+            )
+            settables: list[str] = []
+        else:
+            dev = _setpoint_device(device, prefix, entry, name)
+            settables = list(entry.settables)
+        attrs: dict[str, str] = {}
+        for record in [*settables, *entry.readbacks]:
+            attr = settable_attribute(record)  # the child or the column
+            attrs[record.lower()] = attr
+            attrs[attr.lower()] = attr
+        for record in settables:
+            # Confirmed on its readback: a catalog ``kind: motor`` opt-in is
+            # redundant, never unhonoured.
+            self._bound_motors.add(f"{device}:{record}".lower())
         return dev, attrs
 
     def _native_detector(

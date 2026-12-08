@@ -89,13 +89,13 @@ def default_archive_roles(family: FamilyFile) -> set[str]:
     """The roles §10's per-kind rule archives, for a family whose file marks none.
 
     A motor: ``.RBV``, ``.VAL``, ``.DMOV`` and the limit switches.  A
-    setpoint device: its readbacks, setpoints and bits.  A detector (camera
+    setpoint device or a sensor: its readbacks, setpoints and bits.  A detector (camera
     or scope): its settings' readbacks (the ``_RBV`` beside a written
     record) and the run lock.
     """
     if family.kind == "epics_motor":
         return {r.name for r in family.roles if r.suffix in _MOTOR_DEFAULT_SUFFIXES}
-    if family.kind == "setpoint_device":
+    if family.kind in ("setpoint_device", "sensor"):
         return {
             r.name for r in family.roles if r.type in ("readback", "setpoint", "bit")
         }

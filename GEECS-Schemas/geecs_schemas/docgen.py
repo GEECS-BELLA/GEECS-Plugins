@@ -244,6 +244,9 @@ devices:
   U_ExampleSupply: {kind: setpoint_device,
                     settables: {current: {timeout: 10}},
                     readbacks: [voltage], status: [fault, interlock]}
+  # A sensor: a read-only device's readbacks, one row column each; nothing
+  # written (no scan axis). Each must be a numeric readback of its family.
+  U_ExampleProbe: {kind: sensor, template: ls455, readbacks: [rawfield, field]}
   # A witness: the hardware count of one trigger domain's edges (Counter1Counts),
   # recorded in every strict row; at most one per domain.
   U_ExampleWitness: {kind: witness, counter: Counter1, domain: main}

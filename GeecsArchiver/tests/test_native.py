@@ -271,6 +271,18 @@ def test_a_marked_supply_family_never_archives_its_tolerance():
         assert "current" in names and "current_tol" not in names, template
 
 
+def test_a_sensor_family_marking_nothing_takes_readbacks_and_bits():
+    roles = default_archive_roles(unmarked("ls455"))
+    assert {"rawfield", "field", "range", "opst_fault", "autorange", "idn"} <= roles
+    assert (
+        not {"unit", "meas_mode"} & roles
+    )  # enums: the setpoint device's rule takes none
+    # the shipped file marks its own: the field both ways, the unit and the status bits
+    assert {r.name for r in archived_roles(FAMILIES["ls455"], None)} == {
+        "rawfield", "field", "unit", "opst_fault", "opst_no_probe", "opst_overload", "opst_cal_error",
+    }  # fmt: skip
+
+
 def test_a_detector_family_marking_nothing_takes_settings_readbacks_and_the_lock():
     roles = default_archive_roles(unmarked("ad_camera_chain"))
     assert {"exposure", "gain", "acquire", "lock"} <= roles
