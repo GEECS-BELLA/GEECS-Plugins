@@ -19,7 +19,8 @@ before the claim (:func:`native_set_tolerances`).
 
 :class:`NativeSetpoint` is one settable (the Movable child ``mv``, a sweep
 axis and a setup's ``set`` step find); :class:`NativeSetpointDevice` is
-the noun, a per-row scalar device.  Not here yet: the liveness gate grown
+the noun, a per-row scalar device; :class:`NativeSensor` is a noun with
+no settables (the registry's ``sensor``: readbacks alone).  Not here yet: the liveness gate grown
 by the movers, enum settables, a user offset for pseudos, the scanner's list.
 """
 
@@ -567,8 +568,43 @@ class NativeSetpointDevice(StandardReadable):
         ]
 
 
+class NativeSensor(NativeSetpointDevice):
+    """A sensor's noun (the registry's ``sensor``): its readbacks as row columns, nothing settable.
+
+    A setpoint device with no settables: each readback a column of the row
+    (``<device>-<record>``, s-file header ``Device record``), the
+    ``.scalars`` view, a telemetry candidate, and judged down by the setpoint
+    device's rule (a readback at INVALID, or an IOC that does not answer).
+    It has no Movable child, so it is no scan axis and no setup's target.
+
+    Parameters
+    ----------
+    device :
+        The GEECS device name (the registry key; the namespace binding).
+    prefix :
+        The device's PV prefix, ``<experiment>:<device>:``.
+    readbacks :
+        The readback records, columns of the row (the registry's ``readbacks``).
+    name :
+        ophyd-async device name (the event keys' stem).
+    """
+
+    def __init__(
+        self, device: str, prefix: str, readbacks: Iterable[str], *, name: str = ""
+    ) -> None:
+        super().__init__(
+            device,
+            prefix,
+            {},
+            setpoints={},
+            tolerances={},
+            readbacks=readbacks,
+            name=name,
+        )
+
+
 def native_setpoint_devices(devices: Iterable[Any]) -> list[NativeSetpointDevice]:
-    """The setpoint devices among *devices* (a ``.scalars`` view counts as its owner)."""
+    """The setpoint devices among *devices*, sensors included (a ``.scalars`` view counts as its owner)."""
     return [d for d in map(owner_of, devices) if isinstance(d, NativeSetpointDevice)]
 
 
@@ -654,6 +690,7 @@ def native_set_tolerances(movers: Iterable[Any]):
 
 
 __all__ = [
+    "NativeSensor",
     "NativeSetpoint",
     "NativeSetpointDevice",
     "down_native_setpoint_devices",

@@ -250,15 +250,17 @@ deploy/
 
 One front panel per **data shape**, for any device of that shape: the
 camera page (an image), the trace page (an array over a calibrated axis)
-and the settables page (everything else: a motor, a supply, every GEECS DB
-device). The kind word in `/device/<kind>/<name>` maps to a family `kind`
+and the settables page (everything else: a motor, a supply, a sensor,
+every GEECS DB device). The kind word in `/device/<kind>/<name>` maps to a family `kind`
 and a template in `device_pages.KINDS`, the one table; the registry join
 (`native_devices.yaml` + `panel_devices.yaml` by device name, a device's
 family from its panel entry, else its native entry) is `catalogue`, the
 pickers' and the directory's one reader. Adding a device is a registry
 row; a new family of an existing family kind is its family file; a new
 family kind is a row in `KINDS` (a template only for a new data shape:
-`motor` and `supply` are two rows on `device.html`).
+`motor`, `supply` and `sensor` are three rows on `device.html`; a
+sensor's family, `ls455`, has no writable role, so its page is readings
+and trends alone).
 
 - **The picker** (`/device/<kind>`) lists the kind's registry devices (the
   roster's DB devices for `settables`) in a kit select, each with the

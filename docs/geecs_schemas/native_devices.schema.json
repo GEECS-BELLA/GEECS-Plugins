@@ -125,6 +125,47 @@
       "title": "EpicsMotor",
       "type": "object"
     },
+    "Sensor": {
+      "additionalProperties": false,
+      "description": "A sensor: a read-only device's plain readbacks, recorded in every row (a gaussmeter's field).\n\nNothing is written: the device has no settable, so it is no scan axis\nand no setup's target, and its IOC may refuse every client write.  The\nentry names the readback records under the device's prefix\n(``<experiment>:<device>:<record>``) a row reads, each a numeric\nreadback role of the family; the units are the record's ``EGU``.  The\ndevice is judged down when one of them reads INVALID, a setpoint\ndevice's rule. Readers on an older schema refuse the whole file over\nthe unknown kind: list one only once the readers that see the file (the\nworker, Canopy, the archiver, the Control Room) are deployed with this\nkind.",
+      "properties": {
+        "kind": {
+          "const": "sensor",
+          "description": "Device kind: 'sensor' (a read-only device's readbacks, one row column each; nothing written).",
+          "title": "Kind",
+          "type": "string"
+        },
+        "template": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
+          "title": "Template"
+        },
+        "readbacks": {
+          "description": "The numeric readback records read into each row, by record name under the device's prefix (e.g. ['rawfield', 'field'] for '<experiment>:<device>:rawfield' \u2026). Each must be a numeric readback role of the family.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Readbacks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "readbacks"
+      ],
+      "title": "Sensor",
+      "type": "object"
+    },
     "SetpointDevice": {
       "additionalProperties": false,
       "description": "A setpoint device: a supply's plain records (``NATIVE_DEVICES.md`` \u00a78).\n\nThe entry names the records under the device's prefix\n(``<experiment>:<device>:<record>``), since the worker has no DB rows to\nenumerate them: each settable is its readback record, written at its\nsetpoint record (``<record>:SP``, or the family's setpoint role for that\nreadback) and confirmed on the readback within the IOC's set tolerance\n(the record the family's ``tolerance_by`` role names for that setpoint);\nreadbacks are extra row columns; status bits are two-state records that\nfail a set when they read 1. Limits, units and the set tolerance live in\nthe records (``DRVH``/``DRVL``, ``EGU``, ``current:TOL``), the one home\nfor device facts: a settable the family gives no setpoint role with a\n``tolerance_by`` is refused.",
@@ -260,6 +301,7 @@
             "aravis_camera": "#/$defs/AravisCamera",
             "array_detector": "#/$defs/ArrayDetector",
             "epics_motor": "#/$defs/EpicsMotor",
+            "sensor": "#/$defs/Sensor",
             "setpoint_device": "#/$defs/SetpointDevice",
             "witness": "#/$defs/Witness"
           },
@@ -277,6 +319,9 @@
           },
           {
             "$ref": "#/$defs/SetpointDevice"
+          },
+          {
+            "$ref": "#/$defs/Sensor"
           },
           {
             "$ref": "#/$defs/Witness"

@@ -364,6 +364,8 @@ qserver/                    # the worker: launcher, startup profile, permissions
   `NativeMotor` whose axes bind by `settable_attribute` (the rule a
   `Device:axis` reference expands by), a `setpoint_device` a
   `NativeSetpointDevice` whose settables and readbacks bind the same way, a
+  `sensor` a `NativeSensor` (a `NativeSetpointDevice` with no settables:
+  its readbacks bind the same way, row columns and nothing to set), a
   `witness` a `Witness` (`namespace.witnesses()`, by domain), an
   `array_detector` a `NativeArrayDetector` (the `scope_contract` template
   only: a `spectrometer_contract` entry refuses environment open until its
