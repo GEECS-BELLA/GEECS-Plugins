@@ -127,7 +127,7 @@
     },
     "Sensor": {
       "additionalProperties": false,
-      "description": "A sensor: a read-only device's plain readbacks, recorded in every row (a gaussmeter's field).\n\nNothing is written: the device has no settable, so it is no scan axis\nand no setup's target, and its IOC may refuse every client write.  The\nentry names the readback records under the device's prefix\n(``<experiment>:<device>:<record>``) a row reads, each a numeric\nreadback role of the family; the units are the record's ``EGU``.  The\ndevice is judged down when one of them reads INVALID, a setpoint\ndevice's rule.",
+      "description": "A sensor: a read-only device's plain readbacks, recorded in every row (a gaussmeter's field).\n\nNothing is written: the device has no settable, so it is no scan axis\nand no setup's target, and its IOC may refuse every client write.  The\nentry names the readback records under the device's prefix\n(``<experiment>:<device>:<record>``) a row reads, each a numeric\nreadback role of the family; the units are the record's ``EGU``.  The\ndevice is judged down when one of them reads INVALID, a setpoint\ndevice's rule. Readers on an older schema refuse the whole file over\nthe unknown kind: list one only once the readers that see the file (the\nworker, Canopy, the archiver, the Control Room) are deployed with this\nkind.",
       "properties": {
         "kind": {
           "const": "sensor",

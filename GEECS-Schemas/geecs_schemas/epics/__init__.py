@@ -421,7 +421,10 @@ class Sensor(_NativeEntry):
     (``<experiment>:<device>:<record>``) a row reads, each a numeric
     readback role of the family; the units are the record's ``EGU``.  The
     device is judged down when one of them reads INVALID, a setpoint
-    device's rule.
+    device's rule. Readers on an older schema refuse the whole file over
+    the unknown kind: list one only once the readers that see the file (the
+    worker, Canopy, the archiver, the Control Room) are deployed with this
+    kind.
     """
 
     kind: Literal["sensor"] = Field(

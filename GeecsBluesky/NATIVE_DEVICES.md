@@ -721,7 +721,7 @@ need — become data beside the kind models in `geecs_schemas.epics`.
 |---|---|
 | camera / array detector | a camera's `AsynIO.CNCT` reads Disconnect, a scope's `Connected_RBV` reads Disconnected, or the IOC does not answer (`down_native_detectors`'s rule) |
 | positioner | an axis at INVALID severity (COMM/UDF) |
-| setpoint device, sensor | a readback at INVALID severity (TIMEOUT/COMM) |
+| setpoint device, sensor | a readback at INVALID severity (TIMEOUT/COMM, or the family's own alarm: a gaussmeter's field in a unit other than its IOC's) |
 
 **Panels** (GeecsPanels, #1131–#1138; the package was deleted 2026-11-06,
 superseded by GeecsControlRoom's device pages, whose every write goes
