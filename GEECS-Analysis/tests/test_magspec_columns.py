@@ -602,3 +602,141 @@ def test_a_spectrum_with_no_positive_value_has_no_peak(paths, level):
     assert math.isnan(scalars["E_peak_cam_MeV"])
     assert math.isnan(scalars["E_mean_cam_MeV"])
     assert scalars["counts_cam"] == level * H * W
+
+
+# --- The incidence weight ---
+
+
+def side_angle(s_mm):
+    """The synthetic side screen's angle to its normal: 30° at s = −150 mm to 60° at +150."""
+    return 45.0 + 0.1 * np.asarray(s_mm, dtype=float)
+
+
+def front_angle(s_mm):
+    return 5.0 + 0.1 * np.asarray(s_mm, dtype=float)
+
+
+def with_angles(paths, tmp_path):
+    """The fixture's trajectory table with both screens' angle columns added."""
+    header, *rows = paths["trajectory_table"].read_text().splitlines()
+    lines = [
+        header
+        + "\t"
+        + calibration.ANGLE_COLUMNS["side"]
+        + "\t"
+        + calibration.ANGLE_COLUMNS["front"]
+    ]
+    for line in rows:
+        cells = line.split("\t")
+        if cells[0] == "1":
+            s = 1000 * float(cells[2])
+            lines.append(f"{line}\t{side_angle(s):.10e}\t")
+        else:
+            s = 1000 * float(cells[3])
+            lines.append(f"{line}\t\t{front_angle(s):.10e}")
+    path = tmp_path / "trajectory_angles.tsv"
+    path.write_text("\n".join(lines) + "\n")
+    return {**paths, "trajectory_table": path}
+
+
+@pytest.mark.parametrize(
+    "camera, angle_of_s", [("SideCam", side_angle), ("FrontCam", front_angle)]
+)
+def test_the_cos_weight_scales_each_column_by_its_incidence(
+    paths, tmp_path, camera, angle_of_s
+):
+    paths = with_angles(paths, tmp_path)
+    plain = run(paths, camera)
+    weighted = run(paths, camera, incidence_weight="cos")
+    row = calibration.camera_row(read_table(paths["camera_table"]), camera)
+    on = np.isfinite(plain.extras["energy"].data)
+    s = calibration.screen_position(row, np.arange(W))
+    angle = weighted.extras["incidence"].data
+    np.testing.assert_allclose(angle[on], angle_of_s(s[on]), rtol=1e-6)
+    np.testing.assert_allclose(
+        weighted.extras["density"].data[on],
+        plain.extras["density"].data[on] * np.cos(np.radians(angle[on])),
+        rtol=1e-9,
+    )
+    # The column sums and their total stay the frame's own.
+    np.testing.assert_array_equal(
+        weighted.extras["counts"].data, plain.extras["counts"].data
+    )
+    assert weighted.scalars["counts_cam"] == plain.scalars["counts_cam"]
+    assert "incidence" not in plain.extras
+
+
+def test_the_cos_weight_moves_the_mean_toward_the_upright_crossing(paths, tmp_path):
+    # SideCam: s falls with the column, and the angle rises with s, so the
+    # weight favours the high columns (low s, the more upright crossing).
+    paths = with_angles(paths, tmp_path)
+    raw = np.ones((H, W))
+    plain = run(paths, "SideCam", raw=raw).scalars
+    weighted = run(paths, "SideCam", raw=raw, incidence_weight="cos").scalars
+    row = calibration.camera_row(read_table(paths["camera_table"]), "SideCam")
+    e = run(paths, "SideCam", raw=raw).extras["energy"].data
+    on = np.isfinite(e)
+    w = np.cos(np.radians(side_angle(calibration.screen_position(row, np.arange(W)))))
+    expected = np.sum(e[on] * H * w[on]) / np.sum(H * w[on])
+    assert weighted["E_mean_cam_MeV"] == pytest.approx(expected, rel=1e-9)
+    assert weighted["E_mean_cam_MeV"] != pytest.approx(
+        plain["E_mean_cam_MeV"], rel=1e-3
+    )
+
+
+def test_the_cos_weight_needs_the_angle_column(paths):
+    run(paths, "SideCam")  # unweighted: no angle column needed
+    with pytest.raises(ValueError, match="no 'bending angle at side screen"):
+        run(paths, "SideCam", incidence_weight="cos")
+
+
+def test_angles_are_read_only_when_weighted(paths, tmp_path):
+    # A blank angle on a dropped sentinel row, or anywhere, never touches an
+    # unweighted recipe; a weighted one names a blank row it keeps.
+    weighted = with_angles(paths, tmp_path)
+    path = weighted["trajectory_table"]
+    header, *rows = path.read_text().splitlines()
+    sentinel = next(
+        i for i, r in enumerate(rows) if r.startswith("0\t1.0000000000e+09")
+    )
+    rows[sentinel] = rows[sentinel].rsplit("\t", 1)[0] + "\t"
+    path.write_text("\n".join([header, *rows]) + "\n")
+    run(weighted, "FrontCam")
+    run(weighted, "FrontCam", incidence_weight="cos")  # the sentinel is cut first
+    kept = next(i for i, r in enumerate(rows) if r.startswith("0\t") and i != sentinel)
+    rows[kept] = rows[kept].rsplit("\t", 1)[0] + "\t"
+    path.write_text("\n".join([header, *rows]) + "\n")
+    run(weighted, "FrontCam")
+    with pytest.raises(ValueError, match=f"blank on data row {kept + 1}"):
+        run(weighted, "FrontCam", incidence_weight="cos")
+
+
+def test_an_angle_not_from_the_normal_is_refused(paths, tmp_path):
+    weighted = with_angles(paths, tmp_path)
+    path = weighted["trajectory_table"]
+    header, *rows = path.read_text().splitlines()
+    i = next(i for i, r in enumerate(rows) if r.startswith("1\t"))
+    cells = rows[i].split("\t")
+    cells[-2] = "146.0"  # the raw bending angle, before the screen's offset
+    rows[i] = "\t".join(cells)
+    path.write_text("\n".join([header, *rows]) + "\n")
+    with pytest.raises(ValueError, match=f"is 146 on data row {i + 1}"):
+        run(weighted, "SideCam", incidence_weight="cos")
+
+
+def test_the_cos_weight_moves_the_peak(paths, tmp_path):
+    # A flat frame on the front screen: the per-MeV spectrum peaks where the
+    # dispersion is smallest, and the weight (larger angle at larger s) moves it.
+    weighted = with_angles(paths, tmp_path)
+    raw = np.ones((H, W))
+    plain = run(weighted, "FrontCam", raw=raw)
+    cos = run(weighted, "FrontCam", raw=raw, incidence_weight="cos")
+    e, d = cos.extras["energy"].data, cos.extras["density"].data
+    ok = np.isfinite(e) & np.isfinite(d)
+    assert cos.scalars["E_peak_cam_MeV"] == e[ok][np.argmax(d[ok])]
+    assert cos.scalars["E_peak_cam_MeV"] != plain.scalars["E_peak_cam_MeV"]
+    assert (
+        cos.scalars["counts_cam"]
+        == plain.scalars["counts_cam"]
+        == H * np.sum(np.isfinite(e))
+    )

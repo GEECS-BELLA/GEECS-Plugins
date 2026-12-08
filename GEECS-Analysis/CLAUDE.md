@@ -270,6 +270,12 @@ A row holds only at its own binning, sensor offset and reversal, which a
 frame cannot state: a frame taken at another offset is mapped shifted.
 The scan-median field check is not the measure's (it sees one shot): it
 emits `field_T` and `field_recorded` on every shot.
+`incidence_weight: cos` multiplies each column sum by the cosine of the
+electrons' angle to the screen's normal (the trajectory table's angle
+column for that screen), undoing the longer path, and so the extra light, of
+an oblique crossing; MATLAB's DNN chain (`fDnnImg`) does the same. It is
+per column, so the frame stays as it is; `counts` and `counts_cam` stay
+unweighted, and the spectrum, peak and mean use the weighted sums.
 
 Legacy camera ROI empty selections keep the full image, and beam coordinates
 use the configured origin once even when ROI is inactive/repeated. Legacy
