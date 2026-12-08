@@ -42,7 +42,7 @@
    so editor.js calls preventDefault on those and opens the entry itself.
 #}
 {% macro entry_article(r, writable, seeds, hay=false, permalink=none, open=true) %}
-    <details class="entry{% if r.entry.kind.startswith('agent') %} entry-agent{% endif %}"{% if open %} open{% endif %}
+    <details class="entry{% if r.entry.kind.startswith('agent') %} entry-agent{% endif %}{% if r.entry.is_interscan %} entry-interscan{% endif %}"{% if open %} open{% endif %}
              id="entry-{{ r.entry.entry_id }}"
              data-entry="{{ r.entry.entry_id }}" data-version="{{ r.entry.version }}"
              {%- if hay %} data-hay="{{ (r.entry.author ~ ' ' ~ r.entry.body_md ~ ' ' ~ r.entry.tags | join(' ')) | lower }}"{% endif %}>
@@ -163,7 +163,7 @@
 {% endmacro %}
 
 {# The day page's positional affordance. `what` names it: "+ note",
-   "+ note after Scan007"; `conclude` adds a scan's "+ conclusion". #}
+   "+ interscan operation"; `conclude` adds a scan's "+ conclusion". #}
 {% macro insert_row(anchor, what='note', conclude=false) %}
   <div class="insert" data-insert="{{ anchor }}">
     <div class="insert-rule"></div>

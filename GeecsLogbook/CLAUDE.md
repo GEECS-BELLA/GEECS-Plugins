@@ -321,7 +321,8 @@ or place:
   removed. A note changed or deleted by someone else while you edit it is
   marked instead; your save still meets the version check.
 - **The lookup panel is never touched** (its table is filled on request).
-- **New notes and scans arrive shut and marked "new"**, counted in the top
+- **New notes and scans arrive shut and marked "new"**
+  (an interscan operation arrives open, as the page draws it), counted in the top
   bar (`#live-new` goes to the first); a changed note keeps its fold state
   and is marked "edited". Marks clear on open.
 - **The reading position holds**: the first block in view stays put.
@@ -478,7 +479,12 @@ permalink's target) is shown but not remembered. Expand all / Collapse
 all opens or shuts every fold and records it; the lookup panel is never
 one of them (opening it reads every s-file), nor is a scan's device list
 (it keeps its own open-with-three-or-fewer rule: twenty device names in
-every scan would bury the notes Expand all is for). The viewer's own saved
+every scan would bury the notes Expand all is for), nor is an **interscan
+operation** — a note between two scans (`after=`), whose row reads
+"+ interscan operation" ("+ operation before Scan001" for the gap
+before the first scan, `after=0`): it is drawn open (`entry-interscan`), because it
+sits outside every scan and is meant to read with them all shut, and a
+click that shuts one is not remembered. The viewer's own saved
 notes open after the reload: `editor.js` leaves their ids in
 `sessionStorage` (`scanlog.justSaved`, a JSON list — one note after a
 save, every copied note after a section copy), and `fold.js` opens them

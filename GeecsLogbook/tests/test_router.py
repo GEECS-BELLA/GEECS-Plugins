@@ -117,6 +117,8 @@ class TestDayPage:
         ):
             assert kind in selector.group(1), kind
         assert ":not(.lookup)" in selector.group(1)
+        # An interscan operation is drawn open and stays open.
+        assert "details.entry:not(.entry-interscan)" in selector.group(1)
         # A scan's device list keeps its own rule; Expand all leaves it.
         assert "devlist" not in selector.group(1)
 

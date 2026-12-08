@@ -61,7 +61,10 @@
   {% set es = entries.get(anchor, []) %}
   {% if es or writable %}
   <div class="entries" data-anchor="{{ anchor }}">
-    {% for r in es %}{{ shared.entry_article(r, writable, seeds, permalink=permalink, open=false) }}{% endfor %}
+    {#- An interscan operation is drawn open: it sits between scans, so it
+        reads with every scan shut, and fold.js's Expand/Collapse all
+        leave it alone. Every other note on the page is drawn shut. #}
+    {% for r in es %}{{ shared.entry_article(r, writable, seeds, permalink=permalink, open=after is not none) }}{% endfor %}
     {% if writable %}
     {{ shared.insert_row(anchor, what, conclude=scan is not none) }}
     {% call shared.compose_host(anchor) %}
@@ -80,11 +83,15 @@
    scans" and the range it fell in. That was ceremony: where the entry sits
    already says where it sits, and the wrapper made the same content look
    like a different kind of thing from the identical note in the ops book. #}
-{# A note between two scans is just a note, and now adds like any other. #}
+{# A note between two scans is an interscan operation: what was done
+   between them. The row's place names the scan it follows; the gap
+   before the first scan (after=0) has no scan before it, so its row
+   names the scan it precedes. #}
 {% macro between_block(after, entries, writable, prev_label, next_label) %}
   {% set anchor = 'after-%04d' % after %}
   {{ entries_block(anchor, none, after, entries, writable,
-                   'note after ' ~ prev_label) }}
+                   'operation before ' ~ next_label if after == 0
+                   else 'interscan operation') }}
 {% endmacro %}
 
 {% macro scan_block(s, entries, writable) %}
