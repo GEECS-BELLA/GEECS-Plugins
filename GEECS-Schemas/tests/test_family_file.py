@@ -9,7 +9,13 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from geecs_schemas import SCHEMA_REGISTRY, FamilyFile, NativeDevice, load_families
+from geecs_schemas import (
+    SCHEMA_REGISTRY,
+    FamilyFile,
+    NativeDevice,
+    PanelDevices,
+    load_families,
+)
 from geecs_schemas.epics import family as family_module
 from geecs_schemas.epics.family import FamilyKind
 
@@ -242,14 +248,17 @@ def test_the_installed_families_load_by_template() -> None:
         "ad_camera_chain",
         "chicane_r56",
         "easydriver",
+        "emq_triplet_bipolar",
         "fastps",
         "fw102c",
         "loop_contract",
         "motor_record",
         "niusb_621x",
         "niusb_6525",
+        "plc_dio",
         "scope_contract",
         "spectrometer_contract",
+        "tdk_zplus_chain",
         "witness_counter",
     }
     assert families["motor_record"].per_axis
@@ -277,6 +286,11 @@ def test_the_installed_families_mark_their_hazards() -> None:
     assert hazards["niusb_6525"] == ["all_off", "bo_word"]
     # a filter wheel's move is hazardous by what it sits in front of: a device's `hazard`
     assert hazards["fw102c"] == []
+    # a coil is hazardous by what it drives: a device's `hazard`, never the family's
+    assert hazards["plc_dio"] == []
+    # every output asks first, as a supply's does: the magnets' requests, and each unit's on the chain
+    assert hazards["emq_triplet_bipolar"] == ["output_ch1_sp", "output_ch2_sp", "output_ch3_sp"]  # fmt: skip
+    assert hazards["tdk_zplus_chain"] == [f"enable_output_ch{n}_sp" for n in (1, 2, 3, 4)]  # fmt: skip
 
 
 def test_autosaved_round_trips_and_defaults_false() -> None:
@@ -300,6 +314,8 @@ def test_the_installed_families_mark_what_autosave_restores() -> None:
     assert saved["niusb_621x"] == saved["niusb_6525"] == set()
     # the filter wheel's IOC runs no autosave and no output record has PINI: the wheel keeps its position
     assert saved["fw102c"] == set()
+    # the PLC's setpoints start from a read of the coils and the triplet starts latched: neither IOC runs autosave
+    assert saved["plc_dio"] == saved["emq_triplet_bipolar"] == saved["tdk_zplus_chain"] == set()  # fmt: skip
 
 
 def test_the_loader_refuses_a_file_named_for_another_template(
@@ -970,3 +986,88 @@ def test_the_fw102c_family_is_the_wheels_record_names() -> None:
     assert wheel.role("model").text == "string"
     _railed_is_writable(wheel)
     assert wheel.panel.rail[0].roles == ["filter", "position_sp"]
+
+
+def test_the_plc_dio_family_reads_each_coil_and_writes_its_setpoint() -> None:
+    """geecs-epics' plc_coil / plc_input / plc_comm templates: 32 coils read at do_ch<n> and written at do_ch<n>:SP, 32 inputs, the poll counters."""
+    plc = load_families()["plc_dio"]
+    assert plc.kind == "setpoint_device" and not plc.per_axis
+    coils = [plc.role(f"do{n}") for n in range(1, 33)]
+    # a control shows the coil (the FC1 readback), never the last put: one role over two records
+    assert [(r.suffix, r.write_suffix, r.type) for r in coils] == [(f"do_ch{n}", f"do_ch{n}:SP", "bit") for n in range(1, 33)]  # fmt: skip
+    assert all(r.read_mode == "monitor" and r.archive and r.readback is None for r in coils)  # fmt: skip
+    inputs = [plc.role(f"di{n}") for n in range(1, 33)]
+    assert [(r.suffix, r.type, r.writable) for r in inputs] == [(f"di_ch{n}", "bit", False) for n in range(1, 33)]  # fmt: skip
+    assert {r.suffix for r in plc.roles} - {r.suffix for r in [*coils, *inputs]} == {
+        "comm:coils_read_ok",
+        "comm:coils_io_errors",
+        "comm:inputs_read_ok",
+        "comm:inputs_io_errors",
+    }
+    # each coil its own action: a device's allow names the coils a page may switch
+    assert {a: v.roles for a, v in plc.actions.items()} == {f"do{n}": [f"do{n}"] for n in range(1, 33)}  # fmt: skip
+    assert not any(r.fault for r in plc.roles)
+    _railed_is_writable(plc)
+    (outputs,) = plc.panel.rail
+    assert (outputs.title, outputs.layout) == ("Outputs", "grid")
+
+
+def test_a_plc_device_allows_the_coils_its_pages_may_switch() -> None:
+    """A device's allow is its open coils: the others are read, shown and never written."""
+    open_coils = [f"do{n}" for n in (*range(1, 15), *range(18, 31))]
+    doc = {"devices": {"U_Plc": {"family": "plc_dio", "allow": open_coils}}}
+    entry = PanelDevices.model_validate(doc).devices["U_Plc"]
+    plc = load_families()["plc_dio"]
+    assert entry.allowed_actions(plc) == open_coils
+    assert {r.name for r in entry.resolve(plc)} >= {"do15", "do16", "do17", "do31", "do32"}  # fmt: skip
+
+
+def test_the_emq_triplet_family_is_the_composites_record_names() -> None:
+    """geecs-epics' emq_composite.template: three signed magnets on one IOC; the supplies are a tdk_zplus_chain device."""
+    emq = load_families()["emq_triplet_bipolar"]
+    assert emq.kind == "setpoint_device" and not emq.per_axis
+    for ch in ("ch1", "ch2", "ch3"):
+        sp, tol = emq.role(f"current_limit_{ch}_sp"), emq.role(f"current_limit_{ch}_tol")  # fmt: skip
+        assert (sp.suffix, sp.readback, sp.tolerance_by, sp.tolerance) == (f"current_limit_{ch}:SP", f"current_limit_{ch}", f"current_limit_{ch}_tol", None)  # fmt: skip
+        assert (tol.suffix, tol.type, tol.level, tol.read_mode) == (f"current_limit_{ch}:TOL", "readback", "expert", "once")  # fmt: skip
+        assert not (tol.writable or tol.archive)
+        assert emq.setpoint_for(f"current_limit_{ch}") == f"current_limit_{ch}:SP"
+        assert emq.tolerance_for(f"current_limit_{ch}") == f"current_limit_{ch}:TOL"
+        # the sequence's words are enums read by name; busy is no fault bit (it rises on every set)
+        assert {emq.role(f"{r}_{ch}").type for r in ("state", "busy", "polarity")} == {"enum"}  # fmt: skip
+        assert emq.role(f"message_{ch}").text == "string"
+        assert emq.role(f"reset_{ch}").type == "command"
+        request = emq.role(f"output_{ch}_sp")
+        # the composite serves no output readback and the request reads 0 after every start: written, never read
+        assert (request.suffix, request.type, request.readback, request.confirm) == (f"output_{ch}:SP", "bit", None, "hazard")  # fmt: skip
+        assert request.read_mode == "never" and request.writable and request.archive
+    # nothing of the trim's (ch4): it is the chain's
+    assert not [r for r in emq.roles if "ch4" in r.suffix]
+    assert not any(r.fault for r in emq.roles)
+    assert {a: len(v.roles) for a, v in emq.actions.items()} == {"current": 3, "output": 3, "reset": 3}  # fmt: skip
+    _railed_is_writable(emq)
+    assert [g.title for g in emq.panel.rail] == ["EMQ1", "EMQ2", "EMQ3"]
+    assert set(emq.panel.buttons) == {"output_ch1_sp", "output_ch2_sp", "output_ch3_sp"}
+
+
+def test_the_tdk_chain_family_is_four_units_each_its_own_action() -> None:
+    """geecs-epics' tdk_zplus.template once per unit, ch1-ch4 under one prefix: the IOC that owns the line."""
+    chain = load_families()["tdk_zplus_chain"]
+    assert chain.kind == "setpoint_device" and not chain.per_axis
+    for ch in ("ch1", "ch2", "ch3", "ch4"):
+        for what in ("current_limit", "voltage_limit"):
+            sp = chain.role(f"{what}_{ch}_sp")
+            assert (sp.suffix, sp.readback, sp.tolerance_by) == (f"{what}_{ch}:SP", f"{what}_{ch}", f"{what}_{ch}_tol")  # fmt: skip
+            assert chain.setpoint_for(f"{what}_{ch}") == f"{what}_{ch}:SP"
+            assert chain.tolerance_for(f"{what}_{ch}") == f"{what}_{ch}:TOL"
+        out = chain.role(f"enable_output_{ch}_sp")
+        assert (out.suffix, out.readback, out.confirm) == (f"enable_output_{ch}:SP", f"enable_output_{ch}", "hazard")  # fmt: skip
+        # the panel's output-off bit records an operator, not a fault
+        assert not chain.role(f"panel_off_{ch}").fault
+    assert [r.name for r in chain.roles if r.fault] == [f"{b}_ch{n}" for n in (1, 2, 3, 4) for b in ("fault", "interlock")]  # fmt: skip
+    # each unit its own action: a device's allow names the units a page may set
+    assert {a: v.roles for a, v in chain.actions.items()} == {f"ch{n}": [f"enable_output_ch{n}_sp", f"current_limit_ch{n}_sp", f"voltage_limit_ch{n}_sp"] for n in (1, 2, 3, 4)}  # fmt: skip
+    _railed_is_writable(chain)
+    # a chain whose ch1-3 a composite drives offers the trim alone
+    doc = {"devices": {"U_Chain": {"family": "tdk_zplus_chain", "allow": ["ch4"]}}}
+    assert PanelDevices.model_validate(doc).devices["U_Chain"].allowed_actions(chain) == ["ch4"]  # fmt: skip
