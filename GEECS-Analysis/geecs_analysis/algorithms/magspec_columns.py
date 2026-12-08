@@ -264,7 +264,7 @@ def _number(value: float) -> str:
     return repr(float(value) + 0.0)
 
 
-def screen_table(table: Table, screen: str) -> ScreenTable:
+def screen_table(table: Table, screen: str, *, angles: bool = False) -> ScreenTable:
     """The trajectory rows of *screen*, sorted by screen position, in mm.
 
     Side-screen rows have ``side logic`` 1, front-screen rows 0, each row
@@ -273,8 +273,11 @@ def screen_table(table: Table, screen: str) -> ScreenTable:
     :func:`magspec_calibration.trajectory`) does not apply. A blank ``side
     logic`` cell is refused, naming the row: this reader cannot tell its
     screen. Only that screen's position and momentum cells are converted
-    (the other screen's may be blank), and that screen's angle
-    (:data:`ANGLE_COLUMNS`) when the table has the column. Front
+    (the other screen's may be blank). With *angles*, that screen's angle
+    (:data:`ANGLE_COLUMNS`) too, for the rows kept only: a table without the
+    column, a blank cell, or an angle of 90° or more from the normal (another
+    convention, which would turn the weight negative) is refused, naming the
+    row. Front
     rows above :data:`FRONT_MAX_MOMENTUM` are dropped: on the front screen
     the position falls as the momentum rises, towards the sentinel rows.
     Two rows at one position would make ``p_eff`` ambiguous and are refused.
@@ -296,14 +299,11 @@ def screen_table(table: Table, screen: str) -> ScreenTable:
     momenta = table.strings(MOMENTUM)
     s = np.array([1000.0 * float(positions[i]) for i in rows])
     p = np.array([float(momenta[i]) for i in rows])
-    angle = None
-    if ANGLE_COLUMNS[screen] in table.columns:
-        angles = table.strings(ANGLE_COLUMNS[screen])
-        angle = np.array([float(angles[i]) for i in rows])
     if screen == "front":
         keep = p <= FRONT_MAX_MOMENTUM
         s, p = s[keep], p[keep]
-        angle = None if angle is None else angle[keep]
+        rows = [i for i, kept in zip(rows, keep) if kept]
+    angle = _angles(table, screen, rows) if angles else None
     if s.size < 2:
         raise ValueError(
             f"the trajectory table has fewer than two {screen}-screen rows"
@@ -316,6 +316,31 @@ def screen_table(table: Table, screen: str) -> ScreenTable:
             f"the {screen}-screen positions repeat: p_eff would be ambiguous"
         )
     return ScreenTable(s, p, angle)
+
+
+def _angles(table: Table, screen: str, rows: list[int]) -> np.ndarray:
+    """*screen*'s angle to its normal on *rows*, each cell checked."""
+    import numpy as np
+
+    column = ANGLE_COLUMNS[screen]
+    if column not in table.columns:
+        raise ValueError(f"the trajectory table has no {column!r} column")
+    cells = table.strings(column)
+    values = []
+    for i in rows:
+        cell = cells[i].strip()
+        if not cell:
+            raise ValueError(
+                f"the trajectory table's {column!r} is blank on data row {i + 1}"
+            )
+        value = float(cell)
+        if not abs(value) < 90.0:
+            raise ValueError(
+                f"the trajectory table's {column!r} is {value:g} on data row {i + 1}: "
+                "not an angle to the screen's normal (|angle| < 90)"
+            )
+        values.append(value)
+    return np.array(values)
 
 
 def screen_position(row: CameraRow, columns: np.ndarray) -> np.ndarray:
@@ -348,9 +373,7 @@ def incidence_per_column(
     import numpy as np
 
     if table.angle_deg is None:
-        raise ValueError(
-            f"the trajectory table has no {ANGLE_COLUMNS[row.screen]!r} column"
-        )
+        raise ValueError("the screen table was read without its angles")
     s = screen_position(row, columns)
     return np.interp(s, table.s_mm, table.angle_deg, left=np.nan, right=np.nan)
 
@@ -385,12 +408,17 @@ def density_per_energy(
 
 
 def camera_metrics(
-    counts: np.ndarray, energy: np.ndarray, density: np.ndarray
+    counts: np.ndarray,
+    energy: np.ndarray,
+    density: np.ndarray,
+    weighted: np.ndarray | None = None,
 ) -> dict[str, float]:
-    """The spectrum on this camera only: peak and mean energy, total.
+    """The spectrum on this camera only: peak and mean energy, total counts.
 
-    *counts* are the column values the spectrum is made of (the column sums,
-    or the sums times a per-column weight); *density* is them per MeV.
+    *counts* are the column sums, totalled as they are; *weighted* are the
+    values the spectrum is made of (the sums times a per-column weight,
+    *counts* when omitted), which the mean weights by; *density* is them per
+    MeV, which the peak is taken on.
 
     The peak is the energy where the spectrum per MeV (*density*) is
     largest, not the brightest column: the dispersion changes along the
@@ -404,14 +432,17 @@ def camera_metrics(
     """
     import numpy as np
 
+    weighted = counts if weighted is None else weighted
     on = np.isfinite(energy) & np.isfinite(counts)
     total = float(np.sum(counts[on])) if on.any() else math.nan
     peak = mean = math.nan
     dense = on & np.isfinite(density)
     if dense.any() and np.max(density[dense]) > 0:
         peak = float(energy[dense][int(np.argmax(density[dense]))])
-    if on.any() and total > 0:
-        mean = float(np.sum(counts[on] * energy[on]) / total)
+    use = on & np.isfinite(weighted)
+    weight = float(np.sum(weighted[use])) if use.any() else math.nan
+    if use.any() and weight > 0:
+        mean = float(np.sum(weighted[use] * energy[use]) / weight)
     finite = energy[np.isfinite(energy)]
     return {
         "E_peak_cam_MeV": peak,

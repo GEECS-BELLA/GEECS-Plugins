@@ -211,7 +211,9 @@ def magspec_columns(
     rows, columns = rows_axis.values, columns_axis.values
     _check_coordinates(row, rows, columns)
     field, recorded = _field(frame, spec)
-    table = calibration.screen_table(trajectory_table, row.screen)
+    table = calibration.screen_table(
+        trajectory_table, row.screen, angles=spec.incidence_weight == "cos"
+    )
     p_eff = calibration.p_eff_per_column(row, table, columns)
     energy = calibration.kinetic_energy(p_eff, field, spec.energy_scale)
     counts = np.sum(np.asarray(frame.data, dtype=float), axis=0)
@@ -224,10 +226,8 @@ def magspec_columns(
         "field_T": field,
         "field_recorded": 1.0 if recorded else 0.0,
         "energy_scale": spec.energy_scale,
-        **calibration.camera_metrics(weighted, energy, density),
+        **calibration.camera_metrics(counts, energy, density, weighted),
     }
-    on = np.isfinite(energy)
-    scalars["counts_cam"] = float(np.sum(counts[on])) if on.any() else math.nan
     if spec.current_column is not None:
         scalars["field_from_current_T"] = _field_from_current(frame, spec)
     notes = _notes(spec, row, field, recorded, counts, energy, rows)

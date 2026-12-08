@@ -685,5 +685,58 @@ def test_the_cos_weight_moves_the_mean_toward_the_upright_crossing(paths, tmp_pa
 
 
 def test_the_cos_weight_needs_the_angle_column(paths):
+    run(paths, "SideCam")  # unweighted: no angle column needed
     with pytest.raises(ValueError, match="no 'bending angle at side screen"):
         run(paths, "SideCam", incidence_weight="cos")
+
+
+def test_angles_are_read_only_when_weighted(paths, tmp_path):
+    # A blank angle on a dropped sentinel row, or anywhere, never touches an
+    # unweighted recipe; a weighted one names a blank row it keeps.
+    weighted = with_angles(paths, tmp_path)
+    path = weighted["trajectory_table"]
+    header, *rows = path.read_text().splitlines()
+    sentinel = next(
+        i for i, r in enumerate(rows) if r.startswith("0\t1.0000000000e+09")
+    )
+    rows[sentinel] = rows[sentinel].rsplit("\t", 1)[0] + "\t"
+    path.write_text("\n".join([header, *rows]) + "\n")
+    run(weighted, "FrontCam")
+    run(weighted, "FrontCam", incidence_weight="cos")  # the sentinel is cut first
+    kept = next(i for i, r in enumerate(rows) if r.startswith("0\t") and i != sentinel)
+    rows[kept] = rows[kept].rsplit("\t", 1)[0] + "\t"
+    path.write_text("\n".join([header, *rows]) + "\n")
+    run(weighted, "FrontCam")
+    with pytest.raises(ValueError, match=f"blank on data row {kept + 1}"):
+        run(weighted, "FrontCam", incidence_weight="cos")
+
+
+def test_an_angle_not_from_the_normal_is_refused(paths, tmp_path):
+    weighted = with_angles(paths, tmp_path)
+    path = weighted["trajectory_table"]
+    header, *rows = path.read_text().splitlines()
+    i = next(i for i, r in enumerate(rows) if r.startswith("1\t"))
+    cells = rows[i].split("\t")
+    cells[-2] = "146.0"  # the raw bending angle, before the screen's offset
+    rows[i] = "\t".join(cells)
+    path.write_text("\n".join([header, *rows]) + "\n")
+    with pytest.raises(ValueError, match=f"is 146 on data row {i + 1}"):
+        run(weighted, "SideCam", incidence_weight="cos")
+
+
+def test_the_cos_weight_moves_the_peak(paths, tmp_path):
+    # A flat frame on the front screen: the per-MeV spectrum peaks where the
+    # dispersion is smallest, and the weight (larger angle at larger s) moves it.
+    weighted = with_angles(paths, tmp_path)
+    raw = np.ones((H, W))
+    plain = run(weighted, "FrontCam", raw=raw)
+    cos = run(weighted, "FrontCam", raw=raw, incidence_weight="cos")
+    e, d = cos.extras["energy"].data, cos.extras["density"].data
+    ok = np.isfinite(e) & np.isfinite(d)
+    assert cos.scalars["E_peak_cam_MeV"] == e[ok][np.argmax(d[ok])]
+    assert cos.scalars["E_peak_cam_MeV"] != plain.scalars["E_peak_cam_MeV"]
+    assert (
+        cos.scalars["counts_cam"]
+        == plain.scalars["counts_cam"]
+        == H * np.sum(np.isfinite(e))
+    )
