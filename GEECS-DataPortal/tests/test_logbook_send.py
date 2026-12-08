@@ -1295,7 +1295,7 @@ class TestSendWritesTheDescription:
     def test_the_send_drawer_asks_for_it_and_sends_it(self) -> None:
         plotter = Path(__file__).resolve().parents[1] / "geecs_portal" / "plotter"
         page = (plotter / "templates" / "index.html").read_text()
-        assert 'id="sl-description"' in page
+        assert 'maxlength="{{ description_max }}"' in page  # the send's own cap
         tools = (plotter / "static" / "plot_tools.js").read_text()
         assert 'description: document.getElementById("sl-description")' in tools
         # A new picture starts with an empty box: no description rides along

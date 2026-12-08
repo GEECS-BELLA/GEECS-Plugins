@@ -46,7 +46,7 @@ from geecs_data_utils.data.scan_merge import (
 )
 from geecs_data_utils.tiled_catalog import RunDetail
 
-from geecs_portal import analysis
+from geecs_portal import analysis, logbook_send as send_rules
 from geecs_portal.plotter import figures, images, maps, multi, scans
 from geecs_portal.plotter.routes import Context, read_form
 from geecs_portal.plotter.routes.images import (
@@ -552,7 +552,11 @@ def _fill(
     # the condition columns' labels, for the shot filters' label menu
     page["condition_labels"] = scans.condition_labels(run, frame)
     page["uid"] = run.summary.uid
-    page["logbook_send"] = logbook_send
+    # The send drawer: whether it shows, and its description box's cap.
+    page.update(
+        logbook_send=logbook_send,
+        description_max=send_rules.MAX_DESCRIPTION_CHARS,
+    )
     page["xnames"] = {c: scans.display_name(c, settings.x_alias) for c in picks}
     page["ynames"] = {
         c: scans.display_name(c, settings.y_alias)

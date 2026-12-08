@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from geecs_portal import logbook_send
 from geecs_portal.plotter import figures
 from geecs_portal.plotter.app import create_app
 from tests.plotter.conftest import EXPERIMENT, SCAN_VARIABLE, post
@@ -224,6 +225,9 @@ def test_the_send_drawer_needs_an_absolute_logbook_url(
     sending = page("http://logbook.example:8400")
     assert 'id="send-drawer"' in sending and 'data-logbook-send="true"' in sending
     assert 'data-uid="folder:Testexp:2026-10-02:1"' in sending
+    # The description box stops where the send's own cap refuses.
+    cap = logbook_send.MAX_DESCRIPTION_CHARS
+    assert f'id="sl-description" rows="3" maxlength="{cap}"' in sending
     for path_only in ("", "/log"):
         assert 'id="send-drawer"' not in page(path_only)
 
