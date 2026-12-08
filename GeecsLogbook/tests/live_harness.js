@@ -159,6 +159,7 @@ class El {
     return n;
   }
   remove() { this._detach(); }
+  scrollIntoView() {}
   replaceWith(n) { const p = this.parentElement; p.insertBefore(n, this); this._detach(); }
   after(n) { const p = this.parentElement; p.insertBefore(n, this.nextElementSibling); }
   contains(n) { for (let x = n; x; x = x.parentElement) if (x === this) return true; return false; }
@@ -198,7 +199,8 @@ const h = (tag, attrs, ...kids) => new El(tag, attrs, kids);
 function dayPage(o) {
   o = Object.assign({ stamp: "s1", head: "1 scan", scans: ["Scan001"], notes: { day: [["a", 1, "first"]] },
     lookup: true, rail: ["Scan001"], host: null }, o || {});
-  const note = ([id, v, body, extra]) => h("details", { class: "entry", id: "entry-" + id, "data-version": v },
+  const note = ([id, v, body, extra, attrs]) => h("details",
+    Object.assign({ class: "entry", id: "entry-" + id, "data-version": v }, attrs || {}),
     h("summary", {}, h("span", { class: "stamp" }, "09:00"), " " + body),
     h("div", { class: "body" }, body), ...(extra || []));
   const entries = (anchor) => h("div", { class: "entries", "data-anchor": anchor },
@@ -434,6 +436,25 @@ const CASES = {
     t.fire("click");
     t.fire("toggle", a()); t.fire("toggle", b());
     return { by_script, by_viewer: { a: tag(a()), b: tag(b()) }, counter: page.getElementById("live-new").hidden };
+  },
+
+  an_open_arrival_clears_when_seen(src) {
+    const out = {};
+    const gap = ["g", 1, "realigned", [], { class: "entry entry-interscan", open: true }];
+    let page = dayPage(), t = load(src, page);
+    t.live.merge(...fetched({ stamp: "s2", notes: { day: [["a", 1, "first"], gap] } }));
+    let g = page.getElementById("entry-g");
+    out.arrived = { open: g.open, tag: tag(g), counter: page.getElementById("live-new").textContent };
+    t.fire("click", g.querySelector("summary"));       // a head click toggles: not a reading
+    out.head_click = tag(g);
+    t.fire("click", g.querySelector(".body"));
+    out.body_click = { tag: tag(g), hidden: page.getElementById("live-new").hidden };
+    page = dayPage(); t = load(src, page);
+    t.live.merge(...fetched({ stamp: "s2", notes: { day: [["a", 1, "first"], gap] } }));
+    g = page.getElementById("entry-g");
+    page.getElementById("live-new").listeners.click.forEach((fn) => fn({}));
+    out.counter_jump = { tag: tag(g), hidden: page.getElementById("live-new").hidden };
+    return out;
   },
 };
 

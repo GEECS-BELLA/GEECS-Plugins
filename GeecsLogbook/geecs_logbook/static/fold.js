@@ -74,7 +74,7 @@
   /* Only ids still on the page are written, so a note deleted since drops
      out. An empty set removes the key. */
   function store() {
-    const ids = [...opened].filter((id) => byId(id));
+    const ids = [...opened].filter((id) => { const el = byId(id); return el && el.matches(SELECTOR); });
     try {
       if (ids.length) localStorage.setItem(KEY, JSON.stringify(ids));
       else localStorage.removeItem(KEY);
@@ -88,9 +88,13 @@
     btn.textContent = allOpen ? "Collapse all" : "Expand all";
   }
 
+  /* Only folds Expand all reaches are remembered: an interscan operation
+     is drawn open anyway, and nothing would ever forget its id. */
   function openWithAncestors(id) {
     for (let n = byId(id); n; n = n.parentElement) {
-      if (n.tagName === "DETAILS") { n.open = true; if (n.id) opened.add(n.id); }
+      if (n.tagName !== "DETAILS") continue;
+      n.open = true;
+      if (n.id && n.matches(SELECTOR)) opened.add(n.id);
     }
   }
 

@@ -324,7 +324,8 @@ or place:
 - **New notes and scans arrive shut and marked "new"**
   (an interscan operation arrives open, as the page draws it), counted in the top
   bar (`#live-new` goes to the first); a changed note keeps its fold state
-  and is marked "edited". Marks clear on open.
+  and is marked "edited". Marks clear on open; on a note already open, on a
+  click in its body or the counter's jump to it.
 - **The reading position holds**: the first block in view stays put.
 - **A failed check says so**: `#live-status`, the kit's `stale` banner
   (the page may be out of date — not a run state, so not a chip), with

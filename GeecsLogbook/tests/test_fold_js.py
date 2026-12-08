@@ -192,6 +192,14 @@ def test_an_interscan_operation_stays_open_through_both_buttons() -> None:
     assert out["open"] == ["entry-gap"] and out["label"] == "Expand all"
 
 
+def test_a_saved_interscan_operation_is_not_remembered() -> None:
+    """Its save hand-off opens it but stores nothing: nothing would ever forget the id."""
+    out = run(
+        {"gap": True, "session": {"scanlog.justSaved": json.dumps(["entry-gap"])}}
+    )
+    assert out["open"] == ["entry-gap"] and KEY not in out["local"]
+
+
 def test_your_saved_note_opens_with_its_scan_once() -> None:
     """The note editor.js names opens, and the scan around it; the hand-off is consumed."""
     out = run({"session": {"scanlog.justSaved": json.dumps(["entry-3"])}})
