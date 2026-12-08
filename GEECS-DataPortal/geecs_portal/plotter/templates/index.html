@@ -1111,8 +1111,14 @@
     <div id="sl-form" class="group">
       <div class="setrow"><label for="sl-author">your name</label>
         <input id="sl-author" placeholder="who is logging this"></div>
-      <div class="setrow"><label for="sl-caption">caption</label>
-        <input id="sl-caption"></div>
+      <div class="setrow"><label for="sl-caption">plot name</label>
+        <input id="sl-caption" aria-describedby="sl-caption-hint"></div>
+      <p class="note" id="sl-caption-hint">Names the picture, its fits and your description in the entry.</p>
+      {# The sender's own words: text in the entry, in its notes list above
+         the images (logbook_send.with_note_items), so the images stay one grid. #}
+      <div class="setrow"><label for="sl-description">description</label>
+        <textarea id="sl-description" rows="3" maxlength="2000"
+          placeholder="what this plot shows, in your words (optional)"></textarea></div>
       <div class="setrow" id="sl-targetrow" hidden><label for="sl-target">add to</label>
         <select id="sl-target">
           <option value="same">the entry this page already made</option>

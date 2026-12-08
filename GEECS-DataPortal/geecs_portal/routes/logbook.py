@@ -62,8 +62,11 @@ class PlotToLogbook(BaseModel):
     #: An analysis artifact's listing path (``UC_Crop/.../summary.png``);
     #: raster images only, the artifact route's inline set.
     path: str = Field("", max_length=1_000)
-    #: Alt text: what the plot shows.
+    #: Alt text: what the plot shows. Also names its fits and description.
     caption: str = Field("", max_length=300)
+    #: What the sender wrote about the plot: text in the entry, in its notes
+    #: list above the images. Empty writes none.
+    description: str = Field("", max_length=logbook_send.MAX_DESCRIPTION_CHARS)
     #: The portal URL that made it — the page state IS the analysis.
     source_url: str = Field("", max_length=4_000)
     #: Append to this entry when the page already made one for the scan.
@@ -210,6 +213,7 @@ def run_logbook_send(
                 logbook_send.SentFit(f.title, f.formula, tuple(f.terms), f.r2, f.points)
                 for f in payload.fits
             ),
+            description=payload.description,
         )
     except ValueError as exc:  # the image or the settings: too big, or empty
         raise HTTPException(status_code=400, detail=str(exc)) from exc

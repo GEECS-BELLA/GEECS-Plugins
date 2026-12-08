@@ -1227,3 +1227,78 @@ class TestSendWritesTheFits:
         )
         bad = {**fit, "terms": [["c0", "x" * 200]]}
         assert _post(_client(), fits=[bad]).status_code == 422
+
+
+# -- the sender's description, sent as text ------------------------------------
+
+
+class TestSendWritesTheDescription:
+    """What the sender typed reaches the entry as text, above the images."""
+
+    def test_a_description_is_one_item_named_by_the_plot(self) -> None:
+        assert logbook_send.note_item("charge vs jet", "peak *moved*\n\nto 3 mm") == (
+            "- charge vs jet — peak *moved* to 3 mm"
+        )
+        assert logbook_send.note_item("U_Jet [mm]", "x") == "- U_Jet \\[mm\\] — x"
+        assert logbook_send.note_item("", "just this") == "- just this"
+
+    def test_the_words_sit_above_everything_and_the_grid_stays_whole(self) -> None:
+        book = FakeLogbook()
+        first = _send(
+            book,
+            description="first look",
+            fits=(_FIT,),
+            settings=_SETTINGS,
+            settings_name="ada",
+        )
+        _send(
+            book,
+            entry_id=first.entry_id,
+            caption="charge vs shot",
+            description="after the realignment",
+        )
+        paragraphs = book.only_entry()["body_md"].strip().split("\n\n")
+        assert paragraphs[0].startswith("[Plotted in the data portal]")
+        assert paragraphs[1].split("\n") == [
+            "Notes on the plots:",
+            "- jet_pressure vs shot — first look",
+            "- charge vs shot — after the realignment",
+        ]
+        assert paragraphs[2].startswith("Plot settings as sent:")
+        assert paragraphs[3].startswith("Fit results as sent:")
+        assert [p.startswith("![") for p in paragraphs[4:]] == [True, True]
+
+    def test_an_empty_description_writes_no_list(self) -> None:
+        book = FakeLogbook()
+        _send(book, description="  \n ")
+        assert "Notes on the plots" not in book.only_entry()["body_md"]
+
+    def test_a_long_description_is_refused_before_any_call(self) -> None:
+        book = FakeLogbook()
+        too_long = "x" * (logbook_send.MAX_DESCRIPTION_CHARS + 1)
+        with pytest.raises(ValueError, match="description"):
+            _send(book, description=too_long)
+        assert book.entries == {}
+
+    def test_the_route_passes_the_description_on(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stub = _StubSend()
+        monkeypatch.setattr(logbook_send, "send_plot", stub)
+        assert _post(_client(), description="what I saw").status_code == 201
+        assert stub.calls[0]["description"] == "what I saw"
+        assert _post(_client()).status_code == 201
+        assert stub.calls[1]["description"] == ""
+        too_long = "x" * (logbook_send.MAX_DESCRIPTION_CHARS + 1)
+        assert _post(_client(), description=too_long).status_code == 422
+
+    def test_the_send_drawer_asks_for_it_and_sends_it(self) -> None:
+        plotter = Path(__file__).resolve().parents[1] / "geecs_portal" / "plotter"
+        page = (plotter / "templates" / "index.html").read_text()
+        assert 'id="sl-description"' in page
+        tools = (plotter / "static" / "plot_tools.js").read_text()
+        assert 'description: document.getElementById("sl-description")' in tools
+        # A new picture starts with an empty box: no description rides along
+        # from the last send.
+        opened = tools[tools.index("function showSend(") :]
+        assert 'getElementById("sl-description").value = ""' in opened[:1200]
