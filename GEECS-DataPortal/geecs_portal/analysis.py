@@ -215,7 +215,7 @@ def parse_bincfg(raw: str) -> BinningConfig:  # noqa: C901, PLR0912
         raise BadParam(f"bad bincfg param: {exc}") from exc
 
 
-_DISPLAY_BOOLS = ("logx", "logy")
+_DISPLAY_BOOLS = ("logx", "logy", "lines")
 # plo/phi = the image endpoints' percentile-window overrides (the plot
 # figures ignore them, same one-display-state doctrine as cmap).
 _DISPLAY_NUMBERS = (

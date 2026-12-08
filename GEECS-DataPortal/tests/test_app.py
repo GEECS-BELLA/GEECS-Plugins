@@ -563,6 +563,7 @@ class TestServerFigures:
             '["list"]',
             '{"ghost":1}',
             '{"logy":"yes"}',
+            '{"lines":1}',
             '{"msize":"big"}',
             '{"width":"big"}',
             '{"height":NaN}',

@@ -35,6 +35,7 @@ from geecs_portal.figures import (
     apply_display,
     axis_ticks,
     marker_size,
+    point_style,
     trace_color,
 )
 
@@ -324,8 +325,9 @@ def shots_figure(
         slot's colour.
     display : Mapping, optional
         The plot cosmetics (``geecs_portal.analysis.parse_display``): log
-        axes, X and first-Y ranges, marker size, plot size, a colour per
-        slot. Its raw ``layout`` patch is the browser's to merge.
+        axes, X and first-Y ranges, marker size, points joined by a line
+        (``lines``), plot size, a colour per slot. Its raw ``layout``
+        patch is the browser's to merge.
     palette : Palette, optional
         :data:`NOTEBOOK_PALETTE` (default) or :data:`THEMED_PALETTE`.
 
@@ -345,16 +347,14 @@ def shots_figure(
     x_values = _x_values(series, ys[0], x, shot)
     fig = go.Figure(layout={"template": pio.templates["none"]})
     for i, name, title in drawn:
+        colour = trace_color(display, i, palette)
         fig.add_scatter(
             x=x_values,
             y=list(series[name]),
-            mode="markers",
             name=title,
-            marker={
-                "color": trace_color(display, i, palette),
-                "size": marker_size(display),
-            },
+            marker={"color": colour, "size": marker_size(display)},
             yaxis="y" if i == 0 else f"y{i + 1}",
+            **point_style(display, colour),
         )
     _add_fit_curves(fig, drawn, fits, display, palette)
     layout = base_layout(palette)
@@ -494,10 +494,10 @@ def overlay_figure(
         fig.add_scatter(
             x=_x_values(series, y, x, shot),
             y=list(series[y]),
-            mode="markers",
             name=label,
             legendgroup=label,
             marker={"color": colour, "size": marker_size(display)},
+            **point_style(display, colour),
         )
         fit = fits[i] if i < len(fits) else None
         if fit is not None and fit.ok:

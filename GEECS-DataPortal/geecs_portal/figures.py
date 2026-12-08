@@ -499,6 +499,27 @@ def marker_size(display: Optional[Mapping]) -> float:
     return MARKER_SIZE_DEFAULT
 
 
+def point_style(display: Optional[Mapping], colour: str) -> dict:
+    """A per-shot trace's ``mode`` (and line): its points alone, or joined.
+
+    With the display's ``lines`` on, a thin line in the trace's own colour
+    joins the points in the order they are drawn (shot order); off, or
+    unset, markers alone. The line colour is given, never left to the
+    colourway, so it is the marker's.
+    """
+    if (display or {}).get("lines") is True:
+        return joined_style(colour)
+    return {"mode": "markers"}
+
+
+def joined_style(colour: str) -> dict:
+    """A joined trace's ``mode`` and line: thin, in the markers' colour.
+
+    Every binned trace, and a per-shot one with the display's ``lines``.
+    """
+    return {"mode": "markers+lines", "line": {"color": colour, "width": 1}}
+
+
 def _axis_range(lo: Any, hi: Any, log: bool) -> Optional[list]:
     """Build a [lo, hi] axis range (log axes take exponents).
 
@@ -712,10 +733,9 @@ def add_binned_trace(
     fig.add_scatter(
         x=positions,
         y=list(values["center"]),
-        mode="markers+lines",
         name=name,
         marker={"color": colour, "size": marker_size(display) + 1},
-        line={"color": colour, "width": 1},
+        **joined_style(colour),
         error_y={
             "type": "data",
             "symmetric": False,

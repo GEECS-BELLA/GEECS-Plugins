@@ -1088,6 +1088,11 @@
       <span class="note">the Y1 axis</span></div>
     <div class="setrow"><label for="ds-msize">marker size</label>
       <input id="ds-msize" class="tiny" placeholder="5"></div>
+    {# Join each per-shot trace's points with a line, in shot order (off:
+       markers alone). A binned trace is always joined. #}
+    <div class="setrow"><label>points</label>
+      <label><input type="checkbox" id="ds-lines"> join with a line</label>
+      <span class="note">per shot, in shot order</span></div>
     <div class="setrow"><label>plot size</label>
       <input id="ds-width" class="narrow" placeholder="auto" aria-label="width"> <span class="hint">×</span>
       <input id="ds-height" class="narrow" placeholder="auto" aria-label="height">
