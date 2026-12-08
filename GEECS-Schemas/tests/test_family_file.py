@@ -1038,7 +1038,7 @@ def test_the_emq_triplet_family_is_the_composites_record_names() -> None:
         assert emq.setpoint_for(f"current_limit_{ch}") is None and emq.setpoint_for(f"current_{ch}") is None  # fmt: skip
         assert f"current_limit_{ch}_tol" not in emq.role_names()
         # the settled current is NaN while a step runs: archived as the measured current and busy instead
-        assert {emq.role(f"current_{ch}").archive, emq.role(f"current_settled_{ch}").archive} == {True, False}  # fmt: skip
+        assert (emq.role(f"current_{ch}").archive, emq.role(f"current_settled_{ch}").archive) == (True, False)  # fmt: skip
         # the sequence's words are enums read by name; busy is no fault bit (it rises on every set)
         assert {emq.role(f"{r}_{ch}").type for r in ("state", "busy", "polarity")} == {"enum"}  # fmt: skip
         assert emq.role(f"message_{ch}").text == "string"
