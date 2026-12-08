@@ -165,6 +165,49 @@ def test_the_chicane_r56_is_a_setpoint_device_with_its_one_settable() -> None:
     assert family.tolerance_for("r56") == "r56:TOL"
 
 
+def test_the_emq_triplet_is_a_setpoint_device_with_three_settables() -> None:
+    """Each magnet: a settable named by its signed programmed current, written at :SP, confirmed within :TOL."""
+    channels = ("ch1", "ch2", "ch3")
+    entry = {
+        "kind": "setpoint_device",
+        "template": "emq_triplet_bipolar",
+        "settables": {f"current_limit_{ch}": {"timeout": 30} for ch in channels},
+        "readbacks": [f"current_{ch}" for ch in channels],
+    }
+    emq = NativeDevices.model_validate({"devices": {"U_Triplet": entry}}).devices["U_Triplet"]  # fmt: skip
+    family = load_families()["emq_triplet_bipolar"]
+    assert emq.setpoint_records(family) == {f"current_limit_{ch}": f"current_limit_{ch}:SP" for ch in channels}  # fmt: skip
+    assert emq.tolerance_records(family) == {f"current_limit_{ch}": f"current_limit_{ch}:TOL" for ch in channels}  # fmt: skip
+    # busy is no fault bit: listed as a status bit it would fail every set (it rises while the sequence runs)
+    with pytest.raises(ValidationError, match="busy_ch1.*is not a fault bit"):
+        NativeDevices.model_validate({"devices": {"U_Triplet": entry | {"status": ["busy_ch1"]}}})  # fmt: skip
+    # an output request has no set tolerance: no scan axis
+    with pytest.raises(ValidationError, match="no such record|no setpoint role"):
+        NativeDevices.model_validate({"devices": {"U_Triplet": entry | {"settables": {"output_ch1": {}}}}})  # fmt: skip
+
+
+def test_a_tdk_chains_unit_is_a_settable_with_its_own_fault_bits() -> None:
+    """The trim on the chain: its programmed current a settable, its fault and interlock bits the status."""
+    entry = {
+        "kind": "setpoint_device",
+        "template": "tdk_zplus_chain",
+        "settables": {"current_limit_ch4": {"timeout": 10}},
+        "readbacks": ["current_ch4"],
+        "status": ["fault_ch4", "interlock_ch4"],
+    }
+    trim = NativeDevices.model_validate({"devices": {"U_Chain": entry}}).devices["U_Chain"]  # fmt: skip
+    family = load_families()["tdk_zplus_chain"]
+    assert trim.setpoint_records(family) == {
+        "current_limit_ch4": "current_limit_ch4:SP"
+    }
+    assert trim.tolerance_records(family) == {
+        "current_limit_ch4": "current_limit_ch4:TOL"
+    }
+    # the front panel's output-off is no fault bit
+    with pytest.raises(ValidationError, match="panel_off_ch4.*is not a fault bit"):
+        NativeDevices.model_validate({"devices": {"U_Chain": entry | {"status": ["panel_off_ch4"]}}})  # fmt: skip
+
+
 def test_a_setpoint_device_is_not_a_detector_kind() -> None:
     assert "setpoint_device" not in DETECTOR_KINDS
 

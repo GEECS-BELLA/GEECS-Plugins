@@ -241,6 +241,22 @@ def test_a_filter_wheels_select_binds_its_filter_by_name_not_its_number() -> Non
         resolve_screen(screen({"kind": "select", "bind": {"device": "U_Wheel", "role": "position_sp"}}), load_families(), wheel)  # fmt: skip
 
 
+def test_a_native_plcs_toggle_binds_its_coil_role_not_the_geecs_variable() -> None:
+    """A native PLC on a screen: the toggle is the coil's role (read at do_ch5, written at do_ch5:SP); the DB's variable name is no role."""
+    plc = PanelDevices.model_validate({"devices": {"U_Plc": {"family": "plc_dio"}}})
+    s = screen(
+        {"kind": "toggle", "bind": {"device": "U_Plc", "role": "do5"}, "confirm": "Shutter the laser before switching."},
+        {"kind": "readout", "bind": {"device": "U_Plc", "role": "do9"}},
+        {"kind": "readout", "bind": {"device": "U_Plc", "role": "di3"}},
+    )  # fmt: skip
+    (row,) = resolve_screen(s, load_families(), plc)
+    assert [(b.role.suffix, b.role.write_suffix) for b in row] == [("do_ch5", "do_ch5:SP"), ("do_ch9", "do_ch9:SP"), ("di_ch3", None)]  # fmt: skip
+    with pytest.raises(ScreenError, match="U_Plc has no role 'DO.Ch5'"):
+        resolve_screen(screen({"kind": "toggle", "bind": {"device": "U_Plc", "role": "DO.Ch5"}}), load_families(), plc)  # fmt: skip
+    with pytest.raises(ScreenError, match="di3 is a bit, not for a toggle"):
+        resolve_screen(screen({"kind": "toggle", "bind": {"device": "U_Plc", "role": "di3"}}), load_families(), plc)  # fmt: skip
+
+
 def test_a_deferred_valued_toggle_fits_a_setpoint_and_a_select_an_enum() -> None:
     s = screen(
         {"kind": "toggle", "bind": {"device": "U_Gaia", "role": "InternalShutterA"}, "values": VALUES},
