@@ -761,6 +761,22 @@ class TestPlotTabPolish:
         assert "/run/jump/" in response.text  # day steppers stay in-tab
         assert "prefer=1" in response.text  # carry this run's number
 
+    def test_the_latest_link_opens_the_days_newest_scan(self):
+        """The rail's "latest" asks the jump without prefer: the newest run
+        as the day is listed at the click, the page's state carried."""
+        import re
+
+        client = _client(FakeCatalog(), default_experiment="Undulator")
+        page = client.get(f"/run/uid-001?day={TEST_DAY.isoformat()}&tab=overview").text
+        link = re.search(r'href="([^"]*)"[^>]*data-latest-scan', page)
+        assert link, "the scan page has no latest link"
+        href = link.group(1).replace("&amp;", "&")
+        assert href.startswith(f"/run/jump/{TEST_DAY.isoformat()}?")
+        assert "prefer=" not in href and "tab=overview" in href
+        location = client.get(href, follow_redirects=False).headers["location"]
+        assert location.startswith("/run/uid-002?")  # scan 2, the newest
+        assert "tab=overview" in location
+
     def test_plot_config_suite_is_on(self):
         # The free-suite pin: wheel zoom, draw tools, spike lines are
         # config (one line to maintain), never per-knob code. Every plot

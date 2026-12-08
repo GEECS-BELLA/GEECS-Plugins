@@ -33,6 +33,8 @@
         </select>
         {% endif %}
         {% if next_uid %}<a class="btn sm act" href="{{ root }}/run/{{ next_uid }}?{{ qs() }}" title="next scan">scan ›</a>{% else %}<button class="btn sm" type="button" disabled title="no later scan">scan ›</button>{% endif %}
+        {# The day's newest scan, listed at the click (no prefer: the jump's newest). #}
+        {% if run_day %}<a class="btn sm act" href="{{ root }}/run/jump/{{ run_day }}?{{ qs() }}" title="the newest scan of this day, as listed now" data-latest-scan>latest</a>{% endif %}
       </div>
       <div class="row" id="providers"></div>
       <div class="dim mono uid">{{ uid }}</div>

@@ -184,6 +184,54 @@ def test_the_scan_number_opens_on_change(client: TestClient) -> None:
     assert "[data-auto-open]" in (_PKG / "static" / "plotter.js").read_text()
 
 
+def test_latest_opens_the_days_newest_scan_like_a_step(client: TestClient) -> None:
+    """Latest sits in the scan box's group; plotter.js lists the day in the box at
+    the click (/api/day, so a scan taken since the page opened counts),
+    puts the highest number in the scan box and submits it, as a step."""
+    page = client.get(
+        "/", params={"set": "default", "day": "2026-10-02", "scan": 1}
+    ).text
+    group = page[page.index('class="row scan-row"') :]
+    group = group[: group.index("</details>")]  # the rail's Scan group
+    assert "data-auto-open" in group and "data-latest-scan" in group
+    script = (_PKG / "static" / "plotter.js").read_text()
+    handler = script[script.index('querySelector("[data-latest-scan]")') :]
+    handler = handler[: handler.index("function newestScan")]
+    assert 'new URL("api/day", form.action)' in handler
+    assert "scanBox.value = String(newest)" in handler
+    assert "form.requestSubmit()" in handler
+    # A reply for a day the box no longer holds opens nothing.
+    assert handler.index("day !== form.elements.day.value") < handler.index(
+        "scanBox.value"
+    )
+
+
+@pytest.mark.skipif(not node_available(), reason="node not installed")
+def test_the_newest_scan_is_the_highest_number_listed() -> None:
+    """Not the last row: the listing's order is the catalog's."""
+    import re
+    import shutil
+    import subprocess
+
+    script = (_PKG / "static" / "plotter.js").read_text()
+    body = re.search(r"  function newestScan\(scans\) \{\n.*?\n  \}\n", script, re.S)
+    assert body, "plotter.js no longer defines newestScan()"
+    run = (
+        body.group(0)
+        + r"""
+const assert = require("node:assert/strict");
+assert.equal(newestScan([{scan: 3}, {scan: 12}, {scan: 7}]), 12);
+assert.equal(newestScan([]), 0);
+assert.equal(newestScan(undefined), 0);
+assert.equal(newestScan([{scan: null}, {scan: 2}]), 2);
+"""
+    )
+    node = shutil.which("node")
+    assert node
+    done = subprocess.run([node, "-e", run], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
 def test_stepping_past_an_empty_scan_keeps_the_picks(
     client: TestClient, share: Path
 ) -> None:

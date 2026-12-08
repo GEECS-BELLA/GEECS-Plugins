@@ -27,6 +27,10 @@ number, mode, shot count, status, start time) and how to move:
 - **‹ day / day ›** go to the same scan number on the neighbouring day
   (or its latest scan); the date itself goes back to the day list.
 - **‹ scan / scan ›** and the scan dropdown step through the day.
+- **latest** opens the day's newest scan, as the share lists it when you
+  click (a scan taken since the page opened included). The Plot and
+  Images pages have the same **Latest** button under their day and scan
+  boxes.
 - **log ↗** opens this scan's entry in the [logbook](logbook.md), when
   the portal knows where the logbook is.
 The open tab is in the page's URL, so a link you copy opens the same tab.
