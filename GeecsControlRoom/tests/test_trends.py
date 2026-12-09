@@ -81,7 +81,7 @@ def _sample(t_ns: int, value: Any, severity: str = "NONE") -> dict:
 
 
 def test_a_family_with_trends_draws_a_host_per_trend_and_loads_plotly(settings: Settings) -> None:  # fmt: skip
-    html = _room(settings, _device("loop_contract"), Vole()).get("/device/supply/x").text  # fmt: skip
+    html = _room(settings, _device("loop_contract"), Vole()).get("/device/loop/x").text  # fmt: skip
     hosts = re.findall(r'<article class="panel plot-panel trend" data-trend="([^"]*)"><header><span class="eyebrow">([^<]*)<', html)  # fmt: skip
     assert [title for _, title in hosts] == ["Value", "Actuator"]
     lines = [json.loads(roles.replace("&#34;", '"')) for roles, _ in hosts]
@@ -299,7 +299,7 @@ def test_a_shared_trend_is_the_devices_own_block_and_an_axiss_trend_its_panes(se
         body = _device("loop_contract")
         assert trends.trend_pvs(body, None) == {"averages": "bench:x:Averages_RBV", "steps": "bench:x:Steps_RBV"}  # fmt: skip
         assert trends.trend_pvs(body, "z") == {}
-        html = _room(settings, body, Vole()).get("/device/supply/x").text
+        html = _room(settings, body, Vole()).get("/device/loop/x").text
     assert html.count('class="trend-plot"') == 1 and 'data-trends-url="/api/devices/x/trends">' in html  # fmt: skip
     assert 'src="/static/trend.js"' in html
     # the loop as it is: its trends are each axis's, so the device's own block asks for none

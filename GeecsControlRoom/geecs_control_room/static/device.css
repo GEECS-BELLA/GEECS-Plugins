@@ -66,3 +66,11 @@
 /* The header's operator field and the hazard dialog's list of writes, on every device page. */
 .kit .operator{display:inline-flex;align-items:center;gap:6px;font-size:12px}
 .kit #hazard-dialog-text{white-space:pre-line}
+/* The loop page's frame (device_loop.html): the camera's raw frame above the settables body, with the
+   legend of its two marks (loop_frame.js draws them in the same tokens). */
+.kit .loop-frame .viewport{height:min(46vh,480px);min-height:260px;cursor:default}
+.kit .loop-frame .panel.image header .key{font-size:11px}
+.kit .loop-frame .panel.image header .key::before{content:"";display:inline-block;width:10px;height:2px;margin-right:4px;vertical-align:middle;background:currentColor}
+.kit .loop-frame .panel.image header .key.measured{color:var(--trace-2)}
+.kit .loop-frame .panel.image header .key.target{color:var(--accent)}
+.kit .loop-frame .panel.image header #loop-frame-note{margin-left:auto}

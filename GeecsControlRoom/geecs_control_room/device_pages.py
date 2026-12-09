@@ -60,8 +60,11 @@ KINDS = {
     "supply": Kind("setpoint_device", "device.html"),
     "sensor": Kind("sensor", "device.html"),
     "live_analysis": Kind("live_analysis", "device_live_analysis.html"),
+    "loop": Kind("feedback_loop", "device_loop.html"),
     DB_KIND: Kind(None, "device.html"),
 }
+#: The templates that draw the settables body (the rail, the readings, the trends): the rest fill the pane themselves.
+SETTABLES_TEMPLATES = frozenset({"device.html", "device_loop.html"})
 _WORD = {k.family_kind: word for word, k in KINDS.items() if k.family_kind}
 
 
@@ -443,9 +446,30 @@ async def resolve(module: ModuleClient, kind: str, name: str) -> tuple[int, dict
         return 422, {"pane": ("denied", f"Wrong kind: {what} is a {word}", ""), "other": word}  # fmt: skip
     rows, drawn = drawn_of(body, family, word)
     # the settables page alone draws trends: a kind with a data component (a camera, a trace) fills the pane itself
-    trends = drawn_trends(family, drawn["specs"]) if KINDS[kind].template == "device.html" else []  # fmt: skip
+    trends = drawn_trends(family, drawn["specs"]) if KINDS[kind].template in SETTABLES_TEMPLATES else []  # fmt: skip
     shared = shared_panel(body, family, [r for _, axis_rows in rows for r in axis_rows])  # fmt: skip
     return 200, {"pane": None, "device": body, "family": family, "tables": rows, "trace": trace_roles(family), "trends": trends, "shared": shared} | drawn  # fmt: skip
+
+
+def loop_frame(settings: Settings, kind: str, name: str, body: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:  # fmt: skip
+    """A loop page's frame: the camera its panel row names and the two axes that are the frame's x and y; ``None`` for any other kind, an unresolved device, a row naming no camera, or device files that cannot be read.
+
+    The frame is the camera's raw one (``/api/devices/<camera>/frame.raw``,
+    § "The raw frame": the driver's, before any transform), since a loop's
+    values are raw pixels: the page draws it untransformed and puts the
+    loop's own values and targets on it. Nothing here reads the camera.
+    """
+    if kind != "loop" or not body:
+        return None
+    try:
+        panel, _ = registry(settings.experiment_dir)
+    except (ValidationError, yaml.YAMLError, OSError):
+        return None
+    entry = panel.devices.get(name)
+    axes = list(body.get("axes") or [])
+    if entry is None or not entry.camera or len(axes) < 2:
+        return None
+    return {"camera": entry.camera, "x": axes[0], "y": axes[1]}
 
 
 def router(settings: Settings) -> APIRouter:
@@ -495,6 +519,6 @@ def router(settings: Settings) -> APIRouter:
         rows, problem = await rows_of(settings, request.app.state.module, kind)
         view = {"kind": kind, "name": name, "rows": rows, "problem": problem}
         status, context = await resolve(request.app.state.module, kind, name)
-        return page(request, status, **view, **context)
+        return page(request, status, **view, **context, frame=loop_frame(settings, kind, name, context.get("device")))  # fmt: skip
 
     return r

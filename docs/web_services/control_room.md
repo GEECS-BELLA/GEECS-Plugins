@@ -475,6 +475,30 @@ the registry's devices alone.
 
 ![The motor's page, dark theme](assets/control_room_16_settables_motor_dark.png)
 
+## The loop page
+
+A feedback loop (a stabilization) has a page of its own under **loop** in
+the device directory. It is a settables page with two differences.
+
+- **The loop's own controls come first, once**: the mode (Off, Shadow,
+  Closed), *use current value*, *accept jump* and the number of samples
+  averaged, with the mode the loop actually took, its state and the reason
+  beside them. A loop that is Closed and takes no step says why: *Deadband*
+  (the error is inside it) or *BelowStep* (the correction is smaller than
+  the actuator can make). A close the loop refuses reads back **Off** with
+  the reason.
+- **Each axis has its own pane** (x and y for a spot on a camera): its
+  target, gain, deadband, largest step and travel limits, and its value,
+  error, last step and actuator position, with the two trends.
+
+Where the loop's sensor is a camera, the camera's **raw frame** is drawn
+above the controls with two marks: a cross on the measured position and a
+ring on the target. The frame is the one the analysis sees, not rotated or
+flipped, so the marks are in the same pixels as the numbers. If there is no
+beam the page says there is no measured position; it never guesses one.
+The picture is a view only: nothing you do on it changes the loop or the
+camera.
+
 ## A setting and the numbers under it
 
 Every setting on a device page (an integration time, a motor's target, a

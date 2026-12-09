@@ -50,14 +50,15 @@ Level = Literal["operator", "expert"]
 #: How the bridge reads a role's record.
 ReadMode = Literal["monitor", "on_request", "once", "never"]
 
-#: The kind a family serves: ``geecs_schemas.epics``' registry kinds, and
-#: ``live_analysis``, a kind no registry device has: a GeecsLiveAnalysis soft
-#: IOC is a ``panel_devices.yaml`` device only (no scan binds it), and its
-#: family names the records every instance serves, never its outputs (the
-#: IOC names those itself, in ``SampleLayout_RBV``).
+#: The kind a family serves: ``geecs_schemas.epics``' registry kinds, and two
+#: kinds no registry device has, each a ``panel_devices.yaml`` device only
+#: (no scan binds it) with a page kind of its own: ``live_analysis``, a
+#: GeecsLiveAnalysis soft IOC, whose family names the records every instance
+#: serves, never its outputs (the IOC names those itself, in
+#: ``SampleLayout_RBV``), and ``feedback_loop``, a feedback loop.
 FamilyKind = Literal[
     "aravis_camera", "epics_motor", "setpoint_device", "array_detector", "sensor",
-    "witness", "live_analysis",
+    "witness", "live_analysis", "feedback_loop",
 ]  # fmt: skip
 
 #: Registry kind (``NativeDevices``) → the family a registry device

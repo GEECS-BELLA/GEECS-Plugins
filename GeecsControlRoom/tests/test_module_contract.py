@@ -884,7 +884,13 @@ async def test_a_loop_draws_its_own_records_once_and_a_pane_per_axis(db_room) ->
         + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y]}\n',
         policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
     )
-    page = (await db_room.client.get("/device/supply/stab")).text
+    page = (await db_room.client.get("/device/loop/stab")).text
+    assert (
+        await db_room.client.get("/device/supply/stab")
+    ).status_code == 422  # a loop is no supply: its own kind
+    assert (
+        'id="loop-frame"' not in page and "loop_frame.js" not in page
+    )  # its row names no camera
     assert page.count('<div class="camera shared-pane">') == 1
     assert re.findall(r'data-axis-pick="(\w+)"', page) == ["x", "y"]
     assert '<div class="camera axis-pane" data-axis-pane="x">' in page and '<div class="camera axis-pane" data-axis-pane="y" hidden>' in page  # fmt: skip
@@ -914,3 +920,31 @@ async def test_a_loop_draws_its_own_records_once_and_a_pane_per_axis(db_room) ->
     assert db_room.env.hare.puts[-1][0] == "bench:stab:y:Gain"
     status, answer = await put(db_room, "stab", role="mode", axis="x", value=1)
     assert answer["code"] == "bad_request" and "takes no axis" in answer["detail"]
+
+
+async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
+    db_room,
+) -> None:
+    """The loop page with a camera: the frame's host asks this server's raw-frame route for the camera (never the loop), carries the two axes that are its x and y, and loads the frame script; the settables body is under it."""
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    page = (await db_room.client.get("/device/loop/stab")).text
+    assert '<div class="body loop-frame" id="loop-frame" data-raw-url="/api/devices/Cam1/frame.raw" data-x="x" data-y="y">' in page  # fmt: skip
+    assert page.index('id="loop-frame"') < page.index(
+        '<div class="camera shared-pane">'
+    )
+    assert '<span class="eyebrow">Cam1 · raw frame</span>' in page
+    for script in ("/static/camera_rules.js", "/static/loop_rules.js", "/static/loop_frame.js"):  # fmt: skip
+        assert f'src="{script}"' in page
+    assert page.index('src="/static/device.js"') < page.index(
+        'src="/static/loop_frame.js"'
+    )  # the page object first
+    assert "camera.js" not in page  # the camera page's own script is not this page's
+    # the loop's roles the marks read are served on both axes
+    roles = (await db_room.client.get("/api/devices/stab")).json()["roles"]
+    assert {(r["role"], r["axis"]) for r in roles} >= {("value", "x"), ("value", "y"), ("setpoint_applied", "x"), ("setpoint_applied", "y")}  # fmt: skip

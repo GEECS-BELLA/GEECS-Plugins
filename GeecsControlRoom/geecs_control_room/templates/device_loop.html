@@ -1,0 +1,36 @@
+{#
+  The loop page (GeecsControlRoom/CLAUDE.md § "The loop page"): device.html's
+  settables body (the loop's own block once, a pane per axis, the trends)
+  under, where the loop's panel row names a `camera`, that camera's raw
+  frame with the loop's measured position and target drawn on it.
+  The frame is this server's raw-frame route for the camera
+  (/api/devices/<camera>/frame.raw, § "The raw frame": the driver's 16-bit
+  frame, before any transform), asked at most twice a second, drawn
+  untransformed: a loop's values are raw pixels. The two marks are the
+  loop's own roles (`value` and `setpoint_applied` on its first two axes,
+  from Hare like every value): the page analyses nothing and reads nothing
+  of the camera but its frame. Levels are stretched in this browser, every
+  frame; nothing is written to the camera or to the loop from here (the
+  rail below is the loop's one write path).
+#}{% extends "device.html" %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css">{% endblock %}
+{% block kind_component %}
+{% if frame %}
+<div class="body loop-frame" id="loop-frame" data-raw-url="{{ root }}/api/devices/{{ frame.camera | urlencode }}/frame.raw" data-x="{{ frame.x }}" data-y="{{ frame.y }}">
+  <article class="panel image">
+    <header>
+      <span class="eyebrow">{{ frame.camera }} · raw frame</span>
+      <span class="key measured">measured</span>
+      <span class="key target">target</span>
+      <span class="mono dim" id="loop-frame-note"></span>
+      <span class="chip" id="loop-frame-state" data-state="unknown">frame unknown</span>
+    </header>
+    <div class="viewport" id="loop-viewport"><canvas id="loop-image" aria-label="the camera's raw frame with the loop's measured position and target"></canvas></div>
+    <div class="state" data-state="error" id="loop-frame-error" hidden><div class="t">No frame</div><div class="m mono" id="loop-frame-error-text"></div></div>
+    <div class="hint dim">The camera's raw frame as the analysis sees it (not rotated or flipped), levels stretched here on every frame. The marks are the loop's own values, in raw pixels: axis {{ frame.x }} across, axis {{ frame.y }} down.</div>
+  </article>
+</div>
+{% endif %}
+{{ super() }}
+{% endblock %}
+{% block scripts %}{{ super() }}{% if device and frame %}<script src="{{ root }}/static/loop_rules.js" defer></script><script src="{{ root }}/static/loop_frame.js" defer></script>{% endif %}{% endblock %}
