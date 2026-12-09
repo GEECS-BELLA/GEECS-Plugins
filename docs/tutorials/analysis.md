@@ -66,7 +66,9 @@ Things to check in the preview:
   `input.format: device_hdf5`; without it the run looks for per-shot files and
   reports "No file found for shot N".
 - **Does the trace need joining?** A spectrometer split across cameras uses
-  `input.siblings` to join them into one trace before the steps run.
+  `input.siblings` to join them into one trace before the steps run, and
+  `input.stitch_at` (one cut per sibling, in the files' own x before `x_scale`, the segments listed from low x
+  to high) to keep one camera where two overlap instead of interleaving both.
 - **Is the input an earlier analysis's output?** Per-shot images or lineouts
   another analysis wrote under `analysis/ScanNNN/<folder>/` (for example
   `Scan075_py-magspec-interpSpec_005.txt`) are read by setting

@@ -18,7 +18,7 @@ import scan_analysis.base as base
 from scan_analysis import core_workers
 from scan_analysis.config import create_scan_analyzer
 from scan_analysis.core_analyzer import CoreScanAnalyzer
-from scan_analysis.core_source import prepare_source
+from scan_analysis.core_source import prepare_source, stitch_window
 from scan_analysis.route_compare import (
     GOLDEN_RTOL,
     WIDTH_COLUMN_SUFFIXES,
@@ -270,3 +270,77 @@ def test_a_stack_only_sibling_without_a_stack_is_stitched_around(tmp_path, caplo
         )
     assert refs == {}
     assert any("stitching without it" in r.getMessage() for r in caplog.records)
+
+
+#: Cuts between the three cameras: MagSpec1 below 10, MagSpec2 [10, 20),
+#: MagSpec3 from 20, so the 18-22 overlap of 2 and 3 is cut at 20.
+CUTS = [10.0, 20.0]
+
+
+def windowed(shot: int, cuts=CUTS, devices=DEVICES) -> np.ndarray:
+    """The expected cut join: each camera's own window, then sorted by x."""
+    edges = [-np.inf, *cuts, np.inf]
+    parts = []
+    for device in devices:
+        k = DEVICES.index(device)
+        t = trace(device, shot)
+        parts.append(t[(t[:, 0] >= edges[k]) & (t[:, 0] < edges[k + 1])])
+    joined = np.concatenate(parts)
+    return joined[joined[:, 0].argsort(kind="stable")]
+
+
+def test_stitch_at_cuts_the_overlap_to_one_camera(tmp_path):
+    scan = build_scan(tmp_path)
+    joined = stitched(scan, 3, document(stitch_at=CUTS))
+    np.testing.assert_allclose(joined, windowed(3))
+    # Uncut, the 18-22 overlap carries both cameras' samples.
+    uncut = stitched(scan, 3)
+    in_overlap = (joined[:, 0] >= 18) & (joined[:, 0] <= 22)
+    assert in_overlap.sum() < ((uncut[:, 0] >= 18) & (uncut[:, 0] <= 22)).sum()
+    assert len(np.unique(joined[:, 0])) == len(joined)
+
+
+def test_a_missing_segment_leaves_the_others_windows(tmp_path, caplog):
+    scan = build_scan(tmp_path, skip={("MagSpec2", 4)})
+    with caplog.at_level(logging.WARNING, logger="scan_analysis.core_source"):
+        joined = stitched(scan, 4, document(stitch_at=CUTS))
+    np.testing.assert_allclose(joined, windowed(4, devices=("MagSpec1", "MagSpec3")))
+    assert not np.any((joined[:, 0] >= 10) & (joined[:, 0] < 20))
+
+
+def test_the_source_pickles_with_its_cuts(tmp_path):
+    scan = build_scan(tmp_path)
+    rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
+    source = prepare_source(document(stitch_at=CUTS), scan, rows)
+    copy = pickle.loads(pickle.dumps(source))
+    assert copy.stitch_at == tuple(CUTS)
+    np.testing.assert_array_equal(copy.load(2), source.load(2))
+
+
+def test_a_sample_at_a_cut_belongs_to_the_higher_segment():
+    assert stitch_window([10.0, 20.0], 0) == (-np.inf, 10.0)
+    assert stitch_window([10.0, 20.0], 1) == (10.0, 20.0)
+    assert stitch_window([10.0, 20.0], 2) == (20.0, np.inf)
+    with pytest.raises(IndexError):
+        stitch_window([10.0], 2)
+
+
+@pytest.mark.parametrize(
+    "inp,message",
+    [
+        ({"siblings": ["B", "C"], "stitch_at": [1.0]}, "2 sibling"),
+        ({"siblings": ["B", "C"], "stitch_at": [2.0, 1.0]}, "increase"),
+        ({"siblings": ["B", "C"], "stitch_at": [1.0, 1.0]}, "increase"),
+        ({"siblings": ["B"], "stitch_at": [float("nan")]}, "finite"),
+        ({"stitch_at": [1.0]}, "0 sibling"),
+    ],
+)
+def test_a_recipe_refuses_bad_stitch_cuts(inp, message):
+    with pytest.raises(ValueError, match=message):
+        AnalysisRecipe.model_validate(
+            {
+                "schema_version": 3,
+                "device": "A",
+                "input": {"kind": "line", "loading": {"data_type": "tsv"}, **inp},
+            }
+        )

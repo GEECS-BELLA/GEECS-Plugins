@@ -1396,6 +1396,7 @@ Frames are traces (1D): how one file is read and scaled.
 | `label` | `str` | no | '' | What the trace is (the y-axis label). |
 | `storage_dtype` | `'float32' \| 'float64'` | no | 'float32' | Precision of the stored processed trace; statistics are taken from the stored values, so this rounds them too. |
 | `siblings` | `list[str] (optional)` | no | None | Stitch: data folders of other devices whose same-shot traces are joined to this input's and sorted by x before processing (the segments of a multi-camera spectrometer). A shot missing from a sibling is stitched without it. |
+| `stitch_at` | `list[float] (optional)` | no | None | Stitch cuts in the files' own x (before x_scale), one per sibling, increasing: the input's trace and its siblings, in the order listed, are the segments from low x to high, and each keeps only its own window — the first x < stitch_at[0], the k-th stitch_at[k-1] <= x < stitch_at[k], the last x >= its cut — so where two cameras overlap only one is kept. Unset joins every sample of every segment. |
 
 ### Data1DLoading
 
