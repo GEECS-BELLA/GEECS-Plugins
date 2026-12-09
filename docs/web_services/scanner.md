@@ -112,16 +112,20 @@ opens this page.
   and one tile per scan variable shows its
   readback in the latest shot. Two tiles say
   why a scan runs at the rate it does. **rate** is one over the time
-  between the latest two fires of one step, less any shot-gate hold (never
-  across a step move or a pause), with the worker's own share of that time
-  under it (its reads, the row, the collects and any throttle). **last to
+  between the latest two fires of one step, any shot-gate hold included:
+  the rep rate the scan achieved (never across a step move or a pause),
+  with the worker's own share of that time under it (its reads, the row,
+  the collects and any throttle) and, when the shot gate held the fire,
+  the gate's share (`gate 0.50 s`). **last to
   deliver** names the required device the latest shot waited for last, with
   its delay after the fire. The delay counts from the fire command, which
   leads the trigger edge by up to one trigger period, so it always includes
   that wait: at a healthy rate a device can read nearly a full period. The
   line under the tiles lists the devices that delivered last most often.
   Read them against the trigger's rate. A rate equal to the trigger's means
-  nothing is holding the scan. A rate below it, with most of the time
+  nothing is holding the scan. A rate below it with a gate share under it
+  means the interlocks held the shot: check the shot gate chip, not the
+  devices. A rate below it, with most of the time
   between fires in the device's delay, means that device is missing the
   next edge: untick it as required, or fix its trigger. A rate below it
   with most of the time in the worker's share means no device is to blame,
