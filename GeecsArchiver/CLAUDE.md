@@ -97,7 +97,11 @@ deploy/
   next run). Only PVs under the experiment's own prefix are ever touched,
   and pausing or aborting more than `PAUSE_GUARD` PVs in one run needs
   `--yes`. A hand-added PV belongs in the policy's `include` list, or the
-  next run pauses it.
+  next run pauses it. **One channel, several names:** the appliance keeps
+  an IOC alias under its source record (`getAllAliases`) and a `.VAL`
+  request under its base name, so the planner counts those names as
+  wanted too. Pausing one pauses the channel (2026-12-09: a `--yes` run
+  paused 76 native PVs through their source and base names).
 - **The overlay is the one sampling table.** Every request carries its
   period and method (the appliance's user-specified sampling, which wins
   over `policies.py`); there are no named policies to keep in step.

@@ -188,6 +188,19 @@ class MgmtClient:
             out.extend(PVStatus.from_bpl(row) for row in rows)
         return out
 
+    def get_all_aliases(self) -> dict[str, str]:
+        """``getAllAliases``: ``{alias: source}``, as the appliance resolved them on connect.
+
+        An IOC alias (``recordAlias``) is one channel: the appliance archives
+        it under the record's own name, the source, and a request for the
+        alias is a request for that record.
+        """
+        return {
+            str(row["aliasName"]): str(row["srcPVName"])
+            for row in self._get("/getAllAliases")
+            if row.get("aliasName") and row.get("srcPVName")
+        }
+
     def never_connected(self) -> list[dict[str, Any]]:
         """``getNeverConnectedPVs``: requested, never seen on CA."""
         return list(self._get("/getNeverConnectedPVs"))

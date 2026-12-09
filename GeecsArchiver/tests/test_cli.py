@@ -36,6 +36,7 @@ class Appliance:
     def __init__(self):
         self.archived = {"undulator:u_s1h:connected", "undulator:old:pv"}
         self.never_connected = []
+        self.aliases = {}
         self.requests = []
         self.paused = []
         self.aborted = []
@@ -88,6 +89,14 @@ class Appliance:
             self.aborted.append(request.url.params["pv"])
             self.never_connected.remove(request.url.params["pv"])
             return httpx.Response(200, json={"status": "ok"})
+        if path.endswith("/getAllAliases"):
+            return httpx.Response(
+                200,
+                json=[
+                    {"aliasName": a, "srcPVName": src}
+                    for a, src in self.aliases.items()
+                ],
+            )
         if path.endswith("/getNeverConnectedPVs"):
             return httpx.Response(
                 200, json=[{"pvName": pv} for pv in self.never_connected]
@@ -208,6 +217,28 @@ def test_mass_pause_needs_yes(appliance, capsys):
         cli.main(["onboard", "--experiment", "Undulator", "--wait", "0", "--yes"]) == 0
     )
     assert len(appliance.paused) == cli.PAUSE_GUARD + 2
+
+
+def test_onboard_never_pauses_the_record_a_wanted_alias_is_archived_under(
+    appliance, monkeypatch, capsys
+):
+    """2026-12-09: a --yes run paused native records the rule wants, under their other name."""
+    alias, source = "undulator:p:A:Range_RBV", "undulator:p:SCOPE1:A:Range_RBV"
+    wanted = [
+        ArchiveCandidate(alias, "p", "A:Range_RBV", "readback", "float", "registry"),
+        ArchiveCandidate(
+            "undulator:z:m1.VAL", "z", "m1", "setpoint", "float", "registry"
+        ),
+    ]
+    monkeypatch.setattr(
+        cli, "build_archive_set", lambda e, **kw: fake_build(e, extra=wanted, **kw)
+    )
+    appliance.archived |= {source, "undulator:z:m1", alias, "undulator:z:m1.VAL"}
+    appliance.aliases = {alias: source}
+    assert (
+        cli.main(["onboard", "--experiment", "Undulator", "--wait", "0", "--yes"]) == 0
+    )
+    assert appliance.paused == ["undulator:old:pv"]
 
 
 def test_converged_appliance_plans_no_pause(appliance, capsys):
