@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "geecs-live-analysis"
-version = "0.2.0"
+version = "0.2.1"
 description = "Live analysis: a GEECS-Analysis recipe run on each frame of a device's PVA stream, served as PVs by a pythonSoftIOC"
 authors = ["GEECS-BELLA"]
 readme = "README.md"

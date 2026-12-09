@@ -5,6 +5,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to semantic versioning.
 
 
+## [0.2.1] - 2026-12-08
+
+### Fixed
+
+- GeecsLiveAnalysis: a scalar whose name a record cannot hold is served with `_` for each such character (the ict measure's `ICT Signal Peak_us` as `ICT_Signal_Peak_us_RBV`); before, the B-cave ICT instance failed at start on the space. Two scalars that would share a record are refused at start.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

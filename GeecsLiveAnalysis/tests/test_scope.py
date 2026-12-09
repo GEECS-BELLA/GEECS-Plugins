@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 import pytest
@@ -20,6 +21,7 @@ from geecs_live_analysis.analysis import (
     RawFrame,
 )
 from geecs_live_analysis.config import load_config, read_recipe
+from geecs_live_analysis.ioc import record_name, record_names
 from geecs_live_analysis.source import frame_from_ntndarray
 
 #: The B-cave ICT recipe in its native-stack form.
@@ -171,3 +173,24 @@ def test_a_channel_past_z_is_refused_at_start(tmp_path):
     config = load_config(path)
     with pytest.raises(LiveRecipeError, match="U_TestICT.yaml: trace_index"):
         Analyzer(config, read_recipe(config.recipe))
+
+
+#: A valid EPICS record name, prefix included (Application Developer's Guide).
+VALID_RECORD = re.compile(r"^[A-Za-z0-9_\-+:\[\]<>;]+$")
+
+
+def test_every_ict_scalar_has_a_valid_record(ict_analyzer):
+    """The ict measure's ``ICT Signal Peak_us`` holds spaces a record name cannot."""
+    names = record_names(ict_analyzer.keys)
+    assert set(names) == set(ict_analyzer.keys)
+    for name in names.values():
+        assert VALID_RECORD.match(ict_analyzer.config.prefix + name), name
+    assert names["ICT Signal Peak_us"] == "ICT_Signal_Peak_us_RBV"
+    assert names["charge_pC"] == "charge_pC_RBV"
+
+
+def test_scalars_that_would_share_a_record_are_refused():
+    assert record_name("x CoM") == "x_CoM_RBV"
+    assert record_name("a.b/c") == "a_b_c_RBV"
+    with pytest.raises(LiveRecipeError, match="both be served as x_CoM_RBV"):
+        record_names(("x CoM", "x_CoM"))

@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import re
 import threading
 from importlib.metadata import version
 
@@ -49,9 +50,34 @@ def fit_text(text: str, nelm: int = TEXT) -> str:
     return text.encode("utf-8")[: nelm - 1].decode("utf-8", errors="ignore")
 
 
+#: The characters an EPICS record name may hold (Application Developer's
+#: Guide, "Record Names"); any other is written ``_`` in a scalar's record.
+RECORD_NAME_CHARACTERS = re.compile(r"[^A-Za-z0-9_\-+:\[\]<>;]")
+
+
 def record_name(scalar: str) -> str:
-    """A recipe scalar's record: its name as the recipe declares it, then ``_RBV``."""
-    return f"{scalar}_RBV"
+    """A recipe scalar's record: its name as the recipe declares it, then ``_RBV``.
+
+    A character a record name cannot hold is written ``_``: the ``ict``
+    measure's ``ICT Signal Peak_us`` is served as ``ICT_Signal_Peak_us_RBV``
+    (its name in the sample layout and the scan's s-file stays the recipe's).
+    """
+    return f"{RECORD_NAME_CHARACTERS.sub('_', scalar)}_RBV"
+
+
+def record_names(scalars: tuple[str, ...]) -> dict[str, str]:
+    """Each scalar's record; two scalars that would share one are refused at start."""
+    names: dict[str, str] = {}
+    for scalar in scalars:
+        name = record_name(scalar)
+        twin = next((k for k, v in names.items() if v == name), None)
+        if twin is not None:
+            raise LiveRecipeError(
+                f"the recipe's scalars {twin!r} and {scalar!r} would both be "
+                f"served as {name}"
+            )
+        names[scalar] = name
+    return names
 
 
 class Records:
@@ -67,10 +93,8 @@ class Records:
         config = analyzer.config
         builder.SetDeviceName(config.prefix.rstrip(":"))
         self.scalars = {
-            key: builder.aIn(
-                record_name(key), initial_value=math.nan, PREC=config.prec, **FRAME
-            )
-            for key in analyzer.keys
+            key: builder.aIn(name, initial_value=math.nan, PREC=config.prec, **FRAME)
+            for key, name in record_names(analyzer.keys).items()
         }
         self.host = {
             "raw_max": builder.aIn(
