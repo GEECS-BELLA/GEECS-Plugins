@@ -331,3 +331,15 @@ def test_a_never_connected_alias_source_is_not_aborted():
         aliases={"undulator:p:A:Range_RBV": "undulator:p:SCOPE1:A:Range_RBV"},
     )
     assert plan.to_abort == ["undulator:a:gone"]
+
+
+def test_a_val_request_on_an_aliased_record_keeps_the_source():
+    """The appliance resolves an alias from the base record, so a .VAL request looks it up there."""
+    plan = plan_onboarding(
+        {"undulator:dev:m1.VAL": S1},
+        statuses=[st("undulator:dev:m1.VAL"), st("undulator:dev:M1")],
+        archived_pvs=["undulator:dev:M1"],
+        prefix="undulator:",
+        aliases={"undulator:dev:m1": "undulator:dev:M1"},
+    )
+    assert plan.to_pause == []

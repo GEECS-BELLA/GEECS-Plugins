@@ -152,7 +152,10 @@ def _wanted_names(desired: Iterable[str], aliases: Mapping[str, str]) -> frozens
     """
     names = set(desired)
     names |= {pv.removesuffix(".VAL") for pv in desired}
-    names |= {aliases[pv] for pv in desired if pv in aliases}
+    for pv in desired:
+        source = aliases.get(pv) or aliases.get(pv.removesuffix(".VAL"))
+        if source:
+            names.add(source)
     return frozenset(names)
 
 
