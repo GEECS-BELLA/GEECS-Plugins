@@ -416,7 +416,12 @@ def test_a_loop_pages_frame_is_the_camera_its_row_names_and_its_first_two_axes(s
         "camera": "Cam1",
         "x": "x",
         "y": "y",
+        "problem": None,
     }
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Mot1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert (
+        "Mot1 is not a camera" in loop_frame(settings, "loop", "stab", body)["problem"]
+    )  # a device that is no camera: said, never asked for
     assert (
         loop_frame(settings, "loop", "lfs", {"axes": ["z"], "roles": []}) is None
     )  # no camera named

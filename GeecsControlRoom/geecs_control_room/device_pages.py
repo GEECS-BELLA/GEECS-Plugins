@@ -452,7 +452,7 @@ async def resolve(module: ModuleClient, kind: str, name: str) -> tuple[int, dict
 
 
 def loop_frame(settings: Settings, kind: str, name: str, body: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:  # fmt: skip
-    """A loop page's frame: the camera its panel row names and the two axes that are the frame's x and y; ``None`` for any other kind, an unresolved device, a row naming no camera, or device files that cannot be read.
+    """A loop page's frame: the camera its panel row names and the two axes that are the frame's x and y; ``None`` for any other kind, an unresolved device, a row naming no camera, or device files that cannot be read. A named device that is no registry camera is a ``problem`` the page says, and it asks for no frame.
 
     The frame is the camera's raw one (``/api/devices/<camera>/frame.raw``,
     § "The raw frame": the driver's, before any transform), since a loop's
@@ -469,7 +469,9 @@ def loop_frame(settings: Settings, kind: str, name: str, body: Optional[dict[str
     axes = list(body.get("axes") or [])
     if entry is None or not entry.camera or len(axes) < 2:
         return None
-    return {"camera": entry.camera, "x": axes[0], "y": axes[1]}
+    listed = {row["name"]: row["kind"] for row in catalogue(settings).rows}
+    problem = None if listed.get(entry.camera) == "camera" else f"{entry.camera} is not a camera in this experiment's device files: no frame is asked for"  # fmt: skip
+    return {"camera": entry.camera, "x": axes[0], "y": axes[1], "problem": problem}
 
 
 def router(settings: Settings) -> APIRouter:

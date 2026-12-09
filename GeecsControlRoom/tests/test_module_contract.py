@@ -948,3 +948,20 @@ async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
     # the loop's roles the marks read are served on both axes
     roles = (await db_room.client.get("/api/devices/stab")).json()["roles"]
     assert {(r["role"], r["axis"]) for r in roles} >= {("value", "x"), ("value", "y"), ("setpoint_applied", "x"), ("setpoint_applied", "y")}  # fmt: skip
+
+
+async def test_a_loop_whose_camera_is_no_camera_says_so_and_asks_for_no_frame(
+    db_room,
+) -> None:
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: NoSuchCam}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    page = (await db_room.client.get("/device/loop/stab")).text
+    assert "NoSuchCam is not a camera" in page and "frame.raw" not in page and "loop_frame.js" not in page  # fmt: skip
+    assert (
+        page.count('<div class="camera shared-pane">') == 1
+    )  # the controls are drawn all the same

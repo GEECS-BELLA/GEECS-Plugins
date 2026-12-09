@@ -798,7 +798,7 @@ The records of one IOC record template, by role: what every device of the family
 |---|---|---|---|---|
 | `schema_version` | `1` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
 | `template` | `str` | yes | — | The record template's name (the file's stem), e.g. 'motor_record'. |
-| `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'sensor' \| 'witness' \| 'live_analysis' \| 'feedback_loop'` | yes | — | The native-device kind whose devices instantiate the template. |
+| `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'sensor' \| 'witness' \| 'live_analysis' \| 'feedback_loop'` | yes | — | The native-device kind whose devices instantiate the template; 'feedback_loop' for a loop, which is a panel device only. |
 | `description` | `str` | yes | — | One line: what the template is and where it comes from. |
 | `per_axis` | `bool` | no | False | The records repeat per axis (the motor record): every suffix is under '<prefix><axis>' for each axis the device names, but a role marked shared, which is the device's own, at the prefix. |
 | `roles` | `list[Role]` | yes | — | The template's records, by role, in the page's order. |

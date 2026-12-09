@@ -97,7 +97,7 @@ def default_archive_roles(family: FamilyFile) -> set[str]:
     """
     if family.kind == "epics_motor":
         return {r.name for r in family.roles if r.suffix in _MOTOR_DEFAULT_SUFFIXES}
-    if family.kind in ("setpoint_device", "sensor", "feedback_loop"):
+    if family.kind in ("setpoint_device", "sensor"):
         return {
             r.name for r in family.roles if r.type in ("readback", "setpoint", "bit")
         }

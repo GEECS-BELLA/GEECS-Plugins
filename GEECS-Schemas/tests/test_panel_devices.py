@@ -324,7 +324,7 @@ def test_a_loop_may_name_the_camera_whose_frame_its_page_draws() -> None:
     [
         ({"camera": "UC_GhostFocus", "axes": ["z"]}, "a camera's frame needs two axes"),
         ({"camera": "stab"}, "a loop is not its own camera"),
-        ({"camera": "two words"}, "camera"),
+        ({"camera": "a/b"}, "camera"),
     ],
 )
 def test_a_loops_camera_needs_two_axes_and_another_device(row: dict, why: str) -> None:

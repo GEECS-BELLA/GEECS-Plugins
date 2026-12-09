@@ -524,6 +524,10 @@ loop's value beside its setpoint, and its actuator's readback beside the
 last target. A live image beside a loop is the loop page's, never this
 page's.
 
+A device is classified by its roster `source` first: a gateway device's
+family is its DB device type, never looked up as a family file, even when
+it is spelled like one.
+
 ### The loop page
 
 `/device/loop/<name>` (`device_loop.html`, kind `feedback_loop`): the
@@ -545,24 +549,34 @@ names a `camera`, that camera's picture:
   the loop's first two axes, which the row's `camera` makes the frame's x
   and y (GEECS-Schemas refuses a camera on a loop of fewer). A value is
   its pixel's centre. A mark off the frame is said, never drawn at its
-  edge; no position (no beam) is said. The page computes nothing from the
+  edge. The engine posts a value on every frame, used or not (a no-beam
+  frame's is the background's centre of mass), so the loop's own `reason`
+  decides: under `NoBeam`, `NoFrames` or `Invalid` no measured mark is
+  drawn and the note says the word. A value whose unit is not pixels (a
+  calibrated signal) draws no marks. The page computes nothing from the
   image and writes nothing from the frame.
+- **The picture is not the frame a mark was measured on**: it is the
+  camera's newest raw frame at most twice a second, the mark the loop's
+  newest value. The chip counts from when this page last saw the frame
+  change, never the frame's own age (a page opened on a stopped camera
+  says "frame held"). A failing ask waits a second longer, as the camera
+  page's does.
+- **A `camera` that is no registry camera** (`catalogue`'s kind) is said
+  on the page, which then asks for no frame.
 - **The page is outside the data path** (geecs-epics decision 24): it
   reads the loop, never the analysis's sample, and every rule that keeps a
   closed loop safe is the loop's own. A page that is closed changes
   nothing a loop does.
 - `loop_frame` (device_pages.py) reads the row; `loop_frame.js` polls,
-  stretches the levels on every frame (camera_rules.js's histogram, auto
-  levels, grey map and fit) and draws; `loop_rules.js` holds the rules
+  stretches the levels on every frame and draws, with the camera page's
+  own pieces (camera_rules.js's `fetchRaw`, histogram, auto levels, grey
+  map, `paint` and fit: one ask and one paint for both pages); `loop_rules.js` holds the rules
   (where a mark goes, the note, the chip), each with a row in
   `test_loop_rules_js.py`.
 - Not drawn yet, each the analysis's to serve first: the recipe's ROI,
   what the analysis did to the frame, and its settings. A sensor that is
   no camera (a wavefront sensor, a scope) has no picture here yet: its
   loop page is the settables body alone.
-A device is classified by its roster `source` first: a gateway device's
-family is its DB device type, never looked up as a family file, even when
-it is spelled like one.
 
 ### The trends
 

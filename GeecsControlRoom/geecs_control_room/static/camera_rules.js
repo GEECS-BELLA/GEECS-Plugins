@@ -290,6 +290,27 @@
     return Promise.race([work(ctl.signal), deadline]).finally(() => clearTimeout(timer));
   };
 
+  // One ask of a raw-frame route (the camera page's Raw view, the loop page's frame): null for "nothing new"
+  // (304), [ETag, the decoded frame] for a frame; a refusal throws the route's own detail. `ask` is fetch.
+  async function fetchRaw(ask, url, etag, signal) {
+    const r = await ask(url, { cache: "no-store", headers: ifNoneMatch(etag), signal });
+    const answer = rawAnswer(r.status);
+    if (answer === "same") return null;
+    if (answer === "error") { let d = `answered ${r.status}`; try { d = (await r.json()).detail || d; } catch (_) { /* not JSON */ } throw new Error(d); }
+    const h = (k) => r.headers.get(k);
+    const f = decodeRaw(await r.arrayBuffer(), { width: h("X-Frame-Width"), height: h("X-Frame-Height"), fullScale: h("X-Frame-Full-Scale"), tag: h("X-Frame-Tag") });
+    if (!f.ok) throw new Error(f.why);
+    return [h("ETag"), f];
+  }
+  // Values through a colour table (lut()'s, three bytes a level) into RGBA pixels; a value past the full scale is drawn as the full scale.
+  function paint(values, full, table, px) {
+    for (let i = 0, j = 0; i < values.length; i++, j += 4) {
+      const v = values[i], k = 3 * (v > full ? full : v);
+      px[j] = table[k]; px[j + 1] = table[k + 1]; px[j + 2] = table[k + 2]; px[j + 3] = 255;
+    }
+    return px;
+  }
+
   // A whole number typed into a field, or null for an empty or non-numeric one (which writes nothing).
   function whole(raw) {
     const s = String(raw).trim(), n = Number(s);
@@ -300,5 +321,5 @@
     return s === "" || !Number.isFinite(n) ? null : n;
   }
 
-  Object.assign(rules, { MAPS, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, transformName, transformFrame, modeWords, imageSize, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, imageChip, alarms, hazards, notComputed, histogramPlot, rawIsNew, jpegIsNew, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
+  Object.assign(rules, { MAPS, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, fetchRaw, paint, transformName, transformFrame, modeWords, imageSize, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, imageChip, alarms, hazards, notComputed, histogramPlot, rawIsNew, jpegIsNew, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
 })(typeof module === "object" ? module.exports : (window.GeecsCameraRules = {}));

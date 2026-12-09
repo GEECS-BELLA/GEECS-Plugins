@@ -128,10 +128,8 @@ class PanelDevice(SchemaModel):
             "(a readback too noisy to keep); the page still shows them."
         ),
     )
-    camera: Optional[str] = Field(
+    camera: Optional[DeviceName] = Field(
         None,
-        min_length=1,
-        pattern=r"^\S+$",
         description=(
             "A feedback loop's alone: the GEECS name of the camera whose raw "
             "frame its page draws, with the loop's measured position and "

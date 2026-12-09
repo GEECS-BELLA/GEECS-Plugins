@@ -127,7 +127,7 @@ the experiment's registry knows (`native_devices.yaml` and
 `panel_devices.yaml` in the configs repo), and every GEECS database device
 the module serves, not a chosen few: the launcher above is the curated
 layer, the directory is the complete one. Devices are grouped by the page
-that draws them (camera, trace, motor, supply, sensor, live analysis,
+that draws them (camera, trace, motor, supply, sensor, live analysis, loop,
 settables); each
 group's heading opens that kind's picker, and each device's name opens its
 page. A row gives the device's family, the module's word for it (the same
@@ -493,9 +493,13 @@ the device directory. It is a settables page with two differences.
 
 Where the loop's sensor is a camera, the camera's **raw frame** is drawn
 above the controls with two marks: a cross on the measured position and a
-ring on the target. The frame is the one the analysis sees, not rotated or
-flipped, so the marks are in the same pixels as the numbers. If there is no
-beam the page says there is no measured position; it never guesses one.
+ring on the target. The frame is the same camera's, in the analysis's
+coordinates (not rotated or flipped), so the marks are in the same pixels
+as the numbers; it is refreshed at most twice a second, so on a jittering
+beam the cross is not always on the spot in the picture. When the loop
+says *NoBeam*, *NoFrames* or *Invalid*, the cross is not drawn and the
+page says why. The chip beside the picture says whether new frames are
+arriving.
 The picture is a view only: nothing you do on it changes the loop or the
 camera.
 

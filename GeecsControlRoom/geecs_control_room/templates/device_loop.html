@@ -15,7 +15,9 @@
 #}{% extends "device.html" %}
 {% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css">{% endblock %}
 {% block kind_component %}
-{% if frame %}
+{% if frame and frame.problem %}
+<div class="body loop-frame"><div class="state" data-state="error"><div class="t">No frame</div><div class="m mono">{{ frame.problem }}</div></div></div>
+{% elif frame %}
 <div class="body loop-frame" id="loop-frame" data-raw-url="{{ root }}/api/devices/{{ frame.camera | urlencode }}/frame.raw" data-x="{{ frame.x }}" data-y="{{ frame.y }}">
   <article class="panel image">
     <header>
@@ -27,10 +29,10 @@
     </header>
     <div class="viewport" id="loop-viewport"><canvas id="loop-image" aria-label="the camera's raw frame with the loop's measured position and target"></canvas></div>
     <div class="state" data-state="error" id="loop-frame-error" hidden><div class="t">No frame</div><div class="m mono" id="loop-frame-error-text"></div></div>
-    <div class="hint dim">The camera's raw frame as the analysis sees it (not rotated or flipped), levels stretched here on every frame. The marks are the loop's own values, in raw pixels: axis {{ frame.x }} across, axis {{ frame.y }} down.</div>
+    <div class="hint dim">The camera's raw frame, in the analysis's coordinates (not rotated or flipped), levels stretched here on every frame; at most two a second, so not always the frame a mark was measured on. The marks are the loop's own values, in raw pixels: axis {{ frame.x }} across, axis {{ frame.y }} down.</div>
   </article>
 </div>
 {% endif %}
 {{ super() }}
 {% endblock %}
-{% block scripts %}{{ super() }}{% if device and frame %}<script src="{{ root }}/static/loop_rules.js" defer></script><script src="{{ root }}/static/loop_frame.js" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{{ super() }}{% if device and frame and not frame.problem %}<script src="{{ root }}/static/loop_rules.js" defer></script><script src="{{ root }}/static/loop_frame.js" defer></script>{% endif %}{% endblock %}

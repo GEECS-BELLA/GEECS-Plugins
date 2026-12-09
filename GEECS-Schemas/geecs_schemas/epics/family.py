@@ -561,7 +561,7 @@ class FamilyFile(VersionedSchemaModel):
         description="The record template's name (the file's stem), e.g. 'motor_record'."
     )
     kind: FamilyKind = Field(
-        description="The native-device kind whose devices instantiate the template."
+        description="The native-device kind whose devices instantiate the template; 'feedback_loop' for a loop, which is a panel device only."
     )
     description: str = Field(
         min_length=1,
