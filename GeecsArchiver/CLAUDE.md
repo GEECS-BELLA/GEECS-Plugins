@@ -76,8 +76,10 @@ deploy/
   while any is unresolved (its existing history would be paused otherwise). For the same reason a configs base or experiment folder that
   cannot be found (an unmounted share) is a usage exit (2), never an empty
   registry; a missing `native_devices.yaml` in a found folder is none.
-  `exclude` globs apply to both passes; `include` keeps its gateway
-  spelling (natives are derived, never hand-listed). Every candidate carries
+  `exclude` globs apply to both passes. A registry device's PVs are
+  derived, never hand-listed; `include` takes the gateway's spelling, or a
+  native record no registry describes (a live analysis's outputs, which
+  its recipe names: `undulator:bcaveict_charge:charge_pC_RBV`). Every candidate carries
   its `source` (`db` | `registry`), and the never-connected line names it.
   **No deadband is sent for a native PV**, as for a DB PV: the archive
   deadband is the record's own `ADEL` (the IOC's template), which the

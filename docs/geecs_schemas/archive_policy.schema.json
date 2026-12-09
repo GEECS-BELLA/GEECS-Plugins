@@ -69,7 +69,7 @@
       "type": "array"
     },
     "include": {
-      "description": "Full PV names to archive beyond what the rule derives (e.g. a gateway diagnostic such as 'undulator:cagateway:uptime'). Listed PVs are never paused by onboarding; 'exclude' does not apply to them.",
+      "description": "Full PV names to archive beyond what the rule derives: a gateway diagnostic such as 'undulator:cagateway:uptime', or a record of a native IOC no registry describes, such as a live analysis's 'undulator:bcaveict_charge:charge_pC_RBV'. Listed PVs are never paused by onboarding; 'exclude' does not apply to them.",
       "items": {
         "type": "string"
       },

@@ -231,6 +231,18 @@ def test_include_adds_pvs_beyond_the_rule_and_ignores_exclude():
     assert [c.pv for c in cands] == sorted(c.pv for c in cands)
 
 
+def test_a_native_include_keeps_its_case_and_passes_the_globs():
+    """A live analysis's record is archived as its IOC spells it."""
+    policy = ArchivePolicy(
+        include=["undulator:bcaveict_charge:charge_pC_RBV"],
+        exclude=["undulator:bcaveict_charge:*"],
+    )
+    cands = derive_candidates("Undulator", ENDPOINTS, VAR_MAP, SUB_MAP, policy=policy)
+    by_pv = {c.pv: c for c in cands}
+    assert by_pv["undulator:bcaveict_charge:charge_pC_RBV"].kind == "include"
+    assert "undulator:bcaveict_charge:charge_pc_rbv" not in by_pv
+
+
 def test_exclude_globs_are_case_folded_and_applied_last():
     policy = ArchivePolicy(exclude=["UNDULATOR:UC_CAM3:*", "*:connected"])
     out = pvs(policy)

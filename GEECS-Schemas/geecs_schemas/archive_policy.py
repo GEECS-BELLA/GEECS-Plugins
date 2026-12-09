@@ -22,6 +22,8 @@ paused on the next run unless it is listed in ``include``.
 
 from __future__ import annotations
 
+import re
+
 from typing import ClassVar, Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -35,6 +37,9 @@ SamplingMethod = Literal["MONITOR", "SCAN"]
 #: ``scanner_configs/experiments/<Experiment>/archiver/archive_policy.yaml``.
 ARCHIVER_CONFIG_FOLDER = "archiver"
 ARCHIVE_POLICY_FILENAME = "archive_policy.yaml"
+
+#: The characters an EPICS record name (with a field) may carry.
+_RECORD_NAME = re.compile(r"[A-Za-z0-9_\-+:\[\]<>;.]+")
 
 #: The archive set's membership rules (the include and exclude lists and the
 #: three derived-rule switches) are the maintainer's: they decide what the
@@ -98,8 +103,10 @@ class ArchivePolicy(VersionedSchemaModel):
         default_factory=list,
         json_schema_extra=_MAINTAINER,
         description=(
-            "Full PV names to archive beyond what the rule derives (e.g. a "
-            "gateway diagnostic such as 'undulator:cagateway:uptime'). "
+            "Full PV names to archive beyond what the rule derives: a gateway "
+            "diagnostic such as 'undulator:cagateway:uptime', or a record of a "
+            "native IOC no registry describes, such as a live analysis's "
+            "'undulator:bcaveict_charge:charge_pC_RBV'. "
             "Listed PVs are never paused by onboarding; 'exclude' does not apply "
             "to them."
         ),
@@ -108,16 +115,35 @@ class ArchivePolicy(VersionedSchemaModel):
     @field_validator("include")
     @classmethod
     def _include_is_spelled_as_served(cls, pvs: list[str]) -> list[str]:
-        """A served PV name is lowercase components joined by ':', optionally ':SP'."""
+        """An entry is a PV as some server spells it, under a lowercase prefix.
+
+        Two spellings: the CA gateway's (lowercase components joined by ':',
+        an optional ':SP' suffix: a lowercase ':sp' is refused, the gateway
+        never serves it), and a native IOC record's (its experiment and
+        device components lowercase, as ``native_device_prefix`` makes them,
+        then the record's own case: ``undulator:bcaveict_charge:charge_pC_RBV``).
+        A GEECS-cased name (``Undulator:U_S1H:Current``) is neither.
+        """
         for pv in pvs:
             body = pv[: -len(":SP")] if pv.endswith(":SP") else pv
-            mis_cased_suffix = body.lower().endswith(
-                ":sp"
-            )  # the setpoint suffix is the literal ':SP'
-            if not body or body != body.lower() or ":" not in body or mis_cased_suffix:
+            parts = body.split(":")
+            if body == body.lower():
+                ok = len(parts) >= 2 and all(parts) and not body.endswith(":sp")
+            else:
+                ok = (
+                    len(parts) >= 3
+                    and all(parts)
+                    and parts[0] == parts[0].lower()
+                    and parts[1] == parts[1].lower()
+                    and _RECORD_NAME.fullmatch(pv) is not None
+                )
+            if not ok:
                 raise ValueError(
                     f"include entry {pv!r} is not a served PV name: lowercase components "
-                    "joined by ':' (an optional ':SP' suffix), e.g. 'undulator:u_s1h:current:SP'"
+                    "joined by ':' (an optional ':SP' suffix), e.g. "
+                    "'undulator:u_s1h:current:SP', or a native record under a lowercase "
+                    "<experiment>:<device>: prefix, e.g. "
+                    "'undulator:bcaveict_charge:charge_pC_RBV'"
                 )
         return pvs
 
