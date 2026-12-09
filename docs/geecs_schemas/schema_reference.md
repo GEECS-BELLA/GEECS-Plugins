@@ -772,7 +772,7 @@ A sensor: a read-only device's plain readbacks, recorded in every row (a gaussme
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'sensor'` | yes | — | Device kind: 'sensor' (a read-only device's readbacks, one row column each; nothing written). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `template` | `str` | yes | — | The family file the device instantiates, a sensor family (e.g. 'ls455'). Required: the kind has no default family. A device also in panel_devices.yaml names the same family there. |
 | `readbacks` | `list[str]` | yes | — | The numeric readback records read into each row, by record name under the device's prefix (e.g. ['rawfield', 'field'] for '<experiment>:<device>:rawfield' …). Each must be a numeric readback role of the family. |
 
 ### Witness

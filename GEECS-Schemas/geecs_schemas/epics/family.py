@@ -59,13 +59,13 @@ FamilyKind = Literal[
 #: Registry kind (``NativeDevices``) → the family a registry device
 #: instantiates when its panel data names none. One table for every
 #: reader (GeecsCanopy and the archiver's registry pass), so no two pick
-#: different families.
+#: different families. A ``sensor`` has no default: its families share
+#: nothing but being read only, so its entry names one.
 REGISTRY_KIND_FAMILIES: Mapping[str, str] = MappingProxyType(
     {
         "aravis_camera": "ad_camera_chain",
         "array_detector": "scope_contract",
         "epics_motor": "motor_record",
-        "sensor": "ls455",
         "setpoint_device": "easydriver",
         "witness": "witness_counter",
     }
