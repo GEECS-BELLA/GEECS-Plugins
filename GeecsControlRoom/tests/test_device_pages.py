@@ -376,3 +376,20 @@ def test_a_gaussmeter_is_a_settables_page_under_sensor_with_readings_and_no_rail
     drawn = page_panel(body, family, [], kind="sensor")["panel"]
     assert drawn["rail"] == []
     assert drawn["readings"][:2] == ["rawfield", "field"]
+
+
+def test_a_group_of_the_devices_own_records_is_drawn_with_no_axis_and_an_axiss_with_its_axis() -> None:  # fmt: skip
+    """A screen's group widget on a per-axis family with shared roles: ``Loop`` (the loop's own) bound with no axis, ``Tuning`` on an axis."""
+    from geecs_schemas import role_places
+
+    from geecs_control_room import device_pages
+
+    family = load_families()["loop_contract"]
+    places = role_places(list(family.roles), ("x", "y"))
+    body = {"family": "loop_contract", "axes": ["x", "y"], "roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": axis, "shared": r.shared} for axis, r in places]}  # fmt: skip
+    own = device_pages.group_panel(body, "Loop")
+    assert own.problem is None and [g["roles"] for g in own.panel["rail"]] == [["mode", "use_current", "accept", "average"]]  # fmt: skip
+    assert "mode" in own.specs and "gain" not in own.specs
+    on_y = device_pages.group_panel(body, "Tuning", "y")
+    assert on_y.problem is None and [g["roles"] for g in on_y.panel["rail"]] == [["gain", "deadband", "max_step"]]  # fmt: skip
+    assert "no group 'Loop'" in device_pages.group_panel(body, "Loop", "y").problem

@@ -62,7 +62,7 @@ from geecs_schemas import (
     PanelDevice,
     PanelDevices,
     Role,
-    pv_name,
+    role_pv,
     role_places,
 )
 
@@ -283,7 +283,7 @@ def _device_candidates(
             continue
         out.extend(
             ArchiveCandidate(
-                pv_name(device.prefix, axis, role),
+                role_pv(device.prefix, axis, role),
                 device.name,
                 f"{axis}:{role.name}" if axis else role.name,
                 kind,

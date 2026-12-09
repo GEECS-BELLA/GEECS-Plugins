@@ -404,7 +404,8 @@ def split_step_variable(
         return variable, None
     if dot:
         return rest, axis
-    setpoint = next((r.name for r in roles if r.type == "setpoint" and r.readback), "")
+    # an axis's own setpoint: never a per-axis family's shared one (a loop's average)
+    setpoint = next((r.name for r in roles if r.type == "setpoint" and r.readback and not r.shared), "")  # fmt: skip
     return setpoint, axis
 
 

@@ -27,13 +27,13 @@ _NS = 1_000_000_000
 
 def _device(family: str, omit: tuple[str, ...] = ()) -> dict[str, Any]:
     """A device as the module's route serves it: every role of ``family`` under ``bench:x:``; a per-axis family (the loop) with one axis, ``z``, its shared roles with none."""
-    from geecs_schemas import pv_name, role_places
+    from geecs_schemas import role_pv, role_places
 
     found = load_families()[family]
     axes = ["z"] if found.per_axis else []
     roles = [
-        {"role": r.name, "axis": axis, "shared": r.shared, "label": r.label, "type": r.type, "pv": pv_name("bench:x:", axis, r),
-         "writePv": pv_name("bench:x:", axis, r, write=True) if r.writable else None, "read": r.read_mode}
+        {"role": r.name, "axis": axis, "shared": r.shared, "label": r.label, "type": r.type, "pv": role_pv("bench:x:", axis, r),
+         "writePv": role_pv("bench:x:", axis, r, write=True) if r.writable else None, "read": r.read_mode}
         for axis, r in role_places(list(found.roles), axes) if r.name not in omit
     ]  # fmt: skip
     return {"name": "x", "family": family, "state": "live", "heartbeat": "live", "axes": axes, "roles": roles}  # fmt: skip
@@ -285,3 +285,23 @@ def test_a_per_axis_family_reads_the_axis_asked() -> None:
         assert (
             trends.trend_pvs(body, None) == {}
         )  # a per-axis role has no PV without its axis
+
+
+def test_a_shared_trend_is_the_devices_own_block_and_an_axiss_trend_its_panes(settings: Settings) -> None:  # fmt: skip
+    """A per-axis family with a trend of shared roles: asked with no axis (the device's block), never with an axis's; and the page loads the plot scripts for it alone."""
+    from geecs_schemas import FamilyFile
+
+    doc = load_families()["loop_contract"].model_dump(mode="json")
+    doc["panel"]["trends"] = [{"title": "Work", "roles": ["averages", "steps"]}]
+    family = FamilyFile.model_validate(doc)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("geecs_control_room.device_pages.load_families", lambda: {"loop_contract": family})  # fmt: skip
+        body = _device("loop_contract")
+        assert trends.trend_pvs(body, None) == {"averages": "bench:x:Averages_RBV", "steps": "bench:x:Steps_RBV"}  # fmt: skip
+        assert trends.trend_pvs(body, "z") == {}
+        html = _room(settings, body, Vole()).get("/device/supply/x").text
+    assert html.count('class="trend-plot"') == 1 and 'data-trends-url="/api/devices/x/trends">' in html  # fmt: skip
+    assert 'src="/static/trend.js"' in html
+    # the loop as it is: its trends are each axis's, so the device's own block asks for none
+    assert trends.trend_pvs(_device("loop_contract"), None) == {}
+    assert set(trends.trend_pvs(_device("loop_contract"), "z")) == {"value_display", "setpoint_display", "actuator", "target"}  # fmt: skip

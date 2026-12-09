@@ -877,7 +877,8 @@ async def test_a_loop_draws_its_own_records_once_and_a_pane_per_axis(db_room) ->
     per_axis = [("Target", ["setpoint"]), ("Tuning", ["gain", "deadband", "max_step"]), ("Travel limits", ["limit_low", "limit_high"])]  # fmt: skip
     assert _groups(page) == [("Loop", ["mode", "use_current", "accept", "average"])] + per_axis * 2  # fmt: skip
     # the loop's own controls and readings carry no axis; an axis's carry theirs
-    assert len(re.findall(r'data-role="mode"', page)) >= 1 and not re.findall(r'data-role="mode" data-axis', page)  # fmt: skip
+    assert len(re.findall(r'<select[^>]*data-role="mode"', page)) == 1 and not re.findall(r'data-role="mode" data-axis', page)  # fmt: skip
+    assert len(re.findall(r'<input[^>]*data-role="average"', page)) == 1 and len(re.findall(r'<input[^>]*data-role="gain"', page)) == 2  # fmt: skip
     assert not re.findall(r'class="live" data-role="state" data-axis', page) and page.count('class="live" data-role="state"') == 1  # fmt: skip
     for axis in ("x", "y"):
         assert f'data-role="gain" data-axis="{axis}"' in page

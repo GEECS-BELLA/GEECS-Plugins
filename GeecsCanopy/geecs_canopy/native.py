@@ -26,7 +26,7 @@ from geecs_schemas import (
     PanelDevices,
     Role,
     load_families,
-    pv_name,
+    role_pv,
     role_places,
 )
 
@@ -73,7 +73,7 @@ class Resolved:
 
     def pv(self, role: Role, axis: str | None, *, write: bool = False) -> str:
         """The role's PV on ``axis`` (its write record when ``write`` and it has one); a shared role's has no axis in it."""
-        return pv_name(self.prefix, axis, role, write=write and bool(role.write_suffix))  # fmt: skip
+        return role_pv(self.prefix, axis, role, write=write and bool(role.write_suffix))  # fmt: skip
 
     def takes_axis(self, role: Role, axis: str | None) -> bool:
         """Whether ``axis`` is how ``role`` is named on this device: none for a shared role or a device with no axes, else one of its axes."""

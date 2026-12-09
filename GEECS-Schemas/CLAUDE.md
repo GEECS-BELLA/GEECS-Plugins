@@ -124,7 +124,7 @@ family with actions puts every writable role in one, so `allow` decides
 every write. A family file changes when its IOC template does;
 the pin that held the camera, scope, motor and supply files to the deleted
 GeecsPanels' suffix tables (web estate S2) is kept at the tag `web-estate-final`, not here.
-A per-axis family (`per_axis`, the motor record: every record under `<prefix><axis>`) may mark roles `shared`: the device's own records, at `<prefix><suffix>` (a loop's mode beside each axis's setpoint). `pv_name` is the one place a role's record is named and `role_places` the one list of (axis, role) a device serves; the module, the archiver and the scanner go through them, never joining prefix, axis and suffix themselves. A shared role links only to shared roles, takes no axis in a binding, a put or a step, and a rail group or a trend is all shared or all per-axis.
+A per-axis family (`per_axis`, the motor record: every record under `<prefix><axis>`) may mark roles `shared`: the device's own records, at `<prefix><suffix>` (a loop's mode beside each axis's setpoint). `role_pv` is the one place a role's record is named and `role_places` the one list of (axis, role) a device serves; the module, the archiver and the scanner go through them, never joining prefix, axis and suffix themselves. A shared role links only to shared roles, takes no axis in a binding, a put or a step, and a rail group or a trend is all shared or all per-axis.
 
 A role's `read` decides who reads it, and the camera's raw-frame roles
 (`ad_camera_chain.json`, the Control Room's Raw view) are the case that

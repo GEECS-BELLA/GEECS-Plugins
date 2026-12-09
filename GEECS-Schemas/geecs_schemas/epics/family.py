@@ -129,7 +129,7 @@ class Role(SchemaModel):
     is ``shared``: the device's one record, at the prefix).  A writable
     role is written at ``write`` when the template keeps its setpoint and
     readback in two records (areaDetector's ``X`` / ``X_RBV``), else at
-    ``suffix`` itself.  `pv_name` is the one place that joins them.
+    ``suffix`` itself.  `role_pv` is the one place that joins them.
     """
 
     model_config = _FROZEN
@@ -314,8 +314,11 @@ class Role(SchemaModel):
             "In a per-axis family: the device's one record, read at "
             "'<prefix><suffix>' and not under each axis (a loop's mode beside "
             "each axis's setpoint). It takes no axis in a binding, a put or a "
-            "step. A shared role links only to shared roles; a per-axis role "
-            "may link to either."
+            "step. A shared role links only to shared roles. A per-axis role's "
+            "fresh_by and computed_by may name a shared one (an axis's value "
+            "judged by the device's one counter); its readback, settled_by and "
+            "tolerance_by may not: a page reads those beside the control, on "
+            "its axis."
         ),
     )
     read: Optional[ReadMode] = Field(
@@ -689,6 +692,8 @@ def _check_links(role: Role, by_name: Mapping[str, Role]) -> None:
 
 
 _LINKS = ("settled_by", "readback", "fresh_by", "computed_by", "tolerance_by")
+#: The links a page reads beside a control (the rest are the module's alone).
+_PAGE_LINKS = ("settled_by", "readback", "tolerance_by")
 
 
 def _check_shared(
@@ -707,8 +712,7 @@ def _check_shared(
             "every role of it is the device's already"
         )
     for role in roles:
-        if role.shared:
-            _check_shared_links(role, by_name, shared)
+        _check_shared_links(role, by_name, shared)
     if panel is not None:
         for group in panel.rail:
             _one_place(f"rail group {group.title!r}", group.roles, by_name, shared)
@@ -719,13 +723,22 @@ def _check_shared(
 def _check_shared_links(
     role: Role, by_name: Mapping[str, Role], shared: set[str]
 ) -> None:
-    """Refuse a shared role whose link names a role that repeats per axis."""
+    """Refuse a shared role whose link names a role that repeats per axis, and a per-axis role read back, settled or toleranced by a shared one."""
     for link in _LINKS:
         target = getattr(role, link)
-        if target is not None and target in by_name and target not in shared:
+        if target is None or target not in by_name:
+            continue
+        if role.shared and target not in shared:
             raise ValueError(
                 f"role {role.name!r}: shared, but its {link} {target!r} repeats "
                 "per axis: which axis's would it be?"
+            )
+        # the module reads a freshness counter or a computed flag wherever it is;
+        # a page and a screen read the other three beside the control, on its axis
+        if not role.shared and target in shared and link in _PAGE_LINKS:
+            raise ValueError(
+                f"role {role.name!r}: repeats per axis, but its {link} {target!r} "
+                "is shared: a page reads it on the control's axis, where it is not"
             )
 
 
@@ -741,7 +754,7 @@ def _one_place(
         )
 
 
-def pv_name(
+def role_pv(
     prefix: str, axis: Optional[str], role: Role, *, write: bool = False
 ) -> str:
     """The record a role is read from, or written at, on one device.
@@ -977,6 +990,10 @@ def _refuse_duplicates(what: str, items: list[str]) -> None:
 
 def check_suffixes(template: str, roles: list[Role]) -> None:
     """Refuse two roles reading one record, or two writable roles writing one.
+
+    By suffix alone, so a shared role and a per-axis one of the same suffix
+    are refused too, though their records differ: stricter than it must be,
+    and never wrong.
 
     Raises
     ------

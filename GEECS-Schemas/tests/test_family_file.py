@@ -1140,17 +1140,17 @@ def _per_axis(**shared: bool) -> dict:
 
 
 def test_a_shared_role_is_read_at_the_prefix_and_every_other_under_its_axis() -> None:
-    from geecs_schemas import pv_name, role_places
+    from geecs_schemas import role_pv, role_places
 
     loop = load_families()["loop_contract"]
     assert loop.per_axis
     mode, setpoint, actuator = loop.role("mode"), loop.role("setpoint"), loop.role("actuator")  # fmt: skip
     assert mode.shared and not setpoint.shared
-    assert pv_name("exp:stab:", "x", mode) == "exp:stab:Mode" == pv_name("exp:stab:", None, mode)  # fmt: skip
-    assert pv_name("exp:stab:", "x", setpoint, write=True) == "exp:stab:x:Setpoint"
-    assert pv_name("exp:stab:", "y", actuator) == "exp:stab:y:Actuator_RBV"
+    assert role_pv("exp:stab:", "x", mode) == "exp:stab:Mode" == role_pv("exp:stab:", None, mode)  # fmt: skip
+    assert role_pv("exp:stab:", "x", setpoint, write=True) == "exp:stab:x:Setpoint"
+    assert role_pv("exp:stab:", "y", actuator) == "exp:stab:y:Actuator_RBV"
     with pytest.raises(ValueError, match="not writable"):
-        pv_name("exp:stab:", "y", actuator, write=True)
+        role_pv("exp:stab:", "y", actuator, write=True)
     places = role_places(list(loop.roles), ("x", "y"))
     shared = [r.name for a, r in places if a is None]
     assert shared == [r.name for r in loop.roles if r.shared] and "mode" in shared
@@ -1178,12 +1178,17 @@ def test_a_shared_role_needs_a_per_axis_family() -> None:
     _refused(doc, "shared, but the family is not per_axis")
 
 
-def test_a_shared_role_links_only_to_shared_roles_and_an_axis_role_to_either() -> None:
+def test_a_shared_role_links_only_to_shared_roles_and_an_axis_role_to_a_shared_counter_or_flag() -> None:  # fmt: skip
     _refused(_per_axis(level_sp=True), "shared, but its readback 'level' repeats per axis")  # fmt: skip
-    FamilyFile.model_validate(
-        _per_axis(level=True)
-    )  # an axis's setpoint read back from the device's one record
     FamilyFile.model_validate(_per_axis(level=True, level_sp=True))
+    # the module reads a counter or a computed flag wherever it is: an axis's value judged by the device's one
+    family = FamilyFile.model_validate(_per_axis(counter=True, flag=True))
+    assert family.role("mean").fresh_by == "counter" and family.role("counter").shared
+    # a page reads a control's readback, done flag and tolerance on the control's axis: never a shared one
+    _refused(_per_axis(level=True), "repeats per axis, but its readback 'level' is shared")  # fmt: skip
+    doc = _per_axis(level=True, level_sp=True)
+    role(doc, "acquire")["settled_by"] = "level"
+    _refused(doc, "repeats per axis, but its settled_by 'level' is shared")
 
 
 def test_a_rail_group_or_a_trend_is_the_devices_or_an_axiss_never_both() -> None:
@@ -1192,6 +1197,7 @@ def test_a_rail_group_or_a_trend_is_the_devices_or_an_axiss_never_both() -> None
     _refused({**_per_axis(acquire=True), "panel": rail}, "rail group 'Run' mixes shared roles with per-axis ones")  # fmt: skip
     trend = {"trends": [{"title": "Level", "roles": ["level", "mean"]}]}
     FamilyFile.model_validate({**_per_axis(), "panel": trend})
-    _refused({**_per_axis(level=True), "panel": trend}, "trend 'Level' mixes shared roles with per-axis ones")  # fmt: skip
+    own = dict(level=True, level_sp=True)  # the level and its setpoint the device's own
+    _refused({**_per_axis(**own), "panel": trend}, "trend 'Level' mixes shared roles with per-axis ones")  # fmt: skip
     # readings may name both: the device's are drawn once, an axis's in its pane
-    FamilyFile.model_validate({**_per_axis(level=True), "panel": {"readings": ["level", "mean"]}})  # fmt: skip
+    FamilyFile.model_validate({**_per_axis(**own), "panel": {"readings": ["level", "mean"]}})  # fmt: skip

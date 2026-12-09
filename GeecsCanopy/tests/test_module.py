@@ -383,3 +383,35 @@ async def test_a_shared_role_is_listed_once_in_the_directory(env):
     assert names.count("stab:mode") == 1 and "stab:x:mode" not in names
     assert {"stab:x:setpoint", "stab:y:setpoint"} <= set(names)
     assert next(e for e in listed.elements if e.name == "stab:mode").pvs == ("bench:stab:Mode",)  # fmt: skip
+
+
+async def test_an_axiss_role_is_judged_by_the_devices_one_shared_counter(
+    env, monkeypatch
+):
+    """A per-axis role whose ``fresh_by`` names a shared counter is judged from the prefix's record: stale on every axis when the device's one counter stands still."""
+    import copy
+
+    from geecs_schemas import FamilyFile, load_families
+
+    doc = copy.deepcopy(load_families()["loop_contract"].model_dump(mode="json"))
+    next(r for r in doc["roles"] if r["name"] == "value")["fresh_by"] = "heartbeat"
+    families = dict(load_families()) | {"loop_contract": FamilyFile.model_validate(doc)}  # fmt: skip
+    monkeypatch.setattr(
+        env.module._source, "families", families
+    )  # the source reads its families once
+    _with_a_loop(env)
+    beat = await pv(env, "stab", "heartbeat")
+    vx, vy = await pv(env, "stab", "value", "x"), await pv(env, "stab", "value", "y")
+    assert beat == "bench:stab:Heartbeat_RBV" and vx == "bench:stab:x:Value_RBV"
+    env.hare.on_frame({beat: live(5), vx: live(1.0), vy: live(2.0)})
+    env.hare.on_frame(
+        {beat: live(6)}
+    )  # the engine's counter advances: every axis's value is fresh
+    by_role = (await roles(env, "stab"))[1]
+    assert by_role[("value", "x")]["verdict"] == by_role[("value", "y")]["verdict"] == "live"  # fmt: skip
+    env.clock[0] += 4
+    env.hare.on_frame(
+        {beat: live(6), vx: live(1.5), vy: live(2.5)}
+    )  # the values move, the engine's one counter does not
+    by_role = (await roles(env, "stab"))[1]
+    assert by_role[("value", "x")]["verdict"] == by_role[("value", "y")]["verdict"] == "stale"  # fmt: skip

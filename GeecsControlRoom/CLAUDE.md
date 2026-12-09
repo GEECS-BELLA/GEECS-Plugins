@@ -479,7 +479,7 @@ checkbox or a button writes when chosen (`device_rules.commitKey`,
 `writeValue`).
 **A per-axis family may mark roles `shared`**: the device's own records,
 served by the module once with `axis: null` and `shared: true` (at
-`<prefix><suffix>`, GEECS-Schemas' `pv_name`), beside each axis's. The
+`<prefix><suffix>`, GEECS-Schemas' `role_pv`), beside each axis's. The
 page draws them once, above the axis selector (`shared_panel`: the family
 panel's groups, readings and trends of shared roles, with no `data-axis`,
 so the rail reads and writes them with none; their alarm line is the

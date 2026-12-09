@@ -69,7 +69,7 @@ deploy/
   `geecs_core.pv_naming.native_device_prefix` (or a bench device's own
   `prefix`) + the suffix, per axis for a per-axis family and once, at the
   prefix, for a role the family marks `shared` (a loop's mode): joined by
-  `geecs_schemas.pv_name`, the one place a role's record is named, never
+  `geecs_schemas.role_pv`, the one place a role's record is named, never
   re-derived here. A registry device the DB also owns
   (enabled) is a **conflict**: reported, archived from the DB only, exit 1;
   a registry device the pass cannot resolve (panel data naming another
