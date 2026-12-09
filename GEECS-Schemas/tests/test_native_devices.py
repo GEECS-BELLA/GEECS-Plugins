@@ -456,11 +456,17 @@ def test_two_witnesses_of_one_domain_are_refused_naming_both() -> None:
 # ---- the sensor --------------------------------------------------------------
 
 
-def test_a_sensor_names_its_readbacks_defaults_to_ls455_and_round_trips() -> None:
+def test_a_sensor_names_its_family_and_readbacks_and_round_trips() -> None:
     from geecs_schemas import Sensor
 
     doc = {
-        "devices": {"U_Probe": {"kind": "sensor", "readbacks": ["rawfield", "field"]}}
+        "devices": {
+            "U_Probe": {
+                "kind": "sensor",
+                "template": "ls455",
+                "readbacks": ["rawfield", "field"],
+            }
+        }
     }
     registry = NativeDevices.model_validate(doc)
     probe = registry.devices["U_Probe"]
@@ -469,21 +475,47 @@ def test_a_sensor_names_its_readbacks_defaults_to_ls455_and_round_trips() -> Non
     # a row's scalars, never a detector: no stack, no stamp, no run-shape refusal
     assert "sensor" not in DETECTOR_KINDS
     assert NativeDevices.model_validate(registry.model_dump(mode="json")) == registry
-    assert "template" not in registry.model_dump(mode="json")["devices"]["U_Probe"]
+    assert registry.model_dump(mode="json")["devices"]["U_Probe"]["template"] == "ls455"
+    assert "sensor" not in REGISTRY_KIND_FAMILIES  # no default: the entry names it
 
 
 @pytest.mark.parametrize(
     "entry, why",
     [
-        ({"kind": "sensor"}, "readbacks"),
-        ({"kind": "sensor", "readbacks": []}, "at least 1"),
-        ({"kind": "sensor", "readbacks": ["unit"]}, "'unit'.*has it as a enum"),
-        ({"kind": "sensor", "readbacks": ["idn"]}, "'idn'.*text readback"),
-        ({"kind": "sensor", "readbacks": ["opst_overload"]}, "has it as a bit"),
-        ({"kind": "sensor", "readbacks": ["no_such"]}, "names no such record"),
-        ({"kind": "sensor", "readbacks": ["rawfield", "RawField"]}, "same record"),
+        ({"kind": "sensor", "template": "ls455"}, "readbacks"),
+        ({"kind": "sensor", "readbacks": ["rawfield"]}, "template"),
+        ({"kind": "sensor", "template": "ls455", "readbacks": []}, "at least 1"),
         (
-            {"kind": "sensor", "readbacks": ["rawfield"], "settables": {}},
+            {"kind": "sensor", "template": "ls455", "readbacks": ["unit"]},
+            "'unit'.*has it as a enum",
+        ),
+        (
+            {"kind": "sensor", "template": "ls455", "readbacks": ["idn"]},
+            "'idn'.*text readback",
+        ),
+        (
+            {"kind": "sensor", "template": "ls455", "readbacks": ["opst_overload"]},
+            "has it as a bit",
+        ),
+        (
+            {"kind": "sensor", "template": "ls455", "readbacks": ["no_such"]},
+            "names no such record",
+        ),
+        (
+            {
+                "kind": "sensor",
+                "template": "ls455",
+                "readbacks": ["rawfield", "RawField"],
+            },
+            "same record",
+        ),
+        (
+            {
+                "kind": "sensor",
+                "template": "ls455",
+                "readbacks": ["rawfield"],
+                "settables": {},
+            },
             "Extra inputs",
         ),
         (

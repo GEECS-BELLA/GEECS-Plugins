@@ -96,7 +96,7 @@ class _NativeEntry(SchemaModel):
 
     @property
     def family_template(self) -> str:
-        """The family this device instantiates: ``template``, else its kind's default."""
+        """The family this device instantiates: ``template``, else its kind's default (a sensor always names its own)."""
         return self.template or REGISTRY_KIND_FAMILIES[self.kind]
 
 
@@ -421,7 +421,8 @@ class Sensor(_NativeEntry):
     (``<experiment>:<device>:<record>``) a row reads, each a numeric
     readback role of the family; the units are the record's ``EGU``.  The
     device is judged down when one of them reads INVALID, a setpoint
-    device's rule. Readers on an older schema refuse the whole file over
+    device's rule. ``template`` is required: the kind has no default
+    family (a gaussmeter and a pressure gauge share no records). Readers on an older schema refuse the whole file over
     the unknown kind: list one only once the readers that see the file (the
     worker, Canopy, the archiver, the Control Room) are deployed with this
     kind.
@@ -432,6 +433,13 @@ class Sensor(_NativeEntry):
             "Device kind: 'sensor' (a read-only device's readbacks, one row "
             "column each; nothing written)."
         )
+    )
+    template: TemplateName = Field(
+        description=(
+            "The family file the device instantiates, a sensor family "
+            "(e.g. 'ls455'). Required: the kind has no default family. A "
+            "device also in panel_devices.yaml names the same family there."
+        ),
     )
     readbacks: list[str] = Field(
         min_length=1,

@@ -1088,7 +1088,7 @@ def test_the_tdk_chain_family_is_four_units_each_its_own_action() -> None:
 
 
 def test_the_ls455_family_reads_the_gaussmeter_and_writes_nothing() -> None:
-    """geecs-epics' ls455.template: the field raw and calibrated, the settings and the status register, every role read only; the sensor kind's default family."""
+    """geecs-epics' ls455.template: the field raw and calibrated, the settings and the status register, every role read only; a sensor family."""
     gauss = load_families()["ls455"]
     assert gauss.kind == "sensor" and not gauss.per_axis and not gauss.actions
     assert {r.suffix for r in gauss.roles} == {

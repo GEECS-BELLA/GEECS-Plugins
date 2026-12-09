@@ -35,7 +35,7 @@ from geecs_bluesky.preprocessors import scalar_headers
 from tests.ca_mock_helpers import DocCollector, connect_mock
 from tests.test_namespace import ROSTER
 
-PROBE = {"kind": "sensor", "readbacks": ["rawfield", "field"]}
+PROBE = {"kind": "sensor", "template": "ls455", "readbacks": ["rawfield", "field"]}
 
 
 def _namespace(**devices) -> GeecsNamespace:
