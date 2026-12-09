@@ -452,6 +452,21 @@ def test_an_unwitnessed_last_row_without_a_record_still_reads_missing() -> None:
     assert _flagged(table, "missing:scope") == [n]
 
 
+@pytest.mark.parametrize(("lag", "kept"), [(0.5, True), (1.6, False)])
+def test_a_row_before_a_fire_never_sent_still_closes_a_period_after_its_own(
+    lag, kept
+) -> None:
+    """Only the last row is open: a row whose next fire is unrecorded keeps the period."""
+    fires = np.array([T0, T0 + 10.0, np.nan])
+    rows = pd.DataFrame(
+        {"shot_index": [1, 2, 3], "fire_stamp": fires, "complete": [True] * 3}
+    )
+    start = {**START, "shot_clock_column": "fire_stamp", "required": []}
+    scope = _device("scope", fires[:2] + LV + lag, value=np.arange(2.0))
+    table = shot_table(start, rows, [scope])
+    assert table.record_for_shot["scope"][:2] == (0, 1 if kept else None)
+
+
 # ------------------------------------------------------- the witness attribute
 def test_an_attribute_one_behind_is_the_measured_lag_not_a_mismatch() -> None:
     rows = _rows(60)
