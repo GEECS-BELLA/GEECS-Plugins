@@ -26,6 +26,8 @@ retired version 2 document (``analyzer:`` + ``image:``) is refused.
 
 from __future__ import annotations
 
+import math
+
 from typing import Annotated, Any, ClassVar, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import ConfigDict, Field, PrivateAttr, model_validator
@@ -183,6 +185,17 @@ class LineInput(_InputBase):
             "sibling is stitched without it."
         ),
     )
+    stitch_at: Optional[List[float]] = Field(
+        None,
+        description=(
+            "Stitch cuts in x, one per sibling, increasing: the input's trace "
+            "and its siblings, in the order listed, are the segments from low "
+            "x to high, and each keeps only its own window — the first x < "
+            "stitch_at[0], the k-th stitch_at[k-1] <= x < stitch_at[k], the "
+            "last x >= its cut — so where two cameras overlap only one is "
+            "kept. Unset joins every sample of every segment."
+        ),
+    )
 
     @model_validator(mode="after")
     def _stack_source_agrees(self) -> "LineInput":
@@ -196,6 +209,24 @@ class LineInput(_InputBase):
                 f"recipe has data_type {self.loading.data_type.value!r} with "
                 f"format {self.format!r}, which reads nothing"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _stitch_cuts(self) -> "LineInput":
+        """One finite cut per sibling, strictly increasing; cuts need siblings."""
+        if self.stitch_at is None:
+            return self
+        siblings = self.siblings or []
+        if len(self.stitch_at) != len(siblings):
+            raise ValueError(
+                f"input.stitch_at has {len(self.stitch_at)} cut(s) for "
+                f"{len(siblings)} sibling(s): one cut between each pair of "
+                "neighbouring segments"
+            )
+        if any(not math.isfinite(cut) for cut in self.stitch_at):
+            raise ValueError("input.stitch_at must be finite numbers")
+        if any(b <= a for a, b in zip(self.stitch_at, self.stitch_at[1:])):
+            raise ValueError("input.stitch_at must increase strictly")
         return self
 
 
@@ -729,6 +760,13 @@ class AnalysisRecipe(VersionedSchemaModel):
         """Folders whose same-shot traces are stitched to the input's; empty for most."""
         if isinstance(self.input, LineInput) and self.input.siblings:
             return tuple(self.input.siblings)
+        return ()
+
+    @property
+    def stitch_cuts(self) -> Tuple[float, ...]:
+        """The stitched segments' cuts in x (``input.stitch_at``); empty without them."""
+        if isinstance(self.input, LineInput) and self.input.stitch_at:
+            return tuple(self.input.stitch_at)
         return ()
 
     @model_validator(mode="after")

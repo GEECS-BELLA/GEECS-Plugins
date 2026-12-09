@@ -114,7 +114,12 @@ the input folder's suffix, so its own timestamp column joins its own files
 (the legacy stitcher's filename swap finds nothing on native timestamp
 names) — and `load` returns the input's trace joined with each sibling's
 same-shot trace, sorted by x with the legacy sort. A shot or folder a
-sibling lacks is stitched without it, with a warning. The stitched TSVs
+sibling lacks is stitched without it, with a warning. With `input.stitch_at`
+(the document's `stitch_cuts`: one cut per sibling, the segments in authored
+order from low x to high) each segment keeps only its half-open window
+(`core_source.stitch_window`; a sample at a cut is the higher segment's)
+before the join, so an overlap is cut rather than interleaved; a missing
+segment leaves a gap and the others' windows as they were. The stitched TSVs
 the legacy analyzer wrote into the scan folder are dropped on this route
 (owner ruling 2026-09-27); the processed trace is saved under `analysis/`.
 A joined trace is unevenly spaced, so its `rms`/`fwhm` are measured over x

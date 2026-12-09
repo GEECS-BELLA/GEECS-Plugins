@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Mapping
+from typing import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -85,7 +86,11 @@ class RecipeShotSource:
     the same trace reader; each loaded shot is the input's trace joined with
     every sibling's same-shot trace and sorted by x, exactly as the legacy
     stitcher joined them. A shot a sibling lacks is stitched without it,
-    with a warning.
+    with a warning. ``stitch_at`` (the recipe's cuts, one per sibling) gives
+    each segment, in authored order from low x to high, its own window
+    (:func:`stitch_window`) before the join, so an overlap between two
+    cameras is cut rather than interleaved; a missing segment leaves its
+    window empty and the others' windows unchanged.
 
     ``channels`` are the recipe's auxiliary channels (``CompiledRecipe.channels``,
     named columns of the trace file's ``auxiliary_columns``): each loaded
@@ -99,6 +104,7 @@ class RecipeShotSource:
     line_loading_json: str | None = None
     siblings: tuple[tuple[str, Mapping[int, Path]], ...] = ()
     channels: tuple[str, ...] = ()
+    stitch_at: tuple[float, ...] = ()
     _stacks: dict = field(default_factory=dict, init=False, repr=False, compare=False)
     _entered: bool = field(default=False, init=False, repr=False, compare=False)
 
@@ -121,6 +127,7 @@ class RecipeShotSource:
             "line_loading_json": self.line_loading_json,
             "siblings": [(folder, dict(refs)) for folder, refs in self.siblings],
             "channels": self.channels,
+            "stitch_at": self.stitch_at,
         }
 
     def __setstate__(self, state: dict) -> None:
@@ -139,6 +146,7 @@ class RecipeShotSource:
             ),
         )
         object.__setattr__(self, "channels", tuple(state["channels"]))
+        object.__setattr__(self, "stitch_at", tuple(state.get("stitch_at", ())))
         object.__setattr__(self, "_stacks", {})
         object.__setattr__(self, "_entered", False)
 
@@ -164,6 +172,14 @@ class RecipeShotSource:
         """The loader protocol: :meth:`load`."""
         return self.load(shot)
 
+    def _window(self, trace: np.ndarray, index: int) -> np.ndarray:
+        """The samples of segment *index* inside its stitch window (all without cuts)."""
+        if not self.stitch_at:
+            return trace
+        low, high = stitch_window(self.stitch_at, index)
+        x = trace[:, 0]
+        return trace[(x >= low) & (x < high)]
+
     def load(self, shot: int) -> np.ndarray:
         """Read one mapped shot; missing references and reader failures propagate."""
         path = self.references[shot]
@@ -176,8 +192,8 @@ class RecipeShotSource:
             data = trace.data
             if not self.siblings:
                 return data
-            segments = [data]
-            for folder, refs in self.siblings:
+            segments = [self._window(data, 0)]
+            for index, (folder, refs) in enumerate(self.siblings, start=1):
                 if shot not in refs:
                     logger.warning(
                         "Shot %s: no %s trace; stitching the available segments "
@@ -186,7 +202,9 @@ class RecipeShotSource:
                         folder,
                     )
                     continue
-                segments.append(read_1d_data(refs[shot], loading).data)
+                segments.append(
+                    self._window(read_1d_data(refs[shot], loading).data, index)
+                )
             combined = np.concatenate(segments, axis=0)
             # A stable sort: equal-x samples (two cameras sharing a grid
             # point) keep segment order on every platform, where numpy's
@@ -202,6 +220,21 @@ class RecipeShotSource:
                 stack = self._stacks[name] = open_stack(path)
             return read_frame(stack, path.shot_index)
         return read_imaq_image(path)
+
+
+def stitch_window(cuts: Sequence[float], index: int) -> tuple[float, float]:
+    """Segment *index*'s half-open x window ``[low, high)`` between its cuts.
+
+    Segments are the input's trace (0) and its siblings in authored order,
+    from low x to high; with ``n`` cuts there are ``n + 1`` segments, the
+    first open below and the last open above. A sample exactly at a cut
+    belongs to the higher segment.
+    """
+    if not 0 <= index <= len(cuts):
+        raise IndexError(f"segment {index} of {len(cuts) + 1}")
+    low = -math.inf if index == 0 else float(cuts[index - 1])
+    high = math.inf if index == len(cuts) else float(cuts[index])
+    return low, high
 
 
 def _resolved(recipe: ScanRecipe | AnalysisDocument) -> ScanRecipe:
@@ -281,7 +314,12 @@ def prepare_source(
         for folder in spec.siblings
     )
     return RecipeShotSource(
-        device_dir, references, loading_json, siblings, spec.recipe.channels
+        device_dir,
+        references,
+        loading_json,
+        siblings,
+        spec.recipe.channels,
+        spec.stitch_at,
     )
 
 
