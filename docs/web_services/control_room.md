@@ -478,21 +478,24 @@ the registry's devices alone.
 ## The loop page
 
 A feedback loop (a stabilization) has a page of its own under **loop** in
-the device directory. It is a settables page with two differences.
+the device directory, laid out to fit the window without scrolling.
 
-- **The loop's own controls come first, once**: the mode (Off, Shadow,
-  Closed), *use current value*, *accept jump* and the number of samples
-  averaged, with the mode the loop actually took, its state and the reason
-  beside them. A loop that is Closed and takes no step says why: *Deadband*
-  (the error is inside it) or *BelowStep* (the correction is smaller than
-  the actuator can make). A close the loop refuses reads back **Off** with
-  the reason.
-- **Each axis has its own pane** (x and y for a spot on a camera): its
-  target, gain, deadband, largest step and travel limits, and its value,
-  error, last step and actuator position, with the two trends.
+- **Across the top**: the mode (Off, Shadow, Closed) and what the loop
+  says of itself: the mode it actually took, its state, the reason and
+  why. A loop that is Closed and takes no step says why: *Deadband* (the
+  error is inside it) or *BelowStep* (the correction is smaller than the
+  actuator can make). A close the loop refuses reads back **Off** with the
+  reason.
+- **On the left**: the picture (below), or the trends for a loop with no
+  camera.
+- **On the right, two tabs.** *Operate*: the error in large figures, the
+  position against the target for each axis, *use current value*, *accept
+  jump*, and the value's trend. *Controller*: gain, deadband, largest
+  step and travel limits for each axis, the actuator's position and last
+  step, the number of samples averaged, and the counters.
 
 Where the loop's sensor is a camera, the camera's **raw frame** is drawn
-above the controls with two marks: a cross on the measured position and a
+on the left with two marks: a cross on the measured position and a
 ring on the target. The frame is the same camera's, in the analysis's
 coordinates (not rotated or flipped), so the marks are in the same pixels
 as the numbers; it is refreshed at most twice a second, so on a jittering

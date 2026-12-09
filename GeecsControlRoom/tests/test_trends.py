@@ -83,7 +83,10 @@ def _sample(t_ns: int, value: Any, severity: str = "NONE") -> dict:
 def test_a_family_with_trends_draws_a_host_per_trend_and_loads_plotly(settings: Settings) -> None:  # fmt: skip
     html = _room(settings, _device("loop_contract"), Vole()).get("/device/loop/x").text  # fmt: skip
     hosts = re.findall(r'<article class="panel plot-panel trend" data-trend="([^"]*)"><header><span class="eyebrow">([^<]*)<', html)  # fmt: skip
-    assert [title for _, title in hosts] == ["Value", "Actuator"]
+    assert [title for _, title in hosts] == [
+        "Value · z",
+        "Actuator · z",
+    ]  # a loop's page: a plot an axis
     lines = [json.loads(roles.replace("&#34;", '"')) for roles, _ in hosts]
     assert [[r["role"] for r in t] for t in lines] == [["value_display", "setpoint_display"], ["actuator", "target"]]  # fmt: skip
     assert lines[1][0] == {"role": "actuator", "label": "actuator", "units": "", "type": "readback"}  # fmt: skip
@@ -91,9 +94,18 @@ def test_a_family_with_trends_draws_a_host_per_trend_and_loads_plotly(settings: 
     assert html.count('class="trend-plot"') == 2
     # the viewer's window: the choices, the default pressed
     pressed = re.findall(r'data-window="(\d+)" aria-pressed="(\w+)">([^<]*)<', html)
-    assert pressed == [("10", "false", "10 s"), ("30", "false", "30 s"), ("120", "false", "2 min"), ("600", "true", "10 min"), ("3600", "false", "1 h")]  # fmt: skip
-    # under the readings, in the pane
-    assert html.index('class="grid tight readings"') < html.index('class="trends"')
+    assert (
+        pressed
+        == [
+            ("10", "false", "10 s"),
+            ("30", "false", "30 s"),
+            ("120", "false", "2 min"),
+            ("600", "true", "10 min"),
+            ("3600", "false", "1 h"),
+        ]
+        * 2
+    )  # fmt: skip (a section a trend, each with the choice; the page shows the first)
+    assert 'data-trends-url="/api/devices/x/trends" data-axis="z"' in html
     for script in ("/theme/plot.js", "/static/trend_rules.js", "/static/trend.js"):
         assert f'src="{script}"' in html
     assert len(re.findall(r"/theme/plotly-cartesian-[0-9.]+\.min\.js", html)) == 1

@@ -891,21 +891,30 @@ async def test_a_loop_draws_its_own_records_once_and_a_pane_per_axis(db_room) ->
     assert (
         'id="loop-frame"' not in page and "loop_frame.js" not in page
     )  # its row names no camera
-    assert page.count('<div class="camera shared-pane">') == 1
-    assert re.findall(r'data-axis-pick="(\w+)"', page) == ["x", "y"]
-    assert '<div class="camera axis-pane" data-axis-pane="x">' in page and '<div class="camera axis-pane" data-axis-pane="y" hidden>' in page  # fmt: skip
-    per_axis = [("Target", ["setpoint"]), ("Tuning", ["gain", "deadband", "max_step"]), ("Travel limits", ["limit_low", "limit_high"])]  # fmt: skip
-    assert _groups(page) == [("Loop", ["mode", "use_current", "accept", "average"])] + per_axis * 2  # fmt: skip
-    # the loop's own controls and readings carry no axis; an axis's carry theirs
-    assert len(re.findall(r'<select[^>]*data-role="mode"', page)) == 1 and not re.findall(r'data-role="mode" data-axis', page)  # fmt: skip
-    assert len(re.findall(r'<input[^>]*data-role="average"', page)) == 1 and len(re.findall(r'<input[^>]*data-role="gain"', page)) == 2  # fmt: skip
-    assert not re.findall(r'class="live" data-role="state" data-axis', page) and page.count('class="live" data-role="state"') == 1  # fmt: skip
+    # the loop's page: its own controls once and with no axis, an axis a column of the tables, no axis panes
+    assert 'class="body settables loop-page" id="settables"' in page and "data-axis-pane" not in page and "data-axis-pick" not in page  # fmt: skip
+    assert re.findall(r'role="tab" data-tab="(\w+)" aria-selected="(\w+)"', page) == [("operate", "true"), ("control", "false")]  # fmt: skip
+    assert re.findall(r'data-role="mode" data-value="(\d)" data-pair', page) == ["0", "1", "2"] and not re.findall(r'data-role="mode" data-axis', page)  # fmt: skip
+    assert len(re.findall(r'<input[^>]*data-role="average"', page)) == 1 and not re.findall(r'data-role="average" data-axis', page)  # fmt: skip
+    for role in ("use_current", "accept"):
+        assert len(re.findall(rf'<button[^>]*data-role="{role}" data-value="1"', page)) == 1  # fmt: skip
+    for role in ("mode_taken", "state", "reason", "reason_text", "averages", "steps", "owns", "off_since_boot"):  # fmt: skip
+        assert page.count(f'data-ro="{role}">') == 1, (
+            role
+        )  # the loop's own readings: once, no axis
     for axis in ("x", "y"):
-        assert f'data-role="gain" data-axis="{axis}"' in page
-        assert f'class="live" data-role="actuator" data-axis="{axis}"' in page
+        for role in ("setpoint", "gain", "deadband", "max_step", "limit_low", "limit_high"):  # fmt: skip
+            assert len(re.findall(rf'<input[^>]*data-role="{role}" data-axis="{axis}"', page)) == 1, (role, axis)  # fmt: skip
+        for role in ("value", "mean_error", "actuator", "step", "target", "resolution"):  # fmt: skip
+            assert page.count(f'data-ro="{role}" data-axis="{axis}"') == 1, (role, axis)
+        assert page.count(f'data-ro="error" data-axis="{axis}"') == 1  # the big number
     assert page.count('<div class="alarms" data-shared></div>') == 1
+    assert page.index('data-pane="operate"') < page.index('data-role="setpoint"') < page.index('data-pane="control"') < page.index('data-role="gain"')  # fmt: skip
+    assert 'src="/static/loop_page.js"' in page
     # the trends are each axis's (the loop names none of its own), asked with the axis
-    assert page.count('data-trends-url="/api/devices/stab/trends" data-axis="x"') == 1
+    assert (
+        page.count('data-trends-url="/api/devices/stab/trends" data-axis="x"') == 2
+    )  # a section a trend: Value, Actuator
     # the folded role tables: the loop's own first, with no axis, then each axis's
     assert re.findall(r'<span class="eyebrow">axis (\w+)</span>', page) == ["x", "y"]
     assert 'data-role="heartbeat" data-type="counter"' in page
@@ -934,10 +943,14 @@ async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
         policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
     )
     page = (await db_room.client.get("/device/loop/stab")).text
-    assert '<div class="body loop-frame" id="loop-frame" data-raw-url="/api/devices/Cam1/frame.raw" data-x="x" data-y="y">' in page  # fmt: skip
-    assert page.index('id="loop-frame"') < page.index(
-        '<div class="camera shared-pane">'
-    )
+    assert '<article class="panel image loop-frame" id="loop-frame" data-raw-url="/api/devices/Cam1/frame.raw" data-x="x" data-y="y">' in page  # fmt: skip
+    assert (
+        page.index('class="loop-left"')
+        < page.index('id="loop-frame"')
+        < page.index('class="loop-right"')
+    )  # the picture on the left, the tabs on the right
+    # with a picture the trends are in the tabs: the first trend under Operate, the rest under Controller
+    assert page.index('data-pane="operate"') < page.index("Value · x") < page.index('data-pane="control"') < page.index("Actuator · x")  # fmt: skip
     assert '<span class="eyebrow">Cam1 · raw frame</span>' in page
     for script in ("/static/camera_rules.js", "/static/loop_rules.js", "/static/loop_frame.js"):  # fmt: skip
         assert f'src="{script}"' in page
@@ -963,5 +976,6 @@ async def test_a_loop_whose_camera_is_no_camera_says_so_and_asks_for_no_frame(
     page = (await db_room.client.get("/device/loop/stab")).text
     assert "NoSuchCam is not a camera" in page and "frame.raw" not in page and "loop_frame.js" not in page  # fmt: skip
     assert (
-        page.count('<div class="camera shared-pane">') == 1
+        page.count('data-role="mode" data-value="0"') == 1
+        and 'data-pane="operate"' in page
     )  # the controls are drawn all the same

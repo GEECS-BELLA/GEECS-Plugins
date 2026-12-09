@@ -82,6 +82,7 @@ geecs_control_room/
   trends.py         a settables page's trend history (/api/devices/{name}/trends?seconds=&axis=: the family panel's
                     trend roles at the PVs the module names, each subscribed in Vole and read over the window with
                     the read key; `VoleClient`; § "The trends" below)
+  static/loop_page.js, loop.css   the loop page's tabs, its grid sized to the window, one trend window for all
   static/loop_frame.js, loop_rules.js   the loop page's frame (device_loop.html): the camera's raw frame
                     (frame.raw of the camera the loop's panel row names) with the loop's measured position and
                     target on it; the rules pure
@@ -94,7 +95,7 @@ geecs_control_room/
   templates/        base.html (every page's shell; `crumbs` the trail after the brand), screen.html (EVERY screen), device.html (every
                     device page: header with the operator, the hazard dialog, the folded role tables, and by default
                     the settables page; a kind with a data component fills `kind_component`: device_camera.html the
-                    camera's, device_trace.html the trace's, device_loop.html the loop's frame above the settables body), _panel.html (the rail's macros: control, tweak, rail,
+                    camera's, device_trace.html the trace's, device_loop.html the loop's page: the picture left, tabs right), _panel.html (the rail's macros: control, tweak, rail,
                     readings, trends, hazard_dialog; one copy), the pages
 examples/sim_bench.yaml   the worked example: the geecs-epics simulator bench's four devices
 docs/             the example rendered live (the PR's screenshots)
@@ -531,12 +532,30 @@ it is spelled like one.
 ### The loop page
 
 `/device/loop/<name>` (`device_loop.html`, kind `feedback_loop`): the
-maintainer's ruling of 2026-12-09, that an operator sees the whole chain
-of a stabilization on one page, and that the page is this server's, not an
-application of its own. It is `device.html`'s settables body unchanged
-(the rail is the loop's one write path) under, where the loop's panel row
-names a `camera`, that camera's picture:
+maintainer's rulings of 2026-12-09, that an operator sees the whole chain
+of a stabilization on one page, that the page is this server's and not an
+application of its own, and that it fits the window with nothing below
+the fold: the picture on the left, what the operator is doing in tabs on
+the right.
 
+- **The layout is the page's own, the controls are the panel's.** Across
+  the top: the mode (three buttons) and the loop's words (mode taken,
+  state, reason, why). Left: the camera's frame where the loop's panel row
+  names a `camera`, else every trend. Right, tabs: **Operate** (the error
+  large, position / target / error of the last average with an axis a
+  column, use current, accept, the family's first trend) and
+  **Controller** (gain, deadband, largest step, the limits, the actuator,
+  the samples averaged, the counters, the other trends). Each control is
+  `_panel.html`'s `control` and each reading a `[data-ro]`, inside
+  `#settables`, so `device_rail.js` fills, enables and writes them as on
+  every device page: the page adds no write path. The rows name the loop
+  contract's roles; a role a device lacks is a row not drawn. Every role is
+  still in the table under the page.
+- `loop_page.js` is the tabs (the viewer's choice, kept per device in
+  sessionStorage), the grid's height (what is left of the window), and the
+  one window choice passed to every trend section. A further tab (the
+  measurement: what the analysis did to the frame, its recipe) waits on
+  the live analysis's family.
 - **The frame is the camera's raw one**, this server's
   `/api/devices/<camera>/frame.raw` (§ "The raw frame"), asked at most
   twice a second with `If-None-Match`, drawn **untransformed**: a loop on
@@ -576,7 +595,7 @@ names a `camera`, that camera's picture:
 - Not drawn yet, each the analysis's to serve first: the recipe's ROI,
   what the analysis did to the frame, and its settings. A sensor that is
   no camera (a wavefront sensor, a scope) has no picture here yet: its
-  loop page is the settables body alone.
+  loop page has the trends on the left.
 
 ### The trends
 
