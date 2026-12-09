@@ -169,6 +169,7 @@ def test_no_period_spans_a_step_a_pause_or_an_interrupted_row() -> None:
         1 / 1.5
     )  # still the first bin's period
     assert snap.worker_s == pytest.approx(1.0)  # the hold is not the worker's time
+    assert snap.gate_hold_s == 0.5  # shown beside it, so the gap is accounted for
     assert snap.slowest == []  # the interrupted row's arrivals say nothing
     stream.on_document(
         "event",

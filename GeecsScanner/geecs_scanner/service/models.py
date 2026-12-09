@@ -331,6 +331,10 @@ class ProgressOut(BaseModel):
         default=None,
         description="The latest period less its gate hold and the previous shot's wait: the worker's own time, any throttle included",
     )
+    gate_hold_s: Optional[float] = Field(
+        default=None,
+        description="The latest period's shot-gate hold (0: held nothing; None: no gate)",
+    )
     slowest: list[SlowDevice] = Field(
         default_factory=list,
         description="The devices that delivered last on the most shots",

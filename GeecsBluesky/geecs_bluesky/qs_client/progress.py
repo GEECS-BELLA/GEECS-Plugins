@@ -106,6 +106,12 @@ class RunProgress(BaseModel):
         description="The latest period less its gate hold and the previous row's "
         "wait: the worker's reads, row, collects and any throttle",
     )
+    gate_hold_s: Optional[float] = Field(
+        default=None,
+        description="The latest period's gate hold (its later row's gate_hold_s; "
+        "0 when the gate held nothing, None without a gate): the interlock "
+        "server's share of the period",
+    )
     slowest: list[SlowDevice] = Field(
         default_factory=list,
         description="The devices that delivered last on the most rows, most first",
@@ -384,6 +390,7 @@ class _RowTiming:
         self.prev: tuple[int | None, float, Any, bool] | None = None
         self.period: float | None = None
         self.worker: float | None = None
+        self.hold: float | None = None
         self.last_wait: float | None = None
         self.waiting: tuple[str, float] | None = None
         self.held: dict[str, int] = {}
@@ -419,8 +426,9 @@ class _RowTiming:
                 # the previous row's devices; nothing required: all the rest.
                 period = fired - prev[1]
                 self.period = period
-                held = _finite(row.get("gate_hold_s")) or 0.0
-                self.worker = max(0.0, period - held - (self.last_wait or 0.0))
+                hold = _finite(row.get("gate_hold_s"))
+                self.hold = hold
+                self.worker = max(0.0, period - (hold or 0.0) - (self.last_wait or 0.0))
             self.prev = (seq, fired, row.get("bin_number"), interrupted)
         device = row.get("slowest_device")
         delay = _finite(row.get("slowest_s"))
@@ -436,6 +444,7 @@ class _RowTiming:
         """Set the picture's timing fields."""
         progress.current_rate_hz = None if self.period is None else 1.0 / self.period
         progress.worker_s = self.worker
+        progress.gate_hold_s = self.hold
         progress.waiting_on, progress.waiting_s = self.waiting or (None, None)
         ranked = sorted(self.held.items(), key=lambda kv: -kv[1])
         progress.slowest = [

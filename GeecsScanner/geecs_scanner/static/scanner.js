@@ -312,7 +312,8 @@
   function renderRate(p) {
     function s(x) { return x.toFixed(2) + " s"; }
     $("lv-rate").textContent = p.current_rate_hz == null ? "—" : p.current_rate_hz.toFixed(2) + " Hz";
-    $("ag-rate").textContent = p.worker_s == null ? "" : "worker " + s(p.worker_s);
+    $("ag-rate").textContent = (p.worker_s == null ? "" : "worker " + s(p.worker_s)) +
+      (p.gate_hold_s ? (p.worker_s == null ? "" : " · ") + "gate " + s(p.gate_hold_s) : "");
     $("lv-wait").textContent = p.waiting_on || "—";
     $("ag-wait").textContent = p.waiting_s == null ? "" : s(p.waiting_s) + " after the fire";
     var slow = p.slowest || [];
