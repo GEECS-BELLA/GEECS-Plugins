@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 import re
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -194,3 +196,28 @@ def test_scalars_that_would_share_a_record_are_refused():
     assert record_name("a.b/c") == "a_b_c_RBV"
     with pytest.raises(LiveRecipeError, match="both be served as x_CoM_RBV"):
         record_names(("x CoM", "x_CoM"))
+
+
+#: Build the ict instance's records and load them into EPICS: the database
+#: loader is the judge of a record name (it refused 0.2.0's at start).
+LOAD = """
+import sys
+from softioc import builder
+from geecs_live_analysis.analysis import Analyzer
+from geecs_live_analysis.config import load_config, read_recipe
+from geecs_live_analysis.ioc import Records
+from geecs_live_analysis.source import LatestSlot
+config = load_config(sys.argv[1])
+Records(Analyzer(config, read_recipe(config.recipe)), LatestSlot())
+builder.LoadDatabase()
+"""
+
+
+def test_the_ict_records_load_into_epics(ict_analyzer, tmp_path):
+    """EPICS loads every record the ict recipe makes, ``ICT Signal Peak_us``'s included."""
+    run = subprocess.run(
+        [sys.executable, "-c", LOAD, str(tmp_path / "instance.yaml")],
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
