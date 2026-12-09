@@ -207,7 +207,8 @@ def apply_ict_analysis(
     butterworth_crit_f : float, default=0.125
         Normalized critical frequency for Butterworth filter
     calibration_factor : float, default=0.1
-        Calibration factor in V·s/C (volts·seconds per coulomb)
+        Coulombs per volt-second, the integral's multiplier: the inverse of
+        the ICT's sensitivity in V·s/C (5 V·s/C is 0.2)
 
     Returns
     -------
