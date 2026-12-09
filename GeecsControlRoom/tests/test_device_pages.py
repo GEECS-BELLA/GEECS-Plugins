@@ -315,24 +315,34 @@ def test_a_repeated_heading_draws_every_group_of_that_title_in_order(monkeypatch
 
 
 def test_a_loop_is_drawn_whole_by_the_settables_page() -> None:
-    """A feedback loop (``loop_contract``) needs no page of its own: its family is a ``setpoint_device``, so its kind word is ``supply``, and its panel draws every control the loop contract gives an operator."""
-    from geecs_control_room.device_pages import kind_of
+    """A feedback loop (``loop_contract``) needs no page of its own: its family is a ``setpoint_device``, so its kind word is ``supply``. The loop's own records (shared roles) are drawn once, each axis's in its pane, and together they are every control the loop contract gives an operator."""
+    from geecs_schemas import role_places
+
+    from geecs_control_room.device_pages import kind_of, shared_panel, tables
 
     family = load_families()["loop_contract"]
     assert kind_of("loop_contract") == "supply"
-    body = {"roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": None} for r in family.roles]}  # fmt: skip
-    drawn = page_panel(body, family, [], kind="supply")["panel"]
-    assert [g["title"] for g in drawn["rail"]] == ["Loop", "Tuning", "Travel limits"]
-    railed = {r for g in drawn["rail"] for r in g["roles"]}
-    assert railed == {
-        r.name for r in family.roles if r.writable
-    }  # every write an operator has, none hidden
-    assert drawn["readings"][:4] == [
+    places = role_places(list(family.roles), ("x", "y"))
+    body = {"axes": ["x", "y"], "roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": axis, "shared": r.shared} for axis, r in places]}  # fmt: skip
+    own = shared_panel(body, family, [])["panel"]
+    assert [g["title"] for g in own["rail"]] == ["Loop"]
+    assert own["rail"][0]["roles"] == ["mode", "use_current", "accept", "average"]
+    assert own["readings"][:4] == [
         "mode_taken",
         "state",
         "reason",
         "reason_text",
     ]  # the mode the engine took, never only the one asked for
+    drawn = page_panel(body, family, [], kind="supply", axis="y")["panel"]
+    assert [g["title"] for g in drawn["rail"]] == ["Target", "Tuning", "Travel limits"]
+    railed = {r for g in own["rail"] + drawn["rail"] for r in g["roles"]}
+    assert railed == {
+        r.name for r in family.roles if r.writable
+    }  # every write an operator has, none hidden and none drawn twice
+    assert not set(own["readings"]) & set(drawn["readings"])
+    # the role tables: the device's own first, under no axis, then each axis's
+    assert [axis for axis, _ in tables(body, family)] == [None, "x", "y"]
+    assert "mode" in {row["name"] for row in tables(body, family)[0][1]}
     assert (
         family.role("mode").settled_by == "mode_taken"
     )  # a preset restore writes the mode last

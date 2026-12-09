@@ -176,9 +176,16 @@ async def listing(settings: Settings, module: ModuleClient, kind: str) -> dict[s
 
 
 def tables(body: dict[str, Any], family: Optional[FamilyFile]) -> list[tuple[Optional[str], list[dict[str, Any]]]]:  # fmt: skip
-    """The role rows per axis, from the module's device route (its roles are already resolved); ``level`` and units from the family (a DB device has none: every role operator)."""
+    """The role rows per axis, from the module's device route (its roles are already resolved); ``level`` and units from the family (a DB device has none: every role operator).
+
+    A per-axis family's shared roles (the device's own records, served with
+    no axis) are a table of their own, first, under no axis (``shared_roles``
+    says whether there is one).
+    """
     by_name = {r.name: r for r in family.roles} if family else {}
-    axes = (body.get("axes") or []) if family and family.per_axis else [None]
+    axes: list[Optional[str]] = [None]
+    if family and family.per_axis:
+        axes = ([None] if shared_roles(body, family) else []) + list(body.get("axes") or [])  # fmt: skip
     out = []
     for axis in axes:
         rows = []
@@ -256,6 +263,13 @@ def specs(entries: list[dict[str, Any]], family: Optional[FamilyFile], units: di
     return out
 
 
+def shared_roles(body: dict[str, Any], family: Optional[FamilyFile]) -> list[dict[str, Any]]:  # fmt: skip
+    """The route's entries for a per-axis family's shared roles (the device's own records, with no axis); none for any other device."""
+    if not (family and family.per_axis):
+        return []
+    return [e for e in body.get("roles") or [] if e.get("shared")]
+
+
 #: Roles a kind's page draws itself, never on its rail, whatever the family's panel says: the camera ROI (one
 #: draft of four fields applied behind its dialog, since it changes what every scan with the camera saves).
 OWN_ROLES = {"camera": frozenset({"min_x", "min_y", "size_x", "size_y"})}
@@ -269,6 +283,23 @@ def page_panel(body: dict[str, Any], family: Optional[FamilyFile], rows: list[di
     panel = drawn_panel(authored or auto_panel(entries), {e["role"] for e in entries} - OWN_ROLES.get(kind or "", frozenset()))  # fmt: skip
     units = {r["name"]: r.get("units") for r in rows}
     return {"panel": panel, "specs": specs(entries, family, units), "auto": authored is None}  # fmt: skip
+
+
+def shared_panel(body: dict[str, Any], family: Optional[FamilyFile], rows: list[dict[str, Any]]) -> Optional[dict[str, Any]]:  # fmt: skip
+    """What a per-axis device's page draws once, above its axis panes: the family panel's groups, readings and trends of its shared roles, and their control specs; ``None`` where the device has none.
+
+    A family's panel keeps a rail group and a trend to shared roles or to
+    per-axis ones (GEECS-Schemas refuses a mix), so trimming the one panel
+    to the shared roles here, and to an axis's in ``page_panel``, draws each
+    group exactly once.
+    """
+    entries = shared_roles(body, family)
+    if not entries or family is None:
+        return None
+    authored: Optional[dict[str, Any]] = family.panel.model_dump(mode="json") if family.panel else None  # fmt: skip
+    units = {r["name"]: r.get("units") for r in rows}
+    drawn = specs(entries, family, units)
+    return {"panel": drawn_panel(authored or auto_panel(entries), {e["role"] for e in entries}), "specs": drawn, "trends": drawn_trends(family, drawn)}  # fmt: skip
 
 
 #: The windows a viewer of a trend may choose, in seconds, and the one a page opens with.
@@ -353,7 +384,11 @@ def group_panel(body: dict[str, Any], group: str, axis: Optional[str] = None) ->
     family, word, problem = classify(body)
     if problem:
         return Embedded(problem=problem)
-    _, drawn = drawn_of(body, family, word, axis)
+    rows, drawn = drawn_of(body, family, word, axis)
+    # a group of the device's own records (a per-axis family's shared roles) is bound with no axis
+    own = shared_panel(body, family, [r for _, axis_rows in rows for r in axis_rows]) if axis is None else None  # fmt: skip
+    if own and any(g["title"] == group for g in own["panel"]["rail"]):
+        drawn = {"auto": False, "panel": own["panel"], "specs": own["specs"]}
     auto, rail = drawn["auto"], drawn["panel"]["rail"]
     rail = rail if auto and group == AUTO_GROUP else [g for g in rail if not auto and g["title"] == group]  # fmt: skip
     if not rail:
@@ -403,7 +438,8 @@ async def resolve(module: ModuleClient, kind: str, name: str) -> tuple[int, dict
     rows, drawn = drawn_of(body, family, word)
     # the settables page alone draws trends: a kind with a data component (a camera, a trace) fills the pane itself
     trends = drawn_trends(family, drawn["specs"]) if KINDS[kind].template == "device.html" else []  # fmt: skip
-    return 200, {"pane": None, "device": body, "family": family, "tables": rows, "trace": trace_roles(family), "trends": trends} | drawn  # fmt: skip
+    shared = shared_panel(body, family, [r for _, axis_rows in rows for r in axis_rows])  # fmt: skip
+    return 200, {"pane": None, "device": body, "family": family, "tables": rows, "trace": trace_roles(family), "trends": trends, "shared": shared} | drawn  # fmt: skip
 
 
 def router(settings: Settings) -> APIRouter:

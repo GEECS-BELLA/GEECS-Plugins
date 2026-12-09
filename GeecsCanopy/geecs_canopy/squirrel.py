@@ -77,17 +77,17 @@ def derive(devices: Iterable[Resolved]) -> dict[str, Entry]:
     out: dict[str, Entry] = {}
     for d in devices:
         roles = {r.name: r for r in d.roles}
-        for axis, _ in d.bases():
-            for role in d.roles:
-                if role.name not in d.writable or role.type == "command" or role.read_mode == "never":  # fmt: skip
-                    continue
-                setpoint, own = d.pv(role, axis, write=True), d.pv(role, axis)
-                readback = d.pv(roles[role.readback], axis) if role.readback and role.readback in roles else (own if own != setpoint else None)  # fmt: skip
-                tags = {("family", d.family), ("source", d.source)} | ({("axis", axis)} if axis else set())  # fmt: skip
-                variable = step_variable(role.name, axis)
-                out[setpoint] = Entry(
-                    setpoint, readback, d.name, variable, frozenset(tags)
-                )
+        for (
+            axis,
+            role,
+        ) in d.places():  # a per-axis family's shared role: one row, no axis
+            if role.name not in d.writable or role.type == "command" or role.read_mode == "never":  # fmt: skip
+                continue
+            setpoint, own = d.pv(role, axis, write=True), d.pv(role, axis)
+            readback = d.pv(roles[role.readback], axis) if role.readback and role.readback in roles else (own if own != setpoint else None)  # fmt: skip
+            tags = {("family", d.family), ("source", d.source)} | ({("axis", axis)} if axis else set())  # fmt: skip
+            variable = step_variable(role.name, axis)
+            out[setpoint] = Entry(setpoint, readback, d.name, variable, frozenset(tags))
     return out
 
 

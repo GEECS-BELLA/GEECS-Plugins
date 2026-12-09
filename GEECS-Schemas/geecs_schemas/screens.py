@@ -240,6 +240,15 @@ def _device_roles(
     return family, {r.name: r for r in roles}, tuple(axes)
 
 
+def _axis_misfit(b: "Binding", axes: tuple[str, ...], shared: bool) -> Optional[str]:
+    """Why ``b``'s axis does not fit: a shared role (or a group of them) takes none, anything else one of the device's."""
+    if shared:
+        return f"{b.device}: {b.role or b.group} is the device's own and takes no axis" if b.axis else None  # fmt: skip
+    if (b.axis or None) not in (axes or (None,)):
+        return f"{b.device} takes an axis of {list(axes)}"
+    return None
+
+
 def _accepts(widget: Widget) -> frozenset[str]:
     """The role types ``widget`` takes: its kind's, and a numeric setpoint for a toggle with values."""
     types = _FITS[widget.kind][0]
@@ -316,7 +325,7 @@ def _no_group(
         family, roles, axes = _device_roles(b.device or "", families, panel, native)
     except KeyError as exc:
         return [exc.args[0]]
-    problems = [] if (b.axis or None) in (axes or (None,)) else [f"{b.device} takes an axis of {list(axes)}"]  # fmt: skip
+    problems: list[str] = []
     # a panel's title names every rail group so headed (a panel may repeat one): their roles together;
     # no panel at all (never an empty rail): the automatic layout, every writable role
     groups: dict[str, set[str]] = {
@@ -327,6 +336,10 @@ def _no_group(
         for g in family.panel.rail:
             groups.setdefault(g.title, set()).update(g.roles)
     drawn = [title for title, names in groups.items() if names & roles.keys()]
+    # a group of the device's own records (shared roles) is drawn once, with no axis
+    served = [roles[n] for n in groups.get(b.group or "", ()) if n in roles]
+    if why := _axis_misfit(b, axes, bool(served) and all(r.shared for r in served)):
+        problems.append(why)
     if b.group not in drawn:
         why = "the device serves none of its roles" if b.group in groups else f"its groups are {drawn}"  # fmt: skip
         problems.append(f"{b.device} has no group {b.group!r}: {why}")
@@ -386,10 +399,10 @@ def resolve(
         except KeyError as exc:
             problems.append(f"{where}: {exc.args[0]}")
             return None
-        if (b.axis or None) not in (axes or (None,)):
-            problems.append(f"{where}: {b.device} takes an axis of {list(axes)}")
         if (role := roles.get(b.role or "")) is None:
             problems.append(f"{where}: {b.device} has no role {b.role!r}")
+        if why := _axis_misfit(b, axes, bool(role and role.shared)):
+            problems.append(f"{where}: {why}")
         return role
 
     def bind(widget: Widget, where: str) -> Bound:

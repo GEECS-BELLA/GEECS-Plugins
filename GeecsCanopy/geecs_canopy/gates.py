@@ -234,7 +234,11 @@ async def _decide(
         raise Stop("devices_unavailable", str(exc)) from exc
     if device is None:
         raise Stop("not_found", f"no device {req.device!r}")
-    if (req.axis or None) not in (device.axes or (None,)):
+    named = {r.name: r for r in device.roles}.get(req.role)
+    # a shared role of a per-axis family is the device's own: it takes no axis
+    if named is not None and named.shared and req.axis:
+        raise Stop("bad_request", f"{req.role} is {req.device}'s own and takes no axis")
+    if not (named is not None and named.shared) and (req.axis or None) not in (device.axes or (None,)):  # fmt: skip
         raise Stop("bad_request", f"{req.device} takes an axis of {list(device.axes)}")
     try:
         policy = await module.policy()

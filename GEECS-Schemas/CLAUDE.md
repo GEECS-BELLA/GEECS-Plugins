@@ -54,7 +54,8 @@ policy's `hazards` by device or family), reading a step's variable widely
 (role name, record suffix, axis, the setpoint a readback is written at) and
 asking whenever a device's family cannot be told. `step_variable` /
 `split_step_variable` are the one grammar of a step's variable on a native
-device (`<role>`, `<axis>.<role>`, a bare axis its setpoint): the device
+device (`<role>`, `<axis>.<role>`, a bare axis its setpoint; a per-axis
+family's shared role is `<role>`, with no axis): the device
 module's executor writes and reads by it (GeecsCanopy's `actions.target()`
 adds the worker's spellings: case, and a settable named by its readback),
 and `setup_hazards` reads a
@@ -123,6 +124,7 @@ family with actions puts every writable role in one, so `allow` decides
 every write. A family file changes when its IOC template does;
 the pin that held the camera, scope, motor and supply files to the deleted
 GeecsPanels' suffix tables (web estate S2) is kept at the tag `web-estate-final`, not here.
+A per-axis family (`per_axis`, the motor record: every record under `<prefix><axis>`) may mark roles `shared`: the device's own records, at `<prefix><suffix>` (a loop's mode beside each axis's setpoint). `pv_name` is the one place a role's record is named and `role_places` the one list of (axis, role) a device serves; the module, the archiver and the scanner go through them, never joining prefix, axis and suffix themselves. A shared role links only to shared roles, takes no axis in a binding, a put or a step, and a rail group or a trend is all shared or all per-axis.
 
 A role's `read` decides who reads it, and the camera's raw-frame roles
 (`ad_camera_chain.json`, the Control Room's Raw view) are the case that
@@ -187,8 +189,9 @@ a setup of the experiment (`resolve_screen(...,
 actions=<the setup names>)` refuses another). A `select` binds an enum
 role only; a toggle or flipper with `values: {on, off}` (`ToggleValues`)
 also binds a numeric setpoint role (a LabVIEW boolean kept as a number).
-A `group` binds `{device, group}` (and an axis on a per-axis family) and
-nothing else does: a rail group's title in the family's `panel`, or
+A `group` binds `{device, group}` (and an axis on a per-axis family, but
+for a group of its shared roles, which takes none, as a binding to one
+shared role does) and nothing else does: a rail group's title in the family's `panel`, or
 `AUTO_GROUP` (`settings`) for a family without a panel and for a DB device
 (deferred: its one group). It takes no units, precision or confirm (its
 controls are the device's); `resolve_screen` checks the title against the

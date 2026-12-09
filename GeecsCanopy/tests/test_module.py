@@ -319,3 +319,67 @@ def test_a_pin_bump_without_reverifying_the_surface_refuses_to_start():
         canopy_surface.self_test(
             [], {}, image="ghcr.io/slaclab/canopy@sha256:0000", installed="g0a5ee23"
         )
+
+
+LOOP = '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y]}\n'
+
+
+def _with_a_loop(env) -> None:
+    """Add a two-axis loop (a per-axis family with shared roles) to the experiment's documents."""
+    from geecs_canopy.testing import PANELS, POLICY, write_documents
+
+    write_documents(env.folder.parents[2], panels=PANELS + LOOP, policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"))  # fmt: skip
+
+
+async def test_a_per_axis_familys_shared_role_is_served_once_with_no_axis(env):
+    _with_a_loop(env)
+    body, by_role = await roles(env, "stab")
+    assert body["axes"] == ["x", "y"]
+    mode, gain = by_role[("mode", None)], by_role[("gain", "y")]
+    assert (mode["pv"], mode["writePv"], mode["shared"]) == ("bench:stab:Mode", "bench:stab:Mode", True)  # fmt: skip
+    assert (gain["pv"], gain["writePv"], gain["shared"]) == ("bench:stab:y:Gain", "bench:stab:y:Gain", False)  # fmt: skip
+    served = [r["role"] for r in body["roles"]]
+    assert (served.count("state"), served.count("average"), served.count("setpoint")) == (1, 1, 2)  # fmt: skip
+    assert ("mode", "x") not in by_role and ("gain", None) not in by_role
+    # the device's own records first, then each axis's, as its page draws them
+    assert [r["axis"] for r in body["roles"]] == sorted((r["axis"] for r in body["roles"]), key=lambda a: (a is not None, a))  # fmt: skip
+    # each is subscribed once, where it is
+    d = (await env.module.devices())["stab"]
+    from geecs_canopy.freshness import watched_pvs
+
+    watched = watched_pvs(d)
+    assert watched.count("bench:stab:State_RBV") == 1 and "bench:stab:x:State_RBV" not in watched  # fmt: skip
+    assert {"bench:stab:x:Value_RBV", "bench:stab:y:Value_RBV"} <= set(watched)
+
+
+async def test_a_shared_role_is_written_with_no_axis_and_an_axis_role_with_its_axis(
+    env,
+):
+    _with_a_loop(env)
+    for record in (
+        "bench:stab:Average",
+        "bench:stab:y:Gain",
+    ):  # the engine's ceilings, as DRVL/DRVH
+        env.hare.meta[record] = {"controlLow": 0.0, "controlHigh": 100.0}
+    ok = await put(env, "stab", role="average", value=8)
+    assert ok.status_code == 200, ok.text
+    assert env.hare.puts[-1][0] == "bench:stab:Average"
+    named = await put(env, "stab", role="average", value=8, axis="x")
+    assert named.json()["code"] == "bad_request" and "takes no axis" in named.json()["detail"]  # fmt: skip
+    bare = await put(env, "stab", role="gain", value=0.5)
+    assert bare.json()["code"] == "bad_request" and "takes an axis of ['x', 'y']" in bare.json()["detail"]  # fmt: skip
+    assert len(env.hare.puts) == 1  # neither reached Hare
+    on_y = await put(env, "stab", role="gain", value=0.5, axis="y")
+    assert on_y.status_code == 200, on_y.text
+    assert env.hare.puts[-1][0] == "bench:stab:y:Gain"
+
+
+async def test_a_shared_role_is_listed_once_in_the_directory(env):
+    _with_a_loop(env)
+    from geecs_canopy.native import _listed
+
+    listed = _listed((await env.module.devices())["stab"])
+    names = [e.name for e in listed.elements]
+    assert names.count("stab:mode") == 1 and "stab:x:mode" not in names
+    assert {"stab:x:setpoint", "stab:y:setpoint"} <= set(names)
+    assert next(e for e in listed.elements if e.name == "stab:mode").pvs == ("bench:stab:Mode",)  # fmt: skip

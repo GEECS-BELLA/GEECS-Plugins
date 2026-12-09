@@ -22,7 +22,7 @@ models are frozen and :func:`load_families` returns a read-only mapping.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from importlib import resources
 from types import MappingProxyType
@@ -125,10 +125,11 @@ class Role(SchemaModel):
     """One record of the template, by what it does for a page.
 
     A role is read from ``suffix`` under the device's prefix (for a family
-    whose records repeat per axis, under ``<prefix><axis>``).  A writable
+    whose records repeat per axis, under ``<prefix><axis>``, unless the role
+    is ``shared``: the device's one record, at the prefix).  A writable
     role is written at ``write`` when the template keeps its setpoint and
     readback in two records (areaDetector's ``X`` / ``X_RBV``), else at
-    ``suffix`` itself.
+    ``suffix`` itself.  `pv_name` is the one place that joins them.
     """
 
     model_config = _FROZEN
@@ -305,6 +306,16 @@ class Role(SchemaModel):
             "On an array of several channels: the readback that counts them. The "
             "array is then [channels, samples], channels fastest (a scope's ARR "
             "capture, a disabled channel NaN). Absent: one channel."
+        ),
+    )
+    shared: bool = Field(
+        False,
+        description=(
+            "In a per-axis family: the device's one record, read at "
+            "'<prefix><suffix>' and not under each axis (a loop's mode beside "
+            "each axis's setpoint). It takes no axis in a binding, a put or a "
+            "step. A shared role links only to shared roles; a per-axis role "
+            "may link to either."
         ),
     )
     read: Optional[ReadMode] = Field(
@@ -552,7 +563,8 @@ class FamilyFile(VersionedSchemaModel):
         False,
         description=(
             "The records repeat per axis (the motor record): every suffix is "
-            "under '<prefix><axis>' for each axis the device names."
+            "under '<prefix><axis>' for each axis the device names, but a "
+            "role marked shared, which is the device's own, at the prefix."
         ),
     )
     roles: list[Role] = Field(
@@ -626,6 +638,7 @@ class FamilyFile(VersionedSchemaModel):
         for role in self.roles:
             _check_links(role, by_name)
         _check_axes(self.roles, by_name)
+        _check_shared(self.per_axis, self.roles, by_name, self.panel)
         if self.panel is not None:
             _check_panel(self.panel, by_name)
         for action_name, action in self.actions.items():
@@ -673,6 +686,125 @@ def _check_links(role: Role, by_name: Mapping[str, Role]) -> None:
                 f"role {role.name!r}: tolerance_by names a readback, not "
                 f"{other.type} {target!r}"
             )
+
+
+_LINKS = ("settled_by", "readback", "fresh_by", "computed_by", "tolerance_by")
+
+
+def _check_shared(
+    per_axis: bool,
+    roles: list[Role],
+    by_name: Mapping[str, Role],
+    panel: Optional["Panel"],
+) -> None:
+    """Refuse a shared role outside a per-axis family, one that links to a per-axis role, and a rail group or trend that mixes the device's records with an axis's."""
+    shared = {role.name for role in roles if role.shared}
+    if not shared:
+        return
+    if not per_axis:
+        raise ValueError(
+            f"role(s) {sorted(shared)} are shared, but the family is not per_axis: "
+            "every role of it is the device's already"
+        )
+    for role in roles:
+        if role.shared:
+            _check_shared_links(role, by_name, shared)
+    if panel is not None:
+        for group in panel.rail:
+            _one_place(f"rail group {group.title!r}", group.roles, by_name, shared)
+        for trend in panel.trends:
+            _one_place(f"trend {trend.title!r}", trend.roles, by_name, shared)
+
+
+def _check_shared_links(
+    role: Role, by_name: Mapping[str, Role], shared: set[str]
+) -> None:
+    """Refuse a shared role whose link names a role that repeats per axis."""
+    for link in _LINKS:
+        target = getattr(role, link)
+        if target is not None and target in by_name and target not in shared:
+            raise ValueError(
+                f"role {role.name!r}: shared, but its {link} {target!r} repeats "
+                "per axis: which axis's would it be?"
+            )
+
+
+def _one_place(
+    what: str, names: Sequence[str], by_name: Mapping[str, Role], shared: set[str]
+) -> None:
+    """Refuse a group or trend naming both shared roles and per-axis ones."""
+    known = [name for name in names if name in by_name]
+    if 0 < sum(name in shared for name in known) < len(known):
+        raise ValueError(
+            f"{what} mixes shared roles with per-axis ones {known}: a group is "
+            "drawn once for the device or once per axis"
+        )
+
+
+def pv_name(
+    prefix: str, axis: Optional[str], role: Role, *, write: bool = False
+) -> str:
+    """The record a role is read from, or written at, on one device.
+
+    ``<prefix><axis><suffix>``; a device with no axes, and a shared role of a
+    per-axis family, have no axis in it. The one place that joins the three:
+    the bridge, the archiver and the scanner all name a record through here.
+
+    Parameters
+    ----------
+    prefix : str
+        The device's prefix.
+    axis : str or None
+        The axis, for a per-axis family; ignored for a shared role.
+    role : Role
+        The role, as the device resolves it.
+    write : bool
+        The record a write goes to (``write_suffix``) rather than the one read.
+
+    Returns
+    -------
+    str
+        The record's name.
+
+    Raises
+    ------
+    ValueError
+        When ``write`` is asked of a role that is not writable.
+    """
+    suffix = role.suffix
+    if write:
+        if role.write_suffix is None:
+            raise ValueError(f"role {role.name!r} is not writable")
+        suffix = role.write_suffix
+    return prefix + ("" if role.shared else axis or "") + suffix
+
+
+def role_places(
+    roles: list[Role], axes: Sequence[str]
+) -> list[tuple[Optional[str], Role]]:
+    """Every (axis, role) a device serves, each once, in the page's order.
+
+    A device with no axes: each role with no axis. A per-axis device: its
+    shared roles first with no axis, then each axis's roles in turn.
+
+    Parameters
+    ----------
+    roles : list of Role
+        The roles as the device resolves them.
+    axes : sequence of str
+        The device's axes; empty when its family is not per-axis.
+
+    Returns
+    -------
+    list of (str or None, Role)
+        The places, shared roles first.
+    """
+    if not axes:
+        return [(None, role) for role in roles]
+    places: list[tuple[Optional[str], Role]] = [(None, r) for r in roles if r.shared]
+    for axis in axes:
+        places.extend((axis, role) for role in roles if not role.shared)
+    return places
 
 
 def _check_axes(roles: list[Role], by_name: Mapping[str, Role]) -> None:

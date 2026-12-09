@@ -56,6 +56,8 @@ from geecs_schemas.epics.family import (
     Role,
     TweakHint,
     load_families,
+    pv_name,
+    role_places,
 )
 from geecs_schemas.epics.panel_devices import (
     PANEL_DEVICES_FILENAME,
@@ -279,6 +281,8 @@ __all__ = [
     "Role",
     "TweakHint",
     "load_families",
+    "pv_name",
+    "role_places",
     "REGISTRY_KIND_FAMILIES",
     "PanelDevices",
     "PanelDevice",
