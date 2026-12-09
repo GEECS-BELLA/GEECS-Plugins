@@ -1,9 +1,11 @@
 """The rule, on hand-built DB rows."""
 
+import pytest
 from geecs_schemas import ArchivePolicy, DerivedChannels
 
 from geecs_archiver.archive_set import (
     ArchiveCandidate,
+    PolicyError,
     Sampling,
     classify,
     derive_candidates,
@@ -239,8 +241,18 @@ def test_a_native_include_keeps_its_case_and_passes_the_globs():
     )
     cands = derive_candidates("Undulator", ENDPOINTS, VAR_MAP, SUB_MAP, policy=policy)
     by_pv = {c.pv: c for c in cands}
-    assert by_pv["undulator:bcaveict_charge:charge_pC_RBV"].kind == "include"
+    native = by_pv["undulator:bcaveict_charge:charge_pC_RBV"]
+    assert (native.kind, native.source) == ("include", "include")
     assert "undulator:bcaveict_charge:charge_pc_rbv" not in by_pv
+    assert by_pv["undulator:u_s1h:current"].source == "db"
+
+
+def test_a_cased_include_under_a_gateway_device_is_refused():
+    """The gateway serves every name lowercase: a half-cased GEECS name never connects."""
+    for typo in ("undulator:u_s1h:Current", "undulator:cagateway:Uptime"):
+        policy = ArchivePolicy(include=[typo])
+        with pytest.raises(PolicyError, match="serves every name lowercase"):
+            derive_candidates("Undulator", ENDPOINTS, VAR_MAP, SUB_MAP, policy=policy)
 
 
 def test_exclude_globs_are_case_folded_and_applied_last():

@@ -425,3 +425,15 @@ def test_an_unresolved_registry_device_changes_nothing_on_the_appliance(
     assert rc == cli.EXIT_DRIFT
     assert appliance.paused == [] and appliance.requests == []
     assert "refusing to change the appliance" in capsys.readouterr().err
+
+
+def test_a_native_include_never_connected_names_its_ioc():
+    from geecs_archiver.archive_set import ArchiveCandidate
+    from geecs_archiver.cli import _never_connected
+
+    pv = "undulator:bcaveict_charge:charge_pC_RBV"
+    desired = {
+        pv: (ArchiveCandidate(pv, "", "", "include", "unknown", "include"), None)
+    }
+    line = _never_connected(pv, desired)
+    assert "[include]" in line and "its IOC does not serve it" in line

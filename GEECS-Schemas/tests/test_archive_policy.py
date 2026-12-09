@@ -93,6 +93,7 @@ def test_include_entries_must_be_served_pv_names():
         "undulator:bcaveict_charge:ICT Signal Peak_us_RBV",
         "undulator::charge_pC_RBV",
         "undulator:Charge_RBV",
+        "undulator:dev:foo bar",
     ):
         with pytest.raises(ValidationError, match="not a served PV name"):
             ArchivePolicy(include=[bad])

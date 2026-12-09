@@ -117,17 +117,23 @@ class ArchivePolicy(VersionedSchemaModel):
     def _include_is_spelled_as_served(cls, pvs: list[str]) -> list[str]:
         """An entry is a PV as some server spells it, under a lowercase prefix.
 
-        Two spellings: the CA gateway's (lowercase components joined by ':',
-        an optional ':SP' suffix: a lowercase ':sp' is refused, the gateway
-        never serves it), and a native IOC record's (its experiment and
-        device components lowercase, as ``native_device_prefix`` makes them,
-        then the record's own case: ``undulator:bcaveict_charge:charge_pC_RBV``).
-        A GEECS-cased name (``Undulator:U_S1H:Current``) is neither.
+        Every entry carries only EPICS record-name characters (no space). Two
+        spellings: the CA gateway's (lowercase components joined by ':', an
+        optional ':SP' suffix; in this spelling a lowercase ':sp' is refused,
+        the gateway never serves it), and a native IOC record's (its
+        experiment and device components lowercase, as
+        ``native_device_prefix`` makes them, then the record's own case, where
+        a ':sp' may be the record's: ``undulator:bcaveict_charge:charge_pC_RBV``).
+        A GEECS-cased name (``Undulator:U_S1H:Current``) is neither. Whether a
+        cased entry names a gateway device (``undulator:u_s1h:Current``) only
+        the archiver can tell, against the derived set.
         """
         for pv in pvs:
             body = pv[: -len(":SP")] if pv.endswith(":SP") else pv
             parts = body.split(":")
-            if body == body.lower():
+            if _RECORD_NAME.fullmatch(pv) is None:
+                ok = False
+            elif body == body.lower():
                 ok = len(parts) >= 2 and all(parts) and not body.endswith(":sp")
             else:
                 ok = (
@@ -135,7 +141,6 @@ class ArchivePolicy(VersionedSchemaModel):
                     and all(parts)
                     and parts[0] == parts[0].lower()
                     and parts[1] == parts[1].lower()
-                    and _RECORD_NAME.fullmatch(pv) is not None
                 )
             if not ok:
                 raise ValueError(

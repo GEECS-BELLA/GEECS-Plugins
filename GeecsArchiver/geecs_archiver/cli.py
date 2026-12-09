@@ -32,6 +32,7 @@ from geecs_archiver import config
 from geecs_archiver.archive_set import (
     ArchiveCandidate,
     ArchiveSet,
+    PolicyError,
     Sampling,
     build_archive_set,
     sampling_for,
@@ -81,7 +82,7 @@ def _resolve_url(args: argparse.Namespace) -> str:
 Desired = dict[str, tuple[ArchiveCandidate, Sampling]]
 
 #: What serves each source's PVs, for the never-connected line.
-SERVER = {"db": "the gateway", "registry": "its IOC"}
+SERVER = {"db": "the gateway", "registry": "its IOC", "include": "its IOC"}
 
 
 def _desired(args: argparse.Namespace, experiment: str) -> tuple[Desired, ArchiveSet]:
@@ -121,7 +122,7 @@ def _desired(args: argparse.Namespace, experiment: str) -> tuple[Desired, Archiv
 
 def _report_sources(experiment: str, desired: Desired, archive_set: ArchiveSet) -> str:
     """One line of counts by source, and the registry pass's conflicts and skips on stderr."""
-    counts = {"db": 0, "registry": 0}
+    counts = {"db": 0, "registry": 0, "include": 0}
     for candidate, _ in desired.values():
         counts[candidate.source] = counts.get(candidate.source, 0) + 1
     report = archive_set.registry
@@ -136,7 +137,8 @@ def _report_sources(experiment: str, desired: Desired, archive_set: ArchiveSet) 
     )
     return (
         f"{experiment}: {len(desired)} PVs wanted — db {counts['db']}, "
-        f"registry {counts['registry']}{unchecked}"
+        f"registry {counts['registry']}"
+        f"{f', native include {n}' if (n := counts['include']) else ''}{unchecked}"
     )
 
 
@@ -433,7 +435,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except UsageError as exc:
         print(f"geecs-archiver: {exc}", file=sys.stderr)
         return EXIT_USAGE
-    except (ValidationError, FileNotFoundError, yaml.YAMLError) as exc:
+    except (ValidationError, PolicyError, FileNotFoundError, yaml.YAMLError) as exc:
         # A malformed or missing policy / derived-channels file: refuse to run,
         # as a usage error, never as a traceback with the drift exit code.
         print(
