@@ -202,3 +202,25 @@ def test_status_batches_are_bounded_by_encoded_length() -> None:
         assert encoded <= STATUS_QUERY_MAX
     short = [f"x:{i}" for i in range(250)]
     assert [len(b) for b in _status_batches(short)] == [100, 100, 50]
+
+
+def test_aliases_map_each_alias_to_its_source():
+    def handler(request):
+        assert request.url.path.endswith("/getAllAliases")
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "aliasName": "undulator:p:A:Range_RBV",
+                    "srcPVName": "undulator:p:SCOPE1:A:Range_RBV",
+                },
+                {"aliasName": "", "srcPVName": "undulator:x:y"},
+            ],
+        )
+
+    with MgmtClient(
+        "http://appliance:17665", transport=httpx.MockTransport(handler)
+    ) as c:
+        assert c.get_all_aliases() == {
+            "undulator:p:A:Range_RBV": "undulator:p:SCOPE1:A:Range_RBV"
+        }

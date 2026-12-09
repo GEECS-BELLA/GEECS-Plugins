@@ -299,3 +299,47 @@ def test_verify_returns_early_when_everything_connects():
         clock=lambda: 0.0,
     )
     assert report.ok and report.archived == ["undulator:a:x"] and client.polls == 1
+
+
+def test_a_channel_under_another_name_is_never_paused():
+    """A desired alias is archived under its source; a desired .VAL under its base name."""
+    desired = {"undulator:p:A:Range_RBV": S1, "undulator:z:m1.VAL": S1}
+    aliases = {"undulator:p:A:Range_RBV": "undulator:p:SCOPE1:A:Range_RBV"}
+    archived = [
+        "undulator:p:SCOPE1:A:Range_RBV",
+        "undulator:z:m1",
+        "undulator:a:stale",
+    ]
+    plan = plan_onboarding(
+        desired,
+        statuses=[st(pv) for pv in [*desired, *archived]],
+        archived_pvs=archived,
+        prefix="undulator:",
+        aliases=aliases,
+    )
+    assert plan.to_pause == ["undulator:a:stale"]
+    assert plan.unchanged == sorted(desired)
+
+
+def test_a_never_connected_alias_source_is_not_aborted():
+    plan = plan_onboarding(
+        {"undulator:p:A:Range_RBV": S1},
+        statuses=[st("undulator:p:A:Range_RBV", "Initial sampling", None, None, None)],
+        archived_pvs=[],
+        prefix="undulator:",
+        never_connected=["undulator:p:SCOPE1:A:Range_RBV", "undulator:a:gone"],
+        aliases={"undulator:p:A:Range_RBV": "undulator:p:SCOPE1:A:Range_RBV"},
+    )
+    assert plan.to_abort == ["undulator:a:gone"]
+
+
+def test_a_val_request_on_an_aliased_record_keeps_the_source():
+    """The appliance resolves an alias from the base record, so a .VAL request looks it up there."""
+    plan = plan_onboarding(
+        {"undulator:dev:m1.VAL": S1},
+        statuses=[st("undulator:dev:m1.VAL"), st("undulator:dev:M1")],
+        archived_pvs=["undulator:dev:M1"],
+        prefix="undulator:",
+        aliases={"undulator:dev:m1": "undulator:dev:M1"},
+    )
+    assert plan.to_pause == []

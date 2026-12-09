@@ -211,6 +211,7 @@ def cmd_onboard(args: argparse.Namespace) -> int:  # noqa: C901, PLR0912
             never_connected=[
                 str(r.get("pvName", "")) for r in client.never_connected()
             ],
+            aliases=client.get_all_aliases(),
         )
         if args.no_pause:
             plan.to_pause.clear()
