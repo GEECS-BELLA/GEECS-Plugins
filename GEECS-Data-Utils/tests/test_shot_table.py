@@ -420,6 +420,38 @@ def test_unwitnessed_assigns_by_interval_not_nearest() -> None:
     assert shot_table(start, rows, [late]).record_for_shot["cam"][0] is None
 
 
+def test_an_unwitnessed_last_row_keeps_a_record_later_than_a_period() -> None:
+    """Gated fires seconds apart, the record 1.6 s after each: the last row keeps its own.
+
+    A delayed trigger puts a device's record more than a period after its
+    fire; every row's interval runs to the next fire, so only the last
+    row's — which once closed a period after its fire — could lose it.
+    """
+    n = 5
+    fires = T0 + 10.0 * np.arange(n)
+    rows = pd.DataFrame(
+        {"shot_index": np.arange(1, n + 1), "fire_stamp": fires, "complete": [True] * n}
+    )
+    start = {**START, "shot_clock_column": "fire_stamp", "required": []}
+    scope = _device("scope", fires + LV + 1.6, value=np.arange(float(n)))
+    table = shot_table(start, rows, [scope])
+    assert table.record_for_shot["scope"] == tuple(range(n))
+    assert _flagged(table, "missing:scope") == []
+
+
+def test_an_unwitnessed_last_row_without_a_record_still_reads_missing() -> None:
+    n = 5
+    fires = T0 + 10.0 * np.arange(n)
+    rows = pd.DataFrame(
+        {"shot_index": np.arange(1, n + 1), "fire_stamp": fires, "complete": [True] * n}
+    )
+    start = {**START, "shot_clock_column": "fire_stamp", "required": []}
+    scope = _device("scope", fires[:-1] + LV + 1.6, value=np.arange(n - 1.0))
+    table = shot_table(start, rows, [scope])
+    assert table.record_for_shot["scope"] == (0, 1, 2, 3, None)
+    assert _flagged(table, "missing:scope") == [n]
+
+
 # ------------------------------------------------------- the witness attribute
 def test_an_attribute_one_behind_is_the_measured_lag_not_a_mismatch() -> None:
     rows = _rows(60)

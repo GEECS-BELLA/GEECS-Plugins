@@ -283,9 +283,9 @@ class RunShots:
         The rows the table was built from.
     running : bool
         Built while the run was running: an unwitnessed newest row's fire
-        interval is still open (it closes at the next fire, a period after
-        its own), so the next shot's record could fill it; it reads a gap
-        until the next row exists.
+        interval is still open (it closes at the next fire), so the next
+        shot's record could fill it; it reads a gap until the next row
+        exists.
     """
 
     table: Any
