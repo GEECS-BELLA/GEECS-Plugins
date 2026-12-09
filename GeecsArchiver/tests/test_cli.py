@@ -330,6 +330,25 @@ def test_list_no_db_derives_the_registry_offline(tmp_path, monkeypatch, capsys):
     assert "db 0, registry 14 (DB not read" in captured.err
 
 
+def test_list_prints_a_native_include(tmp_path, monkeypatch, capsys):
+    """A PV only the policy names is listed in plain text, as in JSON."""
+    configs_checkout(tmp_path, monkeypatch, native="devices: {}\n")
+    policy = tmp_path / "archive_policy.yaml"
+    policy.write_text(
+        "schema_version: 1\ninclude: [undulator:bcaveict_charge:charge_pC_RBV]\n"
+    )
+    argv = ["list", "--experiment", "Undulator", "--no-db", "--policy", str(policy)]
+    assert cli.main(argv) == 0
+    captured = capsys.readouterr()
+    (line,) = captured.out.splitlines()
+    assert line.split()[:3] == [
+        "undulator:bcaveict_charge:charge_pC_RBV",
+        "include",
+        "include",
+    ]
+    assert "native include 1" in captured.err
+
+
 def test_list_json_carries_the_source(tmp_path, monkeypatch, capsys):
     configs_checkout(
         tmp_path, monkeypatch, native="devices:\n  M: {kind: epics_motor, axes: [x]}\n"

@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from typing import get_args
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from geecs_archiver.archive_set import (
     ArchiveSet,
     PolicyError,
     Sampling,
+    Source,
     build_archive_set,
     sampling_for,
 )
@@ -175,8 +177,9 @@ def cmd_list(args: argparse.Namespace) -> int:
         )
         print()
     else:
-        # The registry's PVs after the DB's, so the native set reads as one block.
-        for source in ("db", "registry"):
+        # Grouped by source in Source's order (the DB's, the registry's, the
+        # native includes'), so each set reads as one block and none is left out.
+        for source in get_args(Source):
             for pv, (c, s) in desired.items():
                 if c.source == source:
                     print(
