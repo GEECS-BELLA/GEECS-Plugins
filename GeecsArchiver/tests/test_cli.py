@@ -330,6 +330,25 @@ def test_list_no_db_derives_the_registry_offline(tmp_path, monkeypatch, capsys):
     assert "db 0, registry 14 (DB not read" in captured.err
 
 
+def test_list_prints_a_native_include(tmp_path, monkeypatch, capsys):
+    """A PV only the policy names is listed in plain text, as in JSON."""
+    configs_checkout(tmp_path, monkeypatch, native="devices: {}\n")
+    policy = tmp_path / "archive_policy.yaml"
+    policy.write_text(
+        "schema_version: 1\ninclude: [undulator:bcaveict_charge:charge_pC_RBV]\n"
+    )
+    argv = ["list", "--experiment", "Undulator", "--no-db", "--policy", str(policy)]
+    assert cli.main(argv) == 0
+    captured = capsys.readouterr()
+    (line,) = captured.out.splitlines()
+    assert line.split()[:3] == [
+        "undulator:bcaveict_charge:charge_pC_RBV",
+        "include",
+        "include",
+    ]
+    assert "native include 1" in captured.err
+
+
 def test_list_json_carries_the_source(tmp_path, monkeypatch, capsys):
     configs_checkout(
         tmp_path, monkeypatch, native="devices:\n  M: {kind: epics_motor, axes: [x]}\n"
@@ -425,3 +444,15 @@ def test_an_unresolved_registry_device_changes_nothing_on_the_appliance(
     assert rc == cli.EXIT_DRIFT
     assert appliance.paused == [] and appliance.requests == []
     assert "refusing to change the appliance" in capsys.readouterr().err
+
+
+def test_a_native_include_never_connected_names_its_ioc():
+    from geecs_archiver.archive_set import ArchiveCandidate
+    from geecs_archiver.cli import _never_connected
+
+    pv = "undulator:bcaveict_charge:charge_pC_RBV"
+    desired = {
+        pv: (ArchiveCandidate(pv, "", "", "include", "unknown", "include"), None)
+    }
+    line = _never_connected(pv, desired)
+    assert "[include]" in line and "its IOC does not serve it" in line

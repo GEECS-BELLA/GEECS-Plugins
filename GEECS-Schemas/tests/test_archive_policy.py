@@ -76,11 +76,24 @@ def test_registered_as_a_config_kind():
 
 
 def test_include_entries_must_be_served_pv_names():
-    ArchivePolicy(include=["undulator:u_s1h:current", "undulator:u_s1h:current:SP"])
+    ArchivePolicy(
+        include=[
+            "undulator:u_s1h:current",
+            "undulator:u_s1h:current:SP",
+            "undulator:bcaveict_charge:charge_pC_RBV",
+            "undulator:bcaveict_charge:ICT_Signal_Peak_us_RBV",
+            "undulator:uc_ghostfocus:cam1:AsynIO.CNCT",
+        ]
+    )
     for bad in (
         "Undulator:CAGateway:devices_connected",
+        "undulator:U_S1H:Current",
         "nocolon",
         "undulator:u_s1h:current:sp",
+        "undulator:bcaveict_charge:ICT Signal Peak_us_RBV",
+        "undulator::charge_pC_RBV",
+        "undulator:Charge_RBV",
+        "undulator:dev:foo bar",
     ):
         with pytest.raises(ValidationError, match="not a served PV name"):
             ArchivePolicy(include=[bad])
