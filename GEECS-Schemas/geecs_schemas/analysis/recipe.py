@@ -188,7 +188,8 @@ class LineInput(_InputBase):
     stitch_at: Optional[List[float]] = Field(
         None,
         description=(
-            "Stitch cuts in x, one per sibling, increasing: the input's trace "
+            "Stitch cuts in the files' own x (before x_scale), one per "
+            "sibling, increasing: the input's trace "
             "and its siblings, in the order listed, are the segments from low "
             "x to high, and each keeps only its own window — the first x < "
             "stitch_at[0], the k-th stitch_at[k-1] <= x < stitch_at[k], the "

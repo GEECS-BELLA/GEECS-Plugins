@@ -115,7 +115,8 @@ the input folder's suffix, so its own timestamp column joins its own files
 names) — and `load` returns the input's trace joined with each sibling's
 same-shot trace, sorted by x with the legacy sort. A shot or folder a
 sibling lacks is stitched without it, with a warning. With `input.stitch_at`
-(the document's `stitch_cuts`: one cut per sibling, the segments in authored
+(the document's `stitch_cuts`: one cut per sibling in the files' own x,
+before `x_scale`; the segments in authored
 order from low x to high) each segment keeps only its half-open window
 (`core_source.stitch_window`; a sample at a cut is the higher segment's)
 before the join, so an overlap is cut rather than interleaved; a missing

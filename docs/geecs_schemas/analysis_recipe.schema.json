@@ -555,7 +555,7 @@
             }
           ],
           "default": null,
-          "description": "Stitch cuts in x, one per sibling, increasing: the input's trace and its siblings, in the order listed, are the segments from low x to high, and each keeps only its own window \u2014 the first x < stitch_at[0], the k-th stitch_at[k-1] <= x < stitch_at[k], the last x >= its cut \u2014 so where two cameras overlap only one is kept. Unset joins every sample of every segment.",
+          "description": "Stitch cuts in the files' own x (before x_scale), one per sibling, increasing: the input's trace and its siblings, in the order listed, are the segments from low x to high, and each keeps only its own window \u2014 the first x < stitch_at[0], the k-th stitch_at[k-1] <= x < stitch_at[k], the last x >= its cut \u2014 so where two cameras overlap only one is kept. Unset joins every sample of every segment.",
           "title": "Stitch At"
         }
       },
