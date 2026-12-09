@@ -317,7 +317,7 @@ class ProgressOut(BaseModel):
     )
     current_rate_hz: Optional[float] = Field(
         default=None,
-        description="1 / the latest period: two fires of one bin, less the gate hold",
+        description="1 / the latest period: two fires of one bin, the gate hold included (the achieved rep rate)",
     )
     waiting_on: Optional[str] = Field(
         default=None,
@@ -329,7 +329,7 @@ class ProgressOut(BaseModel):
     )
     worker_s: Optional[float] = Field(
         default=None,
-        description="The latest period less the previous shot's wait: the worker's own time, any throttle included",
+        description="The latest period less its gate hold and the previous shot's wait: the worker's own time, any throttle included",
     )
     slowest: list[SlowDevice] = Field(
         default_factory=list,

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from geecs_bluesky.qs_client import FAILED_MOVE_LOG_PREFIX
 from geecs_bluesky.qs_client.progress import ProgressStream, RunProgress
 
@@ -149,13 +151,13 @@ def test_the_last_device_to_deliver_and_the_rate() -> None:
 
 
 def test_no_period_spans_a_step_a_pause_or_an_interrupted_row() -> None:
-    """Periods within a bin only, less the gate hold; a pause or an interrupted row breaks them."""
+    """Periods within a bin only, the gate hold included; a pause or an interrupted row breaks them."""
     stream = ProgressStream(clock=lambda: 3.0)
     _rows(
         stream,
         [
             _row(100.0),
-            _row(101.5, gate_hold_s=0.5),  # 1.5 s, 0.5 of it the gate: 1.0
+            _row(101.5, gate_hold_s=0.5),  # 1.5 s fire to fire, the gate's 0.5 included
             _row(110.0, bin_number=2),  # a step move: no period
             _row(111.0, bin_number=2, after_pause=True),  # across a pause
             _row(112.0, "CAM-Wedge", 5.0, bin_number=2, interrupted=True),
@@ -163,7 +165,10 @@ def test_no_period_spans_a_step_a_pause_or_an_interrupted_row() -> None:
         ],
     )
     snap = stream.snapshot()
-    assert snap.current_rate_hz == 1.0  # still the first bin's period
+    assert snap.current_rate_hz == pytest.approx(
+        1 / 1.5
+    )  # still the first bin's period
+    assert snap.worker_s == pytest.approx(1.0)  # the hold is not the worker's time
     assert snap.slowest == []  # the interrupted row's arrivals say nothing
     stream.on_document(
         "event",

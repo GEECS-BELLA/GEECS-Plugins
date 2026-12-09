@@ -308,7 +308,7 @@
   }
 
   // The rows' timing, reduced by the shared progress stream (periods within
-  // a bin, less gate holds, none across a pause): shown, never a gate.
+  // a bin, gate holds included, none across a pause): shown, never a gate.
   function renderRate(p) {
     function s(x) { return x.toFixed(2) + " s"; }
     $("lv-rate").textContent = p.current_rate_hz == null ? "—" : p.current_rate_hz.toFixed(2) + " Hz";

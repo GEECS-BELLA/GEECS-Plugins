@@ -66,8 +66,9 @@ class RunProgress(BaseModel):
     ``fire_stamp``, ``bin_number``, ``gate_hold_s``, ``after_pause``,
     ``interrupted``, ``slowest_device`` and ``slowest_s`` (a strict run's
     shot table; ``None`` / empty for a run without them).  A period is the
-    time between two fires of one bin, less the later one's gate hold;
-    none spans a step move, a pause or an interrupted row.
+    time between two fires of one bin, the gate hold included: the rate is
+    the rep rate the run achieved.  None spans a step move, a pause or an
+    interrupted row.
     """
 
     available: bool = False
@@ -87,7 +88,7 @@ class RunProgress(BaseModel):
         default=None,
         description=(
             "1 / the latest period: two consecutive fires of one bin, "
-            "less the gate hold"
+            "the gate hold included (the achieved rep rate)"
         ),
     )
     waiting_on: Optional[str] = Field(
@@ -102,8 +103,8 @@ class RunProgress(BaseModel):
     )
     worker_s: Optional[float] = Field(
         default=None,
-        description="The latest period less the previous row's wait: the worker's "
-        "reads, row, collects and any throttle",
+        description="The latest period less its gate hold and the previous row's "
+        "wait: the worker's reads, row, collects and any throttle",
     )
     slowest: list[SlowDevice] = Field(
         default_factory=list,
@@ -412,12 +413,14 @@ class _RowTiming:
                 and not interrupted
                 and not row.get("after_pause")
             ):
-                period = fired - prev[1] - (_finite(row.get("gate_hold_s")) or 0.0)
-                if period > 0:
-                    self.period = period
-                    # The period's part not spent waiting for the previous
-                    # row's devices; nothing required: all of it.
-                    self.worker = max(0.0, period - (self.last_wait or 0.0))
+                # The rate is fire to fire, a gate hold included: the rep
+                # rate the run achieved.  The worker's share leaves the hold
+                # out (the server's time, not the worker's) and the wait for
+                # the previous row's devices; nothing required: all the rest.
+                period = fired - prev[1]
+                self.period = period
+                held = _finite(row.get("gate_hold_s")) or 0.0
+                self.worker = max(0.0, period - held - (self.last_wait or 0.0))
             self.prev = (seq, fired, row.get("bin_number"), interrupted)
         device = row.get("slowest_device")
         delay = _finite(row.get("slowest_s"))
