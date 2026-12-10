@@ -39,6 +39,7 @@ from geecs_schemas.experiment_defaults import ExperimentDefaults
 from geecs_schemas.home_layout import HomeLayout
 from geecs_schemas.optimizer_config import DiagnosticMeasurement, OptimizerConfig
 from geecs_schemas.preset import Preset
+from geecs_schemas.scan_type import ScanType
 from geecs_schemas.screens import Screen
 from geecs_schemas.setup import Setup, SetupApplyStep
 from geecs_schemas.storage import yaml_stem
@@ -52,6 +53,7 @@ REFERS_TO: dict[str, tuple[str, ...]] = {
     "screen": ("setup",),
     "home_layout": ("screen",),
     "analysis_group": ("analysis_recipe", "himg_job", "scalar_job"),
+    "scan_type": ("analysis_recipe",),
 }
 
 #: How a kind's reader resolves the name it is given, where that is not the literal stem.
@@ -96,6 +98,8 @@ def references(document: BaseModel) -> list[tuple[str, str]]:
         out += [("screen", s) for area in document.areas for s in area.screens]
     elif isinstance(document, AnalysisGroup):
         out += [("analysis_recipe", r.ref) for r in document.analyzers]
+    elif isinstance(document, ScanType):
+        out += [("analysis_recipe", r) for r in document.recipes]
     return list(
         dict.fromkeys((kind, READ_AS.get(kind, str)(name)) for kind, name in out)
     )

@@ -87,6 +87,7 @@ def test_the_catalogue_says_which_kinds_start_blank(client: TestClient) -> None:
     assert bool(blank["analysis_recipe"]) and bool(blank["analysis_group"])
     assert bool(blank["scalar_job"])
     assert bool(blank["optimizer_config"])
+    assert bool(blank["scan_type"])
     assert (blank["himg_job"], blank["setup"], blank["preset"]) == ("", "", "")
 
 
@@ -145,3 +146,18 @@ def test_a_per_experiment_place_is_offered_only_in_an_owned_experiment(tmp_path:
     with pytest.raises(Refused) as refused:
         check_owned(store, own, "optimizer_config", "Other", "Focus.yaml", create=True)
     assert refused.value.status == 403
+
+
+def test_a_scan_type_blank_is_a_label_and_its_stem_must_be_a_tag() -> None:
+    """A type's stem is its logbook tag (#type-<stem>), so a stem a tag cannot carry is no draft."""
+    import pytest
+
+    from geecs_configurator.blank import schema_blank
+
+    assert schema_blank("scan_type", "energy-scan", "", "", {}) == {
+        "schema_version": 1,
+        "label": "energy-scan",
+        "recipes": [],
+    }
+    with pytest.raises(ValueError, match="scan type"):
+        schema_blank("scan_type", "Energy.scan", "", "", {})

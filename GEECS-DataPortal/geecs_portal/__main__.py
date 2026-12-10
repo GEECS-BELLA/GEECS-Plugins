@@ -131,7 +131,8 @@ def main() -> None:
         help=(
             "the configs repo's root (the share's clone, or the configurator's "
             "live checkout): the Plot tab's shared sets are read from the "
-            "experiment's plot_settings/ folder there. Omitted = no shared sets"
+            "experiment's plot_settings/ folder there, and the Analysis tab's "
+            "scan types from its scan_types/ folder. Omitted = neither"
         ),
     )
     parser.add_argument(
@@ -242,6 +243,7 @@ def main() -> None:
     from geecs_portal.app import create_app
     from geecs_portal.cache import CachingScanCatalog
     from geecs_portal.plotter.app import create_app as create_plotter
+    from geecs_portal.type_plots import scan_types_folder
 
     # Completed runs are immutable: cache their details so plot/image
     # requests stop re-reading them. With Tiled, scan folders no Tiled run
@@ -277,6 +279,11 @@ def main() -> None:
         ),
         logbook_browser_url=args.logbook_browser_url,
         configurator_url=args.configurator_browser_url,
+        scan_types_dir=(
+            scan_types_folder(Path(args.configs_root), args.experiment)
+            if args.configs_root and args.experiment
+            else None
+        ),
     )
     server = uvicorn.Server(
         uvicorn.Config(

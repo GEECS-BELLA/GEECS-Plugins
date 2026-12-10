@@ -93,6 +93,11 @@ from geecs_schemas.plot_settings import (
     PlotterSettings,
     ScanRef,
 )
+from geecs_schemas.scan_type import (
+    SCAN_TYPES_FOLDER,
+    ScanType,
+    scan_type_tag,
+)
 from geecs_schemas.experiment_defaults import (
     EXPERIMENT_DEFAULTS_FILENAME,
     ExperimentDefaults,
@@ -309,6 +314,10 @@ __all__ = [
     "ImageCamera",
     "ScanRef",
     "PLOT_SETTINGS_FOLDER",
+    # scan_type (what kind of scan, and the figures it posts: <experiment>/scan_types/<name>.yaml)
+    "ScanType",
+    "SCAN_TYPES_FOLDER",
+    "scan_type_tag",
     # experiment_defaults
     "ExperimentDefaults",
     "EXPERIMENT_DEFAULTS_FILENAME",
@@ -407,6 +416,7 @@ SCHEMA_REGISTRY: dict[str, type[VersionedSchemaModel]] = {
     "screen": Screen,
     "home_layout": HomeLayout,
     "plot_settings": PlotterSettings,
+    "scan_type": ScanType,
     "analysis_recipe": AnalysisRecipe,
     "analysis_group": AnalysisGroup,
     "himg_job": HimgJob,
