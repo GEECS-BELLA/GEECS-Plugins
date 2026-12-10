@@ -263,6 +263,10 @@
     reader.onerror = () => reject(reader.error || new Error("could not read the PNG"));
     reader.readAsDataURL(blob);
   });
+  // The same picture for a headless render (plot_tools.js' GeecsRender):
+  // rejects with "still being read" until every shown tile has its picture.
+  window.GeecsExport.grid = () => render().then(dataUrl);
+  window.GeecsExport.title = () => holder.dataset.title || "images";
   sendButton?.addEventListener("click", () => {
     if (!window.PlotTools || !window.PlotTools.sendable) { toast("Sending to the logbook is not set up on this portal"); return; }
     window.PlotTools.openSendImage(() => render().then(dataUrl), holder.dataset.title);

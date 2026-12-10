@@ -89,12 +89,14 @@ from geecs_schemas.home_layout import (
 )
 from geecs_schemas.plot_settings import (
     PLOT_SETTINGS_FOLDER,
+    PLOT_SETTINGS_STEM,
     ImageCamera,
     PlotterSettings,
     ScanRef,
 )
 from geecs_schemas.scan_type import (
     SCAN_TYPES_FOLDER,
+    PlotSetRef,
     ScanType,
     scan_type_tag,
 )
@@ -314,8 +316,10 @@ __all__ = [
     "ImageCamera",
     "ScanRef",
     "PLOT_SETTINGS_FOLDER",
+    "PLOT_SETTINGS_STEM",
     # scan_type (what kind of scan, and the figures it posts: <experiment>/scan_types/<name>.yaml)
     "ScanType",
+    "PlotSetRef",
     "SCAN_TYPES_FOLDER",
     "scan_type_tag",
     # experiment_defaults

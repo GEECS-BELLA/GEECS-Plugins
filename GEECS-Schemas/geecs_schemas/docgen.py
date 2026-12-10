@@ -372,6 +372,9 @@ description: Gas-jet energy scans; magnetic spectrometer and charge.
 recipes:                         # their summary figures are posted, in this order
   - py-magspec
   - ict-charge
+plot_sets:                       # shared Plot-page sets (plot_settings/<set>.yaml), drawn on the scan
+  - {set: charge-vs-param}              # page: plot (the XY plot or 2-D map, as the set's view says)
+  - {set: magspec-strip, page: images}  # the Images page's grid
 """,
     "analysis_recipe": """\
 schema_version: 3

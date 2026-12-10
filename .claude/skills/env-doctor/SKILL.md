@@ -49,7 +49,7 @@ diagnose the package the current task is about.
    | `GeecsCAGateway` | `poetry install` (path-deps geecs-core) |
    | `GEECS-Core` | `poetry install` (self-contained) |
    | `GEECS-LogTriage` | `poetry install` |
-   | `GEECS-DataPortal` | `poetry install --with dev,contract --extras analysis` |
+   | `GEECS-DataPortal` | `poetry install --with dev,contract --extras "analysis render"` |
    | `GeecsControlRoom` | `poetry install --with dev,contract` |
 
    Symptom of missing `ca`: the whole GeecsBluesky mock-device test layer

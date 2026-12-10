@@ -2,8 +2,9 @@
 
 ``<experiment>/scan_types/<name>.yaml`` in the configs repository. An
 operator names a scan's type; the Data Portal then runs the type's
-recipes on that scan (those whose outputs are not there yet) and posts
-their summary figures into one agent draft on the scan's logbook card.
+recipes on that scan (those whose outputs are not there yet), draws the
+type's plot sets (the Plot and Images pages' shared settings sets) on it,
+and posts every figure into one agent draft on the scan's logbook card.
 
 The file's stem is the type's identity: the logbook tag that names it is
 ``#type-<stem>`` (:func:`scan_type_tag`), derived and never stored, so the
@@ -18,7 +19,8 @@ from typing import ClassVar, Literal, Optional
 
 from pydantic import Field, field_validator
 
-from geecs_schemas._base import Tier, VersionedSchemaModel
+from geecs_schemas._base import SchemaModel, Tier, VersionedSchemaModel
+from geecs_schemas.plot_settings import PLOT_SETTINGS_STEM
 
 #: The types' folder in the experiment's configs folder.
 SCAN_TYPES_FOLDER = "scan_types"
@@ -48,6 +50,34 @@ def scan_type_tag(stem: str) -> str:
     return SCAN_TYPE_TAG_PREFIX + stem
 
 
+class PlotSetRef(SchemaModel):
+    """A shared settings set of the Data Portal's Plot pages, drawn on the scan."""
+
+    set: str = Field(
+        description=(
+            "The shared set's file stem in plot_settings/ (the portal shows it "
+            "as 'shared/<stem>'); drawn with its own settings, on this scan."
+        ),
+    )
+    page: Literal["plot", "images"] = Field(
+        "plot",
+        description=(
+            "Which page draws it: 'plot' (the XY plot or the 2-D map, as the "
+            "set's own view says) or 'images' (the image strip's grid)."
+        ),
+    )
+
+    @field_validator("set")
+    @classmethod
+    def _a_shared_stem(cls, value: str) -> str:
+        if not PLOT_SETTINGS_STEM.fullmatch(value):
+            raise ValueError(
+                f"{value!r} is not a shared set's file stem: lower-case letters, "
+                "digits, '.', '_' and '-', starting with a letter or digit"
+            )
+        return value
+
+
 class ScanType(VersionedSchemaModel):
     """A kind of scan, and the analysis figures it posts to the scan's logbook entry."""
 
@@ -70,6 +100,22 @@ class ScanType(VersionedSchemaModel):
         ),
     )
 
+    plot_sets: list[PlotSetRef] = Field(
+        [],
+        description=(
+            "Plot and Images page pictures, each a shared settings set drawn on "
+            "the scan as the page draws it; posted after the recipes' figures."
+        ),
+    )
+
+    @field_validator("plot_sets")
+    @classmethod
+    def _each_plot_once(cls, plot_sets: list[PlotSetRef]) -> list[PlotSetRef]:
+        pairs = [(p.set, p.page) for p in plot_sets]
+        if len(set(pairs)) != len(pairs):
+            raise ValueError("a plot set is named twice on the same page")
+        return plot_sets
+
     @field_validator("recipes")
     @classmethod
     def _each_recipe_once(cls, recipes: list[str]) -> list[str]:
@@ -88,6 +134,7 @@ __all__ = [
     "SCAN_TYPES_FOLDER",
     "SCAN_TYPE_STEM",
     "SCAN_TYPE_TAG_PREFIX",
+    "PlotSetRef",
     "ScanType",
     "scan_type_tag",
 ]

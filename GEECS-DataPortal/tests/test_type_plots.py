@@ -16,11 +16,12 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from geecs_data_utils.scan_info import analysis_folder_for
 from geecs_data_utils.testing import write_closed
-from geecs_portal import analysis_runs, type_plots
+from geecs_portal import analysis_runs, render, type_plots
 from geecs_portal.app import create_app
 from test_app import FakeCatalog, _detail
 
@@ -79,6 +80,19 @@ def configs(tmp_path) -> tuple[Path, Path]:
         yaml.safe_dump({"recipes": ["UC_Crop", "UC_Missing", "UC_Compact"]})
     )
     (types / "empty.yaml").write_text(yaml.safe_dump({"recipes": ["UC_Missing"]}))
+    (types / "plotted.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "label": "Plotted",
+                "recipes": ["UC_Crop"],
+                "plot_sets": [
+                    {"set": "charge"},
+                    {"set": "strip", "page": "images"},
+                    {"set": "broken"},
+                ],
+            }
+        )
+    )
     return tree, types
 
 
@@ -120,7 +134,38 @@ def logbook(tmp_path: Path) -> TestClient:
     return TestClient(app, base_url=URL)
 
 
-def _portal(scan_folder, configs, logbook=None, *, types=True):
+class Pages:
+    """The renderer seam: answers each page as the browser would, records the URLs."""
+
+    def __init__(self):
+        self.urls: list[str] = []
+
+    def __call__(self, url: str) -> render.Rendered:
+        self.urls.append(url)
+        if "broken" in url:
+            raise render.RenderFailed("the set's 2-D map names no value or axes")
+        images = "/plot/images" in url
+        return render.Rendered(
+            png=_PNG,
+            caption="Scan002 strip" if images else "charge vs jet",
+            set_name="shared/strip" if images else "shared/charge",
+            settings={"x": "jet", "y": "charge"},
+            source_url=url,
+            fits=[]
+            if images
+            else [
+                {
+                    "title": "Y Linear fit",
+                    "formula": "c0 + c1·x",
+                    "terms": [["c1", "2.0 ± 0.1"]],
+                    "r2": 0.99,
+                    "points": 12,
+                }
+            ],
+        )
+
+
+def _portal(scan_folder, configs, logbook=None, *, types=True, pages=None):
     pytest.importorskip("scan_analysis")  # the summary classification is ScanAnalysis'
     tree, types_dir = configs
     catalog = FakeCatalog()
@@ -136,6 +181,9 @@ def _portal(scan_folder, configs, logbook=None, *, types=True):
         logbook_url=URL,
         logbook_client=logbook,
         scan_types_dir=types_dir if types else None,
+        plotter=FastAPI() if pages is not None else None,
+        renderer=pages,
+        render_base="http://portal.test",
     )
     return TestClient(app), analyses
 
@@ -232,7 +280,12 @@ class TestLadder:
     def test_the_listing_offers_the_types(self, scan_folder, configs):
         portal, _ = _portal(scan_folder, configs)
         listed = portal.get(f"/api/run/{UID}/type-plots").json()
-        assert [t["id"] for t in listed["types"]] == ["empty", "energy", "mixed"]
+        assert [t["id"] for t in listed["types"]] == [
+            "empty",
+            "energy",
+            "mixed",
+            "plotted",
+        ]
         energy = next(t for t in listed["types"] if t["id"] == "energy")
         assert energy["title"] == "Energy scan"
         assert energy["recipes"] == ["UC_Crop", "UC_Spec"]
@@ -410,3 +463,146 @@ class TestRace:
             assert theirs["status"] == "kept" and "![" in theirs["body_md"]
         fresh = racing.get(f"/api/entries/{fresh_id}").json()
         assert fresh["status"] == "draft" and fresh["body_md"].count("![") == 4
+
+
+class TestPlotSets:
+    def test_each_set_is_drawn_on_this_scan_and_frozen_beside_its_picture(
+        self, scan_folder, configs, logbook
+    ):
+        pages = Pages()
+        portal, _ = _portal(scan_folder, configs, logbook, pages=pages)
+        listed = portal.get(f"/api/run/{UID}/type-plots").json()["types"]
+        (plotted,) = [t for t in listed if t["id"] == "plotted"]
+        assert plotted["plot_sets"][1] == {"set": "strip", "page": "images"}
+        assert _post(portal, "plotted").status_code == 202
+        job = _wait(portal, "plotted")
+        assert job["state"] == "done" and job["degraded"], job
+        assert pages.urls == [
+            f"http://portal.test/plot/?day={DAY}&scan=2&set=shared%2Fcharge",
+            f"http://portal.test/plot/images?day={DAY}&scan=2&set=shared%2Fstrip",
+            f"http://portal.test/plot/?day={DAY}&scan=2&set=shared%2Fbroken",
+        ]
+        (draft,) = _drafts(logbook)
+        body = draft["body_md"]
+        # recipe figures first, then the sets in the type's order
+        assert body.count("![") == 4
+        images = [line for line in body.splitlines() if line.startswith("![")]
+        assert [i.split(" · ")[0] for i in images] == ["![UC_Crop", "![UC_Crop", "![charge vs jet", "![Scan002 strip"]  # fmt: skip
+        # the broken set is a note; the others still go
+        assert "shared/broken (plot): the set's 2-D map names no value or axes" in body
+        # each picture's set frozen beside it, linked above the images, and the fit as text
+        settings_line = next(
+            line
+            for line in body.splitlines()
+            if line.startswith("Plot settings as sent:")
+        )
+        assert settings_line.count("](attachments/") == 2
+        assert "c1 = 2.0 ± 0.1" in body and "r² = 0.9900" in body
+        assert body.index("Plot settings as sent:") < body.index("![")
+        frozen_link = settings_line.split("](", 2)[1].split(")")[0]
+        frozen = logbook.get(f"/{frozen_link}").json()
+        assert frozen["kind"] == "plot_settings" and frozen["scan"] == 2
+        assert frozen["set"] == "shared/charge" and frozen["settings"]["y"] == "charge"
+
+    def test_without_a_renderer_the_sets_are_listed_not_posted(
+        self, scan_folder, configs, logbook
+    ):
+        portal, _ = _portal(scan_folder, configs, logbook)
+        _post(portal, "plotted")
+        job = _wait(portal, "plotted")
+        assert job["state"] == "done" and job["degraded"], job
+        (draft,) = _drafts(logbook)
+        assert draft["body_md"].count("![") == 2  # the recipe's figures alone
+        assert (
+            "shared/strip (images): the plot pages are not mounted" in draft["body_md"]
+        )
+
+
+class TestRender:
+    def test_the_portal_dials_itself_without_its_root_path(self):
+        from geecs_portal.__main__ import render_url
+
+        assert render_url("0.0.0.0", 8200) == "http://127.0.0.1:8200"
+        assert render_url("10.0.0.5", 8200) == "http://10.0.0.5:8200"
+
+    @pytest.mark.parametrize(
+        ("url", "bare"),
+        [
+            ("http://h:1/portal/plot/?a=1", "http://h:1/plot/?a=1"),
+            ("http://h:1/portal", "http://h:1/"),
+            ("http://h:1/portalx/plot/", None),
+            ("http://h:1/plot/", None),
+        ],
+    )
+    def test_the_prefix_comes_off_a_path_that_carries_it(self, url, bare):
+        assert render._without_prefix(url, "/portal/") == bare
+        assert render._without_prefix(url, "") is None
+
+    def test_a_playwright_error_reads_as_the_pages_words(self):
+        assert render._reason(Exception("Page.evaluate: Error: the set could not be read\ncall log")) == "the set could not be read"  # fmt: skip
+        missing = render._reason(Exception("BrowserType.launch: Executable doesn't exist at /home/x/.cache/ms-playwright/c"))  # fmt: skip
+        assert "playwright install chromium" in missing and "/home" not in missing
+
+    def test_the_page_url_names_the_shared_set_and_the_scan(self):
+        assert (
+            render.page_url(
+                "http://h:8200/",
+                page="images",
+                set_stem="mag",
+                day="2026-07-13",
+                scan=4,
+            )
+            == "http://h:8200/plot/images?day=2026-07-13&scan=4&set=shared%2Fmag"
+        )
+
+    def test_a_page_answer_without_a_png_is_refused(self):
+        with pytest.raises(render.RenderFailed):
+            render._rendered({"image": "data:image/jpeg;base64,AA==", "settings": {}})
+        with pytest.raises(render.RenderFailed):
+            render._rendered({"image": "data:image/png;base64,AA==", "settings": None})
+
+    def test_the_answer_is_decoded(self):
+        image = "data:image/png;base64," + base64.b64encode(_PNG).decode()
+        shown = render._rendered(
+            {
+                "image": image,
+                "caption": "c",
+                "set": "shared/a",
+                "settings": {"x": 1},
+                "fits": [{"title": "t"}, "junk"],
+            }  # fmt: skip
+        )
+        assert shown.png == _PNG and shown.set_name == "shared/a"
+        assert shown.fits == [{"title": "t"}]
+
+    @pytest.mark.parametrize(("method", "passes"), [("GET", True), ("HEAD", True), ("POST", False), ("PUT", False)])  # fmt: skip
+    def test_only_reads_leave_the_page(self, method, passes):
+        calls = []
+
+        class Route:
+            class request:
+                url = "http://portal.test/plot/api/settings/x"
+
+            def continue_(self):
+                calls.append("continue")
+
+            def abort(self):
+                calls.append("abort")
+
+        Route.request.method = method
+        render._get_only(Route())
+        assert calls == ["continue" if passes else "abort"]
+
+    def test_a_fit_the_send_would_refuse_is_left_out_with_a_note(self):
+        from geecs_portal.routes.type_plots import _sent_fits
+
+        notes: list[str] = []
+        sent = _sent_fits(
+            [{"title": "Y fit", "terms": [["c", "1 ± 0"]], "points": 3}, {"title": ""}],
+            "shared/a (plot)",
+            notes,
+        )
+        assert [f.title for f in sent] == ["Y fit"] and sent[0].terms == (
+            ("c", "1 ± 0"),
+        )
+        assert notes == ["shared/a (plot): a fit's numbers could not be read, left out"]

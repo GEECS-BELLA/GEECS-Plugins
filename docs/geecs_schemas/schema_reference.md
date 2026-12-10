@@ -1320,6 +1320,7 @@ A kind of scan, and the analysis figures it posts to the scan's logbook entry.
 | `label` | `str` | no | '' | What operators pick, e.g. 'Energy scan'; empty: the file's name. |
 | `description` | `str (optional)` | no | None | When a scan is of this type. |
 | `recipes` | `list[str]` | no | [] | The analyses whose summary figures are posted, by their id in the analyzers tree, in the order the figures appear. |
+| `plot_sets` | `list[PlotSetRef]` | no | [] | Plot and Images page pictures, each a shared settings set drawn on the scan as the page draws it; posted after the recipes' figures. |
 
 Example:
 
@@ -1331,7 +1332,19 @@ description: Gas-jet energy scans; magnetic spectrometer and charge.
 recipes:                         # their summary figures are posted, in this order
   - py-magspec
   - ict-charge
+plot_sets:                       # shared Plot-page sets (plot_settings/<set>.yaml), drawn on the scan
+  - {set: charge-vs-param}              # page: plot (the XY plot or 2-D map, as the set's view says)
+  - {set: magspec-strip, page: images}  # the Images page's grid
 ```
+
+### PlotSetRef
+
+A shared settings set of the Data Portal's Plot pages, drawn on the scan.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `set` | `str` | yes | — | The shared set's file stem in plot_settings/ (the portal shows it as 'shared/<stem>'); drawn with its own settings, on this scan. |
+| `page` | `'plot' \| 'images'` | no | 'plot' | Which page draws it: 'plot' (the XY plot or the 2-D map, as the set's own view says) or 'images' (the image strip's grid). |
 
 ## `analysis_recipe`
 

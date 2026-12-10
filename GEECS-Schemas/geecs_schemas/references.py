@@ -53,7 +53,7 @@ REFERS_TO: dict[str, tuple[str, ...]] = {
     "screen": ("setup",),
     "home_layout": ("screen",),
     "analysis_group": ("analysis_recipe", "himg_job", "scalar_job"),
-    "scan_type": ("analysis_recipe",),
+    "scan_type": ("analysis_recipe", "plot_settings"),
 }
 
 #: How a kind's reader resolves the name it is given, where that is not the literal stem.
@@ -100,6 +100,7 @@ def references(document: BaseModel) -> list[tuple[str, str]]:
         out += [("analysis_recipe", r.ref) for r in document.analyzers]
     elif isinstance(document, ScanType):
         out += [("analysis_recipe", r) for r in document.recipes]
+        out += [("plot_settings", p.set) for p in document.plot_sets]
     return list(
         dict.fromkeys((kind, READ_AS.get(kind, str)(name)) for kind, name in out)
     )

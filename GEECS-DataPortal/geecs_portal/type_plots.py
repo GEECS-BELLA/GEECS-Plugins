@@ -54,10 +54,16 @@ from geecs_portal.logbook_send import (
     TIMEOUT_SECONDS,
     LogbookRefused,
     LogbookUnreachable,
+    SentFit,
     _checked,
     _field,
     _text,
+    _upload_settings,
+    fit_item,
+    frozen_settings,
     image_markdown,
+    with_fit_items,
+    with_settings_link,
 )
 
 logger = logging.getLogger(__name__)
@@ -132,8 +138,34 @@ class Figure:
     data: bytes
     filename: str
     content_type: str
-    #: Alt text: which analysis drew it, and the file.
+    #: Alt text: which analysis or settings set drew it.
     caption: str
+    #: A plot set's picture: the set as drawn, frozen beside the image as a
+    #: hand-sent plot's is; ``None`` for an analysis figure.
+    frozen: Optional["FrozenSet"] = None
+
+
+@dataclass(frozen=True)
+class FrozenSet:
+    """What a plot set's picture was drawn from, stored with it."""
+
+    set_name: str
+    settings: dict
+    source_url: str
+    #: The plot's fit tables, written as text in the body as a send writes them.
+    fits: tuple[SentFit, ...] = ()
+
+
+@dataclass
+class Uploaded:
+    """A post's stored attachments, as the body names them."""
+
+    #: ``(caption, attachments/<entry_id>/<file>)`` per figure, in order.
+    links: list[tuple[str, str]] = field(default_factory=list)
+    #: ``(caption, link)`` of each plot set's frozen settings.
+    settings: list[tuple[str, str]] = field(default_factory=list)
+    #: The fit-results list's items, as a send writes them.
+    fit_items: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -155,14 +187,18 @@ def draft_body(
     links: list[tuple[str, str]],
     notes: list[str],
     kept_id: Optional[str],
+    settings: tuple[tuple[str, str], ...] = (),
+    fit_items: tuple[str, ...] = (),
 ) -> str:
     """The draft's whole text: what it is, what was not posted, then the figures as one run.
 
     The heading is the entry's first line, which the logbook shows as its
     summary. It names the type without its ``#tag``: the type is a
     person's claim, made in their own note (the logbook's scan-type tag),
-    never in a machine's draft. The images are the last paragraphs,
-    consecutive, so the logbook draws them as one grid.
+    never in a machine's draft. The plot sets' settings line and fit
+    results sit directly above the first image, as a hand send puts them
+    (:func:`~geecs_portal.logbook_send.with_settings_link`). The images are
+    the last paragraphs, consecutive, so the logbook draws them as one grid.
     """
     lines = [
         f"**{_text(title)}** — this scan type's standard plots "
@@ -173,7 +209,10 @@ def draft_body(
     if notes:
         lines.append("Not posted:\n" + "\n".join(f"- {_text(n)}" for n in notes))
     lines += [image_markdown(caption, link) for caption, link in links]
-    return "\n\n".join(lines) + "\n"
+    body = "\n\n".join(lines) + "\n"
+    for caption, link in settings:
+        body = with_settings_link(body, caption, link)
+    return with_fit_items(body, list(fit_items))
 
 
 def _own_entries(http: httpx.Client, base: str, day: str, scan: int) -> list[dict]:
@@ -277,21 +316,24 @@ def _post(
     kept_id = str(kept[-1]["entry_id"]) if kept else None
     drafts = [e for e in mine if _untouched(e)]
 
-    def body(links: list[tuple[str, str]]) -> str:
+    def body(uploaded: Uploaded) -> str:
         return draft_body(
             title=title,
             stem=stem,
             operator=operator,
-            links=links,
+            links=uploaded.links,
             notes=notes,
             kept_id=kept_id,
+            settings=tuple(uploaded.settings),
+            fit_items=tuple(uploaded.fit_items),
         )
 
     if drafts:
         entry_id, action = str(drafts[-1]["entry_id"]), "rewritten"
     else:
-        entry_id, action = _create(http, base, day, scan, body([])), "created"
-    links = _upload(http, base, entry_id, figures)
+        entry_id = _create(http, base, day, scan, body(Uploaded()))
+        action = "created"
+    links = _upload(http, base, entry_id, figures, day=day, scan=scan)
     if not _write(http, base, entry_id, body(links)):
         # Someone saved the draft between our read and our write: it is
         # theirs now. Post the figures into a fresh draft rather than
@@ -299,22 +341,29 @@ def _post(
         logger.info(
             "type-plots draft %s was edited meanwhile; posting a new one", entry_id
         )
-        entry_id, action = _create(http, base, day, scan, body([])), "created"
-        links = _upload(http, base, entry_id, figures)
+        entry_id = _create(http, base, day, scan, body(Uploaded()))
+        action = "created"
+        links = _upload(http, base, entry_id, figures, day=day, scan=scan)
         if not _write(http, base, entry_id, body(links)):
             raise LogbookRefused(
                 409, "the new draft was edited before its figures landed"
             )
     return PostResult(
-        entry_id=entry_id, action=action, links=[link for _, link in links]
+        entry_id=entry_id, action=action, links=[link for _, link in links.links]
     )
 
 
 def _upload(
-    http: httpx.Client, base: str, entry_id: str, figures: list[Figure]
-) -> list[tuple[str, str]]:
-    """Store each figure against the draft: ``(caption, link)`` in order."""
-    links = []
+    http: httpx.Client,
+    base: str,
+    entry_id: str,
+    figures: list[Figure],
+    *,
+    day: str,
+    scan: int,
+) -> Uploaded:
+    """Store each figure against the draft, a plot set's settings beside its image."""
+    done = Uploaded()
     for figure in figures:
         uploaded = _checked(
             http.post(
@@ -322,8 +371,26 @@ def _upload(
                 files={"file": (figure.filename, figure.data, figure.content_type)},
             )
         )
-        links.append((figure.caption, str(_field(uploaded, "link"))))
-    return links
+        link = str(_field(uploaded, "link"))
+        done.links.append((figure.caption, link))
+        if figure.frozen is None:
+            continue
+        frozen = figure.frozen
+        document = frozen_settings(
+            frozen.settings,
+            name=frozen.set_name,
+            image=link,
+            day=day,
+            scan=scan,
+            source_url=frozen.source_url,
+        )
+        settings_link = _upload_settings(
+            http, base=base, entry_id=entry_id, link=link, document=document
+        )
+        if settings_link:
+            done.settings.append((figure.caption, settings_link))
+        done.fit_items += [fit_item(figure.caption, fit) for fit in frozen.fits]
+    return done
 
 
 def _create(http: httpx.Client, base: str, day: str, scan: int, body: str) -> str:
