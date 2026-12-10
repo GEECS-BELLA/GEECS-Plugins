@@ -128,7 +128,7 @@
                 {% if c.roi %}<button class="btn sm ghost" type="button" data-roi-clear="{{ k }}" title="Back to the whole image">whole</button>{% endif %}
                 {% elif c.channel_names | length <= 1 %}<span class="hint">{{ c.trace }}s</span>
                 {% endif %}
-                {% if k > 1 %}<span class="spacer"></span>
+                {% if k > 1 or cams | length > 1 %}<span class="spacer"></span>
                 <button class="btn sm ghost" type="submit" form="pick" name="dropcam" value="{{ k }}" aria-label="Remove this camera" title="Remove this camera">✕</button>{% endif %}
               </div>
               {% if c.window_problem %}<span class="hint level-problem" role="alert">{{ c.window_problem }}</span>{% endif %}
@@ -232,11 +232,14 @@
               {% for c in columns %}<option value="{{ c }}"{% if c == picked %} selected{% endif %}>{{ names[c] }}{{ cov(c) }}</option>{% endfor %}
             {% endcall %}
           </div>
-{% endmacro %}{# The big view: the tile clicked in the strip at full size. A shot is
-   drawn by the portal's own image route, which takes a recipe's
-   processing preview; a bin is its strip average; a trace tile is its
-   trace as a plot that zooms (images.js). #}
-{%- macro big_view(mode) %}
+{% endmacro %}{# The big view: one bin or shot at full size, every row of the strip
+   stacked in it (rows = the camera rows that have tiles), stepped together
+   with ‹ ›. Each row is drawn as its tile is: a camera's shot by the
+   portal's own image route (which takes that camera's recipe preview), a
+   bin as its strip average, a trace row as its trace in a plot that zooms
+   (images.js). The first row keeps the plain ids, the others the row's
+   ``@N``. Send to logbook posts the rows as one picture. #}
+{%- macro big_view(mode, rows) %}
             <section class="group bigview" id="bigview" aria-label="Big view" data-mode="{{ mode }}" data-device="{{ device }}"
                      data-day="{{ day }}" data-scan="{{ scan }}" data-uid="{{ uid }}" data-shots="{{ shots }}" data-cmap="{{ cmap }}"
                      data-in-portal="{{ 'true' if in_portal else 'false' }}" data-portal-root="{{ portal_root }}" data-multi="{{ 'true' if pooled else 'false' }}" data-provenance="{{ provenance }}"
@@ -246,12 +249,18 @@
                 <span class="mono" id="big-caption" aria-live="polite"></span>
                 <button class="btn sm" type="button" data-big-step="1" aria-label="Next">›</button>
                 <span class="spacer"></span>
-                <label class="hint row" id="big-processing-box" hidden>processing
-                  <select id="big-processing" aria-label="Processing preview"><option value="">raw</option></select></label>
+                {% if logbook_send %}<button class="btn sm ghost" type="button" data-big-send title="Send this {{ 'bin' if mode == 'bins' else 'shot' }}'s pictures, every row, to this scan's logbook entry as one picture, with the settings set as it is now">Send to logbook</button>{% endif %}
               </div>
-              <img id="big-image" class="big-image" alt="">
-              <div id="big-trace" class="plot" hidden></div>
-              <p class="hint" id="big-note" role="status"></p>
+              {% for c in rows %}
+              <figure class="big-row" id="big-row{{ c.sfx }}" data-cam="{{ c.place }}">
+                {% if rows | length > 1 %}<figcaption class="big-name">{{ (device_labels or {}).get(c.device, c.device) }}</figcaption>{% endif %}
+                <label class="hint row" id="big-processing-box{{ c.sfx }}" hidden>processing
+                  <select id="big-processing{{ c.sfx }}" aria-label="Processing preview{{ ' for ' ~ c.device if rows | length > 1 }}"><option value="">raw</option></select></label>
+                <img id="big-image{{ c.sfx }}" class="big-image" alt="">
+                <div id="big-trace{{ c.sfx }}" class="plot" hidden></div>
+                <p class="hint" id="big-note{{ c.sfx }}" role="status"></p>
+              </figure>
+              {% endfor %}
             </section>
 {%- endmacro %}<!doctype html>
 <html lang="en">
@@ -373,6 +382,9 @@
           {% endfor %}
           <div class="row">
             <button class="btn primary sm" type="submit">Open</button>
+            {# The day's newest scan, as the share lists it at the click
+               (a scan taken since this page opened included). #}
+            <button class="btn sm" type="button" data-latest-scan title="Open the newest scan of the day above">Latest</button>
             <span class="spacer"></span>
             <button class="btn sm" type="button" data-drawer-open="settings-drawer" title="settings set, Save as">&#9881; Settings</button>
           </div>
@@ -458,7 +470,7 @@
             {% for c in image_scalars %}
               <div class="fchip">
                 <span class="n">{{ ynames.get(c, c) }}</span>
-                {% if c not in columns %}<span class="hint level-problem">not in this scan</span>{% endif %}
+                {% if c not in columns and c not in text_columns %}<span class="hint level-problem">not in this scan</span>{% endif %}
                 <button type="submit" class="x" name="scaldrop" value="{{ c }}" aria-label="remove {{ c }}">✕</button>
               </div>
             {% else %}
@@ -467,7 +479,7 @@
             {% if image_scalars | length < max_scalars %}
             <div class="field">
               {% call picker("scaladd", "scalar", "add a scalar…", "scalf", scalf, "filter columns") %}
-                {% for c in columns %}{% if c not in image_scalars %}<option value="{{ c }}">{{ ynames.get(c, c) }}</option>{% endif %}{% endfor %}
+                {% for c in columns + text_columns %}{% if c not in image_scalars %}<option value="{{ c }}">{{ ynames.get(c, c) }}</option>{% endif %}{% endfor %}
               {% endcall %}
             </div>
             {% endif %}
@@ -669,9 +681,10 @@
           {% set strip_line %}{% if many %}{{ cams | length }} cameras{% else %}{{ device or device_kept }}{% endif %}{% if shown_tiles and strip_x %} vs {{ strip_x }}{% endif %}{% if pooled and shown_tiles %} · {{ pooled.scans }} scans pooled{% endif %}{% if shown_tiles %} · {{ n_tiles }} {{ 'bins' if strip == 'bins' else 'bins, one shot each' if strip == 'pick' else 'shots' }}{% if not many and not trace and (hits != 'none' or centre is not none) %} · {{ ('hits removed' if hits != 'none' else '') ~ (', ' if hits != 'none' and centre is not none else '') ~ ('centred' if centre is not none else '') }}{% endif %}{% endif %}{% if bg and shown_tiles and (cams | selectattr('bg') | list) %} · minus background Scan{{ '%03d' % bg_scan }}{% endif %}{% endset %}
           <span class="dim">{{ strip_line }}</span>
           {% if shown_tiles %}
-            {# The rows as one PNG (strip_export.js): copied, or saved to disk. #}
+            {# The rows as one PNG (strip_export.js): copied, saved to disk, or sent to the scan's log entry. #}
             <button class="btn sm ghost" type="button" data-strip-copy title="Copy the images to the clipboard as one picture">Copy grid</button>
             <button class="btn sm ghost" type="button" data-strip-save title="Save the images as a PNG">Save grid</button>
+            {% if logbook_send %}<button class="btn sm ghost" type="button" data-strip-send title="Send the images to this scan's logbook entry as one picture, with the settings set as it is now">Send to logbook</button>{% endif %}
             <button class="btn sm ghost" type="button" data-strip-full aria-pressed="false" title="Copy and Save draw each tile at its size on screen (small files). Press for the pictures' full resolution instead (much larger files); remembered in this browser.">full res</button>
           {% endif %}
         </header>
@@ -750,7 +763,7 @@
             </div>
           {% endif %}
           {% if shown_tiles %}
-            {{ big_view(strip) }}
+            {{ big_view(strip, shown_tiles) }}
             <details class="disc">
               <summary>Notebook code</summary>
               <pre class="well mono" id="code">{{ strip_code }}</pre>
@@ -889,7 +902,8 @@
   <div class="body">
     {# GEECSplotter's saved settings: one file per set. Switching sets is a
        plain GET (nothing is saved) that opens the scan the set last had, or
-       keeps the open one (here_*) for a set that has none; Save as posts the
+       keeps the open one (here_*) for a set that has none or when "Keep
+       this day and scan" is ticked (keep; remembered per browser); Save as posts the
        main form's controls to a new name. #}
     <form method="get" action="{{ root }}/{{ 'images' if page == 'images' else '' }}" id="sets" class="group">
       {% if day and scan %}<input type="hidden" name="here_day" value="{{ day }}">
@@ -915,9 +929,10 @@
           </select>
           <span class="hint" data-set-none hidden>No set holds every word typed.</span>
         </div>
+        {% if day and scan %}<label><input type="checkbox" name="keep" value="true" data-keep-scan> Keep this day and scan ({{ day }}, Scan{{ '%03d' % scan }})</label>{% endif %}
         {# The set saves itself, so a first-time user who looks here for a
            "load" sees why there is only one entry. #}
-        <span class="hint">Every pick, and each scan opened here, saves into your own set on this host; opening a set reopens its last scan. Save as shares a copy: it is committed to the configs repo under your name and opens as shared/&lt;name&gt; on every portal.</span>
+        <span class="hint">Every pick, and each scan opened here, saves into your own set on this host; opening a set reopens its last scan. Tick Keep this day and scan to open another set's settings on the scan shown here. Save as shares a copy: it is committed to the configs repo under your name and opens as shared/&lt;name&gt; on every portal.</span>
         <span class="hint mono settings-folder" title="{{ settings_folder }}">{{ settings_folder }}</span>
       </div>
       <div class="field">
@@ -1073,6 +1088,11 @@
       <span class="note">the Y1 axis</span></div>
     <div class="setrow"><label for="ds-msize">marker size</label>
       <input id="ds-msize" class="tiny" placeholder="5"></div>
+    {# Join each per-shot trace's points with a line, in shot order (off:
+       markers alone). A binned trace is always joined. #}
+    <div class="setrow"><label>points</label>
+      <label><input type="checkbox" id="ds-lines"> join with a line</label>
+      <span class="note">per shot, in shot order</span></div>
     <div class="setrow"><label>plot size</label>
       <input id="ds-width" class="narrow" placeholder="auto" aria-label="width"> <span class="hint">×</span>
       <input id="ds-height" class="narrow" placeholder="auto" aria-label="height">
@@ -1099,8 +1119,14 @@
     <div id="sl-form" class="group">
       <div class="setrow"><label for="sl-author">your name</label>
         <input id="sl-author" placeholder="who is logging this"></div>
-      <div class="setrow"><label for="sl-caption">caption</label>
-        <input id="sl-caption"></div>
+      <div class="setrow"><label for="sl-caption">plot name</label>
+        <input id="sl-caption" aria-describedby="sl-caption-hint"></div>
+      <p class="note" id="sl-caption-hint">Names the picture, its fits and your description in the entry.</p>
+      {# The sender's own words: text in the entry, in its notes list above
+         the images (logbook_send.with_note_items), so the images stay one grid. #}
+      <div class="setrow"><label for="sl-description">description</label>
+        <textarea id="sl-description" rows="3" maxlength="{{ description_max }}"
+          placeholder="what this plot shows, in your words (optional)"></textarea></div>
       <div class="setrow" id="sl-targetrow" hidden><label for="sl-target">add to</label>
         <select id="sl-target">
           <option value="same">the entry this page already made</option>
@@ -1108,6 +1134,7 @@
         </select></div>
       <p class="note">The plot goes to this scan's card in the logbook as a PNG, with a link back
         to this page. Plots added to one entry lay themselves out as a figure grid.</p>
+      <p class="note" id="sl-fits" hidden></p>
       <div class="row end">
         <button class="btn" type="button" data-drawer-close>Cancel</button>
         <button class="btn primary" type="button" id="sl-send">Send</button>

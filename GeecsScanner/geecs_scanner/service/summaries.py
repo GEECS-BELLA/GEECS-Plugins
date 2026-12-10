@@ -131,6 +131,7 @@ def summarize_item(item: dict) -> ItemSummary:  # noqa: C901, PLR0912, PLR0915
     sps = _int(kwargs.get("shots_per_step"))
     axes: list[str] = []
     steps: Optional[int] = None
+    order_text = ""
 
     try:
         if name == "count":
@@ -146,6 +147,10 @@ def summarize_item(item: dict) -> ItemSummary:  # noqa: C901, PLR0912, PLR0915
 
             payload = Sweep.model_validate(kwargs.get("sweep"))
             steps = payload.n_steps()
+            if payload.order == "random":
+                order_text = "random order"
+            elif payload.order == "center_out":
+                order_text = f"center-out from {_fmt(payload.center)}"
             for a in payload.axis_references():
                 label = a.axis + (" (relative)" if a.relative else "")
                 kind = getattr(a, "kind", None)
@@ -205,6 +210,8 @@ def summarize_item(item: dict) -> ItemSummary:  # noqa: C901, PLR0912, PLR0915
         parts = [f"{name} " + " × ".join(axes)]
         if steps:
             parts.append(f"{steps} steps")
+        if order_text:
+            parts.append(order_text)
         if sps:
             parts.append(f"{sps} shots/step")
         summary.text = " · ".join(parts)

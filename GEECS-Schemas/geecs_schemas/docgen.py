@@ -367,6 +367,18 @@ image_device: UC_TopView
 image_zscale: shared
 image_rois: {UC_TopView: [100, 80, 500, 400]}   # x0, y0, x1, y1 in pixels
 """,
+    "scan_type": """\
+schema_version: 1
+# <experiment>/scan_types/<name>.yaml: a kind of scan; its logbook tag is #type-<name>.
+label: Energy scan
+description: Gas-jet energy scans; magnetic spectrometer and charge.
+recipes:                         # their summary figures are posted, in this order
+  - py-magspec
+  - ict-charge
+plot_sets:                       # shared Plot-page sets (plot_settings/<set>.yaml), drawn on the scan
+  - {set: charge-vs-param}              # page: plot (the XY plot or 2-D map, as the set's view says)
+  - {set: magspec-strip, page: images}  # the Images page's grid
+""",
     "analysis_recipe": """\
 schema_version: 3
 device: UC_TopView               # the device folder under scans/ScanNNN/; stems the products

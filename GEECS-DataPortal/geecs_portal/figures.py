@@ -249,8 +249,26 @@ def grid_figures(
     custom = [
         [int(r.bin), r.x, r.y, int(r["count"]), r.status] for _, r in cells.iterrows()
     ]
+    value = _pretty(pretty, cfg.value)
+    # The colour bar names its quantity, as the axes do: the panel heading
+    # that says it stays behind on the page when the figure is copied,
+    # saved or sent to the logbook.
+    colour_titles = {
+        "center": f"{'Mean' if cfg.average == 'mean' else 'Median'} · {value}",
+        "error": f"{value} · {grid_error_label(result)}",
+    }
     for measure, colorscale in (("center", "Viridis"), ("error", "Magma")):
         fig = _bare_figure()
+        colorbar = {
+            "orientation": "h",
+            "yref": "container",
+            "y": 0,
+            "yanchor": "bottom",
+            "thickness": 10,
+            # Under the tick labels: a title on top of a bar anchored at
+            # the container's bottom is drawn into the bar itself.
+            "title": {"text": colour_titles[measure], "side": "bottom"},
+        }
         hover = (
             "Bin %{customdata[0]}<br>X %{customdata[1]} · Y %{customdata[2]}"
             "<br>n=%{customdata[3]} · %{customdata[4]}<extra></extra>"
@@ -272,13 +290,7 @@ def grid_figures(
                 connectgaps=False,
                 hoverongaps=False,
                 hovertemplate="%{z:.5g}<br>" + hover,
-                colorbar={
-                    "orientation": "h",
-                    "yref": "container",
-                    "y": 0,
-                    "yanchor": "bottom",
-                    "thickness": 10,
-                },
+                colorbar=colorbar,
                 zmin=0 if measure == "error" else None,
             )
         else:
@@ -293,13 +305,7 @@ def grid_figures(
                     "colorscale": colorscale,
                     "size": 12,
                     "showscale": True,
-                    "colorbar": {
-                        "orientation": "h",
-                        "yref": "container",
-                        "y": 0,
-                        "yanchor": "bottom",
-                        "thickness": 10,
-                    },
+                    "colorbar": colorbar,
                     "cmin": 0 if measure == "error" else None,
                 },
                 hovertemplate=hover,
@@ -491,6 +497,27 @@ def marker_size(display: Optional[Mapping]) -> float:
         if math.isfinite(size) and size > 0:
             return float(size)
     return MARKER_SIZE_DEFAULT
+
+
+def point_style(display: Optional[Mapping], colour: str) -> dict:
+    """A per-shot trace's ``mode`` (and line): its points alone, or joined.
+
+    With the display's ``lines`` on, a thin line in the trace's own colour
+    joins the points in the order they are drawn (shot order); off, or
+    unset, markers alone. The line colour is given, never left to the
+    colourway, so it is the marker's.
+    """
+    if (display or {}).get("lines") is True:
+        return joined_style(colour)
+    return {"mode": "markers"}
+
+
+def joined_style(colour: str) -> dict:
+    """A joined trace's ``mode`` and line: thin, in the markers' colour.
+
+    Every binned trace, and a per-shot one with the display's ``lines``.
+    """
+    return {"mode": "markers+lines", "line": {"color": colour, "width": 1}}
 
 
 def _axis_range(lo: Any, hi: Any, log: bool) -> Optional[list]:
@@ -706,10 +733,9 @@ def add_binned_trace(
     fig.add_scatter(
         x=positions,
         y=list(values["center"]),
-        mode="markers+lines",
         name=name,
         marker={"color": colour, "size": marker_size(display) + 1},
-        line={"color": colour, "width": 1},
+        **joined_style(colour),
         error_y={
             "type": "data",
             "symmetric": False,

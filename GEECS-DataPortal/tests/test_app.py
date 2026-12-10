@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from datetime import date, datetime
 
@@ -563,6 +564,7 @@ class TestServerFigures:
             '["list"]',
             '{"ghost":1}',
             '{"logy":"yes"}',
+            '{"lines":1}',
             '{"msize":"big"}',
             '{"width":"big"}',
             '{"height":NaN}',
@@ -739,6 +741,20 @@ class TestPlotTabPolish:
         # scan 99 doesn't exist that day → the newest run (uid-002).
         assert response.headers["location"].startswith("/run/uid-002?")
 
+    def test_the_newest_is_the_highest_number_not_the_first_listed(self):
+        """A folder scan with no timestamp on its day lists at noon, under
+        the evening's scans: the jump's newest is still the highest number."""
+        from types import SimpleNamespace
+
+        from geecs_portal.routes.common import _jump_target
+
+        runs = [SimpleNamespace(scan_number=n) for n in (7, 9, None, 8)]
+        assert _jump_target(runs, 0).scan_number == 9
+        assert _jump_target(runs, 8).scan_number == 8
+        unnumbered = [SimpleNamespace(scan_number=None) for _ in range(2)]
+        assert _jump_target(unnumbered, 0) is unnumbered[0]
+        assert _jump_target([], 0) is None
+
     def test_jump_on_an_empty_day_lands_on_the_day_page(self):
         from geecs_data_utils.tiled_catalog import StubCatalog
 
@@ -760,6 +776,22 @@ class TestPlotTabPolish:
         assert "Scan 002" in response.text  # the sibling run is offered
         assert "/run/jump/" in response.text  # day steppers stay in-tab
         assert "prefer=1" in response.text  # carry this run's number
+
+    def test_the_latest_link_opens_the_days_newest_scan(self):
+        """The rail's "latest" asks the jump without prefer: the newest run
+        as the day is listed at the click, the page's state carried."""
+        import re
+
+        client = _client(FakeCatalog(), default_experiment="Undulator")
+        page = client.get(f"/run/uid-001?day={TEST_DAY.isoformat()}&tab=overview").text
+        link = re.search(r'href="([^"]*)"[^>]*data-latest-scan', page)
+        assert link, "the scan page has no latest link"
+        href = link.group(1).replace("&amp;", "&")
+        assert href.startswith(f"/run/jump/{TEST_DAY.isoformat()}?")
+        assert "prefer=" not in href and "tab=overview" in href
+        location = client.get(href, follow_redirects=False).headers["location"]
+        assert location.startswith("/run/uid-002?")  # scan 2, the newest
+        assert "tab=overview" in location
 
     def test_plot_config_suite_is_on(self):
         # The free-suite pin: wheel zoom, draw tools, spike lines are
@@ -1089,3 +1121,69 @@ def test_the_day_list_names_what_each_scan_stepped():
         f"/day/{TEST_DAY.isoformat()}", params={"filter": "hpd stage"}
     ).text
     assert "Scan 002" in found and "Scan 001" not in found
+
+
+class TestShotsColumn:
+    """The day table's Shots: the shots recorded, the plan beside or alone."""
+
+    @staticmethod
+    def _catalog(stops: dict) -> FakeCatalog:
+        catalog = FakeCatalog()
+        for n, stop in stops.items():
+            detail = catalog.details[f"uid-{n:03d}"]
+            catalog.details[f"uid-{n:03d}"] = RunDetail(
+                summary=summary_from_metadata(
+                    detail.start_doc["uid"], detail.start_doc, stop
+                ),
+                start_doc=detail.start_doc,
+                stop_doc=stop,
+                data=detail.data,
+            )
+        return catalog
+
+    @staticmethod
+    def _cell(html: str, number: int) -> str:
+        row = html[html.index(f'data-scan="{number}"') :]
+        row = row[: row.index("</tr>")]
+        return re.sub(
+            r"\s+",
+            " ",
+            re.sub(r"<[^>]+>", "", row.split('class="num"')[1].split("</td>")[0][1:]),
+        ).strip()
+
+    def test_recorded_short_of_the_plan_and_still_recording(self):
+        catalog = self._catalog(
+            {
+                1: {},  # no stop document: still recording
+                2: {"exit_status": "abort", "num_events": {"primary": 7}},
+            }
+        )
+        client = _client(catalog, default_experiment="Undulator")
+        html = client.get(f"/day/{TEST_DAY.isoformat()}").text
+        assert self._cell(html, 2) == "7 / 10"
+        assert self._cell(html, 1) == "10 planned"
+        rows = client.get(f"/api/day/{TEST_DAY.isoformat()}").json()["runs"]
+        assert [(r["shots"], r["shots_taken"]) for r in rows] == [(10, 7), (10, None)]
+
+    def test_a_complete_run_shows_the_count_alone(self):
+        catalog = self._catalog(
+            {2: {"exit_status": "success", "num_events": {"primary": 10}}}
+        )
+        html = (
+            _client(catalog, default_experiment="Undulator")
+            .get(f"/day/{TEST_DAY.isoformat()}")
+            .text
+        )
+        assert self._cell(html, 2) == "10"
+
+
+class TestRunPageShots:
+    """The run page's header says recorded shots, or the plan marked as one."""
+
+    def test_recorded_or_planned(self):
+        catalog = TestShotsColumn._catalog(
+            {1: {}, 2: {"exit_status": "abort", "num_events": {"primary": 7}}}
+        )
+        client = _client(catalog, default_experiment="Undulator")
+        assert "· 7 shots" in client.get("/run/uid-002").text
+        assert "· 10 planned" in client.get("/run/uid-001").text

@@ -113,8 +113,13 @@ def _config(host: str, port: int) -> GatewayConfig:
                 port=port,
                 variables=[
                     VariableSpec(
-                        geecs_var="Position", dtype="float", settable=True, egu="mm"
+                        geecs_var="Position",
+                        dtype="float",
+                        settable=True,
+                        egu="mm",
+                        converges=True,
                     ),
+                    VariableSpec(geecs_var="save", dtype="string", settable=True),
                     VariableSpec(geecs_var="acq_timestamp", dtype="float"),
                 ],
             )
@@ -1084,6 +1089,49 @@ async def test_set_timeout_is_configurable() -> None:
     await gw.pvdb[f"{DEVICE_PV}:position:SP"].write(1.0)
 
     assert udp.set_calls[0][2] == pytest.approx(45.0)
+
+
+async def test_a_set_that_does_not_converge_waits_the_plain_ceiling() -> None:
+    """A set the device answers at once waits two minutes for its reply, not ten.
+
+    The UDP client serialises a device's exchanges, so an acknowledged set
+    whose reply is lost holds every later set to that device for its
+    ceiling. A camera's ``save`` flag has no DB tolerance: its clients give
+    up in seconds, and holding the device's sets ten minutes behind it
+    failed every scan in between (a lost reply on a PW MagSpec camera).
+    """
+    from geecs_ca_gateway.gateway import _PLAIN_SET_REPLY_CEILING_S
+
+    gw = GeecsCaGateway(_config("127.0.0.1", 1))
+    udp = _RecordingUdp(device_name=DEVICE)
+    gw._udp[DEVICE] = udp
+
+    await gw.pvdb[f"{DEVICE_PV}:save:SP"].write("on")
+    await gw.pvdb[f"{DEVICE_PV}:position:SP"].write(1.0)
+
+    (save_var, _, save_ceiling), (pos_var, _, pos_ceiling) = udp.set_calls
+    assert (save_var, pos_var) == ("save", "Position")
+    assert save_ceiling == pytest.approx(_PLAIN_SET_REPLY_CEILING_S)
+    assert pos_ceiling == pytest.approx(gw._set_timeout)
+    # Above every client's wait for such a set — ophyd's 10 s default put,
+    # the trigger box's 10 s, and GeecsBluesky's CaMotor's 90 s REPLY_WAIT for
+    # a catalog-only motor (not imported: the gateway has no dependency on the
+    # worker; the number is the contract, PV_CONTRACT §2) — and far below the
+    # converging ceiling.
+    assert 90.0 < _PLAIN_SET_REPLY_CEILING_S < gw._set_timeout
+
+
+async def test_plain_set_timeout_is_configurable() -> None:
+    """``plain_set_timeout_s`` reaches a non-converging set and no other."""
+    gw = GeecsCaGateway(_config("127.0.0.1", 1), plain_set_timeout_s=20.0)
+    udp = _RecordingUdp(device_name=DEVICE)
+    gw._udp[DEVICE] = udp
+
+    await gw.pvdb[f"{DEVICE_PV}:save:SP"].write("off")
+    await gw.pvdb[f"{DEVICE_PV}:position:SP"].write(2.0)
+
+    assert udp.set_calls[0][2] == pytest.approx(20.0)
+    assert udp.set_calls[1][2] == pytest.approx(gw._set_timeout)
 
 
 async def test_get_uses_standard_exe_timeout() -> None:

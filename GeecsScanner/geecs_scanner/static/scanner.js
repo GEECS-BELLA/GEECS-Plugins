@@ -13,6 +13,8 @@
   var PORTAL = (document.body.dataset.portal || "").replace(/\/$/, "");
   var EXPERIMENT = document.body.dataset.experiment || "";
   var $ = function (id) { return document.getElementById(id); };
+  // Decimal fields take SI prefixes ("3m" = 0.003): si-number.js.
+  var parseNumber = window.GeecsNumber.parse;
   var STALE_DOCS_S = 5;      // a running scan whose documents go quiet
   var STALE_MANAGER_S = 4;   // the status poll is every second
 
@@ -63,12 +65,26 @@
     pendingPreset: null, pendingAck: [],
     devices: [], setups: [], setupName: null, armed: false, calibration: null,
     settables: [], settablesNote: "", readbackVar: null, readbackTimer: null,
-    tail: "scanlog", logFolder: null, logLines: [], consoleLines: []
+    tail: "scanlog", logFolder: null, logLines: [], consoleLines: [],
+    failureShown: null
   };
 
   var composer = window.GEECS_SWEEP.create($("sweep-composer"), function (payload, signal) {
     return api("/api/trajectory", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(payload), signal: signal});
-  }, recalc);
+  }, recalc, axisReadback);
+
+  // An axis's live value for the composer, for exactly the text the payload
+  // will carry: a catalog entry reads its target, a settable's name or a typed
+  // Device:Variable itself; a pseudo has no single readback (null). No alias
+  // or case folding (the axis field is sent as typed). A display read only.
+  function axisReadback(name) {
+    var entry = (S.variables || []).filter(function (v) { return v.name === name; })[0];
+    if (entry && !entry.target) return null;
+    var target = entry ? entry.target : (name.indexOf(":") > 0 ? name : null);
+    if (!target) return Promise.resolve({ok: false, detail: "not a listed variable or Device:Variable"});
+    var units = (settableFor(target) || {}).units;
+    return api("/api/readback?variable=" + encodeURIComponent(target) + (units ? "&units=" + encodeURIComponent(units) : ""));
+  }
 
   /* ------------------------------------------------------------- errors */
 
@@ -136,6 +152,67 @@
       .then(function () { if (mine === gatePoll) gateBusy = false; });
   }
   function tickGate() { if (!gateBusy) pollGate(); }
+
+  /* The interlock configuration the server runs: the choice shows the
+   * running one; picking another asks to confirm, then switches the server
+   * at once (refused there unless nothing runs or waits — the scanner
+   * decides, never this page). Cancelled, refused or failed: the choice
+   * goes back to what the server runs. Listed at load, after a switch, and
+   * whenever the choice is opened. */
+  var ILK = { running: null, asking: null };
+  function showRunningInterlocks() {
+    var sel = $("interlocks");
+    if (ILK.running && Array.prototype.some.call(sel.options, function (o) { return o.value === ILK.running; })) sel.value = ILK.running;
+    else sel.value = "";
+  }
+  function renderInterlocks(i) {
+    var field = $("interlocks-field"), sel = $("interlocks"), hint = $("interlocks-hint");
+    field.hidden = !(i && i.enabled);
+    if (field.hidden) return;
+    var names = [""].concat(i.saved || []);
+    var have = Array.prototype.map.call(sel.options, function (o) { return o.value; });
+    if (have.join("\n") !== names.join("\n")) {
+      // rebuilt only when the list changed: replacing the options closes or jumps an open popup
+      sel.textContent = "";
+      sel.appendChild(option("", "— nothing loaded —", true));
+      (i.saved || []).forEach(function (n) { sel.appendChild(option(n, n)); });
+    }
+    if (i.state === K.ok) ILK.running = i.running || null;
+    if (ILK.asking === null) showRunningInterlocks();
+    if (i.state === K.ok) hint.textContent = i.running ? "running: " + i.running : "running: nothing loaded";
+    else hint.textContent = "interlock server unreachable";
+    hint.title = i.detail || "";
+  }
+  function refreshInterlocks() {
+    return api("/api/interlocks").then(renderInterlocks, function (e) {
+      $("interlocks-hint").textContent = "interlocks: " + e.message;
+    });
+  }
+  $("interlocks").addEventListener("focus", refreshInterlocks);
+  $("interlocks").addEventListener("mousedown", function () { if (document.activeElement === $("interlocks")) refreshInterlocks(); });
+  $("interlocks").addEventListener("change", function () {
+    var name = $("interlocks").value;
+    if (!name || name === ILK.running) { showRunningInterlocks(); return; }
+    if (!operator()) { showRunningInterlocks(); showError("Not switched: enter your name (operator) to switch the interlocks"); return; }
+    ILK.asking = name;
+    $("dlg-interlocks-from").textContent = ILK.running || "nothing loaded";
+    $("dlg-interlocks-to").textContent = name;
+    window.GeecsKit.confirm($("dlg-interlocks")).open();
+  });
+  $("dlg-interlocks").addEventListener("close", function () {
+    // cancelled (button or Escape) or confirmed: the choice shows what runs until the server says otherwise
+    if (ILK.asking !== null) { ILK.asking = null; showRunningInterlocks(); }
+  });
+  $("do-interlocks").addEventListener("click", function () {
+    var name = ILK.asking;
+    ILK.asking = null;
+    window.GeecsKit.confirm($("dlg-interlocks")).close();
+    if (!name) return;
+    $("interlocks-hint").textContent = "switching to " + name + "…";
+    post("/api/interlocks", { configuration: name, operator: operator() })
+      .then(function (i) { renderInterlocks(i); $("verb-note").textContent = "Interlocks: now running " + (i.running || name); })
+      .catch(function (e) { showError("Interlocks not switched: " + e.message); refreshInterlocks(); });
+  });
 
   /* ------------------------------------------------------------- now */
 
@@ -211,10 +288,13 @@
       : last ? last.state
       : (p.state === "done" ? K.ok : (p.state === "aborted" ? K.failed : ""));
     meter.setAttribute("data-state", word);
+    // shots_done counts finished shots, the planned total's unit; a refire is
+    // a fire of a shot already counted, shown beside it, never in it.
+    var refired = p.refires ? " · " + p.refires + " refired" : "";
     $("lv-shots").textContent = done;
     $("lv-planned").textContent = total == null ? "—" : total;
     $("ag-planned").textContent = total == null ? (p.scan_number ? "not in the start document" : "") : "";
-    $("meter-l").textContent = total ? done + " / " + (p.plan_name === "optimize" ? "≤ " : "") + total + " shots" : (done ? done + " shots" : "—");
+    $("meter-l").textContent = (total ? done + " / " + (p.plan_name === "optimize" ? "≤ " : "") + total + " shots" : (done ? done + " shots" : "—")) + refired;
     var right = "";
     if (st.re_state === "paused") right = "paused at shot " + done;
     else if (p.state === "running" && total) right = Math.max(0, total - done) + " shots left";
@@ -225,22 +305,54 @@
     $("now-scan").textContent = p.scan_number ? "Scan " + String(p.scan_number).padStart(3, "0") : "—";
     if (p.paused_reason) $("paused-reason").textContent = "paused: " + p.paused_reason;
     renderRate(p);
+    renderPosition(p);
     $("lv-docs").textContent = p.available ? (done ? "event #" + done : (p.scan_number ? "start" : "quiet")) : "off";
     if (!p.available) setChip($("chip-docs"), K.degraded, "doc stream", p.detail || "not consuming");
   }
 
   // The rows' timing, reduced by the shared progress stream (periods within
-  // a bin, less gate holds, none across a pause): shown, never a gate.
+  // a bin, gate holds included, none across a pause): shown, never a gate.
   function renderRate(p) {
     function s(x) { return x.toFixed(2) + " s"; }
     $("lv-rate").textContent = p.current_rate_hz == null ? "—" : p.current_rate_hz.toFixed(2) + " Hz";
-    $("ag-rate").textContent = p.worker_s == null ? "" : "worker " + s(p.worker_s);
+    $("ag-rate").textContent = (p.worker_s == null ? "" : "worker " + s(p.worker_s)) +
+      (p.gate_hold_s ? (p.worker_s == null ? "" : " · ") + "gate " + s(p.gate_hold_s) : "");
     $("lv-wait").textContent = p.waiting_on || "—";
     $("ag-wait").textContent = p.waiting_s == null ? "" : s(p.waiting_s) + " after the fire";
     var slow = p.slowest || [];
     $("slowest-note").textContent = slow.length
       ? "Delivered last most often: " + slow.map(function (d) { return d.device + " (" + d.held + " shots)"; }).join("; ")
       : "";
+  }
+
+  // Where the run is (the shared progress stream: the step counts bin
+  // changes, the readbacks are the latest row's): one cell per scanned variable.
+  function renderPosition(p) {
+    var box = $("now-position"), axes = p.positions || [];
+    box.hidden = !axes.length;
+    if (!axes.length) return;
+    $("lv-step").textContent = p.step == null ? "—" : p.step + (p.num_points ? " / " + p.num_points : "");
+    $("ag-step").textContent = p.bin_number == null || p.bin_number === p.step ? "" : "bin " + p.bin_number;
+    var cells = box.querySelectorAll("[data-axis]");
+    if (cells.length !== axes.length) {
+      cells.forEach(function (c) { c.remove(); });
+      axes.forEach(function () {
+        var cell = document.createElement("div");
+        cell.className = "live"; cell.setAttribute("data-axis", "");
+        cell.innerHTML = '<span class="k"></span><span class="v"></span>';
+        box.appendChild(cell);
+      });
+      cells = box.querySelectorAll("[data-axis]");
+    }
+    axes.forEach(function (a, i) {
+      cells[i].title = a.label;
+      cells[i].querySelector(".k").textContent = a.label;
+      cells[i].querySelector(".v").textContent = a.value == null ? "—" : fmtPosition(a.value);
+    });
+  }
+  function fmtPosition(x) {
+    var m = Math.abs(x);
+    return m !== 0 && (m >= 1e5 || m < 1e-3) ? x.toExponential(3) : String(Number(x.toPrecision(6)));
   }
 
   function tickAges() {
@@ -265,6 +377,7 @@
   $("trig").addEventListener("change", pollGate);
   pollGate();
   setInterval(tickGate, GATE_POLL_MS);
+  refreshInterlocks();
 
   /* ------------------------------------------------------------- queue */
 
@@ -297,9 +410,29 @@
     return tr;
   }
 
+  // The newest history item when it failed and nothing runs: its exit
+  // message, said once per failed item (a reload says it again while it is
+  // still the latest), in the item's own word (failed, halted). A stopped
+  // item is the operator's own Stop: no notice.
+  function failureNotice(q, shown) {
+    var last = q && !q.running && q.finished[0];
+    if (!last || last.state !== K.failed || last.item_uid === shown) return null;
+    // The manager puts a failed item back at the front under a new uid, so
+    // the front is told by its summary; a reload after the operator removed
+    // it names what does wait instead.
+    var front = q.waiting[0];
+    var next = !front ? " The queue has stopped."
+      : front.summary === last.summary
+        ? " The queue has stopped with the scan back at the front: Start queue… runs it again; remove it from Waiting to skip it."
+        : " The queue has stopped; Start queue… runs " + front.summary + " next.";
+    return { uid: last.item_uid, text: "Last scan " + (last.word || "failed") + ": " + (last.detail || last.summary) + "." + next };
+  }
+
   function renderQueue() {
     var q = S.queue;
     if (!q) return;
+    var notice = failureNotice(q, S.failureShown);
+    if (notice) { S.failureShown = notice.uid; showError(notice.text); }
     section("q-run", q.running ? [q.running] : [], "Nothing running.", false);
     section("q-wait", q.waiting, "Nothing waiting.", true);
     section("q-done", q.finished, "Nothing finished today.", false);
@@ -316,7 +449,10 @@
       $("now-by").textContent = q.running.user ? "submitted by " + q.running.user : "";
       $("dlg-stop-scan").textContent = S.progress && S.progress.scan_number ? "Scan " + String(S.progress.scan_number).padStart(3, "0") : "the running scan";
     } else {
-      $("now-plan").textContent = q.finished.length ? "Idle. Last: " + q.finished[0].summary : "Idle.";
+      var lastDone = q.finished[0];
+      $("now-plan").textContent = !lastDone ? "Idle."
+        : lastDone.state === K.failed ? "Idle. Last " + (lastDone.word || "failed") + ": " + (lastDone.detail || lastDone.summary)
+        : "Idle. Last: " + lastDone.summary;
       $("now-by").textContent = "";
     }
     var recent = $("recent");
@@ -382,6 +518,7 @@
     es.addEventListener("optimization", function (e) { S.optimization = JSON.parse(e.data); renderOptimization(); });
     es.addEventListener("progress", function (ev) {
       var p = JSON.parse(ev.data), was = S.progress || {};
+      if (window.GEECS_SOUNDS) window.GEECS_SOUNDS.onProgress(S.progress, p);
       var finished = S.progress && S.progress.state !== p.state && (p.state === "done" || p.state === "aborted");
       S.progress = p;
       renderProgress();
@@ -669,10 +806,6 @@
     $(id).addEventListener("input", recalc);
   });
 
-  function fmtSecs(secs) {
-    var m = Math.floor(secs / 60), s = Math.round(secs % 60);
-    return (m ? m + " min " : "") + s + " s";
-  }
   function setInvalid(id, bad) {
     var el = $(id);
     if (bad) el.setAttribute("aria-invalid", "true"); else el.removeAttribute("aria-invalid");
@@ -695,10 +828,10 @@
       var preview = composer.result(); steps = preview ? preview.total_steps : 0;
     }
     var total = count ? shots : steps * shots;
-    var period = $("period").value !== "" ? Number($("period").value) : null;
+    var period = $("period").value.trim() !== "" ? parseNumber($("period").value) : null;
     var periodOk = period === null || (Number.isFinite(period) && period > 0);
     setInvalid("period", !periodOk); ok = ok && periodOk;
-    var time = period ? " · ~<b>" + fmtSecs(total * period) + "</b> at " + period + " s/shot" : "";
+    var time = period && periodOk ? " · ~<b>" + window.GeecsNumber.duration(total * period) + "</b> at " + Number(period.toPrecision(6)) + " s/shot" : "";
     $("est").innerHTML = count
       ? "<b>" + shots + "</b> shots" + time
       : (S.mode === "optimize" ? "≤ " : "") + "<b>" + steps + "</b> " + (S.mode === "optimize" ? "iteration" : "step") + (steps === 1 ? "" : "s") + " × <b>" + shots + "</b> shots = <b>" + total + "</b> shots" + time;
@@ -723,6 +856,15 @@
     btn.title = !st ? "waiting for the manager" : !st.connected ? "manager unreachable" : busy ? "a scan is paused — resume or stop it first" : !S.formable ? S.formableNote : !valid ? "fix the form first" : "";
     $("preset-name").textContent = S.presetName ? "preset " + S.presetName + (S.formable ? "" : " · " + S.formableNote) : "";
     $("btn-append").title = btn.title || "Append to the end of the queue; no title dialog";
+    mirrorTopStart();
+  }
+
+  // The top Start is the form's Start, nearer the operator: it carries that
+  // button's gate and hover excuse, and its click is that button's click.
+  function mirrorTopStart() {
+    var top = $("btn-start-top"), btn = $("btn-start");
+    top.disabled = btn.disabled;
+    top.title = btn.title || "Start the New scan form below";
   }
 
   function buildPreset() {
@@ -741,7 +883,7 @@
       if (name === "count") kwargs.num = shots;
       else { kwargs.shots_per_step = shots; kwargs.sweep = composer.value(); }
     }
-    if ($("period").value !== "") kwargs.shot_period = Number($("period").value);
+    if ($("period").value.trim() !== "") kwargs.shot_period = parseNumber($("period").value);
     else delete kwargs.shot_period;
     return {name: S.presetName || "adhoc", description: $("desc").value.trim(), trigger_profile: $("trig").value || null,
       native_image_save: nativeSave === "" ? null : nativeSave === "true",
@@ -851,6 +993,9 @@
     $("title-box").value = $("desc").value;
     window.GeecsKit.confirm($("dlg-title")).open();
   });
+  $("btn-start-top").addEventListener("click", function () {
+    if (!$("btn-start").disabled) $("btn-start").click();
+  });
   $("title-box").addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); $("do-title").click(); }
   });
@@ -870,6 +1015,7 @@
     S.pendingAppend = append;
     $("btn-start").disabled = true;
     $("btn-append").disabled = true;
+    mirrorTopStart();
     post("/api/preflight", preset).then(function (out) {
       if (out.refusal) { showError("Refused: " + out.refusal); updateStartGate(); return; }
       if (out.questions.length) { openAck(out.questions, "Preflight found", submitAcked); return; }
@@ -922,9 +1068,10 @@
 
   function submit(preset, acknowledged, clearPending) {
     S.pendingAckDone = acknowledged;
+    $("verb-note").textContent = "Submitting…";
     post("/api/submit", { preset: preset, acknowledged: acknowledged, operator: operator(), clear_pending: clearPending, append: !!S.pendingAppend })
       .then(function (out) {
-        $("verb-note").textContent = "Queued: " + out.summary + (out.planned_shots ? " (" + out.planned_shots + " shots)" : "");
+        $("verb-note").textContent = (out.reopened ? "Reopened first: " + out.reopened + ". " : "") + "Queued: " + out.summary + (out.planned_shots ? " (" + out.planned_shots + " shots)" : "");
         refreshQueue();
       })
       .catch(function (e) {
@@ -1107,9 +1254,15 @@
       renderIdleGates();
     });
   });
+  // A prefixed value is shown as the number it moves to before Move is
+  // pressed: "3M" is 3e6, never a silent slip for 3m.
+  $("mv-val").addEventListener("input", function () {
+    var v = parseNumber(this.value);
+    $("mv-val-hint").textContent = /[a-zµμ]\s*$/i.test(this.value.trim()) && Number.isFinite(v) ? "= " + v : "";
+  });
   $("btn-move").addEventListener("click", function () {
-    var v = Number($("mv-val").value);
-    var bad = $("mv-val").value === "" || !isFinite(v);
+    var v = parseNumber($("mv-val").value);
+    var bad = !Number.isFinite(v);
     setInvalid("mv-val", bad);
     if (bad) return;
     $("btn-move").disabled = true;

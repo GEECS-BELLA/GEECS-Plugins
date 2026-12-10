@@ -54,7 +54,7 @@ A subscribed scalar in the shot reading.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std'` | no | 'mean' | Reduction of valid per-shot scalar values. |
+| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std' \| 'sem'` | no | 'mean' | Reduction of valid per-shot scalar values; sem is the mean's standard error, std(ddof=1)/sqrt(n), NaN under two shots (the worker refuses it under two shots a step, or on a per_bin diagnostic). |
 | `min_shots` | `int` | no | 1 | Minimum valid shots needed for a finite measurement. |
 | `signal` | `str` | yes | — | Device:Variable to read on every shot. |
 
@@ -64,7 +64,7 @@ A diagnostic document applied to live frames.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std'` | no | 'mean' | Reduction of valid per-shot scalar values. |
+| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std' \| 'sem'` | no | 'mean' | Reduction of valid per-shot scalar values; sem is the mean's standard error, std(ddof=1)/sqrt(n), NaN under two shots (the worker refuses it under two shots a step, or on a per_bin diagnostic). |
 | `min_shots` | `int` | no | 1 | Minimum valid shots needed for a finite measurement. |
 | `diagnostic` | `str` | yes | — | Diagnostic document ID (file stem). |
 | `frames` | `'per_bin' \| 'per_shot'` | no | 'per_bin' | Analyze the mean frame, or analyze each frame before reducing scalars. |
@@ -1321,6 +1321,46 @@ A camera stacked under the first on the Images page, and how its row looks.
 | `channels` | `list[int]` | no | [0] | The row's scope channels (from 0), overlaid on each trace tile; a device with one channel reads it whatever is named. |
 | `xmin` | `float (optional)` | no | None | A trace row's x window, low side; empty: no limit. |
 | `xmax` | `float (optional)` | no | None | A trace row's x window, high side; empty: no limit. |
+
+## `scan_type`
+
+Tier: `operator` · File: `scanner_configs/experiments/<experiment>/scan_types/<name>.yaml`
+
+### ScanType
+
+A kind of scan, and the analysis figures it posts to the scan's logbook entry.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `schema_version` | `1` | no | 1 | Format version. Leave at 1. |
+| `label` | `str` | no | '' | What operators pick, e.g. 'Energy scan'; empty: the file's name. |
+| `description` | `str (optional)` | no | None | When a scan is of this type. |
+| `recipes` | `list[str]` | no | [] | The analyses whose summary figures are posted, by their id in the analyzers tree, in the order the figures appear. |
+| `plot_sets` | `list[PlotSetRef]` | no | [] | Plot and Images page pictures, each a shared settings set drawn on the scan as the page draws it; posted after the recipes' figures. |
+
+Example:
+
+```yaml
+schema_version: 1
+# <experiment>/scan_types/<name>.yaml: a kind of scan; its logbook tag is #type-<name>.
+label: Energy scan
+description: Gas-jet energy scans; magnetic spectrometer and charge.
+recipes:                         # their summary figures are posted, in this order
+  - py-magspec
+  - ict-charge
+plot_sets:                       # shared Plot-page sets (plot_settings/<set>.yaml), drawn on the scan
+  - {set: charge-vs-param}              # page: plot (the XY plot or 2-D map, as the set's view says)
+  - {set: magspec-strip, page: images}  # the Images page's grid
+```
+
+### PlotSetRef
+
+A shared settings set of the Data Portal's Plot pages, drawn on the scan.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `set` | `str` | yes | — | The shared set's file stem in plot_settings/ (the portal shows it as 'shared/<stem>'); drawn with its own settings, on this scan. |
+| `page` | `'plot' \| 'images'` | no | 'plot' | Which page draws it: 'plot' (the XY plot or the 2-D map, as the set's own view says) or 'images' (the image strip's grid). |
 
 ## `analysis_recipe`
 

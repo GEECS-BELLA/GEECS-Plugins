@@ -242,6 +242,7 @@ window.PlotTools = (function () {
     const d = DISPLAY;
     document.getElementById("ds-logx").checked = !!d.logx;
     document.getElementById("ds-logy").checked = !!d.logy;
+    document.getElementById("ds-lines").checked = d.lines === true;
     for (const key of ["xmin", "xmax", "ymin", "ymax", "msize", "width", "height"])
       document.getElementById(`ds-${key}`).value = Number.isFinite(d[key]) ? d[key] : "";
     document.getElementById("ds-layout").value = d.layout ? JSON.stringify(d.layout) : "";
@@ -256,6 +257,7 @@ window.PlotTools = (function () {
     for (const key of ["cmap", "plo", "phi", "mode"]) if (key in DISPLAY) d[key] = DISPLAY[key];
     if (document.getElementById("ds-logx").checked) d.logx = true;
     if (document.getElementById("ds-logy").checked) d.logy = true;
+    if (document.getElementById("ds-lines").checked) d.lines = true;
     for (const key of ["xmin", "xmax", "ymin", "ymax"]) {
       const v = parseFloat(document.getElementById(`ds-${key}`).value);
       if (Number.isFinite(v)) d[key] = v;
@@ -369,13 +371,49 @@ window.PlotTools = (function () {
       toast(`Copy failed (${(error && error.name) || "error"}): downloaded the PNG instead`);
     }
   }
-  let sending = host;  // the plot whose modebar opened the drawer
+  // What Send posts: a function that draws the picture as a PNG data URL.
+  // A plot's modebar sets it to that plot (plotPicture); the Images page's
+  // header sets it to the strip's grid (openSendImage).
+  let sendPicture = null;
+  let sendFits = [];  // the fits sent as text with it (a plot's; none for the grid)
+  // A plot's fits as the logbook's text: each table's heading, model and
+  // numbers as the page lists them under the plot (failed fits left out).
+  function fitsOf(plot) {
+    return (plot.geecsFits || []).filter((fit) => !fit.error).map((fit) => ({
+      title: `Y${fit.slot === 1 ? "" : fit.slot} ${fit.label} fit${fit.scan ? ` · ${fit.scan}` : ""}`,
+      formula: fit.formula || "",
+      terms: (fit.terms || []).map((term) => [term.name, term.text]),
+      r2: fit.r2 === undefined ? null : fit.r2,
+      points: fit.points || 0,
+    }));
+  }
+  function plotPicture(gd) {
+    // A fixed size, so the note's text reads the same in any window; an
+    // explicit plot size wins, and a map keeps its plotting area square.
+    const d = DISPLAY;
+    const m = gd.layout && gd.layout.margin;
+    const size = gd.dataset.square && m
+      ? { width: 720, height: 720 - m.l - m.r + m.t + m.b }
+      : { width: d.width > 0 ? d.width : 720, height: d.height > 0 ? d.height : 460 };
+    return picture(gd, size);
+  }
   function openSend(gd) {
-    sending = gd || host;
+    const plot = gd || host;
+    showSend(() => plotPicture(plot), plot.dataset.caption || data.caption || "plot", fitsOf(plot));
+  }
+  function showSend(make, caption, fits) {
+    sendPicture = make;
+    sendFits = fits || [];
+    const fitsNote = document.getElementById("sl-fits");
+    if (fitsNote) {
+      fitsNote.hidden = !sendFits.length;
+      fitsNote.textContent = `With ${sendFits.length === 1 ? "its fit" : `its ${sendFits.length} fits`} as text, above the images.`;
+    }
     document.getElementById("sl-form").hidden = false;
     document.getElementById("sl-done").hidden = true;
     document.getElementById("sl-author").value = window.GeecsOperator.get();
-    document.getElementById("sl-caption").value = sending.dataset.caption || data.caption || "plot";
+    document.getElementById("sl-caption").value = caption;
+    document.getElementById("sl-description").value = "";
     const row = document.getElementById("sl-targetrow");
     row.hidden = !remembered(ENTRY_KEY);
     if (!row.hidden) document.getElementById("sl-target").value = "same";
@@ -390,14 +428,7 @@ window.PlotTools = (function () {
     button.disabled = true;
     button.textContent = "Sending…";
     try {
-      const d = DISPLAY;
-      // A fixed size, so the note's text reads the same in any window; an
-      // explicit plot size wins, and a map keeps its plotting area square.
-      const m = sending.layout && sending.layout.margin;
-      const size = sending.dataset.square && m
-        ? { width: 720, height: 720 - m.l - m.r + m.t + m.b }
-        : { width: d.width > 0 ? d.width : 720, height: d.height > 0 ? d.height : 460 };
-      const image = await picture(sending, size);
+      const image = await sendPicture();
       // The set as it is now goes with the plot, so the entry keeps the
       // settings themselves, not the name of a set that will change.
       const setName = form.elements.set.value;
@@ -411,8 +442,9 @@ window.PlotTools = (function () {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           author, image, caption: document.getElementById("sl-caption").value,
+          description: document.getElementById("sl-description").value.trim(),
           source_url: location.href, entry: target === "same" ? remembered(ENTRY_KEY) : "",
-          settings, settings_name: setName,
+          settings, settings_name: setName, fits: sendFits,
         }),
       });
       const answer = await response.json().catch(() => ({}));
@@ -433,6 +465,53 @@ window.PlotTools = (function () {
       button.textContent = "Send";
     }
   });
+
+  // ---- a headless render (the portal's scan-type plots, geecs_portal.render) ----
+  // The picture Send would post, once the page has drawn it, with the set it
+  // was drawn from as Send freezes it. The Images page's is the strip's grid
+  // (strip_export.js), the Plot page's the XY plot or the 2-D map's first
+  // map. Rejects with the page's own error text when it shows one; the
+  // renderer gives up at its own timeout otherwise. Nothing here saves.
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const drawn = (plot) => Boolean(plot && plot._fullLayout && plot.data);
+  async function renderedPicture() {
+    const strips = document.getElementById("strips");
+    if (document.getElementById("bigview")) {
+      if (!strips) throw new Error("the set's Images page shows no camera for this scan");
+      for (;;) {
+        try {
+          return { image: await window.GeecsExport.grid(), caption: window.GeecsExport.title(), fits: [] };
+        } catch (error) {
+          if (!/still being read/.test(String(error && error.message))) throw error;
+        }
+        await pause(250);
+      }
+    }
+    for (;;) {
+      const state = document.getElementById("plot-state");
+      if (state && state.dataset.state === "error") throw new Error(state.textContent.trim());
+      const map = document.getElementById("map");
+      if (map && !map.dataset.url) throw new Error("the set's 2-D map names no value or axes");
+      if (map && map.dataset.failed) {
+        const said = document.getElementById("map-message");
+        throw new Error(`the 2-D map did not draw: ${(said && said.textContent.trim()) || "no positions"}`);
+      }
+      const plot = document.getElementById("plot") || document.getElementById("map-center");
+      if (drawn(plot)) {
+        return { image: await plotPicture(plot), caption: plot.dataset.caption || data.caption || "plot", fits: fitsOf(plot) };
+      }
+      await pause(250);
+    }
+  }
+  window.GeecsRender = {
+    async picture() {
+      const shown = await renderedPicture();
+      const setName = form.elements.set.value;
+      const frozen = await fetch(new URL(`api/settings/${encodeURIComponent(setName)}`, form.action));
+      if (!frozen.ok) throw new Error("the settings set could not be read");
+      return { ...shown, set: setName, settings: await frozen.json(), source_url: location.href };
+    },
+  };
 
   const ICONS = {
     copy: { width: 24, height: 24, path: "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z" },
@@ -466,5 +545,12 @@ window.PlotTools = (function () {
       if (passText && form.elements.filters.value) passText.textContent = `${body.pass} / ${body.total} shots pass`;
     },
     close,
+    /** Open the send drawer for a picture of the page's own (the Images grid):
+     *  *make* resolves to a PNG data URL; *caption* fills the caption box. */
+    openSendImage(make, caption) {
+      if (sendable) showSend(make, caption || "images");
+    },
+    /** Whether this page can send to the scan's log entry. */
+    sendable,
   };
 })();

@@ -111,6 +111,7 @@ def test_the_progress_wire_keys() -> None:
         "plan_name",
         "planned_total",
         "shots_done",
+        "refires",
         "state",
         "exit_status",
         "paused_reason",
@@ -121,7 +122,12 @@ def test_the_progress_wire_keys() -> None:
         "waiting_on",
         "waiting_s",
         "worker_s",
+        "gate_hold_s",
         "slowest",
+        "num_points",
+        "step",
+        "bin_number",
+        "positions",
     ]
 
 

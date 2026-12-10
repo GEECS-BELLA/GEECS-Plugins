@@ -154,7 +154,11 @@ geecs_bluesky/
                             #   RunProgress every client renders, row streams = callbacks')
   config_resolver.py        # ConfigsRepoResolver: presets, trigger profiles, catalogs,
                             #   setups, optimizer configs, analysis diagnostics,
-                            #   the operator policy and panel devices (the hazard sources)
+                            #   the operator policy and panel devices (the hazard sources),
+                            #   environment_inputs (the open-time files, digested)
+  environment_stamp.py      # what an environment open loaded (environment.json under
+                            #   GEECS_TILED_WRITER_STATE, written by the startup profile),
+                            #   changes against the disk, the unknown-profile wording
   tiled/integration.py      # subscribe_tiled_spool (the engine's whole Tiled path) +
                             #   the shared checks (tiled_server_reachable, SafeDocumentCallback)
   tiled/spool.py            # the per-run JSONL spool both sides share: layout, the RE
@@ -330,7 +334,9 @@ qserver/                    # the worker: launcher, startup profile, permissions
   state's ordered writes through one cached `CaPutSetter` per target (every
   value as its wire string, 10 s budget — pinned by
   `tests/test_gateway_put.py`); `Pausable` keyed on the standing state
-  (ARMED → nothing; SCAN/STANDBY → OFF and back).  Neither
+  (the pause: ARMED → nothing, SCAN/STANDBY → OFF; the resume drives the
+  standing state the pause found again, ARMED included: the box may be
+  changed while a run is paused).  Neither
   notification ever raises.  Not a flyer: the box has no counter.
   `pause_count` is how the strict slot learns a pause cut into it.
 - **`StampStream`** (`devices/stamp_stream.py`) — a streamed triggered
@@ -691,14 +697,36 @@ plan stubs.  The rules:
   resume replays no SINGLESHOT.  A hold pauses the run with the server's
   reason only after `hold_pause_s` without permission (a verdict that
   lapses as a wait returns is waited for again); the resume waits again —
-  a pause never fires.  A shot whose permission keeps lapsing between the
+  a pause never fires.  The wait passes a checkpoint every
+  `HOLD_CHECKPOINT_S` (1 s), so the operator's Pause, and Stop (which
+  pauses first), lands mid-hold rather than when the hold ends; that pause
+  spends no hold time.  A shot whose permission keeps lapsing between the
   hold and the fire pauses once its lapses have lasted `hold_pause_s`
   (`pause_on_lapses`: timed from its first lapse, again after any pause).  Each row records `gate_hold_s`, the waiting alone
   (never a pause), the server's time to clear the shot.
 - **Swap points**: `ShotGate(parse=)` (default `geecs_core.shot_gate.parse_frame`)
   and `read_frames` (the framing); the freshness rule is `ShotGate.permits`.
+- **The reader lives for its run** (`plans.shot_gate.gated`, and the
+  optimize plan's cleanup): opened before the claim, stopped when the run
+  ends, a refused open included. A halt skips Bluesky's finalizers, so a
+  run that holds for no gate stops every reader at its open
+  (`open_gate(None)`, `shot_gate.stop_readers`). Left running (one reader
+  per address for the process) it logged the server's verdicts into every
+  later run's `scan.log`, a profile without a gate included. The last-fire
+  mark stays on the link across the stop.
+- **The not-safe reason is logged by its shape** (`shot_gate.ReasonLog`):
+  a server's reason carries live readings that change on nearly every
+  frame, so the reader logs each *shape* (the text with its free-standing
+  numbers blanked: which checks fail) at most once per `REASON_LOG_S`
+  (30 s). A shape not seen within it is logged at once; a reading
+  hovering at its limit (two shapes alternating every frame) costs two
+  lines per interval. Logging every new text put hundreds of lines in one
+  held scan's `scan.log`; logging every change of shape still put one a
+  second there on the PW box.
 - The worker reads profiles at environment open, so an edited gate applies
-  after the configurator's apply (the reopen), like every profile edit.
+  after the configurator's apply (the reopen), like every profile edit, or
+  the web scanner's reopen before a submit (the environment stamp,
+  `environment_stamp.py`).
 
 ### Sweep
 
@@ -716,6 +744,19 @@ reset failure fails the run.  Never put `reset_positions_wrapper` outside
 `scan_nd`'s staging lifecycle.  The validated payload and ordered
 metadata follow `EVENT_SCHEMA.md`.  `count` retains its distinct noscan
 metadata.
+
+**Random order** (`Sweep.order = "random"`): the plan fixes the seed once
+(`trajectory.with_seed`, drawn when the payload has none) and records it in
+the start document's `sweep`; `sweep_to_cycler` permutes the positions by
+`visit_order`, the one shuffle, which the scanner's preview shares.  Each
+step keeps the bin of its authored position: the plan wraps the GEECS
+`per_step` and assigns it before the step (`BinCounter.assign`, through
+`per_step.bins`), and refuses a hook without `bins` rather than write
+time-order bins under a shuffled trajectory.  A **centre-out order**
+(`order = "center_out"`, `center`; `trajectory.center_out_order`) is
+permuted and binned the same way: nearest the centre first, then
+alternating below and above along the first axis.  A shuffled grid claims no
+raster shape.
 
 ### Optimize
 
@@ -760,7 +801,20 @@ reduction/min_shots rules and `measurement.scalar` names.  Relative
 pseudos restore on unstage; the scanner's explicit Set to best uses the
 recorded physical targets, not a relative coordinate after its zero
 moved.  Optimizer listings retain validation errors through
-`optimizer_config_listing()`; the names-only listing delegates to it.
+`optimizer_config_listing()`; the names-only listing delegates to it.  A generator may **stop the run and recommend a point**
+(`optimization/generators/peak_centre.py`, the one so far: a peak's
+fitted centre to a target standard error, by sequential experimental
+design over GEECS-Analysis' weighted `fit_curve`): the plan breaks out
+of its loop when `XoptDriver.done` (Xopt's `Generator.is_done`; a
+generator that never sets it is never done) and logs the generator's
+`status` each iteration; `XoptDriver.best` is then the generator's
+`recommended()` alone — `None` restores initial positions, never a fall
+back to the best observed step.  `peak_centre`'s `confirm` (on by
+default) ends the run on one step at the fitted centre once the target is
+met, so the record measures the objective where the stage is left; its
+recommendation stands from the target on, so a budget that cuts the
+confirmation off still finishes at the centre.  A generator with `owns_cold_start`
+places its own first points (no random cold start).
 
 ### Scan mode (a trigger profile's flag)
 
@@ -835,25 +889,26 @@ connection dies, so environment open logs the fact and clears it
 and the next entry ends that run first — `release_scan_mode` does it on
 demand.  The preflight also refuses a device-side root that is no drive
 or UNC path: `ScanStart` is multicast, so every saving device of the
-experiment would create a POSIX folder on its own drive.  **Movers keep
-their normal acquisition**: a device's DB `scanmode_lock` is its opt-out of
-the paused per-shot loop, and a mover's is never `enabled`.  It still
-acknowledges `ScanStart` and connects, but its readbacks keep flowing, so a
-`CaMotor` move between shots completes on its readback as outside scan
-mode.  A mover with the lock `enabled` is a DB mistake to fix in the DB;
-the preflight neither checks nor warns about a mover.  (The readbacks that froze at the
-last shot on the stand were the run's detectors, which do pause.)  **A
-run detector's own variable moved by a `CaMotor`** (a camera scanning its
-exposure with a DB tolerance) can never confirm on its frozen readback, so
-while a device is paused — the run's per-shot detectors
-(`plans/scan_mode.paused_device_names`, carried by `EnterScanMode.paused`)
-that acknowledged `ScanStart`, marked by `ScanModeControl` in
-`devices/scan_pause.py` and cleared at every exit; a condition and the box
-acknowledge but are never marked — its motor takes the device's `no error`
-reply as the verdict (the
-device ran its check-values against the same DB tolerance before
-answering); an error reply still fails the move, and every other motor
-keeps the readback confirm.  `CaConfirmSettable` has no such carve-out
+experiment would create a POSIX folder on its own drive.  **A device in scan mode sends its values once per announced shot** — a
+run detector, and equally a mover whose DB `scanmode_lock` is `enabled`:
+`ScanStart` is multicast, so every enabled device with the lock on enters,
+though the entry waits only for the run devices.  A device may
+need its lock on for its own scan start/end rows (a delay generator moved
+by the scan), so a mover in scan mode is not a DB mistake.  No shot fires
+while a move waits, so a `CaMotor` on such a device can never confirm on
+its readback: while a run is in scan mode — from the first acknowledged
+`ScanStart` to the exit, every run device that acknowledged it and every
+other device whose DB lock is explicitly `enabled` (a null or unreadable
+lock relaxes nothing; `ScanModeControl` marks them in `devices/scan_pause.py` and clears them at every exit) — its motor
+takes the device's `no error` executed reply as the verdict (the device ran
+its check-values against the same DB tolerance before answering, as an
+error reply's own text shows: SRS2's "not change acording to the command.
+actual value= …"); an error reply still fails the move, and every motor
+outside scan mode keeps the readback confirm.  The trade: a driver that
+answered `no error` before finishing its move would pass unchecked there,
+so the completion is logged at INFO naming the device; and a lost reply
+fails the move (the put's ceiling) instead of completing on a readback that
+cannot arrive between shots anyway.  `CaConfirmSettable` has no such carve-out
 yet.  A
 device whose `acq_timestamp` reads `0.0` at the run's start (its LabVIEW
 driver never sets it: the DAQs, the LeCroy scope) takes its shots from
@@ -919,7 +974,9 @@ number on `open_run` — `scan_number`, `scan_folder`, `experiment`,
 `scan_tag` into the start document, the shared `GeecsScanPathProvider`
 pointed at `ScanNNN/`; a failed claim refuses the run), `scalar_headers`
 (the staged devices' `Device Variable` headers into
-`geecs_scalar_headers`), and last `connect_on_demand` (outermost, so it
+`geecs_scalar_headers`, and the DB aliases of those headers as
+`geecs_column_aliases`, keyed by event key like the header map, so the s-file writes `Device Variable
+Alias:<alias>` as Master Control does), and last `connect_on_demand` (outermost, so it
 sees the messages the others inject).  Four callbacks
 (`callbacks.subscribe_scan_outputs`) write **into** the claimed folder,
 never creating it, each best-effort — a failure is logged, never raised

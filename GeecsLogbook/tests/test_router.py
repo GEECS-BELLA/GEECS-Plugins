@@ -100,19 +100,44 @@ class TestDayPage:
         assert "<summary>12 saved</summary>" in html
         assert '<details class="devlist" open>' not in html
 
-    def test_collapse_all_reaches_the_device_list(self, client: TestClient) -> None:
-        """Collapse all says every collapsible thing on the page; a new one has to join the selector."""
-        html = client.get("/day/2026-09-11").text
-        selector = re.search(r'querySelectorAll\("([^"]*details[^"]*)"\)', html)
-        assert selector, "no cards() selector on the page"
-        for kind in ("details.scan", "details.entry", "details.devlist"):
+    def test_expand_all_reaches_every_fold_but_the_device_list(
+        self, client: TestClient
+    ) -> None:
+        """Expand all says every collapsible thing on the page; a new one has to join the selector."""
+        assert "static/fold.js" in client.get("/day/2026-09-11").text
+        fold = (
+            Path(__file__).resolve().parents[1] / "geecs_logbook/static/fold.js"
+        ).read_text()
+        selector = re.search(r'const SELECTOR = "([^"]*)"', fold)
+        assert selector, "no SELECTOR in fold.js"
+        for kind in (
+            "details.daysec",
+            "details.scan",
+            "details.entry",
+        ):
             assert kind in selector.group(1), kind
+        assert ":not(.lookup)" in selector.group(1)
+        # An interscan operation is drawn open and stays open.
+        assert "details.entry:not(.entry-interscan)" in selector.group(1)
+        # A scan's device list keeps its own rule; Expand all leaves it.
+        assert "devlist" not in selector.group(1)
 
-    def test_small_day_opens_expanded(self, client: TestClient) -> None:
-        """Under the threshold every scan block starts open."""
+    def test_the_rail_offers_jump_to_latest_scan(self, client: TestClient) -> None:
+        """The rail's first control on a day with scans; none on a day without."""
+        html = client.get("/day/2026-09-11").text
+        rail = html[html.index('<aside class="rail">') :]
+        assert rail.index('id="jump-latest"') < rail.index("Go to a day")
+        assert "Jump to latest scan" in rail
+        empty = client.get("/day/2026-09-12")
+        assert empty.status_code == 200 and '<aside class="rail">' in empty.text
+        assert 'id="jump-latest"' not in empty.text
+
+    def test_a_day_renders_every_scan_shut(self, client: TestClient) -> None:
+        """Every scan block renders shut, and the button offers to expand."""
         html = client.get("/day/2026-09-11").text
         assert html.count('<details class="panel scan"') == 4
-        assert "Collapse all" in html
+        assert not re.search(r'<details class="panel scan"[^>]*\bopen\b', html)
+        assert "Expand all" in html
 
 
 class TestHonestChips:
@@ -527,23 +552,19 @@ def _scan_block_parents(html: str) -> set[tuple[str, ...]]:
 
 
 class TestLongDay:
-    """A long day opens collapsed — a fact about volume, not about meaning.
+    """A long day is a list of scan blocks, nothing grouped and nothing open.
 
     The grouped view this replaced inferred which scans belonged together
     from two matching fields. That is interpretation, and the logbook's
-    rule is that it reports what the files say. What survives is the only
-    honest part of the old behaviour: past a threshold the day is easier
-    to read as a closed list.
-
-    The first version of this class took the four-scan fixture, so ``many``
-    was false in every test and it asserted nothing about collapsing at
-    all — replacing the threshold with a literal ``false`` left the whole
-    suite green. It needs a day that actually crosses the line.
+    rule is that it reports what the files say. Every day now renders shut
+    whatever its length (static/fold.js reopens what a viewer opened), so
+    the old over-20 threshold is gone; a day past it is still the case
+    worth pinning, because the threshold is what would come back.
     """
 
     @pytest.fixture
     def busy(self, make_run) -> TestClient:
-        """A client over a day of 25 scans — past the 20 threshold."""
+        """A client over a day of 25 scans — past the old 20 threshold."""
         app = create_app("Undulator", base_directory=make_run(25))
         return TestClient(app)
 
@@ -554,11 +575,11 @@ class TestLongDay:
         assert " open>" not in html
         assert "Expand all" in html
 
-    def test_a_short_day_starts_open(self, client: TestClient) -> None:
-        """Below the threshold every scan is readable without a click."""
+    def test_a_short_day_starts_collapsed_too(self, client: TestClient) -> None:
+        """Length no longer decides: a four-scan day renders shut as well."""
         html = client.get("/day/2026-09-11").text
-        assert "Collapse all" in html
-        assert " open>" in html
+        assert "Expand all" in html
+        assert not re.search(r'<details class="panel scan"[^>]*\bopen\b', html)
 
     def test_no_day_groups_its_scans(self, busy: TestClient) -> None:
         """Every scan is a top-level block, whatever the day's length.

@@ -6,10 +6,17 @@ the plan stubs every firing plan shares:
 - :func:`open_gate` — before the box is driven and before the claim: start
   the reader and wait (bounded) for a connection and its first frame.  An unreachable gate
   refuses the run with nothing claimed, the liveness gate's posture.
+- :func:`gated` — a run with the gate opened first and its reader stopped
+  when the run ends (:func:`close_gate`; a halt skips it, so a run with no
+  gate stops every reader at its open), so no connection and no log line
+  outlives the gated run: a later run under a profile without a gate
+  hears nothing from it.
 - :func:`hold_for_permission` — before a fire's baseline: wait for one
   fresh verdict; a hold longer than the gate's ``hold_pause_s`` pauses
   the run with the gate's reason, and the operator's resume waits again.
   A pause never fires: permission is always checked again after one.
+  The wait passes a checkpoint every :data:`HOLD_CHECKPOINT_S`, so the
+  operator's pause, and the stop that goes through it, lands mid-hold.
 - :func:`fire_gated` — the last check and the SINGLESHOT put, the fire
   marked at dispatch; a lapsed permission fires nothing, and
   :func:`pause_on_lapses` pauses a shot whose permission keeps lapsing.
@@ -23,18 +30,30 @@ from collections.abc import Callable
 from typing import Any
 
 import bluesky.plan_stubs as bps
+import bluesky.preprocessors as bpp
 
 from geecs_schemas.trigger_profile import TriggerState
 
-from geecs_bluesky.shot_gate import CONNECT_TIMEOUT_S, ShotGate
+from geecs_bluesky.shot_gate import CONNECT_TIMEOUT_S, ShotGate, stop_readers
 from geecs_bluesky.exceptions import GeecsShotGateError
 
 logger = logging.getLogger(__name__)
 
+#: The longest a hold waits between checkpoints: a deferred pause (the
+#: operator's Pause, and Stop, which pauses first) lands within this of its
+#: request instead of when the hold ends.
+HOLD_CHECKPOINT_S = 1.0
+
 
 def open_gate(gate: ShotGate | None, timeout: float = CONNECT_TIMEOUT_S):
-    """Plan: the gate's reader running and connected, else refuse the run."""
+    """Plan: the gate's reader running and connected, else refuse the run; no gate: every reader stopped.
+
+    A run that holds for no gate stops any reader left running (one a
+    halted gated run left: a halt skips the finalizer :func:`gated` relies
+    on), so it never logs a gate.
+    """
     if gate is None:
+        yield from bps.wait_for([stop_readers])
         return
     yield from bps.wait_for([gate.start])
     out: dict[str, bool] = {}
@@ -51,12 +70,44 @@ def open_gate(gate: ShotGate | None, timeout: float = CONNECT_TIMEOUT_S):
         )
 
 
+def close_gate(gate: ShotGate | None):
+    """Plan: stop the gate's reader and drop its connection (the last-fire mark is kept)."""
+    if gate is None:
+        return
+    yield from bps.wait_for([gate.stop])
+
+
+def gated(gate: ShotGate | None, plan: Any):
+    """Plan: *plan* after :func:`open_gate`, the reader stopped when it ends; *plan* alone without a gate.
+
+    The reader is one per server address for the process, so left running
+    it kept logging the server's verdicts into every later run's
+    ``scan.log``, gated or not. A refused open stops it too; a halt skips
+    the finalizer, and the next ungated run's :func:`open_gate` stops it.
+    """
+    if gate is None:
+        yield from open_gate(None)  # every reader stopped: this run logs no gate
+        return (yield from plan)
+
+    def body():
+        yield from open_gate(gate)
+        return (yield from plan)
+
+    return (yield from bpp.finalize_wrapper(body(), close_gate(gate)))
+
+
 def hold_for_permission(gate: ShotGate | None, pause: Any = None):
     """Plan: wait for the gate's permission; return the seconds spent waiting.
 
     A hold pauses the run only when ``hold_pause_s`` has passed without
     permission; a verdict that lapses as the wait returns waits again.
     The seconds returned are the waiting alone, never a pause's.
+
+    The wait yields a checkpoint every :data:`HOLD_CHECKPOINT_S`, so a
+    deferred pause requested during a hold lands there; the resume waits
+    on with the same deadline. Every caller holds outside an event bundle
+    and non-rewindable (the strict slot, the calibration), so the
+    checkpoint caches nothing and a resume replays nothing.
 
     Parameters
     ----------
@@ -79,15 +130,22 @@ def hold_for_permission(gate: ShotGate | None, pause: Any = None):
             if remaining <= 0:
                 break
             t0 = time.monotonic()
+            piece = min(remaining, HOLD_CHECKPOINT_S)
 
-            async def wait(remaining: float = remaining) -> None:
-                await gate.wait_safe(remaining)
+            async def wait(piece: float = piece) -> None:
+                await gate.wait_safe(piece)
 
             yield from bps.wait_for([wait])
             held += time.monotonic() - t0
             if gate.permits():
                 logger.info("shot gate: safe after %.1f s", held)
                 return held
+            # Where a requested pause (the operator's, or a stop's) lands.
+            mark = time.monotonic()
+            yield from bps.checkpoint()
+            # A pause here is the operator's, not the server's: it spends no
+            # hold time, so the deadline moves by the time it took.
+            deadline += time.monotonic() - mark
         yield from _pause_run(
             f"shot gate {gate.address}: no permission to fire for "
             f"{gate.hold_pause_s:g} s — {gate.reason or 'not safe'}; "
@@ -173,6 +231,7 @@ def fire_gated(shot_control: Any, gate: ShotGate | None):
 
 
 __all__ = [
+    "HOLD_CHECKPOINT_S",
     "LapseClock",
     "fire_gated",
     "hold_for_permission",

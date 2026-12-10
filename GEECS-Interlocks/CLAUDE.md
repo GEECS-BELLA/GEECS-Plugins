@@ -19,7 +19,7 @@ the code.
 | `monitor.py` | The loop: one tick (`TICK_S`), every interlock's state, one immutable `Snapshot` per tick, events, per-check trends, arming |
 | `sources.py` | `DeviceSource`: one `GeecsDevice` subscription per device, first connection retried in the background |
 | `external.py` | UDP listeners (`ExternalSignals`), owned by the engine |
-| `engine.py` | The unit: file, source, monitor, stream, listeners; `reload(path)` |
+| `engine.py` | The unit: file, source, monitor, stream, listeners; `reload(path)`, `switch(name)` |
 | `wire.py`, `status_server.py` | Master Control's frames and the stream that sends them |
 | `gate.py` | What this server puts in the shot gate's frame (the frame itself is `geecs_core.shot_gate`) |
 | `config.py` | `config.ini [interlocks]` settings and the configuration paths |
@@ -44,8 +44,12 @@ the code.
   experiment: the page's two actions act on the server alone.
 - **An action is a person's, named and confirmed.** `POST /api/arm`
   (`{operator, interlock?}`, `Monitor.arm`) and `POST /api/reload`
-  (`{operator}`, `Engine.reload` of the running file, never another path)
-  refuse a blank operator (400), log the operator with the outcome, and
+  (`{operator, config?}`: `Engine.reload` of the running file, or with
+  `config` `Engine.switch` to a configuration saved beside it — a name
+  `GET /api/configs` lists, never a path; the web scanner's interlock
+  dropdown sends it; a switch lasts until the next start, which runs the
+  `--config` file; the server checks nothing about scans, so the scanner's
+  idle-only rule binds its own switches alone) refuse a blank operator (400), log the operator with the outcome, and
   answer the engine's own message (`ActionOut`: 200 done, 409 refused). The
   page asks for the name (remembered in the browser), confirms in
   the kit's dialog, sends once and never retries. The Arm buttons show only

@@ -191,9 +191,54 @@ class Sweep(SchemaModel):
     under ``trajectory={kind: axes, combine: zip, axes: [...]}``. Ten
     values on each axis mean ten steps, not 100,000. ``count`` remains a
     distinct plan; an empty sweep is a validation error.
+
+    ``order="random"`` visits the trajectory's positions in a shuffled order
+    (against slow drifts), every position once; ``seed`` fixes that order,
+    and the executing plan draws and records one when it is absent. The
+    positions, their count and each one's bin are the authored order's: the
+    bin of a position is its place in that order, whenever it is visited.
+
+    ``order="center_out"`` visits the positions outward from ``center``: the
+    one nearest it first, then alternately the nearest below and the nearest
+    above that start (by the first axis's position), until every position is
+    visited once; a side that runs out leaves the rest to the other. For an
+    axis sweep whose axes move together (one axis, or ``combine="zip"``),
+    since nearest-first has no single meaning on a grid or a pattern.
+    ``center`` is in the first axis's frame: an offset for a relative axis.
+    Bins stay the authored order's, as for a random order.
     """
 
     trajectory: SweepTrajectory
+    order: Literal["authored", "random", "center_out"] = "authored"
+    seed: Annotated[int, Field(strict=True, ge=0, lt=2**32)] | None = None
+    center: FiniteFloat | None = None
+
+    @model_validator(mode="after")
+    def _validate_order(self) -> Self:
+        if self.order != "random" and self.seed is not None:
+            raise ValueError("A seed applies to order='random' only.")
+        if self.order != "center_out" and self.center is not None:
+            raise ValueError("A center applies to order='center_out' only.")
+        trajectory = self.trajectory
+        if self.order == "center_out":
+            if self.center is None:
+                raise ValueError("A center_out order needs its center.")
+            if not isinstance(trajectory, AxisSweep) or (
+                trajectory.combine != "zip" and len(trajectory.axes) > 1
+            ):
+                raise ValueError(
+                    "A center_out order is for one axis or axes moving together; "
+                    "a grid or a pattern has no single nearest-first order."
+                )
+        if (
+            self.order != "authored"
+            and isinstance(trajectory, AxisSweep)
+            and trajectory.snake
+        ):
+            raise ValueError(
+                f"Snake orders a grid's traversal; a {self.order} order has none."
+            )
+        return self
 
     def axis_references(self) -> tuple[SweepAxis, ...]:
         """Return every axis in authored order, including its relative flag."""

@@ -337,14 +337,19 @@ pages, outside any recipe; they register nothing.
 
 `algorithms.curve_fit.fit_curve(x, y, model, order=)` → `CurveFit`: the
 plotter's Fit menu as one pure call over the finite `(x, y)` pairs,
-unweighted, standard errors from the residual-scaled covariance. Models:
+unweighted by default, standard errors from the residual-scaled covariance. Models:
 `gaussian` (σ; derived `fwhm`), `supergaussian`
 (`A·exp(-(|x−x0|/w)^p)+C`, `p` fitted within `POWER_BOUNDS`; derived
 `fwhm = 2w·(ln 2)^(1/p)`), each with a `_no_offset` kind, and
 `polynomial` (`c0 … cN`, ascending powers, `numpy.polyfit`). A fit that
 cannot be made is a `CurveFit` with `error` set, never an exception;
 `evaluate(x)` / `curve(points)` redraw it. scipy is imported inside the
-call. Another model of LabVIEW's menu (Lorentzian, Boltzmann, Exp Growth,
+call. Given `sigma` (each point's known error) the fit is weighted and
+its covariance absolute, not residual-scaled, so errors exist for an
+exact fit and `chi2` tests the model; `covariance`, `gradient(x)` (the
+curve's derivative in each parameter) and `initial` (a start instead of
+the data's guess) are there for callers that design the next point —
+GeecsBluesky's `peak_centre` generator. Another model of LabVIEW's menu (Lorentzian, Boltzmann, Exp Growth,
 Extreme, Lorentzian w slope) is added here. It is not the summaries'
 `fit_line` (a line and its zero crossing over bins) nor
 `algorithms.polynomial_fit` (the FROG phase fit, weighted, ported bit

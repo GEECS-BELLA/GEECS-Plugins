@@ -3,7 +3,9 @@
 :class:`ProgressStream` consumes the worker's document stream and the
 manager's console-output stream on daemon threads and reduces them to one
 :class:`RunProgress`: the start document seeds the scan number and the
-planned total, row events advance ``shots_done``, the stop document
+planned total, row events advance ``shots_done`` (finished shots, never
+refires: :class:`_ShotCount`) and the position (the step, its bin and each
+scanned motor's readback), the stop document
 records the exit, and a failed-move console line is the paused reason.
 Clients render that snapshot in their own wire shape.
 
@@ -45,6 +47,19 @@ class SlowDevice(BaseModel):
     held: int = Field(description="Rows it was the last required device to deliver")
 
 
+class AxisPosition(BaseModel):
+    """One scanned variable's readback in the latest shot."""
+
+    motor: str = Field(description="The motor's ophyd name, as the start's ``motors``")
+    label: str = Field(
+        description="Its ``Device Variable`` header (``geecs_scalar_headers``), "
+        "else the ophyd name"
+    )
+    value: Optional[float] = Field(
+        default=None, description="Its readback in the latest row; None if unread"
+    )
+
+
 class RunProgress(BaseModel):
     """The latest run as the streams describe it.
 
@@ -52,8 +67,9 @@ class RunProgress(BaseModel):
     ``fire_stamp``, ``bin_number``, ``gate_hold_s``, ``after_pause``,
     ``interrupted``, ``slowest_device`` and ``slowest_s`` (a strict run's
     shot table; ``None`` / empty for a run without them).  A period is the
-    time between two fires of one bin, less the later one's gate hold;
-    none spans a step move, a pause or an interrupted row.
+    time between two fires of one bin, the gate hold included: the rate is
+    the rep rate the run achieved.  None spans a step move, a pause or an
+    interrupted row.
     """
 
     available: bool = False
@@ -64,7 +80,18 @@ class RunProgress(BaseModel):
     day: Optional[str] = None
     plan_name: Optional[str] = None
     planned_total: Optional[int] = None
-    shots_done: int = 0
+    shots_done: int = Field(
+        default=0,
+        description="Finished shots, the planned total's unit: a strict run's "
+        "shots whose last row is in (complete, or out of refires), never a "
+        "refire; a run whose rows carry no ``attempt`` counts its rows",
+    )
+    refires: int = Field(
+        default=0,
+        description="Rows that fired a shot again (``attempt`` above 1): the "
+        "fires beyond the shots, whatever the cause (a required device missed, "
+        "or a pause for a fire nothing saw or a device down)",
+    )
     state: Optional[str] = None
     exit_status: Optional[str] = None
     paused_reason: Optional[str] = None
@@ -73,7 +100,7 @@ class RunProgress(BaseModel):
         default=None,
         description=(
             "1 / the latest period: two consecutive fires of one bin, "
-            "less the gate hold"
+            "the gate hold included (the achieved rep rate)"
         ),
     )
     waiting_on: Optional[str] = Field(
@@ -88,12 +115,39 @@ class RunProgress(BaseModel):
     )
     worker_s: Optional[float] = Field(
         default=None,
-        description="The latest period less the previous row's wait: the worker's "
-        "reads, row, collects and any throttle",
+        description="The latest period less its gate hold and the previous row's "
+        "wait: the worker's reads, row, collects and any throttle",
+    )
+    gate_hold_s: Optional[float] = Field(
+        default=None,
+        description="The latest period's gate hold (its later row's gate_hold_s; "
+        "0 when the gate held nothing, None without a gate): the interlock "
+        "server's share of the period",
     )
     slowest: list[SlowDevice] = Field(
         default_factory=list,
         description="The devices that delivered last on the most rows, most first",
+    )
+    num_points: Optional[int] = Field(
+        default=None,
+        description="The trajectory's positions (start ``num_points``); None for a "
+        "run with no ``motors`` (a count's ``num_points`` is its shots)",
+    )
+    step: Optional[int] = Field(
+        default=None,
+        description="The position being visited, from 1, in visit order: one more "
+        "each time the rows' ``bin_number`` changes; None for a run with no "
+        "``motors``",
+    )
+    bin_number: Optional[int] = Field(
+        default=None,
+        description="The latest row's bin: its place in the authored order, which a "
+        "random or centre-out sweep visits out of order; None for a run with no ``motors``",
+    )
+    positions: list[AxisPosition] = Field(
+        default_factory=list,
+        description="Each scanned motor's readback in the latest row, in the "
+        "start's ``motors`` order (empty for a motionless run)",
     )
 
 
@@ -119,6 +173,8 @@ class ProgressStream:
         self._rows: set[str] = set()
         self._version = 0
         self._timing = _RowTiming()
+        self._where = _RowPosition({})
+        self._shots = _ShotCount()
 
     # ---------------------------------------------------------------- read
 
@@ -165,24 +221,31 @@ class ProgressStream:
         elif name == "descriptor":
             if doc.get("name") in ROW_STREAMS and doc.get("uid"):
                 self._rows.add(str(doc["uid"]))
+                self._where.describe(doc)
         elif name in ("event", "event_page"):
             if str(doc.get("descriptor")) in self._rows:
                 seq = doc.get("seq_num")
                 seqs = seq if name == "event_page" else [seq]
                 numbers = [_as_int(v) for v in seqs or []]
                 counted = [n or 0 for n in numbers]
+                data = doc.get("data") or {}
                 if counted:
-                    self._count_rows(max(counted), now)
+                    self._shots.take(data, max(counted), page=name == "event_page")
+                    self._count_rows(now)
                 self._timing.take(
                     doc.get("data") or {}, numbers, page=name == "event_page"
                 )
                 self._timing.write(self._progress)
+                self._where.take(doc.get("data") or {}, page=name == "event_page")
+                self._where.write(self._progress)
         elif name == "stop":
             self._stop(doc, now)
 
     def _start(self, doc: dict, now: float) -> None:
         self._rows = set()
         self._timing = _RowTiming()
+        self._where = _RowPosition(doc)
+        self._shots = _ShotCount()
         self._progress = RunProgress(
             available=self._progress.available,
             detail=self._progress.detail,
@@ -192,6 +255,9 @@ class ProgressStream:
             day=_scan_day(doc.get("scan_tag")),
             plan_name=_as_str(doc.get("plan_name")),
             planned_total=_planned_total(doc),
+            # A count's num_points is its shots: positions only when it moves.
+            num_points=_as_int(doc.get("num_points")) if doc.get("motors") else None,
+            positions=self._where.positions(),
             state="running",
             updated_at=now,
         )
@@ -207,12 +273,14 @@ class ProgressStream:
             return  # another run's stop
         status = str(doc.get("exit_status") or "")
         p.exit_status = status
+        self._shots.stopped = status == "success"
+        self._shots.write(p)
         p.state = "done" if status == "success" else "aborted"
         p.updated_at = now
 
-    def _count_rows(self, seq: int, now: float) -> None:
+    def _count_rows(self, now: float) -> None:
         p = self._progress
-        p.shots_done = max(seq, p.shots_done)
+        self._shots.write(p)
         # A row after a failed-move pause proves the operator resumed.
         if p.state == "paused":
             p.state = "running"
@@ -340,17 +408,14 @@ class _RowTiming:
         self.prev: tuple[int | None, float, Any, bool] | None = None
         self.period: float | None = None
         self.worker: float | None = None
+        self.hold: float | None = None
         self.last_wait: float | None = None
         self.waiting: tuple[str, float] | None = None
         self.held: dict[str, int] = {}
 
     def take(self, data: dict, seqs: list[int | None], *, page: bool) -> None:
         """One event's ``data`` (or an event page's, columns of lists) and its ``seq_num``."""
-        rows = (
-            [dict(zip(data, vals, strict=False)) for vals in zip(*data.values())]
-            if page
-            else [data]
-        )
+        rows = _rows_of(data, page=page)
         for i, row in enumerate(rows):
             self._row(row, seqs[i] if i < len(seqs) else None)
 
@@ -373,12 +438,15 @@ class _RowTiming:
                 and not interrupted
                 and not row.get("after_pause")
             ):
-                period = fired - prev[1] - (_finite(row.get("gate_hold_s")) or 0.0)
-                if period > 0:
-                    self.period = period
-                    # The period's part not spent waiting for the previous
-                    # row's devices; nothing required: all of it.
-                    self.worker = max(0.0, period - (self.last_wait or 0.0))
+                # The rate is fire to fire, a gate hold included: the rep
+                # rate the run achieved.  The worker's share leaves the hold
+                # out (the server's time, not the worker's) and the wait for
+                # the previous row's devices; nothing required: all the rest.
+                period = fired - prev[1]
+                self.period = period
+                hold = _finite(row.get("gate_hold_s"))
+                self.hold = hold
+                self.worker = max(0.0, period - (hold or 0.0) - (self.last_wait or 0.0))
             self.prev = (seq, fired, row.get("bin_number"), interrupted)
         device = row.get("slowest_device")
         delay = _finite(row.get("slowest_s"))
@@ -394,11 +462,143 @@ class _RowTiming:
         """Set the picture's timing fields."""
         progress.current_rate_hz = None if self.period is None else 1.0 / self.period
         progress.worker_s = self.worker
+        progress.gate_hold_s = self.hold
         progress.waiting_on, progress.waiting_s = self.waiting or (None, None)
         ranked = sorted(self.held.items(), key=lambda kv: -kv[1])
         progress.slowest = [
             SlowDevice(device=device, held=n) for device, n in ranked[:SLOWEST_KEPT]
         ]
+
+
+class _ShotCount:
+    """Finished shots and refires from the rows' ``attempt`` and ``complete``.
+
+    The planned total counts shots; a strict run writes one row per fire,
+    refires included, so counting rows runs past it.  Shots started are the
+    rows (the highest ``seq_num``, so a row lost from the best-effort feed is
+    healed by the next) less the refire rows seen (``attempt`` above 1); a
+    shot is finished once a later row starts the next one or its own row is
+    complete.  A shot out of refires shows as finished only when the next
+    shot's row arrives: the reducer does not know the plan's refire budget.
+    At a ``success`` stop an incomplete last shot counts only when it was
+    the last planned one (it ran out of refires): Stop also ends a run in
+    ``success``, and the shot it cut is not finished.  Rows without
+    ``attempt`` (an older run) are counted one per row.
+    """
+
+    def __init__(self) -> None:
+        self.refires = 0  # rows with attempt above 1
+        self.open = False  # the latest shot's latest row is incomplete
+        self.seq = 0  # the highest seq_num: the rows, lost ones included
+        self.rows_have_attempt: bool | None = None
+        self.stopped = False
+
+    def take(self, data: dict, seq: int, *, page: bool) -> None:
+        """One event's ``data`` (or an event page's columns) and its highest ``seq_num``."""
+        self.seq = max(self.seq, seq)
+        for row in _rows_of(data, page=page):
+            attempt = _as_int(row.get("attempt"))
+            if attempt is None:
+                continue
+            self.rows_have_attempt = True
+            if attempt > 1:
+                self.refires += 1
+            self.open = not bool(row.get("complete"))
+
+    def write(self, progress: RunProgress) -> None:
+        """Set the picture's ``shots_done`` and ``refires``."""
+        if not self.rows_have_attempt:
+            progress.shots_done = max(self.seq, progress.shots_done)
+            return
+        started = max(0, self.seq - self.refires)
+        planned = progress.planned_total
+        ran_out = self.stopped and planned is not None and started >= planned
+        unfinished = 1 if self.open and not ran_out else 0
+        progress.shots_done = max(0, started - unfinished)
+        progress.refires = self.refires
+
+
+def _rows_of(data: dict, *, page: bool) -> list[dict]:
+    """An event's ``data`` as one row, or an event page's columns as rows."""
+    if not page:
+        return [data]
+    return [dict(zip(data, vals, strict=False)) for vals in zip(*data.values())]
+
+
+class _RowPosition:
+    """Where the run is: the step, its bin and each scanned motor's readback.
+
+    The start's ``motors`` name the scanned devices; the row stream's
+    descriptor names each one's column (its hinted field, else the first
+    key the device owns).  The step counts the bin changes, so a
+    random or centre-out sweep's visits count 1, 2, 3 while their bins jump.
+    """
+
+    def __init__(self, start: dict) -> None:
+        self.motors = [str(m) for m in start.get("motors") or []]
+        headers = start.get("geecs_scalar_headers") or {}
+        self.headers: dict[str, str] = (
+            {str(k): str(v) for k, v in headers.items()}
+            if isinstance(headers, dict)
+            else {}
+        )
+        self.columns: dict[str, str] = {}
+        self.values: dict[str, float | None] = {}
+        self.step: int | None = None
+        self.bin: int | None = None
+
+    def describe(self, descriptor: dict) -> None:
+        """Find each motor's column in the row stream's descriptor."""
+        keys = descriptor.get("data_keys") or {}
+        hints = descriptor.get("hints") or {}
+        owned = descriptor.get("object_keys") or {}
+        for motor in self.motors:
+            fields = (hints.get(motor) or {}).get("fields") or []
+            candidates = [*fields, *(owned.get(motor) or [])]
+            candidates += [k for k in keys if k == motor or k.startswith(motor + "-")]
+            column = next((str(k) for k in candidates if k in keys), None)
+            if column is not None:
+                self.columns[motor] = column
+
+    def take(self, data: dict, *, page: bool) -> None:
+        """One event's ``data`` (or an event page's)."""
+        for row in _rows_of(data, page=page):
+            number = _as_int(row.get("bin_number"))
+            if number is not None and number != self.bin:
+                self.bin = number
+                self.step = (self.step or 0) + 1
+            for motor, column in self.columns.items():
+                if column in row:
+                    self.values[motor] = _finite(row[column])
+
+    def positions(self) -> list[AxisPosition]:
+        """Each motor's latest readback, in the start's order."""
+        return [
+            AxisPosition(
+                motor=motor,
+                label=self._label(motor),
+                value=self.values.get(motor),
+            )
+            for motor in self.motors
+        ]
+
+    def _label(self, motor: str) -> str:
+        """The motor column's header; before the descriptor, its first own header."""
+        column = self.columns.get(motor)
+        if column in self.headers:
+            return self.headers[column]
+        for key, header in self.headers.items():
+            if key == motor or key.startswith(motor + "-"):
+                return header
+        return motor
+
+    def write(self, progress: RunProgress) -> None:
+        """Set the picture's position fields (none for a run that moves nothing)."""
+        if not self.motors:
+            return
+        progress.step = self.step
+        progress.bin_number = self.bin
+        progress.positions = self.positions()
 
 
 def _finite(value: Any) -> float | None:

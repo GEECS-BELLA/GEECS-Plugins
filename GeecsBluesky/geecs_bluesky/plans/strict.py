@@ -412,6 +412,23 @@ class BinCounter:
 
     def __init__(self) -> None:
         self.value = 0
+        self._assigned: int | None = None
+
+    def assign(self, value: int) -> None:
+        """Name the next step's bin, in place of the next count.
+
+        A random-order sweep visits its positions shuffled; each one keeps
+        the bin of its place in the authored order, so the plan assigns it
+        before the step (``sweep`` through ``per_step.bins``).
+        """
+        self._assigned = value
+
+    def advance(self) -> None:
+        """Move to the next step's bin: the assigned one, else the next count."""
+        if self._assigned is None:
+            self.value += 1
+        else:
+            self.value, self._assigned = self._assigned, None
 
     def read(self) -> dict[str, Any]:
         """The current bin number as a Bluesky reading."""

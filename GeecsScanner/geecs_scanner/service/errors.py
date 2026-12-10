@@ -13,12 +13,15 @@ from typing import Any
 #: "not now / not like this" (an unacknowledged preflight question, a
 #: verb refused while a plan runs); ``invalid_request`` is a document
 #: that cannot become a plan call at all; ``conflict`` is an edit made
-#: from a stale version (the scan-log list), answered with the current one.
+#: from a stale version (the scan-log list), answered with the current one;
+#: ``peer_unreachable`` is the interlock server not answering, or answering
+#: off its contract (the configurator's client keeps ``manager_unreachable``).
 HTTP_STATUS: dict[str, int] = {
     "invalid_request": 400,
     "not_found": 404,
     "policy_refusal": 409,
     "conflict": 409,
+    "peer_unreachable": 502,
     "manager_unreachable": 503,
     "task_timeout": 504,
     "internal_error": 500,

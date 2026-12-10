@@ -75,6 +75,12 @@ CONSUMERS: dict[str, list[Consumer]] = {
             "per request, once it reads the configs repo's sets",
         )
     ],
+    "scan_type": [
+        _c(
+            "Data Portal (an Analysis tab's post to the logbook)",
+            "per request, from the configs root",
+        )
+    ],
     "panel_devices": [_CANOPY_DIRECTORY, _ARCHIVER_REGISTRY, _CONTROL_ROOM_VIA_CANOPY],
     "derived_channels": [
         _c(
@@ -111,6 +117,8 @@ BLANKS: dict[str, str] = {
     "analysis_recipe": "the portal's blank: the input, no steps, the analysis core's default measure for its frames",
     "analysis_group": "an empty group",
     "scalar_job": "one formula column over a placeholder input, to edit",
+    "scan_type": "a label and no recipes, to fill in",
+    "optimizer_config": "one placeholder variable and its own reading as the objective, the random generator, to edit",
 }
 
 

@@ -3,8 +3,9 @@
 The Data Portal shows what a scan recorded, in any browser on the lab
 network: pick a day, pick a scan, then look at its metadata, plot its
 scalars, map a 2D scan, page through camera images and traces, and run a
-saved analysis. It never changes the data. The only thing it writes is
-analysis output, and only when you press **Run** on the Analysis tab.
+saved analysis. It never changes the data. It writes analysis output when
+you press **Run** on the Analysis tab, and logbook entries when you send a
+plot or post a scan type's plots.
 
 It runs on the worker host on port **8200**
 (`http://<worker-host>:8200/`), beside the [scanner](scanner.md) (8300)
@@ -14,7 +15,10 @@ and the [logbook](logbook.md) (8400).
 
 The front page lists days. Open one to get that day's scans in a table:
 number, mode (no-scan, 1D, grid), shot count, status, description and
-save set. The **filter** box narrows the table by any of those words.
+save set. The shot count is the shots the scan recorded. When that differs
+from the plan, the plan follows it (`7 / 10`). While a scan is still
+recording, the plan shows alone, marked "planned". The **filter** box
+narrows the table by any of those words.
 The arrows either side of the date step to the previous and next day.
 
 Click a scan to open its run page.
@@ -27,6 +31,10 @@ number, mode, shot count, status, start time) and how to move:
 - **‹ day / day ›** go to the same scan number on the neighbouring day
   (or its latest scan); the date itself goes back to the day list.
 - **‹ scan / scan ›** and the scan dropdown step through the day.
+- **latest** opens the day's newest scan, as the share lists it when you
+  click (a scan taken since the page opened included). The Plot and
+  Images pages have the same **Latest** button under their day and scan
+  boxes.
 - **log ↗** opens this scan's entry in the [logbook](logbook.md), when
   the portal knows where the logbook is.
 The open tab is in the page's URL, so a link you copy opens the same tab.
@@ -52,6 +60,9 @@ which asks first.
   scan's logbook entry. A sent plot takes its settings with it: the
   entry's "Plot settings as sent" line links a copy of your settings set
   as it was at that moment, which later changes to the set do not touch.
+  The send drawer's **description** box takes your own words about the
+  plot: they go into the entry as text, in its "Notes on the plots" list
+  above the pictures, named by the plot.
   Scans from another experiment than the portal's
   own have no Plot tab.
 
@@ -106,6 +117,38 @@ scan (its device has data in the scan); the rest are folded away.
    that would not load) keep what they had.
 
 A missing scan folder is reported, never created.
+
+## Post a scan type's plots to the logbook
+
+A **scan type** says what kind of scan this was and which analyses show
+it: a file in the configs repo (`scan_types/<name>.yaml`, edited in the
+[configurator](configurator.md)) that lists recipes and **plot sets**:
+shared settings sets of the Plot and Images pages (`shared/<name>`), each
+with the page that draws it (`plot`: the XY plot or 2-D map, as the set's
+own view says; `images`: the image grid). The Analysis tab's
+**Post to the logbook** panel (shown when the portal has types and can
+reach the logbook) posts them:
+
+1. Pick the scan type, type your name, press **post plots**. The scan must
+   have finished recording.
+2. The type's analyses run where their summary figures are missing
+   (tick **run again** to run them all). Then every summary figure goes
+   into **one draft** on the scan's logbook card, under the type's name and
+   yours. Per-bin figures are not posted. After them come the plot sets,
+   each drawn on this scan exactly as its page would draw it and send it,
+   with the set's settings saved beside the picture and any fit's numbers
+   written as text, as a plot you send by hand. Drawing a set saves nothing
+   into it.
+3. The draft is yours to read: keep it in the logbook, edit it, or delete
+   it. Posting again rewrites the same draft. A draft someone has edited or
+   kept is never rewritten; the next post makes a new draft, which links
+   the kept one.
+
+A recipe that is not loadable here, fails, or draws no summary, and a plot
+set its page cannot draw (a 2-D map with no axes, a camera this scan does
+not have), is listed in the draft under *Not posted*, and the rest still
+go. An analysis that
+deletes data files is never run from a scan type.
 
 ## Edit a recipe
 

@@ -70,8 +70,46 @@ checks pass.
 ```bash
 cd <root>/portal-checkout/GEECS-DataPortal
 poetry env use python3.11
-poetry install --extras analysis
+poetry install --extras "analysis render"
+poetry run playwright install chromium
 ```
+
+The `render` extra installs Playwright: a scan type's **plot sets** (the
+Plot and Images pages' pictures) are drawn by the pages themselves in a
+headless Chromium (`geecs_portal.render`), which loads this portal at
+its own address (`http://127.0.0.1:8200` on a wildcard bind) and refuses
+every request the page makes that is not a read. Its browser is a
+download of its own, into the service account's cache
+(`~/.cache/ms-playwright`, about 100 MB): `poetry run playwright install
+chromium`, as the service account, once per Playwright version (an
+upgrade that moves the version says so when a render fails). On a server
+install without a desktop the browser's system libraries are missing
+once; an administrator installs them with
+`sudo $(poetry env info -p)/bin/playwright install-deps chromium`. Without
+the extra or the browser, the plot sets are listed in the draft under
+*Not posted* with the reason, and the recipes' figures still go.
+`--render-browser chrome` uses an installed Google Chrome instead;
+`none` turns the drawing off. `deploy/bootstrap_host.sh` downloads the
+browser after the portal's install. One render at a time, on the analysis
+thread, each set given at most `render.TIMEOUT_SECONDS` (120 s) all in, so
+a type of several sets can hold the thread that long per set. The browser
+is started per set and closed after it, **inside the unit's memory cap**
+(a few hundred MB while it draws, more for a full-resolution Images grid,
+and the tiles it asks for fill the portal's own caches, released after the
+sets): leave that headroom under `MemoryHigh` on a host that posts plot
+sets. The renderer dials the portal at its bind address with no
+`--root-path`, and takes that prefix off every request the page makes.
+
+**Deploy order.** A scan type file with `plot_sets` does not load in a
+portal older than this (its schema refuses the field, and the type, its
+recipes included, drops out of the list). The configurator judges every
+commit it fetches with its own GEECS-Schemas, so an older configurator
+refuses such a commit pushed to the configs repo ("Extra inputs are not
+permitted"), and while it sits on `main` saves on the box that owns the
+type's experiment are blocked (another facility's box moves past it).
+Deploy both, the portal and the configurator (`git pull` in its checkout,
+then restart `geecs-configurator`), before a type with plot sets reaches
+the configs repo by any route.
 
 The `analysis` extra installs ScanAnalysis for the Images tab's
 **processing selector** (0.13.0+) and the Analysis tab. The feature
@@ -265,7 +303,7 @@ degraded catalog, not a dead portal).
 
 ```bash
 cd <root>/portal-checkout && git pull      # the portal's clone only — never another service's
-cd GEECS-DataPortal && poetry install --extras analysis
+cd GEECS-DataPortal && poetry install --extras "analysis render"
 sudo systemctl restart geecs-data-portal
 ```
 
@@ -285,8 +323,11 @@ restart. A unit from before the settings sets moved has no
 `--settings-dir`: the portal then saves them in the service account's own
 state folder (`~/.local/state/geecs-data-portal/settings`), not the unit's.
 
-(Drop `--extras analysis` only on a deployment that deliberately runs
-without the processing selector.)
+Name **both** extras on every install: `poetry install --extras` removes the
+optional packages of every extra it is not given, so an install with
+`analysis` alone uninstalls Playwright. (Drop `analysis` only on a
+deployment that deliberately runs without the processing selector, and
+`render` on one that posts no scan type's plot sets.)
 
 ## Testing a branch beside the deployed instance
 

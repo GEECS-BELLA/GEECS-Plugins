@@ -102,6 +102,15 @@ details.scan[open] > .scanhead,details.daysec[open] > .scanhead{border-bottom:1p
 details.scan[open] > .scanhead .twisty,details.daysec[open] > .scanhead .twisty{transform:rotate(45deg)}
 .seccount{margin-left:auto;font-size:11.5px;color:var(--muted)}
 .scanpurpose.none{color:var(--muted)}
+/* A scan's conclusion (conclusion.py): a row of its own under the head's
+   first line, indented past the twisty, two lines at most. */
+.scanconclusion{flex:1 0 calc(100% - 21px);display:flex;gap:8px;align-items:baseline;margin:-4px 0 0 21px;
+  font-size:13.5px;color:var(--ink);min-width:0}
+.concl-label{flex:none;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent)}
+.concl-text{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.concl-more{flex:none;font-size:11.5px;color:var(--muted)}
+.scanconclusion.none .concl-label,.scanconclusion.none .concl-text{color:var(--muted);font-weight:400}
+.scanconclusion.none .concl-text{font-style:italic}
 
 
 .empty{color:var(--muted);background:var(--surface);border:1px solid var(--rule);
@@ -121,6 +130,7 @@ details.scan[open] > .scanhead .twisty,details.daysec[open] > .scanhead .twisty{
   color:var(--slate);text-decoration:none;font-size:15px;line-height:1}
 .stepday:hover{border-color:var(--accent);color:var(--accent)}
 .todaylink{display:inline-block;font-size:11.5px;margin-bottom:9px}
+.jumplatest{width:100%;margin-bottom:14px}
 .day.future{opacity:.45}
 .scantime.approx{color:var(--muted);font-style:italic}
 
@@ -242,6 +252,17 @@ details.scan[open] > .scanhead .twisty,details.daysec[open] > .scanhead .twisty{
 .figgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0}
 .figgrid figure{margin:0}
 .figgrid img{max-width:100%;margin:0;display:block}
+/* static/zoom.js: a click enlarges an image to the note's width (never past
+   its own size); in a grid it takes the whole row. render.py wraps each image
+   in the link that carries it. */
+a.zoom{display:block;width:fit-content;max-width:100%;cursor:zoom-in}
+.entry-body a.zoom{max-width:min(100%,430px)}
+.figgrid a.zoom{max-width:100%}
+.entry-body a.zoom img{max-width:100%}
+.entry-body a.zoom.zoomed{max-width:100%}
+a.zoom.zoomed{cursor:zoom-out}
+.figgrid figure.zoomed{grid-column:1/-1}
+a.zoom:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 
 /* ---- types: seed templates as buttons and chips ----
    .tone-<name> is the closed vocabulary a template file may name
@@ -376,3 +397,14 @@ details.lookup{overflow:visible}
 .copyform .copyhint{flex:1 1 220px;color:var(--muted)}
 .copyform .who{width:10em}
 .copyform > .errmsg{flex-basis:100%}
+
+/* static/live.js: what arrived since the page loaded. A mark on the head
+   ("new", "edited"; warn-toned when someone else changed or deleted the
+   note you are editing) and an accent edge on the fold. Tokens only. */
+.live-tag{font-family:var(--ff-mono);font-size:10.5px;letter-spacing:var(--tk);text-transform:uppercase;
+  color:var(--accent);background:var(--accent-soft);border-radius:3px;padding:0 5px;margin-left:6px;white-space:nowrap}
+details.live-new > summary, details.live-edited > summary{box-shadow:inset 3px 0 0 var(--accent)}
+details.live-changed > summary .live-tag, details.live-deleted > summary .live-tag{color:var(--warn);background:var(--warn-soft);white-space:normal}
+details.live-changed > summary, details.live-deleted > summary{box-shadow:inset 3px 0 0 var(--warn)}
+/* The stale banner sits in the top bar, so it takes a button's height. */
+#live-status{padding:3px 10px;font-size:12px}

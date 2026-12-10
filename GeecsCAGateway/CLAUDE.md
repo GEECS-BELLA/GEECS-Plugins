@@ -88,9 +88,11 @@ One asyncio event loop runs everything:
   await ACK on the cmd socket, await exe reply on cmd_port+1. One in-flight
   exchange per device (lock). A set has two replies: the ACK (1.5 s — a dead
   device fails here) and the exe reply, the device's verdict once the set
-  converged; setpoint puts wait minutes for that reply (`_SET_REPLY_CEILING_S`,
-  `--set-timeout`; a 19 mm stage move answered at 32 s, #906) — past the
-  ceiling a reply is dropped unread as stale. Gets keep 10 s.
+  converged; a converging set (positive DB tolerance) waits minutes for that
+  reply (`_SET_REPLY_CEILING_S`, `--set-timeout`; a 19 mm stage move answered
+  at 32 s, #906), every other set two minutes (`_PLAIN_SET_REPLY_CEILING_S`,
+  `--plain-set-timeout`), so a lost reply holds the device's sets no longer —
+  past the ceiling a reply is dropped unread as stale. Gets keep 10 s.
 - **Per-device TCP subscriber** (`GeecsTcpSubscriber`) sends `Wait>>var1,var2`
   (4-byte big-endian length framing) and receives ~1–5 Hz push frames. Each
   device's subscription runs under a **supervisor** that reconnects with

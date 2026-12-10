@@ -11,7 +11,7 @@
         <span class="num">Scan {{ summary.scan_number if summary.scan_number is not none else "?" }}</span></div>
       <div class="row">
         <span class="chip" data-state="{{ summary.exit_status | run_state }}">{{ summary.exit_status | run_word }}</span>
-        <span class="dim mono">{{ summary.mode }}{% if total_shots %} · {{ total_shots }} shots{% endif %}{% if start_time_of_day %} · {{ start_time_of_day }}{% endif %}</span>
+        <span class="dim mono">{{ summary.mode }}{% if shots_taken is not none %} · {{ shots_taken }} shots{% elif total_shots %} · {{ total_shots }} planned{% endif %}{% if start_time_of_day %} · {{ start_time_of_day }}{% endif %}</span>
       </div>
       <div class="row">
         {% if run_day %}
@@ -33,6 +33,8 @@
         </select>
         {% endif %}
         {% if next_uid %}<a class="btn sm act" href="{{ root }}/run/{{ next_uid }}?{{ qs() }}" title="next scan">scan ›</a>{% else %}<button class="btn sm" type="button" disabled title="no later scan">scan ›</button>{% endif %}
+        {# The day's newest scan, listed at the click (no prefer: the jump's newest). #}
+        {% if run_day %}<a class="btn sm act" href="{{ root }}/run/jump/{{ run_day }}?{{ qs() }}" title="the newest scan of this day, as listed now" data-latest-scan>latest</a>{% endif %}
       </div>
       <div class="row" id="providers"></div>
       <div class="dim mono uid">{{ uid }}</div>
@@ -77,6 +79,7 @@
         {% if configurator %}<a class="btn sm" href="{{ configurator }}/?kind=analysis_recipe" target="_blank" rel="noopener" title="the configurator: browse, create and edit recipes, jobs and groups">configurator ↗</a>{% endif %}
         <button class="btn sm" type="button" onclick="refreshAnalysis(true)">refresh</button>
       </div>
+      <div id="typePlots" class="panel" hidden></div>
       <div id="analysisList" class="group"><div class="state" data-state="loading"><div class="t">Loading analyzers…</div></div></div>
       <dialog id="confirmdlg" aria-labelledby="confirmtitle">
         <form method="dialog" class="body" onsubmit="return confirmDestructive(event)">
@@ -559,6 +562,95 @@ function postAnalysis(id, confirm) {
     });
 }
 
+// ---------------- a scan type's standard plots, posted to the logbook ----------------
+// The type's analyses run where their summaries are missing, then every
+// summary goes into ONE agent draft on the scan's logbook card (rewritten,
+// never doubled, while only this poster has written it). The panel shows
+// only when the portal has types and a logbook it can post to.
+let TYPE_TIMER = null;
+let TYPE_BODY = null;
+let TYPE_WAS_ACTIVE = false;  // a post just finished: the analyzers' rows have new files
+
+function renderTypePlots(body) {
+  const panel = document.getElementById("typePlots");
+  if (!panel) return;
+  TYPE_BODY = body;
+  if (!body.sendable || !body.types.length) { panel.hidden = true; return; }
+  panel.hidden = false;
+  // the viewer's pick survives a redraw; one no longer offered (its file deleted) falls back to the first
+  const picked = (document.getElementById("typesel") || {}).value;
+  const chosen = body.types.some(t => t.id === picked) ? picked : body.types[0].id;
+  const job = body.jobs[chosen] || null;
+  const active = job && (job.state === "running" || job.state === "queued");
+  const options = body.types.map(t => `<option value="${escAttr(t.id)}"${t.id === chosen ? " selected" : ""}>${esc(t.title)}</option>`).join("");
+  const type = body.types.find(t => t.id === chosen);
+  const recipes = type && type.recipes.length ? `<span class="dim mono">${esc(type.recipes.join(" · "))}</span>` : `<span class="dim">no recipes</span>`;
+  let status = "";
+  if (job) {
+    const degraded = job.state === "done" && job.degraded;
+    const word = degraded ? "degraded" : (JOB_STATES[job.state] || "unknown");
+    status = `<span class="chip" data-state="${word}">${esc(degraded ? "posted · degraded" : job.state === "done" ? "posted" : job.state)}</span>`;
+    const entry = (job.artifacts || [])[0] || "";
+    if (job.state === "done" && entry.startsWith("entry/") && body.logbook) {
+      status += ` <a class="btn sm" href="${escAttr(body.logbook + "/" + entry)}" target="_blank" rel="noopener" title="the draft on this scan's logbook card">draft ↗</a>`;
+    }
+  }
+  const error = job && job.error ? `<p class="${job.state === "done" ? "note" : "err"}">${esc(job.error)}</p>` : "";
+  panel.innerHTML = `<div class="head row">
+      <span class="eyebrow">Post to the logbook</span>
+      <label class="dim">scan type <select class="btn sm" id="typesel" onchange="renderTypePlots(TYPE_BODY)">${options}</select></label>
+      ${recipes}
+      <span class="spacer"></span>
+      <label class="dim" title="run every analysis of the type again, even where its summaries are on disk"><input type="checkbox" id="typeredo"> run again</label>
+      <label class="dim" title="named in the draft (remembered in this browser, as on every surface)">name <input class="btn sm" id="typename" autocomplete="name" placeholder="your name" style="width:9rem"></label>
+      <button class="btn sm" type="button" id="typepost" onclick="postTypePlots()" ${active ? "disabled" : ""}>${active ? "posting…" : "post plots"}</button>
+    </div>
+    <p class="note">${type && type.description ? esc(type.description) + " · " : ""}Runs the type's analyses where their summaries are missing, then posts every summary figure into one draft on this scan's logbook card.</p>
+    <div class="row">${status}</div>${error}`;
+  const name = document.getElementById("typename");
+  if (name) name.value = window.GeecsOperator.get();
+  clearTimeout(TYPE_TIMER);
+  TYPE_TIMER = active ? setTimeout(refreshTypePlots, 1500) : null;
+  if (TYPE_WAS_ACTIVE && !active) refreshAnalysis(true);
+  TYPE_WAS_ACTIVE = Boolean(active);
+}
+
+function refreshTypePlots() {
+  if (!ANALYSIS_ENABLED) return;
+  fetch(`${ROOT}/api/run/${UID}/type-plots?v=${encodeURIComponent(VERSION)}`)
+    .then(r => (r.ok ? r.json() : null))
+    .then(body => {
+      if (body) renderTypePlots(body);
+      else document.getElementById("typePlots").hidden = true;
+    })
+    .catch(() => { document.getElementById("typePlots").hidden = true; });
+}
+
+function postTypePlots() {
+  const name = (document.getElementById("typename").value || "").trim();
+  if (!name) { flashNote("type your name: it is written in the draft"); return; }
+  window.GeecsOperator.set(name);
+  const button = document.getElementById("typepost");
+  button.disabled = true; button.textContent = "starting…";
+  const p = new URLSearchParams({ v: VERSION });
+  if (DAY) p.set("day", DAY);
+  const body = {
+    scan_type: document.getElementById("typesel").value,
+    author: name,
+    redo: document.getElementById("typeredo").checked,
+  };
+  fetch(`${ROOT}/api/run/${UID}/type-plots?` + p.toString(), {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  })
+    .then(r => r.json().then(b => ({ ok: r.ok, b })))
+    .then(({ ok, b }) => {
+      if (!ok) flashNote("not posted: " + (typeof b.detail === "string" ? b.detail : JSON.stringify(b.detail)));
+      refreshTypePlots();
+      refreshAnalysis(true);
+    })
+    .catch(err => { flashNote("not posted: " + err.message); refreshTypePlots(); });
+}
+
 // ---------------- tabs ----------------
 function setTab(tab) {
   // A URL-carried tab whose pane this page does not have (tab=analysis
@@ -571,7 +663,7 @@ function setTab(tab) {
   document.querySelectorAll('[role="tab"]').forEach(t => t.setAttribute("aria-selected", String(t.dataset.pane === tab)));
   document.querySelectorAll(".tabpane").forEach(pane => { pane.hidden = pane.id !== "pane-" + tab; });
   writeState();
-  if (tab === "analysis") refreshAnalysis(true);
+  if (tab === "analysis") { refreshAnalysis(true); refreshTypePlots(); }
 }
 
 // ---------------- utilities + boot ----------------

@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .config import GatewayConfig
 from .derived import default_derived_channels_path, load_derived_channels
-from .gateway import _SET_REPLY_CEILING_S, GeecsCaGateway
+from .gateway import _PLAIN_SET_REPLY_CEILING_S, _SET_REPLY_CEILING_S, GeecsCaGateway
 from .watchdog import SHUTDOWN_GRACE_S
 
 logger = logging.getLogger("geecs_ca_gateway")
@@ -107,7 +107,21 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             f"{_SET_REPLY_CEILING_S:g} s). GEECS sets block until the device "
             "reports convergence, so this must outlast the slowest legitimate "
             "move and every CA client's own put wait; a dead device fails at "
-            "the ACK stage regardless."
+            "the ACK stage regardless. Applies to a variable with a positive "
+            "DB tolerance (a set that converges)."
+        ),
+    )
+    parser.add_argument(
+        "--plain-set-timeout",
+        type=_positive_seconds,
+        default=_PLAIN_SET_REPLY_CEILING_S,
+        metavar="SECONDS",
+        help=(
+            "The same ceiling for every other :SP put — one the device applies "
+            f"and answers at once (default {_PLAIN_SET_REPLY_CEILING_S:g} s). Short, "
+            "so a lost reply holds the device's sets for two minutes, not the "
+            "long ceiling; keep it above every client's wait for such a set "
+            "(GeecsBluesky's CaMotor waits 90 s for a catalog-only motor)."
         ),
     )
     parser.add_argument(
@@ -139,6 +153,7 @@ async def _run(
     include_settable: bool,
     derived_channels_path: Path | None = None,
     set_timeout_s: float = _SET_REPLY_CEILING_S,
+    plain_set_timeout_s: float = _PLAIN_SET_REPLY_CEILING_S,
 ) -> int | None:
     config = GatewayConfig.from_geecs_experiment(
         experiment,
@@ -160,6 +175,7 @@ async def _run(
     gateway = GeecsCaGateway(
         config,
         set_timeout_s=set_timeout_s,
+        plain_set_timeout_s=plain_set_timeout_s,
         endpoint_resolver=_db_endpoint_resolver,
         hard_exit_grace_s=SHUTDOWN_GRACE_S,
     )
@@ -193,6 +209,7 @@ def main(argv: list[str] | None = None) -> None:
                 include_settable=not args.no_settable,
                 derived_channels_path=args.derived_channels,
                 set_timeout_s=args.set_timeout,
+                plain_set_timeout_s=args.plain_set_timeout,
             )
         )
     except KeyboardInterrupt:

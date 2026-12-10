@@ -1,0 +1,437 @@
+"""A scan type's standard plots, posted into the scan's logbook entry.
+
+A scan type (GEECS-Schemas' ``scan_type`` kind,
+``<experiment>/scan_types/<name>.yaml`` in the configs repo) names the
+analyses whose summary figures show what a scan of that kind did. On an
+operator's request the portal runs those analyses on the scan where their
+outputs are not there yet, collects their summary figures, and posts them
+into **one agent draft** on the scan's logbook card, which a person keeps
+or deletes.
+
+One draft per scan, never one per request
+-----------------------------------------
+The draft is found again by who wrote it (:data:`AUTHOR`), its kind
+(``agent_draft``) and its scan, from the logbook's own day listing
+(``GET /api/day/{day}/entries``), never from portal state, so a restart
+loses nothing. A request:
+
+- with **no draft** for the scan creates one;
+- with a draft only this poster has written **rewrites it in place**:
+  a new body over newly uploaded figures, so a re-run or a change of
+  type never leaves two drafts;
+- with a draft **a person edited** (its last editor is not
+  :data:`AUTHOR`) or **kept** leaves it alone and creates a new draft,
+  whose first line links the newest kept one. Nothing a person wrote or
+  accepted is rewritten by a machine.
+
+A rewrite replaces the body, so the 409 retry re-reads and re-checks the
+editor: someone who saved the draft in between has made it theirs, and
+the post becomes a new draft rather than eating their edit. The figures a
+rewritten draft no longer links stay in its attachment manifest (the
+logbook has no attachment delete): orphans it can list, never lost words.
+
+Nothing here imports GeecsLogbook: the conversation is its public HTTP
+API, with GEECS-Schemas' ``EntryCreate`` as the create body, like the
+Plot tab's send (:mod:`geecs_portal.logbook_send`).
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional
+
+import httpx
+import yaml
+from geecs_schemas import KIND_STORAGE, STORAGE_ROOT_PATHS, ScanType
+from geecs_schemas.log_entry import EntryCreate
+from geecs_schemas.scan_type import SCAN_TYPE_STEM, SCAN_TYPES_FOLDER
+from pydantic import ValidationError
+
+from geecs_portal import analysis_runs
+from geecs_portal.logbook_send import (
+    TIMEOUT_SECONDS,
+    LogbookRefused,
+    LogbookUnreachable,
+    SentFit,
+    _checked,
+    _field,
+    _text,
+    _upload_settings,
+    fit_item,
+    frozen_settings,
+    image_markdown,
+    with_fit_items,
+    with_settings_link,
+)
+
+logger = logging.getLogger(__name__)
+
+#: Who the drafts are written by; how a later request finds its own.
+AUTHOR = "type-plots"
+
+#: The entry kind of a draft: an agent's, born a draft, kept by a person.
+KIND = "agent_draft"
+
+#: The most figures one post carries (a type of many recipes, each a few summaries).
+MAX_FIGURES = 24
+
+#: What the configurator writes and lists (``KIND_STORAGE``): a file it
+#: cannot open is never offered here either.
+_SUFFIXES = KIND_STORAGE["scan_type"].suffixes
+
+
+def scan_types_folder(configs_root: Path, experiment: str) -> Path:
+    """The experiment's ``scan_types`` folder under the configs repo's root."""
+    experiments = STORAGE_ROOT_PATHS["experiment"].replace("<experiment>", experiment)
+    return configs_root / experiments / SCAN_TYPES_FOLDER
+
+
+def load_scan_types(folder: Optional[Path]) -> dict[str, ScanType]:
+    """Every type in *folder*, by its stem, in stem order.
+
+    Read per request (a handful of small files): a type saved in the
+    configurator is offered as soon as the share's clone has it. A file
+    that does not validate, or whose stem cannot be a logbook tag, is
+    logged and left out — one broken file never hides the rest.
+    """
+    if folder is None or not folder.is_dir():
+        return {}
+    types: dict[str, ScanType] = {}
+    for path in sorted(folder.iterdir()):
+        if path.suffix not in _SUFFIXES or not path.is_file():
+            continue
+        if not SCAN_TYPE_STEM.match(path.stem):
+            logger.warning(
+                "scan type %s: the name cannot be a logbook tag; skipped", path
+            )
+            continue
+        try:
+            raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+            types[path.stem] = ScanType.model_validate({} if raw is None else raw)
+        except (OSError, yaml.YAMLError, ValidationError) as exc:
+            logger.warning("scan type %s does not load; skipped: %s", path, exc)
+    return types
+
+
+def summary_images(analysis_folder: Path, output_name: str) -> list[str]:
+    """The inline summary figures under an analysis's output folder, as the run listing names them.
+
+    The classification is the Analysis tab's (:func:`analysis_runs.describe_artifacts`,
+    ScanAnalysis' own output-name contract): scan-level summaries that
+    are raster images, in the tab's order. Per-bin figures are not posted.
+    """
+    files = analysis_runs.list_artifacts(analysis_folder, output_name)
+    described = analysis_runs.describe_artifacts(
+        analysis_folder, files, known_files=set(files)
+    )
+    return [d["path"] for d in described if d["kind"] == "summary" and d["inline"]]
+
+
+@dataclass(frozen=True)
+class Figure:
+    """One figure on its way to the draft."""
+
+    #: Where it came from, as the run listing names it.
+    path: str
+    data: bytes
+    filename: str
+    content_type: str
+    #: Alt text: which analysis or settings set drew it.
+    caption: str
+    #: A plot set's picture: the set as drawn, frozen beside the image as a
+    #: hand-sent plot's is; ``None`` for an analysis figure.
+    frozen: Optional["FrozenSet"] = None
+
+
+@dataclass(frozen=True)
+class FrozenSet:
+    """What a plot set's picture was drawn from, stored with it."""
+
+    set_name: str
+    settings: dict
+    source_url: str
+    #: The plot's fit tables, written as text in the body as a send writes them.
+    fits: tuple[SentFit, ...] = ()
+
+
+@dataclass
+class Uploaded:
+    """A post's stored attachments, as the body names them."""
+
+    #: ``(caption, attachments/<entry_id>/<file>)`` per figure, in order.
+    links: list[tuple[str, str]] = field(default_factory=list)
+    #: ``(caption, link)`` of each plot set's frozen settings.
+    settings: list[tuple[str, str]] = field(default_factory=list)
+    #: The fit-results list's items, as a send writes them.
+    fit_items: list[str] = field(default_factory=list)
+
+
+@dataclass
+class PostResult:
+    """What a post did to the scan's draft."""
+
+    entry_id: str
+    #: ``created`` (no draft could take it) or ``rewritten``.
+    action: str
+    #: The ``attachments/<entry_id>/<file>`` links now in the body, in order.
+    links: list[str] = field(default_factory=list)
+
+
+def draft_body(
+    *,
+    title: str,
+    stem: str,
+    operator: str,
+    links: list[tuple[str, str]],
+    notes: list[str],
+    kept_id: Optional[str],
+    settings: tuple[tuple[str, str], ...] = (),
+    fit_items: tuple[str, ...] = (),
+) -> str:
+    """The draft's whole text: what it is, what was not posted, then the figures as one run.
+
+    The heading is the entry's first line, which the logbook shows as its
+    summary. It names the type without its ``#tag``: the type is a
+    person's claim, made in their own note (the logbook's scan-type tag),
+    never in a machine's draft. The plot sets' settings line and fit
+    results sit directly above the first image, as a hand send puts them
+    (:func:`~geecs_portal.logbook_send.with_settings_link`). The images are
+    the last paragraphs, consecutive, so the logbook draws them as one grid.
+    """
+    lines = [
+        f"**{_text(title)}** — this scan type's standard plots "
+        f"(`{stem}`), requested by {_text(operator)}."
+    ]
+    if kept_id:
+        lines.append(f"An earlier set was kept: [kept plots](entry/{kept_id}).")
+    if notes:
+        lines.append("Not posted:\n" + "\n".join(f"- {_text(n)}" for n in notes))
+    lines += [image_markdown(caption, link) for caption, link in links]
+    body = "\n\n".join(lines) + "\n"
+    for caption, link in settings:
+        body = with_settings_link(body, caption, link)
+    return with_fit_items(body, list(fit_items))
+
+
+def _own_entries(http: httpx.Client, base: str, day: str, scan: int) -> list[dict]:
+    """Return the live drafts and kept sets this poster made on the scan, oldest first."""
+    response = http.get(f"{base}/api/day/{day}/entries", params={"book": "scans"})
+    if response.status_code >= 400:
+        _checked(response)  # raises LogbookRefused with the logbook's own words
+    try:
+        listed = response.json()
+    except ValueError as exc:
+        raise LogbookRefused(502, "the logbook's day listing is not JSON") from exc
+    if not isinstance(listed, list):
+        raise LogbookRefused(502, "the logbook's day listing is not a list")
+    return [
+        e
+        for e in listed
+        if isinstance(e, dict)
+        and e.get("scan") == scan
+        and e.get("author") == AUTHOR
+        and e.get("kind") == KIND
+        and not e.get("deleted_at")
+    ]
+
+
+def _untouched(entry: dict) -> bool:
+    """A draft only this poster has written: never edited, or last edited by it."""
+    return entry.get("status") == "draft" and entry.get("edited_by") in (None, AUTHOR)
+
+
+def post_figures(
+    *,
+    base_url: str,
+    day: str,
+    scan: int,
+    stem: str,
+    title: str,
+    operator: str,
+    figures: list[Figure],
+    notes: list[str],
+    client: Optional[httpx.Client] = None,
+) -> PostResult:
+    """Put *figures* into the scan's one draft of standard plots.
+
+    Parameters
+    ----------
+    base_url : str
+        The logbook's absolute base URL.
+    day, scan : str, int
+        The scan's ISO day and number (the resolved folder's).
+    stem, title : str
+        The type's file stem and what a page calls it.
+    operator : str
+        Who asked; named in the body (the entry's author is :data:`AUTHOR`).
+    figures : list of Figure
+        What to post, in order. At least one.
+    notes : list of str
+        What the type names but could not post, one line each.
+    client : httpx.Client, optional
+        Injected in tests; a short-lived client is made otherwise.
+
+    Raises
+    ------
+    ValueError
+        No figure, or more than :data:`MAX_FIGURES`.
+    LogbookUnreachable
+        No answer from the logbook.
+    LogbookRefused
+        An answer that was not a success.
+    """
+    if not figures:
+        raise ValueError("nothing to post")
+    if len(figures) > MAX_FIGURES:
+        raise ValueError(
+            f"{len(figures)} figures, over the {MAX_FIGURES} a post carries"
+        )
+    base = base_url.rstrip("/")
+    owned = client is None
+    http = client or httpx.Client(timeout=TIMEOUT_SECONDS)
+    try:
+        return _post(http, base, day, scan, stem, title, operator, figures, notes)
+    except httpx.HTTPError as exc:
+        raise LogbookUnreachable(f"no answer from the logbook at {base}") from exc
+    finally:
+        if owned:
+            http.close()
+
+
+def _post(
+    http: httpx.Client,
+    base: str,
+    day: str,
+    scan: int,
+    stem: str,
+    title: str,
+    operator: str,
+    figures: list[Figure],
+    notes: list[str],
+) -> PostResult:
+    mine = _own_entries(http, base, day, scan)
+    kept = [e for e in mine if e.get("status") == "kept"]
+    kept_id = str(kept[-1]["entry_id"]) if kept else None
+    drafts = [e for e in mine if _untouched(e)]
+
+    def body(uploaded: Uploaded) -> str:
+        return draft_body(
+            title=title,
+            stem=stem,
+            operator=operator,
+            links=uploaded.links,
+            notes=notes,
+            kept_id=kept_id,
+            settings=tuple(uploaded.settings),
+            fit_items=tuple(uploaded.fit_items),
+        )
+
+    if drafts:
+        entry_id, action = str(drafts[-1]["entry_id"]), "rewritten"
+    else:
+        entry_id = _create(http, base, day, scan, body(Uploaded()))
+        action = "created"
+    links = _upload(http, base, entry_id, figures, day=day, scan=scan)
+    if not _write(http, base, entry_id, body(links)):
+        # Someone saved the draft between our read and our write: it is
+        # theirs now. Post the figures into a fresh draft rather than
+        # replace their text (one more upload each; their words kept).
+        logger.info(
+            "type-plots draft %s was edited meanwhile; posting a new one", entry_id
+        )
+        entry_id = _create(http, base, day, scan, body(Uploaded()))
+        action = "created"
+        links = _upload(http, base, entry_id, figures, day=day, scan=scan)
+        if not _write(http, base, entry_id, body(links)):
+            raise LogbookRefused(
+                409, "the new draft was edited before its figures landed"
+            )
+    return PostResult(
+        entry_id=entry_id, action=action, links=[link for _, link in links.links]
+    )
+
+
+def _upload(
+    http: httpx.Client,
+    base: str,
+    entry_id: str,
+    figures: list[Figure],
+    *,
+    day: str,
+    scan: int,
+) -> Uploaded:
+    """Store each figure against the draft, a plot set's settings beside its image."""
+    done = Uploaded()
+    for figure in figures:
+        uploaded = _checked(
+            http.post(
+                f"{base}/api/entries/{entry_id}/attachments",
+                files={"file": (figure.filename, figure.data, figure.content_type)},
+            )
+        )
+        link = str(_field(uploaded, "link"))
+        done.links.append((figure.caption, link))
+        if figure.frozen is None:
+            continue
+        frozen = figure.frozen
+        document = frozen_settings(
+            frozen.settings,
+            name=frozen.set_name,
+            image=link,
+            day=day,
+            scan=scan,
+            source_url=frozen.source_url,
+        )
+        settings_link = _upload_settings(
+            http, base=base, entry_id=entry_id, link=link, document=document
+        )
+        if settings_link:
+            done.settings.append((figure.caption, settings_link))
+        done.fit_items += [fit_item(figure.caption, fit) for fit in frozen.fits]
+    return done
+
+
+def _create(http: httpx.Client, base: str, day: str, scan: int, body: str) -> str:
+    created = _checked(
+        http.post(
+            f"{base}/api/entries",
+            json=EntryCreate(
+                day=day,
+                book="scans",
+                scan=scan,
+                author=AUTHOR,
+                body_md=body,
+                template="blank",
+                kind=KIND,
+                status="draft",
+            ).model_dump(mode="json", exclude_unset=True),
+        )
+    )
+    return str(_field(created, "entry_id"))
+
+
+def _write(http: httpx.Client, base: str, entry_id: str, body: str) -> bool:
+    """Replace the draft's body; ``False`` when a person has made it theirs meanwhile.
+
+    The current version is read after the uploads (each one moved it), and
+    the editor checked again: a person's save between the listing and now
+    makes the draft theirs. One retry on a 409, for the same reason.
+    """
+    for _ in (1, 2):
+        current = _checked(http.get(f"{base}/api/entries/{entry_id}"))
+        if not _untouched(current):
+            return False
+        patch = http.patch(
+            f"{base}/api/entries/{entry_id}",
+            json={
+                "body_md": body,
+                "editor": AUTHOR,
+                "expected_version": _field(current, "version"),
+            },
+        )
+        if patch.status_code != 409:
+            _checked(patch)
+            return True
+    return False

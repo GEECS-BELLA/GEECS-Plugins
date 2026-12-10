@@ -195,3 +195,50 @@ def test_json_schema_is_discriminated_and_forbids_unknown_payload_fields():
         ]
         == "kind"
     )
+
+
+def test_random_order_is_opt_in_and_its_seed_is_bounded():
+    plain = Sweep(trajectory=AxisSweep(axes=[line()]))
+    assert plain.order == "authored" and plain.seed is None
+    drawn = Sweep(trajectory=AxisSweep(axes=[line()]), order="random")
+    assert drawn.seed is None and drawn.n_steps() == 3
+    fixed = Sweep.model_validate(
+        {
+            "trajectory": {"kind": "axes", "axes": [line().model_dump()]},
+            "order": "random",
+            "seed": 7,
+        }
+    )
+    assert fixed.seed == 7
+    for bad in (-1, 2**32, "7", 1.5):
+        with pytest.raises(ValidationError):
+            Sweep(trajectory=AxisSweep(axes=[line()]), order="random", seed=bad)
+    with pytest.raises(ValidationError, match="order='random'"):
+        Sweep(trajectory=AxisSweep(axes=[line()]), seed=7)
+    with pytest.raises(ValidationError):
+        Sweep(trajectory=AxisSweep(axes=[line()]), order="shuffled")
+
+
+def test_a_random_grid_refuses_snake():
+    grid = AxisSweep(axes=[line("x"), line("y")], combine="product", snake=True)
+    with pytest.raises(ValidationError, match="Snake"):
+        Sweep(trajectory=grid, order="random")
+    assert Sweep(trajectory=grid).trajectory.snake
+
+
+def test_center_out_needs_a_center_and_one_ordering_axis():
+    zipped = AxisSweep(axes=[line("x"), line("y")])
+    assert Sweep(trajectory=zipped, order="center_out", center=1.5).center == 1.5
+    with pytest.raises(ValidationError, match="center"):
+        Sweep(trajectory=zipped, order="center_out")
+    with pytest.raises(ValidationError, match="order='center_out'"):
+        Sweep(trajectory=zipped, center=1.0)
+    with pytest.raises(ValidationError, match="order='random'"):
+        Sweep(trajectory=zipped, order="center_out", center=0, seed=3)
+    grid = AxisSweep(axes=[line("x"), line("y")], combine="product")
+    with pytest.raises(ValidationError, match="grid"):
+        Sweep(trajectory=grid, order="center_out", center=0)
+    one = AxisSweep(axes=[line("x")], combine="product")
+    assert Sweep(trajectory=one, order="center_out", center=0).order == "center_out"
+    with pytest.raises(ValidationError):
+        Sweep(trajectory=zipped, order="center_out", center=float("nan"))

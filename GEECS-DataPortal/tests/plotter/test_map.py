@@ -78,6 +78,10 @@ def test_the_map_is_each_bins_statistic_at_its_measured_position(
     assert set(body["figures"]) == {"center", "error"}
     assert body["figures"]["center"]["layout"]["paper_bgcolor"] == "$tok:--surface"
     assert body["bin_column"] == "Bin #"
+    # The measured points' colour bar names the mapped value (the default
+    # median), not the panel heading alone.
+    marker = body["figures"]["center"]["data"][0]["marker"]
+    assert marker["colorbar"]["title"]["text"].startswith("Median · ")
 
 
 def test_the_filters_narrow_the_shots_in_each_cell(

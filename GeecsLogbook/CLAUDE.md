@@ -238,6 +238,12 @@ minutes without asking, so a scan that landed between the hover and the
 click appears on the next reload. `/today` and `/month/today`
 are the bookmarkable names.
 
+**Jump to latest scan** heads the day page's rail when the day has scans.
+It finds the last scan block at click time (the live merge adds scans to a
+page already open, so a link drawn at render time would go stale) and sets
+the hash, clearing it first so a second press fires `hashchange` again;
+nav.js's `reveal()` opens the scan and aligns it under the topbar.
+
 ## The change feed
 
 `GET /api/entries?since=<aware ISO 8601>` (`NotesStore.changed_since`) is
@@ -252,6 +258,95 @@ entries sharing an `updated_at` across a page boundary cannot lose one.
 strings and a naive value would be compared in a zone nobody stated.
 Scans are not in this feed; a since-filtered scan list waits for a
 caller that finds walking the day endpoints too slow.
+
+## The day stamp
+
+`GET /api/day/{day}/stamp` is the day page's "has anything changed": a
+short hash that moves whenever anything the page draws does, and is also
+the response's ETag (a matching `If-None-Match` is an empty 304). It is
+two halves:
+
+- **Scans** — a hash of the whole `DaySummary` (`Context.share_stamp`),
+  so a new folder, a ScanInfo rewritten in place when a run closes, or an
+  s-file arriving all move it. The share is read for a day **at most once
+  per `SHARE_STAMP_TTL_S` (5 s)**, shared across requests, so the cost of
+  polling is bounded per day, not per viewer: misses for a day are
+  serialised (a poll arriving during a re-read answers from the last result
+  at once, so a hung mount holds one server thread; only a day never read
+  before waits; once the running read is older than `SHARE_STALE_S` (30 s) it is taken to be
+  hung and polls get a 503, so a mount that blocks with no timeout shows
+  as trouble rather than as a day that stopped changing; a day whose read
+  is running is never swept from the memo), the
+  window starts when the read *ends* (a slow share does not expire its own
+  answer), and a failed read is remembered too (a broken mount costs one
+  timeout per window, not one per poll — `maybe_sync`'s rule).
+  The day page itself reads through the same memo
+  (`Context.shared_day`), so when the stamp moves, the refetch every open
+  page makes costs no share read of its own — and the page's
+  `data-stamp` is the digest of exactly the summary it drew.
+- **Entries** — `NotesStore.day_mark(day)`, one indexed aggregate over
+  both books (the day page shows the ops count): rows including
+  tombstones, live rows, the sum of versions, the latest `updated_at`.
+  Every create, edit, status change and delete moves it. Never memoised,
+  so a note shows on the next poll. The day an empty Calibrations section
+  would copy from is hashed too: it is another day's fact the page draws.
+  The store is keyed by the parsed date's ISO form, so an unpadded URL
+  (`2026-9-11`) sees the same notes.
+
+A UI poll like this is read only and creates nothing (§ "A day is a
+query"); a day with no folder answers zero scans.
+
+## Live updates
+
+`static/live.js` polls the day stamp every 10 s while the tab is visible,
+sending the stamp the page was rendered at (`<main data-stamp>`, computed
+by the page route from the same summary it draws, with the entries half
+taken *before* the entries are read so a race refetches rather than
+misses). When the stamp moves it fetches the day page and merges it into
+the open one **by key**: every top-level block in `<main>` has an id,
+`data-block`, or (an entries block) `data-anchor`; inside, notes are keyed
+by id, composer hosts by `data-compose-host`, affordance rows by
+`data-insert`. A new block needs a key or the merge cannot place it —
+`tests/test_live_page.py` pins that every top-level block has one, once.
+
+The rules the merge keeps, each because breaking it loses someone's work
+or place:
+
+- **Never while the viewer is busy** — a button held, input/wheel/scroll in
+  the last 1.5 s, focus in a field on the page, a selection in it, an open
+  drawer or dialog, a save or upload in flight. It waits and retries.
+- **Never over the viewer's work** — composer hosts and affordance rows are
+  always kept as they are; a note with an in-place edit form, any form with
+  text, a pending upload or an autosaved entry is never replaced or
+  removed. A note changed or deleted by someone else while you edit it is
+  marked instead; your save still meets the version check.
+- **The lookup panel is never touched** (its table is filled on request).
+- **New notes and scans arrive shut and marked "new"**
+  (an interscan operation arrives open, as the page draws it), counted in the top
+  bar (`#live-new` goes to the first); a changed note keeps its fold state
+  and is marked "edited". Marks clear on open; on a note already open, on a
+  click in its body or the counter's jump to it.
+- **The reading position holds**: the first block in view stays put.
+- **A failed check says so**: `#live-status`, the kit's `stale` banner
+  (the page may be out of date — not a run state, so not a chip), with
+  the last good check's time.
+- **Only a complete merge moves the page's stamp**: one that held a note
+  for the viewer, waited on a removal or on the first scan's reload leaves
+  it, so the next poll fetches again and finishes the job.
+- **Scans leave only when two fetches agree**: a share that hides a folder
+  for one read must not empty every open page.
+
+Each rule is pinned by `tests/test_live_js.py`, which drives `merge` and
+`busy` under node over a small fake DOM (`tests/live_harness.js`, plain
+JavaScript with no node APIs, so it also runs under JavaScriptCore on a
+machine without node).
+
+Nodes the merge adds are announced as `logbook:inserted`: `editor.js` mounts
+any composer or copy form among them (its handlers are bound per form at
+load), `fold.js` relabels Expand all. The rail's scan list (`#rail-scans`)
+has no state and is replaced whole; its click handler is delegated for that
+reason. Your own saves still reload the page — `fold.js` keeps your folds
+and opens what you saved. The ops book does not poll.
 
 ## The editor
 
@@ -304,6 +399,40 @@ that day. Revealing, dating, focusing and scrolling all happen in
 button, and the scroll ran while the composer was still hidden.
 Pinned by `tests/test_composer_fold.py`.
 
+## Scan conclusions
+
+A scan's head line draws its **conclusion** under the purpose, so a
+reader skimming a day of shut scans sees why each ran (the purpose,
+ScanInfo's) and what came of it (this, the store's). It is an ordinary
+note on the scan carrying `#conclusion` (`conclusion.py`): no column, no
+kind, the tag rule every type follows. The newest kept one is drawn and
+the rest counted; an agent's draft is never drawn (what a scan taught is
+a person's claim, made when they keep it); a note *after* the scan is not
+its conclusion. Text only in the head: a click toggles the scan like the
+rest of the summary, and the note is edited among the scan's notes.
+"+ conclusion" (`data-compose-tag` on the scan's insert row) opens the
+scan's composer with the tag already in the text. The live merge needs
+nothing new: the head is an unkeyed child of the scan block, replaced when
+it differs, and the scan's fold state is kept. Pinned by
+`tests/test_conclusion.py` and `test_live_js.py`'s scan-head case.
+
+## Images
+
+A note's image is drawn at most 430px wide, and a run of consecutive
+images is one grid (`render._image_grids`). `render._zoomable` then wraps
+every image in `<a class="zoom" href=<its own file>>` — last, so the link
+carries the served path — and `static/zoom.js` (both books, one delegated
+listener, so notes the live merge adds work at once) turns a plain click
+into a toggle: the image grows to the note's width, never past its own
+size, and in a grid takes a row of its own. A ⌘/Ctrl/Shift/Alt- or
+middle-click, or a page without the script, opens the file in a new tab;
+the link makes the image focusable, so Enter toggles too. An image
+anywhere inside a link the author wrote keeps that link (a link inside a
+link is not HTML). The 430px cap is on the link wherever it sits in a
+note — a list, a table cell, a callout — never only under a paragraph. The enlargement is not remembered: an
+inline toggle, the overlay ladder's lowest rung, chosen over a lightbox.
+Pinned by `tests/test_render.py::TestZoom` and `tests/test_zoom_js.py`.
+
 ## References between notes
 
 A logbook whose notes cannot cite each other makes the reader carry the
@@ -332,14 +461,39 @@ an ordinary relative link that happens to sit under that prefix is left
 exactly as the author wrote it.
 
 **Arrival.** Everything on these pages folds — an entry is a `<details>`,
-so is the scan block around it, and Collapse All is a stored per-viewer
-preference — so a permalink routinely points *into* something shut, where
+so is the scan block around it, and the scan log renders every fold shut
+— so a permalink routinely points *into* something shut, where
 the browser scrolls to nothing and the reader sees the top of a day.
 `nav.js` opens the target's ancestors, aligns it under the sticky topbar
 (whose height it measures — the bar wraps on a narrow window) and lets
 `:target` mark it. It runs on load and on `hashchange`, and beats the
-Collapse All preference because that is applied by an inline script while
-this file is deferred.
+remembered folds because `fold.js` is loaded before it.
+
+**Folds.** The scan log's day page renders every fold shut — the Day
+intro, Summary and Calibrations sections, the scans and the notes — and
+`static/fold.js` reopens the ones this viewer opened on this day,
+remembered in `localStorage` under `scanlog.open.<day>` (the ids; only
+those still on the page are written, so a deleted note drops out). Only
+the viewer's own toggles count — a toggle within a second of a click or
+key press — so what a script opens on arrival (nav.js revealing a
+permalink's target) is shown but not remembered. Expand all / Collapse
+all opens or shuts every fold and records it; the lookup panel is never
+one of them (opening it reads every s-file), nor is a scan's device list
+(it keeps its own open-with-three-or-fewer rule: twenty device names in
+every scan would bury the notes Expand all is for), nor is an **interscan
+operation** — a note between two scans (`after=`), whose row reads
+"+ interscan operation" ("+ operation before Scan001" for the gap
+before the first scan, `after=0`): it is drawn open (`entry-interscan`), because it
+sits outside every scan and is meant to read with them all shut, and a
+click that shuts one is not remembered. The viewer's own saved
+notes open after the reload: `editor.js` leaves their ids in
+`sessionStorage` (`scanlog.justSaved`, a JSON list — one note after a
+save, every copied note after a section copy), and `fold.js` opens them
+and the folds around them, once. The ops book is unchanged: it draws its
+notes open (`entry_article(open=true)`, the default) with its own inline
+Collapse All under `scanlog.expandAll`, a key the day page never reads —
+a viewer who once pressed Expand all there would otherwise reopen every
+day.
 
 The composer's half is a paste: a pasted permalink is fetched and becomes
 `[author · 12 Sep](entry/<id>)`. The label's date is spelled out from the
@@ -410,7 +564,14 @@ are missing: "recording" (no s-file, not finalised), "no_sfile" (finished
 without one), "no_shots" (a header and no row); a listed name with no
 column → "not recorded" (background telemetry off, or a member the probe
 dropped). The summary keeps the s-file's path, so the lookup re-stats it
-for freshness and never walks the folder again.
+for freshness and never walks the folder again. The card's **Shots** fact
+is the same file's data rows (`scan_reader.shots_taken`, the whole file
+read once per `(mtime, size)`). It is followed by the plan
+(`ScanInfoRecord.planned_shots`) when the two differ, and shows the plan
+alone, marked, while an unfinalised scan has no s-file (`0` once it ended
+without one). This is the portal's rule too:
+its folder catalog counts the same rows, and a Bluesky run's stop
+document counts its events (`tiled_schema.recorded_shots`).
 
 The day page's **Look up a variable** panel (`lookup.py`,
 `GET /api/day/{day}/lookup?col=…`, `static/lookup.js`) is the same read
@@ -534,7 +695,7 @@ is where that is tracked.
 | Two day views — the portal's `/day/` (Tiled runs) and the logbook's `/day/` (scan folders) — can disagree | A scan Tiled never received appears in one; a folder predating the catalog appears in the other. **Owner ruling (2026-09-13): the scan folders are canonical for now** — that matches the LabVIEW Master Control implementation the lab runs today. The folders are not downstream of Tiled: the s-file, `ScanInfo` and the per-device files are written from the same RunEngine document stream Tiled records (and by the device servers), which is exactly why the two views can differ. Tiled is expected to become canonical later; when it does, this row is where the logbook's reader changes. Until then a disagreement is resolved in the folders' favour, never by writing one. |
 | Package name vs `geecs_data_utils.scan_log_loader` and `GEECS-LogTriage`, which read `scan.log` | This package is about the *logbook*, not `scan.log`, and `scan_reader` now imports `scan_log_loader`. Renaming costs one commit today and more later. |
 | Separating "running" from "aborted" from churn, for folders with no ScanInfo | Open, not impossible — `scan.log` is in every such folder. Add a `running` status when it is done. |
-| Off-site reading | The mirror tree is one folder, so a text-only `git push` of it to a private repository is cheap whenever wanted; the Google Doc exporter (blocked on credential rotation) is the route that carries images. Neither is needed for a functional logbook. |
+| Off-site reading beyond the share | The share snapshot (§ "The share snapshot") covers a reader who reaches the share. Past it, the mirror tree is one folder, so a `git push` of it to a private repository is cheap whenever wanted; the Google Doc exporter (blocked on credential rotation) is the other route. |
 | The scan index | A month-partitioned scan index (Data-Utils' early Parquet scan catalog was deleted in 0.52.0, superseded by Tiled) with an `update(day)` entry point, the portal as its writer. Parked by the owner (2026-09-11) until the two books are live. |
 | A second private atomic-write helper (`_fs.replace_with`; `task_queue` has its own) and `logbook_root` re-deriving the daily folder | Fold into the `ScanPaths`/`ScanData` review, #839 — same home, same issue. |
 | One home for the entry-id alphabet | The store mints `uuid4().hex[:12]`; `render._ENTRY_REF` and `editor.js`'s `ENTRY_ID` each re-declare it, and `LogEntry.entry_id` carries no `pattern` (unlike `day`). A pattern in `geecs_schemas` is the real home, but it is a cross-package change for a UX fix. Until then `tests/test_crosslinks.py::TestTheIdAlphabetHasNotDrifted` ties both matchers to a freshly minted id, so a change to the minting fails loudly instead of silently breaking paste-recognition and reference-marking. Raised in the review of #890. |
@@ -544,6 +705,39 @@ is where that is tracked.
 | Which template "started" an entry when several buttons were pressed | The last one pressed is recorded. Provenance only; nothing reads it back but the chip. |
 | `scan_reader.month_folder` / `days_with_folders` are a third copy of the share-layout walk (`.parent` chains up from `get_daily_scan_folder`; a `YY_MMDD` parser beside `ScanPaths.get_scan_tag`'s `strptime("%y_%m%d")`), after `mirror.logbook_root` and `read_day` | The layout has one builder in `geecs_data_utils.scan_paths` and should have one reader there (`day_folder_date(name)`, `list_day_folders(month)`), which is exactly #839's brief. Recorded on #839 at the review of #844; not lifted here so the logbook keeps depending on `ScanPaths` alone. |
 | `seed_templates.parse_template` is the package's first front-matter reader, while `mirror.render` is its writer | One reader, one writer, different shapes today (the template header has no lists). When the mirror *reader* lands (off-site/rebuild, deferred above), extract one `parse_front_matter` beside `mirror` and point both at it — not before there is a second caller. Waived in the review of #842. |
+
+## The share snapshot
+
+`snapshot.py` saves each day page as one file that stands alone,
+`logbook/Y/M/D/day.html` (and `logbook/index.html`), for a reader who
+reaches the share but not the service. It is the off-site reading the
+deferred table names, done as files rather than a second server. The
+page is the service's own: `GET /day/{d}?snapshot=1` draws it with
+`writable` false and no composer, live check, lookup panel, calendar or
+date picker, and a stale banner with the time it was drawn. The writer
+then makes it stand alone: every linked stylesheet and script is inlined
+(`</script` escaped); an attachment link becomes the relative path of the
+mirror's copy beside the note; a permalink becomes `#entry-<id>` on its
+own day, or the relative path of its day's `day.html` — written whether
+or not that file exists yet, since a page is redrawn only when its own day
+changes and a link to saved days only would leave no way forward; an ops
+note's loses its `href`: a link to a host the reader cannot reach is worse
+than none. The `/day/` links and nav.js's `data-prev/next/today` follow
+the same rule.
+
+It runs on a thread in the service (`--snapshot-interval`, 0 = off) and
+reads the service over loopback like any client — `Snapshotter` takes a
+`fetch` callable, so tests pass the app's test client. A day is redrawn
+only when its stamp moved. Days come from today, yesterday, the change
+feed (from when the writer was built, so the first interval is covered),
+`--snapshot-backfill` on the first tick, and `_pending`: a day written
+with an image not on the share yet, one that failed, or one not reached
+while the share was down is checked every tick until it is written
+complete. A day with no scan folder and no scans-book note is not saved:
+the stamp's entry count covers both books, and the page draws no ops
+notes. Writes go through `mirror.logbook_root`
+(the experiment sentinel, the own-tree check) and `_fs.replace_with`.
+Pinned by `tests/test_snapshot.py`.
 
 ## Deployment
 

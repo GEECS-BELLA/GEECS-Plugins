@@ -32,7 +32,7 @@ _PROBE_PATH = Path(__file__).resolve().parent / "_qserver_startup_probe.py"
 
 
 @pytest.fixture(autouse=True)
-def _no_tiled_subscription(monkeypatch: pytest.MonkeyPatch) -> None:
+def _no_tiled_subscription(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Stub out the Tiled spool subscription — its config chain is not hermetic.
 
     ``subscribe_tiled_spool`` never reaches the network, but *reading* its
@@ -58,6 +58,9 @@ def _no_tiled_subscription(monkeypatch: pytest.MonkeyPatch) -> None:
     # for the full default budget.  The connect still happens (and fails,
     # and is logged); it just fails promptly.
     monkeypatch.setenv("QS_CONNECT_TIMEOUT", "0.1")
+    # The environment stamp (removed at every open, written at its end)
+    # lands in the test's own folder, never the developer's state dir.
+    monkeypatch.setenv("GEECS_TILED_WRITER_STATE", str(tmp_path))
 
 
 def test_startup_profile_defines_re_and_plans_headless(tmp_path: Path) -> None:

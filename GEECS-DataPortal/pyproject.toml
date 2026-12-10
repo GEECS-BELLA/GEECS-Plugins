@@ -31,6 +31,9 @@ geecs-schemas = { path = "../GEECS-Schemas", develop = true }
 # (plotter.shared_sets); declared, not ridden in via GEECS-Analysis.
 pyyaml = "^6.0"
 scananalysis = { path = "../ScanAnalysis", develop = true, optional = true }
+# A scan type's plot sets, drawn by the plot pages themselves in a headless
+# Chromium (geecs_portal.render); its browser: `playwright install chromium`.
+playwright = { version = "^1.48", optional = true }
 
 [tool.poetry.extras]
 # The Images tab's processing selector (ScanAnalysis' preview over the
@@ -38,6 +41,9 @@ scananalysis = { path = "../ScanAnalysis", develop = true, optional = true }
 # directly); without it the portal serves raw images and the plot
 # pages, the selector stays hidden and the run endpoints 404.
 analysis = ["scananalysis"]
+# A scan type's plot sets (the Plot and Images pages' pictures) posted to
+# the logbook; without it they are listed under "Not posted".
+render = ["playwright"]
 
 [tool.poetry.group.dev.dependencies]
 pytest = ">=8.0"

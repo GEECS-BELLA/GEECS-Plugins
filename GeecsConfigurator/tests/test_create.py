@@ -150,3 +150,15 @@ def test_a_create_the_gate_refuses_on_its_first_push_is_422_and_pushes_nothing(c
     r = _create(committing, "jet.yaml", PRESET)
     assert r.status_code == 422 and "refused by the gate" in r.text
     assert git("rev-parse", "main", cwd=origin) == head
+
+
+def test_a_scan_type_under_a_name_no_logbook_tag_carries_is_refused_before_any_commit(committing: TestClient, origin: Path) -> None:  # fmt: skip
+    """A copy saved as ``Energy_Scan`` would vanish from the portal's types: the stem is the type's tag."""
+    head = git("rev-parse", "main", cwd=origin)
+    doc = {"schema_version": 1, "label": "Energy scan", "recipes": []}
+    for bad in ("Energy_Scan.yaml", "energy.v2.yaml"):
+        r = committing.put(f"/api/documents/scan_type/{bad}{B}", json={"document": doc, "etag": "", "operator": "Ada", "create": True})  # fmt: skip
+        assert r.status_code == 422 and "scan type's name" in r.text, (bad, r.text)
+    assert git("rev-parse", "main", cwd=origin) == head
+    ok = committing.put(f"/api/documents/scan_type/energy-scan.yaml{B}", json={"document": doc, "etag": "", "operator": "Ada", "create": True})  # fmt: skip
+    assert ok.status_code == 200 and ok.json()["outcome"] == "committed", ok.text

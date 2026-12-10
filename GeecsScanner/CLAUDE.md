@@ -34,6 +34,8 @@ geecs_scanner/
                   the apply's questions and the item's md
     scanlog.py    read the run's scan.log from the folder the start document names
     preset_saver.py "Save as preset": a PUT to the configurator (stdlib HTTP), which commits it
+    interlocks.py the interlock server's configurations (stdlib HTTP): listed for the form,
+                  switched on the operator's pick (--interlocks-url); DemoInterlocks is its double
     scan_log_list.py the shared scan-log list (state-dir JSON, optimistic save) + the picker's logged variables
     settables.py  the movable panel's list: GEECS-Core's numeric_settables over GeecsDb rows (cached per process)
                   beside the native registry's rows, one order
@@ -55,10 +57,13 @@ geecs_scanner/
   templates/console.html   the page; the kit's vocabulary, page-only classes from static/
   static/scanner.js        API + EventSource + capture/form → Preset
   static/scan-log-list.js  the scan-log list panel (its own fetches; no SSE)
+  static/scan-sounds.js    opt-in audible progress: a beep per shot, a chime at the end
   static/sweep-composer.js trajectory editing → Sweep payload
+  static/si-number.js      the decimal fields' reader (SI prefixes) and the estimate's h/min/s text
   static/trajectory-view.js draws returned coordinates only
   static/scanner.css       page-only classes; never re-skins a kit class
-  __main__.py     geecs-scanner: --experiment | --demo, --port 8300, --root-path, --portal-url
+  __main__.py     geecs-scanner: --experiment | --demo, --port 8300, --root-path, --portal-url,
+                  --configurator-url, --interlocks-url
 deploy/           the unit template + DEPLOYMENT.md
 ```
 
@@ -99,7 +104,8 @@ deploy/           the unit template + DEPLOYMENT.md
   (the readback — the scanner reads gateway PVs directly, like the
   preflight does through the client seam; the native axes' units and limits
   on `service/native_settables.py`'s own CA thread, since GeecsBluesky's
-  one-shot reader lives under `devices`), and
+  one-shot reader lives under `devices`),
+  `geecs_bluesky.environment_stamp` (what the worker's last open loaded), and
   `geecs_bluesky.tiled.spool` (the writer's heartbeat model and reader —
   the shared side of the spool, never `tiled_writer`, the service loop),
   and `geecs_bluesky.shot_gate` (the gate client: standard library and
@@ -195,6 +201,25 @@ deploy/           the unit template + DEPLOYMENT.md
   reopen, never a scan on a preflight of the old configs), and the
   queue is started after the open if items wait. A failed open leaves the
   environment closed: `manager_unreachable`, the readiness unit's recovery.
+- **A submit reopens a stale environment first.** The worker writes an
+  environment stamp at each open (`geecs_bluesky.environment_stamp`:
+  the profiles and default it loaded, a digest of every open-time input
+  taken before the reads) beside the writer's heartbeat
+  (`GEECS_TILED_WRITER_STATE`, the same host); `__main__` injects its path
+  (`environment_stamp_path`), and without it nothing below happens.
+  `submit` compares the scan's inputs (its own trigger profile and the
+  shared files, never another profile's: `environment_stamp.changes`) with
+  the disk before its preflight; when they differ and a reopen is allowed
+  (`verdicts.reopen_refusal`: idle, nothing waits) it runs
+  `reopen_environment` (the one lock, the generation bump) and then
+  preflights and queues, the answer's `reopened` saying why. A reopen
+  refused because something started meanwhile is no reopen. Otherwise the
+  `worker_configs` check (`qs_client.check_worker_configs`) refuses a
+  profile the stamp does not list, with the worker's own wording
+  (`environment_stamp.unknown_profile_message`, which the worker's
+  `TriggerProfiles.resolve` raises too), asks about an edited input, and
+  is skipped without a readable stamp. `POST /api/preflight` reopens
+  nothing: its check passes a change a submit would reopen for, saying so.
 - **The dry run of an unsaved trigger profile** is
   `POST /api/preflight/trigger-profile` (`run_trigger_profile_preflight`,
   or the full preflight of a given preset under the draft): the worker's
@@ -267,6 +292,32 @@ deploy/           the unit template + DEPLOYMENT.md
   worker's), and no preflight question, Start gate or refusal comes from
   it: the worker refuses a run whose gate does not connect and holds every
   fire for its permission.
+- **The interlocks choice switches the server's configuration, never the
+  gating.** With `--interlocks-url` (a site value) the Every scan block
+  shows the configuration the interlock server runs and its saved ones
+  (`GET /api/interlocks`, read from its `GET /api/configs`; `failed` when
+  it does not answer, never a 500). Picking another asks to confirm and
+  then switches the server at once (`POST /api/interlocks`
+  `{configuration, operator}` → `switch_interlocks`: the server's listing
+  read before the lock, then the idle check and the server's
+  `POST /api/reload {operator, config}` under the one lock): the operator is
+  required, and the switch is refused (`policy_refusal`) unless the
+  manager is idle and nothing waits (`verdicts.idle_refusal`) — it would
+  change the interlocks of a scan that runs or waits; the running name
+  switches nothing and is always allowed. A server refusal (409) is
+  `policy_refusal` with its message, a server that does not answer
+  `peer_unreachable` (502); either way the server keeps what it ran and
+  the page shows it again. A submit never switches: it records what the
+  server runs as `md["geecs"]["interlocks"] = {configuration}`, read
+  before the lock (an HTTP round trip never holds Stop behind it; absent
+  without a server or an answer — a record, never a gate), and refuses a
+  body that still names a configuration (`interlocks`, an open page from
+  before the change: 400, "reload the page"). The idle rule binds
+  switches made through this scanner only: the interlock server takes a
+  switch from any caller at any time (it knows nothing of scans), so the record is what ran at submit.
+  The switch is not persistent: a restart of the interlock
+  server returns it to its configured file. Whether shots wait for the
+  interlocks stays the trigger profile's `shot_gate` (the chip above).
 
 ## Testing
 
@@ -290,6 +341,21 @@ forwarded-prefix middleware, the `/theme` mount and the templates factory
 come from `geecs_web_theme.web` (the `web` extra): import them, never copy
 them. The form builds a `Preset` and posts it — the page never
 resolves a variable to a device.
+
+## Sounds
+
+`static/scan-sounds.js` turns the `progress` frames the page already
+receives into Web Audio cues: a beep per new shot, its pitch a log sweep from
+A4 to A6 over `planned_total`, and a chime when a run's documents turn `done` or
+`aborted` from `running` or `paused` (a failed move pauses; Stop may end it
+there), or when a frame is already another run's end (a short scan can start
+and end between two polls) — done: arpeggio; aborted: falling pair. The two opt-ins are per
+browser, in `localStorage`. Nothing reaches the server and no frame is added:
+the stream sends progress at most once a second (`POLL_S`), so a frame's new
+shots are spread over the next second, capped at eight. A new scan number's
+first frame beeps nothing. `cues(was, p, want)` is the pure part the tests
+drive; the stream listener in `scanner.js` calls `onProgress` before it
+stores the frame.
 
 ## What is not here yet
 
@@ -347,9 +413,49 @@ The controls every scan type needs (the **Every scan** block) remain shared outs
 capture fields, and disables both Start and Save with an explanation. The
 points table is materialized only while its disclosure is open.
 
+A range axis's **Step** field is display-only arithmetic over start, stop and
+points (points = round(|span| / |step|) + 1, the step snapped to (stop − start) /
+(points − 1); the last typed of the two is kept when start or stop changes).
+It is never submitted — the payload stays the schema's `RangeAxis {start, stop,
+num}` — and the server preview stays the authority on positions.
+
+**Now** under each axis's variable is its live value (`/api/readback` on
+the exact text the payload carries: a catalog entry's `target`, or a typed
+`Device:Variable` itself; no alias or case folding; a pseudo has no single
+reading), read when the variable is picked and every 2 s for the visible
+tab's axes while the composer shows (no poll without the page's readback,
+so the test harness keeps no timer). A newly picked absolute variable seeds
+a range axis's start, or a pattern's center on that axis (`seedKey`), with
+that value: a display read and a default, never a binding. The seed lands
+only if that field still holds what it held at the pick (a value typed
+while the read was out wins), rewrites that one field, and is put back to
+0 when Relative is ticked while the seed is untouched, since a reading kept
+as an offset would move the axis that far.
+
+**Random order** sends `order: "random"` and the seed when one is typed (a
+blank seed is omitted and the worker draws one per run; a seed the number
+field cannot parse is refused, never sent as blank). It clears and disables
+snake, as the schema refuses both together. The preview returns each sampled
+visit's authored bin (`TrajectoryOut.bins`, drawn under one seed with the
+points), and the view labels a random order's x "Visit" with a Bin column:
+the bin, not the visit, is the s-file's `Bin #`.
+
+**Centre-out** sends `order: "center_out"` and `center`, exclusive with
+Random order (both clear snake). The Centre field is filled from axis 1's
+Now reading (0 while axis 1 is relative) when the box is ticked or axis 1
+is picked, until the operator types one, which is never replaced. The box
+is disabled for a pattern or a multi-axis grid, and a payload that reaches
+that shape anyway is refused in `build()` with the reason. The order is the
+server's (`trajectory.center_out_order`); the page never computes it.
+
 `sweep-composer.js` owns editing and numeric list parsing; `trajectory-view.js`
 only renders server results and can be reused independently of the form.
-Lists accept numeric comma/tab/space/newline values, preserving repeats. There
+Lists accept numeric comma/tab/space/newline values, preserving repeats.
+Decimal fields (the shot period, Move's value, a sweep's start/stop/step,
+centre, list entries, log exponents and pattern sizes) are text inputs read by
+`static/si-number.js`: a number with one case-sensitive SI prefix
+(f p n u µ m k M G T; `3m` = 0.003), never a unit, so a browser number input
+never blanks "3m". Whole-number fields stay number inputs and plain. There
 is no axis-count ceiling or evaluator. Presets seed the form; no preset is
 automatically selected. Optimize retains its existing required-device and
 Set to best controls.

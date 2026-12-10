@@ -1,0 +1,608 @@
+"""A scan type's standard plots: the types, the job, and one draft per scan in the logbook.
+
+The analyses are fakes (the factory seam, as in ``test_analysis_runs``);
+the logbook is its own app in process, reached through the portal's
+``logbook_client``, so the conversation (the day listing, create, upload,
+read, patch) is checked against the real routes. That half skips without
+the optional ``contract`` group; ``geecs_portal`` never imports the logbook.
+"""
+
+from __future__ import annotations
+
+import base64
+import importlib.util
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from geecs_data_utils.scan_info import analysis_folder_for
+from geecs_data_utils.testing import write_closed
+from geecs_portal import analysis_runs, render, type_plots
+from geecs_portal.app import create_app
+from test_app import FakeCatalog, _detail
+
+URL = "http://logbook.test"
+UID = "uid-002"
+DAY = "2026-07-13"  # the folder's day (26_0713), not the start document's
+_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+
+
+# ---------------------------------------------------------------- fixtures
+
+
+@pytest.fixture()
+def scan_folder(tmp_path) -> Path:
+    folder = tmp_path / "Undulator" / "Y2026" / "07-Jul" / "26_0713" / "scans" / "Scan002"  # fmt: skip
+    (folder / "cam").mkdir(parents=True)
+    write_closed(folder)
+    return folder
+
+
+@pytest.fixture()
+def configs(tmp_path) -> tuple[Path, Path]:
+    """(the analyzers tree, the experiment's scan_types folder)."""
+    tree = tmp_path / "proc_configs"
+    analyzers = tree / "analyzers" / "HTU"
+    analyzers.mkdir(parents=True)
+    for name in ("UC_Crop", "UC_Spec"):
+        (analyzers / f"{name}.yaml").write_text(
+            yaml.safe_dump(
+                {
+                    "schema_version": 3,
+                    "device": "cam",
+                    "output_name": name,
+                    "input": {"kind": "camera"},
+                }
+            )
+        )
+    (analyzers / "UC_Compact.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": 1,
+                "kind": "himg_compact",
+                "device": "cam",
+                "output_name": "UC_Compact",
+            }  # fmt: skip
+        )
+    )
+    types = type_plots.scan_types_folder(tmp_path / "configs", "Undulator")
+    types.mkdir(parents=True)
+    (types / "energy.yaml").write_text(
+        yaml.safe_dump({"label": "Energy scan", "recipes": ["UC_Crop", "UC_Spec"]})
+    )
+    (types / "mixed.yaml").write_text(
+        yaml.safe_dump({"recipes": ["UC_Crop", "UC_Missing", "UC_Compact"]})
+    )
+    (types / "empty.yaml").write_text(yaml.safe_dump({"recipes": ["UC_Missing"]}))
+    (types / "plotted.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "label": "Plotted",
+                "recipes": ["UC_Crop"],
+                "plot_sets": [
+                    {"set": "charge"},
+                    {"set": "strip", "page": "images"},
+                    {"set": "broken"},
+                ],
+            }
+        )
+    )
+    return tree, types
+
+
+class Analyses:
+    """The factory seam: each run writes its summaries and one per-bin figure."""
+
+    def __init__(self, analysis_folder: Path):
+        self.analysis_folder = analysis_folder
+        self.runs: list[str] = []
+
+    def __call__(self, analyzer_id, config_dir, *, allow_destructive=False):
+        analyses = self
+
+        class Analyzer:
+            def run_analysis(self, scan_tag):
+                analyses.runs.append(analyzer_id)
+                out = analyses.analysis_folder / analyzer_id / "core"
+                out.mkdir(parents=True, exist_ok=True)
+                (out / "cam_summary_waterfall.png").write_bytes(_PNG)
+                (out / "cam_averaged_image_grid.png").write_bytes(_PNG)
+                (out / "cam_001_processed_visual.png").write_bytes(_PNG)
+                return [out / "cam_summary_waterfall.png"]
+
+            def cleanup(self):
+                pass
+
+        return Analyzer()
+
+
+@pytest.fixture()
+def logbook(tmp_path: Path) -> TestClient:
+    if importlib.util.find_spec("geecs_logbook") is None:
+        pytest.skip("the contract group is not installed: poetry install --with dev,contract")  # fmt: skip
+    from geecs_logbook.app import create_app as create_logbook
+
+    app = create_logbook(
+        "Undulator", base_directory=tmp_path, notes_db=tmp_path / "notes.sqlite"
+    )
+    return TestClient(app, base_url=URL)
+
+
+class Pages:
+    """The renderer seam: answers each page as the browser would, records the URLs."""
+
+    def __init__(self):
+        self.urls: list[str] = []
+
+    def __call__(self, url: str) -> render.Rendered:
+        self.urls.append(url)
+        if "broken" in url:
+            raise render.RenderFailed("the set's 2-D map names no value or axes")
+        images = "/plot/images" in url
+        return render.Rendered(
+            png=_PNG,
+            caption="Scan002 strip" if images else "charge vs jet",
+            set_name="shared/strip" if images else "shared/charge",
+            settings={"x": "jet", "y": "charge"},
+            source_url=url,
+            fits=[]
+            if images
+            else [
+                {
+                    "title": "Y Linear fit",
+                    "formula": "c0 + c1·x",
+                    "terms": [["c1", "2.0 ± 0.1"]],
+                    "r2": 0.99,
+                    "points": 12,
+                }
+            ],
+        )
+
+
+def _portal(scan_folder, configs, logbook=None, *, types=True, pages=None):
+    pytest.importorskip("scan_analysis")  # the summary classification is ScanAnalysis'
+    tree, types_dir = configs
+    catalog = FakeCatalog()
+    detail = _detail(2)
+    detail.start_doc["scan_folder"] = str(scan_folder)
+    catalog.details[UID] = detail
+    analyses = Analyses(analysis_folder_for(scan_folder))
+    app = create_app(
+        catalog,
+        default_experiment="Undulator",
+        processing_config_dir=tree,
+        analysis_factory=analyses,
+        logbook_url=URL,
+        logbook_client=logbook,
+        scan_types_dir=types_dir if types else None,
+        plotter=FastAPI() if pages is not None else None,
+        renderer=pages,
+        render_base="http://portal.test",
+    )
+    return TestClient(app), analyses
+
+
+def _post(portal: TestClient, scan_type="energy", **extra):
+    body = {"scan_type": scan_type, "author": "Ada"} | extra
+    return portal.post(f"/api/run/{UID}/type-plots", json=body)
+
+
+def _wait(portal: TestClient, scan_type="energy", timeout=10.0) -> dict:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        job = portal.get(f"/api/run/{UID}/type-plots").json()["jobs"].get(scan_type)
+        if job is not None and job["state"] not in analysis_runs.ACTIVE:
+            return job
+        time.sleep(0.02)
+    raise AssertionError("job never finished")
+
+
+def _drafts(logbook: TestClient) -> list[dict]:
+    listed = logbook.get(f"/api/day/{DAY}/entries").json()
+    return [e for e in listed if e["author"] == type_plots.AUTHOR]
+
+
+# ------------------------------------------------------------ pure helpers
+
+
+class TestTypes:
+    def test_the_folder_is_the_experiments(self, tmp_path):
+        assert type_plots.scan_types_folder(tmp_path, "Bella") == (
+            tmp_path / "scanner_configs/experiments/Bella/scan_types"
+        )
+
+    def test_a_broken_file_or_a_stem_no_tag_carries_is_left_out(self, tmp_path):
+        (tmp_path / "energy.yaml").write_text("label: Energy scan\nrecipes: [a]\n")
+        (tmp_path / "Bad.Name.yaml").write_text("recipes: [a]\n")
+        (tmp_path / "broken.yaml").write_text("recipes: [a, a]\n")
+        (tmp_path / "blank.yaml").write_text("")
+        (tmp_path / "notes.txt").write_text("not a type")
+        (tmp_path / "other.yml").write_text(
+            "recipes: [a]\n"
+        )  # the configurator writes .yaml only
+        loaded = type_plots.load_scan_types(tmp_path)
+        assert list(loaded) == ["blank", "energy"]
+        assert loaded["energy"].title("energy") == "Energy scan"
+
+    def test_no_folder_is_no_types(self, tmp_path):
+        assert type_plots.load_scan_types(None) == {}
+        assert type_plots.load_scan_types(tmp_path / "missing") == {}
+
+    def test_the_body_puts_the_images_last_as_one_run(self):
+        body = type_plots.draft_body(
+            title="Energy *scan*",
+            stem="energy",
+            operator="Ada",
+            links=[
+                ("UC_Crop · a.png", "attachments/e/a.png"),
+                ("UC_Spec · b.png", "attachments/e/b.png"),
+            ],  # fmt: skip
+            notes=["UC_Missing: not loadable"],
+            kept_id="abc123",
+        )
+        paragraphs = body.strip().split("\n\n")
+        assert paragraphs[0].startswith("**Energy \\*scan\\***")
+        assert "#" not in paragraphs[0]  # the type is a person's tag, never the draft's
+        assert "[kept plots](entry/abc123)" in paragraphs[1]
+        assert paragraphs[2] == "Not posted:\n- UC_Missing: not loadable"
+        assert paragraphs[3:] == [
+            "![UC_Crop · a.png](attachments/e/a.png)",
+            "![UC_Spec · b.png](attachments/e/b.png)",
+        ]
+
+    def test_only_summary_rasters_are_figures(self, tmp_path):
+        pytest.importorskip("scan_analysis")
+        out = tmp_path / "UC_Crop" / "core"
+        out.mkdir(parents=True)
+        for name in ("cam_summary_waterfall.png", "cam_summary_waterfall.json", "cam_001_processed_visual.png", "cam_averaged_image_grid.png"):  # fmt: skip
+            (out / name).write_bytes(_PNG)
+        assert sorted(type_plots.summary_images(tmp_path, "UC_Crop")) == [
+            "UC_Crop/core/cam_averaged_image_grid.png",
+            "UC_Crop/core/cam_summary_waterfall.png",
+        ]
+
+
+# ------------------------------------------------------------------ ladder
+
+
+class TestLadder:
+    def test_no_types_configured_is_404(self, scan_folder, configs):
+        portal, _ = _portal(scan_folder, configs, types=False)
+        assert portal.get(f"/api/run/{UID}/type-plots").status_code == 404
+        assert _post(portal).status_code == 404
+
+    def test_the_listing_offers_the_types(self, scan_folder, configs):
+        portal, _ = _portal(scan_folder, configs)
+        listed = portal.get(f"/api/run/{UID}/type-plots").json()
+        assert [t["id"] for t in listed["types"]] == [
+            "empty",
+            "energy",
+            "mixed",
+            "plotted",
+        ]
+        energy = next(t for t in listed["types"] if t["id"] == "energy")
+        assert energy["title"] == "Energy scan"
+        assert energy["recipes"] == ["UC_Crop", "UC_Spec"]
+        assert listed["jobs"] == {} and listed["sendable"] is True
+
+    def test_an_unknown_type_is_404(self, scan_folder, configs):
+        portal, _ = _portal(scan_folder, configs)
+        assert _post(portal, scan_type="nope").status_code == 404
+
+    def test_a_blank_author_is_refused(self, scan_folder, configs):
+        portal, _ = _portal(scan_folder, configs)
+        assert _post(portal, author="  ").status_code == 422
+
+    def test_a_scan_still_recording_is_409(self, scan_folder, configs):
+        for closing in scan_folder.glob("ScanData*"):
+            closing.unlink()
+        portal, analyses = _portal(scan_folder, configs)
+        refused = _post(portal)
+        assert refused.status_code == 409 and "recording" in refused.json()["detail"]
+        assert analyses.runs == []
+
+
+# ------------------------------------------------- against the logbook app
+
+
+class TestDraft:
+    def test_a_post_runs_what_is_missing_and_makes_one_draft(
+        self, scan_folder, configs, logbook
+    ):
+        portal, analyses = _portal(scan_folder, configs, logbook)
+        # UC_Crop's summaries are already on disk: it is not run again.
+        Analyses(analyses.analysis_folder)("UC_Crop", None).run_analysis(None)
+        assert _post(portal).status_code == 202
+        job = _wait(portal)
+        assert job["state"] == "done" and not job["degraded"], job
+        assert analyses.runs == ["UC_Spec"]
+        (draft,) = _drafts(logbook)
+        assert job["artifacts"][0] == f"entry/{draft['entry_id']}"
+        assert (draft["scan"], draft["kind"], draft["status"]) == (2, "agent_draft", "draft")  # fmt: skip
+        assert draft["tags"] == []
+        body = draft["body_md"]
+        assert body.startswith("**Energy scan**") and "Ada" in body
+        assert body.count("![") == 4  # two summaries per recipe, no per-bin figure
+        assert "processed_visual" not in body
+        assert body.index("UC_Crop") < body.index("UC_Spec")
+
+    def test_a_second_post_rewrites_the_same_draft(self, scan_folder, configs, logbook):
+        portal, analyses = _portal(scan_folder, configs, logbook)
+        _post(portal)
+        first = _wait(portal)
+        assert _post(portal, redo=True).status_code == 202
+        second = _wait(portal)
+        assert second["state"] == "done"
+        assert second["artifacts"][0] == first["artifacts"][0]
+        (draft,) = _drafts(logbook)
+        assert draft["body_md"].count("![") == 4
+        assert analyses.runs == ["UC_Crop", "UC_Spec", "UC_Crop", "UC_Spec"]
+
+    def test_a_kept_set_is_never_rewritten(self, scan_folder, configs, logbook):
+        portal, _ = _portal(scan_folder, configs, logbook)
+        _post(portal)
+        kept_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        logbook.post(f"/api/entries/{kept_id}/status", json={"status": "kept"})
+        kept_body = logbook.get(f"/api/entries/{kept_id}").json()["body_md"]
+        _post(portal)
+        fresh_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        assert fresh_id != kept_id
+        assert logbook.get(f"/api/entries/{kept_id}").json()["body_md"] == kept_body
+        fresh = logbook.get(f"/api/entries/{fresh_id}").json()
+        assert f"[kept plots](entry/{kept_id})" in fresh["body_md"]
+        assert fresh["status"] == "draft"
+
+    def test_a_draft_a_person_edited_is_theirs(self, scan_folder, configs, logbook):
+        portal, _ = _portal(scan_folder, configs, logbook)
+        _post(portal)
+        draft_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        current = logbook.get(f"/api/entries/{draft_id}").json()
+        edited = current["body_md"] + "\nThe second panel is saturated.\n"
+        logbook.patch(
+            f"/api/entries/{draft_id}",
+            json={
+                "body_md": edited,
+                "editor": "Bo",
+                "expected_version": current["version"],
+            },  # fmt: skip
+        )
+        _post(portal)
+        fresh_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        assert fresh_id != draft_id
+        assert logbook.get(f"/api/entries/{draft_id}").json()["body_md"] == edited
+        assert len(_drafts(logbook)) == 2
+
+    def test_what_cannot_be_posted_is_listed_and_the_rest_goes(
+        self, scan_folder, configs, logbook
+    ):
+        portal, analyses = _portal(scan_folder, configs, logbook)
+        _post(portal, scan_type="mixed")
+        job = _wait(portal, "mixed")
+        assert job["state"] == "done" and job["degraded"], job
+        assert "UC_Missing" in job["error"] and "UC_Compact" in job["error"]
+        assert analyses.runs == ["UC_Crop"]  # the destructive kind is never run
+        (draft,) = _drafts(logbook)
+        assert "Not posted:" in draft["body_md"]
+
+    def test_nothing_to_post_writes_nothing(self, scan_folder, configs, logbook):
+        portal, _ = _portal(scan_folder, configs, logbook)
+        _post(portal, scan_type="empty")
+        job = _wait(portal, "empty")
+        assert job["state"] == "no_data" and "UC_Missing" in job["error"], job
+        assert _drafts(logbook) == []
+
+
+class Racing(TestClient):
+    """The logbook, with a person acting just before the poster's next PATCH lands."""
+
+    before_patch = None
+
+    def patch(self, url, **kwargs):
+        act, self.before_patch = self.before_patch, None
+        if (
+            act is not None
+            and (kwargs.get("json") or {}).get("editor") == type_plots.AUTHOR
+        ):
+            act(url.rsplit("/", 1)[-1])
+        return super().patch(url, **kwargs)
+
+
+@pytest.fixture()
+def racing(logbook: TestClient) -> Racing:
+    return Racing(logbook.app, base_url=URL)
+
+
+def _person_edits(logbook: TestClient):
+    def act(entry_id: str) -> None:
+        current = logbook.get(f"/api/entries/{entry_id}").json()
+        logbook.patch(
+            f"/api/entries/{entry_id}",
+            json={
+                "body_md": "Mine now.\n",
+                "editor": "Bo",
+                "expected_version": current["version"],
+            },  # fmt: skip
+        ).raise_for_status()
+
+    return act
+
+
+def _person_keeps(logbook: TestClient):
+    def act(entry_id: str) -> None:
+        logbook.post(f"/api/entries/{entry_id}/status", json={"status": "kept"}).raise_for_status()  # fmt: skip
+
+    return act
+
+
+class TestRace:
+    """A person's save between the poster's read and its write wins: the post moves to a new draft."""
+
+    @pytest.mark.parametrize("person", [_person_edits, _person_keeps])
+    def test_a_save_landing_before_the_rewrite_is_never_overwritten(
+        self, scan_folder, configs, racing, person
+    ):
+        portal, _ = _portal(scan_folder, configs, racing)
+        _post(portal)
+        draft_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        racing.before_patch = person(racing)
+        _post(portal)
+        job = _wait(portal)
+        assert job["state"] == "done", job
+        fresh_id = job["artifacts"][0].removeprefix("entry/")
+        assert fresh_id != draft_id
+        theirs = racing.get(f"/api/entries/{draft_id}").json()
+        if person is _person_edits:
+            assert theirs["body_md"] == "Mine now.\n" and theirs["edited_by"] == "Bo"
+        else:
+            assert theirs["status"] == "kept" and "![" in theirs["body_md"]
+        fresh = racing.get(f"/api/entries/{fresh_id}").json()
+        assert fresh["status"] == "draft" and fresh["body_md"].count("![") == 4
+
+
+class TestPlotSets:
+    def test_each_set_is_drawn_on_this_scan_and_frozen_beside_its_picture(
+        self, scan_folder, configs, logbook
+    ):
+        pages = Pages()
+        portal, _ = _portal(scan_folder, configs, logbook, pages=pages)
+        listed = portal.get(f"/api/run/{UID}/type-plots").json()["types"]
+        (plotted,) = [t for t in listed if t["id"] == "plotted"]
+        assert plotted["plot_sets"][1] == {"set": "strip", "page": "images"}
+        assert _post(portal, "plotted").status_code == 202
+        job = _wait(portal, "plotted")
+        assert job["state"] == "done" and job["degraded"], job
+        assert pages.urls == [
+            f"http://portal.test/plot/?day={DAY}&scan=2&set=shared%2Fcharge",
+            f"http://portal.test/plot/images?day={DAY}&scan=2&set=shared%2Fstrip",
+            f"http://portal.test/plot/?day={DAY}&scan=2&set=shared%2Fbroken",
+        ]
+        (draft,) = _drafts(logbook)
+        body = draft["body_md"]
+        # recipe figures first, then the sets in the type's order
+        assert body.count("![") == 4
+        images = [line for line in body.splitlines() if line.startswith("![")]
+        assert [i.split(" · ")[0] for i in images] == ["![UC_Crop", "![UC_Crop", "![charge vs jet", "![Scan002 strip"]  # fmt: skip
+        # the broken set is a note; the others still go
+        assert "shared/broken (plot): the set's 2-D map names no value or axes" in body
+        # each picture's set frozen beside it, linked above the images, and the fit as text
+        settings_line = next(
+            line
+            for line in body.splitlines()
+            if line.startswith("Plot settings as sent:")
+        )
+        assert settings_line.count("](attachments/") == 2
+        assert "c1 = 2.0 ± 0.1" in body and "r² = 0.9900" in body
+        assert body.index("Plot settings as sent:") < body.index("![")
+        frozen_link = settings_line.split("](", 2)[1].split(")")[0]
+        frozen = logbook.get(f"/{frozen_link}").json()
+        assert frozen["kind"] == "plot_settings" and frozen["scan"] == 2
+        assert frozen["set"] == "shared/charge" and frozen["settings"]["y"] == "charge"
+
+    def test_without_a_renderer_the_sets_are_listed_not_posted(
+        self, scan_folder, configs, logbook
+    ):
+        portal, _ = _portal(scan_folder, configs, logbook)
+        _post(portal, "plotted")
+        job = _wait(portal, "plotted")
+        assert job["state"] == "done" and job["degraded"], job
+        (draft,) = _drafts(logbook)
+        assert draft["body_md"].count("![") == 2  # the recipe's figures alone
+        assert (
+            "shared/strip (images): the plot pages are not mounted" in draft["body_md"]
+        )
+
+
+class TestRender:
+    def test_the_portal_dials_itself_without_its_root_path(self):
+        from geecs_portal.__main__ import render_url
+
+        assert render_url("0.0.0.0", 8200) == "http://127.0.0.1:8200"
+        assert render_url("10.0.0.5", 8200) == "http://10.0.0.5:8200"
+
+    @pytest.mark.parametrize(
+        ("url", "bare"),
+        [
+            ("http://h:1/portal/plot/?a=1", "http://h:1/plot/?a=1"),
+            ("http://h:1/portal", "http://h:1/"),
+            ("http://h:1/portalx/plot/", None),
+            ("http://h:1/plot/", None),
+        ],
+    )
+    def test_the_prefix_comes_off_a_path_that_carries_it(self, url, bare):
+        assert render._without_prefix(url, "/portal/") == bare
+        assert render._without_prefix(url, "") is None
+
+    def test_a_playwright_error_reads_as_the_pages_words(self):
+        assert render._reason(Exception("Page.evaluate: Error: the set could not be read\ncall log")) == "the set could not be read"  # fmt: skip
+        missing = render._reason(Exception("BrowserType.launch: Executable doesn't exist at /home/x/.cache/ms-playwright/c"))  # fmt: skip
+        assert "playwright install chromium" in missing and "/home" not in missing
+
+    def test_the_page_url_names_the_shared_set_and_the_scan(self):
+        assert (
+            render.page_url(
+                "http://h:8200/",
+                page="images",
+                set_stem="mag",
+                day="2026-07-13",
+                scan=4,
+            )
+            == "http://h:8200/plot/images?day=2026-07-13&scan=4&set=shared%2Fmag"
+        )
+
+    def test_a_page_answer_without_a_png_is_refused(self):
+        with pytest.raises(render.RenderFailed):
+            render._rendered({"image": "data:image/jpeg;base64,AA==", "settings": {}})
+        with pytest.raises(render.RenderFailed):
+            render._rendered({"image": "data:image/png;base64,AA==", "settings": None})
+
+    def test_the_answer_is_decoded(self):
+        image = "data:image/png;base64," + base64.b64encode(_PNG).decode()
+        shown = render._rendered(
+            {
+                "image": image,
+                "caption": "c",
+                "set": "shared/a",
+                "settings": {"x": 1},
+                "fits": [{"title": "t"}, "junk"],
+            }  # fmt: skip
+        )
+        assert shown.png == _PNG and shown.set_name == "shared/a"
+        assert shown.fits == [{"title": "t"}]
+
+    @pytest.mark.parametrize(("method", "passes"), [("GET", True), ("HEAD", True), ("POST", False), ("PUT", False)])  # fmt: skip
+    def test_only_reads_leave_the_page(self, method, passes):
+        calls = []
+
+        class Route:
+            class request:
+                url = "http://portal.test/plot/api/settings/x"
+
+            def continue_(self):
+                calls.append("continue")
+
+            def abort(self):
+                calls.append("abort")
+
+        Route.request.method = method
+        render._get_only(Route())
+        assert calls == ["continue" if passes else "abort"]
+
+    def test_a_fit_the_send_would_refuse_is_left_out_with_a_note(self):
+        from geecs_portal.routes.type_plots import _sent_fits
+
+        notes: list[str] = []
+        sent = _sent_fits(
+            [{"title": "Y fit", "terms": [["c", "1 ± 0"]], "points": 3}, {"title": ""}],
+            "shared/a (plot)",
+            notes,
+        )
+        assert [f.title for f in sent] == ["Y fit"] and sent[0].terms == (
+            ("c", "1 ± 0"),
+        )
+        assert notes == ["shared/a (plot): a fit's numbers could not be read, left out"]

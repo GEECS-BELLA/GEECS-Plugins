@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from geecs_bluesky.qs_client import FAILED_MOVE_LOG_PREFIX
 from geecs_bluesky.qs_client.progress import ProgressStream, RunProgress
 
@@ -149,13 +151,13 @@ def test_the_last_device_to_deliver_and_the_rate() -> None:
 
 
 def test_no_period_spans_a_step_a_pause_or_an_interrupted_row() -> None:
-    """Periods within a bin only, less the gate hold; a pause or an interrupted row breaks them."""
+    """Periods within a bin only, the gate hold included; a pause or an interrupted row breaks them."""
     stream = ProgressStream(clock=lambda: 3.0)
     _rows(
         stream,
         [
             _row(100.0),
-            _row(101.5, gate_hold_s=0.5),  # 1.5 s, 0.5 of it the gate: 1.0
+            _row(101.5, gate_hold_s=0.5),  # 1.5 s fire to fire, the gate's 0.5 included
             _row(110.0, bin_number=2),  # a step move: no period
             _row(111.0, bin_number=2, after_pause=True),  # across a pause
             _row(112.0, "CAM-Wedge", 5.0, bin_number=2, interrupted=True),
@@ -163,7 +165,11 @@ def test_no_period_spans_a_step_a_pause_or_an_interrupted_row() -> None:
         ],
     )
     snap = stream.snapshot()
-    assert snap.current_rate_hz == 1.0  # still the first bin's period
+    assert snap.current_rate_hz == pytest.approx(
+        1 / 1.5
+    )  # still the first bin's period
+    assert snap.worker_s == pytest.approx(1.0)  # the hold is not the worker's time
+    assert snap.gate_hold_s == 0.5  # shown beside it, so the gap is accounted for
     assert snap.slowest == []  # the interrupted row's arrivals say nothing
     stream.on_document(
         "event",
@@ -198,3 +204,202 @@ def test_a_run_without_timing_columns_has_no_rates() -> None:
     snap = stream.snapshot()
     assert snap.current_rate_hz is None
     assert snap.waiting_on is None and snap.slowest == []
+
+
+def _two_axis_sweep(stream: ProgressStream) -> None:
+    """A shuffled two-motor sweep: bins 3, 1, 2, two shots each."""
+    stream.on_document(
+        "start",
+        {
+            "uid": "run-p",
+            "plan_name": "sweep",
+            "motors": ["jet_x", "jet_y"],
+            "num_points": 3,
+            "shots_per_step": 2,
+            "geecs_scalar_headers": {
+                "jet_x": "U_ESP_JetXYZ Position.Axis 1",
+                "jet_y-position": "U_ESP_JetXYZ Position.Axis 2",
+            },
+        },
+    )
+    stream.on_document(
+        "descriptor",
+        {
+            "uid": "p",
+            "name": "primary",
+            "data_keys": {
+                "jet_x": {},
+                "jet_x-setpoint": {},
+                "jet_y-setpoint": {},
+                "jet_y-position": {},
+                "bin_number": {},
+            },
+            # jet_x hinted; jet_y found by the key it owns that is a column
+            "hints": {"jet_x": {"fields": ["jet_x"]}},
+            "object_keys": {"jet_y": ["jet_y-position"]},
+        },
+    )
+
+
+def test_a_sweep_reports_where_it_is() -> None:
+    stream = ProgressStream()
+    _two_axis_sweep(stream)
+    snap = stream.snapshot()
+    assert snap.num_points == 3 and snap.step is None
+    assert [(p.label, p.value) for p in snap.positions] == [
+        ("U_ESP_JetXYZ Position.Axis 1", None),
+        ("U_ESP_JetXYZ Position.Axis 2", None),
+    ]
+    seq = 0
+    for bin_number, x, y in ((3, 1.5, -2.0), (1, 0.5, 0.0), (2, 1.0, -1.0)):
+        for _ in range(2):
+            seq += 1
+            stream.on_document(
+                "event",
+                {
+                    "descriptor": "p",
+                    "seq_num": seq,
+                    "data": {
+                        "jet_x": x,
+                        "jet_x-setpoint": 99.0,
+                        "jet_y-position": y,
+                        "bin_number": bin_number,
+                    },
+                },
+            )
+        if bin_number == 1:
+            snap = stream.snapshot()
+            # the second visit, in bin 1 of the authored order
+            assert (snap.step, snap.bin_number) == (2, 1)
+            assert [p.value for p in snap.positions] == [0.5, 0.0]
+    snap = stream.snapshot()
+    assert (snap.step, snap.bin_number) == (3, 2)
+    assert [p.value for p in snap.positions] == [1.0, -1.0]
+
+
+def test_an_event_page_moves_the_position_to_its_last_row() -> None:
+    stream = ProgressStream()
+    _two_axis_sweep(stream)
+    stream.on_document(
+        "event_page",
+        {
+            "descriptor": "p",
+            "seq_num": [1, 2, 3],
+            "data": {
+                "jet_x": [1.5, 1.5, 0.5],
+                "jet_y-position": [-2.0, -2.0, float("nan")],
+                "bin_number": [3, 3, 1],
+            },
+        },
+    )
+    snap = stream.snapshot()
+    assert (snap.step, snap.bin_number) == (2, 1)
+    assert snap.positions[0].value == 0.5 and snap.positions[1].value is None
+
+
+def test_a_new_run_resets_the_position() -> None:
+    stream = ProgressStream()
+    _two_axis_sweep(stream)
+    stream.on_document(
+        "event",
+        {"descriptor": "p", "seq_num": 1, "data": {"jet_x": 1.0, "bin_number": 1}},
+    )
+    stream.on_document("start", {"uid": "run-c", "plan_name": "count"})
+    snap = stream.snapshot()
+    assert snap.positions == [] and snap.step is None and snap.bin_number is None
+
+
+def test_a_count_reports_no_position() -> None:
+    stream = ProgressStream()
+    stream.on_document("start", {"uid": "c", "plan_name": "count", "num_points": 10})
+    stream.on_document("descriptor", {"uid": "p", "name": "primary"})
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 1, "data": {"bin_number": 1}}
+    )
+    snap = stream.snapshot()
+    assert snap.shots_done == 1
+    assert (snap.num_points, snap.step, snap.bin_number) == (None, None, None)
+    assert snap.positions == []
+
+
+def _fire(attempt: int, complete: bool) -> dict:
+    return {"attempt": attempt, "complete": complete, "shot_index": 0}
+
+
+def test_shots_done_counts_finished_shots_never_refires() -> None:
+    """The planned total counts shots; a refire's row is a fire, not a shot."""
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True), _fire(1, False)])
+    snap = stream.snapshot()
+    # shot 2 missed its device and is being fired again: not finished yet
+    assert (snap.shots_done, snap.refires) == (1, 0)
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 3, "data": _fire(2, False)}
+    )
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 4, "data": _fire(3, True)}
+    )
+    snap = stream.snapshot()
+    assert (snap.shots_done, snap.refires) == (2, 2)
+    # a shot out of refires (its last row incomplete) is finished by the next
+    # shot's first row; an event page carries several rows as columns
+    stream.on_document(
+        "event_page",
+        {
+            "descriptor": "p",
+            "seq_num": [5, 6, 7],
+            "data": {
+                "attempt": [1, 2, 1],
+                "complete": [False, False, True],
+                "shot_index": [5, 6, 7],
+            },
+        },
+    )
+    snap = stream.snapshot()
+    assert (snap.shots_done, snap.refires) == (4, 3)
+
+
+def test_a_successful_end_finishes_an_exhausted_last_shot() -> None:
+    """The last planned shot out of refires: the plan ended, so it is finished."""
+    stream = ProgressStream()
+    stream.on_document("start", {"uid": "r", "plan_name": "count", "num_points": 2})
+    stream.on_document("descriptor", {"uid": "p", "name": "primary"})
+    for seq, row in enumerate([_fire(1, True), _fire(1, False), _fire(2, False)], 1):
+        stream.on_document("event", {"descriptor": "p", "seq_num": seq, "data": row})
+    assert stream.snapshot().shots_done == 1
+    stream.on_document("stop", {"run_start": "r", "exit_status": "success"})
+    assert stream.snapshot().shots_done == 2
+
+
+def test_stop_leaves_the_cut_shot_unfinished() -> None:
+    """Stop ends a run in ``success`` too: a shot it cut short of the plan is not finished."""
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True), _fire(1, False)])  # 9 planned
+    stream.on_document("stop", {"run_start": "r", "exit_status": "success"})
+    assert stream.snapshot().shots_done == 1
+
+
+def test_an_aborted_stop_leaves_the_cut_shot_unfinished() -> None:
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True), _fire(1, False)])
+    stream.on_document("stop", {"run_start": "r", "exit_status": "abort"})
+    assert stream.snapshot().shots_done == 1
+
+
+def test_a_lost_row_is_healed_by_the_next() -> None:
+    """The feed is best-effort: a first-attempt row lost still counts from seq_num."""
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True)])
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 3, "data": _fire(1, True)}
+    )
+    assert stream.snapshot().shots_done == 3
+
+
+def test_a_new_run_resets_the_shot_count() -> None:
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True), _fire(2, True)])
+    assert stream.snapshot().refires == 1
+    _rows(stream, [_fire(1, True)])
+    snap = stream.snapshot()
+    assert (snap.shots_done, snap.refires) == (1, 0)

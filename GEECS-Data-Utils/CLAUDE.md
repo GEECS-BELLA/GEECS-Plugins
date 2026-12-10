@@ -368,7 +368,13 @@ binned = sd.binned_scalars   # stateful compat property (same shape)
 `summarize_columns(frame, columns, agg=, err=)` → `{column: ColumnSummary}`
 is the same reduction with every row one bin, each column on its own (a
 row missing one column still counts for the others) — the Data Portal's
-scan scalars.
+scan scalars. A column of words (an `on` / `off` flag written as text:
+`tiled_schema.word_cells`, listed by `tiled_schema.text_columns`, disjoint
+from `plottable_columns`) has no statistic; `summarize_words(frame,
+columns)` counts its words instead, as the condition strip's own
+`scan_conditions.ScanCondition` (most common first, `unknown` the rows
+with none), so a word scalar and a condition read alike. Decide a
+column's kind on the whole scan before tallying a subset of its rows.
 
 `BinningConfig` also carries the numeric-binning options (`bin_edges` /
 `bin_width` / `quantile_bins`, `label`, `right`, `origin`); a
@@ -520,7 +526,11 @@ this package and must never depend on GeecsBluesky or a GUI package).
   `RunSummary.scan_range` shows beside `scan_variable` (each stepped
   column's alias, else its name) in the portal's day list. A **finished** scan's
   documents are cached per catalog (bounded LRU by folder), so a
-  finished day costs one `os.scandir` and no file opens; unfinished
+  finished day costs one `os.scandir`, no file opens and at most two
+  stats per ended scan (its s-file candidates): an ended scan's stop document carries its shot count
+  (`num_events.primary` = the s-file's rows, `0` with no s-file), cached
+  apart on the s-file's own `(mtime, size)` because neither writer
+  publishes the s-file atomically and it can land after the end; unfinished
   scans are re-read each call. The cache is keyed on the finished
   verdict rather than the ini's mtime because Master Control ends a scan
   by writing its s-files, not by rewriting the ini (the logbook's

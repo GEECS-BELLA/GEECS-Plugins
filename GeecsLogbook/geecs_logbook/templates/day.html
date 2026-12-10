@@ -3,8 +3,9 @@
 
   A day reads top to bottom, one block per scan folder. Every value shown
   is derived from the share at request time — the logbook stores none of
-  it. Scans collapse individually (native <details>, so keyboard and
-  no-JS both work) and a day with many scans opens collapsed.
+  it. Everything folds (native <details>, so keyboard and no-JS both
+  work) and everything renders shut: the sections, the scans, the notes.
+  static/fold.js reopens what this viewer opened on this day.
 #}<!doctype html>
 <html lang="en">
 <head>
@@ -59,10 +60,13 @@
 {% macro entries_block(anchor, scan, after, entries, writable, what='note', section=none) %}
   {% set es = entries.get(anchor, []) %}
   {% if es or writable %}
-  <div class="entries">
-    {% for r in es %}{{ shared.entry_article(r, writable, seeds, permalink=permalink) }}{% endfor %}
+  <div class="entries" data-anchor="{{ anchor }}">
+    {#- An interscan operation is drawn open: it sits between scans, so it
+        reads with every scan shut, and fold.js's Expand/Collapse all
+        leave it alone. Every other note on the page is drawn shut. #}
+    {% for r in es %}{{ shared.entry_article(r, writable, seeds, permalink=permalink, open=after is not none) }}{% endfor %}
     {% if writable %}
-    {{ shared.insert_row(anchor, what) }}
+    {{ shared.insert_row(anchor, what, conclude=scan is not none) }}
     {% call shared.compose_host(anchor) %}
       {{ shared.composer(seeds, scan=scan, after=after, anchor=anchor, section=section) }}
     {% endcall %}
@@ -79,16 +83,20 @@
    scans" and the range it fell in. That was ceremony: where the entry sits
    already says where it sits, and the wrapper made the same content look
    like a different kind of thing from the identical note in the ops book. #}
-{# A note between two scans is just a note, and now adds like any other. #}
+{# A note between two scans is an interscan operation: what was done
+   between them. The row's place names the scan it follows; the gap
+   before the first scan (after=0) has no scan before it, so its row
+   names the scan it precedes. #}
 {% macro between_block(after, entries, writable, prev_label, next_label) %}
   {% set anchor = 'after-%04d' % after %}
   {{ entries_block(anchor, none, after, entries, writable,
-                   'note after ' ~ prev_label) }}
+                   'operation before ' ~ next_label if after == 0
+                   else 'interscan operation') }}
 {% endmacro %}
 
-{% macro scan_block(s, expanded, entries, writable) %}
-  <details class="panel scan" id="{{ s.label }}"
-           {% if expanded %}open{% endif %}>
+{% macro scan_block(s, entries, writable) %}
+  {% set c = conclusions.get('scan-%04d' % s.number) %}
+  <details class="panel scan" id="{{ s.label }}">
     <summary class="scanhead">
       <span class="twisty" aria-hidden="true"></span>
       <span class="scanid">{{ s.label }}</span>
@@ -108,6 +116,20 @@
               'aborted':'aborted','unknown':'check'}[s.status] }}
         {%- endif -%}
       </span>
+      {# What the scan taught: the newest kept #conclusion note on it
+         (conclusion.py), on a row of its own so it reads while the scan
+         is shut. Text only — a click toggles the scan like the rest of
+         the head, and the note itself is among the scan's notes. #}
+      {% if c %}
+      <span class="scanconclusion" title="{{ c.author }} · {{ c.created_at.astimezone().strftime('%H:%M') }}">
+        <span class="concl-label">Conclusion</span>
+        <span class="concl-text">{{ c.text }}</span>
+        {%- if c.more %}<span class="concl-more">+{{ c.more }} more</span>{% endif -%}
+      </span>
+      {% elif writable %}
+      <span class="scanconclusion none"><span class="concl-label">Conclusion</span>
+        <span class="concl-text">none yet</span></span>
+      {% endif %}
     </summary>
 
     {% if s.failure_reason %}
@@ -130,6 +152,15 @@
           {{ fact('Range', '%g → %g' % (s.start, s.end)) }}
         {% else %}{{ fact('Range', none) }}{% endif %}
         {{ fact('Step size', '%g' % s.step_size if s.step_size is not none else none) }}
+        {# The shots recorded (the s-file's rows; 0 for a scan that ended
+           without one), the plan beside them when the two differ; the plan
+           alone, marked, while an unfinalised scan has no s-file yet. #}
+        {% if s.shots_taken is not none %}
+          {{ fact('Shots', s.shots_taken if s.shots_planned in (none, s.shots_taken)
+                  else '%d of %d planned' % (s.shots_taken, s.shots_planned)) }}
+        {% elif s.shots_planned is not none %}
+          {{ fact('Shots', '%d planned' % s.shots_planned) }}
+        {% else %}{{ fact('Shots', none) }}{% endif %}
         {{ fact('Shots per step', s.shots_per_step) }}
         {{ fact('Plan', s.plan) }}
         {{ fact('Mode', s.mode) }}
@@ -166,11 +197,6 @@
   </details>
 {% endmacro %}
 
-{# Volume only: a long day opens collapsed so it reads as a list.
-   This is a fact about how many scans there are, not a claim about
-   what they were for. #}
-{% set many = summary.scans | length > 20 %}
-
 <div class="topbar">
   <div class="topbar-in">
     <div class="brand">
@@ -179,25 +205,43 @@
     </div>
     <div data-theme-picker></div>
     <div data-density-picker></div>
+    {% if snapshot %}
+    {# snapshot.py's copy on the share: drawn once, read from a file. #}
+    <span class="banner" data-state="stale" id="snapshot-note">Read-only snapshot &middot;
+      {{ snapshot_at.strftime('%-d %b %H:%M') }}</span>
+    {% else %}
     <a class="btn booklink" href="{{ month_url }}">Ops book &rarr;</a>
+    {% endif %}
     <a class="btn ghost" href="https://geecs-plugins.readthedocs.io/en/latest/web_services/logbook/" target="_blank" rel="noopener" title="How to use the logbook (opens the docs)">Docs</a>
-    <button class="btn" type="button" id="toggle-all"
-            data-expanded="{{ 'false' if many else 'true' }}">
-      {{ 'Expand all' if many else 'Collapse all' }}
-    </button>
+    {# static/live.js: the count of notes and scans that arrived since the
+       page loaded (a click goes to the first), and the kit's stale banner
+       when its check fails (the page may be out of date). Both hidden
+       until there is something to say. #}
+    {% if not snapshot %}
+    <button class="btn ghost" type="button" id="live-new" hidden></button>
+    <span class="banner" data-state="stale" id="live-status" role="status" hidden></span>
+    {% endif %}
+    <button class="btn" type="button" id="toggle-all" data-expanded="false">Expand all</button>
   </div>
 </div>
 
 <div class="shell">
 
   <aside class="rail">
+    {# The day's newest scan, found at click time: the live merge adds scans
+       to a page that is already open, so a link drawn at render time would
+       go stale. #}
+    {% if summary.scans %}
+    <button class="btn sm jumplatest" type="button" id="jump-latest">Jump to latest scan</button>
+    {% endif %}
     <section>
       <h4>Go to a day</h4>
       <div class="daypick">
         <a class="stepday" href="{{ url_for('_day_page', day=prev_day.isoformat()).path }}"
            title="Previous day" aria-label="Previous day">&lsaquo;</a>
+        {% if snapshot %}<span class="snapday">{{ summary.day.strftime('%-d %b %Y') }}</span>{% else %}
         <input type="date" id="daypicker" value="{{ summary.day.isoformat() }}"
-               aria-label="Jump to a date">
+               aria-label="Jump to a date">{% endif %}
         <a class="stepday" href="{{ url_for('_day_page', day=next_day.isoformat()).path }}"
            title="Next day" aria-label="Next day">&rsaquo;</a>
       </div>
@@ -205,7 +249,7 @@
       <a class="todaylink" href="{{ url_for('_day_page', day=today.isoformat()).path }}">
         Back to today</a>
       {% endif %}
-      {{ shared.calendar('day') }}
+      {% if not snapshot %}{{ shared.calendar('day') }}{% endif %}
       <nav class="picklist">
         {% for d in rail_days %}
         <a class="day{% if d > today %} future{% endif %}"
@@ -219,7 +263,7 @@
     </section>
 
     {% if summary.scans %}
-    <section>
+    <section id="rail-scans">
       <h4>Scans &middot; {{ summary.scans | length }}</h4>
       <nav class="picklist">
         {% for s in summary.scans %}
@@ -235,12 +279,15 @@
   </aside>
 
   <main id="logbook" data-api="{{ api_base }}" data-day="{{ summary.day.isoformat() }}" data-book="scans" data-accept="{{ accept }}"
-        data-entry-base="{{ permalink }}"
+        data-entry-base="{{ permalink }}" data-stamp="{{ stamp }}"
         data-prev="{{ url_for('_day_page', day=prev_day.isoformat()).path }}"
         data-next="{{ url_for('_day_page', day=next_day.isoformat()).path }}"
         data-today="{{ url_for('_day_page', day=today.isoformat()).path }}">
 
-    <div class="dayhead">
+    {# Every top-level block in <main> carries a key — an id, data-block
+       or (an entries block) data-anchor — so static/live.js can match a
+       refetched page to this one block by block. #}
+    <div class="dayhead" data-block="dayhead">
       <div>
         <h1>{{ summary.day.strftime('%A, %-d %B %Y') }}</h1>
         <div class="sub">{{ summary.folder }}</div>
@@ -252,21 +299,21 @@
       </div>
     </div>
 
-    {% if ops_count %}
-    <a class="opsstrip" href="{{ ops_url }}">
+    {% if ops_count and not snapshot %}
+    <a class="opsstrip" data-block="ops" href="{{ ops_url }}">
       <span class="tlabel">Ops book</span>
       {{ ops_count }} ops note{{ '' if ops_count == 1 else 's' }} today &rarr;
     </a>
     {% endif %}
 
     {% if not summary.exists %}
-      <p class="empty">No <code>scans/</code> directory for this date. Nothing ran,
+      <p class="empty" data-block="empty">No <code>scans/</code> directory for this date. Nothing ran,
       or the share is not mounted where this service expects it.</p>
     {% elif not summary.scans %}
-      <p class="empty">The day folder exists but holds no scans yet.</p>
+      <p class="empty" data-block="empty">The day folder exists but holds no scans yet.</p>
     {% endif %}
 
-    {% if summary.scans %}
+    {% if summary.scans and not snapshot %}
     {# Folded until asked: opening it is the only thing that reads the
        day's s-files (two lines each). lookup.js fills it. #}
     <details class="panel scan lookup" id="lookup" data-lookup>
@@ -297,15 +344,15 @@
 
     {# The day's sections, above the scans: the Day intro (day-level
        entries with no `section`) and the named ones (LogEntry.anchor is
-       the section's name). Each folds like a scan block — open by default,
-       shut by Collapse All, and the note count stays in its head. #}
+       the section's name). Each folds like a scan block — shut until this
+       viewer opens it, and the note count stays in its head. #}
     {% for key, title, purpose, section in [
          ('day', 'Day intro', 'What today is for, and the machine state going in', none),
          ('summary', 'Summary', 'What the day came to', 'summary'),
          ('calibrations', 'Calibrations', 'The run-specific calibrations in use today', 'calibrations')] %}
     {% set es = entries.get(key, []) %}
     {% if es or writable %}
-    <details class="panel daysec section-{{ key }}" id="section-{{ key }}" open>
+    <details class="panel daysec section-{{ key }}" id="section-{{ key }}">
       <summary class="scanhead">
         <span class="twisty" aria-hidden="true"></span>
         <span class="scanid">{{ title }}</span>
@@ -338,15 +385,15 @@
        for. Notes fall between them wherever their timestamps put them. #}
     {% for s in summary.scans %}
       {{ between_block(ns.prev, entries, writable, ns.prev_label, s.label) }}
-      {{ scan_block(s, not many, entries, writable) }}
+      {{ scan_block(s, entries, writable) }}
       {% set ns.prev = s.number %}{% set ns.prev_label = s.label %}
     {% endfor %}
 
     {% if summary.scans %}
       {{ between_block(ns.prev, entries, writable, ns.prev_label, 'the end of the day') }}
     {% endif %}
-    {% if not writable %}
-    <p class="foot">Read-only: no notes store is configured, so this view renders
+    {% if not writable and not snapshot %}
+    <p class="foot" data-block="foot">Read-only: no notes store is configured, so this view renders
     the scan folders and stores nothing.</p>
     {% endif %}
   </main>
@@ -354,36 +401,31 @@
 
 <script>
 "use strict";
-/* Collapse state is a per-viewer convenience, so localStorage is the right
-   home for it — it never needs to reach another viewer or the server. */
-const KEY = "scanlog.expandAll";
-const btn = document.getElementById("toggle-all");
-/* The day's sections, scans, entries and a scan's device list alike. Collapse All means every
-   collapsible thing on the page, which is what it says — an entry that could
-   not be folded while the scan around it could was an accident of history,
-   not a decision. The lookup panel is the exception: opening it reads the
-   day's s-files, so only a click on it does — never a stored "expand all". */
-const cards = () => [...document.querySelectorAll("details.daysec, details.scan:not(.lookup), details.entry, details.devlist")];
-
-function applyAll(expand){
-  cards().forEach(c => { c.open = expand; });
-  btn.dataset.expanded = String(expand);
-  btn.textContent = expand ? "Collapse all" : "Expand all";
-  try { localStorage.setItem(KEY, String(expand)); } catch (e) {}
-}
-
-try {
-  const saved = localStorage.getItem(KEY);
-  if (saved !== null) applyAll(saved === "true");
-} catch (e) {}
-
-btn.addEventListener("click", () => applyAll(btn.dataset.expanded !== "true"));
+/* The folds — what opens, what is remembered, Expand all — are
+   static/fold.js. */
 
 /* The picker navigates straight to any date, including ones the quick-link
    window does not reach. */
-document.getElementById("daypicker").addEventListener("change", ev => {
+const daypicker = document.getElementById("daypicker");
+if (daypicker) daypicker.addEventListener("change", ev => {
   if (ev.target.value) window.location.pathname =
     window.location.pathname.replace(/[^/]+$/, ev.target.value);
+});
+
+/* Jump to latest scan: the last scan block on the page, opened and
+   aligned under the topbar by nav.js's reveal(), which runs on hashchange.
+   The hash is cleared first, so a second press still fires one. */
+const jumpLatest = document.getElementById("jump-latest");
+if (jumpLatest) jumpLatest.addEventListener("click", () => {
+  const scans = document.querySelectorAll("main details.scan:not(.lookup)");
+  const last = scans[scans.length - 1];
+  if (!last) return;
+  /* Already there: clear the fragment so setting it again fires
+     hashchange. Only then — rewriting another fragment's history entry
+     would cost the reader their Back to the note they came from. */
+  if (location.hash.slice(1) === last.id)
+    history.replaceState(null, "", location.pathname + location.search);
+  location.hash = last.id;
 });
 
 /* Jumping from the rail should reveal what you jumped to.
@@ -391,13 +433,15 @@ document.getElementById("daypicker").addEventListener("change", ev => {
    hashchange — but not for a click on the row you are ALREADY at, which
    changes no hash and fires no event. That case is the whole remaining
    job of this handler; it is not dead code, it is the gap. */
-document.querySelectorAll(".scanrow").forEach(a => a.addEventListener("click", () => {
+document.addEventListener("click", ev => {
+  /* Delegated: live.js replaces the rail's scan list when a scan lands. */
+  const a = ev.target.closest && ev.target.closest(".scanrow");
+  if (!a) return;
   const el = document.querySelector(a.getAttribute("href"));
-  if (!el) return;
-  el.open = true;
-}));
+  if (el) el.open = true;
+});
 </script>
-{% if summary.scans %}
+{% if summary.scans and not snapshot %}
 {# The lookup's column picker: rung 2 of the kit's overlay ladder, the
    scanner's device picker's shape — search, click to select, shift-click
    for a range, one Add for the lot. #}
@@ -424,10 +468,16 @@ document.querySelectorAll(".scanrow").forEach(a => a.addEventListener("click", (
 </aside>
 {% endif %}
 {{ shared.seeds_json(seeds) }}
-<script src="{{ root }}/static/editor.js" defer></script>
+{# A snapshot is a file on the share: nothing that writes, polls or asks
+   the service is loaded into it. #}
+{% if not snapshot %}<script src="{{ root }}/static/editor.js" defer></script>{% endif %}
+<script src="{{ root }}/static/zoom.js" defer></script>
 <script src="{{ root }}/theme/kit.js" defer></script>
+{# fold.js before nav.js: a permalink's reveal runs after the restore. #}
+<script src="{{ root }}/static/fold.js" defer></script>
+{% if not snapshot %}<script src="{{ root }}/static/live.js" defer></script>{% endif %}
 <script src="{{ root }}/static/nav.js" defer></script>
-<script src="{{ root }}/static/lookup.js" defer></script>
+{% if not snapshot %}<script src="{{ root }}/static/lookup.js" defer></script>{% endif %}
 <script src="{{ root }}/theme/theme.js" defer></script>
 </body>
 </html>

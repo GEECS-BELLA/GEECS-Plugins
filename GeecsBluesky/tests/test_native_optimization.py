@@ -68,6 +68,28 @@ def setup(tmp_path):
     return re, ns, box, plan, cfg, docs, tmp_path
 
 
+def test_an_experiment_without_a_catalog_runs_on_device_variables(setup):
+    """No ``scan_variables.yaml`` is an empty catalog, never a refusal."""
+    from geecs_bluesky.exceptions import GeecsNoCatalogError
+
+    re, ns, box, plan, cfg, docs, folder = setup
+
+    def missing():
+        raise GeecsNoCatalogError("no scan-variable catalog for experiment 'Test'")
+
+    resolver = SimpleNamespace(
+        resolve_optimizer_config=lambda name: cfg,
+        scan_variable_catalog=missing,
+        optimizer_config_path=lambda name: folder / "optimizer.yaml",
+    )
+    sc = ShotControl(WRITES, experiment="Test", name="box2", setter_factory=box)
+    connect_mock(re, sc)
+    profiles = TriggerProfiles({"test": sc}, default="test")
+    bound = bind_plans(profiles, resolver=resolver, settables=ns)["optimize"]
+    re(bound([ns.resolve("Motor")], optimizer_config="test"))
+    assert box.fires == 6
+
+
 def test_scalar_optimization_records_and_dumps(setup):
     re, ns, box, plan, cfg, docs, folder = setup
     re(plan([ns.resolve("Motor")], optimizer_config="test"))
@@ -148,6 +170,93 @@ def test_no_feasible_point_restores_start(setup):
 
     reading = asyncio.run_coroutine_threadsafe(motor.read(), re.loop).result(5)
     assert reading[motor.reading_key]["value"] == pytest.approx(0.25)
+
+
+def test_peak_centre_stops_at_its_target_and_finishes_at_the_fitted_centre(
+    setup, caplog
+):
+    """``peak_centre`` ends before its budget, on a step at the fitted centre."""
+    import asyncio
+    import logging
+
+    from geecs_bluesky.optimization.events import optimization_column
+
+    re, ns, box, plan, cfg, docs, folder = setup
+    peaked = _peaked()
+    for field in ("vocs", "measurements", "derived", "generator", "run"):
+        setattr(cfg, field, getattr(peaked, field))
+    with caplog.at_level(logging.INFO, logger="geecs_bluesky.plans.optimize"):
+        re(plan([ns.resolve("Motor")], optimizer_config="test"))
+    events = _optimization_events(docs)
+    # Five openers, the sixth step min_points asks for, then the confirmation
+    # at the centre; never the budget.
+    assert len(events) == 7 and box.fires == 14
+    assert "optimization finished at iteration 7 of 12" in caplog.text
+    best = events[-1][optimization_column("best", "Motor:Current")]
+    assert best == pytest.approx(0.2, abs=1e-3)
+    proposals = [e[optimization_column("proposal", "Motor:Current")] for e in events]
+    assert all(abs(p - 0.2) > 1e-3 for p in proposals[:-1])
+    assert proposals[-1] == pytest.approx(0.2, abs=1e-3)  # the last step measured it
+    motor = ns.resolve("Motor:Current")
+    reading = asyncio.run_coroutine_threadsafe(motor.read(), re.loop).result(5)
+    assert reading[motor.reading_key]["value"] == pytest.approx(0.2, abs=1e-3)
+
+
+def test_without_confirm_the_run_ends_at_the_target_and_only_moves(setup):
+    re, ns, box, plan, cfg, docs, folder = setup
+    peaked = _peaked()
+    peaked.generator.options["confirm"] = False
+    for field in ("vocs", "measurements", "derived", "generator", "run"):
+        setattr(cfg, field, getattr(peaked, field))
+    re(plan([ns.resolve("Motor")], optimizer_config="test"))
+    assert len(_optimization_events(docs)) == 6 and box.fires == 12
+
+
+def _peaked(**options):
+    return OptimizerConfig(
+        vocs={
+            "variables": {"Motor:Current": [-1, 1]},
+            "objectives": {"peak": "MAXIMIZE"},
+            "observables": ["noise"],
+        },
+        measurements={"current": {"signal": "Motor:Current"}},
+        derived={
+            "peak": "1000 * exp(-(abs(current - 0.2) / 0.4) ** 4) + 100",
+            "noise": "5 + 0 * current",
+        },
+        generator={
+            "name": "peak_centre",
+            "options": {"target_stderr": 0.01, "noise": "noise"},
+        },
+        run={"max_iterations": 12, "shots_per_step": 2, **options},
+    )
+
+
+def test_a_run_its_seeds_already_finished_fires_nothing_and_moves_to_the_fit(setup):
+    import asyncio
+    import math as m
+
+    from gest_api.vocs import VOCS
+
+    from geecs_bluesky.optimization.driver import XoptDriver
+
+    re, ns, box, plan, cfg, docs, folder = setup
+    seeded = _peaked()
+    seed = XoptDriver(VOCS(**seeded.vocs.model_dump()), seeded.generator)
+    for x in (-0.9, -0.45, 0.0, 0.45, 0.9, 0.3, 0.2):  # the last, the confirmation
+        value = 1000 * m.exp(-((abs(x - 0.2) / 0.4) ** 4)) + 100
+        seed.tell({"Motor:Current": x}, {"peak": value, "noise": 5.0})
+    assert seed.done
+    path = folder / "seed.yaml"
+    seed.dump(path)
+    seeded = _peaked(seed_dumps=[str(path)])
+    for field in ("vocs", "measurements", "derived", "generator", "run"):
+        setattr(cfg, field, getattr(seeded, field))
+    re(plan([ns.resolve("Motor")], optimizer_config="test"))
+    assert box.fires == 0 and _optimization_events(docs) == []
+    motor = ns.resolve("Motor:Current")
+    reading = asyncio.run_coroutine_threadsafe(motor.read(), re.loop).result(5)
+    assert reading[motor.reading_key]["value"] == pytest.approx(0.2, abs=1e-3)
 
 
 def test_relative_pseudo_restores_and_records_absolute_best(setup):

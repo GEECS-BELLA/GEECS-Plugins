@@ -243,6 +243,21 @@ on different versions against one configs repo). Choice fields are plain
 strings for the same reason; the portal checks the choices where its page
 posts them (`geecs_portal.plotter.settings.CHOICES`), never here.
 
+## Scan types
+
+`scan_type.py`: `ScanType`, what kind of scan this was and the analysis
+figures it posts to the scan's logbook entry
+(`<experiment>/scan_types/<name>.yaml`, operator tier): a `label`, a
+`description`, `recipes`, analysis ids in the order their figures
+appear (each once; `references()` reports them, so a recipe a type names
+is not deleted under it), and `plot_sets` (`PlotSetRef`: a shared plot
+settings set's file stem, `PLOT_SETTINGS_STEM`, and the `page` that draws
+it, `plot` or `images`; a set and page once each; `references()` reports
+the sets as `plot_settings`). The file's stem is the type's identity, and its
+logbook tag `#type-<stem>` is derived (`scan_type_tag`), never stored, so
+the stem keeps to the tag's alphabet and length (`SCAN_TYPE_STEM`: at most
+27 characters). The Data Portal posts the figures (its `type_plots`).
+
 ## Sweep payload
 
 `sweep.py` owns the validated JSON payload, not numerical trajectory
@@ -262,6 +277,19 @@ variant retains stock semantics: two relative axes, Y traversing half X.
 allocating positions for axis/square/x2x trajectories and returns `None`
 for curved spirals. Never copy Bluesky's geometry here to compute their
 count; `geecs_bluesky.trajectory` expands them and owns the exact result.
+
+`order` is `authored` (the default) or `random`: the same positions visited
+in a shuffled order, `seed` fixing it (absent: the executing plan draws one
+and records it in the run's `sweep` metadata). A position's bin is its index
+in the authored order, so analysis bins a shuffled scan as an ordered one.
+A random grid refuses `snake`; a seed without `random` is refused. The
+shuffle itself is `geecs_bluesky.trajectory`'s, never re-derived here.
+`center_out` (with a required finite `center`, refused under any other
+order) visits the position nearest the center first, then alternates
+outward by the first axis's values: the nearest below, the nearest above,
+and so on, one side's remainder last. It is for one axis or a `zip` sweep
+(a grid or a pattern has no single nearest-first order: refused), and
+refuses `snake` as every non-authored order does; bins stay authored.
 
 ## Tests
 

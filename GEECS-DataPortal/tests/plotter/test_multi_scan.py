@@ -214,6 +214,15 @@ class TestOverlay:
             == "$tok:--trace-8"
         )
 
+    def test_each_scans_points_join_in_its_own_colour(self, client, two_days):
+        body = figure(client, scans="2026-10-03:1", display='{"lines": true}')
+        data = body["figure"]["data"]
+        assert [t["mode"] for t in data] == ["markers+lines"] * 2
+        assert [t["line"]["color"] for t in data] == [
+            "$tok:--trace-1",
+            "$tok:--trace-2",
+        ]
+
     def test_the_code_rebuilds_the_overlay(self, client, two_days):
         body = figure(client, scans="2026-10-03:1", yfit="polynomial", yorder=1)
         assert "multi.overlay_groups(" in body["code"]

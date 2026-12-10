@@ -37,6 +37,7 @@ from geecs_bluesky.devices.native_setpoint import (
 from geecs_bluesky.devices.shot_control import ShotControl
 from geecs_bluesky.shot_gate import ShotGate
 from geecs_bluesky.devices.witness import Witness, witness_is_down
+from geecs_bluesky.environment_stamp import unknown_profile_message
 from geecs_bluesky.exceptions import GeecsConfigurationError, GeecsDeviceDownError
 from geecs_bluesky.native_scope import NOT_SCAN_MODE
 from geecs_bluesky.plan_names import (
@@ -52,7 +53,6 @@ from geecs_bluesky.plans.calibration import (
 )
 from geecs_bluesky.plans.scan_mode import (
     EnterScanMode,
-    paused_device_names,
     entered_device_names,
     in_scan_mode,
     release_scan_mode_plan,
@@ -69,7 +69,7 @@ from geecs_bluesky.plans.on_demand import (
     on_demand_per_step,
     start_keys,
 )
-from geecs_bluesky.plans.shot_gate import open_gate
+from geecs_bluesky.plans.shot_gate import gated, open_gate
 from geecs_bluesky.plans.streams import DeviceStreams, is_per_shot
 from geecs_bluesky.plans.strict import (
     down_devices,
@@ -116,6 +116,9 @@ class TriggerProfiles:
                 f"profiles ({', '.join(sorted(self._by_name)) or 'none'})"
             )
         self.default = default
+        #: When the environment that loaded these opened (aware ISO; the
+        #: startup profile sets it), named by the unknown-profile refusal.
+        self.opened_at: str | None = None
 
     @classmethod
     def from_resolver(cls, resolver: Any, *, experiment: str) -> TriggerProfiles:
@@ -170,10 +173,7 @@ class TriggerProfiles:
         try:
             return self._by_name[name]
         except KeyError:
-            raise GeecsConfigurationError(
-                f"unknown trigger profile {name!r}; choose one of: "
-                f"{', '.join(self.names) or 'none loaded'}"
-            ) from None
+            raise GeecsConfigurationError(unknown_profile_message(name, self.names, self.opened_at)) from None  # fmt: skip
 
 
 def liveness_gate(
@@ -972,7 +972,6 @@ def strict_plan(  # noqa: C901, PLR0915
                 EnterScanMode(
                     run_devices,
                     scan_parameter_for(stock.__name__),
-                    paused=paused_device_names(detectors),
                     optional=tuple(d for d in run_devices if d not in needed),
                 ),
                 stamped=in_scan_mode(per_shot, run_devices),
@@ -984,18 +983,23 @@ def strict_plan(  # noqa: C901, PLR0915
                 inner, (yield from set_tolerance_gate(movers))
             )
             logger.info("%s", BOX_NOT_DRIVEN)
+            yield from open_gate(None)  # no gate: a reader a halted run left is stopped
             return (yield from name_failed_status(inner))
-        # Before the first move, before the claim.
-        yield from open_gate(gate)
-        inner = bpp.inject_md_wrapper(inner, (yield from set_tolerance_gate(movers)))
-        # A failure outside the stock plan's run_wrapper (the bracket's own
-        # move) is named here; one inside it is named by the hook, before
-        # run_wrapper writes the stop document.
-        return (
-            yield from name_failed_status(
-                run_bracket(inner, shot_control, TriggerState.ARMED)
+
+        def armed():
+            # After the gate opened (before the first move, before the claim).
+            tolerances = yield from set_tolerance_gate(movers)
+            body = bpp.inject_md_wrapper(inner, tolerances)
+            # A failure outside the stock plan's run_wrapper (the bracket's own
+            # move) is named here; one inside it is named by the hook, before
+            # run_wrapper writes the stop document.
+            return (
+                yield from name_failed_status(
+                    run_bracket(body, shot_control, TriggerState.ARMED)
+                )
             )
-        )
+
+        return (yield from gated(gate, armed()))
 
     # The stock ``*args`` annotations are informational (``list_scan`` even
     # annotates each element as a ``(motor, points)`` tuple while taking

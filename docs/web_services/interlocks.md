@@ -171,6 +171,7 @@ log records who did what.
 | **Arm all** (shown only when the configuration has a settings check) | Records what every settings check sees now as the values to hold | A setting has no value yet or its device is disconnected (nothing is armed then) |
 | **Arm this interlock** (in the inspector, for an interlock that holds settings) | The same, for that interlock only | As above |
 | **Reload** | Re-reads the running configuration file; every interlock waits for fresh values and every settings check is unarmed again | The file does not validate: the running interlocks are kept |
+| **Interlocks** dropdown on the web scanner | Switches the server to another saved configuration of the experiment as soon as it is picked and confirmed (only while the scanner is idle), like a Reload of that file. It lasts until the server restarts, which runs the configuration in `site.env` again | The name is not a saved configuration, or the file does not validate: the running interlocks are kept and the dropdown shows them again |
 
 !!! warning "No signal"
     If the page stops hearing from the server for 2 s it says

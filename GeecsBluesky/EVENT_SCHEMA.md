@@ -32,6 +32,7 @@ adds:
 | `scan_folder` | `claim_scan` preprocessor | Absolute path of the claimed `scans/ScanNNN/` folder |
 | `scan_tag` | `claim_scan` preprocessor | `{year, month, day, number, experiment}` — the `geecs_data_utils.ScanTag` |
 | `geecs_scalar_headers` | `scalar_headers` preprocessor | Event key → legacy `Device Variable` header for every staged device (the s-file and the browser's display names) |
+| `geecs_column_aliases` | `scalar_headers` preprocessor | event key → the DB's alias, for the run's columns whose `Device Variable` header has one (absent when none; keyed like `geecs_scalar_headers` because the start schema refuses `.` and `/` in a nested key): the s-file names those columns `Device Variable Alias:<alias>`, as Master Control does. The header map stays plain |
 | `shot_clock` / `shot_clock_column` | the bound plan (a recorded gated run) | The device whose `acq_timestamp` is the shot id, and the row column carrying it — what the s-file's join keys on |
 | `layout` | the bound plan (strict or fly `count` / `sweep`; `optimize`) | `"shot-table/1"`: `primary` is the shot table and every per-shot device is in its own stream (below). Absent on a recorded gated run and every earlier run (an earlier `optimize` run included); readers branch on it (`geecs_data_utils.shot_table`) |
 | `per_shot_streams` | the bound plan (shot-table) | Every per-shot device's stream, `<device>_stream` (ophyd name), in the run's device order |
@@ -55,7 +56,7 @@ adds:
 | `shot_gate` | the bound plan (`registry.gate_for_run`; `optimize` the same) | Present only when the run held for its trigger profile's shot gate before every SINGLESHOT: `{address, hold_pause_s, holdoff_s}` (each `primary` row then carries `gate_hold_s`). Absent under a profile naming no gate and in a fly run (no SINGLESHOT to govern). The gate was connected, and had delivered a frame, before the claim — an unreachable or silent one refuses the run |
 | `shots_per_step` | the bound plan | Rows per position (`1` for `count`, whose `num` is the shot count) |
 | `description` | the client (`md`) | The preset's description (ScanInfo's `ScanStartInfo`) |
-| `geecs` | the client (`md`) | Provenance only: `{preset, submission, operator, scan_log_variables, devices_left_out}` (the last: GEECS device names the client left out of the item because the worker's device tree lacked them and they were not required; absent when none) — never a worker instruction; `ScanInfoCallback` copies `scan_log_variables` (the web scanner's shared list) into the ini's `[Scan Log]` section as a record |
+| `geecs` | the client (`md`) | Provenance only: `{preset, submission, operator, scan_log_variables, devices_left_out, interlocks}` (`devices_left_out`: GEECS device names the client left out of the item because the worker's device tree lacked them and they were not required; absent when none. `interlocks`: the interlock configuration the server ran when the web scanner queued the item, `{configuration}`, absent when the scanner has no interlock server or it did not answer; not proof of what the server ran throughout) — never a worker instruction; `ScanInfoCallback` copies `scan_log_variables` (the web scanner's shared list) into the ini's `[Scan Log]` section as a record |
 
 Every run the worker opens claims a scan number; a run without one is not a
 GEECS scan.
@@ -97,6 +98,24 @@ Bluesky LiveGrid's uniform, single-event cell assumptions.
 `extents` gives each axis's numeric bounds in its
 requested frame. `hints.dimensions` groups correlated axes into one dimension.
 `shots_per_step` retains the acquisition meaning above.
+
+**A random-order sweep** (`sweep.order == "random"`) visits the same
+positions in a seeded permutation (`geecs_bluesky.trajectory.visit_order`);
+`sweep.seed` is always present in the start document — the authored one,
+or the one the plan drew — so the order can be reproduced. Each row's
+`bin_number` is the position's place in the **authored** order, not the
+visit order: bin 3 is always the third authored position, so analysis bins
+a shuffled scan as an ordered one (and a two-axis grid's bin → planned
+cell mapping is unchanged). The time order is the rows' own order. A
+shuffled grid emits one trajectory dimension (`shape` = `[num_points]`, no
+per-axis dimension hints, `snaking` all false): its events are no raster.
+
+**A center-out sweep** (`sweep.order == "center_out"`, `sweep.center` the
+first axis's value it starts from) visits the position nearest the center,
+then alternates outward along the first axis — the nearest below, the
+nearest above — (`geecs_bluesky.trajectory.center_out_order`); one axis
+or axes moving together only. Its `bin_number` is the authored position's,
+as for a random order.
 
 `sweep_first_axis` is `[start, end, first_increment]`, the legacy ScanInfo
 projection: the first axis's spacing list for axes sweeps, otherwise its
@@ -248,7 +267,7 @@ key), `optimize` included.
 | `<det>-nonscalar_save_path` | The directory the detector's native files landed in this run — present only when the detector saved natively (`geecs_data_utils.tiled_schema.COMPANION_SUFFIXES` names the suffix) |
 | `<device>-<variable>` | A scalar-only device's subscribed readbacks (`CaSnapshotReadable`); a native setpoint device's listed `readbacks` (`NativeSetpointDevice`); a native sensor's `readbacks` (`NativeSensor`: a gaussmeter's `u_bcavehallprobe-rawfield`, s-file header `U_BCaveHallProbe rawfield`, in the record's EGU) |
 | `<device>-<settable>-position` / `-readback` | A settable child's readback when the DB subscribes it (`CaMotor` / `CaSettable`) or always, for a native setpoint device's settable (`NativeSetpoint`), and the scan motor's column |
-| `bin_number` | The scan step the row belongs to, from 1 (the GEECS `per_step`; every row of a `count` is bin 1) — the s-file's `Bin #` |
+| `bin_number` | The scan step the row belongs to, from 1 (the GEECS `per_step`; every row of a `count` is bin 1) — the s-file's `Bin #`. In a random-order sweep, the step's place in the authored order, not the visit order (§ "Predetermined moving scans") |
 | `announced_shot` | Scan mode only (`use_scan_mode`): the run-wide shot number announced for the row's shot, from 1 — every fire increments it, refires included, so a partial row keeps its number and the retake takes the next; a number is never re-sent. The join key for a device's shot-numbered files (`ScanNNN_<device>_SSS.<ext>`): the s-file's row index is not it — the s-file's `Announced Shot` |
 | `witness_count` | A strict run with a witness (`witness.read`): the witness's hardware count as its record stood when the row was read (after every detector's frame) — the shot is `(witness_epoch, witness_count)`, never the count alone. `NaN` when the witness did not answer (a WARNING; the run continues). In a run with no triggered device (the start record's `note`) nothing waits for the shot, so a row may carry the previous shot's count while its steps still read +1. Audited against the previous row — row 1 against the baseline the stage reads (count and epoch; when it does not answer, the audit starts at row 2) — never failed: a step other than +1 (a doubled edge, a fire it did not see, a read before its update) is one WARNING naming the row, and the run's close logs one summary line (fires against what it counted: every row's fire from the baseline, else the fires after row 1) |
 | `witness_stamp` | The count record's own CA timestamp (Unix seconds) — the IOC's clock at the poll that saw the edge, never the worker's read time; `NaN` with the count |
@@ -466,7 +485,16 @@ on unstage; the operator can later submit these physical positions through
 Set to best. The scanner offers this only after success, for fifteen minutes,
 and invalidates it after a service-submitted move or action. It does not monitor
 out-of-band gateway writes. Observables-only BAX and multiobjective problems have no single
-best point, so `on_finish: best` restores initial positions instead.
+best point, so `on_finish: best` restores initial positions instead. A generator that recommends a point (`peak_centre`: the fitted
+centre) is the one source of `best:`: its value is the recommendation,
+not an observed step, and NaN until it makes one (`peak_centre`: from
+the target met, so with `confirm` the last iteration's `proposal:` is
+the step at that centre) — a run that ends
+without one restores initial positions too. Such a generator can end the
+run before `max_iterations`, so the stream may hold fewer iterations
+than the budget — none when its seed dumps already finished the search:
+the run fires nothing, `on_finish: best` moves to the recommendation,
+and the recommendation is in the run's log (`scan.log`) alone.
 
 Acquisition is not rewindable (the strict slot): a pause inside a shot
 costs no refire and the bin resumes at its next shot; the bin's complete

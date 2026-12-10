@@ -16,17 +16,45 @@ and the [Data Portal](data_portal.md) (8200).
 `/day/2026-09-11` is that day's document. Every scan folder that exists
 for the day appears as a block with its number, mode, shot count, status,
 start time, saved devices and description, read from the scan folder
-when the page loads. Nothing has to be created first: a scan shows up in
+when the page loads. The shot count is the shots recorded (the s-file's
+rows), followed by the plan when the two differ ("7 of 10 planned"). It
+reads "10 planned" while the scan is still recording. Nothing has to be created first: a scan shows up in
 the log because its folder exists, and the logbook itself stores none of
 those facts, so they can never disagree with the data.
 
 - Above the scans sit three day sections: **Day intro** (what today is
   for), **Summary** (what the day came to) and **Calibrations** (the
   run-specific calibrations in use).
-- The rail has a calendar (**Go to a day**), previous and next day, and
+- The rail has **Jump to latest scan** at the top, which opens the day's
+  newest scan, a calendar (**Go to a day**), previous and next day, and
   a list of the day's scans to jump to.
-- Each scan block folds; **Collapse all** / **Expand all** folds them
-  together, and a day with many scans opens folded.
+- Everything starts folded: the day sections, the scans and the notes
+  (a folded note still shows its first words). Open what you want to
+  read; the page remembers what you opened on each day, in your browser,
+  so a reload or a save leaves it as you had it. **Expand all** /
+  **Collapse all** opens or folds everything at once, except each scan's
+  list of saved devices, which stays as it was. A note you have
+  just saved opens.
+- An **interscan operation** (press **+ interscan operation** in the gap
+  between two scans, or **+ operation before Scan001** above the first)
+  is a note about what was done between them. It
+  starts open and Expand all / Collapse all leave it open, so you can
+  read it with every scan folded.
+- A scan's **Conclusion** sits under its description in the scan's
+  header, so you can read why a scan was run and what came of it while
+  every scan is folded. Press **+ conclusion** under a scan to write one:
+  it is an ordinary note on that scan tagged `#conclusion`, and you can
+  also type the tag into any note on the scan yourself. The header shows
+  the newest one and counts the rest (**+1 more**). To withdraw a
+  conclusion, edit the tag out or delete the note. An agent's draft is not
+  shown until someone keeps it.
+- The page keeps itself up to date: other people's notes, edits and new
+  scans appear within about ten seconds without a reload. New ones arrive
+  folded and marked **new**; the top bar counts them (**2 new ↓** jumps to
+  the first). Nothing changes while you are typing, selecting or clicking,
+  and a note you are writing or editing is never touched. If the logbook
+  or the data share stops answering, the top bar says the page **may be
+  out of date**, with the time live updates paused; reload to be sure.
 - **Ops book →** in the header goes to this month's ops book, and the
   day page says how many ops notes were written that day.
 
@@ -45,14 +73,17 @@ so it stays fast when the share is slow.
 
 Both books use the same composer.
 
-1. Pick where the note goes: a scan's block, the gap between two scans,
+1. Pick where the note goes: a scan's block, the gap between two scans
+   (an interscan operation),
    the day (**Day intro**), or a day in the ops book.
 2. Optionally start from a type button (the site's templates, such as
    *result*, *fault*, *laser*, *handover* or *maintenance*). A template
    carries its tag.
 3. Write in markdown. Type `#tag` anywhere to tag the note. Paste or
    drop an image to attach it; paste a table from a spreadsheet and it
-   becomes a markdown table.
+   becomes a markdown table. In a saved note, click an image to enlarge it
+   to the note's full width and click again to shrink it; ⌘-click
+   (Ctrl-click) opens the original in a new tab.
 4. Enter your name and press **Save**. The name box starts with the name
    remembered in this browser, shared with the other GEECS surfaces, so
    on a shared machine check it is yours.
@@ -102,3 +133,15 @@ outside the scan folders (the Summary and Calibrations notes in
 `summary/` and `calibrations/` under each day). That copy is readable without the logbook
 running and is backed up with the share. The logbook never creates or
 changes anything inside a scan folder.
+
+### Reading from the share alone
+
+Where the logbook runs with snapshots on (`--snapshot-interval`), each
+day is also saved as one web page, `day.html`, in that day's folder under
+`{experiment}/logbook/`, and `logbook/index.html` lists them, newest
+first. Open either in a browser straight from the share — no logbook
+service needed, so this works wherever the share is reachable. The page
+is the day as the logbook drew it, read-only and marked with the time it
+was saved: scans, notes and images, Expand all, links to other days (a day nobody wrote in has no file, so
+the browser says it cannot find it). It cannot take notes, does not update itself, and has no variable
+lookup or calendar; it is redrawn within a tick of the next change.

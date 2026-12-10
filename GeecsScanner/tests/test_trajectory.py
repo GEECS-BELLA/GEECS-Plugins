@@ -308,10 +308,11 @@ def test_numeric_list_parser_accepts_delimiters_and_rejects_expressions():
     )
     harness = (
         "var window = {};\n"
+        + (script.parent / "si-number.js").read_text()
         + script.read_text()
         + """
 const parse = window.GEECS_SWEEP.parseList;
-const good = parse("1, -2.5\\t3e2\\n1");
+const good = parse("1, -2.5\\t3e2\\n1 4m");
 const bad = ["1,,2", "1,", "NaN", "Infinity", "np.arange(3)", "0x12", "1e999"].map(v => { try {parse(v); return false;} catch(e) {return true;} });
 console.log(JSON.stringify({good, bad}));
 """
@@ -320,7 +321,7 @@ console.log(JSON.stringify({good, bad}));
         ["node", "-"], input=harness, text=True, capture_output=True, check=True
     )
     data = json.loads(result.stdout)
-    assert data["good"] == [1, -2.5, 300, 1]
+    assert data["good"] == [1, -2.5, 300, 1, 0.004]
     assert all(data["bad"])
 
 
@@ -381,3 +382,33 @@ def test_pattern_preview_matches_execution_coordinates(client, kind, params):
     assert not result["sampled"]
     assert result["total_steps"] == len(expected["X"])
     assert [a["positions"] for a in result["axes"]] == [expected["X"], expected["Y"]]
+
+
+def test_a_random_preview_names_each_visit_s_authored_bin(client):
+    body = payload(count=5)
+    body.update(order="random", seed=7)
+    result = client.post("/api/trajectory", json=body).json()
+    authored = [-1, -0.5, 0, 0.5, 1]
+    positions = result["axes"][0]["positions"]
+    assert sorted(result["bins"]) == [1, 2, 3, 4, 5]
+    assert result["bins"] != [1, 2, 3, 4, 5]
+    assert [authored[b - 1] for b in result["bins"]] == positions
+    assert client.post("/api/trajectory", json=payload()).json()["bins"] is None
+
+
+def test_a_center_out_preview_visits_nearest_first_with_authored_bins(client):
+    body = payload(count=5)
+    body.update(order="center_out", center=0.4)
+    result = client.post("/api/trajectory", json=body).json()
+    assert result["axes"][0]["positions"] == [0.5, 0, 1, -0.5, -1]
+    assert result["bins"] == [4, 3, 5, 2, 1]
+
+
+def test_a_random_preview_without_a_seed_keeps_points_and_bins_together(client):
+    body = payload(count=7)
+    body["order"] = "random"
+    result = client.post("/api/trajectory", json=body).json()
+    authored = [-1 + i / 3 for i in range(7)]
+    assert [authored[b - 1] for b in result["bins"]] == pytest.approx(
+        result["axes"][0]["positions"]
+    )
