@@ -219,7 +219,7 @@ class ScreenError(ValueError):
         self.problems = problems
 
 
-def _device_roles(
+def device_roles(
     name: str,
     families: Mapping[str, FamilyFile],
     panel: PanelDevices,
@@ -240,7 +240,7 @@ def _device_roles(
     return family, {r.name: r for r in roles}, tuple(axes)
 
 
-def _axis_misfit(b: "Binding", axes: tuple[str, ...], shared: bool) -> Optional[str]:
+def axis_misfit(b: "Binding", axes: tuple[str, ...], shared: bool) -> Optional[str]:
     """Why ``b``'s axis does not fit: a shared role (or a group of them) takes none, anything else one of the device's."""
     if shared:
         return f"{b.device}: {b.role or b.group} is the device's own and takes no axis" if b.axis else None  # fmt: skip
@@ -322,7 +322,7 @@ def _no_group(
 ) -> list[str]:
     """Why ``b`` names no group its device draws: no such device or axis, no rail group of that title, or none of its roles served (``omit``)."""
     try:
-        family, roles, axes = _device_roles(b.device or "", families, panel, native)
+        family, roles, axes = device_roles(b.device or "", families, panel, native)
     except KeyError as exc:
         return [exc.args[0]]
     problems: list[str] = []
@@ -338,7 +338,7 @@ def _no_group(
     drawn = [title for title, names in groups.items() if names & roles.keys()]
     # a group of the device's own records (shared roles) is drawn once, with no axis
     served = [roles[n] for n in groups.get(b.group or "", ()) if n in roles]
-    if why := _axis_misfit(b, axes, bool(served) and all(r.shared for r in served)):
+    if why := axis_misfit(b, axes, bool(served) and all(r.shared for r in served)):
         problems.append(why)
     if b.group not in drawn:
         why = "the device serves none of its roles" if b.group in groups else f"its groups are {drawn}"  # fmt: skip
@@ -395,13 +395,13 @@ def resolve(
         if roleless(b):
             return None
         try:
-            _, roles, axes = _device_roles(b.device or "", families, panel, known)
+            _, roles, axes = device_roles(b.device or "", families, panel, known)
         except KeyError as exc:
             problems.append(f"{where}: {exc.args[0]}")
             return None
         if (role := roles.get(b.role or "")) is None:
             problems.append(f"{where}: {b.device} has no role {b.role!r}")
-        if why := _axis_misfit(b, axes, bool(role and role.shared)):
+        if why := axis_misfit(b, axes, bool(role and role.shared)):
             problems.append(f"{where}: {why}")
         return role
 

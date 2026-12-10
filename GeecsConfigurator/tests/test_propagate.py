@@ -352,16 +352,27 @@ def test_the_validator_imports_nothing_the_configs_repo_ci_lacks(root: Path) -> 
     import subprocess
     import sys
 
-    allowed = {"geecs_configurator", "geecs_schemas", "gest_api", "yaml", "pydantic", "pydantic_core", "annotated_types", "typing_extensions", "typing_inspection", "cython_runtime"}  # fmt: skip
+    screen = "scanner_configs/experiments/Bench/screens/probe.screen.json"
+    (root / screen).parent.mkdir(exist_ok=True)
+    (root / screen).write_text("{}")
+    allowed = {"jsonschema", "jsonschema_specifications", "attrs", "attr", "referencing", "rpds", "geecs_configurator", "geecs_schemas", "gest_api", "yaml", "pydantic", "pydantic_core", "annotated_types", "typing_extensions", "typing_inspection", "cython_runtime"}  # fmt: skip
     probe = (
         "import sys\n"
+        f"available = set(sys.stdlib_module_names) | {allowed!r}\n"
+        "class OnlyCiPackages:\n"
+        "    def find_spec(self, fullname, path, target=None):\n"
+        "        name = fullname.split('.')[0]\n"
+        "        if name not in available and not name.startswith('_'):\n"
+        "            raise ModuleNotFoundError(fullname, name=fullname)\n"
+        "sys.meta_path.insert(0, OnlyCiPackages())\n"
         "from geecs_configurator.validation import main\n"
-        f"code = main(['--root', {str(root)!r}, '{SETUPS}/broken.yaml'])\n"
+        f"code = main(['--root', {str(root)!r}, '{SETUPS}/broken.yaml', {screen!r}])\n"
         "print(sorted({m.split('.')[0] for m in sys.modules} - set(sys.stdlib_module_names)))\n"
         "sys.exit(code)\n"
     )  # fmt: skip
     done = subprocess.run([sys.executable, "-I", "-c", probe], capture_output=True, text=True)  # fmt: skip
     assert done.returncode == 1 and "invalid:" in done.stdout, done.stderr
+    assert f"invalid: {screen}:" in done.stdout
     loaded = eval(done.stdout.strip().splitlines()[-1])  # the probe's own printed list
     extra = [m for m in loaded if m not in allowed and not m.startswith("_")]
     assert extra == [], f"the configs repo's CI does not install: {extra}"

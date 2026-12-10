@@ -227,7 +227,13 @@ class CommitPath:
         # a link made or retargeted anywhere (another facility's link in a chain an owned link follows, too):
         # every owned document read through a link is judged again, since where it leads may have changed
         relinked = bool(moved & every_link)
-        for path in validation.documents(DocumentStore(tree)):
+        from geecs_configurator.screen_ir_validation import screen_paths
+
+        candidates = [
+            *validation.documents(DocumentStore(tree)),
+            *screen_paths(tree, self.ownership.experiments),
+        ]
+        for path in candidates:
             if path in paths or not self.ownership.owns(path):
                 continue
             target = (tree / path).resolve()

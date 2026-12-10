@@ -2,16 +2,15 @@
 
 One rule, two callers. The service's timer (and any fast-forward) asks it
 of every commit it would apply that it did not make; the configs repo's
-validate-on-push workflow runs it (``python -m geecs_configurator.validation``,
-with GEECS-Schemas and PyYAML alone installed: this module and ``store.py``
-import nothing else, pinned by ``tests/test_propagate.py``) on the paths a
-push changed. Only **changed** documents are checked: a document
-already invalid on main and untouched does not block (the deployed catalogue
-holds some), and a change that leaves one invalid does.
-
-A path is a document when the store lists it under a file kind (the same
-listing the editor shows: every suffix, the shared analyzers tree split by
-its loader); any other path (a README, a script) is not checked. A document
+validate-on-push workflow runs ``python -m geecs_configurator.validation``
+with GEECS-Schemas, its runtime dependencies and PyYAML installed. The import
+footprint is pinned by ``tests/test_propagate.py``. The gate checks changed
+editor documents and operator Screen IR files. An experiment registry change
+also rechecks its IR screens, so an existing invalid screen blocks a registry
+change even when the screen is untouched. Unchanged editor documents with
+pre-existing errors do not block. Unrelated paths such as a README or script
+are ignored. The store lists editor documents by kind and
+suffix, including the shared analyzers tree split by its loader. A document
 is checked as its readers read it: a trigger profile with no
 ``schema_version`` (the retired shot-control dialect) is invalid, a setup's
 name is checked against its stem.
@@ -165,11 +164,15 @@ def problems(
     group its recipe, a preset its trigger profile): the reader of that
     name would break, however the delete was made.
     """
+    from geecs_configurator.screen_ir_validation import screen_problems
+
+    paths, deleted = set(paths), set(deleted)
     store = DocumentStore(root)
     known = documents(store)
     stems = _run_by_stem(known)
     out = _deleted_problems(store, known, deleted)
-    for path in paths:
+    out.extend(screen_problems(root, paths, deleted))
+    for path in sorted(paths):
         if path in known:
             kind, experiment, doc_id = known[path]
             loaded = store.read(kind, experiment, doc_id)

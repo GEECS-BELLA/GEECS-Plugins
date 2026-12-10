@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'GeecsScreens/**'
+      - 'GEECS-Schemas/geecs_schemas/screen_ir/**'
       - 'GeecsWebTheme/geecs_web_theme/static/theme.css'
       - '.github/workflows/operator-screens.yml'
 permissions:
@@ -21,4 +22,5 @@ jobs:
       - run: npm install --global pnpm@11.1.1
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm check examples/chicane.screen.json
       - run: pnpm test
