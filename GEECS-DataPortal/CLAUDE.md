@@ -8,8 +8,8 @@ extending this package.
 
 ## Architecture rules
 
-- **Read-only, except explicit analysis runs, sending a plot to the
-  logbook, and the Plot tab's settings sets** (charter amendments: owner
+- **Read-only, except explicit analysis runs, sending a plot (or a scan
+  type's plots) to the logbook, and the Plot tab's settings sets** (charter amendments: owner
   rulings 2026-09-01 and 2026-09-15; the settings sets are the author's,
   2026-10-28, for the maintainer to confirm — below, "Open, for the
   maintainer").
@@ -147,6 +147,28 @@ extending this package.
   the fallback is GeecsControlRoom's `canopy_browser_url or canopy_url`).
   It must be absolute: a path would take the portal's own prefix, and
   `create_app` refuses one.
+  The fourth is `POST /api/run/{uid}/type-plots` (the author, 2026-12-10):
+  the Analysis tab's **Post to the logbook** panel posts a **scan type**'s
+  standard plots. A type is GEECS-Schemas' `scan_type` kind
+  (`<experiment>/scan_types/<stem>.yaml` under `--configs-root`, read per
+  request by `type_plots.load_scan_types`): a label and recipe ids. One job
+  on the analysis worker thread (key `type:<stem>`, so the one-run-per-scan
+  gate covers it) runs each recipe whose summaries are not on disk (all of
+  them with `redo`; never a destructive kind), collects the inline summary
+  rasters (`describe_artifacts`' classification: ScanAnalysis' output-name
+  contract; never per-bin figures) and posts them through
+  `geecs_portal.type_plots.post_figures` into **one `agent_draft` per
+  scan**, author `type-plots`. The draft is found again from the logbook's
+  `GET /api/day/{day}/entries` (scan, author, kind), never from portal
+  state — safe here, unlike for the Plot tab's send above, because only
+  an entry this poster wrote and nobody has edited can match: one only this poster has edited (`edited_by` none or `type-plots`)
+  is rewritten in place; one a person edited or kept is never touched, and
+  the post makes a new draft linking the newest kept one. The body is a
+  heading (the type and the operator, no `#tag`: a type is a person's
+  claim), a *Not posted* list, then the images as one run. A scan still
+  recording is a 409; a type that yields no figure is `no_data` and writes
+  nothing. Pinned by `tests/test_type_plots.py` (against the logbook's app
+  in process) and `tests/test_page.py`'s panel case.
 - **Batch analysis is the worker's, never the portal's** (the author,
   2026-11-04). The day page's **Analyze this day…** drawer (only with
   `--analysis-worker-url`, for the portal's own experiment) runs an
@@ -891,6 +913,13 @@ they left open is here, for Sam at the promotion PR to `master`.
   2026-11-23), so a named set can be a configs-repo file saved through the
   configurator; for the maintainer to confirm. The portal still keeps every
   set in its settings folder until it reads and saves the repo's.
+- **A fourth write: a scan type's plots into the logbook** (the author,
+  2026-12-10; #1572): the charter's fourth exception above, for the
+  maintainer to confirm. The portal now writes `agent_draft` entries authored
+  `type-plots` and rewrites their bodies in place while nobody else has
+  touched them. Each post uploads its figures again, and the logbook has no
+  attachment delete, so a rewritten draft keeps its earlier uploads,
+  unreferenced, until one exists.
 - **A run's status word has three tables**: the scanner (`EXIT_WORDS`:
   abort → failed), the logbook (`KIT_STATE`: aborted → degraded) and the
   portal (`app.run_state`: abort → degraded, no stop document → unknown);

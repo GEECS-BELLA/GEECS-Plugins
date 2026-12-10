@@ -3,8 +3,9 @@
 The Data Portal shows what a scan recorded, in any browser on the lab
 network: pick a day, pick a scan, then look at its metadata, plot its
 scalars, map a 2D scan, page through camera images and traces, and run a
-saved analysis. It never changes the data. The only thing it writes is
-analysis output, and only when you press **Run** on the Analysis tab.
+saved analysis. It never changes the data. It writes analysis output when
+you press **Run** on the Analysis tab, and logbook entries when you send a
+plot or post a scan type's plots.
 
 It runs on the worker host on port **8200**
 (`http://<worker-host>:8200/`), beside the [scanner](scanner.md) (8300)
@@ -116,6 +117,29 @@ scan (its device has data in the scan); the rest are folded away.
    that would not load) keep what they had.
 
 A missing scan folder is reported, never created.
+
+## Post a scan type's plots to the logbook
+
+A **scan type** says what kind of scan this was and which analyses show
+it: a file in the configs repo (`scan_types/<name>.yaml`, edited in the
+[configurator](configurator.md)) that lists recipes. The Analysis tab's
+**Post to the logbook** panel (shown when the portal has types and can
+reach the logbook) posts them:
+
+1. Pick the scan type, type your name, press **post plots**. The scan must
+   have finished recording.
+2. The type's analyses run where their summary figures are missing
+   (tick **run again** to run them all). Then every summary figure goes
+   into **one draft** on the scan's logbook card, under the type's name and
+   yours. Per-bin figures are not posted.
+3. The draft is yours to read: keep it in the logbook, edit it, or delete
+   it. Posting again rewrites the same draft. A draft someone has edited or
+   kept is never rewritten; the next post makes a new draft, which links
+   the kept one.
+
+A recipe that is not loadable here, fails, or draws no summary is listed
+in the draft under *Not posted*, and the rest still go. An analysis that
+deletes data files is never run from a scan type.
 
 ## Edit a recipe
 

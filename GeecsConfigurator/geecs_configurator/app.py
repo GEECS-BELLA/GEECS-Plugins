@@ -302,6 +302,8 @@ def new_document(request: Request, kind: str, doc_id: str, input: str = "", devi
         document = blank.schema_blank(kind, name, input, device, parsed)
     except ValidationError as exc:
         raise HTTPException(422, f"no draft: {exc.errors()[0]['loc']} {exc.errors()[0]['msg']}") from exc  # fmt: skip
+    except ValueError as exc:  # a name the kind refuses (a scan type's stem is its tag)
+        raise HTTPException(422, f"no draft: {exc}") from exc
     return JSONResponse({"document": document, "source": source})
 
 

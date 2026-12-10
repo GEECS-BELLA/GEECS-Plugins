@@ -1306,6 +1306,33 @@ A camera stacked under the first on the Images page, and how its row looks.
 | `xmin` | `float (optional)` | no | None | A trace row's x window, low side; empty: no limit. |
 | `xmax` | `float (optional)` | no | None | A trace row's x window, high side; empty: no limit. |
 
+## `scan_type`
+
+Tier: `operator` · File: `scanner_configs/experiments/<experiment>/scan_types/<name>.yaml`
+
+### ScanType
+
+A kind of scan, and the analysis figures it posts to the scan's logbook entry.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `schema_version` | `1` | no | 1 | Format version. Leave at 1. |
+| `label` | `str` | no | '' | What operators pick, e.g. 'Energy scan'; empty: the file's name. |
+| `description` | `str (optional)` | no | None | When a scan is of this type. |
+| `recipes` | `list[str]` | no | [] | The analyses whose summary figures are posted, by their id in the analyzers tree, in the order the figures appear. |
+
+Example:
+
+```yaml
+schema_version: 1
+# <experiment>/scan_types/<name>.yaml: a kind of scan; its logbook tag is #type-<name>.
+label: Energy scan
+description: Gas-jet energy scans; magnetic spectrometer and charge.
+recipes:                         # their summary figures are posted, in this order
+  - py-magspec
+  - ict-charge
+```
+
 ## `analysis_recipe`
 
 Tier: `operator` · File: `scan_analysis_configs/analyzers/**/<name>.yaml`

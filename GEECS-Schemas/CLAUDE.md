@@ -218,6 +218,18 @@ on different versions against one configs repo). Choice fields are plain
 strings for the same reason; the portal checks the choices where its page
 posts them (`geecs_portal.plotter.settings.CHOICES`), never here.
 
+## Scan types
+
+`scan_type.py`: `ScanType`, what kind of scan this was and the analysis
+figures it posts to the scan's logbook entry
+(`<experiment>/scan_types/<name>.yaml`, operator tier): a `label`, a
+`description` and `recipes`, analysis ids in the order their figures
+appear (each once; `references()` reports them, so a recipe a type names
+is not deleted under it). The file's stem is the type's identity, and its
+logbook tag `#type-<stem>` is derived (`scan_type_tag`), never stored, so
+the stem keeps to the tag's alphabet and length (`SCAN_TYPE_STEM`: at most
+27 characters). The Data Portal posts the figures (its `type_plots`).
+
 ## Sweep payload
 
 `sweep.py` owns the validated JSON payload, not numerical trajectory

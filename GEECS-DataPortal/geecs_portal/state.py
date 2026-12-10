@@ -113,6 +113,9 @@ class PortalState:
     plot_page: bool = False
     #: The configurator as the browser reaches it: the run page's embedded editor ("" = none).
     configurator_url: str = ""
+    #: The experiment's ``scan_types`` folder in the configs root
+    #: (``--configs-root``); ``None``: no scan types to post.
+    scan_types_dir: Optional[Path] = None
     #: The analysis worker the day page's batch panel talks to
     #: (``--analysis-worker-url``; ``None`` = no panel).
     worker: Optional[WorkerLink] = None

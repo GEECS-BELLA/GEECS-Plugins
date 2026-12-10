@@ -20,6 +20,7 @@ from geecs_schemas import SCHEMA_REGISTRY
 from geecs_schemas.analysis import is_analysis_output
 from geecs_schemas.analysis.scalar import blank_scalar_job
 from geecs_schemas.optimizer_config import blank_optimizer_config
+from geecs_schemas.scan_type import scan_type_tag
 
 from geecs_configurator.ownership import Ownership
 from geecs_configurator.store import DocumentStore, NotFound
@@ -43,13 +44,18 @@ def parse_fields(text: str) -> Json:
 
 
 def schema_blank(kind: str, name: str, input_kind: str, device: str, fields: Json) -> Json:  # fmt: skip
-    """The schema's fewest-field draft (the portal's absent): raises ``ValidationError`` when it does not validate."""
+    """The schema's fewest-field draft (the portal's absent): raises ``ValueError`` (``ValidationError`` among them) when it does not validate."""
     if kind == "optimizer_config":
         return blank_optimizer_config()
     if kind == "scalar_job":
         return blank_scalar_job(name)
-    if kind == "analysis_group":
-        document: Json = {"name": name, "analyzers": []}
+    if kind == "scan_type":
+        scan_type_tag(
+            name
+        )  # the stem is the type's logbook tag: refused here when it cannot be one
+        document: Json = {"schema_version": 1, "label": name, "recipes": []}
+    elif kind == "analysis_group":
+        document = {"name": name, "analyzers": []}
     else:
         # an earlier analysis's output is the input's folder; the device (what is written) is then the name
         folder = {"folder": device} if is_analysis_output(device) else {}

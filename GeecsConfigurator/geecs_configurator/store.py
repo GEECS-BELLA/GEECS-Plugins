@@ -41,7 +41,9 @@ from geecs_schemas import (
     SCHEMA_REGISTRY,
     TIERS,
     FileStorage,
+    ScanType,
     Setup,
+    scan_type_tag,
 )
 from geecs_schemas.epics.family import FAMILIES_FOLDER, FAMILIES_PACKAGE
 from geecs_schemas.storage import NAMED, STORAGE_ROOT_PATHS
@@ -385,7 +387,7 @@ class DocumentStore:
 
     @staticmethod
     def validate(kind: str, document: Json, *, stem: str | None = None) -> Report:
-        """Validate a draft as its kind; a setup's ``name`` must also be its file stem; a trigger profile carries ``schema_version``."""
+        """Validate a draft as its kind; a setup's ``name`` must also be its file stem, a scan type's stem a logbook tag; a trigger profile carries ``schema_version``."""
         if kind not in SCHEMA_REGISTRY:
             raise NotFound(f"no kind {kind!r}")
         if kind == "trigger_profile" and isinstance(document, dict) and "schema_version" not in document:  # fmt: skip
@@ -397,6 +399,11 @@ class DocumentStore:
         if isinstance(model, Setup) and stem is not None and model.name != stem:
             msg = f"a setup's name is its file stem: {stem!r}"
             return Report(ok=False, errors=[Error(loc=["name"], msg=msg)])
+        if isinstance(model, ScanType) and stem is not None:
+            try:  # the stem is the type's logbook tag: a name no tag can carry is never offered
+                scan_type_tag(stem)
+            except ValueError as exc:
+                return Report(ok=False, errors=[Error(loc=[], msg=str(exc))])
         return Report(ok=True, errors=[])
 
     @staticmethod

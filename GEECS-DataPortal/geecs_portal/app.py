@@ -54,6 +54,7 @@ from geecs_portal.routes import (
     pages,
     plot_api,
     runs,
+    type_plots,
 )
 from geecs_portal.state import PortalState
 
@@ -97,6 +98,7 @@ def create_app(
     worker: Optional[WorkerLink] = None,
     day_scans: Optional[DayScans] = None,
     configurator_url: str = "",
+    scan_types_dir: Optional[Path] = None,
 ) -> FastAPI:
     """Build the portal application over an injected catalog.
 
@@ -169,6 +171,11 @@ def create_app(
         and dry run, which is this portal's ``/api/analysis/validate``).
         The configurator lists this portal's origin in its CORS origins.
         Empty (the default): no edit button for the configurator.
+    scan_types_dir : Path, optional
+        The experiment's ``scan_types`` folder in the configs root
+        (:func:`geecs_portal.type_plots.scan_types_folder`): the Analysis
+        tab's "post type plots" offers the types kept there. ``None`` (the
+        default): no types, and the post is a 404.
     """
     # The analysis-run worker outlives requests: built
     # before the app so the lifespan can refuse new runs and log any
@@ -235,6 +242,7 @@ def create_app(
         worker=worker,
         day_scans=day_scans or DayScans(),
         configurator_url=configurator_url.rstrip("/"),
+        scan_types_dir=scan_types_dir,
     )
     app.state.portal = portal
     for family in (
@@ -246,6 +254,7 @@ def create_app(
         images,
         batch,
         analysis_configs,
+        type_plots,
     ):
         app.include_router(family.router)
 
