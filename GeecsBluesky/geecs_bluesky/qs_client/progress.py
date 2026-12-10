@@ -489,7 +489,7 @@ class _ShotCount:
     def __init__(self) -> None:
         self.refires = 0  # rows with attempt above 1
         self.open = False  # the latest shot's latest row is incomplete
-        self.seq = 0  # the highest seq_num, for rows without attempt
+        self.seq = 0  # the highest seq_num: the rows, lost ones included
         self.rows_have_attempt: bool | None = None
         self.stopped = False
 
