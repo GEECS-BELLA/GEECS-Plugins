@@ -61,19 +61,20 @@ export function openSession(config, document, onChange) {
   function sample(address) {
     const pv = pvName(address);
     const data = pv && hare.getSnapshot(pv);
-    if (
-      !online ||
-      !data?.connected ||
-      data.displayValue === '---' ||
-      data.severity >= 2 ||
-      !Number.isFinite(data.value)
-    )
-      return inactive;
+    if (!online || !data?.connected || data.displayValue === '---' || data.severity >= 2) return inactive;
     const entry = address.startsWith('geecs://') && roleFor(devices, address);
-    const verdict = entry && (entry.verdict ?? devices[address.slice(8).split('/')[0]].state);
+    let value = data.value;
+    if (entry?.text === 'char_array' && Array.isArray(value)) {
+      const end = value.indexOf(0);
+      value = new TextDecoder().decode(Uint8Array.from(end < 0 ? value : value.slice(0, end)));
+    }
+    if (typeof value !== 'string' && !Number.isFinite(value)) return inactive;
+    const device = entry && devices[address.slice(8).split('/')[0]];
+    const roleState = entry && (entry.verdict ?? (device.source === 'gateway' ? device.state : 'live'));
+    const verdict = roleState === 'live' && device.heartbeat ? device.heartbeat : roleState;
     if (verdict && !['stale', 'live'].includes(verdict)) return inactive;
     return {
-      value: data.value,
+      value,
       precision: Math.min(15, Math.max(0, data.precision || 0)),
       units: data.units || entry?.units || '',
       state: verdict || 'live',

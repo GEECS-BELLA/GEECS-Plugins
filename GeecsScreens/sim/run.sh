@@ -9,8 +9,8 @@ pnpm run build
 python3 sim/fixtures.py sim/.state/configs
 echo '{"base":"/canopy","experiment":"Sim","readKey":"m2-screen-fixture"}' > dist/config.json
 "${compose[@]}" build
-"${compose[@]}" up -d --wait db cache ioc
 trap '"${compose[@]}" down --volumes' EXIT
+"${compose[@]}" up -d --wait db cache ioc
 "${compose[@]}" run --rm --no-deps api alembic upgrade head
 "${compose[@]}" up -d api front
 curl -fsS --retry 30 --retry-all-errors --retry-delay 1 --noproxy '*' http://127.0.0.1:18271/canopy/health

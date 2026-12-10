@@ -9,7 +9,7 @@ import '@slaclab/canopy-screen-widgets/styles.css';
 import './preview.css';
 
 registerBuiltinWidgets();
-registerScreenWidgets({ live: true });
+registerScreenWidgets();
 
 function LiveScreen({ config, document }) {
   const [, changed] = useReducer((n) => n + 1, 0);

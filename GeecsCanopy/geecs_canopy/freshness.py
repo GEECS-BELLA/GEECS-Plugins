@@ -187,6 +187,7 @@ def view(device: Resolved, tracker: Tracker, stale_after_s: float, *, bindings_o
                     "writable": role.name in writable,
                     "verdict": verdict,
                     "units": role.units,
+                    "text": role.text,
                 }
             )
             continue

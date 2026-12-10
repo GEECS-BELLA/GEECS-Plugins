@@ -174,5 +174,5 @@ put route an optional `experiment` query guards the screen's intent against a
 different module. Existing callers can omit it. An accepted put that was
 dispatched but has yet to settle carries `settled: false`. Set
 `GEECS_CANOPY_SCREENS_DIR` to mount a built viewer and its site-supplied
-runtime config at `/screens`. The loopback acceptance test is
+runtime config at Canopy’s `/screens` mount (front door `/canopy/screens/`). The loopback acceptance test is
 `GeecsScreens/sim/run.sh`.

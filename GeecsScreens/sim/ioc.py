@@ -1,6 +1,7 @@
 """Synthetic chicane and timestamp readbacks for the isolated screen simulator."""
 
 import time
+from caproto import ChannelType
 from caproto.server import PVGroup, pvproperty, run
 
 
@@ -56,6 +57,7 @@ for name in ["InnerSupply", "OuterSupply"] + [f"D{i}" for i in range(29)]:
 class Jaw(PVGroup):
     """Counted steps and Stop; the backend has no signed relative command."""
 
+    units = pvproperty(name=".EGU", dtype=ChannelType.STRING, value="counted steps")
     rbv = pvproperty(name=".RBV", value=175.0, units="steps")
     stop = pvproperty(name=".STOP", value=0)
 

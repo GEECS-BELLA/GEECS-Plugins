@@ -17,7 +17,7 @@ function fixtureServices(channels) {
     return {
       ...DISCONNECTED_PV, connected: true, severity: 0, value: sample.value,
       units: sample.units, precision: sample.precision,
-      displayValue: [sample.value.toFixed(sample.precision), sample.units].join(' ').trim() + (sample.state === 'stale' ? ' · Stale' : ''),
+      displayValue: [typeof sample.value === 'string' ? sample.value : sample.value.toFixed(sample.precision), sample.units].join(' ').trim() + (sample.state === 'stale' ? ' · Stale' : ''),
     };
   }
   return {

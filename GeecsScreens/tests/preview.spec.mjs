@@ -78,7 +78,8 @@ test('commands require deliberate input and report the selected offline outcome'
     const jog = page.getByRole('button', { name: '+100 steps', exact: true }).last();
     await jog.click();
     await expect(log).toContainText(result);
-    if (['Dispatched', 'Response lost'].includes(name)) await expect(jog).toBeDisabled();
+    if (name === 'Response lost') await expect(jog).toBeDisabled();
+    if (name === 'Dispatched') await expect(jog).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Stop low' })).toBeEnabled();
   }
   await choose(page, 'Target unavailable');
@@ -131,4 +132,19 @@ test('a geometry rule loses its shape when its source becomes stale', async ({ p
 test('the Python gate uses the installed SDK structural schema', () => {
   const copy = new URL('../../GEECS-Schemas/geecs_schemas/screen_ir/screen-ir.schema.json', import.meta.url);
   expect(readFileSync(copy).equals(readFileSync(new URL(import.meta.resolve('@slaclab/canopy-screen-ir/schema.json'))))).toBe(true);
+});
+
+test('both supported readout widgets display text from fixtures', async ({ page }) => {
+  const screen=example('screen');
+  const geometry={x:0,y:0,width:120,height:30};
+  screen.root.children=[
+    {id:'text',type:'geecs-readout',geometry,props:{pv:'SIM:STATUS',label:'Status'}},
+    {id:'pv',type:'pv-label',geometry:{...geometry,y:50},props:{pv:'SIM:STATUS'}},
+  ];
+  const fixtures=[{name:'Text',channels:{'SIM:STATUS':{value:'Ready',units:'',precision:0}}}];
+  checkDocuments(screen,fixtures);
+  await page.route('**/preview-documents.json',r=>r.fulfill({json:{screen,fixtures}}));
+  await page.goto('/');
+  await expect(page.getByLabel('Status',{exact:true})).toHaveText('Ready');
+  await expect(page.getByLabel('SIM:STATUS')).toHaveText('Ready');
 });

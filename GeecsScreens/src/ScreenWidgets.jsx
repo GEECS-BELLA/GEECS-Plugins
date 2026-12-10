@@ -5,14 +5,15 @@ export const ScreenContext = createContext(null);
 
 function Readout({ props }) {
   const { channels } = useContext(ScreenContext);
-  const sample = channels[props.pv];
+  const sample = channels[props.pv ?? props.pvName];
   const state = sample.state ?? 'live';
   let text = 'Unknown';
   if (state !== 'unknown') {
-    text = props.labels?.[sample.value] ?? [sample.value.toFixed(sample.precision), sample.units].join(' ').trim();
+    const numeric = Number.isFinite(sample.value);
+    text = props.labels?.[sample.value] ?? (numeric ? [sample.value.toFixed(sample.precision), sample.units].join(' ').trim() : sample.value);
     if (state === 'stale') text += ' · Stale';
   }
-  return <output className="readout" aria-label={props.label} data-state={state}
+  return <output className="readout" aria-label={props.label ?? props.pvName} data-state={state}
     style={{ fontSize: props.fontSize, color: state === 'live' ? props.foregroundColor : undefined }}>{text}</output>;
 }
 
@@ -25,7 +26,7 @@ function ScaledPath({ id, props, layout }) {
   const sample = channels[props.pv];
   const gate = props.visibleWhen && channels[props.visibleWhen];
   const reference = props.knownWhen && channels[props.knownWhen];
-  if (!drawingAvailable || (reference && !reference.value) || [sample, gate, reference].some(s => s && s.state && s.state !== 'live')) {
+  if (!drawingAvailable || !Number.isFinite(sample.value) || [gate, reference].some(s => s && !Number.isFinite(s.value)) || (reference && !reference.value) || [sample, gate, reference].some(s => s && s.state && s.state !== 'live')) {
     return <UnknownShape props={props} layout={layout} />;
   }
   if (gate && !gate.value) return null;
@@ -48,7 +49,7 @@ function Control({ props }) {
     if (disabled || (numeric && (!draft.trim() || !Number.isFinite(Number(draft))))) return;
     const { code, message } = await send(props.target, numeric ? Number(draft) : props.value);
     setReply(message);
-    if (numeric && code === 'accepted') setDraft('');
+    if (numeric && ['accepted','attempted'].includes(code)) setDraft('');
   }
   return <form className="fixture-control" onSubmit={submit}>
     {numeric && <input type="number" aria-label={props.label} placeholder={sample.units} required
@@ -62,8 +63,8 @@ function Control({ props }) {
   </form>;
 }
 
-export function registerScreenWidgets({ live = false } = {}) {
-  if (live) widgetRegistry.register({ type: 'pv-label', component: Readout });
+export function registerScreenWidgets() {
+  widgetRegistry.register({ type: 'PVTextDisplay', component: Readout });
   for (const [type, component] of Object.entries({
     'geecs-unknown': UnknownShape, 'geecs-readout': Readout, 'geecs-set': Control, 'geecs-command': Control, 'geecs-scaled-path': ScaledPath,
   })) widgetRegistry.register({ type, component });

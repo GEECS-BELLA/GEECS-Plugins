@@ -350,8 +350,9 @@ snapshots and the minted keys: state that exists nowhere else.
 ### Optional operator-screen bundle
 
 `GEECS_CANOPY_SCREENS_DIR` mounts the built GeecsScreens directory at
-`/screens/`. The front door forwards that prefix to the module and
-`/canopy/` to the same Canopy instance. Supply `config.json` beside
+`/screens/`. The existing front door strips `/canopy/` and forwards to Canopy, so the
+operator URL starts with `/canopy/screens/`. The Control Room owns the
+separate `/screens/{name}` URLs for YAML screens. Supply `config.json` beside
 `operator.html` with the browser base path, experiment and display read key
 as described in GeecsScreens/AUTHORING.md. Keep it out of source control.
 For rollback, restore the previous bundle and its matching config, then

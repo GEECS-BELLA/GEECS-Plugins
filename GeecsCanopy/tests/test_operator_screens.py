@@ -9,7 +9,7 @@ from geecs_canopy.testing import make_env
 
 
 async def test_screen_contract(tmp_path: Path) -> None:
-    env = make_env(tmp_path)
+    env = make_env(tmp_path / "configs")
     folder = env.folder / "screens"
     folder.mkdir()
     screen = {
@@ -61,5 +61,15 @@ async def test_screen_contract(tmp_path: Path) -> None:
             )
         ).status_code == 409
         assert env.hare.puts == []
+        shared = env.module.settings.configs_root / "shared.screen.json"
+        path.rename(shared)
+        path.symlink_to(shared)
+        assert (await client.get(url)).json()["screen"] == screen
+        outside = tmp_path / "unowned.screen.json"
+        assert not outside.is_relative_to(env.module.settings.configs_root)
+        path.unlink()
+        path.symlink_to(outside)
+        assert (await client.get(url)).json()["code"] == "invalid_screen"
+        path.unlink()
         path.write_text("{}")
         assert (await client.get(url)).status_code == 422

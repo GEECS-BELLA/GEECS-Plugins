@@ -24,7 +24,7 @@ async function open(shift) {
     if (r.url().includes('/v1/devices/')) detail++;
   });
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(origin + '/screens/operator.html?screen=dense' + shift);
+  await page.goto(origin + '/canopy/screens/operator.html?screen=dense' + shift);
   return page;
 }
 async function measure(label, shifts) {
@@ -80,7 +80,7 @@ try {
   await measure('identical', Array(10).fill(0));
   await Promise.all(screens.map((p) => p.reload()));
   await measure('reconnect', Array(10).fill(0));
-  await Promise.all(screens.map((p, i) => p.goto(origin + '/screens/operator.html?screen=dense' + i)));
+  await Promise.all(screens.map((p, i) => p.goto(origin + '/canopy/screens/operator.html?screen=dense' + i)));
   await measure(
     'partial overlap',
     screens.map((_, i) => i),

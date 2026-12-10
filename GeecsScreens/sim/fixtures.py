@@ -75,6 +75,12 @@ def prepare(root: Path) -> None:
         "geometry": shape["geometry"] | {"y": 60},
         "props": {"label": "Independent readback", "pv": "geecs://Compression/r56"},
     }
+    text = {
+        "id": "units",
+        "type": "pv-label",
+        "geometry": shape["geometry"] | {"y": 100},
+        "props": {"pv": "geecs://EnergySlit/egu/m1"},
+    }
     document = source | {
         "formulas": [
             {
@@ -83,7 +89,7 @@ def prepare(root: Path) -> None:
                 "bindings": {"a": "geecs://Compression/r56"},
             }
         ],
-        "root": source["root"] | {"children": [shape, readback]},
+        "root": source["root"] | {"children": [shape, readback, text]},
     }
     (screens / "formula.screen.json").write_text(json.dumps(document))
 

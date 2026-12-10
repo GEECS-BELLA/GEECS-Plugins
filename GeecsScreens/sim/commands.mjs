@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 const origin = 'http://127.0.0.1:18271';
-const url = origin + '/screens/operator.html?screen=chicane';
+const url = origin + '/canopy/screens/operator.html?screen=chicane';
 const api = origin + '/canopy/geecs/v1';
 const headers = { 'X-API-Key': 'm2-screen-fixture' };
 async function journal() {
@@ -47,12 +47,17 @@ try {
   await expect(input.locator('..').getByRole('status')).toContainText('not_permitted');
   await page.getByLabel('Operator', { exact: true }).fill('sim');
   const button = page.getByRole('button', { name: 'Off', exact: true }).first();
+  const priorHazard = await journal();
+  const priorPosts = posts.length;
   page.once('dialog', (dialog) => dialog.dismiss());
   await button.click();
-  await expect(button.locator('..').getByRole('status')).toContainText('confirm_required');
+  await expect(button.locator('..').getByRole('status')).toContainText('Cancelled');
+  assert.deepEqual(await journal(), priorHazard);
+  assert.equal(posts.length, priorPosts);
   page.once('dialog', (dialog) => dialog.accept());
   await button.click();
   await expect(button.locator('..').getByRole('status')).toContainText('Accepted');
+  assert.equal(posts.length, priorPosts + 1);
   await page.route('**/put?experiment=Sim', async (route) => {
     await route.fetch(); // the module dispatched the command, then its reply was lost
     await route.abort('failed');
@@ -88,7 +93,8 @@ try {
     downstream = route;
     route.connectToServer();
   });
-  await page.goto(origin + '/screens/operator.html?screen=formula');
+  await page.goto(origin + '/canopy/screens/operator.html?screen=formula');
+  await expect(page.getByLabel('geecs://EnergySlit/egu/m1')).toHaveText('counted steps');
   await expect(page.getByLabel('Position marker')).toContainText('432', { timeout: 15000 });
   await page.routeWebSocket('**/formula-engine/v1/ws/formulas*', (route) => route.close());
   downstream.close();

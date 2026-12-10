@@ -27,8 +27,29 @@ export function commandSession({ base, experiment, readKey, changed, confirmHaza
         return { status: response.status, answer: await response.json() };
       };
       try {
-        let { status, answer } = await post(false);
+        // Read hazard marks only on a deliberate action. This uses the same policy
+        // and role metadata as the existing Control Room device page.
+        let targetRole;
+        try {
+          const response = await fetch(base + '/geecs/v1/devices/' + encodeURIComponent(device), {
+            headers: { 'X-API-Key': readKey },
+            cache: 'no-store',
+            signal: AbortSignal.timeout(2500),
+          });
+          if (response.ok)
+            targetRole = (await response.json()).roles.find(
+              (r) => r.role === role && r.axis === (axis ?? null),
+            );
+        } catch {
+          /* No put has been attempted. */
+        }
+        if (!targetRole?.writable) return { code: 'refused', message: 'Target unavailable' };
+        const hazard = targetRole.confirm === 'hazard';
+        if (hazard && !confirmHazard(target, value, 'Confirm hazard'))
+          return { code: 'cancelled', message: 'Cancelled' };
+        let { status, answer } = await post(hazard);
         if (
+          !hazard &&
           status === 428 &&
           answer.code === 'confirm_required' &&
           confirmHazard(target, value, answer.detail)
@@ -37,8 +58,7 @@ export function commandSession({ base, experiment, readKey, changed, confirmHaza
         }
         if (status === 200 && answer.outcome === 'accepted') {
           if (answer.settled === false) {
-            locks.set(target, 'Dispatched · not settled');
-            return { code: 'attempted', message: locks.get(target) };
+            return { code: 'attempted', message: 'Dispatched · not settled' };
           }
           return { code: 'accepted', message: answer.detail || 'Accepted' };
         }

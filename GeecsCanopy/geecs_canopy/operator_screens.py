@@ -9,11 +9,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Query
 from geecs_schemas.home_layout import ScreenName
 from geecs_schemas.screen_ir import screen_bindings
+from geecs_schemas.screens import SCREENS_DIRNAME
 
 from geecs_canopy.freshness import view
+from geecs_canopy.gates import Refusal
 from geecs_canopy.module import Module
 from geecs_canopy.native import Resolved
 
@@ -29,16 +31,16 @@ def _validated(raw: bytes) -> dict:
     }
 
 
-def _load(folder: Path, name: str) -> dict:
-    path = folder / "screens" / f"{name}.screen.json"
-    if not path.resolve().is_relative_to(folder.resolve()):
-        raise ValueError("screen is outside the experiment")
+def _load(root: Path, folder: Path, name: str) -> dict:
+    path = folder / SCREENS_DIRNAME / f"{name}.screen.json"
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise ValueError("screen is outside the configs root")
     return _validated(path.read_bytes())
 
 
 def _check_experiment(module: Module, name: str) -> None:
     if name != module.settings.experiment:
-        raise HTTPException(409, "Experiment mismatch")
+        raise Refusal(409, "experiment_mismatch", "Experiment mismatch")
 
 
 def screen_router(module: Module) -> APIRouter:
@@ -66,6 +68,7 @@ def screen_router(module: Module) -> APIRouter:
                     module.settings.stale_after_s,
                     bindings_only=True,
                 )
+                data["source"] = current.source
                 hit = cache[name] = (now + 0.5, current, data)
             result[name] = hit[2]
         return {"experiment": experiment, "devices": result}
@@ -74,11 +77,13 @@ def screen_router(module: Module) -> APIRouter:
     async def document(experiment: str, name: ScreenName) -> Any:
         _check_experiment(module, experiment)
         try:
-            screen = await asyncio.to_thread(_load, module.settings.folder, name)
+            screen = await asyncio.to_thread(
+                _load, module.settings.configs_root, module.settings.folder, name
+            )
         except FileNotFoundError as exc:
-            raise HTTPException(404, "Screen unavailable") from exc
+            raise Refusal(404, "not_found", "Screen unavailable") from exc
         except (ValueError, OSError) as exc:
-            raise HTTPException(422, f"Screen unreadable: {exc}") from exc
+            raise Refusal(422, "invalid_screen", f"Screen unreadable: {exc}") from exc
         return {"experiment": experiment, **screen}
 
     return router
