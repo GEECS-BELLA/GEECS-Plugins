@@ -1,6 +1,7 @@
 """Builtin measures; their specifications do not import numerical libraries."""
 
 from . import (
+    aperture_beam,
     beam,
     discharge_delay,
     downramp_phase,
@@ -18,6 +19,7 @@ from . import (
 )
 
 __all__ = [
+    "aperture_beam",
     "beam",
     "discharge_delay",
     "downramp_phase",

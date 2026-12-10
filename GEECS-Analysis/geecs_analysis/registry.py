@@ -129,6 +129,35 @@ class SiblingOutput:
 
 
 @dataclass(frozen=True)
+class AnalysisImage:
+    """One per-shot image a scan host writes under the scan's analysis folder.
+
+    The folder is ``analysis/ScanNNN/<output name><suffix>/``. The format
+    follows the raw data's: a device saved one file per shot gets one 16-bit
+    PNG per shot, ``Scan{NNN}_<folder>_<shot>.png`` (the analysis-output
+    naming every per-shot product there uses); a device saved as a capture
+    stack gets one stack, ``<folder>/<folder>.h5``, in the same layout with
+    the source frames' stamps. ``source`` is ``"frame"`` or a 2D extra's
+    key; the data is clipped to 0..65535 and truncated to 16 bits in both.
+    """
+
+    suffix: str
+    source: str = "frame"
+
+    def __post_init__(self) -> None:
+        """Refuse a suffix that is not part of one folder name."""
+        if (
+            not self.suffix
+            or self.suffix in {".", ".."}
+            or "/" in self.suffix
+            or "\\" in self.suffix
+        ):
+            raise ValueError("An analysis image's suffix is part of one folder name")
+        if not self.source:
+            raise ValueError("An analysis image's source is 'frame' or an extra's key")
+
+
+@dataclass(frozen=True)
 class MeasureDefinition:
     """A measurement spec, function and supported dimensions.
 
@@ -175,6 +204,10 @@ class MeasureDefinition:
     (:class:`SiblingOutput`; the ``magspec`` measure's ``-interp`` image and
     ``-interpSpec`` spectrum).
 
+    ``analysis_images`` are the per-shot images a scan host writes under
+    the scan's analysis folder, in the raw data's format
+    (:class:`AnalysisImage`; the ``aperture_beam`` reconstruction).
+
     ``per_shot_axes`` says the measured frame's coordinates may differ from
     shot to shot (the ``magspec`` energy grid, which a per-shot field
     moves): a summary average folds them index-wise instead of refusing
@@ -199,6 +232,7 @@ class MeasureDefinition:
     sibling_outputs: tuple[SiblingOutput, ...] = ()
     per_shot_axes: bool = False
     default: bool = False
+    analysis_images: tuple[AnalysisImage, ...] = ()
 
 
 _MEASURES: dict[type[MeasureSpec], MeasureDefinition] = {}
@@ -236,6 +270,16 @@ def _check_measure_fields(
         raise ValueError("A measure's input field cannot also be a table field")
 
 
+def _distinct_outputs(outputs, kind: type, label: str) -> tuple:
+    """The declared per-shot outputs as a tuple: all of ``kind``, with distinct suffixes."""
+    outputs = tuple(outputs)
+    if not all(isinstance(output, kind) for output in outputs) or len(
+        {output.suffix for output in outputs}
+    ) != len(outputs):
+        raise ValueError(f"A measure's {label} have distinct suffixes")
+    return outputs
+
+
 def measure(
     spec: type[MeasureT],
     *,
@@ -250,6 +294,7 @@ def measure(
     sibling_outputs: tuple[SiblingOutput, ...] = (),
     per_shot_axes: bool = False,
     default: bool = False,
+    analysis_images: tuple[AnalysisImage, ...] = (),
 ) -> Callable[[Callable[..., Measurement]], Callable[..., Measurement]]:
     """Register a builtin measure before constructing the spec union.
 
@@ -260,6 +305,7 @@ def measure(
     it reads; ``tables`` the spec fields that bind tables; ``shot_scalars``
     the spec fields naming recorded columns read per shot;
     ``sibling_outputs`` the per-shot files written beside the raw folder;
+    ``analysis_images`` the per-shot images written under the analysis folder;
     ``per_shot_axes`` that the frame's coordinates may move shot to shot;
     ``default`` that a new recipe of these frames starts with it (one per
     frame dimensionality, :func:`default_measure`); see
@@ -284,11 +330,12 @@ def measure(
         ndim != {1} or not all(channels) or len(set(channels)) != len(channels)
     ):
         raise ValueError("A measure's channels are distinct names on a trace measure")
-    sibling_outputs = tuple(sibling_outputs)
-    if not all(isinstance(output, SiblingOutput) for output in sibling_outputs) or len(
-        {output.suffix for output in sibling_outputs}
-    ) != len(sibling_outputs):
-        raise ValueError("A measure's sibling outputs have distinct suffixes")
+    sibling_outputs = _distinct_outputs(
+        sibling_outputs, SiblingOutput, "sibling outputs"
+    )
+    analysis_images = _distinct_outputs(
+        analysis_images, AnalysisImage, "analysis images"
+    )
 
     def register(function: Callable[..., Measurement]):
         if spec in _MEASURES:
@@ -309,6 +356,7 @@ def measure(
             sibling_outputs,
             per_shot_axes,
             default,
+            analysis_images,
         )
         return function
 
