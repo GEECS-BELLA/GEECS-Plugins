@@ -1,0 +1,43 @@
+{#
+  The live-analysis page (GeecsControlRoom/CLAUDE.md § "The live analysis"): device.html with a
+  GeecsLiveAnalysis IOC's view in `kind_component`, every role's table folded below. Read only: the
+  family (GEECS-Schemas' live_analysis) has no writable role, so there is no rail.
+  The readings strip is the family's `panel` (_panel.html, device_rail.js): the analysis's health and its
+  recipe, core and applied identity, `steps` reading Edited while the steps running differ from the file's.
+  The values are the IOC's own: polled at 2 Hz from this server's /api/devices/<name>/sample (Sample_RBV
+  named by SampleLayout_RBV, never by the registry), each element a reading with a trend of the frames this
+  page has seen; elements 0 and 1 (the frame's id and flags) in the header. The source is a link to the
+  device the stream (Stream_RBV) comes from, when the module's roster serves it. The steps running
+  (Steps_RBV) are shown, never written.
+#}{% extends "device.html" %}{% import "_panel.html" as P %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/live_analysis.css">{% endblock %}
+{% block kind_component %}
+<div class="live-analysis" id="live" data-sample-url="{{ root }}/api/devices/{{ name | urlencode }}/sample">
+  <div class="pane">
+    {{ P.readings(panel, specs) }}
+    <div class="alarms"></div>
+
+    <article class="panel values-panel">
+      <header>
+        <span class="eyebrow">values</span>
+        <span class="chip" id="sample-state" data-state="unknown">analysis unknown</span>
+        <span class="mono dim" id="frame-id"></span>
+        <span class="mono dim" id="frame-flags"></span>
+      </header>
+      <div class="values" id="values"></div>
+      <p class="dim" id="values-note">waiting for the first sample: the values are the analysis's own, named by its sample layout</p>
+      <div class="state" data-state="error" id="sample-error" hidden><div class="t">No sample</div><div class="m mono" id="sample-error-text"></div></div>
+      <p class="dim note">Each trend is the frames this page has polled since it opened (at most two a second); the archiver keeps the history.</p>
+    </article>
+
+    <article class="panel">
+      <header><span class="eyebrow">source</span></header>
+      <div class="body row"><span class="mono" id="stream">—</span> <a class="btn sm" id="source-link" hidden></a> <span class="dim" id="source-note"></span></div>
+    </article>
+
+    <details class="disc"><summary>Steps running · read only</summary><div class="dbody"><pre class="mono steps" id="steps">—</pre></div></details>
+    <div class="out" id="write-out" data-state="unknown" role="status" hidden></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}{{ super() }}{% if device %}<script src="{{ root }}/theme/plotly-cartesian-3.1.1.min.js" defer></script><script src="{{ root }}/theme/plot.js" defer></script><script src="{{ root }}/static/live_analysis_rules.js" defer></script><script src="{{ root }}/static/live_analysis.js" defer></script>{% endif %}{% endblock %}

@@ -861,6 +861,20 @@ async def test_a_misnamed_setup_file_is_the_screens_422_never_a_500(room) -> Non
     assert page.status_code == 422 and "file stem" in page.text
 
 
+async def test_a_live_analysis_page_reads_its_sample_and_finds_its_source_by_the_rosters_prefix(room, tmp_path: Path) -> None:  # fmt: skip
+    """The live-analysis page over the module's own routes: a panel device of the family, its sample at the PV the module names, its stream's device by the roster's ``prefix``."""
+    write_documents(tmp_path, panels=PANELS + '  charge: {family: live_analysis, prefix: "bench:charge:"}\n')  # fmt: skip
+    page = await room.client.get("/device/live_analysis/charge")
+    assert page.status_code == 200 and 'data-sample-url="/api/devices/charge/sample"' in page.text  # fmt: skip
+    roles = {r["role"]: r for r in (await room.client.get("/api/devices/charge")).json()["roles"]}  # fmt: skip
+    assert (roles["sample"]["read"], roles["sample"]["verdict"]) == ("never", None)
+    room.ca.stamped_by = {roles["sample"]["pv"]: ([3.0, 2.0, 1.25], 1.7e9)}
+    room.ca.texts = {roles["sample_layout"]["pv"]: "unique_id,flags,charge_pC", roles["stream"]["pv"]: "bench:ps1:Pva1:Image"}  # fmt: skip
+    body = (await room.client.get("/api/devices/charge/sample")).json()
+    assert (body["names"][2], body["values"][2]) == ("charge_pC", 1.25)
+    assert body["source"] == {"name": "ps1", "kind": "supply"}
+
+
 async def test_a_loop_draws_its_own_records_once_and_a_pane_per_axis(db_room) -> None:
     """A per-axis family with shared roles (``loop_contract``): the loop's own controls once, above the axis panes and with no axis; each axis's in its pane; and the module writes each where it lives."""
     write_documents(

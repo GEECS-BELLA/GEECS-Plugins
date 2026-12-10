@@ -127,7 +127,8 @@ the experiment's registry knows (`native_devices.yaml` and
 `panel_devices.yaml` in the configs repo), and every GEECS database device
 the module serves, not a chosen few: the launcher above is the curated
 layer, the directory is the complete one. Devices are grouped by the page
-that draws them (camera, trace, motor, supply, settables); each
+that draws them (camera, trace, motor, supply, sensor, live analysis,
+settables); each
 group's heading opens that kind's picker, and each device's name opens its
 page. A row gives the device's family, the module's word for it (the same
 words as the lists above), the IOC that serves it, and that IOC's
@@ -362,6 +363,36 @@ family file, never from the page.
   setting and changes what the device sends.
 
 ![A box zoom over the pulse, averaging eight captures](assets/control_room_12_trace_window_average.png)
+
+## The live-analysis page
+
+A live analysis's page (`/device/live_analysis/<name>`) is a view of one
+live-analysis IOC: a recipe the portal runs on a scan, run here on every
+frame of one stream as it arrives (the B-cave ICT's charge, for one). The
+page writes nothing.
+
+- **The readings** are the analysis's health and identity: whether the
+  stream is connected and its last event, the frames received, analysed
+  and dropped, the analysis time, the last frame's flags and the last
+  error; then the **recipe** (its file and a hash of it), the **analysis
+  core** that computes it, what is **applied** now, and **steps**: `File`,
+  or `Edited` while the steps running differ from the recipe file's (the
+  numbers are then not the file's recipe's). The module's word beside
+  each, as everywhere: frames stopping makes the counts `stale`.
+- **The values** are whatever this analysis computes, as the analysis
+  itself names them: one tile per value with its number and a trend. The
+  page knows no value in advance; a new recipe with other values shows
+  them without any change here. Over the tiles, the frame's id and its
+  flags (`NoResult`, `NoBeam`, `Saturated`, `Edited`, as the analysis set
+  them; the page judges none). A value the analysis could not compute is
+  `—` and a gap in its trend, never a zero. The trend is the frames this
+  page has seen since it opened, at most two a second; the archiver keeps
+  the history. The chip is the analysed-frames counter's word.
+- **The source** is the stream the frames come from and, when a device on
+  the module's roster serves it, a button to that device's page (the
+  camera or the scope whose frames these are).
+- **Steps running** (folded) shows the recipe's steps as the analysis runs
+  them, read only. Changing them is not offered on this page.
 
 ## Settables pages: motors, supplies and every GEECS device
 

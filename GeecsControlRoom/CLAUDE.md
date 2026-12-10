@@ -72,6 +72,13 @@ geecs_control_room/
                     (device_rail.js) from the family's `panel`, the plot (Plotly through the theme's plot.js: one trace per
                     channel, decimated to the plot's width, linear/log, the viewer's window = Plotly's x
                     range, and average); the rules reuse camera_rules.js's
+  samples.py        a live analysis's sample (/api/devices/{name}/sample: role `sample` (`Sample_RBV`) with its
+                    stamp, named by role `sample_layout`, and role `stream` with the roster device it comes from
+                    (`source_of`: the longest roster `prefix` beginning it), JSON, held SAMPLE_HOLD_S, shared;
+                    § "The live analysis" below), over CA through Images' cache
+  static/live_analysis.js, live_analysis_rules.js, live_analysis.css   the live-analysis page
+                    (device_live_analysis.html): the readings strip (device_rail.js) from the family's `panel`, the
+                    values (a tile and a Plotly trend per sample element the IOC names), the source link, the steps
   trends.py         a settables page's trend history (/api/devices/{name}/trends?seconds=&axis=: the family panel's
                     trend roles at the PVs the module names, each subscribed in Vole and read over the window with
                     the read key; `VoleClient`; § "The trends" below)
@@ -100,8 +107,8 @@ deploy/
   trends"). Never import `geecs_canopy`, GeecsBluesky, the
   portal or the logbook (import contract `control-room-edges`). The one
   exception to "through Canopy" is what Hare does not carry: a camera's
-  frame and its arrays, and a trace, are read over Channel Access by this
-  server (`images.py`, `traces.py`, aioca), **read only**, at the PVs the module's device route
+  frame and its arrays, a trace, and a live analysis's sample are read over Channel Access by this
+  server (`images.py`, `traces.py`, `samples.py`, aioca), **read only**, at the PVs the module's device route
   names (never derived here); CA addressing is the standard `EPICS_CA_*`
   environment from `site.env`, never `config.ini` or GEECS-Core. No write
   ever leaves this process but through the module's put route.
@@ -249,9 +256,10 @@ deploy/
 ## The device pages
 
 One front panel per **data shape**, for any device of that shape: the
-camera page (an image), the trace page (an array over a calibrated axis)
-and the settables page (everything else: a motor, a supply, a sensor,
-every GEECS DB device). The kind word in `/device/<kind>/<name>` maps to a family `kind`
+camera page (an image), the trace page (an array over a calibrated axis),
+the live-analysis page (a GeecsLiveAnalysis IOC's values, named by the IOC:
+§ "The live analysis") and the settables page (everything else: a motor, a
+supply, a sensor, every GEECS DB device). The kind word in `/device/<kind>/<name>` maps to a family `kind`
 and a template in `device_pages.KINDS`, the one table; the registry join
 (`native_devices.yaml` + `panel_devices.yaml` by device name, a device's
 family from its panel entry, else its native entry) is `catalogue`, the
@@ -783,6 +791,64 @@ chain's background path: `PROC:SaveBackground` holds the spectrum as if
 the light were blocked (its dark pattern and noise), `PROC:EnableBackground`
 subtracts it into `PROC:ARR`, STAT1 over the result): geecs-epics
 has no simulator for either.
+
+## The live analysis
+
+The live-analysis page (`/device/live_analysis/<name>`, family kind
+`live_analysis`, GEECS-Schemas' `live_analysis.json`) is a view of one
+GeecsLiveAnalysis soft IOC (`GeecsLiveAnalysis/PV_CONTRACT.md`), read
+only: the family has no writable role, so the page has no rail, and the
+IOC's `Steps` put and `Revert` stay off it until the IOC has access
+security.
+
+- **The registry never describes an output.** The family names the
+  records every instance serves; no recipe-specific record is a role and
+  no panel entry carries an output's shape. The values are discovered
+  from the IOC: `GET /api/devices/{name}/sample` (`samples.py`) reads
+  `Sample_RBV` (role `sample`, `read: never`: never the module's, never in
+  `/arrays`) with its record's stamp (the frame's: `TSE=-2`),
+  `SampleLayout_RBV` and `Stream_RBV` in one batch at the PVs the module's
+  device route names, held `SAMPLE_HOLD_S` (0.5 s) and shared; 404 when
+  the module names one of the three roles not, 503 with words when the
+  sample or its names cannot be read. JSON: `names`, `values` (NaN as
+  `null`), `stamp`, `stream`, `source`. The layout is append-only, so a
+  name and a value pair by index and either list may be the longer
+  (`live_analysis_rules.readings`: an unnamed element is `element <i>`).
+- **Elements 0 and 1 are the frame's** id and flags, in the values' header
+  (the flags as the contract names its bits, `flagWords`: the IOC's words,
+  never a verdict); every later element is a tile with its value and a
+  Plotly trend of the frames the page has polled (`record`: one point per
+  new id and stamp, a `null` a gap, a new layout starts afresh, `CAP`
+  points; x the frame's stamp). The page polls at 2 Hz, so a faster
+  analysis is sampled; the history is the archiver's. A processed image or
+  trace from a live analysis, when the IOC publishes one, is a layout on
+  this page kind, raw (the source camera's own stream) beside it.
+- **The source** is the roster device whose `prefix` (the module's roster
+  carries each device's) begins the stream PV, the longest, never the
+  analysis itself (`samples.source_of`), linked to its page by its kind
+  word; none, or an older module whose roster has no `prefix`: the stream
+  alone, never an error. The roster is read at most every `ROUTE_TTL_S`.
+- **The readings strip** is the family's `panel` (health, then the
+  recipe, core and applied identity, `edited`'s `File` / `Edited`), drawn
+  by `device_rail.js`; `steps` (`Steps_RBV`, monitored over Hare) is shown
+  folded, one step a line (`stepsText`). The analysed counter's word is the
+  values' chip. The module judges `received` and `analysed` as counters, so
+  a stopped stream makes the device `stale`.
+- **Its registry entry** is a `panel_devices.yaml` row alone (no scan
+  binds it): `{family: live_analysis, prefix: <the IOC's own prefix>}`.
+  `prefix` is the instance config's (the default `<experiment>:<device>:`
+  from the row's name need not match it), and **no `ioc:`**: a
+  GeecsLiveAnalysis IOC serves no devIocStats heartbeat, so a named IOC's
+  heartbeat never connects, the module reads the device `unreachable` and
+  the archiver gains a PV that never connects.
+- **The sample before the first frame** (the IOC's `PINI` NaN sample) has
+  no frame: its id is null, and its record time is 0, which CA delivers as
+  the EPICS epoch; the route serves that stamp as `null` (`EPICS_EPOCH_S`)
+  and `frameKey` keys no sample without an id, so it is never a point.
+- **Rules with rows**: `live_analysis_rules.js` in
+  `test_live_analysis_rules_js.py`; the route, `source_of` and the page in
+  `test_live_analysis.py`; the page and route over GeecsCanopy's own module
+  (the roster's `prefix`) in `test_module_contract.py`.
 
 ## Settings
 

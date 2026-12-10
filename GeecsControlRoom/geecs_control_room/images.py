@@ -30,7 +30,7 @@ through it (``GeecsControlRoom/CLAUDE.md`` § "The device pages"). Two routes se
 The CA transport (:class:`Ca`), :class:`Shared`, :class:`Unavailable`, the
 module-route cache (:meth:`Images.roles`, :meth:`Images.family`), the gzip
 framing and the ``If-None-Match`` match are shared with the trace route
-(``traces.py``).
+(``traces.py``) and the live analysis's sample route (``samples.py``).
 
 PV names come from the module's device route only, never derived here; the
 route's answer is reused for ``ROUTE_TTL_S``, one read in flight per device,
@@ -111,6 +111,10 @@ class Ca(Protocol):
         """The frame's values as 16-bit integers (int16 as CA delivers ``DBR_SHORT``) and its geometry, in one batch."""
         ...
 
+    async def stamped(self, pv: str) -> tuple[list[float], Optional[float]]:
+        """``pv`` read as numbers with the record's own time (Unix seconds): a live analysis's sample."""
+        ...
+
 
 class AiocaCa:
     """:class:`Ca` over aioca, imported on first use (libca reads ``EPICS_CA_*`` then)."""
@@ -162,6 +166,13 @@ class AiocaCa:
             aioca.caget([width, height], timeout=CA_TIMEOUT_S),
         )
         return np.asarray(data), int(w), int(h)
+
+    async def stamped(self, pv: str) -> tuple[list[float], Optional[float]]:
+        """``pv`` as numbers (count 0: the IOC's current length) and its record's timestamp (``FORMAT_TIME``)."""
+        import aioca
+
+        value = await aioca.caget(pv, format=aioca.FORMAT_TIME, timeout=CA_TIMEOUT_S)
+        return [float(x) for x in np.atleast_1d(value)], float(value.timestamp)
 
 
 def with_ca_host(url: str, ca_host: str) -> str:

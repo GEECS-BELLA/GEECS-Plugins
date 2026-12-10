@@ -59,6 +59,7 @@ KINDS = {
     "motor": Kind("epics_motor", "device.html"),
     "supply": Kind("setpoint_device", "device.html"),
     "sensor": Kind("sensor", "device.html"),
+    "live_analysis": Kind("live_analysis", "device_live_analysis.html"),
     DB_KIND: Kind(None, "device.html"),
 }
 _WORD = {k.family_kind: word for word, k in KINDS.items() if k.family_kind}
@@ -68,6 +69,11 @@ def kind_of(family: Optional[str]) -> Optional[str]:
     """The kind word of an installed family's devices; ``None`` for no such family (a DB device type)."""
     found = load_families().get(family or "")
     return _WORD.get(found.kind) if found else None
+
+
+def roster_kind(device: dict[str, Any]) -> Optional[str]:
+    """A roster row's page kind word: a DB device's is ``settables`` (its family is its DB device type), else its family's; ``None`` for a family no page draws."""
+    return DB_KIND if device.get("source") == GATEWAY else kind_of(device.get("family"))
 
 
 #: The word for a registry device the module's roster does not list.

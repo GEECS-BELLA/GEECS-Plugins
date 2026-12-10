@@ -126,6 +126,15 @@ the pin that held the camera, scope, motor and supply files to the deleted
 GeecsPanels' suffix tables (web estate S2) is kept at the tag `web-estate-final`, not here.
 A per-axis family (`per_axis`, the motor record: every record under `<prefix><axis>`) may mark roles `shared`: the device's own records, at `<prefix><suffix>` (a loop's mode beside each axis's setpoint). `role_pv` is the one place a role's record is named and `role_places` the one list of (axis, role) a device serves; the module, the archiver and the scanner go through them, never joining prefix, axis and suffix themselves. A shared role links only to shared roles, takes no axis in a binding, a put or a step, and a rail group or a trend is all shared or all per-axis.
 
+One family kind is no registry kind: `live_analysis` (`live_analysis.json`,
+a GeecsLiveAnalysis soft IOC, a `panel_devices.yaml` device only). Its
+family names the records every instance serves (`PV_CONTRACT.md`'s health,
+identity, sample and steps), read only, archived by none (the archive
+policy's native includes keep them), and **never an instance's outputs**:
+no recipe-specific record is a role, and no panel entry describes an
+output's shape. The IOC names its values itself (`SampleLayout_RBV` beside
+`Sample_RBV`, which is `read: never`, read by the Control Room's own route).
+
 A role's `read` decides who reads it, and the camera's raw-frame roles
 (`ad_camera_chain.json`, the Control Room's Raw view) are the case that
 needs it. `ARR` (`NDStdArrays`, `USHORT`) sits on the driver's own port, so

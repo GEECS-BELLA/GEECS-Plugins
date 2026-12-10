@@ -251,6 +251,7 @@ def test_the_installed_families_load_by_template() -> None:
         "emq_triplet_bipolar",
         "fastps",
         "fw102c",
+        "live_analysis",
         "loop_contract",
         "ls455",
         "motor_record",
@@ -1128,6 +1129,57 @@ def test_the_ls455_family_reads_the_gaussmeter_and_writes_nothing() -> None:
     assert gauss.role("idn").text == "string"
     _railed_is_writable(gauss)
     assert [t.roles for t in gauss.panel.trends] == [["rawfield"]]
+
+
+def test_the_live_analysis_family_names_what_every_instance_serves_and_no_output() -> (
+    None
+):
+    """GeecsLiveAnalysis/PV_CONTRACT.md's shared records only: an instance's values are the IOC's to name, in its sample layout."""
+    live = load_families()["live_analysis"]
+    assert live.kind == "live_analysis" and not live.per_axis and not live.actions
+    suffixes = {r.suffix for r in live.roles}
+    assert suffixes == {
+        "Connected_RBV", "Received_RBV", "Analysed_RBV", "Dropped_RBV", "AnalysisTime_RBV",
+        "Flags_RBV", "StreamStatus_RBV", "LastError_RBV",
+        "Recipe_RBV", "Core_RBV", "Applied_RBV", "Stream_RBV", "SampleLayout_RBV",
+        "Sample_RBV",
+        "Steps_RBV", "Edited_RBV", "Revision_RBV", "Refused_RBV", "SettingsError_RBV",
+    }  # fmt: skip
+    # read only: no Steps put, no Revert, until the IOC has access security
+    assert not any(r.writable for r in live.roles)
+    # the sample is read by the Control Room's own route, never by the module's bridge, never JSON in /arrays
+    assert (
+        live.role("sample").type == "array" and live.role("sample").read_mode == "never"
+    )
+    # the frames counted: the stream's and the analysis's, each judged by its own advance
+    assert {r.name for r in live.roles if r.type == "counter"} == {
+        "received",
+        "analysed",
+    }
+    # nothing archived from the family: the archive policy's native includes keep a live analysis
+    assert not any(r.archive for r in live.roles)
+    assert live.panel is not None and not live.panel.rail and not live.panel.trends
+
+
+def test_no_registry_kind_is_a_live_analysis() -> None:
+    """A live analysis is a panel device only: no scan binds it, so no registry kind serves its family."""
+    registry_kinds = {
+        member.model_fields["kind"].annotation.__args__[0]
+        for member in NativeDevice.__args__[0].__args__
+    }
+    assert (
+        "live_analysis" in FamilyKind.__args__ and "live_analysis" not in registry_kinds
+    )
+
+
+def test_a_live_analysis_is_a_panel_device() -> None:
+    doc = {
+        "devices": {
+            "bench_charge": {"family": "live_analysis", "prefix": "bench:charge:"}
+        }
+    }
+    panels = PanelDevices.model_validate(doc)
+    assert panels.devices["bench_charge"].family == "live_analysis"
 
 
 # ---- a per-axis family's shared roles: the device's own records, at the prefix
