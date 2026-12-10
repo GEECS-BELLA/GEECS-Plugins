@@ -111,7 +111,7 @@ test('validates widget contracts and fixture bindings', () => {
   delete fixtures.channels['geecs://EnergySlit/count/high'];
   expect(() => checkDocuments(screen, fixtures)).toThrow(/count\/high/);
   screen.root.children[0].type = 'pv-slider';
-  expect(() => checkDocuments(screen, fixtures)).toThrow(/Unsupported preview widget/);
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/allowed values/);
 });
 
 test('a geometry rule loses its shape when its source becomes stale', async ({ page }) => {
@@ -126,4 +126,9 @@ test('a geometry rule loses its shape when its source becomes stale', async ({ p
   await page.route('**/preview-documents.json', r => r.fulfill({ json: { screen, fixtures } }));
   await page.goto('/');
   await expect(page.getByLabel(shape.id + ' unknown')).toBeVisible();
+});
+
+test('the Python gate uses the installed SDK structural schema', () => {
+  const copy = new URL('../../GEECS-Schemas/geecs_schemas/screen_ir/screen-ir.schema.json', import.meta.url);
+  expect(readFileSync(copy).equals(readFileSync(new URL(import.meta.resolve('@slaclab/canopy-screen-ir/schema.json'))))).toBe(true);
 });

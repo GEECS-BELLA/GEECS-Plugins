@@ -1,7 +1,7 @@
 # GEECS-Schemas
 
-The shared configuration vocabulary. Runtime dependencies are Pydantic and
-GEST's VOCS model; importing schemas must not require numerical libraries,
+The shared configuration vocabulary. Runtime dependencies are Pydantic, GEST's VOCS model and jsonschema for
+Canopy Screen IR validation; importing schemas must not require numerical libraries,
 Bluesky, devices, Xopt or analysis execution. YAML is serialization, not a
 second schema language.
 

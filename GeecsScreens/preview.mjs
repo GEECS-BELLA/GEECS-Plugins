@@ -1,8 +1,8 @@
-import { readFile } from 'node:fs/promises';
+import { loadDocuments } from './check.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer, normalizePath } from 'vite';
-import { checkDocuments, expandFixtures } from './documents.mjs';
+import { expandFixtures } from './documents.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const [input = 'examples/chicane.screen.json', ...extra] = process.argv.slice(2);
@@ -13,9 +13,7 @@ const screenPath = resolve(input);
 const fixturePath = screenPath.replace(/\.screen\.json$/, '.fixtures.json');
 
 async function documents() {
-  const screen = JSON.parse(await readFile(screenPath, 'utf8'));
-  const fixtures = JSON.parse(await readFile(fixturePath, 'utf8'));
-  checkDocuments(screen, fixtures);
+  const { screen, fixtures } = await loadDocuments(screenPath);
   return { screen, fixtures: expandFixtures(fixtures) };
 }
 

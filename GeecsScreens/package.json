@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build:runtime": "pnpm -r --filter \"./vendor/packages/*\" run build",
+    "check": "node check.mjs",
     "preview": "pnpm run build:runtime && node preview.mjs",
     "test": "pnpm run build:runtime && playwright test"
   },
@@ -16,6 +17,7 @@
     "@slaclab/canopy-screen-ir": "0.3.0",
     "@slaclab/canopy-screen-runtime": "workspace:^",
     "@slaclab/canopy-screen-widgets": "workspace:^",
+    "ajv": "8.20.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6"
   },

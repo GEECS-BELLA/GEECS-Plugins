@@ -1,19 +1,10 @@
 import { outcomes } from './outcomes.mjs';
 import { validate } from '@slaclab/canopy-screen-ir';
 
-// The offline authoring subset. A new renderer is enabled
-// here only when the authoring path supports it.
-const propsByType = {
-  'geecs-readout': ['pv', 'label', 'fontSize', 'foregroundColor', 'labels'],
-  'geecs-command': ['target', 'readback', 'value', 'label', 'tone'],
-  'geecs-set': ['target', 'readback', 'min', 'max', 'label', 'presets'],
-  'geecs-scaled-path': ['pv', 'visibleWhen', 'knownWhen', 'label', 'points', 'lineColor', 'lineWidth'],
-  'absolute-canvas': ['backgroundColor'],
-  'text-label': ['text', 'fontSize', 'foregroundColor'],
-  rectangle: ['fill', 'fillColor', 'lineColor', 'lineWidth', 'cornerRadius'],
-  'pv-label': ['pv', 'fontSize'],
-};
-const geometry = new Set(['x', 'y', 'width', 'height']);
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import profile from '../GEECS-Schemas/geecs_schemas/screen_ir/pilot.schema.json' with { type: 'json' };
+
+const validateProfile = new Ajv2020({ strict: false }).compile(profile);
 
 // Flat fixture arrays from the initial authoring kit are still valid.
 export function expandFixtures(document) {
@@ -27,52 +18,35 @@ export function expandFixtures(document) {
 export function checkDocuments(screen, fixtures) {
   const errors = validate(screen);
   if (errors.length) throw new Error(errors.join('\n'));
-  if (screen.schemaVersion !== '1.0' || screen.kind !== 'screen' || screen.macros.length) {
-    throw new Error('Expected a Screen IR 1.0 screen without macros');
+  if (!validateProfile(screen)) {
+    const [error] = validateProfile.errors;
+    throw new Error(error.instancePath + ': ' + error.message);
   }
   const addresses = new Set();
   const commands = new Set();
-  const formulas = new Set();
+  const formulas = new Map();
   for (const formula of screen.formulas ?? []) {
     if (formulas.has(formula.name) || (formula.kind ?? 'scalar') !== 'scalar') {
       throw new Error('Expected a unique scalar formula: ' + formula.name);
     }
-    formulas.add(formula.name);
+    formulas.set(formula.name, Object.values(formula.bindings ?? {}));
     for (const address of Object.values(formula.bindings)) addresses.add(address);
   }
   const ids = new Set();
   function visit(node) {
     if (ids.has(node.id)) throw new Error('Duplicate widget id: ' + node.id);
     ids.add(node.id);
-    if (!Object.hasOwn(propsByType, node.type)) throw new Error('Unsupported preview widget: ' + node.type);
-    for (const key of Object.keys(node.props)) {
-      if (!propsByType[node.type].includes(key)) throw new Error(node.id + ': unsupported property ' + key);
-    }
-    if (node.type === 'geecs-set' && node.props.presets !== undefined &&
-        !(Array.isArray(node.props.presets) && node.props.presets.every(Number.isFinite))) {
-      throw new Error(node.id + ': expected numeric draft presets');
-    }
-    if (node.actions?.length) throw new Error(node.id + ': actions are unsupported');
-    if (['pv-label', 'geecs-readout', 'geecs-scaled-path'].includes(node.type)) addresses.add(node.props.pv);
-    if (node.props.visibleWhen) addresses.add(node.props.visibleWhen);
-    if (node.props.knownWhen) addresses.add(node.props.knownWhen);
-    if (['geecs-set', 'geecs-command'].includes(node.type)) {
-      if (node.type === 'geecs-set' || node.props.readback !== undefined) addresses.add(node.props.readback);
-      commands.add(node.props.target);
-      if (!/^geecs:\/\/[^/]+\/[^/]+(?:\/[^/]+)?$/.test(node.props.target) ||
-          (node.type === 'geecs-command' && !Number.isFinite(node.props.value))) {
-        throw new Error(node.id + ': expected a logical target and explicit command value');
-      }
-    }
-    if (node.type === 'geecs-scaled-path' && !(Array.isArray(node.props.points) &&
-        node.props.points.length >= 2 && node.props.points.every(point =>
-          Array.isArray(point) && point.length === 3 && point.every(Number.isFinite)))) {
-      throw new Error(node.id + ': expected [x, y, scale] path vertices');
+    for (const [key, value] of Object.entries(node.props)) {
+      const ref = profile.$defs[node.type].properties[key].$ref;
+      if (ref === '#/$defs/read') addresses.add(value);
+      if (ref === '#/$defs/write') commands.add(value);
     }
     for (const rule of node.rules ?? []) {
-      if (!geometry.has(rule.targetProperty) || !formulas.has(rule.formula)) {
-        throw new Error(node.id + ': expected a geometry rule with a named formula');
-      }
+      const inputs = formulas.get(rule.formula);
+      if (!inputs) throw new Error(node.id + ': expected a named scalar formula');
+      const sources = new Set(inputs.map(address =>
+        address.startsWith('geecs://') ? address.split('/').slice(0, 3).join('/') : address));
+      if (sources.size > 1) throw new Error(node.id + ': geometry uses multiple devices');
     }
     for (const child of node.children ?? []) visit(child);
   }

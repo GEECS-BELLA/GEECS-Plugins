@@ -165,11 +165,15 @@ def problems(
     group its recipe, a preset its trigger profile): the reader of that
     name would break, however the delete was made.
     """
+    from geecs_configurator.screen_ir_validation import screen_problems
+
+    paths, deleted = set(paths), set(deleted)
     store = DocumentStore(root)
     known = documents(store)
     stems = _run_by_stem(known)
     out = _deleted_problems(store, known, deleted)
-    for path in paths:
+    out.extend(screen_problems(root, paths, deleted))
+    for path in sorted(paths):
         if path in known:
             kind, experiment, doc_id = known[path]
             loaded = store.read(kind, experiment, doc_id)

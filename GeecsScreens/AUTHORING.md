@@ -40,7 +40,7 @@ Use synthetic device identities in public examples. Real screen content belongs
 in the private configs repository. Specify units and precision in the fixture,
 as the device view will supply them for an operator screen.
 
-The preview checks supported widget types and props against the list in [documents.mjs](documents.mjs).
+The preview and the configs gate use the same [pilot widget profile](../GEECS-Schemas/geecs_schemas/screen_ir/pilot.schema.json).
 
 A geometry rule targets `x`, `y`, `width`, or `height` and references a named
 scalar formula. Use the formula to translate a physical readback into pixels.
@@ -86,6 +86,7 @@ that work. The example's estimated edges are fixture data.
 ## Verify a change
 
 ```sh
+pnpm check examples/chicane.screen.json
 pnpm exec playwright install chromium
 pnpm test
 ```
@@ -93,6 +94,20 @@ pnpm test
 The browser test opens the example using the pinned renderer, selects the
 fixtures and checks the readback text, jaw geometry and request destinations.
 Opening an invalid screen reports the validation error.
+
+The local check uses the sibling fixture file to resolve reads and commands.
+In a configs checkout, validate a screen against its experiment's native and
+panel device files with the existing configs validator:
+
+```sh
+python -m geecs_configurator.validation --root . scanner_configs/experiments/Example/screens/power.screen.json
+```
+
+The gate rechecks an experiment's IR screens when either registry changes.
+It rejects an unknown role on a registered device, a wrong axis, and a
+command targeting a read-only role. Devices outside both registries are
+reported for resolution against the module's live DB roster. A fixture is
+never consulted by this gate.
 
 ## Upstream source
 
