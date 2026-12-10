@@ -47,9 +47,14 @@ deploy/render_units.sh /etc/geecs/site.env ~/deploy-staging GeecsCanopy/deploy/g
 sudo install -m 0644 ~/deploy-staging/geecs-canopy.service /etc/systemd/system/ && sudo systemctl daemon-reload
 dc build                                   # the derived image, FROM pin.py's digest
 dc run --rm api alembic upgrade head       # creates Canopy's schema (postgres starts first)
-dc run --rm -T api python scripts/create_key.py "geecs-module" -r -w   # its Token line → GEECS_CANOPY_SQUIRREL_KEY in secrets.env
+dc run --rm -T api python scripts/create_key.py "geecs-module" -r -w -f '*'   # its Token line → GEECS_CANOPY_SQUIRREL_KEY in secrets.env
 sudo systemctl enable --now geecs-canopy
 until curl -sf http://127.0.0.1:<port>/health >/dev/null; do sleep 3; done   # the api starts once postgres and redis are healthy
+```
+
+Run the [Squirrel service key check](#squirrel-service-key-check) before initializing the registry.
+
+```bash
 dc exec -T api geecs-canopy squirrel-sync --check; dc exec -T api geecs-canopy squirrel-sync   # the drift (exit 1 on a first install), then Squirrel's PV registry (section 3a)
 ```
 
@@ -70,11 +75,41 @@ Every other key is minted into Postgres, printed once:
 dc exec -T api python scripts/create_key.py "<app>" -r        # add -w only for a service key
 ```
 
+For a reader that accesses Squirrel directly, add `-f <facility-slug>` for the
+facility it reads, or `-f '*'` for a whole-registry reader. An empty grant
+returns no PV or snapshot rows.
+
 **Rule: no operator or front-end key ever carries Canopy
 `write`.** A key's `write` is key-wide: it reaches Hare's `PUT` and
 Squirrel's restore directly, around every guard of the GEECS module. Write
 keys are service keys only (the module itself, an ops script), never on a
 page, never handed to a person. Revocation is not instant (keys are cached).
+
+GEECS takes snapshots of the whole registry. Mint its Squirrel service key
+with the facility grant `-f '*'`. Migration `aecc42bb60da` grants it to keys
+already present when that revision runs. Newly minted keys default to an empty
+facility grant list.
+
+### Squirrel service key check
+
+Check the running module's own service key.
+The command exits successfully only for unrestricted facility access.
+
+```bash
+dc exec -T api python - <<'PYTHON'
+import os
+import httpx
+
+url = os.environ['GEECS_CANOPY_SQUIRREL_URL'] + '/v1/facilities/access'
+response = httpx.get(url, headers={'X-API-Key': os.environ['GEECS_CANOPY_SQUIRREL_KEY']})
+response.raise_for_status()
+raise SystemExit(0 if response.json()['unrestricted'] is True else 1)
+PYTHON
+```
+
+If the key lacks that grant, rotate the module key using section 3's grant,
+update `secrets.env`, recreate the API container, verify the replacement,
+and deactivate the superseded key.
 
 ## 3a. The device module (`/geecs`)
 
@@ -202,7 +237,7 @@ DB is off (exit 2), and more than ten removals in one run need `--yes`
 after reading the `--check` output. It needs
 `GEECS_CANOPY_SQUIRREL_URL` (the compose file sets it to this api) and
 `GEECS_CANOPY_SQUIRREL_KEY` in `secrets.env`: a key minted
-`create_key.py "geecs-module" -r -w`, the one write key in the fleet, held
+`create_key.py "geecs-module" -r -w -f '*'`, the one write key in the fleet, held
 by the module's process alone (without both, the preset routes answer 503
 `squirrel_unconfigured`). A snapshot carries no tags of its own, so the
 module keeps who saved it, its scope and the golden mark as lines of its
@@ -277,9 +312,15 @@ dc build && sudo systemctl stop geecs-canopy && dc run --rm api alembic upgrade 
 sudo systemctl start geecs-canopy                   # then the backend check of section 2
 ```
 
-Rollback, rehearsed on the sim before the bump: with the **newer** image
-still built and the unit stopped, `dc run --rm api alembic downgrade <noted revision>` (every
-migration at `0a5ee23` has a real `downgrade()`), then check out the
+Before accepting the upgrade, run the [Squirrel service key check](#squirrel-service-key-check).
+
+Keep facility assignments and key provisioning frozen during normal upgrade
+acceptance. Rolling back to the old pin's head (`e2a7c1f5b6d3`) removes
+facility scope from both keys and Squirrel data.
+If assignments or keys have changed, reconcile those changes before rollback.
+
+For rollback, stop the unit and use the **newer** image to run
+`dc run --rm api alembic downgrade <noted revision>`. Then check out the
 previous pin, re-render, `dc build`, restart. If a downgrade fails, stop the
 unit and restore the dump (`pg_restore --clean -p 5433 -U canopy -d canopy`).
 The wrapper app is the api command, so its self-test failing takes Hare,

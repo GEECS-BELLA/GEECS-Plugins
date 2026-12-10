@@ -32,6 +32,21 @@ def test_the_pin_and_the_site_reach_the_compose_file(tmp_path: Path) -> None:
     )
     assert api["image"] == f"geecs-canopy:{CANOPY_COMMIT}"
     assert api["environment"]["CANOPY_EPICS__BACKEND"] == "epics"
+    # The pre-upgrade service set, with Fox renamed. New upstream modules are opt-in.
+    modules = api["environment"]["CANOPY_MODULES"]
+    assert set(modules.split(",")) == {
+        "mole",
+        "hare",
+        "raccoon",
+        "vole",
+        "formula-engine",
+        "squirrel",
+        "magpie",
+        "jobs",
+        "converter",
+        "analytics",
+    }
+    assert compose["services"]["worker"]["environment"]["CANOPY_MODULES"] == modules
     assert "--root-path" in api["command"]
     assert all(s.get("network_mode") == "host" for s in compose["services"].values())
 
