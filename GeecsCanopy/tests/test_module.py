@@ -273,6 +273,13 @@ async def test_the_policy_is_parsed_once_while_its_text_is_unchanged(env, monkey
     assert len(parsed) == 2
 
 
+async def test_a_caller_that_changes_its_policy_changes_no_one_elses(env):
+    """The kept parse is shared state behind a write gate: each call gets a copy."""
+    first = await env.module.policy()
+    first.grants.clear()
+    assert (await put(env, "ps1", role="reset", value=1)).status_code == 200
+
+
 async def test_a_policy_edited_between_two_puts_judges_the_second(env):
     """The file is read on every call: a grant withdrawn on disk denies the very next put."""
     first = await put(env, "ps1", role="reset", value=1)

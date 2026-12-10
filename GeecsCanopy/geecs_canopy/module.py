@@ -195,7 +195,8 @@ class Module:
         that moment; the parse is reused while the text is unchanged. Every
         device read asks for the hazards, and parsing on each one held the
         module's process at full load under a busy screen (#1571). A text that
-        does not validate is never kept: it raises on every call.
+        does not validate is never kept: it raises on every call. Each call
+        gets its own copy, so no caller can change the policy the next one sees.
         """
         path = self.settings.folder / OPERATOR_POLICY_FILENAME
 
@@ -203,11 +204,11 @@ class Module:
             if not settled_exists(path):
                 return OperatorPolicy()
             text = path.read_text(encoding="utf-8")
-            if (kept := self._policy) is not None and kept[0] == text:
-                return kept[1]
-            policy = OperatorPolicy.from_text(text)
-            self._policy = (text, policy)
-            return policy
+            if (kept := self._policy) is None or kept[0] != text:
+                kept = self._policy = (text, OperatorPolicy.from_text(text))
+            return kept[1].model_copy(
+                deep=True
+            )  # each caller its own: the kept parse is never changed
 
         return await asyncio.wait_for(asyncio.to_thread(read), _READ_TIMEOUT_S)
 

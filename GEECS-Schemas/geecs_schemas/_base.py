@@ -133,7 +133,7 @@ class VersionedSchemaModel(SchemaModel):
                 raise ImportError(
                     "PyYAML is required to load YAML documents; geecs-schemas keeps it "
                     "out of its runtime dependencies (YAML is serialization, not the "
-                    "contract). Install pyyaml, or pass a .json file."
+                    "contract). Install pyyaml, or pass a .json file (from_text: json_format=True)."
                 ) from exc
             data = yaml.safe_load(text)
         # Only an EMPTY file is the empty document. A non-empty file whose root
