@@ -174,6 +174,9 @@ Who calls the route (server to server, HTTP only, no import edges):
    renderer is `geecs_portal.render` (a browser per set). Deploy: both
    extras on every install (`--extras "analysis render"`) and
    `playwright install chromium` as the service account (DEPLOYMENT.md).
+   The configurator is deployed with it: it judges fetched commits with its
+   own GEECS-Schemas, and on the PW box (2026-12-10) an older one refused the
+   first type with `plot_sets` and blocked saves until it was updated.
    As designed: `plot_sets:` on `ScanType`; the portal's
    `render` extra (Playwright); a render mode on `/plot/` and `/plot/images` that
    draws one scan from a set without saving and exposes the export functions;
