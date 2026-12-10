@@ -59,6 +59,7 @@ KINDS = {
     "motor": Kind("epics_motor", "device.html"),
     "supply": Kind("setpoint_device", "device.html"),
     "sensor": Kind("sensor", "device.html"),
+    "live_analysis": Kind("live_analysis", "device_live_analysis.html"),
     DB_KIND: Kind(None, "device.html"),
 }
 _WORD = {k.family_kind: word for word, k in KINDS.items() if k.family_kind}

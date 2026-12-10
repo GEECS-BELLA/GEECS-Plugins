@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "template": "live_analysis",
+  "kind": "live_analysis",
+  "description": "A GeecsLiveAnalysis soft IOC (GeecsLiveAnalysis/PV_CONTRACT.md): one recipe run on one stream's frames. Only the records every instance serves: its health, its identity, the sample and the steps, read only. Never its outputs: which values an instance computes is the IOC's to say, by name, in SampleLayout_RBV beside Sample_RBV (elements 0 and 1 the frame's id and flags), so no recipe-specific record is a role here. No writes: the Steps put and Revert stay off until the IOC has access security. Nothing archived from this file: the archive policy's native includes keep a live analysis's records.",
+  "roles": [
+    {"name": "connected", "suffix": "Connected_RBV", "type": "enum", "label": "stream"},
+    {"name": "stream_status", "suffix": "StreamStatus_RBV", "type": "readback", "label": "stream's last event", "text": "char_array"},
+    {"name": "received", "suffix": "Received_RBV", "type": "counter", "label": "frames received"},
+    {"name": "analysed", "suffix": "Analysed_RBV", "type": "counter", "label": "frames analysed"},
+    {"name": "dropped", "suffix": "Dropped_RBV", "type": "readback", "label": "frames dropped"},
+    {"name": "analysis_time", "suffix": "AnalysisTime_RBV", "type": "readback", "label": "analysis time", "units": "ms", "fresh_by": "analysed"},
+    {"name": "flags", "suffix": "Flags_RBV", "type": "readback", "label": "last frame's flags", "fresh_by": "analysed"},
+    {"name": "last_error", "suffix": "LastError_RBV", "type": "readback", "label": "last error", "text": "char_array"},
+
+    {"name": "recipe", "suffix": "Recipe_RBV", "type": "readback", "label": "recipe", "text": "char_array"},
+    {"name": "core", "suffix": "Core_RBV", "type": "readback", "label": "analysis core", "text": "char_array"},
+    {"name": "applied", "suffix": "Applied_RBV", "type": "readback", "label": "applied", "text": "char_array"},
+    {"name": "stream", "suffix": "Stream_RBV", "type": "readback", "label": "source stream", "text": "char_array"},
+    {"name": "sample_layout", "suffix": "SampleLayout_RBV", "type": "readback", "label": "sample layout", "text": "char_array", "level": "expert"},
+
+    {"name": "sample", "suffix": "Sample_RBV", "type": "array", "label": "sample", "read": "never"},
+
+    {"name": "steps", "suffix": "Steps_RBV", "type": "readback", "label": "steps running", "text": "char_array", "level": "expert"},
+    {"name": "edited", "suffix": "Edited_RBV", "type": "enum", "label": "steps"},
+    {"name": "revision", "suffix": "Revision_RBV", "type": "readback", "label": "steps revision", "level": "expert"},
+    {"name": "refused", "suffix": "Refused_RBV", "type": "readback", "label": "steps refused", "level": "expert"},
+    {"name": "settings_error", "suffix": "SettingsError_RBV", "type": "readback", "label": "settings error", "text": "char_array", "level": "expert"}
+  ],
+  "panel": {
+    "readings": ["connected", "stream_status", "received", "analysed", "dropped", "analysis_time", "flags", "last_error", "recipe", "core", "applied", "edited", "revision", "refused", "settings_error"]
+  }
+}

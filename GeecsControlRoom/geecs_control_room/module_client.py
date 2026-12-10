@@ -61,7 +61,7 @@ class ModuleClient:
         return await self._send("GET", path, params=params or None, **kw)
 
     async def devices(self) -> tuple[int, Any]:
-        """The roster: ``{experiment, devices: [{name, family, axes, state}]}``."""
+        """The roster: ``{experiment, devices: [{name, family, source, prefix, axes, state}]}``."""
         return await self.get("/devices")
 
     async def device(self, name: str, timeout: float | None = None) -> tuple[int, Any]:  # fmt: skip

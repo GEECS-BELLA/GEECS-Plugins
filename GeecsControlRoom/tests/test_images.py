@@ -88,7 +88,9 @@ class FakeCa:
     reads (the last repeats), ``image_counter_fails`` makes them raise.
     A trace (``traces.py``): ``floats_by`` the float32 arrays by PV (a missing
     one raises, as a silent PV), ``scalars`` a scalar by PV ahead of the rules
-    above (a channel count).
+    above (a channel count). A live analysis's sample (``samples.py``):
+    ``stamped_by`` its values and stamp by PV (a missing one raises),
+    ``texts`` a text by PV ahead of the JPEG's URL.
     """
 
     def __init__(self) -> None:
@@ -103,9 +105,13 @@ class FakeCa:
         self.scale_gate: asyncio.Event | None = None
         self.floats_by: dict[str, np.ndarray] = {}
         self.scalars: dict[str, float] = {}
+        self.stamped_by: dict[str, tuple[list[float], float | None]] = {}
+        self.texts: dict[str, str] = {}
 
     async def text(self, pv: str) -> str:
         self.calls.append(("text", pv))
+        if pv in self.texts:
+            return self.texts[pv]
         return "http://iochost.lab:8081/CAM1.MJPG.jpg"
 
     async def host(self, pv: str) -> str:
@@ -156,6 +162,14 @@ class FakeCa:
         if missing:
             raise TimeoutError(f"no answer from {missing[0]}")
         return [self.floats_by[pv][:count] for pv in pvs]
+
+    async def stamped(self, pv: str) -> tuple[list[float], float | None]:
+        self.calls.append(("stamped", pv))
+        if self.gate:
+            await self.gate.wait()
+        if pv not in self.stamped_by:
+            raise TimeoutError(f"no answer from {pv}")
+        return self.stamped_by[pv]
 
     def kinds(self) -> list[str]:
         """The reads by kind, the full scale's apart: ``counter`` / ``frame`` / ``scale`` / ``image_counter``."""

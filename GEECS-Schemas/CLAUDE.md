@@ -124,6 +124,15 @@ every write. A family file changes when its IOC template does;
 the pin that held the camera, scope, motor and supply files to the deleted
 GeecsPanels' suffix tables (web estate S2) is kept at the tag `web-estate-final`, not here.
 
+One family kind is no registry kind: `live_analysis` (`live_analysis.json`,
+a GeecsLiveAnalysis soft IOC, a `panel_devices.yaml` device only). Its
+family names the records every instance serves (`PV_CONTRACT.md`'s health,
+identity, sample and steps), read only, archived by none (the archive
+policy's native includes keep them), and **never an instance's outputs**:
+no recipe-specific record is a role, and no panel entry describes an
+output's shape. The IOC names its values itself (`SampleLayout_RBV` beside
+`Sample_RBV`, which is `read: never`, read by the Control Room's own route).
+
 A role's `read` decides who reads it, and the camera's raw-frame roles
 (`ad_camera_chain.json`, the Control Room's Raw view) are the case that
 needs it. `ARR` (`NDStdArrays`, `USHORT`) sits on the driver's own port, so

@@ -121,7 +121,8 @@ def build_app(module: Module, *, read_access: Callable[..., Any], squirrel_trans
     @app.get("/v1/devices", dependencies=read)
     async def roster() -> Any:
         listed = [
-            {"name": d.name, "family": d.family, "source": d.source}
+            # the prefix: what a PV a device serves begins with (a live analysis's stream names its source by it)
+            {"name": d.name, "family": d.family, "source": d.source, "prefix": d.prefix}
             | {"axes": list(d.axes), "state": view(d, module.tracker, stale)["state"]}
             for d in (await module.devices()).values()
         ]
