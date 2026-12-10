@@ -292,7 +292,6 @@
     // a fire of a shot already counted, shown beside it, never in it.
     var refired = p.refires ? " · " + p.refires + " refired" : "";
     $("lv-shots").textContent = done;
-    $("ag-shots").textContent = p.refires ? "+ " + p.refires + " refired" : "";
     $("lv-planned").textContent = total == null ? "—" : total;
     $("ag-planned").textContent = total == null ? (p.scan_number ? "not in the start document" : "") : "";
     $("meter-l").textContent = (total ? done + " / " + (p.plan_name === "optimize" ? "≤ " : "") + total + " shots" : (done ? done + " shots" : "—")) + refired;

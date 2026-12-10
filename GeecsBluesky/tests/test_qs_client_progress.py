@@ -359,12 +359,24 @@ def test_shots_done_counts_finished_shots_never_refires() -> None:
     assert (snap.shots_done, snap.refires) == (4, 3)
 
 
-def test_a_successful_stop_finishes_an_exhausted_last_shot() -> None:
+def test_a_successful_end_finishes_an_exhausted_last_shot() -> None:
+    """The last planned shot out of refires: the plan ended, so it is finished."""
     stream = ProgressStream()
-    _rows(stream, [_fire(1, True), _fire(1, False), _fire(2, False)])
+    stream.on_document("start", {"uid": "r", "plan_name": "count", "num_points": 2})
+    stream.on_document("descriptor", {"uid": "p", "name": "primary"})
+    for seq, row in enumerate([_fire(1, True), _fire(1, False), _fire(2, False)], 1):
+        stream.on_document("event", {"descriptor": "p", "seq_num": seq, "data": row})
     assert stream.snapshot().shots_done == 1
     stream.on_document("stop", {"run_start": "r", "exit_status": "success"})
     assert stream.snapshot().shots_done == 2
+
+
+def test_stop_leaves_the_cut_shot_unfinished() -> None:
+    """Stop ends a run in ``success`` too: a shot it cut short of the plan is not finished."""
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True), _fire(1, False)])  # 9 planned
+    stream.on_document("stop", {"run_start": "r", "exit_status": "success"})
+    assert stream.snapshot().shots_done == 1
 
 
 def test_an_aborted_stop_leaves_the_cut_shot_unfinished() -> None:
@@ -372,6 +384,16 @@ def test_an_aborted_stop_leaves_the_cut_shot_unfinished() -> None:
     _rows(stream, [_fire(1, True), _fire(1, False)])
     stream.on_document("stop", {"run_start": "r", "exit_status": "abort"})
     assert stream.snapshot().shots_done == 1
+
+
+def test_a_lost_row_is_healed_by_the_next() -> None:
+    """The feed is best-effort: a first-attempt row lost still counts from seq_num."""
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True)])
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 3, "data": _fire(1, True)}
+    )
+    assert stream.snapshot().shots_done == 3
 
 
 def test_a_new_run_resets_the_shot_count() -> None:

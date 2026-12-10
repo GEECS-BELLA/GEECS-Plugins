@@ -89,7 +89,8 @@ class RunProgress(BaseModel):
     refires: int = Field(
         default=0,
         description="Rows that fired a shot again (``attempt`` above 1): the "
-        "fires beyond the shots, each a real shot on the target",
+        "fires beyond the shots, whatever the cause (a required device missed, "
+        "or a pause for a fire nothing saw or a device down)",
     )
     state: Optional[str] = None
     exit_status: Optional[str] = None
@@ -473,17 +474,19 @@ class _ShotCount:
     """Finished shots and refires from the rows' ``attempt`` and ``complete``.
 
     The planned total counts shots; a strict run writes one row per fire,
-    refires included, so counting rows runs past it.  A row with
-    ``attempt`` 1 starts a shot; the shot is finished once a later row
-    starts the next one, its own row is complete, or the run stops (an
-    incomplete last attempt then ends it).  A shot out of refires shows as
-    finished only when the next shot's row arrives: the reducer does not
-    know the plan's refire budget.  Rows without ``attempt`` (an older or
-    another plan's run) are counted one per row, the highest ``seq_num``.
+    refires included, so counting rows runs past it.  Shots started are the
+    rows (the highest ``seq_num``, so a row lost from the best-effort feed is
+    healed by the next) less the refire rows seen (``attempt`` above 1); a
+    shot is finished once a later row starts the next one or its own row is
+    complete.  A shot out of refires shows as finished only when the next
+    shot's row arrives: the reducer does not know the plan's refire budget.
+    At a ``success`` stop an incomplete last shot counts only when it was
+    the last planned one (it ran out of refires): Stop also ends a run in
+    ``success``, and the shot it cut is not finished.  Rows without
+    ``attempt`` (an older run) are counted one per row.
     """
 
     def __init__(self) -> None:
-        self.started = 0  # rows with attempt 1
         self.refires = 0  # rows with attempt above 1
         self.open = False  # the latest shot's latest row is incomplete
         self.seq = 0  # the highest seq_num, for rows without attempt
@@ -498,9 +501,7 @@ class _ShotCount:
             if attempt is None:
                 continue
             self.rows_have_attempt = True
-            if attempt <= 1:
-                self.started += 1
-            else:
+            if attempt > 1:
                 self.refires += 1
             self.open = not bool(row.get("complete"))
 
@@ -509,8 +510,11 @@ class _ShotCount:
         if not self.rows_have_attempt:
             progress.shots_done = max(self.seq, progress.shots_done)
             return
-        unfinished = 1 if self.open and not self.stopped else 0
-        progress.shots_done = max(0, self.started - unfinished)
+        started = max(0, self.seq - self.refires)
+        planned = progress.planned_total
+        ran_out = self.stopped and planned is not None and started >= planned
+        unfinished = 1 if self.open and not ran_out else 0
+        progress.shots_done = max(0, started - unfinished)
         progress.refires = self.refires
 
 
