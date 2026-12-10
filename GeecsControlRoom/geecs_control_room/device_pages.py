@@ -471,10 +471,12 @@ def loop_frame(settings: Settings, kind: str, name: str, body: Optional[dict[str
         return None
     named = native.devices.get(entry.camera)
     family = load_families().get(named.family_template) if named else None
+    # catalogue's join rule: the family is the native entry's, and a panel row of another family makes it no kind's
+    also = panel.devices.get(entry.camera)
     is_camera = (
         bool(family)
         and _WORD.get(family.kind) == "camera"
-        and entry.camera not in panel.devices
+        and (also is None or also.family == named.family_template)
     )
     problem = None if is_camera else f"{entry.camera} is not a camera in this experiment's device files: no frame is asked for"  # fmt: skip
     return {"camera": entry.camera, "x": axes[0], "y": axes[1], "problem": problem}
