@@ -320,3 +320,86 @@ def test_a_count_reports_no_position() -> None:
     assert snap.shots_done == 1
     assert (snap.num_points, snap.step, snap.bin_number) == (None, None, None)
     assert snap.positions == []
+
+
+def _fire(attempt: int, complete: bool) -> dict:
+    return {"attempt": attempt, "complete": complete, "shot_index": 0}
+
+
+def test_shots_done_counts_finished_shots_never_refires() -> None:
+    """The planned total counts shots; a refire's row is a fire, not a shot."""
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True), _fire(1, False)])
+    snap = stream.snapshot()
+    # shot 2 missed its device and is being fired again: not finished yet
+    assert (snap.shots_done, snap.refires) == (1, 0)
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 3, "data": _fire(2, False)}
+    )
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 4, "data": _fire(3, True)}
+    )
+    snap = stream.snapshot()
+    assert (snap.shots_done, snap.refires) == (2, 2)
+    # a shot out of refires (its last row incomplete) is finished by the next
+    # shot's first row; an event page carries several rows as columns
+    stream.on_document(
+        "event_page",
+        {
+            "descriptor": "p",
+            "seq_num": [5, 6, 7],
+            "data": {
+                "attempt": [1, 2, 1],
+                "complete": [False, False, True],
+                "shot_index": [5, 6, 7],
+            },
+        },
+    )
+    snap = stream.snapshot()
+    assert (snap.shots_done, snap.refires) == (4, 3)
+
+
+def test_a_successful_end_finishes_an_exhausted_last_shot() -> None:
+    """The last planned shot out of refires: the plan ended, so it is finished."""
+    stream = ProgressStream()
+    stream.on_document("start", {"uid": "r", "plan_name": "count", "num_points": 2})
+    stream.on_document("descriptor", {"uid": "p", "name": "primary"})
+    for seq, row in enumerate([_fire(1, True), _fire(1, False), _fire(2, False)], 1):
+        stream.on_document("event", {"descriptor": "p", "seq_num": seq, "data": row})
+    assert stream.snapshot().shots_done == 1
+    stream.on_document("stop", {"run_start": "r", "exit_status": "success"})
+    assert stream.snapshot().shots_done == 2
+
+
+def test_stop_leaves_the_cut_shot_unfinished() -> None:
+    """Stop ends a run in ``success`` too: a shot it cut short of the plan is not finished."""
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True), _fire(1, False)])  # 9 planned
+    stream.on_document("stop", {"run_start": "r", "exit_status": "success"})
+    assert stream.snapshot().shots_done == 1
+
+
+def test_an_aborted_stop_leaves_the_cut_shot_unfinished() -> None:
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True), _fire(1, False)])
+    stream.on_document("stop", {"run_start": "r", "exit_status": "abort"})
+    assert stream.snapshot().shots_done == 1
+
+
+def test_a_lost_row_is_healed_by_the_next() -> None:
+    """The feed is best-effort: a first-attempt row lost still counts from seq_num."""
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True)])
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 3, "data": _fire(1, True)}
+    )
+    assert stream.snapshot().shots_done == 3
+
+
+def test_a_new_run_resets_the_shot_count() -> None:
+    stream = ProgressStream()
+    _rows(stream, [_fire(1, True), _fire(2, True)])
+    assert stream.snapshot().refires == 1
+    _rows(stream, [_fire(1, True)])
+    snap = stream.snapshot()
+    assert (snap.shots_done, snap.refires) == (1, 0)
