@@ -9,6 +9,9 @@ slice. The front end is designed from Canopy outward and from these
 surfaces; nothing from the parked geecs-web arc carries weight here.
 Delete when the surfaces it describes exist (`Planning/README.md`).
 
+The screen rules here apply to the Control Room YAML renderer. The parallel
+Canopy Screen IR pilot (#1565) is scoped in `GeecsScreens/CLAUDE.md`.
+
 ## 1. What operators have today
 
 Three kinds of surface, all LabVIEW, each a compiled program:

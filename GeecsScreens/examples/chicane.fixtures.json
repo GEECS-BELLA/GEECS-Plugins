@@ -58,5 +58,25 @@
         "precision": 2
       }
     }
+  },
+  {
+    "name": "Low jaw advanced",
+    "channels": {
+      "geecs://EnergySlit/position/high": {
+        "value": 0,
+        "units": "mm",
+        "precision": 2
+      },
+      "geecs://EnergySlit/position/low": {
+        "value": 1,
+        "units": "mm",
+        "precision": 2
+      },
+      "geecs://InnerSupply/current": {
+        "value": 1.25,
+        "units": "A",
+        "precision": 2
+      }
+    }
   }
 ]

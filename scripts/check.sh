@@ -44,7 +44,7 @@ cd "$REPO_ROOT"
 # breaking a dependent. So a green check.sh is not a promise that CI is
 # green, and never was.
 ROOT_ENV_PKGS="GEECS-Analysis ScanAnalysis GEECS-Data-Utils GEECS-Schemas"
-OWN_ENV_PKGS="GeecsBluesky GeecsCAGateway GeecsPvaGateway GEECS-Core GEECS-DataPortal GEECS-LogTriage GEECS-MCP GeecsLogbook GeecsScanner GeecsWebTheme GeecsArchiver GeecsCanopy GeecsControlRoom GeecsConfigurator GeecsAnalysisWorker GeecsLiveAnalysis GEECS-Interlocks"
+OWN_ENV_PKGS="GeecsScreens GeecsBluesky GeecsCAGateway GeecsPvaGateway GEECS-Core GEECS-DataPortal GEECS-LogTriage GEECS-MCP GeecsLogbook GeecsScanner GeecsWebTheme GeecsArchiver GeecsCanopy GeecsControlRoom GeecsConfigurator GeecsAnalysisWorker GeecsLiveAnalysis GEECS-Interlocks"
 
 MODE="changed"      # changed | all | lint
 BASE=""
@@ -362,6 +362,8 @@ run_suite() {
             poetry run pytest tests -m "not integration and not gui" --tb=short -q || [ $? -eq 5 ] ;;
         GEECS-Analysis|ScanAnalysis|GEECS-Data-Utils|GEECS-Schemas)
             poetry run pytest "$1/tests" -m "not integration and not gui" --tb=short -q ;;
+        GeecsScreens)
+            pnpm --dir GeecsScreens test ;;
         GeecsBluesky)
             (cd GeecsBluesky && run_bluesky_suite) ;;
         GeecsCAGateway|GeecsPvaGateway|GEECS-Core|GEECS-LogTriage|GEECS-MCP|GeecsLogbook|GeecsScanner|GeecsWebTheme|GeecsArchiver|GeecsCanopy|GeecsConfigurator|GeecsAnalysisWorker|GeecsLiveAnalysis|GEECS-Interlocks)

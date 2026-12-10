@@ -49,13 +49,21 @@ class PreviewError extends React.Component {
 }
 
 export function Preview({ screen, fixtures }) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => {
+    const name = new URLSearchParams(location.hash.slice(1)).get('fixture');
+    return Math.max(0, fixtures.findIndex(item => item.name === name));
+  });
+  function selectFixture(event) {
+    const next = Number(event.target.value);
+    history.replaceState(null, '', '#' + new URLSearchParams({ fixture: fixtures[next].name }));
+    setIndex(next);
+  }
   const fixture = fixtures[index];
   const { pv, formulas } = React.useMemo(() => fixtureServices(fixture.channels), [fixture]);
   return <>
     <header>
       <h1>{screen.metadata.title}</h1>
-      <label>Offline fixture <select value={index} onChange={e => setIndex(Number(e.target.value))}>
+      <label>Offline fixture <select value={index} onChange={selectFixture}>
         {fixtures.map((item, i) => <option key={i} value={i}>{item.name}</option>)}
       </select></label>
     </header>

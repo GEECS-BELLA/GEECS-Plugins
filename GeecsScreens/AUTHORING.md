@@ -35,14 +35,7 @@ Use synthetic device identities in public examples. Real screen content belongs
 in the private configs repository. Specify units and precision in the fixture,
 as the device view will supply them for an operator screen.
 
-The initial preview supports these types and props:
-
-| IR type | Props |
-|---|---|
-| `absolute-canvas` | `backgroundColor` |
-| `text-label` | `text`, `fontSize`, `foregroundColor` |
-| `rectangle` | `fill`, `fillColor`, `lineColor`, `lineWidth`, `cornerRadius` |
-| `pv-label` | `pv`, `fontSize` |
+The preview checks supported widget types and props against the list in [documents.mjs](documents.mjs).
 
 A geometry rule targets `x`, `y`, `width`, or `height` and references a named
 scalar formula. Use the formula to translate a physical readback into pixels.

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { createServer, normalizePath } from 'vite';
 import { checkDocuments } from './documents.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -41,7 +41,7 @@ const server = await createServer({
       });
     },
     handleHotUpdate({ file, server }) {
-      if (file === screenPath || file === fixturePath) {
+      if (file === normalizePath(screenPath) || file === normalizePath(fixturePath)) {
         server.ws.send({ type: 'full-reload' });
         return [];
       }
