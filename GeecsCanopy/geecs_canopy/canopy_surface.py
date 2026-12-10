@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 
 from geecs_canopy import pin
 
-VERIFIED_IMAGE = "ghcr.io/slaclab/canopy@sha256:219da36a98713bf524cd623d1364ead9eef95016fc474e15ab27fcc62d4d8abd"
+VERIFIED_IMAGE = "ghcr.io/slaclab/canopy@sha256:2d0d149d0eb0f2b438f32c64161346d4fc0bf32da1a464eb65d9bc6a9daf90f7"
 
 #: ``module:attribute[.attribute]``: the wrapper's imports, the broker methods it calls, the adapter's base.
 NAMES: tuple[str, ...] = tuple(
