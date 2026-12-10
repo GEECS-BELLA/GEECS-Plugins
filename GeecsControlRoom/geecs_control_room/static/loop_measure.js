@@ -2,7 +2,8 @@
 // only. Its readings (health, recipe, core and applied identity) and the steps running are the analysis's own
 // device, read as its page reads it: the module's device route and Hare, on this page's socket
 // (GeecsDevicePage.other). Its values are this server's sample route for it, named by the IOC's own layout,
-// asked at most twice a second while the tab is shown. The recipe's crop (loop_rules.js `roi`, from the steps)
+// asked at most twice a second while the tab is shown, and until its first answer whether shown or not (the
+// answer names the stream's source, which decides whether the crop is this camera's). The recipe's crop (loop_rules.js `roi`, from the steps)
 // is handed to the frame (GeecsLoopPage), tab shown or not. Nothing is written: the tab has no control.
 // The rules are live_analysis_rules.js's (the analysis page's own) and loop_rules.js's.
 (function () {
@@ -14,7 +15,8 @@
   const KIT = JSON.parse($("kit-state").textContent);
   const A = P.other(pane.dataset.analysis), POLL_MS = 500, TIMEOUT_MS = 5000;
   const camera = pane.dataset.camera || null;
-  let steered = null, source = null;
+  const HOLD_MS = 20000;
+  let steered = null, source = null, okAt = performance.now();
 
   function fill() {
     for (const el of pane.querySelectorAll("[data-an]")) {
@@ -28,7 +30,10 @@
     const steps = A.frame("steps"), text = steps && steps.connected !== false ? steps.value : undefined;
     if ($("an-steps")) $("an-steps").textContent = R.stepsText(text);
     const view = A.view();
-    if (view && view.ok) steered = typeof text === "string" ? L.roi(text) : null; // steps not read: no crop; the module silent: the last one held
+    // steps not read: no crop. The module silent: the last crop is held HOLD_MS (one missed poll is no reason to
+    // drop the box), then dropped: steps changed meanwhile would not be seen.
+    if (view && view.ok) { steered = typeof text === "string" ? L.roi(text) : null; okAt = performance.now(); }
+    else if (performance.now() - okAt > HOLD_MS) steered = null;
     crop();
   }
   // the crop handed to the frame, and the tab's word when the analysis's stream is another device's
@@ -64,8 +69,7 @@
     values.forEach((r, i) => { cells[i].textContent = R.shown(r.value); });
   }
   async function poll() {
-    if (document.hidden || (pane.hidden && asked)) return; // once at the start, shown or not: the stream's source decides the crop
-    asked = true;
+    if (document.hidden || (pane.hidden && asked)) return; // until one answer, shown or not: the stream's source decides the crop
     let got = null;
     try {
       await R.within(TIMEOUT_MS, async (signal) => {
@@ -77,7 +81,7 @@
         got = answer;
       });
     } catch (e) { say(e && e.message === "timed out" ? "the Control Room did not answer in time: the values held" : "the Control Room did not answer"); }
-    if (got) { source = (got.source && got.source.name) || null; crop(); }
+    if (got) { asked = true; source = (got.source && got.source.name) || null; crop(); }
     if (got) draw(got); // outside the request's try: a drawing fault is never reported as the server not answering
   }
   async function loop() { try { await poll(); } finally { setTimeout(loop, POLL_MS); } } // a drawing fault never ends the asking

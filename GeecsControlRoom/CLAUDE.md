@@ -608,7 +608,8 @@ the right.
   live analysis of the same file). It is the analysis's page in small,
   read only: the frame last analysed and its flags, the values by the
   IOC's own names (this server's `/api/devices/<analysis>/sample`, asked
-  only while the tab is shown), the readings the analysis's family lists,
+  while the tab is shown, and until its first answer shown or not: the
+  answer names the stream's source), the readings the analysis's family lists,
   the steps running, and a link to its page. A second device on a device
   page is `GeecsDevicePage.other(name)` (device.js): its own poll of the
   module's device route, its records on the page's one socket. The tab's
@@ -624,7 +625,8 @@ the right.
   put there), and there is no box when the steps are unread or cut, when
   a crop's bounds are physical, or when the analysis's stream is known to
   come from a device other than the row's `camera` (the sample route's
-  `source`), which the tab says.
+  `source`), which the tab says. While the module does not answer for
+  the analysis the last crop is held 20 s, then dropped.
 - Not drawn yet: what the analysis did to the frame, and its settings
   (the steps write stays off every page until the analysis IOC has access
   security). A sensor that is
