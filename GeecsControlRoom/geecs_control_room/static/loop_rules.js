@@ -74,5 +74,46 @@
   // A value's unit that is not pixels (a calibrated signal): the marks would be drawn at the wrong place, so they are not.
   const notPixels = (units) => (typeof units === "string" && units.trim() !== "" && !/^(px|pix|pixels?)$/i.test(units.trim()) ? units.trim() : null);
 
-  Object.assign(rules, { number, point, reasonWord, unusable, unjudged, marks, note, moved, chip, notPixels });
+  // The steps that keep a frame's geometry (GEECS-Analysis' own names): a sample stays where it was. Any other
+  // step before a crop (a rotation, one this page does not know) and the crop is no known rectangle of the raw frame.
+  const KEEPS = ["background_constant", "background_frame", "clip_above", "clip_below", "zero_below", "median", "gaussian", "vignette", "circular_mask", "crosshair_mask"];
+  // What the steps running (the analysis's Steps_RBV, a JSON list) crop the raw frame to: its `roi` steps in
+  // sample indices, each inside the one before. A crop's bounds are numpy's order, rows (y) then columns (x),
+  // each [low, high) with null an open side; the answer's sides are the raw frame's, null still open. null: no
+  // steps read, text that is not a JSON list (cut at the record's length), no crop, a crop in physical units or
+  // of a trace, or a crop after a step that is not in KEEPS.
+  function roi(text) {
+    let steps = null;
+    try { steps = JSON.parse(text); } catch (_) { return null; }
+    if (!Array.isArray(steps)) return null;
+    const side = (v) => v === null || v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
+    const inside = (lo, hi, a, b) => { // [a, b) of a span that starts at lo and ends at hi (null: open)
+      const from = (lo ?? 0) + (a ?? 0), to = b === null || b === undefined ? hi : (lo ?? 0) + b;
+      return [a === null || a === undefined ? lo : from, hi === null || to === null ? to : Math.min(to, hi)];
+    };
+    let crop = null, moved = false;
+    for (const s of steps) {
+      if (!s || typeof s !== "object") return null;
+      if (s.step !== "roi") { moved = moved || !KEEPS.includes(s.step); continue; }
+      const b = s.bounds;
+      if (moved || (s.units || "index") !== "index" || !Array.isArray(b) || b.length !== 2 || !b.every((p) => Array.isArray(p) && p.length === 2 && p.every(side))) return null;
+      const c = crop || { x0: null, x1: null, y0: null, y1: null };
+      const [x0, x1] = inside(c.x0, c.x1, b[1][0], b[1][1]), [y0, y1] = inside(c.y0, c.y1, b[0][0], b[0][1]);
+      crop = { x0, x1, y0, y1 };
+    }
+    return crop;
+  }
+  // The crop the frame may draw: none while the analysis's stream is known to come from another device than the
+  // frame's camera (`source`: the sample route's, null while unread or unknown: the row's pairing is then taken).
+  const cropOn = (crop, source, camera) => (source && camera && source !== camera ? null : crop);
+  // That crop as a rectangle of a width × height frame, in pixel edges: an open side is the frame's, a side past
+  // the frame is cut to it. null with no crop, no frame, or a crop that holds no pixel of this frame.
+  function roiRect(crop, width, height) {
+    if (!crop || !(width > 0) || !(height > 0)) return null;
+    const x0 = Math.min(crop.x0 ?? 0, width), x1 = Math.min(crop.x1 ?? width, width);
+    const y0 = Math.min(crop.y0 ?? 0, height), y1 = Math.min(crop.y1 ?? height, height);
+    return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+  }
+
+  Object.assign(rules, { number, point, reasonWord, unusable, unjudged, marks, note, moved, chip, notPixels, KEEPS, roi, cropOn, roiRect });
 })(typeof module === "object" ? module.exports : (window.GeecsLoopRules = {}));

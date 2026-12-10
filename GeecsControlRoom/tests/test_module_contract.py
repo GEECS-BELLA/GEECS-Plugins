@@ -967,6 +967,45 @@ async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
     assert {(r["role"], r["axis"]) for r in roles} >= {("value", "x"), ("value", "y"), ("setpoint_applied", "x"), ("setpoint_applied", "y")}  # fmt: skip
 
 
+async def test_a_loop_whose_row_names_an_analysis_shows_it_in_a_measurement_tab(
+    db_room,
+) -> None:
+    """The loop page with an analysis: a third tab, read only, asking this server's sample route for the analysis (never the loop), its readings marked for the tab's own script (never the rail's), and no control of the analysis."""
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1, analysis: an}\n  an: {family: live_analysis, prefix: "bench:an:"}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    page = (await db_room.client.get("/device/loop/stab")).text
+    assert 'id="tab-measure" data-tab="measure" aria-controls="pane-measure"' in page
+    pane = page[page.index('id="pane-measure"') : page.index('id="write-out"')]
+    assert 'data-analysis="an" data-camera="Cam1" data-sample-url="/api/devices/an/sample"' in pane  # fmt: skip
+    assert (
+        'id="an-source" hidden' in pane
+    )  # said when the analysis's stream is another device's
+    assert 'href="/device/live_analysis/an"' in pane
+    for role in ("connected", "analysed", "dropped", "recipe", "core", "applied", "edited"):  # fmt: skip
+        assert f'data-an="{role}"' in pane
+    # the rail fills `data-ro` and writes `data-role` from the loop: the analysis's tab carries neither
+    assert "data-ro=" not in pane and "data-role=" not in pane and "<input" not in pane and "<button" not in pane  # fmt: skip
+    assert 'id="an-steps"' in pane and 'id="loop-frame-crop" hidden' in page
+    for script in ("/static/loop_rules.js", "/static/live_analysis_rules.js", "/static/loop_measure.js"):  # fmt: skip
+        assert page.count(f'src="{script}"') == 1
+    assert page.index('src="/static/loop_page.js"') < page.index('src="/static/loop_measure.js"')  # fmt: skip
+    # a loop naming none has two tabs and none of this
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y]}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    page = (await db_room.client.get("/device/loop/stab")).text
+    assert "pane-measure" not in page and "loop_measure.js" not in page and "live_analysis_rules.js" not in page  # fmt: skip
+
+
 async def test_a_loop_whose_camera_is_no_camera_says_so_and_asks_for_no_frame(
     db_room,
 ) -> None:

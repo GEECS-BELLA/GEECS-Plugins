@@ -31,7 +31,14 @@ from urllib.parse import quote
 import yaml
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
-from geecs_schemas import AUTO_GROUP, FamilyFile, load_families
+from geecs_schemas import (
+    AUTO_GROUP,
+    FamilyFile,
+    NativeDevices,
+    PanelDevice,
+    PanelDevices,
+    load_families,
+)
 from geecs_web_theme.web import root_of
 from pydantic import ValidationError
 
@@ -451,23 +458,30 @@ async def resolve(module: ModuleClient, kind: str, name: str) -> tuple[int, dict
     return 200, {"pane": None, "device": body, "family": family, "tables": rows, "trace": trace_roles(family), "trends": trends, "shared": shared} | drawn  # fmt: skip
 
 
-def loop_frame(settings: Settings, kind: str, name: str, body: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:  # fmt: skip
-    """A loop page's frame: the camera its panel row names and the two axes that are the frame's x and y; ``None`` for any other kind, an unresolved device, a row naming no camera, or device files that cannot be read. A named device that is no registry camera is a ``problem`` the page says, and it asks for no frame.
+def loop_extras(settings: Settings, kind: str, name: str, body: Optional[dict[str, Any]]) -> dict[str, Any]:  # fmt: skip
+    """What a loop page draws beside the loop, from its panel row: ``frame`` (:func:`loop_frame`) and ``analysis`` (:func:`loop_analysis`), each ``None`` for any other kind, an unresolved device, a device with no panel row, or device files that cannot be read. One read of the files for both."""
+    none = {"frame": None, "analysis": None}
+    if kind != "loop" or not body:
+        return none
+    try:
+        panel, native = registry(settings.experiment_dir)
+    except (ValidationError, yaml.YAMLError, OSError):
+        return none
+    entry = panel.devices.get(name)
+    if entry is None:
+        return none
+    return {"frame": loop_frame(panel, native, entry, list(body.get("axes") or [])), "analysis": loop_analysis(panel, entry)}  # fmt: skip
+
+
+def loop_frame(panel: PanelDevices, native: NativeDevices, entry: PanelDevice, axes: list[str]) -> Optional[dict[str, Any]]:  # fmt: skip
+    """A loop page's frame: the camera its panel row names and the two axes that are the frame's x and y; ``None`` for a row naming no camera or a loop of one axis. A named device that is no registry camera is a ``problem`` the page says, and it asks for no frame.
 
     The frame is the camera's raw one (``/api/devices/<camera>/frame.raw``,
     § "The raw frame": the driver's, before any transform), since a loop's
     values are raw pixels: the page draws it untransformed and puts the
     loop's own values and targets on it. Nothing here reads the camera.
     """
-    if kind != "loop" or not body:
-        return None
-    try:
-        panel, native = registry(settings.experiment_dir)
-    except (ValidationError, yaml.YAMLError, OSError):
-        return None
-    entry = panel.devices.get(name)
-    axes = list(body.get("axes") or [])
-    if entry is None or not entry.camera or len(axes) < 2:
+    if not entry.camera or len(axes) < 2:
         return None
     named = native.devices.get(entry.camera)
     family = load_families().get(named.family_template) if named else None
@@ -480,6 +494,25 @@ def loop_frame(settings: Settings, kind: str, name: str, body: Optional[dict[str
     )
     problem = None if is_camera else f"{entry.camera} is not a camera in this experiment's device files: no frame is asked for"  # fmt: skip
     return {"camera": entry.camera, "x": axes[0], "y": axes[1], "problem": problem}
+
+
+def loop_analysis(panel: PanelDevices, entry: PanelDevice) -> Optional[dict[str, Any]]:  # fmt: skip
+    """A loop page's analysis: the live analysis its panel row names, and the readings its page lists (the analysis's family's ``panel.readings`` as that device serves them: role, label, units); ``None`` for a row naming none.
+
+    The device files, once valid, name a live analysis of the same file
+    (GEECS-Schemas' ``PanelDevices``), so there is no problem to say. The
+    page reads the analysis as its own page does: the module's device route
+    and Hare for the readings and the steps, this server's sample route for
+    the values. Nothing here reads it, and the page writes nothing to it.
+    """
+    named = panel.devices.get(entry.analysis) if entry.analysis else None
+    family = load_families().get(named.family) if named else None
+    if family is None:
+        return None
+    roles = {r.name: r for r in named.resolve(family)}
+    listed = family.panel.readings if family.panel else []
+    readings = [{"role": n, "label": roles[n].label, "units": roles[n].units or ""} for n in listed if n in roles]  # fmt: skip
+    return {"name": entry.analysis, "readings": readings, "steps": "steps" in roles, "sample": "sample" in roles}  # fmt: skip
 
 
 def router(settings: Settings) -> APIRouter:
@@ -529,6 +562,6 @@ def router(settings: Settings) -> APIRouter:
         rows, problem = await rows_of(settings, request.app.state.module, kind)
         view = {"kind": kind, "name": name, "rows": rows, "problem": problem}
         status, context = await resolve(request.app.state.module, kind, name)
-        return page(request, status, **view, **context, frame=loop_frame(settings, kind, name, context.get("device")))  # fmt: skip
+        return page(request, status, **view, **context, **loop_extras(settings, kind, name, context.get("device")))  # fmt: skip
 
     return r

@@ -84,7 +84,10 @@
     return String(value);
   }
 
-  Object.assign(rules, { FIRST_VALUE, CAP, readings, flagWords, frameKey, record, trendTrace, shown, sourceLine, stepsText, within: C.within });
+  // Whether an answer is a sample (the route's body): an answer that is not (a proxy's page) is said, never drawn.
+  const isSample = (body) => !!body && Array.isArray(body.names) && Array.isArray(body.values);
+
+  Object.assign(rules, { isSample, FIRST_VALUE, CAP, readings, flagWords, frameKey, record, trendTrace, shown, sourceLine, stepsText, within: C.within });
 })(
   typeof module === "object" ? module.exports : (window.GeecsLiveAnalysisRules = {}),
   typeof module === "object" ? require("./camera_rules.js") : window.GeecsCameraRules,

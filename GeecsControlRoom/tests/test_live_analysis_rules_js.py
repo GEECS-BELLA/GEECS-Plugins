@@ -44,6 +44,9 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     # the steps as text, one step a line
     ("steps: one a line", "stepsText", ['[{"bounds":[[1,2],[3,4]],"step":"roi"},{"step":"background"}]'], '{"bounds":[[1,2],[3,4]],"step":"roi"}\n{"step":"background"}'),
     ("steps: none", "stepsText", ["[]"], "no steps"),
+    ("isSample: the route's body", "isSample", [{"names": ["UniqueId"], "values": [1]}], True),
+    ("isSample: an answer that is not one (a proxy's page read as {})", "isSample", [{}], False),
+    ("isSample: nothing", "isSample", [None], False),
     ("steps: cut text shown as served", "stepsText", ['[{"step":"ro'], '[{"step":"ro'),
     ("steps: unread", "stepsText", [None], "—"),
     # values shown by the camera page's rule

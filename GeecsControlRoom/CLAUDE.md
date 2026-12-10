@@ -86,6 +86,9 @@ geecs_control_room/
   static/loop_frame.js, loop_rules.js   the loop page's frame (device_loop.html): the camera's raw frame
                     (frame.raw of the camera the loop's panel row names) with the loop's measured position and
                     target on it; the rules pure
+  static/loop_measure.js   the loop page's Measurement tab: the live analysis the loop's panel row names,
+                    read only (its readings and steps through GeecsDevicePage.other, its values from the
+                    sample route), and the recipe's crop handed to the frame
   static/trend.js, trend_rules.js   the settables page's trends: one Plotly plot per trend of the family's panel,
                     the past from trends.py, each line extended from GeecsDevicePage's frames; the rules pure
   static/device_writes.js   a device page's write path (operator, hazard dialog, one list at a time,
@@ -559,9 +562,7 @@ the right.
   again whenever what is above it changes height), and the one window
   choice passed to every trend section (a section an axis: one read for
   that axis's plots; with a picture the Operate and Controller tabs each
-  hold one, so an axis is read twice). A further tab (the
-  measurement: what the analysis did to the frame, its recipe) waits on
-  the live analysis's family.
+  hold one, so an axis is read twice).
 - **The frame is the camera's raw one**, this server's
   `/api/devices/<camera>/frame.raw` (§ "The raw frame"), asked at most
   twice a second with `If-None-Match`, drawn **untransformed**: a loop on
@@ -591,8 +592,9 @@ the right.
   page's does.
 - **A `camera` that is no registry camera** (`catalogue`'s kind) is said
   on the page, which then asks for no frame.
-- **The page is outside the data path** (geecs-epics decision 24): it
-  reads the loop, never the analysis's sample, and every rule that keeps a
+- **The page is outside the data path** (geecs-epics decision 24):
+  nothing it reads feeds the loop (the Measurement tab shows the
+  analysis's sample, for display only), and every rule that keeps a
   closed loop safe is the loop's own. A page that is closed changes
   nothing a loop does.
 - `loop_frame` (device_pages.py) reads the row; `loop_frame.js` polls,
@@ -601,8 +603,33 @@ the right.
   map, `paint` and fit: one ask and one paint for both pages); `loop_rules.js` holds the rules
   (where a mark goes, the note, the chip), each with a row in
   `test_loop_rules_js.py`.
-- Not drawn yet, each the analysis's to serve first: the recipe's ROI,
-  what the analysis did to the frame, and its settings. A sensor that is
+- **The Measurement tab** is drawn where the loop's panel row names an
+  `analysis` (`device_pages.loop_analysis`; the device files guarantee a
+  live analysis of the same file). It is the analysis's page in small,
+  read only: the frame last analysed and its flags, the values by the
+  IOC's own names (this server's `/api/devices/<analysis>/sample`, asked
+  while the tab is shown, and until its first answer shown or not: the
+  answer names the stream's source), the readings the analysis's family lists,
+  the steps running, and a link to its page. A second device on a device
+  page is `GeecsDevicePage.other(name)` (device.js): its own poll of the
+  module's device route, its records on the page's one socket. The tab's
+  readings carry `data-an`, never `data-ro` or `data-role`: device_rail.js
+  fills and writes this page from the loop, and the two devices share role
+  names (`steps`). No write goes to the analysis from this page.
+- **The recipe's ROI on the frame** is what the steps running crop the
+  raw frame to: the `roi` steps in sample indices, each inside the one
+  before (`loop_rules.js` `roi`, `roiRect`; rows then columns, half-open).
+  The page derives it, so it draws only what it is sure of: every step
+  before a crop must be one `loop_rules.js` lists as keeping the frame's
+  geometry (`KEEPS`: a step GEECS-Analysis adds is not on it until it is
+  put there), and there is no box when the steps are unread or cut, when
+  a crop's bounds are physical, or when the analysis's stream is known to
+  come from a device other than the row's `camera` (the sample route's
+  `source`), which the tab says. While the module does not answer for
+  the analysis the last crop is held 20 s, then dropped.
+- Not drawn yet: what the analysis did to the frame, and its settings
+  (the steps write stays off every page until the analysis IOC has access
+  security). A sensor that is
   no camera (a wavefront sensor, a scope) has no picture here yet: its
   loop page has the trends on the left.
 

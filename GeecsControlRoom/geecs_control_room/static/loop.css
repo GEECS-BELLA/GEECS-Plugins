@@ -43,3 +43,10 @@
 .kit .loop-page .loop-trends .trends.follows .tools .field{display:none}
 .kit .loop-page .loop-trends .trend .trend-plot{height:150px}
 .kit .loop-page .loop-left .loop-trends .trend .trend-plot{height:190px}
+/* the Measurement tab: the analysis the loop steers on, read only; a long text (a recipe's identity, an error) wraps */
+.kit .loop-page .loop-frame header .key.crop{color:var(--trace-3)}
+.kit .loop-page .loop-frame header .key[hidden]{display:none}
+.kit .loop-page .loop-measure .measure-head{align-items:center;gap:10px}
+.kit .loop-page .loop-measure .an-readings .read{white-space:normal;word-break:break-word;justify-content:flex-end}
+.kit .loop-page .loop-measure .steps{white-space:pre-wrap;word-break:break-all;max-height:30vh;overflow:auto;margin:0}
+.kit .loop-page .loop-measure [hidden]{display:none}

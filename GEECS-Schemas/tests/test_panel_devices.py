@@ -336,3 +336,39 @@ def test_only_a_feedback_loop_names_a_camera() -> None:
     d = doc()
     d["devices"]["U_Tiny"]["camera"] = "Cam1"
     _refused(d, "only a feedback loop names a camera")
+
+
+# ---- a feedback loop's analysis: the live analysis its page shows beside it
+def _with_analysis(**more: object) -> dict:
+    return {"devices": {"stab": {"family": "loop_contract", "prefix": "bench:stab:", "axes": ["x", "y"], "analysis": "an"},
+                        "an": {"family": "live_analysis", "prefix": "bench:an:"}, **more}}  # fmt: skip
+
+
+def _checked(d: dict) -> PanelDevices:
+    return PanelDevices.model_validate(d, context={"families": load_families()})
+
+
+def test_a_loop_may_name_the_live_analysis_it_steers_on() -> None:
+    assert _loops().devices["stab"].analysis is None
+    assert _checked(_with_analysis()).devices["stab"].analysis == "an"
+
+
+def test_a_loops_analysis_is_a_live_analysis_of_the_same_file() -> None:
+    d = _with_analysis()
+    del d["devices"]["an"]
+    with pytest.raises(ValidationError, match="its analysis 'an' is not a device of this file"):  # fmt: skip
+        _checked(d)
+    d = _with_analysis(an={"family": "loop_contract", "prefix": "bench:an:", "axes": ["x"]})  # fmt: skip
+    with pytest.raises(ValidationError, match="its analysis 'an' is no live analysis"):
+        _checked(d)
+    d = _with_analysis()
+    d["devices"]["stab"]["analysis"] = "stab"
+    with pytest.raises(ValidationError, match="a loop is not its own analysis"):
+        _checked(d)
+
+
+def test_only_a_feedback_loop_names_an_analysis() -> None:
+    d = _with_analysis()
+    d["devices"]["an"]["analysis"] = "stab"
+    with pytest.raises(ValidationError, match="only a feedback loop names an analysis"):
+        _checked(d)
