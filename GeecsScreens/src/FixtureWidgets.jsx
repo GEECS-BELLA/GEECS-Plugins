@@ -1,0 +1,69 @@
+import React, { createContext, useContext, useState } from 'react';
+import { widgetRegistry } from '@slaclab/canopy-screen-widgets';
+
+export const FixtureContext = createContext(null);
+
+function Readout({ props }) {
+  const { channels } = useContext(FixtureContext);
+  const sample = channels[props.pv];
+  const state = sample.state ?? 'live';
+  let text = 'Unknown';
+  if (state !== 'unknown') {
+    text = props.labels?.[sample.value] ?? [sample.value.toFixed(sample.precision), sample.units].join(' ').trim();
+    if (state === 'stale') text += ' · Stale';
+  }
+  return <output className="readout" aria-label={props.label} data-state={state}
+    style={{ fontSize: props.fontSize, color: state === 'live' ? props.foregroundColor : undefined }}>{text}</output>;
+}
+
+function UnknownShape({ props, layout }) {
+  return <span className="unknown-shape" role="img" aria-label={props.label + ' unknown'}>{layout.width >= 80 && 'Unknown'}</span>;
+}
+
+function ScaledPath({ id, props, layout }) {
+  const { channels, drawingAvailable } = useContext(FixtureContext);
+  const sample = channels[props.pv];
+  const gate = props.visibleWhen && channels[props.visibleWhen];
+  const reference = props.knownWhen && channels[props.knownWhen];
+  if (!drawingAvailable || (reference && !reference.value) || [sample, gate, reference].some(s => s && s.state && s.state !== 'live')) {
+    return <UnknownShape props={props} layout={layout} />;
+  }
+  if (gate && !gate.value) return null;
+  const points = props.points.map(([x, y, factor]) => [x, y + factor * sample.value].join(',')).join(' ');
+  return <svg role="img" aria-label={props.label} data-shape={id} width={layout.width} height={layout.height}>
+    <polyline points={points} fill="none" stroke={props.lineColor} strokeWidth={props.lineWidth} />
+  </svg>;
+}
+
+function Control({ props }) {
+  const { channels, targets, locked, send } = useContext(FixtureContext);
+  const [draft, setDraft] = useState('');
+  const [reply, setReply] = useState('');
+  const numeric = props.value === undefined;
+  const sample = channels[props.readback];
+  const disabled = locked[props.target] || !targets?.includes(props.target) || (sample?.state && sample.state !== 'live');
+  const reason = locked[props.target] ?? (!targets?.includes(props.target) ? 'Target unavailable' : 'Readback ' + sample?.state);
+  function submit(event) {
+    event.preventDefault();
+    if (disabled || (numeric && (!draft.trim() || !Number.isFinite(Number(draft))))) return;
+    const { code, message } = send(props.target, numeric ? Number(draft) : props.value);
+    setReply(message);
+    if (numeric && code === 'accepted') setDraft('');
+  }
+  return <form className="fixture-control" onSubmit={submit}>
+    {numeric && <input type="number" aria-label={props.label} placeholder={sample.units} required
+      step="any" min={props.min} max={props.max} disabled={!!disabled} value={draft}
+      onChange={event => { setDraft(event.target.value); setReply(''); }} />}
+    <button className={props.tone} disabled={!!disabled} type="submit" title={disabled ? reason : props.label}>{numeric ? 'Set' : props.label}</button>
+    {props.presets && <div className="draft-presets" aria-label="Draft values">{props.presets.map(value =>
+      <button type="button" key={value} disabled={!!disabled} onClick={() => { setDraft(String(value)); setReply(''); }}>{value} {sample.units}</button>
+    )}</div>}
+    <small role="status">{disabled ? reason : reply}</small>
+  </form>;
+}
+
+export function registerFixtureWidgets() {
+  for (const [type, component] of Object.entries({
+    'geecs-unknown': UnknownShape, 'geecs-readout': Readout, 'geecs-set': Control, 'geecs-command': Control, 'geecs-scaled-path': ScaledPath,
+  })) widgetRegistry.register({ type, component });
+}

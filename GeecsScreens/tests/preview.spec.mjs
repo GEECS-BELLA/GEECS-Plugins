@@ -5,42 +5,125 @@ import { checkDocuments } from '../documents.mjs';
 function example(extension) {
   return JSON.parse(readFileSync(new URL('../examples/chicane.' + extension + '.json', import.meta.url)));
 }
+async function choose(page, label) {
+  await page.getByLabel('Offline fixture').selectOption({ label });
+}
 
-test('a fixture change moves only the jaw it names', async ({ page }) => {
-  const requests = new Set();
-  page.on('request', request => requests.add(new URL(request.url()).hostname));
+test('fixture motion and transmission are independent', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByText('1.25 A')).toBeVisible();
-  const jaw = page.locator('[data-testid=screen-root] div[style*="left: 425px"][style*="top: 56px"]');
-  const lowJaw = page.locator('[data-testid=screen-root] div[style*="left: 425px"][style*="width: 20px"]:not([style*="top: 56px"])');
-  async function checkLowJaw(top, height) {
-    await expect(lowJaw).toHaveCSS('top', top);
-    await expect(lowJaw).toHaveCSS('height', height);
+  const shape = id => page.locator('[data-shape="' + id + '"] polyline');
+  const points = id => shape(id).getAttribute('points');
+  const upper = await points('highJaw');
+  const lower = await points('lowJaw');
+  const beam = await points('incoming');
+  async function ordinate(id, index) {
+    return shape(id).evaluate((line, i) => {
+      const point = line.points.getItem(i);
+      return new DOMPoint(point.x, point.y).matrixTransform(line.getScreenCTM()).y;
+    }, index);
   }
-  await checkLowJaw('174px', '50px');
-  await expect(jaw).toHaveCSS('height', '60px');
-  await page.getByLabel('Offline fixture').selectOption({ label: 'High jaw advanced' });
+  async function passesSlit() {
+    const beamY = await ordinate('incoming', 3);
+    return beamY > await ordinate('highJaw', 1) && beamY < await ordinate('lowJaw', 0);
+  }
+  expect(await passesSlit()).toBe(true);
+  await choose(page, 'High jaw advanced');
+  await expect(shape('highJaw')).not.toHaveAttribute('points', upper);
+  await expect(shape('lowJaw')).toHaveAttribute('points', lower);
+  await expect(shape('outgoing')).toHaveCount(0);
+  expect(await passesSlit()).toBe(false);
+  await choose(page, 'Low jaw advanced');
+  await expect(shape('lowJaw')).not.toHaveAttribute('points', lower);
+  await expect(shape('highJaw')).toHaveAttribute('points', upper);
+  await choose(page, 'Inner current changed');
   await page.reload();
-  await expect(page.getByLabel('Offline fixture')).toHaveValue('1');
-  await checkLowJaw('174px', '50px');
-  await expect(jaw).toHaveCSS('height', '76px');
-  await expect(page.getByText('2.00 mm')).toBeVisible();
-  await page.getByLabel('Offline fixture').selectOption({ label: 'Inner current changed' });
-  await expect(page.getByText('2.75 A')).toBeVisible();
-  await expect(jaw).toHaveCSS('height', '60px');
-  await checkLowJaw('174px', '50px');
-  await page.getByLabel('Offline fixture').selectOption({ label: 'Low jaw advanced' });
-  await checkLowJaw('166px', '58px');
-  await expect(jaw).toHaveCSS('height', '60px');
-  expect([...requests]).toEqual(['127.0.0.1']);
+  await expect(shape('incoming')).not.toHaveAttribute('points', beam);
+  await expect(shape('highJaw')).toHaveAttribute('points', upper);
+  await expect(shape('lowJaw')).toHaveAttribute('points', lower);
+  await expect(shape('outgoing')).toBeVisible();
+  expect(await passesSlit()).toBe(true);
 });
 
-test('refuses an unsupported widget or an unresolved fixture binding', () => {
+test('an unreferenced jaw still has a step count and relative controls', async ({ page }) => {
+  await page.goto('/');
+  await choose(page, 'Unreferenced jaws');
+  for (const [axis, count] of [['High', 175], ['Low', -80]]) {
+    await expect(page.getByLabel(axis + ' counted steps')).toHaveText(count + ' steps');
+    await expect(page.getByLabel(axis + ' jaw reference')).toHaveText('Unreferenced');
+    await expect(page.getByRole('img', { name: axis + '-energy jaw unknown' })).toBeVisible();
+    await expect(page.locator('[data-shape="' + axis.toLowerCase() + 'Jaw"]')).toHaveCount(0);
+    await expect(page.getByRole('spinbutton', { name: axis + ' relative move' })).toBeEnabled();
+  }
+  await choose(page, 'Low step count unknown');
+  await expect(page.locator('[data-shape="highJaw"]')).toBeVisible();
+  await expect(page.locator('[data-shape="lowJaw"]')).toHaveCount(0);
+});
+
+test('commands require deliberate input and report the selected offline outcome', async ({ page }) => {
+  const requests = [];
+  page.on('request', r => requests.push([r.method(), new URL(r.url()).hostname]));
+  await page.goto('/');
+  const input = page.getByRole('spinbutton', { name: 'Set R56' });
+  const log = page.locator('footer');
+  await page.getByRole('button', { name: '800 µm' }).click();
+  await expect(input).toHaveValue('800');
+  await input.blur();
+  await expect(log).toContainText('Commands stay');
+  await input.press('Enter');
+  await expect(log).toContainText('Accepted · geecs://Compression/r56_sp ← 800');
+  await expect(input).toHaveValue('');
+  await expect(page.getByLabel('R56 readback')).toHaveText('400 µm');
+  for (const [name, result] of [['Command denied', 'Denied'], ['Command refused', 'Refused'], ['Response lost', 'journal'], ['Dispatched', 'not settled']]) {
+    await choose(page, name);
+    const jog = page.getByRole('button', { name: '+100 steps', exact: true }).last();
+    await jog.click();
+    await expect(log).toContainText(result);
+    if (['Dispatched', 'Response lost'].includes(name)) await expect(jog).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Stop low' })).toBeEnabled();
+  }
+  await choose(page, 'Target unavailable');
+  await expect(page.getByRole('button', { name: 'Stop low' })).toBeDisabled();
+  await choose(page, 'Low step count unknown');
+  await expect(page.getByRole('spinbutton', { name: 'Low relative move' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Stop low' }).click();
+  await expect(log).toContainText('Accepted · geecs://EnergySlit/stop/low ← 1');
+  await choose(page, 'Stale readback');
+  await expect(input).toBeDisabled();
+  await expect(page.getByLabel('R56 readback')).toContainText('Stale');
+  await choose(page, 'Unknown readback');
+  await expect(page.getByLabel('Inner pair current')).toHaveText('Unknown');
+  await choose(page, 'Drawing unknown');
+  await expect(page.getByLabel('Upstream beam unknown')).toBeVisible();
+  await expect(page.locator('[data-shape]')).toHaveCount(0);
+  expect(requests.every(([method, host]) => method === 'GET' && host === '127.0.0.1')).toBe(true);
+});
+
+test('validates widget contracts and fixture bindings', () => {
   const screen = example('screen');
   const fixtures = example('fixtures');
   expect(() => checkDocuments(screen, fixtures)).not.toThrow();
+  expect(() => checkDocuments(screen, {})).toThrow(/fixture cases/);
+  const set = screen.root.children.find(n => n.type === 'geecs-set');
+  const original = set.props.target;
+  set.props.target += '_typo';
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/No fixture declares/);
+  set.props.target = original;
+  delete fixtures.channels['geecs://EnergySlit/count/high'];
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/count\/high/);
   screen.root.children[0].type = 'pv-slider';
   expect(() => checkDocuments(screen, fixtures)).toThrow(/Unsupported preview widget/);
-  delete fixtures[0].channels['geecs://InnerSupply/current'];
-  expect(() => checkDocuments(example('screen'), fixtures)).toThrow(/InnerSupply/);
+});
+
+test('a geometry rule loses its shape when its source becomes stale', async ({ page }) => {
+  const screen = example('screen');
+  const pv = 'geecs://Axis/position';
+  const shape = screen.root.children[0];
+  screen.root.children = [shape];
+  screen.formulas = [{ name: 'offset', kind: 'scalar', expression: 'P', bindings: { P: pv } }];
+  shape.rules = [{ id: 'shift', name: 'shift', targetProperty: 'x', formula: 'offset', default: 0 }];
+  const fixtures = [{ name: 'Stale', channels: { [pv]: { value: 4, units: 'mm', precision: 0, state: 'stale' } } }];
+  checkDocuments(screen, fixtures);
+  await page.route('**/preview-documents.json', r => r.fulfill({ json: { screen, fixtures } }));
+  await page.goto('/');
+  await expect(page.getByLabel(shape.id + ' unknown')).toBeVisible();
 });

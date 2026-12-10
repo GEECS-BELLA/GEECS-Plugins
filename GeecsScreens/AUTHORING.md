@@ -11,7 +11,7 @@ pnpm preview examples/chicane.screen.json
 
 Open the printed loopback URL. Choose **High jaw advanced** to move the upper
 jaw. Choose **Inner current changed** to change the supply readback while both
-jaws retain their reference positions. The viewport scrolls when the authored
+jaw edges stay in place. The viewport scrolls when the authored
 canvas is wider than the window. Initial dependency installation needs network
 access. The preview itself uses local files.
 
@@ -19,12 +19,17 @@ access. The preview itself uses local files.
 
 Edit the JSON directly. A widget's `geometry` gives its position and dimensions
 in pixels. Change a label's position, save the document, and the preview reloads.
-This first example is a compact 872 × 392 drawing. It makes no assumption about
-the size of an operator's display.
+The chicane targets a 1440 × 1100 viewport. Its 1384 × 916 canvas leaves
+room for the fixture picker and command outcome. The layout uses 16 px
+panel gutters, 12–14 px captions, 18–29 px readbacks and a 52 px primary value.
 
-Each screen `name.screen.json` has a sibling `name.fixtures.json`. Each fixture
-has a name and a `channels` object. Its keys are the addresses used in readouts
-and formula bindings. Rename a binding in the screen and in **each** fixture.
+Each screen `name.screen.json` has a sibling `name.fixtures.json`. A fixture document can be a flat list or a shared `channels` object with
+a `targets` list and named `cases`. Each case replaces the samples it lists
+and can override the available targets. Its keys are the addresses used in readouts
+and formula bindings. Rename a read binding in the screen, base channels and case overrides.
+Rename a write binding in the screen and target catalog, including overrides.
+Flat fixture lists declare available targets per case. Drawings without controls
+need only their channels.
 For example:
 
 ```json
@@ -39,8 +44,44 @@ The preview checks supported widget types and props against the list in [documen
 
 A geometry rule targets `x`, `y`, `width`, or `height` and references a named
 scalar formula. Use the formula to translate a physical readback into pixels.
-The chicane example binds each jaw to its own position. The horizontal line
-marks the beamline axis. This drawing does not predict beam transmission.
+The chicane scales the current into a beam deflection and each referenced edge estimate into a jaw location. Each scaled-path vertex is a triple of x, y and pixels per readback unit.
+The downstream segment uses a separate transmission indicator. Selecting
+**High jaw advanced** supplies a step count, an estimated edge and an intercepted
+beam. **Drawing unknown** replaces the driven geometry with hatching.
+
+A numeric set uses a target and a readback. Presets fill its draft. Enter
+or Set submits it. A command button sends its explicit numeric value once
+per activation. Choose **Command refused**, **Dispatched** or **Response
+lost**, then activate a control to see its outcome. **Target unavailable**
+disables controls. Stale and unknown samples carry their state at the
+readout. Command replies are simulated in memory. Selecting a fixture
+changes the readbacks and clears the previous fixture's commands and drafts.
+An accepted numeric submission clears its draft. A pending or unknown
+outcome locks that target for this fixture. A separate Stop target remains
+available after an uncertain move. An explicit-value command can omit a
+readback when the command is independent of that reading, as with Stop when
+the step count is unknown. Target availability still applies. The preview never retries a command.
+
+## Authoring when a backend signal is missing
+
+For each value in a mockup, identify its source, units and reference. In the
+chicane example, the motion backend reports counted steps per jaw. Relative moves use steps. Placing
+a jaw edge on the schematic requires a physical reference and a position
+estimate in µm. A counter reading of zero does not establish that reference.
+
+The chicane models the proposed signals with synthetic `estimatedEdge` and
+`referenced` bindings for each jaw. Its path maps the illustrative edge
+coordinate to pixels only while that jaw is referenced. Choose **Unreferenced
+jaws**: the counters and relative move controls remain usable, each jaw is
+labelled **Unreferenced**, and hatching marks the region of uncertain geometry.
+Use `knownWhen` to require a valid position for a path and `visibleWhen`
+when an absent path is meaningful, as with an intercepted beam. The transmission
+indicator has its own fixture signal independent of the jaw estimates.
+
+Use fixtures to demonstrate both the intended display and what the operator
+can use before a signal exists. Track the missing signal with the backend
+owner. Reference entry, calibration and validity across restarts belong in
+that work. The example's estimated edges are fixture data.
 
 ## Verify a change
 
@@ -57,7 +98,8 @@ Opening an invalid screen reports the validation error.
 
 `vendor/` carries the runtime and widget build inputs and the license from
 [slaclab/canopy-screen-runtime at fe317d2](https://github.com/slaclab/canopy-screen-runtime/tree/fe317d2b0806e7f2cb56362f45cb129921d3a9b8).
-The preview uses those packages unchanged. Their build configs resolve the
+The runtime's irMap.ts passes unrecognized geecs-prefixed types to the widget
+registry. This is the only vendor patch. The offline widgets live in src/FixtureWidgets.jsx. Their build configs resolve the
 shared TypeScript config two levels above each package. Keep that layout when
-updating the pin. The package lock pins the published client, React bindings
+updating the pin and reapply the registry pass-through before running the browser tests. The package lock pins the published client, React bindings
 and Screen IR packages. Include `vendor/LICENSE.md` with any distribution.

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer, normalizePath } from 'vite';
-import { checkDocuments } from './documents.mjs';
+import { checkDocuments, expandFixtures } from './documents.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const [input = 'examples/chicane.screen.json', ...extra] = process.argv.slice(2);
@@ -16,7 +16,7 @@ async function documents() {
   const screen = JSON.parse(await readFile(screenPath, 'utf8'));
   const fixtures = JSON.parse(await readFile(fixturePath, 'utf8'));
   checkDocuments(screen, fixtures);
-  return { screen, fixtures };
+  return { screen, fixtures: expandFixtures(fixtures) };
 }
 
 await documents();

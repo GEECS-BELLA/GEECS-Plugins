@@ -1,9 +1,23 @@
 @import '../../GeecsWebTheme/geecs_web_theme/static/theme.css';
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: Inter, system-ui, sans-serif; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 2rem; padding: 1rem 2rem; border-bottom: 1px solid var(--rule); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 2rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--rule); }
 h1 { margin: 0; font-size: 1.25rem; }
 label { display: flex; gap: .75rem; align-items: center; color: var(--slate); }
 select { font: inherit; padding: .35rem .5rem; border: 1px solid var(--rule); border-radius: .25rem; color: var(--ink); background: var(--surface); }
-.canvas { padding: 1.5rem; overflow: auto; }
+.canvas { overflow: auto; }
 .canvas > div { margin: auto; }
+header, footer { max-width: 1420px; margin: auto; }
+footer { padding: .6rem 1.5rem; color: var(--slate); font-size: .875rem; }
+.readout { display: flex; height: 100%; align-items: center; font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.readout[data-state=stale], .readout[data-state=unknown], .unknown-shape { color: var(--warn); }
+.unknown-shape { display: grid; height: 100%; place-items: center; background: repeating-linear-gradient(135deg, var(--surface) 0 5px, var(--rule) 5px 7px); }
+.fixture-control { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.fixture-control input, .fixture-control button { font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--slate); border-radius: 8px; padding: 5px 12px; height: 36px; }
+.fixture-control input { min-width: 0; width: 7rem; }
+.fixture-control button { cursor: pointer; }
+.fixture-control button:disabled { cursor: default; opacity: .65; }
+.fixture-control small { flex-basis: 100%; color: var(--warn); font-size: 12px; }
+.draft-presets { display: flex; gap: 5px; flex-basis: 100%; }
+.draft-presets button { font-size: 12px; padding: 3px 8px; height: 28px; }
+.fixture-control .stop { color: var(--ink); background: var(--accent-soft); border-color: var(--accent); }

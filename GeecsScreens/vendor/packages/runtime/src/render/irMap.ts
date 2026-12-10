@@ -9,7 +9,7 @@
 // NOT handled here (the renderer special-cases them before lookup):
 //  - `absolute-canvas` → a chrome-less positioned container (no component)
 //  - `embedded-display` → recursive screen embedding
-//  - `unknown-widget` and any unmapped IR type → labeled placeholder box
+//  - `unknown-widget` and unmapped types without a facility registry entry → labeled placeholder box
 //
 // `related-display-button` renders as a plain button; its open-display
 // navigation action is not wired in runtime v0.1 (the viewer owns routing).
@@ -333,7 +333,8 @@ export function mapIRWidget(
   irProps: Record<string, unknown>
 ): MappedWidget | undefined {
   const entry = TYPE_MAP[type];
-  if (!entry) return undefined;
+  // Facility widgets are resolved by the renderer's registry lookup.
+  if (!entry) return type.startsWith('geecs-') ? { type: type as WidgetType, props: { ...irProps } } : undefined;
 
   const props: WidgetProps = {};
   entry.map(irProps, props);
