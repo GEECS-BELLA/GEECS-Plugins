@@ -21,6 +21,7 @@
 .kit .loop-page .loop-pane[hidden]{display:none}
 .kit .loop-page .loop-big{display:flex;gap:28px}
 .kit .loop-page .loop-big .big{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+.kit .loop-page .loop-big .big .ro{font-size:26px;font-weight:600}
 .kit .loop-page table.loop-table{width:100%;border-collapse:collapse}
 .kit .loop-page table.loop-table td,.kit .loop-page table.loop-table th{padding:3px 8px;font-size:12px;vertical-align:top}
 .kit .loop-page table.loop-table td.num,.kit .loop-page table.loop-table th.num{text-align:right}
