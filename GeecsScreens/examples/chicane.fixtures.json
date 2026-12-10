@@ -178,6 +178,17 @@
       "name": "Response lost",
       "channels": {},
       "outcome": "unknown"
+    },
+    {
+      "name": "Jaw position unknown",
+      "channels": {
+        "geecs://EnergySlit/position/low": {
+          "value": 0,
+          "units": "steps",
+          "precision": 0,
+          "state": "unknown"
+        }
+      }
     }
   ]
 }

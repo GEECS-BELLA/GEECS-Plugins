@@ -56,7 +56,7 @@ export function checkDocuments(screen, fixtures) {
     if (['pv-label', 'geecs-readout', 'geecs-scaled-path'].includes(node.type)) addresses.add(node.props.pv);
     if (node.props.visibleWhen) addresses.add(node.props.visibleWhen);
     if (['geecs-set', 'geecs-command'].includes(node.type)) {
-      addresses.add(node.props.readback);
+      if (node.type === 'geecs-set' || node.props.readback !== undefined) addresses.add(node.props.readback);
       commands.add(node.props.target);
       if (!/^geecs:\/\/[^/]+\/[^/]+(?:\/[^/]+)?$/.test(node.props.target) ||
           (node.type === 'geecs-command' && !Number.isFinite(node.props.value))) {

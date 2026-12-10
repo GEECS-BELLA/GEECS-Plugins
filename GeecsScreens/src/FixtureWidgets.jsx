@@ -40,8 +40,8 @@ function Control({ props }) {
   const [reply, setReply] = useState('');
   const numeric = props.value === undefined;
   const sample = channels[props.readback];
-  const disabled = locked[props.target] || !targets?.includes(props.target) || (sample.state && sample.state !== 'live');
-  const reason = locked[props.target] ?? (!targets?.includes(props.target) ? 'Target unavailable' : 'Readback ' + sample.state);
+  const disabled = locked[props.target] || !targets?.includes(props.target) || (sample?.state && sample.state !== 'live');
+  const reason = locked[props.target] ?? (!targets?.includes(props.target) ? 'Target unavailable' : 'Readback ' + sample?.state);
   function submit(event) {
     event.preventDefault();
     if (disabled || (numeric && (!draft.trim() || !Number.isFinite(Number(draft))))) return;

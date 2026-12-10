@@ -58,7 +58,9 @@ readout. Command replies are simulated in memory. Selecting a fixture
 changes the readbacks and clears the previous fixture's commands and drafts.
 An accepted numeric submission clears its draft. A pending or unknown
 outcome locks that target for this fixture. A separate Stop target remains
-available after an uncertain move. The preview never retries a command.
+available after an uncertain move. An explicit-value command can omit a
+readback when the command is independent of that reading, as with Stop when
+the jaw position is unknown. Target availability still applies. The preview never retries a command.
 
 ## Verify a change
 

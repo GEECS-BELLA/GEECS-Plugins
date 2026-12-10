@@ -1270,7 +1270,6 @@
         },
         "props": {
           "target": "geecs://EnergySlit/stop/high",
-          "readback": "geecs://EnergySlit/position/high",
           "label": "Stop high",
           "value": 1,
           "tone": "stop"
@@ -1397,7 +1396,6 @@
         },
         "props": {
           "target": "geecs://EnergySlit/stop/low",
-          "readback": "geecs://EnergySlit/position/low",
           "label": "Stop low",
           "value": 1,
           "tone": "stop"

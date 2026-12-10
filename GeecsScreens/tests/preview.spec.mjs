@@ -68,6 +68,10 @@ test('commands require deliberate input and report the selected offline outcome'
   }
   await choose(page, 'Target unavailable');
   await expect(page.getByRole('button', { name: 'Stop low' })).toBeDisabled();
+  await choose(page, 'Jaw position unknown');
+  await expect(page.getByRole('spinbutton', { name: 'Low relative move' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Stop low' }).click();
+  await expect(log).toContainText('Accepted · geecs://EnergySlit/stop/low ← 1');
   await choose(page, 'Stale readback');
   await expect(input).toBeDisabled();
   await expect(page.getByLabel('R56 readback')).toContainText('Stale');
