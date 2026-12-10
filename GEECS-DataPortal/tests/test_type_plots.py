@@ -175,6 +175,9 @@ class TestTypes:
         (tmp_path / "broken.yaml").write_text("recipes: [a, a]\n")
         (tmp_path / "blank.yaml").write_text("")
         (tmp_path / "notes.txt").write_text("not a type")
+        (tmp_path / "other.yml").write_text(
+            "recipes: [a]\n"
+        )  # the configurator writes .yaml only
         loaded = type_plots.load_scan_types(tmp_path)
         assert list(loaded) == ["blank", "energy"]
         assert loaded["energy"].title("energy") == "Energy scan"
@@ -340,3 +343,70 @@ class TestDraft:
         job = _wait(portal, "empty")
         assert job["state"] == "no_data" and "UC_Missing" in job["error"], job
         assert _drafts(logbook) == []
+
+
+class Racing(TestClient):
+    """The logbook, with a person acting just before the poster's next PATCH lands."""
+
+    before_patch = None
+
+    def patch(self, url, **kwargs):
+        act, self.before_patch = self.before_patch, None
+        if (
+            act is not None
+            and (kwargs.get("json") or {}).get("editor") == type_plots.AUTHOR
+        ):
+            act(url.rsplit("/", 1)[-1])
+        return super().patch(url, **kwargs)
+
+
+@pytest.fixture()
+def racing(logbook: TestClient) -> Racing:
+    return Racing(logbook.app, base_url=URL)
+
+
+def _person_edits(logbook: TestClient):
+    def act(entry_id: str) -> None:
+        current = logbook.get(f"/api/entries/{entry_id}").json()
+        logbook.patch(
+            f"/api/entries/{entry_id}",
+            json={
+                "body_md": "Mine now.\n",
+                "editor": "Bo",
+                "expected_version": current["version"],
+            },  # fmt: skip
+        ).raise_for_status()
+
+    return act
+
+
+def _person_keeps(logbook: TestClient):
+    def act(entry_id: str) -> None:
+        logbook.post(f"/api/entries/{entry_id}/status", json={"status": "kept"}).raise_for_status()  # fmt: skip
+
+    return act
+
+
+class TestRace:
+    """A person's save between the poster's read and its write wins: the post moves to a new draft."""
+
+    @pytest.mark.parametrize("person", [_person_edits, _person_keeps])
+    def test_a_save_landing_before_the_rewrite_is_never_overwritten(
+        self, scan_folder, configs, racing, person
+    ):
+        portal, _ = _portal(scan_folder, configs, racing)
+        _post(portal)
+        draft_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        racing.before_patch = person(racing)
+        _post(portal)
+        job = _wait(portal)
+        assert job["state"] == "done", job
+        fresh_id = job["artifacts"][0].removeprefix("entry/")
+        assert fresh_id != draft_id
+        theirs = racing.get(f"/api/entries/{draft_id}").json()
+        if person is _person_edits:
+            assert theirs["body_md"] == "Mine now.\n" and theirs["edited_by"] == "Bo"
+        else:
+            assert theirs["status"] == "kept" and "![" in theirs["body_md"]
+        fresh = racing.get(f"/api/entries/{fresh_id}").json()
+        assert fresh["status"] == "draft" and fresh["body_md"].count("![") == 4

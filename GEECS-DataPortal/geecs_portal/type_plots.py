@@ -44,7 +44,7 @@ from typing import Optional
 
 import httpx
 import yaml
-from geecs_schemas import STORAGE_ROOT_PATHS, ScanType
+from geecs_schemas import KIND_STORAGE, STORAGE_ROOT_PATHS, ScanType
 from geecs_schemas.log_entry import EntryCreate
 from geecs_schemas.scan_type import SCAN_TYPE_STEM, SCAN_TYPES_FOLDER
 from pydantic import ValidationError
@@ -71,7 +71,9 @@ KIND = "agent_draft"
 #: The most figures one post carries (a type of many recipes, each a few summaries).
 MAX_FIGURES = 24
 
-_SUFFIXES = (".yaml", ".yml")
+#: What the configurator writes and lists (``KIND_STORAGE``): a file it
+#: cannot open is never offered here either.
+_SUFFIXES = KIND_STORAGE["scan_type"].suffixes
 
 
 def scan_types_folder(configs_root: Path, experiment: str) -> Path:
@@ -95,15 +97,15 @@ def load_scan_types(folder: Optional[Path]) -> dict[str, ScanType]:
         if path.suffix not in _SUFFIXES or not path.is_file():
             continue
         if not SCAN_TYPE_STEM.match(path.stem):
-            logger.info("scan type %s: the name cannot be a logbook tag; skipped", path)
-            continue
-        if path.stem in types:  # foo.yaml beside foo.yml: the written form wins
+            logger.warning(
+                "scan type %s: the name cannot be a logbook tag; skipped", path
+            )
             continue
         try:
             raw = yaml.safe_load(path.read_text(encoding="utf-8"))
             types[path.stem] = ScanType.model_validate({} if raw is None else raw)
         except (OSError, yaml.YAMLError, ValidationError) as exc:
-            logger.info("scan type %s does not load; skipped: %s", path, exc)
+            logger.warning("scan type %s does not load; skipped: %s", path, exc)
     return types
 
 

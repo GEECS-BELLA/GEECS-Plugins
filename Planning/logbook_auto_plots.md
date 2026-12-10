@@ -161,7 +161,10 @@ Who calls the route (server to server, HTTP only, no import edges):
    `type-plots`, and a person's edit makes the next post a new draft, as a
    keep does; a type posts every summary a recipe draws (no per-recipe
    `summaries:` pick yet) and no example type ships until real ones are named.
-   Review: adversarial (writes and an HTTP contract).
+   Review: adversarial (writes and an HTTP contract). Owed from its review:
+   each post uploads its figures again and the logbook has no attachment
+   delete, so a rewritten draft keeps earlier uploads unreferenced; a
+   logbook attachment delete (or reuse by name and size) closes it.
 2. **XY plots and Images grids.** `plot_sets:` on `ScanType`; the portal's
    `render` extra (Playwright); a render mode on `/plot/` and `/plot/images` that
    draws one scan from a set without saving and exposes the export functions;

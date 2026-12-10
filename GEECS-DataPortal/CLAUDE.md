@@ -913,6 +913,13 @@ they left open is here, for Sam at the promotion PR to `master`.
   2026-11-23), so a named set can be a configs-repo file saved through the
   configurator; for the maintainer to confirm. The portal still keeps every
   set in its settings folder until it reads and saves the repo's.
+- **A fourth write: a scan type's plots into the logbook** (the author,
+  2026-12-10; #1572): the charter's fourth exception above, for the
+  maintainer to confirm. The portal now writes `agent_draft` entries authored
+  `type-plots` and rewrites their bodies in place while nobody else has
+  touched them. Each post uploads its figures again, and the logbook has no
+  attachment delete, so a rewritten draft keeps its earlier uploads,
+  unreferenced, until one exists.
 - **A run's status word has three tables**: the scanner (`EXIT_WORDS`:
   abort → failed), the logbook (`KIT_STATE`: aborted → degraded) and the
   portal (`app.run_state`: abort → degraded, no stop document → unknown);
