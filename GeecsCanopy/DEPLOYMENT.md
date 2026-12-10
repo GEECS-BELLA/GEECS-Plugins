@@ -77,8 +77,9 @@ keys are service keys only (the module itself, an ops script), never on a
 page, never handed to a person. Revocation is not instant (keys are cached).
 
 GEECS takes snapshots of the whole registry. Mint its Squirrel service key
-with the facility grant `-f '*'`. The migration gives existing keys that
-grant. Newly minted keys default to an empty facility grant list.
+with the facility grant `-f '*'`. Migration `aecc42bb60da` grants it to keys
+already present when that revision runs. Newly minted keys default to an empty
+facility grant list. Verify the installed service key after upgrade (section 5).
 
 ## 3a. The device module (`/geecs`)
 
@@ -281,8 +282,28 @@ dc build && sudo systemctl stop geecs-canopy && dc run --rm api alembic upgrade 
 sudo systemctl start geecs-canopy                   # then the backend check of section 2
 ```
 
-Keep facility assignments and key provisioning frozen during the upgrade
-acceptance window. Downgrading removes facility scope from keys and data.
+Before accepting the upgrade, check the running module's own service key.
+The command exits successfully only for unrestricted facility access.
+
+```bash
+dc exec -T api python - <<'PYTHON'
+import os
+import httpx
+
+url = os.environ['GEECS_CANOPY_SQUIRREL_URL'] + '/v1/facilities/access'
+response = httpx.get(url, headers={'X-API-Key': os.environ['GEECS_CANOPY_SQUIRREL_KEY']})
+response.raise_for_status()
+raise SystemExit(0 if response.json()['unrestricted'] is True else 1)
+PYTHON
+```
+
+If the key lacks that grant, rotate the module key using section 3's grant,
+update `secrets.env`, recreate the API container, verify the replacement,
+and deactivate the superseded key.
+
+Keep facility assignments and key provisioning frozen during normal upgrade
+acceptance. Rolling back to the old pin's head (`e2a7c1f5b6d3`) removes
+facility scope from both keys and Squirrel data.
 If assignments or keys have changed, reconcile those changes before rollback.
 
 For rollback, stop the unit and use the **newer** image to run
