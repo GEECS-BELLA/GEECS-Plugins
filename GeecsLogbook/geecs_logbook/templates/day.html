@@ -152,6 +152,15 @@
           {{ fact('Range', '%g → %g' % (s.start, s.end)) }}
         {% else %}{{ fact('Range', none) }}{% endif %}
         {{ fact('Step size', '%g' % s.step_size if s.step_size is not none else none) }}
+        {# The shots recorded (the s-file's rows; 0 for a scan that ended
+           without one), the plan beside them when the two differ; the plan
+           alone, marked, while an unfinalised scan has no s-file yet. #}
+        {% if s.shots_taken is not none %}
+          {{ fact('Shots', s.shots_taken if s.shots_planned in (none, s.shots_taken)
+                  else '%d of %d planned' % (s.shots_taken, s.shots_planned)) }}
+        {% elif s.shots_planned is not none %}
+          {{ fact('Shots', '%d planned' % s.shots_planned) }}
+        {% else %}{{ fact('Shots', none) }}{% endif %}
         {{ fact('Shots per step', s.shots_per_step) }}
         {{ fact('Plan', s.plan) }}
         {{ fact('Mode', s.mode) }}

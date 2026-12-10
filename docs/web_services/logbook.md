@@ -16,7 +16,9 @@ and the [Data Portal](data_portal.md) (8200).
 `/day/2026-09-11` is that day's document. Every scan folder that exists
 for the day appears as a block with its number, mode, shot count, status,
 start time, saved devices and description, read from the scan folder
-when the page loads. Nothing has to be created first: a scan shows up in
+when the page loads. The shot count is the shots recorded (the s-file's
+rows), followed by the plan when the two differ ("7 of 10 planned"). It
+reads "10 planned" while the scan is still recording. Nothing has to be created first: a scan shows up in
 the log because its folder exists, and the logbook itself stores none of
 those facts, so they can never disagree with the data.
 

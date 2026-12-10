@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from datetime import date, datetime
 
@@ -1120,3 +1121,69 @@ def test_the_day_list_names_what_each_scan_stepped():
         f"/day/{TEST_DAY.isoformat()}", params={"filter": "hpd stage"}
     ).text
     assert "Scan 002" in found and "Scan 001" not in found
+
+
+class TestShotsColumn:
+    """The day table's Shots: the shots recorded, the plan beside or alone."""
+
+    @staticmethod
+    def _catalog(stops: dict) -> FakeCatalog:
+        catalog = FakeCatalog()
+        for n, stop in stops.items():
+            detail = catalog.details[f"uid-{n:03d}"]
+            catalog.details[f"uid-{n:03d}"] = RunDetail(
+                summary=summary_from_metadata(
+                    detail.start_doc["uid"], detail.start_doc, stop
+                ),
+                start_doc=detail.start_doc,
+                stop_doc=stop,
+                data=detail.data,
+            )
+        return catalog
+
+    @staticmethod
+    def _cell(html: str, number: int) -> str:
+        row = html[html.index(f'data-scan="{number}"') :]
+        row = row[: row.index("</tr>")]
+        return re.sub(
+            r"\s+",
+            " ",
+            re.sub(r"<[^>]+>", "", row.split('class="num"')[1].split("</td>")[0][1:]),
+        ).strip()
+
+    def test_recorded_short_of_the_plan_and_still_recording(self):
+        catalog = self._catalog(
+            {
+                1: {},  # no stop document: still recording
+                2: {"exit_status": "abort", "num_events": {"primary": 7}},
+            }
+        )
+        client = _client(catalog, default_experiment="Undulator")
+        html = client.get(f"/day/{TEST_DAY.isoformat()}").text
+        assert self._cell(html, 2) == "7 / 10"
+        assert self._cell(html, 1) == "10 planned"
+        rows = client.get(f"/api/day/{TEST_DAY.isoformat()}").json()["runs"]
+        assert [(r["shots"], r["shots_taken"]) for r in rows] == [(10, 7), (10, None)]
+
+    def test_a_complete_run_shows_the_count_alone(self):
+        catalog = self._catalog(
+            {2: {"exit_status": "success", "num_events": {"primary": 10}}}
+        )
+        html = (
+            _client(catalog, default_experiment="Undulator")
+            .get(f"/day/{TEST_DAY.isoformat()}")
+            .text
+        )
+        assert self._cell(html, 2) == "10"
+
+
+class TestRunPageShots:
+    """The run page's header says recorded shots, or the plan marked as one."""
+
+    def test_recorded_or_planned(self):
+        catalog = TestShotsColumn._catalog(
+            {1: {}, 2: {"exit_status": "abort", "num_events": {"primary": 7}}}
+        )
+        client = _client(catalog, default_experiment="Undulator")
+        assert "· 7 shots" in client.get("/run/uid-002").text
+        assert "· 10 planned" in client.get("/run/uid-001").text
