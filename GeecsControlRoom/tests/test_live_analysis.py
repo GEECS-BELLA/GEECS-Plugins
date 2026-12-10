@@ -133,6 +133,15 @@ async def test_a_silent_sample_is_words_and_a_missing_role_a_404() -> None:
     assert r.status_code == 404 and "sample_layout" in r.json()["detail"]
 
 
+async def test_the_sample_before_the_first_frame_has_no_stamp() -> None:
+    """The IOC's initial sample (PINI, TSE=-2: TIME 0) reads as the EPICS epoch over CA; it is no frame's stamp."""
+    ca = fake_ca()
+    ca.stamped_by = {SAMPLE: ([math.nan, math.nan, math.nan], 631152000.0)}
+    async with app_of(ca, Module(), [0.0]) as c:
+        body = (await c.get(URL)).json()
+    assert body["stamp"] is None and body["values"] == [None, None, None]
+
+
 async def test_a_silent_roster_is_no_source_never_an_error() -> None:
     module = Module()
     module.roster = [

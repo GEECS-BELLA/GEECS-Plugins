@@ -27,6 +27,8 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     # a frame's identity: its id and its stamp; none before the first frame
     ("key: id and stamp", "frameKey", [sample(7, 1.5)], "7|100"),
     ("key: the IOC's NaN sample before the first frame", "frameKey", [sample(None, None, None)], None),
+    ("key: no id is no frame, whatever its stamp", "frameKey", [sample(None, None, 631152000.0)], None),
+    ("record: the sample before the first frame adds nothing", "record", [None, sample(None, None, 631152000.0), 0], {"layout": "unique_id,flags,charge_pC", "key": None, "points": {}}),
     # the trend kept per value element (never the id or the flags)
     ("record: a first frame", "record", [None, sample(7, 1.5), 0], {"layout": "unique_id,flags,charge_pC", "key": "7|100", "points": {"charge_pC": [[100000, 1.5]]}}),
     ("record: the same frame asked again adds nothing", "record", [{"layout": "unique_id,flags,charge_pC", "key": "7|100", "points": {"charge_pC": [[100000, 1.5]]}}, sample(7, 1.5), 0], {"layout": "unique_id,flags,charge_pC", "key": "7|100", "points": {"charge_pC": [[100000, 1.5]]}}),

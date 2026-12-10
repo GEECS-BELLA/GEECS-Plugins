@@ -31,11 +31,11 @@
     return words.join(" · ");
   }
 
-  // A sample's identity: its frame id and its stamp; null before the first frame (the IOC's NaN sample).
+  // A sample's identity: its frame id and its stamp; null with no id, before the first frame (the IOC's NaN
+  // sample, whatever its stamp: a record never processed with a time carries the EPICS epoch).
   function frameKey(sample) {
     const id = sample.values[0] ?? null;
-    if (id === null && sample.stamp === null) return null;
-    return `${id}|${sample.stamp}`;
+    return id === null ? null : `${id}|${sample.stamp}`;
   }
 
   // The trend kept: each element's points [ms, value] (a null value a gap, never a zero), one per frame. A sample

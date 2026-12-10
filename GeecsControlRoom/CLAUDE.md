@@ -818,6 +818,17 @@ security.
   folded, one step a line (`stepsText`). The analysed counter's word is the
   values' chip. The module judges `received` and `analysed` as counters, so
   a stopped stream makes the device `stale`.
+- **Its registry entry** is a `panel_devices.yaml` row alone (no scan
+  binds it): `{family: live_analysis, prefix: <the IOC's own prefix>}`.
+  `prefix` is the instance config's (the default `<experiment>:<device>:`
+  from the row's name need not match it), and **no `ioc:`**: a
+  GeecsLiveAnalysis IOC serves no devIocStats heartbeat, so a named IOC's
+  heartbeat never connects, the module reads the device `unreachable` and
+  the archiver gains a PV that never connects.
+- **The sample before the first frame** (the IOC's `PINI` NaN sample) has
+  no frame: its id is null, and its record time is 0, which CA delivers as
+  the EPICS epoch; the route serves that stamp as `null` (`EPICS_EPOCH_S`)
+  and `frameKey` keys no sample without an id, so it is never a point.
 - **Rules with rows**: `live_analysis_rules.js` in
   `test_live_analysis_rules_js.py`; the route, `source_of` and the page in
   `test_live_analysis.py`; the page and route over GeecsCanopy's own module

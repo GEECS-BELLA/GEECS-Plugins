@@ -71,6 +71,11 @@ def kind_of(family: Optional[str]) -> Optional[str]:
     return _WORD.get(found.kind) if found else None
 
 
+def roster_kind(device: dict[str, Any]) -> Optional[str]:
+    """A roster row's page kind word: a DB device's is ``settables`` (its family is its DB device type), else its family's; ``None`` for a family no page draws."""
+    return DB_KIND if device.get("source") == GATEWAY else kind_of(device.get("family"))
+
+
 #: The word for a registry device the module's roster does not list.
 NOT_ON_ROSTER = "not on the roster"
 

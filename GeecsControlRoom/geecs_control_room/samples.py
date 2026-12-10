@@ -13,7 +13,9 @@ registry. Hare does not carry the waveform.
   ``null``; the layout is append-only, so either may be the longer and the
   page names an element by its index), ``stamp`` (the sample record's own
   time in Unix seconds: the frame's, never the moment it was read;
-  ``null`` when the IOC gave none), ``stream`` (``Stream_RBV``) and
+  ``null`` when the IOC gave none, or the EPICS epoch of a record never
+  processed with a time: the IOC's sample before its first frame),
+  ``stream`` (``Stream_RBV``) and
   ``source`` (the device that stream comes from, ``{name, kind}``, ``kind``
   ``None`` for a device no page draws; ``null`` when the module's roster names
   none: the device whose roster ``prefix`` begins the stream PV, the longest
@@ -41,16 +43,21 @@ from typing import Any, Optional
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from geecs_control_room.device_pages import DB_KIND, kind_of
-from geecs_control_room.images import ROUTE_TTL_S, Images, Shared, Unavailable
-from geecs_control_room.module_client import (
-    GATEWAY,
-    ModuleClient,
-    ModuleUnavailable,
+from geecs_control_room.device_pages import roster_kind, roster_of
+from geecs_control_room.images import (
+    ROUTE_TTL_S,
+    Images,
+    Shared,
+    Unavailable,
+    _finite,
 )
+from geecs_control_room.module_client import ModuleClient
 
 #: A sample is held and shared this long (at most 2 Hz per analysis, however many viewers poll).
 SAMPLE_HOLD_S = 0.5
+#: The CA time of a record never processed with a time of its own (TIME 0, the EPICS epoch, in Unix seconds):
+#: the IOC's sample before its first frame (``PINI``, ``TSE=-2``) carries it, and it is no frame's stamp.
+EPICS_EPOCH_S = 631152000.0
 #: The roles the route reads: the family's names for the IOC's sample, its names and its stream.
 SAMPLE_ROLES = ("sample", "sample_layout", "stream")
 
@@ -76,8 +83,7 @@ def source_of(stream: str, roster: list[dict[str, Any]], own: str) -> Optional[d
             best = d
     if best is None:
         return None
-    kind = DB_KIND if best.get("source") == GATEWAY else kind_of(best.get("family"))
-    return {"name": best["name"], "kind": kind}
+    return {"name": best["name"], "kind": roster_kind(best)}
 
 
 @dataclass(frozen=True)
@@ -119,9 +125,8 @@ class Samples:
             (values, stamp), layout, stream = await asyncio.gather(self._ca.stamped(sample_pv), self._ca.text(layout_pv), self._ca.text(stream_pv))  # fmt: skip
         except Exception as exc:  # any CA failure: said, never a 500
             raise Unavailable(503, f"the sample ({sample_pv}) or its names could not be read: {exc}") from exc  # fmt: skip
-        finite = [v if math.isfinite(v) else None for v in values]
-        stamp = stamp if stamp is not None and math.isfinite(stamp) and stamp > 0 else None  # fmt: skip
-        return Sample(names_of(layout), finite, stamp, stream.strip())
+        stamp = stamp if stamp is not None and math.isfinite(stamp) and stamp > EPICS_EPOCH_S else None  # fmt: skip
+        return Sample(names_of(layout), _finite(values), stamp, stream.strip())
 
     async def _roster_of(self, module: ModuleClient) -> list[dict[str, Any]]:
         if self._roster is None:
@@ -129,13 +134,8 @@ class Samples:
         return await self._roster.get()
 
     async def _read_roster(self, module: ModuleClient) -> list[dict[str, Any]]:
-        try:
-            status, body = await module.devices()
-        except ModuleUnavailable:
-            return []  # the module silent: no source, never an error
-        if status == 200 and isinstance(body, dict):
-            return list(body.get("devices") or [])
-        return []
+        roster, _ = await roster_of(module)
+        return roster or []  # the module silent: no source, never an error
 
 
 def router(samples: Samples) -> APIRouter:

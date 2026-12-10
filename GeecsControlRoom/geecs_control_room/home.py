@@ -48,12 +48,11 @@ from pydantic import ValidationError
 from urllib.parse import quote
 
 from geecs_control_room.device_pages import (
-    DB_KIND,
-    GATEWAY,
     KINDS,
     catalogue,
     db_devices,
     kind_of,
+    roster_kind,
     roster_of,
     roster_states,
     state_word,
@@ -131,7 +130,7 @@ def sort_devices(
         roles = (detail or {}).get("roles", [])
         row = {"name": name, "family": device.get("family"), "state": state}
         # its device page: a DB device's is settables; None: a family no page draws
-        row["kind"] = DB_KIND if device.get("source") == GATEWAY else kind_of(device.get("family"))  # fmt: skip
+        row["kind"] = roster_kind(device)
         row |= {"kit": KIT_STATE.get(state, "unknown"), "ioc": iocs.get(name)}
         row["last"] = last.get(name)
         if state != "live":
