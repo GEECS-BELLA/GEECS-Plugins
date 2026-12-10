@@ -10,12 +10,12 @@
       "units": "µm",
       "precision": 0
     },
-    "geecs://EnergySlit/position/high": {
+    "geecs://EnergySlit/count/high": {
       "value": 0,
       "units": "steps",
       "precision": 0
     },
-    "geecs://EnergySlit/position/low": {
+    "geecs://EnergySlit/count/low": {
       "value": 0,
       "units": "steps",
       "precision": 0
@@ -69,6 +69,26 @@
       "value": 1,
       "units": "",
       "precision": 0
+    },
+    "geecs://EnergySlit/estimatedEdge/high": {
+      "value": 300,
+      "units": "µm",
+      "precision": 0
+    },
+    "geecs://EnergySlit/referenced/high": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://EnergySlit/estimatedEdge/low": {
+      "value": -310,
+      "units": "µm",
+      "precision": 0
+    },
+    "geecs://EnergySlit/referenced/low": {
+      "value": 1,
+      "units": "",
+      "precision": 0
     }
   },
   "targets": [
@@ -86,9 +106,34 @@
       "channels": {}
     },
     {
+      "name": "Unreferenced jaws",
+      "channels": {
+        "geecs://EnergySlit/referenced/high": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://EnergySlit/count/high": {
+          "value": 175,
+          "units": "steps",
+          "precision": 0
+        },
+        "geecs://EnergySlit/referenced/low": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://EnergySlit/count/low": {
+          "value": -80,
+          "units": "steps",
+          "precision": 0
+        }
+      }
+    },
+    {
       "name": "High jaw advanced",
       "channels": {
-        "geecs://EnergySlit/position/high": {
+        "geecs://EnergySlit/count/high": {
           "value": 400,
           "units": "steps",
           "precision": 0
@@ -97,15 +142,25 @@
           "value": 0,
           "units": "",
           "precision": 0
+        },
+        "geecs://EnergySlit/estimatedEdge/high": {
+          "value": -100,
+          "units": "µm",
+          "precision": 0
         }
       }
     },
     {
       "name": "Low jaw advanced",
       "channels": {
-        "geecs://EnergySlit/position/low": {
+        "geecs://EnergySlit/count/low": {
           "value": 200,
           "units": "steps",
+          "precision": 0
+        },
+        "geecs://EnergySlit/estimatedEdge/low": {
+          "value": -110,
+          "units": "µm",
           "precision": 0
         }
       }
@@ -180,13 +235,18 @@
       "outcome": "unknown"
     },
     {
-      "name": "Jaw position unknown",
+      "name": "Low step count unknown",
       "channels": {
-        "geecs://EnergySlit/position/low": {
+        "geecs://EnergySlit/count/low": {
           "value": 0,
           "units": "steps",
           "precision": 0,
           "state": "unknown"
+        },
+        "geecs://EnergySlit/referenced/low": {
+          "value": 0,
+          "units": "",
+          "precision": 0
         }
       }
     }

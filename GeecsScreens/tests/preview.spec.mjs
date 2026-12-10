@@ -44,6 +44,20 @@ test('fixture motion and transmission are independent', async ({ page }) => {
   expect(await passesSlit()).toBe(true);
 });
 
+test('an unreferenced jaw still has a step count and relative controls', async ({ page }) => {
+  await page.goto('/');
+  await choose(page, 'Unreferenced jaws');
+  for (const [axis, count] of [['High', 175], ['Low', -80]]) {
+    await expect(page.getByLabel(axis + ' counted steps')).toHaveText(count + ' steps');
+    await expect(page.getByLabel(axis + ' jaw reference')).toContainText('Unreferenced');
+    await expect(page.locator('[data-shape="' + axis.toLowerCase() + 'Jaw"]')).toHaveCount(0);
+    await expect(page.getByRole('spinbutton', { name: axis + ' relative move' })).toBeEnabled();
+  }
+  await choose(page, 'Low step count unknown');
+  await expect(page.locator('[data-shape="highJaw"]')).toBeVisible();
+  await expect(page.locator('[data-shape="lowJaw"]')).toHaveCount(0);
+});
+
 test('commands require deliberate input and report the selected offline outcome', async ({ page }) => {
   const requests = [];
   page.on('request', r => requests.push([r.method(), new URL(r.url()).hostname]));
@@ -68,7 +82,7 @@ test('commands require deliberate input and report the selected offline outcome'
   }
   await choose(page, 'Target unavailable');
   await expect(page.getByRole('button', { name: 'Stop low' })).toBeDisabled();
-  await choose(page, 'Jaw position unknown');
+  await choose(page, 'Low step count unknown');
   await expect(page.getByRole('spinbutton', { name: 'Low relative move' })).toBeDisabled();
   await page.getByRole('button', { name: 'Stop low' }).click();
   await expect(log).toContainText('Accepted · geecs://EnergySlit/stop/low ← 1');
@@ -93,8 +107,8 @@ test('validates widget contracts and fixture bindings', () => {
   set.props.target += '_typo';
   expect(() => checkDocuments(screen, fixtures)).toThrow(/No fixture declares/);
   set.props.target = original;
-  delete fixtures.channels['geecs://EnergySlit/position/high'];
-  expect(() => checkDocuments(screen, fixtures)).toThrow(/position\/high/);
+  delete fixtures.channels['geecs://EnergySlit/count/high'];
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/count\/high/);
   screen.root.children[0].type = 'pv-slider';
   expect(() => checkDocuments(screen, fixtures)).toThrow(/Unsupported preview widget/);
 });

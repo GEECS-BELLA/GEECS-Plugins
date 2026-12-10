@@ -60,7 +60,26 @@ An accepted numeric submission clears its draft. A pending or unknown
 outcome locks that target for this fixture. A separate Stop target remains
 available after an uncertain move. An explicit-value command can omit a
 readback when the command is independent of that reading, as with Stop when
-the jaw position is unknown. Target availability still applies. The preview never retries a command.
+the step count is unknown. Target availability still applies. The preview never retries a command.
+
+## Authoring when a backend signal is missing
+
+For each value in a mockup, identify its source, units and reference. The
+Agilis IOC reports counted steps per jaw. Relative moves use steps. Placing
+a jaw edge on the schematic requires a physical reference and a position
+estimate in µm. A counter reading of zero does not establish that reference.
+
+The chicane models the proposed signals with synthetic `estimatedEdge` and
+`referenced` bindings for each jaw. Its path maps the illustrative edge
+coordinate to pixels only while that jaw is referenced. Choose **Unreferenced
+jaws**: the counters and relative move controls remain usable, each jaw is
+labelled **Unreferenced**, and neither edge is drawn. The transmission
+indicator has its own fixture signal independent of the jaw estimates.
+
+Use fixtures to demonstrate both the intended display and what the operator
+can use before a signal exists. Track the missing signal with the backend
+owner. Reference entry, calibration and validity across restarts belong in
+that work. The example's estimated edges are fixture data.
 
 ## Verify a change
 

@@ -305,7 +305,7 @@
           "height": 160
         },
         "props": {
-          "pv": "geecs://EnergySlit/position/high",
+          "pv": "geecs://EnergySlit/estimatedEdge/high",
           "label": "High-energy jaw",
           "points": [
             [
@@ -315,12 +315,13 @@
             ],
             [
               12,
-              66,
-              0.1
+              96,
+              -0.1
             ]
           ],
           "lineColor": "#c9cfd8",
-          "lineWidth": 18
+          "lineWidth": 18,
+          "visibleWhen": "geecs://EnergySlit/referenced/high"
         }
       },
       {
@@ -333,12 +334,12 @@
           "height": 165
         },
         "props": {
-          "pv": "geecs://EnergySlit/position/low",
+          "pv": "geecs://EnergySlit/estimatedEdge/low",
           "label": "Low-energy jaw",
           "points": [
             [
               12,
-              122,
+              91,
               -0.1
             ],
             [
@@ -348,7 +349,8 @@
             ]
           ],
           "lineColor": "#c9cfd8",
-          "lineWidth": 18
+          "lineWidth": 18,
+          "visibleWhen": "geecs://EnergySlit/referenced/low"
         }
       },
       {
@@ -368,30 +370,40 @@
       },
       {
         "id": "jawHighCaption",
-        "type": "text-label",
+        "type": "geecs-readout",
         "geometry": {
           "x": 708,
           "y": 54,
-          "width": 175,
+          "width": 300,
           "height": 24
         },
         "props": {
-          "text": "High-energy jaw",
+          "pv": "geecs://EnergySlit/referenced/high",
+          "label": "High jaw reference",
+          "labels": {
+            "0": "High jaw · Unreferenced",
+            "1": "High jaw · Estimated edge"
+          },
           "fontSize": 13,
           "foregroundColor": "#9ca9b9"
         }
       },
       {
         "id": "jawLowCaption",
-        "type": "text-label",
+        "type": "geecs-readout",
         "geometry": {
           "x": 708,
           "y": 201,
-          "width": 175,
+          "width": 300,
           "height": 24
         },
         "props": {
-          "text": "Low-energy jaw",
+          "pv": "geecs://EnergySlit/referenced/low",
+          "label": "Low jaw reference",
+          "labels": {
+            "0": "Low jaw · Unreferenced",
+            "1": "Low jaw · Estimated edge"
+          },
           "fontSize": 13,
           "foregroundColor": "#9ca9b9"
         }
@@ -1208,7 +1220,7 @@
           "height": 24
         },
         "props": {
-          "text": "High-energy jaw",
+          "text": "High-energy jaw · counted steps",
           "fontSize": 18,
           "foregroundColor": "#e6e9ee"
         }
@@ -1223,8 +1235,8 @@
           "height": 44
         },
         "props": {
-          "pv": "geecs://EnergySlit/position/high",
-          "label": "High position",
+          "pv": "geecs://EnergySlit/count/high",
+          "label": "High counted steps",
           "fontSize": 29,
           "foregroundColor": "#e6e9ee"
         }
@@ -1255,7 +1267,7 @@
         },
         "props": {
           "target": "geecs://EnergySlit/move/high",
-          "readback": "geecs://EnergySlit/position/high",
+          "readback": "geecs://EnergySlit/count/high",
           "label": "High relative move"
         }
       },
@@ -1286,7 +1298,7 @@
         },
         "props": {
           "target": "geecs://EnergySlit/move/high",
-          "readback": "geecs://EnergySlit/position/high",
+          "readback": "geecs://EnergySlit/count/high",
           "label": "−100 steps",
           "value": -100
         }
@@ -1302,7 +1314,7 @@
         },
         "props": {
           "target": "geecs://EnergySlit/move/high",
-          "readback": "geecs://EnergySlit/position/high",
+          "readback": "geecs://EnergySlit/count/high",
           "label": "+100 steps",
           "value": 100
         }
@@ -1334,7 +1346,7 @@
           "height": 24
         },
         "props": {
-          "text": "Low-energy jaw",
+          "text": "Low-energy jaw · counted steps",
           "fontSize": 18,
           "foregroundColor": "#e6e9ee"
         }
@@ -1349,8 +1361,8 @@
           "height": 44
         },
         "props": {
-          "pv": "geecs://EnergySlit/position/low",
-          "label": "Low position",
+          "pv": "geecs://EnergySlit/count/low",
+          "label": "Low counted steps",
           "fontSize": 29,
           "foregroundColor": "#e6e9ee"
         }
@@ -1381,7 +1393,7 @@
         },
         "props": {
           "target": "geecs://EnergySlit/move/low",
-          "readback": "geecs://EnergySlit/position/low",
+          "readback": "geecs://EnergySlit/count/low",
           "label": "Low relative move"
         }
       },
@@ -1412,7 +1424,7 @@
         },
         "props": {
           "target": "geecs://EnergySlit/move/low",
-          "readback": "geecs://EnergySlit/position/low",
+          "readback": "geecs://EnergySlit/count/low",
           "label": "−100 steps",
           "value": -100
         }
@@ -1428,7 +1440,7 @@
         },
         "props": {
           "target": "geecs://EnergySlit/move/low",
-          "readback": "geecs://EnergySlit/position/low",
+          "readback": "geecs://EnergySlit/count/low",
           "label": "+100 steps",
           "value": 100
         }
