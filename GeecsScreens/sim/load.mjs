@@ -13,11 +13,20 @@ const journal = await read('geecs/v1/journal');
 const browser = await chromium.launch();
 const screens = [],
   errors = [];
+const sockets = new Map();
+let disconnected = false;
 let batches = 0,
   detail = 0,
   writes = 0;
 async function open(shift) {
   const page = await browser.newPage();
+  await page.routeWebSocket('**/hare/v1/ws/pvs*', (route) => {
+    if (disconnected) {
+      route.close();
+      return;
+    }
+    sockets.set(page, { client: route, server: route.connectToServer() });
+  });
   page.on('request', (r) => {
     if (r.method() !== 'GET') writes++;
     if (r.url().includes('/state?')) batches++;
@@ -79,7 +88,13 @@ try {
   screens.push(...(await Promise.all(Array.from({ length: 9 }, () => open(0)))));
   await measure('identical', Array(10).fill(0));
   await Promise.all(screens.map((p) => p.reload()));
-  await measure('reconnect', Array(10).fill(0));
+  await measure('reload', Array(10).fill(0));
+  disconnected = true;
+  assert.equal(sockets.size, 10);
+  await Promise.all([...sockets.values()].flatMap(({ client, server }) => [client.close(), server.close()]));
+  await Promise.all(screens.map((page) => expect(page.getByLabel('D0 current')).toHaveText('Unknown')));
+  disconnected = false;
+  await measure('socket reconnect', Array(10).fill(0));
   await Promise.all(screens.map((p, i) => p.goto(origin + '/canopy/screens/operator.html?screen=dense' + i)));
   await measure(
     'partial overlap',
