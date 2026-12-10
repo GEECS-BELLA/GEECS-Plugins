@@ -1,4 +1,4 @@
-"""The module client's pool: an orphaned connection is reclaimed (#1571; encode/httpcore#1093).
+"""The Control Room's HTTP pool: an orphaned connection is reclaimed (#1571; encode/httpcore#1093).
 
 A request handed a newly created connection that gives up before using it (its
 pool wait timing out in the same moment) leaves that connection in the pool:
@@ -14,7 +14,10 @@ import httpcore
 import pytest
 from httpcore._async import connection_pool
 
-from geecs_control_room.module_client import ModuleClient, _ReclaimingPool
+from geecs_control_room import app as app_module
+from geecs_control_room import images, trends
+from geecs_control_room.http_pool import ReclaimingPool
+from geecs_control_room.module_client import ModuleClient
 
 
 class _Connecting(httpcore.AsyncConnectionInterface):
@@ -81,24 +84,27 @@ async def _give_up_after_assignment(pool_class: type[httpcore.AsyncConnectionPoo
 
 
 async def test_an_orphaned_connection_is_reclaimed_and_closed(monkeypatch):
-    left, _, closed = await _give_up_after_assignment(_ReclaimingPool, monkeypatch)
+    left, _, closed = await _give_up_after_assignment(ReclaimingPool, monkeypatch)
     assert left == []
     assert closed
 
 
 async def test_httpcore_still_orphans_it_so_the_rule_is_still_needed(monkeypatch):
-    """A tripwire: when this fails, an httpcore release fixed #1093; delete ``_ReclaimingPool`` and this file."""
+    """A tripwire: when this fails, an httpcore release fixed #1093; delete ``http_pool.py`` and this file."""
     left, connection, closed = await _give_up_after_assignment(httpcore.AsyncConnectionPool, monkeypatch)  # fmt: skip
     assert left == [connection] and not closed, (
         "httpcore now reclaims orphaned connections (encode/httpcore#1093 fixed): "
-        "delete _ReclaimingPool from module_client.py and this test file"
+        "delete geecs_control_room/http_pool.py, its uses and this test file"
     )
 
 
-async def test_the_client_reads_through_the_reclaiming_pool():
-    """An httpx that builds its pool another way fails here, not silently in the lab."""
-    client = ModuleClient("http://module.test", "k")
+async def test_every_client_the_control_room_builds_has_the_reclaiming_pool():
+    """The module's, Vole's, the camera frames' and the scanner's: an httpx that builds its pool another way fails here."""
+    clients = [ModuleClient("http://m.test", "k"), trends.VoleClient("http://m.test", "k"), images.HttpFetch()]  # fmt: skip
+    scanner = app_module.scanner_client("http://s.test")
     try:
-        assert type(client._http._transport._pool) is _ReclaimingPool
+        pools = [clients[0]._http, clients[1]._http, clients[2]._client, scanner]
+        assert all(type(c._transport._pool) is ReclaimingPool for c in pools)
     finally:
-        await client.aclose()
+        for c in (*clients, scanner):
+            await c.aclose()

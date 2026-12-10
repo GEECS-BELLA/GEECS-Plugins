@@ -22,6 +22,7 @@ from geecs_web_theme.web import (
     mount_theme,
 )
 
+from geecs_control_room.http_pool import reclaiming_transport
 from geecs_control_room import (
     device_pages,
     home,
@@ -35,6 +36,11 @@ from geecs_control_room.module_client import ModuleClient
 from geecs_control_room.settings import Settings
 
 _PKG = Path(__file__).resolve().parent
+
+
+def scanner_client(url: str) -> httpx.AsyncClient:
+    """The home's client of the scanner's API (its run state and queue)."""
+    return httpx.AsyncClient(base_url=url, timeout=home.SCANNER_TIMEOUT_S, transport=reclaiming_transport())  # fmt: skip
 
 
 def create_app(
@@ -52,7 +58,7 @@ def create_app(
         fetch = images.HttpFetch()
         camera = images.Images(images.AiocaCa(), fetch)
     if scanner is None and settings.scanner_url:
-        scanner = httpx.AsyncClient(base_url=settings.scanner_url, timeout=home.SCANNER_TIMEOUT_S)  # fmt: skip
+        scanner = scanner_client(settings.scanner_url)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

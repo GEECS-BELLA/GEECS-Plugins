@@ -11,8 +11,9 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import quote
 
-import httpcore
 import httpx
+
+from geecs_control_room.http_pool import reclaiming_transport
 
 #: A put: long enough for a settling move (the module waits up to 30 s for its callback).
 #: A read: milliseconds from memory, longer on the module's reload tick (a slow configs
@@ -26,34 +27,6 @@ RUN_TIMEOUT_S = 10.0
 
 #: The device route's ``source`` of a GEECS DB device (the CA gateway's): its family is its DB device type, never a family file.
 GATEWAY = "gateway"
-
-
-class _ReclaimingPool(httpcore.AsyncConnectionPool):
-    """httpcore's pool with one more cleanup rule: a connection that is not idle and that no request owns is closed.
-
-    httpcore 1.0.9 orphans a newly created connection when the request it was
-    handed gives up in the same moment (its pool wait timing out): never
-    connected, never idle, never reclaimed, it holds a slot and no socket.
-    Under a busy screen the orphans reached the pool's limit and every read
-    failed ``PoolTimeout`` until a restart (#1571; encode/httpcore#1093). The
-    rule is upstream's own fix (encode/httpcore#1094), applied in the same pass
-    and under the same lock as the pool's other cleanup; delete this class once
-    an httpcore release carries it (``test_module_client`` fails then).
-    """
-
-    def _assign_requests_to_connections(self) -> list[httpcore.AsyncConnectionInterface]:  # fmt: skip
-        owned = {id(r.connection) for r in self._requests if r.connection is not None}
-        orphans = [c for c in self._connections if not c.is_closed() and not c.is_idle() and id(c) not in owned]  # fmt: skip
-        for connection in orphans:
-            self._connections.remove(connection)
-        return orphans + super()._assign_requests_to_connections()
-
-
-def _transport() -> httpx.AsyncHTTPTransport:
-    """Httpx's transport with every setting it chose, its pool given the orphan rule (``_ReclaimingPool``)."""
-    transport = httpx.AsyncHTTPTransport()
-    transport._pool.__class__ = _ReclaimingPool  # the same state; one more rule
-    return transport
 
 
 class ModuleUnavailable(Exception):
@@ -74,7 +47,7 @@ class ModuleClient:
             base_url=canopy_url.rstrip("/") + "/geecs/v1",
             headers={"X-API-Key": read_key},
             timeout=READ_TIMEOUT_S,
-            transport=transport or _transport(),
+            transport=transport or reclaiming_transport(),
         )
 
     async def _send(self, method: str, path: str, **kw: Any) -> tuple[int, Any]:
