@@ -3,8 +3,9 @@
 :class:`ProgressStream` consumes the worker's document stream and the
 manager's console-output stream on daemon threads and reduces them to one
 :class:`RunProgress`: the start document seeds the scan number and the
-planned total, row events advance ``shots_done`` and the position (the step,
-its bin and each scanned motor's readback), the stop document
+planned total, row events advance ``shots_done`` (finished shots, never
+refires: :class:`_ShotCount`) and the position (the step, its bin and each
+scanned motor's readback), the stop document
 records the exit, and a failed-move console line is the paused reason.
 Clients render that snapshot in their own wire shape.
 
@@ -79,7 +80,17 @@ class RunProgress(BaseModel):
     day: Optional[str] = None
     plan_name: Optional[str] = None
     planned_total: Optional[int] = None
-    shots_done: int = 0
+    shots_done: int = Field(
+        default=0,
+        description="Finished shots, the planned total's unit: a strict run's "
+        "shots whose last row is in (complete, or out of refires), never a "
+        "refire; a run whose rows carry no ``attempt`` counts its rows",
+    )
+    refires: int = Field(
+        default=0,
+        description="Rows that fired a shot again (``attempt`` above 1): the "
+        "fires beyond the shots, each a real shot on the target",
+    )
     state: Optional[str] = None
     exit_status: Optional[str] = None
     paused_reason: Optional[str] = None
@@ -162,6 +173,7 @@ class ProgressStream:
         self._version = 0
         self._timing = _RowTiming()
         self._where = _RowPosition({})
+        self._shots = _ShotCount()
 
     # ---------------------------------------------------------------- read
 
@@ -215,8 +227,10 @@ class ProgressStream:
                 seqs = seq if name == "event_page" else [seq]
                 numbers = [_as_int(v) for v in seqs or []]
                 counted = [n or 0 for n in numbers]
+                data = doc.get("data") or {}
                 if counted:
-                    self._count_rows(max(counted), now)
+                    self._shots.take(data, max(counted), page=name == "event_page")
+                    self._count_rows(now)
                 self._timing.take(
                     doc.get("data") or {}, numbers, page=name == "event_page"
                 )
@@ -230,6 +244,7 @@ class ProgressStream:
         self._rows = set()
         self._timing = _RowTiming()
         self._where = _RowPosition(doc)
+        self._shots = _ShotCount()
         self._progress = RunProgress(
             available=self._progress.available,
             detail=self._progress.detail,
@@ -257,12 +272,14 @@ class ProgressStream:
             return  # another run's stop
         status = str(doc.get("exit_status") or "")
         p.exit_status = status
+        self._shots.stopped = status == "success"
+        self._shots.write(p)
         p.state = "done" if status == "success" else "aborted"
         p.updated_at = now
 
-    def _count_rows(self, seq: int, now: float) -> None:
+    def _count_rows(self, now: float) -> None:
         p = self._progress
-        p.shots_done = max(seq, p.shots_done)
+        self._shots.write(p)
         # A row after a failed-move pause proves the operator resumed.
         if p.state == "paused":
             p.state = "running"
@@ -450,6 +467,51 @@ class _RowTiming:
         progress.slowest = [
             SlowDevice(device=device, held=n) for device, n in ranked[:SLOWEST_KEPT]
         ]
+
+
+class _ShotCount:
+    """Finished shots and refires from the rows' ``attempt`` and ``complete``.
+
+    The planned total counts shots; a strict run writes one row per fire,
+    refires included, so counting rows runs past it.  A row with
+    ``attempt`` 1 starts a shot; the shot is finished once a later row
+    starts the next one, its own row is complete, or the run stops (an
+    incomplete last attempt then ends it).  A shot out of refires shows as
+    finished only when the next shot's row arrives: the reducer does not
+    know the plan's refire budget.  Rows without ``attempt`` (an older or
+    another plan's run) are counted one per row, the highest ``seq_num``.
+    """
+
+    def __init__(self) -> None:
+        self.started = 0  # rows with attempt 1
+        self.refires = 0  # rows with attempt above 1
+        self.open = False  # the latest shot's latest row is incomplete
+        self.seq = 0  # the highest seq_num, for rows without attempt
+        self.rows_have_attempt: bool | None = None
+        self.stopped = False
+
+    def take(self, data: dict, seq: int, *, page: bool) -> None:
+        """One event's ``data`` (or an event page's columns) and its highest ``seq_num``."""
+        self.seq = max(self.seq, seq)
+        for row in _rows_of(data, page=page):
+            attempt = _as_int(row.get("attempt"))
+            if attempt is None:
+                continue
+            self.rows_have_attempt = True
+            if attempt <= 1:
+                self.started += 1
+            else:
+                self.refires += 1
+            self.open = not bool(row.get("complete"))
+
+    def write(self, progress: RunProgress) -> None:
+        """Set the picture's ``shots_done`` and ``refires``."""
+        if not self.rows_have_attempt:
+            progress.shots_done = max(self.seq, progress.shots_done)
+            return
+        unfinished = 1 if self.open and not self.stopped else 0
+        progress.shots_done = max(0, self.started - unfinished)
+        progress.refires = self.refires
 
 
 def _rows_of(data: dict, *, page: bool) -> list[dict]:

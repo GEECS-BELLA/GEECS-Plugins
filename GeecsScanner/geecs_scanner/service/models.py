@@ -301,7 +301,14 @@ class ProgressOut(BaseModel):
     scan_number: Optional[int] = None
     plan_name: Optional[str] = None
     planned_total: Optional[int] = None
-    shots_done: int = 0
+    shots_done: int = Field(
+        default=0,
+        description="Finished shots, the planned total's unit (never a refire)",
+    )
+    refires: int = Field(
+        default=0,
+        description="Rows that fired a shot again: fires beyond the shots",
+    )
     state: Optional[str] = Field(
         default=None, description="running / paused / done / aborted from the documents"
     )

@@ -100,7 +100,9 @@ one, so a scan can wait for a moment while the chip reads safe. **Docs**
 opens this page.
 
 - **Current** — the running scan: state, the claimed scan number, progress
-  against the planned shots, and a live tail of the scan's own `scan.log`
+  against the planned shots (finished shots only: a shot a required device
+  missed is fired again, and those refires show as "N refired" beside the
+  count rather than in it, so the count never runs past the plan), and a live tail of the scan's own `scan.log`
   (the manager's console text sits behind a toggle). **Pause**, **Resume**
   and **Stop scan…** live here and act on the running item. **Start new
   scan**, at the other end of that row, is the New scan form's **Start**
