@@ -19,12 +19,14 @@ access. The preview itself uses local files.
 
 Edit the JSON directly. A widget's `geometry` gives its position and dimensions
 in pixels. Change a label's position, save the document, and the preview reloads.
-This first example is a compact 872 × 392 drawing. It makes no assumption about
-the size of an operator's display.
+The chicane targets a 1440 × 1100 viewport. Its 1384 × 916 canvas leaves
+room for the fixture picker and command outcome. The layout uses 16 px
+panel gutters, 12–14 px captions, 18–29 px readbacks and a 52 px primary value.
 
-Each screen `name.screen.json` has a sibling `name.fixtures.json`. Each fixture
-has a name and a `channels` object. Its keys are the addresses used in readouts
-and formula bindings. Rename a binding in the screen and in **each** fixture.
+Each screen `name.screen.json` has a sibling `name.fixtures.json`. A fixture document can be a flat list or a shared `channels` object with
+a `targets` list and named `cases`. Each case replaces the samples it lists
+and can override the available targets. Its keys are the addresses used in readouts
+and formula bindings. Rename a binding in the screen, base channels and case overrides.
 For example:
 
 ```json
@@ -39,8 +41,18 @@ The preview checks supported widget types and props against the list in [documen
 
 A geometry rule targets `x`, `y`, `width`, or `height` and references a named
 scalar formula. Use the formula to translate a physical readback into pixels.
-The chicane example binds each jaw to its own position. The horizontal line
-marks the beamline axis. This drawing does not predict beam transmission.
+The chicane example binds each jaw to its own position. Each scaled-path vertex is a triple of x, y and pixels per readback unit.
+The downstream segment uses a separate transmission indicator. Selecting
+**High jaw advanced** supplies both the jaw position and an intercepted
+beam. **Drawing unknown** replaces the driven geometry with hatching.
+
+A numeric set uses a target and a readback. Presets fill its draft. Enter
+or Set submits it. A command button sends its explicit numeric value once
+per activation. Choose **Command refused**, **Dispatched** or **Response
+lost**, then activate a control to see its outcome. **Target unavailable**
+disables controls. Stale and unknown samples carry their state at the
+readout. Command replies are simulated in memory. Selecting a fixture
+changes the readbacks and clears the previous fixture's commands and drafts.
 
 ## Verify a change
 
@@ -57,7 +69,8 @@ Opening an invalid screen reports the validation error.
 
 `vendor/` carries the runtime and widget build inputs and the license from
 [slaclab/canopy-screen-runtime at fe317d2](https://github.com/slaclab/canopy-screen-runtime/tree/fe317d2b0806e7f2cb56362f45cb129921d3a9b8).
-The preview uses those packages unchanged. Their build configs resolve the
+The runtime's irMap.ts passes unrecognized geecs-prefixed types to the widget
+registry. This is the only vendor patch. The offline widgets live in src/FixtureWidgets.jsx. Their build configs resolve the
 shared TypeScript config two levels above each package. Keep that layout when
 updating the pin. The package lock pins the published client, React bindings
 and Screen IR packages. Include `vendor/LICENSE.md` with any distribution.

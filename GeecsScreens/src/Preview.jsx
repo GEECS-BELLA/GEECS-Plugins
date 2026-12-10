@@ -4,16 +4,19 @@ import { PVServiceProvider } from '@slaclab/canopy-react';
 import { ScreenRenderer, FormulaSubscriberContext, evaluatePyExpr } from '@slaclab/canopy-screen-runtime';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 
+import { FixtureContext, registerFixtureWidgets } from './FixtureWidgets.jsx';
+
 registerBuiltinWidgets();
+registerFixtureWidgets();
 
 function fixtureServices(channels) {
   function snapshot(address) {
     const sample = Object.hasOwn(channels, address) && channels[address];
-    if (!sample) return DISCONNECTED_PV;
+    if (!sample || sample.state === 'unknown') return DISCONNECTED_PV;
     return {
       ...DISCONNECTED_PV, connected: true, severity: 0, value: sample.value,
       units: sample.units, precision: sample.precision,
-      displayValue: [sample.value.toFixed(sample.precision), sample.units].join(' ').trim(),
+      displayValue: [sample.value.toFixed(sample.precision), sample.units].join(' ').trim() + (sample.state === 'stale' ? ' · Stale' : ''),
     };
   }
   return {
@@ -40,6 +43,22 @@ function fixtureServices(channels) {
   };
 }
 
+// A missing formula result must never leave a plausible default drawing.
+function fixtureScreen(screen, fixture) {
+  const unavailable = new Set((screen.formulas ?? []).filter(formula =>
+    fixture.drawingAvailable === false || Object.values(formula.bindings).some(address =>
+      ['unknown', 'stale'].includes(fixture.channels[address]?.state))
+  ).map(formula => formula.name));
+  if (!unavailable.size) return screen;
+  function visit(node) {
+    if (node.rules?.some(rule => unavailable.has(rule.formula))) {
+      return { ...node, type: 'geecs-unknown', props: { label: node.id }, children: [], rules: [] };
+    }
+    return node.children ? { ...node, children: node.children.map(visit) } : node;
+  }
+  return { ...screen, root: visit(screen.root) };
+}
+
 class PreviewError extends React.Component {
   state = { error: null };
   static getDerivedStateFromError(error) { return { error }; }
@@ -60,17 +79,37 @@ export function Preview({ screen, fixtures }) {
   }
   const fixture = fixtures[index];
   const { pv, formulas } = React.useMemo(() => fixtureServices(fixture.channels), [fixture]);
+  return <Session key={fixture.name} {...{ screen, fixture, fixtures, index, selectFixture, pv, formulas }} />;
+}
+
+function Session({ screen, fixture, fixtures, index, selectFixture, pv, formulas }) {
+  const [event, setEvent] = useState(null);
+  const [locked, setLocked] = useState({});
+  function send(target, value) {
+    if (locked[target]) return locked[target];
+    const outcome = fixture.outcome ?? 'Accepted';
+    if (outcome === 'Dispatched · not settled' || outcome === 'Outcome unknown') {
+      setLocked(previous => ({ ...previous, [target]: outcome }));
+    }
+    setEvent({ target, value, outcome });
+    return outcome;
+  }
+  const drawing = React.useMemo(() => fixtureScreen(screen, fixture), [screen, fixture]);
+  const context = { ...fixture, locked, drawingAvailable: fixture.drawingAvailable !== false, send };
   return <>
-    <header>
-      <h1>{screen.metadata.title}</h1>
+    <header><h1>{screen.metadata.title}</h1>
       <label>Offline fixture <select value={index} onChange={selectFixture}>
-        {fixtures.map((item, i) => <option key={i} value={i}>{item.name}</option>)}
+        {fixtures.map((item, i) => <option key={item.name} value={i}>{item.name}</option>)}
       </select></label>
     </header>
-    <div className="canvas">
-      <PreviewError key={index}><PVServiceProvider service={pv}><FormulaSubscriberContext.Provider value={formulas}>
-        <ScreenRenderer screen={screen} />
-      </FormulaSubscriberContext.Provider></PVServiceProvider></PreviewError>
-    </div>
+    <div className="canvas"><PreviewError><FixtureContext.Provider value={context}>
+      <PVServiceProvider service={pv}><FormulaSubscriberContext.Provider value={formulas}>
+        <ScreenRenderer screen={drawing} />
+      </FormulaSubscriberContext.Provider></PVServiceProvider>
+    </FixtureContext.Provider></PreviewError></div>
+    <footer role="status">{event ? event.outcome + ' · ' + event.target + ' ← ' + event.value : 'Offline · Commands stay in this preview.'}
+      {event && (event.outcome === 'Outcome unknown' ? ' · Read the device and the journal before repeating it.' :
+        event.outcome === 'Accepted' ? ' · Readbacks come from the selected fixture.' : '')}
+    </footer>
   </>;
 }

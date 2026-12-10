@@ -1,82 +1,177 @@
-[
-  {
-    "name": "Reference",
-    "channels": {
-      "geecs://EnergySlit/position/high": {
-        "value": 0,
-        "units": "mm",
-        "precision": 2
-      },
-      "geecs://EnergySlit/position/low": {
-        "value": 0,
-        "units": "mm",
-        "precision": 2
-      },
-      "geecs://InnerSupply/current": {
-        "value": 1.25,
-        "units": "A",
-        "precision": 2
-      }
+{
+  "channels": {
+    "geecs://Compression/r56": {
+      "value": 400,
+      "units": "µm",
+      "precision": 0
+    },
+    "geecs://EnergySlit/position/high": {
+      "value": 0,
+      "units": "steps",
+      "precision": 0
+    },
+    "geecs://EnergySlit/position/low": {
+      "value": 0,
+      "units": "steps",
+      "precision": 0
+    },
+    "geecs://Transmission/present": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Compression/mismatch": {
+      "value": 0,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://InnerSupply/current": {
+      "value": 2.67,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://InnerSupply/voltage": {
+      "value": 1.807,
+      "units": "V",
+      "precision": 3
+    },
+    "geecs://InnerSupply/fault": {
+      "value": 0,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://InnerSupply/enabled": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://OuterSupply/current": {
+      "value": -2.67,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://OuterSupply/voltage": {
+      "value": 1.842,
+      "units": "V",
+      "precision": 3
+    },
+    "geecs://OuterSupply/fault": {
+      "value": 0,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://OuterSupply/enabled": {
+      "value": 1,
+      "units": "",
+      "precision": 0
     }
   },
-  {
-    "name": "High jaw advanced",
-    "channels": {
-      "geecs://EnergySlit/position/high": {
-        "value": 2,
-        "units": "mm",
-        "precision": 2
-      },
-      "geecs://EnergySlit/position/low": {
-        "value": 0,
-        "units": "mm",
-        "precision": 2
-      },
-      "geecs://InnerSupply/current": {
-        "value": 1.25,
-        "units": "A",
-        "precision": 2
+  "targets": [
+    "geecs://Compression/r56",
+    "geecs://OuterSupply/enabled",
+    "geecs://OuterSupply/enabled",
+    "geecs://InnerSupply/enabled",
+    "geecs://InnerSupply/enabled",
+    "geecs://EnergySlit/move/high",
+    "geecs://EnergySlit/stop/high",
+    "geecs://EnergySlit/move/high",
+    "geecs://EnergySlit/move/high",
+    "geecs://EnergySlit/move/low",
+    "geecs://EnergySlit/stop/low",
+    "geecs://EnergySlit/move/low",
+    "geecs://EnergySlit/move/low"
+  ],
+  "cases": [
+    {
+      "name": "Reference",
+      "channels": {}
+    },
+    {
+      "name": "High jaw advanced",
+      "channels": {
+        "geecs://EnergySlit/position/high": {
+          "value": 3,
+          "units": "steps",
+          "precision": 0
+        },
+        "geecs://Transmission/present": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        }
       }
-    }
-  },
-  {
-    "name": "Inner current changed",
-    "channels": {
-      "geecs://EnergySlit/position/high": {
-        "value": 0,
-        "units": "mm",
-        "precision": 2
-      },
-      "geecs://EnergySlit/position/low": {
-        "value": 0,
-        "units": "mm",
-        "precision": 2
-      },
-      "geecs://InnerSupply/current": {
-        "value": 2.75,
-        "units": "A",
-        "precision": 2
+    },
+    {
+      "name": "Low jaw advanced",
+      "channels": {
+        "geecs://EnergySlit/position/low": {
+          "value": 2,
+          "units": "steps",
+          "precision": 0
+        }
       }
-    }
-  },
-  {
-    "name": "Low jaw advanced",
-    "channels": {
-      "geecs://EnergySlit/position/high": {
-        "value": 0,
-        "units": "mm",
-        "precision": 2
-      },
-      "geecs://EnergySlit/position/low": {
-        "value": 1,
-        "units": "mm",
-        "precision": 2
-      },
-      "geecs://InnerSupply/current": {
-        "value": 1.25,
-        "units": "A",
-        "precision": 2
+    },
+    {
+      "name": "Inner current changed",
+      "channels": {
+        "geecs://InnerSupply/current": {
+          "value": 1.2,
+          "units": "A",
+          "precision": 3
+        },
+        "geecs://Compression/mismatch": {
+          "value": 1.47,
+          "units": "A",
+          "precision": 3
+        }
       }
+    },
+    {
+      "name": "Stale readback",
+      "channels": {
+        "geecs://Compression/r56": {
+          "value": 400,
+          "units": "µm",
+          "precision": 0,
+          "state": "stale"
+        }
+      }
+    },
+    {
+      "name": "Unknown readback",
+      "channels": {
+        "geecs://InnerSupply/current": {
+          "value": 2.67,
+          "units": "A",
+          "precision": 3,
+          "state": "unknown"
+        }
+      }
+    },
+    {
+      "name": "Drawing unknown",
+      "channels": {},
+      "drawingAvailable": false
+    },
+    {
+      "name": "Target unavailable",
+      "channels": {},
+      "targets": []
+    },
+    {
+      "name": "Command refused",
+      "channels": {},
+      "outcome": "Refused · simulated run lock"
+    },
+    {
+      "name": "Dispatched",
+      "channels": {},
+      "outcome": "Dispatched · not settled"
+    },
+    {
+      "name": "Response lost",
+      "channels": {},
+      "outcome": "Outcome unknown"
     }
-  }
-]
+  ]
+}

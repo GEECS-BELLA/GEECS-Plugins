@@ -333,7 +333,8 @@ export function mapIRWidget(
   irProps: Record<string, unknown>
 ): MappedWidget | undefined {
   const entry = TYPE_MAP[type];
-  if (!entry) return undefined;
+  // Facility widgets are resolved by the renderer's registry lookup.
+  if (!entry) return type.startsWith('geecs-') ? { type: type as WidgetType, props: { ...irProps } } : undefined;
 
   const props: WidgetProps = {};
   entry.map(irProps, props);

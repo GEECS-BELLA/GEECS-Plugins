@@ -8,384 +8,1400 @@
       "type": "geecs-example"
     },
     "size": {
-      "width": 872,
-      "height": 392
+      "width": 1384,
+      "height": 916
     }
   },
   "macros": [],
-  "formulas": [
-    {
-      "name": "highHeight",
-      "kind": "scalar",
-      "expression": "60 + 8 * P",
-      "bindings": {
-        "P": "geecs://EnergySlit/position/high"
-      }
-    },
-    {
-      "name": "lowY",
-      "kind": "scalar",
-      "expression": "174 - 8 * P",
-      "bindings": {
-        "P": "geecs://EnergySlit/position/low"
-      }
-    },
-    {
-      "name": "lowHeight",
-      "kind": "scalar",
-      "expression": "50 + 8 * P",
-      "bindings": {
-        "P": "geecs://EnergySlit/position/low"
-      }
-    }
-  ],
   "root": {
     "id": "canvas",
     "type": "absolute-canvas",
     "geometry": {
       "x": 0,
       "y": 0,
-      "width": 872,
-      "height": 392
+      "width": 1384,
+      "height": 916
     },
     "props": {
-      "backgroundColor": "#151920"
+      "backgroundColor": "#0e1115"
     },
     "children": [
       {
-        "id": "path",
+        "id": "schematic",
+        "type": "rectangle",
+        "geometry": {
+          "x": 12,
+          "y": 8,
+          "width": 1360,
+          "height": 250
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#151920",
+          "lineColor": "#28313c",
+          "lineWidth": 1,
+          "cornerRadius": 12
+        }
+      },
+      {
+        "id": "diagramTitle",
         "type": "text-label",
         "geometry": {
-          "x": 24,
-          "y": 12,
-          "width": 220,
-          "height": 32
+          "x": 32,
+          "y": 22,
+          "width": 180,
+          "height": 24
         },
         "props": {
-          "text": "Beam path",
-          "fontSize": 21,
-          "foregroundColor": "#dce5eb"
+          "text": "BEAM PATH",
+          "fontSize": 14,
+          "foregroundColor": "#9ca9b9"
         }
       },
       {
-        "id": "beamline",
-        "type": "rectangle",
+        "id": "diagramHint",
+        "type": "text-label",
         "geometry": {
-          "x": 52,
-          "y": 143,
-          "width": 768,
-          "height": 2
+          "x": 782,
+          "y": 22,
+          "width": 564,
+          "height": 24
         },
         "props": {
-          "fill": true,
-          "fillColor": "#7fd3f2",
-          "lineColor": "#7fd3f2",
-          "lineWidth": 1,
-          "cornerRadius": 3
+          "text": "Deflection follows inner current · jaws show independent travel",
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
         }
       },
       {
-        "id": "dipole1",
+        "id": "axis",
         "type": "rectangle",
         "geometry": {
-          "x": 126,
-          "y": 127,
-          "width": 55,
-          "height": 36
+          "x": 116,
+          "y": 100,
+          "width": 1150,
+          "height": 1
         },
         "props": {
           "fill": true,
-          "fillColor": "#19303a",
-          "lineColor": "#79b9d0",
+          "fillColor": "#28313c",
+          "lineColor": "#28313c",
           "lineWidth": 1,
-          "cornerRadius": 3
+          "cornerRadius": 0
+        }
+      },
+      {
+        "id": "magnet0",
+        "type": "rectangle",
+        "geometry": {
+          "x": 270,
+          "y": 81,
+          "width": 82,
+          "height": 47
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#30241b",
+          "lineColor": "#f4a259",
+          "lineWidth": 1,
+          "cornerRadius": 5
+        }
+      },
+      {
+        "id": "dipoleLabel0",
+        "type": "text-label",
+        "geometry": {
+          "x": 270,
+          "y": 130,
+          "width": 100,
+          "height": 24
+        },
+        "props": {
+          "text": "Outer D1",
+          "fontSize": 13,
+          "foregroundColor": "#f4a259"
+        }
+      },
+      {
+        "id": "magnet1",
+        "type": "rectangle",
+        "geometry": {
+          "x": 490,
+          "y": 124,
+          "width": 82,
+          "height": 47
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#172c36",
+          "lineColor": "#68cee9",
+          "lineWidth": 1,
+          "cornerRadius": 5
         }
       },
       {
         "id": "dipoleLabel1",
         "type": "text-label",
         "geometry": {
-          "x": 134,
-          "y": 166,
-          "width": 45,
-          "height": 32
+          "x": 490,
+          "y": 173,
+          "width": 100,
+          "height": 24
         },
         "props": {
-          "text": "D1",
-          "fontSize": 16,
-          "foregroundColor": "#dce5eb"
+          "text": "Inner D2",
+          "fontSize": 13,
+          "foregroundColor": "#68cee9"
         }
       },
       {
-        "id": "dipole2",
+        "id": "magnet2",
         "type": "rectangle",
         "geometry": {
-          "x": 265,
-          "y": 127,
-          "width": 55,
-          "height": 36
+          "x": 840,
+          "y": 124,
+          "width": 82,
+          "height": 47
         },
         "props": {
           "fill": true,
-          "fillColor": "#19303a",
-          "lineColor": "#79b9d0",
+          "fillColor": "#172c36",
+          "lineColor": "#68cee9",
           "lineWidth": 1,
-          "cornerRadius": 3
+          "cornerRadius": 5
         }
       },
       {
         "id": "dipoleLabel2",
         "type": "text-label",
         "geometry": {
-          "x": 273,
-          "y": 166,
-          "width": 45,
-          "height": 32
+          "x": 840,
+          "y": 173,
+          "width": 100,
+          "height": 24
         },
         "props": {
-          "text": "D2",
-          "fontSize": 16,
-          "foregroundColor": "#dce5eb"
+          "text": "Inner D3",
+          "fontSize": 13,
+          "foregroundColor": "#68cee9"
         }
       },
       {
-        "id": "dipole3",
+        "id": "magnet3",
         "type": "rectangle",
         "geometry": {
-          "x": 563,
-          "y": 127,
-          "width": 55,
-          "height": 36
+          "x": 1060,
+          "y": 81,
+          "width": 82,
+          "height": 47
         },
         "props": {
           "fill": true,
-          "fillColor": "#19303a",
-          "lineColor": "#79b9d0",
+          "fillColor": "#30241b",
+          "lineColor": "#f4a259",
           "lineWidth": 1,
-          "cornerRadius": 3
+          "cornerRadius": 5
         }
       },
       {
         "id": "dipoleLabel3",
         "type": "text-label",
         "geometry": {
-          "x": 571,
-          "y": 166,
-          "width": 45,
-          "height": 32
+          "x": 1060,
+          "y": 130,
+          "width": 100,
+          "height": 24
         },
         "props": {
-          "text": "D3",
-          "fontSize": 16,
-          "foregroundColor": "#dce5eb"
+          "text": "Outer D4",
+          "fontSize": 13,
+          "foregroundColor": "#f4a259"
         }
       },
       {
-        "id": "dipole4",
-        "type": "rectangle",
+        "id": "incoming",
+        "type": "geecs-scaled-path",
         "geometry": {
-          "x": 702,
-          "y": 127,
-          "width": 55,
-          "height": 36
+          "x": 116,
+          "y": 62,
+          "width": 580,
+          "height": 174
         },
         "props": {
-          "fill": true,
-          "fillColor": "#19303a",
-          "lineColor": "#79b9d0",
-          "lineWidth": 1,
-          "cornerRadius": 3
+          "pv": "geecs://InnerSupply/current",
+          "label": "Upstream beam",
+          "points": [
+            [
+              0,
+              42,
+              0
+            ],
+            [
+              194,
+              42,
+              0
+            ],
+            [
+              414,
+              42,
+              16
+            ],
+            [
+              576,
+              42,
+              16
+            ]
+          ],
+          "lineColor": "#e6e9ee",
+          "lineWidth": 2.5
         }
       },
       {
-        "id": "dipoleLabel4",
-        "type": "text-label",
+        "id": "outgoing",
+        "type": "geecs-scaled-path",
         "geometry": {
-          "x": 710,
-          "y": 166,
-          "width": 45,
-          "height": 32
+          "x": 691,
+          "y": 62,
+          "width": 575,
+          "height": 174
         },
         "props": {
-          "text": "D4",
-          "fontSize": 16,
-          "foregroundColor": "#dce5eb"
+          "pv": "geecs://InnerSupply/current",
+          "label": "Downstream beam",
+          "points": [
+            [
+              0,
+              42,
+              16
+            ],
+            [
+              185,
+              42,
+              16
+            ],
+            [
+              410,
+              42,
+              0
+            ],
+            [
+              575,
+              42,
+              0
+            ]
+          ],
+          "lineColor": "#e6e9ee",
+          "lineWidth": 2.5,
+          "visibleWhen": "geecs://Transmission/present"
         }
       },
       {
         "id": "highJaw",
-        "type": "rectangle",
+        "type": "geecs-scaled-path",
         "geometry": {
-          "x": 425,
-          "y": 56,
-          "width": 20,
-          "height": 60
+          "x": 680,
+          "y": 50,
+          "width": 24,
+          "height": 160
         },
         "props": {
-          "fill": true,
-          "fillColor": "#cad4dd",
-          "lineColor": "#cad4dd",
-          "lineWidth": 1,
-          "cornerRadius": 3
-        },
-        "rules": [
-          {
-            "id": "highHeight",
-            "name": "highHeight",
-            "targetProperty": "height",
-            "formula": "highHeight",
-            "default": 60
-          }
-        ]
+          "pv": "geecs://EnergySlit/position/high",
+          "label": "High-energy jaw",
+          "points": [
+            [
+              12,
+              0,
+              0
+            ],
+            [
+              12,
+              78,
+              10
+            ]
+          ],
+          "lineColor": "#c9cfd8",
+          "lineWidth": 18
+        }
       },
       {
         "id": "lowJaw",
+        "type": "geecs-scaled-path",
+        "geometry": {
+          "x": 680,
+          "y": 55,
+          "width": 24,
+          "height": 165
+        },
+        "props": {
+          "pv": "geecs://EnergySlit/position/low",
+          "label": "Low-energy jaw",
+          "points": [
+            [
+              12,
+              122,
+              -10
+            ],
+            [
+              12,
+              165,
+              0
+            ]
+          ],
+          "lineColor": "#c9cfd8",
+          "lineWidth": 18
+        }
+      },
+      {
+        "id": "beamDirection",
+        "type": "text-label",
+        "geometry": {
+          "x": 72,
+          "y": 72,
+          "width": 70,
+          "height": 24
+        },
+        "props": {
+          "text": "e⁻  →",
+          "fontSize": 15,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "jawHighCaption",
+        "type": "text-label",
+        "geometry": {
+          "x": 708,
+          "y": 54,
+          "width": 175,
+          "height": 24
+        },
+        "props": {
+          "text": "High-energy jaw",
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "jawLowCaption",
+        "type": "text-label",
+        "geometry": {
+          "x": 708,
+          "y": 201,
+          "width": 175,
+          "height": 24
+        },
+        "props": {
+          "text": "Low-energy jaw",
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "transmission",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 32,
+          "y": 218,
+          "width": 485,
+          "height": 27
+        },
+        "props": {
+          "pv": "geecs://Transmission/present",
+          "label": "Transmission",
+          "fontSize": 13,
+          "foregroundColor": "#79d9a0",
+          "labels": {
+            "0": "Beam intercepted · downstream path hidden",
+            "1": "Transmission present"
+          }
+        }
+      },
+      {
+        "id": "compression",
         "type": "rectangle",
         "geometry": {
-          "x": 425,
-          "y": 174,
-          "width": 20,
-          "height": 50
+          "x": 12,
+          "y": 274,
+          "width": 425,
+          "height": 344
         },
         "props": {
           "fill": true,
-          "fillColor": "#cad4dd",
-          "lineColor": "#cad4dd",
+          "fillColor": "#151920",
+          "lineColor": "#28313c",
           "lineWidth": 1,
-          "cornerRadius": 3
-        },
-        "rules": [
-          {
-            "id": "lowY",
-            "name": "lowY",
-            "targetProperty": "y",
-            "formula": "lowY",
-            "default": 174
-          },
-          {
-            "id": "lowHeight",
-            "name": "lowHeight",
-            "targetProperty": "height",
-            "formula": "lowHeight",
-            "default": 50
-          }
-        ]
-      },
-      {
-        "id": "slit",
-        "type": "text-label",
-        "geometry": {
-          "x": 456,
-          "y": 66,
-          "width": 156,
-          "height": 32
-        },
-        "props": {
-          "text": "Energy slit",
-          "fontSize": 16,
-          "foregroundColor": "#dce5eb"
+          "cornerRadius": 12
         }
       },
       {
-        "id": "values",
+        "id": "compressionHeading",
         "type": "text-label",
         "geometry": {
-          "x": 24,
-          "y": 240,
-          "width": 145,
-          "height": 32
-        },
-        "props": {
-          "text": "Readbacks",
-          "fontSize": 20,
-          "foregroundColor": "#dce5eb"
-        }
-      },
-      {
-        "id": "name0",
-        "type": "text-label",
-        "geometry": {
-          "x": 24,
+          "x": 30,
           "y": 288,
-          "width": 200,
-          "height": 32
+          "width": 393,
+          "height": 24
         },
         "props": {
-          "text": "Inner current",
-          "fontSize": 16,
-          "foregroundColor": "#dce5eb"
+          "text": "LONGITUDINAL DISPERSION  /  R56",
+          "fontSize": 14,
+          "foregroundColor": "#9ca9b9"
         }
       },
       {
-        "id": "value0",
-        "type": "pv-label",
+        "id": "power",
+        "type": "rectangle",
         "geometry": {
-          "x": 24,
-          "y": 324,
-          "width": 215,
-          "height": 44
+          "x": 453,
+          "y": 274,
+          "width": 470,
+          "height": 344
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#151920",
+          "lineColor": "#28313c",
+          "lineWidth": 1,
+          "cornerRadius": 12
+        }
+      },
+      {
+        "id": "powerHeading",
+        "type": "text-label",
+        "geometry": {
+          "x": 471,
+          "y": 288,
+          "width": 438,
+          "height": 24
+        },
+        "props": {
+          "text": "DIPOLE SUPPLIES",
+          "fontSize": 14,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "readbacks",
+        "type": "rectangle",
+        "geometry": {
+          "x": 939,
+          "y": 274,
+          "width": 433,
+          "height": 344
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#151920",
+          "lineColor": "#28313c",
+          "lineWidth": 1,
+          "cornerRadius": 12
+        }
+      },
+      {
+        "id": "readbacksHeading",
+        "type": "text-label",
+        "geometry": {
+          "x": 957,
+          "y": 288,
+          "width": 401,
+          "height": 24
+        },
+        "props": {
+          "text": "SUPPLY CONTROLS",
+          "fontSize": 14,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "r56",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 32,
+          "y": 330,
+          "width": 360,
+          "height": 67
+        },
+        "props": {
+          "pv": "geecs://Compression/r56",
+          "label": "R56 readback",
+          "fontSize": 52,
+          "foregroundColor": "#e6e9ee"
+        }
+      },
+      {
+        "id": "r56Hint",
+        "type": "text-label",
+        "geometry": {
+          "x": 32,
+          "y": 407,
+          "width": 360,
+          "height": 24
+        },
+        "props": {
+          "text": "Applied R56 · reference energy 100 MeV",
+          "fontSize": 14,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "r56SetTitle",
+        "type": "text-label",
+        "geometry": {
+          "x": 32,
+          "y": 458,
+          "width": 350,
+          "height": 24
+        },
+        "props": {
+          "text": "Set R56  ·  0–1402 µm",
+          "fontSize": 14,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "setR56",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 36,
+          "y": 478,
+          "width": 370,
+          "height": 90
+        },
+        "props": {
+          "target": "geecs://Compression/r56",
+          "readback": "geecs://Compression/r56",
+          "label": "Set R56",
+          "min": 0,
+          "max": 1402,
+          "presets": [
+            0,
+            200,
+            400,
+            800,
+            1200
+          ]
+        }
+      },
+      {
+        "id": "commandHint",
+        "type": "text-label",
+        "geometry": {
+          "x": 32,
+          "y": 570,
+          "width": 375,
+          "height": 24
+        },
+        "props": {
+          "text": "Enter a value, then press Enter or Set.",
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "OuterSupply",
+        "type": "rectangle",
+        "geometry": {
+          "x": 470,
+          "y": 326,
+          "width": 436,
+          "height": 130
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#10141a",
+          "lineColor": "#10141a",
+          "lineWidth": 1,
+          "cornerRadius": 12
+        }
+      },
+      {
+        "id": "OuterSupplyStripe",
+        "type": "rectangle",
+        "geometry": {
+          "x": 481,
+          "y": 338,
+          "width": 5,
+          "height": 40
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#f4a259",
+          "lineColor": "#f4a259",
+          "lineWidth": 1,
+          "cornerRadius": 2
+        }
+      },
+      {
+        "id": "OuterSupplyName",
+        "type": "text-label",
+        "geometry": {
+          "x": 496,
+          "y": 333,
+          "width": 150,
+          "height": 24
+        },
+        "props": {
+          "text": "Outer pair",
+          "fontSize": 17,
+          "foregroundColor": "#e6e9ee"
+        }
+      },
+      {
+        "id": "OuterSupplyEnabled",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 646,
+          "y": 334,
+          "width": 90,
+          "height": 25
+        },
+        "props": {
+          "pv": "geecs://OuterSupply/enabled",
+          "label": "Outer pair output",
+          "fontSize": 14,
+          "foregroundColor": "#79d9a0",
+          "labels": {
+            "1": "On",
+            "0": "Off"
+          }
+        }
+      },
+      {
+        "id": "OuterSupplycurrentLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 496,
+          "y": 376,
+          "width": 118,
+          "height": 24
+        },
+        "props": {
+          "text": "Current",
+          "fontSize": 12,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "OuterSupplycurrent",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 500,
+          "y": 400,
+          "width": 130,
+          "height": 32
+        },
+        "props": {
+          "pv": "geecs://OuterSupply/current",
+          "label": "Outer pair current",
+          "fontSize": 18,
+          "foregroundColor": "#f4a259"
+        }
+      },
+      {
+        "id": "OuterSupplyvoltageLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 634,
+          "y": 376,
+          "width": 118,
+          "height": 24
+        },
+        "props": {
+          "text": "Voltage",
+          "fontSize": 12,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "OuterSupplyvoltage",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 638,
+          "y": 400,
+          "width": 130,
+          "height": 32
+        },
+        "props": {
+          "pv": "geecs://OuterSupply/voltage",
+          "label": "Outer pair voltage",
+          "fontSize": 18,
+          "foregroundColor": "#e6e9ee"
+        }
+      },
+      {
+        "id": "OuterSupplyfaultLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 772,
+          "y": 376,
+          "width": 118,
+          "height": 24
+        },
+        "props": {
+          "text": "Faults",
+          "fontSize": 12,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "OuterSupplyfault",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 776,
+          "y": 400,
+          "width": 130,
+          "height": 32
+        },
+        "props": {
+          "pv": "geecs://OuterSupply/fault",
+          "label": "Outer pair fault",
+          "fontSize": 18,
+          "foregroundColor": "#e6e9ee",
+          "labels": {
+            "0": "None",
+            "1": "Fault"
+          }
+        }
+      },
+      {
+        "id": "InnerSupply",
+        "type": "rectangle",
+        "geometry": {
+          "x": 470,
+          "y": 465,
+          "width": 436,
+          "height": 130
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#10141a",
+          "lineColor": "#10141a",
+          "lineWidth": 1,
+          "cornerRadius": 12
+        }
+      },
+      {
+        "id": "InnerSupplyStripe",
+        "type": "rectangle",
+        "geometry": {
+          "x": 481,
+          "y": 477,
+          "width": 5,
+          "height": 40
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#68cee9",
+          "lineColor": "#68cee9",
+          "lineWidth": 1,
+          "cornerRadius": 2
+        }
+      },
+      {
+        "id": "InnerSupplyName",
+        "type": "text-label",
+        "geometry": {
+          "x": 496,
+          "y": 472,
+          "width": 150,
+          "height": 24
+        },
+        "props": {
+          "text": "Inner pair",
+          "fontSize": 17,
+          "foregroundColor": "#e6e9ee"
+        }
+      },
+      {
+        "id": "InnerSupplyEnabled",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 646,
+          "y": 473,
+          "width": 90,
+          "height": 25
+        },
+        "props": {
+          "pv": "geecs://InnerSupply/enabled",
+          "label": "Inner pair output",
+          "fontSize": 14,
+          "foregroundColor": "#79d9a0",
+          "labels": {
+            "1": "On",
+            "0": "Off"
+          }
+        }
+      },
+      {
+        "id": "InnerSupplycurrentLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 496,
+          "y": 515,
+          "width": 118,
+          "height": 24
+        },
+        "props": {
+          "text": "Current",
+          "fontSize": 12,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "InnerSupplycurrent",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 500,
+          "y": 539,
+          "width": 130,
+          "height": 32
         },
         "props": {
           "pv": "geecs://InnerSupply/current",
-          "fontSize": 24
+          "label": "Inner pair current",
+          "fontSize": 18,
+          "foregroundColor": "#68cee9"
         }
       },
       {
-        "id": "name1",
+        "id": "InnerSupplyvoltageLabel",
         "type": "text-label",
         "geometry": {
-          "x": 304,
-          "y": 288,
-          "width": 200,
+          "x": 634,
+          "y": 515,
+          "width": 118,
+          "height": 24
+        },
+        "props": {
+          "text": "Voltage",
+          "fontSize": 12,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "InnerSupplyvoltage",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 638,
+          "y": 539,
+          "width": 130,
           "height": 32
         },
         "props": {
-          "text": "High jaw",
-          "fontSize": 16,
-          "foregroundColor": "#dce5eb"
+          "pv": "geecs://InnerSupply/voltage",
+          "label": "Inner pair voltage",
+          "fontSize": 18,
+          "foregroundColor": "#e6e9ee"
         }
       },
       {
-        "id": "value1",
-        "type": "pv-label",
+        "id": "InnerSupplyfaultLabel",
+        "type": "text-label",
         "geometry": {
-          "x": 304,
-          "y": 324,
-          "width": 215,
+          "x": 772,
+          "y": 515,
+          "width": 118,
+          "height": 24
+        },
+        "props": {
+          "text": "Faults",
+          "fontSize": 12,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "InnerSupplyfault",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 776,
+          "y": 539,
+          "width": 130,
+          "height": 32
+        },
+        "props": {
+          "pv": "geecs://InnerSupply/fault",
+          "label": "Inner pair fault",
+          "fontSize": 18,
+          "foregroundColor": "#e6e9ee",
+          "labels": {
+            "0": "None",
+            "1": "Fault"
+          }
+        }
+      },
+      {
+        "id": "OuterSupplyControlCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 956,
+          "y": 325,
+          "width": 399,
+          "height": 80
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#10141a",
+          "lineColor": "#10141a",
+          "lineWidth": 1,
+          "cornerRadius": 12
+        }
+      },
+      {
+        "id": "OuterSupplyControlName",
+        "type": "text-label",
+        "geometry": {
+          "x": 968,
+          "y": 335,
+          "width": 140,
+          "height": 24
+        },
+        "props": {
+          "text": "Outer pair",
+          "fontSize": 15,
+          "foregroundColor": "#e6e9ee"
+        }
+      },
+      {
+        "id": "OuterSupplyOff",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 1102,
+          "y": 334,
+          "width": 106,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://OuterSupply/enabled",
+          "readback": "geecs://OuterSupply/enabled",
+          "label": "Off",
+          "value": 0
+        }
+      },
+      {
+        "id": "OuterSupplyOn",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 1212,
+          "y": 334,
+          "width": 106,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://OuterSupply/enabled",
+          "readback": "geecs://OuterSupply/enabled",
+          "label": "On",
+          "value": 1
+        }
+      },
+      {
+        "id": "InnerSupplyControlCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 956,
+          "y": 413,
+          "width": 399,
+          "height": 80
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#10141a",
+          "lineColor": "#10141a",
+          "lineWidth": 1,
+          "cornerRadius": 12
+        }
+      },
+      {
+        "id": "InnerSupplyControlName",
+        "type": "text-label",
+        "geometry": {
+          "x": 968,
+          "y": 423,
+          "width": 140,
+          "height": 24
+        },
+        "props": {
+          "text": "Inner pair",
+          "fontSize": 15,
+          "foregroundColor": "#e6e9ee"
+        }
+      },
+      {
+        "id": "InnerSupplyOff",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 1102,
+          "y": 422,
+          "width": 106,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://InnerSupply/enabled",
+          "readback": "geecs://InnerSupply/enabled",
+          "label": "Off",
+          "value": 0
+        }
+      },
+      {
+        "id": "InnerSupplyOn",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 1212,
+          "y": 422,
+          "width": 106,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://InnerSupply/enabled",
+          "readback": "geecs://InnerSupply/enabled",
+          "label": "On",
+          "value": 1
+        }
+      },
+      {
+        "id": "mismatchLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 957,
+          "y": 521,
+          "width": 165,
+          "height": 24
+        },
+        "props": {
+          "text": "Pair mismatch",
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "mismatch",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 1130,
+          "y": 514,
+          "width": 210,
+          "height": 42
+        },
+        "props": {
+          "pv": "geecs://Compression/mismatch",
+          "label": "Pair mismatch",
+          "fontSize": 22,
+          "foregroundColor": "#79d9a0"
+        }
+      },
+      {
+        "id": "supplyNote",
+        "type": "text-label",
+        "geometry": {
+          "x": 957,
+          "y": 565,
+          "width": 380,
+          "height": 24
+        },
+        "props": {
+          "text": "Commands use an explicit On or Off value.",
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "slit",
+        "type": "rectangle",
+        "geometry": {
+          "x": 12,
+          "y": 634,
+          "width": 1360,
+          "height": 268
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#151920",
+          "lineColor": "#28313c",
+          "lineWidth": 1,
+          "cornerRadius": 12
+        }
+      },
+      {
+        "id": "slitHeading",
+        "type": "text-label",
+        "geometry": {
+          "x": 32,
+          "y": 648,
+          "width": 230,
+          "height": 24
+        },
+        "props": {
+          "text": "CHICANE SLIT",
+          "fontSize": 14,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "slitHint",
+        "type": "text-label",
+        "geometry": {
+          "x": 895,
+          "y": 648,
+          "width": 452,
+          "height": 24
+        },
+        "props": {
+          "text": "Open loop · use the slit camera as the position reference",
+          "fontSize": 13,
+          "foregroundColor": "#f4a259"
+        }
+      },
+      {
+        "id": "HighCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 30,
+          "y": 688,
+          "width": 648,
+          "height": 192
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#10141a",
+          "lineColor": "#10141a",
+          "lineWidth": 1,
+          "cornerRadius": 12
+        }
+      },
+      {
+        "id": "HighName",
+        "type": "text-label",
+        "geometry": {
+          "x": 45,
+          "y": 698,
+          "width": 290,
+          "height": 24
+        },
+        "props": {
+          "text": "High-energy jaw",
+          "fontSize": 18,
+          "foregroundColor": "#e6e9ee"
+        }
+      },
+      {
+        "id": "HighPos",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 48,
+          "y": 728,
+          "width": 220,
           "height": 44
         },
         "props": {
           "pv": "geecs://EnergySlit/position/high",
-          "fontSize": 24
+          "label": "High position",
+          "fontSize": 29,
+          "foregroundColor": "#e6e9ee"
         }
       },
       {
-        "id": "name2",
+        "id": "HighSetLabel",
         "type": "text-label",
         "geometry": {
-          "x": 584,
-          "y": 288,
-          "width": 200,
-          "height": 32
+          "x": 45,
+          "y": 775,
+          "width": 330,
+          "height": 24
         },
         "props": {
-          "text": "Low jaw",
-          "fontSize": 16,
-          "foregroundColor": "#dce5eb"
+          "text": "Relative move (steps)",
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
         }
       },
       {
-        "id": "value2",
-        "type": "pv-label",
+        "id": "HighMove",
+        "type": "geecs-set",
         "geometry": {
-          "x": 584,
-          "y": 324,
-          "width": 215,
+          "x": 48,
+          "y": 805,
+          "width": 330,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://EnergySlit/move/high",
+          "readback": "geecs://EnergySlit/position/high",
+          "label": "High relative move"
+        }
+      },
+      {
+        "id": "HighStop",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 534,
+          "y": 726,
+          "width": 128,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://EnergySlit/stop/high",
+          "readback": "geecs://EnergySlit/position/high",
+          "label": "Stop high",
+          "value": 1,
+          "tone": "stop"
+        }
+      },
+      {
+        "id": "HighJog0",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 358,
+          "y": 805,
+          "width": 145,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://EnergySlit/move/high",
+          "readback": "geecs://EnergySlit/position/high",
+          "label": "−100 steps",
+          "value": -100
+        }
+      },
+      {
+        "id": "HighJog1",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 508,
+          "y": 805,
+          "width": 145,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://EnergySlit/move/high",
+          "readback": "geecs://EnergySlit/position/high",
+          "label": "+100 steps",
+          "value": 100
+        }
+      },
+      {
+        "id": "LowCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 705,
+          "y": 688,
+          "width": 648,
+          "height": 192
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#10141a",
+          "lineColor": "#10141a",
+          "lineWidth": 1,
+          "cornerRadius": 12
+        }
+      },
+      {
+        "id": "LowName",
+        "type": "text-label",
+        "geometry": {
+          "x": 720,
+          "y": 698,
+          "width": 290,
+          "height": 24
+        },
+        "props": {
+          "text": "Low-energy jaw",
+          "fontSize": 18,
+          "foregroundColor": "#e6e9ee"
+        }
+      },
+      {
+        "id": "LowPos",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 723,
+          "y": 728,
+          "width": 220,
           "height": 44
         },
         "props": {
           "pv": "geecs://EnergySlit/position/low",
-          "fontSize": 24
+          "label": "Low position",
+          "fontSize": 29,
+          "foregroundColor": "#e6e9ee"
+        }
+      },
+      {
+        "id": "LowSetLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 720,
+          "y": 775,
+          "width": 330,
+          "height": 24
+        },
+        "props": {
+          "text": "Relative move (steps)",
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "LowMove",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 723,
+          "y": 805,
+          "width": 330,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://EnergySlit/move/low",
+          "readback": "geecs://EnergySlit/position/low",
+          "label": "Low relative move"
+        }
+      },
+      {
+        "id": "LowStop",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 1209,
+          "y": 726,
+          "width": 128,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://EnergySlit/stop/low",
+          "readback": "geecs://EnergySlit/position/low",
+          "label": "Stop low",
+          "value": 1,
+          "tone": "stop"
+        }
+      },
+      {
+        "id": "LowJog0",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 1033,
+          "y": 805,
+          "width": 145,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://EnergySlit/move/low",
+          "readback": "geecs://EnergySlit/position/low",
+          "label": "−100 steps",
+          "value": -100
+        }
+      },
+      {
+        "id": "LowJog1",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 1183,
+          "y": 805,
+          "width": 145,
+          "height": 62
+        },
+        "props": {
+          "target": "geecs://EnergySlit/move/low",
+          "readback": "geecs://EnergySlit/position/low",
+          "label": "+100 steps",
+          "value": 100
         }
       }
     ]

@@ -3,12 +3,24 @@ import { validate } from '@slaclab/canopy-screen-ir';
 // The drawing and readback slice of the pilot. A new renderer is enabled
 // here only when the authoring path supports it.
 const propsByType = {
+  'geecs-readout': ['pv', 'label', 'fontSize', 'foregroundColor', 'labels'],
+  'geecs-command': ['target', 'readback', 'value', 'label', 'tone'],
+  'geecs-set': ['target', 'readback', 'min', 'max', 'label', 'presets'],
+  'geecs-scaled-path': ['pv', 'visibleWhen', 'label', 'points', 'lineColor', 'lineWidth'],
   'absolute-canvas': ['backgroundColor'],
   'text-label': ['text', 'fontSize', 'foregroundColor'],
   rectangle: ['fill', 'fillColor', 'lineColor', 'lineWidth', 'cornerRadius'],
   'pv-label': ['pv', 'fontSize'],
 };
 const geometry = new Set(['x', 'y', 'width', 'height']);
+
+// Flat fixture arrays from the initial authoring kit are still valid.
+export function expandFixtures(document) {
+  if (Array.isArray(document)) return document;
+  return document.cases.map(item => ({
+    targets: document.targets, ...item, channels: { ...document.channels, ...item.channels },
+  }));
+}
 
 export function checkDocuments(screen, fixtures) {
   const errors = validate(screen);
@@ -33,7 +45,25 @@ export function checkDocuments(screen, fixtures) {
     for (const key of Object.keys(node.props)) {
       if (!propsByType[node.type].includes(key)) throw new Error(node.id + ': unsupported property ' + key);
     }
-    if (node.type === 'pv-label') addresses.add(node.props.pv);
+    if (node.type === 'geecs-set' && node.props.presets !== undefined &&
+        !(Array.isArray(node.props.presets) && node.props.presets.every(Number.isFinite))) {
+      throw new Error(node.id + ': expected numeric draft presets');
+    }
+    if (node.actions?.length) throw new Error(node.id + ': actions are unsupported');
+    if (['pv-label', 'geecs-readout', 'geecs-scaled-path'].includes(node.type)) addresses.add(node.props.pv);
+    if (node.props.visibleWhen) addresses.add(node.props.visibleWhen);
+    if (['geecs-set', 'geecs-command'].includes(node.type)) {
+      addresses.add(node.props.readback);
+      if (!/^geecs:\/\/[^/]+\/[^/]+(?:\/[^/]+)?$/.test(node.props.target) ||
+          (node.type === 'geecs-command' && !Number.isFinite(node.props.value))) {
+        throw new Error(node.id + ': expected a logical target and explicit command value');
+      }
+    }
+    if (node.type === 'geecs-scaled-path' && !(Array.isArray(node.props.points) &&
+        node.props.points.length >= 2 && node.props.points.every(point =>
+          Array.isArray(point) && point.length === 3 && point.every(Number.isFinite)))) {
+      throw new Error(node.id + ': expected [x, y, scale] path vertices');
+    }
     for (const rule of node.rules ?? []) {
       if (!geometry.has(rule.targetProperty) || !formulas.has(rule.formula)) {
         throw new Error(node.id + ': expected a geometry rule with a named formula');
@@ -42,12 +72,23 @@ export function checkDocuments(screen, fixtures) {
     for (const child of node.children ?? []) visit(child);
   }
   visit(screen.root);
+  fixtures = expandFixtures(fixtures);
   if (!Array.isArray(fixtures) || !fixtures.length) throw new Error('Expected one or more fixtures');
+  const names = new Set();
   for (const fixture of fixtures) {
+    if (names.has(fixture.name)) throw new Error('Duplicate fixture name: ' + fixture.name);
+    names.add(fixture.name);
+    if (fixture.outcome !== undefined && !['Accepted', 'Dispatched · not settled', 'Outcome unknown'].includes(fixture.outcome) &&
+        !(typeof fixture.outcome === 'string' && fixture.outcome.startsWith('Refused · '))) {
+      throw new Error('Unsupported fixture outcome: ' + fixture.outcome);
+    }
+    if (fixture.targets !== undefined && !(Array.isArray(fixture.targets) &&
+        fixture.targets.every(target => typeof target === 'string'))) throw new Error('Expected fixture target list');
+    if (fixture.drawingAvailable !== undefined && typeof fixture.drawingAvailable !== 'boolean') throw new Error('Invalid drawing state');
     if (!fixture.name || !fixture.channels) throw new Error('Fixture needs a name and channels');
     for (const address of addresses) {
       const sample = fixture.channels[address];
-      if (!sample || !Number.isFinite(sample.value) || typeof sample.units !== 'string' ||
+      if (!sample || ![undefined, 'live', 'stale', 'unknown'].includes(sample.state) || !Number.isFinite(sample.value) || typeof sample.units !== 'string' ||
           !Number.isInteger(sample.precision) || sample.precision < 0 || sample.precision > 15) {
         throw new Error(fixture.name + ': missing or invalid numeric fixture for ' + address);
       }
