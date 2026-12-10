@@ -315,6 +315,7 @@ GeecsLogbook         →  GEECS-Data-Utils (ScanPaths only — it reads scan
                         a peer VIEW LAYER of GEECS-DataPortal. Never
                         imports the portal, ScanAnalysis, or anything
                         Bluesky
+GeecsScreens         →  GeecsWebTheme (preview shell colours)
 GeecsControlRoom     →  GEECS-Schemas (the screen document, the family
                         files, PanelDevices), GeecsWebTheme (web extra) —
                         an HTTP and WebSocket client of Canopy (Hare) and
@@ -524,7 +525,7 @@ Every package has a `CHANGELOG.md` following
 `GeecsPvaGateway/`, `GEECS-Schemas/`, `GEECS-MCP/`, `GEECS-DataPortal/`,
 `GEECS-Interlocks/`, `GEECS-LogTriage/`, `GeecsLogbook/`, `GeecsWebTheme/`, `GeecsScanner/`,
 `GeecsArchiver/`, `GeecsCanopy/`, `GeecsControlRoom/`, `GeecsConfigurator/`,
-`GeecsAnalysisWorker/`, `GeecsLiveAnalysis/`
+`GeecsAnalysisWorker/`, `GeecsLiveAnalysis/`, `GeecsScreens/`
 (`scripts/doc_audit.py` checks this list and the repository map above
 against the packages on disk).
 
