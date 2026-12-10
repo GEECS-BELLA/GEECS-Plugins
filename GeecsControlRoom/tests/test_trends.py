@@ -94,17 +94,13 @@ def test_a_family_with_trends_draws_a_host_per_trend_and_loads_plotly(settings: 
     assert html.count('class="trend-plot"') == 2
     # the viewer's window: the choices, the default pressed
     pressed = re.findall(r'data-window="(\d+)" aria-pressed="(\w+)">([^<]*)<', html)
-    assert (
-        pressed
-        == [
-            ("10", "false", "10 s"),
-            ("30", "false", "30 s"),
-            ("120", "false", "2 min"),
-            ("600", "true", "10 min"),
-            ("3600", "false", "1 h"),
-        ]
-        * 2
-    )  # fmt: skip (a section a trend, each with the choice; the page shows the first)
+    assert pressed == [
+        ("10", "false", "10 s"),
+        ("30", "false", "30 s"),
+        ("120", "false", "2 min"),
+        ("600", "true", "10 min"),
+        ("3600", "false", "1 h"),
+    ]
     assert 'data-trends-url="/api/devices/x/trends" data-axis="z"' in html
     for script in ("/theme/plot.js", "/static/trend_rules.js", "/static/trend.js"):
         assert f'src="{script}"' in html

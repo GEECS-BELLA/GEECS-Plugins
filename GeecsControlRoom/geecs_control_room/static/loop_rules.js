@@ -30,6 +30,9 @@
     return i === null || typeof words[i] !== "string" ? null : words[i];
   }
   const unusable = (word) => (UNUSABLE.includes(word) ? word : null);
+  // An Off loop judges no frame (its reason stays None), yet posts its value: the mark is drawn, since an operator
+  // reads the position before closing, and the note says the value is not judged.
+  const unjudged = (modeWord) => modeWord === "Off";
 
   // The two marks, and whether each is on the frame: a mark off the frame is said, never drawn at its edge.
   // `sized`: a frame is held (before one, nothing is on or off it). `why`: the loop's unusable reason: no measured mark.
@@ -43,7 +46,11 @@
   // The header's note: where the spot is against the target; what is missing when it cannot say.
   // `unit`: the value's own unit when it is not pixels (a calibrated signal): the marks are not drawn in pixels then.
   const signed = (d) => { const t = d.toFixed(1); return (d >= 0 || Number(t) === 0 ? "+" : "") + (Number(t) === 0 ? "0.0" : t); };
-  function note(m, x, y) {
+  function note(m, x, y, off_) {
+    const said = noteOf(m, x, y);
+    return off_ && m.measured ? `${said} · loop Off: the value is not judged` : said;
+  }
+  function noteOf(m, x, y) {
     if (!m.target) return "no target read";
     if (m.why) return `no position: the loop says ${m.why}`;
     if (!m.measured) return "no measured position read";
@@ -67,5 +74,5 @@
   // A value's unit that is not pixels (a calibrated signal): the marks would be drawn at the wrong place, so they are not.
   const notPixels = (units) => (typeof units === "string" && units.trim() !== "" && !/^(px|pix|pixels?)$/i.test(units.trim()) ? units.trim() : null);
 
-  Object.assign(rules, { number, point, reasonWord, unusable, marks, note, moved, chip, notPixels });
+  Object.assign(rules, { number, point, reasonWord, unusable, unjudged, marks, note, moved, chip, notPixels });
 })(typeof module === "object" ? module.exports : (window.GeecsLoopRules = {}));

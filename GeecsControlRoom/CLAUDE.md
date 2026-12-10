@@ -549,11 +549,17 @@ the right.
   `_panel.html`'s `control` and each reading a `[data-ro]`, inside
   `#settables`, so `device_rail.js` fills, enables and writes them as on
   every device page: the page adds no write path. The rows name the loop
-  contract's roles; a role a device lacks is a row not drawn. Every role is
-  still in the table under the page.
+  contract's roles; a role a device lacks (a row's `omit`) is not drawn,
+  control or reading, and the page draws the rest. Every reading carries
+  the module's word beside it (shown when it is not `live`), and one line
+  under the loop's words lists every role the module calls an error, an
+  axis's included. Every role is still in the table under the page.
 - `loop_page.js` is the tabs (the viewer's choice, kept per device in
-  sessionStorage), the grid's height (what is left of the window), and the
-  one window choice passed to every trend section. A further tab (the
+  sessionStorage), the grid's height (what is left of the window, taken
+  again whenever what is above it changes height), and the one window
+  choice passed to every trend section (a section an axis: one read for
+  that axis's plots; with a picture the Operate and Controller tabs each
+  hold one, so an axis is read twice). A further tab (the
   measurement: what the analysis did to the frame, its recipe) waits on
   the live analysis's family.
 - **The frame is the camera's raw one**, this server's
@@ -572,7 +578,10 @@ the right.
   frame's is the background's centre of mass), so the loop's own `reason`
   decides: under `NoBeam`, `NoFrames` or `Invalid` no measured mark is
   drawn and the note says the word. A value whose unit is not pixels (a
-  calibrated signal) draws no marks. The page computes nothing from the
+  calibrated signal) draws no marks. An **Off** loop judges no frame (its
+  reason stays `None`) and still posts its value: the cross is drawn,
+  since an operator reads the position before closing, and the note and
+  the hint say the value is not judged. The page computes nothing from the
   image and writes nothing from the frame.
 - **The picture is not the frame a mark was measured on**: it is the
   camera's newest raw frame at most twice a second, the mark the loop's

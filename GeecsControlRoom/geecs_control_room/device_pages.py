@@ -462,15 +462,21 @@ def loop_frame(settings: Settings, kind: str, name: str, body: Optional[dict[str
     if kind != "loop" or not body:
         return None
     try:
-        panel, _ = registry(settings.experiment_dir)
+        panel, native = registry(settings.experiment_dir)
     except (ValidationError, yaml.YAMLError, OSError):
         return None
     entry = panel.devices.get(name)
     axes = list(body.get("axes") or [])
     if entry is None or not entry.camera or len(axes) < 2:
         return None
-    listed = {row["name"]: row["kind"] for row in catalogue(settings).rows}
-    problem = None if listed.get(entry.camera) == "camera" else f"{entry.camera} is not a camera in this experiment's device files: no frame is asked for"  # fmt: skip
+    named = native.devices.get(entry.camera)
+    family = load_families().get(named.family_template) if named else None
+    is_camera = (
+        bool(family)
+        and _WORD.get(family.kind) == "camera"
+        and entry.camera not in panel.devices
+    )
+    problem = None if is_camera else f"{entry.camera} is not a camera in this experiment's device files: no frame is asked for"  # fmt: skip
     return {"camera": entry.camera, "x": axes[0], "y": axes[1], "problem": problem}
 
 

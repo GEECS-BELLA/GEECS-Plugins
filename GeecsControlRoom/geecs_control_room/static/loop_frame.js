@@ -46,7 +46,7 @@
     const unit = L.notPixels(P.meta("value", X).units) || L.notPixels(P.meta("value", Y).units);
     const why = L.unusable(L.reasonWord(P.frame("reason"), P.meta("reason")));
     const m = L.marks({ valueX: P.frame("value", X), valueY: P.frame("value", Y), targetX: P.frame("setpoint_applied", X), targetY: P.frame("setpoint_applied", Y) }, held ? held.width : 0, held ? held.height : 0, why);
-    $("loop-frame-note").textContent = unit ? `the loop's value is in ${unit}, not pixels: no marks` : L.note(m, X, Y);
+    $("loop-frame-note").textContent = unit ? `the loop's value is in ${unit}, not pixels: no marks` : L.note(m, X, Y, L.unjudged(L.reasonWord(P.frame("mode_taken"), P.meta("mode_taken"))));
     if (!held || !vw) return;
     const view = R.fit(vw, vh, held.width, held.height);
     ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);

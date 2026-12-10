@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from tests._node import call_all, needs_node
+from tests._node import call_all, needs_node, run
 
 pytestmark = needs_node
 
@@ -57,6 +57,11 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ("note: a mark off the frame is said", "note", [m([900.5, 264.5], [326.5, 265.5], (False, True)), "x", "y"], "x +574.0 px, y -1.0 px from the target (measured off the frame)"),
     ("note: both off the frame", "note", [m([900.5, 264.5], [326.5, 600.5], (False, False)), "x", "y"], "x +574.0 px, y -336.0 px from the target (measured off the frame, target off the frame)"),
     ("note: before a frame, nothing is said to be off it", "note", [BOTH | {"measuredOn": False, "targetOn": False, "sized": False}, "x", "y"], "x +0.2 px, y -1.0 px from the target"),
+    ("note: an Off loop's value is not judged", "note", [BOTH, "x", "y", True], "x +0.2 px, y -1.0 px from the target · loop Off: the value is not judged"),
+    ("note: an Off loop with no value read says only that", "note", [m(None, [1, 1], (False, True)), "x", "y", True], "no measured position read"),
+    ("unjudged: Off", "unjudged", ["Off"], True),
+    ("unjudged: Shadow judges", "unjudged", ["Shadow"], False),
+    ("unjudged: unread", "unjudged", [None], False),
     ("moved: another tag", "moved", ["12", "11"], True),
     ("moved: the same tag (a full answer after an error) is no new frame", "moved", ["12", "12"], False),
     ("moved: no tag, always", "moved", [None, "12"], True),
@@ -88,3 +93,39 @@ def test_rule(answers: list[Any], i: int) -> None:
         assert {k: got[k] for k in ("measuredOn", "targetOn", "sized", "why")} == {k: want[k] for k in ("measuredOn", "targetOn", "sized", "why")}  # fmt: skip
     else:
         assert got == want
+
+
+_FETCH_RAW = """
+const R = require(process.argv[1]);
+const answer = (status, headers, body, json) => ({ status, headers: { get: (k) => (k in headers ? headers[k] : null) }, arrayBuffer: async () => body, json: async () => { if (json === undefined) throw new Error("not JSON"); return json; } });
+const frame = new Uint16Array([1, 2, 3, 4, 5, 6]).buffer, H = { "X-Frame-Width": "3", "X-Frame-Height": "2", "X-Frame-Full-Scale": "4095", "X-Frame-Tag": "7", ETag: '"7;4095"' };
+const asked = [];
+const ask = (a) => async (url, init) => { asked.push([url, init.headers, init.cache]); return a; };
+const tell = async (work) => { try { const got = await work; return got === null ? null : [got[0], got[1].width, got[1].height, got[1].tag, Array.from(got[1].data)]; } catch (e) { return "error: " + e.message; } };
+(async () => console.log(JSON.stringify({
+  frame: await tell(R.fetchRaw(ask(answer(200, H, frame)), "/f", null, null)),
+  same: await tell(R.fetchRaw(ask(answer(304, {}, null)), "/f", '"7;4095"', null)),
+  refused: await tell(R.fetchRaw(ask(answer(404, {}, null, { detail: "names no raw_frame role" })), "/f", null, null)),
+  refusedBare: await tell(R.fetchRaw(ask(answer(502, {}, null)), "/f", null, null)),
+  misfit: await tell(R.fetchRaw(ask(answer(200, { ...H, "X-Frame-Width": "4" }, frame)), "/f", null, null)),
+  asked,
+})))();
+"""
+
+
+def test_one_ask_of_a_raw_frame_route_is_the_camera_pages_and_the_loop_pages() -> None:
+    """``fetchRaw`` (camera_rules.js): a frame decoded with its ETag, a 304 nothing new, a refusal the route's own detail, bytes that do not fit their geometry an error; the ask is conditional once an ETag is held."""
+    got = run("camera_rules.js", _FETCH_RAW)
+    assert got["frame"] == ['"7;4095"', 3, 2, "7", [1, 2, 3, 4, 5, 6]]
+    assert got["same"] is None
+    assert got["refused"] == "error: names no raw_frame role" and got["refusedBare"] == "error: answered 502"  # fmt: skip
+    assert got["misfit"].startswith("error: ")
+    assert got["asked"][0] == ["/f", {}, "no-store"] and got["asked"][1][1] == {"If-None-Match": '"7;4095"'}  # fmt: skip
+
+
+def test_paint_puts_values_through_a_colour_table_and_clamps_at_the_full_scale() -> (
+    None
+):
+    table = [0, 0, 0, 10, 20, 30, 250, 251, 252]  # three levels: full scale 2
+    [px] = call_all("camera_rules.js", [("paint", [[1, 0, 9], 2, table, [0] * 12])])
+    assert px == [10, 20, 30, 255, 0, 0, 0, 255, 250, 251, 252, 255]

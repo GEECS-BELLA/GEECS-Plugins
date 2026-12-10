@@ -10,12 +10,19 @@
   const key = "geecs.loop.tab." + (document.querySelector("main.device").dataset.device || "");
   function show(name) {
     if (!panes.some((p) => p.dataset.pane === name)) name = panes[0].dataset.pane;
-    for (const t of tabs) t.setAttribute("aria-selected", String(t.dataset.tab === name));
+    for (const t of tabs) { t.setAttribute("aria-selected", String(t.dataset.tab === name)); t.tabIndex = t.dataset.tab === name ? 0 : -1; }
     for (const p of panes) p.hidden = p.dataset.pane !== name;
     try { sessionStorage.setItem(key, name); } catch (_) { /* private mode: the choice is not kept */ }
     window.dispatchEvent(new Event("resize")); // a plot shown for the first time takes its width
   }
   for (const t of tabs) t.addEventListener("click", () => show(t.dataset.tab));
+  box.querySelector('[role="tablist"]').addEventListener("keydown", (ev) => { // the arrow keys move between tabs
+    const step = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0, at = tabs.indexOf(document.activeElement);
+    if (!step || at < 0) return;
+    ev.preventDefault();
+    const next = tabs[(at + step + tabs.length) % tabs.length];
+    show(next.dataset.tab); next.focus();
+  });
   let kept = null;
   try { kept = sessionStorage.getItem(key); } catch (_) { /* no storage */ }
   if (kept) show(kept);
@@ -29,6 +36,9 @@
     grid.style.height = Math.max(LEAST, window.innerHeight - top - UNDER) + "px";
   }
   window.addEventListener("resize", fitGrid);
+  // what is above the grid changes height after load (the loop's "why" arriving, an alarm line, the picker's note)
+  const above = new ResizeObserver(fitGrid);
+  for (const el of [box.querySelector(".loop-top"), document.querySelector("main.device .picker")]) if (el) above.observe(el);
   fitGrid();
 
   const sections = [...box.querySelectorAll(".trends")];

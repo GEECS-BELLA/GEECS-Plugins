@@ -4,6 +4,7 @@
 .kit .loop-page .loop-top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 18px}
 .kit .loop-page .loop-top .field{width:auto;min-width:0}
 .kit .loop-page .loop-top .field.say .ro{font-size:14px;font-weight:600;color:var(--ink)}
+.kit .loop-page .loop-top .alarms{flex-basis:100%}
 .kit .loop-page .loop-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,1fr);gap:var(--gap);height:calc(100vh - 290px);min-height:420px}
 @media (max-width:1000px){.kit .loop-page .loop-grid{grid-template-columns:minmax(0,1fr);height:auto}}
 .kit .loop-page .loop-left,.kit .loop-page .loop-right{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0}
@@ -24,6 +25,12 @@
 .kit .loop-page table.loop-table td,.kit .loop-page table.loop-table th{padding:3px 8px;font-size:12px;vertical-align:top}
 .kit .loop-page table.loop-table td.num,.kit .loop-page table.loop-table th.num{text-align:right}
 .kit .loop-page table.loop-table .ro{display:inline;font-size:12.5px}
+/* a reading: its value, its unit, and the module's word, which is shown only when it is not `live` (the dot always) */
+.kit .loop-page .read{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
+.kit .loop-page .read .ro{display:inline}
+.kit .loop-page .read .ws{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:400;color:var(--muted)}
+.kit .loop-page .read .ws:has(.dot[data-state="ok"]) .word{display:none}
+.kit .loop-page .loop-big .big .read small{font-size:12px;font-weight:400}
 /* a control in a table cell: the row names it, so its own label is not drawn; set / now on one line under it */
 .kit .loop-page table.loop-table .field{width:auto;display:inline-flex;flex-direction:column;align-items:flex-end}
 .kit .loop-page table.loop-table .field>label{display:none}
@@ -32,6 +39,6 @@
 .kit .loop-page .loop-own{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;align-items:start}
 .kit .loop-page .loop-trends{display:flex;flex-direction:column;gap:6px;min-width:0}
 .kit .loop-page .loop-trends .trends{gap:4px}
-.kit .loop-page .loop-trends .trends.follows .tools{display:none}
+.kit .loop-page .loop-trends .trends.follows .tools .field{display:none}
 .kit .loop-page .loop-trends .trend .trend-plot{height:150px}
 .kit .loop-page .loop-left .loop-trends .trend .trend-plot{height:190px}

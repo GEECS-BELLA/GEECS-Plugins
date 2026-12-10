@@ -501,7 +501,9 @@ coordinates (not rotated or flipped), so the marks are in the same pixels
 as the numbers; it is refreshed at most twice a second, so on a jittering
 beam the cross is not always on the spot in the picture. When the loop
 says *NoBeam*, *NoFrames* or *Invalid*, the cross is not drawn and the
-page says why. The chip beside the picture says whether new frames are
+page says why. While the loop is **Off** it judges nothing, so the cross
+is simply where it measures the frame's centre of mass, beam or not, and
+the page says the value is not judged. The chip beside the picture says whether new frames are
 arriving.
 The picture is a view only: nothing you do on it changes the loop or the
 camera.
