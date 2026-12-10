@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useState } from 'react';
 import { widgetRegistry } from '@slaclab/canopy-screen-widgets';
 
-export const FixtureContext = createContext(null);
+export const ScreenContext = createContext(null);
 
 function Readout({ props }) {
-  const { channels } = useContext(FixtureContext);
+  const { channels } = useContext(ScreenContext);
   const sample = channels[props.pv];
   const state = sample.state ?? 'live';
   let text = 'Unknown';
@@ -21,7 +21,7 @@ function UnknownShape({ props, layout }) {
 }
 
 function ScaledPath({ id, props, layout }) {
-  const { channels, drawingAvailable } = useContext(FixtureContext);
+  const { channels, drawingAvailable } = useContext(ScreenContext);
   const sample = channels[props.pv];
   const gate = props.visibleWhen && channels[props.visibleWhen];
   const reference = props.knownWhen && channels[props.knownWhen];
@@ -36,17 +36,17 @@ function ScaledPath({ id, props, layout }) {
 }
 
 function Control({ props }) {
-  const { channels, targets, locked, send } = useContext(FixtureContext);
+  const { channels, targets, locked, send } = useContext(ScreenContext);
   const [draft, setDraft] = useState('');
   const [reply, setReply] = useState('');
   const numeric = props.value === undefined;
   const sample = channels[props.readback];
   const disabled = locked[props.target] || !targets?.includes(props.target) || (sample?.state && sample.state !== 'live');
   const reason = locked[props.target] ?? (!targets?.includes(props.target) ? 'Target unavailable' : 'Readback ' + sample?.state);
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
     if (disabled || (numeric && (!draft.trim() || !Number.isFinite(Number(draft))))) return;
-    const { code, message } = send(props.target, numeric ? Number(draft) : props.value);
+    const { code, message } = await send(props.target, numeric ? Number(draft) : props.value);
     setReply(message);
     if (numeric && code === 'accepted') setDraft('');
   }
@@ -62,7 +62,8 @@ function Control({ props }) {
   </form>;
 }
 
-export function registerFixtureWidgets() {
+export function registerScreenWidgets({ live = false } = {}) {
+  if (live) widgetRegistry.register({ type: 'pv-label', component: Readout });
   for (const [type, component] of Object.entries({
     'geecs-unknown': UnknownShape, 'geecs-readout': Readout, 'geecs-set': Control, 'geecs-command': Control, 'geecs-scaled-path': ScaledPath,
   })) widgetRegistry.register({ type, component });

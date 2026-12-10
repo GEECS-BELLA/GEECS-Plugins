@@ -120,3 +120,29 @@ registry. This is the only vendor patch. The offline widgets live in src/Fixture
 shared TypeScript config two levels above each package. Keep that layout when
 updating the pin and reapply the registry pass-through before running the browser tests. The package lock pins the published client, React bindings
 and Screen IR packages. Include `vendor/LICENSE.md` with any distribution.
+
+## Live simulator
+
+After installing the preview dependencies and Playwright Chromium, run
+`./sim/run.sh` from GeecsScreens with local Docker and Python 3 available.
+The script builds the live bundle and the pinned Canopy image, creates a
+synthetic experiment, and exercises Chromium through the same-origin
+`/screens/` and `/canopy/` routes. CA uses loopback inside an isolated
+network. The command driver checks the experiment and synthetic prefix before
+issuing its test commands.
+
+The dense screen has four PVs per device. The load test opens one screen,
+ten identical screens, reloads them together and then opens ten screens whose
+20-device sets partially overlap. It checks broker subscriptions and backend
+monitors, counts module requests, and reports the age of an IOC timestamp when
+Chromium updates the corresponding readout. An extra read key and a lab
+configs checkout are unnecessary.
+
+The live entry point is `/screens/operator.html?screen=<name>`. The bundle
+directory contains a runtime `config.json` with `base` (Canopy's browser
+path), `experiment`, and `readKey` (a display key with read access). Serve
+it only on the operator front door. Build with `pnpm build`; package a
+separate config for each environment. An operator enters their name to
+enable resolved targets. Relative jaw moves remain unavailable on the sim:
+the motor family provides separate tweak-size and direction commands. Stop
+and the counted-step readbacks use the motor roles.

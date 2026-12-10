@@ -345,3 +345,14 @@ snapshots and the minted keys: state that exists nowhere else.
   `EPICS_CA_ADDR_LIST` naming each sim IOC as `host.docker.internal:<port>`
   (`EPICS_PVA_NAME_SERVERS` likewise). The exercise's runtime directory is
   that variant; it is a dev deviation, never a deployment.
+
+
+### Optional operator-screen bundle
+
+`GEECS_CANOPY_SCREENS_DIR` mounts the built GeecsScreens directory at
+`/screens/`. The front door forwards that prefix to the module and
+`/canopy/` to the same Canopy instance. Supply `config.json` beside
+`operator.html` with the browser base path, experiment and display read key
+as described in GeecsScreens/AUTHORING.md. Keep it out of source control.
+For rollback, restore the previous bundle and its matching config, then
+open a representative experiment screen in the pinned viewer on the sim.

@@ -86,7 +86,7 @@ test('commands require deliberate input and report the selected offline outcome'
   await choose(page, 'Low step count unknown');
   await expect(page.getByRole('spinbutton', { name: 'Low relative move' })).toBeDisabled();
   await page.getByRole('button', { name: 'Stop low' }).click();
-  await expect(log).toContainText('Accepted · geecs://EnergySlit/stop/low ← 1');
+  await expect(log).toContainText('Accepted · geecs://EnergySlit/stop/m2 ← 1');
   await choose(page, 'Stale readback');
   await expect(input).toBeDisabled();
   await expect(page.getByLabel('R56 readback')).toContainText('Stale');
@@ -108,8 +108,8 @@ test('validates widget contracts and fixture bindings', () => {
   set.props.target += '_typo';
   expect(() => checkDocuments(screen, fixtures)).toThrow(/No fixture declares/);
   set.props.target = original;
-  delete fixtures.channels['geecs://EnergySlit/count/high'];
-  expect(() => checkDocuments(screen, fixtures)).toThrow(/count\/high/);
+  delete fixtures.channels['geecs://EnergySlit/rbv/m1'];
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/rbv\/m1/);
   screen.root.children[0].type = 'pv-slider';
   expect(() => checkDocuments(screen, fixtures)).toThrow(/allowed values/);
 });

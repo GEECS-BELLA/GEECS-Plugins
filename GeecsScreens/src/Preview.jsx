@@ -5,10 +5,10 @@ import { ScreenRenderer, FormulaSubscriberContext, evaluatePyExpr } from '@slacl
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 
 import { outcomes } from '../outcomes.mjs';
-import { FixtureContext, registerFixtureWidgets } from './FixtureWidgets.jsx';
+import { ScreenContext, registerScreenWidgets } from './ScreenWidgets.jsx';
 
 registerBuiltinWidgets();
-registerFixtureWidgets();
+registerScreenWidgets();
 
 function fixtureServices(channels) {
   function snapshot(address) {
@@ -102,11 +102,11 @@ function Session({ screen, fixture, fixtures, index, selectFixture, pv, formulas
         {fixtures.map((item, i) => <option key={item.name} value={i}>{item.name}</option>)}
       </select></label>
     </header>
-    <div className="canvas"><PreviewError><FixtureContext.Provider value={context}>
+    <div className="canvas"><PreviewError><ScreenContext.Provider value={context}>
       <PVServiceProvider service={pv}><FormulaSubscriberContext.Provider value={formulas}>
         <ScreenRenderer screen={drawing} />
       </FormulaSubscriberContext.Provider></PVServiceProvider>
-    </FixtureContext.Provider></PreviewError></div>
+    </ScreenContext.Provider></PreviewError></div>
     <footer role="status">{event ? event.message + ' · ' + event.target + ' ← ' + event.value : 'Offline · Commands stay in this preview.'}
       {event && (event.code === 'unknown' ? ' · Read the device and the journal before repeating it.' :
         event.code === 'accepted' ? ' · Readbacks come from the selected fixture.' : '')}
