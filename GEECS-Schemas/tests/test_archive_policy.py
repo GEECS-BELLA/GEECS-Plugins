@@ -71,6 +71,16 @@ def test_from_path_yaml_json_and_empty(tmp_path):
     assert ArchivePolicy.from_path(e) == ArchivePolicy()
 
 
+def test_from_text_is_from_path_without_the_file(tmp_path):
+    """The text loader is the file loader's parse: the same document from the same text, and the same refusals."""
+    for name, text, json_format in (("p.yaml", "exclude: ['a:*']\n", False), ("p.json", '{"exclude": ["a:*"]}', True), ("e.yaml", "", False)):  # fmt: skip
+        f = tmp_path / name
+        f.write_text(text)
+        assert ArchivePolicy.from_text(text, json_format=json_format) == ArchivePolicy.from_path(f)  # fmt: skip
+    with pytest.raises(ValidationError):
+        ArchivePolicy.from_text("[]\n")
+
+
 def test_registered_as_a_config_kind():
     assert SCHEMA_REGISTRY["archive_policy"] is ArchivePolicy
 

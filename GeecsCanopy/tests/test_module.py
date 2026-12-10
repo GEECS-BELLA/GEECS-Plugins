@@ -10,6 +10,7 @@ from geecs_schemas import JournalEntry
 from geecs_canopy import canopy_surface, pin
 from geecs_canopy.gates import PutRequest, put_role
 from geecs_canopy.hare import HareRefused
+from geecs_canopy.testing import POLICY as POLICY_TEXT
 from geecs_canopy.testing import live, make_env
 
 
@@ -254,6 +255,42 @@ async def test_a_policy_that_is_not_yaml_denies_and_is_journaled(env):
     response = await put(env, "ps1", role="reset", value=1)
     assert (response.status_code, response.json()["code"]) == (403, "not_permitted")
     assert env.module.journal.last(1)[0].outcome == "denied"
+
+
+async def test_the_policy_is_parsed_once_while_its_text_is_unchanged(env, monkeypatch):
+    """Every device read asks for the hazards: reparsing on each one saturated the module (#1571)."""
+    from geecs_schemas import OperatorPolicy
+
+    parsed = []
+    real = OperatorPolicy.from_text.__func__
+    monkeypatch.setattr(OperatorPolicy, "from_text", classmethod(lambda cls, text, **kw: parsed.append(text) or real(cls, text, **kw)))  # fmt: skip
+    for _ in range(5):
+        assert (await env.client.get("/v1/devices/ps1")).status_code == 200
+    assert len(parsed) == 1
+    hazard = POLICY_TEXT + "hazards:\n  - {families: [easydriver], roles: [reset]}\n"
+    (env.folder / "operator_policy.yaml").write_text(hazard)
+    assert (await roles(env, "ps1"))[1][("reset", None)].get("confirm") == "hazard"
+    assert len(parsed) == 2
+
+
+async def test_a_policy_edited_between_two_puts_judges_the_second(env):
+    """The file is read on every call: a grant withdrawn on disk denies the very next put."""
+    first = await put(env, "ps1", role="reset", value=1)
+    assert first.status_code == 200, first.text
+    (env.folder / "operator_policy.yaml").write_text("grants: []\n")
+    second = await put(env, "ps1", role="reset", value=1)
+    assert (second.status_code, second.json()["code"]) == (403, "not_permitted")
+
+
+async def test_a_policy_that_stops_validating_is_never_kept(env):
+    """A good parse is not served once the text is bad: every put is denied until it validates again."""
+    assert (await put(env, "ps1", role="reset", value=1)).status_code == 200
+    (env.folder / "operator_policy.yaml").write_text("grants:\n\t- bad")
+    for _ in range(2):
+        response = await put(env, "ps1", role="reset", value=1)
+        assert (response.status_code, response.json()["code"]) == (403, "not_permitted")
+    (env.folder / "operator_policy.yaml").write_text(POLICY_TEXT)
+    assert (await put(env, "ps1", role="reset", value=1)).status_code == 200
 
 
 async def test_the_put_path_is_a_function_and_every_attempt_is_journaled(

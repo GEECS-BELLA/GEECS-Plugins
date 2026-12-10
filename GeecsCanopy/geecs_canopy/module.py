@@ -110,6 +110,9 @@ class Module:
         self._lock = asyncio.Lock()
         self._setups_at, self._setups = -math.inf, dict[str, Setup]()
         self._setups_error: str | None = None
+        self._policy: tuple[str, OperatorPolicy] | None = (
+            None  # the last parsed text and its policy
+        )
 
     async def start(self) -> None:
         """Read and subscribe the devices (the DB's too), so judging starts before the first request."""
@@ -186,15 +189,25 @@ class Module:
         self._watched -= set(pvs) - accepted
 
     async def policy(self) -> OperatorPolicy:
-        """Read the operator policy (none: the empty one, deny); raise if it does not validate."""
+        """Read the operator policy (none: the empty one, deny); raise if it does not validate.
+
+        Every call reads the file, so a put is judged by the policy on disk at
+        that moment; the parse is reused while the text is unchanged. Every
+        device read asks for the hazards, and parsing on each one held the
+        module's process at full load under a busy screen (#1571). A text that
+        does not validate is never kept: it raises on every call.
+        """
         path = self.settings.folder / OPERATOR_POLICY_FILENAME
 
         def read() -> OperatorPolicy:
-            return (
-                OperatorPolicy.from_path(path)
-                if settled_exists(path)
-                else OperatorPolicy()
-            )
+            if not settled_exists(path):
+                return OperatorPolicy()
+            text = path.read_text(encoding="utf-8")
+            if (kept := self._policy) is not None and kept[0] == text:
+                return kept[1]
+            policy = OperatorPolicy.from_text(text)
+            self._policy = (text, policy)
+            return policy
 
         return await asyncio.wait_for(asyncio.to_thread(read), _READ_TIMEOUT_S)
 

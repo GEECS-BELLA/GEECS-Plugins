@@ -106,17 +106,25 @@ class VersionedSchemaModel(SchemaModel):
     def from_path(cls, path: str | Path) -> Self:
         """Load and validate one document from a YAML (default) or ``.json`` file.
 
-        An empty file is the empty document (every field at its default); a
-        non-empty file whose root is not a mapping is a validation error.
         The one loader every consumer of a config kind shares — the gateway's
         derived channels, the archiver's policy — so "how a file becomes a
-        model" is spelled once.  YAML needs PyYAML, which this package keeps
-        out of its runtime dependencies (serialization is not the contract);
-        the error says so, and ``.json`` needs nothing.
+        model" is spelled once: the file's text through :meth:`from_text`.
         """
         file = Path(path)
-        text = file.read_text(encoding="utf-8")
-        if file.suffix.lower() == ".json":
+        return cls.from_text(file.read_text(encoding="utf-8"), json_format=file.suffix.lower() == ".json")  # fmt: skip
+
+    @classmethod
+    def from_text(cls, text: str, *, json_format: bool = False) -> Self:
+        """Validate one document from its YAML (default) or JSON text, as :meth:`from_path` reads a file.
+
+        An empty text is the empty document (every field at its default); a
+        non-empty text whose root is not a mapping is a validation error.
+        YAML needs PyYAML, which this package keeps out of its runtime
+        dependencies (serialization is not the contract); the error says so,
+        and JSON needs nothing. A caller that keeps a parsed document keys it
+        on the text it passed here, so the model always matches that text.
+        """
+        if json_format:
             data = json.loads(text)
         else:
             try:
