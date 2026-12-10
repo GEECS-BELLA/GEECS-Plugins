@@ -49,7 +49,8 @@ test('an unreferenced jaw still has a step count and relative controls', async (
   await choose(page, 'Unreferenced jaws');
   for (const [axis, count] of [['High', 175], ['Low', -80]]) {
     await expect(page.getByLabel(axis + ' counted steps')).toHaveText(count + ' steps');
-    await expect(page.getByLabel(axis + ' jaw reference')).toContainText('Unreferenced');
+    await expect(page.getByLabel(axis + ' jaw reference')).toHaveText('Unreferenced');
+    await expect(page.getByRole('img', { name: axis + '-energy jaw unknown' })).toBeVisible();
     await expect(page.locator('[data-shape="' + axis.toLowerCase() + 'Jaw"]')).toHaveCount(0);
     await expect(page.getByRole('spinbutton', { name: axis + ' relative move' })).toBeEnabled();
   }

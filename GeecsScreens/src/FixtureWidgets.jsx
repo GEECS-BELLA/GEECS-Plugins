@@ -16,16 +16,17 @@ function Readout({ props }) {
     style={{ fontSize: props.fontSize, color: state === 'live' ? props.foregroundColor : undefined }}>{text}</output>;
 }
 
-function UnknownShape({ props }) {
-  return <span className="unknown-shape" aria-label={props.label + ' unknown'}>Unknown</span>;
+function UnknownShape({ props, layout }) {
+  return <span className="unknown-shape" role="img" aria-label={props.label + ' unknown'}>{layout.width >= 80 && 'Unknown'}</span>;
 }
 
 function ScaledPath({ id, props, layout }) {
   const { channels, drawingAvailable } = useContext(FixtureContext);
   const sample = channels[props.pv];
   const gate = props.visibleWhen && channels[props.visibleWhen];
-  if (!drawingAvailable || [sample, gate].some(s => s && s.state && s.state !== 'live')) {
-    return <UnknownShape props={props} />;
+  const reference = props.knownWhen && channels[props.knownWhen];
+  if (!drawingAvailable || (reference && !reference.value) || [sample, gate, reference].some(s => s && s.state && s.state !== 'live')) {
+    return <UnknownShape props={props} layout={layout} />;
   }
   if (gate && !gate.value) return null;
   const points = props.points.map(([x, y, factor]) => [x, y + factor * sample.value].join(',')).join(' ');

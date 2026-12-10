@@ -11,7 +11,7 @@ pnpm preview examples/chicane.screen.json
 
 Open the printed loopback URL. Choose **High jaw advanced** to move the upper
 jaw. Choose **Inner current changed** to change the supply readback while both
-jaws retain their reference positions. The viewport scrolls when the authored
+jaw edges stay in place. The viewport scrolls when the authored
 canvas is wider than the window. Initial dependency installation needs network
 access. The preview itself uses local files.
 
@@ -44,9 +44,9 @@ The preview checks supported widget types and props against the list in [documen
 
 A geometry rule targets `x`, `y`, `width`, or `height` and references a named
 scalar formula. Use the formula to translate a physical readback into pixels.
-The chicane uses scaled paths whose vertices follow the bound jaw or current directly. Each scaled-path vertex is a triple of x, y and pixels per readback unit.
+The chicane scales the current into a beam deflection and each referenced edge estimate into a jaw location. Each scaled-path vertex is a triple of x, y and pixels per readback unit.
 The downstream segment uses a separate transmission indicator. Selecting
-**High jaw advanced** supplies both the jaw position and an intercepted
+**High jaw advanced** supplies a step count, an estimated edge and an intercepted
 beam. **Drawing unknown** replaces the driven geometry with hatching.
 
 A numeric set uses a target and a readback. Presets fill its draft. Enter
@@ -64,8 +64,8 @@ the step count is unknown. Target availability still applies. The preview never 
 
 ## Authoring when a backend signal is missing
 
-For each value in a mockup, identify its source, units and reference. The
-Agilis IOC reports counted steps per jaw. Relative moves use steps. Placing
+For each value in a mockup, identify its source, units and reference. In the
+chicane example, the motion backend reports counted steps per jaw. Relative moves use steps. Placing
 a jaw edge on the schematic requires a physical reference and a position
 estimate in µm. A counter reading of zero does not establish that reference.
 
@@ -73,7 +73,9 @@ The chicane models the proposed signals with synthetic `estimatedEdge` and
 `referenced` bindings for each jaw. Its path maps the illustrative edge
 coordinate to pixels only while that jaw is referenced. Choose **Unreferenced
 jaws**: the counters and relative move controls remain usable, each jaw is
-labelled **Unreferenced**, and neither edge is drawn. The transmission
+labelled **Unreferenced**, and hatching marks the region of uncertain geometry.
+Use `knownWhen` to require a valid position for a path and `visibleWhen`
+when an absent path is meaningful, as with an intercepted beam. The transmission
 indicator has its own fixture signal independent of the jaw estimates.
 
 Use fixtures to demonstrate both the intended display and what the operator

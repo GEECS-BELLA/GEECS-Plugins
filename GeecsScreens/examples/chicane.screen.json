@@ -321,7 +321,7 @@
           ],
           "lineColor": "#c9cfd8",
           "lineWidth": 18,
-          "visibleWhen": "geecs://EnergySlit/referenced/high"
+          "knownWhen": "geecs://EnergySlit/referenced/high"
         }
       },
       {
@@ -350,7 +350,7 @@
           ],
           "lineColor": "#c9cfd8",
           "lineWidth": 18,
-          "visibleWhen": "geecs://EnergySlit/referenced/low"
+          "knownWhen": "geecs://EnergySlit/referenced/low"
         }
       },
       {
@@ -369,21 +369,51 @@
         }
       },
       {
-        "id": "jawHighCaption",
-        "type": "geecs-readout",
+        "id": "highEdgeTitle",
+        "type": "text-label",
         "geometry": {
           "x": 708,
           "y": 54,
-          "width": 300,
+          "width": 134,
+          "height": 24
+        },
+        "props": {
+          "text": "High-energy jaw",
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "jawHighCaption",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 842,
+          "y": 54,
+          "width": 166,
           "height": 24
         },
         "props": {
           "pv": "geecs://EnergySlit/referenced/high",
           "label": "High jaw reference",
           "labels": {
-            "0": "High jaw · Unreferenced",
-            "1": "High jaw · Estimated edge"
+            "0": "Unreferenced",
+            "1": "Estimated edge"
           },
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "lowEdgeTitle",
+        "type": "text-label",
+        "geometry": {
+          "x": 708,
+          "y": 201,
+          "width": 134,
+          "height": 24
+        },
+        "props": {
+          "text": "Low-energy jaw",
           "fontSize": 13,
           "foregroundColor": "#9ca9b9"
         }
@@ -392,17 +422,17 @@
         "id": "jawLowCaption",
         "type": "geecs-readout",
         "geometry": {
-          "x": 708,
+          "x": 842,
           "y": 201,
-          "width": 300,
+          "width": 166,
           "height": 24
         },
         "props": {
           "pv": "geecs://EnergySlit/referenced/low",
           "label": "Low jaw reference",
           "labels": {
-            "0": "Low jaw · Unreferenced",
-            "1": "Low jaw · Estimated edge"
+            "0": "Unreferenced",
+            "1": "Estimated edge"
           },
           "fontSize": 13,
           "foregroundColor": "#9ca9b9"

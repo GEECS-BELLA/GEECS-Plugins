@@ -7,7 +7,7 @@ const propsByType = {
   'geecs-readout': ['pv', 'label', 'fontSize', 'foregroundColor', 'labels'],
   'geecs-command': ['target', 'readback', 'value', 'label', 'tone'],
   'geecs-set': ['target', 'readback', 'min', 'max', 'label', 'presets'],
-  'geecs-scaled-path': ['pv', 'visibleWhen', 'label', 'points', 'lineColor', 'lineWidth'],
+  'geecs-scaled-path': ['pv', 'visibleWhen', 'knownWhen', 'label', 'points', 'lineColor', 'lineWidth'],
   'absolute-canvas': ['backgroundColor'],
   'text-label': ['text', 'fontSize', 'foregroundColor'],
   rectangle: ['fill', 'fillColor', 'lineColor', 'lineWidth', 'cornerRadius'],
@@ -55,6 +55,7 @@ export function checkDocuments(screen, fixtures) {
     if (node.actions?.length) throw new Error(node.id + ': actions are unsupported');
     if (['pv-label', 'geecs-readout', 'geecs-scaled-path'].includes(node.type)) addresses.add(node.props.pv);
     if (node.props.visibleWhen) addresses.add(node.props.visibleWhen);
+    if (node.props.knownWhen) addresses.add(node.props.knownWhen);
     if (['geecs-set', 'geecs-command'].includes(node.type)) {
       if (node.type === 'geecs-set' || node.props.readback !== undefined) addresses.add(node.props.readback);
       commands.add(node.props.target);
