@@ -106,7 +106,9 @@ python -m geecs_configurator.validation --root . scanner_configs/experiments/Exa
 The gate rechecks an experiment's IR screens when either registry changes.
 It rejects an unknown role on a registered device, a wrong axis, and a
 command targeting a read-only role. Devices outside both registries are
-reported for resolution against the module's live DB roster. A fixture is
+reported for resolution against the module's live DB roster. This includes
+misspelled names and devices removed from a registry. Passing the offline
+gate with pending bindings leaves those bindings unverified. A fixture is
 never consulted by this gate.
 
 ## Upstream source
