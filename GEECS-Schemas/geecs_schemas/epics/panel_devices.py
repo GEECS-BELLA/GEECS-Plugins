@@ -128,6 +128,16 @@ class PanelDevice(SchemaModel):
             "(a readback too noisy to keep); the page still shows them."
         ),
     )
+    camera: Optional[DeviceName] = Field(
+        None,
+        description=(
+            "A feedback loop's alone: the GEECS name of the camera whose raw "
+            "frame its page draws, with the loop's measured position and "
+            "target on it (the loop's first two axes are the frame's x and y, "
+            "in raw pixels). For a loop whose sensor is a live analysis of "
+            "that camera. Absent: the page draws no frame."
+        ),
+    )
     ioc: Optional[str] = Field(
         None,
         pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$",
@@ -164,6 +174,23 @@ class PanelDevice(SchemaModel):
             and not set(action.roles) & set(self.omit)
         ]
 
+    def _check_camera(self, name: str, family: FamilyFile) -> None:
+        """Refuse a ``camera`` on anything but a feedback loop of two axes or more, and a loop naming itself."""
+        if self.camera is None:
+            return
+        if family.kind != "feedback_loop":
+            raise ValueError(
+                f"device {name!r}: only a feedback loop names a camera "
+                f"(family {family.template!r} is a {family.kind})"
+            )
+        if len(self.axes or ()) < 2:
+            raise ValueError(
+                f"device {name!r}: a camera's frame needs two axes (its x and "
+                "y), in that order"
+            )
+        if self.camera == name:
+            raise ValueError(f"device {name!r}: a loop is not its own camera")
+
     def check_against(self, name: str, family: FamilyFile) -> None:
         """Refuse panel data naming a role, an action or an axis the family does not have.
 
@@ -189,6 +216,7 @@ class PanelDevice(SchemaModel):
                 )
         if self.axes is not None and not family.per_axis:
             raise ValueError(f"device {name!r}: family {family.template!r} has no axes")
+        self._check_camera(name, family)
         self._check_roles(name, family)
         if self.allow is not None:
             self._check_allow(name, family)

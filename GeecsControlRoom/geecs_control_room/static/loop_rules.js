@@ -1,0 +1,78 @@
+// The loop page's rules, pure: no DOM, no socket, no clock. loop_frame.js draws what these say;
+// tests/test_loop_rules_js.py runs each rule under node. Where the loop's two marks go on the
+// camera's raw frame, and what the frame's chip and note say: nothing here judges the loop or
+// the camera (values are Hare's, verdicts the module's).
+// window.GeecsLoopRules in the page, module.exports under node.
+(function (rules) {
+  "use strict";
+
+  // A Hare frame's value as a number: null while unread, disconnected or not finite (a loop's NaN before a frame).
+  function number(frame) {
+    if (!frame || frame.connected === false) return null;
+    const v = frame.value;
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  }
+
+  // A point in raw pixels from the two axes' frames: null unless both are numbers. A value v is
+  // pixel v's centre (the analysis counts pixels from 0), so the mark sits at v + 0.5 of the image.
+  function point(fx, fy) {
+    const x = number(fx), y = number(fy);
+    return x === null || y === null ? null : [x + 0.5, y + 0.5];
+  }
+
+  // The loop's reasons under which its value is no position of the beam: the engine posts a value on every
+  // frame, used or not (a no-beam frame's is the background's centre of mass), so the loop's own word decides.
+  const UNUSABLE = ["NoBeam", "NoFrames", "Invalid"];
+  // The loop's reason as its word (the enum's choices from Hare's meta), null while unread; and that word when
+  // it makes the value unusable, else null. An unread reason withholds nothing: the mark is the loop's value.
+  function reasonWord(frame, meta) {
+    const i = number(frame), words = (meta && meta.enumChoices) || [];
+    return i === null || typeof words[i] !== "string" ? null : words[i];
+  }
+  const unusable = (word) => (UNUSABLE.includes(word) ? word : null);
+  // An Off loop judges no frame (its reason stays None), yet posts its value: the mark is drawn, since an operator
+  // reads the position before closing, and the note says the value is not judged.
+  const unjudged = (modeWord) => modeWord === "Off";
+
+  // The two marks, and whether each is on the frame: a mark off the frame is said, never drawn at its edge.
+  // `sized`: a frame is held (before one, nothing is on or off it). `why`: the loop's unusable reason: no measured mark.
+  function marks({ valueX, valueY, targetX, targetY }, width, height, why) {
+    const sized = width > 0 && height > 0;
+    const on = (p) => sized && !!p && p[0] >= 0 && p[1] >= 0 && p[0] <= width && p[1] <= height;
+    const measured = why ? null : point(valueX, valueY), target = point(targetX, targetY);
+    return { measured, target, measuredOn: on(measured), targetOn: on(target), sized, why: why || null };
+  }
+
+  // The header's note: where the spot is against the target; what is missing when it cannot say.
+  // `unit`: the value's own unit when it is not pixels (a calibrated signal): the marks are not drawn in pixels then.
+  const signed = (d) => { const t = d.toFixed(1); return (d >= 0 || Number(t) === 0 ? "+" : "") + (Number(t) === 0 ? "0.0" : t); };
+  function note(m, x, y, off_) {
+    const said = noteOf(m, x, y);
+    return off_ && m.measured ? `${said} · loop Off: the value is not judged` : said;
+  }
+  function noteOf(m, x, y) {
+    if (!m.target) return "no target read";
+    if (m.why) return `no position: the loop says ${m.why}`;
+    if (!m.measured) return "no measured position read";
+    const dx = m.measured[0] - m.target[0], dy = m.measured[1] - m.target[1];
+    const off = !m.sized ? "" : [!m.measuredOn && "measured off the frame", !m.targetOn && "target off the frame"].filter(Boolean).join(", ");
+    return `${x} ${signed(dx)} px, ${y} ${signed(dy)} px from the target` + (off ? ` (${off})` : "");
+  }
+
+  // Whether an answered frame is a new one: its tag (the driver's counter) is not the held frame's; no tag, always.
+  const moved = (tag, heldTag) => tag === null || tag === undefined || tag !== heldTag;
+
+  // The frame's chip: new frames arriving, the same frame held, or none. `ageS`: since this page last saw the
+  // frame change (never the frame's own age: a page opened on a stopped camera has seen no change, `ageS` null).
+  function chip(have, ageS, failed) {
+    if (failed) return { text: "no frame", state: "error" };
+    if (!have) return { text: "frame unknown", state: "unknown" };
+    if (ageS === null) return { text: "frame held", state: "degraded" };
+    return ageS <= 5 ? { text: "frame live", state: "ok" } : { text: `no new frame for ${Math.round(ageS)} s`, state: "degraded" };
+  }
+
+  // A value's unit that is not pixels (a calibrated signal): the marks would be drawn at the wrong place, so they are not.
+  const notPixels = (units) => (typeof units === "string" && units.trim() !== "" && !/^(px|pix|pixels?)$/i.test(units.trim()) ? units.trim() : null);
+
+  Object.assign(rules, { number, point, reasonWord, unusable, unjudged, marks, note, moved, chip, notPixels });
+})(typeof module === "object" ? module.exports : (window.GeecsLoopRules = {}));

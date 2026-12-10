@@ -82,6 +82,10 @@ geecs_control_room/
   trends.py         a settables page's trend history (/api/devices/{name}/trends?seconds=&axis=: the family panel's
                     trend roles at the PVs the module names, each subscribed in Vole and read over the window with
                     the read key; `VoleClient`; § "The trends" below)
+  static/loop_page.js, loop.css   the loop page's tabs, its grid sized to the window, one trend window for all
+  static/loop_frame.js, loop_rules.js   the loop page's frame (device_loop.html): the camera's raw frame
+                    (frame.raw of the camera the loop's panel row names) with the loop's measured position and
+                    target on it; the rules pure
   static/trend.js, trend_rules.js   the settables page's trends: one Plotly plot per trend of the family's panel,
                     the past from trends.py, each line extended from GeecsDevicePage's frames; the rules pure
   static/device_writes.js   a device page's write path (operator, hazard dialog, one list at a time,
@@ -91,7 +95,7 @@ geecs_control_room/
   templates/        base.html (every page's shell; `crumbs` the trail after the brand), screen.html (EVERY screen), device.html (every
                     device page: header with the operator, the hazard dialog, the folded role tables, and by default
                     the settables page; a kind with a data component fills `kind_component`: device_camera.html the
-                    camera's, device_trace.html the trace's), _panel.html (the rail's macros: control, tweak, rail,
+                    camera's, device_trace.html the trace's, device_loop.html the loop's page: the picture left, tabs right), _panel.html (the rail's macros: control, tweak, rail,
                     readings, trends, hazard_dialog; one copy), the pages
 examples/sim_bench.yaml   the worked example: the geecs-epics simulator bench's four devices
 docs/             the example rendered live (the PR's screenshots)
@@ -258,8 +262,9 @@ deploy/
 One front panel per **data shape**, for any device of that shape: the
 camera page (an image), the trace page (an array over a calibrated axis),
 the live-analysis page (a GeecsLiveAnalysis IOC's values, named by the IOC:
-§ "The live analysis") and the settables page (everything else: a motor, a
-supply, a sensor, every GEECS DB device). The kind word in `/device/<kind>/<name>` maps to a family `kind`
+§ "The live analysis"), the settables page (everything else: a motor, a
+supply, a sensor, every GEECS DB device) and the loop page (a feedback loop:
+the settables body under its sensor's picture, § "The loop page"). The kind word in `/device/<kind>/<name>` maps to a family `kind`
 and a template in `device_pages.KINDS`, the one table; the registry join
 (`native_devices.yaml` + `panel_devices.yaml` by device name, a device's
 family from its panel entry, else its native entry) is `catalogue`, the
@@ -497,15 +502,14 @@ one or the other (GEECS-Schemas refuses a mix), so the one panel trimmed
 two ways draws every group exactly once. The role tables list the
 device's own first, under no axis.
 
-A feedback loop has no page of its own yet: its family (`loop_contract`,
-the names of geecs-epics' loop contract, per axis since ioc-loop 0.2.0) is
-a `setpoint_device` with a panel, so the settables page draws it under the
-kind word `supply`: the loop's own records once (the mode, UseCurrent,
-Accept and the average on the rail; the mode the engine took, the state
-and its reason first in the readings: a close the engine refuses is an
-accepted write whose mode reads back Off), and a pane per axis (the
-target, the tuning, the travel limits; the value, the error, the step and
-the actuator).
+A feedback loop's family (`loop_contract`, the names of geecs-epics' loop
+contract, per axis since ioc-loop 0.2.0) is a `feedback_loop` with a
+panel, drawn by the loop page (§ "The loop page"), whose body is this
+page's: the loop's own records once (the mode, UseCurrent, Accept and the
+average on the rail; the mode the engine took, the state and its reason
+first in the readings: a close the engine refuses is an accepted write
+whose mode reads back Off), and a pane per axis (the target, the tuning,
+the travel limits; the value, the error, the step and the actuator).
 A loop is a panel device only (`{family: loop_contract, prefix: ...,
 axes: [x, y]}`, the axes as the engine names them; no `ioc:`): it is no
 registry device and no scan axis, since its setpoint serves no set
@@ -518,10 +522,89 @@ other, whatever the fixed order) and refuses to close while they are
 crossed, so the family needs no ordering of them.
 A family's panel may name **trends** (§ "The trends" below): the
 loop's value beside its setpoint, and its actuator's readback beside the
-last target. A live image beside it is not this page's.
+last target. A live image beside a loop is the loop page's, never this
+page's.
+
 A device is classified by its roster `source` first: a gateway device's
 family is its DB device type, never looked up as a family file, even when
 it is spelled like one.
+
+### The loop page
+
+`/device/loop/<name>` (`device_loop.html`, kind `feedback_loop`): the
+maintainer's rulings of 2026-12-09, that an operator sees the whole chain
+of a stabilization on one page, that the page is this server's and not an
+application of its own, and that it fits the window with nothing below
+the fold: the picture on the left, what the operator is doing in tabs on
+the right.
+
+- **The layout is the page's own, the controls are the panel's.** Across
+  the top: the mode (three buttons) and the loop's words (mode taken,
+  state, reason, why). Left: the camera's frame where the loop's panel row
+  names a `camera`, else every trend. Right, tabs: **Operate** (the error
+  large, position / target / error of the last average with an axis a
+  column, use current, accept, the family's first trend) and
+  **Controller** (gain, deadband, largest step, the limits, the actuator,
+  the samples averaged, the counters, the other trends). Each control is
+  `_panel.html`'s `control` and each reading a `[data-ro]`, inside
+  `#settables`, so `device_rail.js` fills, enables and writes them as on
+  every device page: the page adds no write path. The rows name the loop
+  contract's roles; a role a device lacks (a row's `omit`) is not drawn,
+  control or reading, and the page draws the rest. Every reading carries
+  the module's word beside it (shown when it is not `live`), and one line
+  under the loop's words lists every role the module calls an error, an
+  axis's included. Every role is still in the table under the page.
+- `loop_page.js` is the tabs (the viewer's choice, kept per device in
+  sessionStorage), the grid's height (what is left of the window, taken
+  again whenever what is above it changes height), and the one window
+  choice passed to every trend section (a section an axis: one read for
+  that axis's plots; with a picture the Operate and Controller tabs each
+  hold one, so an axis is read twice). A further tab (the
+  measurement: what the analysis did to the frame, its recipe) waits on
+  the live analysis's family.
+- **The frame is the camera's raw one**, this server's
+  `/api/devices/<camera>/frame.raw` (§ "The raw frame"), asked at most
+  twice a second with `If-None-Match`, drawn **untransformed**: a loop on
+  a live analysis measures raw pixels, so the frame and its marks share
+  the driver's coordinates. Never the MJPEG, never a crosshair, an ROI or
+  a statistic of the camera's chain: a stabilization reads the raw frame
+  and its own analysis only.
+- **The marks are the loop's own roles**, from Hare like every value:
+  `value` (the measured position) and `setpoint_applied` (the target) on
+  the loop's first two axes, which the row's `camera` makes the frame's x
+  and y (GEECS-Schemas refuses a camera on a loop of fewer). A value is
+  its pixel's centre. A mark off the frame is said, never drawn at its
+  edge. The engine posts a value on every frame, used or not (a no-beam
+  frame's is the background's centre of mass), so the loop's own `reason`
+  decides: under `NoBeam`, `NoFrames` or `Invalid` no measured mark is
+  drawn and the note says the word. A value whose unit is not pixels (a
+  calibrated signal) draws no marks. An **Off** loop judges no frame (its
+  reason stays `None`) and still posts its value: the cross is drawn,
+  since an operator reads the position before closing, and the note and
+  the hint say the value is not judged. The page computes nothing from the
+  image and writes nothing from the frame.
+- **The picture is not the frame a mark was measured on**: it is the
+  camera's newest raw frame at most twice a second, the mark the loop's
+  newest value. The chip counts from when this page last saw the frame
+  change, never the frame's own age (a page opened on a stopped camera
+  says "frame held"). A failing ask waits a second longer, as the camera
+  page's does.
+- **A `camera` that is no registry camera** (`catalogue`'s kind) is said
+  on the page, which then asks for no frame.
+- **The page is outside the data path** (geecs-epics decision 24): it
+  reads the loop, never the analysis's sample, and every rule that keeps a
+  closed loop safe is the loop's own. A page that is closed changes
+  nothing a loop does.
+- `loop_frame` (device_pages.py) reads the row; `loop_frame.js` polls,
+  stretches the levels on every frame and draws, with the camera page's
+  own pieces (camera_rules.js's `fetchRaw`, histogram, auto levels, grey
+  map, `paint` and fit: one ask and one paint for both pages); `loop_rules.js` holds the rules
+  (where a mark goes, the note, the chip), each with a row in
+  `test_loop_rules_js.py`.
+- Not drawn yet, each the analysis's to serve first: the recipe's ROI,
+  what the analysis did to the frame, and its settings. A sensor that is
+  no camera (a wavefront sensor, a scope) has no picture here yet: its
+  loop page has the trends on the left.
 
 ### The trends
 

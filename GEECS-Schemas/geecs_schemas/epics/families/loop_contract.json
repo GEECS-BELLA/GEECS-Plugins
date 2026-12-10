@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "template": "loop_contract",
-  "kind": "setpoint_device",
+  "kind": "feedback_loop",
   "description": "A feedback loop behind geecs-epics' loop contract (docs/loop-contract.md, the ioc-loop engine, 0.2.0 on): of one axis or several. The loop's own records (the mode, the state and why, the average, the counters) are shared, at the prefix; each axis's (the setpoint held, the tuning and travel limits, what it last saw and did) are under '<prefix><axis>'. A device names its axes as the engine does ('x', 'y'; 'z' for a one-axis loop): an axis's record is '<prefix><axis>:<Name>', so its suffix here starts with the colon.",
   "per_axis": true,
   "roles": [

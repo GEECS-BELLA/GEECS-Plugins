@@ -69,11 +69,8 @@
 
   function recolour() {
     if (!lum) return;
-    const img = fctx.createImageData(fw, fh), px = img.data;
-    for (let i = 0, j = 0; i < lum.length; i++, j += 4) {
-      const v = lum[i], k = 3 * (v > full ? full : v); // a raw value past the full scale is drawn as the full scale
-      px[j] = lut[k]; px[j + 1] = lut[k + 1]; px[j + 2] = lut[k + 2]; px[j + 3] = 255;
-    }
+    const img = fctx.createImageData(fw, fh);
+    R.paint(lum, full, lut, img.data);
     fctx.putImageData(img, 0, 0);
     draw();
   }
@@ -332,16 +329,7 @@
       await visible();
       const t0 = performance.now(), g = gen;
       try {
-        const got = await R.within(RAW_TIMEOUT_MS, async (signal) => {
-          const r = await fetch(box.dataset.rawUrl, { cache: "no-store", headers: R.ifNoneMatch(etag), signal });
-          const answer = R.rawAnswer(r.status);
-          if (answer === "same") return null;
-          if (answer === "error") { let d = `answered ${r.status}`; try { d = (await r.json()).detail || d; } catch (_) { /* not JSON */ } throw new Error(d); }
-          const h = (k) => r.headers.get(k);
-          const f = R.decodeRaw(await r.arrayBuffer(), { width: h("X-Frame-Width"), height: h("X-Frame-Height"), fullScale: h("X-Frame-Full-Scale"), tag: h("X-Frame-Tag") });
-          if (!f.ok) throw new Error(f.why);
-          return [h("ETag"), f];
-        });
+        const got = await R.within(RAW_TIMEOUT_MS, (signal) => R.fetchRaw(fetch, box.dataset.rawUrl, etag, signal));
         if (g !== gen) continue;
         $("image-error").hidden = true;
         if (got) {

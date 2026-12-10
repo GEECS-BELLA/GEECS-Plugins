@@ -164,6 +164,7 @@ def test_the_home_pickers_carry_their_kind(settings: Settings, folder: Path) -> 
         "supply",
         "sensor",
         "live_analysis",
+        "loop",
         "settables",
     }
 
@@ -323,13 +324,15 @@ def test_a_repeated_heading_draws_every_group_of_that_title_in_order(monkeypatch
 
 
 def test_a_loop_is_drawn_whole_by_the_settables_page() -> None:
-    """A feedback loop (``loop_contract``) needs no page of its own: its family is a ``setpoint_device``, so its kind word is ``supply``. The loop's own records (shared roles) are drawn once, each axis's in its pane, and together they are every control the loop contract gives an operator."""
+    """A feedback loop (``loop_contract``) is its own page kind, ``loop``, whose body is the settables page's: the loop's own records (shared roles) drawn once, each axis's in its pane, and together every control the loop contract gives an operator."""
     from geecs_schemas import role_places
 
+    from geecs_control_room import device_pages
     from geecs_control_room.device_pages import kind_of, shared_panel, tables
 
     family = load_families()["loop_contract"]
-    assert kind_of("loop_contract") == "supply"
+    assert kind_of("loop_contract") == "loop"
+    assert device_pages.KINDS["loop"].template in device_pages.SETTABLES_TEMPLATES
     places = role_places(list(family.roles), ("x", "y"))
     body = {"axes": ["x", "y"], "roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": axis, "shared": r.shared} for axis, r in places]}  # fmt: skip
     own = shared_panel(body, family, [])["panel"]
@@ -341,7 +344,7 @@ def test_a_loop_is_drawn_whole_by_the_settables_page() -> None:
         "reason",
         "reason_text",
     ]  # the mode the engine took, never only the one asked for
-    drawn = page_panel(body, family, [], kind="supply", axis="y")["panel"]
+    drawn = page_panel(body, family, [], kind="loop", axis="y")["panel"]
     assert [g["title"] for g in drawn["rail"]] == ["Target", "Tuning", "Travel limits"]
     railed = {r for g in own["rail"] + drawn["rail"] for r in g["roles"]}
     assert railed == {
@@ -401,3 +404,46 @@ def test_a_group_of_the_devices_own_records_is_drawn_with_no_axis_and_an_axiss_w
     on_y = device_pages.group_panel(body, "Tuning", "y")
     assert on_y.problem is None and [g["roles"] for g in on_y.panel["rail"]] == [["gain", "deadband", "max_step"]]  # fmt: skip
     assert "no group 'Loop'" in device_pages.group_panel(body, "Loop", "y").problem
+
+
+def test_a_loop_pages_frame_is_the_camera_its_row_names_and_its_first_two_axes(settings: Settings, folder: Path) -> None:  # fmt: skip
+    """The loop page draws a frame only where the loop's panel row names a camera: that camera, and the loop's first two axes as the frame's x and y."""
+    from geecs_control_room.device_pages import loop_frame
+
+    body = {"axes": ["x", "y"], "roles": []}
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert loop_frame(settings, "loop", "stab", body) == {
+        "camera": "Cam1",
+        "x": "x",
+        "y": "y",
+        "problem": None,
+    }
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Mot1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert (
+        "Mot1 is not a camera" in loop_frame(settings, "loop", "stab", body)["problem"]
+    )  # a device that is no camera: said, never asked for
+    # a camera with a panel row of its own (its `ioc:`, its labels: how deployed cameras are written) is a camera
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n  Cam1: {family: ad_camera_chain, ioc: adtest-cam1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert loop_frame(settings, "loop", "stab", body) == {"camera": "Cam1", "x": "x", "y": "y", "problem": None}  # fmt: skip
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: lfs}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert (
+        "lfs is not a camera" in loop_frame(settings, "loop", "stab", body)["problem"]
+    )  # another loop
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Nowhere}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert (
+        "Nowhere is not a camera"
+        in loop_frame(settings, "loop", "stab", body)["problem"]
+    )  # no such device
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert (
+        loop_frame(settings, "loop", "lfs", {"axes": ["z"], "roles": []}) is None
+    )  # no camera named
+    assert loop_frame(settings, "loop", "gone", body) is None  # no such row
+    assert (
+        loop_frame(settings, "supply", "stab", body) is None
+        and loop_frame(settings, "loop", "stab", None) is None
+    )  # another kind; an unresolved device
+    (folder / "panel_devices.yaml").write_text("devices: [not a mapping\n")
+    assert (
+        loop_frame(settings, "loop", "stab", body) is None
+    )  # unreadable files: the page still draws, with no frame

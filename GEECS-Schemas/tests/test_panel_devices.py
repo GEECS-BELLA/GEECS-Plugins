@@ -305,3 +305,34 @@ def test_a_relay_unit_labels_and_guards_what_each_relay_drives() -> None:
     doc["devices"]["U_Plungers"]["omit"] = ["bo1_rbv"]
     with pytest.raises(ValidationError, match=r"omits 'bo1_rbv', which 'bo1' needs"):
         PanelDevices.model_validate(doc)
+
+
+# ---- a feedback loop's camera: the raw frame its page draws its position and target on
+def _loops(**row: object) -> PanelDevices:
+    doc = {"devices": {"stab": {"family": "loop_contract", "prefix": "bench:stab:", "axes": ["x", "y"], **row}}}  # fmt: skip
+    return PanelDevices.model_validate(doc, context={"families": load_families()})
+
+
+def test_a_loop_may_name_the_camera_whose_frame_its_page_draws() -> None:
+    assert _loops().devices["stab"].camera is None
+    assert _loops(camera="UC_GhostFocus").devices["stab"].camera == "UC_GhostFocus"
+    assert load_families()["loop_contract"].kind == "feedback_loop"
+
+
+@pytest.mark.parametrize(
+    "row, why",
+    [
+        ({"camera": "UC_GhostFocus", "axes": ["z"]}, "a camera's frame needs two axes"),
+        ({"camera": "stab"}, "a loop is not its own camera"),
+        ({"camera": "a/b"}, "camera"),
+    ],
+)
+def test_a_loops_camera_needs_two_axes_and_another_device(row: dict, why: str) -> None:
+    with pytest.raises(ValidationError, match=why):
+        _loops(**row)
+
+
+def test_only_a_feedback_loop_names_a_camera() -> None:
+    d = doc()
+    d["devices"]["U_Tiny"]["camera"] = "Cam1"
+    _refused(d, "only a feedback loop names a camera")

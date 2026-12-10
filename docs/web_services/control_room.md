@@ -127,7 +127,7 @@ the experiment's registry knows (`native_devices.yaml` and
 `panel_devices.yaml` in the configs repo), and every GEECS database device
 the module serves, not a chosen few: the launcher above is the curated
 layer, the directory is the complete one. Devices are grouped by the page
-that draws them (camera, trace, motor, supply, sensor, live analysis,
+that draws them (camera, trace, motor, supply, sensor, live analysis, loop,
 settables); each
 group's heading opens that kind's picker, and each device's name opens its
 page. A row gives the device's family, the module's word for it (the same
@@ -474,6 +474,39 @@ loads; if the module does not answer, the directory says so and lists
 the registry's devices alone.
 
 ![The motor's page, dark theme](assets/control_room_16_settables_motor_dark.png)
+
+## The loop page
+
+A feedback loop (a stabilization) has a page of its own under **loop** in
+the device directory, laid out to fit the window without scrolling.
+
+- **Across the top**: the mode (Off, Shadow, Closed) and what the loop
+  says of itself: the mode it actually took, its state, the reason and
+  why. A loop that is Closed and takes no step says why: *Deadband* (the
+  error is inside it) or *BelowStep* (the correction is smaller than the
+  actuator can make). A close the loop refuses reads back **Off** with the
+  reason.
+- **On the left**: the picture (below), or the trends for a loop with no
+  camera.
+- **On the right, two tabs.** *Operate*: the error in large figures, the
+  position against the target for each axis, *use current value*, *accept
+  jump*, and the value's trend. *Controller*: gain, deadband, largest
+  step and travel limits for each axis, the actuator's position and last
+  step, the number of samples averaged, and the counters.
+
+Where the loop's sensor is a camera, the camera's **raw frame** is drawn
+on the left with two marks: a cross on the measured position and a
+ring on the target. The frame is the same camera's, in the analysis's
+coordinates (not rotated or flipped), so the marks are in the same pixels
+as the numbers; it is refreshed at most twice a second, so on a jittering
+beam the cross is not always on the spot in the picture. When the loop
+says *NoBeam*, *NoFrames* or *Invalid*, the cross is not drawn and the
+page says why. While the loop is **Off** it judges nothing, so the cross
+is simply where it measures the frame's centre of mass, beam or not, and
+the page says the value is not judged. The chip beside the picture says whether new frames are
+arriving.
+The picture is a view only: nothing you do on it changes the loop or the
+camera.
 
 ## A setting and the numbers under it
 
