@@ -113,6 +113,18 @@ try {
       expect(page.locator('output[data-state=live]')).toHaveCount(80, { timeout: 20000 }),
     ),
   );
+  await Promise.all(
+    screens.map(async (page) => {
+      const clock = page.getByLabel('D0 current');
+      const snapshot = await clock.textContent();
+      await expect
+        .poll(async () => {
+          const value = parseFloat(await clock.textContent());
+          return Number.isFinite(value) && value > parseFloat(snapshot);
+        })
+        .toBe(true);
+    }),
+  );
   const recovered = await health();
   assert.equal(recovered.subscriptions, baseline.subscriptions + 800);
   assert.equal(recovered.activeMonitors, baseline.activeMonitors);
