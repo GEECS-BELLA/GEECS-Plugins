@@ -1,0 +1,82 @@
+[
+  {
+    "name": "Reference",
+    "channels": {
+      "geecs://EnergySlit/position/high": {
+        "value": 0,
+        "units": "mm",
+        "precision": 2
+      },
+      "geecs://EnergySlit/position/low": {
+        "value": 0,
+        "units": "mm",
+        "precision": 2
+      },
+      "geecs://InnerSupply/current": {
+        "value": 1.25,
+        "units": "A",
+        "precision": 2
+      }
+    }
+  },
+  {
+    "name": "High jaw advanced",
+    "channels": {
+      "geecs://EnergySlit/position/high": {
+        "value": 2,
+        "units": "mm",
+        "precision": 2
+      },
+      "geecs://EnergySlit/position/low": {
+        "value": 0,
+        "units": "mm",
+        "precision": 2
+      },
+      "geecs://InnerSupply/current": {
+        "value": 1.25,
+        "units": "A",
+        "precision": 2
+      }
+    }
+  },
+  {
+    "name": "Inner current changed",
+    "channels": {
+      "geecs://EnergySlit/position/high": {
+        "value": 0,
+        "units": "mm",
+        "precision": 2
+      },
+      "geecs://EnergySlit/position/low": {
+        "value": 0,
+        "units": "mm",
+        "precision": 2
+      },
+      "geecs://InnerSupply/current": {
+        "value": 2.75,
+        "units": "A",
+        "precision": 2
+      }
+    }
+  },
+  {
+    "name": "Low jaw advanced",
+    "channels": {
+      "geecs://EnergySlit/position/high": {
+        "value": 0,
+        "units": "mm",
+        "precision": 2
+      },
+      "geecs://EnergySlit/position/low": {
+        "value": 1,
+        "units": "mm",
+        "precision": 2
+      },
+      "geecs://InnerSupply/current": {
+        "value": 1.25,
+        "units": "A",
+        "precision": 2
+      }
+    }
+  }
+]

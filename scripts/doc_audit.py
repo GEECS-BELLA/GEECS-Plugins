@@ -315,15 +315,25 @@ class Finding:
 
 @dataclass(frozen=True)
 class Package:
-    """A top-level directory with a ``pyproject.toml``."""
+    """A top-level package with a Python or Node manifest."""
 
     name: str
     root: Path
 
     @property
+    def manifest(self) -> Path:
+        """The package manifest containing the version."""
+        python_manifest = self.root / "pyproject.toml"
+        return (
+            python_manifest if python_manifest.exists() else self.root / "package.json"
+        )
+
+    @property
     def version(self) -> str | None:
-        """The ``version`` declared in ``pyproject.toml``, if any."""
-        data = tomllib.loads((self.root / "pyproject.toml").read_text())
+        """The version declared in the package manifest, if any."""
+        if self.manifest.name == "package.json":
+            return json.loads(self.manifest.read_text()).get("version")
+        data = tomllib.loads(self.manifest.read_text())
         poetry = data.get("tool", {}).get("poetry", {})
         return poetry.get("version") or data.get("project", {}).get("version")
 
@@ -357,11 +367,17 @@ class Repo:
     _packages: list[Package] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        """Discover every top-level directory with a ``pyproject.toml``."""
+        """Discover top-level Python and Node packages."""
         self._packages = [
-            Package(p.parent.name, p.parent)
-            for p in sorted(self.root.glob("*/pyproject.toml"))
-            if not p.parent.name.startswith(".")
+            Package(p.name, p)
+            for p in sorted(
+                {
+                    path.parent
+                    for name in ("pyproject.toml", "package.json")
+                    for path in self.root.glob(f"*/{name}")
+                }
+            )
+            if not p.name.startswith(".")
         ]
 
     @property
@@ -675,7 +691,7 @@ def check_changelog_version(repo: Repo) -> Iterator[Finding]:
             yield Finding(
                 "changelog-version",
                 pkg.name,
-                pkg.name + "/pyproject.toml",
+                repo.rel(pkg.manifest),
                 "no version declared",
             )
         elif newest[1] != declared:
@@ -683,7 +699,7 @@ def check_changelog_version(repo: Repo) -> Iterator[Finding]:
                 "changelog-version",
                 pkg.name,
                 path,
-                f"newest entry is {newest[1]} but pyproject.toml says {declared}",
+                f"newest entry is {newest[1]} but {pkg.manifest.name} says {declared}",
                 newest[0],
             )
 

@@ -86,6 +86,8 @@ _TOKEN_SOURCES = [
 #: The web surfaces bound by the rule. Adding a surface means adding it
 #: here — a new page that skips the tokens should fail loudly, not quietly.
 _SURFACES = [
+    "GeecsScreens/src/preview.css",
+    "GeecsScreens/index.html",
     "GeecsWebTheme/geecs_web_theme/static/theme.css",
     "GeecsWebTheme/geecs_web_theme/static/kit.css",
     "GeecsWebTheme/geecs_web_theme/static/kit.html",

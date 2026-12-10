@@ -6,6 +6,9 @@ a control GUI is a screen file in the configs repo drawn by one renderer,
 never code per screen — and the **device pages** (§ "The device pages").
 FastAPI + Jinja on the kit, plain JavaScript, no build step.
 
+The screen rules here apply to the Control Room YAML renderer. The parallel
+Canopy Screen IR pilot (#1565) is scoped in `GeecsScreens/CLAUDE.md`.
+
 ## Layout
 
 ```

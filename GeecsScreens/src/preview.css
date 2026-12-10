@@ -1,0 +1,9 @@
+@import '../../GeecsWebTheme/geecs_web_theme/static/theme.css';
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: Inter, system-ui, sans-serif; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 2rem; padding: 1rem 2rem; border-bottom: 1px solid var(--rule); }
+h1 { margin: 0; font-size: 1.25rem; }
+label { display: flex; gap: .75rem; align-items: center; color: var(--slate); }
+select { font: inherit; padding: .35rem .5rem; border: 1px solid var(--rule); border-radius: .25rem; color: var(--ink); background: var(--surface); }
+.canvas { padding: 1.5rem; overflow: auto; }
+.canvas > div { margin: auto; }
