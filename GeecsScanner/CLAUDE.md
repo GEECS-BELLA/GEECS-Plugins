@@ -349,8 +349,12 @@ receives into Web Audio cues: a beep per new shot, its pitch a log sweep from
 A4 to A6 over `planned_total`, and a chime when a run's documents turn `done` or
 `aborted` from `running` or `paused` (a failed move pauses; Stop may end it
 there), or when a frame is already another run's end (a short scan can start
-and end between two polls) — done: arpeggio; aborted: falling pair. The two opt-ins are per
-browser, in `localStorage`. Nothing reaches the server and no frame is added:
+and end between two polls) — done: arpeggio; aborted: falling pair. Two unhappy cues: a
+short square-wave buzz when `refires` goes up, and a longer sawtooth fall when
+the progress state turns `paused`, which only the worker's own pause line
+(`AUTO_PAUSE_LOG_PREFIX`, any cause) or a failed move sets, never the
+operator's Pause. The three toggles are per browser, in `localStorage`; the
+two chimes are opt-in, the trouble cues on until unticked. Nothing reaches the server and no frame is added:
 the stream sends progress at most once a second (`POLL_S`), so a frame's new
 shots are spread over the next second, capped at eight. A new scan number's
 first frame beeps nothing. `cues(was, p, want)` is the pure part the tests

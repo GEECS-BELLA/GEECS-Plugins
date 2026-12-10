@@ -6,6 +6,7 @@ import math
 
 import pytest
 
+from geecs_bluesky.log_markers import AUTO_PAUSE_LOG_PREFIX
 from geecs_bluesky.qs_client import FAILED_MOVE_LOG_PREFIX
 from geecs_bluesky.qs_client.progress import ProgressStream, RunProgress
 
@@ -65,6 +66,40 @@ def test_a_failed_move_pauses_until_the_next_row() -> None:
     stream.on_document("event", {"descriptor": "p", "seq_num": 10})
     snap = stream.snapshot()
     assert snap.state == "running" and snap.paused_reason is None
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "2 shots in a row exhausted their refires (no record from SCOPE-A)",
+        "shot gate 10.0.0.1:5002: no permission to fire for 60 s — not safe",
+        "required device(s) CAM-A report down — check them, then resume",
+    ],
+)
+def test_a_self_pause_of_any_cause_pauses_until_a_row_after_it(reason) -> None:
+    stream = ProgressStream()
+    _strict_run(stream)
+    line = f"ERROR:geecs_bluesky.plans.on_demand:{AUTO_PAUSE_LOG_PREFIX}: {reason}"
+    stream.on_console_line(line, FAILED_MOVE_LOG_PREFIX)
+    snap = stream.snapshot()
+    assert snap.state == "paused" and snap.paused_reason == reason
+    # The row written just before the pause, arriving after its line.
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 10, "data": {"after_pause": False}}
+    )
+    assert stream.snapshot().state == "paused"
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 11, "data": {"after_pause": True}}
+    )
+    snap = stream.snapshot()
+    assert snap.state == "running" and snap.paused_reason is None
+
+
+def test_an_ordinary_console_line_pauses_nothing() -> None:
+    stream = ProgressStream()
+    _strict_run(stream)
+    stream.on_console_line("INFO: shot 3 of 10", FAILED_MOVE_LOG_PREFIX)
+    assert stream.snapshot().state == "running"
 
 
 def test_a_stop_for_another_run_is_ignored() -> None:

@@ -134,12 +134,18 @@ opens this page.
   with most of the time in the worker's share means no device is to blame,
   and unticking one will not help. With a throttle set, the rate is the
   throttle's by design, and the worker's share includes its sleep.
-  Under the progress bar, two boxes add sound, each remembered by this
-  browser and off by default. **Beep per shot** beeps as shots land, the
+  Under the progress bar, three boxes add sound, each remembered by this
+  browser; the first two are off by default. **Beep per shot** beeps as shots land, the
   pitch climbing two octaves from the first shot to the last, so you can
   hear progress from across the room. **Chime when a scan ends** plays a
   rising arpeggio when the scan's documents say done and a falling pair
-  when it aborts. Stop ends a run with done, so it chimes too. The sounds
+  when it aborts. Stop ends a run with done, so it chimes too. **Alarm on
+  a refire or a pause**, on until you untick it, plays a short buzz each
+  time a shot is fired again and a longer falling sound when the scan
+  pauses itself, whatever the cause: shots that ran out of refires, the
+  shot gate holding too long, a required device down, a fire nothing saw.
+  Your own Pause or Stop is silent. The pause's reason shows under the
+  progress bar until the scan fires again. The sounds
   come from the page's progress updates, which arrive at most once a
   second: at more than one shot a second the beeps are a faster patter,
   not one exactly on each fire, and at most eight per second. They cost the

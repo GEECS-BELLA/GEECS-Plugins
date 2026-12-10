@@ -6,7 +6,8 @@ manager's console-output stream on daemon threads and reduces them to one
 planned total, row events advance ``shots_done`` (finished shots, never
 refires: :class:`_ShotCount`) and the position (the step, its bin and each
 scanned motor's readback), the stop document
-records the exit, and a failed-move console line is the paused reason.
+records the exit, and a failed-move or self-pause console line is the paused
+reason.
 Clients render that snapshot in their own wire shape.
 
 Best-effort by design.  A zmq socket must never be touched from another
@@ -26,6 +27,8 @@ from collections.abc import Callable
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field
+
+from geecs_bluesky.log_markers import AUTO_PAUSE_LOG_PREFIX
 
 logger = logging.getLogger(__name__)
 
@@ -207,12 +210,19 @@ class ProgressStream:
             self._version += 1
 
     def on_console_line(self, text: str, failed_move_prefix: Optional[str]) -> None:
-        """Take one console line; a failed-move line pauses the picture."""
+        """Take one console line; a failed-move or self-pause line pauses the picture.
+
+        The plan's own pauses (``AUTO_PAUSE_LOG_PREFIX``, whatever the cause)
+        set the state and the reason; an operator's pause writes no line, so
+        ``state == "paused"`` here always means the run paused itself.
+        """
         with self._lock:
-            if failed_move_prefix and failed_move_prefix in text:
-                reason = text.split(failed_move_prefix, 1)[1].lstrip(" :-").strip()
-                self._progress.paused_reason = reason or text
-                self._progress.state = "paused"
+            for prefix in (failed_move_prefix, AUTO_PAUSE_LOG_PREFIX):
+                if prefix and prefix in text:
+                    reason = text.split(prefix, 1)[1].lstrip(" :-").strip()
+                    self._progress.paused_reason = reason or text
+                    self._progress.state = "paused"
+                    break
             self._version += 1
 
     def _reduce(self, name: str, doc: dict, now: float) -> None:
@@ -231,7 +241,7 @@ class ProgressStream:
                 data = doc.get("data") or {}
                 if counted:
                     self._shots.take(data, max(counted), page=name == "event_page")
-                    self._count_rows(now)
+                    self._count_rows(now, _rows_of(data, page=name == "event_page"))
                 self._timing.take(
                     doc.get("data") or {}, numbers, page=name == "event_page"
                 )
@@ -278,11 +288,14 @@ class ProgressStream:
         p.state = "done" if status == "success" else "aborted"
         p.updated_at = now
 
-    def _count_rows(self, now: float) -> None:
+    def _count_rows(self, now: float, rows: list[dict]) -> None:
         p = self._progress
         self._shots.write(p)
-        # A row after a failed-move pause proves the operator resumed.
-        if p.state == "paused":
+        # A row fired after the pause proves the operator resumed.  The
+        # streams are separate sockets, so the row written just before a
+        # self-pause can arrive after its console line: a row that says it
+        # followed no pause (``after_pause`` false) resumes nothing.
+        if p.state == "paused" and any(r.get("after_pause") is not False for r in rows):
             p.state = "running"
             p.paused_reason = None
         p.updated_at = now

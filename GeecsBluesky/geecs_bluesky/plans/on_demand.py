@@ -44,6 +44,7 @@ from geecs_bluesky.devices.native import (
     down_native_detectors,
 )
 from geecs_bluesky.devices.scan_mode import ANNOUNCE
+from geecs_bluesky.log_markers import AUTO_PAUSE_LOG_PREFIX
 from geecs_bluesky.shot_gate import ShotGate
 from geecs_bluesky.plans.shot_gate import (
     LapseClock,
@@ -539,7 +540,7 @@ class OnDemand:
         """A step's motors just moved (a hook: the strict slot keeps nothing across shots)."""
 
     def _pause(self, reason: str):
-        logger.error("pausing the run: %s", reason)
+        logger.error("%s: %s", AUTO_PAUSE_LOG_PREFIX, reason)
         yield from bps.pause()
 
     def _verdict(

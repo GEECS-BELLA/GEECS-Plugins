@@ -18,3 +18,11 @@ from __future__ import annotations
 #: today; the clients keep matching it, so the spelling is pinned here and
 #: re-exported by ``geecs_bluesky.qs_client``.
 FAILED_MOVE_LOG_PREFIX = "FAILED MOVE - pausing for operator"
+
+#: Every pause the plan takes by itself, ``f"{AUTO_PAUSE_LOG_PREFIX}:
+#: <reason>"`` (ERROR): a shot gate that withheld the fire too long, two
+#: shots in a row that ran out of refires, a required device down, a fire
+#: nothing saw, a free-running device.  The progress reducer matches it in
+#: the console-output stream as the paused reason; an operator's pause
+#: writes no such line.
+AUTO_PAUSE_LOG_PREFIX = "pausing the run"
