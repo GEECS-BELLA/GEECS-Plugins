@@ -1,0 +1,27 @@
+{
+  "name": "geecs-screens-preview",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline authoring preview for GEECS operator screens.",
+  "type": "module",
+  "scripts": {
+    "build:runtime": "pnpm -r --filter \"./vendor/packages/*\" run build",
+    "preview": "pnpm run build:runtime && node preview.mjs",
+    "test": "pnpm run build:runtime && playwright test"
+  },
+  "dependencies": {
+    "@carbon/react": "^1.108.0",
+    "@slaclab/canopy-client": "^0.3.0",
+    "@slaclab/canopy-react": "^0.3.0",
+    "@slaclab/canopy-screen-ir": "0.3.0",
+    "@slaclab/canopy-screen-runtime": "workspace:^",
+    "@slaclab/canopy-screen-widgets": "workspace:^",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "vite": "^8.0.12"
+  },
+  "packageManager": "pnpm@11.1.1"
+}

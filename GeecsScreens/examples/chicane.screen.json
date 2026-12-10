@@ -1,0 +1,393 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "chicane",
+  "metadata": {
+    "title": "Magnetic chicane",
+    "source": {
+      "type": "geecs-example"
+    },
+    "size": {
+      "width": 872,
+      "height": 392
+    }
+  },
+  "macros": [],
+  "formulas": [
+    {
+      "name": "highHeight",
+      "kind": "scalar",
+      "expression": "60 + 8 * P",
+      "bindings": {
+        "P": "geecs://EnergySlit/position/high"
+      }
+    },
+    {
+      "name": "lowY",
+      "kind": "scalar",
+      "expression": "174 - 8 * P",
+      "bindings": {
+        "P": "geecs://EnergySlit/position/low"
+      }
+    },
+    {
+      "name": "lowHeight",
+      "kind": "scalar",
+      "expression": "50 + 8 * P",
+      "bindings": {
+        "P": "geecs://EnergySlit/position/low"
+      }
+    }
+  ],
+  "root": {
+    "id": "canvas",
+    "type": "absolute-canvas",
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 872,
+      "height": 392
+    },
+    "props": {
+      "backgroundColor": "#151920"
+    },
+    "children": [
+      {
+        "id": "path",
+        "type": "text-label",
+        "geometry": {
+          "x": 24,
+          "y": 12,
+          "width": 220,
+          "height": 32
+        },
+        "props": {
+          "text": "Beam path",
+          "fontSize": 21,
+          "foregroundColor": "#dce5eb"
+        }
+      },
+      {
+        "id": "beamline",
+        "type": "rectangle",
+        "geometry": {
+          "x": 52,
+          "y": 143,
+          "width": 768,
+          "height": 2
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#7fd3f2",
+          "lineColor": "#7fd3f2",
+          "lineWidth": 1,
+          "cornerRadius": 3
+        }
+      },
+      {
+        "id": "dipole1",
+        "type": "rectangle",
+        "geometry": {
+          "x": 126,
+          "y": 127,
+          "width": 55,
+          "height": 36
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#19303a",
+          "lineColor": "#79b9d0",
+          "lineWidth": 1,
+          "cornerRadius": 3
+        }
+      },
+      {
+        "id": "dipoleLabel1",
+        "type": "text-label",
+        "geometry": {
+          "x": 134,
+          "y": 166,
+          "width": 45,
+          "height": 32
+        },
+        "props": {
+          "text": "D1",
+          "fontSize": 16,
+          "foregroundColor": "#dce5eb"
+        }
+      },
+      {
+        "id": "dipole2",
+        "type": "rectangle",
+        "geometry": {
+          "x": 265,
+          "y": 127,
+          "width": 55,
+          "height": 36
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#19303a",
+          "lineColor": "#79b9d0",
+          "lineWidth": 1,
+          "cornerRadius": 3
+        }
+      },
+      {
+        "id": "dipoleLabel2",
+        "type": "text-label",
+        "geometry": {
+          "x": 273,
+          "y": 166,
+          "width": 45,
+          "height": 32
+        },
+        "props": {
+          "text": "D2",
+          "fontSize": 16,
+          "foregroundColor": "#dce5eb"
+        }
+      },
+      {
+        "id": "dipole3",
+        "type": "rectangle",
+        "geometry": {
+          "x": 563,
+          "y": 127,
+          "width": 55,
+          "height": 36
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#19303a",
+          "lineColor": "#79b9d0",
+          "lineWidth": 1,
+          "cornerRadius": 3
+        }
+      },
+      {
+        "id": "dipoleLabel3",
+        "type": "text-label",
+        "geometry": {
+          "x": 571,
+          "y": 166,
+          "width": 45,
+          "height": 32
+        },
+        "props": {
+          "text": "D3",
+          "fontSize": 16,
+          "foregroundColor": "#dce5eb"
+        }
+      },
+      {
+        "id": "dipole4",
+        "type": "rectangle",
+        "geometry": {
+          "x": 702,
+          "y": 127,
+          "width": 55,
+          "height": 36
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#19303a",
+          "lineColor": "#79b9d0",
+          "lineWidth": 1,
+          "cornerRadius": 3
+        }
+      },
+      {
+        "id": "dipoleLabel4",
+        "type": "text-label",
+        "geometry": {
+          "x": 710,
+          "y": 166,
+          "width": 45,
+          "height": 32
+        },
+        "props": {
+          "text": "D4",
+          "fontSize": 16,
+          "foregroundColor": "#dce5eb"
+        }
+      },
+      {
+        "id": "highJaw",
+        "type": "rectangle",
+        "geometry": {
+          "x": 425,
+          "y": 56,
+          "width": 20,
+          "height": 60
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#cad4dd",
+          "lineColor": "#cad4dd",
+          "lineWidth": 1,
+          "cornerRadius": 3
+        },
+        "rules": [
+          {
+            "id": "highHeight",
+            "name": "highHeight",
+            "targetProperty": "height",
+            "formula": "highHeight",
+            "default": 60
+          }
+        ]
+      },
+      {
+        "id": "lowJaw",
+        "type": "rectangle",
+        "geometry": {
+          "x": 425,
+          "y": 174,
+          "width": 20,
+          "height": 50
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#cad4dd",
+          "lineColor": "#cad4dd",
+          "lineWidth": 1,
+          "cornerRadius": 3
+        },
+        "rules": [
+          {
+            "id": "lowY",
+            "name": "lowY",
+            "targetProperty": "y",
+            "formula": "lowY",
+            "default": 174
+          },
+          {
+            "id": "lowHeight",
+            "name": "lowHeight",
+            "targetProperty": "height",
+            "formula": "lowHeight",
+            "default": 50
+          }
+        ]
+      },
+      {
+        "id": "slit",
+        "type": "text-label",
+        "geometry": {
+          "x": 456,
+          "y": 66,
+          "width": 156,
+          "height": 32
+        },
+        "props": {
+          "text": "Energy slit",
+          "fontSize": 16,
+          "foregroundColor": "#dce5eb"
+        }
+      },
+      {
+        "id": "values",
+        "type": "text-label",
+        "geometry": {
+          "x": 24,
+          "y": 240,
+          "width": 145,
+          "height": 32
+        },
+        "props": {
+          "text": "Readbacks",
+          "fontSize": 20,
+          "foregroundColor": "#dce5eb"
+        }
+      },
+      {
+        "id": "name0",
+        "type": "text-label",
+        "geometry": {
+          "x": 24,
+          "y": 288,
+          "width": 200,
+          "height": 32
+        },
+        "props": {
+          "text": "Inner current",
+          "fontSize": 16,
+          "foregroundColor": "#dce5eb"
+        }
+      },
+      {
+        "id": "value0",
+        "type": "pv-label",
+        "geometry": {
+          "x": 24,
+          "y": 324,
+          "width": 215,
+          "height": 44
+        },
+        "props": {
+          "pv": "geecs://InnerSupply/current",
+          "fontSize": 24
+        }
+      },
+      {
+        "id": "name1",
+        "type": "text-label",
+        "geometry": {
+          "x": 304,
+          "y": 288,
+          "width": 200,
+          "height": 32
+        },
+        "props": {
+          "text": "High jaw",
+          "fontSize": 16,
+          "foregroundColor": "#dce5eb"
+        }
+      },
+      {
+        "id": "value1",
+        "type": "pv-label",
+        "geometry": {
+          "x": 304,
+          "y": 324,
+          "width": 215,
+          "height": 44
+        },
+        "props": {
+          "pv": "geecs://EnergySlit/position/high",
+          "fontSize": 24
+        }
+      },
+      {
+        "id": "name2",
+        "type": "text-label",
+        "geometry": {
+          "x": 584,
+          "y": 288,
+          "width": 200,
+          "height": 32
+        },
+        "props": {
+          "text": "Low jaw",
+          "fontSize": 16,
+          "foregroundColor": "#dce5eb"
+        }
+      },
+      {
+        "id": "value2",
+        "type": "pv-label",
+        "geometry": {
+          "x": 584,
+          "y": 324,
+          "width": 215,
+          "height": 44
+        },
+        "props": {
+          "pv": "geecs://EnergySlit/position/low",
+          "fontSize": 24
+        }
+      }
+    ]
+  }
+}
