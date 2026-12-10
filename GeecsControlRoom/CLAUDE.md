@@ -562,9 +562,7 @@ the right.
   again whenever what is above it changes height), and the one window
   choice passed to every trend section (a section an axis: one read for
   that axis's plots; with a picture the Operate and Controller tabs each
-  hold one, so an axis is read twice). A further tab (the
-  measurement: what the analysis did to the frame, its recipe) waits on
-  the live analysis's family.
+  hold one, so an axis is read twice).
 - **The frame is the camera's raw one**, this server's
   `/api/devices/<camera>/frame.raw` (§ "The raw frame"), asked at most
   twice a second with `If-None-Match`, drawn **untransformed**: a loop on
@@ -594,8 +592,9 @@ the right.
   page's does.
 - **A `camera` that is no registry camera** (`catalogue`'s kind) is said
   on the page, which then asks for no frame.
-- **The page is outside the data path** (geecs-epics decision 24): it
-  reads the loop, never the analysis's sample, and every rule that keeps a
+- **The page is outside the data path** (geecs-epics decision 24):
+  nothing it reads feeds the loop (the Measurement tab shows the
+  analysis's sample, for display only), and every rule that keeps a
   closed loop safe is the loop's own. A page that is closed changes
   nothing a loop does.
 - `loop_frame` (device_pages.py) reads the row; `loop_frame.js` polls,
@@ -616,11 +615,16 @@ the right.
   readings carry `data-an`, never `data-ro` or `data-role`: device_rail.js
   fills and writes this page from the loop, and the two devices share role
   names (`steps`). No write goes to the analysis from this page.
-- **The recipe's ROI on the frame** is the first `roi` step of the steps
-  running, in sample indices: the crop the analysis's coordinates start
-  from (`loop_rules.js` `roi`, `roiRect`; rows then columns, half-open).
-  It is not drawn when the steps are unread or cut, when the bounds are
-  physical, or when a `rotate` runs before the crop.
+- **The recipe's ROI on the frame** is what the steps running crop the
+  raw frame to: the `roi` steps in sample indices, each inside the one
+  before (`loop_rules.js` `roi`, `roiRect`; rows then columns, half-open).
+  The page derives it, so it draws only what it is sure of: every step
+  before a crop must be one `loop_rules.js` lists as keeping the frame's
+  geometry (`KEEPS`: a step GEECS-Analysis adds is not on it until it is
+  put there), and there is no box when the steps are unread or cut, when
+  a crop's bounds are physical, or when the analysis's stream is known to
+  come from a device other than the row's `camera` (the sample route's
+  `source`), which the tab says.
 - Not drawn yet: what the analysis did to the frame, and its settings
   (the steps write stays off every page until the analysis IOC has access
   security). A sensor that is

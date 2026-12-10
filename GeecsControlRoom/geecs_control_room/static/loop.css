@@ -47,6 +47,6 @@
 .kit .loop-page .loop-frame header .key.crop{color:var(--trace-3)}
 .kit .loop-page .loop-frame header .key[hidden]{display:none}
 .kit .loop-page .loop-measure .measure-head{align-items:center;gap:10px}
-.kit .loop-page .loop-measure .an-readings .read,.kit .loop-page .loop-measure #an-values .read{white-space:normal;word-break:break-word;justify-content:flex-end}
+.kit .loop-page .loop-measure .an-readings .read{white-space:normal;word-break:break-word;justify-content:flex-end}
 .kit .loop-page .loop-measure .steps{white-space:pre-wrap;word-break:break-all;max-height:30vh;overflow:auto;margin:0}
 .kit .loop-page .loop-measure [hidden]{display:none}

@@ -981,7 +981,10 @@ async def test_a_loop_whose_row_names_an_analysis_shows_it_in_a_measurement_tab(
     page = (await db_room.client.get("/device/loop/stab")).text
     assert 'id="tab-measure" data-tab="measure" aria-controls="pane-measure"' in page
     pane = page[page.index('id="pane-measure"') : page.index('id="write-out"')]
-    assert 'data-analysis="an" data-sample-url="/api/devices/an/sample"' in pane
+    assert 'data-analysis="an" data-camera="Cam1" data-sample-url="/api/devices/an/sample"' in pane  # fmt: skip
+    assert (
+        'id="an-source" hidden' in pane
+    )  # said when the analysis's stream is another device's
     assert 'href="/device/live_analysis/an"' in pane
     for role in ("connected", "analysed", "dropped", "recipe", "core", "applied", "edited"):  # fmt: skip
         assert f'data-an="{role}"' in pane

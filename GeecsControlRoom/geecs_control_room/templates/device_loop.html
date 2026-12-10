@@ -116,12 +116,13 @@
         {% if picture %}<div class="loop-trends">{{ trend_set(trends[1:], axes, true) }}{{ trend_set(shared.trends, [none], not trends[1:]) }}</div>{% endif %}
       </section>
       {% if analysis %}
-      <section class="loop-pane loop-measure" role="tabpanel" id="pane-measure" aria-labelledby="tab-measure" data-pane="measure" data-analysis="{{ analysis.name }}"{% if analysis.sample %} data-sample-url="{{ root }}/api/devices/{{ analysis.name | urlencode }}/sample"{% endif %} hidden>
+      <section class="loop-pane loop-measure" role="tabpanel" id="pane-measure" aria-labelledby="tab-measure" data-pane="measure" data-analysis="{{ analysis.name }}"{% if picture %} data-camera="{{ frame.camera }}"{% endif %}{% if analysis.sample %} data-sample-url="{{ root }}/api/devices/{{ analysis.name | urlencode }}/sample"{% endif %} hidden>
         <div class="row measure-head">
           <span class="eyebrow">{{ analysis.name }} · live analysis · read only</span>
           <span class="chip" id="an-state" data-state="unknown">analysis unknown</span>
           <a class="btn sm" href="{{ root }}/device/live_analysis/{{ analysis.name | urlencode }}">Open its page</a>
         </div>
+        <p class="state" data-state="degraded" id="an-source" hidden></p>
         {% if analysis.sample %}
         <div class="row mono dim"><span id="an-frame"></span> <span id="an-flags"></span></div>
         <table class="loop-table" id="an-values"><thead><tr><th>Value, last frame analysed</th><th class="num"></th></tr></thead><tbody></tbody></table>

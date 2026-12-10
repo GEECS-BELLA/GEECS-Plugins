@@ -13,6 +13,8 @@
   const $ = (id) => document.getElementById(id);
   const KIT = JSON.parse($("kit-state").textContent);
   const A = P.other(pane.dataset.analysis), POLL_MS = 500, TIMEOUT_MS = 5000;
+  const camera = pane.dataset.camera || null;
+  let steered = null, source = null;
 
   function fill() {
     for (const el of pane.querySelectorAll("[data-an]")) {
@@ -25,7 +27,15 @@
     chip.dataset.state = KIT[word] || "unknown"; chip.textContent = `analysis ${word}`;
     const steps = A.frame("steps"), text = steps && steps.connected !== false ? steps.value : undefined;
     if ($("an-steps")) $("an-steps").textContent = R.stepsText(text);
-    if (page) page.setCrop(typeof text === "string" ? L.roi(text) : null); // steps not read: no crop is drawn
+    const view = A.view();
+    if (view && view.ok) steered = typeof text === "string" ? L.roi(text) : null; // steps not read: no crop; the module silent: the last one held
+    crop();
+  }
+  // the crop handed to the frame, and the tab's word when the analysis's stream is another device's
+  function crop() {
+    const other = !!(source && camera && source !== camera);
+    if (page) page.setCrop(L.cropOn(steered, source, camera));
+    if ($("an-source")) { $("an-source").hidden = !other; $("an-source").textContent = other ? `this analysis's stream comes from ${source}, not ${camera}: its ROI is not drawn on ${camera}'s frame` : ""; }
   }
   P.on(fill);
   fill();
@@ -33,7 +43,7 @@
   // ---- the values: a row an element, named by the IOC
   const body = pane.querySelector("#an-values tbody");
   if (!body || !pane.dataset.sampleUrl) return;
-  let layout = null, cells = [];
+  let layout = null, cells = [], asked = false;
   function say(why) { $("an-error").hidden = !why; $("an-error-text").textContent = why || ""; }
   function draw(sample) {
     const all = R.readings(sample.names, sample.values), values = all.slice(R.FIRST_VALUE);
@@ -54,19 +64,22 @@
     values.forEach((r, i) => { cells[i].textContent = R.shown(r.value); });
   }
   async function poll() {
-    if (document.hidden || pane.hidden) return;
+    if (document.hidden || (pane.hidden && asked)) return; // once at the start, shown or not: the stream's source decides the crop
+    asked = true;
     let got = null;
     try {
       await R.within(TIMEOUT_MS, async (signal) => {
         const r = await fetch(pane.dataset.sampleUrl, { cache: "no-store", signal });
         const answer = await r.json().catch(() => ({}));
         if (!r.ok) { say(answer.detail || `answered ${r.status}`); return; }
+        if (!R.isSample(answer)) { say("the Control Room's answer was not a sample"); return; }
         say(null);
         got = answer;
       });
     } catch (e) { say(e && e.message === "timed out" ? "the Control Room did not answer in time: the values held" : "the Control Room did not answer"); }
+    if (got) { source = (got.source && got.source.name) || null; crop(); }
     if (got) draw(got); // outside the request's try: a drawing fault is never reported as the server not answering
   }
-  async function loop() { await poll(); setTimeout(loop, POLL_MS); }
+  async function loop() { try { await poll(); } finally { setTimeout(loop, POLL_MS); } } // a drawing fault never ends the asking
   loop();
 })();
