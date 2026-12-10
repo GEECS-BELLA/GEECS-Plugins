@@ -216,3 +216,25 @@ def test_copy_fresh_sfile_creates_only_the_day_analysis_folder(tmp_path):
     analysis = scan.parent.parent / "analysis"
     assert (analysis / "s3.txt").is_file()
     assert not (analysis / "Scan003").exists()
+
+
+class TestPlannedShots:
+    def test_steps_times_shots_per_step(self):
+        record = ScanInfoRecord(start=-1.0, end=1.0, step_size=0.5, shots_per_step=2)
+        assert record.num_points == 5 and record.planned_shots == 10
+
+    def test_no_range_is_no_plan(self):
+        record = ScanInfoRecord(
+            parameter="U_S1H Current",
+            start=0.0,
+            end=0.0,
+            step_size=0.0,
+            shots_per_step=5,
+        )
+        assert record.num_points is None and record.planned_shots is None
+
+    def test_a_noscan_is_one_step(self):
+        record = ScanInfoRecord(
+            parameter="Shotnumber", start=0.0, end=0.0, step_size=0.0, shots_per_step=10
+        )
+        assert record.planned_shots == 10

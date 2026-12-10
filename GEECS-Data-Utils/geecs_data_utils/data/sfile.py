@@ -117,6 +117,41 @@ def sfile_head_for_scan(scan_dir: Path) -> tuple[list[str], list[str], bool]:
     return [], [], False
 
 
+def sfile_row_count(path: Path) -> int:
+    """An s-file's data rows: every non-blank line after the header.
+
+    One row per shot the run recorded (a refire is its own row), so this is
+    the scan's actual shot count, where ``num_points × shots_per_step`` is
+    only the plan.  Reads the whole file, unlike :func:`read_sfile_head`:
+    key any cache on the file's ``(mtime, size)``.
+
+    Raises
+    ------
+    OSError
+        When *path* cannot be opened.
+    """
+    lines = 0
+    with open(path, "rb") as handle:
+        for line in handle:
+            if line.strip():
+                lines += 1
+    return max(lines - 1, 0)
+
+
+def sfile_rows_for_scan(scan_dir: Path) -> Optional[int]:
+    """A scan's recorded shots, from the first of :func:`sfile_candidates` it has.
+
+    ``None`` when neither s-file is readable (a run still recording, or one
+    that wrote none).
+    """
+    for path in sfile_candidates(scan_dir):
+        try:
+            return sfile_row_count(path)
+        except OSError:
+            continue
+    return None
+
+
 def header_for_variable(variable: str) -> str:
     """The s-file column name of a ``Device:Variable``: ``"Device Variable"``."""
     device, _, name = variable.partition(":")

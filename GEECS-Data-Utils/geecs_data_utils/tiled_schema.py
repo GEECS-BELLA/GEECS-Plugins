@@ -859,6 +859,35 @@ def total_shots(start_doc: Mapping[str, Any]) -> Optional[int]:
         return None
 
 
+def recorded_shots(stop_doc: Optional[Mapping[str, Any]]) -> Optional[int]:
+    """Return the shots the run recorded: its rows stream's event count.
+
+    The rows are ``primary`` (a strict or shot-table run, one event per
+    fire, refires included), else a recorded gated run's ``shots``.  A
+    folder scan's synthesized stop document carries its s-file's rows the
+    same way (``geecs_data_utils.folder_catalog``).
+
+    Parameters
+    ----------
+    stop_doc : mapping, optional
+        The run stop document.
+
+    Returns
+    -------
+    int or None
+        The count, or ``None`` with no stop document or no event count
+        (a run still recording).
+    """
+    events = (stop_doc or {}).get("num_events")
+    if not isinstance(events, Mapping):
+        return None
+    count = events.get("primary", events.get("shots"))
+    try:
+        return int(count) if count is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def is_stepped_scan(start_doc: Mapping[str, Any]) -> bool:
     """Return whether the run stepped a scan variable (per-step stats apply).
 

@@ -111,10 +111,16 @@ class TestFolderScanCatalog:
         assert first.uid == "folder:Thomson:2026-09-25:2"
         assert first.mode == "1D"
         assert first.shots == 17 * 20
+        assert first.shots_taken == 3  # the s-file's rows, not the plan
         assert first.exit_status == "success"
         assert first.experiment == "Thomson"
         assert first.description == "drive frog scan"
         assert datetime.fromtimestamp(first.start_time).hour == 15
+
+    def test_an_unfinished_scan_has_no_count(self, tmp_path):
+        _scan(tmp_path, 1, sfile=None)
+        (run,) = FolderScanCatalog(tmp_path).list_runs("Thomson", DAY)
+        assert run.shots == 17 * 20 and run.shots_taken is None
 
     def test_start_time_off_the_folder_day_falls_back_to_noon(self, tmp_path):
         scan_dir = _scan(tmp_path, 1, sfile_time=_labview(9, 0, date(2020, 1, 1)))
@@ -330,6 +336,17 @@ class TestFinishedScanCache:
         (scan_dir / "ScanDataScan001.txt").write_text("Shotnumber\n1\n")
         (run,) = catalog.list_runs("Thomson", DAY)
         assert run.exit_status == "success"
+
+    def test_a_scan_ended_before_its_sfile_is_reread_until_counted(self, tmp_path):
+        # The scanner writes ScanEndInfo at the stop document; its s-file
+        # can land after, and the count must not be pinned at "none".
+        scan_dir = _scan(tmp_path, 1, end_info="success", sfile=None)
+        catalog = FolderScanCatalog(tmp_path)
+        (run,) = catalog.list_runs("Thomson", DAY)
+        assert run.exit_status == "success" and run.shots_taken is None
+        (scan_dir / "ScanDataScan001.txt").write_text("Shotnumber\n1\n2\n")
+        (run,) = catalog.list_runs("Thomson", DAY)
+        assert run.shots_taken == 2
 
     def test_cached_documents_are_copies(self, tmp_path):
         _scan(tmp_path, 1)

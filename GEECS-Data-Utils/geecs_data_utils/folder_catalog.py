@@ -37,7 +37,11 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable, Optional
 
-from geecs_data_utils.data.sfile import sfile_column, sfile_head_for_scan
+from geecs_data_utils.data.sfile import (
+    sfile_column,
+    sfile_head_for_scan,
+    sfile_rows_for_scan,
+)
 from geecs_data_utils.scan_info import (
     ScanInfoRecord,
     classify_end_info,
@@ -185,16 +189,17 @@ def folder_start_doc(
             start_doc["scan_start"], start_doc["scan_end"] = start, end
             if step:
                 start_doc["scan_step"] = step
-    if (
-        start is not None
-        and end is not None
-        and step
-        and info.shots_per_step is not None
-    ):
-        start_doc["num_points"] = int(round(abs(end - start) / abs(step))) + 1
+    if info.num_points is not None and info.shots_per_step is not None:
+        start_doc["num_points"] = info.num_points
         start_doc["shots_per_step"] = info.shots_per_step
     status = _EXIT_STATUS[classify_end_info(info.end_info, closed=closed)]
-    stop_doc = {"exit_status": status} if status else {}
+    stop_doc: dict = {"exit_status": status} if status else {}
+    # The s-file's rows are the shots taken, as a run's stop document counts
+    # its events; read only once the s-file exists (a finished scan's
+    # documents are remembered, so once per scan).
+    rows = sfile_rows_for_scan(scan_dir) if closed else None
+    if stop_doc and rows is not None:
+        stop_doc["num_events"] = {"primary": rows}
     return start_doc, stop_doc
 
 
@@ -250,7 +255,9 @@ class FolderScanCatalog:
                 self._finished.move_to_end(key)
         if hit is None:
             hit = folder_start_doc(scan_dir, experiment, day, number)
-            if hit[1].get("exit_status"):
+            # Finished and counted: a scan whose end is written before its
+            # s-file is read again until the count arrives.
+            if hit[1].get("exit_status") and "num_events" in hit[1]:
                 with self._lock:
                     self._finished[key] = hit
                     while len(self._finished) > _FINISHED_CACHE_SIZE:

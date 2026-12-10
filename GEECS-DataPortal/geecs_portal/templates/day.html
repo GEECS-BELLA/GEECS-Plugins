@@ -74,7 +74,15 @@
       <td class="scanned">{% if run.scan_variable %}{{ run.scan_variable }}{% if run.scan_range %} <span class="dim mono">{{ run.scan_range }}</span>{% endif %}{% endif %}</td>
       <td class="scanf-cond" hidden></td>
       <td>{{ run.description }}</td>
-      <td class="num">{{ run.shots if run.shots is not none else "" }}</td>
+      {# The shots recorded; the plan beside them when the two differ, and
+         alone (marked) while the scan is still recording. #}
+      <td class="num">
+        {%- if run.shots_taken is not none -%}
+          {{ run.shots_taken }}{% if run.shots and run.shots != run.shots_taken %} <span class="dim" title="recorded / planned">/ {{ run.shots }}</span>{% endif %}
+        {%- elif run.shots is not none -%}
+          <span class="dim" title="planned; the recorded count arrives when the scan ends">{{ run.shots }} planned</span>
+        {%- endif -%}
+      </td>
       <td><span class="chip" data-state="{{ run.exit_status | run_state }}">{{ run.exit_status | run_word }}</span></td>
     </tr>
     {% endfor %}

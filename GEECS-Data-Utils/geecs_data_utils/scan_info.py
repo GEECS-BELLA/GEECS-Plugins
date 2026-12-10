@@ -304,6 +304,25 @@ class ScanInfoRecord(BaseModel):
         """Whether no variable was stepped (:func:`is_noscan`)."""
         return is_noscan(self.parameter)
 
+    @property
+    def num_points(self) -> Optional[int]:
+        """The planned steps, ``|end - start| / step + 1``; ``None`` without a range.
+
+        A noscan with no range (``Step size = 0``) is one step: its
+        ``Shots per step`` is the whole count.
+        """
+        if self.start is None or self.end is None or not self.step_size:
+            return 1 if self.noscan else None
+        return int(round(abs(self.end - self.start) / abs(self.step_size))) + 1
+
+    @property
+    def planned_shots(self) -> Optional[int]:
+        """``num_points × shots_per_step`` — the plan, not what was recorded."""
+        points = self.num_points
+        if points is None or self.shots_per_step is None:
+            return None
+        return points * self.shots_per_step
+
 
 def classify_end_info(end_info: Optional[str], *, closed: bool) -> ScanEndStatus:
     """A scan's outcome from its ``ScanEndInfo`` and the run-closed evidence.

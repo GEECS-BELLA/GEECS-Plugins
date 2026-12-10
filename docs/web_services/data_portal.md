@@ -14,7 +14,10 @@ and the [logbook](logbook.md) (8400).
 
 The front page lists days. Open one to get that day's scans in a table:
 number, mode (no-scan, 1D, grid), shot count, status, description and
-save set. The **filter** box narrows the table by any of those words.
+save set. The shot count is the shots the scan recorded. When that differs
+from the plan, the plan follows it (`7 / 10`). While a scan is still
+recording, the plan shows alone, marked "planned". The **filter** box
+narrows the table by any of those words.
 The arrows either side of the date step to the previous and next day.
 
 Click a scan to open its run page.

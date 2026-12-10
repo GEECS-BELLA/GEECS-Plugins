@@ -564,7 +564,13 @@ are missing: "recording" (no s-file, not finalised), "no_sfile" (finished
 without one), "no_shots" (a header and no row); a listed name with no
 column → "not recorded" (background telemetry off, or a member the probe
 dropped). The summary keeps the s-file's path, so the lookup re-stats it
-for freshness and never walks the folder again.
+for freshness and never walks the folder again. The card's **Shots** fact
+is the same file's data rows (`scan_reader.shots_taken`, the whole file
+read once per `(mtime, size)`). It is followed by the plan
+(`ScanInfoRecord.planned_shots`) when the two differ, and shows the plan
+alone, marked, until the s-file exists. This is the portal's rule too:
+its folder catalog counts the same rows, and a Bluesky run's stop
+document counts its events (`tiled_schema.recorded_shots`).
 
 The day page's **Look up a variable** panel (`lookup.py`,
 `GET /api/day/{day}/lookup?col=…`, `static/lookup.js`) is the same read

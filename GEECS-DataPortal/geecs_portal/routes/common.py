@@ -190,7 +190,7 @@ def _summary_json(summary: RunSummary) -> dict:
     """One run's listing row, as the day page's table shows it.
 
     The JSON twin of a ``day.html`` row (scan cell, HH:MM, mode,
-    description, shots, status) plus the fields the page keeps in
+    description, shots — ``shots`` planned, ``shots_taken`` recorded —, status) plus the fields the page keeps in
     attributes or omits (uid, epoch start, experiment, save sets).
     """
     started = None
@@ -206,6 +206,7 @@ def _summary_json(summary: RunSummary) -> dict:
         "mode": summary.mode,
         "description": summary.description,
         "shots": summary.shots,
+        "shots_taken": summary.shots_taken,
         "exit_status": summary.exit_status,
         "running": not summary.exit_status,
         "experiment": summary.experiment,
