@@ -123,7 +123,10 @@ def sfile_row_count(path: Path) -> int:
     One row per shot the run recorded (a refire is its own row), so this is
     the scan's actual shot count, where ``num_points × shots_per_step`` is
     only the plan.  Reads the whole file, unlike :func:`read_sfile_head`:
-    key any cache on the file's ``(mtime, size)``.
+    key any cache on the file's ``(mtime, size)``.  It counts lines and
+    parses nothing; ``scan_summary.summarize_scan``'s ``shots`` is the
+    same count through ``read_sfile`` (pandas), for the filters that need
+    the values anyway — the two agree on any file pandas reads.
 
     Raises
     ------

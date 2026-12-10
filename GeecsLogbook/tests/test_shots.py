@@ -50,8 +50,9 @@ def test_the_summary_carries_both_counts(share: Path) -> None:
     assert (found[1].shots_taken, found[1].shots_planned) == (1, 10)
     # Not finalised and no s-file yet: the plan alone.
     assert (found[40].shots_taken, found[40].shots_planned) == (None, 10)
-    # A noscan with no range plans its shots per step.
-    assert found[6].shots_planned == 5
+    # A noscan with no range plans its shots per step; this one failed
+    # before writing an s-file, so none were recorded.
+    assert (found[6].shots_taken, found[6].shots_planned) == (0, 5)
 
 
 def test_the_card_shows_recorded_and_planned(client: TestClient) -> None:
@@ -59,6 +60,7 @@ def test_the_card_shows_recorded_and_planned(client: TestClient) -> None:
     html = client.get("/day/2026-09-11").text
     assert shots_fact(html, 1) == "1 of 10 planned"
     assert shots_fact(html, 40) == "10 planned"
+    assert shots_fact(html, 6) == "0 of 5 planned"
 
 
 def test_a_complete_scan_shows_the_count_alone(share: Path, client: TestClient) -> None:

@@ -1175,3 +1175,15 @@ class TestShotsColumn:
             .text
         )
         assert self._cell(html, 2) == "10"
+
+
+class TestRunPageShots:
+    """The run page's header says recorded shots, or the plan marked as one."""
+
+    def test_recorded_or_planned(self):
+        catalog = TestShotsColumn._catalog(
+            {1: {}, 2: {"exit_status": "abort", "num_events": {"primary": 7}}}
+        )
+        client = _client(catalog, default_experiment="Undulator")
+        assert "· 7 shots" in client.get("/run/uid-002").text
+        assert "· 10 planned" in client.get("/run/uid-001").text

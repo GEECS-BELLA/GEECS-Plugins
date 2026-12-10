@@ -11,7 +11,7 @@
         <span class="num">Scan {{ summary.scan_number if summary.scan_number is not none else "?" }}</span></div>
       <div class="row">
         <span class="chip" data-state="{{ summary.exit_status | run_state }}">{{ summary.exit_status | run_word }}</span>
-        <span class="dim mono">{{ summary.mode }}{% if total_shots %} · {{ total_shots }} shots{% endif %}{% if start_time_of_day %} · {{ start_time_of_day }}{% endif %}</span>
+        <span class="dim mono">{{ summary.mode }}{% if shots_taken is not none %} · {{ shots_taken }} shots{% elif total_shots %} · {{ total_shots }} planned{% endif %}{% if start_time_of_day %} · {{ start_time_of_day }}{% endif %}</span>
       </div>
       <div class="row">
         {% if run_day %}

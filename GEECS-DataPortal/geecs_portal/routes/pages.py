@@ -198,12 +198,8 @@ def run_view(
             "devices": devices,
             # The config editor previews this shot of the recipe's device.
             "shot": 1,
-            # What the run recorded; the plan while it is still recording.
-            "total_shots": (
-                detail.summary.shots_taken
-                if detail.summary.shots_taken is not None
-                else detail.summary.shots
-            ),
+            "total_shots": detail.summary.shots,
+            "shots_taken": detail.summary.shots_taken,
             "portal_version": _portal_version(),
             "qs": lambda **kw: _sticky_query(state, **kw),
         },

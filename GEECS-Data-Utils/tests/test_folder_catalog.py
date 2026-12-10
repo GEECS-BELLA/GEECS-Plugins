@@ -337,16 +337,39 @@ class TestFinishedScanCache:
         (run,) = catalog.list_runs("Thomson", DAY)
         assert run.exit_status == "success"
 
-    def test_a_scan_ended_before_its_sfile_is_reread_until_counted(self, tmp_path):
+    def test_a_scan_ended_before_its_sfile_is_counted_when_it_lands(self, tmp_path):
         # The scanner writes ScanEndInfo at the stop document; its s-file
-        # can land after, and the count must not be pinned at "none".
+        # can land after, and the count must not be pinned at the first read.
         scan_dir = _scan(tmp_path, 1, end_info="success", sfile=None)
         catalog = FolderScanCatalog(tmp_path)
         (run,) = catalog.list_runs("Thomson", DAY)
-        assert run.exit_status == "success" and run.shots_taken is None
+        assert run.exit_status == "success" and run.shots_taken == 0
         (scan_dir / "ScanDataScan001.txt").write_text("Shotnumber\n1\n2\n")
         (run,) = catalog.list_runs("Thomson", DAY)
         assert run.shots_taken == 2
+
+    def test_a_count_read_mid_write_is_replaced(self, tmp_path):
+        # The s-file is written in place: a listing that met it half
+        # written must not keep that count once the scan is cached.
+        scan_dir = _scan(tmp_path, 1, end_info="success", sfile=None)
+        sfile = scan_dir / "ScanDataScan001.txt"
+        sfile.write_text("Shotnumber\n1\n")
+        catalog = FolderScanCatalog(tmp_path)
+        assert catalog.list_runs("Thomson", DAY)[0].shots_taken == 1
+        sfile.write_text("Shotnumber\n1\n2\n3\n")
+        assert catalog.list_runs("Thomson", DAY)[0].shots_taken == 3
+        uid = folder_uid("Thomson", DAY, 1)
+        assert catalog.load_run(uid).summary.shots_taken == 3
+
+    def test_an_aborted_scan_without_rows_is_cached_and_counts_zero(
+        self, tmp_path, monkeypatch
+    ):
+        _scan(tmp_path, 1, end_info="abort: stopped", sfile=None)
+        calls = self._count_reads(monkeypatch)
+        catalog = FolderScanCatalog(tmp_path)
+        assert catalog.list_runs("Thomson", DAY)[0].shots_taken == 0
+        catalog.list_runs("Thomson", DAY)
+        assert len(calls) == 1  # the ini read once: the documents are kept
 
     def test_cached_documents_are_copies(self, tmp_path):
         _scan(tmp_path, 1)

@@ -568,7 +568,8 @@ for freshness and never walks the folder again. The card's **Shots** fact
 is the same file's data rows (`scan_reader.shots_taken`, the whole file
 read once per `(mtime, size)`). It is followed by the plan
 (`ScanInfoRecord.planned_shots`) when the two differ, and shows the plan
-alone, marked, until the s-file exists. This is the portal's rule too:
+alone, marked, while an unfinalised scan has no s-file (`0` once it ended
+without one). This is the portal's rule too:
 its folder catalog counts the same rows, and a Bluesky run's stop
 document counts its events (`tiled_schema.recorded_shots`).
 

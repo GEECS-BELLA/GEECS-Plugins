@@ -244,7 +244,10 @@ def read_scan(
     update["started"], update["started_approximate"] = _started(
         scan_folder, sfile, contents
     )
-    update["shots_taken"] = shots_taken(sfile) if sfile else None
+    # No s-file: none recorded yet while it runs, none at all once it ended.
+    update["shots_taken"] = (
+        shots_taken(sfile) if sfile else (None if summary.status == "incomplete" else 0)
+    )
     if summary.scan_log_variables:
         # The values live in the s-file, written at the run's close and in
         # place — so they are keyed on that file, not on the ini, and copied
