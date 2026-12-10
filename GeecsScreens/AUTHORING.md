@@ -132,9 +132,9 @@ network. The command driver checks the experiment and synthetic prefix before
 issuing its test commands.
 
 The dense screen has four PVs per device. The load test opens one screen,
-ten identical screens, reloads them together, disconnects all ten Hare sockets and waits for
-automatic recovery, then opens ten screens whose
-20-device sets partially overlap. It checks broker subscriptions and backend
+ten identical screens, reloads them together and opens ten screens whose 20-device sets partially
+overlap. After measuring native Chromium delivery, it intercepts and drops
+all ten Hare sockets to check automatic recovery. It checks broker subscriptions and backend
 monitors, counts module requests, and reports the age of an IOC timestamp when
 Chromium updates the corresponding readout. An extra read key and a lab
 configs checkout are unnecessary.

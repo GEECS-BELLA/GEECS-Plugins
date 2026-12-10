@@ -18,8 +18,7 @@ let disconnected = false;
 let batches = 0,
   detail = 0,
   writes = 0;
-async function open(shift) {
-  const page = await browser.newPage();
+async function interceptSocket(page) {
   await page.routeWebSocket('**/hare/v1/ws/pvs*', (route) => {
     if (disconnected) {
       route.close();
@@ -27,6 +26,9 @@ async function open(shift) {
     }
     sockets.set(page, { client: route, server: route.connectToServer() });
   });
+}
+async function open(shift) {
+  const page = await browser.newPage();
   page.on('request', (r) => {
     if (r.method() !== 'GET') writes++;
     if (r.url().includes('/state?')) batches++;
@@ -89,17 +91,33 @@ try {
   await measure('identical', Array(10).fill(0));
   await Promise.all(screens.map((p) => p.reload()));
   await measure('reload', Array(10).fill(0));
-  disconnected = true;
-  assert.equal(sockets.size, 10);
-  await Promise.all([...sockets.values()].flatMap(({ client, server }) => [client.close(), server.close()]));
-  await Promise.all(screens.map((page) => expect(page.getByLabel('D0 current')).toHaveText('Unknown')));
-  disconnected = false;
-  await measure('socket reconnect', Array(10).fill(0));
+
   await Promise.all(screens.map((p, i) => p.goto(origin + '/canopy/screens/operator.html?screen=dense' + i)));
   await measure(
     'partial overlap',
     screens.map((_, i) => i),
   );
+  // Interpose a socket only for fault injection, after measuring native Chromium transport.
+  await Promise.all(screens.map(interceptSocket));
+  await Promise.all(screens.map((p) => p.goto(origin + '/canopy/screens/operator.html?screen=dense0')));
+  await Promise.all(
+    screens.map((p) => expect(p.getByLabel('D0 current')).toHaveAttribute('data-state', 'live')),
+  );
+  disconnected = true;
+  assert.equal(sockets.size, 10);
+  await Promise.all([...sockets.values()].flatMap(({ client, server }) => [client.close(), server.close()]));
+  await Promise.all(screens.map((page) => expect(page.getByLabel('D0 current')).toHaveText('Unknown')));
+  disconnected = false;
+  await Promise.all(
+    screens.map((page) =>
+      expect(page.locator('output[data-state=live]')).toHaveCount(80, { timeout: 20000 }),
+    ),
+  );
+  const recovered = await health();
+  assert.equal(recovered.subscriptions, baseline.subscriptions + 800);
+  assert.equal(recovered.activeMonitors, baseline.activeMonitors);
+  assert.equal(recovered.clients, baseline.clients + 10);
+  console.log('Fault injection: all ten screens showed Unknown and recovered automatically.');
 } finally {
   await browser.close();
 }
