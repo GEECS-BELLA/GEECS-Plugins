@@ -138,6 +138,16 @@ class PanelDevice(SchemaModel):
             "that camera. Absent: the page draws no frame."
         ),
     )
+    analysis: Optional[DeviceName] = Field(
+        None,
+        description=(
+            "A feedback loop's alone: the GEECS name of the live analysis whose "
+            "values the loop steers on, a device of this file whose family is a "
+            "live analysis. The loop's page shows that analysis beside the loop "
+            "(its health, its recipe, its values, the steps running), read only. "
+            "Absent: the page shows no analysis."
+        ),
+    )
     ioc: Optional[str] = Field(
         None,
         pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$",
@@ -191,6 +201,18 @@ class PanelDevice(SchemaModel):
         if self.camera == name:
             raise ValueError(f"device {name!r}: a loop is not its own camera")
 
+    def _check_analysis(self, name: str, family: FamilyFile) -> None:
+        """Refuse an ``analysis`` on anything but a feedback loop, and a loop naming itself."""
+        if self.analysis is None:
+            return
+        if family.kind != "feedback_loop":
+            raise ValueError(
+                f"device {name!r}: only a feedback loop names an analysis "
+                f"(family {family.template!r} is a {family.kind})"
+            )
+        if self.analysis == name:
+            raise ValueError(f"device {name!r}: a loop is not its own analysis")
+
     def check_against(self, name: str, family: FamilyFile) -> None:
         """Refuse panel data naming a role, an action or an axis the family does not have.
 
@@ -217,6 +239,7 @@ class PanelDevice(SchemaModel):
         if self.axes is not None and not family.per_axis:
             raise ValueError(f"device {name!r}: family {family.template!r} has no axes")
         self._check_camera(name, family)
+        self._check_analysis(name, family)
         self._check_roles(name, family)
         if self.allow is not None:
             self._check_allow(name, family)
@@ -331,4 +354,20 @@ class PanelDevices(VersionedSchemaModel):
                     f"are {sorted(families)}"
                 )
             device.check_against(name, family)
+            if device.analysis is not None:
+                self._check_names_an_analysis(name, device.analysis, families)
         return self
+
+    def _check_names_an_analysis(self, name: str, analysis: str, families: Mapping[str, FamilyFile]) -> None:  # fmt: skip
+        """Refuse a loop's ``analysis`` that is no device of this file, or one whose family is no live analysis."""
+        named = self.devices.get(analysis)
+        if named is None:
+            raise ValueError(
+                f"device {name!r}: its analysis {analysis!r} is not a device of this file"
+            )
+        family = families.get(named.family)
+        if family is not None and family.kind != "live_analysis":
+            raise ValueError(
+                f"device {name!r}: its analysis {analysis!r} is no live analysis "
+                f"(family {family.template!r} is a {family.kind})"
+            )

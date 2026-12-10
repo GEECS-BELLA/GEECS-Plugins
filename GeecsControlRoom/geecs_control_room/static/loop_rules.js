@@ -74,5 +74,33 @@
   // A value's unit that is not pixels (a calibrated signal): the marks would be drawn at the wrong place, so they are not.
   const notPixels = (units) => (typeof units === "string" && units.trim() !== "" && !/^(px|pix|pixels?)$/i.test(units.trim()) ? units.trim() : null);
 
-  Object.assign(rules, { number, point, reasonWord, unusable, unjudged, marks, note, moved, chip, notPixels });
+  // The recipe's crop of the raw frame, from the steps running (the analysis's Steps_RBV, a JSON list): the first
+  // `roi` step in sample indices, the one the analysis's coordinates start from. Its bounds are numpy's order,
+  // rows (y) then columns (x), each [low, high) with null an open side. null: no steps read, text that is not a
+  // JSON list (cut at the record's length), no such step, bounds in physical units, or a `rotate` before it (the
+  // crop is then no rectangle of the raw frame).
+  function roi(text) {
+    let steps = null;
+    try { steps = JSON.parse(text); } catch (_) { return null; }
+    if (!Array.isArray(steps)) return null;
+    const side = (v) => v === null || v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
+    for (const s of steps) {
+      if (!s || typeof s !== "object" || s.step === "rotate") return null;
+      if (s.step !== "roi") continue;
+      const b = s.bounds;
+      if ((s.units || "index") !== "index" || !Array.isArray(b) || b.length !== 2 || !b.every((p) => Array.isArray(p) && p.length === 2 && p.every(side))) return null;
+      return { x0: b[1][0] ?? null, x1: b[1][1] ?? null, y0: b[0][0] ?? null, y1: b[0][1] ?? null };
+    }
+    return null;
+  }
+  // That crop as a rectangle of a width × height frame, in pixel edges: an open side is the frame's, a side past
+  // the frame is cut to it. null with no crop, no frame, or a crop that holds no pixel of this frame.
+  function roiRect(crop, width, height) {
+    if (!crop || !(width > 0) || !(height > 0)) return null;
+    const x0 = Math.min(crop.x0 ?? 0, width), x1 = Math.min(crop.x1 ?? width, width);
+    const y0 = Math.min(crop.y0 ?? 0, height), y1 = Math.min(crop.y1 ?? height, height);
+    return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+  }
+
+  Object.assign(rules, { number, point, reasonWord, unusable, unjudged, marks, note, moved, chip, notPixels, roi, roiRect });
 })(typeof module === "object" ? module.exports : (window.GeecsLoopRules = {}));

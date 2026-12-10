@@ -508,6 +508,17 @@ arriving.
 The picture is a view only: nothing you do on it changes the loop or the
 camera.
 
+Where the loop steers on a **live analysis**, a third tab, **Measurement**,
+shows that analysis without leaving the page: the frame it last analysed
+and that frame's flags, each value it computed under the analysis's own
+name, whether its stream is connected, how many frames it has received,
+analysed and dropped, which recipe and analysis core it runs, and whether
+its steps have been edited since it started. *Steps running* lists the
+recipe's steps as the analysis is running them, and the recipe's ROI is
+drawn on the picture as a dashed box. The tab is read only; *Open its
+page* goes to the analysis's own page, which also keeps a trend of each
+value.
+
 ## A setting and the numbers under it
 
 Every setting on a device page (an integration time, a motor's target, a

@@ -963,6 +963,7 @@ One device's panel data: its family and what differs from it on this device.
 | `archive` | `list[str]` | no | empty | Roles the archiver takes on this device beyond the family's own. |
 | `no_archive` | `list[str]` | no | empty | Roles the family archives that the archiver leaves out on this device (a readback too noisy to keep); the page still shows them. |
 | `camera` | `str (optional)` | no | None | A feedback loop's alone: the GEECS name of the camera whose raw frame its page draws, with the loop's measured position and target on it (the loop's first two axes are the frame's x and y, in raw pixels). For a loop whose sensor is a live analysis of that camera. Absent: the page draws no frame. |
+| `analysis` | `str (optional)` | no | None | A feedback loop's alone: the GEECS name of the live analysis whose values the loop steers on, a device of this file whose family is a live analysis. The loop's page shows that analysis beside the loop (its health, its recipe, its values, the steps running), read only. Absent: the page shows no analysis. |
 | `ioc` | `str (optional)` | no | None | The IOC serving the device, as its host's compose file names it (IOC_NAME, e.g. 'adtest-cam1'): the archiver keeps that IOC's devIocStats heartbeat. Absent: no heartbeat for it. |
 
 ## `operator_policy`

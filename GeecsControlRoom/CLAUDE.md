@@ -86,6 +86,9 @@ geecs_control_room/
   static/loop_frame.js, loop_rules.js   the loop page's frame (device_loop.html): the camera's raw frame
                     (frame.raw of the camera the loop's panel row names) with the loop's measured position and
                     target on it; the rules pure
+  static/loop_measure.js   the loop page's Measurement tab: the live analysis the loop's panel row names,
+                    read only (its readings and steps through GeecsDevicePage.other, its values from the
+                    sample route), and the recipe's crop handed to the frame
   static/trend.js, trend_rules.js   the settables page's trends: one Plotly plot per trend of the family's panel,
                     the past from trends.py, each line extended from GeecsDevicePage's frames; the rules pure
   static/device_writes.js   a device page's write path (operator, hazard dialog, one list at a time,
@@ -601,8 +604,26 @@ the right.
   map, `paint` and fit: one ask and one paint for both pages); `loop_rules.js` holds the rules
   (where a mark goes, the note, the chip), each with a row in
   `test_loop_rules_js.py`.
-- Not drawn yet, each the analysis's to serve first: the recipe's ROI,
-  what the analysis did to the frame, and its settings. A sensor that is
+- **The Measurement tab** is drawn where the loop's panel row names an
+  `analysis` (`device_pages.loop_analysis`; the device files guarantee a
+  live analysis of the same file). It is the analysis's page in small,
+  read only: the frame last analysed and its flags, the values by the
+  IOC's own names (this server's `/api/devices/<analysis>/sample`, asked
+  only while the tab is shown), the readings the analysis's family lists,
+  the steps running, and a link to its page. A second device on a device
+  page is `GeecsDevicePage.other(name)` (device.js): its own poll of the
+  module's device route, its records on the page's one socket. The tab's
+  readings carry `data-an`, never `data-ro` or `data-role`: device_rail.js
+  fills and writes this page from the loop, and the two devices share role
+  names (`steps`). No write goes to the analysis from this page.
+- **The recipe's ROI on the frame** is the first `roi` step of the steps
+  running, in sample indices: the crop the analysis's coordinates start
+  from (`loop_rules.js` `roi`, `roiRect`; rows then columns, half-open).
+  It is not drawn when the steps are unread or cut, when the bounds are
+  physical, or when a `rotate` runs before the crop.
+- Not drawn yet: what the analysis did to the frame, and its settings
+  (the steps write stays off every page until the analysis IOC has access
+  security). A sensor that is
   no camera (a wavefront sensor, a scope) has no picture here yet: its
   loop page has the trends on the left.
 

@@ -76,10 +76,10 @@ copy, + 4 MB gzip; 36 MB while the frame was read as int32).
   then Canopy's image, then the first screen file that uses it in the
   configs repo. An older Canopy refuses a widget kind its copy of
   GEECS-Schemas lacks (`kind: group` in a preset's screen scope, #1306).
-- **A loop row's `camera` deploys last**: every reader of
+- **A loop row's `camera` and `analysis` deploy last**: every reader of
   `panel_devices.yaml` (Canopy, the archiver, the scan worker, the
   configurator, this server) is rebuilt on a GEECS-Schemas that knows the
-  key before the first row names one. An older reader refuses the whole
+  keys before the first row names one. An older reader refuses the whole
   file, not the row.
 
 `EPICS_CA_MAX_ARRAY_BYTES` need

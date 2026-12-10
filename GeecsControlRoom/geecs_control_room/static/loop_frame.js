@@ -53,6 +53,12 @@
     ctx.imageSmoothingEnabled = view.scale * dpr < 1; // magnified: square pixels
     ctx.drawImage(frame, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const crop = window.GeecsLoopPage && L.roiRect(window.GeecsLoopPage.crop, held.width, held.height), key = $("loop-frame-crop");
+    if (key) key.hidden = !crop;
+    if (crop) { // the recipe's crop: what the analysis measures inside, whatever the value's unit
+      const [ax, ay] = R.toView(view, crop.x, crop.y), [bx, by] = R.toView(view, crop.x + crop.w, crop.y + crop.h);
+      ctx.save(); ctx.strokeStyle = token("--trace-3"); ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.strokeRect(ax, ay, bx - ax, by - ay); ctx.restore();
+    }
     if (unit) return;
     if (m.targetOn) mark(ctx, view, m.target, token("--accent"), true);
     if (m.measuredOn) mark(ctx, view, m.measured, token("--trace-2"), false);
@@ -84,6 +90,7 @@
     }
   }
 
+  if (window.GeecsLoopPage) window.GeecsLoopPage.on(redraw); // the recipe's crop, when the Measurement tab reads it
   P.on(redraw); // the marks follow the loop's values between frames, once a display frame
   new ResizeObserver(resize).observe(viewport);
   setInterval(redraw, 1000); // the chip's age, while nothing else changes

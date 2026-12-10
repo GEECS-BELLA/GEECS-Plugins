@@ -19,6 +19,14 @@
   is not `live`), and one line lists every role the module calls an error.
   A role the device lacks (a row's `omit`, an older family) is not drawn:
   no row, no control. Every role is still in the table under the page.
+  Where the loop's panel row names an `analysis` (the live analysis it
+  steers on), a third tab, Measurement, shows it, read only: the frame it
+  last analysed and that frame's flags, its values by the IOC's own names
+  (this server's sample route), the analysis's readings (its health and its
+  recipe, core and applied identity: its family's `panel.readings`, read as
+  its own page reads them) and the steps running; the recipe's crop is
+  drawn on the frame (loop_measure.js). Its markup carries `data-an`, never
+  `data-ro`: device_rail.js fills this page's readings from the loop.
   The frame is this server's raw-frame route for the camera
   (/api/devices/<camera>/frame.raw, § "The raw frame"), drawn untransformed:
   a loop's values are raw pixels. The page computes nothing from the image
@@ -74,6 +82,7 @@
           <span class="eyebrow">{{ frame.camera }} · raw frame</span>
           <span class="key measured">measured</span>
           <span class="key target">target</span>
+          <span class="key crop" id="loop-frame-crop" hidden>recipe's ROI</span>
           <span class="mono dim" id="loop-frame-note"></span>
           <span class="chip" id="loop-frame-state" data-state="unknown">frame unknown</span>
         </header>
@@ -90,6 +99,7 @@
       <div class="tabs" role="tablist" aria-label="What you are doing">
         <button type="button" role="tab" id="tab-operate" data-tab="operate" aria-controls="pane-operate" aria-selected="true">Operate</button>
         <button type="button" role="tab" id="tab-control" data-tab="control" aria-controls="pane-control" aria-selected="false" tabindex="-1">Controller</button>
+        {% if analysis %}<button type="button" role="tab" id="tab-measure" data-tab="measure" aria-controls="pane-measure" aria-selected="false" tabindex="-1">Measurement</button>{% endif %}
       </div>
       <section class="loop-pane panel-rail" role="tabpanel" id="pane-operate" aria-labelledby="tab-operate" data-pane="operate">
         {% if "error" in specs %}<div class="loop-big">{% for a in axes %}<div><div class="eyebrow">error {{ a }}</div><div class="big">{{ cell(specs.error, a, "big-" ~ a) }}</div></div>{% endfor %}</div>{% endif %}
@@ -105,10 +115,29 @@
         </div>
         {% if picture %}<div class="loop-trends">{{ trend_set(trends[1:], axes, true) }}{{ trend_set(shared.trends, [none], not trends[1:]) }}</div>{% endif %}
       </section>
+      {% if analysis %}
+      <section class="loop-pane loop-measure" role="tabpanel" id="pane-measure" aria-labelledby="tab-measure" data-pane="measure" data-analysis="{{ analysis.name }}"{% if analysis.sample %} data-sample-url="{{ root }}/api/devices/{{ analysis.name | urlencode }}/sample"{% endif %} hidden>
+        <div class="row measure-head">
+          <span class="eyebrow">{{ analysis.name }} · live analysis · read only</span>
+          <span class="chip" id="an-state" data-state="unknown">analysis unknown</span>
+          <a class="btn sm" href="{{ root }}/device/live_analysis/{{ analysis.name | urlencode }}">Open its page</a>
+        </div>
+        {% if analysis.sample %}
+        <div class="row mono dim"><span id="an-frame"></span> <span id="an-flags"></span></div>
+        <table class="loop-table" id="an-values"><thead><tr><th>Value, last frame analysed</th><th class="num"></th></tr></thead><tbody></tbody></table>
+        <p class="dim" id="an-values-note">waiting for the first sample: the values are the analysis's own, named by its sample layout</p>
+        <div class="state" data-state="error" id="an-error" hidden><div class="t">No sample</div><div class="m mono" id="an-error-text"></div></div>
+        {% endif %}
+        <table class="loop-table an-readings"><thead><tr><th>The analysis</th><th class="num"></th></tr></thead><tbody>
+          {% for r in analysis.readings %}<tr><td>{{ r.label }}</td><td class="num"><span class="read"><span class="ro mono" data-an="{{ r.role }}">—</span>{% if r.units %} <small>{{ r.units }}</small>{% endif %}{{ WS }}</span></td></tr>{% endfor %}
+        </tbody></table>
+        {% if analysis.steps %}<details class="disc"><summary>Steps running · read only</summary><div class="dbody"><pre class="mono steps" id="an-steps">—</pre></div></details>{% endif %}
+      </section>
+      {% endif %}
     </div>
   </div>
   <div class="out" id="write-out" data-state="unknown" role="status"></div>
 </div>
 {% endif %}
 {% endblock %}
-{% block scripts %}{{ super() }}{% if device and shared %}<script src="{{ root }}/static/loop_page.js" defer></script>{% if frame and not frame.problem %}<script src="{{ root }}/static/loop_rules.js" defer></script><script src="{{ root }}/static/loop_frame.js" defer></script>{% endif %}{% endif %}{% endblock %}
+{% block scripts %}{{ super() }}{% if device and shared %}<script src="{{ root }}/static/loop_page.js" defer></script>{% if (frame and not frame.problem) or analysis %}<script src="{{ root }}/static/loop_rules.js" defer></script>{% endif %}{% if frame and not frame.problem %}<script src="{{ root }}/static/loop_frame.js" defer></script>{% endif %}{% if analysis %}<script src="{{ root }}/static/live_analysis_rules.js" defer></script><script src="{{ root }}/static/loop_measure.js" defer></script>{% endif %}{% endif %}{% endblock %}
