@@ -315,8 +315,8 @@
             ],
             [
               12,
-              78,
-              10
+              66,
+              0.1
             ]
           ],
           "lineColor": "#c9cfd8",
@@ -339,7 +339,7 @@
             [
               12,
               122,
-              -10
+              -0.1
             ],
             [
               12,
@@ -533,14 +533,45 @@
         "type": "text-label",
         "geometry": {
           "x": 32,
-          "y": 407,
+          "y": 401,
           "width": 360,
           "height": 24
         },
         "props": {
-          "text": "Applied R56 · reference energy 100 MeV",
+          "text": "Readback · reference energy 100 MeV",
           "fontSize": 14,
           "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "setpointCaption",
+        "type": "text-label",
+        "geometry": {
+          "x": 32,
+          "y": 431,
+          "width": 100,
+          "height": 24
+        },
+        "props": {
+          "text": "Setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#9ca9b9"
+        }
+      },
+      {
+        "id": "r56Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 133,
+          "y": 431,
+          "width": 220,
+          "height": 24
+        },
+        "props": {
+          "pv": "geecs://Compression/r56_sp",
+          "label": "R56 setpoint",
+          "fontSize": 15,
+          "foregroundColor": "#e6e9ee"
         }
       },
       {
@@ -553,7 +584,7 @@
           "height": 24
         },
         "props": {
-          "text": "Set R56  ·  0–1402 µm",
+          "text": "Set R56  ·  0–1200 µm",
           "fontSize": 14,
           "foregroundColor": "#9ca9b9"
         }
@@ -568,11 +599,11 @@
           "height": 90
         },
         "props": {
-          "target": "geecs://Compression/r56",
+          "target": "geecs://Compression/r56_sp",
           "readback": "geecs://Compression/r56",
           "label": "Set R56",
           "min": 0,
-          "max": 1402,
+          "max": 1200,
           "presets": [
             0,
             200,

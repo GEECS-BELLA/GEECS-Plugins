@@ -4,6 +4,7 @@ import { PVServiceProvider } from '@slaclab/canopy-react';
 import { ScreenRenderer, FormulaSubscriberContext, evaluatePyExpr } from '@slaclab/canopy-screen-runtime';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 
+import { outcomes } from '../outcomes.mjs';
 import { FixtureContext, registerFixtureWidgets } from './FixtureWidgets.jsx';
 
 registerBuiltinWidgets();
@@ -86,13 +87,12 @@ function Session({ screen, fixture, fixtures, index, selectFixture, pv, formulas
   const [event, setEvent] = useState(null);
   const [locked, setLocked] = useState({});
   function send(target, value) {
-    if (locked[target]) return locked[target];
-    const outcome = fixture.outcome ?? 'Accepted';
-    if (outcome === 'Dispatched · not settled' || outcome === 'Outcome unknown') {
-      setLocked(previous => ({ ...previous, [target]: outcome }));
-    }
-    setEvent({ target, value, outcome });
-    return outcome;
+    const code = fixture.outcome ?? 'accepted';
+    const { label, lock } = outcomes[code];
+    const message = [label, fixture.reason].filter(Boolean).join(' · ');
+    if (lock) setLocked(previous => ({ ...previous, [target]: message }));
+    setEvent({ target, value, code, message });
+    return { code, message };
   }
   const drawing = React.useMemo(() => fixtureScreen(screen, fixture), [screen, fixture]);
   const context = { ...fixture, locked, drawingAvailable: fixture.drawingAvailable !== false, send };
@@ -107,9 +107,9 @@ function Session({ screen, fixture, fixtures, index, selectFixture, pv, formulas
         <ScreenRenderer screen={drawing} />
       </FormulaSubscriberContext.Provider></PVServiceProvider>
     </FixtureContext.Provider></PreviewError></div>
-    <footer role="status">{event ? event.outcome + ' · ' + event.target + ' ← ' + event.value : 'Offline · Commands stay in this preview.'}
-      {event && (event.outcome === 'Outcome unknown' ? ' · Read the device and the journal before repeating it.' :
-        event.outcome === 'Accepted' ? ' · Readbacks come from the selected fixture.' : '')}
+    <footer role="status">{event ? event.message + ' · ' + event.target + ' ← ' + event.value : 'Offline · Commands stay in this preview.'}
+      {event && (event.code === 'unknown' ? ' · Read the device and the journal before repeating it.' :
+        event.code === 'accepted' ? ' · Readbacks come from the selected fixture.' : '')}
     </footer>
   </>;
 }

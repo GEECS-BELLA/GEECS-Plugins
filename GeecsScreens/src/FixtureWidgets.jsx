@@ -45,7 +45,9 @@ function Control({ props }) {
   function submit(event) {
     event.preventDefault();
     if (disabled || (numeric && (!draft.trim() || !Number.isFinite(Number(draft))))) return;
-    setReply(send(props.target, numeric ? Number(draft) : props.value));
+    const { code, message } = send(props.target, numeric ? Number(draft) : props.value);
+    setReply(message);
+    if (numeric && code === 'accepted') setDraft('');
   }
   return <form className="fixture-control" onSubmit={submit}>
     {numeric && <input type="number" aria-label={props.label} placeholder={sample.units} required

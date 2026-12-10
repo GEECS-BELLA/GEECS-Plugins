@@ -26,7 +26,10 @@ panel gutters, 12–14 px captions, 18–29 px readbacks and a 52 px primary val
 Each screen `name.screen.json` has a sibling `name.fixtures.json`. A fixture document can be a flat list or a shared `channels` object with
 a `targets` list and named `cases`. Each case replaces the samples it lists
 and can override the available targets. Its keys are the addresses used in readouts
-and formula bindings. Rename a binding in the screen, base channels and case overrides.
+and formula bindings. Rename a read binding in the screen, base channels and case overrides.
+Rename a write binding in the screen and target catalog, including overrides.
+Flat fixture lists declare available targets per case. Drawings without controls
+need only their channels.
 For example:
 
 ```json
@@ -41,7 +44,7 @@ The preview checks supported widget types and props against the list in [documen
 
 A geometry rule targets `x`, `y`, `width`, or `height` and references a named
 scalar formula. Use the formula to translate a physical readback into pixels.
-The chicane example binds each jaw to its own position. Each scaled-path vertex is a triple of x, y and pixels per readback unit.
+The chicane uses scaled paths whose vertices follow the bound jaw or current directly. Each scaled-path vertex is a triple of x, y and pixels per readback unit.
 The downstream segment uses a separate transmission indicator. Selecting
 **High jaw advanced** supplies both the jaw position and an intercepted
 beam. **Drawing unknown** replaces the driven geometry with hatching.
@@ -53,6 +56,9 @@ lost**, then activate a control to see its outcome. **Target unavailable**
 disables controls. Stale and unknown samples carry their state at the
 readout. Command replies are simulated in memory. Selecting a fixture
 changes the readbacks and clears the previous fixture's commands and drafts.
+An accepted numeric submission clears its draft. A pending or unknown
+outcome locks that target for this fixture. A separate Stop target remains
+available after an uncertain move. The preview never retries a command.
 
 ## Verify a change
 
@@ -72,5 +78,5 @@ Opening an invalid screen reports the validation error.
 The runtime's irMap.ts passes unrecognized geecs-prefixed types to the widget
 registry. This is the only vendor patch. The offline widgets live in src/FixtureWidgets.jsx. Their build configs resolve the
 shared TypeScript config two levels above each package. Keep that layout when
-updating the pin. The package lock pins the published client, React bindings
+updating the pin and reapply the registry pass-through before running the browser tests. The package lock pins the published client, React bindings
 and Screen IR packages. Include `vendor/LICENSE.md` with any distribution.
