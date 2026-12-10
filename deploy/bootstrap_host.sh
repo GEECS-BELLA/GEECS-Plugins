@@ -79,7 +79,10 @@ say() { printf '\n== %s\n' "$1"; }
 # system libraries, once per host, are DEPLOYMENT.md's admin step).
 after_install() {
     case "$1" in
-        portal) (cd "$2" && run "$GEECS_POETRY" run playwright install chromium) ;;
+        # Optional for the portal (its plot sets then post as "Not posted"), so
+        # a blocked download warns and the bootstrap goes on to the others.
+        portal) (cd "$2" && run "$GEECS_POETRY" run playwright install chromium) \
+            || echo "  WARNING: no headless browser; the portal's scan-type plot sets will not post (GEECS-DataPortal/DEPLOYMENT.md)" >&2 ;;
     esac
 }
 

@@ -34,9 +34,19 @@ def _free_port() -> int:
 
 @pytest.fixture
 def served(
-    share: Path, settings_dir: Path, configs_root: Path, shared_dir: Path, camera
+    request,
+    share: Path,
+    settings_dir: Path,
+    configs_root: Path,
+    shared_dir: Path,
+    camera,
 ):
-    """The plotter at /plot on a real port, with two shared sets and their files' mtimes."""
+    """The plotter at /plot on a real port, with two shared sets and their files' mtimes.
+
+    Parametrized indirectly with a root path, uvicorn serves it as the
+    portal's ``--root-path`` does: the bare path answers, and every link the
+    page writes carries the prefix.
+    """
     import uvicorn
 
     shared_dir.mkdir(parents=True)
@@ -65,7 +75,7 @@ def served(
         ),
     )
     port = _free_port()
-    server = uvicorn.Server(uvicorn.Config(host, host="127.0.0.1", port=port, log_level="warning"))  # fmt: skip
+    server = uvicorn.Server(uvicorn.Config(host, host="127.0.0.1", port=port, log_level="warning", root_path=getattr(request, "param", "")))  # fmt: skip
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     deadline = time.monotonic() + 10
@@ -99,7 +109,7 @@ def test_the_xy_plot_is_the_sends_picture_with_its_set_and_fit(served) -> None:
     assert width == 1440 and height > 900  # the send's 720 px wide, at its export scale
     assert shown.set_name == "shared/charge"
     assert shown.settings["y"] == "U_ICT charge"
-    assert shown.source_url.endswith("set=shared%2Fcharge")
+    assert shown.source_url == f"/plot/?day={DAY}&scan=1&set=shared%2Fcharge"
     (fit,) = shown.fits
     assert "Polynomial" in fit["title"] and fit["points"] == 3
     # nothing written: the shared files untouched, no working copy made
@@ -127,7 +137,7 @@ def test_a_page_that_cannot_draw_says_why(served) -> None:
     [
         ("images", "strip", 2, "No images to show"),  # the camera is not in Scan002
         ("plot", "charge", 99, "Scan not found"),
-        ("images", "no-such-set", 1, ""),
+        ("images", "no-such-set", 1, "Settings problem|no picture"),
     ],
 )
 def test_a_page_with_no_picture_answers_at_once(served, page, stem, scan, said) -> None:
@@ -170,12 +180,11 @@ def test_a_write_the_page_attempts_never_leaves_the_browser(served) -> None:
     assert not settings_dir.exists() or not any(settings_dir.iterdir())
 
 
+@pytest.mark.parametrize("served", ["/portal"], indirect=True)
 def test_the_root_path_comes_off_every_request(served) -> None:
-    """A portal under --root-path writes the prefix into each link; the renderer takes it off."""
+    """Under --root-path the page's own fetches carry the prefix; the renderer takes it off each."""
     base, *_ = served
-    url = render.page_url(
-        base + "/portal", page="plot", set_stem="charge", day=DAY, scan=1
-    )
+    url = render.page_url(base, page="plot", set_stem="charge", day=DAY, scan=1)
     try:
         shown = render.render_page(url, timeout=60, strip_prefix="/portal")
     except render.RenderFailed as exc:
@@ -183,3 +192,17 @@ def test_the_root_path_comes_off_every_request(served) -> None:
             pytest.skip("no browser: playwright install chromium")
         raise
     assert shown.set_name == "shared/charge"
+    assert (
+        shown.settings["y"] == "U_ICT charge"
+    )  # the page's /portal/... settings fetch
+    (fit,) = shown.fits  # and its /portal/... figure fetch
+    assert fit["points"] == 3
+
+
+@pytest.mark.parametrize("served", ["/portal"], indirect=True)
+def test_without_the_strip_a_root_path_page_does_not_draw(served) -> None:
+    """The control: the prefixed fetches 404 when dialled directly, so the strip is what works."""
+    base, *_ = served
+    url = render.page_url(base, page="plot", set_stem="charge", day=DAY, scan=1)
+    with pytest.raises(render.RenderFailed):
+        render.render_page(url, timeout=15)

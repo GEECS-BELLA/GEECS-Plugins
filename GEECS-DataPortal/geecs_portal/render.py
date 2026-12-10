@@ -56,7 +56,9 @@ class Rendered:
     set_name: str
     #: The set as Send freezes it: the settings document, whole.
     settings: dict
-    #: The page the picture was drawn on.
+    #: The page the picture was drawn on, as a path from the portal's root
+    #: (``/plot/?day=&scan=&set=``): the renderer's own address is a
+    #: loopback no reader of the logbook can open.
     source_url: str
     #: The plot's fit tables, as Send writes them (none for a grid).
     fits: list[dict] = field(default_factory=list)
@@ -218,6 +220,12 @@ def _reason(exc: Exception) -> str:
     return _CALL_PREFIX.sub("", text, count=1)
 
 
+def _portal_path(url: str) -> str:
+    """*url*'s path and query, without the renderer's host (and root path, already off)."""
+    parts = urlsplit(url)
+    return urlunsplit(("", "", parts.path, parts.query, ""))
+
+
 def _rendered(shown: object) -> Rendered:
     if not isinstance(shown, dict) or not str(shown.get("image", "")).startswith(
         _PNG_DATA_URL
@@ -232,6 +240,6 @@ def _rendered(shown: object) -> Rendered:
         caption=str(shown.get("caption") or "plot"),
         set_name=str(shown.get("set") or ""),
         settings=settings,
-        source_url=str(shown.get("source_url") or ""),
+        source_url=_portal_path(str(shown.get("source_url") or "")),
         fits=[f for f in fits if isinstance(f, dict)] if isinstance(fits, list) else [],
     )
