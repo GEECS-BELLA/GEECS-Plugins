@@ -12,7 +12,7 @@ test('a fixture change moves only the jaw it names', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('1.25 A')).toBeVisible();
   const jaw = page.locator('[data-testid=screen-root] div[style*="left: 425px"][style*="top: 56px"]');
-  const lowJaw = page.locator('[data-testid=screen-root] div[style*="left: 425px"][style*="width: 20px"]').filter({ visible: true }).last();
+  const lowJaw = page.locator('[data-testid=screen-root] div[style*="left: 425px"][style*="width: 20px"]:not([style*="top: 56px"])');
   async function checkLowJaw(top, height) {
     await expect(lowJaw).toHaveCSS('top', top);
     await expect(lowJaw).toHaveCSS('height', height);
