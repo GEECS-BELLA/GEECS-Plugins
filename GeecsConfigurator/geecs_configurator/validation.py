@@ -6,7 +6,10 @@ validate-on-push workflow runs ``python -m geecs_configurator.validation``
 with GEECS-Schemas, its runtime dependencies and PyYAML installed. The import
 footprint is pinned by ``tests/test_propagate.py``. The gate checks changed
 editor documents and operator Screen IR files. An experiment registry change
-also rechecks its IR screens. The store lists editor documents by kind and
+also rechecks its IR screens, so an existing invalid screen blocks a registry
+change even when the screen is untouched. Unchanged editor documents with
+pre-existing errors do not block. Unrelated paths such as a README or script
+are ignored. The store lists editor documents by kind and
 suffix, including the shared analyzers tree split by its loader. A document
 is checked as its readers read it: a trigger profile with no
 ``schema_version`` (the retired shot-control dialect) is invalid, a setup's
