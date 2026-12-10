@@ -524,8 +524,8 @@ this package and must never depend on GeecsBluesky or a GUI package).
   `RunSummary.scan_range` shows beside `scan_variable` (each stepped
   column's alias, else its name) in the portal's day list. A **finished** scan's
   documents are cached per catalog (bounded LRU by folder), so a
-  finished day costs one `os.scandir`, no file opens and one stat per
-  scan: an ended scan's stop document carries its shot count
+  finished day costs one `os.scandir`, no file opens and at most two
+  stats per ended scan (its s-file candidates): an ended scan's stop document carries its shot count
   (`num_events.primary` = the s-file's rows, `0` with no s-file), cached
   apart on the s-file's own `(mtime, size)` because neither writer
   publishes the s-file atomically and it can land after the end; unfinished

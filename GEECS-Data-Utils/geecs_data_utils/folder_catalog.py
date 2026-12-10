@@ -221,8 +221,8 @@ class FolderScanCatalog:
 
     A **finished** scan's documents are remembered (bounded LRU, keyed by
     its folder): nothing that feeds them changes once a scan has ended, so a
-    finished day lists from one directory read, no file opens and one stat
-    per scan — the s-file's, for its shot count (``num_events``), which is
+    finished day lists from one directory read, no file opens and at most
+    two stats per ended scan — its s-file candidates', for its shot count (``num_events``), which is
     kept apart, keyed on that file's ``(mtime, size)``, because the s-file
     can still be landing after the scan's end is written.  The
     share's pathology is file-operation count, and the portal re-lists the
@@ -272,8 +272,8 @@ class FolderScanCatalog:
         ``(mtime, size)``: neither writer publishes it atomically (the
         scanner writes ``ScanDataScanNNN.txt`` in place before renaming the
         analysis copy; Master Control unlinks, then copies), so a count read
-        mid-write must be replaced by the next listing's. One stat per
-        ended scan per listing; the file is read once per version.
+        mid-write must be replaced by the next listing's. At most two stats
+        (one per candidate) per ended scan per listing; the file is read once per version.
         """
         for path in sfile_candidates(scan_dir):
             try:
