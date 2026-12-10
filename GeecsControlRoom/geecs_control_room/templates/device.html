@@ -82,8 +82,13 @@
       <span class="chip lg" id="device-state" data-state="{{ kit_state.get(device.state, 'unknown') }}">{{ device.state or "unknown" }}</span>
       <span class="dim" id="heartbeat">heartbeat {{ device.heartbeat or "—" }}</span>
     </header>
-    {% block kind_component %}{% set axes = tables | map("first") | list %}
+    {% block kind_component %}{% set axes = (tables[1:] if shared else tables) | map("first") | list %}
     <div class="body settables" id="settables">
+      {# a per-axis family's shared roles (the device's own records): drawn once, with no axis, above the axis panes #}
+      {% if shared %}<div class="camera shared-pane">
+        <aside class="rail panel-rail">{{ P.rail(shared.panel, shared.specs, none, "s") }}</aside>
+        <div class="pane">{{ P.readings(shared.panel, shared.specs) }}<div class="alarms" data-shared></div>{{ P.trends(shared.trends, windows, root ~ "/api/devices/" ~ (name | urlencode) ~ "/trends") }}</div>
+      </div>{% endif %}
       {% if axes | length > 1 %}<div class="row axis-pick"><div class="field"><label>Axis</label><div class="seg" role="group" aria-label="axis">{% for a in axes %}<button type="button" data-axis-pick="{{ a }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ a }}</button>{% endfor %}</div></div></div>{% endif %}
       {% for a in axes %}
       <div class="camera axis-pane" data-axis-pane="{{ a or '' }}"{% if not loop.first %} hidden{% endif %}>
@@ -109,4 +114,4 @@
 </main>
 <script type="application/json" id="kit-state">{{ kit_state | tojson }}</script>
 {% endblock %}
-{% block scripts %}<script src="{{ root }}/static/screen_rules.js" defer></script><script src="{{ root }}/static/camera_rules.js" defer></script><script src="{{ root }}/static/device_rules.js" defer></script><script src="{{ root }}/static/device_source.js" defer></script><script src="{{ root }}/static/poller.js" defer></script><script src="{{ root }}/static/device.js" defer></script>{% if device %}<script src="{{ root }}/static/device_writes.js" defer></script><script src="{{ root }}/static/device_rail.js" defer></script>{% endif %}{% if device and trends %}<script src="{{ root }}/theme/plotly-cartesian-3.1.1.min.js" defer></script><script src="{{ root }}/theme/plot.js" defer></script><script src="{{ root }}/static/trend_rules.js" defer></script><script src="{{ root }}/static/trend.js" defer></script>{% endif %}{% endblock %}
+{% block scripts %}<script src="{{ root }}/static/screen_rules.js" defer></script><script src="{{ root }}/static/camera_rules.js" defer></script><script src="{{ root }}/static/device_rules.js" defer></script><script src="{{ root }}/static/device_source.js" defer></script><script src="{{ root }}/static/poller.js" defer></script><script src="{{ root }}/static/device.js" defer></script>{% if device %}<script src="{{ root }}/static/device_writes.js" defer></script><script src="{{ root }}/static/device_rail.js" defer></script>{% endif %}{% if device and (trends or (shared and shared.trends)) %}<script src="{{ root }}/theme/plotly-cartesian-3.1.1.min.js" defer></script><script src="{{ root }}/theme/plot.js" defer></script><script src="{{ root }}/static/trend_rules.js" defer></script><script src="{{ root }}/static/trend.js" defer></script>{% endif %}{% endblock %}

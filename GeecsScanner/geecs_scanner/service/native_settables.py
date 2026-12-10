@@ -76,7 +76,7 @@ def _set_role(family: Any, record: Optional[str]) -> Any:
     roles = [
         r
         for r in family.roles
-        if r.type == "setpoint" and r.readback and r.tolerance_by
+        if r.type == "setpoint" and r.readback and r.tolerance_by and not r.shared
     ]
     return roles[0] if len(roles) == 1 else None
 
@@ -84,7 +84,7 @@ def _set_role(family: Any, record: Optional[str]) -> Any:
 def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
     """Every scan axis of the registry, in registry order (cameras and witnesses have none)."""
     from geecs_core.pv_naming import native_device_prefix
-    from geecs_schemas import load_families
+    from geecs_schemas import load_families, role_pv
     from geecs_schemas.epics import EpicsMotor, SetpointDevice
 
     families = load_families()
@@ -108,13 +108,12 @@ def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
                     entry.family_template,
                 )
                 continue
-            base = prefix + under
             axes.append(
                 NativeAxis(
                     device,
                     variable,
-                    base + family.role(role.readback).suffix,
-                    base + role.write_suffix,
+                    role_pv(prefix, under, family.role(role.readback)),
+                    role_pv(prefix, under, role, write=True),
                     role.units,
                     role.limits,
                 )

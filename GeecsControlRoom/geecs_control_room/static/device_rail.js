@@ -115,7 +115,7 @@
         el.querySelector(".word").textContent = word;
       }
       const view = P.view();
-      for (const el of box.querySelectorAll(".alarms")) el.textContent = D.alarmed(view, paneAxis(el)).join(" · ");
+      for (const el of box.querySelectorAll(".alarms")) el.textContent = D.alarmed(view, paneAxis(el), "shared" in el.dataset).join(" · ");
     }
     for (const el of controls) {
       const write = (v) => wr(el).write([[el.dataset.role, v, axisOf(el)]], false, opts(el)).then(fill);

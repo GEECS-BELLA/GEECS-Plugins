@@ -62,6 +62,8 @@ from geecs_schemas import (
     PanelDevice,
     PanelDevices,
     Role,
+    role_pv,
+    role_places,
 )
 
 from geecs_archiver.archive_set import ArchiveCandidate, Kind
@@ -269,24 +271,26 @@ def _devices(
 def _device_candidates(
     device: _Device, policy: ArchivePolicy
 ) -> list[ArchiveCandidate]:
-    """One device's candidates: its archived roles (per axis), then its kind's liveness record."""
+    """One device's candidates: its archived roles (per axis, a shared role once at the prefix), then its kind's liveness record."""
     family = device.family
-    axes = device.axes if family.per_axis else ("",)
+    axes = device.axes if family.per_axis else ()
     out: list[ArchiveCandidate] = []
+    # in role order, each role at every place it is served: a per-axis family's
+    # shared role is the device's one record, archived once and named with no axis
     for role in archived_roles(family, device.entry):
         kind = role_kind(role)
         if kind == "setpoint" and not policy.include_setpoints:
             continue
         out.extend(
             ArchiveCandidate(
-                device.prefix + axis + role.suffix,
+                role_pv(device.prefix, axis, role),
                 device.name,
                 f"{axis}:{role.name}" if axis else role.name,
                 kind,
                 role_dtype(role),
                 "registry",
             )
-            for axis in axes
+            for axis, _ in role_places([role], axes)
         )
     if policy.include_status:
         out.extend(

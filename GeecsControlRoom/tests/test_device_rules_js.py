@@ -26,6 +26,14 @@ AXES = {"ok": True, "roles": {
 }}  # fmt: skip
 
 
+#: A per-axis device with shared roles (a loop): its own record in error, and one axis's.
+OWN = {"ok": True, "roles": {
+    "state|": {"role": "state", "axis": None, "shared": True, "label": "state", "verdict": "error"},
+    "actuator|x": {"role": "actuator", "axis": "x", "shared": False, "label": "actuator", "verdict": "error"},
+    "actuator|y": {"role": "actuator", "axis": "y", "shared": False, "label": "actuator", "verdict": "live"},
+}}  # fmt: skip
+
+
 def tol(value: Any, **wire: Any) -> dict[str, Any]:
     """A tolerance role's Hare frame: connected and unalarmed unless ``wire`` says otherwise."""
     return {
@@ -175,6 +183,9 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ("alarms: the other axis has none", "alarmed", [AXES, "m2"], []),
     ("alarms: a device without axes, every error role", "alarmed", [AXES, None], ["high limit switch", "fault"]),
     ("alarms: the module silent, none", "alarmed", [{"ok": False, "roles": {}}, None], []),
+    ("alarms: a per-axis device's own records, in the block above its panes", "alarmed", [OWN, None, True], ["state"]),
+    ("alarms: an axis pane leaves the device's own records out", "alarmed", [OWN, "x", False], ["actuator"]),
+    ("alarms: the device's own block, the module silent", "alarmed", [{"ok": False, "roles": {}}, None, True], []),
 ]  # fmt: skip
 
 

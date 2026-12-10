@@ -392,3 +392,19 @@ def test_an_axis_step_finds_the_hazard_on_its_setpoint(variable):
     assert [h.index for h in found] == [1] and "'val'" in found[0].reasons[0]
     quiet = {**step, "variable": "m1.velo"}
     assert _hazards(quiet, native=native, panels=panels) == []
+
+
+def test_a_bare_axis_names_the_axiss_setpoint_never_a_shared_one() -> None:
+    """A loop: ``x`` is axis x's setpoint whatever the file's order; the loop's own setpoint (the average) is named alone."""
+    from geecs_schemas import load_families, split_step_variable
+
+    loop = load_families()["loop_contract"]
+    roles = list(loop.roles)
+    assert split_step_variable("x", axes=["x", "y"], roles=roles) == ("setpoint", "x")
+    first = sorted(
+        roles, key=lambda r: r.name != "average"
+    )  # the shared setpoint first
+    assert first[0].name == "average" and first[0].shared
+    assert split_step_variable("x", axes=["x", "y"], roles=first) == ("setpoint", "x")
+    assert split_step_variable("average", axes=["x", "y"], roles=roles) == ("average", None)  # fmt: skip
+    assert split_step_variable("y.gain", axes=["x", "y"], roles=roles) == ("gain", "y")

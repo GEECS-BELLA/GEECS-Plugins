@@ -396,3 +396,31 @@ def test_a_family_without_a_panel_offers_the_automatic_layout_alone() -> None:
 def test_only_a_group_binds_a_group_and_takes_nothing_of_a_controls(widget: dict, why: str) -> None:  # fmt: skip
     with pytest.raises(ValidationError, match=why):
         screen(widget)
+
+
+# ---- a per-axis family's shared roles (a loop's mode beside each axis's setpoint)
+LOOPS = PanelDevices.model_validate({"devices": {"stab": {"family": "loop_contract", "prefix": "bench:stab:", "axes": ["x", "y"]}}})  # fmt: skip
+
+
+def test_a_shared_role_is_bound_with_no_axis_and_an_axis_role_with_its_axis() -> None:
+    own = {"kind": "select", "bind": {"device": "stab", "role": "mode"}}
+    on_x = {"kind": "setpoint", "bind": {"device": "stab", "role": "gain", "axis": "x"}}
+    loop_group = {"kind": "group", "bind": {"device": "stab", "group": "Loop"}}
+    tuning = {"kind": "group", "bind": {"device": "stab", "group": "Tuning", "axis": "y"}}  # fmt: skip
+    (row,) = resolve_screen(screen(own, on_x, loop_group, tuning), load_families(), LOOPS, NativeDevices.model_validate({"devices": {}}))  # fmt: skip
+    assert [b.role and b.role.name for b in row] == ["mode", "gain", None, None]
+
+
+@pytest.mark.parametrize(
+    "bind, why",
+    [
+        ({"device": "stab", "role": "mode", "axis": "x"}, "mode is the device's own and takes no axis"),
+        ({"device": "stab", "role": "gain"}, r"takes an axis of \['x', 'y'\]"),
+        ({"device": "stab", "group": "Loop", "axis": "x"}, "Loop is the device's own and takes no axis"),
+        ({"device": "stab", "group": "Tuning"}, r"takes an axis of \['x', 'y'\]"),
+    ],
+)  # fmt: skip
+def test_a_shared_roles_axis_and_an_axis_roles_lack_of_one_are_refused(bind: dict, why: str) -> None:  # fmt: skip
+    kind = "group" if "group" in bind else ("select" if bind["role"] == "mode" else "setpoint")  # fmt: skip
+    with pytest.raises(ScreenError, match=why):
+        resolve_screen(screen({"kind": kind, "bind": bind}), load_families(), LOOPS, NativeDevices.model_validate({"devices": {}}))  # fmt: skip

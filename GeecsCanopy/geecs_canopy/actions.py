@@ -272,8 +272,8 @@ class Executor:
             if (d := devices.get(step.device)) is None:
                 raise Refusal(404, "not_found", f"{where}: no device {step.device!r}", (s.index,))  # fmt: skip
             role, s.axis = target(d, step)
-            if role is None or (d.axes and s.axis is None):
-                why = f"names no role of {d.name}" + (f" (an axis of {list(d.axes)} first)" if d.axes else "")  # fmt: skip
+            if role is None or not d.takes_axis(role, s.axis):
+                why = f"names no role of {d.name}" + (f" (an axis of {list(d.axes)} first, but for its own shared roles)" if d.axes else "")  # fmt: skip
                 raise Refusal(422, "bad_request", f"{where}: {why}", (s.index,))
             s.role = role.name
             if isinstance(step, SetupSetStep):

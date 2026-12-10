@@ -164,16 +164,23 @@ async def _role_history(vole: VoleClient, pv: str, from_ns: int, to_ns: int) -> 
 
 
 def trend_pvs(body: dict[str, Any], axis: Optional[str]) -> dict[str, str]:
-    """The PV of each trend role the device serves on ``axis``, as the module's device route names it; empty for a family without trends."""
+    """The PV of each trend role the device serves on ``axis``, as the module's device route names it (with no axis on a per-axis family: its shared roles'); empty for a family without trends."""
     family, _, _ = classify(body)
     if family is None or family.panel is None:
         return {}
     wanted = {name for trend in family.panel.trends for name in trend.roles}
     on = (axis or None) if family.per_axis else None
+
+    def here(e: dict[str, Any]) -> bool:
+        """An axis's pane asks for its axis's roles; a per-axis device's own block (no axis) for its shared ones."""
+        if family.per_axis and on is None:
+            return bool(e.get("shared"))
+        return e.get("axis") == on and not e.get("shared")
+
     return {
         e["role"]: e["pv"]
         for e in body.get("roles") or []
-        if e.get("role") in wanted and e.get("axis") == on and e.get("pv")
+        if e.get("role") in wanted and e.get("pv") and here(e)
     }
 
 

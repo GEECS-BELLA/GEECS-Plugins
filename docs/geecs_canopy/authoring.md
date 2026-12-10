@@ -66,10 +66,10 @@ A widget's `bind` is exactly one of four forms:
 
 | Form | Example | Meaning |
 |---|---|---|
-| Device role | `{device: eztest1, role: current_sp}` | A role from the device's family file. On a per-axis family (a motor), add `axis: m1`. On a LabVIEW device served through the gateway, the role is the GEECS variable name: `{device: U_PLC, role: DO.Ch1}`. |
+| Device role | `{device: eztest1, role: current_sp}` | A role from the device's family file. On a per-axis family (a motor), add `axis: m1`, but for a role the family marks shared (a loop's `mode`: the device's own record), which takes none. On a LabVIEW device served through the gateway, the role is the GEECS variable name: `{device: U_PLC, role: DO.Ch1}`. |
 | Bare PV | `{pv: "x:u_plc:di_ch5"}` | A PV by name, **read only**: a writing widget bound to one is drawn disabled. For a value that belongs to no device role (a timestamp, a derived channel). |
 | Action | `{action: bench_park}` | A setup, `setups/bench_park.yaml`. Only a `button` may bind one. |
-| Device group | `{device: eztest1, group: Output}` | A rail group of the device's page, by its title in the family's `panel` (`axis:` on a per-axis family), or `settings` for the automatic layout of a device whose family has none (every LabVIEW device served through the gateway). Only a `group` may bind one. |
+| Device group | `{device: eztest1, group: Output}` | A rail group of the device's page, by its title in the family's `panel` (`axis:` on a per-axis family, but for a group of its shared roles, such as a loop's `Loop`), or `settings` for the automatic layout of a device whose family has none (every LabVIEW device served through the gateway). Only a `group` may bind one. |
 
 Name the device by its GEECS name, never by its PV; the PV comes from the
 module.
@@ -234,7 +234,8 @@ steps:
 | `apply` | `setup` | Applies another setup there. |
 
 On a per-axis device, `variable` is the axis (`m1`: its setpoint to set,
-its readback to check) or `<axis>.<role>` (`m1.velo`). Before step 1 the
+its readback to check) or `<axis>.<role>` (`m1.velo`); a role the family
+marks shared is named alone (a loop's `average`, never `x.average`). Before step 1 the
 module checks every `set` (the grant, the allow list, the run lock, the
 limits); if one would be refused, nothing runs. When any step writes a
 hazardous role the page asks once, showing the setup's description and its

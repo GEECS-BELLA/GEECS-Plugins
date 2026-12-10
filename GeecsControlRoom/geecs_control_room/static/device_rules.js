@@ -150,7 +150,9 @@
 
   // The roles the module judges `error` on one axis (none named: every role), by label: a pane's alarm line.
   // camera_rules.js's `alarms` over the axis' roles: one rule for every page's alarm line.
-  function alarmed(view, axis) {
+  // `shared`: a per-axis device's own records alone (the block above its axis panes), which carry no axis.
+  function alarmed(view, axis, shared) {
+    if (shared && view && view.ok) return C.alarms({ ...view, roles: Object.fromEntries(Object.entries(view.roles).filter(([, e]) => e.shared)) });
     if (axis === undefined || axis === null || !view || !view.ok) return C.alarms(view);
     return C.alarms({ ...view, roles: Object.fromEntries(Object.entries(view.roles).filter(([, e]) => e.axis === axis)) });
   }
