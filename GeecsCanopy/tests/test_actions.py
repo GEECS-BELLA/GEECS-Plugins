@@ -294,3 +294,24 @@ def test_target_leaves_a_motor_readback_alone():
     )
     role, axis = target(_device(rbv, val, axes=("m1",)), _set("m1.rbv"))
     assert (role, axis) == (rbv, "m1")
+
+
+async def test_a_setup_names_a_loops_own_role_alone_and_an_axiss_with_its_axis(env):
+    """A per-axis family with shared roles: ``average`` (the loop's own) with no axis, ``y.gain`` and a bare ``x`` (its setpoint) on an axis; ``x.average`` and a bare ``gain`` name nothing."""
+    from geecs_canopy.testing import PANELS, POLICY, write_documents
+
+    write_documents(env.folder.parents[2], panels=PANELS + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y]}\n', policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"))  # fmt: skip
+    for record in ("bench:stab:Average", "bench:stab:y:Gain", "bench:stab:x:Setpoint"):
+        env.hare.meta[record] = {"controlLow": 0.0, "controlHigh": 1000.0}
+    good = [{"do": "set", "device": "stab", "variable": v, "value": x} for v, x in (("average", 8), ("y.gain", 0.5), ("x", 300.0))]  # fmt: skip
+    library(env, tune=good, wrong=[{"do": "set", "device": "stab", "variable": "x.average", "value": 8}], bare=[{"do": "set", "device": "stab", "variable": "gain", "value": 0.5}])  # fmt: skip
+    started = await run(env, "tune")
+    assert started.status_code == 202, started.json()
+    body = await ended(env, started.json()["runId"])
+    assert body["state"] == "done", body
+    assert [(s.get("role"), s.get("axis")) for s in body["steps"]] == [("average", None), ("gain", "y"), ("setpoint", "x")]  # fmt: skip
+    assert [p[0] for p in env.hare.puts] == ["bench:stab:Average", "bench:stab:y:Gain", "bench:stab:x:Setpoint"]  # fmt: skip
+    for name in ("wrong", "bare"):
+        refused = await run(env, name)
+        assert refused.status_code == 422 and "names no role of stab" in refused.json()["detail"], refused.json()  # fmt: skip
+    assert len(env.hare.puts) == 3

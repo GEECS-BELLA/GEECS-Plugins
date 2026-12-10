@@ -873,3 +873,44 @@ async def test_a_live_analysis_page_reads_its_sample_and_finds_its_source_by_the
     body = (await room.client.get("/api/devices/charge/sample")).json()
     assert (body["names"][2], body["values"][2]) == ("charge_pC", 1.25)
     assert body["source"] == {"name": "ps1", "kind": "supply"}
+
+
+async def test_a_loop_draws_its_own_records_once_and_a_pane_per_axis(db_room) -> None:
+    """A per-axis family with shared roles (``loop_contract``): the loop's own controls once, above the axis panes and with no axis; each axis's in its pane; and the module writes each where it lives."""
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y]}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    page = (await db_room.client.get("/device/supply/stab")).text
+    assert page.count('<div class="camera shared-pane">') == 1
+    assert re.findall(r'data-axis-pick="(\w+)"', page) == ["x", "y"]
+    assert '<div class="camera axis-pane" data-axis-pane="x">' in page and '<div class="camera axis-pane" data-axis-pane="y" hidden>' in page  # fmt: skip
+    per_axis = [("Target", ["setpoint"]), ("Tuning", ["gain", "deadband", "max_step"]), ("Travel limits", ["limit_low", "limit_high"])]  # fmt: skip
+    assert _groups(page) == [("Loop", ["mode", "use_current", "accept", "average"])] + per_axis * 2  # fmt: skip
+    # the loop's own controls and readings carry no axis; an axis's carry theirs
+    assert len(re.findall(r'<select[^>]*data-role="mode"', page)) == 1 and not re.findall(r'data-role="mode" data-axis', page)  # fmt: skip
+    assert len(re.findall(r'<input[^>]*data-role="average"', page)) == 1 and len(re.findall(r'<input[^>]*data-role="gain"', page)) == 2  # fmt: skip
+    assert not re.findall(r'class="live" data-role="state" data-axis', page) and page.count('class="live" data-role="state"') == 1  # fmt: skip
+    for axis in ("x", "y"):
+        assert f'data-role="gain" data-axis="{axis}"' in page
+        assert f'class="live" data-role="actuator" data-axis="{axis}"' in page
+    assert page.count('<div class="alarms" data-shared></div>') == 1
+    # the trends are each axis's (the loop names none of its own), asked with the axis
+    assert page.count('data-trends-url="/api/devices/stab/trends" data-axis="x"') == 1
+    # the folded role tables: the loop's own first, with no axis, then each axis's
+    assert re.findall(r'<span class="eyebrow">axis (\w+)</span>', page) == ["x", "y"]
+    assert 'data-role="heartbeat" data-type="counter"' in page
+    # a write of the loop's own names no axis, an axis's names it: the module puts each where it lives
+    await _meta(db_room, "stab", "mode", None, {"enumChoices": ["Off", "Shadow", "Closed"]})  # fmt: skip
+    status, answer = await put(db_room, "stab", role="mode", value=1)
+    assert status == 200 and answer["outcome"] == "accepted", json.dumps(answer)
+    assert db_room.env.hare.puts[-1][0] == "bench:stab:Mode"
+    await _meta(db_room, "stab", "gain", "y", {"controlLow": 0.0, "controlHigh": 1.0})
+    status, answer = await put(db_room, "stab", role="gain", axis="y", value=0.5)
+    assert status == 200 and answer["outcome"] == "accepted", json.dumps(answer)
+    assert db_room.env.hare.puts[-1][0] == "bench:stab:y:Gain"
+    status, answer = await put(db_room, "stab", role="mode", axis="x", value=1)
+    assert answer["code"] == "bad_request" and "takes no axis" in answer["detail"]

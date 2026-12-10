@@ -800,7 +800,7 @@ The records of one IOC record template, by role: what every device of the family
 | `template` | `str` | yes | — | The record template's name (the file's stem), e.g. 'motor_record'. |
 | `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'sensor' \| 'witness' \| 'live_analysis'` | yes | — | The native-device kind whose devices instantiate the template. |
 | `description` | `str` | yes | — | One line: what the template is and where it comes from. |
-| `per_axis` | `bool` | no | False | The records repeat per axis (the motor record): every suffix is under '<prefix><axis>' for each axis the device names. |
+| `per_axis` | `bool` | no | False | The records repeat per axis (the motor record): every suffix is under '<prefix><axis>' for each axis the device names, but a role marked shared, which is the device's own, at the prefix. |
 | `roles` | `list[Role]` | yes | — | The template's records, by role, in the page's order. |
 | `actions` | `dict[str, FamilyAction]` | no | empty | The page's actions and the roles each writes; a device may permit a subset. When there are actions, every writable role belongs to one. Empty: every writable role is its own permission. |
 | `panel` | `Panel (optional)` | no | None | How the kind's device page lays the roles out (the rail's groups, the readings strip); absent: the page's own default. |
@@ -858,6 +858,7 @@ One record of the template, by what it does for a page.
 | `fault` | `bool` | no | False | A bit that reads 1 when tripped: any tripped fault makes the device 'failed'. |
 | `axis_of` | `list[str] (optional)` | no | None | On an array: the array role (or the list of them) this one is the x axis of, one value per sample of each of its channels (a scope's time axis beside its capture, a spectrometer's wavelengths beside its raw and its processed spectrum). A single name is read as a list of one. All are arrays; an array has one axis at most, and an axis is no array's trace. |
 | `channels_by` | `str (optional)` | no | None | On an array of several channels: the readback that counts them. The array is then [channels, samples], channels fastest (a scope's ARR capture, a disabled channel NaN). Absent: one channel. |
+| `shared` | `bool` | no | False | In a per-axis family: the device's one record, read at '<prefix><suffix>' and not under each axis (a loop's mode beside each axis's setpoint). It takes no axis in a binding, a put or a step. A shared role links only to shared roles. A per-axis role's fresh_by and computed_by may name a shared one (an axis's value judged by the device's one counter); its readback, settled_by and tolerance_by may not: a page reads those beside the control, on its axis. |
 | `read` | `'monitor' \| 'on_request' \| 'once' \| 'never' (optional)` | no | None | How the bridge reads it, when not the type's own: monitored (scalars), on request (arrays), once (the image's URL, or a constant record such as a camera's FullScale or a supply's set tolerance: read, never judged), never (a command's record, or an array the bridge never reads because a route of its own serves it: a camera's raw frame). |
 
 ### FamilyAction

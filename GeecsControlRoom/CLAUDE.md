@@ -485,15 +485,31 @@ as one list, stopped at the first refusal, so the record never steps by a
 step the field no longer shows (`device_rules.tweakList`); a select, a
 checkbox or a button writes when chosen (`device_rules.commitKey`,
 `writeValue`).
-A feedback loop has no page of its own: its family (`loop_contract`,
-the names of geecs-epics' loop contract) is a `setpoint_device` with a
-panel, so the settables page draws it under the kind word `supply` (the
-mode, the setpoint, the tuning and the travel limits on the rail; the
-mode the engine took, the state and its reason first in the readings: a
-close the engine refuses is an accepted write whose mode reads back Off).
-A loop is a panel device only (`{family: loop_contract, prefix: ...}`, no
-`ioc:`): it is no registry device and no scan axis, since its setpoint
-serves no set tolerance. Its `mode` settles by the mode taken, so a preset
+**A per-axis family may mark roles `shared`**: the device's own records,
+served by the module once with `axis: null` and `shared: true` (at
+`<prefix><suffix>`, GEECS-Schemas' `role_pv`), beside each axis's. The
+page draws them once, above the axis selector (`shared_panel`: the family
+panel's groups, readings and trends of shared roles, with no `data-axis`,
+so the rail reads and writes them with none; their alarm line is the
+shared roles' alone, `alarmed(view, axis, shared)`), and each axis's in its
+pane as before (`page_panel`). The family keeps a rail group and a trend to
+one or the other (GEECS-Schemas refuses a mix), so the one panel trimmed
+two ways draws every group exactly once. The role tables list the
+device's own first, under no axis.
+
+A feedback loop has no page of its own yet: its family (`loop_contract`,
+the names of geecs-epics' loop contract, per axis since ioc-loop 0.2.0) is
+a `setpoint_device` with a panel, so the settables page draws it under the
+kind word `supply`: the loop's own records once (the mode, UseCurrent,
+Accept and the average on the rail; the mode the engine took, the state
+and its reason first in the readings: a close the engine refuses is an
+accepted write whose mode reads back Off), and a pane per axis (the
+target, the tuning, the travel limits; the value, the error, the step and
+the actuator).
+A loop is a panel device only (`{family: loop_contract, prefix: ...,
+axes: [x, y]}`, the axes as the engine names them; no `ioc:`): it is no
+registry device and no scan axis, since its setpoint serves no set
+tolerance. Its `mode` settles by the mode taken, so a preset
 restore writes it after the setpoint and the limits. The two limits are
 separate restore rows, written one at a time in either order: the
 engine takes a limit even where it crosses the other (restoring a range

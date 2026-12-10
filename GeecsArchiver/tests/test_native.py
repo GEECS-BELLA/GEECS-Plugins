@@ -388,3 +388,17 @@ def test_panel_data_moving_a_registry_devices_prefix_is_unresolved():
     result = native(CAMERA, panels)
     assert result.candidates == [] and result.drift
     assert "prefix" in result.unresolved[0]
+
+
+def test_a_per_axis_familys_shared_role_is_archived_once_at_the_prefix():
+    """A loop (``loop_contract``): the loop's own records once, with no axis in the PV or the variable; each axis's under its axis."""
+    from geecs_schemas import load_families
+
+    panel = {"stab": {"family": "loop_contract", "prefix": "undulator:stab:", "axes": ["x", "y"]}}  # fmt: skip
+    result = native(panels=panel, families=load_families())
+    by_pv = {c.pv: c.variable for c in result.candidates}
+    assert by_pv["undulator:stab:Mode"] == "mode" and by_pv["undulator:stab:State_RBV"] == "state"  # fmt: skip
+    assert not any(pv.startswith(("undulator:stab:x:Mode", "undulator:stab:y:State")) for pv in by_pv)  # fmt: skip
+    assert by_pv["undulator:stab:x:Actuator_RBV"] == "x:actuator"
+    assert by_pv["undulator:stab:y:Value_RBV"] == "y:value"
+    assert len(by_pv) == len(result.candidates)  # no record twice
