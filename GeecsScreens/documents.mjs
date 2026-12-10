@@ -24,13 +24,14 @@ export function checkDocuments(screen, fixtures) {
   }
   const addresses = new Set();
   const commands = new Set();
+  const numeric = new Set();
   const formulas = new Map();
   for (const formula of screen.formulas ?? []) {
     if (formulas.has(formula.name) || (formula.kind ?? 'scalar') !== 'scalar') {
       throw new Error('Expected a unique scalar formula: ' + formula.name);
     }
     formulas.set(formula.name, Object.values(formula.bindings ?? {}));
-    for (const address of Object.values(formula.bindings)) addresses.add(address);
+    for (const address of Object.values(formula.bindings)) { addresses.add(address); numeric.add(address); }
   }
   const ids = new Set();
   function visit(node) {
@@ -38,7 +39,10 @@ export function checkDocuments(screen, fixtures) {
     ids.add(node.id);
     for (const [key, value] of Object.entries(node.props)) {
       const ref = profile.$defs[node.type].properties[key].$ref;
-      if (ref === '#/$defs/read') addresses.add(value);
+      if (ref === '#/$defs/read') {
+        addresses.add(value);
+        if (!['geecs-readout','pv-label'].includes(node.type)) numeric.add(value);
+      }
       if (ref === '#/$defs/write') commands.add(value);
     }
     for (const rule of node.rules ?? []) {
@@ -68,9 +72,9 @@ export function checkDocuments(screen, fixtures) {
     if (!fixture.name || !fixture.channels) throw new Error('Fixture needs a name and channels');
     for (const address of addresses) {
       const sample = fixture.channels[address];
-      if (!sample || ![undefined, 'live', 'stale', 'unknown'].includes(sample.state) || !Number.isFinite(sample.value) || typeof sample.units !== 'string' ||
+      if (!sample || ![undefined, 'live', 'stale', 'unknown'].includes(sample.state) || (!Number.isFinite(sample.value) && (numeric.has(address) || typeof sample.value !== 'string')) || typeof sample.units !== 'string' ||
           !Number.isInteger(sample.precision) || sample.precision < 0 || sample.precision > 15) {
-        throw new Error(fixture.name + ': missing or invalid numeric fixture for ' + address);
+        throw new Error(fixture.name + ': missing or invalid fixture for ' + address);
       }
     }
   }

@@ -85,6 +85,15 @@ def validate_screen_ir(
     Raises ValueError on structural, vocabulary or known registry binding failures.
     Both the Python gate and the offline viewer consume the same widget profile.
     """
+    return {
+        address
+        for address, write in sorted(screen_bindings(document))
+        if not _check_role(address, write, panel, native)
+    }
+
+
+def screen_bindings(document: Any) -> set[tuple[str, bool]]:
+    """Check the IR and return its addresses paired with their write requirement."""
     json.dumps(document, allow_nan=False)  # JSON.parse cannot produce NaN literals
     profile = _validator("pilot.schema.json")
     for validator in (_validator("screen-ir.schema.json"), profile):
@@ -107,11 +116,7 @@ def validate_screen_ir(
             document["root"], formulas, cast(dict, profile.schema)["$defs"]
         )
     )
-    return {
-        address
-        for address, write in sorted(bindings)
-        if not _check_role(address, write, panel, native)
-    }
+    return bindings
 
 
 def _widget_bindings(

@@ -3,6 +3,6 @@ export const outcomes = Object.freeze({
   accepted: { label: 'Accepted' },
   denied: { label: 'Denied' },
   refused: { label: 'Refused' },
-  attempted: { label: 'Dispatched · not settled', lock: true },
+  attempted: { label: 'Dispatched · not settled' },
   unknown: { label: 'Outcome unknown', lock: true },
 });

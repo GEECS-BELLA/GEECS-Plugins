@@ -8,7 +8,8 @@
     "build:runtime": "pnpm -r --filter \"./vendor/packages/*\" run build",
     "check": "node check.mjs",
     "preview": "pnpm run build:runtime && node preview.mjs",
-    "test": "pnpm run build:runtime && playwright test"
+    "test": "pnpm run build:runtime && playwright test",
+    "build": "pnpm run build:runtime && node build-live.mjs"
   },
   "dependencies": {
     "@carbon/react": "^1.108.0",

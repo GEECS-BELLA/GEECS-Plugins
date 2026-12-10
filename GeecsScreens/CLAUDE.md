@@ -11,3 +11,10 @@ Physical models, control decisions and command dispatch belong outside the drawi
 canvas widgets use their supported colour properties. The preview shell uses
 GeecsWebTheme tokens. Live operator bindings and shared config validation are
 separate from the offline preview's widget capability check.
+
+The live build uses the same widget components as the preview. Its entry
+point reads runtime config from the bundle directory and Screen IR from
+the experiment-scoped module route. The SDK's Hare and Formula Engine
+clients provide live reads. One batch of module verdicts per screen refresh
+serves every widget. The only dispatch path is `live-commands.mjs`.
+`sim/run.sh` exercises the built viewer through the loopback front door.

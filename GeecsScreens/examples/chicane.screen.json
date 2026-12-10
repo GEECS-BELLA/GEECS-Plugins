@@ -305,7 +305,7 @@
           "height": 160
         },
         "props": {
-          "pv": "geecs://EnergySlit/estimatedEdge/high",
+          "pv": "geecs://JawReference/estimatedEdge/m1",
           "label": "High-energy jaw",
           "points": [
             [
@@ -321,7 +321,7 @@
           ],
           "lineColor": "#c9cfd8",
           "lineWidth": 18,
-          "knownWhen": "geecs://EnergySlit/referenced/high"
+          "knownWhen": "geecs://JawReference/referenced/m1"
         }
       },
       {
@@ -334,7 +334,7 @@
           "height": 165
         },
         "props": {
-          "pv": "geecs://EnergySlit/estimatedEdge/low",
+          "pv": "geecs://JawReference/estimatedEdge/m2",
           "label": "Low-energy jaw",
           "points": [
             [
@@ -350,7 +350,7 @@
           ],
           "lineColor": "#c9cfd8",
           "lineWidth": 18,
-          "knownWhen": "geecs://EnergySlit/referenced/low"
+          "knownWhen": "geecs://JawReference/referenced/m2"
         }
       },
       {
@@ -393,7 +393,7 @@
           "height": 24
         },
         "props": {
-          "pv": "geecs://EnergySlit/referenced/high",
+          "pv": "geecs://JawReference/referenced/m1",
           "label": "High jaw reference",
           "labels": {
             "0": "Unreferenced",
@@ -428,7 +428,7 @@
           "height": 24
         },
         "props": {
-          "pv": "geecs://EnergySlit/referenced/low",
+          "pv": "geecs://JawReference/referenced/m2",
           "label": "Low jaw reference",
           "labels": {
             "0": "Unreferenced",
@@ -729,7 +729,7 @@
           "height": 25
         },
         "props": {
-          "pv": "geecs://OuterSupply/enabled",
+          "pv": "geecs://OuterSupply/output",
           "label": "Outer pair output",
           "fontSize": 14,
           "foregroundColor": "#79d9a0",
@@ -895,7 +895,7 @@
           "height": 25
         },
         "props": {
-          "pv": "geecs://InnerSupply/enabled",
+          "pv": "geecs://InnerSupply/output",
           "label": "Inner pair output",
           "fontSize": 14,
           "foregroundColor": "#79d9a0",
@@ -1044,8 +1044,8 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://OuterSupply/enabled",
-          "readback": "geecs://OuterSupply/enabled",
+          "target": "geecs://OuterSupply/output_sp",
+          "readback": "geecs://OuterSupply/output",
           "label": "Off",
           "value": 0
         }
@@ -1060,8 +1060,8 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://OuterSupply/enabled",
-          "readback": "geecs://OuterSupply/enabled",
+          "target": "geecs://OuterSupply/output_sp",
+          "readback": "geecs://OuterSupply/output",
           "label": "On",
           "value": 1
         }
@@ -1108,8 +1108,8 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://InnerSupply/enabled",
-          "readback": "geecs://InnerSupply/enabled",
+          "target": "geecs://InnerSupply/output_sp",
+          "readback": "geecs://InnerSupply/output",
           "label": "Off",
           "value": 0
         }
@@ -1124,8 +1124,8 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://InnerSupply/enabled",
-          "readback": "geecs://InnerSupply/enabled",
+          "target": "geecs://InnerSupply/output_sp",
+          "readback": "geecs://InnerSupply/output",
           "label": "On",
           "value": 1
         }
@@ -1155,7 +1155,7 @@
           "height": 42
         },
         "props": {
-          "pv": "geecs://Compression/mismatch",
+          "pv": "geecs://Compression/outer_mismatch",
           "label": "Pair mismatch",
           "fontSize": 22,
           "foregroundColor": "#79d9a0"
@@ -1265,7 +1265,7 @@
           "height": 44
         },
         "props": {
-          "pv": "geecs://EnergySlit/count/high",
+          "pv": "geecs://EnergySlit/rbv/m1",
           "label": "High counted steps",
           "fontSize": 29,
           "foregroundColor": "#e6e9ee"
@@ -1296,8 +1296,8 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://EnergySlit/move/high",
-          "readback": "geecs://EnergySlit/count/high",
+          "target": "geecs://JawRelative/move/m1",
+          "readback": "geecs://EnergySlit/rbv/m1",
           "label": "High relative move"
         }
       },
@@ -1311,7 +1311,7 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://EnergySlit/stop/high",
+          "target": "geecs://EnergySlit/stop/m1",
           "label": "Stop high",
           "value": 1,
           "tone": "stop"
@@ -1327,8 +1327,8 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://EnergySlit/move/high",
-          "readback": "geecs://EnergySlit/count/high",
+          "target": "geecs://JawRelative/move/m1",
+          "readback": "geecs://EnergySlit/rbv/m1",
           "label": "−100 steps",
           "value": -100
         }
@@ -1343,8 +1343,8 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://EnergySlit/move/high",
-          "readback": "geecs://EnergySlit/count/high",
+          "target": "geecs://JawRelative/move/m1",
+          "readback": "geecs://EnergySlit/rbv/m1",
           "label": "+100 steps",
           "value": 100
         }
@@ -1391,7 +1391,7 @@
           "height": 44
         },
         "props": {
-          "pv": "geecs://EnergySlit/count/low",
+          "pv": "geecs://EnergySlit/rbv/m2",
           "label": "Low counted steps",
           "fontSize": 29,
           "foregroundColor": "#e6e9ee"
@@ -1422,8 +1422,8 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://EnergySlit/move/low",
-          "readback": "geecs://EnergySlit/count/low",
+          "target": "geecs://JawRelative/move/m2",
+          "readback": "geecs://EnergySlit/rbv/m2",
           "label": "Low relative move"
         }
       },
@@ -1437,7 +1437,7 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://EnergySlit/stop/low",
+          "target": "geecs://EnergySlit/stop/m2",
           "label": "Stop low",
           "value": 1,
           "tone": "stop"
@@ -1453,8 +1453,8 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://EnergySlit/move/low",
-          "readback": "geecs://EnergySlit/count/low",
+          "target": "geecs://JawRelative/move/m2",
+          "readback": "geecs://EnergySlit/rbv/m2",
           "label": "−100 steps",
           "value": -100
         }
@@ -1469,8 +1469,8 @@
           "height": 62
         },
         "props": {
-          "target": "geecs://EnergySlit/move/low",
-          "readback": "geecs://EnergySlit/count/low",
+          "target": "geecs://JawRelative/move/m2",
+          "readback": "geecs://EnergySlit/rbv/m2",
           "label": "+100 steps",
           "value": 100
         }
