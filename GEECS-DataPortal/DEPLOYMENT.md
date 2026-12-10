@@ -102,8 +102,14 @@ sets. The renderer dials the portal at its bind address with no
 
 **Deploy order.** A scan type file with `plot_sets` does not load in a
 portal older than this (its schema refuses the field, and the type, its
-recipes included, drops out of the list). Deploy the portal before anyone
-saves a type with plot sets in the configurator.
+recipes included, drops out of the list). The configurator judges every
+commit it fetches with its own GEECS-Schemas, so an older configurator
+refuses such a commit pushed to the configs repo ("Extra inputs are not
+permitted"), and while it sits on `main` saves on the box that owns the
+type's experiment are blocked (another facility's box moves past it).
+Deploy both, the portal and the configurator (`git pull` in its checkout,
+then restart `geecs-configurator`), before a type with plot sets reaches
+the configs repo by any route.
 
 The `analysis` extra installs ScanAnalysis for the Images tab's
 **processing selector** (0.13.0+) and the Analysis tab. The feature
