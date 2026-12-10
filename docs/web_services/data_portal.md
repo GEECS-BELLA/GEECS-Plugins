@@ -122,7 +122,10 @@ A missing scan folder is reported, never created.
 
 A **scan type** says what kind of scan this was and which analyses show
 it: a file in the configs repo (`scan_types/<name>.yaml`, edited in the
-[configurator](configurator.md)) that lists recipes. The Analysis tab's
+[configurator](configurator.md)) that lists recipes and **plot sets**:
+shared settings sets of the Plot and Images pages (`shared/<name>`), each
+with the page that draws it (`plot`: the XY plot or 2-D map, as the set's
+own view says; `images`: the image grid). The Analysis tab's
 **Post to the logbook** panel (shown when the portal has types and can
 reach the logbook) posts them:
 
@@ -131,14 +134,20 @@ reach the logbook) posts them:
 2. The type's analyses run where their summary figures are missing
    (tick **run again** to run them all). Then every summary figure goes
    into **one draft** on the scan's logbook card, under the type's name and
-   yours. Per-bin figures are not posted.
+   yours. Per-bin figures are not posted. After them come the plot sets,
+   each drawn on this scan exactly as its page would draw it and send it,
+   with the set's settings saved beside the picture and any fit's numbers
+   written as text, as a plot you send by hand. Drawing a set saves nothing
+   into it.
 3. The draft is yours to read: keep it in the logbook, edit it, or delete
    it. Posting again rewrites the same draft. A draft someone has edited or
    kept is never rewritten; the next post makes a new draft, which links
    the kept one.
 
-A recipe that is not loadable here, fails, or draws no summary is listed
-in the draft under *Not posted*, and the rest still go. An analysis that
+A recipe that is not loadable here, fails, or draws no summary, and a plot
+set its page cannot draw (a 2-D map with no axes, a camera this scan does
+not have), is listed in the draft under *Not posted*, and the rest still
+go. An analysis that
 deletes data files is never run from a scan type.
 
 ## Edit a recipe

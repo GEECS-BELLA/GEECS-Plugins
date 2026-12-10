@@ -34,6 +34,7 @@ from geecs_schemas.plot_settings import (
     MAX_IMAGE_COLUMNS,
     MAX_SCALARS,
     MAX_Y_LISTS,
+    PLOT_SETTINGS_STEM,
     TILE_MAX_RANGE,
     ImageCamera,
     PlotterSettings,
@@ -81,7 +82,7 @@ SHARED_PREFIX = "shared/"
 
 #: A shared set's stem: a set name without spaces (the configurator names
 #: files from letters, digits, ``.``, ``_`` and ``-`` alone).
-SHARED_STEM = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9_-])?")
+SHARED_STEM = PLOT_SETTINGS_STEM
 
 
 class SettingsError(ValueError):

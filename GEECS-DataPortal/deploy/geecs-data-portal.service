@@ -7,7 +7,7 @@
 # EnvironmentFile= (valid only in command arguments).
 #
 # Upgrade:
-#   git -C <checkout> pull && poetry install --extras analysis && sudo systemctl restart geecs-data-portal
+#   git -C <checkout> pull && poetry install --extras "analysis render" && sudo systemctl restart geecs-data-portal
 #
 # See DEPLOYMENT.md (one directory up).
 

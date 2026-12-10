@@ -126,6 +126,15 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--render-browser",
+        default="chromium",
+        help=(
+            "the headless browser that draws a scan type's plot sets (the "
+            "render extra): 'chromium' (Playwright's own, `playwright install "
+            "chromium`), an installed channel such as 'chrome', or 'none'"
+        ),
+    )
+    parser.add_argument(
         "--configs-root",
         default="",
         help=(
@@ -243,6 +252,7 @@ def main() -> None:
     from geecs_portal.app import create_app
     from geecs_portal.cache import CachingScanCatalog
     from geecs_portal.plotter.app import create_app as create_plotter
+    from geecs_portal.render import make_renderer
     from geecs_portal.type_plots import scan_types_folder
 
     # Completed runs are immutable: cache their details so plot/image
@@ -284,6 +294,16 @@ def main() -> None:
             if args.configs_root and args.experiment
             else None
         ),
+        renderer=(
+            None
+            if args.render_browser in NO_BROWSER
+            else make_renderer(
+                channel=None
+                if args.render_browser == "chromium"
+                else args.render_browser
+            )
+        ),
+        render_base=page_url(args.host, args.port, args.root_path),
     )
     server = uvicorn.Server(
         uvicorn.Config(

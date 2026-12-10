@@ -169,6 +169,28 @@ extending this package.
   recording is a 409; a type that yields no figure is `no_data` and writes
   nothing. Pinned by `tests/test_type_plots.py` (against the logbook's app
   in process) and `tests/test_page.py`'s panel case.
+  A type's **plot sets** (`plot_sets`: a shared set's stem and `page`,
+  `plot` or `images`) follow the recipes' figures in the same draft, each
+  **drawn by its own page** in a headless Chromium (`geecs_portal.render`,
+  the `render` extra: Playwright, a browser per set, on the job's thread)
+  at `/plot/?day=&scan=&set=shared/<stem>` (or `/plot/images`) on this
+  portal's own address (`render_base`, `__main__`'s `page_url`), never
+  redrawn in Python: the page's `window.GeecsRender.picture()`
+  (`plot_tools.js`) waits for the page to draw and answers what Send would
+  post — `plotPicture` on the XY plot or the 2-D map's first map, the
+  strip's grid (`GeecsExport.grid`, retried while its levels are read) —
+  with the set as Send freezes it, the page's URL and the fits as Send
+  carries them. The poster stores each set's settings beside its picture
+  (`frozen_settings`, the `Plot settings as sent:` line) and the fits in
+  the `Fit results as sent:` list, as a hand send does. A render writes
+  nothing: opening a set saves nothing, and the renderer aborts every
+  request that is not a GET or HEAD (`render._get_only`). The set's own
+  extra scans are drawn too (the set is the picture's definition). A page
+  that shows its error, a set that does not draw in `TIMEOUT_SECONDS`, no
+  plot pages, no extra or no browser: each is a *Not posted* line, never
+  the post's end. Pinned by `tests/test_type_plots.py::TestPlotSets` (a
+  fake renderer) and `tests/plotter/test_render.py` (a real Chromium over
+  the plotter served by uvicorn; skips without Playwright or its browser).
 - **Batch analysis is the worker's, never the portal's** (the author,
   2026-11-04). The day page's **Analyze this day…** drawer (only with
   `--analysis-worker-url`, for the portal's own experiment) runs an

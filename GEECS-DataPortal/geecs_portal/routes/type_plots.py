@@ -3,12 +3,15 @@
 The Analysis tab's "post type plots" (``geecs_portal.type_plots`` has the
 logbook half): one job on the analysis worker thread runs each of the
 type's recipes whose summaries are not on disk yet (all of them with
-``redo``), then posts every summary figure into the scan's one draft.
+``redo``), draws each of its plot sets on the scan with the plot pages
+themselves (:mod:`geecs_portal.render`), then posts every figure into the
+scan's one draft.
 An explicit act, like the runs and the plot send: nothing posts unasked.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 from typing import Optional
@@ -20,7 +23,7 @@ from pydantic import BaseModel, Field
 from geecs_data_utils import ScanTag
 from geecs_data_utils.data.sfile import scan_is_settled
 
-from geecs_portal import analysis_runs, logbook_send, type_plots
+from geecs_portal import analysis_runs, logbook_send, render, type_plots
 from geecs_portal.state import PortalState, get_state
 
 logger = logging.getLogger(__name__)
@@ -82,6 +85,7 @@ def type_plots_list(
                     "title": scan_type.title(stem),
                     "description": scan_type.description or "",
                     "recipes": list(scan_type.recipes),
+                    "plot_sets": [p.model_dump() for p in scan_type.plot_sets],
                 }
                 for stem, scan_type in types.items()
             ],
@@ -132,6 +136,8 @@ def type_plots_start(
     config_dir = Path(portal.processing_config_dir)
     infos = portal.processing_infos()
 
+    iso_day = f"{tag.year:04d}-{tag.month:02d}-{tag.day:02d}"
+
     def run(report: analysis_runs.RunReport) -> Optional[list]:
         figures, notes = _figures(
             portal,
@@ -142,20 +148,29 @@ def type_plots_start(
             tag,
             payload.redo,
         )
+        drawn, why = _plot_sets(portal, scan_type.plot_sets, iso_day, tag)
+        figures += drawn
+        notes += why
+        over = len(figures) - type_plots.MAX_FIGURES
+        if over > 0:
+            notes.append(f"{over} more figures: over the {type_plots.MAX_FIGURES} a post carries")  # fmt: skip
+            figures = figures[: type_plots.MAX_FIGURES]
         if not figures:
             report.outcome(
                 {
                     "state": analysis_runs.NO_DATA,
                     "degraded": False,
                     "message": "nothing to post: "
-                    + ("; ".join(notes) or "the type names no recipe"),  # fmt: skip
+                    + (
+                        "; ".join(notes) or "the type names no recipe or plot set"
+                    ),  # fmt: skip
                     "counts": {"posted": 0, "not_posted": len(notes)},
                 }
             )
             return []
         result = type_plots.post_figures(
             base_url=portal.logbook_send_base,
-            day=f"{tag.year:04d}-{tag.month:02d}-{tag.day:02d}",
+            day=iso_day,
             scan=tag.number,
             stem=stem,
             title=scan_type.title(stem),
@@ -231,10 +246,89 @@ def _figures(
             notes.append(f"{recipe}: drew no summary figure")
             continue
         figures.extend(_read(analysis_folder, found, recipe, tag, notes))
-    over = len(figures) - type_plots.MAX_FIGURES
-    if over > 0:
-        notes.append(f"{over} more figures: over the {type_plots.MAX_FIGURES} a post carries")  # fmt: skip
-    return figures[: type_plots.MAX_FIGURES], notes
+    return figures, notes
+
+
+def _plot_sets(
+    portal: PortalState, plot_sets: list, day: str, tag: ScanTag
+) -> tuple[list[type_plots.Figure], list[str]]:
+    """Each plot set drawn on the scan by its page, headless; a set that does not draw is a note.
+
+    The picture is the one the page's Send posts, with the set frozen
+    beside it as Send freezes it. A render writes nothing (the renderer
+    refuses every request that is not a read).
+    """
+    figures: list[type_plots.Figure] = []
+    notes: list[str] = []
+    if not plot_sets:
+        return figures, notes
+    if not portal.plot_page or portal.renderer is None or not portal.render_base:
+        why = (
+            "the plot pages are not mounted on this portal"
+            if not portal.plot_page
+            else "this portal draws no plot sets (install the render extra and "
+            "its browser: playwright install chromium)"
+        )
+        return figures, [f"shared/{p.set} ({p.page}): {why}" for p in plot_sets]
+    for plot_set in plot_sets:
+        name = f"shared/{plot_set.set} ({plot_set.page})"
+        url = render.page_url(
+            portal.render_base,
+            page=plot_set.page,
+            set_stem=plot_set.set,
+            day=day,
+            scan=tag.number,
+        )
+        try:
+            shown = portal.renderer(url)
+        except render.RenderFailed as exc:
+            notes.append(f"{name}: {exc}")
+            continue
+        except Exception as exc:  # one set's failure is a note, not the post's end
+            logger.exception("type plots: rendering %s failed", url)
+            notes.append(f"{name}: not drawn ({type(exc).__name__}: {exc})")
+            continue
+        if len(shown.png) > logbook_send.MAX_PLOT_BYTES:
+            notes.append(f"{name}: its picture is over the send cap")
+            continue
+        if len(json.dumps(shown.settings)) > logbook_send.MAX_SETTINGS_BYTES:
+            notes.append(f"{name}: its settings are over the send cap")
+            continue
+        figures.append(
+            type_plots.Figure(
+                path=url,
+                data=shown.png,
+                filename=f"scan{tag.number:03d}-{plot_set.page}-{plot_set.set}.png",
+                content_type="image/png",
+                caption=f"{shown.caption} · {shown.set_name or name}",
+                frozen=type_plots.FrozenSet(
+                    set_name=shown.set_name,
+                    settings=shown.settings,
+                    source_url=shown.source_url,
+                    fits=tuple(
+                        _sent_fit(f) for f in shown.fits[: logbook_send.MAX_FIT_LINES]
+                    ),
+                ),
+            )
+        )
+    return figures, notes
+
+
+def _sent_fit(fit: dict) -> logbook_send.SentFit:
+    """A fit as the page's Send hands it (``fitsOf`` in ``plot_tools.js``)."""
+    terms = tuple(
+        (str(t[0]), str(t[1]))
+        for t in fit.get("terms") or []
+        if isinstance(t, (list, tuple)) and len(t) == 2
+    )
+    r2 = fit.get("r2")
+    return logbook_send.SentFit(
+        title=str(fit.get("title") or "fit"),
+        formula=str(fit.get("formula") or ""),
+        terms=terms,
+        r2=float(r2) if isinstance(r2, (int, float)) else None,
+        points=int(fit.get("points") or 0),
+    )
 
 
 def _read(

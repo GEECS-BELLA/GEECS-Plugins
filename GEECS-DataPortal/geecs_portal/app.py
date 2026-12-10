@@ -45,6 +45,7 @@ from geecs_portal import analysis_runs
 from geecs_portal.cache import ShotDataCache
 from geecs_portal.batch import WorkerLink
 from geecs_portal.day_scans import DayScans
+from geecs_portal.render import Renderer
 from geecs_portal.routes import (
     analysis_configs,
     batch,
@@ -99,6 +100,8 @@ def create_app(
     day_scans: Optional[DayScans] = None,
     configurator_url: str = "",
     scan_types_dir: Optional[Path] = None,
+    renderer: Optional[Renderer] = None,
+    render_base: str = "",
 ) -> FastAPI:
     """Build the portal application over an injected catalog.
 
@@ -243,6 +246,8 @@ def create_app(
         day_scans=day_scans or DayScans(),
         configurator_url=configurator_url.rstrip("/"),
         scan_types_dir=scan_types_dir,
+        renderer=renderer,
+        render_base=render_base.rstrip("/"),
     )
     app.state.portal = portal
     for family in (

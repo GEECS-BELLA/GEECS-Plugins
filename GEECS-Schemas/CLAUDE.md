@@ -223,9 +223,12 @@ posts them (`geecs_portal.plotter.settings.CHOICES`), never here.
 `scan_type.py`: `ScanType`, what kind of scan this was and the analysis
 figures it posts to the scan's logbook entry
 (`<experiment>/scan_types/<name>.yaml`, operator tier): a `label`, a
-`description` and `recipes`, analysis ids in the order their figures
+`description`, `recipes`, analysis ids in the order their figures
 appear (each once; `references()` reports them, so a recipe a type names
-is not deleted under it). The file's stem is the type's identity, and its
+is not deleted under it), and `plot_sets` (`PlotSetRef`: a shared plot
+settings set's file stem, `PLOT_SETTINGS_STEM`, and the `page` that draws
+it, `plot` or `images`; a set and page once each; `references()` reports
+the sets as `plot_settings`). The file's stem is the type's identity, and its
 logbook tag `#type-<stem>` is derived (`scan_type_tag`), never stored, so
 the stem keeps to the tag's alphabet and length (`SCAN_TYPE_STEM`: at most
 27 characters). The Data Portal posts the figures (its `type_plots`).

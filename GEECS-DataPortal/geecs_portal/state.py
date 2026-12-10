@@ -23,6 +23,7 @@ from geecs_data_utils.tiled_catalog import RunDetail, ScanCatalog
 from geecs_portal import analysis_runs, resources
 from geecs_portal.batch import WorkerLink
 from geecs_portal.day_scans import DayScans
+from geecs_portal.render import Renderer
 from geecs_portal.cache import ShotDataCache
 from geecs_portal.routes.common import _figure_kwargs, _resolved_folder
 
@@ -116,6 +117,11 @@ class PortalState:
     #: The experiment's ``scan_types`` folder in the configs root
     #: (``--configs-root``); ``None``: no scan types to post.
     scan_types_dir: Optional[Path] = None
+    #: Draws a plot page headless for a scan type's plot sets
+    #: (:mod:`geecs_portal.render`); ``None``: the extra is not installed.
+    renderer: Optional[Renderer] = None
+    #: This portal's own address, as the renderer dials it.
+    render_base: str = ""
     #: The analysis worker the day page's batch panel talks to
     #: (``--analysis-worker-url``; ``None`` = no panel).
     worker: Optional[WorkerLink] = None

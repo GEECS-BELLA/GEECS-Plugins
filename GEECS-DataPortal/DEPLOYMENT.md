@@ -70,8 +70,28 @@ checks pass.
 ```bash
 cd <root>/portal-checkout/GEECS-DataPortal
 poetry env use python3.11
-poetry install --extras analysis
+poetry install --extras "analysis render"
+poetry run playwright install chromium
 ```
+
+The `render` extra installs Playwright: a scan type's **plot sets** (the
+Plot and Images pages' pictures) are drawn by the pages themselves in a
+headless Chromium (`geecs_portal.render`), which loads this portal at
+its own address (`http://127.0.0.1:8200` on a wildcard bind) and refuses
+every request the page makes that is not a read. Its browser is a
+download of its own, into the service account's cache
+(`~/.cache/ms-playwright`, about 100 MB): `poetry run playwright install
+chromium`, as the service account, once per Playwright version (an
+upgrade that moves the version says so when a render fails). On a server
+install without a desktop the browser's system libraries are missing
+once; an administrator installs them with
+`sudo $(poetry env info -p)/bin/playwright install-deps chromium`. Without
+the extra or the browser, the plot sets are listed in the draft under
+*Not posted* with the reason, and the recipes' figures still go.
+`--render-browser chrome` uses an installed Google Chrome instead;
+`none` turns the drawing off. One render at a time, on the analysis
+thread, inside the unit's memory cap: a browser is started per set and
+closed after it.
 
 The `analysis` extra installs ScanAnalysis for the Images tab's
 **processing selector** (0.13.0+) and the Analysis tab. The feature
@@ -265,7 +285,7 @@ degraded catalog, not a dead portal).
 
 ```bash
 cd <root>/portal-checkout && git pull      # the portal's clone only — never another service's
-cd GEECS-DataPortal && poetry install --extras analysis
+cd GEECS-DataPortal && poetry install --extras "analysis render"
 sudo systemctl restart geecs-data-portal
 ```
 
@@ -285,8 +305,11 @@ restart. A unit from before the settings sets moved has no
 `--settings-dir`: the portal then saves them in the service account's own
 state folder (`~/.local/state/geecs-data-portal/settings`), not the unit's.
 
-(Drop `--extras analysis` only on a deployment that deliberately runs
-without the processing selector.)
+Name **both** extras on every install: `poetry install --extras` removes the
+optional packages of every extra it is not given, so an install with
+`analysis` alone uninstalls Playwright. (Drop `analysis` only on a
+deployment that deliberately runs without the processing selector, and
+`render` on one that posts no scan type's plot sets.)
 
 ## Testing a branch beside the deployed instance
 

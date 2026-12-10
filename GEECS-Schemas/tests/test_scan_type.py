@@ -37,6 +37,10 @@ def test_a_round_trip_keeps_the_order() -> None:
         {"recipes": [" "]},
         {"label": "x" * 81},
         {"plots": ["a"]},  # an unknown field is refused, as everywhere here
+        {"plot_sets": [{"set": "shared/charge"}]},  # a stem, never the page's name
+        {"plot_sets": [{"set": "Charge Vs Param"}]},
+        {"plot_sets": [{"set": "charge", "page": "map"}]},
+        {"plot_sets": [{"set": "charge"}, {"set": "charge", "page": "plot"}]},
     ],
 )
 def test_refusals(raw: dict) -> None:
@@ -69,4 +73,35 @@ def test_a_type_names_its_recipes() -> None:
     assert references(doc) == [
         ("analysis_recipe", "py-magspec"),
         ("analysis_recipe", "ict-charge"),
+    ]
+
+
+def test_plot_sets_keep_their_order_and_default_to_the_plot_page() -> None:
+    loaded = ScanType.model_validate(
+        {
+            "plot_sets": [
+                {"set": "charge-vs-param"},
+                {"set": "magspec", "page": "images"},
+            ]
+        }
+    )
+    assert [(p.set, p.page) for p in loaded.plot_sets] == [
+        ("charge-vs-param", "plot"),
+        ("magspec", "images"),
+    ]
+    # one set on both pages is two pictures
+    ScanType.model_validate(
+        {"plot_sets": [{"set": "m"}, {"set": "m", "page": "images"}]}
+    )
+
+
+def test_a_type_names_its_plot_sets() -> None:
+    """A shared set a type draws is not deleted under it."""
+    doc = ScanType(
+        recipes=["py-magspec"],
+        plot_sets=[{"set": "charge"}, {"set": "charge", "page": "images"}],
+    )
+    assert references(doc) == [
+        ("analysis_recipe", "py-magspec"),
+        ("plot_settings", "charge"),
     ]

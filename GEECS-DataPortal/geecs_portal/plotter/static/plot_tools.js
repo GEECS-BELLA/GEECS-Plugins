@@ -466,6 +466,49 @@ window.PlotTools = (function () {
     }
   });
 
+  // ---- a headless render (the portal's scan-type plots, geecs_portal.render) ----
+  // The picture Send would post, once the page has drawn it, with the set it
+  // was drawn from as Send freezes it. The Images page's is the strip's grid
+  // (strip_export.js), the Plot page's the XY plot or the 2-D map's first
+  // map. Rejects with the page's own error text when it shows one; the
+  // renderer gives up at its own timeout otherwise. Nothing here saves.
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const drawn = (plot) => Boolean(plot && plot._fullLayout && plot.data);
+  async function renderedPicture() {
+    const strips = document.getElementById("strips");
+    if (document.getElementById("bigview")) {
+      if (!strips) throw new Error("the set's Images page shows no camera for this scan");
+      for (;;) {
+        try {
+          return { image: await window.GeecsExport.grid(), caption: window.GeecsExport.title(), fits: [] };
+        } catch (error) {
+          if (!/still being read/.test(String(error && error.message))) throw error;
+        }
+        await pause(250);
+      }
+    }
+    for (;;) {
+      const state = document.getElementById("plot-state");
+      if (state && state.dataset.state === "error") throw new Error(state.textContent.trim());
+      const map = document.getElementById("map");
+      if (map && !map.dataset.url) throw new Error("the set's 2-D map names no value or axes");
+      const plot = document.getElementById("plot") || document.getElementById("map-center");
+      if (drawn(plot)) {
+        return { image: await plotPicture(plot), caption: plot.dataset.caption || data.caption || "plot", fits: fitsOf(plot) };
+      }
+      await pause(250);
+    }
+  }
+  window.GeecsRender = {
+    async picture() {
+      const shown = await renderedPicture();
+      const setName = form.elements.set.value;
+      const frozen = await fetch(new URL(`api/settings/${encodeURIComponent(setName)}`, form.action));
+      if (!frozen.ok) throw new Error("the settings set could not be read");
+      return { ...shown, set: setName, settings: await frozen.json(), source_url: location.href };
+    },
+  };
+
   const ICONS = {
     copy: { width: 24, height: 24, path: "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z" },
     log: { width: 24, height: 24, path: "M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" },

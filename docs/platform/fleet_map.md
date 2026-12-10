@@ -312,8 +312,8 @@ Poetry env inside it). This is deliberate, not accumulation:
 
 A clone is deployed by `git pull` (or checkout of a pinned ref) +
 `poetry install` **with the extras that service needs** (each runbook
-names them; e.g. the portal's optional processing selector needs
-`--extras analysis`) + `systemctl restart <unit>`. Never `git pull` a
+names them; e.g. the portal's analysis runs and scan-type plots need
+`--extras "analysis render"`) + `systemctl restart <unit>`. Never `git pull` a
 clone that isn't the one your service runs from.
 
 ### Fresh-host bootstrap

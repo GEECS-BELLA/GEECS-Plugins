@@ -165,7 +165,16 @@ Who calls the route (server to server, HTTP only, no import edges):
    each post uploads its figures again and the logbook has no attachment
    delete, so a rewritten draft keeps earlier uploads unreferenced; a
    logbook attachment delete (or reuse by name and size) closes it.
-2. **XY plots and Images grids.** `plot_sets:` on `ScanType`; the portal's
+2. **XY plots and Images grids (built).** As built: a set does not store
+   which page draws it (the page form's `page` is not saved), so a type's
+   entry names it: `plot_sets: [{set: <stem>, page: plot|images}]`. No
+   render-mode flag was needed: a GET of either page with `day`, `scan` and
+   `set` already saves nothing, and the renderer aborts every non-GET
+   request on top. The hook is `window.GeecsRender.picture()`; the
+   renderer is `geecs_portal.render` (a browser per set). Deploy: both
+   extras on every install (`--extras "analysis render"`) and
+   `playwright install chromium` as the service account (DEPLOYMENT.md).
+   As designed: `plot_sets:` on `ScanType`; the portal's
    `render` extra (Playwright); a render mode on `/plot/` and `/plot/images` that
    draws one scan from a set without saving and exposes the export functions;
    the job renders each set and posts it, with its settings frozen, into the same
