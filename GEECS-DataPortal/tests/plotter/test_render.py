@@ -82,7 +82,7 @@ def _render(base: str, page: str, stem: str, scan: int = 1) -> render.Rendered:
     try:
         return render.render_page(url, timeout=60)
     except render.RenderFailed as exc:
-        if "Executable doesn't exist" in str(exc) or "playwright install" in str(exc):
+        if "no headless browser" in str(exc):
             pytest.skip("no browser: playwright install chromium")
         raise
 
@@ -120,3 +120,66 @@ def test_a_page_that_cannot_draw_says_why(served) -> None:
     base, *_ = served
     with pytest.raises(render.RenderFailed, match="2-D map"):
         _render(base, "plot", "map", scan=2)  # a no-scan: no variable to map
+
+
+@pytest.mark.parametrize(
+    ("page", "stem", "scan", "said"),
+    [
+        ("images", "strip", 2, "No images to show"),  # the camera is not in Scan002
+        ("plot", "charge", 99, "Scan not found"),
+        ("images", "no-such-set", 1, ""),
+    ],
+)
+def test_a_page_with_no_picture_answers_at_once(served, page, stem, scan, said) -> None:
+    """Its own state's words, not a wait for a hook the page never defines."""
+    base, *_ = served
+    started = time.monotonic()
+    with pytest.raises(render.RenderFailed, match=said):
+        _render(base, page, stem, scan=scan)
+    assert time.monotonic() - started < 20
+
+
+def test_a_write_the_page_attempts_never_leaves_the_browser(served) -> None:
+    """The guard itself: a POST to a settings set is aborted, and no file appears."""
+    from playwright.sync_api import Error as PlaywrightError
+    from playwright.sync_api import sync_playwright
+
+    base, shared_dir, settings_dir, _ = served
+    with sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(headless=True)
+        except PlaywrightError as exc:  # no browser on this host
+            pytest.skip(f"no browser: {exc}")
+        try:
+            page = browser.new_page()
+            page.route("**/*", lambda route: render._get_only(route))
+            page.goto(
+                render.page_url(base, page="plot", set_stem="charge", day=DAY, scan=1)
+            )
+            outcome = page.evaluate(
+                """async () => {
+                  try {
+                    await fetch("api/settings/mine", {method: "POST", body: new URLSearchParams({y: "x"})});
+                    return "sent";
+                  } catch (e) { return "refused"; }
+                }"""
+            )
+        finally:
+            browser.close()
+    assert outcome == "refused"
+    assert not settings_dir.exists() or not any(settings_dir.iterdir())
+
+
+def test_the_root_path_comes_off_every_request(served) -> None:
+    """A portal under --root-path writes the prefix into each link; the renderer takes it off."""
+    base, *_ = served
+    url = render.page_url(
+        base + "/portal", page="plot", set_stem="charge", day=DAY, scan=1
+    )
+    try:
+        shown = render.render_page(url, timeout=60, strip_prefix="/portal")
+    except render.RenderFailed as exc:
+        if "headless browser" in str(exc):
+            pytest.skip("no browser: playwright install chromium")
+        raise
+    assert shown.set_name == "shared/charge"

@@ -519,6 +519,30 @@ class TestPlotSets:
 
 
 class TestRender:
+    def test_the_portal_dials_itself_without_its_root_path(self):
+        from geecs_portal.__main__ import render_url
+
+        assert render_url("0.0.0.0", 8200) == "http://127.0.0.1:8200"
+        assert render_url("10.0.0.5", 8200) == "http://10.0.0.5:8200"
+
+    @pytest.mark.parametrize(
+        ("url", "bare"),
+        [
+            ("http://h:1/portal/plot/?a=1", "http://h:1/plot/?a=1"),
+            ("http://h:1/portal", "http://h:1/"),
+            ("http://h:1/portalx/plot/", None),
+            ("http://h:1/plot/", None),
+        ],
+    )
+    def test_the_prefix_comes_off_a_path_that_carries_it(self, url, bare):
+        assert render._without_prefix(url, "/portal/") == bare
+        assert render._without_prefix(url, "") is None
+
+    def test_a_playwright_error_reads_as_the_pages_words(self):
+        assert render._reason(Exception("Page.evaluate: Error: the set could not be read\ncall log")) == "the set could not be read"  # fmt: skip
+        missing = render._reason(Exception("BrowserType.launch: Executable doesn't exist at /home/x/.cache/ms-playwright/c"))  # fmt: skip
+        assert "playwright install chromium" in missing and "/home" not in missing
+
     def test_the_page_url_names_the_shared_set_and_the_scan(self):
         assert (
             render.page_url(
@@ -568,3 +592,17 @@ class TestRender:
         Route.request.method = method
         render._get_only(Route())
         assert calls == ["continue" if passes else "abort"]
+
+    def test_a_fit_the_send_would_refuse_is_left_out_with_a_note(self):
+        from geecs_portal.routes.type_plots import _sent_fits
+
+        notes: list[str] = []
+        sent = _sent_fits(
+            [{"title": "Y fit", "terms": [["c", "1 ± 0"]], "points": 3}, {"title": ""}],
+            "shared/a (plot)",
+            notes,
+        )
+        assert [f.title for f in sent] == ["Y fit"] and sent[0].terms == (
+            ("c", "1 ± 0"),
+        )
+        assert notes == ["shared/a (plot): a fit's numbers could not be read, left out"]

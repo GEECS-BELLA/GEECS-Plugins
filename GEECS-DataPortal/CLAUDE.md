@@ -186,9 +186,14 @@ extending this package.
   nothing: opening a set saves nothing, and the renderer aborts every
   request that is not a GET or HEAD (`render._get_only`). The set's own
   extra scans are drawn too (the set is the picture's definition). A page
-  that shows its error, a set that does not draw in `TIMEOUT_SECONDS`, no
-  plot pages, no extra or no browser: each is a *Not posted* line, never
-  the post's end. Pinned by `tests/test_type_plots.py::TestPlotSets` (a
+  that shows its error or empty state (read at once after load: the hook is
+  defined by then or never), a set that does not draw within
+  `TIMEOUT_SECONDS` (one deadline over launch, load and export), no plot
+  pages, no extra or no browser: each is a *Not posted* line, never the
+  post's end. The renderer dials `render_base` (`__main__.render_url`: the
+  bind address, never `--root-path`) and takes the root path off every
+  request the page makes (`strip_prefix`), since uvicorn answers the bare
+  path. Pinned by `tests/test_type_plots.py::TestPlotSets` (a
   fake renderer) and `tests/plotter/test_render.py` (a real Chromium over
   the plotter served by uvicorn; skips without Playwright or its browser).
 - **Batch analysis is the worker's, never the portal's** (the author,

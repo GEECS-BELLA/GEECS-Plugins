@@ -73,6 +73,15 @@ SITE_ENV_INSTALLED="${GEECS_SITE_ENV_PATH:-/etc/geecs/site.env}"
 
 run() { if [ "$DRY" -eq 1 ]; then echo "  [dry] $*"; else echo "  \$ $*"; "$@"; fi; }
 say() { printf '\n== %s\n' "$1"; }
+# After a service's env is installed: what the env itself cannot carry. The
+# portal's `render` extra draws a scan type's plot sets in a headless
+# Chromium, a download of its own into the service account's cache (its
+# system libraries, once per host, are DEPLOYMENT.md's admin step).
+after_install() {
+    case "$1" in
+        portal) (cd "$2" && run "$GEECS_POETRY" run playwright install chromium) ;;
+    esac
+}
 
 # ---- the service table: name | clone dir | package dir | poetry extras ---
 # One clone per service FAMILY (fleet map § one clone per service). The MCP
@@ -206,7 +215,8 @@ if [ -n "$INSTANCE" ]; then
                 INSTALLED_ENVS="$INSTALLED_ENVS$pkg "; extras="$(extras_of "$s")"
                 if [ "$DRY" -eq 1 ]; then echo "  [dry] (cd $pkg && poetry install${extras:+ --extras \"$extras\"})"
                 elif [ -n "$extras" ]; then (cd "$pkg" && run "$GEECS_POETRY" install --quiet --extras "$extras")
-                else (cd "$pkg" && run "$GEECS_POETRY" install --quiet); fi ;; esac
+                else (cd "$pkg" && run "$GEECS_POETRY" install --quiet); fi
+                [ "$DRY" -eq 1 ] || after_install "$s" "$pkg" ;; esac
             fi ;;
         esac
         missing=""
@@ -431,6 +441,7 @@ for s in $SERVICES; do
     else
         (cd "$dir" && run "$GEECS_POETRY" install --quiet)
     fi
+    after_install "$s" "$dir"
 done
 
 say "config.ini for the service account (rendered from site.env only if absent)"

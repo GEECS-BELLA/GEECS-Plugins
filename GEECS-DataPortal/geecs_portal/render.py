@@ -22,13 +22,17 @@ from __future__ import annotations
 import base64
 import importlib.util
 import logging
+import re
+import time
 from dataclasses import dataclass, field
 from typing import Callable, Optional
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 logger = logging.getLogger(__name__)
 
-#: How long one page may take to draw (a cold Images strip reads every tile).
+#: How long one page may take, all in: load, draw, export (a cold Images
+#: strip reads every tile). One deadline over the whole render, so a set
+#: holds the analysis thread at most this long.
 TIMEOUT_SECONDS = 120.0
 
 #: The page's window: wide enough for a grid of tiles at a readable size.
@@ -75,35 +79,62 @@ def available() -> bool:
 
 
 def make_renderer(
-    *, channel: Optional[str] = None, timeout: float = TIMEOUT_SECONDS
+    *,
+    channel: Optional[str] = None,
+    timeout: float = TIMEOUT_SECONDS,
+    strip_prefix: str = "",
 ) -> Optional[Renderer]:
     """A renderer over Playwright's Chromium, or ``None`` without the extra.
 
     *channel* picks an installed browser instead of Playwright's own
     (``"chrome"``), for a host where ``playwright install`` cannot run.
+    *strip_prefix* is the portal's ``--root-path``: the page writes it into
+    every link and fetch, and uvicorn answers the bare path when dialled
+    directly, so each request the page makes is sent without it.
     """
     if not available():
         return None
 
     def render(url: str) -> Rendered:
-        return render_page(url, channel=channel, timeout=timeout)
+        return render_page(
+            url, channel=channel, timeout=timeout, strip_prefix=strip_prefix
+        )
 
     return render
 
 
-def _get_only(route) -> None:  # route: playwright's Route
-    """Let a GET through; refuse anything else (a save) before it leaves."""
-    if route.request.method in ("GET", "HEAD"):
-        route.continue_()
-    else:
+def _without_prefix(url: str, prefix: str) -> Optional[str]:
+    """*url* with the root-path *prefix* taken off its path, or ``None`` if it has none."""
+    prefix = prefix.rstrip("/")
+    if not prefix:
+        return None
+    parts = urlsplit(url)
+    if parts.path != prefix and not parts.path.startswith(prefix + "/"):
+        return None
+    return urlunsplit(parts._replace(path=parts.path[len(prefix) :] or "/"))
+
+
+def _get_only(route, strip_prefix: str = "") -> None:  # route: playwright's Route
+    """Let a read through (without the root path); refuse anything else (a save) before it leaves."""
+    if route.request.method not in ("GET", "HEAD"):
         logger.warning(
             "render: refused the page's %s %s", route.request.method, route.request.url
         )
         route.abort()
+        return
+    bare = _without_prefix(route.request.url, strip_prefix)
+    if bare is None:
+        route.continue_()
+    else:
+        route.continue_(url=bare)
 
 
 def render_page(
-    url: str, *, channel: Optional[str] = None, timeout: float = TIMEOUT_SECONDS
+    url: str,
+    *,
+    channel: Optional[str] = None,
+    timeout: float = TIMEOUT_SECONDS,
+    strip_prefix: str = "",
 ) -> Rendered:
     """Open *url* headless and answer the picture its Send would post.
 
@@ -120,27 +151,39 @@ def render_page(
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import sync_playwright
 
-    ms = timeout * 1000
+    deadline = time.monotonic() + timeout
+
+    def left() -> float:
+        """What is left of the one deadline, in ms (Playwright's unit)."""
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RenderFailed(f"the page did not draw within {timeout:g} s")
+        return remaining * 1000
+
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True, channel=channel)
+            browser = pw.chromium.launch(headless=True, channel=channel, timeout=left())
             try:
                 context = browser.new_context(
                     viewport=VIEWPORT, color_scheme="light", device_scale_factor=1
                 )
                 page = context.new_page()
-                page.set_default_timeout(ms)
-                page.route("**/*", _get_only)
-                response = page.goto(url, wait_until="load")
+                page.route("**/*", lambda route: _get_only(route, strip_prefix))
+                response = page.goto(url, wait_until="load", timeout=left())
                 if response is None or not response.ok:
                     status = response.status if response is not None else "no answer"
                     raise RenderFailed(f"the page answered {status}")
-                page.wait_for_function("() => Boolean(window.GeecsRender)")
+                # The page's scripts are deferred, so by "load" the hook is
+                # there, or the page drew a state instead of a plot (a scan
+                # not found, no s-file, a camera this scan lacks): say that.
+                problem = page.evaluate(_NO_PICTURE)
+                if problem:
+                    raise RenderFailed(problem)
                 shown = page.evaluate(
                     "(ms) => Promise.race([window.GeecsRender.picture(),"
                     " new Promise((_, no) => setTimeout(() => no(new Error("
-                    "'the page did not draw within ' + ms / 1000 + ' s')), ms))])",
-                    ms,
+                    "'the page did not draw in time')), ms))])",
+                    left(),
                 )
             finally:
                 browser.close()
@@ -149,10 +192,30 @@ def render_page(
     return _rendered(shown)
 
 
+#: ``null`` when the page can give its picture; else the page's own words.
+_NO_PICTURE = """() => {
+  if (window.GeecsRender) return null;
+  const shown = Array.from(document.querySelectorAll(
+    '.state[data-state="error"], .state[data-state="empty"]')).find((s) => !s.hidden);
+  if (!shown) return "the page has no picture to send";
+  const words = (cls) => (shown.querySelector(cls) || {}).textContent || "";
+  return [words(".t"), words(".m")].map((w) => w.trim()).filter(Boolean).join(": ")
+    || shown.textContent.trim();
+}"""
+
+#: Playwright's ``Page.evaluate: Error: `` style prefixes, whatever their case.
+_CALL_PREFIX = re.compile(r"^(?:\w+\.\w+: )?(?:Error: )?")
+
+
 def _reason(exc: Exception) -> str:
-    """The page's own words from a Playwright error, without its call log."""
+    """The page's own words from a Playwright error, without its call log or a host path."""
     text = str(exc).split("\n", 1)[0]
-    return text.removeprefix("Error: ").removeprefix("page.evaluate: Error: ")
+    if "Executable doesn't exist" in text:
+        return (
+            "no headless browser on this host: run `poetry run playwright "
+            "install chromium` as the portal's service account"
+        )
+    return _CALL_PREFIX.sub("", text, count=1)
 
 
 def _rendered(shown: object) -> Rendered:

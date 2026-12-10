@@ -492,6 +492,10 @@ window.PlotTools = (function () {
       if (state && state.dataset.state === "error") throw new Error(state.textContent.trim());
       const map = document.getElementById("map");
       if (map && !map.dataset.url) throw new Error("the set's 2-D map names no value or axes");
+      if (map && map.dataset.failed) {
+        const said = document.getElementById("map-message");
+        throw new Error(`the 2-D map did not draw: ${(said && said.textContent.trim()) || "no positions"}`);
+      }
       const plot = document.getElementById("plot") || document.getElementById("map-center");
       if (drawn(plot)) {
         return { image: await plotPicture(plot), caption: plot.dataset.caption || data.caption || "plot", fits: fitsOf(plot) };

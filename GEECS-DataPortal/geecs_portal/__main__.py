@@ -41,6 +41,15 @@ logger = logging.getLogger(__name__)
 NO_BROWSER = ("none", "")
 
 
+def render_url(host: str, port: int) -> str:
+    """Answer the portal's own address, as the scan-type renderer dials it.
+
+    The bind's address on its port with no prefix: a proxy's prefix is the
+    browser's front door, and uvicorn answers the bare path either way.
+    """
+    return page_url(host, port).rstrip("/")
+
+
 def page_url(host: str, port: int, root_path: str = "") -> str:
     """The address to open: a wildcard bind is opened on localhost."""
     shown = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
@@ -300,10 +309,13 @@ def main() -> None:
             else make_renderer(
                 channel=None
                 if args.render_browser == "chromium"
-                else args.render_browser
+                else args.render_browser,
+                strip_prefix=args.root_path,
             )
         ),
-        render_base=page_url(args.host, args.port, args.root_path),
+        # never with --root-path: uvicorn serves the app's routes at the bare
+        # path and puts the prefix back itself (DEPLOYMENT.md, "Behind a proxy")
+        render_base=render_url(args.host, args.port),
     )
     server = uvicorn.Server(
         uvicorn.Config(

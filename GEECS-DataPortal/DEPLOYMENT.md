@@ -89,9 +89,21 @@ once; an administrator installs them with
 the extra or the browser, the plot sets are listed in the draft under
 *Not posted* with the reason, and the recipes' figures still go.
 `--render-browser chrome` uses an installed Google Chrome instead;
-`none` turns the drawing off. One render at a time, on the analysis
-thread, inside the unit's memory cap: a browser is started per set and
-closed after it.
+`none` turns the drawing off. `deploy/bootstrap_host.sh` downloads the
+browser after the portal's install. One render at a time, on the analysis
+thread, each set given at most `render.TIMEOUT_SECONDS` (120 s) all in, so
+a type of several sets can hold the thread that long per set. The browser
+is started per set and closed after it, **inside the unit's memory cap**
+(a few hundred MB while it draws, more for a full-resolution Images grid,
+and the tiles it asks for fill the portal's own caches, released after the
+sets): leave that headroom under `MemoryHigh` on a host that posts plot
+sets. The renderer dials the portal at its bind address with no
+`--root-path`, and takes that prefix off every request the page makes.
+
+**Deploy order.** A scan type file with `plot_sets` does not load in a
+portal older than this (its schema refuses the field, and the type, its
+recipes included, drops out of the list). Deploy the portal before anyone
+saves a type with plot sets in the configurator.
 
 The `analysis` extra installs ScanAnalysis for the Images tab's
 **processing selector** (0.13.0+) and the Analysis tab. The feature

@@ -18,12 +18,13 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from geecs_data_utils import ScanTag
 from geecs_data_utils.data.sfile import scan_is_settled
 
 from geecs_portal import analysis_runs, logbook_send, render, type_plots
+from geecs_portal.routes.logbook import FitToLogbook
 from geecs_portal.state import PortalState, get_state
 
 logger = logging.getLogger(__name__)
@@ -148,7 +149,13 @@ def type_plots_start(
             tag,
             payload.redo,
         )
-        drawn, why = _plot_sets(portal, scan_type.plot_sets, iso_day, tag)
+        try:
+            drawn, why = _plot_sets(portal, scan_type.plot_sets, iso_day, tag)
+        finally:
+            # a browser's pages filled this process's tile caches; give the
+            # memory back before the post (the analysis runs' own rule)
+            if scan_type.plot_sets:
+                analysis_runs.release_memory()
         figures += drawn
         notes += why
         over = len(figures) - type_plots.MAX_FIGURES
@@ -291,7 +298,12 @@ def _plot_sets(
         if len(shown.png) > logbook_send.MAX_PLOT_BYTES:
             notes.append(f"{name}: its picture is over the send cap")
             continue
-        if len(json.dumps(shown.settings)) > logbook_send.MAX_SETTINGS_BYTES:
+        try:
+            sized = len(json.dumps(shown.settings, allow_nan=False))
+        except ValueError:  # a NaN or infinity: the send's own refusal
+            notes.append(f"{name}: its settings are not JSON a send carries")
+            continue
+        if sized > logbook_send.MAX_SETTINGS_BYTES:
             notes.append(f"{name}: its settings are over the send cap")
             continue
         figures.append(
@@ -305,30 +317,39 @@ def _plot_sets(
                     set_name=shown.set_name,
                     settings=shown.settings,
                     source_url=shown.source_url,
-                    fits=tuple(
-                        _sent_fit(f) for f in shown.fits[: logbook_send.MAX_FIT_LINES]
-                    ),
+                    fits=_sent_fits(shown.fits, name, notes),
                 ),
             )
         )
     return figures, notes
 
 
-def _sent_fit(fit: dict) -> logbook_send.SentFit:
-    """A fit as the page's Send hands it (``fitsOf`` in ``plot_tools.js``)."""
-    terms = tuple(
-        (str(t[0]), str(t[1]))
-        for t in fit.get("terms") or []
-        if isinstance(t, (list, tuple)) and len(t) == 2
-    )
-    r2 = fit.get("r2")
-    return logbook_send.SentFit(
-        title=str(fit.get("title") or "fit"),
-        formula=str(fit.get("formula") or ""),
-        terms=terms,
-        r2=float(r2) if isinstance(r2, (int, float)) else None,
-        points=int(fit.get("points") or 0),
-    )
+def _sent_fits(
+    fits: list[dict], name: str, notes: list[str]
+) -> tuple[logbook_send.SentFit, ...]:
+    """The page's fits (``fitsOf`` in ``plot_tools.js``), checked as the send route checks them.
+
+    A fit the send's own model (:class:`~geecs_portal.routes.logbook.FitToLogbook`)
+    refuses is left out with a note; past :data:`~geecs_portal.logbook_send.MAX_FIT_LINES`
+    the rest are dropped, as the send caps them.
+    """
+    sent: list[logbook_send.SentFit] = []
+    for fit in fits[: logbook_send.MAX_FIT_LINES]:
+        try:
+            checked = FitToLogbook.model_validate(fit)
+        except ValidationError:
+            notes.append(f"{name}: a fit's numbers could not be read, left out")
+            continue
+        sent.append(
+            logbook_send.SentFit(
+                checked.title,
+                checked.formula,
+                tuple(checked.terms),
+                checked.r2,
+                checked.points,
+            )
+        )
+    return tuple(sent)
 
 
 def _read(
