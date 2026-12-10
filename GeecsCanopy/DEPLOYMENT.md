@@ -50,6 +50,11 @@ dc run --rm api alembic upgrade head       # creates Canopy's schema (postgres s
 dc run --rm -T api python scripts/create_key.py "geecs-module" -r -w -f '*'   # its Token line → GEECS_CANOPY_SQUIRREL_KEY in secrets.env
 sudo systemctl enable --now geecs-canopy
 until curl -sf http://127.0.0.1:<port>/health >/dev/null; do sleep 3; done   # the api starts once postgres and redis are healthy
+```
+
+Run the [Squirrel service key check](#squirrel-service-key-check) before initializing the registry.
+
+```bash
 dc exec -T api geecs-canopy squirrel-sync --check; dc exec -T api geecs-canopy squirrel-sync   # the drift (exit 1 on a first install), then Squirrel's PV registry (section 3a)
 ```
 
@@ -70,6 +75,10 @@ Every other key is minted into Postgres, printed once:
 dc exec -T api python scripts/create_key.py "<app>" -r        # add -w only for a service key
 ```
 
+For a reader that accesses Squirrel directly, add `-f <facility-slug>` for the
+facility it reads, or `-f '*'` for a whole-registry reader. An empty grant
+returns no PV or snapshot rows.
+
 **Rule: no operator or front-end key ever carries Canopy
 `write`.** A key's `write` is key-wide: it reaches Hare's `PUT` and
 Squirrel's restore directly, around every guard of the GEECS module. Write
@@ -79,7 +88,28 @@ page, never handed to a person. Revocation is not instant (keys are cached).
 GEECS takes snapshots of the whole registry. Mint its Squirrel service key
 with the facility grant `-f '*'`. Migration `aecc42bb60da` grants it to keys
 already present when that revision runs. Newly minted keys default to an empty
-facility grant list. Verify the installed service key after upgrade (section 5).
+facility grant list.
+
+### Squirrel service key check
+
+Check the running module's own service key.
+The command exits successfully only for unrestricted facility access.
+
+```bash
+dc exec -T api python - <<'PYTHON'
+import os
+import httpx
+
+url = os.environ['GEECS_CANOPY_SQUIRREL_URL'] + '/v1/facilities/access'
+response = httpx.get(url, headers={'X-API-Key': os.environ['GEECS_CANOPY_SQUIRREL_KEY']})
+response.raise_for_status()
+raise SystemExit(0 if response.json()['unrestricted'] is True else 1)
+PYTHON
+```
+
+If the key lacks that grant, rotate the module key using section 3's grant,
+update `secrets.env`, recreate the API container, verify the replacement,
+and deactivate the superseded key.
 
 ## 3a. The device module (`/geecs`)
 
@@ -282,24 +312,7 @@ dc build && sudo systemctl stop geecs-canopy && dc run --rm api alembic upgrade 
 sudo systemctl start geecs-canopy                   # then the backend check of section 2
 ```
 
-Before accepting the upgrade, check the running module's own service key.
-The command exits successfully only for unrestricted facility access.
-
-```bash
-dc exec -T api python - <<'PYTHON'
-import os
-import httpx
-
-url = os.environ['GEECS_CANOPY_SQUIRREL_URL'] + '/v1/facilities/access'
-response = httpx.get(url, headers={'X-API-Key': os.environ['GEECS_CANOPY_SQUIRREL_KEY']})
-response.raise_for_status()
-raise SystemExit(0 if response.json()['unrestricted'] is True else 1)
-PYTHON
-```
-
-If the key lacks that grant, rotate the module key using section 3's grant,
-update `secrets.env`, recreate the API container, verify the replacement,
-and deactivate the superseded key.
+Before accepting the upgrade, run the [Squirrel service key check](#squirrel-service-key-check).
 
 Keep facility assignments and key provisioning frozen during normal upgrade
 acceptance. Rolling back to the old pin's head (`e2a7c1f5b6d3`) removes

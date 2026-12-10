@@ -7,7 +7,7 @@ import httpx
 import pytest
 from geecs_schemas import JournalEntry
 
-from geecs_canopy import canopy_surface
+from geecs_canopy import canopy_surface, pin
 from geecs_canopy.gates import PutRequest, put_role
 from geecs_canopy.hare import HareRefused
 from geecs_canopy.testing import live, make_env
@@ -310,14 +310,17 @@ def test_a_missing_canopy_name_refuses_to_start_naming_the_rollback():
         canopy_surface.SurfaceDrift, match=r"json:nope.*uvicorn canopy\.main:app"
     ):
         canopy_surface.self_test(
-            ["json:dumps", "json:nope"], {}, installed="0.0.2.dev211+g0a5ee23b6"
+            ["json:dumps", "json:nope"], {}, installed=f"g{pin.CANOPY_COMMIT}"
         )
 
 
 def test_a_pin_bump_without_reverifying_the_surface_refuses_to_start():
     with pytest.raises(canopy_surface.SurfaceDrift, match="verified at"):
         canopy_surface.self_test(
-            [], {}, image="ghcr.io/slaclab/canopy@sha256:0000", installed="g0a5ee23"
+            [],
+            {},
+            image="ghcr.io/slaclab/canopy@sha256:0000",
+            installed=f"g{pin.CANOPY_COMMIT}",
         )
 
 
