@@ -76,7 +76,7 @@
 
   // The steps that keep a frame's geometry (GEECS-Analysis' own names): a sample stays where it was. Any other
   // step before a crop (a rotation, one this page does not know) and the crop is no known rectangle of the raw frame.
-  const KEEPS = ["background_constant", "background_frame", "clip_above", "clip_below", "zero_below", "median", "gaussian", "vignette", "circular_mask", "crosshair_mask"];
+  const KEEPS = ["background_constant", "background_frame", "clip_above", "clip_below", "zero_below", "median", "gaussian", "vignette", "circular_mask", "crosshair_mask", "object_filter"];
   // What the steps running (the analysis's Steps_RBV, a JSON list) crop the raw frame to: its `roi` steps in
   // sample indices, each inside the one before. A crop's bounds are numpy's order, rows (y) then columns (x),
   // each [low, high) with null an open side; the answer's sides are the raw frame's, null still open. null: no

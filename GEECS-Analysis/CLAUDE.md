@@ -443,6 +443,37 @@ Masking retains axes and provenance.
 reverse source coordinates; do not silently change old numerical behavior
 while migrating. Axis units/labels and signal units/provenance survive.
 
+## The expected beam: the object filter and the verdict
+
+Two pieces tell the expected beam from a stray reflection, a second spot or
+a spot of the wrong brightness, and both call one algorithm,
+`algorithms.objects.find_objects`: the pixels at or above a level
+(`image >= level`; NaN never is) labelled as 8-connected objects, those of
+fewer than `min_area` pixels dropped, each kept one with its area, its
+equivalent diameter `2*sqrt(area/pi)` and whether its bounding box reaches
+the frame's first or last row or column. Never a second labelling elsewhere.
+
+The step `object_filter` is frame in, frame out, like background and ROI:
+every pixel outside an accepted object becomes 0, kept pixels keep their
+values, axes are unchanged, and a frame with no accepted object is all
+zeros (never an exception). Its level is `threshold` (counts after the
+earlier steps), or `fraction` of the frame's largest finite pixel when
+that is higher; an object is accepted when its diameter is within
+`diameter`; `keep` is `all` of the accepted objects or the `largest`.
+
+The verdict is the `beam` measure's, because steps return frames and
+measures emit scalars: a step never emits a scalar. `expect` on `BeamSpec`
+adds `object_count`, `object_edge` and `beam_ok` (1 when the final
+processed frame holds `count` objects, its `image_total` is within
+`total`, and no object touches the edge unless `allow_edge`), whatever
+`enabled_stats` says, each always finite. It judges the frame the beam
+was measured on, after every step, so a recipe usually filters and then
+expects. The measure reports only: no other scalar changes, and nothing
+is blanked or flagged. Without `expect` the measure's output is what it
+was (`hi_res_mag_cam` runs `BeamSpec()`). The verdict's parameters live in
+the recipe, so a live analysis and the scan's analysis give one answer for
+one frame; a host that must act on it (a loop) reads the scalar.
+
 ## Camera fiducials and rotation
 
 `crosshair_mask` uses local integer `(y, x)` sample centers. Preserve the old

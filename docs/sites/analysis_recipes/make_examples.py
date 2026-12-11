@@ -441,6 +441,10 @@ STEP_EXAMPLES = {
         "Zero-phase Butterworth smoothing of a trace (cutoff as a fraction of Nyquist).",
     ),
     "median": ({"kernel": 3}, "Remove isolated hot pixels without blurring edges."),
+    "object_filter": (
+        {"threshold": 400, "diameter": [10, 60]},
+        "Keep only a spot of the expected size; zero hot pixels, stray spots and the floor around it.",
+    ),
     "roi": (
         {"bounds": [[20, 95], [45, 135]], "units": "index"},
         "Crop to the region that matters.",
