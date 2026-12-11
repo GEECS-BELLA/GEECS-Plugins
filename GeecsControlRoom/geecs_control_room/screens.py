@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 import yaml
+from geecs_schemas.screens import screen_artifact
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse
 from geecs_schemas import (
@@ -112,8 +113,12 @@ def registry(folder: Path) -> tuple[PanelDevices, NativeDevices]:
 def load(settings: Settings, name: str, deferred: Collection[str] = ()) -> Loaded:
     """Read and bind ``<name>.yaml`` (``deferred``: the module's device names); a missing file is 404, any misfit 422."""
     folder = settings.experiment_dir
-    path = folder / SCREENS_DIRNAME / f"{name}.yaml"
-    if not _NAME.fullmatch(name) or not path.is_file():
+    path = (
+        screen_artifact(folder / SCREENS_DIRNAME, name, settings.configs_root)
+        if _NAME.fullmatch(name)
+        else None
+    )
+    if path is None or path.suffix != ".yaml":
         return Loaded(problems=[f"no screen {name!r} in {settings.experiment}"], status=404)  # fmt: skip
     try:
         screen = Screen.from_path(path)
