@@ -15,4 +15,6 @@ trap '"${compose[@]}" down --volumes' EXIT
 "${compose[@]}" up -d api front
 curl -fsS --retry 30 --retry-all-errors --retry-delay 1 --noproxy '*' http://127.0.0.1:18271/canopy/health
 node sim/commands.mjs
-node sim/load.mjs
+if [[ ${1:-} != --commands-only ]]; then
+  node sim/load.mjs
+fi

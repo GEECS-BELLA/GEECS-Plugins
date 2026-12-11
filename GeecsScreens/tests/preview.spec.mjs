@@ -105,6 +105,14 @@ test('validates widget contracts and fixture bindings', () => {
   expect(() => checkDocuments(screen, fixtures)).not.toThrow();
   expect(() => checkDocuments(screen, {})).toThrow(/fixture cases/);
   const set = screen.root.children.find(n => n.type === 'geecs-set');
+  for (const bindings of [undefined, {}]) {
+    const invalid = { ...screen, formulas: [{ name: 'origin', expression: '120', bindings }] };
+    expect(() => checkDocuments(invalid, fixtures)).toThrow(/bindings|properties/);
+  }
+  const label = set.props.label;
+  set.props.label = 'formula://missing';
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/no formulas.*declares/);
+  set.props.label = label;
   const original = set.props.target;
   const first = fixtures.cases[0];
   for (const echo of [[], { missing: set.props.readback }, { [original]: 'missing' }]) {

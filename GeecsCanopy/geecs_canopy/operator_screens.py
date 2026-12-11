@@ -16,7 +16,7 @@ from geecs_schemas.screens import SCREENS_DIRNAME
 
 from geecs_canopy.freshness import view
 from geecs_canopy.gates import Refusal
-from geecs_canopy.module import Module
+from geecs_canopy.module import DevicesUnavailable, Module
 from geecs_canopy.native import Resolved
 
 
@@ -84,6 +84,21 @@ def screen_router(module: Module) -> APIRouter:
             raise Refusal(404, "not_found", "Screen unavailable") from exc
         except (ValueError, OSError) as exc:
             raise Refusal(422, "invalid_screen", f"Screen unreadable: {exc}") from exc
+        names = {
+            address.split("/")[2]
+            for address in screen["reads"] + screen["targets"]
+            if address.startswith("geecs://")
+        }
+        if names:
+            missing = names.difference(await module.devices())
+            if missing:
+                if module.sources.get("gateway", {}).get("error"):
+                    raise DevicesUnavailable("Gateway roster unavailable")
+                raise Refusal(
+                    422,
+                    "invalid_screen",
+                    "Unknown screen devices: " + ", ".join(sorted(missing)),
+                )
         return {"experiment": experiment, **screen}
 
     return router

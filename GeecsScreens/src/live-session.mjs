@@ -72,7 +72,10 @@ export function openSession(config, document, onChange, commandLocks) {
     }
     if (typeof value !== 'string' && !Number.isFinite(value)) return inactive;
     const device = entry && devices[address.slice(8).split('/')[0]];
-    const roleState = entry && (entry.verdict ?? (device.source === 'gateway' ? device.state : 'live'));
+    if (entry && (!Object.hasOwn(entry, 'verdict') || !device.source)) return inactive;
+    const fallback = device?.source === 'gateway' ? device.state ?? 'unknown'
+      : entry?.read === 'monitor' ? 'unknown' : 'live';
+    const roleState = entry && (entry.verdict ?? fallback);
     const verdict = roleState === 'live' && device.heartbeat ? device.heartbeat : roleState;
     if (verdict && !['stale', 'live'].includes(verdict)) return inactive;
     return {

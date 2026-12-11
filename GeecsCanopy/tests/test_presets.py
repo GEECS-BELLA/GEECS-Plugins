@@ -229,6 +229,9 @@ async def test_ir_preset_scope_includes_only_devices_with_targets(env):
     )
     path.write_text(json.dumps(doc))
     assert await presets.scope_devices({"screen": ["bench"]}) == set()
+    result = await save(env, screen=["bench"])
+    assert (result.status_code, result.json()["code"]) == (422, "bad_scope")
+    assert await presets.listing() == []
 
 
 async def test_without_squirrel_the_routes_say_so(tmp_path):

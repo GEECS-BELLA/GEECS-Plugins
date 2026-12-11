@@ -8,7 +8,7 @@ import httpx
 from geecs_canopy.testing import make_env
 
 
-async def test_screen_contract(tmp_path: Path) -> None:
+async def test_screen_contract(tmp_path: Path, monkeypatch) -> None:
     env = make_env(tmp_path / "configs")
     folder = env.folder / "screens"
     folder.mkdir()
@@ -53,6 +53,27 @@ async def test_screen_contract(tmp_path: Path) -> None:
             r for r in state["devices"]["ps1"]["roles"] if r["role"] == "current_sp"
         )
         assert role["writable"] and role["pv"] and "value" not in role
+        device = state["devices"]["ps1"]
+        assert {"state", "heartbeat", "source", "roles"} <= device.keys()
+        monitored = next(r for r in device["roles"] if r["role"] == "current")
+        assert monitored["read"] == "monitor" and monitored["verdict"] == "unknown"
+        assert {"axis", "units", "text", "pv", "writable"} <= monitored.keys()
+        for bindings in ({}, None):
+            formula = {"name": "origin", "expression": "120"}
+            if bindings is not None:
+                formula["bindings"] = bindings
+            path.write_text(json.dumps(screen | {"formulas": [formula]}))
+            assert (await client.get(url)).status_code == 422
+        props = screen["root"]["props"]
+        for field, value in (
+            ("readback", "geecs://typo/current"),
+            ("label", "formula://missing"),
+        ):
+            previous, props[field] = props[field], value
+            path.write_text(json.dumps(screen))
+            assert (await client.get(url)).status_code == 422
+            props[field] = previous
+        path.write_text(json.dumps(screen))
         assert (await client.get(url.replace("Test", "Other"))).status_code == 409
         assert (
             await client.post(
@@ -61,6 +82,29 @@ async def test_screen_contract(tmp_path: Path) -> None:
             )
         ).status_code == 409
         assert env.hare.puts == []
+
+        async def empty_roster():
+            return {}
+
+        with monkeypatch.context() as patch:
+            patch.setattr(env.module, "devices", empty_roster)
+            assert (await client.get(url)).status_code == 422
+            patch.setattr(
+                type(env.module),
+                "sources",
+                property(lambda _: {"gateway": {"error": "offline"}}),
+            )
+            assert (await client.get(url)).status_code == 503
+            raw = screen | {
+                "root": screen["root"]
+                | {
+                    "type": "geecs-readout",
+                    "props": {"label": "Signal", "pv": "sim:signal"},
+                }
+            }
+            path.write_text(json.dumps(raw))
+            assert (await client.get(url)).status_code == 200
+        path.write_text(json.dumps(screen))
         shared = env.module.settings.configs_root / "shared.screen.json"
         path.rename(shared)
         path.symlink_to(shared)

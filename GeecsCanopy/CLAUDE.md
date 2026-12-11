@@ -48,7 +48,8 @@ geecs_canopy/
                  tolerance, one golden per scope (journaled), restore as a
                  synthesized action run (differing rows, gates.settles rows last)
   journal.py     SQLite of GEECS-Schemas JournalEntry rows
-  routes.py      /v1/devices (each device's prefix too), /v1/devices/{name}, .../put, /v1/journal,
+  operator_screens.py  /v1/screens/{experiment}/documents/{name} and batched /state verdicts
+  routes.py      mounts the screen router and serves /v1/devices (each device's prefix too), /v1/devices/{name}, .../put, /v1/journal,
                  /v1/actions, .../{name}/run, /v1/actions/runs/{id}[/stop],
                  /v1/presets, .../{id}/diff, .../{id}/golden, .../{id}/restore
   testing.py     the shared test doubles: FakeHare, FakeSquirrel, live(), write_documents, make_env

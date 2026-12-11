@@ -11,9 +11,11 @@
     "root": { "$ref": "#/$defs/widget" },
     "formulas": {
       "items": {
+        "required": ["bindings"],
         "properties": {
           "kind": { "const": "scalar" },
           "bindings": {
+            "minProperties": 1,
             "additionalProperties": { "$ref": "#/$defs/read" }
           }
         }

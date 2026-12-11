@@ -88,6 +88,14 @@ try {
   await expect(output).toContainText('Stale');
   await expect(input).toBeDisabled();
   await page.unroute('**/state?*');
+  await page.route('**/state?*', async (route) => {
+    const state = await (await route.fetch()).json();
+    delete state.devices.Compression.roles.find((r) => r.role === 'r56').verdict;
+    await route.fulfill({ json: state });
+  });
+  await expect(output).toHaveText('Unknown');
+  await expect(input).toBeDisabled();
+  await page.unroute('**/state?*');
   let downstream;
   await page.routeWebSocket('**/formula-engine/v1/ws/formulas*', (route) => {
     downstream = route;

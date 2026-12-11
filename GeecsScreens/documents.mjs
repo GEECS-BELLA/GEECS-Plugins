@@ -30,7 +30,7 @@ export function checkDocuments(screen, fixtures) {
     if (formulas.has(formula.name) || (formula.kind ?? 'scalar') !== 'scalar') {
       throw new Error('Expected a unique scalar formula: ' + formula.name);
     }
-    formulas.set(formula.name, Object.values(formula.bindings ?? {}));
+    formulas.set(formula.name, Object.values(formula.bindings));
     for (const address of Object.values(formula.bindings)) { addresses.add(address); numeric.add(address); }
   }
   const ids = new Set();
