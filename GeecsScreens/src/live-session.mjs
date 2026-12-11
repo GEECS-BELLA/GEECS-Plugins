@@ -24,6 +24,7 @@ export function openSession(config, document, onChange, commandLocks) {
     results = new Map();
   let devices = {},
     missingDevices = [],
+    gatewayRosterUnavailable = false,
     missingRoles = [],
     online = false,
     closed = false,
@@ -141,6 +142,7 @@ export function openSession(config, document, onChange, commandLocks) {
       if (state.experiment !== experiment || !state.devices) throw new Error('Experiment mismatch');
       if (closed) return;
       devices = state.devices;
+      gatewayRosterUnavailable = state.gatewayRosterUnavailable === true;
       missingDevices = state.missingDevices ?? [];
       missingRoles = addresses.filter(address => address.startsWith('geecs://') &&
         devices[address.slice(8).split('/')[0]] && !roleFor(devices, address));
@@ -191,6 +193,7 @@ export function openSession(config, document, onChange, commandLocks) {
         drawingAvailable: true,
         online,
         missingDevices,
+        gatewayRosterUnavailable,
         missingRoles,
       };
     },

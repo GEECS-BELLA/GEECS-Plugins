@@ -5,6 +5,7 @@ from pathlib import Path
 
 import httpx
 
+from geecs_canopy.native import SourceError
 from geecs_canopy.testing import make_env
 
 
@@ -65,6 +66,7 @@ async def test_screen_contract(tmp_path: Path) -> None:
             await client.get("/v1/screens/Test/state?device=ps1&device=missing")
         ).json()
         assert state["devices"].keys() == {"ps1"}
+        assert state["gatewayRosterUnavailable"] is False
         assert state["missingDevices"] == ["missing"]
         role = next(
             r for r in state["devices"]["ps1"]["roles"] if r["role"] == "current_sp"
@@ -97,3 +99,25 @@ async def test_screen_contract(tmp_path: Path) -> None:
         path.unlink()
         path.write_text("{}")
         assert (await client.get(url)).status_code == 422
+
+
+async def test_state_before_gateway_roster_is_available(tmp_path: Path) -> None:
+    available = False
+
+    def gateway():
+        if not available:
+            raise SourceError("offline")
+        return []
+
+    env = make_env(tmp_path, gateway=gateway)
+    await env.module.read_gateway()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=env.app), base_url="http://sim"
+    ) as client:
+        url = "/v1/screens/Test/state?device=missing&device=ps1"
+        state = (await client.get(url)).json()
+        assert state["missingDevices"] == ["missing"] and "ps1" in state["devices"]
+        assert state["gatewayRosterUnavailable"] is True
+        available = True
+        await env.module.read_gateway()
+        assert (await client.get(url)).json()["gatewayRosterUnavailable"] is False

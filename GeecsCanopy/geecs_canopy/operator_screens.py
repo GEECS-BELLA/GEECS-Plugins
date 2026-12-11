@@ -74,6 +74,9 @@ def screen_router(module: Module) -> APIRouter:
         return {
             "experiment": experiment,
             "devices": result,
+            "gatewayRosterUnavailable": bool(
+                module.sources.get("gateway", {}).get("error")
+            ),
             "missingDevices": sorted(set(device).difference(devices)),
         }
 

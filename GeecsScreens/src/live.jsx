@@ -42,7 +42,7 @@ export function LiveScreen({ config, document, commandLocks, operator }) {
             ? 'Enter your operator name to enable commands.'
             : ''}
         {state.online && state.missingDevices.length > 0 &&
-          <div>Absent from the current device roster: {state.missingDevices.join(', ')}</div>}
+          <div>{state.gatewayRosterUnavailable ? 'DB roster unavailable. Unresolved devices: ' : 'Absent from the current device roster: '}{state.missingDevices.join(', ')}</div>}
         {state.online && state.missingRoles.length > 0 &&
           <div>Unknown role or axis: {state.missingRoles.join(', ')}</div>}
       </footer>

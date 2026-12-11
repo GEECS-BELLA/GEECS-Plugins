@@ -91,11 +91,13 @@ try {
   await page.unroute('**/state?*');
   await page.route('**/state?*', async (route) => {
     const state = await (await route.fetch()).json();
+    state.gatewayRosterUnavailable = true;
     delete state.devices.Compression.roles.find((r) => r.role === 'r56').verdict;
     state.devices.Compression.roles = state.devices.Compression.roles.filter(r => r.role !== 'r56_sp');
     await route.fulfill({ json: state });
   });
   await expect(output).toHaveText('Unknown');
+  await expect(page.locator('footer')).toContainText('DB roster unavailable. Unresolved devices: JawReference');
   await expect(page.locator('footer')).toContainText('Unknown role or axis: geecs://Compression/r56_sp');
   await expect(input).toBeDisabled();
   await page.unroute('**/state?*');
