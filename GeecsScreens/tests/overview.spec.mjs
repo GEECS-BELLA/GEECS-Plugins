@@ -22,7 +22,10 @@ test('the offline beamline selects one child and its own fixture readings', asyn
     const v = panel.getByLabel(pair + ' vertical current');
     await expect(h).toHaveText(horizontal + ' A');
     await expect(v).toHaveText(vertical + ' A');
-    await panel.getByLabel('Offline fixture').selectOption({ label: 'Vertical current unknown' });
+    await expect(panel.getByRole('article')).toHaveCount(4);
+    const selected = panel.getByRole('article', { name: pair, exact: true });
+    await expect(selected.getByText('Selected', { exact: true })).toBeVisible();
+    await selected.getByLabel('Offline fixture').selectOption({ label: 'Vertical current unknown' });
     await page.reload();
     await expect(v).toHaveText('Unknown');
     await expect(h).toHaveText(horizontal + ' A');

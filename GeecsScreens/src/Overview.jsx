@@ -1,18 +1,24 @@
 import React, { useState } from 'react';
-import { Preview } from './Preview.jsx';
 
-export function Overview({ overview, panels }) {
+export function Overview({ overview, mode, renderPanel }) {
   const [selection, setSelection] = useState(() => {
     const saved = new URLSearchParams(location.hash.slice(1)).get('panel');
-    return saved && Object.hasOwn(panels, saved) ? saved : overview.initial;
+    return saved && overview.elements.some(e => e.screen === saved) ? saved : overview.initial;
   });
   function select(screen) {
     if (selection === screen) return;
     history.replaceState(null, '', '#' + new URLSearchParams({ panel: screen }));
     setSelection(screen);
   }
+  const group = overview.elements.find(element => element.screen === selection)?.group;
+  const selectedCard = React.useRef(null);
+  React.useEffect(() => {
+    const card = selectedCard.current;
+    if (card && card.getBoundingClientRect().top >= window.innerHeight)
+      card.scrollIntoView({ block: 'nearest' });
+  }, [selection]);
   return <div className="overview">
-    <header><h1>{overview.title}</h1><span>Offline preview</span></header>
+    <header><h1>{overview.title}</h1><span>{mode}</span></header>
     <nav aria-label="Transport elements"><ol>
       {overview.elements.map(({ label, screen, symbol }, index) => {
         const contents = <><i aria-hidden="true">{symbol}</i><span>{label}</span></>;
@@ -23,7 +29,18 @@ export function Overview({ overview, panels }) {
       })}
     </ol></nav>
     <section aria-label="Selected panel">
-      <Preview key={selection} {...panels[selection]} embedded={selection} />
+      {group ? <>
+        <h2 className="panel-group-title">{group}</h2>
+        <div className="panel-group">
+          {overview.elements.filter(element => element.group === group).map(({ screen, label }) =>
+            <article key={screen} aria-label={label} data-selected={screen === selection}
+              ref={screen === selection ? selectedCard : null}>
+              {screen === selection && <span className="selected-label">Selected</span>}
+              {renderPanel(screen, () => setSelection(screen))}
+            </article>
+          )}
+        </div>
+      </> : <React.Fragment key={selection}>{renderPanel(selection, () => {})}</React.Fragment>}
     </section>
   </div>;
 }

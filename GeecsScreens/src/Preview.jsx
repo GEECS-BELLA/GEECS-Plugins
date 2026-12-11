@@ -68,7 +68,7 @@ class PreviewError extends React.Component {
   }
 }
 
-export function Preview({ screen, fixtures, embedded = false }) {
+export function Preview({ screen, fixtures, embedded = false, onFixtureSelect }) {
   const [index, setIndex] = useState(() => {
     const hash = new URLSearchParams(location.hash.slice(1));
     if (embedded && hash.get('panel') !== embedded) return 0;
@@ -80,6 +80,7 @@ export function Preview({ screen, fixtures, embedded = false }) {
     const hash = new URLSearchParams({ fixture: fixtures[next].name });
     if (embedded) hash.set('panel', embedded);
     history.replaceState(null, '', '#' + hash);
+    onFixtureSelect?.();
     setIndex(next);
   }
   const fixture = fixtures[index];

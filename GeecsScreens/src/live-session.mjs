@@ -9,7 +9,7 @@ function roleFor(devices, address) {
   return devices[name]?.roles.find((entry) => entry.role === role && entry.axis === (axis ?? null));
 }
 
-export function openSession(config, document, onChange) {
+export function openSession(config, document, onChange, commandLocks) {
   const { base, readKey, experiment } = config;
   const { screen, reads, targets } = document;
   const moduleUrl = base + '/geecs/v1/screens/' + encodeURIComponent(experiment);
@@ -46,6 +46,7 @@ export function openSession(config, document, onChange) {
     },
   });
   const commands = commandSession({
+    locks: commandLocks,
     base,
     readKey,
     experiment,

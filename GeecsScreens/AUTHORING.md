@@ -152,9 +152,8 @@ and the counted-step readbacks use the motor roles.
 Run `pnpm preview examples/transport.overview.json`. The overview file lists
 elements in beam order. Elements with a `screen` select the sibling screen
 and fixture files by basename. Other elements show their position on the
-beamline. The `initial` field selects the opening panel. A selection mounts
-one offline preview below the rail. Switching panels clears the previous
-panel's draft, fixture selection and simulated command outcome. Reloading
+beamline. The `initial` field selects the opening panel. A selection opens its panel or group below the rail. Group members keep their
+drafts when the selected station changes. Leaving the group clears its drafts. Reloading
 the same overview preserves the selected panel and fixture for editing. Use
 `pnpm check examples/transport.overview.json` to validate the manifest and
 its child screens.
@@ -162,4 +161,9 @@ its child screens.
 S2 through S4 are independently editable copies of the S1 layout. Each
 copy uses its own synthetic horizontal and vertical device bindings and
 fixture samples. The chicane is the same document used by its standalone
-preview. Overview files are an offline authoring feature.
+preview.
+
+The live bundle also serves `transport.html`. It uses the transport overview's
+screen names and fetches the corresponding IR documents from the configured
+experiment. Give elements the same optional `group` name to display their
+panels together in beam order. Selecting another member highlights its card.

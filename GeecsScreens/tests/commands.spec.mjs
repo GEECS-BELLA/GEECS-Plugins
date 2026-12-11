@@ -15,7 +15,8 @@ test('an in-flight command blocks repeats and an acknowledged dispatch permits S
     return Response.json({ outcome: 'accepted', settled: false });
   };
   try {
-    const session = commandSession({
+    const options = {
+      locks: new Map(),
       base: '',
       experiment: 'Sim',
       readKey: 'fixture',
@@ -23,10 +24,11 @@ test('an in-flight command blocks repeats and an acknowledged dispatch permits S
       confirmHazard() {
         return false;
       },
-    });
+    };
+    const session = commandSession(options);
     const target = 'geecs://Camera/acquire';
     const start = session.send(target, 1, 'sim');
-    expect((await session.send(target, 1, 'sim')).code).toBe('refused');
+    expect((await commandSession(options).send(target, 1, 'sim')).code).toBe('refused');
     release();
     expect((await start).code).toBe('attempted');
     expect((await session.send(target, 0, 'sim')).code).toBe('attempted');
