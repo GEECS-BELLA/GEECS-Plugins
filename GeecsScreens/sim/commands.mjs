@@ -92,9 +92,11 @@ try {
   await page.route('**/state?*', async (route) => {
     const state = await (await route.fetch()).json();
     delete state.devices.Compression.roles.find((r) => r.role === 'r56').verdict;
+    state.devices.Compression.roles = state.devices.Compression.roles.filter(r => r.role !== 'r56_sp');
     await route.fulfill({ json: state });
   });
   await expect(output).toHaveText('Unknown');
+  await expect(page.locator('footer')).toContainText('Unknown role or axis: geecs://Compression/r56_sp');
   await expect(input).toBeDisabled();
   await page.unroute('**/state?*');
   let downstream;

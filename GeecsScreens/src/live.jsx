@@ -43,6 +43,8 @@ export function LiveScreen({ config, document, commandLocks, operator }) {
             : ''}
         {state.online && state.missingDevices.length > 0 &&
           <div>Absent from the current device roster: {state.missingDevices.join(', ')}</div>}
+        {state.online && state.missingRoles.length > 0 &&
+          <div>Unknown role or axis: {state.missingRoles.join(', ')}</div>}
       </footer>
     </>
   );

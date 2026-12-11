@@ -51,6 +51,7 @@ def prepare(root: Path) -> None:
             )
         document = source | {
             "id": f"dense{shift}",
+            "formulas": [],
             "root": source["root"] | {"children": children},
         }
         (screens / f"dense{shift}.screen.json").write_text(json.dumps(document))

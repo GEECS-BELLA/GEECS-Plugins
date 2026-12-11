@@ -24,6 +24,7 @@ export function openSession(config, document, onChange, commandLocks) {
     results = new Map();
   let devices = {},
     missingDevices = [],
+    missingRoles = [],
     online = false,
     closed = false,
     timer,
@@ -141,6 +142,8 @@ export function openSession(config, document, onChange, commandLocks) {
       if (closed) return;
       devices = state.devices;
       missingDevices = state.missingDevices ?? [];
+      missingRoles = addresses.filter(address => address.startsWith('geecs://') &&
+        devices[address.slice(8).split('/')[0]] && !roleFor(devices, address));
       online = true;
     } catch {
       online = false;
@@ -188,6 +191,7 @@ export function openSession(config, document, onChange, commandLocks) {
         drawingAvailable: true,
         online,
         missingDevices,
+        missingRoles,
       };
     },
     send(target, value, operator) {
