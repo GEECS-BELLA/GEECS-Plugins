@@ -1,15 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { fileURLToPath } from 'node:url';
-import { loadDocuments } from '../check.mjs';
-import { expandFixtures } from '../documents.mjs';
+import { openExample } from './open-example.mjs';
 
 test('S1 displays each axis independently across its offline fixtures', async ({ page }) => {
-  const path = fileURLToPath(new URL('../examples/steering-s1.screen.json', import.meta.url));
-  const { screen, fixtures } = await loadDocuments(path);
-  await page.route('**/preview-documents.json', route =>
-    route.fulfill({ json: { screen, fixtures: expandFixtures(fixtures) } }),
-  );
-  await page.goto('/');
+  await openExample(page, 'steering-s1');
   const horizontal = page.getByLabel('S1 horizontal current');
   const vertical = page.getByLabel('S1 vertical current');
   const picker = page.getByLabel('Offline fixture');

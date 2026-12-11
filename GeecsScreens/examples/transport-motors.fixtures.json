@@ -1,0 +1,150 @@
+{
+  "channels": {
+    "geecs://Motor01/readback": {
+      "value": 1.25,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor01/setpoint": {
+      "value": 1.25,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor02/readback": {
+      "value": 3.16326,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor02/setpoint": {
+      "value": 3.16126,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor03/readback": {
+      "value": 0.816,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor03/setpoint": {
+      "value": 0.816,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor04/readback": {
+      "value": -1.27602,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor04/setpoint": {
+      "value": -1.27602,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor05/readback": {
+      "value": -4.37011,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor05/setpoint": {
+      "value": -4.37211,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor06/readback": {
+      "value": -2.94041,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor06/setpoint": {
+      "value": -2.94041,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor07/readback": {
+      "value": -0.72408,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor07/setpoint": {
+      "value": -0.72408,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor08/readback": {
+      "value": 0.85562,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor08/setpoint": {
+      "value": 0.85562,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor09/readback": {
+      "value": -2.00233,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor09/setpoint": {
+      "value": -2.00233,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor10/readback": {
+      "value": 1.98994,
+      "units": "mm",
+      "precision": 5
+    },
+    "geecs://Motor10/setpoint": {
+      "value": 1.98994,
+      "units": "mm",
+      "precision": 5
+    }
+  },
+  "targets": [
+    "geecs://Motor01/target",
+    "geecs://Motor02/target",
+    "geecs://Motor03/target",
+    "geecs://Motor04/target",
+    "geecs://Motor05/target",
+    "geecs://Motor06/target",
+    "geecs://Motor07/target",
+    "geecs://Motor08/target",
+    "geecs://Motor09/target",
+    "geecs://Motor10/target"
+  ],
+  "cases": [
+    {
+      "name": "Reference positions",
+      "channels": {}
+    },
+    {
+      "name": "Tube In Y stale",
+      "channels": {
+        "geecs://Motor02/readback": {
+          "value": 3.16326,
+          "units": "mm",
+          "precision": 5,
+          "state": "stale"
+        }
+      }
+    },
+    {
+      "name": "DM Surf. X unknown",
+      "channels": {
+        "geecs://Motor05/readback": {
+          "value": -4.37011,
+          "units": "mm",
+          "precision": 5,
+          "state": "unknown"
+        }
+      }
+    },
+    {
+      "name": "Command refused",
+      "channels": {},
+      "outcome": "refused",
+      "reason": "simulated run lock"
+    }
+  ]
+}
