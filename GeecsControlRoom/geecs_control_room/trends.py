@@ -59,6 +59,7 @@ import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from geecs_control_room.http_pool import reclaiming_transport
 from geecs_control_room.device_pages import (
     DEFAULT_WINDOW_S,
     WINDOWS_S,
@@ -91,7 +92,7 @@ class VoleClient:
             base_url=canopy_url.rstrip("/") + "/vole/v1",
             headers={"X-API-Key": read_key},
             timeout=VOLE_TIMEOUT_S,
-            transport=transport,
+            transport=transport or reclaiming_transport(),
         )
 
     async def subscribe(self, pv: str) -> None:
