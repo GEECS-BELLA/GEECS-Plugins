@@ -126,6 +126,36 @@
           "state": "unknown"
         }
       }
+    },
+    {
+      "name": "Nozzle shifted",
+      "channels": {
+        "geecs://JetStage/rbv/m1": {
+          "value": 8.2,
+          "units": "mm",
+          "precision": 3
+        },
+        "geecs://JetStage/rbv/m2": {
+          "value": -6.4,
+          "units": "mm",
+          "precision": 3
+        },
+        "geecs://JetStage/rbv/m3": {
+          "value": 15,
+          "units": "mm",
+          "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Blade retracted",
+      "channels": {
+        "geecs://BladeStage/rbv/m2": {
+          "value": -0.5,
+          "units": "mm",
+          "precision": 3
+        }
+      }
     }
   ]
 }

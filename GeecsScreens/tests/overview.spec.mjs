@@ -114,3 +114,26 @@ test('transport detail panels show axis motion, timing freshness and individual 
   await expect(page.getByRole('spinbutton', { name: 'Q2 current setpoint (A)' })).toBeDisabled();
   await expect(page.getByRole('spinbutton', { name: 'Q1 current setpoint (A)' })).toBeEnabled();
 });
+
+test('jet geometry follows independent readbacks in facility coordinates', async ({ page }) => {
+  await page.goto('http://127.0.0.1:5418/#panel=gas-jet');
+  const fixture = page.getByLabel('Offline fixture');
+  const nozzle = page.locator('[data-shape="nozzle"]');
+  const blade = page.locator('[data-shape="blade"]');
+  const start = await nozzle.boundingBox();
+  const inserted = await blade.boundingBox();
+  await page.getByRole('spinbutton', { name: 'Jet Z setpoint (mm)' }).fill('15');
+  expect(await nozzle.boundingBox()).toEqual(start);
+  await fixture.selectOption({ label: 'Nozzle shifted' });
+  await expect.poll(async () => (await nozzle.boundingBox()).x).toBeLessThan(start.x);
+  expect((await nozzle.boundingBox()).y).toBeGreaterThan(start.y);
+  expect(await blade.boundingBox()).toEqual(inserted);
+  await fixture.selectOption({ label: 'Blade retracted' });
+  await expect.poll(async () => (await blade.boundingBox()).x).toBeLessThan(inserted.x);
+  expect((await blade.boundingBox()).y).toBeGreaterThan(inserted.y);
+  expect(await nozzle.boundingBox()).toEqual(start);
+  await fixture.selectOption({ label: 'Blade position unknown' });
+  await expect(blade).toHaveCount(0);
+  await expect(nozzle).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop jet blade' })).toBeEnabled();
+});

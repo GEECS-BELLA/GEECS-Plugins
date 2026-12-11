@@ -9,7 +9,7 @@
     },
     "size": {
       "width": 912,
-      "height": 430
+      "height": 680
     }
   },
   "macros": [],
@@ -20,18 +20,690 @@
       "x": 0,
       "y": 0,
       "width": 912,
-      "height": 430
+      "height": 680
     },
     "props": {
       "backgroundColor": "#0d1015"
     },
     "children": [
       {
+        "id": "chamber",
+        "type": "rectangle",
+        "geometry": {
+          "x": 12,
+          "y": 8,
+          "width": 888,
+          "height": 234
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#111a24",
+          "lineColor": "#354251",
+          "lineWidth": 1
+        }
+      },
+      {
+        "id": "column1",
+        "type": "rectangle",
+        "geometry": {
+          "x": 80,
+          "y": 44,
+          "width": 1,
+          "height": 174
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "column2",
+        "type": "rectangle",
+        "geometry": {
+          "x": 130,
+          "y": 44,
+          "width": 1,
+          "height": 174
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "column3",
+        "type": "rectangle",
+        "geometry": {
+          "x": 180,
+          "y": 44,
+          "width": 1,
+          "height": 174
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "column4",
+        "type": "rectangle",
+        "geometry": {
+          "x": 230,
+          "y": 44,
+          "width": 1,
+          "height": 174
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "column5",
+        "type": "rectangle",
+        "geometry": {
+          "x": 280,
+          "y": 44,
+          "width": 1,
+          "height": 174
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "column6",
+        "type": "rectangle",
+        "geometry": {
+          "x": 330,
+          "y": 44,
+          "width": 1,
+          "height": 174
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "column7",
+        "type": "rectangle",
+        "geometry": {
+          "x": 380,
+          "y": 44,
+          "width": 1,
+          "height": 174
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "column8",
+        "type": "rectangle",
+        "geometry": {
+          "x": 430,
+          "y": 44,
+          "width": 1,
+          "height": 174
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "column9",
+        "type": "rectangle",
+        "geometry": {
+          "x": 480,
+          "y": 44,
+          "width": 1,
+          "height": 174
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "column10",
+        "type": "rectangle",
+        "geometry": {
+          "x": 530,
+          "y": 44,
+          "width": 1,
+          "height": 174
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "line0",
+        "type": "rectangle",
+        "geometry": {
+          "x": 28,
+          "y": 52,
+          "width": 557,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "line1",
+        "type": "rectangle",
+        "geometry": {
+          "x": 28,
+          "y": 91,
+          "width": 557,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "line2",
+        "type": "rectangle",
+        "geometry": {
+          "x": 28,
+          "y": 130,
+          "width": 557,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "line3",
+        "type": "rectangle",
+        "geometry": {
+          "x": 28,
+          "y": 169,
+          "width": 557,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "line4",
+        "type": "rectangle",
+        "geometry": {
+          "x": 28,
+          "y": 208,
+          "width": 557,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#1d2b38",
+          "lineColor": "#1d2b38",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "viewTitle",
+        "type": "text-label",
+        "geometry": {
+          "x": 28,
+          "y": 17,
+          "width": 360,
+          "height": 22
+        },
+        "props": {
+          "text": "Gas jet interaction region",
+          "fontSize": 17,
+          "foregroundColor": "#e9f1f6"
+        }
+      },
+      {
+        "id": "scale",
+        "type": "text-label",
+        "geometry": {
+          "x": 370,
+          "y": 19,
+          "width": 225,
+          "height": 19
+        },
+        "props": {
+          "text": "Illustrative travel · not to scale",
+          "fontSize": 12,
+          "foregroundColor": "#9baebe"
+        }
+      },
+      {
+        "id": "beamHalo",
+        "type": "rectangle",
+        "geometry": {
+          "x": 40,
+          "y": 82,
+          "width": 509,
+          "height": 7
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#512c35",
+          "lineColor": "#512c35",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "beam",
+        "type": "rectangle",
+        "geometry": {
+          "x": 40,
+          "y": 85,
+          "width": 510,
+          "height": 2
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#ff6c70",
+          "lineColor": "#ff6c70",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "beamTip",
+        "type": "text-label",
+        "geometry": {
+          "x": 543,
+          "y": 73,
+          "width": 23,
+          "height": 25
+        },
+        "props": {
+          "text": "▸",
+          "fontSize": 21,
+          "foregroundColor": "#ff777a"
+        }
+      },
+      {
+        "id": "beamLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 46,
+          "y": 55,
+          "width": 170,
+          "height": 20
+        },
+        "props": {
+          "text": "Laser  →  downstream",
+          "fontSize": 13,
+          "foregroundColor": "#ff9393"
+        }
+      },
+      {
+        "id": "legendRule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 599,
+          "y": 27,
+          "width": 1,
+          "height": 194
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#354251",
+          "lineColor": "#354251",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "legend",
+        "type": "text-label",
+        "geometry": {
+          "x": 623,
+          "y": 32,
+          "width": 253,
+          "height": 24
+        },
+        "props": {
+          "text": "Global directions",
+          "fontSize": 17,
+          "foregroundColor": "#e9f1f6"
+        }
+      },
+      {
+        "id": "axisX",
+        "type": "text-label",
+        "geometry": {
+          "x": 623,
+          "y": 76,
+          "width": 265,
+          "height": 25
+        },
+        "props": {
+          "text": "↘   +X   Toward parking lot",
+          "fontSize": 15,
+          "foregroundColor": "#c3d4df"
+        }
+      },
+      {
+        "id": "axisY",
+        "type": "text-label",
+        "geometry": {
+          "x": 623,
+          "y": 106,
+          "width": 265,
+          "height": 25
+        },
+        "props": {
+          "text": "↓    +Y   Down",
+          "fontSize": 15,
+          "foregroundColor": "#c3d4df"
+        }
+      },
+      {
+        "id": "axisZ",
+        "type": "text-label",
+        "geometry": {
+          "x": 623,
+          "y": 136,
+          "width": 265,
+          "height": 25
+        },
+        "props": {
+          "text": "←   +Z   Upstream",
+          "fontSize": 15,
+          "foregroundColor": "#c3d4df"
+        }
+      },
+      {
+        "id": "axisBlade",
+        "type": "text-label",
+        "geometry": {
+          "x": 623,
+          "y": 178,
+          "width": 265,
+          "height": 25
+        },
+        "props": {
+          "text": "↙   +Blade   Out of jet",
+          "fontSize": 15,
+          "foregroundColor": "#ffca82"
+        }
+      },
+      {
+        "id": "nozzle",
+        "type": "geecs-scaled-path",
+        "geometry": {
+          "x": 295,
+          "y": 90,
+          "width": 150,
+          "height": 112
+        },
+        "props": {
+          "pv": "geecs://JetStage/rbv/m1",
+          "label": "Jet nozzle",
+          "lineColor": "#67d7e6",
+          "lineWidth": 3,
+          "points": [
+            [
+              4,
+              5,
+              0
+            ],
+            [
+              47,
+              5,
+              0
+            ],
+            [
+              48,
+              24,
+              0
+            ],
+            [
+              65,
+              44,
+              0
+            ],
+            [
+              90,
+              52,
+              0
+            ],
+            [
+              119,
+              94,
+              0
+            ],
+            [
+              92,
+              109,
+              0
+            ],
+            [
+              61,
+              71,
+              0
+            ],
+            [
+              57,
+              53,
+              0
+            ],
+            [
+              30,
+              32,
+              0
+            ],
+            [
+              6,
+              29,
+              0
+            ],
+            [
+              4,
+              5,
+              0
+            ],
+            [
+              12,
+              11,
+              0
+            ],
+            [
+              39,
+              11,
+              0
+            ],
+            [
+              45,
+              27,
+              0
+            ],
+            [
+              30,
+              32,
+              0
+            ],
+            [
+              57,
+              53,
+              0
+            ],
+            [
+              65,
+              44,
+              0
+            ],
+            [
+              90,
+              52,
+              0
+            ],
+            [
+              61,
+              71,
+              0
+            ]
+          ]
+        },
+        "rules": [
+          {
+            "id": "nozzlex",
+            "name": "nozzlex",
+            "formula": "nozzleLeft",
+            "targetProperty": "x",
+            "default": 295
+          },
+          {
+            "id": "nozzley",
+            "name": "nozzley",
+            "formula": "nozzleTop",
+            "targetProperty": "y",
+            "default": 90
+          }
+        ]
+      },
+      {
+        "id": "blade",
+        "type": "geecs-scaled-path",
+        "geometry": {
+          "x": 209,
+          "y": 97,
+          "width": 105,
+          "height": 79
+        },
+        "props": {
+          "pv": "geecs://BladeStage/rbv/m2",
+          "label": "Jet blade",
+          "lineColor": "#ffc477",
+          "lineWidth": 3,
+          "points": [
+            [
+              3,
+              58,
+              0
+            ],
+            [
+              72,
+              5,
+              0
+            ],
+            [
+              100,
+              5,
+              0
+            ],
+            [
+              24,
+              73,
+              0
+            ],
+            [
+              3,
+              58,
+              0
+            ],
+            [
+              76,
+              13,
+              0
+            ],
+            [
+              100,
+              5,
+              0
+            ]
+          ]
+        },
+        "rules": [
+          {
+            "id": "bladex",
+            "name": "bladex",
+            "formula": "bladeLeft",
+            "targetProperty": "x",
+            "default": 209
+          },
+          {
+            "id": "bladey",
+            "name": "bladey",
+            "formula": "bladeTop",
+            "targetProperty": "y",
+            "default": 97
+          }
+        ]
+      },
+      {
+        "id": "bladeKey",
+        "type": "text-label",
+        "geometry": {
+          "x": 125,
+          "y": 197,
+          "width": 105,
+          "height": 20
+        },
+        "props": {
+          "text": "Blade",
+          "fontSize": 14,
+          "foregroundColor": "#ffc477"
+        }
+      },
+      {
+        "id": "nozzleKey",
+        "type": "text-label",
+        "geometry": {
+          "x": 410,
+          "y": 195,
+          "width": 140,
+          "height": 20
+        },
+        "props": {
+          "text": "Gas nozzle",
+          "fontSize": 14,
+          "foregroundColor": "#67d7e6"
+        }
+      },
+      {
         "id": "gasHeading",
         "type": "text-label",
         "geometry": {
           "x": 12,
-          "y": 9,
+          "y": 259,
           "width": 740,
           "height": 22
         },
@@ -46,7 +718,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 12,
-          "y": 39,
+          "y": 289,
           "width": 216,
           "height": 136
         },
@@ -63,7 +735,7 @@
         "type": "text-label",
         "geometry": {
           "x": 24,
-          "y": 47,
+          "y": 297,
           "width": 192,
           "height": 21
         },
@@ -78,7 +750,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 24,
-          "y": 72,
+          "y": 322,
           "width": 190,
           "height": 23
         },
@@ -94,7 +766,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 24,
-          "y": 119,
+          "y": 369,
           "width": 194,
           "height": 53
         },
@@ -109,7 +781,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 236,
-          "y": 39,
+          "y": 289,
           "width": 216,
           "height": 136
         },
@@ -126,7 +798,7 @@
         "type": "text-label",
         "geometry": {
           "x": 248,
-          "y": 47,
+          "y": 297,
           "width": 192,
           "height": 21
         },
@@ -141,7 +813,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 248,
-          "y": 72,
+          "y": 322,
           "width": 190,
           "height": 23
         },
@@ -157,7 +829,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 248,
-          "y": 119,
+          "y": 369,
           "width": 194,
           "height": 53
         },
@@ -172,8 +844,8 @@
         "type": "rectangle",
         "geometry": {
           "x": 460,
-          "y": 39,
-          "width": 216,
+          "y": 289,
+          "width": 270,
           "height": 136
         },
         "props": {
@@ -189,7 +861,7 @@
         "type": "text-label",
         "geometry": {
           "x": 472,
-          "y": 47,
+          "y": 297,
           "width": 192,
           "height": 21
         },
@@ -204,7 +876,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 472,
-          "y": 72,
+          "y": 322,
           "width": 190,
           "height": 23
         },
@@ -220,7 +892,7 @@
         "type": "text-label",
         "geometry": {
           "x": 12,
-          "y": 185,
+          "y": 435,
           "width": 740,
           "height": 22
         },
@@ -235,7 +907,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 12,
-          "y": 213,
+          "y": 463,
           "width": 216,
           "height": 198
         },
@@ -252,7 +924,7 @@
         "type": "text-label",
         "geometry": {
           "x": 24,
-          "y": 221,
+          "y": 471,
           "width": 192,
           "height": 21
         },
@@ -267,7 +939,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 24,
-          "y": 246,
+          "y": 496,
           "width": 190,
           "height": 23
         },
@@ -283,7 +955,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 24,
-          "y": 293,
+          "y": 543,
           "width": 194,
           "height": 53
         },
@@ -298,7 +970,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 236,
-          "y": 213,
+          "y": 463,
           "width": 216,
           "height": 198
         },
@@ -315,7 +987,7 @@
         "type": "text-label",
         "geometry": {
           "x": 248,
-          "y": 221,
+          "y": 471,
           "width": 192,
           "height": 21
         },
@@ -330,7 +1002,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 248,
-          "y": 246,
+          "y": 496,
           "width": 190,
           "height": 23
         },
@@ -346,7 +1018,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 248,
-          "y": 293,
+          "y": 543,
           "width": 194,
           "height": 53
         },
@@ -361,7 +1033,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 460,
-          "y": 213,
+          "y": 463,
           "width": 216,
           "height": 198
         },
@@ -378,7 +1050,7 @@
         "type": "text-label",
         "geometry": {
           "x": 472,
-          "y": 221,
+          "y": 471,
           "width": 192,
           "height": 21
         },
@@ -393,7 +1065,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 472,
-          "y": 246,
+          "y": 496,
           "width": 190,
           "height": 23
         },
@@ -409,7 +1081,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 472,
-          "y": 293,
+          "y": 543,
           "width": 194,
           "height": 53
         },
@@ -424,7 +1096,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 684,
-          "y": 213,
+          "y": 463,
           "width": 216,
           "height": 198
         },
@@ -441,7 +1113,7 @@
         "type": "text-label",
         "geometry": {
           "x": 696,
-          "y": 221,
+          "y": 471,
           "width": 192,
           "height": 21
         },
@@ -456,7 +1128,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 696,
-          "y": 246,
+          "y": 496,
           "width": 190,
           "height": 23
         },
@@ -472,7 +1144,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 696,
-          "y": 293,
+          "y": 543,
           "width": 194,
           "height": 53
         },
@@ -487,8 +1159,8 @@
         "type": "geecs-command",
         "geometry": {
           "x": 472,
-          "y": 119,
-          "width": 94,
+          "y": 369,
+          "width": 116,
           "height": 53
         },
         "props": {
@@ -502,9 +1174,9 @@
         "id": "triggerOn",
         "type": "geecs-command",
         "geometry": {
-          "x": 569,
-          "y": 119,
-          "width": 94,
+          "x": 593,
+          "y": 369,
+          "width": 116,
           "height": 53
         },
         "props": {
@@ -519,7 +1191,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 24,
-          "y": 267,
+          "y": 517,
           "width": 188,
           "height": 22
         },
@@ -538,7 +1210,7 @@
         "type": "geecs-command",
         "geometry": {
           "x": 24,
-          "y": 351,
+          "y": 601,
           "width": 194,
           "height": 53
         },
@@ -554,7 +1226,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 248,
-          "y": 267,
+          "y": 517,
           "width": 188,
           "height": 22
         },
@@ -573,7 +1245,7 @@
         "type": "geecs-command",
         "geometry": {
           "x": 248,
-          "y": 351,
+          "y": 601,
           "width": 194,
           "height": 53
         },
@@ -589,7 +1261,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 472,
-          "y": 267,
+          "y": 517,
           "width": 188,
           "height": 22
         },
@@ -608,7 +1280,7 @@
         "type": "geecs-command",
         "geometry": {
           "x": 472,
-          "y": 351,
+          "y": 601,
           "width": 194,
           "height": 53
         },
@@ -624,7 +1296,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 696,
-          "y": 267,
+          "y": 517,
           "width": 188,
           "height": 22
         },
@@ -643,7 +1315,7 @@
         "type": "geecs-command",
         "geometry": {
           "x": 696,
-          "y": 351,
+          "y": 601,
           "width": 194,
           "height": 53
         },
@@ -655,5 +1327,37 @@
         }
       }
     ]
-  }
+  },
+  "formulas": [
+    {
+      "name": "nozzleLeft",
+      "expression": "min(365, max(188, 295 + 8 * (x - 6.2) - 14 * (z - 12)))",
+      "bindings": {
+        "x": "geecs://JetStage/rbv/m1",
+        "z": "geecs://JetStage/rbv/m3"
+      }
+    },
+    {
+      "name": "nozzleTop",
+      "expression": "min(117, max(68, 90 + 5 * (x - 6.2) + 10 * (y + 7.9)))",
+      "bindings": {
+        "x": "geecs://JetStage/rbv/m1",
+        "y": "geecs://JetStage/rbv/m2"
+      }
+    },
+    {
+      "name": "bladeLeft",
+      "expression": "min(244, max(128, 209 - 14 * (b + 4.5)))",
+      "bindings": {
+        "b": "geecs://BladeStage/rbv/m2"
+      }
+    },
+    {
+      "name": "bladeTop",
+      "expression": "min(157, max(87, 97 + 9 * (b + 4.5)))",
+      "bindings": {
+        "b": "geecs://BladeStage/rbv/m2"
+      }
+    }
+  ]
 }

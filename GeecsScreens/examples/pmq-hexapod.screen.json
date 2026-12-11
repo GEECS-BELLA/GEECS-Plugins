@@ -87,7 +87,11 @@
           "pv": "geecs://Hexapod/dmov/X",
           "label": "X position motion",
           "fontSize": 17,
-          "foregroundColor": "#75d5ed"
+          "foregroundColor": "#75d5ed",
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
         }
       },
       {
@@ -151,7 +155,11 @@
           "pv": "geecs://Hexapod/dmov/Y",
           "label": "Y position motion",
           "fontSize": 17,
-          "foregroundColor": "#75d5ed"
+          "foregroundColor": "#75d5ed",
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
         }
       },
       {
@@ -215,7 +223,11 @@
           "pv": "geecs://Hexapod/dmov/Z",
           "label": "Z position motion",
           "fontSize": 17,
-          "foregroundColor": "#75d5ed"
+          "foregroundColor": "#75d5ed",
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
         }
       },
       {
@@ -279,7 +291,11 @@
           "pv": "geecs://Hexapod/dmov/U",
           "label": "U rotation motion",
           "fontSize": 17,
-          "foregroundColor": "#75d5ed"
+          "foregroundColor": "#75d5ed",
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
         }
       },
       {
@@ -343,7 +359,11 @@
           "pv": "geecs://Hexapod/dmov/V",
           "label": "V rotation motion",
           "fontSize": 17,
-          "foregroundColor": "#75d5ed"
+          "foregroundColor": "#75d5ed",
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
         }
       },
       {
@@ -407,7 +427,11 @@
           "pv": "geecs://Hexapod/dmov/W",
           "label": "W rotation motion",
           "fontSize": 17,
-          "foregroundColor": "#75d5ed"
+          "foregroundColor": "#75d5ed",
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
         }
       }
     ]

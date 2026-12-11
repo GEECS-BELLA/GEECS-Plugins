@@ -6,7 +6,7 @@
       "precision": 3
     },
     "geecs://Hexapod/dmov/X": {
-      "value": "Done",
+      "value": 1,
       "units": "",
       "precision": 0
     },
@@ -16,7 +16,7 @@
       "precision": 3
     },
     "geecs://Hexapod/dmov/Y": {
-      "value": "Done",
+      "value": 1,
       "units": "",
       "precision": 0
     },
@@ -26,7 +26,7 @@
       "precision": 3
     },
     "geecs://Hexapod/dmov/Z": {
-      "value": "Done",
+      "value": 1,
       "units": "",
       "precision": 0
     },
@@ -36,7 +36,7 @@
       "precision": 3
     },
     "geecs://Hexapod/dmov/U": {
-      "value": "Done",
+      "value": 1,
       "units": "",
       "precision": 0
     },
@@ -46,7 +46,7 @@
       "precision": 3
     },
     "geecs://Hexapod/dmov/V": {
-      "value": "Done",
+      "value": 1,
       "units": "",
       "precision": 0
     },
@@ -56,7 +56,7 @@
       "precision": 3
     },
     "geecs://Hexapod/dmov/W": {
-      "value": "Done",
+      "value": 1,
       "units": "",
       "precision": 0
     }
@@ -71,7 +71,7 @@
       "name": "Z moving",
       "channels": {
         "geecs://Hexapod/dmov/Z": {
-          "value": "Moving",
+          "value": 0,
           "units": "",
           "precision": 0
         }
