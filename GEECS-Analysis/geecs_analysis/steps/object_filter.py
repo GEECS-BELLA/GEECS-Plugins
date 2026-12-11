@@ -32,9 +32,10 @@ class ObjectFilterSpec(StepSpec):
         gt=0,
         lt=1,
         description=(
-            "Also require this fraction of the peak of the objects found at the "
-            "threshold (a hot pixel smaller than min_area is not the peak): the "
-            "level is the larger of the two (unset: the threshold alone)."
+            "Also require, of each object found at the threshold, this fraction "
+            "of that object's own peak: 0.5 sizes each object at its half "
+            "maximum, and one object's brightness never decides another's "
+            "(unset: the threshold alone)."
         ),
     )
     min_area: int = Field(
@@ -72,12 +73,14 @@ class ObjectFilterSpec(StepSpec):
 def object_filter(frame: Frame, spec: ObjectFilterSpec) -> Frame:
     """Zero the pixels outside the accepted objects, keeping the axes.
 
-    The level is the threshold, or the fraction of the peak when that is
-    higher. The peak is the largest pixel of the objects found at the
-    threshold, so a hot pixel that ``min_area`` drops never sets the level
-    (one that touches the spot is part of it: a ``median`` step before
-    this one removes those). Of two accepted objects of one area,
-    ``largest`` keeps the one met first, row by row.
+    Objects are found at the threshold. With a fraction, each is then cut
+    to its pixels at or above that fraction of its own peak, and the
+    objects are found again in what is left: sizes are measured there. A
+    bright object elsewhere (a hot pixel, a reflection) never sets another
+    object's level; a hot pixel that touches the spot is part of it and
+    sets the spot's (a ``median`` step before this one removes those). An
+    object whose peak is not finite is left as found. Of two accepted
+    objects of one area, ``largest`` keeps the one met first, row by row.
     """
     import numpy as np
 
@@ -85,10 +88,16 @@ def object_filter(frame: Frame, spec: ObjectFilterSpec) -> Frame:
 
     found = find_objects(frame.data, spec.threshold, spec.min_area)
     if spec.fraction is not None and found.objects:
-        peak = float(np.max(frame.data[found.mask()]))
-        level = spec.fraction * peak
-        if np.isfinite(level) and level > spec.threshold:
-            found = find_objects(frame.data, level, spec.min_area)
+        from scipy import ndimage
+
+        ids = [item.label for item in found.objects]
+        levels = np.full(found.labels.max() + 1, -np.inf)
+        peaks = np.asarray(ndimage.maximum(frame.data, found.labels, ids), dtype=float)
+        levels[ids] = np.where(np.isfinite(peaks), spec.fraction * peaks, -np.inf)
+        cut = (found.labels > 0) & (frame.data >= levels[found.labels])
+        found = find_objects(
+            np.where(cut, frame.data, np.nan), spec.threshold, spec.min_area
+        )
     low, high = spec.diameter
     accepted = tuple(
         item

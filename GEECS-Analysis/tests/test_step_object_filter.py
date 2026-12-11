@@ -121,12 +121,27 @@ def test_a_hot_pixel_never_sets_the_fractions_peak():
     assert clean.sum() > 0 and np.array_equal(with_hit, clean)
 
 
-def test_the_level_is_the_larger_of_threshold_and_fraction():
+def test_a_bright_rejected_object_never_sets_the_spots_level():
+    """Each object is cut at the fraction of its own peak: a small bright reflection does not delete the spot."""
+    y, x = np.indices(SHAPE)
+    spot = 1000.0 * np.exp(-((y - 30) ** 2 + (x - 40) ** 2) / (2 * 5.0**2))
+    both = spot.copy()
+    both[5:8, 5:7] = 4000.0  # six pixels: past min_area, below the diameter range
+    alone = run(Frame.from_array(spot), threshold=50, fraction=0.5, diameter=[6, 30]).data  # fmt: skip
+    kept = run(Frame.from_array(both), threshold=50, fraction=0.5, diameter=[6, 30]).data  # fmt: skip
+    assert alone.sum() > 0 and np.array_equal(kept, alone)
+    assert np.all(alone[alone > 0] >= 500.0)  # the spot at its half maximum
+
+
+def test_a_fraction_is_of_each_objects_own_peak_and_never_below_the_threshold():
     image = disc(SHAPE, (30, 40), 6, value=100.0) + disc(SHAPE, (10, 10), 4, value=30.0)
     frame = Frame.from_array(image)
     assert run(frame, threshold=20).data[10, 10] == 30  # both spots reach 20
-    assert run(frame, threshold=20, fraction=0.5).data[10, 10] == 0  # level 50
-    assert run(frame, threshold=60, fraction=0.1).data[10, 10] == 0  # level 60
+    # the dim spot is cut at half of its own 30, not of the bright spot's 100
+    assert run(frame, threshold=20, fraction=0.5).data[10, 10] == 30
+    assert (
+        run(frame, threshold=60, fraction=0.1).data[10, 10] == 0
+    )  # below the threshold
 
 
 def test_an_integer_image_is_filtered_as_the_float_frame_it_becomes():
