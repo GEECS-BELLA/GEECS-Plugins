@@ -81,7 +81,7 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ("roi: a second crop of an open first", "roi", ['[{"bounds":[[null,null],[10,null]],"step":"roi"},{"bounds":[[5,9],[1,4]],"step":"roi"}]'], {"x0": 11, "x1": 14, "y0": 5, "y1": 9}),
     ("roi: a step this page does not know before the crop: no box", "roi", ['[{"step":"flip"},{"bounds":[[1,9],[2,8]],"step":"roi"}]'], None),
     ("roi: a second crop after a rotation: no box", "roi", ['[{"bounds":[[1,9],[2,8]],"step":"roi"},{"step":"rotate"},{"bounds":[[0,2],[0,2]],"step":"roi"}]'], None),
-    ("roi: every step that keeps the geometry may come first", "roi", ['[{"step":"background_constant"},{"step":"background_frame"},{"step":"clip_above"},{"step":"clip_below"},{"step":"zero_below"},{"step":"median"},{"step":"gaussian"},{"step":"vignette"},{"step":"circular_mask"},{"step":"crosshair_mask"},{"bounds":[[1,9],[2,8]],"step":"roi"}]'], {"x0": 2, "x1": 8, "y0": 1, "y1": 9}),
+    ("roi: every step that keeps the geometry may come first", "roi", ['[{"step":"background_constant"},{"step":"background_frame"},{"step":"clip_above"},{"step":"clip_below"},{"step":"zero_below"},{"step":"median"},{"step":"gaussian"},{"step":"vignette"},{"step":"circular_mask"},{"step":"crosshair_mask"},{"step":"object_filter"},{"bounds":[[1,9],[2,8]],"step":"roi"}]'], {"x0": 2, "x1": 8, "y0": 1, "y1": 9}),
     ("cropOn: the stream's source is the frame's camera", "cropOn", [{"x0": 1}, "Cam1", "Cam1"], {"x0": 1}),
     ("cropOn: another device's stream: no box", "cropOn", [{"x0": 1}, "Cam2", "Cam1"], None),
     ("cropOn: the source unknown: the row's pairing is taken", "cropOn", [{"x0": 1}, None, "Cam1"], {"x0": 1}),

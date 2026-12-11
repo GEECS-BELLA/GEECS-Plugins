@@ -372,3 +372,69 @@ def test_a_file_too_long_to_serve_is_refused_only_with_live_steps(tmp_path, inst
     )
     with pytest.raises(LiveRecipeError, match="live_steps"):
         make(live)
+
+
+def expecting(tmp_path, instance) -> Analyzer:
+    """An analyzer whose recipe filters objects by size and says what beam it expects."""
+    recipe = {
+        **RECIPE,
+        "steps": [
+            {"step": "background_constant", "level": 10},
+            {"step": "object_filter", "threshold": 100, "diameter": [10, 40]},
+        ],
+        "measure": {
+            "kind": "beam",
+            "expect": {"threshold": 100, "total": [1000, None]},
+        },
+    }
+    (tmp_path / "expecting.yaml").write_text(yaml.safe_dump(recipe))
+    instance["recipe"] = "expecting.yaml"
+    instance["sample"]["elements"] = ["x_CoM", "y_CoM", "image_total", "beam_ok", "saturated_pixels"]  # fmt: skip
+    path = tmp_path / "expecting-instance.yaml"
+    path.write_text(yaml.safe_dump(instance))
+    return make(path)
+
+
+def test_the_expected_beam_posts_beam_ok(tmp_path, instance):
+    """A recipe's verdict is a scalar and a sample element like any other."""
+    analyzer = expecting(tmp_path, instance)
+    assert analyzer.sample_names[2:] == ("x_CoM", "y_CoM", "image_total", "beam_ok", "saturated_pixels")  # fmt: skip
+    data = spot()
+    data[5, 5] = 4000  # a hot pixel the filter removes
+    result = analyzer.analyze(RawFrame(data, 1, 0.0))
+    assert result.flags == 0 and result.error == ""
+    assert result.scalars["beam_ok"] == 1.0 and result.scalars["object_count"] == 1.0
+    assert result.sample[5] == 1.0
+    assert result.scalars["x_CoM"] == pytest.approx(70.0, abs=0.5)
+    offline = analyze_compiled(data, analyzer.recipe)
+    assert result.scalars["beam_ok"] == offline.scalars["beam_ok"]
+
+
+def test_a_wrong_beam_is_a_sample_element_never_a_flag(tmp_path, instance):
+    """Two spots: the analysis ran, no flag is set, beam_ok is 0 and every element is finite."""
+    analyzer = expecting(tmp_path, instance)
+    data = spot(centre=(40.0, 40.0)) + spot(centre=(120.0, 80.0)) - 10
+    result = analyzer.analyze(RawFrame(data.astype(np.uint16), 2, 0.0))
+    assert not result.flags & FLAG_NO_RESULT and result.error == ""
+    assert result.flags == 0
+    assert result.scalars["object_count"] == 2.0
+    assert result.scalars["beam_ok"] == 0.0 and result.sample[5] == 0.0
+    assert all(math.isfinite(element) for element in result.sample)
+
+
+def test_an_empty_frame_is_no_beam_by_the_no_beam_rule(tmp_path, instance):
+    """No beam stays the instance's rule on image_total; the verdict is 0 and finite."""
+    analyzer = expecting(tmp_path, instance)
+    result = analyzer.analyze(RawFrame(np.full((120, 160), 10, np.uint16), 3, 0.0))
+    assert result.flags == FLAG_NO_BEAM and result.error == ""
+    assert result.scalars["image_total"] == 0.0
+    assert result.scalars["beam_ok"] == 0.0 and result.scalars["object_count"] == 0.0
+    assert math.isfinite(result.sample[5])
+
+
+def test_beam_ok_is_nan_on_a_frame_the_analysis_raised_on(tmp_path, instance):
+    """NoResult: beam_ok is NaN like every recipe scalar, so a loop holds unless the element is 1."""
+    analyzer = expecting(tmp_path, instance)
+    result = analyzer.analyze(RawFrame(np.zeros((2, 3, 4), np.uint16), 4, 0.0))
+    assert result.flags & FLAG_NO_RESULT
+    assert math.isnan(result.scalars["beam_ok"]) and math.isnan(result.sample[5])

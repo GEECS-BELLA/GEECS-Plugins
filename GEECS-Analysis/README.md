@@ -36,6 +36,11 @@ Frames may contain NaN/Inf samples; each numerical operation retains its
 NumPy/SciPy semantics (for example, `zero_below` maps NaN to zero, as the
 legacy image threshold does). There is no general invalid-data cleanup.
 
+`object_filter` zeroes every pixel outside the connected objects (pixels at or
+above `threshold`, touching by a side or corner) whose equivalent diameter is
+within `diameter`; the `beam` measure's `expect` block reports whether the
+processed frame holds the expected beam (`beam_ok`).
+
 `circular_mask` uses a `(y, x)` center and local sample indices by default;
 `units: axis` uses physical coordinates. It preserves the image axes.
 `interpolate` resamples a trace onto `count` uniformly spaced coordinates,
