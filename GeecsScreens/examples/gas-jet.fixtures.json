@@ -54,6 +54,18 @@
       "value": 1,
       "units": "",
       "precision": 0
+    },
+    "geecs://LaserStatus/present": {
+      "value": 0,
+      "units": "",
+      "precision": 0,
+      "state": "unknown"
+    },
+    "geecs://LaserStatus/energy_mode": {
+      "value": 0,
+      "units": "",
+      "precision": 0,
+      "state": "unknown"
     }
   },
   "targets": [
@@ -227,6 +239,71 @@
           "value": 13,
           "units": "mm",
           "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Laser absent",
+      "channels": {
+        "geecs://LaserStatus/present": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Laser present · low power",
+      "channels": {
+        "geecs://LaserStatus/present": {
+          "value": 1,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://LaserStatus/energy_mode": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Laser present · 40 mJ",
+      "channels": {
+        "geecs://LaserStatus/present": {
+          "value": 1,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://LaserStatus/energy_mode": {
+          "value": 1,
+          "units": "",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Laser present · 2.5 J",
+      "channels": {
+        "geecs://LaserStatus/present": {
+          "value": 1,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://LaserStatus/energy_mode": {
+          "value": 2,
+          "units": "",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Laser mode known · presence unknown",
+      "channels": {
+        "geecs://LaserStatus/energy_mode": {
+          "value": 2,
+          "units": "",
+          "precision": 0
         }
       }
     }

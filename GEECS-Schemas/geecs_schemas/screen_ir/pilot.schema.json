@@ -105,7 +105,7 @@
       ],
       "additionalProperties": false
     },
-    "illustrationAsset": { "enum": ["nozzle", "blade", "plume"] },
+    "illustrationAsset": { "enum": ["nozzle", "blade", "plume", "laser"] },
     "positiveNumber": { "type": "number", "exclusiveMinimum": 0 },
     "geecs-illustration": {
       "type": "object",

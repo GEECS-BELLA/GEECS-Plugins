@@ -4,8 +4,9 @@ import { widgetRegistry } from '@slaclab/canopy-screen-widgets';
 import nozzle from './illustrations/nozzle.svg';
 import blade from './illustrations/blade.svg';
 import plume from './illustrations/plume.svg';
+import laser from './illustrations/laser.svg';
 
-const illustrations = { nozzle, blade, plume };
+const illustrations = { nozzle, blade, plume, laser };
 
 export const ScreenContext = createContext(null);
 

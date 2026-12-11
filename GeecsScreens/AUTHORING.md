@@ -180,3 +180,9 @@ An offline fixture can declare an `echo` mapping from a command target to a nume
 readback to model an immediate response. Only an accepted preview command updates
 that local value. Switching fixtures resets the simulation. Other fixtures retain
 their supplied readbacks, including after a command.
+
+The laser path marks a fixed reference. The beam overlay requires an explicit
+presence readback at the interaction point. Energy mode is separate; a known
+mode can coexist with unknown presence. Both signals in the gas-jet example are
+synthetic placeholders for backend composites. The mode's mJ and J labels name
+nominal settings. Pulse-resolved energy would require its own measurement.

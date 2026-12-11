@@ -150,7 +150,7 @@ test('jet geometry follows independent readbacks in facility coordinates', async
 test('simulated nozzle, blade and gas plume respond only to their own inputs', async ({ page }) => {
   await page.goto('http://127.0.0.1:5418/#panel=gas-jet');
   const fixture = page.getByLabel('Offline fixture');
-  const plume = page.getByRole('img', { name: 'Illustrated gas plume', exact: true });
+  const plume = page.getByRole('img', { name: 'Commanded gas plume', exact: true });
   const nozzle = page.locator('[data-shape="nozzle"]');
   const position = () => nozzle.evaluate(node => {
     const box = node.getBoundingClientRect();
@@ -186,5 +186,29 @@ test('simulated nozzle, blade and gas plume respond only to their own inputs', a
   await expect.poll(async () => (await position())[0]).toBeLessThan(beyond[0]);
   await fixture.selectOption({ label: 'Trigger amplitude unknown' });
   await expect(plume).toHaveCount(0);
-  await expect(page.getByRole('img', { name: 'Illustrated gas plume unknown' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Commanded gas plume unknown' })).toBeVisible();
+});
+
+test('simulated laser presence at the jet is independent of energy mode and gas commands', async ({ page }) => {
+  await page.goto('http://127.0.0.1:5418/#panel=gas-jet');
+  const fixture = page.getByLabel('Offline fixture');
+  const beam = page.locator('[data-shape="laserBeam"]');
+  const presence = page.getByLabel('Beam at jet', { exact: true });
+  const mode = page.getByLabel('Laser mode', { exact: true });
+  await expect(presence).toHaveText('Unknown');
+  await page.getByRole('button', { name: 'On (4 V)', exact: true }).click();
+  await expect(beam).toHaveCount(0);
+  await fixture.selectOption({ label: 'Laser mode known · presence unknown' });
+  await expect(mode).toHaveText('2.5 J');
+  await expect(presence).toHaveText('Unknown');
+  await expect(beam).toHaveCount(0);
+  for (const level of ['low power', '40 mJ', '2.5 J']) {
+    await fixture.selectOption({ label: 'Laser present · ' + level });
+    await expect(presence).toHaveText('Present');
+    await expect(mode).toHaveText(level === 'low power' ? 'Low power' : level);
+    await expect(beam).toBeVisible();
+  }
+  await fixture.selectOption({ label: 'Laser absent' });
+  await expect(presence).toHaveText('Absent');
+  await expect(beam).toHaveCount(0);
 });

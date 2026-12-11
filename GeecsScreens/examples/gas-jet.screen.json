@@ -292,7 +292,7 @@
           "height": 22
         },
         "props": {
-          "text": "Jet assembly · side view from +X",
+          "text": "Jet assembly · view along X",
           "fontSize": 17,
           "foregroundColor": "#e9f1f6"
         }
@@ -313,22 +313,6 @@
         }
       },
       {
-        "id": "beamHalo",
-        "type": "rectangle",
-        "geometry": {
-          "x": 40,
-          "y": 108,
-          "width": 509,
-          "height": 7
-        },
-        "props": {
-          "fill": true,
-          "fillColor": "#512c35",
-          "lineColor": "#512c35",
-          "lineWidth": 0
-        }
-      },
-      {
         "id": "beam",
         "type": "rectangle",
         "geometry": {
@@ -339,8 +323,8 @@
         },
         "props": {
           "fill": true,
-          "fillColor": "#ff6c70",
-          "lineColor": "#ff6c70",
+          "fillColor": "#4e6473",
+          "lineColor": "#4e6473",
           "lineWidth": 0
         }
       },
@@ -356,7 +340,24 @@
         "props": {
           "text": "▸",
           "fontSize": 21,
-          "foregroundColor": "#ff777a"
+          "foregroundColor": "#8799a5"
+        }
+      },
+      {
+        "id": "laserBeam",
+        "type": "geecs-illustration",
+        "geometry": {
+          "x": 40,
+          "y": 103,
+          "width": 510,
+          "height": 18
+        },
+        "props": {
+          "asset": "laser",
+          "label": "Laser present at jet",
+          "gate": "geecs://LaserStatus/present",
+          "offValue": 0,
+          "onValue": 1
         }
       },
       {
@@ -369,9 +370,9 @@
           "height": 20
         },
         "props": {
-          "text": "Laser  →  downstream",
+          "text": "Laser path  →  downstream",
           "fontSize": 13,
-          "foregroundColor": "#ff9393"
+          "foregroundColor": "#a9b6c0"
         }
       },
       {
@@ -415,7 +416,7 @@
           "height": 25
         },
         "props": {
-          "text": "⊙   +X   Toward viewer / parking lot",
+          "text": "+X   Toward parking lot · depth",
           "fontSize": 15,
           "foregroundColor": "#c3d4df"
         }
@@ -503,7 +504,7 @@
             },
             "props": {
               "asset": "plume",
-              "label": "Illustrated gas plume",
+              "label": "Commanded gas plume",
               "intensity": "geecs://PressureControl/readback",
               "fullScale": 4,
               "gate": "geecs://JetTrigger/readback",
@@ -1258,6 +1259,77 @@
           "text": "Trigger and voltage model · flow unmeasured",
           "fontSize": 12,
           "foregroundColor": "#adcad7"
+        }
+      },
+      {
+        "id": "laserLabel0",
+        "type": "text-label",
+        "geometry": {
+          "x": 623,
+          "y": 306,
+          "width": 107,
+          "height": 23
+        },
+        "props": {
+          "text": "Beam at jet",
+          "fontSize": 15,
+          "foregroundColor": "#acbdca"
+        }
+      },
+      {
+        "id": "laserValue0",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 740,
+          "y": 306,
+          "width": 143,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://LaserStatus/present",
+          "label": "Beam at jet",
+          "fontSize": 16,
+          "foregroundColor": "#e8eff3",
+          "labels": {
+            "0": "Absent",
+            "1": "Present"
+          }
+        }
+      },
+      {
+        "id": "laserLabel1",
+        "type": "text-label",
+        "geometry": {
+          "x": 623,
+          "y": 335,
+          "width": 107,
+          "height": 23
+        },
+        "props": {
+          "text": "Laser mode",
+          "fontSize": 15,
+          "foregroundColor": "#acbdca"
+        }
+      },
+      {
+        "id": "laserValue1",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 740,
+          "y": 335,
+          "width": 143,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://LaserStatus/energy_mode",
+          "label": "Laser mode",
+          "fontSize": 16,
+          "foregroundColor": "#e8eff3",
+          "labels": {
+            "0": "Low power",
+            "1": "40 mJ",
+            "2": "2.5 J"
+          }
         }
       }
     ]
