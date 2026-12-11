@@ -1,0 +1,42 @@
+{
+  "channels": {
+    "geecs://SteeringH/current": {
+      "value": 0.412,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://SteeringV/current": {
+      "value": -0.087,
+      "units": "A",
+      "precision": 3
+    }
+  },
+  "cases": [
+    {
+      "name": "Live currents",
+      "channels": {}
+    },
+    {
+      "name": "Horizontal current stale",
+      "channels": {
+        "geecs://SteeringH/current": {
+          "value": 0.4,
+          "units": "A",
+          "precision": 3,
+          "state": "stale"
+        }
+      }
+    },
+    {
+      "name": "Vertical current unknown",
+      "channels": {
+        "geecs://SteeringV/current": {
+          "value": -0.087,
+          "units": "A",
+          "precision": 3,
+          "state": "unknown"
+        }
+      }
+    }
+  ]
+}
