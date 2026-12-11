@@ -25,6 +25,8 @@ numpy = ">=1.24"
 geecs-schemas = { path = "../GEECS-Schemas", develop = true }
 # The kit and the FastAPI glue every surface shares. Imported, never copied.
 geecs-web-theme = { path = "../GeecsWebTheme", develop = true, extras = ["web"] }
+# http_pool.ReclaimingPool subclasses httpcore's pool (until encode/httpcore#1093 is released).
+httpcore = "^1.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = ">=8.0"
