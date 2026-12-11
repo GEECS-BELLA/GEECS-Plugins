@@ -166,6 +166,23 @@ screen names and fetches the corresponding IR documents from the configured
 experiment. Give elements the same optional `group` name to display their
 panels together in beam order. Selecting another member highlights its card.
 
+### Compose an assembly in an offline overview
+
+An offline overview element may use `"assembly": "diagnostic-station"` in place of
+`"screen"`. Use the assembly basename as the selection ID, including in `initial`.
+The sibling file `diagnostic-station.assembly.json` lists its child screens in display order.
+
+```json
+{"title": "Diagnostic station", "components": ["position", "signal"]}
+```
+
+Place each child's ordinary `.screen.json` and `.fixtures.json` beside the overview.
+Use unique lowercase, hyphen-separated child names within each assembly. Other
+assemblies can reference the same child. Each child renders its own fixture picker
+and keeps its own simulated state. Reload restores the last selected child's fixture.
+Run `pnpm check` and `pnpm preview` on the overview as usual. The live viewer uses
+screen references; assembly references are currently for offline authoring.
+
 ### Moving illustrations
 
 The [moving-drawing test document](tests/data/moving-drawing.screen.json) and its [fixtures](tests/data/moving-drawing.fixtures.json) show the syntax for rules, gates and simulated command echo.

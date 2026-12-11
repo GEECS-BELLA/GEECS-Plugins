@@ -1,4 +1,4 @@
-import { overviewScreens } from './overview.mjs';
+import { offlineOverview, validateAssembly } from './overview.mjs';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -13,13 +13,44 @@ export async function loadDocuments(screenPath) {
 }
 
 export async function loadOverview(path, watch = () => {}) {
-  const overview = JSON.parse(await readFile(path, 'utf8'));
+  const { overview, names, assemblies } = offlineOverview(JSON.parse(await readFile(path, 'utf8')));
+  const files = new Set([path]);
+  const leaves = new Map();
+  function sibling(name, suffix) {
+    const file = join(dirname(path), name + suffix);
+    files.add(file);
+    return file;
+  }
+  function registerScreen(name) {
+    const file = sibling(name, '.screen.json');
+    sibling(name, '.fixtures.json');
+    return file;
+  }
+  for (const name of names) {
+    if (assemblies.has(name)) sibling(name, '.assembly.json');
+    else registerScreen(name);
+  }
+  watch([...files]);
+  async function panel(name) {
+    if (!leaves.has(name)) {
+      const { screen, fixtures } = await loadDocuments(registerScreen(name));
+      leaves.set(name, { screen, fixtures: expandFixtures(fixtures) });
+    }
+    return leaves.get(name);
+  }
   const panels = Object.create(null);
-  const bases = new Map(Array.from(overviewScreens(overview, /^[a-z0-9]+(?:-[a-z0-9]+)*$/), name => [name, join(dirname(path), name)]));
-  watch([path, ...Array.from(bases.values()).flatMap(base => [base + '.screen.json', base + '.fixtures.json'])]);
-  for (const [screen, base] of bases) {
-    const docs = await loadDocuments(base + '.screen.json');
-    panels[screen] = { screen: docs.screen, fixtures: expandFixtures(docs.fixtures) };
+  for (const name of names) {
+    if (!assemblies.has(name)) {
+      panels[name] = await panel(name);
+      continue;
+    }
+    const manifest = JSON.parse(await readFile(sibling(name, '.assembly.json'), 'utf8'));
+    const { title, components } = validateAssembly(name, manifest);
+    components.forEach(registerScreen);
+    watch([...files]);
+    const children = [];
+    for (const id of components) children.push({ id, ...await panel(id) });
+    panels[name] = { title, components: children };
   }
   return { overview, panels };
 }
