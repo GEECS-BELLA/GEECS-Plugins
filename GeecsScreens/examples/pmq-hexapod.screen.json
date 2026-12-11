@@ -68,7 +68,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisX/readback",
+          "pv": "geecs://Hexapod/rbv/X",
           "label": "X position readback",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -84,7 +84,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisX/state",
+          "pv": "geecs://Hexapod/dmov/X",
           "label": "X position motion",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -132,7 +132,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisY/readback",
+          "pv": "geecs://Hexapod/rbv/Y",
           "label": "Y position readback",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -148,7 +148,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisY/state",
+          "pv": "geecs://Hexapod/dmov/Y",
           "label": "Y position motion",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -196,7 +196,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisZ/readback",
+          "pv": "geecs://Hexapod/rbv/Z",
           "label": "Z position readback",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -212,7 +212,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisZ/state",
+          "pv": "geecs://Hexapod/dmov/Z",
           "label": "Z position motion",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -260,7 +260,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisU/readback",
+          "pv": "geecs://Hexapod/rbv/U",
           "label": "U rotation readback",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -276,7 +276,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisU/state",
+          "pv": "geecs://Hexapod/dmov/U",
           "label": "U rotation motion",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -324,7 +324,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisV/readback",
+          "pv": "geecs://Hexapod/rbv/V",
           "label": "V rotation readback",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -340,7 +340,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisV/state",
+          "pv": "geecs://Hexapod/dmov/V",
           "label": "V rotation motion",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -388,7 +388,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisW/readback",
+          "pv": "geecs://Hexapod/rbv/W",
           "label": "W rotation readback",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -404,7 +404,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://AxisW/state",
+          "pv": "geecs://Hexapod/dmov/W",
           "label": "W rotation motion",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"

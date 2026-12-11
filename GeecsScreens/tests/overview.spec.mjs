@@ -82,6 +82,19 @@ test('transport detail panels show axis motion, timing freshness and individual 
   await nav.getByRole('button', { name: 'Gas jet', exact: true }).click();
   await expect(page.getByLabel('Pressure control voltage readback')).toHaveText('2.40 V');
   await expect(page.getByLabel('Valve opening duration readback')).toHaveText('0.002000 s');
+  for (const [axis, value] of [['Jet X', '6.200'], ['Jet Y', '-7.900'], ['Jet Z', '12.000'], ['Jet blade', '-4.500']]) {
+    await expect(page.getByLabel(axis + ' readback')).toHaveText(value + ' mm');
+    await expect(page.getByRole('spinbutton', { name: axis + ' setpoint (mm)' })).toBeEnabled();
+  }
+  await fixture.selectOption({ label: 'Blade position unknown' });
+  await expect(page.getByRole('spinbutton', { name: 'Jet blade setpoint (mm)' })).toBeDisabled();
+  await expect(page.getByRole('spinbutton', { name: 'Jet Y setpoint (mm)' })).toBeEnabled();
+  for (const [button, value] of [['Off (0.5 V)', 0.5], ['On (4 V)', 4]]) {
+    await page.getByRole('button', { name: button, exact: true }).click();
+    await expect(page.locator('footer')).toContainText('geecs://JetTrigger/target ← ' + value);
+  }
+  await fixture.selectOption({ label: 'Trigger off' });
+  await expect(page.getByLabel('Trigger amplitude readback')).toHaveText('0.5 V');
   await fixture.selectOption({ label: 'Timing readback stale' });
   await expect(page.getByRole('spinbutton', { name: 'Valve opening duration setpoint (s)' })).toBeDisabled();
   await expect(page.getByRole('spinbutton', { name: 'Pressure control voltage setpoint (V)' })).toBeEnabled();

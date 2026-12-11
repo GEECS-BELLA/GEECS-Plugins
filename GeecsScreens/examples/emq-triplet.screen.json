@@ -68,7 +68,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://Quad1/readback",
+          "pv": "geecs://Triplet/current_ch1",
           "label": "Q1 current readback",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -84,7 +84,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://Quad1/state",
+          "pv": "geecs://Triplet/state_ch1",
           "label": "Q1 current sequence",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -100,8 +100,8 @@
           "height": 53
         },
         "props": {
-          "target": "geecs://Quad1/target",
-          "readback": "geecs://Quad1/readback",
+          "target": "geecs://Triplet/current_limit_ch1_sp",
+          "readback": "geecs://Triplet/current_settled_ch1",
           "label": "Q1 current setpoint (A)"
         }
       },
@@ -147,7 +147,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://Quad2/readback",
+          "pv": "geecs://Triplet/current_ch2",
           "label": "Q2 current readback",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -163,7 +163,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://Quad2/state",
+          "pv": "geecs://Triplet/state_ch2",
           "label": "Q2 current sequence",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -179,8 +179,8 @@
           "height": 53
         },
         "props": {
-          "target": "geecs://Quad2/target",
-          "readback": "geecs://Quad2/readback",
+          "target": "geecs://Triplet/current_limit_ch2_sp",
+          "readback": "geecs://Triplet/current_settled_ch2",
           "label": "Q2 current setpoint (A)"
         }
       },
@@ -226,7 +226,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://Quad3/readback",
+          "pv": "geecs://Triplet/current_ch3",
           "label": "Q3 current readback",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -242,7 +242,7 @@
           "height": 23
         },
         "props": {
-          "pv": "geecs://Quad3/state",
+          "pv": "geecs://Triplet/state_ch3",
           "label": "Q3 current sequence",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
@@ -258,8 +258,8 @@
           "height": 53
         },
         "props": {
-          "target": "geecs://Quad3/target",
-          "readback": "geecs://Quad3/readback",
+          "target": "geecs://Triplet/current_limit_ch3_sp",
+          "readback": "geecs://Triplet/current_settled_ch3",
           "label": "Q3 current setpoint (A)"
         }
       }

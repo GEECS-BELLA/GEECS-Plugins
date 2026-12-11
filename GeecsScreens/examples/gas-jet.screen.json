@@ -8,8 +8,8 @@
       "type": "geecs-example"
     },
     "size": {
-      "width": 688,
-      "height": 160
+      "width": 912,
+      "height": 366
     }
   },
   "macros": [],
@@ -19,19 +19,34 @@
     "geometry": {
       "x": 0,
       "y": 0,
-      "width": 688,
-      "height": 160
+      "width": 912,
+      "height": 366
     },
     "props": {
       "backgroundColor": "#0d1015"
     },
     "children": [
       {
+        "id": "gasHeading",
+        "type": "text-label",
+        "geometry": {
+          "x": 12,
+          "y": 9,
+          "width": 740,
+          "height": 22
+        },
+        "props": {
+          "text": "Pressure and timing",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
         "id": "PressureControlCard",
         "type": "rectangle",
         "geometry": {
           "x": 12,
-          "y": 12,
+          "y": 39,
           "width": 216,
           "height": 136
         },
@@ -48,7 +63,7 @@
         "type": "text-label",
         "geometry": {
           "x": 24,
-          "y": 20,
+          "y": 47,
           "width": 192,
           "height": 21
         },
@@ -63,7 +78,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 24,
-          "y": 45,
+          "y": 72,
           "width": 190,
           "height": 23
         },
@@ -79,7 +94,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 24,
-          "y": 92,
+          "y": 119,
           "width": 194,
           "height": 53
         },
@@ -94,7 +109,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 236,
-          "y": 12,
+          "y": 39,
           "width": 216,
           "height": 136
         },
@@ -111,7 +126,7 @@
         "type": "text-label",
         "geometry": {
           "x": 248,
-          "y": 20,
+          "y": 47,
           "width": 192,
           "height": 21
         },
@@ -126,7 +141,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 248,
-          "y": 45,
+          "y": 72,
           "width": 190,
           "height": 23
         },
@@ -142,7 +157,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 248,
-          "y": 92,
+          "y": 119,
           "width": 194,
           "height": 53
         },
@@ -157,7 +172,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 460,
-          "y": 12,
+          "y": 39,
           "width": 216,
           "height": 136
         },
@@ -174,7 +189,7 @@
         "type": "text-label",
         "geometry": {
           "x": 472,
-          "y": 20,
+          "y": 47,
           "width": 192,
           "height": 21
         },
@@ -189,7 +204,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 472,
-          "y": 45,
+          "y": 72,
           "width": 190,
           "height": 23
         },
@@ -198,6 +213,305 @@
           "label": "Trigger amplitude readback",
           "fontSize": 17,
           "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "stageHeading",
+        "type": "text-label",
+        "geometry": {
+          "x": 12,
+          "y": 185,
+          "width": 740,
+          "height": 22
+        },
+        "props": {
+          "text": "Jet positioning",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "JetXCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 12,
+          "y": 213,
+          "width": 216,
+          "height": 136
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#191d25",
+          "lineColor": "#29313c",
+          "lineWidth": 1,
+          "cornerRadius": 8
+        }
+      },
+      {
+        "id": "JetXName",
+        "type": "text-label",
+        "geometry": {
+          "x": 24,
+          "y": 221,
+          "width": 192,
+          "height": 21
+        },
+        "props": {
+          "text": "Jet X",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "JetXValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 24,
+          "y": 246,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://JetStage/rbv/m1",
+          "label": "Jet X readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "JetXSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 24,
+          "y": 293,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/val/m1",
+          "readback": "geecs://JetStage/rbv/m1",
+          "label": "Jet X setpoint (mm)"
+        }
+      },
+      {
+        "id": "JetYCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 236,
+          "y": 213,
+          "width": 216,
+          "height": 136
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#191d25",
+          "lineColor": "#29313c",
+          "lineWidth": 1,
+          "cornerRadius": 8
+        }
+      },
+      {
+        "id": "JetYName",
+        "type": "text-label",
+        "geometry": {
+          "x": 248,
+          "y": 221,
+          "width": 192,
+          "height": 21
+        },
+        "props": {
+          "text": "Jet Y",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "JetYValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 246,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://JetStage/rbv/m2",
+          "label": "Jet Y readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "JetYSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 248,
+          "y": 293,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/val/m2",
+          "readback": "geecs://JetStage/rbv/m2",
+          "label": "Jet Y setpoint (mm)"
+        }
+      },
+      {
+        "id": "JetZCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 460,
+          "y": 213,
+          "width": 216,
+          "height": 136
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#191d25",
+          "lineColor": "#29313c",
+          "lineWidth": 1,
+          "cornerRadius": 8
+        }
+      },
+      {
+        "id": "JetZName",
+        "type": "text-label",
+        "geometry": {
+          "x": 472,
+          "y": 221,
+          "width": 192,
+          "height": 21
+        },
+        "props": {
+          "text": "Jet Z",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "JetZValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 472,
+          "y": 246,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://JetStage/rbv/m3",
+          "label": "Jet Z readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "JetZSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 472,
+          "y": 293,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/val/m3",
+          "readback": "geecs://JetStage/rbv/m3",
+          "label": "Jet Z setpoint (mm)"
+        }
+      },
+      {
+        "id": "JetBladeCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 684,
+          "y": 213,
+          "width": 216,
+          "height": 136
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#191d25",
+          "lineColor": "#29313c",
+          "lineWidth": 1,
+          "cornerRadius": 8
+        }
+      },
+      {
+        "id": "JetBladeName",
+        "type": "text-label",
+        "geometry": {
+          "x": 696,
+          "y": 221,
+          "width": 192,
+          "height": 21
+        },
+        "props": {
+          "text": "Jet blade",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "JetBladeValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 696,
+          "y": 246,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://BladeStage/rbv/m2",
+          "label": "Jet blade readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "JetBladeSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 696,
+          "y": 293,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://BladeStage/val/m2",
+          "readback": "geecs://BladeStage/rbv/m2",
+          "label": "Jet blade setpoint (mm)"
+        }
+      },
+      {
+        "id": "triggerOff",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 472,
+          "y": 119,
+          "width": 94,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetTrigger/target",
+          "readback": "geecs://JetTrigger/readback",
+          "label": "Off (0.5 V)",
+          "value": 0.5
+        }
+      },
+      {
+        "id": "triggerOn",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 569,
+          "y": 119,
+          "width": 94,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetTrigger/target",
+          "readback": "geecs://JetTrigger/readback",
+          "label": "On (4 V)",
+          "value": 4
         }
       }
     ]

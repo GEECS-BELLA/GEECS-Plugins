@@ -14,11 +14,36 @@
       "value": 4,
       "units": "V",
       "precision": 1
+    },
+    "geecs://JetStage/rbv/m1": {
+      "value": 6.2,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://JetStage/rbv/m2": {
+      "value": -7.9,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://JetStage/rbv/m3": {
+      "value": 12,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://BladeStage/rbv/m2": {
+      "value": -4.5,
+      "units": "mm",
+      "precision": 3
     }
   },
   "targets": [
     "geecs://PressureControl/target",
-    "geecs://ValveTiming/target"
+    "geecs://ValveTiming/target",
+    "geecs://JetStage/val/m1",
+    "geecs://JetStage/val/m2",
+    "geecs://JetStage/val/m3",
+    "geecs://BladeStage/val/m2",
+    "geecs://JetTrigger/target"
   ],
   "cases": [
     {
@@ -33,6 +58,27 @@
           "units": "s",
           "precision": 6,
           "state": "stale"
+        }
+      }
+    },
+    {
+      "name": "Blade position unknown",
+      "channels": {
+        "geecs://BladeStage/rbv/m2": {
+          "value": -4.5,
+          "units": "mm",
+          "precision": 3,
+          "state": "unknown"
+        }
+      }
+    },
+    {
+      "name": "Trigger off",
+      "channels": {
+        "geecs://JetTrigger/readback": {
+          "value": 0.5,
+          "units": "V",
+          "precision": 1
         }
       }
     }

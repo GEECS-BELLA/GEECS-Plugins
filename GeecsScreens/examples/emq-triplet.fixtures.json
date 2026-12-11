@@ -1,40 +1,55 @@
 {
   "channels": {
-    "geecs://Quad1/readback": {
+    "geecs://Triplet/current_ch1": {
       "value": 2.14,
       "units": "A",
       "precision": 3
     },
-    "geecs://Quad1/state": {
+    "geecs://Triplet/state_ch1": {
       "value": "Idle",
       "units": "",
       "precision": 0
     },
-    "geecs://Quad2/readback": {
+    "geecs://Triplet/current_ch2": {
       "value": -3.01,
       "units": "A",
       "precision": 3
     },
-    "geecs://Quad2/state": {
+    "geecs://Triplet/state_ch2": {
       "value": "Idle",
       "units": "",
       "precision": 0
     },
-    "geecs://Quad3/readback": {
+    "geecs://Triplet/current_ch3": {
       "value": 1.87,
       "units": "A",
       "precision": 3
     },
-    "geecs://Quad3/state": {
+    "geecs://Triplet/state_ch3": {
       "value": "Idle",
       "units": "",
       "precision": 0
+    },
+    "geecs://Triplet/current_settled_ch1": {
+      "value": 2.14,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://Triplet/current_settled_ch2": {
+      "value": -3.01,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://Triplet/current_settled_ch3": {
+      "value": 1.87,
+      "units": "A",
+      "precision": 3
     }
   },
   "targets": [
-    "geecs://Quad1/target",
-    "geecs://Quad2/target",
-    "geecs://Quad3/target"
+    "geecs://Triplet/current_limit_ch1_sp",
+    "geecs://Triplet/current_limit_ch2_sp",
+    "geecs://Triplet/current_limit_ch3_sp"
   ],
   "cases": [
     {
@@ -44,21 +59,23 @@
     {
       "name": "Q2 changing polarity",
       "channels": {
-        "geecs://Quad2/readback": {
+        "geecs://Triplet/current_ch2": {
           "value": 0.0,
           "units": "A",
           "precision": 3
         },
-        "geecs://Quad2/state": {
+        "geecs://Triplet/state_ch2": {
           "value": "Switching polarity",
           "units": "",
           "precision": 0
+        },
+        "geecs://Triplet/current_settled_ch2": {
+          "value": -3.01,
+          "units": "A",
+          "precision": 3,
+          "state": "unknown"
         }
-      },
-      "targets": [
-        "geecs://Quad1/target",
-        "geecs://Quad3/target"
-      ]
+      }
     }
   ]
 }

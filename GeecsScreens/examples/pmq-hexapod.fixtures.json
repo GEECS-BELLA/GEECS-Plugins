@@ -1,61 +1,61 @@
 {
   "channels": {
-    "geecs://AxisX/readback": {
+    "geecs://Hexapod/rbv/X": {
       "value": 0.012,
       "units": "mm",
       "precision": 3
     },
-    "geecs://AxisX/state": {
+    "geecs://Hexapod/dmov/X": {
       "value": "Done",
       "units": "",
       "precision": 0
     },
-    "geecs://AxisY/readback": {
+    "geecs://Hexapod/rbv/Y": {
       "value": -0.004,
       "units": "mm",
       "precision": 3
     },
-    "geecs://AxisY/state": {
+    "geecs://Hexapod/dmov/Y": {
       "value": "Done",
       "units": "",
       "precision": 0
     },
-    "geecs://AxisZ/readback": {
+    "geecs://Hexapod/rbv/Z": {
       "value": 18.3,
       "units": "mm",
       "precision": 3
     },
-    "geecs://AxisZ/state": {
+    "geecs://Hexapod/dmov/Z": {
       "value": "Done",
       "units": "",
       "precision": 0
     },
-    "geecs://AxisU/readback": {
+    "geecs://Hexapod/rbv/U": {
       "value": 0,
       "units": "°",
       "precision": 3
     },
-    "geecs://AxisU/state": {
+    "geecs://Hexapod/dmov/U": {
       "value": "Done",
       "units": "",
       "precision": 0
     },
-    "geecs://AxisV/readback": {
+    "geecs://Hexapod/rbv/V": {
       "value": 0.01,
       "units": "°",
       "precision": 3
     },
-    "geecs://AxisV/state": {
+    "geecs://Hexapod/dmov/V": {
       "value": "Done",
       "units": "",
       "precision": 0
     },
-    "geecs://AxisW/readback": {
+    "geecs://Hexapod/rbv/W": {
       "value": 0,
       "units": "°",
       "precision": 3
     },
-    "geecs://AxisW/state": {
+    "geecs://Hexapod/dmov/W": {
       "value": "Done",
       "units": "",
       "precision": 0
@@ -70,7 +70,7 @@
     {
       "name": "Z moving",
       "channels": {
-        "geecs://AxisZ/state": {
+        "geecs://Hexapod/dmov/Z": {
           "value": "Moving",
           "units": "",
           "precision": 0
