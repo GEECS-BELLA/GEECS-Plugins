@@ -88,13 +88,12 @@ def object_filter(frame: Frame, spec: ObjectFilterSpec) -> Frame:
 
     found = find_objects(frame.data, spec.threshold, spec.min_area)
     if spec.fraction is not None and found.objects:
-        from scipy import ndimage
-
-        ids = [item.label for item in found.objects]
-        levels = np.full(found.labels.max() + 1, -np.inf)
-        peaks = np.asarray(ndimage.maximum(frame.data, found.labels, ids), dtype=float)
-        levels[ids] = np.where(np.isfinite(peaks), spec.fraction * peaks, -np.inf)
-        cut = (found.labels > 0) & (frame.data >= levels[found.labels])
+        # each object's peak, over the labelled pixels alone (cheap on a full frame)
+        inside = found.labels > 0
+        peaks = np.full(found.labels.max() + 1, -np.inf)
+        np.maximum.at(peaks, found.labels[inside], frame.data[inside])
+        levels = np.where(np.isfinite(peaks), spec.fraction * peaks, -np.inf)
+        cut = inside & (frame.data >= levels[found.labels])
         found = find_objects(
             np.where(cut, frame.data, np.nan), spec.threshold, spec.min_area
         )
