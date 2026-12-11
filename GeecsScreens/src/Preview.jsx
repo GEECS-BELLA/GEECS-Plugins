@@ -68,22 +68,27 @@ class PreviewError extends React.Component {
   }
 }
 
-export function Preview({ screen, fixtures }) {
+export function Preview({ screen, fixtures, embedded = false }) {
   const [index, setIndex] = useState(() => {
-    const name = new URLSearchParams(location.hash.slice(1)).get('fixture');
+    const hash = new URLSearchParams(location.hash.slice(1));
+    if (embedded && hash.get('panel') !== embedded) return 0;
+    const name = hash.get('fixture');
     return Math.max(0, fixtures.findIndex(item => item.name === name));
   });
   function selectFixture(event) {
     const next = Number(event.target.value);
-    history.replaceState(null, '', '#' + new URLSearchParams({ fixture: fixtures[next].name }));
+    const hash = new URLSearchParams({ fixture: fixtures[next].name });
+    if (embedded) hash.set('panel', embedded);
+    history.replaceState(null, '', '#' + hash);
     setIndex(next);
   }
   const fixture = fixtures[index];
   const { pv, formulas } = React.useMemo(() => fixtureServices(fixture.channels), [fixture]);
-  return <Session key={fixture.name} {...{ screen, fixture, fixtures, index, selectFixture, pv, formulas }} />;
+  return <Session key={fixture.name} {...{ screen, fixture, fixtures, index, selectFixture, pv, formulas, embedded }} />;
 }
 
-function Session({ screen, fixture, fixtures, index, selectFixture, pv, formulas }) {
+function Session({ screen, fixture, fixtures, index, selectFixture, pv, formulas, embedded }) {
+  const Heading = embedded ? 'h2' : 'h1';
   const [event, setEvent] = useState(null);
   const [locked, setLocked] = useState({});
   function send(target, value) {
@@ -97,7 +102,7 @@ function Session({ screen, fixture, fixtures, index, selectFixture, pv, formulas
   const drawing = React.useMemo(() => fixtureScreen(screen, fixture), [screen, fixture]);
   const context = { ...fixture, locked, drawingAvailable: fixture.drawingAvailable !== false, send };
   return <>
-    <header><h1>{screen.metadata.title}</h1>
+    <header><Heading>{screen.metadata.title}</Heading>
       <label>Offline fixture <select value={index} onChange={selectFixture}>
         {fixtures.map((item, i) => <option key={item.name} value={i}>{item.name}</option>)}
       </select></label>

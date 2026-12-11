@@ -1,18 +1,25 @@
-import { loadDocuments } from './check.mjs';
-import { resolve } from 'node:path';
+import { loadDocuments, loadOverview } from './check.mjs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer, normalizePath } from 'vite';
 import { expandFixtures } from './documents.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const [input = 'examples/chicane.screen.json', ...extra] = process.argv.slice(2);
-if (extra.length || !input.endsWith('.screen.json')) {
-  throw new Error('Usage: pnpm preview <file.screen.json>');
+const overview = input.endsWith('.overview.json');
+if (extra.length || (!overview && !input.endsWith('.screen.json'))) {
+  throw new Error('Usage: pnpm preview <file.screen.json|file.overview.json>');
 }
 const screenPath = resolve(input);
 const fixturePath = screenPath.replace(/\.screen\.json$/, '.fixtures.json');
 
+let watched = new Set([normalizePath(screenPath)]);
 async function documents() {
+  function watch(files) {
+    watched = new Set(files.map(normalizePath));
+  }
+  if (overview) return loadOverview(screenPath, watch);
+  watch([screenPath, fixturePath]);
   const { screen, fixtures } = await loadDocuments(screenPath);
   return { screen, fixtures: expandFixtures(fixtures) };
 }
@@ -26,12 +33,18 @@ const server = await createServer({
   plugins: [{
     name: 'geecs-preview-documents',
     configureServer(server) {
-      server.watcher.add([screenPath, fixturePath]);
+      server.watcher.add(dirname(screenPath));
+      // Vite's legacy hot-update hook handles edits; also recover on file creation or removal.
+      const reload = file => {
+        if (watched.has(normalizePath(file))) server.ws.send({ type: 'full-reload' });
+      };
+      server.watcher.on('add', reload).on('unlink', reload);
       server.middlewares.use('/preview-documents.json', async (_req, res) => {
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Cache-Control', 'no-store');
         try {
-          res.end(JSON.stringify(await documents()));
+          const data = await documents();
+          res.end(JSON.stringify(data));
         } catch (err) {
           res.statusCode = 422;
           res.end(JSON.stringify({ error: err.message }));
@@ -39,7 +52,7 @@ const server = await createServer({
       });
     },
     handleHotUpdate({ file, server }) {
-      if (file === normalizePath(screenPath) || file === normalizePath(fixturePath)) {
+      if (watched.has(file)) {
         server.ws.send({ type: 'full-reload' });
         return [];
       }
