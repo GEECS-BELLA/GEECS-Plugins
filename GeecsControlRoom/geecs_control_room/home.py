@@ -43,6 +43,7 @@ from geecs_schemas import (
     PanelDevices,
     load_families,
 )
+from geecs_schemas.screens import screen_artifact
 from pydantic import ValidationError
 
 from urllib.parse import quote
@@ -377,6 +378,8 @@ class Entry:
         None  # a device page's kind word: its picks open /device/<kind>/<name>
     )
 
+    canopy: bool = False
+
 
 @dataclass
 class Launcher:
@@ -401,9 +404,18 @@ def launcher(settings: Settings) -> Launcher:
         return Launcher(problems=[str(exc)], state="error")
 
     def screen(name: str) -> Entry:
-        if (folder / SCREENS_DIRNAME / f"{name}.yaml").is_file():
+        path = screen_artifact(folder / SCREENS_DIRNAME, name, settings.configs_root)
+        if path is None:
+            return Entry(
+                name, reason=f"no {SCREENS_DIRNAME}/{name}.yaml or {name}.screen.json"
+            )
+        if path.suffix == ".yaml":
             return Entry(name, f"/screens/{name}")
-        return Entry(name, reason=f"no {SCREENS_DIRNAME}/{name}.yaml")
+        return Entry(
+            name,
+            f"{settings.browser_url}/screens/operator.html?screen={quote(name)}",
+            canopy=True,
+        )
 
     installed = load_families()
     pages = []

@@ -129,7 +129,7 @@ as the directory joins them. With `GEECS_CANOPY_DB_URL` set, the DB-served
 | `GET /geecs/v1/journal?entries=N` | the newest N `JournalEntry` rows (GEECS-Schemas), oldest first |
 | `GET /geecs/v1/presets` | Squirrel's snapshots as presets: `id, name, time, operator, scope, golden, pvCount` (the description's lines) |
 | `POST /geecs/v1/presets` | `{name, operator, scope: {devices, families, screen}}`: a Squirrel save of every registered PV (its job, awaited up to 60 s), the scope and `saved by <operator>` in the description, an `attempted` journal row before and one outcome row after (`device: squirrel, role: snapshot`) |
-| `GET /geecs/v1/presets/{id}/diff?devices=` | live against saved per row (`device, role, axis, saved, live, tolerance, word`): `same`/`differs` within the registry's tolerance, `unsaved` (unreachable at save time), `retired` (a PV no device has any more), `unread` (not connected now), `unsupported` (an array) + `counts`; default scope the snapshot's own — its devices, the roster's devices of its families, its screens' bindings read from `<experiment>/screens/<name>.yaml` (422 `bad_scope` when one cannot be read) — and every row for a snapshot with no scope; 422 `not_found` for a device not on the roster |
+| `GET /geecs/v1/presets/{id}/diff?devices=` | live against saved per row (`device, role, axis, saved, live, tolerance, word`): `same`/`differs` within the registry's tolerance, `unsaved` (unreachable at save time), `retired` (a PV no device has any more), `unread` (not connected now), `unsupported` (an array) + `counts`; default scope the snapshot's own — its devices, the roster's devices of its families, its screens' YAML device bindings or the devices with explicit command targets in Screen IR (422 `bad_scope` when one cannot be read) — and every row for a snapshot with no scope; 422 `not_found` for a device not on the roster |
 | `POST /geecs/v1/presets/{id}/golden` | `{operator, scope?}`: the one golden snapshot of that scope (default its own; the previous one loses the mark; a person's other description lines are kept); one journal row (`role: golden`) |
 | `POST /geecs/v1/presets/{id}/restore` | `{operator, confirm?, devices?}` → 202, a run (`runId`, followed at `/v1/actions/runs/{id}`): one `set` per differing row in scope, the rows that settle (a move, a DB set: `gates.settles`) last, every row through the gates — one row the gates would refuse refuses the whole run before any write (`devices` is the recourse); 409 `nothing_to_restore` says what the rows read; 422 `scope_required` for a snapshot with no scope and no `devices`; Squirrel's own restore is never called |
 
@@ -357,3 +357,19 @@ separate `/screens/{name}` URLs for YAML screens. Supply `config.json` beside
 as described in GeecsScreens/AUTHORING.md. Keep it out of source control.
 For rollback, restore the previous bundle and its matching config, then
 open a representative experiment screen in the pinned viewer on the sim.
+
+
+### Rehearse mixed-format launcher changes
+
+Stage the viewer bundle and its matching config before adding an IR screen
+to the experiment home. Open the candidate IR URL directly and verify its
+readbacks with an empty operator field. Add the screen stem to the home,
+then open both a YAML screen and the IR screen through the launcher.
+A YAML file wins when both formats have the same stem. Use a distinct
+stem to offer both during a pilot. Device-wide IR preset scopes include
+only devices with explicit command targets.
+
+To roll back, restore the previous home first. Restore the previous
+bundle and matching config together, and the previous service versions
+if changed. Open each restored home entry and check a readback again.
+Keep both revisions of the config checkout and bundle until this passes.

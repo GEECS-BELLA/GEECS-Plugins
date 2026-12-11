@@ -113,3 +113,16 @@ def test_panel_permission_and_widget_rules(tree: Path) -> None:
     ]
     path.write_text(json.dumps(doc))
     assert "targetProperty" in problems(tree, [SCREEN])[0]
+
+
+def test_home_refuses_deleting_the_last_screen_format(tree: Path) -> None:
+    folder = (tree / SCREEN).parent
+    home = folder.parent / "home.yaml"
+    home.write_text("schema_version: 1\nareas: [{title: Area, screens: [power]}]\n")
+    old = SCREEN.removesuffix(".screen.json") + ".yaml"
+    assert problems(tree, [], [old]) == []  # IR is still present
+    (tree / old).write_text("schema_version: 1\ntitle: Power\ngroups: []\n")
+    (tree / SCREEN).unlink()
+    assert problems(tree, [], [SCREEN]) == []  # YAML still answers
+    (tree / old).unlink()
+    assert any("home.yaml" in error for error in problems(tree, [], [SCREEN, old]))

@@ -25,6 +25,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import ClassVar, Literal, Optional
 
 from pydantic import Field, model_validator
@@ -36,6 +37,22 @@ from geecs_schemas.epics.panel_devices import DeviceName, PanelDevices
 
 #: The screens' folder in the experiment's configs folder.
 SCREENS_DIRNAME = "screens"
+
+
+def screen_artifact(
+    folder: Path, name: str, root: Path, *, excluding: Path | None = None
+) -> Path | None:
+    """Find a launchable screen by stem, preferring existing YAML during coexistence."""
+    for suffix in (".yaml", ".screen.json"):
+        path = folder / (name + suffix)
+        if (
+            path != excluding
+            and path.resolve().is_relative_to(root.resolve())
+            and path.is_file()
+        ):
+            return path
+    return None
+
 
 #: The nine widgets: setpoint (with its readback), two-state toggle, flipper
 #: (a toggle with in/out indicators), latching button, a choice of an enum's

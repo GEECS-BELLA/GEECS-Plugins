@@ -1,6 +1,7 @@
 """The preset routes over Squirrel's storage: each test one rule (lane P's brief)."""
 
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -195,6 +196,39 @@ async def test_a_screen_scope_reads_the_screen_file_and_no_scope_restores_a_subs
     assert (await env.client.get(f"/v1/presets/{sid}/diff")).json()["counts"][
         "differs"
     ] == 2  # a diff of no scope reads everything
+
+
+async def test_ir_preset_scope_includes_only_devices_with_targets(env):
+    folder = env.folder / "screens"
+    folder.mkdir()
+    size = {"width": 100, "height": 50}
+    node = {
+        "id": "current",
+        "type": "geecs-set",
+        "geometry": {"x": 0, "y": 0, **size},
+        "props": {
+            "target": "geecs://ps1/current_sp",
+            "readback": "geecs://Meter/current",
+            "label": "Set",
+        },
+    }
+    doc = {
+        "schemaVersion": "1.0",
+        "kind": "screen",
+        "id": "bench",
+        "macros": [],
+        "root": node,
+        "metadata": {"title": "Bench", "size": size, "source": {"type": "test"}},
+    }
+    path = folder / "bench.screen.json"
+    path.write_text(json.dumps(doc))
+    presets = env.app.state.presets
+    assert await presets.scope_devices({"screen": ["bench"]}) == {"ps1"}
+    node.update(
+        type="geecs-readout", props={"pv": "geecs://Meter/current", "label": "Current"}
+    )
+    path.write_text(json.dumps(doc))
+    assert await presets.scope_devices({"screen": ["bench"]}) == set()
 
 
 async def test_without_squirrel_the_routes_say_so(tmp_path):
