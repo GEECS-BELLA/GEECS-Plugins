@@ -93,6 +93,14 @@ test('transport detail panels show axis motion, timing freshness and individual 
     await page.getByRole('button', { name: button, exact: true }).click();
     await expect(page.locator('footer')).toContainText('geecs://JetTrigger/target ← ' + value);
   }
+  await fixture.selectOption({ label: 'Jet Z moving' });
+  await expect(page.getByLabel('Jet Z motion')).toHaveText('Moving');
+  await page.getByRole('button', { name: 'Stop jet z', exact: true }).click();
+  await expect(page.locator('footer')).toContainText('geecs://JetStage/stop/m3 ← 1');
+  await fixture.selectOption({ label: 'Trigger amplitude unknown' });
+  for (const name of ['Off (0.5 V)', 'On (4 V)']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
+  }
   await fixture.selectOption({ label: 'Trigger off' });
   await expect(page.getByLabel('Trigger amplitude readback')).toHaveText('0.5 V');
   await fixture.selectOption({ label: 'Timing readback stale' });

@@ -9,7 +9,7 @@
     },
     "size": {
       "width": 912,
-      "height": 366
+      "height": 430
     }
   },
   "macros": [],
@@ -20,7 +20,7 @@
       "x": 0,
       "y": 0,
       "width": 912,
-      "height": 366
+      "height": 430
     },
     "props": {
       "backgroundColor": "#0d1015"
@@ -237,7 +237,7 @@
           "x": 12,
           "y": 213,
           "width": 216,
-          "height": 136
+          "height": 198
         },
         "props": {
           "fill": true,
@@ -300,7 +300,7 @@
           "x": 236,
           "y": 213,
           "width": 216,
-          "height": 136
+          "height": 198
         },
         "props": {
           "fill": true,
@@ -363,7 +363,7 @@
           "x": 460,
           "y": 213,
           "width": 216,
-          "height": 136
+          "height": 198
         },
         "props": {
           "fill": true,
@@ -426,7 +426,7 @@
           "x": 684,
           "y": 213,
           "width": 216,
-          "height": 136
+          "height": 198
         },
         "props": {
           "fill": true,
@@ -512,6 +512,146 @@
           "readback": "geecs://JetTrigger/readback",
           "label": "On (4 V)",
           "value": 4
+        }
+      },
+      {
+        "id": "JetXMotion",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 24,
+          "y": 267,
+          "width": 188,
+          "height": 22
+        },
+        "props": {
+          "pv": "geecs://JetStage/dmov/m1",
+          "label": "Jet X motion",
+          "fontSize": 14,
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
+        }
+      },
+      {
+        "id": "JetXStop",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 24,
+          "y": 351,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/stop/m1",
+          "label": "Stop jet x",
+          "value": 1,
+          "tone": "stop"
+        }
+      },
+      {
+        "id": "JetYMotion",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 267,
+          "width": 188,
+          "height": 22
+        },
+        "props": {
+          "pv": "geecs://JetStage/dmov/m2",
+          "label": "Jet Y motion",
+          "fontSize": 14,
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
+        }
+      },
+      {
+        "id": "JetYStop",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 248,
+          "y": 351,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/stop/m2",
+          "label": "Stop jet y",
+          "value": 1,
+          "tone": "stop"
+        }
+      },
+      {
+        "id": "JetZMotion",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 472,
+          "y": 267,
+          "width": 188,
+          "height": 22
+        },
+        "props": {
+          "pv": "geecs://JetStage/dmov/m3",
+          "label": "Jet Z motion",
+          "fontSize": 14,
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
+        }
+      },
+      {
+        "id": "JetZStop",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 472,
+          "y": 351,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/stop/m3",
+          "label": "Stop jet z",
+          "value": 1,
+          "tone": "stop"
+        }
+      },
+      {
+        "id": "JetBladeMotion",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 696,
+          "y": 267,
+          "width": 188,
+          "height": 22
+        },
+        "props": {
+          "pv": "geecs://BladeStage/dmov/m2",
+          "label": "Jet blade motion",
+          "fontSize": 14,
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
+        }
+      },
+      {
+        "id": "JetBladeStop",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 696,
+          "y": 351,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://BladeStage/stop/m2",
+          "label": "Stop jet blade",
+          "value": 1,
+          "tone": "stop"
         }
       }
     ]

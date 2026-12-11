@@ -34,6 +34,26 @@
       "value": -4.5,
       "units": "mm",
       "precision": 3
+    },
+    "geecs://JetStage/dmov/m1": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://JetStage/dmov/m2": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://JetStage/dmov/m3": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://BladeStage/dmov/m2": {
+      "value": 1,
+      "units": "",
+      "precision": 0
     }
   },
   "targets": [
@@ -43,7 +63,11 @@
     "geecs://JetStage/val/m2",
     "geecs://JetStage/val/m3",
     "geecs://BladeStage/val/m2",
-    "geecs://JetTrigger/target"
+    "geecs://JetTrigger/target",
+    "geecs://JetStage/stop/m1",
+    "geecs://JetStage/stop/m2",
+    "geecs://JetStage/stop/m3",
+    "geecs://BladeStage/stop/m2"
   ],
   "cases": [
     {
@@ -79,6 +103,27 @@
           "value": 0.5,
           "units": "V",
           "precision": 1
+        }
+      }
+    },
+    {
+      "name": "Jet Z moving",
+      "channels": {
+        "geecs://JetStage/dmov/m3": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Trigger amplitude unknown",
+      "channels": {
+        "geecs://JetTrigger/readback": {
+          "value": 4,
+          "units": "V",
+          "precision": 1,
+          "state": "unknown"
         }
       }
     }
