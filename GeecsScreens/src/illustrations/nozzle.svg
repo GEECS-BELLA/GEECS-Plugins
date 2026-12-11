@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -72 230 236">
+  <defs>
+    <linearGradient id="steel" x2="1" y2=".06" gradientUnits="objectBoundingBox">
+      <stop stop-color="#29333d"/><stop offset=".12" stop-color="#687783"/><stop offset=".29" stop-color="#c6d0d4"/><stop offset=".42" stop-color="#eff5f4"/><stop offset=".48" stop-color="#abb8be"/><stop offset=".68" stop-color="#70818b"/><stop offset=".85" stop-color="#435461"/><stop offset=".96" stop-color="#748590"/><stop offset="1" stop-color="#263641"/>
+    </linearGradient>
+    <linearGradient id="brass"><stop stop-color="#493221"/><stop offset=".16" stop-color="#a67743"/><stop offset=".34" stop-color="#ffdfa1"/><stop offset=".52" stop-color="#cc9a57"/><stop offset=".76" stop-color="#92663c"/><stop offset="1" stop-color="#67432a"/></linearGradient>
+    <linearGradient id="face" x2=".6" y2="1"><stop stop-color="#f7faf7"/><stop offset=".52" stop-color="#a6b6bd"/><stop offset="1" stop-color="#586a75"/></linearGradient>
+    <pattern id="turn" width="1" height="3" patternUnits="userSpaceOnUse"><path d="M0 .5H1" stroke="#131c23" opacity=".18"/></pattern>
+  </defs>
+  <g transform="translate(76 13) rotate(-24)">
+    <path d="M-39 109h78v29q-37 14-78 0z" fill="url(#steel)"/>
+    <ellipse cy="109" rx="39" ry="10" fill="url(#face)"/>
+    <path d="M-34 88h68v28q-34 11-68 0z" fill="url(#steel)"/>
+    <path d="M-41 77h82v12q-39 14-82 0z" fill="url(#steel)"/>
+    <ellipse cy="77" rx="41" ry="10" fill="url(#face)"/>
+    <ellipse cy="77" rx="31" ry="7" fill="#41515a"/>
+    <path d="M-26 40h52l4 37q-30 10-60 0z" fill="url(#steel)"/>
+    <path d="M-26 40h52l4 37q-30 10-60 0z" fill="url(#turn)"/>
+    <path d="M-29 32l12-5 32 1 14 6-2 13-13 4-31-1-12-5z" fill="#86613e"/>
+    <path d="M-29 32l12 4 1 14-13-5z" fill="#84603c"/><path d="M-17 36l33 1-2 14-30-1z" fill="url(#brass)"/><path d="M16 37l13-3-2 13-13 4z" fill="#986a3e"/>
+    <path d="M-29 32l12-6 33 1 13 7-13 4-33-1z" fill="#d9b682"/>
+    <path d="M-13 0h26l7 30q-19 7-40 0z" fill="url(#brass)"/>
+    <ellipse rx="13" ry="3.7" fill="#f2d7a1"/><ellipse rx="9.6" ry="2.1" fill="#2b2726"/>
+    <g fill="#47555c"><ellipse cx="-33" cy="77" rx="3" ry="1.8"/><ellipse cx="27" cy="81" rx="3.1" ry="1.8"/><ellipse cx="7" cy="70" rx="2.8" ry="1.6"/></g>
+  </g>
+</svg>

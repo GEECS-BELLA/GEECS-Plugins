@@ -84,24 +84,29 @@ export function Preview({ screen, fixtures, embedded = false, onFixtureSelect })
     setIndex(next);
   }
   const fixture = fixtures[index];
-  const { pv, formulas } = React.useMemo(() => fixtureServices(fixture.channels), [fixture]);
-  return <Session key={fixture.name} {...{ screen, fixture, fixtures, index, selectFixture, pv, formulas, embedded }} />;
+  return <Session key={fixture.name} {...{ screen, fixture, fixtures, index, selectFixture, embedded }} />;
 }
 
-function Session({ screen, fixture, fixtures, index, selectFixture, pv, formulas, embedded }) {
+function Session({ screen, fixture, fixtures, index, selectFixture, embedded }) {
   const Heading = embedded ? 'h2' : 'h1';
   const [event, setEvent] = useState(null);
   const [locked, setLocked] = useState({});
+  const [channels, setChannels] = useState(fixture.channels);
+  const { pv, formulas } = React.useMemo(() => fixtureServices(channels), [channels]);
   function send(target, value) {
     const code = fixture.outcome ?? 'accepted';
     const { label, lock } = outcomes[code];
     const message = [label, fixture.reason].filter(Boolean).join(' · ');
     if (lock) setLocked(previous => ({ ...previous, [target]: message }));
+    const echo = fixture.echo?.[target];
+    if (echo && code === 'accepted') {
+      setChannels(previous => ({ ...previous, [echo]: { ...previous[echo], value } }));
+    }
     setEvent({ target, value, code, message });
     return { code, message };
   }
-  const drawing = React.useMemo(() => fixtureScreen(screen, fixture), [screen, fixture]);
-  const context = { ...fixture, locked, drawingAvailable: fixture.drawingAvailable !== false, send };
+  const drawing = React.useMemo(() => fixtureScreen(screen, { ...fixture, channels }), [screen, fixture, channels]);
+  const context = { ...fixture, channels, locked, drawingAvailable: fixture.drawingAvailable !== false, send };
   return <>
     <header><Heading>{screen.metadata.title}</Heading>
       <label>Offline fixture <select value={index} onChange={selectFixture}>
@@ -115,6 +120,7 @@ function Session({ screen, fixture, fixtures, index, selectFixture, pv, formulas
     </ScreenContext.Provider></PreviewError></div>
     <footer role="status">{event ? event.message + ' · ' + event.target + ' ← ' + event.value : 'Offline · Commands stay in this preview.'}
       {event && (event.code === 'unknown' ? ' · Read the device and the journal before repeating it.' :
+        fixture.echo?.[event.target] && event.code === 'accepted' ? ' · Simulated readback.' :
         event.code === 'accepted' ? ' · Readbacks come from the selected fixture.' : '')}
     </footer>
   </>;

@@ -9,7 +9,7 @@
     },
     "size": {
       "width": 912,
-      "height": 680
+      "height": 817
     }
   },
   "macros": [],
@@ -20,7 +20,7 @@
       "x": 0,
       "y": 0,
       "width": 912,
-      "height": 680
+      "height": 817
     },
     "props": {
       "backgroundColor": "#0d1015"
@@ -33,7 +33,7 @@
           "x": 12,
           "y": 8,
           "width": 888,
-          "height": 234
+          "height": 371
         },
         "props": {
           "fill": true,
@@ -49,7 +49,7 @@
           "x": 80,
           "y": 44,
           "width": 1,
-          "height": 174
+          "height": 300
         },
         "props": {
           "fill": true,
@@ -65,7 +65,7 @@
           "x": 130,
           "y": 44,
           "width": 1,
-          "height": 174
+          "height": 300
         },
         "props": {
           "fill": true,
@@ -81,7 +81,7 @@
           "x": 180,
           "y": 44,
           "width": 1,
-          "height": 174
+          "height": 300
         },
         "props": {
           "fill": true,
@@ -97,7 +97,7 @@
           "x": 230,
           "y": 44,
           "width": 1,
-          "height": 174
+          "height": 300
         },
         "props": {
           "fill": true,
@@ -113,7 +113,7 @@
           "x": 280,
           "y": 44,
           "width": 1,
-          "height": 174
+          "height": 300
         },
         "props": {
           "fill": true,
@@ -129,7 +129,7 @@
           "x": 330,
           "y": 44,
           "width": 1,
-          "height": 174
+          "height": 300
         },
         "props": {
           "fill": true,
@@ -145,7 +145,7 @@
           "x": 380,
           "y": 44,
           "width": 1,
-          "height": 174
+          "height": 300
         },
         "props": {
           "fill": true,
@@ -161,7 +161,7 @@
           "x": 430,
           "y": 44,
           "width": 1,
-          "height": 174
+          "height": 300
         },
         "props": {
           "fill": true,
@@ -177,7 +177,7 @@
           "x": 480,
           "y": 44,
           "width": 1,
-          "height": 174
+          "height": 300
         },
         "props": {
           "fill": true,
@@ -193,7 +193,7 @@
           "x": 530,
           "y": 44,
           "width": 1,
-          "height": 174
+          "height": 300
         },
         "props": {
           "fill": true,
@@ -307,7 +307,7 @@
           "height": 19
         },
         "props": {
-          "text": "Illustrative travel · not to scale",
+          "text": "Travel compressed near edges",
           "fontSize": 12,
           "foregroundColor": "#9baebe"
         }
@@ -317,7 +317,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 40,
-          "y": 82,
+          "y": 108,
           "width": 509,
           "height": 7
         },
@@ -333,7 +333,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 40,
-          "y": 85,
+          "y": 111,
           "width": 510,
           "height": 2
         },
@@ -349,7 +349,7 @@
         "type": "text-label",
         "geometry": {
           "x": 543,
-          "y": 73,
+          "y": 99,
           "width": 23,
           "height": 25
         },
@@ -364,7 +364,7 @@
         "type": "text-label",
         "geometry": {
           "x": 46,
-          "y": 55,
+          "y": 81,
           "width": 170,
           "height": 20
         },
@@ -381,7 +381,7 @@
           "x": 599,
           "y": 27,
           "width": 1,
-          "height": 194
+          "height": 320
         },
         "props": {
           "fill": true,
@@ -466,121 +466,52 @@
         }
       },
       {
-        "id": "nozzle",
-        "type": "geecs-scaled-path",
+        "id": "gasPlume",
+        "type": "geecs-illustration",
         "geometry": {
-          "x": 295,
-          "y": 90,
-          "width": 150,
-          "height": 112
+          "x": 252,
+          "y": 65,
+          "width": 276,
+          "height": 283
         },
         "props": {
-          "pv": "geecs://JetStage/rbv/m1",
-          "label": "Jet nozzle",
-          "lineColor": "#67d7e6",
-          "lineWidth": 3,
-          "points": [
-            [
-              4,
-              5,
-              0
-            ],
-            [
-              47,
-              5,
-              0
-            ],
-            [
-              48,
-              24,
-              0
-            ],
-            [
-              65,
-              44,
-              0
-            ],
-            [
-              90,
-              52,
-              0
-            ],
-            [
-              119,
-              94,
-              0
-            ],
-            [
-              92,
-              109,
-              0
-            ],
-            [
-              61,
-              71,
-              0
-            ],
-            [
-              57,
-              53,
-              0
-            ],
-            [
-              30,
-              32,
-              0
-            ],
-            [
-              6,
-              29,
-              0
-            ],
-            [
-              4,
-              5,
-              0
-            ],
-            [
-              12,
-              11,
-              0
-            ],
-            [
-              39,
-              11,
-              0
-            ],
-            [
-              45,
-              27,
-              0
-            ],
-            [
-              30,
-              32,
-              0
-            ],
-            [
-              57,
-              53,
-              0
-            ],
-            [
-              65,
-              44,
-              0
-            ],
-            [
-              90,
-              52,
-              0
-            ],
-            [
-              61,
-              71,
-              0
-            ]
-          ]
+          "asset": "plume",
+          "label": "Illustrated gas plume",
+          "intensity": "geecs://PressureControl/readback",
+          "fullScale": 4,
+          "gate": "geecs://JetTrigger/readback",
+          "offValue": 0.5,
+          "onValue": 4
+        },
+        "rules": [
+          {
+            "id": "plumex",
+            "name": "plumex",
+            "formula": "nozzleLeft",
+            "targetProperty": "x",
+            "default": 252
+          },
+          {
+            "id": "plumey",
+            "name": "plumey",
+            "formula": "nozzleTop",
+            "targetProperty": "y",
+            "default": 65
+          }
+        ]
+      },
+      {
+        "id": "nozzle",
+        "type": "geecs-illustration",
+        "geometry": {
+          "x": 252,
+          "y": 65,
+          "width": 276,
+          "height": 283
+        },
+        "props": {
+          "asset": "nozzle",
+          "label": "Jet nozzle"
         },
         "rules": [
           {
@@ -588,68 +519,29 @@
             "name": "nozzlex",
             "formula": "nozzleLeft",
             "targetProperty": "x",
-            "default": 295
+            "default": 252
           },
           {
             "id": "nozzley",
             "name": "nozzley",
             "formula": "nozzleTop",
             "targetProperty": "y",
-            "default": 90
+            "default": 65
           }
         ]
       },
       {
         "id": "blade",
-        "type": "geecs-scaled-path",
+        "type": "geecs-illustration",
         "geometry": {
-          "x": 209,
-          "y": 97,
-          "width": 105,
-          "height": 79
+          "x": 140,
+          "y": 151,
+          "width": 218,
+          "height": 125
         },
         "props": {
-          "pv": "geecs://BladeStage/rbv/m2",
-          "label": "Jet blade",
-          "lineColor": "#ffc477",
-          "lineWidth": 3,
-          "points": [
-            [
-              3,
-              58,
-              0
-            ],
-            [
-              72,
-              5,
-              0
-            ],
-            [
-              100,
-              5,
-              0
-            ],
-            [
-              24,
-              73,
-              0
-            ],
-            [
-              3,
-              58,
-              0
-            ],
-            [
-              76,
-              13,
-              0
-            ],
-            [
-              100,
-              5,
-              0
-            ]
-          ]
+          "asset": "blade",
+          "label": "Jet blade"
         },
         "rules": [
           {
@@ -657,14 +549,14 @@
             "name": "bladex",
             "formula": "bladeLeft",
             "targetProperty": "x",
-            "default": 209
+            "default": 140
           },
           {
             "id": "bladey",
             "name": "bladey",
             "formula": "bladeTop",
             "targetProperty": "y",
-            "default": 97
+            "default": 151
           }
         ]
       },
@@ -672,8 +564,8 @@
         "id": "bladeKey",
         "type": "text-label",
         "geometry": {
-          "x": 125,
-          "y": 197,
+          "x": 86,
+          "y": 278,
           "width": 105,
           "height": 20
         },
@@ -687,8 +579,8 @@
         "id": "nozzleKey",
         "type": "text-label",
         "geometry": {
-          "x": 410,
-          "y": 195,
+          "x": 480,
+          "y": 285,
           "width": 140,
           "height": 20
         },
@@ -703,7 +595,7 @@
         "type": "text-label",
         "geometry": {
           "x": 12,
-          "y": 259,
+          "y": 396,
           "width": 740,
           "height": 22
         },
@@ -718,7 +610,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 12,
-          "y": 289,
+          "y": 426,
           "width": 216,
           "height": 136
         },
@@ -735,7 +627,7 @@
         "type": "text-label",
         "geometry": {
           "x": 24,
-          "y": 297,
+          "y": 434,
           "width": 192,
           "height": 21
         },
@@ -750,7 +642,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 24,
-          "y": 322,
+          "y": 459,
           "width": 190,
           "height": 23
         },
@@ -766,7 +658,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 24,
-          "y": 369,
+          "y": 506,
           "width": 194,
           "height": 53
         },
@@ -781,7 +673,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 236,
-          "y": 289,
+          "y": 426,
           "width": 216,
           "height": 136
         },
@@ -798,7 +690,7 @@
         "type": "text-label",
         "geometry": {
           "x": 248,
-          "y": 297,
+          "y": 434,
           "width": 192,
           "height": 21
         },
@@ -813,7 +705,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 248,
-          "y": 322,
+          "y": 459,
           "width": 190,
           "height": 23
         },
@@ -829,7 +721,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 248,
-          "y": 369,
+          "y": 506,
           "width": 194,
           "height": 53
         },
@@ -844,7 +736,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 460,
-          "y": 289,
+          "y": 426,
           "width": 270,
           "height": 136
         },
@@ -861,7 +753,7 @@
         "type": "text-label",
         "geometry": {
           "x": 472,
-          "y": 297,
+          "y": 434,
           "width": 192,
           "height": 21
         },
@@ -876,7 +768,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 472,
-          "y": 322,
+          "y": 459,
           "width": 190,
           "height": 23
         },
@@ -892,7 +784,7 @@
         "type": "text-label",
         "geometry": {
           "x": 12,
-          "y": 435,
+          "y": 572,
           "width": 740,
           "height": 22
         },
@@ -907,7 +799,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 12,
-          "y": 463,
+          "y": 600,
           "width": 216,
           "height": 198
         },
@@ -924,7 +816,7 @@
         "type": "text-label",
         "geometry": {
           "x": 24,
-          "y": 471,
+          "y": 608,
           "width": 192,
           "height": 21
         },
@@ -939,7 +831,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 24,
-          "y": 496,
+          "y": 633,
           "width": 190,
           "height": 23
         },
@@ -955,7 +847,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 24,
-          "y": 543,
+          "y": 680,
           "width": 194,
           "height": 53
         },
@@ -970,7 +862,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 236,
-          "y": 463,
+          "y": 600,
           "width": 216,
           "height": 198
         },
@@ -987,7 +879,7 @@
         "type": "text-label",
         "geometry": {
           "x": 248,
-          "y": 471,
+          "y": 608,
           "width": 192,
           "height": 21
         },
@@ -1002,7 +894,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 248,
-          "y": 496,
+          "y": 633,
           "width": 190,
           "height": 23
         },
@@ -1018,7 +910,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 248,
-          "y": 543,
+          "y": 680,
           "width": 194,
           "height": 53
         },
@@ -1033,7 +925,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 460,
-          "y": 463,
+          "y": 600,
           "width": 216,
           "height": 198
         },
@@ -1050,7 +942,7 @@
         "type": "text-label",
         "geometry": {
           "x": 472,
-          "y": 471,
+          "y": 608,
           "width": 192,
           "height": 21
         },
@@ -1065,7 +957,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 472,
-          "y": 496,
+          "y": 633,
           "width": 190,
           "height": 23
         },
@@ -1081,7 +973,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 472,
-          "y": 543,
+          "y": 680,
           "width": 194,
           "height": 53
         },
@@ -1096,7 +988,7 @@
         "type": "rectangle",
         "geometry": {
           "x": 684,
-          "y": 463,
+          "y": 600,
           "width": 216,
           "height": 198
         },
@@ -1113,7 +1005,7 @@
         "type": "text-label",
         "geometry": {
           "x": 696,
-          "y": 471,
+          "y": 608,
           "width": 192,
           "height": 21
         },
@@ -1128,7 +1020,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 696,
-          "y": 496,
+          "y": 633,
           "width": 190,
           "height": 23
         },
@@ -1144,7 +1036,7 @@
         "type": "geecs-set",
         "geometry": {
           "x": 696,
-          "y": 543,
+          "y": 680,
           "width": 194,
           "height": 53
         },
@@ -1159,7 +1051,7 @@
         "type": "geecs-command",
         "geometry": {
           "x": 472,
-          "y": 369,
+          "y": 506,
           "width": 116,
           "height": 53
         },
@@ -1175,7 +1067,7 @@
         "type": "geecs-command",
         "geometry": {
           "x": 593,
-          "y": 369,
+          "y": 506,
           "width": 116,
           "height": 53
         },
@@ -1191,7 +1083,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 24,
-          "y": 517,
+          "y": 654,
           "width": 188,
           "height": 22
         },
@@ -1210,7 +1102,7 @@
         "type": "geecs-command",
         "geometry": {
           "x": 24,
-          "y": 601,
+          "y": 738,
           "width": 194,
           "height": 53
         },
@@ -1226,7 +1118,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 248,
-          "y": 517,
+          "y": 654,
           "width": 188,
           "height": 22
         },
@@ -1245,7 +1137,7 @@
         "type": "geecs-command",
         "geometry": {
           "x": 248,
-          "y": 601,
+          "y": 738,
           "width": 194,
           "height": 53
         },
@@ -1261,7 +1153,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 472,
-          "y": 517,
+          "y": 654,
           "width": 188,
           "height": 22
         },
@@ -1280,7 +1172,7 @@
         "type": "geecs-command",
         "geometry": {
           "x": 472,
-          "y": 601,
+          "y": 738,
           "width": 194,
           "height": 53
         },
@@ -1296,7 +1188,7 @@
         "type": "geecs-readout",
         "geometry": {
           "x": 696,
-          "y": 517,
+          "y": 654,
           "width": 188,
           "height": 22
         },
@@ -1315,7 +1207,7 @@
         "type": "geecs-command",
         "geometry": {
           "x": 696,
-          "y": 601,
+          "y": 738,
           "width": 194,
           "height": 53
         },
@@ -1325,13 +1217,58 @@
           "value": 1,
           "tone": "stop"
         }
+      },
+      {
+        "id": "plumeTitle",
+        "type": "text-label",
+        "geometry": {
+          "x": 623,
+          "y": 224,
+          "width": 274,
+          "height": 22
+        },
+        "props": {
+          "text": "Plume intensity",
+          "fontSize": 14,
+          "foregroundColor": "#adcad7"
+        }
+      },
+      {
+        "id": "plumeRange",
+        "type": "text-label",
+        "geometry": {
+          "x": 623,
+          "y": 249,
+          "width": 274,
+          "height": 22
+        },
+        "props": {
+          "text": "0–4 V  ≈  0–400 psi equivalent",
+          "fontSize": 13,
+          "foregroundColor": "#adcad7"
+        }
+      },
+      {
+        "id": "plumeNote",
+        "type": "text-label",
+        "geometry": {
+          "x": 623,
+          "y": 271,
+          "width": 274,
+          "height": 22
+        },
+        "props": {
+          "text": "Illustrated from trigger and pressure control",
+          "fontSize": 12,
+          "foregroundColor": "#adcad7"
+        }
       }
     ]
   },
   "formulas": [
     {
       "name": "nozzleLeft",
-      "expression": "min(365, max(188, 295 + 8 * (x - 6.2) - 14 * (z - 12)))",
+      "expression": "252 + (8 * (x - 6.2) - 14 * (z - 12)) / (1 + abs(8 * (x - 6.2) - 14 * (z - 12)) / 100)",
       "bindings": {
         "x": "geecs://JetStage/rbv/m1",
         "z": "geecs://JetStage/rbv/m3"
@@ -1339,7 +1276,7 @@
     },
     {
       "name": "nozzleTop",
-      "expression": "min(117, max(68, 90 + 5 * (x - 6.2) + 10 * (y + 7.9)))",
+      "expression": "65 + (5 * (x - 6.2) + 10 * (y + 7.9)) / (1 + abs(5 * (x - 6.2) + 10 * (y + 7.9)) / 30)",
       "bindings": {
         "x": "geecs://JetStage/rbv/m1",
         "y": "geecs://JetStage/rbv/m2"
@@ -1347,14 +1284,14 @@
     },
     {
       "name": "bladeLeft",
-      "expression": "min(244, max(128, 209 - 14 * (b + 4.5)))",
+      "expression": "140 + (-14 * (b + 4.5)) / (1 + abs(-14 * (b + 4.5)) / 95)",
       "bindings": {
         "b": "geecs://BladeStage/rbv/m2"
       }
     },
     {
       "name": "bladeTop",
-      "expression": "min(157, max(87, 97 + 9 * (b + 4.5)))",
+      "expression": "151 + (9 * (b + 4.5)) / (1 + abs(9 * (b + 4.5)) / 32)",
       "bindings": {
         "b": "geecs://BladeStage/rbv/m2"
       }

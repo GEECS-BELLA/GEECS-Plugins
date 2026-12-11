@@ -120,20 +120,62 @@ test('jet geometry follows independent readbacks in facility coordinates', async
   const fixture = page.getByLabel('Offline fixture');
   const nozzle = page.locator('[data-shape="nozzle"]');
   const blade = page.locator('[data-shape="blade"]');
-  const start = await nozzle.boundingBox();
-  const inserted = await blade.boundingBox();
+  const position = shape => shape.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    const canvas = element.closest('.canvas').getBoundingClientRect();
+    return { x: box.x - canvas.x, y: box.y - canvas.y };
+  });
+  const start = await position(nozzle);
+  const inserted = await position(blade);
   await page.getByRole('spinbutton', { name: 'Jet Z setpoint (mm)' }).fill('15');
-  expect(await nozzle.boundingBox()).toEqual(start);
+  expect(await position(nozzle)).toEqual(start);
   await fixture.selectOption({ label: 'Nozzle shifted' });
-  await expect.poll(async () => (await nozzle.boundingBox()).x).toBeLessThan(start.x);
-  expect((await nozzle.boundingBox()).y).toBeGreaterThan(start.y);
-  expect(await blade.boundingBox()).toEqual(inserted);
+  await expect.poll(async () => (await position(nozzle)).x).toBeLessThan(start.x);
+  expect((await position(nozzle)).y).toBeGreaterThan(start.y);
+  expect(await position(blade)).toEqual(inserted);
   await fixture.selectOption({ label: 'Blade retracted' });
-  await expect.poll(async () => (await blade.boundingBox()).x).toBeLessThan(inserted.x);
-  expect((await blade.boundingBox()).y).toBeGreaterThan(inserted.y);
-  expect(await nozzle.boundingBox()).toEqual(start);
+  await expect.poll(async () => (await position(blade)).x).toBeLessThan(inserted.x);
+  expect((await position(blade)).y).toBeGreaterThan(inserted.y);
+  expect(await position(nozzle)).toEqual(start);
   await fixture.selectOption({ label: 'Blade position unknown' });
   await expect(blade).toHaveCount(0);
   await expect(nozzle).toBeVisible();
   await expect(page.getByRole('button', { name: 'Stop jet blade' })).toBeEnabled();
+});
+
+test('simulated nozzle, blade and gas plume respond only to their own inputs', async ({ page }) => {
+  await page.goto('http://127.0.0.1:5418/#panel=gas-jet');
+  const fixture = page.getByLabel('Offline fixture');
+  const plume = page.getByRole('img', { name: 'Illustrated gas plume', exact: true });
+  const nozzle = page.locator('[data-shape="nozzle"]');
+  const position = () => nozzle.evaluate(node => [node.parentElement.style.left, node.parentElement.style.top].map(parseFloat));
+  const origin = await position();
+  for (const [axis, deltaX, deltaY] of [['X', 1, 1], ['Y', 0, 1], ['Z', -1, 0]]) {
+    await fixture.selectOption({ label: 'Jet +' + axis });
+    await expect.poll(async () => (await position()).map((v, i) => Math.sign(v - origin[i]))).toEqual([deltaX, deltaY]);
+    await expect(plume).toBeVisible();
+    expect(await plume.boundingBox()).toEqual(await nozzle.boundingBox());
+  }
+  await fixture.selectOption({ label: 'Interactive simulation' });
+  const set = page.getByRole('spinbutton', { name: 'Pressure control voltage setpoint (V)' });
+  for (const voltage of [1, 4, 0, 2]) {
+    await set.fill(String(voltage));
+    await set.press('Enter');
+    if (voltage) await expect(plume).toHaveCSS('opacity', String(voltage / 4));
+    else await expect(plume).toHaveCount(0);
+  }
+  await page.getByRole('button', { name: 'Off (0.5 V)', exact: true }).click();
+  await expect(plume).toHaveCount(0);
+  await page.getByRole('button', { name: 'On (4 V)', exact: true }).click();
+  await expect(plume).toHaveCSS('opacity', '0.5');
+  const z = page.getByRole('spinbutton', { name: 'Jet Z setpoint (mm)' });
+  await z.fill('25');
+  await z.press('Enter');
+  const beyond = await position();
+  await z.fill('30');
+  await z.press('Enter');
+  await expect.poll(async () => (await position())[0]).toBeLessThan(beyond[0]);
+  await fixture.selectOption({ label: 'Trigger amplitude unknown' });
+  await expect(plume).toHaveCount(0);
+  await expect(page.getByRole('img', { name: 'Illustrated gas plume unknown' })).toBeVisible();
 });

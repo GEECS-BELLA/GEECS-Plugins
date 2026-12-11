@@ -71,6 +71,19 @@
   ],
   "cases": [
     {
+      "name": "Interactive simulation",
+      "channels": {},
+      "echo": {
+        "geecs://PressureControl/target": "geecs://PressureControl/readback",
+        "geecs://ValveTiming/target": "geecs://ValveTiming/readback",
+        "geecs://JetStage/val/m1": "geecs://JetStage/rbv/m1",
+        "geecs://JetStage/val/m2": "geecs://JetStage/rbv/m2",
+        "geecs://JetStage/val/m3": "geecs://JetStage/rbv/m3",
+        "geecs://BladeStage/val/m2": "geecs://BladeStage/rbv/m2",
+        "geecs://JetTrigger/target": "geecs://JetTrigger/readback"
+      }
+    },
+    {
       "name": "Nominal",
       "channels": {}
     },
@@ -152,6 +165,66 @@
       "channels": {
         "geecs://BladeStage/rbv/m2": {
           "value": -0.5,
+          "units": "mm",
+          "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Plume off at zero pressure",
+      "channels": {
+        "geecs://PressureControl/readback": {
+          "value": 0,
+          "units": "V",
+          "precision": 2
+        }
+      }
+    },
+    {
+      "name": "Plume at 1 V",
+      "channels": {
+        "geecs://PressureControl/readback": {
+          "value": 1,
+          "units": "V",
+          "precision": 2
+        }
+      }
+    },
+    {
+      "name": "Plume at 4 V",
+      "channels": {
+        "geecs://PressureControl/readback": {
+          "value": 4,
+          "units": "V",
+          "precision": 2
+        }
+      }
+    },
+    {
+      "name": "Jet +X",
+      "channels": {
+        "geecs://JetStage/rbv/m1": {
+          "value": 7.2,
+          "units": "mm",
+          "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Jet +Y",
+      "channels": {
+        "geecs://JetStage/rbv/m2": {
+          "value": -6.9,
+          "units": "mm",
+          "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Jet +Z",
+      "channels": {
+        "geecs://JetStage/rbv/m3": {
+          "value": 13,
           "units": "mm",
           "precision": 3
         }
