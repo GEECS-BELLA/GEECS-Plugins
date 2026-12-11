@@ -306,7 +306,7 @@ async def presets(settings: Settings, module: ModuleClient) -> dict[str, Any]:
         return {"ok": False, "detail": f"the module did not answer: {exc}"}
     if status != 200:
         return {"ok": False, "detail": f"the module answered {status}: {body.get('detail', body)}"}  # fmt: skip
-    screens = [e.title for _, entries in launcher(settings).areas for e in entries if e.href]  # fmt: skip
+    screens = [e.title for _, entries in launcher(settings).areas for e in entries if e.href and not e.overview]  # fmt: skip
     return {"ok": True, "presets": body.get("presets", []), "screens": screens}
 
 
@@ -379,6 +379,7 @@ class Entry:
     )
 
     canopy: bool = False
+    overview: bool = False
 
 
 @dataclass
@@ -405,6 +406,18 @@ def launcher(settings: Settings) -> Launcher:
 
     def screen(name: str) -> Entry:
         path = screen_artifact(folder / SCREENS_DIRNAME, name, settings.configs_root)
+        if path is None and name == "transport":
+            manifest = folder / SCREENS_DIRNAME / "transport.overview.json"
+            if (
+                manifest.resolve().is_relative_to(settings.configs_root.resolve())
+                and manifest.is_file()
+            ):
+                return Entry(
+                    "Transport",
+                    f"{settings.browser_url}/screens/transport.html",
+                    canopy=True,
+                    overview=True,
+                )
         if path is None:
             return Entry(
                 name, reason=f"no {SCREENS_DIRNAME}/{name}.yaml or {name}.screen.json"
