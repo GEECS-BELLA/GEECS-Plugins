@@ -12,14 +12,61 @@ export async function loadDocuments(screenPath) {
   return { screen, fixtures };
 }
 
+const siblingName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 export async function loadOverview(path, watch = () => {}) {
   const overview = JSON.parse(await readFile(path, 'utf8'));
+  const assemblies = new Set();
+  // The rail only needs a selection ID; document resolution stays offline.
+  for (const element of overview.elements ?? []) {
+    if (!Object.hasOwn(element, 'assembly')) continue;
+    if (Object.hasOwn(element, 'screen') || typeof element.assembly !== 'string' ||
+        !siblingName.test(element.assembly)) throw new Error('Expected one sibling assembly name');
+    assemblies.add(element.assembly);
+    element.screen = element.assembly;
+  }
+  const names = overviewScreens(overview, siblingName);
+  const files = new Set([path]);
+  const leaves = new Map();
+  function sibling(name, suffix) {
+    const file = join(dirname(path), name + suffix);
+    files.add(file);
+    return file;
+  }
+  function registerScreen(name) {
+    const file = sibling(name, '.screen.json');
+    sibling(name, '.fixtures.json');
+    return file;
+  }
+  for (const name of names) {
+    if (assemblies.has(name)) sibling(name, '.assembly.json');
+    else registerScreen(name);
+  }
+  watch([...files]);
+  async function panel(name) {
+    if (!leaves.has(name)) {
+      const { screen, fixtures } = await loadDocuments(registerScreen(name));
+      leaves.set(name, { screen, fixtures: expandFixtures(fixtures) });
+    }
+    return leaves.get(name);
+  }
   const panels = Object.create(null);
-  const bases = new Map(Array.from(overviewScreens(overview, /^[a-z0-9]+(?:-[a-z0-9]+)*$/), name => [name, join(dirname(path), name)]));
-  watch([path, ...Array.from(bases.values()).flatMap(base => [base + '.screen.json', base + '.fixtures.json'])]);
-  for (const [screen, base] of bases) {
-    const docs = await loadDocuments(base + '.screen.json');
-    panels[screen] = { screen: docs.screen, fixtures: expandFixtures(docs.fixtures) };
+  for (const name of names) {
+    if (!assemblies.has(name)) {
+      panels[name] = await panel(name);
+      continue;
+    }
+    const { title, components } = JSON.parse(await readFile(sibling(name, '.assembly.json'), 'utf8'));
+    if (typeof title !== 'string' || !title.trim() || !Array.isArray(components) || !components.length ||
+        components.some(id => typeof id !== 'string' || !siblingName.test(id)) ||
+        new Set(components).size !== components.length) {
+      throw new Error(name + ': expected an assembly title and a nonempty list of unique sibling screen names');
+    }
+    components.forEach(registerScreen);
+    watch([...files]);
+    const children = [];
+    for (const id of components) children.push({ id, ...await panel(id) });
+    panels[name] = { title, components: children };
   }
   return { overview, panels };
 }
