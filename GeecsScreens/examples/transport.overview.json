@@ -1,0 +1,79 @@
+{
+  "title": "Electron transport line",
+  "initial": "chicane",
+  "elements": [
+    {
+      "label": "Laser",
+      "symbol": "━"
+    },
+    {
+      "label": "Gas jet",
+      "symbol": "⬟"
+    },
+    {
+      "label": "PMQ hexapod",
+      "symbol": "▮▮▮"
+    },
+    {
+      "label": "S1",
+      "screen": "steering-s1",
+      "symbol": "▮▮"
+    },
+    {
+      "label": "Chicane",
+      "screen": "chicane",
+      "symbol": "▮▮◇▮▮"
+    },
+    {
+      "label": "S2",
+      "screen": "steering-s2",
+      "symbol": "▮▮"
+    },
+    {
+      "label": "Diag phosphor",
+      "symbol": "◇"
+    },
+    {
+      "label": "EMQ triplet",
+      "symbol": "▮▮▮"
+    },
+    {
+      "label": "ICT",
+      "symbol": "○"
+    },
+    {
+      "label": "S3",
+      "screen": "steering-s3",
+      "symbol": "▮▮"
+    },
+    {
+      "label": "Phosphor 1",
+      "symbol": "◇"
+    },
+    {
+      "label": "Mag spectrometer",
+      "symbol": "◩"
+    },
+    {
+      "label": "S4",
+      "screen": "steering-s4",
+      "symbol": "▮▮"
+    },
+    {
+      "label": "A-line 1",
+      "symbol": "◇"
+    },
+    {
+      "label": "A-line 2",
+      "symbol": "◇"
+    },
+    {
+      "label": "A-line 3",
+      "symbol": "◇"
+    },
+    {
+      "label": "Undulator",
+      "symbol": "◇◇◇◇"
+    }
+  ]
+}

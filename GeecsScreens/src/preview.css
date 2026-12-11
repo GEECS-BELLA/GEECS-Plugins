@@ -21,3 +21,18 @@ footer { padding: .6rem 1.5rem; color: var(--slate); font-size: .875rem; }
 .draft-presets { display: flex; gap: 5px; flex-basis: 100%; }
 .draft-presets button { font-size: 12px; padding: 3px 8px; height: 28px; }
 .fixture-control .stop { color: var(--ink); background: var(--accent-soft); border-color: var(--accent); }
+
+.overview { max-width: 1480px; margin: 0 auto; }
+.overview nav { overflow-x: auto; padding: 12px; background: var(--surface); }
+.overview ol { display: flex; align-items: center; list-style: none; width: max-content; min-width: 100%; padding: 0; margin: 0; }
+.overview li { flex: 1; position: relative; white-space: nowrap; }
+.overview li::before { content: ''; position: absolute; top: 22px; width: 100%; border-top: 2px solid var(--rule); }
+.overview li > * { position: relative; display: grid; place-items: center; gap: 8px; width: 100%; padding: 9px 5px; border: 1px solid transparent; }
+.overview li i { min-height: 1.3em; padding: 0 2px; background: var(--surface); color: var(--slate); font: bold 1.12rem ui-monospace, monospace; }
+.overview li span { color: var(--slate); font: .76rem system-ui, sans-serif; }
+.overview li button { cursor: pointer; border-radius: 6px; background: transparent; }
+.overview li button i, .overview li button span { color: var(--ink); font-weight: 650; }
+.overview li button[aria-pressed=true] { border-color: var(--accent); background: var(--surface-2); }
+.overview li button[aria-pressed=true] i { color: var(--accent); background: transparent; }
+.overview h2 { font-size: 1.15rem; margin: 0; }
+.overview .canvas > div { margin-left: 0; }

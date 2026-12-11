@@ -146,3 +146,17 @@ separate config for each environment. An operator enters their name to
 enable resolved targets. Relative jaw moves remain unavailable on the sim:
 the motor family provides separate tweak-size and direction commands. Stop
 and the counted-step readbacks use the motor roles.
+
+## Compose an offline transport overview
+
+Run `pnpm preview examples/transport.overview.json`. The overview file lists
+elements in beam order. Elements with a `screen` select the sibling screen
+and fixture files by basename. Other elements show their position on the
+beamline. The `initial` field selects the opening panel. A selection mounts
+one offline preview below the rail. Switching panels clears the previous
+panel's draft, fixture selection and simulated command outcome.
+
+S2 through S4 are independently editable copies of the S1 layout. Each
+copy uses its own synthetic horizontal and vertical device bindings and
+fixture samples. The chicane is the same document used by its standalone
+preview. Overview files are an offline authoring feature.
