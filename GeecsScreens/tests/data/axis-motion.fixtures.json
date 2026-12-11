@@ -1,0 +1,36 @@
+{
+  "channels": {
+    "geecs://Hexapod/rbv/Z": {
+      "value": 18.3,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://Hexapod/dmov/Z": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Hexapod/rbv/V": {
+      "value": 0.01,
+      "units": "°",
+      "precision": 3
+    }
+  },
+  "targets": [],
+  "cases": [
+    {
+      "name": "Nominal",
+      "channels": {}
+    },
+    {
+      "name": "Z moving",
+      "channels": {
+        "geecs://Hexapod/dmov/Z": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        }
+      }
+    }
+  ]
+}

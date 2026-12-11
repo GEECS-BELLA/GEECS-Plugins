@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "steering-s1",
+  "metadata": {
+    "title": "S1 steering pair",
+    "source": {
+      "type": "geecs-example"
+    },
+    "size": {
+      "width": 280,
+      "height": 80
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "canvas",
+    "type": "absolute-canvas",
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 280,
+      "height": 80
+    },
+    "props": {
+      "backgroundColor": "#0d1015"
+    },
+    "children": [
+      {
+        "id": "horizontalCurrent",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 4,
+          "y": 0,
+          "width": 190,
+          "height": 33
+        },
+        "props": {
+          "pv": "geecs://Pair1/horizontal",
+          "label": "S1 horizontal current"
+        }
+      },
+      {
+        "id": "verticalCurrent",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 4,
+          "y": 40,
+          "width": 190,
+          "height": 33
+        },
+        "props": {
+          "pv": "geecs://Pair1/vertical",
+          "label": "S1 vertical current"
+        }
+      }
+    ]
+  }
+}

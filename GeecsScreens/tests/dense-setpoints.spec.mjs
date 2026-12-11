@@ -6,7 +6,7 @@ test('ten motor drafts submit only to their own simulated targets', async ({ pag
   page.on('request', request => {
     if (request.method() !== 'GET' || new URL(request.url()).hostname !== '127.0.0.1') requests.push(request.url());
   });
-  const [reference] = await openExample(page, 'transport-motors');
+  const [reference] = await openExample(page, 'dense-setpoints', './data/');
   const axes = ['Tube In', 'Comp In', 'DM Surf.', 'BCave In', 'OAP1 In'].flatMap(pair =>
     ['X', 'Y'].map(direction => pair + ' ' + direction),
   );

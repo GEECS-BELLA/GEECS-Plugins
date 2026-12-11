@@ -1,11 +1,11 @@
 {
   "channels": {
-    "geecs://Steering3H/current": {
+    "geecs://Pair3/horizontal": {
       "value": -0.318,
       "units": "A",
       "precision": 3
     },
-    "geecs://Steering3V/current": {
+    "geecs://Pair3/vertical": {
       "value": 0.156,
       "units": "A",
       "precision": 3
@@ -17,20 +17,9 @@
       "channels": {}
     },
     {
-      "name": "Horizontal current stale",
-      "channels": {
-        "geecs://Steering3H/current": {
-          "value": -0.318,
-          "units": "A",
-          "precision": 3,
-          "state": "stale"
-        }
-      }
-    },
-    {
       "name": "Vertical current unknown",
       "channels": {
-        "geecs://Steering3V/current": {
+        "geecs://Pair3/vertical": {
           "value": 0.156,
           "units": "A",
           "precision": 3,

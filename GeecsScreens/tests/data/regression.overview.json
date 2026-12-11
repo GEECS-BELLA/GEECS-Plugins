@@ -1,0 +1,46 @@
+{
+  "title": "Regression overview",
+  "initial": "chicane",
+  "elements": [
+    {
+      "label": "S1",
+      "screen": "steering-s1",
+      "group": "Steering magnets"
+    },
+    {
+      "label": "Chicane",
+      "screen": "chicane"
+    },
+    {
+      "label": "S2",
+      "screen": "steering-s2",
+      "group": "Steering magnets"
+    },
+    {
+      "label": "Diagnostic",
+      "symbol": "◇"
+    },
+    {
+      "label": "S3",
+      "screen": "steering-s3",
+      "group": "Steering magnets"
+    },
+    {
+      "label": "S4",
+      "screen": "steering-s4",
+      "group": "Steering magnets"
+    },
+    {
+      "label": "Motion",
+      "screen": "axis-motion"
+    },
+    {
+      "label": "Drawing",
+      "screen": "moving-drawing"
+    },
+    {
+      "label": "Channels",
+      "screen": "channel-availability"
+    }
+  ]
+}
