@@ -1,6 +1,5 @@
-import { loadOverview } from './overview.mjs';
-import { loadDocuments } from './check.mjs';
-import { resolve } from 'node:path';
+import { loadDocuments, loadOverview } from './check.mjs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer, normalizePath } from 'vite';
 import { expandFixtures } from './documents.mjs';
@@ -14,14 +13,13 @@ if (extra.length || (!overview && !input.endsWith('.screen.json'))) {
 const screenPath = resolve(input);
 const fixturePath = screenPath.replace(/\.screen\.json$/, '.fixtures.json');
 
-let watched = new Set();
+let watched = new Set([normalizePath(screenPath)]);
 async function documents() {
-  if (overview) {
-    const { data, files } = await loadOverview(screenPath);
+  function watch(files) {
     watched = new Set(files.map(normalizePath));
-    return data;
   }
-  watched = new Set([screenPath, fixturePath].map(normalizePath));
+  if (overview) return loadOverview(screenPath, watch);
+  watch([screenPath, fixturePath]);
   const { screen, fixtures } = await loadDocuments(screenPath);
   return { screen, fixtures: expandFixtures(fixtures) };
 }
@@ -35,13 +33,17 @@ const server = await createServer({
   plugins: [{
     name: 'geecs-preview-documents',
     configureServer(server) {
-      server.watcher.add([...watched]);
+      server.watcher.add(dirname(screenPath));
+      // Vite's legacy hot-update hook handles edits; also recover on file creation or removal.
+      const reload = file => {
+        if (watched.has(normalizePath(file))) server.ws.send({ type: 'full-reload' });
+      };
+      server.watcher.on('add', reload).on('unlink', reload);
       server.middlewares.use('/preview-documents.json', async (_req, res) => {
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Cache-Control', 'no-store');
         try {
           const data = await documents();
-          server.watcher.add([...watched]);
           res.end(JSON.stringify(data));
         } catch (err) {
           res.statusCode = 422;
