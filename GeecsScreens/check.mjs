@@ -1,4 +1,4 @@
-import { overviewScreens } from './overview.mjs';
+import { offlineOverview, validateAssembly } from './overview.mjs';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -12,20 +12,8 @@ export async function loadDocuments(screenPath) {
   return { screen, fixtures };
 }
 
-const siblingName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
 export async function loadOverview(path, watch = () => {}) {
-  const overview = JSON.parse(await readFile(path, 'utf8'));
-  const assemblies = new Set();
-  // The rail only needs a selection ID; document resolution stays offline.
-  for (const element of overview.elements ?? []) {
-    if (!Object.hasOwn(element, 'assembly')) continue;
-    if (Object.hasOwn(element, 'screen') || typeof element.assembly !== 'string' ||
-        !siblingName.test(element.assembly)) throw new Error('Expected one sibling assembly name');
-    assemblies.add(element.assembly);
-    element.screen = element.assembly;
-  }
-  const names = overviewScreens(overview, siblingName);
+  const { overview, names, assemblies } = offlineOverview(JSON.parse(await readFile(path, 'utf8')));
   const files = new Set([path]);
   const leaves = new Map();
   function sibling(name, suffix) {
@@ -56,12 +44,8 @@ export async function loadOverview(path, watch = () => {}) {
       panels[name] = await panel(name);
       continue;
     }
-    const { title, components } = JSON.parse(await readFile(sibling(name, '.assembly.json'), 'utf8'));
-    if (typeof title !== 'string' || !title.trim() || !Array.isArray(components) || !components.length ||
-        components.some(id => typeof id !== 'string' || !siblingName.test(id)) ||
-        new Set(components).size !== components.length) {
-      throw new Error(name + ': expected an assembly title and a nonempty list of unique sibling screen names');
-    }
+    const manifest = JSON.parse(await readFile(sibling(name, '.assembly.json'), 'utf8'));
+    const { title, components } = validateAssembly(name, manifest);
     components.forEach(registerScreen);
     watch([...files]);
     const children = [];
