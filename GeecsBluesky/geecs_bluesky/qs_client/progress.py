@@ -30,6 +30,10 @@ from pydantic import BaseModel, Field
 
 from geecs_bluesky.log_markers import AUTO_PAUSE_LOG_PREFIX
 
+#: Seconds after a pause line during which a row does not prove a resume:
+#: the row the plan wrote just before pausing may trail its line.
+RESUME_GRACE_S = 3.0
+
 logger = logging.getLogger(__name__)
 
 #: The streams whose events are shots: a run's ``primary`` rows.  Mirrors
@@ -173,6 +177,7 @@ class ProgressStream:
         self._started = False
         self._doc_addr: Optional[str] = None
         self._progress = RunProgress(detail="stream cache not started")
+        self._paused_at: Optional[float] = None
         self._rows: set[str] = set()
         self._version = 0
         self._timing = _RowTiming()
@@ -222,6 +227,7 @@ class ProgressStream:
                     reason = text.split(prefix, 1)[1].lstrip(" :-").strip()
                     self._progress.paused_reason = reason or text
                     self._progress.state = "paused"
+                    self._paused_at = self._clock()
                     break
             self._version += 1
 
@@ -241,7 +247,7 @@ class ProgressStream:
                 data = doc.get("data") or {}
                 if counted:
                     self._shots.take(data, max(counted), page=name == "event_page")
-                    self._count_rows(now, _rows_of(data, page=name == "event_page"))
+                    self._count_rows(now)
                 self._timing.take(
                     doc.get("data") or {}, numbers, page=name == "event_page"
                 )
@@ -253,6 +259,7 @@ class ProgressStream:
 
     def _start(self, doc: dict, now: float) -> None:
         self._rows = set()
+        self._paused_at = None
         self._timing = _RowTiming()
         self._where = _RowPosition(doc)
         self._shots = _ShotCount()
@@ -288,16 +295,19 @@ class ProgressStream:
         p.state = "done" if status == "success" else "aborted"
         p.updated_at = now
 
-    def _count_rows(self, now: float, rows: list[dict]) -> None:
+    def _count_rows(self, now: float) -> None:
         p = self._progress
         self._shots.write(p)
-        # A row fired after the pause proves the operator resumed.  The
-        # streams are separate sockets, so the row written just before a
-        # self-pause can arrive after its console line: a row that says it
-        # followed no pause (``after_pause`` false) resumes nothing.
-        if p.state == "paused" and any(r.get("after_pause") is not False for r in rows):
+        # A row after the pause proves the operator resumed.  The streams are
+        # separate sockets, so the row the plan wrote just before pausing can
+        # arrive after the pause line; it lands within moments, while a
+        # resume waits for a person, so a row inside the grace resumes nothing.
+        if p.state == "paused" and (
+            self._paused_at is None or now - self._paused_at >= RESUME_GRACE_S
+        ):
             p.state = "running"
             p.paused_reason = None
+            self._paused_at = None
         p.updated_at = now
 
     # ----------------------------------------------------------- real streams

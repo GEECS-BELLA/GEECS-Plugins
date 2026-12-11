@@ -145,7 +145,7 @@ opens this page.
   pauses itself, whatever the cause: shots that ran out of refires, the
   shot gate holding too long, a required device down, a fire nothing saw.
   Your own Pause or Stop is silent. The pause's reason shows under the
-  progress bar until the scan fires again. The sounds
+  progress bar. The sounds
   come from the page's progress updates, which arrive at most once a
   second: at more than one shot a second the beeps are a faster patter,
   not one exactly on each fire, and at most eight per second. They cost the
