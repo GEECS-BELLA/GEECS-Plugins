@@ -26,6 +26,10 @@ test('the offline beamline selects one child and its own fixture readings', asyn
     const selected = panel.getByRole('article', { name: pair, exact: true });
     await expect(selected.getByText('Selected', { exact: true })).toBeVisible();
     await selected.getByLabel('Offline fixture').selectOption({ label: 'Vertical current unknown' });
+    await nav.getByRole('button', { name: i === 0 ? 'S2' : 'S1', exact: true }).click();
+    await expect(v).toHaveText('Unknown');
+    await nav.getByRole('button', { name: pair, exact: true }).click();
+    await selected.getByLabel('Offline fixture').selectOption({ label: 'Vertical current unknown' });
     await page.reload();
     await expect(v).toHaveText('Unknown');
     await expect(h).toHaveText(horizontal + ' A');
@@ -49,6 +53,7 @@ test('validates overview references before loading children and watches missing 
     for (const [elements, initial, error] of [
       [[{ ...element, screen: '../pair' }], 'pair', /sibling screen name/],
       [[element, element], 'pair', /unique sibling/],
+      [[{ ...element, group: ' ' }], 'pair', /group name/],
       [[element], 'missing', /initial panel/],
       [[{ ...element, label: 5 }], 'pair', /label/],
       [[{ ...element, symbol: {} }], 'pair', /symbol/],

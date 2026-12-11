@@ -10,10 +10,13 @@ import './preview.css';
 registerBuiltinWidgets();
 registerScreenWidgets();
 
-export function LiveScreen({ config, document, commandLocks }) {
+export function OperatorField({ operator, setOperator }) {
+  return <label>Operator <input value={operator} onChange={e => setOperator(e.target.value)} /></label>;
+}
+
+export function LiveScreen({ config, document, commandLocks, operator }) {
   const [, changed] = useReducer((n) => n + 1, 0);
   const [session, setSession] = useState(null);
-  const [operator, setOperator] = useState('');
   useEffect(() => {
     const active = openSession(config, document, changed, commandLocks);
     setSession(active);
@@ -23,13 +26,6 @@ export function LiveScreen({ config, document, commandLocks }) {
   const state = session.snapshot(operator);
   return (
     <>
-      <header>
-        <h1>{document.screen.metadata.title}</h1>
-        <span>{config.experiment}</span>
-        <label>
-          Operator <input value={operator} onChange={(e) => setOperator(e.target.value)} />
-        </label>
-      </header>
       <div className="canvas">
         <ScreenContext.Provider
           value={{ ...state, send: (target, value) => session.send(target, value, operator) }}

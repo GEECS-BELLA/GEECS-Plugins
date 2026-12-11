@@ -373,3 +373,9 @@ To roll back, restore the previous home first. Restore the previous
 bundle and matching config together, and the previous service versions
 if changed. Open each restored home entry and check a readback again.
 Keep both revisions of the config checkout and bundle until this passes.
+
+For the live transport rail, install the site's `transport.overview.json`
+beside the bundle's `transport.html` and `config.json`. Its panel names
+resolve against the configured experiment. Open each group and its standalone
+destinations before sharing the transport URL. Restore the previous manifest
+with its bundle on rollback.

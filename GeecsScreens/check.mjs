@@ -1,3 +1,4 @@
+import { overviewScreens } from './overview.mjs';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -13,20 +14,8 @@ export async function loadDocuments(screenPath) {
 
 export async function loadOverview(path, watch = () => {}) {
   const overview = JSON.parse(await readFile(path, 'utf8'));
-  if (typeof overview?.title !== 'string' || !overview.title.trim() || !Array.isArray(overview.elements)) throw new Error('Expected an overview title and elements');
   const panels = Object.create(null);
-  const bases = new Map();
-  for (const { label, screen, symbol, group } of overview.elements) {
-    if (typeof label !== 'string' || !label.trim()) throw new Error('Each overview element needs a label');
-    if (symbol !== undefined && typeof symbol !== 'string') throw new Error('Expected a text symbol for ' + label);
-    if (group !== undefined && (!screen || typeof group !== 'string' || !group.trim())) throw new Error('Expected a group name and screen for ' + label);
-    if (screen === undefined) continue;
-    if (typeof screen !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(screen) || bases.has(screen)) {
-      throw new Error('Expected a unique sibling screen name: ' + screen);
-    }
-    bases.set(screen, join(dirname(path), screen));
-  }
-  if (typeof overview.initial !== 'string' || !bases.has(overview.initial)) throw new Error('Expected an initial panel listed in the overview');
+  const bases = new Map(Array.from(overviewScreens(overview), name => [name, join(dirname(path), name)]));
   watch([path, ...Array.from(bases.values()).flatMap(base => [base + '.screen.json', base + '.fixtures.json'])]);
   for (const [screen, base] of bases) {
     const docs = await loadDocuments(base + '.screen.json');

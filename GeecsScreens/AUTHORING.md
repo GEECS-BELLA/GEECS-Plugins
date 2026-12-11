@@ -163,7 +163,7 @@ copy uses its own synthetic horizontal and vertical device bindings and
 fixture samples. The chicane is the same document used by its standalone
 preview.
 
-The live bundle also serves `transport.html`. It uses the transport overview's
+The live bundle also serves `transport.html`. It reads the site's adjacent `transport.overview.json` for
 screen names and fetches the corresponding IR documents from the configured
 experiment. Give elements the same optional `group` name to display their
 panels together in beam order. Selecting another member highlights its card.

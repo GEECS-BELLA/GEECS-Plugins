@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-export function Overview({ overview, mode, renderPanel }) {
+export function Overview({ overview, mode, headerAction, renderPanel }) {
   const [selection, setSelection] = useState(() => {
     const saved = new URLSearchParams(location.hash.slice(1)).get('panel');
     return saved && overview.elements.some(e => e.screen === saved) ? saved : overview.initial;
@@ -18,7 +18,7 @@ export function Overview({ overview, mode, renderPanel }) {
       card.scrollIntoView({ block: 'nearest' });
   }, [selection]);
   return <div className="overview">
-    <header><h1>{overview.title}</h1><span>{mode}</span></header>
+    <header><h1>{overview.title}</h1><span>{mode}</span>{headerAction}</header>
     <nav aria-label="Transport elements"><ol>
       {overview.elements.map(({ label, screen, symbol }, index) => {
         const contents = <><i aria-hidden="true">{symbol}</i><span>{label}</span></>;
