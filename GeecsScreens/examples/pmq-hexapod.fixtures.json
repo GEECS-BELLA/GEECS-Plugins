@@ -1,0 +1,81 @@
+{
+  "channels": {
+    "geecs://Hexapod/rbv/X": {
+      "value": 0.012,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://Hexapod/dmov/X": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Hexapod/rbv/Y": {
+      "value": -0.004,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://Hexapod/dmov/Y": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Hexapod/rbv/Z": {
+      "value": 18.3,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://Hexapod/dmov/Z": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Hexapod/rbv/U": {
+      "value": 0,
+      "units": "°",
+      "precision": 3
+    },
+    "geecs://Hexapod/dmov/U": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Hexapod/rbv/V": {
+      "value": 0.01,
+      "units": "°",
+      "precision": 3
+    },
+    "geecs://Hexapod/dmov/V": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Hexapod/rbv/W": {
+      "value": 0,
+      "units": "°",
+      "precision": 3
+    },
+    "geecs://Hexapod/dmov/W": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    }
+  },
+  "targets": [],
+  "cases": [
+    {
+      "name": "Nominal",
+      "channels": {}
+    },
+    {
+      "name": "Z moving",
+      "channels": {
+        "geecs://Hexapod/dmov/Z": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        }
+      }
+    }
+  ]
+}

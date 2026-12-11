@@ -106,6 +106,12 @@ test('validates widget contracts and fixture bindings', () => {
   expect(() => checkDocuments(screen, {})).toThrow(/fixture cases/);
   const set = screen.root.children.find(n => n.type === 'geecs-set');
   const original = set.props.target;
+  const first = fixtures.cases[0];
+  for (const echo of [[], { missing: set.props.readback }, { [original]: 'missing' }]) {
+    first.echo = echo;
+    expect(() => checkDocuments(screen, fixtures)).toThrow(/simulated/);
+  }
+  delete first.echo;
   set.props.target += '_typo';
   expect(() => checkDocuments(screen, fixtures)).toThrow(/No fixture declares/);
   set.props.target = original;

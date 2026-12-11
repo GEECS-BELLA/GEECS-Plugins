@@ -105,6 +105,57 @@
       ],
       "additionalProperties": false
     },
+    "illustrationAsset": { "enum": ["nozzle", "blade", "plume", "laser"] },
+    "positiveNumber": { "type": "number", "exclusiveMinimum": 0 },
+    "geecs-illustration": {
+      "type": "object",
+      "properties": {
+        "asset": {
+          "$ref": "#/$defs/illustrationAsset"
+        },
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "intensity": {
+          "$ref": "#/$defs/read"
+        },
+        "fullScale": {
+          "$ref": "#/$defs/positiveNumber"
+        },
+        "gate": {
+          "$ref": "#/$defs/read"
+        },
+        "onValue": {
+          "$ref": "#/$defs/number"
+        },
+        "offValue": {
+          "$ref": "#/$defs/number"
+        }
+      },
+      "required": [
+        "asset",
+        "label"
+      ],
+      "dependentRequired": {
+        "intensity": [
+          "fullScale"
+        ],
+        "fullScale": [
+          "intensity"
+        ],
+        "gate": [
+          "onValue",
+          "offValue"
+        ],
+        "onValue": [
+          "gate"
+        ],
+        "offValue": [
+          "gate"
+        ]
+      },
+      "additionalProperties": false
+    },
     "geecs-scaled-path": {
       "type": "object",
       "properties": {
@@ -174,6 +225,7 @@
             "geecs-readout",
             "geecs-command",
             "geecs-set",
+            "geecs-illustration",
             "geecs-scaled-path",
             "absolute-canvas",
             "text-label",
@@ -204,6 +256,10 @@
         }
       },
       "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "geecs-illustration" } } },
+          "then": { "properties": { "props": { "$ref": "#/$defs/geecs-illustration" } } }
+        },
         {
           "if": {
             "properties": {

@@ -70,6 +70,14 @@ export function checkDocuments(screen, fixtures) {
         fixture.targets.every(target => typeof target === 'string'))) throw new Error('Expected fixture target list');
     if (fixture.drawingAvailable !== undefined && typeof fixture.drawingAvailable !== 'boolean') throw new Error('Invalid drawing state');
     if (!fixture.name || !fixture.channels) throw new Error('Fixture needs a name and channels');
+    if (fixture.echo !== undefined) {
+      if (!fixture.echo || typeof fixture.echo !== 'object' || Array.isArray(fixture.echo))
+        throw new Error('Expected a mapping of simulated targets to readbacks');
+      for (const [target, channel] of Object.entries(fixture.echo)) {
+        if (!commands.has(target) || !addresses.has(channel) || !Number.isFinite(fixture.channels[channel]?.value))
+          throw new Error('Invalid simulated readback for ' + target);
+      }
+    }
     for (const address of addresses) {
       const sample = fixture.channels[address];
       if (!sample || ![undefined, 'live', 'stale', 'unknown'].includes(sample.state) || (!Number.isFinite(sample.value) && (numeric.has(address) || typeof sample.value !== 'string')) || typeof sample.units !== 'string' ||

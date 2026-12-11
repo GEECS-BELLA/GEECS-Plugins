@@ -1,6 +1,13 @@
 import React, { createContext, useContext, useState } from 'react';
 import { widgetRegistry } from '@slaclab/canopy-screen-widgets';
 
+import nozzle from './illustrations/nozzle.svg';
+import blade from './illustrations/blade.svg';
+import plume from './illustrations/plume.svg';
+import laser from './illustrations/laser.svg';
+
+const illustrations = { nozzle, blade, plume, laser };
+
 export const ScreenContext = createContext(null);
 
 function Readout({ props }) {
@@ -19,6 +26,31 @@ function Readout({ props }) {
 
 function UnknownShape({ props, layout }) {
   return <span className="unknown-shape" role="img" aria-label={props.label + ' unknown'}>{layout.width >= 80 && 'Unknown'}</span>;
+}
+
+function Illustration({ id, props, layout }) {
+  const { channels, drawingAvailable } = useContext(ScreenContext);
+  const sample = address => {
+    const channel = channels[address];
+    return channel && (!channel.state || channel.state === 'live') && Number.isFinite(channel.value)
+      ? channel.value : undefined;
+  };
+  const unknown = <UnknownShape props={props} layout={layout} />;
+  if (drawingAvailable === false) return unknown;
+  if (props.gate) {
+    const gate = sample(props.gate);
+    if (gate === props.offValue) return null;
+    if (gate !== props.onValue) return unknown;
+  }
+  let opacity = 1;
+  if (props.intensity) {
+    const value = sample(props.intensity);
+    if (value === undefined) return unknown;
+    opacity = Math.max(0, Math.min(1, value / props.fullScale));
+    if (!opacity) return null;
+  }
+  return <img data-shape={id} src={illustrations[props.asset]} alt={props.label}
+    width={layout.width} height={layout.height} style={{ opacity }} />;
 }
 
 function ScaledPath({ id, props, layout }) {
@@ -66,6 +98,6 @@ function Control({ props }) {
 export function registerScreenWidgets() {
   widgetRegistry.register({ type: 'PVTextDisplay', component: Readout });
   for (const [type, component] of Object.entries({
-    'geecs-unknown': UnknownShape, 'geecs-readout': Readout, 'geecs-set': Control, 'geecs-command': Control, 'geecs-scaled-path': ScaledPath,
+    'geecs-unknown': UnknownShape, 'geecs-readout': Readout, 'geecs-set': Control, 'geecs-command': Control, 'geecs-scaled-path': ScaledPath, 'geecs-illustration': Illustration,
   })) widgetRegistry.register({ type, component });
 }

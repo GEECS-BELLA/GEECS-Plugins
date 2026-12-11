@@ -167,3 +167,24 @@ The live bundle also serves `transport.html`. It reads the site's adjacent `tran
 screen names and fetches the corresponding IR documents from the configured
 experiment. Give elements the same optional `group` name to display their
 panels together in beam order. Selecting another member highlights its card.
+
+### Moving illustrations
+
+The gas-jet example positions packaged illustrations with ordinary geometry rules.
+The Y/Z stage translates a group containing the nozzle, plume and blade. Blade travel adds a local displacement inside that group. X is along the line of sight. Each illustration
+selects a bundled asset by name. Its optional numeric intensity readback scales
+opacity from zero to `fullScale`; a gate uses explicit numeric on and off values.
+A missing or unexpected gating value displays an unknown state.
+
+An offline fixture can declare an `echo` mapping from a command target to a numeric
+readback to model an immediate response. Only an accepted preview command updates
+that local value. Switching fixtures resets the simulation. Other fixtures retain
+their supplied readbacks, including after a command.
+
+The laser path marks a fixed reference. The beam overlay requires an explicit
+presence readback at the interaction point. Energy mode is separate; a known
+mode can coexist with unknown presence. Both signals in the gas-jet example are
+synthetic placeholders for backend composites. The mode's mJ and J labels name
+nominal settings. Pulse-resolved energy would require its own measurement.
+
+At a blade reading of −18 mm the projected tip is centered on the 3 mm nozzle face. At −16.5 mm it reaches the left edge. Travel along the face is linear between these landmarks. The nominal jet geometry uses 12 pixels per millimeter before travel compression. The blade underside and nozzle opening are parallel at 22° to the laser, with a nominal perpendicular clearance of approximately 1 mm.
