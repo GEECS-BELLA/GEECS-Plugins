@@ -5,6 +5,17 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to semantic versioning.
 
 
+## [0.3.0] - 2026-12-10
+
+### Added
+
+- The image's GEECS-Analysis carries the `object_filter` step and the `beam` measure's `expect` block, which adds the scalars `object_count`, `object_edge` and `beam_ok`: a recipe can keep only spot-sized objects and say whether the processed frame holds the expected beam (#1580). No code of this package changed; the image freezes GEECS-Analysis at the tag.
+- `PV_CONTRACT.md`: a wrong beam carries no flag bit. `beam_ok` is a sample element where the instance lists it, 1 or 0 on every frame the analysis ran on and NaN with `NoResult`; a loop that must hold on a wrong beam checks that element and holds unless it is 1 (#1580).
+
+### Deploy
+
+- An instance moves to this version by its compose file's image line (the version and the publishing run's digest) and a restart of that container. A recipe that uses `object_filter` or `expect` is refused at start by an older image.
+
 ## [0.2.1] - 2026-12-08
 
 ### Fixed
