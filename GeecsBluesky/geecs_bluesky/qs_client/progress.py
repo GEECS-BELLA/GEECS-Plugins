@@ -6,7 +6,8 @@ manager's console-output stream on daemon threads and reduces them to one
 planned total, row events advance ``shots_done`` (finished shots, never
 refires: :class:`_ShotCount`) and the position (the step, its bin and each
 scanned motor's readback), the stop document
-records the exit, and a failed-move console line is the paused reason.
+records the exit, and a failed-move or self-pause console line is the paused
+reason.
 Clients render that snapshot in their own wire shape.
 
 Best-effort by design.  A zmq socket must never be touched from another
@@ -26,6 +27,12 @@ from collections.abc import Callable
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field
+
+from geecs_bluesky.log_markers import AUTO_PAUSE_LOG_PREFIX
+
+#: Seconds after a pause line during which a row does not prove a resume:
+#: the row the plan wrote just before pausing may trail its line.
+RESUME_GRACE_S = 3.0
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +102,11 @@ class RunProgress(BaseModel):
     state: Optional[str] = None
     exit_status: Optional[str] = None
     paused_reason: Optional[str] = None
+    pauses: int = Field(
+        default=0,
+        description="Times the run paused itself (a pause line, any cause; "
+        "never an operator's pause): a pause after a pause still counts",
+    )
     updated_at: Optional[float] = None
     current_rate_hz: Optional[float] = Field(
         default=None,
@@ -170,6 +182,7 @@ class ProgressStream:
         self._started = False
         self._doc_addr: Optional[str] = None
         self._progress = RunProgress(detail="stream cache not started")
+        self._paused_at: Optional[float] = None
         self._rows: set[str] = set()
         self._version = 0
         self._timing = _RowTiming()
@@ -207,12 +220,21 @@ class ProgressStream:
             self._version += 1
 
     def on_console_line(self, text: str, failed_move_prefix: Optional[str]) -> None:
-        """Take one console line; a failed-move line pauses the picture."""
+        """Take one console line; a failed-move or self-pause line pauses the picture.
+
+        The plan's own pauses (``AUTO_PAUSE_LOG_PREFIX``, whatever the cause)
+        set the state and the reason; an operator's pause writes no line, so
+        ``state == "paused"`` here always means the run paused itself.
+        """
         with self._lock:
-            if failed_move_prefix and failed_move_prefix in text:
-                reason = text.split(failed_move_prefix, 1)[1].lstrip(" :-").strip()
-                self._progress.paused_reason = reason or text
-                self._progress.state = "paused"
+            for prefix in (failed_move_prefix, AUTO_PAUSE_LOG_PREFIX):
+                if prefix and prefix in text:
+                    reason = text.split(prefix, 1)[1].lstrip(" :-").strip()
+                    self._progress.paused_reason = reason or text
+                    self._progress.state = "paused"
+                    self._progress.pauses += 1
+                    self._paused_at = self._clock()
+                    break
             self._version += 1
 
     def _reduce(self, name: str, doc: dict, now: float) -> None:
@@ -243,6 +265,7 @@ class ProgressStream:
 
     def _start(self, doc: dict, now: float) -> None:
         self._rows = set()
+        self._paused_at = None
         self._timing = _RowTiming()
         self._where = _RowPosition(doc)
         self._shots = _ShotCount()
@@ -281,10 +304,16 @@ class ProgressStream:
     def _count_rows(self, now: float) -> None:
         p = self._progress
         self._shots.write(p)
-        # A row after a failed-move pause proves the operator resumed.
-        if p.state == "paused":
+        # A row after the pause proves the operator resumed.  The streams are
+        # separate sockets, so the row the plan wrote just before pausing can
+        # arrive after the pause line; it lands within moments, while a
+        # resume waits for a person, so a row inside the grace resumes nothing.
+        if p.state == "paused" and (
+            self._paused_at is None or now - self._paused_at >= RESUME_GRACE_S
+        ):
             p.state = "running"
             p.paused_reason = None
+            self._paused_at = None
         p.updated_at = now
 
     # ----------------------------------------------------------- real streams

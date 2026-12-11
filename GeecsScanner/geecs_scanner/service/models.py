@@ -309,6 +309,10 @@ class ProgressOut(BaseModel):
         default=0,
         description="Rows that fired a shot again: fires beyond the shots",
     )
+    pauses: int = Field(
+        default=0,
+        description="Times the run paused itself (any cause; never an operator's pause)",
+    )
     state: Optional[str] = Field(
         default=None, description="running / paused / done / aborted from the documents"
     )

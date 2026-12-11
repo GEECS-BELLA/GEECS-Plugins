@@ -36,6 +36,7 @@ from geecs_schemas.trigger_profile import TriggerState
 
 from geecs_bluesky.shot_gate import CONNECT_TIMEOUT_S, ShotGate, stop_readers
 from geecs_bluesky.exceptions import GeecsShotGateError
+from geecs_bluesky.log_markers import AUTO_PAUSE_LOG_PREFIX
 
 logger = logging.getLogger(__name__)
 
@@ -197,7 +198,7 @@ def pause_on_lapses(gate: ShotGate | None, clock: LapseClock, pause: Any = None)
 
 def _pause_run(reason: str, pause: Any):
     if pause is None:
-        logger.error("pausing the run: %s", reason)
+        logger.error("%s: %s", AUTO_PAUSE_LOG_PREFIX, reason)
         yield from bps.pause()
     else:
         yield from pause(reason)

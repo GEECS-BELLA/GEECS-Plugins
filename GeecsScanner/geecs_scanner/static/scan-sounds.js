@@ -1,6 +1,10 @@
 /* Audible progress, per browser and opt-in: a beep per shot whose pitch
    climbs from A4 to A6 over the scan, and a chime when a scan ends (a happy
-   arpeggio when its documents say done, a falling pair when aborted).
+   arpeggio when its documents say done, a falling pair when aborted), and
+   two unhappy sounds: a short buzz when a shot is fired again (the run's
+   refire count went up) and a longer falling one when the run pauses itself
+   (its pause count went up: whatever the cause, a pause right after a
+   resume included, never the operator's own Pause, which is not counted).
 
    Web Audio only: no files, nothing asked of the server or the worker. The
    cues are read from the progress frames the page already receives, which
@@ -24,8 +28,9 @@
   function prefs() {
     try {
       var v = JSON.parse(window.localStorage.getItem(KEY) || "{}") || {};
-      return { shots: v.shots === true, end: v.end === true };
-    } catch (e) { return { shots: false, end: false }; }
+      // The trouble sounds are on until this browser turns them off.
+      return { shots: v.shots === true, end: v.end === true, trouble: v.trouble !== false };
+    } catch (e) { return { shots: false, end: false, trouble: true }; }
   }
   function save(p) {
     try { window.localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* private window */ }
@@ -42,12 +47,17 @@
 
   // What one progress frame asks to be played, from the frame before it.
   // Pure: the tests drive it. beeps are pitches; end is "done", "aborted"
-  // or null. A new scan's first frame (another scan number) beeps nothing:
-  // its count is measured from the run before it.
+  // or null; refire and pause are booleans. A new scan's first frame
+  // (another scan number) beeps nothing: its count is measured from the run
+  // before it.
   function cues(was, p, want) {
-    var out = { beeps: [], end: null };
+    var out = { beeps: [], end: null, refire: false, pause: false };
     if (!was || !p) return out;
     var same = was.scan_number === p.scan_number;
+    if (want.trouble && same) {
+      out.refire = (p.refires || 0) > (was.refires || 0);
+      out.pause = (p.pauses || 0) > (was.pauses || 0);
+    }
     if (want.shots && same && (p.state === "running" || was.state === "running")) {
       var from = was.shots_done || 0, n = (p.shots_done || 0) - from;
       var k = Math.min(n, MAX_BEEPS);
@@ -86,43 +96,52 @@
     // G4 then C4: aborted.
     aborted: [[392.0, 0, 0.3], [261.63, 0.28, 0.6]],
   };
+  // A short buzz down a minor second: a shot fired again.
+  var REFIRE = [[329.63, 0, 0.1], [277.18, 0.11, 0.2]];
+  // A slow fall to a held low note, about two seconds: the run paused itself.
+  var PAUSE = [[440.0, 0, 0.28], [349.23, 0.3, 0.28], [293.66, 0.6, 0.28], [233.08, 0.9, 1.1]];
 
   function play(out) {
-    if (!out.beeps.length && !out.end) return;
+    if (!out.beeps.length && !out.end && !out.refire && !out.pause) return;
     var c = audio();
     if (!c || c.state !== "running") return;
     var t0 = c.currentTime + 0.02;
     var gap = out.beeps.length > 1 ? SPREAD_S / out.beeps.length : 0;
     out.beeps.forEach(function (f, i) { tone(c, f, t0 + i * gap, 0.07, "sine", 0.18); });
-    if (out.end) {
-      var t1 = t0 + (out.beeps.length ? SPREAD_S : 0);
-      CHIMES[out.end].forEach(function (n) { tone(c, n[0], t1 + n[1], n[2], "triangle", 0.25); });
+    if (out.refire) REFIRE.forEach(function (n) { tone(c, n[0], t0 + n[1], n[2], "square", 0.08); });
+    var t1 = t0 + (out.beeps.length ? SPREAD_S : 0) + (out.refire ? 0.4 : 0);
+    if (out.pause) {
+      PAUSE.forEach(function (n) { tone(c, n[0], t1 + n[1], n[2], "sawtooth", 0.1); });
+      t1 += 2.1;
     }
+    if (out.end) CHIMES[out.end].forEach(function (n) { tone(c, n[0], t1 + n[1], n[2], "triangle", 0.25); });
   }
 
   function onProgress(was, p) {
     var want = prefs();
-    if (want.shots || want.end) play(cues(was, p, want));
+    if (want.shots || want.end || want.trouble) play(cues(was, p, want));
   }
 
   function bind() {
     var shots = document.getElementById("sound-shots"), end = document.getElementById("sound-end");
-    if (!shots || !end) return;
+    var trouble = document.getElementById("sound-trouble");
+    if (!shots || !end || !trouble) return;
     var p = prefs();
-    shots.checked = p.shots; end.checked = p.end;
+    shots.checked = p.shots; end.checked = p.end; trouble.checked = p.trouble;
     function changed() {
-      save({ shots: shots.checked, end: end.checked });
-      if (shots.checked || end.checked) audio();
+      save({ shots: shots.checked, end: end.checked, trouble: trouble.checked });
+      if (shots.checked || end.checked || trouble.checked) audio();
     }
     shots.addEventListener("change", changed);
     end.addEventListener("change", changed);
-    if (p.shots || p.end) {
+    trouble.addEventListener("change", changed);
+    if (p.shots || p.end || p.trouble) {
       var wake = function () { audio(); document.removeEventListener("pointerdown", wake); document.removeEventListener("keydown", wake); };
       document.addEventListener("pointerdown", wake);
       document.addEventListener("keydown", wake);
     }
   }
 
-  window.GEECS_SOUNDS = { cues: cues, pitch: pitch, onProgress: onProgress, LOW: LOW, HIGH: HIGH, MAX_BEEPS: MAX_BEEPS };
+  window.GEECS_SOUNDS = { cues: cues, pitch: pitch, prefsForTest: prefs, onProgress: onProgress, LOW: LOW, HIGH: HIGH, MAX_BEEPS: MAX_BEEPS };
   if (typeof document !== "undefined" && document.getElementById) bind();
 })();

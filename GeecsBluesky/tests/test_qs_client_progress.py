@@ -6,6 +6,7 @@ import math
 
 import pytest
 
+from geecs_bluesky.log_markers import AUTO_PAUSE_LOG_PREFIX
 from geecs_bluesky.qs_client import FAILED_MOVE_LOG_PREFIX
 from geecs_bluesky.qs_client.progress import ProgressStream, RunProgress
 
@@ -15,6 +16,14 @@ def test_row_streams_are_the_sfile_writers() -> None:
     from geecs_bluesky.qs_client.progress import ROW_STREAMS
 
     assert tuple(ROW_STREAMS) == tuple(ENGINE_ROWS)
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.t = 1000.0
+
+    def __call__(self) -> float:
+        return self.t
 
 
 def _strict_run(stream: ProgressStream) -> None:
@@ -53,7 +62,8 @@ def test_a_strict_run_counts_its_primary_rows() -> None:
 
 
 def test_a_failed_move_pauses_until_the_next_row() -> None:
-    stream = ProgressStream()
+    clock = _Clock()
+    stream = ProgressStream(clock=clock)
     _strict_run(stream)
     stream.on_console_line(
         f"{FAILED_MOVE_LOG_PREFIX}: U_Hexapod did not reach 1.0", FAILED_MOVE_LOG_PREFIX
@@ -62,9 +72,66 @@ def test_a_failed_move_pauses_until_the_next_row() -> None:
     assert (
         snap.state == "paused" and snap.paused_reason == "U_Hexapod did not reach 1.0"
     )
+    clock.t += 10
     stream.on_document("event", {"descriptor": "p", "seq_num": 10})
     snap = stream.snapshot()
     assert snap.state == "running" and snap.paused_reason is None
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "2 shots in a row exhausted their refires (no record from SCOPE-A)",
+        "shot gate 10.0.0.1:5002: no permission to fire for 60 s — not safe",
+        "required device(s) CAM-A report down — check them, then resume",
+    ],
+)
+@pytest.mark.parametrize("after_pause", [False, True, None])
+def test_a_self_pause_of_any_cause_holds_until_a_row_after_the_grace(
+    reason, after_pause
+) -> None:
+    clock = _Clock()
+    stream = ProgressStream(clock=clock)
+    _strict_run(stream)
+    line = f"ERROR:geecs_bluesky.plans.on_demand:{AUTO_PAUSE_LOG_PREFIX}: {reason}"
+    stream.on_console_line(line, FAILED_MOVE_LOG_PREFIX)
+    snap = stream.snapshot()
+    assert snap.state == "paused" and snap.paused_reason == reason
+    # The row written just before the pause, trailing its line — whatever its
+    # after_pause says (a first-fire-after-resume row says true; a fly row has none).
+    data = {} if after_pause is None else {"after_pause": after_pause}
+    clock.t += 0.2
+    stream.on_document("event", {"descriptor": "p", "seq_num": 10, "data": data})
+    assert stream.snapshot().state == "paused"
+    # The operator resumes; the next row — even one before any fire set
+    # after_pause (a pause before the run's first fire) — clears it.
+    clock.t += 10
+    stream.on_document("event", {"descriptor": "p", "seq_num": 11, "data": data})
+    snap = stream.snapshot()
+    assert snap.state == "running" and snap.paused_reason is None
+
+
+def test_a_second_pause_after_a_resume_pauses_again() -> None:
+    clock = _Clock()
+    stream = ProgressStream(clock=clock)
+    _strict_run(stream)
+    line = f"{AUTO_PAUSE_LOG_PREFIX}: the fire was not seen"
+    stream.on_console_line(line, FAILED_MOVE_LOG_PREFIX)
+    clock.t += 10
+    stream.on_console_line(line, FAILED_MOVE_LOG_PREFIX)  # resumed; failed again
+    clock.t += 0.1
+    stream.on_document(
+        "event", {"descriptor": "p", "seq_num": 10, "data": {"after_pause": True}}
+    )
+    assert stream.snapshot().state == "paused"
+    assert stream.snapshot().pauses == 2
+
+
+def test_an_ordinary_console_line_pauses_nothing() -> None:
+    stream = ProgressStream()
+    _strict_run(stream)
+    stream.on_console_line("INFO: shot 3 of 10", FAILED_MOVE_LOG_PREFIX)
+    assert stream.snapshot().state == "running"
 
 
 def test_a_stop_for_another_run_is_ignored() -> None:

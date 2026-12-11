@@ -103,7 +103,9 @@ async def scan_progress() -> str:
     """The running (or last) scan's progress: scan number, shots done of planned, state.
 
     ``state`` is ``running`` / ``paused`` / ``done`` / ``aborted``;
-    ``paused_reason`` carries the failed-move line while paused;
+    ``paused_reason`` carries why the scan paused itself (any cause:
+    refires run out, the shot gate, a device down, a failed move), never
+    set by an operator's own pause;
     ``scan_folder`` and ``day`` name where the data lands.  Read-only.
     """
     return await guard.run_async(_scan_progress)
