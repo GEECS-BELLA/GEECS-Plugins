@@ -23,6 +23,6 @@ FAILED_MOVE_LOG_PREFIX = "FAILED MOVE - pausing for operator"
 #: <reason>"`` (ERROR): a shot gate that withheld the fire too long, two
 #: shots in a row that ran out of refires, a required device down, a fire
 #: nothing saw, a free-running device.  The progress reducer matches it in
-#: the console-output stream as the paused reason; an operator's pause
+#: the manager's console-output stream as the paused reason; an operator's pause
 #: writes no such line.
 AUTO_PAUSE_LOG_PREFIX = "pausing the run"
