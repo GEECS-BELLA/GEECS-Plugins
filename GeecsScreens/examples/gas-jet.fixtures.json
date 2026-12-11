@@ -1,0 +1,40 @@
+{
+  "channels": {
+    "geecs://PressureControl/readback": {
+      "value": 2.4,
+      "units": "V",
+      "precision": 2
+    },
+    "geecs://ValveTiming/readback": {
+      "value": 0.002,
+      "units": "s",
+      "precision": 6
+    },
+    "geecs://JetTrigger/readback": {
+      "value": 4,
+      "units": "V",
+      "precision": 1
+    }
+  },
+  "targets": [
+    "geecs://PressureControl/target",
+    "geecs://ValveTiming/target"
+  ],
+  "cases": [
+    {
+      "name": "Nominal",
+      "channels": {}
+    },
+    {
+      "name": "Timing readback stale",
+      "channels": {
+        "geecs://ValveTiming/readback": {
+          "value": 0.002,
+          "units": "s",
+          "precision": 6,
+          "state": "stale"
+        }
+      }
+    }
+  ]
+}

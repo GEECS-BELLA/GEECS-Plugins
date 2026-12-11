@@ -1,0 +1,268 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "emq-triplet",
+  "metadata": {
+    "title": "EMQ triplet",
+    "source": {
+      "type": "geecs-example"
+    },
+    "size": {
+      "width": 688,
+      "height": 160
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "canvas",
+    "type": "absolute-canvas",
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 688,
+      "height": 160
+    },
+    "props": {
+      "backgroundColor": "#0d1015"
+    },
+    "children": [
+      {
+        "id": "Quad1Card",
+        "type": "rectangle",
+        "geometry": {
+          "x": 12,
+          "y": 12,
+          "width": 216,
+          "height": 136
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#191d25",
+          "lineColor": "#29313c",
+          "lineWidth": 1,
+          "cornerRadius": 8
+        }
+      },
+      {
+        "id": "Quad1Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 24,
+          "y": 20,
+          "width": 192,
+          "height": 21
+        },
+        "props": {
+          "text": "Q1 current",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "Quad1Value",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 24,
+          "y": 45,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Quad1/readback",
+          "label": "Q1 current readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "Quad1State",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 24,
+          "y": 70,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Quad1/state",
+          "label": "Q1 current sequence",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "Quad1Set",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 24,
+          "y": 92,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://Quad1/target",
+          "readback": "geecs://Quad1/readback",
+          "label": "Q1 current setpoint (A)"
+        }
+      },
+      {
+        "id": "Quad2Card",
+        "type": "rectangle",
+        "geometry": {
+          "x": 236,
+          "y": 12,
+          "width": 216,
+          "height": 136
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#191d25",
+          "lineColor": "#29313c",
+          "lineWidth": 1,
+          "cornerRadius": 8
+        }
+      },
+      {
+        "id": "Quad2Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 248,
+          "y": 20,
+          "width": 192,
+          "height": 21
+        },
+        "props": {
+          "text": "Q2 current",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "Quad2Value",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 45,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Quad2/readback",
+          "label": "Q2 current readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "Quad2State",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 70,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Quad2/state",
+          "label": "Q2 current sequence",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "Quad2Set",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 248,
+          "y": 92,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://Quad2/target",
+          "readback": "geecs://Quad2/readback",
+          "label": "Q2 current setpoint (A)"
+        }
+      },
+      {
+        "id": "Quad3Card",
+        "type": "rectangle",
+        "geometry": {
+          "x": 460,
+          "y": 12,
+          "width": 216,
+          "height": 136
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#191d25",
+          "lineColor": "#29313c",
+          "lineWidth": 1,
+          "cornerRadius": 8
+        }
+      },
+      {
+        "id": "Quad3Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 472,
+          "y": 20,
+          "width": 192,
+          "height": 21
+        },
+        "props": {
+          "text": "Q3 current",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "Quad3Value",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 472,
+          "y": 45,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Quad3/readback",
+          "label": "Q3 current readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "Quad3State",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 472,
+          "y": 70,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Quad3/state",
+          "label": "Q3 current sequence",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "Quad3Set",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 472,
+          "y": 92,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://Quad3/target",
+          "readback": "geecs://Quad3/readback",
+          "label": "Q3 current setpoint (A)"
+        }
+      }
+    ]
+  }
+}

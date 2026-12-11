@@ -1,0 +1,205 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "gas-jet",
+  "metadata": {
+    "title": "Gas jet parameters",
+    "source": {
+      "type": "geecs-example"
+    },
+    "size": {
+      "width": 688,
+      "height": 160
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "canvas",
+    "type": "absolute-canvas",
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 688,
+      "height": 160
+    },
+    "props": {
+      "backgroundColor": "#0d1015"
+    },
+    "children": [
+      {
+        "id": "PressureControlCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 12,
+          "y": 12,
+          "width": 216,
+          "height": 136
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#191d25",
+          "lineColor": "#29313c",
+          "lineWidth": 1,
+          "cornerRadius": 8
+        }
+      },
+      {
+        "id": "PressureControlName",
+        "type": "text-label",
+        "geometry": {
+          "x": 24,
+          "y": 20,
+          "width": 192,
+          "height": 21
+        },
+        "props": {
+          "text": "Pressure control voltage",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "PressureControlValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 24,
+          "y": 45,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://PressureControl/readback",
+          "label": "Pressure control voltage readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "PressureControlSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 24,
+          "y": 92,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://PressureControl/target",
+          "readback": "geecs://PressureControl/readback",
+          "label": "Pressure control voltage setpoint (V)"
+        }
+      },
+      {
+        "id": "ValveTimingCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 236,
+          "y": 12,
+          "width": 216,
+          "height": 136
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#191d25",
+          "lineColor": "#29313c",
+          "lineWidth": 1,
+          "cornerRadius": 8
+        }
+      },
+      {
+        "id": "ValveTimingName",
+        "type": "text-label",
+        "geometry": {
+          "x": 248,
+          "y": 20,
+          "width": 192,
+          "height": 21
+        },
+        "props": {
+          "text": "Valve opening duration",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "ValveTimingValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 45,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://ValveTiming/readback",
+          "label": "Valve opening duration readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "ValveTimingSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 248,
+          "y": 92,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://ValveTiming/target",
+          "readback": "geecs://ValveTiming/readback",
+          "label": "Valve opening duration setpoint (s)"
+        }
+      },
+      {
+        "id": "JetTriggerCard",
+        "type": "rectangle",
+        "geometry": {
+          "x": 460,
+          "y": 12,
+          "width": 216,
+          "height": 136
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#191d25",
+          "lineColor": "#29313c",
+          "lineWidth": 1,
+          "cornerRadius": 8
+        }
+      },
+      {
+        "id": "JetTriggerName",
+        "type": "text-label",
+        "geometry": {
+          "x": 472,
+          "y": 20,
+          "width": 192,
+          "height": 21
+        },
+        "props": {
+          "text": "Trigger amplitude",
+          "fontSize": 16,
+          "foregroundColor": "#e5e9ef"
+        }
+      },
+      {
+        "id": "JetTriggerValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 472,
+          "y": 45,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://JetTrigger/readback",
+          "label": "Trigger amplitude readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      }
+    ]
+  }
+}

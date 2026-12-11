@@ -69,3 +69,27 @@ test('validates overview references before loading children and watches missing 
     await rm(dir, { recursive: true });
   }
 });
+
+test('transport detail panels show axis motion, timing freshness and individual triplet availability', async ({ page }) => {
+  await page.goto('http://127.0.0.1:5418/#panel=pmq-hexapod');
+  const nav = page.getByRole('navigation', { name: 'Transport elements' });
+  const fixture = page.getByLabel('Offline fixture');
+  await expect(page.getByLabel('Z position readback')).toHaveText('18.300 mm');
+  await expect(page.getByLabel('V rotation readback')).toHaveText('0.010 °');
+  await fixture.selectOption({ label: 'Z moving' });
+  await expect(page.getByLabel('Z position motion')).toHaveText('Moving');
+
+  await nav.getByRole('button', { name: 'Gas jet', exact: true }).click();
+  await expect(page.getByLabel('Pressure control voltage readback')).toHaveText('2.40 V');
+  await expect(page.getByLabel('Valve opening duration readback')).toHaveText('0.002000 s');
+  await fixture.selectOption({ label: 'Timing readback stale' });
+  await expect(page.getByRole('spinbutton', { name: 'Valve opening duration setpoint (s)' })).toBeDisabled();
+  await expect(page.getByRole('spinbutton', { name: 'Pressure control voltage setpoint (V)' })).toBeEnabled();
+
+  await nav.getByRole('button', { name: 'EMQ triplet', exact: true }).click();
+  await expect(page.getByLabel('Q2 current readback')).toHaveText('-3.010 A');
+  await fixture.selectOption({ label: 'Q2 changing polarity' });
+  await expect(page.getByLabel('Q2 current sequence')).toHaveText('Switching polarity');
+  await expect(page.getByRole('spinbutton', { name: 'Q2 current setpoint (A)' })).toBeDisabled();
+  await expect(page.getByRole('spinbutton', { name: 'Q1 current setpoint (A)' })).toBeEnabled();
+});

@@ -8,11 +8,13 @@
     },
     {
       "label": "Gas jet",
-      "symbol": "\u2b1f"
+      "symbol": "\u2b1f",
+      "screen": "gas-jet"
     },
     {
       "label": "PMQ hexapod",
-      "symbol": "\u25ae\u25ae\u25ae"
+      "symbol": "\u25ae\u25ae\u25ae",
+      "screen": "pmq-hexapod"
     },
     {
       "label": "S1",
@@ -37,7 +39,8 @@
     },
     {
       "label": "EMQ triplet",
-      "symbol": "\u25ae\u25ae\u25ae"
+      "symbol": "\u25ae\u25ae\u25ae",
+      "screen": "emq-triplet"
     },
     {
       "label": "ICT",

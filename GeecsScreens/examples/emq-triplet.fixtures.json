@@ -1,0 +1,64 @@
+{
+  "channels": {
+    "geecs://Quad1/readback": {
+      "value": 2.14,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://Quad1/state": {
+      "value": "Idle",
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Quad2/readback": {
+      "value": -3.01,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://Quad2/state": {
+      "value": "Idle",
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Quad3/readback": {
+      "value": 1.87,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://Quad3/state": {
+      "value": "Idle",
+      "units": "",
+      "precision": 0
+    }
+  },
+  "targets": [
+    "geecs://Quad1/target",
+    "geecs://Quad2/target",
+    "geecs://Quad3/target"
+  ],
+  "cases": [
+    {
+      "name": "Nominal",
+      "channels": {}
+    },
+    {
+      "name": "Q2 changing polarity",
+      "channels": {
+        "geecs://Quad2/readback": {
+          "value": 0.0,
+          "units": "A",
+          "precision": 3
+        },
+        "geecs://Quad2/state": {
+          "value": "Switching polarity",
+          "units": "",
+          "precision": 0
+        }
+      },
+      "targets": [
+        "geecs://Quad1/target",
+        "geecs://Quad3/target"
+      ]
+    }
+  ]
+}
