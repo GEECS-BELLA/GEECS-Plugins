@@ -25,6 +25,7 @@ from geecs_canopy.freshness import view
 from geecs_canopy.gates import PutRequest, Refusal, put_role
 from geecs_canopy.hare import WriteValue
 from geecs_canopy.module import DevicesUnavailable, Module
+from geecs_canopy.operator_screens import screen_router
 from geecs_canopy.presets import Presets
 from geecs_canopy.squirrel import SquirrelClient, SquirrelError
 
@@ -116,6 +117,7 @@ def build_app(module: Module, *, read_access: Callable[..., Any], squirrel_trans
     app = FastAPI(title="Canopy / GEECS", description="GEECS devices over Hare.")
     stale, read = module.settings.stale_after_s, [Security(read_access)]
 
+    app.include_router(screen_router(module), dependencies=read)
     _error_handlers(app)
 
     @app.get("/v1/devices", dependencies=read)
@@ -146,7 +148,14 @@ def build_app(module: Module, *, read_access: Callable[..., Any], squirrel_trans
         return body
 
     @app.post("/v1/devices/{name}/put")
-    async def put(name: str, body: PutBody, key: Any = Security(read_access)) -> Any:
+    async def put(
+        name: str,
+        body: PutBody,
+        key: Any = Security(read_access),
+        experiment: str | None = None,
+    ) -> Any:
+        if experiment is not None and experiment != module.settings.experiment:
+            return _error(409, "experiment_mismatch", "Experiment mismatch")
         key_name = getattr(key, "name", None)
         request = PutRequest(device=name, key_name=key_name, **body.model_dump())
         outcome = await put_role(module, request)

@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "axis-motion",
+  "metadata": {
+    "title": "Axis motion",
+    "source": {
+      "type": "geecs-example"
+    },
+    "size": {
+      "width": 688,
+      "height": 208
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "canvas",
+    "type": "absolute-canvas",
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 688,
+      "height": 208
+    },
+    "props": {
+      "backgroundColor": "#0d1015"
+    },
+    "children": [
+      {
+        "id": "AxisZValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 472,
+          "y": 45,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Hexapod/rbv/Z",
+          "label": "Z position readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "AxisZState",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 472,
+          "y": 70,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Hexapod/dmov/Z",
+          "label": "Z position motion",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed",
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
+        }
+      },
+      {
+        "id": "AxisVValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 141,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Hexapod/rbv/V",
+          "label": "V rotation readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      }
+    ]
+  }
+}

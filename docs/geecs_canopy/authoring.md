@@ -314,7 +314,10 @@ off, and more than ten removals in one run need `--yes` after reading
 
 A preset's **scope** is what it is for, stored with the snapshot: a list
 of devices, families (every device of them on the module's roster) and
-screens (every device bound on `screens/<name>.yaml`). The save always
+screens. A YAML screen includes devices bound to its widgets. A Canopy
+operator screen (`screens/<name>.screen.json`) includes devices with a
+write target. Readback-only devices fall outside that scope. When both
+formats share a name, the YAML screen defines the scope. The save always
 records every registered setpoint; the scope decides what a diff shows,
 what a restore writes and which baseline a golden mark sets (one golden
 per scope). A restore is a run in the module, every row through the same

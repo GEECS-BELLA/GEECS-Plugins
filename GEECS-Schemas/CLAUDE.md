@@ -1,7 +1,7 @@
 # GEECS-Schemas
 
-The shared configuration vocabulary. Runtime dependencies are Pydantic and
-GEST's VOCS model; importing schemas must not require numerical libraries,
+The shared configuration vocabulary. Runtime dependencies are Pydantic, GEST's VOCS model and jsonschema for
+Canopy Screen IR validation; importing schemas must not require numerical libraries,
 Bluesky, devices, Xopt or analysis execution. YAML is serialization, not a
 second schema language.
 
@@ -227,7 +227,7 @@ device page does.
 `home_layout.py`: `HomeLayout`, the Control Room's launcher
 (`<experiment>/home.yaml`): areas of screen names, device-page entries by
 family, and the named links (`HomeLink`: scanner, portal, logbook,
-config_editor). A link is a word; its URL is a deployment setting, never in
+transport, config_editor). A link is a word; its URL is a deployment setting, never in
 the file. Whether a screen file exists or a family is installed is the
 page's check (a disabled entry with the reason), not the model's.
 

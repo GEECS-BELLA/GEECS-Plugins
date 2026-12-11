@@ -121,7 +121,9 @@ ROOT_TESTED_SUFFIXES = (".service",)
 # THEME_GUARDED_SUFFIXES below.
 
 # Documentation, planning and agent context: no suite can observe these.
-IGNORED_PREFIXES = ("docs/", "Planning/", ".claude/", "extras/")
+# GeecsScreens runs its browser suite in operator-screens.yml. Web assets
+# still select the Python theme guard before ignored prefixes are applied.
+IGNORED_PREFIXES = ("docs/", "Planning/", ".claude/", "extras/", "GeecsScreens/")
 IGNORED_SUFFIXES = (".md",)
 # .importlinter: no unit suite observes the import contracts; the
 # import-contracts pre-commit hook checks them on every PR regardless.

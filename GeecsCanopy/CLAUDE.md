@@ -48,7 +48,8 @@ geecs_canopy/
                  tolerance, one golden per scope (journaled), restore as a
                  synthesized action run (differing rows, gates.settles rows last)
   journal.py     SQLite of GEECS-Schemas JournalEntry rows
-  routes.py      /v1/devices (each device's prefix too), /v1/devices/{name}, .../put, /v1/journal,
+  operator_screens.py  /v1/screens/{experiment}/documents/{name} and batched /state verdicts
+  routes.py      mounts the screen router and serves /v1/devices (each device's prefix too), /v1/devices/{name}, .../put, /v1/journal,
                  /v1/actions, .../{name}/run, /v1/actions/runs/{id}[/stop],
                  /v1/presets, .../{id}/diff, .../{id}/golden, .../{id}/restore
   testing.py     the shared test doubles: FakeHare, FakeSquirrel, live(), write_documents, make_env
@@ -165,3 +166,14 @@ suite's `env` fixture and GeecsControlRoom's contract test
 module with `make_env`. A route or field change here fails that suite in
 the same PR (CI's leg selection runs it: dev groups count as edges); change
 the Control Room's reader with it, never the test's expectation alone.
+
+Operator Screen IR routes in `operator_screens.py` serve the module's
+experiment. The document response includes logical reads and targets. The
+batched state route returns role bindings and freshness verdicts; Hare supplies
+values to the viewer. Multiple clients share short-lived device views. On the
+put route an optional `experiment` query guards the screen's intent against a
+different module. Existing callers can omit it. An accepted put that was
+dispatched but has yet to settle carries `settled: false`. Set
+`GEECS_CANOPY_SCREENS_DIR` to mount a built viewer and its site-supplied
+runtime config at Canopy’s `/screens` mount (front door `/canopy/screens/`). The loopback acceptance test is
+`GeecsScreens/sim/run.sh`.

@@ -247,6 +247,7 @@ async def test_a_move_outlasting_its_timeout_is_accepted_not_refused(env):
     assert unconnected["outcome"] == "refused"  # the timeout also covers connecting
     env.hare.values[await pv(env, "Mot1", "twf", "m1", write=True)] = live(1)
     body = (await put(env, "Mot1", role="twf", axis="m1", value=1)).json()
+    assert body["settled"] is False
     assert (body["outcome"], body["detail"][:10]) == ("accepted", "dispatched")
 
 

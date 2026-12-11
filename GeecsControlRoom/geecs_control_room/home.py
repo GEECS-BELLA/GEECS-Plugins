@@ -43,6 +43,7 @@ from geecs_schemas import (
     PanelDevices,
     load_families,
 )
+from geecs_schemas.screens import screen_artifact
 from pydantic import ValidationError
 
 from urllib.parse import quote
@@ -65,7 +66,7 @@ from geecs_control_room.settings import Settings
 _WORDS = ("error", "not answering", "unreachable", "stale", "off", "unknown")
 #: Role names shown per word before "+N".
 _NAMED = 3
-_LINK_TITLES = {"scanner": "Scanner", "portal": "Data Portal", "logbook": "Logbook", "config_editor": "Config editor"}  # fmt: skip
+_LINK_TITLES = {"scanner": "Scanner", "portal": "Data Portal", "logbook": "Logbook", "transport": "Transport", "config_editor": "Config editor"}  # fmt: skip
 #: Each of the strip's two scanner reads, made at once: inside the page's 3 s timeout,
 #: yet longer than one of the queue client's 2 s manager round trips.
 SCANNER_TIMEOUT_S = 2.5
@@ -377,6 +378,8 @@ class Entry:
         None  # a device page's kind word: its picks open /device/<kind>/<name>
     )
 
+    canopy: bool = False
+
 
 @dataclass
 class Launcher:
@@ -401,9 +404,18 @@ def launcher(settings: Settings) -> Launcher:
         return Launcher(problems=[str(exc)], state="error")
 
     def screen(name: str) -> Entry:
-        if (folder / SCREENS_DIRNAME / f"{name}.yaml").is_file():
+        path = screen_artifact(folder / SCREENS_DIRNAME, name, settings.configs_root)
+        if path is None:
+            return Entry(
+                name, reason=f"no {SCREENS_DIRNAME}/{name}.yaml or {name}.screen.json"
+            )
+        if path.suffix == ".yaml":
             return Entry(name, f"/screens/{name}")
-        return Entry(name, reason=f"no {SCREENS_DIRNAME}/{name}.yaml")
+        return Entry(
+            name,
+            f"{settings.browser_url}/screens/operator.html?screen={quote(name)}",
+            canopy=True,
+        )
 
     installed = load_families()
     pages = []

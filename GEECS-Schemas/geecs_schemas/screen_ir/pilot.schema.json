@@ -1,0 +1,364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GEECS operator-screen pilot profile",
+  "type": "object",
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "kind": { "const": "screen" },
+    "macros": {
+      "maxItems": 0
+    },
+    "root": { "$ref": "#/$defs/widget" },
+    "formulas": {
+      "items": {
+        "required": ["bindings"],
+        "properties": {
+          "kind": { "const": "scalar" },
+          "bindings": {
+            "minProperties": 1,
+            "additionalProperties": { "$ref": "#/$defs/read" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string" },
+    "number": { "type": "number" },
+    "boolean": { "type": "boolean" },
+    "read": {
+      "type": "string",
+      "anyOf": [
+        {
+          "pattern": "^geecs://[^/\\s$]+/[^/\\s$](?:[^/$]*[^/\\s$])?(?:/[^/\\s$]+)?$"
+        },
+        {
+          "pattern": "^[A-Za-z0-9_:.-]+$"
+        }
+      ]
+    },
+    "write": {
+      "type": "string",
+      "pattern": "^geecs://[^/\\s$]+/[^/\\s$](?:[^/$]*[^/\\s$])?(?:/[^/\\s$]+)?$"
+    },
+    "numbers": {
+      "type": "array",
+      "items": { "type": "number" }
+    },
+    "points": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": { "type": "number" }
+      }
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "geecs-readout": {
+      "type": "object",
+      "properties": {
+        "pv": { "$ref": "#/$defs/read" },
+        "label": { "$ref": "#/$defs/text" },
+        "fontSize": { "$ref": "#/$defs/number" },
+        "foregroundColor": { "$ref": "#/$defs/text" },
+        "labels": { "$ref": "#/$defs/labels" }
+      },
+      "required": [
+        "pv",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "geecs-command": {
+      "type": "object",
+      "properties": {
+        "target": { "$ref": "#/$defs/write" },
+        "readback": { "$ref": "#/$defs/read" },
+        "value": { "$ref": "#/$defs/number" },
+        "label": { "$ref": "#/$defs/text" },
+        "tone": { "$ref": "#/$defs/text" }
+      },
+      "required": [
+        "target",
+        "value",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "geecs-set": {
+      "type": "object",
+      "properties": {
+        "target": { "$ref": "#/$defs/write" },
+        "readback": { "$ref": "#/$defs/read" },
+        "min": { "$ref": "#/$defs/number" },
+        "max": { "$ref": "#/$defs/number" },
+        "label": { "$ref": "#/$defs/text" },
+        "presets": { "$ref": "#/$defs/numbers" }
+      },
+      "required": [
+        "target",
+        "readback",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "illustrationAsset": { "enum": ["nozzle", "blade", "plume", "laser"] },
+    "positiveNumber": { "type": "number", "exclusiveMinimum": 0 },
+    "geecs-illustration": {
+      "type": "object",
+      "properties": {
+        "asset": {
+          "$ref": "#/$defs/illustrationAsset"
+        },
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "intensity": {
+          "$ref": "#/$defs/read"
+        },
+        "fullScale": {
+          "$ref": "#/$defs/positiveNumber"
+        },
+        "gate": {
+          "$ref": "#/$defs/read"
+        },
+        "onValue": {
+          "$ref": "#/$defs/number"
+        },
+        "offValue": {
+          "$ref": "#/$defs/number"
+        }
+      },
+      "required": [
+        "asset",
+        "label"
+      ],
+      "dependentRequired": {
+        "intensity": [
+          "fullScale"
+        ],
+        "fullScale": [
+          "intensity"
+        ],
+        "gate": [
+          "onValue",
+          "offValue"
+        ],
+        "onValue": [
+          "gate"
+        ],
+        "offValue": [
+          "gate"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "geecs-scaled-path": {
+      "type": "object",
+      "properties": {
+        "pv": { "$ref": "#/$defs/read" },
+        "visibleWhen": { "$ref": "#/$defs/read" },
+        "knownWhen": { "$ref": "#/$defs/read" },
+        "label": { "$ref": "#/$defs/text" },
+        "points": { "$ref": "#/$defs/points" },
+        "lineColor": { "$ref": "#/$defs/text" },
+        "lineWidth": { "$ref": "#/$defs/number" }
+      },
+      "required": [
+        "pv",
+        "points",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "absolute-canvas": {
+      "type": "object",
+      "properties": {
+        "backgroundColor": { "$ref": "#/$defs/text" }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "text-label": {
+      "type": "object",
+      "properties": {
+        "text": { "$ref": "#/$defs/text" },
+        "fontSize": { "$ref": "#/$defs/number" },
+        "foregroundColor": { "$ref": "#/$defs/text" }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "rectangle": {
+      "type": "object",
+      "properties": {
+        "fill": { "$ref": "#/$defs/boolean" },
+        "fillColor": { "$ref": "#/$defs/text" },
+        "lineColor": { "$ref": "#/$defs/text" },
+        "lineWidth": { "$ref": "#/$defs/number" },
+        "cornerRadius": { "$ref": "#/$defs/number" }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "pv-label": {
+      "type": "object",
+      "properties": {
+        "pv": { "$ref": "#/$defs/read" },
+        "fontSize": { "$ref": "#/$defs/number" }
+      },
+      "required": [
+        "pv"
+      ],
+      "additionalProperties": false
+    },
+    "widget": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "geecs-readout",
+            "geecs-command",
+            "geecs-set",
+            "geecs-illustration",
+            "geecs-scaled-path",
+            "absolute-canvas",
+            "text-label",
+            "rectangle",
+            "pv-label"
+          ]
+        },
+        "children": {
+          "items": { "$ref": "#/$defs/widget" }
+        },
+        "rules": {
+          "items": {
+            "required": [
+              "formula"
+            ],
+            "properties": {
+              "targetProperty": {
+                "enum": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ]
+              },
+              "default": { "type": "number" }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "geecs-illustration" } } },
+          "then": { "properties": { "props": { "$ref": "#/$defs/geecs-illustration" } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": { "const": "geecs-readout" }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": { "$ref": "#/$defs/geecs-readout" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": { "const": "geecs-command" }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": { "$ref": "#/$defs/geecs-command" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": { "const": "geecs-set" }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": { "$ref": "#/$defs/geecs-set" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": { "const": "geecs-scaled-path" }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": { "$ref": "#/$defs/geecs-scaled-path" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": { "const": "absolute-canvas" }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": { "$ref": "#/$defs/absolute-canvas" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": { "const": "text-label" }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": { "$ref": "#/$defs/text-label" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": { "const": "rectangle" }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": { "$ref": "#/$defs/rectangle" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": { "const": "pv-label" }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": { "$ref": "#/$defs/pv-label" }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

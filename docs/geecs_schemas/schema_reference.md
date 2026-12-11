@@ -1166,7 +1166,7 @@ The launcher: screens by area, device pages by family, the named links.
 | `schema_version` | `1` | no | 1 | Format version. Leave at 1. |
 | `areas` | `list[Area]` | no | [] | Screens grouped by area, in order. |
 | `device_pages` | `list[DevicePages]` | no | [] | Device-page entries, each with a device picker. |
-| `links` | `list['scanner' \| 'portal' \| 'logbook' \| 'config_editor']` | no | [] | Services to link to, in order; their URLs are settings. |
+| `links` | `list['scanner' \| 'portal' \| 'logbook' \| 'config_editor' \| 'transport']` | no | [] | Services to link to, in order; their URLs are settings. |
 
 Example:
 

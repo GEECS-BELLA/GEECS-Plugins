@@ -145,7 +145,7 @@ def connected_state(wire: Wire | None) -> str:
     return {0: "unreachable", 1: "live", "Disconnected": "unreachable", "Connected": "live"}.get(wire.get("value"), "unknown")  # fmt: skip
 
 
-def view(device: Resolved, tracker: Tracker, stale_after_s: float) -> dict[str, Any]:
+def view(device: Resolved, tracker: Tracker, stale_after_s: float, *, bindings_only: bool = False) -> dict[str, Any]:  # fmt: skip
     """Answer for the device: state, heartbeat, and every role per axis with its verdict."""
     by_name = {role.name: role for role in device.roles}
     writable = device.writable
@@ -176,6 +176,21 @@ def view(device: Resolved, tracker: Tracker, stale_after_s: float) -> dict[str, 
             ):  # the state is what the device reports, not its inputs
                 verdicts.append(verdict)
         faulted |= bool(role.fault and wire.get("connected") and wire.get("value"))
+        if bindings_only:
+            # Browser values/metadata arrive over Hare. Never copy waveform payloads into a verdict poll.
+            roles.append(
+                {
+                    "role": role.name,
+                    "axis": axis,
+                    "pv": device.pv(role, axis),
+                    "read": role.read_mode,
+                    "writable": role.name in writable,
+                    "verdict": verdict,
+                    "units": role.units,
+                    "text": role.text,
+                }
+            )
+            continue
         entry = {"role": role.name, "axis": axis, "read": role.read_mode}
         entry |= role.model_dump(include={"label", "type", "units", "text", "confirm", "locked", "tolerance", "shared"})  # fmt: skip
         entry["pv"] = device.pv(role, axis)

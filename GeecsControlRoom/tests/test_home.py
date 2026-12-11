@@ -160,13 +160,46 @@ def test_the_launcher_disables_what_is_missing_with_the_reason(settings: Setting
     s = Settings(**{**settings.__dict__, "links": {"portal": "http://portal.test/"}})
     got = launcher(s)
     (_, (bench, absent)), = got.areas  # fmt: skip
-    assert (bench.href, absent.href, absent.reason) == ("/screens/sim_bench", None, "no screens/absent.yaml")  # fmt: skip
+    assert (bench.href, absent.href, absent.reason) == ("/screens/sim_bench", None, "no screens/absent.yaml or absent.screen.json")  # fmt: skip
     assert [p.reason for p in got.device_pages] == ["", "no family no_such_family installed"]  # fmt: skip
     assert [(e.href, bool(e.reason)) for e in got.links] == [(None, True), ("http://portal.test/", False)]  # fmt: skip
     (folder / "home.yaml").write_text("links: [http://elsewhere]\n")
     assert launcher(s).state == "error"
     (folder / "home.yaml").unlink()
     assert launcher(s).state == "empty"
+
+
+def test_launcher_selects_the_renderer_and_restores_yaml_precedence(settings, module):
+    folder = settings.experiment_dir
+    screens = folder / "screens"
+    screens.mkdir(parents=True)
+    (folder / "home.yaml").write_text(_HOME)
+    (screens / "sim_bench.screen.json").write_text("{}")
+    s = Settings(**{**settings.__dict__, "canopy_browser_url": "/canopy"})
+    with TestClient(create_app(s, module), root_path="/control") as client:
+        assert (
+            'href="/canopy/screens/operator.html?screen=sim_bench"'
+            in client.get("/").text
+        )
+        (screens / "sim_bench.yaml").write_text("title: Bench")
+        assert 'href="/control/screens/sim_bench"' in client.get("/").text
+
+
+def test_transport_service_opens_the_site_url_and_is_not_a_preset_scope(
+    settings, module
+):
+    folder = settings.experiment_dir
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "home.yaml").write_text("links: [transport]\n")
+    assert launcher(settings).links[0].href is None
+    url = "/canopy/screens/transport.html"
+    s = Settings(**{**settings.__dict__, "links": {"transport": url}})
+    with TestClient(create_app(s, module), root_path="/control") as client:
+        assert (
+            f'href="{url}" target="_blank" rel="noopener">Transport</a>'
+            in client.get("/").text
+        )
+        assert client.get("/api/home/presets").json()["screens"] == []
 
 
 def test_the_launcher_opens_the_configurator_on_this_experiments_documents(settings: Settings, module: ModuleClient) -> None:  # fmt: skip

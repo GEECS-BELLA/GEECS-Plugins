@@ -218,6 +218,7 @@ async def _write(
         wire = await module.hare.get(device.pv(readback, req.axis))
         extra["readback"] = json_safe(wire.get("value"))
     if itself or unsettled:
+        extra["settled"] = False
         note = unsettled or f"dispatched; {role.name} settles by its readback"
         return extra, note, attempt
     numbers = role.type == "setpoint" and is_number(taken) and is_number(req.value)

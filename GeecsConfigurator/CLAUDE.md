@@ -29,6 +29,7 @@ geecs_configurator/
                  #   ServiceApplier (dry runs, applies, the settle pass)
   validation.py  # the gate's rule (also the configs repo's CI): problems,
                  #   stem twins, referrers, deletable
+  screen_ir_validation.py  # selects experiment screens for registry and binding checks
   ownership.py   # what this box owns (experiments, analysis folders)
   blank.py       # a new document's draft and where it may go
   form_hints.py  # the layout hints an analysis kind's served schema carries
@@ -103,7 +104,8 @@ second confirmation layer is added.
   `DEPLOYMENT.md`. Pinned by `tests/test_facilities.py`.
 - **Nothing is applied that did not validate.** Every fast-forward of the
   live checkout passes the gate (`service.CommitPath.accept`): the
-  documents changed since the live commit must validate, and a changed
+  documents changed since the live commit must validate. Changing either
+  device registry also rechecks the experiment’s operator Screen IR files. A changed
   document of the analyzers tree must not share its stem with another file
   there (a run loads it by stem, across every facility folder; a save of
   such a document is refused before any commit, `validation.stem_twins`, so a

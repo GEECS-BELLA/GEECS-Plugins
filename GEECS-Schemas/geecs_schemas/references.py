@@ -19,7 +19,7 @@ Every other reader looks the literal stem up, so its names are kept as
 written: the worker's trigger profiles are keyed by stem (a preset or the
 defaults naming ``laser_off.yaml`` is refused when it runs, though the
 scanner's preflight would resolve it), setups by their ``name`` (= stem),
-the Control Room's screens by ``<name>.yaml``, the analyzers tree's
+the launcher's screens by YAML or Screen IR stem, the analyzers tree's
 diagnostics by stem.
 
 Not references: the shot offsets' ``trigger_profile`` (a record of what a

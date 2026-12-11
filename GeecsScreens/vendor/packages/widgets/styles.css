@@ -1,0 +1,165 @@
+/*
+ * @slaclab/canopy-screen-widgets — widget styles. Import once per app:
+ *   import '@slaclab/canopy-screen-widgets/styles.css';
+ * Carbon's own styles must be loaded by the app.
+ */
+
+/* Alarm severity and selection color tokens referenced by the alarm helpers
+   and widget styles below. Apps may override these. */
+:root {
+  --pydm-alarm-none: #24a148;
+  --pydm-alarm-minor: #f1c21b;
+  --pydm-alarm-major: #da1e28;
+  --pydm-alarm-invalid: #a56eff;
+  --pydm-alarm-disconnected: #6f6f6f;
+
+  --pydm-selection: #0f62fe;
+}
+
+/* ── PV Text Display ─────────────────────────────────────────────────────── */
+
+.carbon-pv-display {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  background-color: var(--cds-field-01, #262626);
+  border: 1px solid var(--cds-border-subtle, #393939);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.carbon-pv-display--selected {
+  outline: 2px solid var(--pydm-selection);
+  outline-offset: 1px;
+}
+
+/* Fitted content row (label + value). font-size is set inline by useFitText;
+   children size relative to it (em) so the whole row shrinks together. */
+.carbon-pv-display__content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.carbon-pv-display__label {
+  font-size: 0.85em;
+  color: var(--cds-text-secondary, #8d8d8d);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.carbon-pv-display__value {
+  font-family: 'IBM Plex Mono', monospace;
+  color: var(--cds-text-primary, #f4f4f4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  text-align: right;
+}
+
+/* Static caption (channel-less PyDMLabel): prose, no ellipsis — useFitText shrinks to fit. */
+.carbon-pv-display__value--static {
+  font-family: 'IBM Plex Sans', sans-serif;
+  text-align: left;
+  text-overflow: clip;
+}
+
+/* Captions are transparent overlays, not fields: drop the readout padding/border. */
+.carbon-pv-display:has(.carbon-pv-display__value--static) {
+  padding: 0 2px;
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.carbon-pv-display__alarm-tag {
+  flex-shrink: 0;
+  margin: 0 !important;
+}
+
+/* ── PV Text Input ───────────────────────────────────────────────────────── */
+
+.carbon-pv-input--selected {
+  outline: 2px solid var(--pydm-selection);
+  outline-offset: 1px;
+}
+
+/* Override Carbon TextInput to fit within widget bounds */
+.carbon-pv-input .cds--text-input-wrapper {
+  height: 100%;
+}
+.carbon-pv-input .cds--text-input {
+  height: 100%;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.8125rem;
+}
+
+/* ── PV Button ────────────────────────────────────────────────────────────── */
+
+.carbon-pv-button {
+  /* Ensure Carbon button fills its container */
+  justify-content: center;
+}
+
+/* ── PV Slider ────────────────────────────────────────────────────────────── */
+
+.carbon-pv-slider {
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+}
+
+.carbon-pv-slider--selected {
+  outline: 2px solid var(--pydm-selection);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+/* Carbon Slider overrides to fit widget */
+.carbon-pv-slider .cds--slider-container {
+  width: 100%;
+}
+.carbon-pv-slider .cds--slider__range-label {
+  font-size: 0.625rem;
+}
+
+/* ── PV Progress Bar ──────────────────────────────────────────────────────── */
+
+.carbon-pv-progress {
+  display: flex;
+  align-items: center;
+}
+
+.carbon-pv-progress--selected {
+  outline: 2px solid var(--pydm-selection);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+.carbon-pv-progress .cds--progress-bar {
+  width: 100%;
+}
+
+/* ── PV LED ───────────────────────────────────────────────────────────────── */
+
+.carbon-pv-led {
+  cursor: default;
+}
+
+/* ── Line widget ──────────────────────────────────────────────────────────── */
+
+.line-widget {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.line-widget--selected {
+  /* Subtle highlight around the SVG bounds */
+  filter: drop-shadow(0 0 2px rgba(15, 98, 254, 0.4));
+}

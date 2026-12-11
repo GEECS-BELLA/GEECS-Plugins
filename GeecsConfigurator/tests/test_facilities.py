@@ -8,6 +8,7 @@ not, fast-forward unjudged and are never logged or applied here.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -504,3 +505,36 @@ def test_a_kind_kept_in_code_lists_and_opens_on_a_committing_box(box: TestClient
     assert page.status_code == 200
     name = box.get("/api/documents/family_file").json()[0]["id"]
     assert box.get(f"/?kind=family_file&id={name}").status_code == 200
+
+
+def test_changed_foreign_target_rechecks_owned_screen(box: TestClient, other: Path) -> None:  # fmt: skip
+    target = f"{EXP}/Other/screens/status.screen.json"
+    alias = f"{EXP}/Bench/screens/status.screen.json"
+    document = {
+        "schemaVersion": "1.0",
+        "kind": "screen",
+        "id": "status",
+        "metadata": {
+            "title": "Status",
+            "size": {"width": 100, "height": 20},
+            "source": {"type": "test"},
+        },
+        "macros": [],
+        "root": {
+            "id": "label",
+            "type": "text-label",
+            "props": {"text": "Status"},
+            "geometry": {"x": 0, "y": 0, "width": 100, "height": 20},
+        },
+    }
+    push_change(other, target, json.dumps(document), "Add a screen")
+    linked = _link(
+        other, "../../Other/screens/status.screen.json", alias, "Share a screen"
+    )
+    cp = _cp(box)
+    cp.fetch()
+    assert cp.repo.live_head() == linked
+    push_change(other, target, "{}", "Invalidate the linked screen")
+    cp.fetch()
+    assert cp.repo.live_head() == linked
+    assert alias in cp.refused

@@ -6,6 +6,9 @@ a control GUI is a screen file in the configs repo drawn by one renderer,
 never code per screen — and the **device pages** (§ "The device pages").
 FastAPI + Jinja on the kit, plain JavaScript, no build step.
 
+The screen rules here apply to the Control Room YAML renderer. The parallel
+Canopy Screen IR pilot (#1565) is scoped in `GeecsScreens/CLAUDE.md`.
+
 ## Layout
 
 ```
@@ -973,7 +976,7 @@ security.
 | `GEECS_CONTROL_ROOM_TITLE` | the page title (default "Control Room") |
 | `GEECS_CONTROL_ROOM_SCANNER_URL` | the scanner as this process reaches it (the strip); unset: "not configured" |
 | `GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL` | the scanner link as the browser reaches it; unset: the above |
-| `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL` | the launcher's links (browser URLs); unset: a disabled entry. The config editor's is the configurator's home: its launcher entry opens on this experiment, and the launcher's Edit layout and a screen's Edit screen open `home.yaml` and the screen's file there (`Settings.editor_url`: links only, never its API) |
+| `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL`, `_TRANSPORT_URL` | the launcher's links (browser URLs); unset: a disabled entry. The config editor's is the configurator's home: its launcher entry opens on this experiment, and the launcher's Edit layout and a screen's Edit screen open `home.yaml` and the screen's file there (`Settings.editor_url`: links only, never its API) |
 
 ## Testing
 
