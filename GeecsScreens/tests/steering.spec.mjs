@@ -17,7 +17,7 @@ test('S1 displays each axis independently across its offline fixtures', async ({
   await expect(vertical).toHaveText('-0.087 A');
 
   await picker.selectOption({ label: 'Horizontal current stale' });
-  await expect(horizontal).toHaveText('0.412 A · Stale');
+  await expect(horizontal).toHaveText('0.400 A · Stale');
   await expect(vertical).toHaveText('-0.087 A');
 
   await picker.selectOption({ label: 'Vertical current unknown' });

@@ -117,7 +117,7 @@ never consulted by this gate.
 `vendor/` carries the runtime and widget build inputs and the license from
 [slaclab/canopy-screen-runtime at fe317d2](https://github.com/slaclab/canopy-screen-runtime/tree/fe317d2b0806e7f2cb56362f45cb129921d3a9b8).
 The runtime's irMap.ts passes unrecognized geecs-prefixed types to the widget
-registry. This is the only vendor patch. The offline widgets live in src/FixtureWidgets.jsx. Their build configs resolve the
+registry. This is the only vendor patch. The offline widgets live in src/ScreenWidgets.jsx. Their build configs resolve the
 shared TypeScript config two levels above each package. Keep that layout when
 updating the pin and reapply the registry pass-through before running the browser tests. The package lock pins the published client, React bindings
 and Screen IR packages. Include `vendor/LICENSE.md` with any distribution.

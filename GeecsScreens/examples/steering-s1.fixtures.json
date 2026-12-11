@@ -20,7 +20,7 @@
       "name": "Horizontal current stale",
       "channels": {
         "geecs://SteeringH/current": {
-          "value": 0.412,
+          "value": 0.4,
           "units": "A",
           "precision": 3,
           "state": "stale"
