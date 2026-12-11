@@ -225,7 +225,7 @@ device page does.
 `home_layout.py`: `HomeLayout`, the Control Room's launcher
 (`<experiment>/home.yaml`): areas of screen names, device-page entries by
 family, and the named links (`HomeLink`: scanner, portal, logbook,
-config_editor). A link is a word; its URL is a deployment setting, never in
+transport, config_editor). A link is a word; its URL is a deployment setting, never in
 the file. Whether a screen file exists or a family is installed is the
 page's check (a disabled entry with the reason), not the model's.
 

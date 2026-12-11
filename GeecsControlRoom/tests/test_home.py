@@ -185,6 +185,23 @@ def test_launcher_selects_the_renderer_and_restores_yaml_precedence(settings, mo
         assert 'href="/control/screens/sim_bench"' in client.get("/").text
 
 
+def test_transport_service_opens_the_site_url_and_is_not_a_preset_scope(
+    settings, module
+):
+    folder = settings.experiment_dir
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "home.yaml").write_text("links: [transport]\n")
+    assert launcher(settings).links[0].href is None
+    url = "/canopy/screens/transport.html"
+    s = Settings(**{**settings.__dict__, "links": {"transport": url}})
+    with TestClient(create_app(s, module), root_path="/control") as client:
+        assert (
+            f'href="{url}" target="_blank" rel="noopener">Transport</a>'
+            in client.get("/").text
+        )
+        assert client.get("/api/home/presets").json()["screens"] == []
+
+
 def test_the_launcher_opens_the_configurator_on_this_experiments_documents(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
     """The config editor link, Edit layout and a screen's Edit screen: links to the configurator, never its API."""
     assert settings.editor_url("screen", "x.yaml") == ""  # not configured: no link

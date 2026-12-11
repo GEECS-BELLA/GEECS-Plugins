@@ -66,7 +66,7 @@ from geecs_control_room.settings import Settings
 _WORDS = ("error", "not answering", "unreachable", "stale", "off", "unknown")
 #: Role names shown per word before "+N".
 _NAMED = 3
-_LINK_TITLES = {"scanner": "Scanner", "portal": "Data Portal", "logbook": "Logbook", "config_editor": "Config editor"}  # fmt: skip
+_LINK_TITLES = {"scanner": "Scanner", "portal": "Data Portal", "logbook": "Logbook", "transport": "Transport", "config_editor": "Config editor"}  # fmt: skip
 #: Each of the strip's two scanner reads, made at once: inside the page's 3 s timeout,
 #: yet longer than one of the queue client's 2 s manager round trips.
 SCANNER_TIMEOUT_S = 2.5
