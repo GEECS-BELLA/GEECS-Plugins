@@ -1,0 +1,1187 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "transport-motors",
+  "metadata": {
+    "title": "148 TRA MOTORS",
+    "source": {
+      "type": "geecs-example"
+    },
+    "size": {
+      "width": 515,
+      "height": 480
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "canvas",
+    "type": "absolute-canvas",
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 515,
+      "height": 480
+    },
+    "props": {
+      "backgroundColor": "#101712"
+    },
+    "children": [
+      {
+        "id": "accent",
+        "type": "rectangle",
+        "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 515,
+          "height": 3
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#fa5e65",
+          "lineColor": "#fa5e65",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "XAxis",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 5,
+          "width": 70,
+          "height": 19
+        },
+        "props": {
+          "text": "X axis",
+          "fontSize": 15,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "XDraft",
+        "type": "text-label",
+        "geometry": {
+          "x": 78,
+          "y": 5,
+          "width": 170,
+          "height": 19
+        },
+        "props": {
+          "text": "Draft (mm)",
+          "fontSize": 13,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "YAxis",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 5,
+          "width": 70,
+          "height": 19
+        },
+        "props": {
+          "text": "Y axis",
+          "fontSize": 15,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "YDraft",
+        "type": "text-label",
+        "geometry": {
+          "x": 335,
+          "y": 5,
+          "width": 170,
+          "height": 19
+        },
+        "props": {
+          "text": "Draft (mm)",
+          "fontSize": 13,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor01Rule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 6,
+          "y": 26,
+          "width": 246,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#35443a",
+          "lineColor": "#35443a",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "motor01Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 31,
+          "width": 72,
+          "height": 35
+        },
+        "props": {
+          "text": "Tube In X",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor01NowLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 83,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Now",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor01Now",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 60,
+          "y": 83,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor01/readback",
+          "label": "Tube In X readback",
+          "fontSize": 13,
+          "foregroundColor": "#b6edcd"
+        }
+      },
+      {
+        "id": "motor01SetpointLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 99,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Last set",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor01Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 60,
+          "y": 99,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor01/setpoint",
+          "label": "Tube In X setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor01Draft",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 78,
+          "y": 27,
+          "width": 175,
+          "height": 55
+        },
+        "props": {
+          "target": "geecs://Motor01/target",
+          "readback": "geecs://Motor01/readback",
+          "label": "Tube In X draft"
+        }
+      },
+      {
+        "id": "motor02Rule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 263,
+          "y": 26,
+          "width": 246,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#35443a",
+          "lineColor": "#35443a",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "motor02Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 31,
+          "width": 72,
+          "height": 35
+        },
+        "props": {
+          "text": "Tube In Y",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor02NowLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 83,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Now",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor02Now",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 317,
+          "y": 83,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor02/readback",
+          "label": "Tube In Y readback",
+          "fontSize": 13,
+          "foregroundColor": "#b6edcd"
+        }
+      },
+      {
+        "id": "motor02SetpointLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 99,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Last set",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor02Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 317,
+          "y": 99,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor02/setpoint",
+          "label": "Tube In Y setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor02Draft",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 335,
+          "y": 27,
+          "width": 175,
+          "height": 55
+        },
+        "props": {
+          "target": "geecs://Motor02/target",
+          "readback": "geecs://Motor02/readback",
+          "label": "Tube In Y draft"
+        }
+      },
+      {
+        "id": "motor03Rule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 6,
+          "y": 116,
+          "width": 246,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#35443a",
+          "lineColor": "#35443a",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "motor03Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 121,
+          "width": 72,
+          "height": 35
+        },
+        "props": {
+          "text": "Comp In X",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor03NowLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 173,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Now",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor03Now",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 60,
+          "y": 173,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor03/readback",
+          "label": "Comp In X readback",
+          "fontSize": 13,
+          "foregroundColor": "#b6edcd"
+        }
+      },
+      {
+        "id": "motor03SetpointLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 189,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Last set",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor03Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 60,
+          "y": 189,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor03/setpoint",
+          "label": "Comp In X setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor03Draft",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 78,
+          "y": 117,
+          "width": 175,
+          "height": 55
+        },
+        "props": {
+          "target": "geecs://Motor03/target",
+          "readback": "geecs://Motor03/readback",
+          "label": "Comp In X draft"
+        }
+      },
+      {
+        "id": "motor04Rule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 263,
+          "y": 116,
+          "width": 246,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#35443a",
+          "lineColor": "#35443a",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "motor04Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 121,
+          "width": 72,
+          "height": 35
+        },
+        "props": {
+          "text": "Comp In Y",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor04NowLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 173,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Now",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor04Now",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 317,
+          "y": 173,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor04/readback",
+          "label": "Comp In Y readback",
+          "fontSize": 13,
+          "foregroundColor": "#b6edcd"
+        }
+      },
+      {
+        "id": "motor04SetpointLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 189,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Last set",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor04Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 317,
+          "y": 189,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor04/setpoint",
+          "label": "Comp In Y setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor04Draft",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 335,
+          "y": 117,
+          "width": 175,
+          "height": 55
+        },
+        "props": {
+          "target": "geecs://Motor04/target",
+          "readback": "geecs://Motor04/readback",
+          "label": "Comp In Y draft"
+        }
+      },
+      {
+        "id": "motor05Rule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 6,
+          "y": 206,
+          "width": 246,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#35443a",
+          "lineColor": "#35443a",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "motor05Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 211,
+          "width": 72,
+          "height": 35
+        },
+        "props": {
+          "text": "DM Surf. X",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor05NowLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 263,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Now",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor05Now",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 60,
+          "y": 263,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor05/readback",
+          "label": "DM Surf. X readback",
+          "fontSize": 13,
+          "foregroundColor": "#b6edcd"
+        }
+      },
+      {
+        "id": "motor05SetpointLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 279,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Last set",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor05Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 60,
+          "y": 279,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor05/setpoint",
+          "label": "DM Surf. X setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor05Draft",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 78,
+          "y": 207,
+          "width": 175,
+          "height": 55
+        },
+        "props": {
+          "target": "geecs://Motor05/target",
+          "readback": "geecs://Motor05/readback",
+          "label": "DM Surf. X draft"
+        }
+      },
+      {
+        "id": "motor06Rule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 263,
+          "y": 206,
+          "width": 246,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#35443a",
+          "lineColor": "#35443a",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "motor06Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 211,
+          "width": 72,
+          "height": 35
+        },
+        "props": {
+          "text": "DM Surf. Y",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor06NowLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 263,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Now",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor06Now",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 317,
+          "y": 263,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor06/readback",
+          "label": "DM Surf. Y readback",
+          "fontSize": 13,
+          "foregroundColor": "#b6edcd"
+        }
+      },
+      {
+        "id": "motor06SetpointLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 279,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Last set",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor06Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 317,
+          "y": 279,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor06/setpoint",
+          "label": "DM Surf. Y setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor06Draft",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 335,
+          "y": 207,
+          "width": 175,
+          "height": 55
+        },
+        "props": {
+          "target": "geecs://Motor06/target",
+          "readback": "geecs://Motor06/readback",
+          "label": "DM Surf. Y draft"
+        }
+      },
+      {
+        "id": "motor07Rule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 6,
+          "y": 296,
+          "width": 246,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#35443a",
+          "lineColor": "#35443a",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "motor07Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 301,
+          "width": 72,
+          "height": 35
+        },
+        "props": {
+          "text": "BCave In X",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor07NowLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 353,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Now",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor07Now",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 60,
+          "y": 353,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor07/readback",
+          "label": "BCave In X readback",
+          "fontSize": 13,
+          "foregroundColor": "#b6edcd"
+        }
+      },
+      {
+        "id": "motor07SetpointLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 369,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Last set",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor07Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 60,
+          "y": 369,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor07/setpoint",
+          "label": "BCave In X setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor07Draft",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 78,
+          "y": 297,
+          "width": 175,
+          "height": 55
+        },
+        "props": {
+          "target": "geecs://Motor07/target",
+          "readback": "geecs://Motor07/readback",
+          "label": "BCave In X draft"
+        }
+      },
+      {
+        "id": "motor08Rule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 263,
+          "y": 296,
+          "width": 246,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#35443a",
+          "lineColor": "#35443a",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "motor08Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 301,
+          "width": 72,
+          "height": 35
+        },
+        "props": {
+          "text": "BCave In Y",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor08NowLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 353,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Now",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor08Now",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 317,
+          "y": 353,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor08/readback",
+          "label": "BCave In Y readback",
+          "fontSize": 13,
+          "foregroundColor": "#b6edcd"
+        }
+      },
+      {
+        "id": "motor08SetpointLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 369,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Last set",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor08Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 317,
+          "y": 369,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor08/setpoint",
+          "label": "BCave In Y setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor08Draft",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 335,
+          "y": 297,
+          "width": 175,
+          "height": 55
+        },
+        "props": {
+          "target": "geecs://Motor08/target",
+          "readback": "geecs://Motor08/readback",
+          "label": "BCave In Y draft"
+        }
+      },
+      {
+        "id": "motor09Rule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 6,
+          "y": 386,
+          "width": 246,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#35443a",
+          "lineColor": "#35443a",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "motor09Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 391,
+          "width": 72,
+          "height": 35
+        },
+        "props": {
+          "text": "OAP1 In X",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor09NowLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 443,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Now",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor09Now",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 60,
+          "y": 443,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor09/readback",
+          "label": "OAP1 In X readback",
+          "fontSize": 13,
+          "foregroundColor": "#b6edcd"
+        }
+      },
+      {
+        "id": "motor09SetpointLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 6,
+          "y": 459,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Last set",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor09Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 60,
+          "y": 459,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor09/setpoint",
+          "label": "OAP1 In X setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor09Draft",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 78,
+          "y": 387,
+          "width": 175,
+          "height": 55
+        },
+        "props": {
+          "target": "geecs://Motor09/target",
+          "readback": "geecs://Motor09/readback",
+          "label": "OAP1 In X draft"
+        }
+      },
+      {
+        "id": "motor10Rule",
+        "type": "rectangle",
+        "geometry": {
+          "x": 263,
+          "y": 386,
+          "width": 246,
+          "height": 1
+        },
+        "props": {
+          "fill": true,
+          "fillColor": "#35443a",
+          "lineColor": "#35443a",
+          "lineWidth": 0
+        }
+      },
+      {
+        "id": "motor10Name",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 391,
+          "width": 72,
+          "height": 35
+        },
+        "props": {
+          "text": "OAP1 In Y",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor10NowLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 443,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Now",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor10Now",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 317,
+          "y": 443,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor10/readback",
+          "label": "OAP1 In Y readback",
+          "fontSize": 13,
+          "foregroundColor": "#b6edcd"
+        }
+      },
+      {
+        "id": "motor10SetpointLabel",
+        "type": "text-label",
+        "geometry": {
+          "x": 263,
+          "y": 459,
+          "width": 50,
+          "height": 16
+        },
+        "props": {
+          "text": "Last set",
+          "fontSize": 12,
+          "foregroundColor": "#aebdb3"
+        }
+      },
+      {
+        "id": "motor10Setpoint",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 317,
+          "y": 459,
+          "width": 186,
+          "height": 16
+        },
+        "props": {
+          "pv": "geecs://Motor10/setpoint",
+          "label": "OAP1 In Y setpoint",
+          "fontSize": 13,
+          "foregroundColor": "#e5eee8"
+        }
+      },
+      {
+        "id": "motor10Draft",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 335,
+          "y": 387,
+          "width": 175,
+          "height": 55
+        },
+        "props": {
+          "target": "geecs://Motor10/target",
+          "readback": "geecs://Motor10/readback",
+          "label": "OAP1 In Y draft"
+        }
+      }
+    ]
+  }
+}
