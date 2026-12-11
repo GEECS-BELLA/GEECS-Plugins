@@ -13,6 +13,8 @@ from urllib.parse import quote
 
 import httpx
 
+from geecs_control_room.http_pool import reclaiming_transport
+
 #: A put: long enough for a settling move (the module waits up to 30 s for its callback).
 #: A read: milliseconds from memory, longer on the module's reload tick (a slow configs
 #: share); two reads in sequence (the home's lists) must still finish inside the page's
@@ -45,7 +47,7 @@ class ModuleClient:
             base_url=canopy_url.rstrip("/") + "/geecs/v1",
             headers={"X-API-Key": read_key},
             timeout=READ_TIMEOUT_S,
-            transport=transport,
+            transport=transport or reclaiming_transport(),
         )
 
     async def _send(self, method: str, path: str, **kw: Any) -> tuple[int, Any]:

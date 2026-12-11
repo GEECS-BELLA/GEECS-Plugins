@@ -136,6 +136,19 @@
           "description": "A feedback loop's alone: the GEECS name of the camera whose raw frame its page draws, with the loop's measured position and target on it (the loop's first two axes are the frame's x and y, in raw pixels). For a loop whose sensor is a live analysis of that camera. Absent: the page draws no frame.",
           "title": "Camera"
         },
+        "analysis": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A feedback loop's alone: the GEECS name of the live analysis whose values the loop steers on, a device of this file whose family is a live analysis. The loop's page shows that analysis beside the loop (its health, its recipe, its values, the steps running), read only. Absent: the page shows no analysis.",
+          "title": "Analysis"
+        },
         "ioc": {
           "anyOf": [
             {

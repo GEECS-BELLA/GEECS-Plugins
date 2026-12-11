@@ -6,6 +6,9 @@
   "use strict";
   const box = document.querySelector(".loop-page");
   if (!box) return;
+  // What the Measurement tab reads that the frame draws: the recipe's crop (loop_rules.js `roi`), null until read.
+  const told = [];
+  window.GeecsLoopPage = { crop: null, on: (f) => told.push(f), setCrop(c) { if (JSON.stringify(c) !== JSON.stringify(this.crop)) { this.crop = c; told.forEach((f) => f()); } } };
   const tabs = [...box.querySelectorAll('[role="tab"]')], panes = [...box.querySelectorAll("[data-pane]")];
   const key = "geecs.loop.tab." + (document.querySelector("main.device").dataset.device || "");
   function show(name) {

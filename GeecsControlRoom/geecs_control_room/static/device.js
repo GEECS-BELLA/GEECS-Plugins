@@ -68,7 +68,17 @@
   const listeners = [];
   const changed = () => listeners.forEach((f) => f());
   const source = window.GeecsDeviceSource.make({ name, root, hare, view: () => view, hareUp: () => hareState === "open", wire, changed, read: (pv) => wire[pv] });  // the rows watch every role
-  window.GeecsDevicePage = { ...source, on: (f) => listeners.push(f) };
+  // Another device read on this page (the loop page's analysis): its own poll of the module's device route and
+  // its roles watched on this page's socket at the first ask; on(f) is called for its changes too. Read only.
+  function other(device) {
+    let seenOf = null;
+    const its = window.GeecsDeviceSource.make({ name: device, root, hare, view: () => seenOf, hareUp: () => hareState === "open", wire: {}, changed });
+    const poll = window.GeecsPoller.makePoller({ fetch: readDevice, pollMs: POLL_MS, onView: (_, got) => { seenOf = got.ok ? got.value : { ok: false, roles: {} }; changed(); } });
+    poll.tick([device]);
+    setInterval(() => poll.tick([device]), POLL_MS);
+    return its;
+  }
+  window.GeecsDevicePage = { ...source, on: (f) => listeners.push(f), other };
 
   function draw(tr) {
     const entry = entryOf(tr), pv = D.watched(entry) ? entry.pv : null;

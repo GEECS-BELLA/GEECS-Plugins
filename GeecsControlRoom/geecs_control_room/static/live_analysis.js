@@ -82,6 +82,7 @@
         const r = await fetch(box.dataset.sampleUrl, { cache: "no-store", signal });
         const got = await r.json().catch(() => ({}));
         if (!r.ok) { say(got.detail || `answered ${r.status}`); return; }
+        if (!R.isSample(got)) { say("the Control Room's answer was not a sample"); return; }
         say(null);
         body = got;
       });
@@ -92,6 +93,6 @@
     source(body);
     draw(body, kept !== before); // outside the request's try: a drawing fault is never reported as the server not answering
   }
-  async function loop() { await poll(); setTimeout(loop, POLL_MS); }
+  async function loop() { try { await poll(); } finally { setTimeout(loop, POLL_MS); } } // a drawing fault never ends the asking
   loop();
 })();

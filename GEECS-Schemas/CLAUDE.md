@@ -135,7 +135,9 @@ step, and a rail group or a trend is all shared or all per-axis. A family's
 `kind` is a registry kind or `feedback_loop`: a loop is a panel device only,
 with a page kind of its own, and its panel row alone may name a `camera`
 (the device whose raw frame the loop's page draws its position and target
-on; it needs two axes, the frame's x and y).
+on; it needs two axes, the frame's x and y) and an `analysis` (the live
+analysis it steers on, a device of the same file whose family is a
+`live_analysis`: the loop's page shows it beside the loop, read only).
 
 One family kind is no registry kind: `live_analysis` (`live_analysis.json`,
 a GeecsLiveAnalysis soft IOC, a `panel_devices.yaml` device only). Its

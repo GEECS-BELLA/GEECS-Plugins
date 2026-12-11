@@ -57,6 +57,7 @@ import numpy as np
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from geecs_control_room.http_pool import reclaiming_transport
 from geecs_control_room.module_client import GATEWAY, ModuleClient, ModuleUnavailable
 
 #: The module's device route is reused this long (the roster's own cadence).
@@ -547,7 +548,9 @@ class HttpFetch:
     """One shared HTTP client for every camera's frames."""
 
     def __init__(self) -> None:
-        self._client = httpx.AsyncClient(timeout=FETCH_TIMEOUT_S)
+        self._client = httpx.AsyncClient(
+            timeout=FETCH_TIMEOUT_S, transport=reclaiming_transport()
+        )
 
     async def __call__(self, url: str) -> bytes:
         """GET one JPEG."""

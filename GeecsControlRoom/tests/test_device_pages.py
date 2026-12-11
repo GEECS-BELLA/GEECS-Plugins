@@ -408,11 +408,11 @@ def test_a_group_of_the_devices_own_records_is_drawn_with_no_axis_and_an_axiss_w
 
 def test_a_loop_pages_frame_is_the_camera_its_row_names_and_its_first_two_axes(settings: Settings, folder: Path) -> None:  # fmt: skip
     """The loop page draws a frame only where the loop's panel row names a camera: that camera, and the loop's first two axes as the frame's x and y."""
-    from geecs_control_room.device_pages import loop_frame
+    from geecs_control_room.device_pages import loop_extras
 
     body = {"axes": ["x", "y"], "roles": []}
     (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
-    assert loop_frame(settings, "loop", "stab", body) == {
+    assert loop_extras(settings, "loop", "stab", body)["frame"] == {
         "camera": "Cam1",
         "x": "x",
         "y": "y",
@@ -420,30 +420,58 @@ def test_a_loop_pages_frame_is_the_camera_its_row_names_and_its_first_two_axes(s
     }
     (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Mot1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
     assert (
-        "Mot1 is not a camera" in loop_frame(settings, "loop", "stab", body)["problem"]
+        "Mot1 is not a camera"
+        in loop_extras(settings, "loop", "stab", body)["frame"]["problem"]
     )  # a device that is no camera: said, never asked for
     # a camera with a panel row of its own (its `ioc:`, its labels: how deployed cameras are written) is a camera
     (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n  Cam1: {family: ad_camera_chain, ioc: adtest-cam1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
-    assert loop_frame(settings, "loop", "stab", body) == {"camera": "Cam1", "x": "x", "y": "y", "problem": None}  # fmt: skip
+    assert loop_extras(settings, "loop", "stab", body)["frame"] == {"camera": "Cam1", "x": "x", "y": "y", "problem": None}  # fmt: skip
     (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: lfs}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
     assert (
-        "lfs is not a camera" in loop_frame(settings, "loop", "stab", body)["problem"]
+        "lfs is not a camera"
+        in loop_extras(settings, "loop", "stab", body)["frame"]["problem"]
     )  # another loop
     (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Nowhere}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
     assert (
         "Nowhere is not a camera"
-        in loop_frame(settings, "loop", "stab", body)["problem"]
+        in loop_extras(settings, "loop", "stab", body)["frame"]["problem"]
     )  # no such device
     (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
     assert (
-        loop_frame(settings, "loop", "lfs", {"axes": ["z"], "roles": []}) is None
+        loop_extras(settings, "loop", "lfs", {"axes": ["z"], "roles": []})["frame"]
+        is None
     )  # no camera named
-    assert loop_frame(settings, "loop", "gone", body) is None  # no such row
+    assert loop_extras(settings, "loop", "gone", body)["frame"] is None  # no such row
     assert (
-        loop_frame(settings, "supply", "stab", body) is None
-        and loop_frame(settings, "loop", "stab", None) is None
+        loop_extras(settings, "supply", "stab", body)["frame"] is None
+        and loop_extras(settings, "loop", "stab", None)["frame"] is None
     )  # another kind; an unresolved device
     (folder / "panel_devices.yaml").write_text("devices: [not a mapping\n")
     assert (
-        loop_frame(settings, "loop", "stab", body) is None
+        loop_extras(settings, "loop", "stab", body)["frame"] is None
     )  # unreadable files: the page still draws, with no frame
+
+
+def test_a_loop_pages_analysis_is_the_live_analysis_its_row_names(settings: Settings, folder: Path) -> None:  # fmt: skip
+    """The loop page shows an analysis only where the loop's panel row names one: its name and the readings its family lists, as that device serves them."""
+    from geecs_control_room.device_pages import loop_extras
+
+    body = {"axes": ["x", "y"], "roles": []}
+    rows = '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], analysis: an}\n  an: {family: live_analysis, prefix: "bench:an:"%s}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n'  # fmt: skip
+    (folder / "panel_devices.yaml").write_text(_PANEL + rows % "")
+    got = loop_extras(settings, "loop", "stab", body)
+    assert got["frame"] is None  # no camera named
+    an = got["analysis"]
+    assert (an["name"], an["steps"], an["sample"]) == ("an", True, True)
+    listed = load_families()["live_analysis"].panel.readings
+    assert [r["role"] for r in an["readings"]] == listed
+    assert {"role": "analysis_time", "label": "analysis time", "units": "ms"} in an["readings"]  # fmt: skip
+    # a role the analysis's row omits is not listed, and the page is told what is not served
+    (folder / "panel_devices.yaml").write_text(_PANEL + rows % ", omit: [core, steps, sample], labels: {recipe: Recipe file}")  # fmt: skip
+    an = loop_extras(settings, "loop", "stab", body)["analysis"]
+    assert "core" not in [r["role"] for r in an["readings"]] and (an["steps"], an["sample"]) == (False, False)  # fmt: skip
+    assert {"role": "recipe", "label": "Recipe file", "units": ""} in an["readings"]
+    assert loop_extras(settings, "loop", "lfs", {"axes": ["z"], "roles": []})["analysis"] is None  # none named  # fmt: skip
+    assert loop_extras(settings, "supply", "stab", body) == {"frame": None, "analysis": None}  # another kind  # fmt: skip
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], analysis: gone}\n')  # fmt: skip
+    assert loop_extras(settings, "loop", "stab", body) == {"frame": None, "analysis": None}  # files refused: the page still draws  # fmt: skip

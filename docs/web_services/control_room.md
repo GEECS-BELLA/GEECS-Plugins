@@ -488,7 +488,7 @@ the device directory, laid out to fit the window without scrolling.
   reason.
 - **On the left**: the picture (below), or the trends for a loop with no
   camera.
-- **On the right, two tabs.** *Operate*: the error in large figures, the
+- **On the right, the tabs.** *Operate*: the error in large figures, the
   position against the target for each axis, *use current value*, *accept
   jump*, and the value's trend. *Controller*: gain, deadband, largest
   step and travel limits for each axis, the actuator's position and last
@@ -507,6 +507,18 @@ the page says the value is not judged. The chip beside the picture says whether 
 arriving.
 The picture is a view only: nothing you do on it changes the loop or the
 camera.
+
+Where the loop steers on a **live analysis**, a third tab, **Measurement**,
+shows that analysis without leaving the page: the frame it last analysed
+and that frame's flags, each value it computed under the analysis's own
+name, whether its stream is connected, how many frames it has received,
+analysed and dropped, which recipe and analysis core it runs, and whether
+its steps have been edited since it started. *Steps running* lists the
+recipe's steps as the analysis is running them, and the region the recipe
+crops the frame to is drawn on the picture as a dashed box (not drawn
+when the page cannot be sure where that region is on the raw frame). The tab is read only; *Open its
+page* goes to the analysis's own page, which also keeps a trend of each
+value.
 
 ## A setting and the numbers under it
 

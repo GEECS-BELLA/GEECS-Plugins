@@ -132,6 +132,7 @@ def test_schema_round_trip_retains_duplicate_steps():
         "clip_above",
         "zero_below",
         "median",
+        "object_filter",
         "gaussian",
         "roi",
         "rotate",
