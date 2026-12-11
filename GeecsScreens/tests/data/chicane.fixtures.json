@@ -1,0 +1,18 @@
+{
+  "channels": {
+    "geecs://Compression/r56": {
+      "value": 400,
+      "units": "µm",
+      "precision": 0
+    }
+  },
+  "targets": [
+    "geecs://Compression/r56_sp"
+  ],
+  "cases": [
+    {
+      "name": "Nominal",
+      "channels": {}
+    }
+  ]
+}

@@ -11,5 +11,9 @@ export default defineConfig({
     command: 'node preview.mjs examples/example.overview.json',
     env: { PREVIEW_PORT: '5418' },
     url: 'http://127.0.0.1:5418',
+  }, {
+    command: 'node preview.mjs tests/data/regression.overview.json',
+    env: { PREVIEW_PORT: '5419' },
+    url: 'http://127.0.0.1:5419',
   }],
 });

@@ -1,23 +1,19 @@
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { regressionOverview } from './regression-overview.mjs';
 import { loadOverview } from '../check.mjs';
 import { expect, test } from '@playwright/test';
-
-test.beforeEach(async ({ page }) => {
-  await page.route('**/preview-documents.json', async route => {
-    await route.fulfill({ json: await regressionOverview() });
-  });
-});
 
 test('the offline beamline selects one child and its own fixture readings', async ({ page }) => {
   const writes = [];
   page.on('request', req => { if (req.method() !== 'GET') writes.push(req.url()); });
-  await page.goto('http://127.0.0.1:5418');
+  await page.goto('http://127.0.0.1:5419');
   const nav = page.getByRole('navigation', { name: 'Transport elements' });
   const panel = page.getByRole('region', { name: 'Selected panel' });
   await expect(nav.getByRole('button', { name: 'Chicane' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(nav.getByText('Diagnostic')).toBeVisible();
+  await expect(nav.getByText('◇')).toBeVisible();
+  await expect(nav.getByRole('button', { name: /Diagnostic/ })).toHaveCount(0);
   const r56 = panel.getByRole('spinbutton', { name: 'Set R56' });
   await r56.fill('475');
   const currents = [['0.412', '-0.087'], ['0.265', '-0.123'], ['-0.318', '0.156'], ['0.194', '0.072']];
@@ -78,7 +74,7 @@ test('validates overview references before loading children and watches missing 
 });
 
 test('transport detail panels show axis motion, timing freshness and individual triplet availability', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5418/#panel=axis-motion');
+  await page.goto('http://127.0.0.1:5419/#panel=axis-motion');
   const nav = page.getByRole('navigation', { name: 'Transport elements' });
   const fixture = page.getByLabel('Offline fixture');
   await expect(page.getByLabel('Z position readback')).toHaveText('18.300 mm');
@@ -124,7 +120,7 @@ test('transport detail panels show axis motion, timing freshness and individual 
 });
 
 test('jet geometry follows independent readbacks in facility coordinates', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5418/#panel=moving-drawing');
+  await page.goto('http://127.0.0.1:5419/#panel=moving-drawing');
   const fixture = page.getByLabel('Offline fixture');
   const nozzle = page.locator('[data-shape="nozzle"]');
   const blade = page.locator('[data-shape="blade"]');
@@ -156,7 +152,7 @@ test('jet geometry follows independent readbacks in facility coordinates', async
 });
 
 test('simulated nozzle, blade and gas plume respond only to their own inputs', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5418/#panel=moving-drawing');
+  await page.goto('http://127.0.0.1:5419/#panel=moving-drawing');
   const fixture = page.getByLabel('Offline fixture');
   const plume = page.getByRole('img', { name: 'Commanded gas plume', exact: true });
   const nozzle = page.locator('[data-shape="nozzle"]');
@@ -212,7 +208,7 @@ test('simulated nozzle, blade and gas plume respond only to their own inputs', a
 });
 
 test('simulated laser presence at the jet is independent of energy mode and gas commands', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5418/#panel=moving-drawing');
+  await page.goto('http://127.0.0.1:5419/#panel=moving-drawing');
   const fixture = page.getByLabel('Offline fixture');
   const beam = page.locator('[data-shape="laserBeam"]');
   const presence = page.getByLabel('Beam at jet', { exact: true });

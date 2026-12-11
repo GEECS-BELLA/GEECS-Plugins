@@ -167,6 +167,8 @@ panels together in beam order. Selecting another member highlights its card.
 
 ### Moving illustrations
 
+The [moving-drawing test document](tests/data/moving-drawing.screen.json) and its [fixtures](tests/data/moving-drawing.fixtures.json) show the syntax for rules, gates and simulated command echo.
+
 A parent canvas can carry a moving assembly while a child rule adds local movement. Each illustration
 selects a bundled asset by name. Its optional numeric intensity readback scales
 opacity from zero to `fullScale`; a gate uses explicit numeric on and off values.

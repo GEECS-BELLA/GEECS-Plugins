@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { regressionOverview } from './regression-overview.mjs';
+import { fileURLToPath } from 'node:url';
+import { loadOverview } from '../check.mjs';
 import { expect, test } from '@playwright/test';
 
 test('live groups share one operator and release their sessions when leaving', async ({ page }) => {
-  const { overview: manifest, panels } = await regressionOverview();
+  const { overview: manifest, panels } = await loadOverview(fileURLToPath(new URL('./data/regression.overview.json', import.meta.url)));
   manifest.elements.find(element => element.label === 'S4').screen = 'Steering_S4';
   const loads = [];
   let opened = 0, closed = 0;

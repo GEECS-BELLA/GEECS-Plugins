@@ -7,6 +7,10 @@
       "screen": "chicane"
     },
     {
+      "label": "Diagnostic",
+      "symbol": "◇"
+    },
+    {
       "label": "S1",
       "screen": "steering-s1"
     }
