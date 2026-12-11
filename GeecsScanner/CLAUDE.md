@@ -351,9 +351,10 @@ A4 to A6 over `planned_total`, and a chime when a run's documents turn `done` or
 there), or when a frame is already another run's end (a short scan can start
 and end between two polls) — done: arpeggio; aborted: falling pair. Two unhappy cues: a
 short square-wave buzz when `refires` goes up, and a longer sawtooth fall when
-the progress state turns `paused`, which only the worker's own pause line
-(`AUTO_PAUSE_LOG_PREFIX`, any cause) or a failed move sets, never the
-operator's Pause. The three toggles are per browser, in `localStorage`; the
+`pauses` goes up, which only the worker's own pause line
+(`AUTO_PAUSE_LOG_PREFIX`, any cause) or a failed move counts, never the
+operator's Pause; a count, not the paused edge, so a pause right after a
+resume (no running frame between) still sounds. The three toggles are per browser, in `localStorage`; the
 two chimes are opt-in, the trouble cues on until unticked. Nothing reaches the server and no frame is added:
 the stream sends progress at most once a second (`POLL_S`), so a frame's new
 shots are spread over the next second, capped at eight. A new scan number's

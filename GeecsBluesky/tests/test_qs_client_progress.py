@@ -124,6 +124,7 @@ def test_a_second_pause_after_a_resume_pauses_again() -> None:
         "event", {"descriptor": "p", "seq_num": 10, "data": {"after_pause": True}}
     )
     assert stream.snapshot().state == "paused"
+    assert stream.snapshot().pauses == 2
 
 
 def test_an_ordinary_console_line_pauses_nothing() -> None:

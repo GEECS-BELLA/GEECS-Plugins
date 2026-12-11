@@ -142,8 +142,8 @@ def test_the_page_carries_the_toggles_and_loads_the_module_before_the_stream():
     assert "GEECS_SOUNDS.onProgress(S.progress, p)" in script
 
 
-def trouble(n, done, refires=0, state="running"):
-    return {**frame(n, done, state), "refires": refires}
+def trouble(n, done, refires=0, state="running", pauses=0):
+    return {**frame(n, done, state), "refires": refires, "pauses": pauses}
 
 
 ALL = {"shots": True, "end": True, "trouble": True}
@@ -167,27 +167,31 @@ console.log(JSON.stringify({{one, more, none, newScan, oldServer}}));
     assert not out["oldServer"]["refire"]
 
 
-def test_a_pause_sounds_when_the_run_turns_paused_and_only_then():
+def test_a_pause_sounds_once_per_self_pause_even_one_after_another():
     out = run(
         f"""
-const pause = S.cues({json.dumps(trouble(7, 3))}, {json.dumps(trouble(7, 3, 0, "paused"))}, {json.dumps(ALL)});
-const still = S.cues({json.dumps(trouble(7, 3, 0, "paused"))}, {json.dumps(trouble(7, 3, 0, "paused"))}, {json.dumps(ALL)});
-const resumed = S.cues({json.dumps(trouble(7, 3, 0, "paused"))}, {json.dumps(trouble(7, 4, 0))}, {json.dumps(ALL)});
+const pause = S.cues({json.dumps(trouble(7, 3))}, {json.dumps(trouble(7, 3, 0, "paused", 1))}, {json.dumps(ALL)});
+const still = S.cues({json.dumps(trouble(7, 3, 0, "paused", 1))}, {json.dumps(trouble(7, 3, 0, "paused", 1))}, {json.dumps(ALL)});
+const again = S.cues({json.dumps(trouble(7, 3, 0, "paused", 1))}, {json.dumps(trouble(7, 3, 0, "paused", 2))}, {json.dumps(ALL)});
+const resumed = S.cues({json.dumps(trouble(7, 3, 0, "paused", 1))}, {json.dumps(trouble(7, 4, 0, "running", 1))}, {json.dumps(ALL)});
 const stopped = S.cues({json.dumps(trouble(7, 3))}, {json.dumps(trouble(7, 3, 0, "done"))}, {json.dumps(ALL)});
-console.log(JSON.stringify({{pause, still, resumed, stopped}}));
+const newScan = S.cues({json.dumps(trouble(7, 3, 0, "done", 3))}, {json.dumps(trouble(8, 0, 0, "running", 0))}, {json.dumps(ALL)});
+console.log(JSON.stringify({{pause, still, again, resumed, stopped, newScan}}));
 """
     )
     assert out["pause"]["pause"] and out["pause"]["end"] is None
     assert not out["still"]["pause"]
+    assert out["again"]["pause"]
     assert not out["resumed"]["pause"]
     assert not out["stopped"]["pause"] and out["stopped"]["end"] == "done"
+    assert not out["newScan"]["pause"]
 
 
 def test_the_trouble_sounds_are_their_own_opt_in():
     out = run(
         f"""
-const off = S.cues({json.dumps(trouble(7, 3))}, {json.dumps(trouble(7, 3, 1, "paused"))}, {{shots: true, end: true, trouble: false}});
-const onAlone = S.cues({json.dumps(trouble(7, 3))}, {json.dumps(trouble(7, 4, 1, "paused"))}, {{shots: false, end: false, trouble: true}});
+const off = S.cues({json.dumps(trouble(7, 3))}, {json.dumps(trouble(7, 3, 1, "paused", 1))}, {{shots: true, end: true, trouble: false}});
+const onAlone = S.cues({json.dumps(trouble(7, 3))}, {json.dumps(trouble(7, 4, 1, "paused", 1))}, {{shots: false, end: false, trouble: true}});
 console.log(JSON.stringify({{off, onAlone}}));
 """
     )

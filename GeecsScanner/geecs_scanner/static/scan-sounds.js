@@ -3,8 +3,8 @@
    arpeggio when its documents say done, a falling pair when aborted), and
    two unhappy sounds: a short buzz when a shot is fired again (the run's
    refire count went up) and a longer falling one when the run pauses itself
-   (the progress state turns paused: whatever the cause, never the
-   operator's own Pause, which the progress picture does not mark).
+   (its pause count went up: whatever the cause, a pause right after a
+   resume included, never the operator's own Pause, which is not counted).
 
    Web Audio only: no files, nothing asked of the server or the worker. The
    cues are read from the progress frames the page already receives, which
@@ -56,7 +56,7 @@
     var same = was.scan_number === p.scan_number;
     if (want.trouble && same) {
       out.refire = (p.refires || 0) > (was.refires || 0);
-      out.pause = p.state === "paused" && was.state === "running";
+      out.pause = (p.pauses || 0) > (was.pauses || 0);
     }
     if (want.shots && same && (p.state === "running" || was.state === "running")) {
       var from = was.shots_done || 0, n = (p.shots_done || 0) - from;

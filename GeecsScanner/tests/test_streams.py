@@ -114,6 +114,7 @@ def test_the_progress_wire_keys() -> None:
         "planned_total",
         "shots_done",
         "refires",
+        "pauses",
         "state",
         "exit_status",
         "paused_reason",

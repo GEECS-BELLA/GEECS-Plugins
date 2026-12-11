@@ -102,6 +102,11 @@ class RunProgress(BaseModel):
     state: Optional[str] = None
     exit_status: Optional[str] = None
     paused_reason: Optional[str] = None
+    pauses: int = Field(
+        default=0,
+        description="Times the run paused itself (a pause line, any cause; "
+        "never an operator's pause): a pause after a pause still counts",
+    )
     updated_at: Optional[float] = None
     current_rate_hz: Optional[float] = Field(
         default=None,
@@ -227,6 +232,7 @@ class ProgressStream:
                     reason = text.split(prefix, 1)[1].lstrip(" :-").strip()
                     self._progress.paused_reason = reason or text
                     self._progress.state = "paused"
+                    self._progress.pauses += 1
                     self._paused_at = self._clock()
                     break
             self._version += 1
