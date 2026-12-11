@@ -200,6 +200,7 @@ test('simulated laser presence at the jet is independent of energy mode and gas 
   await expect(beam).toHaveCount(0);
   await fixture.selectOption({ label: 'Laser mode known · presence unknown' });
   await expect(mode).toHaveText('2.5 J');
+  await expect(page.getByRole('img', { name: 'Laser present at jet unknown' })).toBeVisible();
   await expect(presence).toHaveText('Unknown');
   await expect(beam).toHaveCount(0);
   for (const level of ['low power', '40 mJ', '2.5 J']) {

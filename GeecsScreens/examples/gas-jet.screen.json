@@ -1241,7 +1241,7 @@
           "height": 22
         },
         "props": {
-          "text": "0–4 V  ≈  0–400 psi equivalent",
+          "text": "Example scale: 0–4 V ≈ 0–400 psi",
           "fontSize": 13,
           "foregroundColor": "#adcad7"
         }

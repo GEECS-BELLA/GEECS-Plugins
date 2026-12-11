@@ -10,9 +10,9 @@
     </linearGradient>
   </defs>
   <!-- Edge profile in the Y/Z plane. The local origin is the cutting tip. -->
-  <g transform="translate(170 13)">
-    <path d="M-139 0H0l-15 5h-124z" fill="url(#edge)"/>
-    <path d="M-139 0H0" fill="none" stroke="#e6edf0" stroke-width="1"/>
+  <g transform="translate(170 13) rotate(-22)">
+    <path d="M-139 -5.9937H-14.8349L0 0l-15 5h-124z" fill="url(#edge)"/>
+    <path d="M-14.8349 -5.9937L0 0" fill="none" stroke="#e6edf0" stroke-width="1"/>
     <path d="M-167-6h35l3 3v12l-3 3h-35l-3-3V-3z" fill="url(#clamp)" stroke="#83939d"/>
     <path d="M-165 3h34" stroke="#27343e"/>
   </g>
