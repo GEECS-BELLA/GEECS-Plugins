@@ -67,7 +67,8 @@ def test_count_total_is_its_num() -> None:
 
 
 def test_stop_records_exit_and_console_prefix_sets_the_paused_reason() -> None:
-    c = StreamCache(clock=lambda: 1.0)
+    now = [1.0]
+    c = StreamCache(clock=lambda: now[0])
     c.on_document(
         "start",
         {"scan_number": 3, "plan_name": "scan", "num_points": 2, "shots_per_step": 2},
@@ -78,7 +79,8 @@ def test_stop_records_exit_and_console_prefix_sets_the_paused_reason() -> None:
     )
     s = c.snapshot()
     assert s.state == "paused" and s.paused_reason == "U_Hexapod did not reach 1.0"
-    # the next row proves the resume: the reason and the word go
+    # the next row after the grace proves the resume: the reason and the word go
+    now[0] = 20.0
     c.on_document("descriptor", {"uid": "d", "name": "primary"})
     c.on_document("event", {"descriptor": "d", "seq_num": 1})
     s = c.snapshot()
