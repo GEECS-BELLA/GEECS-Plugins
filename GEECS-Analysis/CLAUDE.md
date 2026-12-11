@@ -72,6 +72,13 @@ compile and run v3 recipes through it.
   folder declares them: `sibling_outputs=(SiblingOutput(suffix, source,
   "png16"|"tsv", scale), ...)` (magspec's `-interp` frame × 1000 and
   `-interpSpec` spectrum; ScanAnalysis' `core_sink` writes them). A measure
+  whose host writes per-shot images under the scan's **analysis** folder
+  declares `analysis_images=(AnalysisImage(suffix, source), ...)`: written to
+  `analysis/ScanNNN/<output name><suffix>/` in the raw data's format — a
+  16-bit PNG per shot (`Scan{NNN}_<folder>_<shot>.png`, the analysis-output
+  naming) for per-shot files, one capture stack with the source frames'
+  stamps for a stack (not yet read by `analysis_outputs`) — only when the recipe saves and never for averaged
+  bins (`aperture_beam`'s `-recon`). A measure
   whose coordinates may move from shot to shot declares `per_shot_axes=True`
   (magspec: the field moves the clipped energy grid): `RunningAverage` then
   folds differing camera axes index-wise — the legacy average's `nanmean`
@@ -262,6 +269,19 @@ its file edge is ScanAnalysis' `tools/spectral_interferometry.py`. The
 sign convention (τ0 ≥ 0 is the later pulse; the arms are
 indistinguishable from one spectrum) is in the module and in
 `docs/analysis/spectral_interferometry.md`. Numpy only.
+
+The `aperture_beam` measure (`algorithms.aperture_beam`, new): a beam
+on a screen behind a scattering aperture. Model: a Gaussian through an
+elliptical hole with an erf edge, plus the part hitting the aperture times
+a transmission, blurred by a Gaussian kernel; hole, transmission, blur and
+edge width are hardware constants in the spec (pixel indices of the
+processed frame), the beam and a constant background are fitted per shot
+on a binned, median-filtered copy. The frame becomes the reconstruction:
+the frame's own pixels inside the hole bit for bit (they are ground truth),
+the fitted unscattered beam outside, shape-matched per direction on a ring
+just inside the edge and joined continuously by a term that decays over
+a few edge widths. Below `min_amplitude` the frame is returned unchanged
+with NaN scalars.
 
 The `discharge_delay` measure (`algorithms.discharge_delay`, new; the
 LabVIEW "open scope trace file and calc delay" VI without its
