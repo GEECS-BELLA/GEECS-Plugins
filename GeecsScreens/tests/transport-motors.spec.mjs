@@ -1,19 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { fileURLToPath } from 'node:url';
-import { loadDocuments } from '../check.mjs';
-import { expandFixtures } from '../documents.mjs';
+import { openExample } from './open-example.mjs';
 
 test('ten motor drafts submit only to their own simulated targets', async ({ page }) => {
-  const path = fileURLToPath(new URL('../examples/transport-motors.screen.json', import.meta.url));
-  const { screen, fixtures } = await loadDocuments(path);
-  await page.route('**/preview-documents.json', route =>
-    route.fulfill({ json: { screen, fixtures: expandFixtures(fixtures) } }),
-  );
   const requests = [];
   page.on('request', request => {
     if (request.method() !== 'GET' || new URL(request.url()).hostname !== '127.0.0.1') requests.push(request.url());
   });
-  await page.goto('/');
+  const [reference] = await openExample(page, 'transport-motors');
   const axes = ['Tube In', 'Comp In', 'DM Surf.', 'BCave In', 'OAP1 In'].flatMap(pair =>
     ['X', 'Y'].map(direction => pair + ' ' + direction),
   );
@@ -26,9 +19,16 @@ test('ten motor drafts submit only to their own simulated targets', async ({ pag
     const draft = page.getByLabel(axis + ' draft');
     const readback = page.getByLabel(axis + ' readback');
     const setpoint = page.getByLabel(axis + ' setpoint');
-    const target = 'geecs://Motor' + String(i + 1).padStart(2, '0') + '/target';
-    const now = await readback.textContent();
-    const lastSet = await setpoint.textContent();
+    const device = 'geecs://Motor' + String(i + 1).padStart(2, '0');
+    const target = device + '/target';
+    const display = role => {
+      const sample = reference.channels[device + '/' + role];
+      return sample.value.toFixed(sample.precision) + ' ' + sample.units;
+    };
+    const now = display('readback');
+    const lastSet = display('setpoint');
+    await expect(readback).toHaveText(now);
+    await expect(setpoint).toHaveText(lastSet);
     const oldLog = await log.textContent();
     await draft.fill(String(i + 1));
     await draft.blur();
