@@ -497,8 +497,8 @@
             "id": "gasPlume",
             "type": "geecs-illustration",
             "geometry": {
-              "x": 252,
-              "y": 65,
+              "x": 257,
+              "y": 76,
               "width": 276,
               "height": 283
             },
@@ -516,8 +516,8 @@
             "id": "nozzle",
             "type": "geecs-illustration",
             "geometry": {
-              "x": 252,
-              "y": 65,
+              "x": 257,
+              "y": 76,
               "width": 276,
               "height": 283
             },
@@ -1331,6 +1331,21 @@
             "2": "2.5 J"
           }
         }
+      },
+      {
+        "id": "nominalClearance",
+        "type": "text-label",
+        "geometry": {
+          "x": 32,
+          "y": 348,
+          "width": 530,
+          "height": 22
+        },
+        "props": {
+          "text": "Nominal blade–nozzle clearance ≈ 1 mm",
+          "fontSize": 13,
+          "foregroundColor": "#acbdca"
+        }
       }
     ]
   },
@@ -1358,7 +1373,7 @@
     },
     {
       "name": "bladeTop",
-      "expression": "151 + (9 * (b + 4.5)) / (1 + abs(9 * (b + 4.5)) / 32)",
+      "expression": "151 + 0.40402623 * (14 * (b + 4.5)) / (1 + abs(14 * (b + 4.5)) / 95)",
       "bindings": {
         "b": "geecs://BladeStage/rbv/m2"
       }

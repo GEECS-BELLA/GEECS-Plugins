@@ -139,7 +139,8 @@ test('jet geometry follows independent readbacks in facility coordinates', async
   expect(carried.y - inserted.y).toBeCloseTo(moved.y - start.y, 1);
   await fixture.selectOption({ label: 'Blade retracted' });
   await expect.poll(async () => (await position(blade)).x).toBeLessThan(inserted.x);
-  expect((await position(blade)).y).toBeGreaterThan(inserted.y);
+  const withdrawn = await position(blade);
+  expect((withdrawn.y - inserted.y) / (inserted.x - withdrawn.x)).toBeCloseTo(Math.tan(22 * Math.PI / 180), 2);
   expect(await position(nozzle)).toEqual(start);
   await fixture.selectOption({ label: 'Blade position unknown' });
   await expect(blade).toHaveCount(0);
