@@ -54,7 +54,7 @@
       {% for title, entries in launcher.areas %}
         <div class="group"><span class="eyebrow">{{ title }}</span><div class="row">
         {% for e in entries %}
-          {% if e.href %}<a class="btn sm" href="{{ root }}{{ e.href }}">{{ e.title }}</a>
+          {% if e.href %}<a class="btn sm" href="{{ '' if e.canopy else root }}{{ e.href }}">{{ e.title }}</a>
           {% else %}<span class="entry"><button class="btn sm" type="button" disabled title="{{ e.reason }}">{{ e.title }}</button><span class="dim">{{ e.reason }}</span></span>{% endif %}
         {% endfor %}
         </div></div>

@@ -32,6 +32,7 @@ from geecs_schemas import (
     references,
 )
 from geecs_schemas.analysis.document import ANALYZERS_FOLDER
+from geecs_schemas.screens import screen_artifact
 from pydantic import ValidationError
 
 from geecs_configurator.store import DocumentStore, NotFound
@@ -110,6 +111,10 @@ def referrers(store: DocumentStore, kind: str, experiment: str | None, name: str
     this can read, so it is not listed. ``besides``: a path never listed
     (the document itself).
     """
+    if kind == "screen" and besides:
+        deleted = store.root / besides
+        if screen_artifact(deleted.parent, name, store.root, excluding=deleted):
+            return []
     out = []
     for path, (k, exp, doc_id) in (known if known is not None else documents(store)).items():  # fmt: skip
         if path == besides or not any(_same_namespace(t, kind) for t in REFERS_TO.get(k, ())):  # fmt: skip
@@ -138,14 +143,17 @@ def _deleted_problems(store: DocumentStore, known: dict[str, tuple[str, str | No
     for rel in deleted:
         for kind in KIND_STORAGE:
             pattern = _pattern(kind)
-            hit = pattern.match(rel) if pattern else None
+            candidate = rel
+            if kind == "screen" and rel.endswith(".screen.json"):
+                candidate = rel.removesuffix(".screen.json") + ".yaml"
+            hit = pattern.match(candidate) if pattern else None
             if hit is None or not any(_same_namespace(t, kind) for ts in REFERS_TO.values() for t in ts):  # fmt: skip
                 continue
             experiment, name = hit.groupdict().get("exp"), hit.group("name")
             # the name may still answer (another suffix, another folder of the analyzers tree)
             if any(_same_namespace(k, kind) and exp == experiment and PurePosixPath(p).stem == name for p, (k, exp, _) in known.items()):  # fmt: skip
                 continue
-            names = referrers(store, kind, experiment, name, known=known)
+            names = referrers(store, kind, experiment, name, known=known, besides=rel)
             if names:
                 out.append(f"{rel}: deleted, but {', '.join(names)} still name{'s' if len(names) == 1 else ''} it")  # fmt: skip
             break
