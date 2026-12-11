@@ -214,3 +214,27 @@ test('simulated laser presence at the jet is independent of energy mode and gas 
   await expect(presence).toHaveText('Absent');
   await expect(beam).toHaveCount(0);
 });
+
+test('nominal nozzle and blade profiles agree with the reference clearance', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const resource = name => readFile(new URL(name, import.meta.url), 'utf8');
+  const screen = JSON.parse(await resource('../examples/gas-jet.screen.json'));
+  const assembly = screen.root.children.find(node => node.id === 'jetAssembly');
+  const faces = {};
+  for (const id of ['blade', 'nozzle', 'gasPlume']) {
+    const node = assembly.children.find(child => child.id === id);
+    const svg = await resource('../src/illustrations/' + node.props.asset + '.svg');
+    const [, originX, originY, width, height] = svg.match(/viewBox="([\d.-]+) ([\d.-]+) ([\d.]+) ([\d.]+)"/).map(Number);
+    const [, x, y, angle] = svg.match(/translate\(([\d.-]+) ([\d.-]+)\) rotate\(([\d.-]+)\)/).map(Number);
+    expect(angle).toBe(-22);
+    const box = node.geometry;
+    const scale = Math.min(box.width / width, box.height / height);
+    faces[id] = [box.x + (box.width - width * scale) / 2 + (x - originX) * scale,
+      box.y + (box.height - height * scale) / 2 + (y - originY) * scale];
+  }
+  expect(faces.gasPlume).toEqual(faces.nozzle);
+  const radians = 22 * Math.PI / 180;
+  const distance = (faces.nozzle[0] - faces.blade[0]) * Math.sin(radians)
+    + (faces.nozzle[1] - faces.blade[1]) * Math.cos(radians);
+  expect(distance / 12).toBeCloseTo(1, 1);
+});

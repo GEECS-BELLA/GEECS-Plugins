@@ -1352,28 +1352,28 @@
   "formulas": [
     {
       "name": "stageLeft",
-      "expression": "32 + (-14 * (z - 12)) / (1 + abs(-14 * (z - 12)) / 90)",
+      "expression": "32 + (-12 * (z - 12)) / (1 + abs(-12 * (z - 12)) / 90)",
       "bindings": {
         "z": "geecs://JetStage/rbv/m3"
       }
     },
     {
       "name": "stageTop",
-      "expression": "35 + (10 * (y + 7.9)) / (1 + abs(10 * (y + 7.9)) / 28)",
+      "expression": "35 + (12 * (y + 7.9)) / (1 + abs(12 * (y + 7.9)) / 28)",
       "bindings": {
         "y": "geecs://JetStage/rbv/m2"
       }
     },
     {
       "name": "bladeLeft",
-      "expression": "140 + (-14 * (b + 4.5)) / (1 + abs(-14 * (b + 4.5)) / 95)",
+      "expression": "140 + (-11.126206 * (b + 4.5)) / (1 + abs(-11.126206 * (b + 4.5)) / 95)",
       "bindings": {
         "b": "geecs://BladeStage/rbv/m2"
       }
     },
     {
       "name": "bladeTop",
-      "expression": "151 + 0.40402623 * (14 * (b + 4.5)) / (1 + abs(14 * (b + 4.5)) / 95)",
+      "expression": "151 + 0.40402623 * (11.126206 * (b + 4.5)) / (1 + abs(11.126206 * (b + 4.5)) / 95)",
       "bindings": {
         "b": "geecs://BladeStage/rbv/m2"
       }

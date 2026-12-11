@@ -186,3 +186,5 @@ presence readback at the interaction point. Energy mode is separate; a known
 mode can coexist with unknown presence. Both signals in the gas-jet example are
 synthetic placeholders for backend composites. The mode's mJ and J labels name
 nominal settings. Pulse-resolved energy would require its own measurement.
+
+The nominal jet geometry uses 12 pixels per millimeter before travel compression. The blade underside and nozzle opening are parallel at 22° to the laser, with a nominal perpendicular clearance of approximately 1 mm.
