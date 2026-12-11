@@ -23,6 +23,7 @@ try {
   await page.reload();
   const output = page.getByLabel('R56 readback');
   await expect(output).toHaveAttribute('data-state', 'live');
+  await expect(page.locator('footer')).toContainText('JawReference, JawRelative, Transmission');
   await expect(page.getByLabel('Set R56')).toBeDisabled();
   await page.getByLabel('Operator', { exact: true }).fill('sim');
   await expect(page.getByLabel('High relative move')).toBeDisabled();

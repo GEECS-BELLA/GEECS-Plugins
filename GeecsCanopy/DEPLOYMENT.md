@@ -125,8 +125,8 @@ as the directory joins them. With `GEECS_CANOPY_DB_URL` set, the DB-served
 |---|---|
 | `GET /geecs/v1/devices` | the roster, each device's family, source (`native`, `gateway`), axes and state; `sources.gateway` = the DB read's `{readAt, error}` |
 | `GET /geecs/v1/devices/{name}` | every role per axis: PVs, Hare's value, severity, a verdict (`live`, `stale`, `off`, `not answering`, `unreachable`, `error`, `unknown`; `not running` waits for a service-status source) |
-| `GET /geecs/v1/screens/{experiment}/documents/{name}` | Validated Screen IR with read addresses and command targets. Device names must occur on the module roster. |
-| `GET /geecs/v1/screens/{experiment}/state?device=…` | Batched device and role verdicts. Repeat the device parameter for each requested name. |
+| `GET /geecs/v1/screens/{experiment}/documents/{name}` | Validated Screen IR with read addresses and command targets. |
+| `GET /geecs/v1/screens/{experiment}/state?device=…` | Batched device and role verdicts, plus requested device names absent from the current roster. Repeat the device parameter for each requested name. |
 | `POST /geecs/v1/devices/{name}/put` | Optional `?experiment=` rejects a mismatch with 409. A dispatched command can return `settled: false` while its readback is pending.  `{role, axis?, value, operator, confirm?}` through the gates (`geecs_canopy/gates.py`): policy 403, allow list 403, hazard 428, run lock 423, bounds 422, then Hare (its own status on refusal); an `attempted` journal row before Hare (503 `journal_unavailable`, nothing sent, when it cannot be written) and one outcome row per request |
 | `GET /geecs/v1/journal?entries=N` | the newest N `JournalEntry` rows (GEECS-Schemas), oldest first |
 | `GET /geecs/v1/presets` | Squirrel's snapshots as presets: `id, name, time, operator, scope, golden, pvCount` (the description's lines) |

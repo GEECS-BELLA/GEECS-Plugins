@@ -109,9 +109,8 @@ It rejects an unknown role on a registered device, a wrong axis, and a
 command targeting a read-only role. Devices outside both registries are
 reported for resolution against the module's live DB roster. This includes
 misspelled names and devices removed from a registry. Passing the offline
-gate with pending bindings leaves those bindings unverified until Canopy opens the screen.
-At open, Canopy checks device names against its current roster. A missing
-name identifies an invalid screen. A known device can still report unknown readings. A fixture is
+gate with pending bindings leaves those bindings unverified until Canopy checks its current roster on the live state poll.
+The viewer lists absent names in the footer. A known device can still report unknown readings. A fixture is
 never consulted by this gate.
 
 ## Upstream source

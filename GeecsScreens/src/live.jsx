@@ -41,6 +41,8 @@ export function LiveScreen({ config, document, commandLocks, operator }) {
           : !operator.trim()
             ? 'Enter your operator name to enable commands.'
             : ''}
+        {state.online && state.missingDevices.length > 0 &&
+          <div>Absent from the current device roster: {state.missingDevices.join(', ')}</div>}
       </footer>
     </>
   );

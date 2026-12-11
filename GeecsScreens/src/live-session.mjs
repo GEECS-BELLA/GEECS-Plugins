@@ -23,6 +23,7 @@ export function openSession(config, document, onChange, commandLocks) {
     formulas = new Map(),
     results = new Map();
   let devices = {},
+    missingDevices = [],
     online = false,
     closed = false,
     timer,
@@ -139,6 +140,7 @@ export function openSession(config, document, onChange, commandLocks) {
       if (state.experiment !== experiment || !state.devices) throw new Error('Experiment mismatch');
       if (closed) return;
       devices = state.devices;
+      missingDevices = state.missingDevices ?? [];
       online = true;
     } catch {
       online = false;
@@ -185,6 +187,7 @@ export function openSession(config, document, onChange, commandLocks) {
         locked: Object.fromEntries(commands.locks),
         drawingAvailable: true,
         online,
+        missingDevices,
       };
     },
     send(target, value, operator) {

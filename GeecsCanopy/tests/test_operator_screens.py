@@ -8,7 +8,23 @@ import httpx
 from geecs_canopy.testing import make_env
 
 
-async def test_screen_contract(tmp_path: Path, monkeypatch) -> None:
+async def check_invalid_documents(client, url, screen, path):
+    for bindings in ({}, None):
+        formula = {"name": "origin", "expression": "120"}
+        if bindings is not None:
+            formula["bindings"] = bindings
+        path.write_text(json.dumps(screen | {"formulas": [formula]}))
+        assert (await client.get(url)).status_code == 422
+    props = screen["root"]["props"]
+    label = props["label"]
+    props["label"] = "formula://missing"
+    path.write_text(json.dumps(screen))
+    assert (await client.get(url)).status_code == 422
+    props["label"] = label
+    path.write_text(json.dumps(screen))
+
+
+async def test_screen_contract(tmp_path: Path) -> None:
     env = make_env(tmp_path / "configs")
     folder = env.folder / "screens"
     folder.mkdir()
@@ -49,6 +65,7 @@ async def test_screen_contract(tmp_path: Path, monkeypatch) -> None:
             await client.get("/v1/screens/Test/state?device=ps1&device=missing")
         ).json()
         assert state["devices"].keys() == {"ps1"}
+        assert state["missingDevices"] == ["missing"]
         role = next(
             r for r in state["devices"]["ps1"]["roles"] if r["role"] == "current_sp"
         )
@@ -58,22 +75,7 @@ async def test_screen_contract(tmp_path: Path, monkeypatch) -> None:
         monitored = next(r for r in device["roles"] if r["role"] == "current")
         assert monitored["read"] == "monitor" and monitored["verdict"] == "unknown"
         assert {"axis", "units", "text", "pv", "writable"} <= monitored.keys()
-        for bindings in ({}, None):
-            formula = {"name": "origin", "expression": "120"}
-            if bindings is not None:
-                formula["bindings"] = bindings
-            path.write_text(json.dumps(screen | {"formulas": [formula]}))
-            assert (await client.get(url)).status_code == 422
-        props = screen["root"]["props"]
-        for field, value in (
-            ("readback", "geecs://typo/current"),
-            ("label", "formula://missing"),
-        ):
-            previous, props[field] = props[field], value
-            path.write_text(json.dumps(screen))
-            assert (await client.get(url)).status_code == 422
-            props[field] = previous
-        path.write_text(json.dumps(screen))
+        await check_invalid_documents(client, url, screen, path)
         assert (await client.get(url.replace("Test", "Other"))).status_code == 409
         assert (
             await client.post(
@@ -83,28 +85,6 @@ async def test_screen_contract(tmp_path: Path, monkeypatch) -> None:
         ).status_code == 409
         assert env.hare.puts == []
 
-        async def empty_roster():
-            return {}
-
-        with monkeypatch.context() as patch:
-            patch.setattr(env.module, "devices", empty_roster)
-            assert (await client.get(url)).status_code == 422
-            patch.setattr(
-                type(env.module),
-                "sources",
-                property(lambda _: {"gateway": {"error": "offline"}}),
-            )
-            assert (await client.get(url)).status_code == 503
-            raw = screen | {
-                "root": screen["root"]
-                | {
-                    "type": "geecs-readout",
-                    "props": {"label": "Signal", "pv": "sim:signal"},
-                }
-            }
-            path.write_text(json.dumps(raw))
-            assert (await client.get(url)).status_code == 200
-        path.write_text(json.dumps(screen))
         shared = env.module.settings.configs_root / "shared.screen.json"
         path.rename(shared)
         path.symlink_to(shared)
