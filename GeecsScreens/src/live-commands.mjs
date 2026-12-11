@@ -1,6 +1,5 @@
 // The browser read key goes only to the module's gated put route.
-export function commandSession({ base, experiment, readKey, changed, confirmHazard }) {
-  const locks = new Map();
+export function commandSession({ base, experiment, readKey, changed, confirmHazard, locks = new Map() }) {
   return {
     locks,
     async send(target, value, operator) {

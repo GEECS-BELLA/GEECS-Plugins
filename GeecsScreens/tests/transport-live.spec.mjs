@@ -1,0 +1,33 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+
+test('live groups share one operator and release their sessions when leaving', async ({ page }) => {
+  const example = name => readFile(new URL('../examples/' + name, import.meta.url), 'utf8').then(JSON.parse);
+  const manifest = await example('transport.overview.json');
+  manifest.elements.find(element => element.label === 'S4').screen = 'Steering_S4';
+  const loads = [];
+  let opened = 0, closed = 0;
+  await page.routeWebSocket('**/hare/v1/ws/pvs*', socket => { opened++; socket.onClose(() => { closed++; }); });
+  await page.route('**/config.json', r => r.fulfill({ json: { base: '', readKey: 'fixture', experiment: 'Sim' } }));
+  await page.route('**/transport.overview.json', r => r.fulfill({ json: manifest }));
+  await page.route('**/geecs/v1/screens/Sim/state*', r => r.fulfill({ json: { experiment: 'Sim', devices: {} } }));
+  await page.route('**/documents/*', async r => {
+    const name = r.request().url().split('/').pop();
+    loads.push(name);
+    const sibling = name === 'Steering_S4' ? 'steering-s4' : name;
+    const fixture = await example(sibling + '.fixtures.json');
+    await r.fulfill({ json: { experiment: 'Sim', screen: await example(sibling + '.screen.json'), reads: Object.keys(fixture.channels), targets: [] } });
+  });
+  await page.goto('/transport.html#panel=steering-s3');
+  await expect(page.getByRole('heading', { name: 'S4 steering pair' })).toBeVisible();
+  const operator = page.getByLabel('Operator', { exact: true });
+  await expect.poll(() => opened).toBe(4);
+  await operator.fill('test');
+  await expect(page.getByText('Enter your operator name to enable commands.', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'S1', exact: true }).click();
+  expect(loads.sort()).toEqual(['Steering_S4', 'steering-s1', 'steering-s2', 'steering-s3']);
+  await page.getByRole('button', { name: 'Chicane', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Magnetic chicane' })).toBeVisible();
+  await expect(operator).toHaveValue('test');
+  await expect.poll(() => closed).toBe(4);
+});

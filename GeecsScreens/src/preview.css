@@ -36,3 +36,12 @@ footer { padding: .6rem 1.5rem; color: var(--slate); font-size: .875rem; }
 .overview li button[aria-pressed=true] i { color: var(--accent); background: transparent; }
 .overview h2 { font-size: 1.15rem; margin: 0; }
 .overview .canvas > div { margin-left: 0; }
+
+.panel-group-title { padding: 1rem 1rem .25rem; }
+.panel-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px; }
+.panel-group article { position: relative; min-width: 0; padding-top: 1.2rem; border: 2px solid var(--rule); border-radius: 8px; background: var(--surface); }
+.panel-group article[data-selected=true] { border-color: var(--accent); }
+.selected-label { position: absolute; top: .45rem; left: 1rem; font-size: .75rem; font-weight: 650; color: var(--accent); }
+.panel-group header { padding: .75rem 1rem; gap: .5rem; flex-wrap: wrap; }
+.panel-group .canvas > div { margin: 0 auto; }
+@media (max-width: 1010px) { .panel-group { grid-template-columns: minmax(0, 1fr); } }
