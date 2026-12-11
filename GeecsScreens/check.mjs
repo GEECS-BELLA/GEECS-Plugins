@@ -15,7 +15,7 @@ export async function loadDocuments(screenPath) {
 export async function loadOverview(path, watch = () => {}) {
   const overview = JSON.parse(await readFile(path, 'utf8'));
   const panels = Object.create(null);
-  const bases = new Map(Array.from(overviewScreens(overview), name => [name, join(dirname(path), name)]));
+  const bases = new Map(Array.from(overviewScreens(overview, /^[a-z0-9]+(?:-[a-z0-9]+)*$/), name => [name, join(dirname(path), name)]));
   watch([path, ...Array.from(bases.values()).flatMap(base => [base + '.screen.json', base + '.fixtures.json'])]);
   for (const [screen, base] of bases) {
     const docs = await loadDocuments(base + '.screen.json');
