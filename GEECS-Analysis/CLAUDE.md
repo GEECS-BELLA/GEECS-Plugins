@@ -457,8 +457,10 @@ The step `object_filter` is frame in, frame out, like background and ROI:
 every pixel outside an accepted object becomes 0, kept pixels keep their
 values, axes are unchanged, and a frame with no accepted object is all
 zeros (never an exception). Its level is `threshold` (counts after the
-earlier steps), or `fraction` of the frame's largest finite pixel when
-that is higher; an object is accepted when its diameter is within
+earlier steps), or `fraction` of the peak when that is higher, the peak
+being the largest pixel of the objects found at the threshold (a hot pixel
+that `min_area` drops never sets the level; one touching the spot is the
+`median` step's to remove first); an object is accepted when its diameter is within
 `diameter`; `keep` is `all` of the accepted objects or the `largest`.
 
 The verdict is the `beam` measure's, because steps return frames and

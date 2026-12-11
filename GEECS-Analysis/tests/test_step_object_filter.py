@@ -110,6 +110,17 @@ def test_fraction_makes_the_kept_region_independent_of_peak_height(peak):
     np.testing.assert_array_equal(fixed.data > 0, peak * shape >= 20)
 
 
+def test_a_hot_pixel_never_sets_the_fractions_peak():
+    """The peak a fraction is taken of is the kept objects', so one hot pixel does not blank the frame."""
+    y, x = np.indices(SHAPE)
+    spot = 1000.0 * np.exp(-((y - 30) ** 2 + (x - 40) ** 2) / (2 * 5.0**2))
+    hit = spot.copy()
+    hit[5, 5] = 4000.0  # an X-ray hit, far from the spot
+    clean = run(Frame.from_array(spot), threshold=50, fraction=0.5).data
+    with_hit = run(Frame.from_array(hit), threshold=50, fraction=0.5).data
+    assert clean.sum() > 0 and np.array_equal(with_hit, clean)
+
+
 def test_the_level_is_the_larger_of_threshold_and_fraction():
     image = disc(SHAPE, (30, 40), 6, value=100.0) + disc(SHAPE, (10, 10), 4, value=30.0)
     frame = Frame.from_array(image)
@@ -137,6 +148,8 @@ def test_an_integer_image_is_filtered_as_the_float_frame_it_becomes():
         {"threshold": 5, "min_area": 0},
         {"threshold": 5, "min_area": 2.5},
         {"threshold": 5, "diameter": [10, 4]},
+        {"threshold": 5, "diameter": [-5, -1]},
+        {"threshold": 5, "diameter": [-1, None]},
         {"threshold": 5, "diameter": [10]},
         {"threshold": 5, "keep": "brightest"},
         {"threshold": 5, "typo": 1},

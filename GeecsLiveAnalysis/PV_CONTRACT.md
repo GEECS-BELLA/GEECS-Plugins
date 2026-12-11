@@ -61,10 +61,11 @@ invalid masks.
 | 3 | 8 | `Edited` | the frame was analysed with steps put while the analysis ran that differ from the recipe file's ("Settings" below): its numbers are not the file's recipe's |
 
 **A wrong beam carries no flag bit.** A recipe whose `beam` measure says
-what it expects serves `beam_ok` (1 or 0, always finite) as a scalar, and
+what it expects serves `beam_ok` as a scalar (1 or 0 on every frame the
+analysis ran on; NaN with `NoResult`, like every recipe scalar), and
 as a sample element where the instance lists it: an element like any
 other. A loop that must hold on a wrong beam checks that element (its
-Invalid hold). No beam stays the instance's `no_beam` rule.
+Invalid hold) and holds unless it is 1. No beam stays the instance's `no_beam` rule.
 
 **A loop on a live analysis sets its no-beam mask to 2 and puts bit 0 in
 its invalid mask** (`invalid_mask` 5, or 1 on a camera whose spot is

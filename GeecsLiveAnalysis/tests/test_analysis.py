@@ -430,3 +430,11 @@ def test_an_empty_frame_is_no_beam_by_the_no_beam_rule(tmp_path, instance):
     assert result.scalars["image_total"] == 0.0
     assert result.scalars["beam_ok"] == 0.0 and result.scalars["object_count"] == 0.0
     assert math.isfinite(result.sample[5])
+
+
+def test_beam_ok_is_nan_on_a_frame_the_analysis_raised_on(tmp_path, instance):
+    """NoResult: beam_ok is NaN like every recipe scalar, so a loop holds unless the element is 1."""
+    analyzer = expecting(tmp_path, instance)
+    result = analyzer.analyze(RawFrame(np.zeros((2, 3, 4), np.uint16), 4, 0.0))
+    assert result.flags & FLAG_NO_RESULT
+    assert math.isnan(result.scalars["beam_ok"]) and math.isnan(result.sample[5])

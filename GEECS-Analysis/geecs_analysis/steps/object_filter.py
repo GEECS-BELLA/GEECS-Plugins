@@ -32,8 +32,9 @@ class ObjectFilterSpec(StepSpec):
         gt=0,
         lt=1,
         description=(
-            "Also require this fraction of the frame's peak: the level is the "
-            "larger of the two (unset: the threshold alone)."
+            "Also require this fraction of the peak of the objects found at the "
+            "threshold (a hot pixel smaller than min_area is not the peak): the "
+            "level is the larger of the two (unset: the threshold alone)."
         ),
     )
     min_area: int = Field(
@@ -60,6 +61,8 @@ class ObjectFilterSpec(StepSpec):
     def ordered_diameter(self) -> Self:
         """Reject a diameter range whose low side is above its high side."""
         low, high = self.diameter
+        if any(bound is not None and bound < 0 for bound in (low, high)):
+            raise ValueError("Diameter bounds must not be negative")
         if low is not None and high is not None and low > high:
             raise ValueError("Diameter lower bound must not exceed upper bound")
         return self
@@ -69,20 +72,23 @@ class ObjectFilterSpec(StepSpec):
 def object_filter(frame: Frame, spec: ObjectFilterSpec) -> Frame:
     """Zero the pixels outside the accepted objects, keeping the axes.
 
-    The level is the threshold, or the fraction of the largest finite pixel
-    when that is higher. Of two accepted objects of one area, ``largest``
-    keeps the one met first, row by row.
+    The level is the threshold, or the fraction of the peak when that is
+    higher. The peak is the largest pixel of the objects found at the
+    threshold, so a hot pixel that ``min_area`` drops never sets the level
+    (one that touches the spot is part of it: a ``median`` step before
+    this one removes those). Of two accepted objects of one area,
+    ``largest`` keeps the one met first, row by row.
     """
     import numpy as np
 
     from geecs_analysis.algorithms.objects import find_objects
 
-    level = spec.threshold
-    if spec.fraction is not None:
-        finite = frame.data[np.isfinite(frame.data)]
-        if finite.size:
-            level = max(level, spec.fraction * float(finite.max()))
-    found = find_objects(frame.data, level, spec.min_area)
+    found = find_objects(frame.data, spec.threshold, spec.min_area)
+    if spec.fraction is not None and found.objects:
+        peak = float(np.max(frame.data[found.mask()]))
+        level = spec.fraction * peak
+        if np.isfinite(level) and level > spec.threshold:
+            found = find_objects(frame.data, level, spec.min_area)
     low, high = spec.diameter
     accepted = tuple(
         item
