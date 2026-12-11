@@ -82,7 +82,7 @@ test('transport detail panels show axis motion, timing freshness and individual 
   await nav.getByRole('button', { name: 'Gas jet', exact: true }).click();
   await expect(page.getByLabel('Pressure control voltage readback')).toHaveText('2.40 V');
   await expect(page.getByLabel('Valve opening duration readback')).toHaveText('0.002000 s');
-  for (const [axis, value] of [['Jet X', '6.200'], ['Jet Y', '-7.900'], ['Jet Z', '12.000'], ['Jet blade', '-4.500']]) {
+  for (const [axis, value] of [['Jet X', '6.200'], ['Jet Y', '-7.900'], ['Jet Z', '12.000'], ['Jet blade', '-18.000']]) {
     await expect(page.getByLabel(axis + ' readback')).toHaveText(value + ' mm');
     await expect(page.getByRole('spinbutton', { name: axis + ' setpoint (mm)' })).toBeEnabled();
   }
@@ -167,6 +167,20 @@ test('simulated nozzle, blade and gas plume respond only to their own inputs', a
     expect(await plume.boundingBox()).toEqual(await nozzle.boundingBox());
   }
   await fixture.selectOption({ label: 'Interactive simulation' });
+  const tip = page.locator('[data-shape="blade"]');
+  const offset = () => tip.evaluate(node => {
+    const tipBox = node.getBoundingClientRect();
+    const view = node.closest('.canvas').getBoundingClientRect();
+    return { x: tipBox.x - view.x, y: tipBox.y - view.y };
+  });
+  const center = await offset();
+  const travel = page.getByRole('spinbutton', { name: 'Jet blade setpoint (mm)' });
+  await travel.fill('-16.5');
+  await travel.press('Enter');
+  const edge = await offset();
+  const radians = 22 * Math.PI / 180;
+  expect(edge.x - center.x).toBeCloseTo(18 * Math.cos(radians), 1);
+  expect(edge.y - center.y).toBeCloseTo(-18 * Math.sin(radians), 1);
   const set = page.getByRole('spinbutton', { name: 'Pressure control voltage setpoint (V)' });
   for (const voltage of [1, 4, 0, 2]) {
     await set.fill(String(voltage));

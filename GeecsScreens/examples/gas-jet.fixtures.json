@@ -31,7 +31,7 @@
       "precision": 3
     },
     "geecs://BladeStage/rbv/m2": {
-      "value": -4.5,
+      "value": -18,
       "units": "mm",
       "precision": 3
     },
@@ -114,7 +114,7 @@
       "name": "Blade position unknown",
       "channels": {
         "geecs://BladeStage/rbv/m2": {
-          "value": -4.5,
+          "value": -18,
           "units": "mm",
           "precision": 3,
           "state": "unknown"
@@ -176,7 +176,7 @@
       "name": "Blade retracted",
       "channels": {
         "geecs://BladeStage/rbv/m2": {
-          "value": -0.5,
+          "value": -21,
           "units": "mm",
           "precision": 3
         }

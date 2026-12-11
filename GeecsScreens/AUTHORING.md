@@ -187,4 +187,4 @@ mode can coexist with unknown presence. Both signals in the gas-jet example are
 synthetic placeholders for backend composites. The mode's mJ and J labels name
 nominal settings. Pulse-resolved energy would require its own measurement.
 
-The nominal jet geometry uses 12 pixels per millimeter before travel compression. The blade underside and nozzle opening are parallel at 22° to the laser, with a nominal perpendicular clearance of approximately 1 mm.
+At a blade reading of −18 mm the projected tip is centered on the 3 mm nozzle face. At −16.5 mm it reaches the right edge. Travel along the face is linear between these landmarks. The nominal jet geometry uses 12 pixels per millimeter before travel compression. The blade underside and nozzle opening are parallel at 22° to the laser, with a nominal perpendicular clearance of approximately 1 mm.

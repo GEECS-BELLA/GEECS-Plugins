@@ -15,8 +15,8 @@
     </pattern>
   </defs>
   <g transform="translate(76 13) rotate(-22)">
-    <path d="M-11 0h22v5l9 24v4h-40v-4l9-24z" fill="url(#brass)"/>
-    <path d="M-11 0h22" stroke="#f0d1a2" stroke-width="2"/>
+    <path d="M-15 0h30v5l5 24v4h-40v-4l5-24z" fill="url(#brass)"/>
+    <path d="M-15 0h30" stroke="#f0d1a2" stroke-width="2"/>
     <path d="M-23 33h46l4 3v10l-4 3h-46l-4-3V36z" fill="url(#brass)"/>
     <path d="M-13 35v12m26-12v12" stroke="#846036" stroke-opacity=".55"/>
     <path d="M-22 49h44v29h-44z" fill="url(#steel)"/>

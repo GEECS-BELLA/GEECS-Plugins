@@ -461,7 +461,7 @@
           "height": 25
         },
         "props": {
-          "text": "↙   +Blade   Out of jet (relative)",
+          "text": "↗   +Blade   Toward right edge",
           "fontSize": 15,
           "foregroundColor": "#ffca82"
         }
@@ -530,8 +530,8 @@
             "id": "blade",
             "type": "geecs-illustration",
             "geometry": {
-              "x": 140,
-              "y": 151,
+              "x": 140.1114,
+              "y": 151.016,
               "width": 218,
               "height": 125
             },
@@ -545,14 +545,14 @@
                 "name": "bladex",
                 "formula": "bladeLeft",
                 "targetProperty": "x",
-                "default": 140
+                "default": 140.1114
               },
               {
                 "id": "bladey",
                 "name": "bladey",
                 "formula": "bladeTop",
                 "targetProperty": "y",
-                "default": 151
+                "default": 151.016
               }
             ]
           }
@@ -1366,14 +1366,14 @@
     },
     {
       "name": "bladeLeft",
-      "expression": "140 + (-11.126206 * (b + 4.5)) / (1 + abs(-11.126206 * (b + 4.5)) / 95)",
+      "expression": "140.1114 + 11.1262063 * (b + 18) / (1 + (abs(b + 18) - 1.5 + abs(abs(b + 18) - 1.5)) / 16)",
       "bindings": {
         "b": "geecs://BladeStage/rbv/m2"
       }
     },
     {
       "name": "bladeTop",
-      "expression": "151 + 0.40402623 * (11.126206 * (b + 4.5)) / (1 + abs(11.126206 * (b + 4.5)) / 95)",
+      "expression": "151.016 + -4.4952791 * (b + 18) / (1 + (abs(b + 18) - 1.5 + abs(abs(b + 18) - 1.5)) / 16)",
       "bindings": {
         "b": "geecs://BladeStage/rbv/m2"
       }
