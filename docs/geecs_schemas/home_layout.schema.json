@@ -94,7 +94,8 @@
           "scanner",
           "portal",
           "logbook",
-          "config_editor"
+          "config_editor",
+          "transport"
         ],
         "type": "string"
       },

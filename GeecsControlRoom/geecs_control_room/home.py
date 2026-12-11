@@ -66,7 +66,7 @@ from geecs_control_room.settings import Settings
 _WORDS = ("error", "not answering", "unreachable", "stale", "off", "unknown")
 #: Role names shown per word before "+N".
 _NAMED = 3
-_LINK_TITLES = {"scanner": "Scanner", "portal": "Data Portal", "logbook": "Logbook", "config_editor": "Config editor"}  # fmt: skip
+_LINK_TITLES = {"scanner": "Scanner", "portal": "Data Portal", "logbook": "Logbook", "transport": "Transport", "config_editor": "Config editor"}  # fmt: skip
 #: Each of the strip's two scanner reads, made at once: inside the page's 3 s timeout,
 #: yet longer than one of the queue client's 2 s manager round trips.
 SCANNER_TIMEOUT_S = 2.5
@@ -306,7 +306,7 @@ async def presets(settings: Settings, module: ModuleClient) -> dict[str, Any]:
         return {"ok": False, "detail": f"the module did not answer: {exc}"}
     if status != 200:
         return {"ok": False, "detail": f"the module answered {status}: {body.get('detail', body)}"}  # fmt: skip
-    screens = [e.title for _, entries in launcher(settings).areas for e in entries if e.href and not e.overview]  # fmt: skip
+    screens = [e.title for _, entries in launcher(settings).areas for e in entries if e.href]  # fmt: skip
     return {"ok": True, "presets": body.get("presets", []), "screens": screens}
 
 
@@ -379,7 +379,6 @@ class Entry:
     )
 
     canopy: bool = False
-    overview: bool = False
 
 
 @dataclass
@@ -406,18 +405,6 @@ def launcher(settings: Settings) -> Launcher:
 
     def screen(name: str) -> Entry:
         path = screen_artifact(folder / SCREENS_DIRNAME, name, settings.configs_root)
-        if path is None and name == "transport":
-            manifest = folder / SCREENS_DIRNAME / "transport.overview.json"
-            if (
-                manifest.resolve().is_relative_to(settings.configs_root.resolve())
-                and manifest.is_file()
-            ):
-                return Entry(
-                    "Transport",
-                    f"{settings.browser_url}/screens/transport.html",
-                    canopy=True,
-                    overview=True,
-                )
         if path is None:
             return Entry(
                 name, reason=f"no {SCREENS_DIRNAME}/{name}.yaml or {name}.screen.json"

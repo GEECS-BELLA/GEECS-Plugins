@@ -185,19 +185,21 @@ def test_launcher_selects_the_renderer_and_restores_yaml_precedence(settings, mo
         assert 'href="/control/screens/sim_bench"' in client.get("/").text
 
 
-def test_transport_overview_opens_from_home_but_is_not_a_preset_scope(settings, module):
+def test_transport_service_opens_the_site_url_and_is_not_a_preset_scope(
+    settings, module
+):
     folder = settings.experiment_dir
-    screens = folder / "screens"
-    screens.mkdir(parents=True)
-    (folder / "home.yaml").write_text(_HOME.replace("sim_bench", "transport"))
-    s = Settings(**{**settings.__dict__, "canopy_browser_url": "/canopy"})
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "home.yaml").write_text("links: [transport]\n")
+    assert launcher(settings).links[0].href is None
+    url = "/canopy/screens/transport.html"
+    s = Settings(**{**settings.__dict__, "links": {"transport": url}})
     with TestClient(create_app(s, module), root_path="/control") as client:
-        href = 'href="/canopy/screens/transport.html"'
-        assert href not in client.get("/").text
-        (screens / "transport.overview.json").write_text("{}")
-        assert href in client.get("/").text
-        result = client.get("/api/home/presets").json()
-        assert result["ok"] and result["screens"] == []
+        assert (
+            f'href="{url}" target="_blank" rel="noopener">Transport</a>'
+            in client.get("/").text
+        )
+        assert client.get("/api/home/presets").json()["screens"] == []
 
 
 def test_the_launcher_opens_the_configurator_on_this_experiments_documents(settings: Settings, module: ModuleClient) -> None:  # fmt: skip

@@ -22,7 +22,7 @@ from geecs_schemas.epics.family import TemplateName
 HOME_LAYOUT_FILENAME = "home.yaml"
 
 #: The services the launcher may link to; each URL is a deployment setting.
-HomeLink = Literal["scanner", "portal", "logbook", "config_editor"]
+HomeLink = Literal["scanner", "portal", "logbook", "config_editor", "transport"]
 
 #: A screen file's stem in the screens folder (the renderer's ``/screens/{name}``).
 ScreenName = Annotated[str, Field(pattern=r"^[\w-]+$")]
