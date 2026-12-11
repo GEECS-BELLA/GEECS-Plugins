@@ -124,6 +124,7 @@ def test_a_stack_source_gets_a_stack_with_the_source_stamps(tmp_path):
         frames = f[FRAMES_DATASET]
         assert frames.dtype == np.uint16 and frames.chunks == (1, 4, 5)
         assert frames[:, 0, 0].tolist() == [30, 10]
+        assert f.attrs["finalized"]
     # The raw stack is untouched.
     with h5py.File(source) as f:
         assert (f[FRAMES_DATASET][:] == 0).all()

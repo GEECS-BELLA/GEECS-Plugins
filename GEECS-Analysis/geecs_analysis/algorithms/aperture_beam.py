@@ -162,14 +162,20 @@ class ApertureModel:
         image = np.asarray(image, dtype=float)
         return median_filter(image, self.median) if self.median > 1 else image
 
-    def fit(self, image: np.ndarray) -> BeamFit:
-        """Fit the beam to one image: least squares on the binned, median-filtered copy."""
+    def filtered(self, image: np.ndarray) -> np.ndarray:
+        """The median-filtered copy the fit and the shape match read (compute once, pass to both)."""
         image = np.asarray(image, dtype=float)
         if image.shape != self.shape:
             raise ValueError(
                 f"Image {image.shape} differs from the model's {self.shape}"
             )
-        binned = self._bin(self._filtered(image))
+        return self._filtered(image)
+
+    def fit(self, image: np.ndarray, filtered: np.ndarray | None = None) -> BeamFit:
+        """Fit the beam to one image: least squares on the binned, median-filtered copy."""
+        if filtered is None:
+            filtered = self.filtered(image)
+        binned = self._bin(filtered)
         inside = np.where(self._inside_b, binned, -np.inf)
         iy, ix = np.unravel_index(int(np.argmax(inside)), binned.shape)
         floor = (
@@ -221,7 +227,12 @@ class ApertureModel:
     # -- reconstruction ---------------------------------------------------
 
     def reconstruct(
-        self, image: np.ndarray, fit: BeamFit, *, angle_bins: int = 12
+        self,
+        image: np.ndarray,
+        fit: BeamFit,
+        *,
+        angle_bins: int = 12,
+        filtered: np.ndarray | None = None,
     ) -> tuple[np.ndarray, dict[str, float]]:
         """The image with no aperture: measured inside the hole, the fitted beam outside.
 
@@ -237,7 +248,9 @@ class ApertureModel:
                 f"Image {image.shape} differs from the model's {self.shape}"
             )
         width = self.aperture.edge_width
-        filtered = self._filtered(image) - fit.background
+        if filtered is None:
+            filtered = self._filtered(image)
+        filtered = filtered - fit.background
         beam = self.beam(fit)
         model = self.screen(fit) - fit.background
         edges = np.linspace(-np.pi, np.pi, angle_bins + 1)

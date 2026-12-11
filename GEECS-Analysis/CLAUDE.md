@@ -77,7 +77,7 @@ compile and run v3 recipes through it.
   `analysis/ScanNNN/<output name><suffix>/` in the raw data's format — a
   16-bit PNG per shot (`Scan{NNN}_<folder>_<shot>.png`, the analysis-output
   naming) for per-shot files, one capture stack with the source frames'
-  stamps for a stack — only when the recipe saves and never for averaged
+  stamps for a stack (not yet read by `analysis_outputs`) — only when the recipe saves and never for averaged
   bins (`aperture_beam`'s `-recon`). A measure
   whose coordinates may move from shot to shot declares `per_shot_axes=True`
   (magspec: the field moves the clipped energy grid): `RunningAverage` then

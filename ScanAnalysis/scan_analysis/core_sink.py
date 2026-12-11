@@ -457,15 +457,7 @@ def _shot_location(
         scan = stack.parent.parent.name
         if parse_scan_folder_name(scan) is None:
             raise ValueError(f"Stack {stack} is not under a scans/ScanNNN folder")
-        if file_numbers is None:
-            number = shot
-        elif shot in file_numbers:
-            number = file_numbers[shot]
-        else:
-            raise ValueError(
-                f"Shot {shot} has no announced shot; a shot-number name "
-                "would not map back to it"
-            )
+        number = _file_number(shot, file_numbers)
         return stack.parent, f"{scan}_{stack.parent.name}_{number:03d}"
     reference = Path(reference)
     return reference.parent, reference.stem
@@ -620,9 +612,12 @@ class AnalysisImageStack:
     ``/entry/data/data`` holds the ``(N, H, W)`` uint16 frames, one chunk
     each, gzip level 4; the per-frame stamp is
     ``<ATTRIBUTES_GROUP>/<folder>-hdf-image-frame_acq_timestamp``, copied from
-    the source stack's frame, so the stack joins the scan's shots as the raw
-    one does. Written as ``.part`` (created exclusively) and renamed into
-    place by :meth:`close`; a run that writes nothing leaves no file.
+    the source stack's frame, so each frame keeps the raw frame's join key.
+    Marked ``finalized`` on close, written as ``.part`` (created
+    exclusively) and renamed into place by :meth:`close`; a run that writes
+    nothing leaves no file. (The analysis-output reader,
+    ``geecs_data_utils.io.analysis_outputs``, lists per-shot files only: it
+    does not read such a stack yet.)
     """
 
     def __init__(self, folder: Path) -> None:
@@ -690,11 +685,15 @@ class AnalysisImageStack:
         if handle is None:
             return None
         try:
+            if keep and self.count:
+                handle.attrs["finalized"] = True
             handle.close()
             if keep and self.count:
                 os.replace(self.part, self.path)
                 return self.path
         except OSError:
+            with contextlib.suppress(OSError):
+                handle.close()
             with contextlib.suppress(OSError):
                 self.part.unlink(missing_ok=True)
             raise

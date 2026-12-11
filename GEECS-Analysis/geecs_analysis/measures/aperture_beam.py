@@ -148,7 +148,8 @@ def aperture_beam(frame: Frame, spec: ApertureBeamSpec) -> Measurement:
     nan = float("nan")
     scalars = dict.fromkeys(SCALAR_DOCS, nan)
     notes: list[str] = []
-    fit = model.fit(image)
+    filtered = model.filtered(image)
+    fit = model.fit(image, filtered)
     if not np.isfinite(fit.amplitude) or fit.amplitude < spec.min_amplitude:
         notes.append(
             f"Fitted amplitude {fit.amplitude:.3g} below {spec.min_amplitude:g}: "
@@ -156,7 +157,9 @@ def aperture_beam(frame: Frame, spec: ApertureBeamSpec) -> Measurement:
         )
         out = Frame(image, frame.axes, frame.shot, frame.unit, frame.label)
         return Measurement(scalars, out, tuple(overlays), tuple(notes))
-    reconstruction, info = model.reconstruct(image, fit, angle_bins=spec.angle_bins)
+    reconstruction, info = model.reconstruct(
+        image, fit, angle_bins=spec.angle_bins, filtered=filtered
+    )
     signal = np.clip(reconstruction - fit.background, 0, None)
     total = float(signal.sum())
     yy, xx = np.indices(image.shape)
