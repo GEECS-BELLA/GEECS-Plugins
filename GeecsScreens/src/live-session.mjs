@@ -1,3 +1,4 @@
+import { resolveDrawing } from './live-drawing.mjs';
 import { DISCONNECTED_PV, FormulaEngineService, HarePVService } from '@slaclab/canopy-client';
 import { toWireExpression } from '@slaclab/canopy-screen-runtime';
 import { commandSession } from './live-commands.mjs';
@@ -163,19 +164,10 @@ export function openSession(config, document, onChange, commandLocks) {
       throw new Error('Use an operator control');
     },
   };
-  function drawing(node) {
-    let geometry = node.geometry;
-    for (const rule of node.rules ?? []) {
-      const formula = screen.formulas.find((f) => f.name === rule.formula);
-      if (
-        !results.has(rule.formula) ||
-        !Object.values(formula.bindings).every((a) => sample(a).state === 'live')
-      ) {
-        return { ...node, type: 'geecs-unknown', props: { label: node.id }, rules: [], children: [] };
-      }
-      geometry = { ...geometry, [rule.targetProperty]: results.get(rule.formula) };
-    }
-    return { ...node, geometry, rules: [], children: node.children?.map(drawing) };
+  function formulaValue(name) {
+    const formula = screen.formulas.find(f => f.name === name);
+    if (Object.values(formula.bindings).every(address => sample(address).state === 'live'))
+      return results.get(name);
   }
   function available(target) {
     return online && roleFor(devices, target)?.writable && hare.isConnected;
@@ -184,7 +176,7 @@ export function openSession(config, document, onChange, commandLocks) {
     pv,
     snapshot(operator) {
       return {
-        screen: { ...screen, root: drawing(screen.root) },
+        screen: { ...screen, root: resolveDrawing(screen.root, formulaValue) },
         channels: Object.fromEntries(reads.map((a) => [a, sample(a)])),
         targets: operator.trim() ? targets.filter(available) : [],
         locked: Object.fromEntries(commands.locks),

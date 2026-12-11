@@ -31,3 +31,22 @@ test('live groups share one operator and release their sessions when leaving', a
   await expect(operator).toHaveValue('test');
   await expect.poll(() => closed).toBe(4);
 });
+
+test('live drawing composes assembly and blade travel in absolute IR coordinates', async () => {
+  const { resolveDrawing } = await import('../src/live-drawing.mjs');
+  const screen = JSON.parse(await readFile(new URL('../examples/gas-jet.screen.json', import.meta.url)));
+  const assembly = screen.root.children.find(node => node.id === 'jetAssembly');
+  const values = { stageLeft: assembly.geometry.x - 20, stageTop: assembly.geometry.y + 10,
+    bladeLeft: 130, bladeTop: 155 };
+  const resolve = () => resolveDrawing(assembly, name => values[name]);
+  const find = id => resolve().children.find(node => node.id === id);
+  const nozzle = assembly.children.find(node => node.id === 'nozzle');
+  expect(find('nozzle').geometry).toMatchObject({ x: nozzle.geometry.x - 20, y: nozzle.geometry.y + 10 });
+  expect(find('gasPlume').geometry).toEqual(find('nozzle').geometry);
+  expect(find('blade').geometry).toMatchObject({ x: 110, y: 165 });
+  delete values.bladeLeft;
+  expect(find('blade').type).toBe('geecs-unknown');
+  expect(find('nozzle').type).toBe('geecs-illustration');
+  delete values.stageTop;
+  expect(resolve()).toMatchObject({ type: 'geecs-unknown', children: [] });
+});

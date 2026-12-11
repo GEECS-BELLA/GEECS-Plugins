@@ -292,7 +292,7 @@
           "height": 22
         },
         "props": {
-          "text": "Gas jet interaction region",
+          "text": "Jet assembly · side view from +X",
           "fontSize": 17,
           "foregroundColor": "#e9f1f6"
         }
@@ -415,7 +415,7 @@
           "height": 25
         },
         "props": {
-          "text": "↘   +X   Toward parking lot",
+          "text": "⊙   +X   Toward viewer / parking lot",
           "fontSize": 15,
           "foregroundColor": "#c3d4df"
         }
@@ -460,103 +460,100 @@
           "height": 25
         },
         "props": {
-          "text": "↙   +Blade   Out of jet",
+          "text": "↙   +Blade   Out of jet (relative)",
           "fontSize": 15,
           "foregroundColor": "#ffca82"
         }
       },
       {
-        "id": "gasPlume",
-        "type": "geecs-illustration",
+        "id": "jetAssembly",
+        "type": "absolute-canvas",
         "geometry": {
-          "x": 252,
-          "y": 65,
-          "width": 276,
-          "height": 283
+          "x": 32,
+          "y": 35,
+          "width": 552,
+          "height": 326
         },
-        "props": {
-          "asset": "plume",
-          "label": "Illustrated gas plume",
-          "intensity": "geecs://PressureControl/readback",
-          "fullScale": 4,
-          "gate": "geecs://JetTrigger/readback",
-          "offValue": 0.5,
-          "onValue": 4
-        },
+        "props": {},
         "rules": [
           {
-            "id": "plumex",
-            "name": "plumex",
-            "formula": "nozzleLeft",
+            "id": "stageLeft",
+            "name": "stageLeft",
+            "formula": "stageLeft",
             "targetProperty": "x",
-            "default": 252
+            "default": 32
           },
           {
-            "id": "plumey",
-            "name": "plumey",
-            "formula": "nozzleTop",
+            "id": "stageTop",
+            "name": "stageTop",
+            "formula": "stageTop",
             "targetProperty": "y",
-            "default": 65
+            "default": 35
           }
-        ]
-      },
-      {
-        "id": "nozzle",
-        "type": "geecs-illustration",
-        "geometry": {
-          "x": 252,
-          "y": 65,
-          "width": 276,
-          "height": 283
-        },
-        "props": {
-          "asset": "nozzle",
-          "label": "Jet nozzle"
-        },
-        "rules": [
+        ],
+        "children": [
           {
-            "id": "nozzlex",
-            "name": "nozzlex",
-            "formula": "nozzleLeft",
-            "targetProperty": "x",
-            "default": 252
+            "id": "gasPlume",
+            "type": "geecs-illustration",
+            "geometry": {
+              "x": 252,
+              "y": 65,
+              "width": 276,
+              "height": 283
+            },
+            "props": {
+              "asset": "plume",
+              "label": "Illustrated gas plume",
+              "intensity": "geecs://PressureControl/readback",
+              "fullScale": 4,
+              "gate": "geecs://JetTrigger/readback",
+              "offValue": 0.5,
+              "onValue": 4
+            }
           },
           {
-            "id": "nozzley",
-            "name": "nozzley",
-            "formula": "nozzleTop",
-            "targetProperty": "y",
-            "default": 65
-          }
-        ]
-      },
-      {
-        "id": "blade",
-        "type": "geecs-illustration",
-        "geometry": {
-          "x": 140,
-          "y": 151,
-          "width": 218,
-          "height": 125
-        },
-        "props": {
-          "asset": "blade",
-          "label": "Jet blade"
-        },
-        "rules": [
-          {
-            "id": "bladex",
-            "name": "bladex",
-            "formula": "bladeLeft",
-            "targetProperty": "x",
-            "default": 140
+            "id": "nozzle",
+            "type": "geecs-illustration",
+            "geometry": {
+              "x": 252,
+              "y": 65,
+              "width": 276,
+              "height": 283
+            },
+            "props": {
+              "asset": "nozzle",
+              "label": "Jet nozzle"
+            }
           },
           {
-            "id": "bladey",
-            "name": "bladey",
-            "formula": "bladeTop",
-            "targetProperty": "y",
-            "default": 151
+            "id": "blade",
+            "type": "geecs-illustration",
+            "geometry": {
+              "x": 140,
+              "y": 151,
+              "width": 218,
+              "height": 125
+            },
+            "props": {
+              "asset": "blade",
+              "label": "Jet blade"
+            },
+            "rules": [
+              {
+                "id": "bladex",
+                "name": "bladex",
+                "formula": "bladeLeft",
+                "targetProperty": "x",
+                "default": 140
+              },
+              {
+                "id": "bladey",
+                "name": "bladey",
+                "formula": "bladeTop",
+                "targetProperty": "y",
+                "default": 151
+              }
+            ]
           }
         ]
       },
@@ -1228,7 +1225,7 @@
           "height": 22
         },
         "props": {
-          "text": "Plume intensity",
+          "text": "Commanded plume intensity",
           "fontSize": 14,
           "foregroundColor": "#adcad7"
         }
@@ -1258,7 +1255,7 @@
           "height": 22
         },
         "props": {
-          "text": "Illustrated from trigger and pressure control",
+          "text": "Trigger and voltage model · flow unmeasured",
           "fontSize": 12,
           "foregroundColor": "#adcad7"
         }
@@ -1267,18 +1264,16 @@
   },
   "formulas": [
     {
-      "name": "nozzleLeft",
-      "expression": "252 + (8 * (x - 6.2) - 14 * (z - 12)) / (1 + abs(8 * (x - 6.2) - 14 * (z - 12)) / 100)",
+      "name": "stageLeft",
+      "expression": "32 + (-14 * (z - 12)) / (1 + abs(-14 * (z - 12)) / 90)",
       "bindings": {
-        "x": "geecs://JetStage/rbv/m1",
         "z": "geecs://JetStage/rbv/m3"
       }
     },
     {
-      "name": "nozzleTop",
-      "expression": "65 + (5 * (x - 6.2) + 10 * (y + 7.9)) / (1 + abs(5 * (x - 6.2) + 10 * (y + 7.9)) / 30)",
+      "name": "stageTop",
+      "expression": "35 + (10 * (y + 7.9)) / (1 + abs(10 * (y + 7.9)) / 28)",
       "bindings": {
-        "x": "geecs://JetStage/rbv/m1",
         "y": "geecs://JetStage/rbv/m2"
       }
     },

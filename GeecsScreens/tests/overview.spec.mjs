@@ -92,6 +92,7 @@ test('transport detail panels show axis motion, timing freshness and individual 
   for (const [button, value] of [['Off (0.5 V)', 0.5], ['On (4 V)', 4]]) {
     await page.getByRole('button', { name: button, exact: true }).click();
     await expect(page.locator('footer')).toContainText('geecs://JetTrigger/target ← ' + value);
+    await expect(page.getByLabel('Trigger amplitude readback')).toHaveText('4.0 V');
   }
   await fixture.selectOption({ label: 'Jet Z moving' });
   await expect(page.getByLabel('Jet Z motion')).toHaveText('Moving');
@@ -132,7 +133,10 @@ test('jet geometry follows independent readbacks in facility coordinates', async
   await fixture.selectOption({ label: 'Nozzle shifted' });
   await expect.poll(async () => (await position(nozzle)).x).toBeLessThan(start.x);
   expect((await position(nozzle)).y).toBeGreaterThan(start.y);
-  expect(await position(blade)).toEqual(inserted);
+  const moved = await position(nozzle);
+  const carried = await position(blade);
+  expect(carried.x - inserted.x).toBeCloseTo(moved.x - start.x, 1);
+  expect(carried.y - inserted.y).toBeCloseTo(moved.y - start.y, 1);
   await fixture.selectOption({ label: 'Blade retracted' });
   await expect.poll(async () => (await position(blade)).x).toBeLessThan(inserted.x);
   expect((await position(blade)).y).toBeGreaterThan(inserted.y);
@@ -148,11 +152,16 @@ test('simulated nozzle, blade and gas plume respond only to their own inputs', a
   const fixture = page.getByLabel('Offline fixture');
   const plume = page.getByRole('img', { name: 'Illustrated gas plume', exact: true });
   const nozzle = page.locator('[data-shape="nozzle"]');
-  const position = () => nozzle.evaluate(node => [node.parentElement.style.left, node.parentElement.style.top].map(parseFloat));
+  const position = () => nozzle.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const canvas = node.closest('.canvas').getBoundingClientRect();
+    return [box.x - canvas.x, box.y - canvas.y];
+  });
   const origin = await position();
-  for (const [axis, deltaX, deltaY] of [['X', 1, 1], ['Y', 0, 1], ['Z', -1, 0]]) {
+  for (const [axis, deltaX, deltaY] of [['X', 0, 0], ['Y', 0, 1], ['Z', -1, 0]]) {
     await fixture.selectOption({ label: 'Jet +' + axis });
     await expect.poll(async () => (await position()).map((v, i) => Math.sign(v - origin[i]))).toEqual([deltaX, deltaY]);
+    if (axis === 'X') await expect(page.getByLabel('Jet X readback')).toHaveText('7.200 mm');
     await expect(plume).toBeVisible();
     expect(await plume.boundingBox()).toEqual(await nozzle.boundingBox());
   }

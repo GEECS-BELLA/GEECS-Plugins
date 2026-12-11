@@ -171,7 +171,7 @@ panels together in beam order. Selecting another member highlights its card.
 ### Moving illustrations
 
 The gas-jet example positions packaged illustrations with ordinary geometry rules.
-The nozzle and plume share an origin so they track the same stage. Each illustration
+The Y/Z stage translates a group containing the nozzle, plume and blade. Blade travel adds a local displacement inside that group. X is along the line of sight. Each illustration
 selects a bundled asset by name. Its optional numeric intensity readback scales
 opacity from zero to `fullScale`; a gate uses explicit numeric on and off values.
 A missing or unexpected gating value displays an unknown state.
