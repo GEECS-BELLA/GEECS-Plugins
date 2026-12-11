@@ -1,0 +1,14 @@
+{
+  "title": "Example overview",
+  "initial": "chicane",
+  "elements": [
+    {
+      "label": "Chicane",
+      "screen": "chicane"
+    },
+    {
+      "label": "S1",
+      "screen": "steering-s1"
+    }
+  ]
+}

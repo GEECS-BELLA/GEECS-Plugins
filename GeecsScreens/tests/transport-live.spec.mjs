@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
+import { regressionOverview } from './regression-overview.mjs';
 import { expect, test } from '@playwright/test';
 
 test('live groups share one operator and release their sessions when leaving', async ({ page }) => {
-  const example = name => readFile(new URL('../examples/' + name, import.meta.url), 'utf8').then(JSON.parse);
-  const manifest = await example('transport.overview.json');
+  const { overview: manifest, panels } = await regressionOverview();
   manifest.elements.find(element => element.label === 'S4').screen = 'Steering_S4';
   const loads = [];
   let opened = 0, closed = 0;
@@ -15,8 +15,8 @@ test('live groups share one operator and release their sessions when leaving', a
     const name = r.request().url().split('/').pop();
     loads.push(name);
     const sibling = name === 'Steering_S4' ? 'steering-s4' : name;
-    const fixture = await example(sibling + '.fixtures.json');
-    await r.fulfill({ json: { experiment: 'Sim', screen: await example(sibling + '.screen.json'), reads: Object.keys(fixture.channels), targets: [] } });
+    const { screen, fixtures } = panels[sibling];
+    await r.fulfill({ json: { experiment: 'Sim', screen, reads: Object.keys(fixtures[0].channels), targets: [] } });
   });
   await page.goto('/transport.html#panel=steering-s3');
   await expect(page.getByRole('heading', { name: 'S4 steering pair' })).toBeVisible();
@@ -34,7 +34,7 @@ test('live groups share one operator and release their sessions when leaving', a
 
 test('live drawing composes assembly and blade travel in absolute IR coordinates', async () => {
   const { resolveDrawing } = await import('../src/live-drawing.mjs');
-  const screen = JSON.parse(await readFile(new URL('../examples/gas-jet.screen.json', import.meta.url)));
+  const screen = JSON.parse(await readFile(new URL('./data/moving-drawing.screen.json', import.meta.url)));
   const assembly = screen.root.children.find(node => node.id === 'jetAssembly');
   const values = { stageLeft: assembly.geometry.x - 20, stageTop: assembly.geometry.y + 10,
     bladeLeft: 130, bladeTop: 155 };

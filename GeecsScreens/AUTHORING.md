@@ -149,19 +149,16 @@ and the counted-step readbacks use the motor roles.
 
 ## Compose an offline transport overview
 
-Run `pnpm preview examples/transport.overview.json`. The overview file lists
+Run `pnpm preview examples/example.overview.json`. The overview file lists
 elements in beam order. Elements with a `screen` select the sibling screen
 and fixture files by basename. Other elements show their position on the
 beamline. The `initial` field selects the opening panel. A selection opens its panel or group below the rail. Group members keep their
 drafts when the selected station changes. Leaving the group clears its drafts. Reloading
 the same overview preserves the selected panel and fixture for editing. Use
-`pnpm check examples/transport.overview.json` to validate the manifest and
+`pnpm check examples/example.overview.json` to validate the manifest and
 its child screens.
 
-S2 through S4 are independently editable copies of the S1 layout. Each
-copy uses its own synthetic horizontal and vertical device bindings and
-fixture samples. The chicane is the same document used by its standalone
-preview.
+The example opens the same chicane and steering documents used by their standalone previews.
 
 The live bundle also serves `transport.html`. It reads the site's adjacent `transport.overview.json` for
 screen names and fetches the corresponding IR documents from the configured
@@ -170,8 +167,7 @@ panels together in beam order. Selecting another member highlights its card.
 
 ### Moving illustrations
 
-The gas-jet example positions packaged illustrations with ordinary geometry rules.
-The Y/Z stage translates a group containing the nozzle, plume and blade. Blade travel adds a local displacement inside that group. X is along the line of sight. Each illustration
+A parent canvas can carry a moving assembly while a child rule adds local movement. Each illustration
 selects a bundled asset by name. Its optional numeric intensity readback scales
 opacity from zero to `fullScale`; a gate uses explicit numeric on and off values.
 A missing or unexpected gating value displays an unknown state.
@@ -180,11 +176,3 @@ An offline fixture can declare an `echo` mapping from a command target to a nume
 readback to model an immediate response. Only an accepted preview command updates
 that local value. Switching fixtures resets the simulation. Other fixtures retain
 their supplied readbacks, including after a command.
-
-The laser path marks a fixed reference. The beam overlay requires an explicit
-presence readback at the interaction point. Energy mode is separate; a known
-mode can coexist with unknown presence. Both signals in the gas-jet example are
-synthetic placeholders for backend composites. The mode's mJ and J labels name
-nominal settings. Pulse-resolved energy would require its own measurement.
-
-At a blade reading of −18 mm the projected tip is centered on the 3 mm nozzle face. At −16.5 mm it reaches the left edge. Travel along the face is linear between these landmarks. The nominal jet geometry uses 12 pixels per millimeter before travel compression. The blade underside and nozzle opening are parallel at 22° to the laser, with a nominal perpendicular clearance of approximately 1 mm.

@@ -1,8 +1,15 @@
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { regressionOverview } from './regression-overview.mjs';
 import { loadOverview } from '../check.mjs';
 import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/preview-documents.json', async route => {
+    await route.fulfill({ json: await regressionOverview() });
+  });
+});
 
 test('the offline beamline selects one child and its own fixture readings', async ({ page }) => {
   const writes = [];
@@ -71,7 +78,7 @@ test('validates overview references before loading children and watches missing 
 });
 
 test('transport detail panels show axis motion, timing freshness and individual triplet availability', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5418/#panel=pmq-hexapod');
+  await page.goto('http://127.0.0.1:5418/#panel=axis-motion');
   const nav = page.getByRole('navigation', { name: 'Transport elements' });
   const fixture = page.getByLabel('Offline fixture');
   await expect(page.getByLabel('Z position readback')).toHaveText('18.300 mm');
@@ -79,7 +86,7 @@ test('transport detail panels show axis motion, timing freshness and individual 
   await fixture.selectOption({ label: 'Z moving' });
   await expect(page.getByLabel('Z position motion')).toHaveText('Moving');
 
-  await nav.getByRole('button', { name: 'Gas jet', exact: true }).click();
+  await nav.getByRole('button', { name: 'Drawing', exact: true }).click();
   await expect(page.getByLabel('Pressure control voltage readback')).toHaveText('2.40 V');
   await expect(page.getByLabel('Valve opening duration readback')).toHaveText('0.002000 s');
   for (const [axis, value] of [['Jet X', '6.200'], ['Jet Y', '-7.900'], ['Jet Z', '12.000'], ['Jet blade', '-18.000']]) {
@@ -108,7 +115,7 @@ test('transport detail panels show axis motion, timing freshness and individual 
   await expect(page.getByRole('spinbutton', { name: 'Valve opening duration setpoint (s)' })).toBeDisabled();
   await expect(page.getByRole('spinbutton', { name: 'Pressure control voltage setpoint (V)' })).toBeEnabled();
 
-  await nav.getByRole('button', { name: 'EMQ triplet', exact: true }).click();
+  await nav.getByRole('button', { name: 'Channels', exact: true }).click();
   await expect(page.getByLabel('Q2 current readback')).toHaveText('-3.010 A');
   await fixture.selectOption({ label: 'Q2 changing polarity' });
   await expect(page.getByLabel('Q2 current sequence')).toHaveText('Switching polarity');
@@ -117,7 +124,7 @@ test('transport detail panels show axis motion, timing freshness and individual 
 });
 
 test('jet geometry follows independent readbacks in facility coordinates', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5418/#panel=gas-jet');
+  await page.goto('http://127.0.0.1:5418/#panel=moving-drawing');
   const fixture = page.getByLabel('Offline fixture');
   const nozzle = page.locator('[data-shape="nozzle"]');
   const blade = page.locator('[data-shape="blade"]');
@@ -149,7 +156,7 @@ test('jet geometry follows independent readbacks in facility coordinates', async
 });
 
 test('simulated nozzle, blade and gas plume respond only to their own inputs', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5418/#panel=gas-jet');
+  await page.goto('http://127.0.0.1:5418/#panel=moving-drawing');
   const fixture = page.getByLabel('Offline fixture');
   const plume = page.getByRole('img', { name: 'Commanded gas plume', exact: true });
   const nozzle = page.locator('[data-shape="nozzle"]');
@@ -205,7 +212,7 @@ test('simulated nozzle, blade and gas plume respond only to their own inputs', a
 });
 
 test('simulated laser presence at the jet is independent of energy mode and gas commands', async ({ page }) => {
-  await page.goto('http://127.0.0.1:5418/#panel=gas-jet');
+  await page.goto('http://127.0.0.1:5418/#panel=moving-drawing');
   const fixture = page.getByLabel('Offline fixture');
   const beam = page.locator('[data-shape="laserBeam"]');
   const presence = page.getByLabel('Beam at jet', { exact: true });
@@ -232,7 +239,7 @@ test('simulated laser presence at the jet is independent of energy mode and gas 
 test('nominal nozzle and blade profiles agree with the reference clearance', async () => {
   const { readFile } = await import('node:fs/promises');
   const resource = name => readFile(new URL(name, import.meta.url), 'utf8');
-  const screen = JSON.parse(await resource('../examples/gas-jet.screen.json'));
+  const screen = JSON.parse(await resource('./data/moving-drawing.screen.json'));
   const assembly = screen.root.children.find(node => node.id === 'jetAssembly');
   const faces = {};
   for (const id of ['blade', 'nozzle', 'gasPlume']) {
