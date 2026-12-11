@@ -179,8 +179,8 @@ test('simulated nozzle, blade and gas plume respond only to their own inputs', a
   await travel.press('Enter');
   const edge = await offset();
   const radians = 22 * Math.PI / 180;
-  expect(edge.x - center.x).toBeCloseTo(18 * Math.cos(radians), 1);
-  expect(edge.y - center.y).toBeCloseTo(-18 * Math.sin(radians), 1);
+  expect(edge.x - center.x).toBeCloseTo(-18 * Math.cos(radians), 1);
+  expect(edge.y - center.y).toBeCloseTo(18 * Math.sin(radians), 1);
   const set = page.getByRole('spinbutton', { name: 'Pressure control voltage setpoint (V)' });
   for (const voltage of [1, 4, 0, 2]) {
     await set.fill(String(voltage));

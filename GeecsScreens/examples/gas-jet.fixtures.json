@@ -176,7 +176,7 @@
       "name": "Blade retracted",
       "channels": {
         "geecs://BladeStage/rbv/m2": {
-          "value": -21,
+          "value": -15,
           "units": "mm",
           "precision": 3
         }
