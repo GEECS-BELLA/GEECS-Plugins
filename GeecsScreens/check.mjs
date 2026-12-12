@@ -1,4 +1,4 @@
-import { offlineOverview, validateAssembly } from './overview.mjs';
+import { parseOverview, validateAssembly } from './overview.mjs';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -13,7 +13,7 @@ export async function loadDocuments(screenPath) {
 }
 
 export async function loadOverview(path, watch = () => {}) {
-  const { overview, names, assemblies } = offlineOverview(JSON.parse(await readFile(path, 'utf8')));
+  const { overview, names, assemblies } = parseOverview(JSON.parse(await readFile(path, 'utf8')), { offline: true });
   const files = new Set([path]);
   const leaves = new Map();
   function sibling(name, suffix) {

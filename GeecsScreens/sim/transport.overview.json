@@ -1,0 +1,8 @@
+{
+  "title": "Simulator transport",
+  "initial": "instrument",
+  "elements": [
+    { "label": "Instrument", "assembly": "instrument" },
+    { "label": "Reference", "screen": "formula" }
+  ]
+}
