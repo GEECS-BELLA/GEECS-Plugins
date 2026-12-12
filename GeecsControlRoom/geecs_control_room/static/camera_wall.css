@@ -23,3 +23,9 @@
 .kit .camera-inspection { padding: var(--pad); }
 .kit .camera-inspection canvas { display: block; max-width: 100%; height: auto; }
 .kit .camera-inspection canvas[hidden] { display: none; }
+.kit .wall-palette { text-align: right; padding: 2px 5px; }
+.filter-defs { position: absolute; width: 0; height: 0; }
+.wall-image { position: relative; }
+.wall-image.native { width: fit-content; max-width: 100%; }
+.wall-image .aim { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.aim path { stroke-width: 1.5; }

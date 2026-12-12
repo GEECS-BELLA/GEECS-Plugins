@@ -2,15 +2,20 @@
 {% set kiosk = true %}
 {% block title %}{{ selected.label ~ ' · 16-bit view' if selected else 'Camera panel' }}{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ root }}/static/camera_wall.css">{% endblock %}
+{% macro marker() %}<svg class="aim" aria-hidden="true"><path fill="none" vector-effect="non-scaling-stroke"/></svg>{% endmacro %}
 {% block body %}
+<div class="wall-palette"><label>Color map <select id="wall-map"></select></label></div>
+<svg class="filter-defs" aria-hidden="true"><defs><filter id="wall-colors" color-interpolation-filters="sRGB">
+  <feComponentTransfer><feFuncR type="table"/><feFuncG type="table"/><feFuncB type="table"/></feComponentTransfer>
+</filter></defs></svg>
 {% if selected %}
 <main class="camera-inspection">
-  <article class="panel" data-frame-url="{{ selected.url }}">
+  <article class="panel" data-frame-url="{{ selected.url }}" data-device="{{ selected.name or '' }}">
     <header><a href="{{ root }}/camera-wall">← Camera panel</a>
       <strong>{{ selected.label }} · 16-bit view</strong>
       <span class="chip" data-state="unknown">Connecting</span></header>
     <label>White level <input type="range" min="1" max="65535" value="65535" disabled> <output></output></label>
-    <canvas hidden aria-label="{{ selected.label }} native camera pixels"></canvas>
+    <div class="wall-image native"><canvas hidden aria-label="{{ selected.label }} native camera pixels"></canvas>{{ marker() }}</div>
     <footer class="age">Waiting for first frame</footer>
     {% if selected.name %}<a href="{{ root }}/device/camera/{{ selected.name|urlencode }}">Camera controls</a>{% endif %}
   </article>
@@ -18,15 +23,16 @@
 {% else %}
 <main class="camera-wall" aria-label="Camera panel">
   {% for tile in tiles %}
-  <a class="panel camera-tile" href="{{ root }}/camera-wall?{{ {'inspect': tile.key}|urlencode }}" aria-label="Inspect {{ tile.label }} in 16-bit">
+  <a class="panel camera-tile" data-device="{{ tile.name or '' }}" href="{{ root }}/camera-wall?{{ {'inspect': tile.key}|urlencode }}" aria-label="Inspect {{ tile.label }} in 16-bit">
     <header><strong>{{ tile.label }}</strong><span class="spacer"></span><small>{{ 'MJPG1' if tile.mjpg_url else 'Preview unavailable' }}</small></header>
-    {% if tile.mjpg_url %}<img data-mjpg-url="{{ tile.mjpg_url }}" alt="{{ tile.label }} preview" referrerpolicy="no-referrer">{% endif %}
+    {% if tile.mjpg_url %}<div class="wall-image"><img data-mjpg-url="{{ tile.mjpg_url }}" alt="{{ tile.label }} preview" referrerpolicy="no-referrer">{{ marker() }}</div>{% endif %}
   </a>
   {% endfor %}
 </main>
 {% endif %}
 {% endblock %}
 {% block scripts %}
-{% if selected %}<script src="{{ root }}/static/camera_rules.js" defer></script>{% endif %}
+<script src="{{ root }}/static/camera_rules.js" defer></script>
+<script src="{{ root }}/static/hare.js" defer></script>
 <script src="{{ root }}/static/camera_wall.js" defer></script>
 {% endblock %}

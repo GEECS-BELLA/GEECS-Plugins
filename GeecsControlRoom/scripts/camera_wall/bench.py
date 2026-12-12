@@ -144,7 +144,9 @@ async def _preview_server(tiles, spots, port):
     images = {}
     for tile, spot in zip(tiles, spots, strict=True):
         output = io.BytesIO()
-        Image.fromarray((spot >> 4).astype(np.uint8)).save(output, "JPEG")
+        Image.fromarray((spot >> 4).astype(np.uint8)).resize((512, 512)).save(
+            output, "JPEG"
+        )
         images[tile["name"]] = output.getvalue()
 
     async def serve(request):
@@ -213,14 +215,69 @@ async def _check_pixels(client, tile, spot, page, index):
     )
 
 
+async def _target_readbacks(page):
+    """Stub only the registry and scalar Hare feed in the loopback bench."""
+    values = dict(
+        width=1024,
+        height=1024,
+        transform="None",
+        crosshair1_use=1,
+        crosshair1_x=260,
+        crosshair1_y=300,
+        crosshair1_sx=100,
+        crosshair1_sy=80,
+        crosshair1_r=255,
+        crosshair1_g=0,
+        crosshair1_b=0,
+    )
+
+    async def roles(route):
+        camera = route.request.url.split("/")[-1]
+        await route.fulfill(
+            json={"roles": [{"role": key, "pv": camera + ":" + key} for key in values]}
+        )
+
+    def socket(ws):
+        def receive(message):
+            pvs = json.loads(message)["pvNames"]
+            ws.send(
+                json.dumps(
+                    {
+                        "type": "initial",
+                        "data": {
+                            pv: {"connected": True, "value": values[pv.split(":")[-1]]}
+                            for pv in pvs
+                        },
+                    }
+                )
+            )
+
+        ws.on_message(receive)
+
+    await page.route("**/api/devices/*", roles)
+    await page.route_web_socket("**/ws/pvs*", socket)
+
+
 async def _exercise(
     args, browser, client, host_url, wall_url, tiles, spots, pvs, publisher
 ):
     page = await browser.new_page(viewport={"width": 1440, "height": 900})
+    await _target_readbacks(page)
     requests = []
     page.on("request", lambda req: requests.append(req.url))
     await page.goto(wall_url + "/camera-wall", wait_until="domcontentloaded")
     await _panel(page)
+    await page.wait_for_function(
+        "document.querySelectorAll('.aim path[d]').length === 4"
+    )
+    marker = page.locator(".aim path").first
+    assert await marker.get_attribute("d") == "M210.5 300.5h100 M260.5 260.5v80"
+    await page.get_by_label("Color map").select_option("viridis")
+    screenshot = Image.open(
+        io.BytesIO(await page.locator(".wall-image").first.screenshot())
+    ).convert("RGB")
+    r, g, b = screenshot.getpixel((10, 10))
+    assert b > g and r > g, (r, g, b)
     if args.screenshot:
         await page.locator(".camera-wall").screenshot(path=args.screenshot)
     await asyncio.sleep(args.seconds)
@@ -240,6 +297,10 @@ async def _exercise(
             if url.startswith(host_url)
         )
         assert any(url.startswith(tile["url"] + "?size=native") for url in requests)
+        await page.locator(".aim path[d]").wait_for(state="attached")
+        if i == 0:
+            assert await page.get_by_label("Color map").input_value() == "viridis"
+            await page.get_by_label("Color map").select_option("grey")
         await _check_pixels(client, tile, spots, page, i)
         if i == 0:
             await page.get_by_text("Held frame", exact=True).wait_for()

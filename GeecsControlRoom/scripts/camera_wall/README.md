@@ -13,7 +13,7 @@ covers the raw camera overview slice of GEECS-Plugins #1592.
    The default bind is loopback. PVA automatic discovery is disabled.
 2. Copy `wall.example.json` on the Control Room host. Give each tile the
    browser-reachable MJPG1 stream in `mjpg_url` (the IOC’s `MJPG1:MJPG_URL_RBV`) and the relay frame endpoint in `url`. An older relay-only entry still opens its inspector and shows “Preview unavailable” on the panel. The optional name
-   links to the registered camera device page. Set
+   links to the registered camera device page and resolves the first crosshair’s scalar readbacks. Use the registered device name for each amp camera. Set
    `GEECS_CONTROL_ROOM_CAMERA_WALL` to this file and restart the Control
    Room. Open **Camera panel** in the home launcher. For an HTTPS Control Room,
    terminate HTTPS on each camera host and use HTTPS tile URLs. CORS admits
@@ -46,7 +46,7 @@ source yields 503. Gzip is negotiated as HTTP content encoding when smaller,
 so the browser decodes it natively. Output dimensions are capped by `edge`
 by default using square peak bins, including partial edge bins. At step one every
 pixel is exact. At larger steps peaks survive, but a bin cannot reconstruct
-the spatial profile inside it. The inspector requests `?size=native` to preserve individual pixels in raw driver orientation and allows adjustment of the white level. The existing camera detail link opens its normal Control Room
+the spatial profile inside it. The inspector requests `?size=native` to preserve individual pixels and allows adjustment of the white level. It applies the registered camera transform locally. When orientation is unknown it labels the driver orientation and hides the target. Both views draw enabled crosshair 1 in its stored color. One browser-local color map controls the four previews and follows the operator into the inspector. Grayscale is the initial map. The existing camera detail link opens its normal Control Room
 page with its own image transport.
 
 ## Site acceptance
