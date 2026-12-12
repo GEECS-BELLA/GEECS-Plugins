@@ -83,11 +83,13 @@ export function checkDocuments(screen, fixtures) {
           throw new Error('Invalid simulated readback for ' + target);
       }
     }
+    if (fixture.responses !== undefined && (!fixture.responses || typeof fixture.responses !== 'object' || Array.isArray(fixture.responses)))
+      throw new Error('Invalid simulated responses');
     for (const [target, responses] of Object.entries(fixture.responses ?? {})) {
       if (!commands.has(target) || !responses || typeof responses !== 'object' || Array.isArray(responses))
         throw new Error('Invalid simulated command response for ' + target);
       for (const [value, updates] of Object.entries(responses)) {
-        if (!value.trim() || !Number.isFinite(Number(value)) || !updates || typeof updates !== 'object' ||
+        if (String(Number(value)) !== value || !Number.isFinite(Number(value)) || !updates || typeof updates !== 'object' ||
             Array.isArray(updates) || !Object.keys(updates).length ||
             Object.entries(updates).some(([pv, result]) => !addresses.has(pv) || !Number.isFinite(result)))
           throw new Error('Invalid simulated readbacks for ' + target);

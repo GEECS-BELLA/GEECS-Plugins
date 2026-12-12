@@ -273,7 +273,7 @@
       "allOf": [
         {
           "if": { "properties": { "type": { "const": "geecs-select" } } },
-          "then": { "properties": { "props": { "$ref": "#/$defs/geecs-select" } } }
+          "then": { "properties": { "props": { "$ref": "#/$defs/geecs-select" }, "rules": false } }
         },
         {
           "if": { "properties": { "type": { "const": "geecs-illustration" } } },

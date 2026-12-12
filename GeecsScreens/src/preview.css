@@ -48,5 +48,5 @@ footer { padding: .6rem 1.5rem; color: var(--slate); font-size: .875rem; }
 
 .select-region { display: block; width: 100%; height: 100%; padding: 0; cursor: pointer;
   border: 2px solid transparent; border-radius: 3px; background: transparent; }
-.select-region[aria-pressed="true"] { border-color: #bee5ff; }
-.select-region:focus-visible { outline: 2px dashed white; outline-offset: 2px; }
+.select-region[aria-pressed="true"] { border-color: var(--accent); }
+.select-region:focus-visible { outline: 2px dashed var(--accent); outline-offset: 2px; }

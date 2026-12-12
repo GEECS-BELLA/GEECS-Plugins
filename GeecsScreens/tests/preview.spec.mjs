@@ -120,6 +120,16 @@ test('validates widget contracts and fixture bindings', () => {
     expect(() => checkDocuments(screen, fixtures)).toThrow(/simulated/);
   }
   delete first.echo;
+  first.responses = { [original]: { '1.0': { [set.props.readback]: 2 } } };
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/simulated readbacks/);
+  first.responses = { [original]: { '1': { [set.props.readback]: 2 } } };
+  expect(() => checkDocuments(screen, fixtures)).not.toThrow();
+  delete first.responses;
+  const selector = { id: 'select', type: 'geecs-select', geometry: set.geometry,
+    props: { label: 'Select control', shows: ['absent'] } };
+  screen.root.children.push(selector);
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/top-level/);
+  screen.root.children.pop();
   set.props.target += '_typo';
   expect(() => checkDocuments(screen, fixtures)).toThrow(/No fixture declares/);
   set.props.target = original;
