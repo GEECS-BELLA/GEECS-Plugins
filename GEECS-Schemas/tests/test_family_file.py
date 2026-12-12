@@ -247,6 +247,7 @@ def test_the_installed_families_load_by_template() -> None:
     assert set(families) == {
         "ad_camera_chain",
         "chicane_r56",
+        "delay_generator",
         "easydriver",
         "emq_triplet_bipolar",
         "fastps",
@@ -292,6 +293,8 @@ def test_the_installed_families_mark_their_hazards() -> None:
     assert hazards["plc_dio"] == []
     # a gaussmeter GEECS only reads: nothing to confirm
     assert hazards["ls455"] == []
+    # a delay generator's writes are hazardous by what it times: a device's `hazard`
+    assert hazards["delay_generator"] == []
     # every output asks first, as a supply's does: the magnets' requests, and each unit's on the chain
     assert hazards["emq_triplet_bipolar"] == ["output_ch1_sp", "output_ch2_sp", "output_ch3_sp"]  # fmt: skip
     assert hazards["tdk_zplus_chain"] == [f"enable_output_ch{n}_sp" for n in (1, 2, 3, 4)]  # fmt: skip
@@ -322,6 +325,8 @@ def test_the_installed_families_mark_what_autosave_restores() -> None:
     assert saved["plc_dio"] == saved["emq_triplet_bipolar"] == saved["tdk_zplus_chain"] == set()  # fmt: skip
     # the gaussmeter's IOC runs no autosave and writes nothing at boot
     assert saved["ls455"] == set()
+    # the delay generators' IOCs run no autosave: nothing is restored into the instrument
+    assert saved["delay_generator"] == set()
 
 
 def test_the_loader_refuses_a_file_named_for_another_template(
@@ -992,6 +997,31 @@ def test_the_fw102c_family_is_the_wheels_record_names() -> None:
     assert wheel.role("model").text == "string"
     _railed_is_writable(wheel)
     assert wheel.panel.rail[0].roles == ["filter", "position_sp"]
+
+
+def test_the_delay_generator_family_is_the_contracts_names() -> None:
+    """geecs-epics' delay-generator contract: channels A-H, outputs T0 to GH, the trigger, the error and the verified flag, every model's union."""
+    dg = load_families()["delay_generator"]
+    assert dg.kind == "setpoint_device" and not dg.per_axis and not dg.actions
+    channels, outputs = "ABCDEFGH", ["T0", "A", "B", "AB", "C", "D", "CD", "EF", "GH"]
+    want = {"Unverified_RBV", "Error_RBV", "ErrorMessage_RBV"}
+    want |= {f"{c}:{s}" for c in channels for s in ("Delay", "Delay_RBV", "Delay_RBV:TOL", "Reference_RBV")}  # fmt: skip
+    want |= {f"{o}:{s}_RBV" for o in outputs for s in ("Amplitude", "Offset", "Polarity", "Load", "Mode")}  # fmt: skip
+    want |= {f"Trigger{s}_RBV" for s in ("Source", "Level", "Slope", "Load", "Rate")}
+    assert {r.suffix for r in dg.roles} == want
+    # each delay is a settable: written at <CH>:Delay, confirmed on <CH>:Delay_RBV within the IOC's :TOL
+    for c in channels:
+        assert dg.setpoint_for(f"{c}:Delay_RBV") == f"{c}:Delay"
+        assert dg.tolerance_for(f"{c}:Delay_RBV") == f"{c}:Delay_RBV:TOL"
+        assert dg.role(f"{c.lower()}_delay_tol").read_mode == "once"
+    # every other setting reads its readback and writes its setpoint, and confirms no set
+    others = [r for r in dg.roles if r.writable and not r.name.endswith("_delay")]
+    assert all(r.suffix == f"{r.write}_RBV" and r.tolerance_by is None for r in others)
+    # the verified flag is the one fault bit: a set waits on it
+    assert [r.suffix for r in dg.roles if r.fault] == ["Unverified_RBV"]
+    assert not any(r.archive for r in dg.roles if r.text)
+    _railed_is_writable(dg)
+    assert [g.title for g in dg.panel.rail] == ["Delays", "Outputs", "Trigger"]
 
 
 def test_the_plc_dio_family_reads_each_coil_and_writes_its_setpoint() -> None:

@@ -267,6 +267,25 @@ def test_the_6210_is_the_621x_family_less_its_outputs() -> None:
     }
 
 
+def test_each_delay_generator_model_omits_what_it_lacks() -> None:
+    """The contract's per-model gaps (geecs-epics docs/delaygen-contract.md) are each model's omit."""
+    dg = load_families()["delay_generator"]
+    dg535 = [
+        f"{c}_{s}"
+        for c in "efgh"
+        for s in ("delay", "delay_rbv", "delay_tol", "reference")
+    ]
+    dg535 += [f"{o}_{s}" for o in ("ef", "gh") for s in ("amplitude", "offset", "polarity", "load", "mode")]  # fmt: skip
+    dg535 += ["ab_polarity", "cd_polarity", "error_message"]
+    dg645 = [f"{o}_{s}" for o in ("a", "b", "c", "d") for s in ("amplitude", "offset", "polarity")]  # fmt: skip
+    dg645 += [f"{o}_{s}" for o in ("t0", "a", "b", "ab", "c", "d", "cd", "ef", "gh") for s in ("load", "mode")]  # fmt: skip
+    dg645 += ["trigger_slope", "trigger_load"]
+    for name, omit in (("U_DG535", dg535), ("U_DG645", dg645)):
+        doc = {"devices": {name: {"family": "delay_generator", "omit": omit}}}
+        device = PanelDevices.model_validate(doc).devices[name]
+        assert {r.name for r in device.resolve(dg)} == set(dg.role_names()) - set(omit)
+
+
 def test_a_daq_wiring_one_output_serves_that_output_alone() -> None:
     """A device that wires one AO omits every other channel: its page draws that output and the unit's state, its label and hazard its own."""
     daq = load_families()["niusb_621x"]
