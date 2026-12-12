@@ -80,11 +80,14 @@ export function openSession(config, document, onChange, commandLocks) {
       : entry?.read === 'monitor' ? 'unknown' : 'live';
     const roleState = entry && (entry.verdict ?? fallback);
     const verdict = roleState === 'live' && device.heartbeat ? device.heartbeat : roleState;
-    if (verdict && !['stale', 'live'].includes(verdict)) return inactive;
     if (data.severity === 2) {
-      if (verdict === 'stale' || !Number.isInteger(value)) return inactive;
+      const current = entry?.read === 'monitor' && device?.source === 'native'
+        ? entry.majorCurrent === true && verdict === 'error'
+        : !verdict || verdict === 'live';
+      if (!current || !Number.isInteger(value)) return inactive;
       return { ...inactive, majorValue: value };
     }
+    if (verdict && !['stale', 'live'].includes(verdict)) return inactive;
     return {
       value,
       precision: Math.min(15, Math.max(0, data.precision || 0)),

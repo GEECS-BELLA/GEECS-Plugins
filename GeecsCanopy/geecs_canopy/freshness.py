@@ -94,6 +94,11 @@ def judge(
         return "not answering"
     if severity in ("MAJOR", "INVALID"):
         return "error"
+    return _source_verdict(flag, counter, flagged)
+
+
+def _source_verdict(flag: Wire | None, counter: str | None, flagged: bool) -> str:
+    """Judge producer evidence independently of the value's alarm severity."""
     if flagged and not (flag and flag.get("connected")):
         return "unknown"  # the counter cannot say the computation is on
     if flag is not None and flag.get("connected") and flag.get("value") in (0, False):
@@ -158,6 +163,7 @@ def view(device: Resolved, tracker: Tracker, stale_after_s: float, *, bindings_o
     for axis, role in device.places():
         seen = tracker.latest.get(device.pv(role, axis))
         wire, verdict = seen or {}, None
+        major_current = False
         if device.source == "gateway" and _judged(device, role):
             verdict = connected_state(seen)  # the device's state
             verdicts.append(verdict)
@@ -171,6 +177,10 @@ def view(device: Resolved, tracker: Tracker, stale_after_s: float, *, bindings_o
                 flag = tracker.latest.get(device.pv(by_name[role.computed_by], axis))
             flagged = bool(role.computed_by)
             verdict = judge(seen, flag, counter, flagged=flagged)
+            if bindings_only and verdict == "error" and wire.get("severity") == "MAJOR":
+                major_current = _source_verdict(
+                    flag, counter, flagged
+                ) == "live" and hb in (None, "live")
             if (
                 not role.writable
             ):  # the state is what the device reports, not its inputs
@@ -186,6 +196,7 @@ def view(device: Resolved, tracker: Tracker, stale_after_s: float, *, bindings_o
                     "read": role.read_mode,
                     "writable": role.name in writable,
                     "verdict": verdict,
+                    **({"majorCurrent": True} if major_current else {}),
                     "units": role.units,
                     "text": role.text,
                 }

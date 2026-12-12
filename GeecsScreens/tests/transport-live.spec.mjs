@@ -58,11 +58,16 @@ test('live categorical alarm keeps the sensed enum only for a valid MAJOR sample
   const readout = { id: 'slideState', type: 'geecs-readout',
     geometry: { x: 0, y: 0, width: 240, height: 24 },
     props: { pv: address, label: 'Slide state', labels: { 0: 'Moving' }, majorLabels: { 3: 'Position conflict' } } };
-  screen.root.children = [readout];
+  const logical = 'geecs://Slide/position';
+  screen.root.children = [readout, { ...readout, id: 'logical', geometry: { ...readout.geometry, y: 30 },
+    props: { ...readout.props, label: 'Logical position', pv: logical } }];
+  let current = false, verdict = 'live';
   screen.formulas = [];
   await page.route('**/config.json', r => r.fulfill({ json: { base: '', readKey: 'fixture', experiment: 'Sim' } }));
-  await page.route('**/geecs/v1/screens/Sim/state*', r => r.fulfill({ json: { experiment: 'Sim', devices: {} } }));
-  await page.route('**/documents/slide', r => r.fulfill({ json: { experiment: 'Sim', screen, reads: [address], targets: [] } }));
+  await page.route('**/geecs/v1/screens/Sim/state*', r => r.fulfill({ json: { experiment: 'Sim', devices: { Slide: { source: 'native', heartbeat: 'live', roles: [
+    { role: 'position', axis: null, pv: address, read: 'monitor', verdict, majorCurrent: current },
+  ] } } } }));
+  await page.route('**/documents/slide', r => r.fulfill({ json: { experiment: 'Sim', screen, reads: [address, logical], targets: [] } }));
   let sendSample;
   await page.routeWebSocket('**/hare/v1/ws/pvs*', socket => {
     socket.onMessage(raw => {
@@ -76,11 +81,20 @@ test('live categorical alarm keeps the sensed enum only for a valid MAJOR sample
   await page.goto('/operator.html?screen=slide');
   const position = page.getByLabel('Slide state');
   await expect(position).toHaveText('Moving');
+  verdict = 'error';
   for (const [value, severity, connected, text] of [
     [3, 'MAJOR', true, 'Position conflict'], [3, 'INVALID', true, 'Unknown'],
     [3, 'MAJOR', true, 'Position conflict'], [3, 'MAJOR', false, 'Unknown'],
   ]) {
     sendSample(value, severity, connected);
     await expect(position).toHaveText(text);
+    if (severity === 'MAJOR' && connected) {
+      const logicalOutput = page.getByLabel('Logical position');
+      await expect(logicalOutput).toHaveText('Unknown');
+      current = true;
+      await expect(logicalOutput).toHaveText('Position conflict');
+      current = false;
+      await expect(logicalOutput).toHaveText('Unknown');
+    }
   }
 });

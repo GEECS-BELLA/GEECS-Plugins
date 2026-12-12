@@ -177,6 +177,12 @@ test('a categorical MAJOR label belongs only to its opted-in readout', async ({ 
     targets: [], channels: { [address]: { value: 0, state: 'unknown', units: '', precision: 0, majorValue } },
   }));
   checkDocuments(screen, fixtures);
+  const bad = structuredClone(fixtures);
+  bad[0].channels[address].state = 'live';
+  expect(() => checkDocuments(screen, bad)).toThrow(/MAJOR fixture/);
+  const typo = structuredClone(screen);
+  typo.root.children[0].props.majorLabels = { '3.0': 'Position conflict' };
+  expect(() => checkDocuments(typo, fixtures)).toThrow();
   await page.route('**/preview-documents.json', route => route.fulfill({ json: { screen, fixtures } }));
   await page.goto('/');
   await expect(page.getByLabel('Slide position')).toHaveText('Position conflict');
