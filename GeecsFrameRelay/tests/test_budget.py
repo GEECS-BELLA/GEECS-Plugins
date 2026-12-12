@@ -47,6 +47,14 @@ def test_it_does_not_fit_a_slower_link() -> None:
     assert "DOES NOT FIT" in budget(s, link_mbps=100).render()
 
 
+def test_the_display_default_is_2_hz_or_a_slower_acquisition() -> None:
+    from geecs_frame_relay.settings import Camera
+
+    base = make_settings().cameras["CAM"].model_dump(exclude={"max_display_hz"})
+    assert Camera.model_validate({**base, "acquisition_hz": 1}).max_display_hz == 1
+    assert Camera.model_validate({**base, "acquisition_hz": 5}).max_display_hz == 2
+
+
 def test_settings_that_break_a_rule_are_refused() -> None:
     with pytest.raises(ValidationError, match="rule 5"):
         make_settings(acquisition_hz=1, max_display_hz=2)

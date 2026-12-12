@@ -46,7 +46,7 @@ HEADERS = (
 )
 
 #: The answers a frame request can get.
-STATUSES = (200, 204, 400, 403, 404, 429, 503)
+STATUSES = (200, 204, 400, 403, 404, 406, 429, 503)
 
 #: The keys of a 429 refusal's JSON body.
 REFUSAL_KEYS = ("refused", "camera", "cap", "holders", "retry_after_s")

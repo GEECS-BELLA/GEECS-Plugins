@@ -193,3 +193,58 @@ async def test_a_viewer_s_lower_rate_is_kept_per_stream(relay) -> None:
     await ctx.post(PV, frame(PIXELS, number=2))
     assert (await _get(client, "fast", form="full")).status == 200
     assert (await _get(client, "slow", form="full", rate="0.5")).status == 204
+
+
+async def test_a_disconnect_serves_503_never_the_old_frame(relay) -> None:
+    client, ctx, r = await relay()
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS))
+    assert (await _get(client, "a", form="full")).status == 200
+    await ctx.post(PV, RuntimeError("Disconnected"))
+    resp = await _get(client, "b", form="full")
+    assert resp.status == 503
+    assert "disconnected" in await resp.text()
+    await ctx.post(PV, frame(PIXELS, number=3))
+    assert r.cameras["CAM"].status == "live"
+    assert (await _get(client, "b", form="full")).status == 200
+
+
+async def test_inside_its_period_a_stream_renders_nothing(relay) -> None:
+    """Changing the form on every request costs no render (rule 8)."""
+    client, ctx, r = await relay()
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS))
+    assert (await _get(client, "a", form="region", region="0,0,2,2")).status == 200
+    for i in range(10):
+        resp = await _get(client, "a", form="region", region=f"0,0,{3 + i},3")
+        assert resp.status == 204
+    assert r.cameras["CAM"].renders == 1
+    assert len(r.cameras["CAM"].outputs) <= 1
+
+
+async def test_a_camera_with_a_declared_ratio_is_gzip_only(relay) -> None:
+    client, ctx, _ = await relay(compression_ratio=0.3)
+    resp = await _get(client, "a", form="full")  # identity only
+    assert resp.status == 406
+    resp = await client.get(
+        "/frame/CAM",
+        params={"viewer": "a", "form": "full"},
+        headers={"Accept-Encoding": "gzip"},
+    )
+    assert resp.status == 503  # watched now, no frame yet
+    await ctx.post(PV, frame(PIXELS))
+    resp = await client.get(
+        "/frame/CAM",
+        params={"viewer": "a", "form": "full"},
+        headers={"Accept-Encoding": "gzip"},
+        auto_decompress=False,
+    )
+    assert resp.headers["X-Frame-Encoding"] == "gzip"
+
+
+async def test_an_unbinned_overview_says_none(relay) -> None:
+    client, ctx, _ = await relay(min_bin=1)
+    await _get(client, "a", bin="1")
+    await ctx.post(PV, frame(PIXELS))
+    resp = await _get(client, "a", bin="1")
+    assert resp.headers["X-Frame-Bin-Mode"] == "none"

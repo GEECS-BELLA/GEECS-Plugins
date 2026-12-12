@@ -23,9 +23,19 @@ from typing import Any
 from aiohttp import web
 
 from geecs_frame_relay.contract import BIN_MODES, DTYPE, HEADERS, VERSION
-from geecs_frame_relay.frames import Encoded, Form, render, source_from_value
+from geecs_frame_relay.frames import (
+    Encoded,
+    Form,
+    Source,
+    render,
+    source_from_value,
+)
 from geecs_frame_relay.settings import Camera as CameraSettings
 from geecs_frame_relay.settings import Settings
+
+#: A stream may take its next frame this fraction of its period after the
+#: last: polls jitter, and a frame missed by a hair would wait a whole period.
+RATE_SLACK = 0.95
 
 _VIEWER = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
@@ -78,6 +88,8 @@ class Camera:
         self.epoch = 0
         self.renders = 0
         self.updates = 0
+        # The newest value's owned copy, shared by every form's render.
+        self.source: tuple[tuple, Source] | None = None
 
     # -- the monitor ---------------------------------------------------
     def start(self, context: Any) -> None:
@@ -92,12 +104,14 @@ class Camera:
                 return  # a late callback of a closed subscription
             if isinstance(value, Exception):
                 self.value = None
+                self.outputs.clear()  # never serve a frame from before it
                 self.status = f"camera disconnected ({type(value).__name__})"
                 if type(value).__name__ == "Finished":
                     self.monitor = None
                 return
             self.value = value  # the owning p4p Value: newest only
             self.updates += 1
+            self.status = "live"
 
         self.monitor = context.monitor(
             self.settings.pv, updated, notify_disconnect=True
@@ -109,7 +123,7 @@ class Camera:
         if self.monitor is not None:
             with suppress(Exception):
                 self.monitor.close()
-        self.monitor = self.value = None
+        self.monitor = self.value = self.source = None
         self.outputs.clear()
         self.status = "not watched"
 
@@ -122,17 +136,19 @@ class Camera:
             now = time.monotonic()
             if value is None or now < out.next_render:
                 return out
-            key = (
-                value["uniqueId"],
-                value["timeStamp.secondsPastEpoch"],
-                value["timeStamp.nanoseconds"],
-            )
-            if key == out.key:
-                return out
             epoch = self.epoch
             try:
+                key = (
+                    int(value["uniqueId"]),
+                    int(value["timeStamp.secondsPastEpoch"]),
+                    int(value["timeStamp.nanoseconds"]),
+                )
+                if key == out.key:
+                    return out
                 async with slots:
-                    encoded = await asyncio.to_thread(_render_value, value, form, self)
+                    encoded = await asyncio.to_thread(
+                        _render_value, value, key, form, self
+                    )
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
                 self.status = str(exc)
                 out.encoded = out.token = out.key = None
@@ -155,7 +171,8 @@ def _region(cam: Camera, q: dict[str, str]) -> Form:
         raise web.HTTPBadRequest(text="region must be x,y,w,h") from None
     if w < 1 or h < 1 or x < 0 or y < 0 or x >= s.width or y >= s.height:
         raise web.HTTPBadRequest(text="region outside the sensor")
-    return Form("region", region=(x, y, w, h))
+    # Clipped to the sensor, so equivalent regions share one rendered form.
+    return Form("region", region=(x, y, min(w, s.width - x), min(h, s.height - y)))
 
 
 def _overview(cam: Camera, q: dict[str, str], clamped: list[str]) -> Form:
@@ -172,11 +189,16 @@ def _overview(cam: Camera, q: dict[str, str], clamped: list[str]) -> Form:
     mode = q.get("bin_mode", s.bin_mode)
     if mode not in BIN_MODES:
         raise web.HTTPBadRequest(text="bin_mode must be peak or mean")
-    return Form("overview", bin=step, bin_mode=mode)
+    return Form("overview", bin=step, bin_mode=mode if step > 1 else "none")
 
 
-def _render_value(value: Any, form: Form, cam: Camera) -> Encoded:
-    src = source_from_value(value)
+def _render_value(value: Any, key: tuple, form: Form, cam: Camera) -> Encoded:
+    cached = cam.source
+    if cached is not None and cached[0] == key:
+        src = cached[1]
+    else:
+        src = source_from_value(value)
+        cam.source = (key, src)
     h, w = src.pixels.shape
     if w > cam.settings.width or h > cam.settings.height:
         raise ValueError(
@@ -184,6 +206,41 @@ def _render_value(value: Any, form: Form, cam: Camera) -> Encoded:
             f"{cam.settings.width}x{cam.settings.height}: settings do not fit (rule 7)"
         )
     return render(src, form)
+
+
+def _frame_headers(
+    cam: Camera,
+    enc: Encoded,
+    form: Form,
+    rate: float,
+    clamped: list[str],
+    encoding: str,
+    token: str,
+) -> dict[str, str]:
+    """A frame's headers, as FRAME_CONTRACT.md lists them."""
+    out = {
+        "X-Frame-Contract": VERSION,
+        "X-Frame-Source": cam.name,
+        "X-Frame-Number": str(enc.number),
+        "X-Frame-Timestamp": f"{enc.timestamp:.6f}",
+        "X-Frame-Age": f"{time.time() - enc.timestamp:.3f}",
+        "X-Frame-Form": form.form,
+        "X-Frame-Width": str(enc.width),
+        "X-Frame-Height": str(enc.height),
+        "X-Frame-Dtype": DTYPE,
+        "X-Frame-Full-Scale": str(cam.settings.full_scale),
+        "X-Frame-Sensor": f"{enc.sensor[0]},{enc.sensor[1]}",
+        "X-Frame-Origin": f"{enc.origin[0]},{enc.origin[1]}",
+        "X-Frame-Bin": str(form.bin),
+        "X-Frame-Bin-Mode": form.bin_mode,
+        "X-Frame-Rate": f"{rate:g}",
+        "X-Frame-Encoding": encoding,
+        "X-Frame-Token": token,
+        "X-Frame-Streams": f"{len(cam.streams)}/{cam.settings.stream_cap}",
+    }
+    if clamped:
+        out["X-Frame-Clamped"] = ",".join(clamped)
+    return out
 
 
 class Relay:
@@ -223,7 +280,11 @@ class Relay:
         now = time.monotonic()
         stream = cam.streams.get(viewer)
         if stream is not None:
-            stream.touched, stream.form = now, form
+            stream.touched = now
+            if stream.form != form:
+                old, stream.form = stream.form, form
+                if all(s.form != old for s in cam.streams.values()):
+                    cam.outputs.pop(old, None)  # forms held = forms watched
             return stream
         release = self.settings.relay.release_after_s
         if len(cam.streams) >= cam.settings.stream_cap:
@@ -342,50 +403,33 @@ class Relay:
         except Refused as refusal:
             self.refusals += 1
             return web.json_response(refusal.body, status=429, headers=headers)
-        cam.start(self.context)  # again, after a monitor that finished
-        out = await cam.frame(form, self.slots)
-        enc, token = out.encoded, out.token
-        if enc is None or token is None:
-            return web.Response(status=503, text=cam.status, headers=headers)
-        now = time.monotonic()
-        if (
-            token in (q.get("since"), stream.last_token)
-            or now - stream.last_sent < 1 / rate - 0.02
-        ):
-            return web.Response(status=204, headers=headers)
-        stream.last_token, stream.last_sent = token, now
-        body, encoding = enc.raw, "identity"
         accepts = [
             p.split(";")[0].strip()
             for p in request.headers.get("Accept-Encoding", "").split(",")
         ]
-        if enc.packed is not None and "gzip" in accepts:
+        must_gzip = cam.settings.compression_ratio < 1.0
+        if must_gzip and "gzip" not in accepts:
+            # Rule 7 counted this camera's streams at its declared ratio.
+            return web.Response(
+                status=406, text=f"{cam.name} is served gzip only", headers=headers
+            )
+        cam.start(self.context)  # again, after a monitor that finished
+        now = time.monotonic()
+        # The stream's own rate first: inside its period nothing is rendered.
+        if now - stream.last_sent < RATE_SLACK / rate:
+            return web.Response(status=204, headers=headers)
+        out = await cam.frame(form, self.slots)
+        enc, token = out.encoded, out.token
+        if enc is None or token is None:
+            return web.Response(status=503, text=cam.status, headers=headers)
+        if token in (q.get("since"), stream.last_token):
+            return web.Response(status=204, headers=headers)
+        stream.last_token, stream.last_sent = token, now
+        body, encoding = enc.raw, "identity"
+        if must_gzip or ("gzip" in accepts and len(enc.packed) < len(enc.raw)):
             body, encoding = enc.packed, "gzip"
             headers["Content-Encoding"] = "gzip"
-        headers.update(
-            {
-                "X-Frame-Contract": VERSION,
-                "X-Frame-Source": cam.name,
-                "X-Frame-Number": str(enc.number),
-                "X-Frame-Timestamp": f"{enc.timestamp:.6f}",
-                "X-Frame-Age": f"{time.time() - enc.timestamp:.3f}",
-                "X-Frame-Form": form.form,
-                "X-Frame-Width": str(enc.width),
-                "X-Frame-Height": str(enc.height),
-                "X-Frame-Dtype": DTYPE,
-                "X-Frame-Full-Scale": str(cam.settings.full_scale),
-                "X-Frame-Sensor": f"{enc.sensor[0]},{enc.sensor[1]}",
-                "X-Frame-Origin": f"{enc.origin[0]},{enc.origin[1]}",
-                "X-Frame-Bin": str(form.bin),
-                "X-Frame-Bin-Mode": form.bin_mode,
-                "X-Frame-Rate": f"{rate:g}",
-                "X-Frame-Encoding": encoding,
-                "X-Frame-Token": token,
-                "X-Frame-Streams": f"{len(cam.streams)}/{cam.settings.stream_cap}",
-            }
-        )
-        if clamped:
-            headers["X-Frame-Clamped"] = ",".join(clamped)
+        headers.update(_frame_headers(cam, enc, form, rate, clamped, encoding, token))
         self.sent_bytes += len(body)
         self.sent_frames += 1
         return web.Response(

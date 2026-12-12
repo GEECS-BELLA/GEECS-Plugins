@@ -21,7 +21,9 @@ values or display levels (never carried).
   viewer receiving one form of one camera is one **stream**. A viewer that
   changes form keeps its stream.
 - `who` is a free-text label (an operator's name, a page), shown in a
-  refusal to whoever is refused. It is not authentication.
+  refusal to whoever is refused. It is not authentication, and the origin
+  allow-list is not access control (a request without an `Origin` header
+  is served): who can reach the relay is the lab network's.
 - `since` is the token of the last frame the viewer holds. When no newer
   frame is due, the answer is 204 with no body.
 - The relay clamps a request to the camera's settings: a rate above the
@@ -44,12 +46,18 @@ values or display levels (never carried).
 
 ## The frame
 
+0.1 is plain HTTP on the lab network. HTTPS, which a Control Room page
+served over HTTPS needs (rule 3), is the host side's, in a later slice.
+
 A 200 answer's body is the frame's pixels, row-major, little-endian
 unsigned 16-bit, `width × height` of them, the camera's orientation as the
 driver delivers it (no transform applied: the page applies the camera's
-`transform` role). Over HTTP the encoding is `Content-Encoding` (gzip when
-the viewer accepts it and it is smaller), and `X-Frame-Encoding` says the
-same for a client that decodes itself.
+`transform` role). Over HTTP the encoding is `Content-Encoding`, and
+`X-Frame-Encoding` says the same for a client that decodes itself. A camera
+whose settings declare a compression ratio below 1.0 is served gzip only
+(rule 7 counted its streams at that ratio), and a viewer that does not
+accept gzip gets 406; any other camera is served gzip when the viewer
+accepts it and it is smaller.
 
 <!-- pinned:headers -->
 | Header | Meaning |
@@ -85,6 +93,7 @@ same for a client that decodes itself.
 | 400 | a malformed request |
 | 403 | a form the camera does not allow, or an origin not allowed |
 | 404 | no such camera on this relay |
+| 406 | the camera is served gzip only and the viewer does not accept it |
 | 429 | the camera's (or the host's) stream cap is full: the refusal below |
 | 503 | no frame yet, the camera disconnected, or settings that do not fit (the body says which) |
 <!-- /pinned:statuses -->

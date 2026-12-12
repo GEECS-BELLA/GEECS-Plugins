@@ -22,8 +22,7 @@ def test_full_is_every_pixel_and_gzip_decodes_to_it() -> None:
     enc = render(source_from_value(frame(DATA, number=7)), Form("full"))
     np.testing.assert_array_equal(_pixels(enc), DATA)
     assert enc.number == 7 and enc.sensor == (3, 3) and enc.origin == (0, 0)
-    if enc.packed is not None:
-        assert gzip.decompress(enc.packed) == enc.raw
+    assert gzip.decompress(enc.packed) == enc.raw
 
 
 def test_overview_peak_keeps_a_hot_pixel_and_partial_edge_bins() -> None:

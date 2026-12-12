@@ -39,7 +39,7 @@ class Encoded:
     """A frame ready to send to every viewer of its form."""
 
     raw: bytes
-    packed: bytes | None  # gzip, when smaller
+    packed: bytes  # gzip level 1
     width: int
     height: int
     origin: tuple[int, int]
@@ -106,7 +106,7 @@ def render(src: Source, form: Form, gzip_level: int = 1) -> Encoded:
     packed = gzip.compress(raw, compresslevel=gzip_level, mtime=0)
     return Encoded(
         raw=raw,
-        packed=packed if len(packed) < len(raw) else None,
+        packed=packed,
         width=data.shape[1],
         height=data.shape[0],
         origin=(x0, y0),

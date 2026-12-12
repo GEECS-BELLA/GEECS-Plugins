@@ -1,9 +1,11 @@
 """Open N streams per camera on a relay and measure what arrives.
 
 Run from a lab host other than the camera host under test (its NIC is the
-one measured). Per camera: frames, wire bytes, the compression ratio
-(wire / raw bytes), frame age at arrival by this host's clock, and how a
-stream past the cap is answered. JSON on stdout.
+one measured). Per camera: frames, body bytes (not headers, not the 204
+polls), the compression ratio (body / raw bytes), frame age at arrival by
+this host's clock (so it includes the offset between this host's clock and
+the camera host's: record the offset beside the result), the relay's own
+age at send, and how a stream past the cap is answered. JSON on stdout.
 
     python load.py http://<relay>:8890 --streams 3 --seconds 60 [--identity]
         [--cameras A,B] [--form overview|full|region] [--bin 2] [--probe-extra]
@@ -114,6 +116,7 @@ async def main() -> None:
             status = await r.json()
         cams = args.cameras.split(",") if args.cameras else list(status["cameras"])
         stop = asyncio.Event()
+        t0 = time.time()  # the streams count from their start
         stats = {c: [] for c in cams}
         tasks = []
         for cam in cams:
@@ -147,6 +150,7 @@ async def main() -> None:
                         "viewer": f"{args.tag}-extra",
                         "form": args.form,
                         "bin": str(args.bin),
+                        "region": args.region,
                         "who": "load-test extra",
                     },
                 ) as r:
@@ -159,8 +163,7 @@ async def main() -> None:
                         f"{args.base}/release", params={"viewer": f"{args.tag}-extra"}
                     ):
                         pass
-        t0 = time.time()
-        await asyncio.sleep(args.seconds)
+        await asyncio.sleep(max(0.0, args.seconds - (time.time() - t0)))
         stop.set()
         await asyncio.gather(*tasks)
         seconds = time.time() - t0

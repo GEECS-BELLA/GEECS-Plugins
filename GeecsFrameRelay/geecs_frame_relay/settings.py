@@ -37,7 +37,11 @@ class Camera(BaseModel):
     acquisition_hz: float = Field(
         gt=0, description="The worst-case acquisition rate (a scan's)."
     )
-    max_display_hz: float = Field(default=DEFAULT_DISPLAY_HZ, gt=0)
+    max_display_hz: float | None = Field(
+        default=None,
+        gt=0,
+        description="Default: 2 Hz, or the acquisition rate when slower (rule 5).",
+    )
     stream_cap: int = Field(default=DEFAULT_STREAM_CAP, ge=1)
     forms: list[str] = Field(default_factory=lambda: ["overview"])
     min_bin: int = Field(default=2, ge=1)
@@ -57,6 +61,8 @@ class Camera(BaseModel):
 
     @model_validator(mode="after")
     def _rules(self) -> Camera:
+        if self.max_display_hz is None:
+            self.max_display_hz = min(DEFAULT_DISPLAY_HZ, self.acquisition_hz)
         if self.max_display_hz > self.acquisition_hz:
             raise ValueError(
                 f"max_display_hz {self.max_display_hz} is above acquisition_hz "
