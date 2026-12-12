@@ -10,7 +10,10 @@ function watchTile(tile) {
     const state = problem ? "failed" : age === null ? "unknown" : age < -1 || age > 3 ? "degraded" : "ok";
     chip.dataset.state = state;
     chip.textContent = problem || (age === null ? "Connecting" : age < -1 ? "Check source clock" : age > 3 ? "Held frame" : "Receiving");
-    if (meta) footer.textContent = `Frame ${meta.frame} · ${age.toFixed(1)} s old · ${meta.width} × ${meta.height} · ${meta.step === 1 ? "native" : meta.step + "× peak overview"} · 0–${full} counts`;
+    if (meta) {
+      footer.textContent = `Frame ${meta.frame} · ${age.toFixed(1)} s old`;
+      footer.title = `${meta.width} × ${meta.height} · ${meta.step === 1 ? "native" : meta.step + "× peak overview"} · 0–${full} counts`;
+    }
   }
   setInterval(status, 250);
 

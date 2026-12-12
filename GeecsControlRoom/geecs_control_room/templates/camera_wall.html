@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% set kiosk = true %}
 {% block title %}Camera wall{% endblock %}
 {% block crumbs %}<span>Camera wall</span>{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ root }}/static/camera_wall.css">{% endblock %}
 {% block body %}
-<main class="camera-wall{% if tiles|length > 4 %} wide{% endif %}" aria-label="Camera wall">
+<main class="camera-wall" aria-label="Camera wall">
   {% for tile in tiles %}
   <article class="panel" data-frame-url="{{ tile.url }}">
     <header>{% if tile.name %}<a href="{{ root }}/device/camera/{{ tile.name|urlencode }}">{{ tile.label }}</a>{% else %}{{ tile.label }}{% endif %}

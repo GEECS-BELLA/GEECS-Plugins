@@ -155,9 +155,15 @@ async def _measure(args, browser, worker, host_url, wall_url):
         await page.wait_for_function(
             "document.querySelectorAll('canvas:not([hidden])').length === 4"
         )
+        geometry = await page.locator("canvas").evaluate_all(
+            "(tiles) => tiles.map(t => [t.offsetTop, t.getBoundingClientRect().width])"
+        )
+        assert len({top for top, _ in geometry}) == 1
+        assert sum(width for _, width in geometry) >= 0.98 * page.viewport_size["width"]
+        assert await page.locator("html[data-theme=bella][data-mode=dark]").count() == 1
         pages.append(page)
         if args.screenshot and viewers == 1:
-            await page.screenshot(path=args.screenshot)
+            await page.locator(".camera-wall").screenshot(path=args.screenshot)
         counts.clear()
         process.cpu_percent()
         start_time = time.monotonic()
