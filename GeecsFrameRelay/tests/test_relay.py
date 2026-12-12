@@ -162,6 +162,12 @@ async def test_a_frame_larger_than_its_settings_is_503(relay) -> None:
     resp = await _get(client, "a")
     assert resp.status == 503
     assert "settings do not fit" in await resp.text()
+    # A later frame keeps the reason, not the monitor's "live".
+    await asyncio.sleep(0.6)
+    await ctx.post(PV, frame(PIXELS, number=2))
+    resp = await _get(client, "a")
+    assert resp.status == 503
+    assert "settings do not fit" in await resp.text()
 
 
 async def test_an_origin_not_allowed_is_403(relay) -> None:
@@ -223,9 +229,11 @@ async def test_inside_its_period_a_stream_renders_nothing(relay) -> None:
 
 
 async def test_a_camera_with_a_declared_ratio_is_gzip_only(relay) -> None:
-    client, ctx, _ = await relay(compression_ratio=0.3)
+    client, ctx, r = await relay(compression_ratio=0.3)
     resp = await _get(client, "a", form="full")  # identity only
     assert resp.status == 406
+    assert not r.cameras["CAM"].streams  # a 406 holds no stream
+    assert ctx.open_monitors(PV) == 0
     resp = await client.get(
         "/frame/CAM",
         params={"viewer": "a", "form": "full"},

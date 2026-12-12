@@ -69,6 +69,7 @@ class Output:
     encoded: Encoded | None = None
     token: str | None = None
     key: tuple | None = None
+    error: str | None = None  # why the last render failed, until one succeeds
     next_render: float = 0.0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -150,12 +151,12 @@ class Camera:
                         _render_value, value, key, form, self
                     )
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
-                self.status = str(exc)
+                self.status = out.error = str(exc)
                 out.encoded = out.token = out.key = None
                 out.next_render = now + self.period
                 return out
             if epoch == self.epoch:
-                out.encoded, out.key = encoded, key
+                out.encoded, out.key, out.error = encoded, key, None
                 out.token = uuid.uuid4().hex[:16]
                 out.next_render = now + self.period
                 self.renders += 1
@@ -398,21 +399,22 @@ class Relay:
         except web.HTTPException as exc:
             exc.headers.update(headers)
             raise
-        try:
-            stream = self.open(cam, viewer, who, request.remote or "", form)
-        except Refused as refusal:
-            self.refusals += 1
-            return web.json_response(refusal.body, status=429, headers=headers)
         accepts = [
             p.split(";")[0].strip()
             for p in request.headers.get("Accept-Encoding", "").split(",")
         ]
         must_gzip = cam.settings.compression_ratio < 1.0
         if must_gzip and "gzip" not in accepts:
-            # Rule 7 counted this camera's streams at its declared ratio.
+            # Rule 7 counted this camera's streams at its declared ratio. Before
+            # open(): a refused viewer holds no stream and opens no monitor.
             return web.Response(
                 status=406, text=f"{cam.name} is served gzip only", headers=headers
             )
+        try:
+            stream = self.open(cam, viewer, who, request.remote or "", form)
+        except Refused as refusal:
+            self.refusals += 1
+            return web.json_response(refusal.body, status=429, headers=headers)
         cam.start(self.context)  # again, after a monitor that finished
         now = time.monotonic()
         # The stream's own rate first: inside its period nothing is rendered.
@@ -421,7 +423,8 @@ class Relay:
         out = await cam.frame(form, self.slots)
         enc, token = out.encoded, out.token
         if enc is None or token is None:
-            return web.Response(status=503, text=cam.status, headers=headers)
+            reason = out.error or cam.status
+            return web.Response(status=503, text=reason, headers=headers)
         if token in (q.get("since"), stream.last_token):
             return web.Response(status=204, headers=headers)
         stream.last_token, stream.last_sent = token, now
