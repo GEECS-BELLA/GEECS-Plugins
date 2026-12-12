@@ -965,7 +965,7 @@ security.
 
 ## Settings
 
-The optional read-only camera wall uses the host-side overview service and browser contract in [the camera wall bench](scripts/camera_wall/README.md). Pixels travel directly from camera host to browser.
+The optional read-only camera wall uses the direct MJPG1 previews and on-demand native relay inspector in [the camera wall bench](scripts/camera_wall/README.md). Pixels travel directly from camera host to browser.
 
 | Key | Meaning |
 |---|---|

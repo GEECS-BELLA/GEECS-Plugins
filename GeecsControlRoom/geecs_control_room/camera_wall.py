@@ -12,6 +12,12 @@ class WallTile(BaseModel):
     label: str
     name: str | None = None
     url: HttpUrl
+    mjpg_url: HttpUrl | None = None
+
+    @property
+    def key(self) -> str:
+        """Stable inspector identity even for layouts without registry names."""
+        return self.name or str(self.url)
 
 
 def router(wall_path: Path | None) -> APIRouter:
@@ -21,13 +27,18 @@ def router(wall_path: Path | None) -> APIRouter:
         tile_list = TypeAdapter(list[WallTile])
 
         @routes.get("/camera-wall")
-        def camera_wall(request: Request):
+        def camera_wall(request: Request, inspect: str | None = None):
             try:
                 tiles = tile_list.validate_json(wall_path.read_bytes())
             except (OSError, ValidationError) as exc:
                 raise HTTPException(503, "Camera wall layout is unavailable") from exc
+            selected = None
+            if inspect is not None:
+                selected = next((tile for tile in tiles if tile.key == inspect), None)
+                if selected is None:
+                    raise HTTPException(404, "Camera is absent from the panel")
             return request.app.state.templates.TemplateResponse(
-                request, "camera_wall.html", {"tiles": tiles}
+                request, "camera_wall.html", {"tiles": tiles, "selected": selected}
             )
 
     return routes

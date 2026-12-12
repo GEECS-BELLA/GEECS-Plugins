@@ -1,25 +1,26 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["aiohttp", "numpy", "p4p", "playwright", "psutil"]
+# dependencies = ["aiohttp", "numpy", "p4p", "playwright", "pillow"]
 # ///
 """Run four simulated PVA cameras, the host service, the Control Room, and Chromium."""
 
 import argparse
 import asyncio
 import json
+import io
 import os
 import socket
 import sys
 import tempfile
 import time
-from collections import Counter
 from contextlib import ExitStack
 from pathlib import Path
 from subprocess import Popen
 
 import aiohttp
 import numpy as np
-import psutil
+from aiohttp import web
+from PIL import Image
 from p4p.nt import NTNDArray
 from p4p.server import Server
 from p4p.server.thread import SharedPV
@@ -52,7 +53,9 @@ def _start_services(args, stack):
     tiles = json.loads((HERE / "wall.example.json").read_text())
     temp = Path(stack.enter_context(tempfile.TemporaryDirectory()))
     host["origins"] = [wall_url]
+    mjpg_port = port()
     for tile in tiles:
+        tile["mjpg_url"] = f"http://127.0.0.1:{mjpg_port}/mjpg/{tile['name']}"
         tile["url"] = host_url + "/frame/" + tile["name"]
     (temp / "wall.json").write_text(json.dumps(tiles))
     y, x = np.ogrid[-1:1:1024j, -1:1:1024j]
@@ -92,7 +95,7 @@ def _start_services(args, stack):
         stack.callback(proc.terminate)
         return proc
 
-    worker = start(
+    start(
         [
             sys.executable,
             str(HERE / "host.py"),
@@ -111,7 +114,7 @@ def _start_services(args, stack):
         GEECS_CONTROL_ROOM_PORT=wall_url.split(":")[-1],
     )
     start([args.room_python, "-m", "geecs_control_room"], env)
-    return host_url, wall_url, tiles, spots, pvs, worker
+    return host_url, wall_url, tiles, spots, pvs, mjpg_port
 
 
 async def _wait_ready(client, wall_url):
@@ -136,111 +139,149 @@ async def _acquire(pvs, spots):
         await asyncio.sleep(0.1)
 
 
-async def _measure(args, browser, worker, host_url, wall_url):
-    counts = Counter()
+async def _preview_server(tiles, spots, port):
+    """Stream actual multipart JPEG parts from a separate loopback origin."""
+    images = {}
+    for tile, spot in zip(tiles, spots, strict=True):
+        output = io.BytesIO()
+        Image.fromarray((spot >> 4).astype(np.uint8)).save(output, "JPEG")
+        images[tile["name"]] = output.getvalue()
 
-    def response_seen(response):
-        if response.url.startswith(host_url) and response.status == 200:
-            counts["host_bytes"] += int(response.headers["content-length"])
-            counts["frames"] += 1
-        elif response.url.startswith(wall_url):
-            counts["room_requests"] += 1
-
-    pages = []
-    process = psutil.Process(worker.pid)
-    for viewers in (1, 2):
-        page = await browser.new_page(viewport={"width": 1440, "height": 900})
-        page.on("response", response_seen)
-        await page.goto(wall_url + "/camera-wall")
-        await page.wait_for_function(
-            "document.querySelectorAll('canvas:not([hidden])').length === 4"
+    async def serve(request):
+        jpeg = images[request.match_info["name"]]
+        response = web.StreamResponse(
+            headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame"}
         )
-        geometry = await page.locator("canvas").evaluate_all(
-            "(tiles) => tiles.map(t => [t.offsetTop, t.getBoundingClientRect().width])"
+        await response.prepare(request)
+        part = (
+            b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+            + str(len(jpeg)).encode()
+            + b"\r\n\r\n"
+            + jpeg
+            + b"\r\n"
         )
-        assert len({top for top, _ in geometry}) == 1
-        assert sum(width for _, width in geometry) >= 0.98 * page.viewport_size["width"]
-        assert await page.locator("html[data-theme=bella][data-mode=dark]").count() == 1
-        pages.append(page)
-        if args.screenshot and viewers == 1:
-            await page.locator(".camera-wall").screenshot(path=args.screenshot)
-        counts.clear()
-        process.cpu_percent()
-        start_time = time.monotonic()
-        await asyncio.sleep(args.seconds)
-        elapsed = time.monotonic() - start_time
-        measured = dict(
-            viewers=viewers,
-            seconds=round(elapsed, 2),
-            **counts,
-            host_Mbps=round(8 * counts["host_bytes"] / elapsed / 1e6, 2),
-            host_cpu_pct=process.cpu_percent(),
-            host_rss_MiB=round(process.memory_info().rss / 2**20, 1),
-        )
-        print(json.dumps(measured), flush=True)
-        assert counts["frames"] >= 4 * viewers and counts["room_requests"] == 0
-    return pages
+        try:
+            while True:
+                await response.write(part)
+                await asyncio.sleep(0.2)
+        except ConnectionResetError:
+            return response
+
+    app = web.Application()
+    app.router.add_get("/mjpg/{name}", serve)
+    runner = web.AppRunner(app, shutdown_timeout=1)
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", port).start()
+    return runner
 
 
-async def _check_pixels(client, tiles, spots, page):
+async def _panel(page):
+    await page.wait_for_function(
+        "document.images.length === 4 && Array.from(document.images).every(img => img.naturalWidth > 0)"
+    )
+    geometry = await page.locator(".camera-tile").evaluate_all(
+        "(tiles) => tiles.map(t => [t.offsetTop, t.getBoundingClientRect().width])"
+    )
+    assert len({top for top, _ in geometry}) == 1
+    assert sum(width for _, width in geometry) >= 0.98 * page.viewport_size["width"]
+
+
+async def _check_pixels(client, tile, spot, page, index):
+    url = tile["url"] + "?size=native"
+    async with client.get(url, headers={"Accept-Encoding": "identity"}) as res:
+        raw = await res.read()
+        meta = json.loads(res.headers["X-Frame"])
+        assert "Content-Encoding" not in res.headers and meta["step"] == 1
+    expected = spot[(meta["frame"] + index) % 4]
+    assert np.array_equal(np.frombuffer(raw, "<u2").reshape(expected.shape), expected)
+    async with client.get(url, headers={"Accept-Encoding": "gzip"}) as res:
+        assert await res.read() == raw
+    y, x = np.unravel_index(expected.argmax(), expected.shape)
+    canvas = page.locator("canvas")
+    drawn = await canvas.evaluate(
+        "(c, [x,y]) => c.getContext('2d').getImageData(x,y,1,1).data[0]",
+        [int(x), int(y)],
+    )
+    assert drawn == round(int(expected[y, x]) * 255 / 4095)
+    await page.get_by_role("slider").fill("1000")
+    assert (
+        await canvas.evaluate(
+            "(c, [x,y]) => c.getContext('2d').getImageData(x,y,1,1).data[0]",
+            [int(x), int(y)],
+        )
+        == 255
+    )
+
+
+async def _exercise(
+    args, browser, client, host_url, wall_url, tiles, spots, pvs, publisher
+):
+    page = await browser.new_page(viewport={"width": 1440, "height": 900})
+    requests = []
+    page.on("request", lambda req: requests.append(req.url))
+    await page.goto(wall_url + "/camera-wall", wait_until="domcontentloaded")
+    await _panel(page)
+    if args.screenshot:
+        await page.locator(".camera-wall").screenshot(path=args.screenshot)
+    await asyncio.sleep(args.seconds)
+    assert not any(url.startswith(host_url) for url in requests)
+    assert all(tile["mjpg_url"] in requests for tile in tiles)
+    publisher.cancel()
+    await asyncio.gather(publisher, return_exceptions=True)
     for i, tile in enumerate(tiles):
-        async with client.get(
-            tile["url"], headers={"Accept-Encoding": "identity"}
-        ) as res:
-            raw = await res.read()
-            meta = json.loads(res.headers["X-Frame"])
-            assert "Content-Encoding" not in res.headers
-        expected = (
-            spots[(meta["frame"] + i) % 4].reshape(512, 2, 512, 2).max(axis=(1, 3))
+        requests.clear()
+        await page.get_by_role(
+            "link", name="Inspect " + tile["label"] + " in 16-bit"
+        ).click()
+        await page.locator("canvas").wait_for(state="visible")
+        assert all(
+            url.startswith(tile["url"] + "?size=native")
+            for url in requests
+            if url.startswith(host_url)
         )
-        assert np.array_equal(np.frombuffer(raw, "<u2").reshape(512, 512), expected)
-        async with client.get(tile["url"], headers={"Accept-Encoding": "gzip"}) as res:
-            assert (
-                res.headers.get("Content-Encoding") == "gzip"
-                and await res.read() == raw
-            )
-        y, x = np.unravel_index(expected.argmax(), expected.shape)
-        drawn = (
-            await page.locator("canvas")
-            .nth(i)
-            .evaluate(
-                "(canvas, [x,y]) => Array.from(canvas.getContext('2d').getImageData(x,y,1,1).data)",
-                [int(x), int(y)],
-            )
-        )
-        level = round(int(expected[y, x]) * 255 / 4095)
-        assert drawn == [level, level, level, 255]
+        assert any(url.startswith(tile["url"] + "?size=native") for url in requests)
+        await _check_pixels(client, tile, spots, page, i)
+        if i == 0:
+            await page.get_by_text("Held frame", exact=True).wait_for()
+            first = next(iter(pvs.values()))
+            first.close()
+            await page.get_by_text("Camera disconnected", exact=True).wait_for()
+            first.open(frame(spots[0], 99999))
+            await page.locator("footer").get_by_text("Frame 99999").wait_for()
+        await page.get_by_role("link", name="Camera panel").click()
+        await _panel(page)
+    requests.clear()
+    await asyncio.sleep(1.2)
+    assert not any(url.startswith(host_url) for url in requests)
+    print(
+        "Four direct MJPG1 previews; zero relay requests on the panel; all four native inspector arrays, levels, return navigation and reconnect verified."
+    )
 
 
 async def run(args, stack):
-    """Measure browser egress and compare decoded camera pixels end to end."""
-    host_url, wall_url, tiles, spots, pvs, worker = _start_services(args, stack)
+    """Exercise MJPG1 previews and compare native inspector pixels end to end."""
+    host_url, wall_url, tiles, spots, pvs, mjpg_port = _start_services(args, stack)
     async with aiohttp.ClientSession() as client, async_playwright() as pw:
         await _wait_ready(client, wall_url)
         publisher = asyncio.create_task(_acquire(pvs, spots))
         try:
             browser = await pw.chromium.launch(executable_path=args.chromium)
-            pages = await _measure(args, browser, worker, host_url, wall_url)
-            publisher.cancel()
-            await asyncio.sleep(4)
-            for page in pages:
-                assert await page.get_by_text("Held frame", exact=True).count() == 4
-            await _check_pixels(client, tiles, spots, pages[0])
-            first = next(iter(pvs.values()))
-            first.close()
-            chip = pages[0].locator(".camera-wall .chip").first
-            await chip.get_by_text("Camera disconnected").wait_for(timeout=10000)
-            first.open(frame(spots[0], 99999))
-            await (
-                pages[0]
-                .locator(".camera-wall footer")
-                .first.get_by_text("Frame 99999")
-                .wait_for(timeout=10000)
-            )
-            await browser.close()
-            print(
-                "All four images, browser levels, held state and PVA reconnect verified."
-            )
+            preview = await _preview_server(tiles, spots, mjpg_port)
+            try:
+                await _exercise(
+                    args,
+                    browser,
+                    client,
+                    host_url,
+                    wall_url,
+                    tiles,
+                    spots,
+                    pvs,
+                    publisher,
+                )
+            finally:
+                await browser.close()
+                await preview.cleanup()
         finally:
             publisher.cancel()
             await asyncio.gather(publisher, return_exceptions=True)

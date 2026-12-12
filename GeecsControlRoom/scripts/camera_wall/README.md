@@ -1,8 +1,6 @@
-# Four-camera wall bench
+# Four-camera panel bench
 
-The Control Room serves the launcher, wall and static assets. Each tile polls
-the configured camera host directly, including when several hosts supply one
-wall. The host process has no control or acquisition writes. This prototype
+The Control Room serves the launcher, panel and static assets. Each tile opens the IOC’s MJPG1 multipart stream directly. Clicking its image or label opens the native 16-bit relay inspector in the same tab. Returning to the panel releases that inspector. The host process has no control or acquisition writes. This prototype
 covers the raw camera overview slice of GEECS-Plugins #1592.
 
 ## Run
@@ -14,10 +12,10 @@ covers the raw camera overview slice of GEECS-Plugins #1592.
    Run `uv run host.py host.json --bind <camera-host-interface> --port 8891`.
    The default bind is loopback. PVA automatic discovery is disabled.
 2. Copy `wall.example.json` on the Control Room host. Give each tile the
-   browser-reachable URL on its owning camera host. The optional name
+   browser-reachable MJPG1 stream in `mjpg_url` (the IOC’s `MJPG1:MJPG_URL_RBV`) and the relay frame endpoint in `url`. An older relay-only entry still opens its inspector and shows “Preview unavailable” on the panel. The optional name
    links to the registered camera device page. Set
    `GEECS_CONTROL_ROOM_CAMERA_WALL` to this file and restart the Control
-   Room. Open **Camera wall** in the home launcher. For an HTTPS Control Room,
+   Room. Open **Camera panel** in the home launcher. For an HTTPS Control Room,
    terminate HTTPS on each camera host and use HTTPS tile URLs. CORS admits
    the configured browser origins. Reachability of the read-only HTTP
    endpoint is controlled by the site's network.
@@ -28,14 +26,13 @@ covers the raw camera overview slice of GEECS-Plugins #1592.
    `--screenshot wall.png` captures the real page. The bench starts its own
    ephemeral PVA server, HTTP processes and headless browser on loopback.
    It compares all four HTTP pixel arrays against independently computed
-   block maxima and checks that stopped acquisition shows held frames.
+   native counts and checks that stopped acquisition shows held frames.
 
 ## Image and resource budget
 
-The browser asks every 500 ms while visible, with one request outstanding per
-tile. The host starts one local monitor per watched source and drops it after
+Only the inspector polls the relay, every 500 ms while visible, with one request outstanding. MJPG1 previews close when the panel is hidden. An open MJPG1 connection can hold its last frame between triggers. The inspector reports age from the exposure timestamp. The host starts one local monitor per watched source and drops it after
 five idle seconds (checked every second). Only the latest owning p4p value is
-held. Encoding runs at most at the configured rate per camera, with two
+held. Encoding runs at most at the configured rate per camera and requested size, with two
 encoder slots per process. Concurrent viewers share the cached representation.
 Socket writes have a four-second deadline and at most 32 transfers run at once.
 A second wall adds unicast egress. While watched, the local PVA leg still
@@ -47,10 +44,9 @@ sensor geometry, configured full scale and reduction factor. A returned
 `X-Token` supplied as `?since=` yields 204 for a held frame. A disconnected
 source yields 503. Gzip is negotiated as HTTP content encoding when smaller,
 so the browser decodes it natively. Output dimensions are capped by `edge`
-using square peak bins, including partial edge bins. At step one every
+by default using square peak bins, including partial edge bins. At step one every
 pixel is exact. At larger steps peaks survive, but a bin cannot reconstruct
-the spatial profile inside it. The wall uses fixed levels and raw driver
-orientation. The existing camera detail link opens its normal Control Room
+the spatial profile inside it. The inspector requests `?size=native` to preserve individual pixels in raw driver orientation and allows adjustment of the white level. The existing camera detail link opens its normal Control Room
 page with its own image transport.
 
 ## Site acceptance

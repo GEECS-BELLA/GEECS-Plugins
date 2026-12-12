@@ -10,20 +10,16 @@
   border-radius: 0;
   box-shadow: none;
 }
-.kit .camera-wall .panel > header,
-.kit .camera-wall .panel > footer {
+.kit .camera-wall .panel > header {
   padding: 2px 5px;
   border: 0;
-}
-.kit .camera-wall canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.kit .camera-wall footer {
-  font: .75rem var(--ff-mono);
-  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 40rem) {
   .kit .camera-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.kit .camera-tile { display: block; color: var(--ink); text-decoration: none; }
+.kit .camera-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.kit .camera-tile img { display: block; width: 100%; height: auto; }
+.kit .camera-inspection { padding: var(--pad); }
+.kit .camera-inspection canvas { display: block; max-width: 100%; height: auto; }
+.kit .camera-inspection canvas[hidden] { display: none; }

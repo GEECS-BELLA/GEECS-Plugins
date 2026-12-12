@@ -22,6 +22,24 @@ class FrameTests(unittest.IsolatedAsyncioTestCase):
             actual = np.frombuffer(raw, "<u2").reshape(meta["height"], meta["width"])
             np.testing.assert_array_equal(actual, expected)
 
+    async def test_native_view_shares_monitor_and_expires_independently(self):
+        """Switch resolution without serving the other representation's cache."""
+        cam = Camera("bench", 2, 2, 65535, asyncio.Semaphore(2))
+        ctx = Mock()
+        cam.watch(ctx)
+        pixels = np.array([[0, 1234, 2], [3, 4, 65535]], dtype=np.uint16)
+        await ctx.monitor.call_args.args[1](NTNDArray().wrap(pixels))
+        overview = await cam.latest()
+        native = await cam.latest(native=True)
+        self.assertNotEqual(overview[0], native[0])
+        self.assertEqual(native[2], pixels.astype("<u2").tobytes())
+        ctx.monitor.assert_called_once()
+        cam.outputs[None].touched -= 6
+        cam.expire(cam.touched + 1)
+        self.assertNotIn(None, cam.outputs)
+        self.assertIs(await cam.latest(), overview)
+        cam.stop()
+
     async def test_sharing_terminal_event_and_late_callback(self):
         """A terminated subscription releases its slot and ignores late callbacks."""
         cam = Camera("bench", 16, 2, 4095, asyncio.Semaphore(2))

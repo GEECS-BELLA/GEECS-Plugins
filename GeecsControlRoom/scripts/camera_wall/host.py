@@ -11,6 +11,7 @@ import json
 import math
 import time
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -34,7 +35,7 @@ def encode(value, edge, full):
         raise ValueError("Invalid or oversized camera geometry")
     data = pixels.reshape(h, w)
     # Peak pooling preserves a single saturated pixel, including partial edge bins.
-    step = max(1, math.ceil(max(w, h) / edge))
+    step = max(1, math.ceil(max(w, h) / edge)) if edge else 1
     if step > 1:
         data = np.maximum.reduceat(data, np.arange(0, w, step), axis=1)
         data = np.maximum.reduceat(data, np.arange(0, h, step), axis=0)
@@ -56,15 +57,26 @@ def encode(value, edge, full):
     return meta, raw, packed if len(packed) < len(raw) else None
 
 
+@dataclass
+class Representation:
+    """Cached output and rate cap for one requested size."""
+
+    packet: tuple | None = None
+    key: tuple | None = None
+    next_encode: float = 0.0
+    touched: float = 0.0
+
+
 class Camera:
     """Own a watched source and share its latest encoded overview."""
 
     def __init__(self, pv, edge, hz, full, encoder_slots):
         self.encoder_slots = encoder_slots
         self.pv, self.edge, self.period, self.full = pv, edge, 1 / hz, full
-        self.monitor = self.value = self.packet = self.key = None
+        self.monitor = self.value = None
+        self.outputs = {}
         self.status = "Waiting for camera"
-        self.next_encode = self.touched = 0
+        self.touched = 0
         self.epoch = self.encodes = 0
         self.lock = asyncio.Lock()
 
@@ -73,8 +85,18 @@ class Camera:
         self.epoch += 1
         if self.monitor:
             self.monitor.close()
-        self.monitor = self.value = self.packet = self.key = None
+        self.monitor = self.value = None
+        self.outputs = {}
         self.status = "Waiting for camera"
+
+    def expire(self, now):
+        """Release idle representation buffers, and the monitor when all viewers leave."""
+        if now - self.touched > 5:
+            self.stop()
+        else:
+            for edge, output in list(self.outputs.items()):
+                if now - output.touched > 5:
+                    del self.outputs[edge]
 
     def watch(self, context):
         """Start one monitor and renew its idle lease."""
@@ -90,7 +112,8 @@ class Camera:
                 self.status = "Camera monitor ended; reconnecting"
             elif isinstance(value, Exception):
                 self.epoch += 1
-                self.value = self.packet = self.key = None
+                self.value = None
+                self.outputs.clear()
                 self.status = "Camera disconnected"
             else:
                 # Hold the owning p4p Value, never a borrowed numpy view on its own.
@@ -99,13 +122,16 @@ class Camera:
         subscription = context.monitor(self.pv, updated, notify_disconnect=True)
         self.monitor = subscription
 
-    async def latest(self):
+    async def latest(self, *, native=False):
         """Encode at most once per period across all viewers."""
         async with self.lock:
+            edge = None if native else self.edge
+            output = self.outputs.setdefault(edge, Representation())
             v = self.value
             now = time.monotonic()
-            if v is not None and now >= self.next_encode:
-                self.next_encode = now + self.period
+            output.touched = now
+            if v is not None and now >= output.next_encode:
+                output.next_encode = now + self.period
                 epoch = self.epoch
                 try:
                     key = (
@@ -113,24 +139,24 @@ class Camera:
                         v["timeStamp.secondsPastEpoch"],
                         v["timeStamp.nanoseconds"],
                     )
-                    if key != self.key:
+                    if key != output.key:
                         async with self.encoder_slots:
                             meta, raw, packed = await asyncio.to_thread(
-                                encode, v, self.edge, self.full
+                                encode, v, edge, self.full
                             )
                         if epoch == self.epoch:
-                            self.packet = (
+                            output.packet = (
                                 uuid.uuid4().hex,
                                 json.dumps(meta),
                                 raw,
                                 packed,
                             )
-                            self.key = key
+                            output.key = key
                             self.encodes += 1
                 except (ValueError, TypeError, KeyError, OverflowError) as exc:
-                    self.packet = self.key = None
+                    output.packet = output.key = None
                     self.status = str(exc)
-            return self.packet
+            return self.outputs[edge].packet if edge in self.outputs else None
 
 
 class CameraHost:
@@ -164,8 +190,8 @@ class CameraHost:
             while True:
                 await asyncio.sleep(1)
                 for cam in self.cameras.values():
-                    if cam.monitor and time.monotonic() - cam.touched > 5:
-                        cam.stop()
+                    if cam.monitor:
+                        cam.expire(time.monotonic())
 
         task = asyncio.create_task(reap())
         try:
@@ -196,7 +222,7 @@ class CameraHost:
         if cam is None:
             raise web.HTTPNotFound(headers=headers)
         cam.watch(self.context)
-        packet = await cam.latest()
+        packet = await cam.latest(native=request.query.get("size") == "native")
         if packet is None:
             return web.Response(status=503, text=cam.status, headers=headers)
         token, meta, raw, packed = packet
