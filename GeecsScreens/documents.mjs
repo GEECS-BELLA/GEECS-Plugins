@@ -33,10 +33,15 @@ export function checkDocuments(screen, fixtures) {
     formulas.set(formula.name, Object.values(formula.bindings));
     for (const address of Object.values(formula.bindings)) { addresses.add(address); numeric.add(address); }
   }
+  const top = new Map((screen.root.children ?? []).map(widget => [widget.id, widget.type]));
   const ids = new Set();
   function visit(node) {
     if (ids.has(node.id)) throw new Error('Duplicate widget id: ' + node.id);
     ids.add(node.id);
+    if (node.type === 'geecs-select' && (!top.has(node.id) ||
+        node.props.shows.some(id => !top.has(id) || top.get(id) === 'geecs-select'))) {
+      throw new Error(node.id + ': selection needs top-level detail widgets');
+    }
     for (const [key, value] of Object.entries(node.props)) {
       const ref = profile.$defs[node.type].properties[key].$ref;
       if (ref === '#/$defs/read') {
@@ -76,6 +81,16 @@ export function checkDocuments(screen, fixtures) {
       for (const [target, channel] of Object.entries(fixture.echo)) {
         if (!commands.has(target) || !addresses.has(channel) || !Number.isFinite(fixture.channels[channel]?.value))
           throw new Error('Invalid simulated readback for ' + target);
+      }
+    }
+    for (const [target, responses] of Object.entries(fixture.responses ?? {})) {
+      if (!commands.has(target) || !responses || typeof responses !== 'object' || Array.isArray(responses))
+        throw new Error('Invalid simulated command response for ' + target);
+      for (const [value, updates] of Object.entries(responses)) {
+        if (!value.trim() || !Number.isFinite(Number(value)) || !updates || typeof updates !== 'object' ||
+            Array.isArray(updates) || !Object.keys(updates).length ||
+            Object.entries(updates).some(([pv, result]) => !addresses.has(pv) || !Number.isFinite(result)))
+          throw new Error('Invalid simulated readbacks for ' + target);
       }
     }
     for (const address of addresses) {

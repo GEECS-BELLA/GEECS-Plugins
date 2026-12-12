@@ -79,6 +79,13 @@
       ],
       "additionalProperties": false
     },
+    "widgetIds": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "geecs-select": {
+      "type": "object",
+      "properties": { "label": { "$ref": "#/$defs/text" }, "shows": { "$ref": "#/$defs/widgetIds" } },
+      "required": ["label", "shows"],
+      "additionalProperties": false
+    },
     "geecs-command": {
       "type": "object",
       "properties": {
@@ -231,6 +238,7 @@
           "enum": [
             "geecs-readout",
             "geecs-command",
+            "geecs-select",
             "geecs-set",
             "geecs-illustration",
             "geecs-scaled-path",
@@ -263,6 +271,10 @@
         }
       },
       "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "geecs-select" } } },
+          "then": { "properties": { "props": { "$ref": "#/$defs/geecs-select" } } }
+        },
         {
           "if": { "properties": { "type": { "const": "geecs-illustration" } } },
           "then": { "properties": { "props": { "$ref": "#/$defs/geecs-illustration" } } }

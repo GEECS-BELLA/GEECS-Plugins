@@ -1,6 +1,6 @@
+import { SelectableScreen } from './SelectableScreen.jsx';
 import React, { useEffect, useReducer, useState } from 'react';
 import { PVServiceProvider } from '@slaclab/canopy-react';
-import { ScreenRenderer } from '@slaclab/canopy-screen-runtime';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 import { ScreenContext, registerScreenWidgets } from './ScreenWidgets.jsx';
 import { openSession } from './live-session.mjs';
@@ -31,7 +31,7 @@ export function LiveScreen({ config, document, commandLocks, operator }) {
           value={{ ...state, send: (target, value) => session.send(target, value, operator) }}
         >
           <PVServiceProvider service={session.pv}>
-            <ScreenRenderer screen={state.screen} />
+            <SelectableScreen screen={state.screen} />
           </PVServiceProvider>
         </ScreenContext.Provider>
       </div>

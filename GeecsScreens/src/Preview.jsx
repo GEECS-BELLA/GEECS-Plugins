@@ -1,7 +1,8 @@
+import { SelectableScreen } from './SelectableScreen.jsx';
 import React, { useState } from 'react';
 import { DISCONNECTED_PV } from '@slaclab/canopy-client';
 import { PVServiceProvider } from '@slaclab/canopy-react';
-import { ScreenRenderer, FormulaSubscriberContext, evaluatePyExpr } from '@slaclab/canopy-screen-runtime';
+import { FormulaSubscriberContext, evaluatePyExpr } from '@slaclab/canopy-screen-runtime';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 
 import { outcomes } from '../outcomes.mjs';
@@ -101,8 +102,13 @@ function Session({ screen, fixture, fixtures, index, selectFixture, embedded }) 
     const message = [label, fixture.reason].filter(Boolean).join(' · ');
     if (lock) setLocked(previous => ({ ...previous, [target]: message }));
     const echo = fixture.echo?.[target];
-    if (echo && code === 'accepted') {
-      setChannels(previous => ({ ...previous, [echo]: { ...previous[echo], value } }));
+    const updates = fixture.responses?.[target]?.[value] ?? (echo ? { [echo]: value } : null);
+    if (updates && code === 'accepted') {
+      setChannels(previous => {
+        const next = { ...previous };
+        for (const [address, result] of Object.entries(updates)) next[address] = { ...previous[address], value: result };
+        return next;
+      });
     }
     setEvent({ target, value, code, message });
     return { code, message };
@@ -117,12 +123,12 @@ function Session({ screen, fixture, fixtures, index, selectFixture, embedded }) 
     </header>
     <div className="canvas"><PreviewError><ScreenContext.Provider value={context}>
       <PVServiceProvider service={pv}><FormulaSubscriberContext.Provider value={formulas}>
-        <ScreenRenderer screen={drawing} />
+        <SelectableScreen screen={drawing} />
       </FormulaSubscriberContext.Provider></PVServiceProvider>
     </ScreenContext.Provider></PreviewError></div>
     <footer role="status">{event ? event.message + ' · ' + event.target + ' ← ' + event.value : 'Offline · Commands stay in this preview.'}
       {event && (event.code === 'unknown' ? ' · Read the device and the journal before repeating it.' :
-        fixture.echo?.[event.target] && event.code === 'accepted' ? ' · Simulated readback.' :
+        (fixture.echo?.[event.target] || fixture.responses?.[event.target]?.[event.value]) && event.code === 'accepted' ? ' · Simulated readback.' :
         event.code === 'accepted' ? ' · Readbacks come from the selected fixture.' : '')}
     </footer>
   </>;
