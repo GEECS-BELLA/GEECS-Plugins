@@ -8,6 +8,7 @@ import pytest
 from geecs_schemas import JournalEntry
 
 from geecs_canopy import canopy_surface, pin
+from geecs_canopy.freshness import view
 from geecs_canopy.gates import PutRequest, put_role
 from geecs_canopy.hare import HareRefused
 from geecs_canopy.testing import POLICY as POLICY_TEXT
@@ -91,6 +92,31 @@ async def test_a_computed_value_whose_flag_is_unavailable_is_unknown(env):
     assert (await roles(env, "Cam1"))[1][("cx", None)]["verdict"] == "unknown"
     env.hare.on_frame({cx: live(3.0, severity="MAJOR")})  # an alarm still outranks it
     assert (await roles(env, "Cam1"))[1][("cx", None)]["verdict"] == "error"
+
+
+async def test_alarm_label_evidence_requires_a_current_producer(env):
+    cx, flag = await pv(env, "Cam1", "cx"), await pv(env, "Cam1", "compute_centroid")
+    counter = await pv(env, "Cam1", "stat_counter")
+
+    device = (await env.module.devices())["Cam1"]
+
+    def position():
+        body = view(
+            device,
+            env.module.tracker,
+            env.module.settings.stale_after_s,
+            bindings_only=True,
+        )
+        return next(r for r in body["roles"] if r["role"] == "cx")
+
+    env.hare.on_frame({cx: live(3, severity="MAJOR"), flag: live(1), counter: live(1)})
+    assert "majorCurrent" not in position()
+    env.hare.on_frame({counter: live(2)})
+    assert position()["majorCurrent"]
+    env.hare.on_frame({flag: live(0)})
+    assert "majorCurrent" not in position()
+    env.hare.on_frame({flag: live(1), cx: live(3, severity="INVALID")})
+    assert "majorCurrent" not in position()
 
 
 async def test_disconnected_is_unreachable_and_a_fault_outranks_it(env):

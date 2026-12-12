@@ -80,6 +80,9 @@ export function checkDocuments(screen, fixtures) {
     }
     for (const address of addresses) {
       const sample = fixture.channels[address];
+      if (sample?.majorValue !== undefined && (sample.state !== 'unknown' || !Number.isSafeInteger(sample.majorValue))) {
+        throw new Error(fixture.name + ': invalid MAJOR fixture for ' + address);
+      }
       if (!sample || ![undefined, 'live', 'stale', 'unknown'].includes(sample.state) || (!Number.isFinite(sample.value) && (numeric.has(address) || typeof sample.value !== 'string')) || typeof sample.units !== 'string' ||
           !Number.isInteger(sample.precision) || sample.precision < 0 || sample.precision > 15) {
         throw new Error(fixture.name + ': missing or invalid fixture for ' + address);

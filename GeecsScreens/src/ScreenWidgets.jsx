@@ -15,7 +15,9 @@ function Readout({ props }) {
   const sample = channels[props.pv ?? props.pvName];
   const state = sample.state ?? 'live';
   let text = 'Unknown';
-  if (state !== 'unknown') {
+  if (state === 'unknown' && Number.isInteger(sample.majorValue)) {
+    text = props.majorLabels?.[sample.majorValue] ?? text;
+  } else if (state !== 'unknown') {
     const numeric = Number.isFinite(sample.value);
     text = props.labels?.[sample.value] ?? (numeric ? [sample.value.toFixed(sample.precision), sample.units].join(' ').trim() : sample.value);
     if (state === 'stale') text += ' · Stale';
