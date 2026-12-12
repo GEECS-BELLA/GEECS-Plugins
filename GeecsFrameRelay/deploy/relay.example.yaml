@@ -1,0 +1,31 @@
+# A camera host's frame relay (FRAME_CONTRACT.md). The values are examples
+# shaped like the reference deployment; each host's real file lives with its
+# instance in the private facility repo. Rule numbers: GEECS-Plugins #1592.
+relay:
+  bind: 0.0.0.0
+  port: 8890
+  # Browser origins allowed besides the relay's own page (CORS).
+  origins: []
+  # The lab NIC and its negotiated speed (ethtool), recorded; the relay also
+  # reads the real speed at start and checks rule 7 against the lower.
+  lab_nic: eno1
+  link_mbps: 1000
+  margin: 0.2
+  # Optional: at most this many streams on the whole host (rule 4).
+  host_stream_cap: null
+cameras:
+  UC_Example_Camera:
+    pv: "experiment:uc_example_camera:PVA:OUTPUT"
+    pva_server: "127.0.0.1:5517"     # the camera IOC's EPICS_PVAS_SERVER_PORT
+    width: 1288
+    height: 728
+    bytes_per_pixel: 2
+    full_scale: 4095
+    acquisition_hz: 5                # the worst case a scan runs at
+    max_display_hz: 2                # rule 5: never above acquisition_hz
+    stream_cap: 3                    # rule 4
+    forms: [overview, region, full]  # rule 6; none listed: overview only
+    min_bin: 2
+    bin_mode: peak
+    compression_ratio: 1.0           # rule 7: 1.0 until measured
+    mjpeg_mbps: 0
