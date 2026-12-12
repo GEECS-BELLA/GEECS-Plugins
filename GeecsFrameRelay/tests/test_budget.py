@@ -58,6 +58,8 @@ def test_the_display_default_is_2_hz_or_a_slower_acquisition() -> None:
 def test_settings_that_break_a_rule_are_refused() -> None:
     with pytest.raises(ValidationError, match="rule 5"):
         make_settings(acquisition_hz=1, max_display_hz=2)
+    with pytest.raises(ValidationError, match="ceiling"):
+        make_settings(acquisition_hz=30, max_display_hz=10)
     with pytest.raises(ValidationError, match="never binned"):
         make_settings(critical=True, forms=["overview", "full"])
     with pytest.raises(ValidationError, match="forms"):
