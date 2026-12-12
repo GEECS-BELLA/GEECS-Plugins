@@ -45,3 +45,8 @@ footer { padding: .6rem 1.5rem; color: var(--slate); font-size: .875rem; }
 .panel-group header { padding: .75rem 1rem; gap: .5rem; flex-wrap: wrap; }
 .panel-group .canvas > div { margin: 0 auto; }
 @media (max-width: 1010px) { .panel-group { grid-template-columns: minmax(0, 1fr); } }
+
+.select-region { display: block; width: 100%; height: 100%; padding: 0; cursor: pointer;
+  border: 2px solid transparent; border-radius: 3px; background: transparent; }
+.select-region[aria-pressed="true"] { border-color: var(--accent); }
+.select-region:focus-visible { outline: 2px dashed var(--accent); outline-offset: 2px; }

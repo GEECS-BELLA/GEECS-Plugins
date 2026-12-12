@@ -424,3 +424,43 @@ def test_a_shared_roles_axis_and_an_axis_roles_lack_of_one_are_refused(bind: dic
     kind = "group" if "group" in bind else ("select" if bind["role"] == "mode" else "setpoint")  # fmt: skip
     with pytest.raises(ScreenError, match=why):
         resolve_screen(screen({"kind": kind, "bind": bind}), load_families(), LOOPS, NativeDevices.model_validate({"devices": {}}))  # fmt: skip
+
+
+def test_ir_selector_requires_existing_top_level_detail():
+    from geecs_schemas.screen_ir import screen_bindings
+
+    geometry = {"x": 0, "y": 0, "width": 100, "height": 100}
+    select = {
+        "id": "select",
+        "type": "geecs-select",
+        "props": {"label": "Select", "shows": ["detail"]},
+        "geometry": geometry,
+    }
+    detail = {
+        "id": "detail",
+        "type": "text-label",
+        "geometry": geometry,
+        "props": {"text": "Detail"},
+    }
+    doc = {
+        "id": "example",
+        "kind": "screen",
+        "schemaVersion": "1.0",
+        "macros": [],
+        "metadata": {
+            "title": "Example",
+            "source": {"type": "example"},
+            "size": {"width": 100, "height": 100},
+        },
+        "root": {
+            "id": "canvas",
+            "type": "absolute-canvas",
+            "props": {},
+            "geometry": geometry,
+            "children": [select, detail],
+        },
+    }
+    assert screen_bindings(doc) == set()
+    select["props"]["shows"] = ["missing"]
+    with pytest.raises(ValueError, match="top-level"):
+        screen_bindings(doc)

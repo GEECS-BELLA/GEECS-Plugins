@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState } from 'react';
 import { widgetRegistry } from '@slaclab/canopy-screen-widgets';
 
+import { SelectRegion } from './SelectableScreen.jsx';
 import nozzle from './illustrations/nozzle.svg';
 import blade from './illustrations/blade.svg';
 import plume from './illustrations/plume.svg';
@@ -100,6 +101,6 @@ function Control({ props }) {
 export function registerScreenWidgets() {
   widgetRegistry.register({ type: 'PVTextDisplay', component: Readout });
   for (const [type, component] of Object.entries({
-    'geecs-unknown': UnknownShape, 'geecs-readout': Readout, 'geecs-set': Control, 'geecs-command': Control, 'geecs-scaled-path': ScaledPath, 'geecs-illustration': Illustration,
+    'geecs-select': SelectRegion, 'geecs-unknown': UnknownShape, 'geecs-readout': Readout, 'geecs-set': Control, 'geecs-command': Control, 'geecs-scaled-path': ScaledPath, 'geecs-illustration': Illustration,
   })) widgetRegistry.register({ type, component });
 }
