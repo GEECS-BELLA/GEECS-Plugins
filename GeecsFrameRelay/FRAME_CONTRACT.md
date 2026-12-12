@@ -39,7 +39,7 @@ values or display levels (never carried).
 | `bin` | integer, at least the camera's `min_bin` | the camera's `min_bin` |
 | `bin_mode` | `peak`, `mean` | the camera's `bin_mode` |
 | `region` | `x,y,w,h` in sensor pixels | required when `form=region` |
-| `rate` | hertz, above 0 | the camera's `max_display_hz` |
+| `rate` | hertz, above 0; served at most at the camera's `max_display_hz`, itself at most 5 Hz | the camera's `max_display_hz` |
 | `who` | up to 64 printable characters | empty |
 | `since` | a frame token | none |
 <!-- /pinned:query -->
@@ -118,8 +118,10 @@ by `POST /release?viewer=<id>`.
 
 ## Rate and newest frame
 
-A camera's display rate is capped by its settings (default 2 Hz) and never
-above its acquisition rate. The relay encodes each form at most once per
+A camera's display rate is capped by its settings (default 2 Hz, or the
+acquisition rate when slower), never above its acquisition rate, and never
+above <!-- pinned:ceiling -->5<!-- /pinned:ceiling --> Hz for any viewer of
+any camera: settings that ask for more are refused at start. The relay encodes each form at most once per
 period for all its viewers, keeps only the newest frame, and sends a viewer
 no new frame within one period of its last: a viewer that polls faster gets
 204.

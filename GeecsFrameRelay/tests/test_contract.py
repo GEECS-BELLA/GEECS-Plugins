@@ -45,3 +45,9 @@ def test_refusal_keys() -> None:
 def test_forms_modes_and_encodings_are_named_on_the_page() -> None:
     for word in contract.FORMS + contract.BIN_MODES + contract.ENCODINGS:
         assert f"`{word}`" in PAGE
+
+
+def test_the_rate_ceiling() -> None:
+    ceiling = re.search(r"<!-- pinned:ceiling -->(.*?)<!-- /pinned:ceiling -->", PAGE)
+    assert ceiling
+    assert float(ceiling.group(1)) == contract.MAX_RATE_HZ

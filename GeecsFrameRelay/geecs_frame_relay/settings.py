@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from geecs_frame_relay.contract import BIN_MODES, FORMS
+from geecs_frame_relay.contract import BIN_MODES, FORMS, MAX_RATE_HZ
 
 #: The stream cap per camera when the settings name none (rule 4).
 DEFAULT_STREAM_CAP = 3
@@ -63,6 +63,11 @@ class Camera(BaseModel):
     def _rules(self) -> Camera:
         if self.max_display_hz is None:
             self.max_display_hz = min(DEFAULT_DISPLAY_HZ, self.acquisition_hz)
+        if self.max_display_hz > MAX_RATE_HZ:
+            raise ValueError(
+                f"max_display_hz {self.max_display_hz} is above the "
+                f"{MAX_RATE_HZ:g} Hz ceiling for any viewer (rule 5)"
+            )
         if self.max_display_hz > self.acquisition_hz:
             raise ValueError(
                 f"max_display_hz {self.max_display_hz} is above acquisition_hz "

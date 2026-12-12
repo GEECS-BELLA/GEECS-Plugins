@@ -54,5 +54,10 @@ REFUSAL_KEYS = ("refused", "camera", "cap", "holders", "retry_after_s")
 #: The keys of each holder in a refusal.
 HOLDER_KEYS = ("who", "address", "form", "since")
 
+#: Rule 5's ceiling: no viewer stream of any camera is served faster than
+#: this, whatever its settings or its acquisition rate (the maintainer,
+#: 2026-12-12).
+MAX_RATE_HZ = 5.0
+
 #: The body's only pixel type in 0.1.
 DTYPE = "uint16"

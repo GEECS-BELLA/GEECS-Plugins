@@ -256,3 +256,12 @@ async def test_an_unbinned_overview_says_none(relay) -> None:
     await ctx.post(PV, frame(PIXELS))
     resp = await _get(client, "a", bin="1")
     assert resp.headers["X-Frame-Bin-Mode"] == "none"
+
+
+async def test_a_request_above_the_ceiling_is_served_at_most_5_hz(relay) -> None:
+    client, ctx, _ = await relay(acquisition_hz=30, max_display_hz=5)
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS))
+    resp = await _get(client, "a", form="full", rate="30")
+    assert resp.headers["X-Frame-Rate"] == "5"
+    assert "rate" in resp.headers["X-Frame-Clamped"]
