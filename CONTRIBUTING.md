@@ -355,7 +355,7 @@ CI (`.github/workflows/unit-tests.yml`, one Ubuntu job) runs: root
 from the **root env**, and GeecsWebTheme, GeecsLogbook, GeecsScanner,
 GeecsControlRoom, GeecsConfigurator, GeecsAnalysisWorker, GEECS-DataPortal, GEECS-Core, GeecsCAGateway, GeecsBluesky (pure unit
 tests, `qs-client` extra included), GEECS-Interlocks, GEECS-MCP,
-GeecsPvaGateway and GeecsLiveAnalysis each from its **own env**. Not in CI — run locally via `scripts/check.sh` when
+GeecsPvaGateway, GeecsLiveAnalysis and GeecsFrameRelay each from its **own env**. Not in CI — run locally via `scripts/check.sh` when
 touching it: GEECS-LogTriage. Everything is hermetic — no lab network, no
 hardware. One package publishes an image:
 `.github/workflows/live-analysis-image.yml` builds and smoke-tests

@@ -1,0 +1,33 @@
+[tool.poetry]
+name = "geecs-frame-relay"
+version = "0.1.0"
+description = "The frame relay: a camera host's watched cameras, by form and rate, to viewers on the lab network (FRAME_CONTRACT.md)"
+authors = ["GEECS-BELLA"]
+readme = "README.md"
+packages = [{ include = "geecs_frame_relay" }]
+include = ["geecs_frame_relay/static/*"]
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.12"
+aiohttp = ">=3.10,<4"
+numpy = ">=2.0,<3.0"
+# The source: one PVA monitor per watched camera on its raw NTNDArray.
+p4p = ">=4.2"
+pydantic = "^2.0"
+pyyaml = "^6.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = ">=8.0"
+pytest-aiohttp = ">=1.0"
+
+[tool.poetry.scripts]
+geecs-frame-relay = "geecs_frame_relay.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

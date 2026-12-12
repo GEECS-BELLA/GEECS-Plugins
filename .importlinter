@@ -41,6 +41,7 @@ root_packages =
     geecs_configurator
     geecs_analysis_worker
     geecs_live_analysis
+    geecs_frame_relay
 include_external_packages = True
 exclude_type_checking_imports = True
 
@@ -624,3 +625,32 @@ source_modules =
     geecs_live_analysis
 forbidden_modules =
     geecs_data_utils.testing
+
+[importlinter:contract:frame-relay-edges]
+name = GeecsFrameRelay imports nothing in the repo: its image builds from its own folder, and its contract is a document (FRAME_CONTRACT.md), never a library
+type = forbidden
+source_modules =
+    geecs_frame_relay
+forbidden_modules =
+    geecs_core
+    geecs_data_utils
+    geecs_schemas
+    geecs_web_theme
+    logmaker_4_googledocs
+    geecs_analysis
+    scan_analysis
+    geecs_bluesky
+    geecs_ca_gateway
+    geecs_pva_gateway
+    geecs_archiver
+    geecs_canopy
+    geecs_log_triage
+    geecs_scanner
+    geecs_portal
+    geecs_logbook
+    geecs_control_room
+    geecs_interlocks
+    geecs_mcp
+    geecs_configurator
+    geecs_analysis_worker
+    geecs_live_analysis
