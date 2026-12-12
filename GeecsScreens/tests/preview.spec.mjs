@@ -129,6 +129,10 @@ test('validates widget contracts and fixture bindings', () => {
     props: { label: 'Select control', shows: ['absent'] } };
   screen.root.children.push(selector);
   expect(() => checkDocuments(screen, fixtures)).toThrow(/top-level/);
+  selector.props.shows = [set.id];
+  screen.formulas = [{ name: 'origin', expression: 's', bindings: { s: set.props.readback } }];
+  selector.rules = [{ id: 'move', name: 'move', formula: 'origin', targetProperty: 'x', default: 0 }];
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/false schema|boolean schema/);
   screen.root.children.pop();
   set.props.target += '_typo';
   expect(() => checkDocuments(screen, fixtures)).toThrow(/No fixture declares/);
