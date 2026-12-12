@@ -19,7 +19,9 @@ values or display levels (never carried).
   settings file names it.
 - `viewer` is an opaque id the viewer chooses, one per open view. One
   viewer receiving one form of one camera is one **stream**. A viewer that
-  changes form keeps its stream.
+  changes form keeps its stream, and its rate: changing form gets no frame
+  sooner. One client may open several streams under several ids; the caps
+  count streams, whoever holds them.
 - `who` is a free-text label (an operator's name, a page), shown in a
   refusal to whoever is refused. It is not authentication, and the origin
   allow-list is not access control (a request without an `Origin` header
@@ -39,7 +41,7 @@ values or display levels (never carried).
 | `bin` | integer, at least the camera's `min_bin` | the camera's `min_bin` |
 | `bin_mode` | `peak`, `mean` | the camera's `bin_mode` |
 | `region` | `x,y,w,h` in sensor pixels | required when `form=region` |
-| `rate` | hertz, above 0; served at most at the camera's `max_display_hz`, itself at most 5 Hz | the camera's `max_display_hz` |
+| `rate` | hertz, above 0; served at most at the camera's cap ("Rate and newest frame") | the camera's `max_display_hz` |
 | `who` | up to 64 printable characters | empty |
 | `since` | a frame token | none |
 <!-- /pinned:query -->

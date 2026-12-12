@@ -258,10 +258,13 @@ async def test_an_unbinned_overview_says_none(relay) -> None:
     assert resp.headers["X-Frame-Bin-Mode"] == "none"
 
 
-async def test_a_request_above_the_ceiling_is_served_at_most_5_hz(relay) -> None:
-    client, ctx, _ = await relay(acquisition_hz=30, max_display_hz=5)
+async def test_switching_forms_never_beats_the_5_hz_ceiling(relay) -> None:
+    """Inside 1/5 s of its last frame a stream gets nothing, even on a new form."""
+    client, ctx, r = await relay(acquisition_hz=30, max_display_hz=5)
     await _get(client, "a", form="full")
     await ctx.post(PV, frame(PIXELS))
-    resp = await _get(client, "a", form="full", rate="30")
-    assert resp.headers["X-Frame-Rate"] == "5"
-    assert "rate" in resp.headers["X-Frame-Clamped"]
+    assert (await _get(client, "a", form="full", rate="30")).status == 200
+    stream = r.cameras["CAM"].streams["a"]
+    stream.last_sent -= 0.195  # past the 0.95 slack of a 5 Hz period, inside 1/5 s
+    resp = await _get(client, "a", form="region", region="0,0,2,2", rate="30")
+    assert resp.status == 204

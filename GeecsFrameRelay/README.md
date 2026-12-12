@@ -10,8 +10,9 @@ and its nine rules are GEECS-Plugins #1592.
 - At most `stream_cap` streams per camera (default 3), optionally
   `host_stream_cap` per host; one more is refused with the holders named
   (rule 4).
-- A display-rate cap per camera, never above its acquisition rate (default
-  2 Hz), and newest frame only (rules 5 and 8).
+- A display-rate cap per camera, never above its acquisition rate and never
+  above 5 Hz for any viewer (default 2 Hz), and newest frame only (rules 5
+  and 8).
 - The forms each camera allows: `full`, `region`, a binned `overview`
   (rule 6). Compression (gzip level 1) happens here.
 - Before it serves, the host's worst-case scan writes, viewers and MJPEG

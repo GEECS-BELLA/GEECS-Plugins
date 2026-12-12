@@ -22,7 +22,13 @@ from typing import Any
 
 from aiohttp import web
 
-from geecs_frame_relay.contract import BIN_MODES, DTYPE, HEADERS, VERSION
+from geecs_frame_relay.contract import (
+    BIN_MODES,
+    DTYPE,
+    HEADERS,
+    MAX_RATE_HZ,
+    VERSION,
+)
 from geecs_frame_relay.frames import (
     Encoded,
     Form,
@@ -418,7 +424,8 @@ class Relay:
         cam.start(self.context)  # again, after a monitor that finished
         now = time.monotonic()
         # The stream's own rate first: inside its period nothing is rendered.
-        if now - stream.last_sent < RATE_SLACK / rate:
+        # The slack never takes a stream past the ceiling, even across forms.
+        if now - stream.last_sent < max(RATE_SLACK / rate, 1 / MAX_RATE_HZ):
             return web.Response(status=204, headers=headers)
         out = await cam.frame(form, self.slots)
         enc, token = out.encoded, out.token
