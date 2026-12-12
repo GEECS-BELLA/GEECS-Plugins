@@ -1005,7 +1005,7 @@ def test_the_delay_generator_family_is_the_contracts_names() -> None:
     assert dg.kind == "setpoint_device" and not dg.per_axis and not dg.actions
     channels, outputs = "ABCDEFGH", ["T0", "A", "B", "AB", "C", "D", "CD", "EF", "GH"]
     want = {"Unverified_RBV", "Error_RBV", "ErrorMessage_RBV"}
-    want |= {f"{c}:{s}" for c in channels for s in ("Delay", "Delay_RBV", "Delay_RBV:TOL", "Reference_RBV")}  # fmt: skip
+    want |= {f"{c}:{s}" for c in channels for s in ("Delay_RBV", "Delay_RBV:TOL", "Reference_RBV")}  # fmt: skip
     want |= {f"{o}:{s}_RBV" for o in outputs for s in ("Amplitude", "Offset", "Polarity", "Load", "Mode")}  # fmt: skip
     want |= {f"Trigger{s}_RBV" for s in ("Source", "Level", "Slope", "Load", "Rate")}
     assert {r.suffix for r in dg.roles} == want
@@ -1014,9 +1014,13 @@ def test_the_delay_generator_family_is_the_contracts_names() -> None:
         assert dg.setpoint_for(f"{c}:Delay_RBV") == f"{c}:Delay"
         assert dg.tolerance_for(f"{c}:Delay_RBV") == f"{c}:Delay_RBV:TOL"
         assert dg.role(f"{c.lower()}_delay_tol").read_mode == "once"
-    # every other setting reads its readback and writes its setpoint, and confirms no set
-    others = [r for r in dg.roles if r.writable and not r.name.endswith("_delay")]
-    assert all(r.suffix == f"{r.write}_RBV" and r.tolerance_by is None for r in others)
+        # a delay reads its readback, never the setpoint record: a DG535's reads UDF INVALID until written
+        delay = dg.role(f"{c.lower()}_delay")
+        assert (delay.suffix, delay.readback) == (f"{c}:Delay_RBV", delay.name)
+    # every setting reads its readback and writes its setpoint; only a delay confirms a set
+    writable = [r for r in dg.roles if r.writable]
+    assert all(r.suffix == f"{r.write}_RBV" for r in writable)
+    assert all((r.tolerance_by is None) != r.name.endswith("_delay") for r in writable)
     # the verified flag is the one fault bit: a set waits on it
     assert [r.suffix for r in dg.roles if r.fault] == ["Unverified_RBV"]
     assert not any(r.archive for r in dg.roles if r.text)

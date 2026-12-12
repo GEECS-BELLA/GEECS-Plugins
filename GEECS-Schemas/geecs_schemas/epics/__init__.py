@@ -366,7 +366,14 @@ class SetpointDevice(_NativeEntry):
                 raise ValueError(refusal)
         for record in self.readbacks:
             role = by_suffix.get(record)
-            if role is not None and role.type != "readback":
+            # A setpoint role that names itself as its readback reads the readback
+            # record and writes elsewhere (a delay generator's <CH>:Delay_RBV).
+            reads_itself = (
+                role is not None
+                and role.type == "setpoint"
+                and role.readback == role.name
+            )
+            if role is not None and role.type != "readback" and not reads_itself:
                 raise ValueError(
                     f"readback {record!r}: family {family.template!r} has it as a "
                     f"{role.type}, not a readback"
