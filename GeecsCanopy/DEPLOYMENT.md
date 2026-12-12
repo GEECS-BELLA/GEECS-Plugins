@@ -376,8 +376,10 @@ bundle and matching config together, and the previous service versions
 if changed. Open each restored home entry and check a readback again.
 Keep both revisions of the config checkout and bundle until this passes.
 
-For the live transport rail, install the site's `transport.overview.json`
-beside the bundle's `transport.html` and `config.json`. Its panel names
-resolve against the configured experiment. Open each group and its standalone
-destinations before sharing the transport URL. Restore the previous manifest
-with its bundle on rollback.
+For the live transport rail, install the site's `transport.overview.json` and
+each referenced `<name>.assembly.json` beside `transport.html` and `config.json`.
+Standalone and assembly child screen names resolve against the configured
+experiment. Open each standalone destination, group, and assembly. Check that
+every expected child opens and displays its readback before sharing the URL.
+On rollback, restore the previous overview and its matching assembly manifests
+with the previous bundle and config. Reopen the restored destinations.

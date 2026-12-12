@@ -2,16 +2,16 @@ import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { offlineOverview, overviewScreens } from '../overview.mjs';
+import { parseOverview } from '../overview.mjs';
 import { loadOverview } from '../check.mjs';
 
 test('overview validation identifies offline assemblies and malformed manifests', () => {
   const overview = { title: 'Bench', initial: 'pair', elements: [{ label: 'Station', assembly: 'pair' }] };
-  expect(() => overviewScreens(overview)).toThrow(/Station:.*offline only/);
-  expect(() => offlineOverview(null)).toThrow(/overview title and elements/);
-  expect(() => offlineOverview({ ...overview, elements: {} })).toThrow(/overview title and elements/);
+  expect(parseOverview(overview).assemblies.has('pair')).toBe(true);
+  expect(() => parseOverview(null)).toThrow(/overview title and elements/);
+  expect(() => parseOverview({ ...overview, elements: {} })).toThrow(/overview title and elements/);
   overview.elements[0].screen = 'other';
-  expect(() => offlineOverview(overview)).toThrow(/Station:.*one sibling assembly/);
+  expect(() => parseOverview(overview)).toThrow(/Station:.*one sibling assembly/);
 });
 
 test('an overview resolves ordered, reusable screens with isolated fixture selection', async ({ page }) => {
