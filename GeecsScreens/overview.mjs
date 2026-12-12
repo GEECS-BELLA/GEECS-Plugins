@@ -38,13 +38,14 @@ export function parseOverview(document, { offline = false } = {}) {
   return { overview: { ...document, elements }, names, assemblies };
 }
 
-export function validateAssembly(name, document, { offline = true } = {}) {
+export function validateAssembly(name, document, { offline = false } = {}) {
   const namePattern = offline ? siblingName : liveName;
   const { title, components } = document ?? {};
   if (typeof title !== 'string' || !title.trim() || !Array.isArray(components) || !components.length ||
       components.some(id => typeof id !== 'string' || !namePattern.test(id)) ||
       new Set(components).size !== components.length) {
-    throw new Error(name + ': expected an assembly title and a nonempty list of unique sibling screen names');
+    const expected = offline ? 'unique sibling screen names' : 'unique experiment screen names';
+    throw new Error(name + ': expected an assembly title and a nonempty list of ' + expected);
   }
   return { title, components };
 }

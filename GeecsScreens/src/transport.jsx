@@ -10,7 +10,7 @@ const commandLocks = new Map();
 async function loadAssembly(name, signal) {
   const response = await fetch('./' + encodeURIComponent(name) + '.assembly.json', { cache: 'no-store', signal });
   if (!response.ok) throw new Error('Assembly unavailable (HTTP ' + response.status + ')');
-  return validateAssembly(name, await response.json(), { offline: false });
+  return validateAssembly(name, await response.json());
 }
 
 function Panel({ config, name, operator, assembly = false }) {

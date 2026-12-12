@@ -45,7 +45,7 @@ export async function loadOverview(path, watch = () => {}) {
       continue;
     }
     const manifest = JSON.parse(await readFile(sibling(name, '.assembly.json'), 'utf8'));
-    const { title, components } = validateAssembly(name, manifest);
+    const { title, components } = validateAssembly(name, manifest, { offline: true });
     components.forEach(registerScreen);
     watch([...files]);
     const children = [];

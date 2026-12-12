@@ -55,26 +55,35 @@ test('live drawing composes assembly and blade travel in absolute IR coordinates
 test('retry recovers a child without reloading its healthy sibling', async ({ page }) => {
   const layout = { title: 'Bench', initial: 'pair', elements: [{ label: 'Station', assembly: 'pair' }] };
   const screen = JSON.parse(await readFile(new URL('../examples/steering-s1.screen.json', import.meta.url)));
+  const fixtures = JSON.parse(await readFile(new URL('../examples/steering-s1.fixtures.json', import.meta.url)));
+  const reads = Object.keys(fixtures.channels);
   const requests = [];
+  let opened = 0, closed = 0;
   await page.route('**/config.json', r => r.fulfill({ json: { base: '', experiment: 'Bench', readKey: 'fixture' } }));
   await page.route('**/transport.overview.json', r => r.fulfill({ json: layout }));
   await page.route('**/pair.assembly.json', r => r.fulfill({ json: { title: 'Bench pair', components: ['Left_A', 'Right_B'] } }));
   await page.route('**/screens/Bench/state*', r => r.fulfill({ json: { experiment: 'Bench', devices: {} } }));
-  await page.routeWebSocket('**/hare/v1/ws/pvs*', () => {});
+  await page.routeWebSocket('**/hare/v1/ws/pvs*', socket => {
+    opened++;
+    socket.onClose(() => { closed++; });
+  });
   await page.route('**/documents/*', r => {
     const name = r.request().url().split('/').pop();
     const missing = name === 'Left_A' && !requests.includes(name);
     requests.push(name);
     if (missing) return r.fulfill({ status: 404, json: { detail: 'Screen unavailable' } });
-    return r.fulfill({ json: { experiment: 'Bench', reads: [], targets: [],
+    return r.fulfill({ json: { experiment: 'Bench', reads, targets: [],
       screen: { ...screen, metadata: { ...screen.metadata, title: name } } } });
   });
   await page.goto('/transport.html');
   const pair = page.getByRole('region', { name: 'Bench pair' });
   await expect(pair.getByRole('alert')).toContainText('Left_A');
   await expect(pair.getByRole('heading', { name: 'Right_B' })).toBeVisible();
+  await expect.poll(() => opened).toBe(1);
   await pair.getByRole('button', { name: 'Retry Left_A' }).click();
   await expect(pair.getByRole('heading')).toHaveText(['Bench pair', 'Left_A', 'Right_B']);
   await expect(pair.getByRole('alert')).toHaveCount(0);
+  await expect.poll(() => opened).toBe(2);
+  expect(closed).toBe(0);
   expect(requests.sort()).toEqual(['Left_A', 'Left_A', 'Right_B']);
 });

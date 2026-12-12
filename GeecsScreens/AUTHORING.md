@@ -177,14 +177,15 @@ The sibling file `diagnostic-station.assembly.json` lists its child screens in d
 ```
 
 For offline preview, place each child's ordinary `.screen.json` and `.fixtures.json` beside the overview.
-Use unique lowercase, hyphen-separated child names within each assembly. Other
+In offline fixtures, use unique lowercase, hyphen-separated child names. Other
 assemblies can reference the same child. Each child renders its own fixture picker
 and keeps its own simulated state. Reload restores the last selected child's fixture.
 Run `pnpm check` and `pnpm preview` on the overview as usual.
 
 In the live viewer the site supplies the assembly manifest beside
 `transport.overview.json`. Its child names resolve through the configured
-experiment's Canopy documents route, just like standalone panels. Each child
+experiment's Canopy documents route, just like standalone panels. Use the exact
+experiment screen names, including any uppercase letters or underscores. Each child
 loads independently. If one document fails to load, its error names the child
 and Retry reloads that child. Other panels keep their readings, drafts and
 operator. Assembly manifests contain names only and use no display key.
