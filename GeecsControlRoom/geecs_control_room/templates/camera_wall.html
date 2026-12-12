@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Camera wall{% endblock %}
+{% block crumbs %}<span>Camera wall</span>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ root }}/static/camera_wall.css">{% endblock %}
+{% block body %}
+<main class="camera-wall{% if tiles|length > 4 %} wide{% endif %}" aria-label="Camera wall">
+  {% for tile in tiles %}
+  <article class="panel" data-frame-url="{{ tile.url }}">
+    <header>{% if tile.name %}<a href="{{ root }}/device/camera/{{ tile.name|urlencode }}">{{ tile.label }}</a>{% else %}{{ tile.label }}{% endif %}
+      <span class="spacer"></span><span class="chip" data-state="unknown">Connecting</span></header>
+    <canvas hidden aria-label="{{ tile.label }} image"></canvas>
+    <footer class="age">Waiting for first frame</footer>
+  </article>
+  {% endfor %}
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="{{ root }}/static/camera_rules.js" defer></script>
+<script src="{{ root }}/static/camera_wall.js" defer></script>
+{% endblock %}

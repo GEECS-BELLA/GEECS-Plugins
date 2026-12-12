@@ -1,0 +1,22 @@
+[
+  {
+    "label": "Amp 2 input",
+    "name": "UC_Amp2_IR_input",
+    "url": "http://127.0.0.1:8891/frame/UC_Amp2_IR_input"
+  },
+  {
+    "label": "Amp 3 input",
+    "name": "UC_Amp3_IR_input",
+    "url": "http://127.0.0.1:8891/frame/UC_Amp3_IR_input"
+  },
+  {
+    "label": "Amp 4 input",
+    "name": "UC_Amp4_IR_input",
+    "url": "http://127.0.0.1:8891/frame/UC_Amp4_IR_input"
+  },
+  {
+    "label": "Amp 4 output",
+    "name": "UC_Amp4_IR_output",
+    "url": "http://127.0.0.1:8891/frame/UC_Amp4_IR_output"
+  }
+]

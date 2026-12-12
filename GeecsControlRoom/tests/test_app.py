@@ -89,3 +89,18 @@ def test_every_polled_read_answers_inside_the_page_timeout() -> None:
         assert 2 * READ_TIMEOUT_S < 1.5 * poll_s and SCANNER_TIMEOUT_S < 1.5 * poll_s, (
             page
         )
+
+
+def test_wall_manifest_failure_is_local_to_the_wall(tmp_path):
+    from geecs_control_room.app import create_app
+
+    path = tmp_path / "wall.json"
+    settings = Settings.from_env(_ENV | {"GEECS_CONTROL_ROOM_CAMERA_WALL": str(path)})
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/camera-wall").status_code == 503
+        assert client.get("/healthz").is_success
+        path.write_text('[{"label":"Input","url":"http://camera.test/frame/input"}]')
+        html = client.get("/camera-wall", headers={"X-Forwarded-Prefix": "/room"}).text
+        assert 'data-frame-url="http://camera.test/frame/input"' in html
+        assert 'src="/room/static/camera_wall.js"' in html
+        assert "/device/camera/" not in html

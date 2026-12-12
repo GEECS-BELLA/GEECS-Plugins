@@ -1,0 +1,17 @@
+.camera-wall {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .6rem;
+  padding: .6rem;
+}
+.camera-wall canvas {
+  display: block;
+  width: 100%;
+  height: clamp(12rem, calc(50vh - 8rem), 60rem);
+  object-fit: contain;
+}
+.camera-wall canvas[hidden] { visibility: hidden; }
+.camera-wall footer { padding: .35rem .75rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 45rem) { .camera-wall { grid-template-columns: 1fr; } }
+
+@media (min-width: 65rem) { .camera-wall.wide { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
