@@ -196,3 +196,12 @@ An offline fixture can declare an `echo` mapping from a command target to a nume
 readback to model an immediate response. Only an accepted preview command updates
 that local value. Switching fixtures resets the simulation. Other fixtures retain
 their supplied readbacks, including after a command.
+
+### Categorical alarm readouts
+
+A `geecs-readout` can give specific integer values a label under EPICS MAJOR
+severity using `"majorLabels": {"3": "Position conflict"}`. Only a connected,
+current sample can supply that label. Unmapped MAJOR values, INVALID and
+disconnection show Unknown. Drawings and controls still treat the input as
+unavailable. For an offline MAJOR case, use an unknown fixture channel with
+`"majorValue": 3`; omit that field for missing feedback.

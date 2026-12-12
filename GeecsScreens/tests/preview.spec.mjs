@@ -162,3 +162,27 @@ test('both supported readout widgets display text from fixtures', async ({ page 
   await expect(page.getByLabel('Status',{exact:true})).toHaveText('Ready');
   await expect(page.getByLabel('SIM:STATUS')).toHaveText('Ready');
 });
+
+test('a categorical MAJOR label belongs only to its opted-in readout', async ({ page }) => {
+  const screen = example('screen');
+  const address = 'geecs://Slide/position';
+  const readout = { id: 'position', type: 'geecs-readout',
+    geometry: { x: 0, y: 0, width: 200, height: 24 },
+    props: { pv: address, label: 'Slide position', majorLabels: { 3: 'Position conflict' } } };
+  screen.root.children = [readout, { ...readout, id: 'plain',
+    geometry: { ...readout.geometry, y: 30 }, props: { pv: address, label: 'Plain position' } }];
+  screen.formulas = [];
+  const fixtures = [3, 2, undefined].map((majorValue, index) => ({
+    name: ['Both switches', 'Unmapped alarm', 'Lost input'][index],
+    targets: [], channels: { [address]: { value: 0, state: 'unknown', units: '', precision: 0, majorValue } },
+  }));
+  checkDocuments(screen, fixtures);
+  await page.route('**/preview-documents.json', route => route.fulfill({ json: { screen, fixtures } }));
+  await page.goto('/');
+  await expect(page.getByLabel('Slide position')).toHaveText('Position conflict');
+  await expect(page.getByLabel('Plain position')).toHaveText('Unknown');
+  for (const name of ['Unmapped alarm', 'Lost input']) {
+    await choose(page, name);
+    await expect(page.getByLabel('Slide position')).toHaveText('Unknown');
+  }
+});

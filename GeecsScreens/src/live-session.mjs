@@ -66,7 +66,7 @@ export function openSession(config, document, onChange, commandLocks) {
   function sample(address) {
     const pv = pvName(address);
     const data = pv && hare.getSnapshot(pv);
-    if (!online || !data?.connected || data.displayValue === '---' || data.severity >= 2) return inactive;
+    if (!online || !data?.connected || data.displayValue === '---' || data.severity > 2) return inactive;
     const entry = address.startsWith('geecs://') && roleFor(devices, address);
     let value = data.value;
     if (entry?.text === 'char_array' && Array.isArray(value)) {
@@ -81,6 +81,10 @@ export function openSession(config, document, onChange, commandLocks) {
     const roleState = entry && (entry.verdict ?? fallback);
     const verdict = roleState === 'live' && device.heartbeat ? device.heartbeat : roleState;
     if (verdict && !['stale', 'live'].includes(verdict)) return inactive;
+    if (data.severity === 2) {
+      if (verdict === 'stale' || !Number.isInteger(value)) return inactive;
+      return { ...inactive, majorValue: value };
+    }
     return {
       value,
       precision: Math.min(15, Math.max(0, data.precision || 0)),
