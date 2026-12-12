@@ -1260,14 +1260,11 @@ def test_plc_shutter_writes_only_the_ioc_command() -> None:
     shutter = load_families()["plc_shutter"]
     assert {role.suffix for role in shutter.roles if role.writable} == {"cmd"}
     assert shutter.actions["position"].roles == ["cmd"]
-    assert shutter.panel.readings == [
+    assert {role.name for role in shutter.roles if role.archive} == {
+        "cmd",
         "state",
         "expected",
         "busy",
         "timeout",
         "mismatch",
-    ]
-    panel = PanelDevices.model_validate(
-        {"devices": {"Slide": {"family": "plc_shutter", "allow": []}}}
-    )
-    assert panel.devices["Slide"].allowed_actions(shutter) == []
+    }

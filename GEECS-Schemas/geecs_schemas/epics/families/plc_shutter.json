@@ -4,12 +4,12 @@
   "kind": "setpoint_device",
   "description": "A pneumatic slide with two limit switches, served by the plc_shutter.template IOC records. A command requests removal (0) or insertion (1). State is sensed independently: moving (0), inserted (1), removed (2), or conflicting switches (3). A command during a move can be ignored. Use state and timeout to judge the result.",
   "roles": [
-    {"name": "cmd", "suffix": "cmd", "type": "bit", "label": "Insert (1) or remove (0)", "writable": true},
-    {"name": "state", "suffix": "state", "type": "enum", "label": "Sensed position", "fields": ["SEVR", "STAT"]},
-    {"name": "expected", "suffix": "expected", "type": "enum", "label": "Expected position"},
-    {"name": "busy", "suffix": "busy", "type": "bit", "label": "Move in progress"},
-    {"name": "timeout", "suffix": "timeout", "type": "bit", "label": "Move timed out", "fields": ["SEVR", "STAT"]},
-    {"name": "mismatch", "suffix": "mismatch", "type": "bit", "label": "Position mismatch", "fields": ["SEVR", "STAT"]}
+    {"name": "cmd", "suffix": "cmd", "type": "bit", "label": "Insert (1) or remove (0)", "writable": true, "archive": true},
+    {"name": "state", "suffix": "state", "type": "enum", "label": "Sensed position", "fields": ["SEVR", "STAT"], "archive": true},
+    {"name": "expected", "suffix": "expected", "type": "enum", "label": "Expected position", "archive": true},
+    {"name": "busy", "suffix": "busy", "type": "bit", "label": "Move in progress", "archive": true},
+    {"name": "timeout", "suffix": "timeout", "type": "bit", "label": "Move timed out", "fields": ["SEVR", "STAT"], "archive": true},
+    {"name": "mismatch", "suffix": "mismatch", "type": "bit", "label": "Position mismatch", "fields": ["SEVR", "STAT"], "archive": true}
   ],
   "actions": {"position": {"label": "Request position", "roles": ["cmd"]}},
   "panel": {
