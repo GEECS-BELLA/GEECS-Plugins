@@ -259,6 +259,7 @@ def test_the_installed_families_load_by_template() -> None:
         "niusb_621x",
         "niusb_6525",
         "plc_dio",
+        "plc_shutter",
         "scope_contract",
         "spectrometer_contract",
         "tdk_zplus_chain",
@@ -1287,3 +1288,17 @@ def test_a_rail_group_or_a_trend_is_the_devices_or_an_axiss_never_both() -> None
     _refused({**_per_axis(**own), "panel": trend}, "trend 'Level' mixes shared roles with per-axis ones")  # fmt: skip
     # readings may name both: the device's are drawn once, an axis's in its pane
     FamilyFile.model_validate({**_per_axis(**own), "panel": {"readings": ["level", "mean"]}})  # fmt: skip
+
+
+def test_plc_shutter_writes_only_the_ioc_command() -> None:
+    shutter = load_families()["plc_shutter"]
+    assert {role.suffix for role in shutter.roles if role.writable} == {"cmd"}
+    assert shutter.actions["position"].roles == ["cmd"]
+    assert {role.name for role in shutter.roles if role.archive} == {
+        "cmd",
+        "state",
+        "expected",
+        "busy",
+        "timeout",
+        "mismatch",
+    }
