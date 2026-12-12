@@ -212,3 +212,16 @@ current sample can supply that label. Unmapped MAJOR values, INVALID and
 disconnection show Unknown. Drawings and controls still treat the input as
 unavailable. For an offline MAJOR case, use an unknown fixture channel with
 `"majorValue": 3`; omit that field for missing feedback.
+
+### Selectable regions
+
+Place a `geecs-select` widget directly on the root canvas. Give it a descriptive
+`label` and a `shows` array of top-level detail widget IDs. The first selector
+starts active. Selecting another reveals its details, including any commands;
+selection itself only changes the view. Selectors use fixed geometry.
+
+For offline feedback that differs from the command value, a fixture case can
+supply `responses` keyed by command target, then by canonical numeric value.
+For example, `{"geecs://Slide/cmd":{"0":{"geecs://Slide/position":2}}}`
+maps an accepted simulated command of 0 to position 2. Live feedback always
+comes from the configured readback.
