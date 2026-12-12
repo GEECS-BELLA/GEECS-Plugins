@@ -1,0 +1,32 @@
+{
+  "origins": [
+    "http://127.0.0.1:8700"
+  ],
+  "cameras": {
+    "UC_Amp2_IR_input": {
+      "pv": "bench:uc_amp2_ir_input:image",
+      "edge": 512,
+      "hz": 2,
+      "fullScale": 4095
+    },
+    "UC_Amp3_IR_input": {
+      "pv": "bench:uc_amp3_ir_input:image",
+      "edge": 512,
+      "hz": 2,
+      "fullScale": 4095
+    },
+    "UC_Amp4_IR_input": {
+      "pv": "bench:uc_amp4_ir_input:image",
+      "edge": 512,
+      "hz": 2,
+      "fullScale": 4095
+    },
+    "UC_Amp4_IR_output": {
+      "pv": "bench:uc_amp4_ir_output:image",
+      "edge": 512,
+      "hz": 2,
+      "fullScale": 4095
+    }
+  },
+  "localDiscovery": "127.0.0.1:5076"
+}

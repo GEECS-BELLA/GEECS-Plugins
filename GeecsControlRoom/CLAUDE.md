@@ -965,8 +965,11 @@ security.
 
 ## Settings
 
+The optional read-only camera wall uses the direct MJPG1 previews and on-demand native relay inspector in [the camera wall bench](scripts/camera_wall/README.md). Pixels travel directly from camera host to browser.
+
 | Key | Meaning |
 |---|---|
+| `GEECS_CONTROL_ROOM_CAMERA_WALL` | JSON layout path for the optional `/camera-wall` launcher entry |
 | `GEECS_CONTROL_ROOM_EXPERIMENT` | the experiment (unset: `GEECS_EXPERIMENT`) |
 | `GEECS_CONTROL_ROOM_CONFIGS_ROOT` | the configs repo root (unset: `GEECS_CONFIGS_ROOT`) |
 | `GEECS_CONTROL_ROOM_CANOPY_URL` | Canopy as this process reaches it |
