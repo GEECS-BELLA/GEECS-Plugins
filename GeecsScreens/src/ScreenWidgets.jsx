@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState } from 'react';
 import { widgetRegistry } from '@slaclab/canopy-screen-widgets';
 
-import './shutter.css';
+import './action-group.css';
 import { ActionGroup, SelectRegion } from './SelectableScreen.jsx';
 import nozzle from './illustrations/nozzle.svg';
 import blade from './illustrations/blade.svg';
@@ -74,7 +74,7 @@ function ScaledPath({ id, props, layout }) {
 
 function Control({ id, props }) {
   const feedback = useContext(ActionGroup);
-  const shutterAction = feedback?.members.includes(id) && props.value !== undefined;
+  const groupAction = feedback?.members.includes(id) && props.value !== undefined;
   const { channels, targets, locked, send } = useContext(ScreenContext);
   const [draft, setDraft] = useState('');
   const [reply, setReply] = useState('');
@@ -85,20 +85,20 @@ function Control({ id, props }) {
   async function submit(event) {
     event.preventDefault();
     if (disabled || (numeric && (!draft.trim() || !Number.isFinite(Number(draft))))) return;
-    if (shutterAction) { feedback.setLastAction(id); setReply(''); }
+    if (groupAction) { feedback.setLastAction(id); setReply(''); }
     const { code, message } = await send(props.target, numeric ? Number(draft) : props.value);
     setReply(message);
     if (numeric && ['accepted','attempted'].includes(code)) setDraft('');
   }
-  return <form className={shutterAction ? "fixture-control shutter-action" : "fixture-control"} onSubmit={submit}>
+  return <form className={groupAction ? "fixture-control group-action" : "fixture-control"} onSubmit={submit}>
     {numeric && <input type="number" aria-label={props.label} placeholder={sample.units} required
       step="any" min={props.min} max={props.max} disabled={!!disabled} value={draft}
       onChange={event => { setDraft(event.target.value); setReply(''); }} />}
-    <button aria-label={shutterAction ? props.label + ' ' + feedback.label : undefined} className={props.tone} disabled={!!disabled} type="submit" title={disabled ? reason : props.label}>{numeric ? 'Set' : props.label}</button>
+    <button aria-label={groupAction ? props.label + ' ' + feedback.label : undefined} className={props.tone} disabled={!!disabled} type="submit" title={disabled ? reason : props.label}>{numeric ? 'Set' : props.label}</button>
     {props.presets && <div className="draft-presets" aria-label="Draft values">{props.presets.map(value =>
       <button type="button" key={value} disabled={!!disabled} onClick={() => { setDraft(String(value)); setReply(''); }}>{value} {sample.units}</button>
     )}</div>}
-    <small role="status" title={disabled ? reason : reply}>{disabled ? reason : (!shutterAction || feedback.lastAction === id) ? reply : ''}</small>
+    <small role="status" title={disabled ? reason : reply}>{disabled ? reason : (!groupAction || feedback.lastAction === id) ? reply : ''}</small>
   </form>;
 }
 

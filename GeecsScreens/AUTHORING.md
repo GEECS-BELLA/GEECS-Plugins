@@ -215,6 +215,9 @@ unavailable. For an offline MAJOR case, use an unknown fixture channel with
 
 ### Selectable regions
 
+Click empty canvas or press Escape to clear the selection. Escape returns keyboard focus to the selector. Clearing a selection unmounts its details and discards any unsent draft. A selector may set `actionGroup` to the device name. Its fixed-value buttons then use compact full-width slots, include the device in their accessible names, and share one latest-action reply.
+
+
 Place a `geecs-select` widget directly on the root canvas. Give it a descriptive
 `label` and a `shows` array of top-level detail widget IDs. The first selector
 starts active. Selecting another reveals its details, including any commands;

@@ -26,7 +26,12 @@ test('generated shutter actions identify the device, isolate feedback and clear 
     const args = ['authoring/shutters.py',dir,dir];
     execFileSync('python3',args);
     execFileSync('python3',[...args,'--check']);
+    const family = JSON.parse(readFileSync('../GEECS-Schemas/geecs_schemas/epics/families/plc_shutter.json'));
+    expect(Object.keys(initial).sort()).toEqual(family.panel.readings.toSorted());
     const docs = await loadDocuments(join(dir,'synthetic.screen.json'));
+    const alarmReadouts = docs.screen.root.children.filter(widget => widget.props.majorLabels);
+    const alarmRoles = family.roles.filter(role => role.fields?.includes('SEVR')).map(role => role.name);
+    expect(alarmReadouts.map(widget => widget.props.pv).sort()).toEqual(alarmRoles.map(role => bindings[role]).sort());
     await page.route('**/preview-documents.json', route => route.fulfill({json:{
       screen:docs.screen, fixtures:expandFixtures(docs.fixtures),
     }}));
@@ -34,7 +39,7 @@ test('generated shutter actions identify the device, isolate feedback and clear 
     const insert=page.getByRole('button',{name:'Insert Test slide'});
     const retract=page.getByRole('button',{name:'Retract Test slide'});
     await insert.click();
-    await expect(page.locator('.shutter-action small').filter({hasText:'Accepted'})).toHaveCount(1);
+    await expect(page.locator('.group-action small').filter({hasText:'Accepted'})).toHaveCount(1);
     await retract.click();
     await expect(insert.locator('..').getByRole('status')).toBeEmpty();
     await expect(retract.locator('..').getByRole('status')).toContainText('Accepted');

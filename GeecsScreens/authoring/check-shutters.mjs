@@ -87,7 +87,7 @@ try {
       assert.equal(after[expectedLabel],position);
       for(const key of Object.keys(before))if(key!==label && key!==expectedLabel)assert.equal(after[key],before[key],key);
       const frame=widgets.get(device.symbol+'frame').geometry;
-      const reply=page.locator('.shutter-action small').filter({hasText:'Accepted'});
+      const reply=page.locator('.group-action small').filter({hasText:'Accepted'});
       assert.equal(await reply.count(),1,'one latest reply per shutter');
       const rb=await reply.boundingBox();
       const currentRoot=await page.locator('[data-testid="screen-root"]').boundingBox();
@@ -113,7 +113,7 @@ try {
   assert(blank,'Visible canvas has no empty area');
   await canvas.click({position:blank});
   assert.equal(await page.locator('.select-region[aria-pressed=true]').count(),0);
-  assert.equal(await page.locator('.shutter-action').count(),0);
+  assert.equal(await page.locator('.group-action').count(),0);
   assert.equal(await page.locator('footer').innerText(),footer);
   await snap('deselected');
   assert.deepEqual(errors,[]);

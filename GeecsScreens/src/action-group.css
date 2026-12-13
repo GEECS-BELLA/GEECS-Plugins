@@ -1,0 +1,16 @@
+/* Fit grouped commands and feedback inside the authored widget slots. */
+.fixture-control.group-action,
+.fixture-control.group-action > button {
+  box-sizing: border-box;
+  inline-size: 100%;
+  margin-inline: 0;
+}
+
+.fixture-control.group-action { gap: 1px; }
+.fixture-control.group-action > button { height: 30px; }
+.fixture-control.group-action > small {
+  line-height: 16px;
+  height: 17px;
+  overflow: auto;
+  white-space: nowrap;
+}
