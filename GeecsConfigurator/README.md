@@ -4,8 +4,12 @@ One editor over every GEECS-Schemas document in the configs repository: the
 catalogue of every registered kind (where it is kept, its tier, who reads it),
 every document of every file kind drawn from its JSON Schema by the theme's
 `form.js`, and validate, diff (with the strictest changed tier) and YAML on an
-unsaved edit. **Read-only for now**: saving (a commit, or a pull request for
-the maintainer tier) arrives with the commit path.
+unsaved edit; save, copy, create from blank and delete, each as the kind's
+tier says (a commit to main, or a pull request for the maintainer tier;
+`CLAUDE.md` § "Tiers: what the Save button does"); setups captured, diffed and applied through the
+scanner. Canopy Screen IR files (`<experiment>/screens/*.screen.json`,
+GeecsScreens) are checked by the same gate on every save but are not
+editable as forms here: edit them as files.
 
 ## Run
 
@@ -20,7 +24,7 @@ Settings (`geecs_configurator/settings.py`): `GEECS_CONFIGURATOR_CONFIGS_ROOT`
 root can be browsed), `_BIND` (127.0.0.1), `_PORT` (8800), `_CORS_ORIGINS`
 (the surfaces that embed the editor), `_TITLE`.
 
-## API (read-only)
+## API
 
 | Route | |
 |---|---|
@@ -34,6 +38,9 @@ root can be browsed), `_BIND` (127.0.0.1), `_PORT` (8800), `_CORS_ORIGINS`
 | `POST /api/yaml` | `{document}` → its YAML |
 | `POST /api/dry-run/{kind}?experiment=` | `{document}` → the kind's consumer check of the unsaved draft (the scanner's trigger-profile preflight, the archiver's `onboard --dry-run --policy`), or `ran: false` and why; a save runs it first and a refusal is its 422 |
 | `GET /api/readback?variable=` | one live readback of `Device:Variable`, through the scanner |
+| `PUT /api/documents/{kind}/{id}?experiment=` | save (etag-guarded; the dry run first) as the tier says |
+| `POST /api/delete-check/{kind}/{id}`, `DELETE /api/documents/{kind}/{id}` | who reads it, then delete as the tier says |
+| `POST /api/setups/capture`, `GET /api/setups/{name}/diff`, `POST /api/setups/{name}/apply` | setups against the live values, through the scanner |
 
 ## Deploy
 

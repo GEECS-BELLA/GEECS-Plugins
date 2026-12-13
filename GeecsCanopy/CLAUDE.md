@@ -3,7 +3,8 @@
 SLAC's Canopy runs here as the display backend, unpatched, in an image
 derived from upstream's by digest. This package holds what is GEECS's: the
 deploy recipe, the Raccoon directory adapter and the in-process device
-module at `/geecs` (push 1). The adoption conditions that still bind are
+module at `/geecs`: the one write path (gates and journal), setups,
+presets over Squirrel, and the Screen IR routes GeecsScreens' viewer reads. The adoption conditions that still bind are
 stated where they apply below (no operator key carries Canopy `write`;
 Squirrel stores and compares but never executes an operator's restore; every
 Canopy-internal import listed in `canopy_surface.py`, checked at startup; the
@@ -130,8 +131,14 @@ deploy/
   two worker spellings: a name matched ignoring case, and a settable named
   by its readback, `current`, setting its tolerance-confirmed setpoint), applied by `actions.py`
   from a screen button: never by Bluesky, never scripted in a screen.
-  Verdicts follow `Planning/operator_surfaces.md` §3 and these rules, each
-  pinned by a test in `tests/test_module.py`: freshness is the producing
+  Verdicts claim no more than the evidence: `live`; `stale` (channel up,
+  the producing counter stopped); `off`; `not answering` (the IOC answers,
+  the hardware behind it does not: the asyn connection flag, a device
+  status PV); `unreachable` (no connection and no evidence why, so no
+  restart is implied); `error` (alarm severity); `unknown`. `not running`
+  waits for a source that confirms a process stopped; until then such a
+  device reads `unreachable`. These rules are each pinned by a test in
+  `tests/test_module.py`: freshness is the producing
   plugin's counter advancing (`ArrayCounter_RBV`), never a value changing,
   and a value whose `Compute*` flag is off reads `off`; disconnected is not
   stale (a dropped field reads `None`, the state `unknown`) and a known fault
@@ -173,7 +180,9 @@ batched state route returns role bindings and freshness verdicts; Hare supplies
 values to the viewer. Multiple clients share short-lived device views. On the
 put route an optional `experiment` query guards the screen's intent against a
 different module. Existing callers can omit it. An accepted put that was
-dispatched but has yet to settle carries `settled: false`. Set
-`GEECS_CANOPY_SCREENS_DIR` to mount a built viewer and its site-supplied
-runtime config at Canopy’s `/screens` mount (front door `/canopy/screens/`). The loopback acceptance test is
-`GeecsScreens/sim/run.sh`.
+dispatched but has yet to settle carries `settled: false`.
+`GEECS_CANOPY_SCREENS_DIR` (read in `app.py`) mounts a built viewer and its
+site-supplied runtime config at `/screens` (front door `/canopy/screens/`);
+the deploy recipe does not pass it (DEPLOYMENT.md § "Optional
+operator-screen bundle"). The loopback acceptance test is
+`GeecsScreens/sim/run.sh`, whose compose file sets it.

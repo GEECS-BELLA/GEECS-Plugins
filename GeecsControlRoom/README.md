@@ -2,8 +2,10 @@
 
 The operator surfaces over [Canopy](https://github.com/slaclab/canopy) and
 the GEECS device module (`GeecsCanopy`): the experiment's home, the
-"Control Room", and the screens renderer — a control GUI is a screen
-file drawn by one renderer (`Planning/operator_surfaces.md`).
+"Control Room" and its launcher, the device pages, and the YAML screens
+renderer. New control screens are written for GeecsScreens (Canopy Screen
+IR), the preferred route; the YAML screens here (the control center, the
+steering magnets) are expected to move there, and the launcher opens both.
 
 A FastAPI service on the kit (`GeecsWebTheme`), plain JavaScript, no build
 step. Live values come from Hare's WebSocket with a read key; every write

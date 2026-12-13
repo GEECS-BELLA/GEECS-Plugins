@@ -1,13 +1,19 @@
 # GeecsControlRoom — Developer Context for Claude
 
-The operator surfaces over Canopy (`Planning/operator_surfaces.md`): the
-experiment's home, the **Control Room**, and the **screens renderer** —
-a control GUI is a screen file in the configs repo drawn by one renderer,
-never code per screen — and the **device pages** (§ "The device pages").
-FastAPI + Jinja on the kit, plain JavaScript, no build step.
+The operator surfaces over Canopy: the experiment's home, the **Control
+Room** (its launcher and presets), the **device pages** (§ "The device
+pages") and the **YAML screens renderer** — a control GUI is a screen file
+in the configs repo drawn by one renderer, never code per screen. It is
+also where operator pieces landed during development. FastAPI + Jinja on
+the kit, plain JavaScript, no build step.
 
-The screen rules here apply to the Control Room YAML renderer. The parallel
-Canopy Screen IR pilot (#1565) is scoped in `GeecsScreens/CLAUDE.md`.
+New control screens are Canopy Screen IR documents (`GeecsScreens/CLAUDE.md`,
+the preferred route), drawn in Canopy's viewer. The YAML screens here (the
+control center, the steering magnets) are expected to move there; until
+each does, the screen rules below apply to them. The launcher opens both
+formats (`home.launcher`: a YAML stem at `/screens/<name>`, a
+`.screen.json` stem at the Canopy browser URL's
+`/screens/operator.html?screen=<name>`; YAML wins on a shared stem).
 
 ## Layout
 
@@ -16,6 +22,7 @@ geecs_control_room/
   settings.py       Settings.from_env: GEECS_CONTROL_ROOM_* over the shared site keys
   app.py            create_app: the kit at /theme, /static, the pages, /healthz
   module_client.py  ModuleClient: GeecsCanopy's /geecs/v1 routes over HTTP (read key)
+  http_pool.py      reclaiming_transport: every client's httpx transport (no orphaned pool slots)
   home.py           the home at /: the strip (/api/home/strip, the scanner's API; /api/home/baseline,
                     the golden presets' diff), the "Not live" and "In alarm" lists (/api/home/devices),
                     the launcher (home.yaml), the presets (/api/home/presets and the pass-throughs
@@ -202,7 +209,9 @@ deploy/
   and marks golden by name. The strip's "Baseline" chip is the golden
   snapshots' differing rows, polled every 10 s, "not compared" (never
   "as baseline") while a row of theirs could not be compared; hidden
-  without a golden.
+  without a golden. A golden snapshot is a saved default an operator
+  applies deliberately; nothing applies it silently (an IOC's autosave
+  restores last values at boot: the family role's `autosaved` flag).
 - **The home sorts the module's words; it judges nothing.** "Not live" is
   every device whose state is not `live` (a DB device's state is its
   gateway `connected` PV, so a Disconnected LabVIEW device is listed; a live
@@ -902,8 +911,9 @@ every role of the scope contract, a synthetic `[3, samples]` capture at
 contract, a 2048-pixel spectrum over a wavelength polynomial at 1 Hz, the
 chain's background path: `PROC:SaveBackground` holds the spectrum as if
 the light were blocked (its dark pattern and noise), `PROC:EnableBackground`
-subtracts it into `PROC:ARR`, STAT1 over the result): geecs-epics
-has no simulator for either.
+subtracts it into `PROC:ARR`, STAT1 over the result): loopback benches
+for this page that need no IOC stack; geecs-epics' own simulators (its
+`sim/`) cover the IOCs.
 
 ## The live analysis
 
@@ -970,7 +980,7 @@ security.
 | `GEECS_CONTROL_ROOM_EXPERIMENT` | the experiment (unset: `GEECS_EXPERIMENT`) |
 | `GEECS_CONTROL_ROOM_CONFIGS_ROOT` | the configs repo root (unset: `GEECS_CONFIGS_ROOT`) |
 | `GEECS_CONTROL_ROOM_CANOPY_URL` | Canopy as this process reaches it |
-| `GEECS_CONTROL_ROOM_CANOPY_BROWSER_URL` | Canopy as the browser reaches it (the front door's `/canopy`); unset: the above |
+| `GEECS_CONTROL_ROOM_CANOPY_BROWSER_URL` | Canopy as the browser reaches it (the front door's `/canopy`), and the base of a Screen IR launcher link (`<url>/screens/operator.html`); unset: the above |
 | `GEECS_CONTROL_ROOM_READ_KEY` | the display's Canopy read key (secret) |
 | `GEECS_CONTROL_ROOM_BIND`, `_PORT` | where it listens (127.0.0.1, 8700) |
 | `GEECS_CONTROL_ROOM_TITLE` | the page title (default "Control Room") |
