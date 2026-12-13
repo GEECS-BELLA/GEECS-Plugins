@@ -12,6 +12,8 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import resource
+import sys
 import time
 import uuid
 from contextlib import suppress
@@ -30,6 +32,7 @@ from geecs_frame_relay.contract import (
     VERSION,
 )
 from geecs_frame_relay.frames import (
+    MAX_MEAN_BIN,
     Encoded,
     Form,
     Source,
@@ -39,8 +42,10 @@ from geecs_frame_relay.frames import (
 from geecs_frame_relay.settings import Camera as CameraSettings
 from geecs_frame_relay.settings import Settings
 
-#: A stream may take its next frame this fraction of its period after the
-#: last: polls jitter, and a frame missed by a hair would wait a whole period.
+#: A stream may take its next frame this fraction of its own period after
+#: its last: polls jitter, and a frame missed by a hair would wait a whole
+#: period. The slack applies to the stream's requested rate only, never to
+#: the ceiling (:func:`interval`).
 RATE_SLACK = 0.95
 
 _VIEWER = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -54,9 +59,53 @@ class Refused(Exception):
         self.body = body
 
 
+def interval(rate: float) -> float:
+    """The least time between two deliveries on a stream granted ``rate``.
+
+    The slack shortens the stream's own period, and the result is never
+    below one period of the ceiling, whatever the form.
+    """
+    return max(RATE_SLACK / rate, 1.0 / MAX_RATE_HZ)
+
+
+def accepted_encodings(header: str | None) -> tuple[bool, bool]:
+    """Whether a viewer accepts gzip and identity, by RFC 9110's ``Accept-Encoding``.
+
+    A coding is accepted when it is named with a q-value above 0, or, when
+    not named, when ``*`` is (q above 0). Identity is accepted unless it, or
+    an unnamed-identity ``*``, carries ``q=0``. No header: identity only (the
+    relay's choice; RFC 9110 lets it send no coding).
+    """
+    if header is None:
+        return False, True
+    q: dict[str, float] = {}
+    for part in header.split(","):
+        name, *params = (p.strip() for p in part.split(";"))
+        if not name:
+            continue
+        weight = 1.0
+        for param in params:
+            key, _, val = param.partition("=")
+            if key.strip().lower() == "q":
+                try:
+                    weight = float(val)
+                except ValueError:
+                    weight = 0.0
+        q[name.lower()] = weight
+    star = q.get("*")
+    gzip_q = q.get("gzip", q.get("x-gzip", star if star is not None else 0.0))
+    identity_q = q.get("identity", star if star is not None else 1.0)
+    return gzip_q > 0, identity_q > 0
+
+
 @dataclass
 class Stream:
-    """One viewer receiving one form of one camera."""
+    """One viewer receiving one form of one camera.
+
+    ``pending`` numbers the stream's requests: only the newest may deliver,
+    and a release, a reap or a form change advances it, so an older request
+    still rendering gets no frame.
+    """
 
     viewer: str
     who: str
@@ -64,8 +113,8 @@ class Stream:
     form: Form
     opened: float
     touched: float
-    last_token: str | None = None
-    last_sent: float = 0.0
+    last_sent: float = float("-inf")
+    pending: int = 0
 
 
 @dataclass
@@ -76,6 +125,8 @@ class Output:
     token: str | None = None
     key: tuple | None = None
     error: str | None = None  # why the last render failed, until one succeeds
+    epoch: int = -1  # the camera's epoch the frame was rendered in
+    ratio: float | None = None  # gzip bytes / raw bytes of the last render
     next_render: float = 0.0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -92,7 +143,10 @@ class Camera:
         self.monitor: Any = None
         self.value: Any = None
         self.status = "waiting for the camera"
+        # The data epoch: advanced on subscribe, stop and disconnect. A frame
+        # rendered in an older epoch is never served.
         self.epoch = 0
+        self._subscription = 0  # which monitor's callbacks are current
         self.renders = 0
         self.updates = 0
         # The newest value's owned copy, shared by every form's render.
@@ -104,13 +158,15 @@ class Camera:
         if self.monitor is not None:
             return
         self.epoch += 1
-        epoch = self.epoch
+        self._subscription += 1
+        subscription = self._subscription
 
         async def updated(value: Any) -> None:
-            if epoch != self.epoch:
+            if subscription != self._subscription:
                 return  # a late callback of a closed subscription
             if isinstance(value, Exception):
-                self.value = None
+                self.epoch += 1  # a render in flight now commits nothing
+                self.value = self.source = None
                 self.outputs.clear()  # never serve a frame from before it
                 self.status = f"camera disconnected ({type(value).__name__})"
                 if type(value).__name__ == "Finished":
@@ -127,6 +183,7 @@ class Camera:
     def stop(self) -> None:
         """Drop the monitor and everything held."""
         self.epoch += 1
+        self._subscription += 1
         if self.monitor is not None:
             with suppress(Exception):
                 self.monitor.close()
@@ -153,20 +210,25 @@ class Camera:
                 if key == out.key:
                     return out
                 async with slots:
-                    encoded = await asyncio.to_thread(
-                        _render_value, value, key, form, self
-                    )
+                    encoded = await self.encode(value, key, form)
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
-                self.status = out.error = str(exc)
-                out.encoded = out.token = out.key = None
-                out.next_render = now + self.period
+                if epoch == self.epoch:
+                    self.status = out.error = str(exc)
+                    out.encoded = out.token = out.key = None
+                    out.next_render = now + self.period
                 return out
             if epoch == self.epoch:
                 out.encoded, out.key, out.error = encoded, key, None
+                out.epoch = epoch
+                out.ratio = len(encoded.packed) / max(1, len(encoded.raw))
                 out.token = uuid.uuid4().hex[:16]
                 out.next_render = now + self.period
                 self.renders += 1
         return out
+
+    async def encode(self, value: Any, key: tuple, form: Form) -> Encoded:
+        """Render off the event loop (the tests pause here)."""
+        return await asyncio.to_thread(_render_value, value, key, form, self)
 
 
 def _region(cam: Camera, q: dict[str, str]) -> Form:
@@ -183,19 +245,30 @@ def _region(cam: Camera, q: dict[str, str]) -> Form:
 
 
 def _overview(cam: Camera, q: dict[str, str], clamped: list[str]) -> Form:
-    """A binned overview, its bin clamped to the camera's minimum."""
+    """A binned overview, its bin clamped to the camera's minimum and the frame.
+
+    The largest bin is the frame's longer side, and for a mean
+    :data:`~geecs_frame_relay.frames.MAX_MEAN_BIN`; either clamp is said.
+    """
     s = cam.settings
+    mode = q.get("bin_mode", s.bin_mode)
+    if mode not in BIN_MODES:
+        raise web.HTTPBadRequest(text="bin_mode must be peak or mean")
     try:
         step = int(q.get("bin", s.min_bin))
     except ValueError:
         raise web.HTTPBadRequest(text="bin must be an integer") from None
-    if step < s.min_bin:
-        step = s.min_bin
+    upper = max(s.width, s.height)
+    if mode == "mean":
+        upper = min(upper, MAX_MEAN_BIN)
+    if s.min_bin > upper:
+        raise web.HTTPBadRequest(
+            text=f"{cam.name}'s min_bin {s.min_bin} is above the largest "
+            f"{mode} bin {upper}: ask for another bin_mode"
+        )
+    if step < s.min_bin or step > upper:
+        step = min(max(step, s.min_bin), upper)
         clamped.append("bin")
-    step = min(step, max(s.width, s.height))
-    mode = q.get("bin_mode", s.bin_mode)
-    if mode not in BIN_MODES:
-        raise web.HTTPBadRequest(text="bin_mode must be peak or mean")
     return Form("overview", bin=step, bin_mode=mode if step > 1 else "none")
 
 
@@ -263,6 +336,9 @@ class Relay:
         self.sent_bytes = 0
         self.sent_frames = 0
         self.refusals = 0
+        self.transfers = 0  # bodies being written now
+        self.transfers_high = 0
+        self.aborted = 0  # writes past the deadline or lost to the client
 
     # -- streams -----------------------------------------------------------
     def held(self) -> int:
@@ -289,6 +365,7 @@ class Relay:
         if stream is not None:
             stream.touched = now
             if stream.form != form:
+                stream.pending += 1  # the old form's delivery is replaced
                 old, stream.form = stream.form, form
                 if all(s.form != old for s in cam.streams.values()):
                     cam.outputs.pop(old, None)  # forms held = forms watched
@@ -329,6 +406,7 @@ class Relay:
         for cam in self.cameras.values():
             for viewer, s in list(cam.streams.items()):
                 if now - s.touched > release:
+                    s.pending += 1  # an outstanding delivery is void
                     del cam.streams[viewer]
             live = {s.form for s in cam.streams.values()}
             for form in list(cam.outputs):
@@ -341,7 +419,9 @@ class Relay:
         """Release every stream of ``viewer`` now."""
         n = 0
         for cam in self.cameras.values():
-            if cam.streams.pop(viewer, None) is not None:
+            stream = cam.streams.pop(viewer, None)
+            if stream is not None:
+                stream.pending += 1  # an outstanding delivery is void
                 n += 1
         self.reap(time.monotonic())
         return n
@@ -405,46 +485,108 @@ class Relay:
         except web.HTTPException as exc:
             exc.headers.update(headers)
             raise
-        accepts = [
-            p.split(";")[0].strip()
-            for p in request.headers.get("Accept-Encoding", "").split(",")
-        ]
-        must_gzip = cam.settings.compression_ratio < 1.0
-        if must_gzip and "gzip" not in accepts:
-            # Rule 7 counted this camera's streams at its declared ratio. Before
-            # open(): a refused viewer holds no stream and opens no monitor.
-            return web.Response(
-                status=406, text=f"{cam.name} is served gzip only", headers=headers
-            )
+        gzip_ok, identity_ok = accepted_encodings(
+            request.headers.get("Accept-Encoding")
+        )
         try:
             stream = self.open(cam, viewer, who, request.remote or "", form)
         except Refused as refusal:
             self.refusals += 1
             return web.json_response(refusal.body, status=429, headers=headers)
         cam.start(self.context)  # again, after a monitor that finished
-        now = time.monotonic()
+        stream.pending += 1  # supersedes any older request of this viewer
+        ticket = stream.pending
+        least = interval(rate)
         # The stream's own rate first: inside its period nothing is rendered.
-        # The slack never takes a stream past the ceiling, even across forms.
-        if now - stream.last_sent < max(RATE_SLACK / rate, 1 / MAX_RATE_HZ):
+        if time.monotonic() - stream.last_sent < least:
             return web.Response(status=204, headers=headers)
         out = await cam.frame(form, self.slots)
+        refused = self._undeliverable(cam, stream, ticket, out, q.get("since"), least)
+        if refused is not None:
+            status, text = refused
+            return web.Response(status=status, text=text, headers=headers)
         enc, token = out.encoded, out.token
-        if enc is None or token is None:
-            reason = out.error or cam.status
-            return web.Response(status=503, text=reason, headers=headers)
-        if token in (q.get("since"), stream.last_token):
-            return web.Response(status=204, headers=headers)
-        stream.last_token, stream.last_sent = token, now
+        assert enc is not None and token is not None  # _undeliverable said so
+        now = time.monotonic()
         body, encoding = enc.raw, "identity"
-        if must_gzip or ("gzip" in accepts and len(enc.packed) < len(enc.raw)):
+        if gzip_ok and (len(enc.packed) < len(enc.raw) or not identity_ok):
             body, encoding = enc.packed, "gzip"
             headers["Content-Encoding"] = "gzip"
         headers.update(_frame_headers(cam, enc, form, rate, clamped, encoding, token))
-        self.sent_bytes += len(body)
-        self.sent_frames += 1
-        return web.Response(
+        response = web.Response(
             body=body, content_type="application/octet-stream", headers=headers
         )
+        previous, stream.last_sent = stream.last_sent, now  # held while writing
+        if await self._send(request, response, stream, now, previous):
+            self.sent_bytes += len(body)
+            self.sent_frames += 1
+        return response
+
+    def _undeliverable(
+        self,
+        cam: Camera,
+        stream: Stream,
+        ticket: int,
+        out: Output,
+        since: str | None,
+        least: float,
+    ) -> tuple[int, str | None] | None:
+        """Why a rendered frame is not delivered now (status, text), or None.
+
+        Checked after the render's await, at delivery time: the request must
+        still be its stream's newest, the stream still held, the frame of the
+        camera's current epoch and newer than ``since``, the stream's interval
+        met, and the host's transfer bound not full.
+        """
+        if cam.streams.get(stream.viewer) is not stream or stream.pending != ticket:
+            return 204, None  # superseded, or released, reaped or replaced
+        if out.encoded is None or out.token is None:
+            return 503, out.error or cam.status
+        if out.epoch != cam.epoch:
+            return 503, f"the camera disconnected during the render ({cam.status})"
+        if since == out.token:
+            return 204, None
+        if time.monotonic() - stream.last_sent < least:
+            return 204, None
+        if self.transfers >= self.settings.relay.max_transfers:
+            return (
+                503,
+                f"relay busy: {self.transfers} frames being sent, the host's bound",
+            )
+        return None
+
+    async def _send(
+        self,
+        request: web.Request,
+        response: web.Response,
+        stream: Stream,
+        sent: float,
+        previous: float,
+    ) -> bool:
+        """Write a body within the host's transfer bound and the write deadline.
+
+        True when the body was written. A write past the deadline, or lost to
+        the client, aborts the connection, frees its slot and is not a
+        delivery: the stream's last delivery goes back to what it was.
+        """
+        self.transfers += 1
+        self.transfers_high = max(self.transfers_high, self.transfers)
+        written = False
+        try:
+            async with asyncio.timeout(self.settings.relay.write_deadline_s):
+                await response.prepare(request)
+                await response.write_eof()
+            written = True
+        except (TimeoutError, ConnectionError):
+            if request.transport is not None:
+                request.transport.abort()  # aiohttp's own finish then fails quietly
+        finally:
+            self.transfers -= 1
+            if not written:  # cancelled, timed out or lost: not a delivery
+                self.aborted += 1
+                if stream.last_sent == sent:
+                    stream.last_sent = previous
+        return written
 
     async def post_release(self, request: web.Request) -> web.Response:
         """``POST /release?viewer=<id>``: release a viewer's streams now."""
@@ -463,6 +605,13 @@ class Relay:
             "sent_frames": self.sent_frames,
             "refusals": self.refusals,
             "host_stream_cap": self.settings.relay.host_stream_cap,
+            "transfers": {
+                "current": self.transfers,
+                "high_water": self.transfers_high,
+                "max": self.settings.relay.max_transfers,
+                "aborted": self.aborted,
+            },
+            "peak_rss_bytes": peak_rss_bytes(),
             "cameras": {
                 c.name: {
                     "streams": self._holders(list(c.streams.values()), now),
@@ -477,6 +626,14 @@ class Relay:
                     "width": c.settings.width,
                     "height": c.settings.height,
                     "full_scale": c.settings.full_scale,
+                    # Measured, never admission: rule 7 admits at 1.0.
+                    "telemetry": {
+                        "encoded_ratio": {
+                            _form_label(f): round(o.ratio, 4)
+                            for f, o in c.outputs.items()
+                            if o.ratio is not None
+                        }
+                    },
                 }
                 for c in self.cameras.values()
             },
@@ -512,6 +669,21 @@ class Relay:
                 cam.stop()
             with suppress(Exception):
                 self.context.close()
+
+
+def peak_rss_bytes() -> int:
+    """The process's peak resident set, bytes (Linux reports KiB, macOS bytes)."""
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return int(peak if sys.platform == "darwin" else peak * 1024)
+
+
+def _form_label(form: Form) -> str:
+    """A form as ``/status`` names it."""
+    if form.form == "overview":
+        return f"overview bin {form.bin} {form.bin_mode}"
+    if form.form == "region" and form.region is not None:
+        return "region " + ",".join(str(v) for v in form.region)
+    return form.form
 
 
 def _pva_context(settings: Settings) -> Any:

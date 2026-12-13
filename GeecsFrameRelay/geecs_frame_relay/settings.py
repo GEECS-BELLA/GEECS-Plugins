@@ -115,6 +115,12 @@ class Relay(BaseModel):
     host_stream_cap: int | None = Field(default=None, ge=1)
     release_after_s: float = Field(default=5.0, gt=0)
     encoder_slots: int = Field(default=2, ge=1)
+    max_transfers: int = Field(
+        default=8, ge=1, description="Frame bodies being written at once, host-wide."
+    )
+    write_deadline_s: float = Field(
+        default=2.0, gt=0, description="A body not written by then is aborted."
+    )
 
 
 class Settings(BaseModel):

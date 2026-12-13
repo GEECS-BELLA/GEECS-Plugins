@@ -56,3 +56,15 @@ def test_a_compressed_or_colour_frame_is_refused() -> None:
     value["codec.name"] = "lz4"
     with pytest.raises(ValueError, match="compressed"):
         source_from_value(value)
+
+
+def test_a_mean_bin_of_256_full_scale_is_exact_in_uint32() -> None:
+    """65536 pixels of 65535 sum below 2**32: the mean is exact, no uint64 copy."""
+    full = np.full((256, 256), 65535, dtype=np.uint16)
+    enc = render(source_from_value(frame(full)), Form("overview", 256, "mean"))
+    np.testing.assert_array_equal(_pixels(enc), [[65535]])
+
+
+def test_a_mean_bin_above_256_is_refused() -> None:
+    with pytest.raises(ValueError, match="at most 256"):
+        render(source_from_value(frame(DATA)), Form("overview", 257, "mean"))

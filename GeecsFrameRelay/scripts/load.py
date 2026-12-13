@@ -5,7 +5,10 @@ one measured). Per camera: frames, body bytes (not headers, not the 204
 polls), the compression ratio (body / raw bytes), frame age at arrival by
 this host's clock (so it includes the offset between this host's clock and
 the camera host's: record the offset beside the result), the relay's own
-age at send, and how a stream past the cap is answered. JSON on stdout.
+age at send, and how a stream past the cap is answered. Beside the totals:
+the worst single frame's ratio and the largest body, every error counted by
+status, and the failures beside the age percentiles (which cover delivered
+frames only). JSON on stdout.
 
     python load.py http://<relay>:8890 --streams 3 --seconds 60 [--identity]
         [--cameras A,B] [--form overview|full|region] [--bin 2] [--probe-extra]
@@ -20,6 +23,14 @@ import statistics
 import time
 
 import aiohttp
+
+
+async def _error(stats: dict, key: str, text: str) -> None:
+    """Count one failure under its status (or exception), keeping the last text."""
+    entry = stats["errors"].setdefault(key, {"count": 0, "last": ""})
+    entry["count"] += 1
+    entry["last"] = text[:200]
+    stats["failures"] += 1
 
 
 async def stream(session, base, cam, viewer, args, stats, stop):
@@ -37,6 +48,7 @@ async def stream(session, base, cam, viewer, args, stats, stop):
     while not stop.is_set():
         q = dict(params, since=token) if token else params
         t = time.monotonic()
+        stats["requests"] += 1
         try:
             async with session.get(
                 f"{base}/frame/{cam}", params=q, headers=headers, auto_decompress=False
@@ -50,6 +62,8 @@ async def stream(session, base, cam, viewer, args, stats, stop):
                     stats["frames"] += 1
                     stats["wire_bytes"] += len(body)
                     stats["raw_bytes"] += raw
+                    stats["largest_body"] = max(stats["largest_body"], len(body))
+                    stats["worst_ratio"] = max(stats["worst_ratio"], len(body) / raw)
                     stats["ages"].append(time.time() - float(h["X-Frame-Timestamp"]))
                     stats["send_ages"].append(float(h["X-Frame-Age"]))
                     stats["encoding"] = h["X-Frame-Encoding"]
@@ -61,9 +75,9 @@ async def stream(session, base, cam, viewer, args, stats, stop):
                     stats["refusal"] = json.loads(body)
                     return
                 elif r.status != 204:
-                    stats["errors"][str(r.status)] = body.decode(errors="replace")[:200]
+                    _error(stats, str(r.status), body.decode(errors="replace"))
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            stats["errors"][type(exc).__name__] = str(exc)[:200]
+            _error(stats, type(exc).__name__, str(exc))
         # Poll at twice the granted rate; the relay answers 204 in between.
         await asyncio.sleep(max(0.0, period / 2 - (time.monotonic() - t)))
     async with session.post(f"{base}/release", params={"viewer": viewer}):
@@ -81,6 +95,11 @@ def _summary(stats: dict, seconds: float) -> dict:
         else None
     )
     out["fps"] = round(stats["frames"] / seconds, 3)
+    out["worst_ratio"] = round(stats["worst_ratio"], 4) if stats["frames"] else None
+    # The percentiles cover delivered frames only: the failures sit beside them.
+    out["failed_fraction"] = (
+        round(stats["failures"] / stats["requests"], 4) if stats["requests"] else None
+    )
     for name, xs in (("age", ages), ("send_age", send_ages)):
         if xs:
             xs = sorted(xs)
@@ -123,8 +142,12 @@ async def main() -> None:
             for i in range(args.streams):
                 s = {
                     "frames": 0,
+                    "requests": 0,
+                    "failures": 0,
                     "wire_bytes": 0,
                     "raw_bytes": 0,
+                    "largest_body": 0,
+                    "worst_ratio": 0.0,
                     "ages": [],
                     "send_ages": [],
                     "refused": 0,

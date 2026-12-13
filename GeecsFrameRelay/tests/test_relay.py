@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import time
 
+import aiohttp
 import numpy as np
 import pytest
+from aiohttp import web
 
 from geecs_frame_relay.contract import HEADERS, REFUSAL_KEYS
-from geecs_frame_relay.relay import RELAY_KEY, make_app
+from geecs_frame_relay.frames import Form
+from geecs_frame_relay.relay import RELAY_KEY, Camera, accepted_encodings, make_app
 from tests.conftest import FakeContext, frame, make_settings
 
 PV = "test:cam:PVA:OUTPUT"
@@ -139,10 +143,22 @@ async def test_no_second_frame_within_a_period(relay) -> None:
     await ctx.post(PV, frame(PIXELS, number=2))
     # Newer frame posted, but within the 0.5 s period: nothing new.
     assert (await _get(client, "a", form="full")).status == 204
-    # And the frame already sent is never re-sent, with or without since.
-    assert (
-        await _get(client, "a", form="full", since=first.headers["X-Frame-Token"])
-    ).status == 204
+
+
+async def test_since_alone_decides_a_held_frame(relay) -> None:
+    """204 for a held frame is the viewer's own since: a lost body is re-sent."""
+    client, ctx, r = await relay()
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS, number=1))
+    first = await _get(client, "a", form="full")
+    token = first.headers["X-Frame-Token"]
+    stream = r.cameras["CAM"].streams["a"]
+    stream.last_sent -= 1  # a period later, the camera's exposure held
+    assert (await _get(client, "a", form="full", since=token)).status == 204
+    # A viewer whose body was lost still holds the older token, or none.
+    again = await _get(client, "a", form="full", since="lost")
+    assert again.status == 200
+    assert again.headers["X-Frame-Token"] == token
 
 
 async def test_one_render_per_form_for_every_viewer(relay) -> None:
@@ -228,28 +244,6 @@ async def test_inside_its_period_a_stream_renders_nothing(relay) -> None:
     assert len(r.cameras["CAM"].outputs) <= 1
 
 
-async def test_a_camera_with_a_declared_ratio_is_gzip_only(relay) -> None:
-    client, ctx, r = await relay(compression_ratio=0.3)
-    resp = await _get(client, "a", form="full")  # identity only
-    assert resp.status == 406
-    assert not r.cameras["CAM"].streams  # a 406 holds no stream
-    assert ctx.open_monitors(PV) == 0
-    resp = await client.get(
-        "/frame/CAM",
-        params={"viewer": "a", "form": "full"},
-        headers={"Accept-Encoding": "gzip"},
-    )
-    assert resp.status == 503  # watched now, no frame yet
-    await ctx.post(PV, frame(PIXELS))
-    resp = await client.get(
-        "/frame/CAM",
-        params={"viewer": "a", "form": "full"},
-        headers={"Accept-Encoding": "gzip"},
-        auto_decompress=False,
-    )
-    assert resp.headers["X-Frame-Encoding"] == "gzip"
-
-
 async def test_an_unbinned_overview_says_none(relay) -> None:
     client, ctx, _ = await relay(min_bin=1)
     await _get(client, "a", bin="1")
@@ -268,3 +262,244 @@ async def test_switching_forms_never_beats_the_5_hz_ceiling(relay) -> None:
     stream.last_sent -= 0.195  # past the 0.95 slack of a 5 Hz period, inside 1/5 s
     resp = await _get(client, "a", form="region", region="0,0,2,2", rate="30")
     assert resp.status == 204
+
+
+# -- one delivery per stream: a render paused on an asyncio.Event -----------
+
+
+class Gate:
+    """Pauses the first render until ``go`` is set, saying when it entered."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.entered = asyncio.Event()
+        self.go = asyncio.Event()
+        self.calls = 0
+        original = Camera.encode
+
+        async def encode(cam, value, key, form):
+            self.calls += 1
+            if self.calls == 1:
+                self.entered.set()
+                await self.go.wait()
+            return await original(cam, value, key, form)
+
+        monkeypatch.setattr(Camera, "encode", encode)
+
+
+async def _paused(client, ctx, gate, viewer="a", **q):
+    """A request whose render is paused, and the frame it is rendering posted."""
+    await _get(client, viewer, form="full")  # watched: the monitor opens
+    await ctx.post(PV, frame(PIXELS, number=7))
+    task = asyncio.create_task(_get(client, viewer, **{"form": "full", **q}))
+    await gate.entered.wait()
+    return task
+
+
+async def test_a_newer_request_supersedes_a_pending_one(relay, monkeypatch) -> None:
+    """The older request gets no frame; the newer one, behind it, gets it."""
+    client, ctx, r = await relay()
+    gate = Gate(monkeypatch)
+    older = await _paused(client, ctx, gate)
+    stream = r.cameras["CAM"].streams["a"]
+    ticket = stream.pending
+    newer = asyncio.create_task(_get(client, "a", form="full"))
+    while stream.pending == ticket:  # the newer request has superseded it
+        await asyncio.sleep(0)
+    gate.go.set()
+    assert (await older).status == 204
+    assert (await newer).status == 200
+    assert r.sent_frames == 1 and r.cameras["CAM"].renders == 1
+
+
+async def test_a_release_voids_a_pending_delivery(relay, monkeypatch) -> None:
+    client, ctx, r = await relay()
+    gate = Gate(monkeypatch)
+    pending = await _paused(client, ctx, gate)
+    r.release("a")
+    gate.go.set()
+    assert (await pending).status == 204
+    assert r.sent_frames == 0
+
+
+async def test_an_idle_reap_voids_a_pending_delivery(relay, monkeypatch) -> None:
+    client, ctx, r = await relay()
+    gate = Gate(monkeypatch)
+    pending = await _paused(client, ctx, gate)
+    r.reap(r.cameras["CAM"].streams["a"].touched + 6)
+    gate.go.set()
+    assert (await pending).status == 204
+    assert r.sent_frames == 0
+
+
+async def test_a_form_change_voids_a_pending_delivery(relay, monkeypatch) -> None:
+    client, ctx, r = await relay()
+    gate = Gate(monkeypatch)
+    pending = await _paused(client, ctx, gate)
+    r.open(r.cameras["CAM"], "a", "", "", Form("overview", 2, "peak"))
+    gate.go.set()
+    assert (await pending).status == 204
+
+
+async def test_the_interval_is_checked_again_at_delivery(relay, monkeypatch) -> None:
+    """A delivery committed while a render waited sets the next one's clock."""
+    client, ctx, r = await relay()
+    gate = Gate(monkeypatch)
+    pending = await _paused(client, ctx, gate)
+    stream = r.cameras["CAM"].streams["a"]
+    stream.last_sent = time.monotonic()  # another delivery, during the render
+    gate.go.set()
+    assert (await pending).status == 204
+
+
+async def test_a_disconnect_during_a_render_is_503(relay, monkeypatch) -> None:
+    client, ctx, r = await relay()
+    gate = Gate(monkeypatch)
+    pending = await _paused(client, ctx, gate)
+    await ctx.post(PV, RuntimeError("Disconnected"))
+    gate.go.set()
+    resp = await pending
+    assert resp.status == 503
+    assert "disconnected" in await resp.text()
+    assert r.sent_frames == 0
+
+
+async def test_a_held_output_of_an_older_epoch_is_never_served(
+    relay, monkeypatch
+) -> None:
+    """A disconnect while a re-render waits: the output's older frame is not sent."""
+    client, ctx, r = await relay()
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS, number=1))
+    assert (await _get(client, "a", form="full")).status == 200
+    cam = r.cameras["CAM"]
+    held = cam.outputs[Form("full")]
+    await ctx.post(PV, RuntimeError("Disconnected"))
+    assert held.encoded is not None and held.epoch != cam.epoch
+
+
+# -- bounded transfers --------------------------------------------------------
+
+
+async def test_a_write_past_its_deadline_is_aborted_and_not_delivered(
+    relay, monkeypatch
+) -> None:
+    client, ctx, r = await relay()
+    r.settings.relay.write_deadline_s = 0.01
+    never = asyncio.Event()
+
+    async def stuck(self, *args, **kwargs):
+        await never.wait()
+
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS))
+    monkeypatch.setattr(web.Response, "write_eof", stuck)
+    with pytest.raises(aiohttp.ClientError):
+        await (await _get(client, "a", form="full")).read()
+    assert r.transfers == 0 and r.transfers_high == 1 and r.aborted == 1
+    assert r.sent_frames == 0
+    assert r.cameras["CAM"].streams["a"].last_sent == float("-inf")
+
+
+async def test_one_transfer_more_than_the_bound_is_503(relay, monkeypatch) -> None:
+    client, ctx, r = await relay()
+    r.settings.relay.max_transfers = 1
+    entered, go = asyncio.Event(), asyncio.Event()
+    original = web.Response.write_eof
+
+    async def slow(self, *args, **kwargs):
+        entered.set()
+        await go.wait()
+        return await original(self, *args, **kwargs)
+
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS))
+    monkeypatch.setattr(web.Response, "write_eof", slow)
+    first = asyncio.create_task(_get(client, "a", form="full"))
+    await entered.wait()
+    monkeypatch.setattr(web.Response, "write_eof", original)
+    busy = await _get(client, "b", form="full")
+    assert busy.status == 503 and "busy" in await busy.text()
+    go.set()
+    assert (await first).status == 200
+    status = await (await client.get("/status")).json()
+    assert status["transfers"] == {
+        "current": 0,
+        "high_water": 1,
+        "max": 1,
+        "aborted": 0,
+    }
+
+
+# -- the contract's details ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("header", "gzip_ok", "identity_ok"),
+    [
+        (None, False, True),
+        ("", False, True),
+        ("gzip", True, True),
+        ("gzip;q=0", False, True),
+        ("gzip; q=0.0, identity", False, True),
+        ("GZIP;q=0.5", True, True),
+        ("*", True, True),
+        ("*;q=0", False, False),
+        ("*;q=0, identity", False, True),
+        ("gzip;q=0, *", False, True),
+        ("identity;q=0, gzip", True, False),
+        ("br, deflate", False, True),
+    ],
+)
+def test_accept_encoding_by_rfc_9110(header, gzip_ok, identity_ok) -> None:
+    assert accepted_encodings(header) == (gzip_ok, identity_ok)
+
+
+async def _encoding(client, accept):
+    resp = await client.get(
+        "/frame/CAM",
+        params={"viewer": "a", "form": "full"},
+        headers={"Accept-Encoding": accept},
+        auto_decompress=False,
+    )
+    return resp.status, resp.headers.get("X-Frame-Encoding")
+
+
+async def test_gzip_q_0_is_served_identity(relay) -> None:
+    client, ctx, r = await relay()
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(np.zeros((6, 8), dtype=np.uint16)))
+    assert await _encoding(client, "gzip;q=0") == (200, "identity")
+    r.cameras["CAM"].streams["a"].last_sent -= 1
+    assert await _encoding(client, "*") == (200, "gzip")
+
+
+async def test_a_bin_above_the_frame_is_clamped_and_said(relay) -> None:
+    client, ctx, _ = await relay()
+    await _get(client, "a")
+    await ctx.post(PV, frame(PIXELS))
+    resp = await _get(client, "a", form="overview", bin="100")
+    assert resp.status == 200
+    assert resp.headers["X-Frame-Bin"] == "8"  # the 8x6 frame's longer side
+    assert resp.headers["X-Frame-Clamped"] == "bin"
+    assert (resp.headers["X-Frame-Width"], resp.headers["X-Frame-Height"]) == ("1", "1")
+
+
+async def test_a_mean_bin_is_clamped_to_256(relay) -> None:
+    client, _, r = await relay(width=4000, height=3000)
+    form, _, clamped = r.clamp(r.cameras["CAM"], {"bin": "1000", "bin_mode": "mean"})
+    assert form.bin == 256 and clamped == ["bin"]
+    form, _, clamped = r.clamp(r.cameras["CAM"], {"bin": "1000", "bin_mode": "peak"})
+    assert form.bin == 1000 and clamped == []
+
+
+async def test_status_reports_memory_transfers_and_measured_ratios(relay) -> None:
+    client, ctx, _ = await relay()
+    await _get(client, "a")
+    await ctx.post(PV, frame(np.zeros((6, 8), dtype=np.uint16)))
+    assert (await _get(client, "a")).status == 200
+    status = await (await client.get("/status")).json()
+    assert status["peak_rss_bytes"] > 1_000_000
+    assert status["transfers"]["high_water"] == 1
+    ratios = status["cameras"]["CAM"]["telemetry"]["encoded_ratio"]
+    assert list(ratios) == ["overview bin 2 peak"]
+    assert 0 < ratios["overview bin 2 peak"]
