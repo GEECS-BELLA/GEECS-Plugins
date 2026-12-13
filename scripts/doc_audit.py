@@ -156,6 +156,7 @@ DOCS_HOME: dict[str, str | None] = {
     "GEECS-Schemas": "geecs_schemas/schemas_overview.md",
     "GeecsCAGateway": "geecs_gateway/client_overview.md",
     "GeecsPvaGateway": "geecs_gateway/image_pvs.md",
+    "GeecsFrameRelay": "acquisition/native_devices.md",
     "GeecsBluesky": "acquisition/engine.md",
     "GeecsScanner": "web_services/scanner.md",
     "GEECS-Data-Utils": "geecs_data_utils/overview.md",

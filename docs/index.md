@@ -96,6 +96,7 @@ flowchart TB
 |---|---|---|
 | Access | GEECS-Core — wire protocol, experiment DB, PV naming, `GeecsDevice` | [Overview](geecs_core/overview.md) |
 | | GeecsCAGateway, GeecsPvaGateway — LabVIEW devices as PVs (transitional) | [Client overview](geecs_gateway/client_overview.md) · [Camera images](geecs_gateway/image_pvs.md) |
+| | GeecsFrameRelay — a camera host's frames to viewers, capped per camera | [Native devices](acquisition/native_devices.md) |
 | | GEECS-Schemas — every config document's schema, the native-device registry included | [Overview](geecs_schemas/schemas_overview.md) · [Reference](geecs_schemas/schema_reference.md) |
 | | Native EPICS devices — what this repo holds for the IOCs | [Native devices](acquisition/native_devices.md) |
 | Acquisition | GeecsBluesky — the scan engine | [Scan engine](acquisition/engine.md) |
