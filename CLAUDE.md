@@ -39,7 +39,7 @@ One line per package; its own `CLAUDE.md` holds the detail and the rules.
 | Package | Layer | Description |
 |---|---|---|
 | `GEECS-Core/` | access | The GEECS access library: UDP/TCP transport, experiment DB (`GeecsDb`), PV naming, the shot gate's frame, the `GeecsError` tree, the sync `GeecsDevice` client, `FakeGeecsServer`. Layering rules: its `DESIGN.md` |
-| `GEECS-Schemas/` | access | Versioned Pydantic schemas for every configs-repo document: scan configs, the v3 `AnalysisRecipe` and `AnalysisGroup`, screens and Screen IR, `InterlockSet`, the native-device registry and family files, `LogEntry`, tiers; the docgen reference. No numerics |
+| `GEECS-Schemas/` | access | Versioned Pydantic schemas for every registered kind (most are configs-repo documents): scan configs, the v3 `AnalysisRecipe` and `AnalysisGroup`, screens and Screen IR, `InterlockSet`, the native-device registry and family files, `LogEntry`, tiers; the docgen reference. No numerics |
 | `GeecsCAGateway/` | access | caproto CA gateway serving LabVIEW devices' scalars as PVs (readback + `:SP`); transitional. Contract: `PV_CONTRACT.md` |
 | `GeecsPvaGateway/` | access | pvAccess server on each camera host: LabVIEW images and arrays as NTNDArray PVs; non-scalars stay off the CA gateway. Transitional |
 | `GeecsBluesky/` | acquisition | The scan engine, a native Bluesky application: `GeecsNamespace` devices (native ones included), the plans, `ShotControl`, the queueserver worker (`qserver/`), the Tiled writer, the `qs_client` |
