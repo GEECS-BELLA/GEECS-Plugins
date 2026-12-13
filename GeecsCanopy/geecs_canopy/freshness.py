@@ -1,7 +1,7 @@
 """Freshness, judged continuously from the module's internal Hare subscription.
 
-Verdicts claim no more than the evidence (``Planning/operator_surfaces.md``
-§3): the producing counter's advance is freshness, a changing value never
+Verdicts claim no more than the evidence (the vocabulary is
+GeecsCanopy/CLAUDE.md's): the producing counter's advance is freshness, a changing value never
 is, a ``Compute*`` flag off reads ``off``; disconnected is not stale, a
 known fault outranks a dropped field; NaN travels as null. ``tsNs``
 is never read: a quiet live record looks old by it.

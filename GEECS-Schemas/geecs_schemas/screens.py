@@ -1,7 +1,7 @@
 """Screen — a control GUI as a file: titled groups of widgets, each a label and a binding.
 
 ``<experiment>/screens/<name>.yaml`` in the configs repository, drawn by
-GeecsControlRoom's one renderer (``Planning/operator_surfaces.md`` §3). A
+GeecsControlRoom's one renderer. A
 screen binds, groups and confirms; it never computes: there are no
 expressions, scripts or conditions here, and no colour but a kit token. A
 binding names a GEECS device and a role (and an axis), or a bare PV. On a
