@@ -23,9 +23,12 @@ can move a drawing with a readback. A screen holds no device logic: it
 binds, draws and sends an explicit command; Canopy's GEECS module judges
 and gates everything.
 
-Beside the screens the folder can hold `transport.overview.json` (the
-beamline's elements in beam order, each opening its panel) and
-`<name>.assembly.json` files that group several screens into one panel.
+The transport rail adds two manifests, installed beside the served bundle
+(`transport.html`, `config.json`), not in the configs repo:
+`transport.overview.json` (the beamline's elements in beam order, each
+opening its panel) and `<name>.assembly.json` files that group several
+screens into one panel. `pnpm check` validates them; the configs gate does
+not see them.
 
 ## How it fits with Canopy and the Control Room
 
