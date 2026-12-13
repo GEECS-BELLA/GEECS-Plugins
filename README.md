@@ -57,7 +57,7 @@ teams: a monorepo of independent Python packages managed by
 | Package | Purpose | Entry point / port |
 |---|---|---|
 | `GeecsArchiver/` | Deploy recipe for the EPICS Archiver Appliance and the tool that derives its archive set | `geecs-archiver` |
-| `GEECS-Interlocks/` | Software interlock server: reports SAFE / WARNING to Master Control and the shot gate, never acts; read-only page | `geecs-interlocks serve` |
+| `GEECS-Interlocks/` | Software interlock server: reports SAFE / WARNING to Master Control and the shot gate, never acts on devices; web page with Arm and Reload | `geecs-interlocks serve` |
 
 **Paused and legacy.**
 

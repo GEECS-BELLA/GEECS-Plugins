@@ -58,7 +58,7 @@ One line per package; its own `CLAUDE.md` holds the detail and the rules.
 | `GeecsScreens/` | control | PV control screens as Canopy Screen IR documents (pnpm/React): offline preview with fixtures and the live bundle Canopy serves. **The preferred route for new operator interfaces** |
 | `GeecsControlRoom/` | control | The experiment's home, launcher and device pages over Canopy (`geecs-control-room`, :8700), and the YAML screen renderer; new control screens go to GeecsScreens |
 | `GeecsArchiver/` | platform | The EPICS Archiver Appliance's deploy recipe and `geecs-archiver`, which derives the archive set (GEECS DB + native-device registry) and reconciles the appliance |
-| `GEECS-Interlocks/` | platform | Software interlock server (`geecs-interlocks serve`): reports SAFE / WARNING to Master Control and the shot gate, never acts; fail-safe; a read-only page (site-set port) |
+| `GEECS-Interlocks/` | platform | Software interlock server (`geecs-interlocks serve`): reports SAFE / WARNING to Master Control and the shot gate, never acts on devices; fail-safe; a web page with Arm and Reload (site-set port) |
 | `GEECS-MCP/` | paused | **Paused** until the foundational work is complete. MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook (`mcp-is-a-client`); contract tests still run |
 | `LogMaker4GoogleDocs/` | legacy | Google Docs/Drive log uploader, being replaced by `GeecsLogbook/`; don't extend |
 
