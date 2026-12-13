@@ -23,7 +23,9 @@ def _free_port() -> int:
 @pytest.fixture
 def camera():
     port = _free_port()
-    pv = SharedPV(initial=frame(np.zeros((6, 8), dtype=np.uint16), number=0))
+    pv = SharedPV(
+        initial=frame(np.zeros((6, 8), dtype=np.uint16), number=0, stamp=1000.0 + 0)
+    )
     server = Server(
         providers=[{"test:cam:PVA:OUTPUT": pv}],
         useenv=False,
@@ -75,18 +77,20 @@ async def test_the_guard_reads_geometry_alone_and_holds_on_a_larger_crop(
         "timeStamp",
     }
     assert value["value"] is None  # the pixels never cross
-    pv.post(frame(np.zeros((6, 8), dtype=np.uint16), number=1))
+    pv.post(frame(np.zeros((6, 8), dtype=np.uint16), number=1, stamp=1000.0 + 1))
     await tick(r)
     assert not r.holds and not r.unreachable
-    pv.post(frame(np.zeros((6, 10), dtype=np.uint16), number=2))  # wider than 8
+    pv.post(
+        frame(np.zeros((6, 10), dtype=np.uint16), number=2, stamp=1000.0 + 2)
+    )  # wider than 8
     await tick(r)
     assert "CAM" in r.holds
     await tick(r)  # no new frame: stopped on its oversized frame
     assert not r.holds
-    pv.post(frame(np.zeros((6, 10), dtype=np.uint16), number=3))
+    pv.post(frame(np.zeros((6, 10), dtype=np.uint16), number=3, stamp=1000.0 + 3))
     await tick(r)
     assert "CAM" in r.holds
-    pv.post(frame(np.zeros((6, 8), dtype=np.uint16), number=4))
+    pv.post(frame(np.zeros((6, 8), dtype=np.uint16), number=4, stamp=1000.0 + 4))
     await tick(r)
     assert not r.holds
 

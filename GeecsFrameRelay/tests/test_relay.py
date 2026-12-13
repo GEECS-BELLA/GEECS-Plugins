@@ -618,25 +618,66 @@ async def test_a_stopped_writer_is_no_hold_whatever_its_last_frame(relay) -> Non
 @pytest.mark.parametrize(
     ("hz", "delta", "dt", "held"),
     [
-        (0.5, 6, 10.0, False),  # 0.5 Hz, a 10 s tick that caught 6 frames
-        (1, 3, 2.0, False),  # 1 Hz, a 2 s tick that caught 3
-        (1, 11, 10.0, False),  # 1 Hz, a 10 s tick that caught 11
-        (5, 56, 10.0, False),  # 5.5 Hz less a frame of slack: within 10 %
-        (5, 58, 10.0, True),  # 5.7 Hz: beyond 10 %
+        (0.5, 5, 10.0, False),  # 0.5 Hz: exact from the stamps
+        (1, 2, 2.0, False),
+        (1, 10, 10.0, False),
+        (5, 55, 10.0, False),  # 5.5 Hz: at 10 %, not beyond
+        (5, 56, 10.0, True),  # 5.6 Hz: no slack with stamps
         (5, 120, 10.0, True),  # a scan run at 12 Hz
-        (5, 120, 0.0, False),  # stamps that do not move measure no rate
     ],
 )
-async def test_the_rate_is_the_frames_own(relay, hz, delta, dt, held) -> None:
-    """Delta uniqueId over the frames' stamps, less one frame of slack."""
+async def test_the_rate_from_stamps_is_exact(relay, hz, delta, dt, held) -> None:
+    """Delta uniqueId over the frames' stamps, against acquisition_hz x 1.1."""
     _, ctx, r = await relay(acquisition_hz=hz, max_display_hz=None)
     ctx.geometry[PV] = ([8, 6], 96, 100, 1_700_000_000.25)
     await tick(r)
     ctx.geometry[PV] = ([8, 6], 96, 100 + delta, 1_700_000_000.25 + dt)
-    await tick(r)
+    await tick(r, wall_s=1000)  # wall time that would say otherwise is unused
     assert ("CAM" in r.holds) is held
-    if held:
-        assert "acquisition_hz 5" in r.holds["CAM"]
+    assert r.rate_source["CAM"] == "stamps"
+
+
+@pytest.mark.parametrize(
+    ("hz", "delta", "wall", "stamps", "held"),
+    [
+        (0.5, 6, 10.0, (0.0, 0.0), False),  # 0.5 Hz, a 10 s tick that caught 6
+        (1, 3, 2.0, (0.0, 0.0), False),  # 1 Hz, a 2 s tick that caught 3
+        (1, 11, 10.0, (0.0, 0.0), False),  # 1 Hz, a 10 s tick that caught 11
+        (1, 30, 10.0, (0.0, 0.0), True),  # a 1 Hz writer at 3 Hz, stamps unset
+        (1, 30, 10.0, (5.0, 5.0), True),  # ... stamps set but not moving
+    ],
+)
+async def test_unset_stamps_fall_back_to_wall_time(
+    relay, caplog, hz, delta, wall, stamps, held
+) -> None:
+    """(Delta - 1) over the wall time between the gets; logged once per writer."""
+    client, ctx, r = await relay(acquisition_hz=hz, max_display_hz=None)
+    ctx.geometry[PV] = ([8, 6], 96, 100, stamps[0])
+    await tick(r)
+    ctx.geometry[PV] = ([8, 6], 96, 100 + delta, stamps[1])
+    with caplog.at_level("WARNING", logger="geecs_frame_relay"):
+        await tick(r, wall_s=wall)
+        ctx.geometry[PV] = ([8, 6], 96, 100 + delta, stamps[1])
+        await tick(r, wall_s=wall)  # stopped
+        ctx.geometry[PV] = ([8, 6], 96, 100 + 2 * delta, stamps[1])
+        await tick(r, wall_s=wall)
+    assert ("CAM" in r.holds) is held
+    assert caplog.text.count("measured by the guard's wall time") == 1
+    status = await (await client.get("/status")).json()
+    assert status["writers"]["CAM"]["rate_source"] == "wall"
+
+
+async def test_a_frame_with_no_size_is_checked_on_its_dimensions(relay) -> None:
+    """uncompressedSize 0 is unset: the frame is still checked, w x h x bpp."""
+    _, ctx, r = await relay(bytes_per_pixel=1)
+    ctx.geometry[PV] = ([8, 6], 0, 1)
+    await tick(r)
+    ctx.geometry[PV] = ([8, 6], 0, 2)
+    await tick(r)
+    assert not r.holds
+    ctx.geometry[PV] = ([16, 6], 0, 3)
+    await tick(r)
+    assert "96 bytes" in r.holds["CAM"]  # 16 x 6 x 1 byte, beyond 8 x 6
 
 
 async def test_an_ioc_restart_is_a_first_tick(relay) -> None:
@@ -659,7 +700,7 @@ async def test_an_empty_frame_is_no_frame_whatever_its_counter(relay) -> None:
     _, ctx, r = await relay()
     ctx.geometry[PV] = ([8, 6], 96, 3, 1.0)
     await tick(r)
-    ctx.geometry[PV] = ([], 0, 5, 2.0)  # no dimension, 0 bytes, a moved counter
+    ctx.geometry[PV] = ([], 96, 5, 2.0)  # no dimension, a moved counter
     await tick(r)
     assert not r.holds
 

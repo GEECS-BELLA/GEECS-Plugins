@@ -101,8 +101,14 @@ async def settled(relay, timeout: float = 5.0) -> None:
         await asyncio.sleep(0.01)
 
 
-async def tick(relay) -> None:
-    """One guard tick (a rate is measured from the frames' own stamps)."""
+async def tick(relay, wall_s: float = 0.0) -> None:
+    """One guard tick, ``wall_s`` of wall time after the last.
+
+    Each writer's last sight is moved back by ``wall_s``; frame stamps are
+    the fake's (0 when unset: the rate then falls back to wall time).
+    """
+    for name, (uid, stamp, wall) in list(relay.seen.items()):
+        relay.seen[name] = (uid, stamp, wall - wall_s)
     await relay.guard()
 
 

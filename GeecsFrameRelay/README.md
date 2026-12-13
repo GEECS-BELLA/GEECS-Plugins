@@ -27,8 +27,9 @@ and its nine rules are GEECS-Plugins #1592.
   writer's period, for acceptance, not admission. A source must be a local
   raw `PVA:OUTPUT` (rule 2).
 - While it serves, it checks every writer each `guard_period_s`: a new
-  frame beyond its reservation, or a rate (from the frames' own stamps,
-  less a frame of slack) more than 10 % above its `acquisition_hz`, puts the whole relay on hold (503 naming the writer)
+  frame beyond its reservation, or a rate (from the frames' own stamps, or
+  the guard's wall time less a frame of slack when the stamps are unset)
+  more than 10 % above its `acquisition_hz`, puts the whole relay on hold (503 naming the writer)
   until it is back within it or stops. An unreachable writer (a wrong port
   among them) is no hold: `/status` and the log show it.
 

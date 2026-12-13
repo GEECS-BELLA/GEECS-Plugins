@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 import resource
 import sys
@@ -240,43 +241,60 @@ class Camera:
         return await asyncio.to_thread(_render_value, value, key, form, self)
 
 
+#: A guard tick's sight of a writer: uniqueId, the frame's stamp, wall time.
+Seen = tuple[int, float, float]
+
+
+def _rate(delta: int, now: Seen, previous: Seen) -> tuple[float | None, str]:
+    """A writer's rate between two ticks, and its source (``stamps`` or ``wall``).
+
+    From the frames' stamps the measure is exact: Δ uniqueId / Δ stamp. When
+    the stamps are unset (0) or do not move, from the wall time between the
+    guard's gets, less one frame of slack for where the two ticks fell in the
+    train: (Δ − 1) / Δ wall, and none under two frames.
+    """
+    dt = now[1] - previous[1]
+    if now[1] > 0 and previous[1] > 0 and dt > 0:
+        return delta / dt, "stamps"
+    dwall = now[2] - previous[2]
+    if delta < 2 or dwall <= 0:
+        return None, "wall"
+    return (delta - 1) / dwall, "wall"
+
+
 def _verdict(
     name: str,
     w: Writer,
     sizes: list[int],
     nbytes: int,
-    uid: int,
-    stamp: float,
-    previous: tuple[int, float] | None,
-) -> str | None:
-    """Why a writer holds the relay at this tick, or None (see ``Relay.guard``).
+    now: Seen,
+    previous: Seen | None,
+) -> tuple[str | None, str | None]:
+    """Why a writer holds the relay at this tick, or None; and the rate's source.
 
-    ``previous`` is the last tick's frame (``uniqueId``, stamp). The rate is
-    the frames' own: the ``uniqueId`` change over their stamps' change, less
-    one frame of slack for where the two ticks fell in the train.
+    ``now`` and ``previous`` are this tick's and the last tick's sight of the
+    writer (see ``Relay.guard``).
     """
-    if previous is None or uid < previous[0]:
-        return None  # a first tick, or a counter that went back (a restart)
-    delta = uid - previous[0]
+    if previous is None or now[0] < previous[0]:
+        return None, None  # a first tick, or a counter that went back (a restart)
+    delta = now[0] - previous[0]
     if delta == 0:
-        return None  # stopped: its last frame writes nothing
+        return None, None  # stopped: its last frame writes nothing
     if not w.within(sizes, nbytes):
         return (
             f"relay on hold (rule 7): writer {name} wrote a "
             f"{'x'.join(map(str, sizes))} frame of {nbytes} bytes since the last "
             f"check, beyond its reservation of {w.max_width}x{w.max_height}, "
             f"{w.channels} channel(s) at {w.bytes_per_pixel} bytes"
-        )
-    dt = stamp - previous[1]
-    if delta < 2 or dt <= 0:
-        return None  # too few frames, or stamps that do not move: no rate
-    rate = (delta - 1) / dt
-    if rate > w.acquisition_hz * (1 + RATE_TOLERANCE):
+        ), None
+    rate, source = _rate(delta, now, previous)
+    if rate is not None and rate > w.acquisition_hz * (1 + RATE_TOLERANCE):
         return (
             f"relay on hold (rule 7): writer {name} is writing at {rate:.1f} Hz "
-            f"or more, above its reserved acquisition_hz {w.acquisition_hz:g} Hz"
-        )
-    return None
+            f"(from its {source}), above its reserved acquisition_hz "
+            f"{w.acquisition_hz:g} Hz"
+        ), source
+    return None, source
 
 
 def _region(cam: Camera, q: dict[str, str]) -> Form:
@@ -418,7 +436,9 @@ class Relay:
         # hold the whole relay; unreachable writers write nothing, and are shown.
         self.holds: dict[str, str] = {}
         self.unreachable: dict[str, str] = {}
-        self.seen: dict[str, tuple[int, float]] = {}  # uniqueId, frame stamp
+        self.seen: dict[str, Seen] = {}
+        self.rate_source: dict[str, str] = {}  # stamps or wall, once measured
+        self.wall_logged: set[str] = set()  # writers whose wall fallback is logged
         self.budget = budget(settings, link_mbps)
 
     # -- streams -----------------------------------------------------------
@@ -547,11 +567,23 @@ class Relay:
             self.seen.pop(name, None)  # back from a restart: a first tick
             return
         self._mark(self.unreachable, name, None)
-        previous, self.seen[name] = self.seen.get(name), (uid, stamp)
-        if not sizes or nbytes == 0:
-            verdict = None  # no frame yet (an IOC just started): writes nothing
-        else:
-            verdict = _verdict(name, w, sizes, nbytes, uid, stamp, previous)
+        now: Seen = (uid, stamp, time.monotonic())
+        previous, self.seen[name] = self.seen.get(name), now
+        if not sizes:
+            self._mark(self.holds, name, None)  # no frame yet (a new IOC)
+            return
+        if nbytes == 0:  # unset: the frame's own dimensions at the writer's width
+            nbytes = math.prod(sizes) * w.bytes_per_pixel
+        verdict, source = _verdict(name, w, sizes, nbytes, now, previous)
+        if source is not None:
+            if source == "wall" and name not in self.wall_logged:
+                self.wall_logged.add(name)
+                log.warning(
+                    "writer %s: its frame stamps are unset or do not move; its "
+                    "rate is measured by the guard's wall time",
+                    name,
+                )
+            self.rate_source[name] = source
         self._mark(self.holds, name, verdict)
 
     def _mark(self, table: dict[str, str], name: str, reason: str | None) -> None:
@@ -777,6 +809,7 @@ class Relay:
                     ],
                     "held": n in self.holds,
                     "unreachable": self.unreachable.get(n),
+                    "rate_source": self.rate_source.get(n),
                 }
                 for n, w in self.settings.writers.items()
             },

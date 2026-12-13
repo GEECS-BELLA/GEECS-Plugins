@@ -191,12 +191,16 @@ once, its `dimension`, `uncompressedSize`, `uniqueId` and `timeStamp`
 (never the pixels). A writer puts the whole relay **on hold** when, since
 the previous check, it wrote a new frame (its `uniqueId` moved) beyond its
 reservation, or it wrote faster than its `acquisition_hz` by more than 10 %.
-The rate is the frames' own: the `uniqueId` change, less one frame of
-slack, over the change in the two frames' `timeStamp`; under two frames,
-or stamps that do not move, measure none. A first check, a counter that
-went back (a restart), a writer back from unreachable, and an empty frame
-(no dimension, or 0 bytes: an IOC with no frame yet) hold nothing and
-measure no rate. On hold, every frame request is
+The rate is the frames' own, and exact: the `uniqueId` change over the
+change in the two frames' `timeStamp`. When the stamps are unset (0) or do
+not move, it falls back to the wall time between the guard's two reads,
+less one frame of slack for where the reads fell in the train: (change − 1)
+/ wall time, none under two frames; the fallback is logged once per writer.
+`/status` shows each writer's `rate_source`, `stamps` or `wall`. A first
+check, a counter that went back (a restart), and a writer back from
+unreachable hold nothing and measure no rate; a frame with no dimension (an
+IOC with no frame yet) is no frame. An unset `uncompressedSize` (0) is taken
+as the frame's dimensions × the writer's bytes per element. On hold, every frame request is
 answered 503 with a body naming the writer, what it wrote and rule 7, and
 no stream is opened. `GET /status` shows the hold (`hold`, and each writer
 under `writers`). The hold clears at the first check that finds the writer
