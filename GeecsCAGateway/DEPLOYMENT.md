@@ -448,7 +448,7 @@ consolidated recipe.**
 - Consolidation, where anyone wants it, belongs at the **viewer** — a
   Phoebus Data Browser listing both facilities' archiver URLs — never at
   the access layer. The facilities' networks do not meet, so each runs its
-  own Archiver Appliance (`GeecsArchiver/PLAN.md` § 6), and the per-
+  own Archiver Appliance (`GeecsArchiver/DEPLOYMENT.md` § 7), and the per-
   experiment PV prefix keeps the two archives disjoint by construction. A
   central Tiled is a possible later analytics consolidation — not now
   (writes fail soft, but mixed topology means two mental models).
