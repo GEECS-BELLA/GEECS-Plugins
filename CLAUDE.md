@@ -547,8 +547,9 @@ Every package has a `CHANGELOG.md` following
 `GEECS-Interlocks/`, `GEECS-LogTriage/`, `GeecsLogbook/`, `GeecsWebTheme/`, `GeecsScanner/`,
 `GeecsArchiver/`, `GeecsCanopy/`, `GeecsControlRoom/`, `GeecsConfigurator/`,
 `GeecsAnalysisWorker/`, `GeecsLiveAnalysis/`, `GeecsScreens/`
-(`scripts/doc_audit.py` checks this list and the repository map above
-against the packages on disk).
+(`scripts/doc_audit.py` checks this list, the repository map above, the
+README's package tables and each package's declared docs-site page
+(`DOCS_HOME`) against the packages on disk).
 
 Git tags (`geecs-scanner-v0.8.0` style) are cut at **milestones** — a state
 deployed across experiments or one we may need to reproduce (e.g. the
