@@ -51,6 +51,8 @@ diagnose the package the current task is about.
    | `GEECS-LogTriage` | `poetry install` |
    | `GEECS-DataPortal` | `poetry install --with dev,contract --extras analysis` |
    | `GeecsControlRoom` | `poetry install --with dev,contract` |
+   | `GeecsConfigurator` | `poetry install` (dev group: the scanner and portal for its contract tests) |
+   | `GeecsScreens` | not Poetry: Node + `pnpm install` (see its `AUTHORING.md`) |
 
    Symptom of missing `ca`: the whole GeecsBluesky mock-device test layer
    collects as "1 skipped" (`pytest.importorskip("aioca")`).
