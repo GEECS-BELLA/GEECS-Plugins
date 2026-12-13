@@ -19,13 +19,15 @@
 }
 .kit .camera-tile { display: block; color: var(--ink); text-decoration: none; }
 .kit .camera-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.kit .camera-tile img { display: block; width: 100%; height: auto; }
-.kit .camera-inspection { padding: var(--pad); }
-.kit .camera-inspection canvas { display: block; max-width: 100%; height: auto; }
-.kit .camera-inspection canvas[hidden] { display: none; }
 .kit .wall-palette { text-align: right; padding: 2px 5px; }
-.filter-defs { position: absolute; width: 0; height: 0; }
 .wall-image { position: relative; }
-.wall-image.native { width: fit-content; max-width: 100%; }
 .wall-image .aim { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .aim path { stroke-width: 1.5; }
+.camera-wall [hidden], .camera-wall .camera-tile[hidden] { display: none !important; }
+.camera-wall canvas { display: block; width: 100%; height: auto; }
+.camera-wall .inspect { display: block; min-height: 1em; }
+.kit .camera-wall.inspection { grid-template-columns: 1fr; }
+.camera-wall.inspection .wall-image { width: fit-content; max-width: 100%; }
+.camera-wall.inspection canvas { width: auto; max-width: 100%; }
+.wall-palette > a { float: left; }
+.camera-wall footer { overflow-wrap: anywhere; padding: 1px 5px; }

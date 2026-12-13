@@ -101,8 +101,8 @@ def test_wall_manifest_failure_is_local_to_the_wall(tmp_path):
         assert client.get("/healthz").is_success
         path.write_text('[{"label":"Input","url":"http://camera.test/frame/input"}]')
         html = client.get("/camera-wall", headers={"X-Forwarded-Prefix": "/room"}).text
-        assert "Preview unavailable" in html
-        assert "data-frame-url=" not in html
+        assert 'data-bin="2"' in html
+        assert 'data-frame-url="http://camera.test/frame/input"' in html
         selected = client.get(
             "/camera-wall", params={"inspect": "http://camera.test/frame/input"}
         )

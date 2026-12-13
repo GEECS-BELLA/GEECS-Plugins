@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, HttpUrl, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, HttpUrl, TypeAdapter, ValidationError
 
 
 class WallTile(BaseModel):
@@ -12,7 +12,7 @@ class WallTile(BaseModel):
     label: str
     name: str | None = None
     url: HttpUrl
-    mjpg_url: HttpUrl | None = None
+    bin: int = Field(default=2, ge=1)
 
     @property
     def key(self) -> str:
@@ -32,6 +32,10 @@ def router(wall_path: Path | None) -> APIRouter:
                 tiles = tile_list.validate_json(wall_path.read_bytes())
             except (OSError, ValidationError) as exc:
                 raise HTTPException(503, "Camera wall layout is unavailable") from exc
+            if len({tile.key for tile in tiles}) != len(tiles):
+                raise HTTPException(
+                    503, "Camera wall layout contains duplicate cameras"
+                )
             selected = None
             if inspect is not None:
                 selected = next((tile for tile in tiles if tile.key == inspect), None)
