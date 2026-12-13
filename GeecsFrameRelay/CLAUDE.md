@@ -10,8 +10,8 @@ header, a parameter, a status or the refusal changes both in one PR.
 ```
 geecs_frame_relay/
   contract.py   # the contract's names: pinned against FRAME_CONTRACT.md
-  settings.py   # the settings file: the host's link and each camera's profile (rules 4-6)
-  budget.py     # rule 7: scan writes + viewers + MJPEG against the link
+  settings.py   # the settings file: the link, the scan writers, each served camera (rules 2, 4-6)
+  budget.py     # rule 7: writers + viewers + MJPEG + other readers against the link; the burst, reported
   frames.py     # NTNDArray -> owned frame -> a form (full, region, overview) -> LE uint16 + gzip
   relay.py      # streams, caps, the monitor while watched, the HTTP routes
   __main__.py   # geecs-frame-relay check | serve
@@ -44,8 +44,15 @@ scripts/load.py # the load client of the host measurements
   (503 past it), each within `write_deadline_s`; an aborted write frees its
   slot and is not a delivery (`Relay._send`). The tests pause a render
   (`Camera.encode`) or a write on an `asyncio.Event`, never a sleep.
-- **Compression is telemetry.** The relay never reads a declared ratio:
+- **Compression is telemetry.** The settings declare no ratio:
   rule 7 admits at 1.0, and the ratio each form measured is in `/status`.
+- **The scan reservation is the writers'.** Rule 7 reserves every scan
+  writer on the host, served or not, at its largest permitted frame; a
+  served camera takes its geometry, rate and bytes per pixel from its
+  writer and has none of its own. The guard holds the whole relay while a
+  writer writes new frames beyond its reservation or above its rate, never
+  on a stopped or unreachable writer. Nothing is counted compressed, and the
+  burst is reported, not admitted.
 - **No intra-repo imports.** It depends on nothing in the repo, so its image
   builds from this folder alone (the `frame-relay-edges` import contract).
   The shared NTNDArray decoder of #1523 is a later slice.

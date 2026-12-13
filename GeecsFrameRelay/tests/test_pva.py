@@ -10,8 +10,8 @@ import pytest
 from p4p.server import Server
 from p4p.server.thread import SharedPV
 
-from geecs_frame_relay.relay import _pva_context, make_app
-from tests.conftest import frame, make_settings
+from geecs_frame_relay.relay import GUARD_REQUEST, RELAY_KEY, _pva_context, make_app
+from tests.conftest import frame, make_settings, settled, tick
 
 
 def _free_port() -> int:
@@ -23,7 +23,9 @@ def _free_port() -> int:
 @pytest.fixture
 def camera():
     port = _free_port()
-    pv = SharedPV(initial=frame(np.zeros((6, 8), dtype=np.uint16), number=0))
+    pv = SharedPV(
+        initial=frame(np.zeros((6, 8), dtype=np.uint16), number=0, stamp=1000.0 + 0)
+    )
     server = Server(
         providers=[{"test:cam:PVA:OUTPUT": pv}],
         useenv=False,
@@ -53,3 +55,52 @@ async def test_a_real_monitor_through_the_name_server(aiohttp_client, camera) ->
     assert resp.status == 200, await resp.text()
     body = np.frombuffer(await resp.read(), "<u2").reshape(6, 8)
     np.testing.assert_array_equal(body, pixels)
+
+
+async def test_the_guard_reads_geometry_alone_and_holds_on_a_larger_crop(
+    aiohttp_client, camera
+) -> None:
+    """p4p's asyncio get takes the pvRequest: geometry and counter, never the pixels."""
+    pv, address = camera
+    settings = make_settings(pva_server=address)
+    app = make_app(settings, _pva_context)
+    await aiohttp_client(app)
+    r = app[RELAY_KEY]
+    await settled(r)
+    value = await asyncio.wait_for(
+        r.context.get("test:cam:PVA:OUTPUT", request=GUARD_REQUEST), 5
+    )
+    assert {f.split(".")[0] for f in value.changedSet()} == {
+        "dimension",
+        "uncompressedSize",
+        "uniqueId",
+        "timeStamp",
+    }
+    assert value["value"] is None  # the pixels never cross
+    pv.post(frame(np.zeros((6, 8), dtype=np.uint16), number=1, stamp=1000.0 + 1))
+    await tick(r)
+    assert not r.holds and not r.unreachable
+    pv.post(
+        frame(np.zeros((6, 10), dtype=np.uint16), number=2, stamp=1000.0 + 2)
+    )  # wider than 8
+    await tick(r)
+    assert "CAM" in r.holds
+    await tick(r)  # no new frame: stopped on its oversized frame
+    assert not r.holds
+    pv.post(frame(np.zeros((6, 10), dtype=np.uint16), number=3, stamp=1000.0 + 3))
+    await tick(r)
+    assert "CAM" in r.holds
+    pv.post(frame(np.zeros((6, 8), dtype=np.uint16), number=4, stamp=1000.0 + 4))
+    await tick(r)
+    assert not r.holds
+
+
+async def test_a_writer_with_no_server_is_unreachable(aiohttp_client) -> None:
+    settings = make_settings(
+        pva_server=f"127.0.0.1:{_free_port()}", relay={"guard_period_s": 0.5}
+    )
+    app = make_app(settings, _pva_context)
+    await aiohttp_client(app)
+    r = app[RELAY_KEY]
+    await r.guard()
+    assert "CAM" in r.unreachable and not r.holds

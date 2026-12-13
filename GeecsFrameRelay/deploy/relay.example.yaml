@@ -7,25 +7,53 @@ relay:
   # Browser origins allowed besides the relay's own page (CORS).
   origins: []
   # The lab NIC and its negotiated speed (ethtool), recorded; the relay also
-  # reads the real speed at start and checks rule 7 against the lower.
+  # reads the real speed at start and checks rule 7 against the lower. An
+  # unreadable speed refuses the start (serve --dev-assume-link off a host).
   lab_nic: eno1
   link_mbps: 1000
   margin: 0.2
   # Optional: at most this many streams on the whole host (rule 4).
   host_stream_cap: null
+  # Frame bodies being written at once, host-wide (503 past it), and the
+  # deadline after which a body not yet written is aborted.
+  max_transfers: 8
+  write_deadline_s: 2
+  # How often every writer is checked against its reservation: new frames
+  # beyond its geometry, or above its rate by 10 %, hold the whole relay.
+  guard_period_s: 10
+  # Readers of this host's cameras outside the relay, by allowance (rule 7).
+  other_readers:
+    - name: ca-full-frame
+      mbps: 15
+      note: "a Channel Access reader of UC_Example_Camera's full frame at 1 Hz"
+
+# Every scan writer on this host, served or not: rule 7's scan reservation.
+writers:
+  UC_Example_Camera:
+    pv: "experiment:uc_example_camera:PVA:OUTPUT"   # rule 2: the raw PVA:OUTPUT
+    pva_server: "127.0.0.1:5517"     # the IOC's EPICS_PVAS_SERVER_PORT, on this host
+    max_width: 1288                  # the largest scan geometry permitted
+    max_height: 728
+    channels: 1                      # 1 or 3; a served camera is mono
+    bytes_per_pixel: 2               # 1, 2 or 4; a wider source is refused
+    acquisition_hz: 5                # the worst case a scan runs at
+    mjpeg_mbps_per_client: 4         # one MJPEG client, measured
+    mjpeg_clients: 2                 # an allowance: the IOC does not enforce it
+  UC_Example_Unserved:
+    pv: "experiment:uc_example_unserved:PVA:OUTPUT"
+    pva_server: "127.0.0.1:5518"
+    max_width: 1920
+    max_height: 1200
+    bytes_per_pixel: 2
+    acquisition_hz: 5
+
+# The cameras the relay serves; each is one writer above (by name, `writer:`
+# or `pv:`), whose geometry, rate and bytes per pixel it serves under.
 cameras:
   UC_Example_Camera:
-    pv: "experiment:uc_example_camera:PVA:OUTPUT"
-    pva_server: "127.0.0.1:5517"     # the camera IOC's EPICS_PVAS_SERVER_PORT
-    width: 1288
-    height: 728
-    bytes_per_pixel: 2
     full_scale: 4095
-    acquisition_hz: 5                # the worst case a scan runs at
-    max_display_hz: 2                # rule 5: never above acquisition_hz
+    max_display_hz: 2                # rule 5: never above the writer's rate
     stream_cap: 3                    # rule 4
     forms: [overview, region, full]  # rule 6; none listed: overview only
     min_bin: 2
     bin_mode: peak
-    compression_ratio: 1.0           # rule 7: 1.0 until measured
-    mjpeg_mbps: 0

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import math
 import re
 import resource
 import sys
@@ -24,6 +26,7 @@ from typing import Any
 
 from aiohttp import web
 
+from geecs_frame_relay.budget import budget
 from geecs_frame_relay.contract import (
     BIN_MODES,
     DTYPE,
@@ -40,13 +43,20 @@ from geecs_frame_relay.frames import (
     source_from_value,
 )
 from geecs_frame_relay.settings import Camera as CameraSettings
-from geecs_frame_relay.settings import Settings
+from geecs_frame_relay.settings import Settings, Writer
 
 #: A stream may take its next frame this fraction of its own period after
 #: its last: polls jitter, and a frame missed by a hair would wait a whole
 #: period. The slack applies to the stream's requested rate only, never to
 #: the ceiling (:func:`interval`).
 RATE_SLACK = 0.95
+
+#: The guard's get: the geometry and the frame counter, never the pixels.
+GUARD_REQUEST = "field(dimension,uncompressedSize,uniqueId,timeStamp)"
+#: A writer measured this much above its acquisition_hz is beyond its reservation.
+RATE_TOLERANCE = 0.1
+
+log = logging.getLogger("geecs_frame_relay")
 
 _VIEWER = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
@@ -231,6 +241,62 @@ class Camera:
         return await asyncio.to_thread(_render_value, value, key, form, self)
 
 
+#: A guard tick's sight of a writer: uniqueId, the frame's stamp, wall time.
+Seen = tuple[int, float, float]
+
+
+def _rate(delta: int, now: Seen, previous: Seen) -> tuple[float | None, str]:
+    """A writer's rate between two ticks, and its source (``stamps`` or ``wall``).
+
+    From the frames' stamps the measure is exact: Δ uniqueId / Δ stamp. When
+    the stamps are unset (0) or do not move, from the wall time between the
+    guard's gets, less one frame of slack for where the two ticks fell in the
+    train: (Δ − 1) / Δ wall, and none under two frames.
+    """
+    dt = now[1] - previous[1]
+    if now[1] > 0 and previous[1] > 0 and dt > 0:
+        return delta / dt, "stamps"
+    dwall = now[2] - previous[2]
+    if delta < 2 or dwall <= 0:
+        return None, "wall"
+    return (delta - 1) / dwall, "wall"
+
+
+def _verdict(
+    name: str,
+    w: Writer,
+    sizes: list[int],
+    nbytes: int,
+    now: Seen,
+    previous: Seen | None,
+) -> tuple[str | None, str | None]:
+    """Why a writer holds the relay at this tick, or None; and the rate's source.
+
+    ``now`` and ``previous`` are this tick's and the last tick's sight of the
+    writer (see ``Relay.guard``).
+    """
+    if previous is None or now[0] < previous[0]:
+        return None, None  # a first tick, or a counter that went back (a restart)
+    delta = now[0] - previous[0]
+    if delta == 0:
+        return None, None  # stopped: its last frame writes nothing
+    if not w.within(sizes, nbytes):
+        return (
+            f"relay on hold (rule 7): writer {name} wrote a "
+            f"{'x'.join(map(str, sizes))} frame of {nbytes} bytes since the last "
+            f"check, beyond its reservation of {w.max_width}x{w.max_height}, "
+            f"{w.channels} channel(s) at {w.bytes_per_pixel} bytes"
+        ), None
+    rate, source = _rate(delta, now, previous)
+    if rate is not None and rate > w.acquisition_hz * (1 + RATE_TOLERANCE):
+        return (
+            f"relay on hold (rule 7): writer {name} is writing at {rate:.1f} Hz "
+            f"(from its {source}), above its reserved acquisition_hz "
+            f"{w.acquisition_hz:g} Hz"
+        ), source
+    return None, source
+
+
 def _region(cam: Camera, q: dict[str, str]) -> Form:
     """A full-resolution region within the sensor, or 400."""
     s = cam.settings
@@ -301,6 +367,12 @@ def _render_value(value: Any, key: tuple, form: Form, cam: Camera) -> Encoded:
             f"frame {w}x{h} is larger than the settings' "
             f"{cam.settings.width}x{cam.settings.height}: settings do not fit (rule 7)"
         )
+    if src.pixels.itemsize > cam.settings.bytes_per_pixel:
+        raise ValueError(
+            f"{src.pixels.dtype} pixels are wider than the writer's "
+            f"{cam.settings.bytes_per_pixel} bytes per pixel: settings do not fit "
+            "(rule 7)"
+        )
     return render(src, form)
 
 
@@ -342,7 +414,12 @@ def _frame_headers(
 class Relay:
     """The host's cameras, their streams and the HTTP routes."""
 
-    def __init__(self, settings: Settings, context_factory: Any = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        context_factory: Any = None,
+        link_mbps: float | None = None,
+    ) -> None:
         self.settings = settings
         self.cameras = {n: Camera(n, c) for n, c in settings.cameras.items()}
         self.slots = asyncio.Semaphore(settings.relay.encoder_slots)
@@ -355,6 +432,14 @@ class Relay:
         self.transfers = 0  # bodies being written now
         self.transfers_high = 0
         self.aborted = 0  # writes past the deadline or lost to the client
+        # The guard (rule 7): writers whose frame exceeds their reservation
+        # hold the whole relay; unreachable writers write nothing, and are shown.
+        self.holds: dict[str, str] = {}
+        self.unreachable: dict[str, str] = {}
+        self.seen: dict[str, Seen] = {}
+        self.rate_source: dict[str, str] = {}  # stamps or wall, once measured
+        self.wall_logged: set[str] = set()  # writers whose wall fallback is logged
+        self.budget = budget(settings, link_mbps)
 
     # -- streams -----------------------------------------------------------
     def held(self) -> int:
@@ -442,6 +527,85 @@ class Relay:
         self.reap(time.monotonic())
         return n
 
+    # -- the guard ---------------------------------------------------------
+    async def guard(self) -> None:
+        """Check every writer against its reservation, once, concurrently (rule 7).
+
+        A cheap get of the geometry and ``uniqueId`` only; one tick takes at
+        most one timeout however many writers are down. A writer holds the
+        whole relay while it writes new frames beyond its reservation (its
+        ``uniqueId`` moved since the last tick), or faster than its
+        ``acquisition_hz`` by more than ``RATE_TOLERANCE``. A stopped writer
+        writes nothing, whatever its last frame, and an unreachable writer
+        writes nothing we can see: neither is a hold.
+        """
+        await asyncio.gather(
+            *(self._guard_one(n, w) for n, w in self.settings.writers.items())
+        )
+
+    async def _guard_one(self, name: str, w: Writer) -> None:
+        timeout = min(5.0, self.settings.relay.guard_period_s)
+        try:
+            value = await asyncio.wait_for(
+                self.context.get(w.pv, request=GUARD_REQUEST), timeout
+            )
+            sizes = [int(d["size"]) for d in value["dimension"]]
+            nbytes = int(value["uncompressedSize"])
+            uid = int(value["uniqueId"])
+            ts = value["timeStamp"]
+            stamp = int(ts["secondsPastEpoch"]) + int(ts["nanoseconds"]) / 1e9
+        except (
+            TimeoutError,
+            RuntimeError,
+            OSError,
+            LookupError,
+            ValueError,
+            TypeError,
+        ) as exc:
+            self._mark(self.unreachable, name, f"{type(exc).__name__}: {exc}"[:200])
+            self._mark(self.holds, name, None)
+            self.seen.pop(name, None)  # back from a restart: a first tick
+            return
+        self._mark(self.unreachable, name, None)
+        now: Seen = (uid, stamp, time.monotonic())
+        previous, self.seen[name] = self.seen.get(name), now
+        if not sizes:
+            self._mark(self.holds, name, None)  # no frame yet (a new IOC)
+            return
+        if nbytes == 0:  # unset: the frame's own dimensions at the writer's width
+            nbytes = math.prod(sizes) * w.bytes_per_pixel
+        verdict, source = _verdict(name, w, sizes, nbytes, now, previous)
+        if source is not None:
+            if source == "wall" and name not in self.wall_logged:
+                self.wall_logged.add(name)
+                log.warning(
+                    "writer %s: its frame stamps are unset or do not move; its "
+                    "rate is measured by the guard's wall time",
+                    name,
+                )
+            self.rate_source[name] = source
+        self._mark(self.holds, name, verdict)
+
+    def _mark(self, table: dict[str, str], name: str, reason: str | None) -> None:
+        """Set or clear ``name`` in the holds or the unreachable, logging a change."""
+        kind = "hold" if table is self.holds else "unreachable"
+        if reason is None:
+            if table.pop(name, None) is not None:
+                log.warning("writer %s: %s cleared", name, kind)
+            return
+        if name not in table:
+            log.warning("writer %s: %s: %s", name, kind, reason)
+        table[name] = reason
+
+    def _hold_text(self) -> str:
+        """Every writer beyond its reservation, by name ("" when no hold)."""
+        return "; ".join(self.holds[n] for n in sorted(self.holds))
+
+    def _not_held(self, headers: dict[str, str]) -> None:
+        """Raise 503 naming every writer beyond its reservation, if any."""
+        if self.holds:
+            raise web.HTTPServiceUnavailable(text=self._hold_text(), headers=headers)
+
     # -- the request -------------------------------------------------------
     def clamp(self, cam: Camera, q: dict[str, str]) -> tuple[Form, float, list[str]]:
         """The form and rate served for a request, and what was clamped.
@@ -489,6 +653,7 @@ class Relay:
         cam = self.cameras.get(request.match_info["name"])
         if cam is None:
             raise web.HTTPNotFound(text="no such camera on this relay", headers=headers)
+        self._not_held(headers)  # before open(): a held relay opens nothing
         q = request.query
         viewer = q.get("viewer", "")
         if not _VIEWER.match(viewer):
@@ -553,10 +718,13 @@ class Relay:
         Checked after the render's await, at delivery time: the request must
         still be its stream's newest, the stream still held, the frame of the
         camera's current epoch and newer than ``since``, the stream's interval
-        met, and the host's transfer bound not full.
+        met, the host's transfer bound not full, and the relay not on hold (a
+        hold that began during the render withholds its frame).
         """
         if cam.streams.get(stream.viewer) is not stream or stream.pending != ticket:
             return 204, None  # superseded, or released, reaped or replaced
+        if self.holds:
+            return 503, self._hold_text()
         if out.encoded is None or out.token is None:
             return 503, out.error or cam.status
         if out.epoch != cam.epoch:
@@ -629,6 +797,22 @@ class Relay:
                 "aborted": self.aborted,
             },
             "peak_rss_bytes": peak_rss_bytes(),
+            "hold": [self.holds[n] for n in sorted(self.holds)],
+            "budget": self.budget.as_dict(),
+            "writers": {
+                n: {
+                    "reservation": [
+                        w.max_width,
+                        w.max_height,
+                        w.channels,
+                        w.bytes_per_pixel,
+                    ],
+                    "held": n in self.holds,
+                    "unreachable": self.unreachable.get(n),
+                    "rate_source": self.rate_source.get(n),
+                }
+                for n, w in self.settings.writers.items()
+            },
             "cameras": {
                 c.name: {
                     "streams": self._holders(list(c.streams.values()), now),
@@ -676,12 +860,18 @@ class Relay:
                 await asyncio.sleep(1)
                 self.reap(time.monotonic())
 
-        task = asyncio.create_task(reaper())
+        async def guard() -> None:
+            while True:
+                await self.guard()
+                await asyncio.sleep(self.settings.relay.guard_period_s)
+
+        tasks = [asyncio.create_task(reaper()), asyncio.create_task(guard())]
         try:
             yield
         finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             for cam in self.cameras.values():
                 cam.stop()
             with suppress(Exception):
@@ -704,10 +894,10 @@ def _form_label(form: Form) -> str:
 
 
 def _pva_context(settings: Settings) -> Any:
-    """A PVA client that finds only this host's cameras, by TCP, no broadcast."""
+    """A PVA client that finds only this host's writers, by TCP, no broadcast."""
     from p4p.client.asyncio import Context
 
-    servers = " ".join(sorted({c.pva_server for c in settings.cameras.values()}))
+    servers = " ".join(sorted({w.pva_server for w in settings.writers.values()}))
     return Context(
         "pva",
         nt=False,
@@ -724,9 +914,11 @@ def _pva_context(settings: Settings) -> Any:
 RELAY_KEY: web.AppKey[Relay] = web.AppKey("relay", Relay)
 
 
-def make_app(settings: Settings, context_factory: Any = None) -> web.Application:
-    """Build the relay's application."""
-    relay = Relay(settings, context_factory)
+def make_app(
+    settings: Settings, context_factory: Any = None, link_mbps: float | None = None
+) -> web.Application:
+    """Build the relay's application; ``link_mbps`` is the link rule 7 used."""
+    relay = Relay(settings, context_factory, link_mbps)
     app = web.Application()
     app[RELAY_KEY] = relay
     app.cleanup_ctx.append(relay.lifespan)

@@ -14,7 +14,7 @@ from aiohttp import web
 from geecs_frame_relay.contract import HEADERS, REFUSAL_KEYS
 from geecs_frame_relay.frames import Form
 from geecs_frame_relay.relay import RELAY_KEY, Camera, accepted_encodings, make_app
-from tests.conftest import FakeContext, frame, make_settings
+from tests.conftest import FakeContext, frame, make_settings, settled, tick
 
 PV = "test:cam:PVA:OUTPUT"
 PIXELS = np.arange(48, dtype=np.uint16).reshape(6, 8)
@@ -31,6 +31,7 @@ async def relay(aiohttp_client):
     async def build(**camera):
         app = make_app(make_settings(**camera), factory)
         client = await aiohttp_client(app)
+        await settled(app[RELAY_KEY])  # the startup tick, before the test's own
         return client, contexts[-1], app[RELAY_KEY]
 
     return build
@@ -530,3 +531,262 @@ async def test_a_rerender_overtaken_by_a_disconnect_is_503(relay, monkeypatch) -
     assert "disconnected during the render" in await resp.text()
     assert held.token == first.headers["X-Frame-Token"]  # nothing committed
     assert cam.renders == 1
+
+
+async def test_a_source_wider_than_its_writer_s_bytes_per_pixel_is_refused(
+    relay,
+) -> None:
+    client, ctx, _ = await relay(bytes_per_pixel=1)
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS))  # uint16 against a 1-byte writer
+    resp = await _get(client, "a", form="full")
+    assert resp.status == 503
+    assert "bytes per pixel" in await resp.text()
+    await asyncio.sleep(0.6)
+    await ctx.post(PV, frame(PIXELS.astype(np.uint8), number=2))
+    assert (await _get(client, "a", form="full")).status == 200
+
+
+OTHER = "test:other:PVA:OUTPUT"
+OTHER_WRITER = {
+    "OTHER": {
+        "pv": OTHER,
+        "pva_server": "127.0.0.1:5518",
+        "max_width": 10,
+        "max_height": 10,
+        "acquisition_hz": 5,
+    }
+}
+
+
+async def test_a_writer_beyond_its_reservation_holds_the_whole_relay(relay) -> None:
+    """Rule 7: one writer's larger crop puts every camera on hold until it is back."""
+    client, ctx, r = await relay(writers=OTHER_WRITER)
+    ctx.geometry[PV] = ([8, 6], 96, 1)
+    ctx.geometry[OTHER] = ([12, 10], 240, 1)  # the unserved writer
+    await tick(r)  # the first sight of a frame: not known to be new
+    assert not r.holds
+    ctx.geometry[OTHER] = ([12, 10], 240, 2)
+    await tick(r)
+    assert (PV, "field(dimension,uncompressedSize,uniqueId,timeStamp)") in ctx.requests
+    resp = await _get(client, "a", form="full")
+    assert resp.status == 503
+    text = await resp.text()
+    assert "OTHER" in text and "rule 7" in text and "wrote a 12x10 frame" in text
+    assert ctx.open_monitors(PV) == 0  # a held relay opens nothing
+    status = await (await client.get("/status")).json()
+    assert status["hold"] and status["writers"]["OTHER"]["held"]
+    ctx.geometry[OTHER] = ([10, 10], 200, 3)
+    await tick(r)
+    assert not r.holds
+    assert (await _get(client, "a", form="full")).status == 503  # no frame yet
+    assert ctx.open_monitors(PV) == 1
+
+
+@pytest.mark.parametrize(
+    ("sizes", "nbytes"),
+    [
+        ([16, 6], 192),  # too wide
+        ([4, 12], 96),  # too tall, the same bytes: only the height check sees it
+        ([8, 6], 192),  # the reserved geometry, wider elements
+        ([3, 4, 2], 48),  # colour on a mono writer, within its bytes
+        ([2, 2, 2, 2], 32),  # four dimensions, small: never a camera frame
+    ],
+)
+async def test_a_new_frame_beyond_the_reservation_is_a_hold(
+    relay, sizes, nbytes
+) -> None:
+    _, ctx, r = await relay()
+    ctx.geometry[PV] = ([8, 6], 96, 1)
+    await tick(r)
+    ctx.geometry[PV] = (sizes, nbytes, 2)
+    await tick(r)
+    assert "CAM" in r.holds
+
+
+async def test_a_stopped_writer_is_no_hold_whatever_its_last_frame(relay) -> None:
+    _, ctx, r = await relay()
+    ctx.geometry[PV] = ([16, 6], 192, 1)
+    await tick(r)
+    ctx.geometry[PV] = ([16, 6], 192, 2)
+    await tick(r)
+    assert "CAM" in r.holds
+    await tick(r)  # uniqueId still 2: stopped on its oversized frame
+    assert not r.holds
+
+
+@pytest.mark.parametrize(
+    ("hz", "delta", "dt", "held"),
+    [
+        (0.5, 5, 10.0, False),  # 0.5 Hz: exact from the stamps
+        (1, 2, 2.0, False),
+        (1, 10, 10.0, False),
+        (5, 55, 10.0, False),  # 5.5 Hz: at 10 %, not beyond
+        (5, 56, 10.0, True),  # 5.6 Hz: no slack with stamps
+        (5, 120, 10.0, True),  # a scan run at 12 Hz
+    ],
+)
+async def test_the_rate_from_stamps_is_exact(relay, hz, delta, dt, held) -> None:
+    """Delta uniqueId over the frames' stamps, against acquisition_hz x 1.1."""
+    _, ctx, r = await relay(acquisition_hz=hz, max_display_hz=None)
+    ctx.geometry[PV] = ([8, 6], 96, 100, 1_700_000_000.25)
+    await tick(r)
+    ctx.geometry[PV] = ([8, 6], 96, 100 + delta, 1_700_000_000.25 + dt)
+    await tick(r, wall_s=1000)  # wall time that would say otherwise is unused
+    assert ("CAM" in r.holds) is held
+    assert r.rate_source["CAM"] == "stamps"
+
+
+@pytest.mark.parametrize(
+    ("hz", "delta", "wall", "stamps", "held"),
+    [
+        (0.5, 6, 10.0, (0.0, 0.0), False),  # 0.5 Hz, a 10 s tick that caught 6
+        (1, 3, 2.0, (0.0, 0.0), False),  # 1 Hz, a 2 s tick that caught 3
+        (1, 11, 10.0, (0.0, 0.0), False),  # 1 Hz, a 10 s tick that caught 11
+        (1, 30, 10.0, (0.0, 0.0), True),  # a 1 Hz writer at 3 Hz, stamps unset
+        (1, 30, 10.0, (5.0, 5.0), True),  # ... stamps set but not moving
+    ],
+)
+async def test_unset_stamps_fall_back_to_wall_time(
+    relay, caplog, hz, delta, wall, stamps, held
+) -> None:
+    """(Delta - 1) over the wall time between the gets; logged once per writer."""
+    client, ctx, r = await relay(acquisition_hz=hz, max_display_hz=None)
+    ctx.geometry[PV] = ([8, 6], 96, 100, stamps[0])
+    await tick(r)
+    ctx.geometry[PV] = ([8, 6], 96, 100 + delta, stamps[1])
+    with caplog.at_level("WARNING", logger="geecs_frame_relay"):
+        await tick(r, wall_s=wall)
+        ctx.geometry[PV] = ([8, 6], 96, 100 + delta, stamps[1])
+        await tick(r, wall_s=wall)  # stopped
+        ctx.geometry[PV] = ([8, 6], 96, 100 + 2 * delta, stamps[1])
+        await tick(r, wall_s=wall)
+    assert ("CAM" in r.holds) is held
+    assert caplog.text.count("measured by the guard's wall time") == 1
+    status = await (await client.get("/status")).json()
+    assert status["writers"]["CAM"]["rate_source"] == "wall"
+
+
+async def test_a_frame_with_no_size_is_checked_on_its_dimensions(relay) -> None:
+    """uncompressedSize 0 is unset: the frame is still checked, w x h x bpp."""
+    _, ctx, r = await relay(bytes_per_pixel=1)
+    ctx.geometry[PV] = ([8, 6], 0, 1)
+    await tick(r)
+    ctx.geometry[PV] = ([8, 6], 0, 2)
+    await tick(r)
+    assert not r.holds
+    ctx.geometry[PV] = ([16, 6], 0, 3)
+    await tick(r)
+    assert "96 bytes" in r.holds["CAM"]  # 16 x 6 x 1 byte, beyond 8 x 6
+
+
+async def test_an_ioc_restart_is_a_first_tick(relay) -> None:
+    """Down, back with no frame, then frames past the reservation: one hold, later."""
+    _, ctx, r = await relay()
+    ctx.geometry[PV] = ([8, 6], 96, 12345, 100.0)
+    await tick(r)
+    ctx.geometry[PV] = TimeoutError()
+    await tick(r)
+    assert "CAM" not in r.seen
+    ctx.geometry[PV] = ([], 0, 0, 0.0)  # back, no frame yet
+    await tick(r)
+    assert not r.holds
+    ctx.geometry[PV] = ([16, 6], 192, 1, 200.0)  # a new frame past the reservation
+    await tick(r)
+    assert "CAM" in r.holds
+
+
+async def test_an_empty_frame_is_no_frame_whatever_its_counter(relay) -> None:
+    _, ctx, r = await relay()
+    ctx.geometry[PV] = ([8, 6], 96, 3, 1.0)
+    await tick(r)
+    ctx.geometry[PV] = ([], 96, 5, 2.0)  # no dimension, a moved counter
+    await tick(r)
+    assert not r.holds
+
+
+async def test_a_counter_that_went_back_is_a_first_tick(relay) -> None:
+    _, ctx, r = await relay()
+    ctx.geometry[PV] = ([16, 6], 192, 12345, 100.0)
+    await tick(r)
+    ctx.geometry[PV] = ([16, 6], 192, 3, 0.5)  # restarted between two ticks
+    await tick(r)
+    assert not r.holds
+    ctx.geometry[PV] = ([16, 6], 192, 4, 0.7)
+    await tick(r)
+    assert "CAM" in r.holds
+
+
+async def test_a_held_writer_that_becomes_unreachable_is_no_hold(relay) -> None:
+    """Unreachable writes nothing the relay can see: it clears a hold."""
+    _, ctx, r = await relay()
+    ctx.geometry[PV] = ([16, 6], 192, 1)
+    await tick(r)
+    ctx.geometry[PV] = ([16, 6], 192, 2)
+    await tick(r)
+    assert "CAM" in r.holds
+    ctx.geometry[PV] = TimeoutError()
+    await tick(r)
+    assert not r.holds and "CAM" in r.unreachable
+
+
+async def test_the_guard_waits_one_timeout_for_any_number_of_down_writers(
+    relay,
+) -> None:
+    _, ctx, r = await relay(writers=OTHER_WRITER, relay={"guard_period_s": 0.2})
+
+    async def hang(pv, request=None):
+        await asyncio.sleep(60)
+
+    ctx.get = hang
+    loop = asyncio.get_running_loop()
+    t0 = loop.time()
+    await r.guard()
+    assert loop.time() - t0 < 0.35  # one 0.2 s timeout, not two
+    assert set(r.unreachable) == {"CAM", "OTHER"}
+
+
+async def test_transitions_are_logged(relay, caplog) -> None:
+    _, ctx, r = await relay()
+    ctx.geometry[PV] = TimeoutError()
+    with caplog.at_level("WARNING", logger="geecs_frame_relay"):
+        await tick(r)
+        ctx.geometry[PV] = ([16, 6], 192, 1)
+        await tick(r)
+        ctx.geometry[PV] = ([16, 6], 192, 2)
+        await tick(r)
+        await tick(r)
+    text = caplog.text
+    assert "unreachable: TimeoutError" in text and "unreachable cleared" in text
+    assert "hold: relay on hold" in text and "hold cleared" in text
+
+
+async def test_an_unreachable_writer_is_shown_not_held(relay) -> None:
+    client, ctx, r = await relay()
+    ctx.geometry[PV] = TimeoutError()
+    await tick(r)
+    assert not r.holds
+    status = await (await client.get("/status")).json()
+    assert status["hold"] == []
+    assert status["writers"]["CAM"]["unreachable"].startswith("TimeoutError")
+    assert status["budget"]["fits"] and "burst" in status["budget"]
+    ctx.geometry[PV] = ([8, 6], 96, 1)
+    await tick(r)
+    status = await (await client.get("/status")).json()
+    assert status["writers"]["CAM"]["unreachable"] is None
+
+
+async def test_a_hold_that_begins_during_a_render_withholds_its_frame(
+    relay, monkeypatch
+) -> None:
+    client, ctx, r = await relay()
+    gate = Gate(monkeypatch)
+    pending = await _paused(client, ctx, gate)
+    ctx.geometry[PV] = ([16, 6], 192, 1)  # wider than the 8x6 reservation
+    await tick(r)
+    ctx.geometry[PV] = ([16, 6], 192, 2)
+    await tick(r)
+    gate.go.set()
+    resp = await pending
+    assert resp.status == 503 and "rule 7" in await resp.text()
+    assert r.sent_frames == 0

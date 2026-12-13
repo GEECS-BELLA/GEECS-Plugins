@@ -110,7 +110,7 @@ and the ratios the relay measures are telemetry in `/status`.
 | 403 | a form the camera does not allow, or an origin not allowed |
 | 404 | no such camera on this relay |
 | 429 | the camera's (or the host's) stream cap is full: the refusal below |
-| 503 | no frame yet, the camera disconnected (before or during the render), settings that do not fit, or the relay busy at its bound on frames being sent (the body says which) |
+| 503 | no frame yet, the camera disconnected (before or during the render), settings that do not fit, the relay busy at its bound on frames being sent, or the relay on hold (the body says which) |
 <!-- /pinned:statuses -->
 
 ### The refusal
@@ -165,16 +165,57 @@ frame at once.
 
 ## The settings it serves under
 
-The relay's settings file (`deploy/relay.example.yaml`) holds, per camera:
-the PV and its local PVA server, the frame's size, the acquisition rate, the
-display cap, the stream cap, the allowed forms, the minimum bin and its
-mode and the MJPEG load; per host, the stream cap, the transfer bound and
-the write deadline. A camera listed
-with no `forms` gets a binned overview only. The relay refuses to start on
-settings that break a rule (a display cap above the acquisition rate) or
-whose host sum does not fit the link (rule 7, `geecs-frame-relay check`),
-and serves 503 for a camera whose real frame is larger than its settings
-declare.
+The relay's settings file (`deploy/relay.example.yaml`) holds every **scan
+writer** on the host, served or not: its raw `PVA:OUTPUT` and its local PVA
+server (rule 2), its largest permitted scan geometry, its colour channels
+(1 or 3) and storage bytes per element (1, 2 or 4), its acquisition rate,
+and its MJPEG allowance (a per-client load × a client count the IOC does
+not enforce). Each served camera names its writer, which must be mono uint8
+or uint16, and serves under the writer's geometry, rate and bytes per pixel;
+per camera it holds the display cap, the stream cap, the allowed forms and
+the minimum bin and its mode. A camera listed with no `forms` gets a binned
+overview only. The relay refuses to start on settings that break a rule (a
+display cap above the acquisition rate, a source that is not a local raw
+`PVA:OUTPUT`), whose host sum does not fit the link (rule 7,
+`geecs-frame-relay check`), or when the lab link's speed cannot be read.
+The burst (one trigger's frames from every writer, on the link the viewers,
+MJPEG and other readers leave, beside each writer's own period) is reported
+by `check` and in `/status`'s `budget` for acceptance, not admitted. It serves 503 for a camera whose real frame is larger than its
+writer's reservation, or wider per pixel.
+
+### The hold
+
+Rule 7 reserves each writer's largest scan frame at its acquisition rate,
+so the relay checks both: every `guard_period_s` it reads every writer at
+once, its `dimension`, `uncompressedSize`, `uniqueId` and `timeStamp`
+(never the pixels). A writer puts the whole relay **on hold** when, since
+the previous check, it wrote a new frame (its `uniqueId` moved) beyond its
+reservation, or it wrote faster than its `acquisition_hz` by more than 10 %.
+The rate is the frames' own, and exact: the `uniqueId` change over the
+change in the two frames' `timeStamp`. When the stamps are unset (0) or do
+not move, it falls back to the wall time between the guard's two reads,
+less one frame of slack for where the reads fell in the train: (change − 1)
+/ wall time, none under two frames; the fallback is logged once per writer.
+`/status` shows each writer's `rate_source`, `stamps` or `wall`. A first
+check, a counter that went back (a restart), and a writer back from
+unreachable hold nothing and measure no rate; a frame with no dimension (an
+IOC with no frame yet) is no frame. An unset `uncompressedSize` (0) is taken
+as the frame's dimensions × the writer's bytes per element. On hold, every frame request is
+answered 503 with a body naming the writer, what it wrote and rule 7, and
+no stream is opened. `GET /status` shows the hold (`hold`, and each writer
+under `writers`). The hold clears at the first check that finds the writer
+within its reservation, or stopped (its `uniqueId` unchanged, whatever its
+last frame). A writer that cannot be reached writes nothing the relay can
+see and is no hold (a held writer that becomes unreachable clears);
+`/status` shows it as unreachable. A writer whose `pva_server` names the
+wrong port is therefore never guarded: it stays unreachable in `/status`
+(and in the log) for as long as the relay runs. Each change into or out of
+a hold, and into or out of unreachable, is logged at warning level.
+
+Per host the file also holds the stream cap, the transfer bound
+(`max_transfers`), the write deadline (`write_deadline_s`), the guard's
+period (`guard_period_s`) and the readers outside the relay
+(`other_readers`).
 
 ## Changes from 0.1
 
@@ -188,3 +229,8 @@ declare.
 - A bin above what the frame allows is clamped and said in `X-Frame-Clamped`.
 - 503 also for a render the camera's disconnect overtook, and for a relay at
   its bound on frames being sent; a write past its deadline is aborted.
+- 503 also while the relay is on hold: a scan writer's frame beyond its
+  reservation holds every camera ("The hold"). The settings name every scan
+  writer on the host, and a served camera serves under its writer's
+  geometry and bytes per pixel; no settings field declares a compression
+  ratio. The burst is reported in `/status`'s `budget`, not admitted.

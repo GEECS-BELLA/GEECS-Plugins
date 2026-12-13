@@ -10,7 +10,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from geecs_frame_relay.budget import budget
-from geecs_frame_relay.settings import load
+from geecs_frame_relay.settings import is_this_hosts, load, server_host
 
 log = logging.getLogger("geecs_frame_relay")
 
@@ -28,11 +28,30 @@ def _serve(args: argparse.Namespace) -> int:
     from geecs_frame_relay.relay import make_app, read_link_mbps
 
     settings = load(args.settings)
+    foreign = [
+        f"{name} ({w.pva_server})"
+        for name, w in settings.writers.items()
+        if not is_this_hosts(server_host(w.pva_server))
+    ]
+    if foreign:
+        log.error(
+            "rule 2: not this host's PVA servers: %s; refusing to start",
+            ", ".join(foreign),
+        )
+        return 2
     recorded = settings.relay.link_mbps
     real = read_link_mbps(settings.relay.lab_nic, args.sysfs)
+    if real is None and not args.dev_assume_link:
+        log.error(
+            "%s: link speed unknown; rule 7 cannot be checked, refusing to start "
+            "(--dev-assume-link uses the recorded %.0f Mbit/s, off a camera host)",
+            settings.relay.lab_nic,
+            recorded,
+        )
+        return 2
     if real is None:
         log.warning(
-            "%s: link speed unknown; using the recorded %.0f Mbit/s",
+            "%s: link speed unknown; --dev-assume-link: using the recorded %.0f Mbit/s",
             settings.relay.lab_nic,
             recorded,
         )
@@ -46,7 +65,7 @@ def _serve(args: argparse.Namespace) -> int:
         )
         return 2
     web.run_app(
-        make_app(settings),
+        make_app(settings, link_mbps=link),
         host=settings.relay.bind,
         port=settings.relay.port,
         access_log=None,
@@ -74,6 +93,12 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("settings", type=Path)
     serve.add_argument(
         "--sysfs", type=Path, default=Path("/sys/class/net"), help=argparse.SUPPRESS
+    )
+    serve.add_argument(
+        "--dev-assume-link",
+        action="store_true",
+        help="development only: when the lab NIC's speed cannot be read, "
+        "check rule 7 against the recorded link_mbps instead of refusing",
     )
     serve.set_defaults(run=_serve)
     args = parser.parse_args(argv)
