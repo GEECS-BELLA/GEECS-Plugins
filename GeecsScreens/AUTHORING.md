@@ -229,6 +229,10 @@ For example, `{"geecs://Slide/cmd":{"0":{"geecs://Slide/position":2}}}`
 maps an accepted simulated command of 0 to position 2. Live feedback always
 comes from the configured readback.
 
+## When to make a component
+
+Start with ordinary screen widgets. A stage with one position readback and one setpoint can use those widgets directly. Extract a component when several instances share behavior that future edits need to keep consistent. For example, every shutter card handles blade motion, selection, Insert/Retract commands, and feedback the same way. Each site declaration supplies its own orientation, placement, and device bindings.
+
 ## Composing shutter cards
 
 For a schematic with pneumatic shutters, run `python3 authoring/shutters.py SOURCE OUTPUT` from GeecsScreens. The two generated documents use the same preview, validation and live renderer as hand-authored IR. Add `--check` to compare the checked-in files byte for byte.

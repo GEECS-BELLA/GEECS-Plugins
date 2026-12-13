@@ -5,6 +5,8 @@ backend: live PVs over WebSocket (Hare), snapshots (Squirrel), an archiver
 read API (Mole) and a PV directory (Raccoon), run unpatched in a derived
 image. This package is the GEECS-shaped part around it.
 
+To build, edit, or preview an operator panel, start with the [GeecsScreens authoring guide](../GeecsScreens/AUTHORING.md).
+
 | | |
 |---|---|
 | `geecs_canopy/directory.py` | Raccoon's directory adapter: the three list calls, the pattern grammar, the failure rules |
