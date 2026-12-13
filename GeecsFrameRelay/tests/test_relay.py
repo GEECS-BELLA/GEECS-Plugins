@@ -363,20 +363,6 @@ async def test_a_disconnect_during_a_render_is_503(relay, monkeypatch) -> None:
     assert r.sent_frames == 0
 
 
-async def test_a_held_output_of_an_older_epoch_is_never_served(
-    relay, monkeypatch
-) -> None:
-    """A disconnect while a re-render waits: the output's older frame is not sent."""
-    client, ctx, r = await relay()
-    await _get(client, "a", form="full")
-    await ctx.post(PV, frame(PIXELS, number=1))
-    assert (await _get(client, "a", form="full")).status == 200
-    cam = r.cameras["CAM"]
-    held = cam.outputs[Form("full")]
-    await ctx.post(PV, RuntimeError("Disconnected"))
-    assert held.encoded is not None and held.epoch != cam.epoch
-
-
 # -- bounded transfers --------------------------------------------------------
 
 
@@ -503,3 +489,44 @@ async def test_status_reports_memory_transfers_and_measured_ratios(relay) -> Non
     ratios = status["cameras"]["CAM"]["telemetry"]["encoded_ratio"]
     assert list(ratios) == ["overview bin 2 peak"]
     assert 0 < ratios["overview bin 2 peak"]
+
+
+async def test_a_bin_above_a_smaller_real_frame_is_clamped_and_said(relay) -> None:
+    """Declared 8x6, the camera sends 4x3: a bin of 6 is served as 4."""
+    client, ctx, _ = await relay()
+    await _get(client, "a")
+    await ctx.post(PV, frame(PIXELS[:3, :4]))
+    resp = await _get(client, "a", form="overview", bin="6")
+    assert resp.status == 200
+    assert resp.headers["X-Frame-Sensor"] == "4,3"
+    assert resp.headers["X-Frame-Bin"] == "4"
+    assert resp.headers["X-Frame-Clamped"] == "bin"
+    assert (resp.headers["X-Frame-Width"], resp.headers["X-Frame-Height"]) == ("1", "1")
+
+
+async def test_a_rerender_overtaken_by_a_disconnect_is_503(relay, monkeypatch) -> None:
+    """An output holds frame 1, frame 2's render is in flight, the camera drops.
+
+    The answer is 503, never 200 with frame 1, and the overtaken render
+    commits nothing to the output.
+    """
+    client, ctx, r = await relay()
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS, number=1))
+    first = await _get(client, "a", form="full")
+    assert first.status == 200  # the output holds frame 1
+    cam = r.cameras["CAM"]
+    held = cam.outputs[Form("full")]
+    gate = Gate(monkeypatch)
+    held.next_render = 0
+    cam.streams["a"].last_sent -= 1
+    await ctx.post(PV, frame(PIXELS, number=2))
+    task = asyncio.create_task(_get(client, "a", form="full"))
+    await gate.entered.wait()
+    await ctx.post(PV, RuntimeError("Disconnected"))
+    gate.go.set()
+    resp = await task
+    assert resp.status == 503
+    assert "disconnected during the render" in await resp.text()
+    assert held.token == first.headers["X-Frame-Token"]  # nothing committed
+    assert cam.renders == 1

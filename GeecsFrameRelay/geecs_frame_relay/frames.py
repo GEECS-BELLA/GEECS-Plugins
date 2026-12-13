@@ -15,7 +15,8 @@ import numpy as np
 MAX_PIXELS = 32_000_000
 
 #: The largest mean bin: a uint32 sum of 256 x 256 uint16 pixels is exact
-#: (65536 * 65535 < 2**32), and a uint32 accumulator is half a uint64's memory.
+#: (65536 * 65535 < 2**32). Both passes (columns, then rows) accumulate in
+#: uint32 (and the counts and the division), never a uint64 copy of the frame.
 MAX_MEAN_BIN = 256
 
 
@@ -90,8 +91,11 @@ def _reduce(data: np.ndarray, step: int, mode: str) -> np.ndarray:
     if step > MAX_MEAN_BIN:
         raise ValueError(f"a mean bin is at most {MAX_MEAN_BIN}, not {step}")
     sums = np.add.reduceat(data, cols, axis=1, dtype=np.uint32)
-    sums = np.add.reduceat(sums, rows, axis=0)
-    counts = np.outer(np.diff(np.append(rows, h)), np.diff(np.append(cols, w)))
+    sums = np.add.reduceat(sums, rows, axis=0, dtype=np.uint32)
+    counts = np.outer(
+        np.diff(np.append(rows, h)).astype(np.uint32),
+        np.diff(np.append(cols, w)).astype(np.uint32),
+    )
     return (sums // counts).astype(np.uint16)
 
 

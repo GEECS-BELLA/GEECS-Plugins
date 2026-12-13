@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import gzip
+import tracemalloc
 
 import numpy as np
 import pytest
 from p4p.nt import NTNDArray
 
-from geecs_frame_relay.frames import Form, render, source_from_value
+from geecs_frame_relay.frames import Form, _reduce, render, source_from_value
 from tests.conftest import frame
 
 DATA = np.array([[0, 1, 33], [4095, 3, 65535], [7, 8, 9]], dtype=np.uint16)
@@ -68,3 +69,20 @@ def test_a_mean_bin_of_256_full_scale_is_exact_in_uint32() -> None:
 def test_a_mean_bin_above_256_is_refused() -> None:
     with pytest.raises(ValueError, match="at most 256"):
         render(source_from_value(frame(DATA)), Form("overview", 257, "mean"))
+
+
+def test_mean_binning_never_widens_the_frame_to_uint64() -> None:
+    """Both passes sum in uint32: peak memory stays under four times the frame's.
+
+    numpy casts the frame to uint32 for the column pass (twice its bytes) and
+    the column sums are its bytes again; a uint64 copy alone is four times.
+    """
+    data = np.full((2048, 2048), 4095, dtype=np.uint16)
+    tracemalloc.start()
+    try:
+        out = _reduce(data, 2, "mean")
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert out.dtype == np.uint16 and out[0, 0] == 4095
+    assert peak < 4 * data.nbytes

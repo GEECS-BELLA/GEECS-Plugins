@@ -25,7 +25,7 @@ import time
 import aiohttp
 
 
-async def _error(stats: dict, key: str, text: str) -> None:
+def _error(stats: dict, key: str, text: str) -> None:
     """Count one failure under its status (or exception), keeping the last text."""
     entry = stats["errors"].setdefault(key, {"count": 0, "last": ""})
     entry["count"] += 1

@@ -17,7 +17,7 @@ import sys
 import time
 import uuid
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -247,8 +247,10 @@ def _region(cam: Camera, q: dict[str, str]) -> Form:
 def _overview(cam: Camera, q: dict[str, str], clamped: list[str]) -> Form:
     """A binned overview, its bin clamped to the camera's minimum and the frame.
 
-    The largest bin is the frame's longer side, and for a mean
-    :data:`~geecs_frame_relay.frames.MAX_MEAN_BIN`; either clamp is said.
+    The largest bin here is the settings' longer side, and for a mean
+    :data:`~geecs_frame_relay.frames.MAX_MEAN_BIN`; either clamp is said. A
+    real frame smaller than its settings is clamped again, to its own side,
+    at delivery (:func:`_served_bin`).
     """
     s = cam.settings
     mode = q.get("bin_mode", s.bin_mode)
@@ -270,6 +272,20 @@ def _overview(cam: Camera, q: dict[str, str], clamped: list[str]) -> Form:
         step = min(max(step, s.min_bin), upper)
         clamped.append("bin")
     return Form("overview", bin=step, bin_mode=mode if step > 1 else "none")
+
+
+def _served_bin(form: Form, enc: Encoded, clamped: list[str]) -> Form:
+    """The overview as served: a bin above the rendered frame's longer side is that.
+
+    A bin past the frame's side bins the same single cell, so the pixels are
+    the same; the headers say the bin that the frame allowed, and the clamp.
+    """
+    side = max(enc.sensor)
+    if form.form != "overview" or form.bin <= side:
+        return form
+    if "bin" not in clamped:
+        clamped.append("bin")
+    return replace(form, bin=side, bin_mode=form.bin_mode if side > 1 else "none")
 
 
 def _render_value(value: Any, key: tuple, form: Form, cam: Camera) -> Encoded:
@@ -512,7 +528,8 @@ class Relay:
         if gzip_ok and (len(enc.packed) < len(enc.raw) or not identity_ok):
             body, encoding = enc.packed, "gzip"
             headers["Content-Encoding"] = "gzip"
-        headers.update(_frame_headers(cam, enc, form, rate, clamped, encoding, token))
+        served = _served_bin(form, enc, clamped)
+        headers.update(_frame_headers(cam, enc, served, rate, clamped, encoding, token))
         response = web.Response(
             body=body, content_type="application/octet-stream", headers=headers
         )
