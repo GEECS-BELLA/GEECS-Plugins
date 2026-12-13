@@ -201,14 +201,14 @@ plain.
 
 Two proxy shapes, one flag each — they are not interchangeable:
 
-- **A prefix-stripping proxy** (Caddy `handle_path /log/*`, nginx
-  `location /log/ { proxy_pass http://…:8400/; }`) forwards `/day/…` and
-  must send `X-Forwarded-Prefix: /log`. The middleware from
+- **A prefix-stripping proxy** (Caddy `handle_path /<experiment>/logbook/*`, nginx
+  `location /<experiment>/logbook/ { proxy_pass http://…:8400/; }`) forwards `/day/…` and
+  must send `X-Forwarded-Prefix: /<experiment>/logbook`. The middleware from
   `geecs_web_theme.web` adopts the header per request, and every link,
-  form, fetch base and asset URL on the page carries `/log`. No flag.
-- **A prefix-preserving proxy** (one that forwards `/log/day/…` as is and
-  sends no header) needs `--root-path /log`: the page then links
-  `/log/static/…` and `/log/theme/…`, and the **mounted assets** answer at
+  form, fetch base and asset URL on the page carries the prefix. No flag.
+- **A prefix-preserving proxy** (one that forwards `/<experiment>/logbook/day/…` as is and
+  sends no header) needs `--root-path /<experiment>/logbook`: the page then links
+  `<prefix>/static/…` and `<prefix>/theme/…`, and the **mounted assets** answer at
   the prefixed path **only** — `/static/nav.js` on the upstream port is a
   404 with the flag set. The page routes (`/day/…`, `/health`) answer
   either way, which is why the flag is not a fallback for a stripping

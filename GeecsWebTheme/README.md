@@ -1,7 +1,8 @@
 # GeecsWebTheme
 
 The shared look of every GEECS web surface — the Data Portal, the scan
-logbook, the scanner (the web console), the configurator and the Control Room.
+logbook, the scanner (the web console), the configurator, the Control Room
+and the interlocks page. GeecsScreens' preview borrows the colour tokens only.
 
 Two layers, because they answer two different questions.
 

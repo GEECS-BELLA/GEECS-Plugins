@@ -1,5 +1,8 @@
 # GEECS-MCP — Developer Context for Claude
 
+> **Paused** (2026-12-13): do not extend this package; see the note at the
+> top of `README.md`.
+
 The **GEECS facility MCP server** — the entry point for every write
 OSPREY's htu-assistant makes to the machine, and the reads a closed loop
 needs: submit a scan, wait for it, run analysis, read the numbers, post to

@@ -9,6 +9,17 @@ package is that the next surface inherits these answers instead of inventing
 a fourth set; a surface that hand-rolls its own rail, chip or modal has
 already lost the thing this package exists to protect.
 
+**First question: an application or a control view?**
+
+- **An application** — a workflow over records, files or queues (scans,
+  the logbook, configs, interlock reports): a FastAPI service on this kit.
+- **A control view** — live PVs with controls in a designed layout: a
+  GeecsScreens screen (Canopy Screen IR) on Canopy, not a new FastAPI
+  surface (`GeecsScreens/CLAUDE.md`). The one exception is the Control
+  Room's device pages, one page per data shape drawn from the family files
+  (`GeecsControlRoom/CLAUDE.md` § "The device pages"). A GeecsScreens screen borrows only
+  `theme.css`'s tokens.
+
 ## Why the kit exists (do not re-litigate)
 
 Before it, the Data Portal and the GeecsLogbook each answered the layout
@@ -152,7 +163,7 @@ The old analysis config editor (ScanAnalysis' `editor.js`, deleted by
 #1339) was a second form engine with the recipe's layout hard-coded; its
 affordances live here now, as hints any kind can use.
 
-## Adoption status (owner rulings, 2026-09-13)
+## Adoption status (owner rulings 2026-09-13; table current 2026-12-13)
 
 Theme = paint (tokens, palettes, picker); kit = furniture (shell,
 containers, status words, controls, overlay ladder). A surface can be on
@@ -163,6 +174,10 @@ the theme without being on the kit.
 | GeecsLogbook | yes | yes | yes (0.10.0) |
 | GeecsScanner (web console, its branch) | yes | yes | yes |
 | GEECS-DataPortal | yes | yes (2026-10-28, every page at once; its own rules in `static/portal.css`) | yes (the middleware copy and its `root` processor removed in the same change) |
+| GeecsControlRoom | yes | yes | yes |
+| GeecsConfigurator | yes | yes | yes |
+| GEECS-Interlocks (its page) | yes | yes | yes |
+| GeecsScreens | the preview shell only (a relative CSS import) | no | n/a (served by Canopy) |
 
 **The portal went onto the kit on 2026-10-28**, ahead of the owner's
 ruling that it go LAST, once HTU is quiet, as the kit's acceptance test:

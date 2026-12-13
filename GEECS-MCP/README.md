@@ -1,5 +1,10 @@
 # GEECS-MCP
 
+> **Development paused until the foundational work is complete
+> (2026-12-13).** The code and these docs stay, but nothing is being
+> added, and it is not rolled out as the agents' entry point to the machine
+> in the meantime.
+
 The GEECS facility MCP server — the entry point for an AI agent's writes
 to the machine where it is deployed (one server, bound to the main
 experiment's scanner; an agent at an experiment instance speaks that
