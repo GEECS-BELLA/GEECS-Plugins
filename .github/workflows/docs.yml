@@ -1,0 +1,47 @@
+name: docs
+
+# The docs site, built the way Read the Docs builds it (.readthedocs.yaml:
+# GeecsBluesky and ScanAnalysis installed from the checkout, then
+# docs/requirements.txt), with --strict: a broken link, a missing nav
+# target or a docstring that disagrees with its signature fails the PR
+# instead of shipping silently to the published site. Runs on PRs that
+# touch the site or the Python sources mkdocstrings renders
+# (docs/**/api/*.md), and on every push to master.
+on:
+  push:
+    branches: [master]
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - '.readthedocs.yaml'
+      - '.github/workflows/docs.yml'
+      - 'GEECS-Core/geecs_core/**'
+      - 'GEECS-Data-Utils/geecs_data_utils/**'
+      - 'ScanAnalysis/scan_analysis/**'
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # git-revision-date-localized reads each page's history; a
+          # shallow clone makes it warn, which --strict would fail on.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+
+      - name: Install what Read the Docs installs
+        run: python -m pip install ./GeecsBluesky ./ScanAnalysis -r docs/requirements.txt
+
+      - name: Build the site (strict)
+        run: mkdocs build --strict --site-dir "$RUNNER_TEMP/site"

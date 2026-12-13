@@ -10,17 +10,28 @@ The site is organised into top-level tabs in `mkdocs.yml`'s `nav:`. The
 canonical ordering is:
 
 ```
-Home → Tutorials → Web Services → Acquisition → Analysis → Platform → Agentic Tooling
+Home → Tutorials → Operator surfaces → Acquisition → Analysis → Platform → Agentic Tooling
 ```
 
-**Web Services** is the operator's tab: one task-oriented page per
-browser surface (the GEECS Scanner, the Data Portal, the Logbook, the
-Control Room, the Configurator, the Interlocks) under
-`docs/web_services/`, behind a landing page. Each surface's header links
-to its own page there (the Configurator's not yet: its header has no Docs
-link) (`https://geecs-plugins.readthedocs.io/en/latest/web_services/<page>/`),
-so renaming or moving one of these pages breaks a link in a running
-service — change the template in the same PR. Screenshots live in
+**Operator surfaces** is the operator's tab, in two nav sections that
+follow the two kinds of surface (its landing page,
+`docs/web_services/index.md`, explains them):
+
+- **Applications** — the FastAPI services on the GeecsWebTheme kit: the
+  GEECS Scanner, the Data Portal, the Logbook, the Configurator, the
+  Interlocks. One task-oriented page each.
+- **Control views** — what is drawn over Canopy: the Operator screens
+  page (GeecsScreens, Screen IR: the preferred route for a new operator
+  interface), the Control Room, and the authoring page for screens and
+  write policy (`docs/geecs_canopy/authoring.md`, kept at its path).
+
+The tab's pages stay under `docs/web_services/` whatever the tab is
+called: each service's header links to its own page there (the
+Configurator's not yet: its header has no Docs link)
+(`https://geecs-plugins.readthedocs.io/en/latest/web_services/<page>/`),
+so renaming or moving one of these files breaks a link in a running
+service — change the template in the same PR. A nav position is not a
+path, so regrouping the nav is safe. Screenshots live in
 `docs/web_services/assets/`.
 
 The next three are **purpose groups**, not one-tab-per-package. Each
@@ -29,17 +40,18 @@ short section-index landing page (`docs/<group>/index.md`, surfaced via the
 `navigation.indexes` theme feature) that orients the reader and links to the
 constituent packages:
 
-- **Acquisition** — running scans on the beamline: how acquisition works
-  and design notes. The scanner's operator page (the web scanner console
-  over the Bluesky queueserver) lives under Web Services.
-- **Analysis** — turning acquired data into results: Image Analysis, Scan
-  Analysis, and the Data Utils path/loading layer they build on.
-- **Platform** — the access-and-contract layer everything sits on:
-  GEECS-Core (device transport + DB + the GeecsDevice client), the GEECS
-  Gateway (the EPICS access
-  layer — central CA soft-IOC for scalars plus the distributed PVA image
-  gateways on the camera servers), and GEECS Schemas (the typed
-  scan-config contract).
+- **Acquisition** — running scans on the beamline: the scan engine
+  (GeecsBluesky), native EPICS devices, GEECS scan mode, design notes.
+  The scanner's operator page lives under Operator surfaces.
+- **Analysis** — turning acquired data into results: the analysis core
+  (GEECS-Analysis) and its runners, Scan Analysis, the vendor measures,
+  and the Data Utils path/loading layer they build on.
+- **Platform** — the access-and-contract layer everything sits on: the
+  Fleet Map and Site Profile, GEECS-Core (device transport + DB + the
+  GeecsDevice client), the GEECS Gateway (the transitional EPICS access
+  layer for LabVIEW devices — central CA server for scalars plus the
+  distributed PVA image gateways on the camera servers), and GEECS
+  Schemas (the typed scan-config contract).
 
 Inside a group, each package is its own nav **section** (`navigation.sections`)
 and follows roughly Diátaxis: Overview (explanation), Tutorial (when
@@ -87,9 +99,16 @@ poetry run mkdocs serve     # live-reload preview at http://127.0.0.1:8000
 poetry run mkdocs build     # static site → ./site/, clean output expected
 ```
 
-`mkdocs build` should exit 0. Treat any new `ERROR` in the output as a
-regression to fix before merging, even when the exit code is 0 (some
-errors are non-fatal but indicate broken pages).
+The site must build with `mkdocs build --strict`: CI's `docs` workflow
+(`.github/workflows/docs.yml`) runs it on every PR that touches the site
+or the sources mkdocstrings renders, with the same installs as
+`.readthedocs.yaml`. A warning (a broken link, a docstring parameter
+missing from its signature) fails it.
+The reference toolchain is `docs/requirements.txt` (what RTD and CI
+install); the root Poetry env pins older mkdocstrings/griffe, so when a
+local `poetry run mkdocs build` and CI disagree, reproduce CI:
+`pip install ./GeecsBluesky ./ScanAnalysis -r docs/requirements.txt` in a
+fresh Python 3.11 venv.
 
 The build pulls in path-installed dev packages (GeecsBluesky, GEECS-Analysis,
 ScanAnalysis, etc.) because mkdocstrings imports them to read docstrings.

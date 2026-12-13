@@ -1,14 +1,24 @@
 # Authoring screens and policy
 
-The [Control Room](../web_services/control_room.md) draws everything it
-shows from files in the experiment's folder of the configs repository
+The [Control Room](../web_services/control_room.md) and Canopy's screen
+viewer draw what they show from files in the experiment's folder of the
+configs repository
 (`<configs root>/scanner_configs/experiments/<experiment>/`). A new
 control screen, a launcher entry, a sequence behind a button or a write
 grant is a file edit there, never code. This page shows each file.
 
+Control screens come in two formats. **A new screen is written as a
+Canopy Screen IR document** (`screens/<name>.screen.json`), drawn by
+GeecsScreens in Canopy's viewer: the preferred route, described on
+[Operator screens](../web_services/screens.md). The Control Room's own
+YAML format (`screens/<name>.yaml`, below) draws the existing screens,
+such as the control center and the steering magnets, until each moves to
+Screen IR. The launcher, setups and the write policy below serve both.
+
 | File | What it holds | Schema (GEECS-Schemas) |
 |---|---|---|
-| `screens/<name>.yaml` | One control screen | `Screen` |
+| `screens/<name>.screen.json` | One Screen IR control screen, drawn in Canopy's viewer ([Operator screens](../web_services/screens.md)) | `screen_ir/pilot.schema.json` |
+| `screens/<name>.yaml` | One Control Room YAML screen | `Screen` |
 | `home.yaml` | The home's launcher | `HomeLayout` |
 | `setups/<name>.yaml` | One setup (a named device state) a button may apply | `Setup` |
 | `operator_policy.yaml` | Who may write what, and which roles need the hazard confirm | `OperatorPolicy` |
@@ -28,9 +38,9 @@ its gates (the policy, the device's allow list, the hazard confirm, the run
 lock, the limits) and leaves a journal row. The Control Room holds a read
 key only; it never writes to Canopy directly.
 
-## Writing a screen
+## Writing a YAML screen
 
-A screen is a title and groups placed on a grid. Each group is a titled
+A YAML screen is a title and groups placed on a grid. Each group is a titled
 block of widgets.
 
 ```yaml
@@ -189,15 +199,20 @@ areas:
     screens: [sim_bench, control_center]   # screen file stems, in order
 device_pages:
   - {title: Cameras, families: [ad_camera_chain]}
-links: [scanner, portal]                   # any of scanner, portal, logbook, config_editor
+links: [scanner, portal]                   # any of scanner, portal, logbook, config_editor, transport
 ```
+
+A stem with a `.yaml` file opens in the Control Room; a stem with a
+`.screen.json` file opens in Canopy's screen viewer. When both exist the
+YAML file wins, so give a new Screen IR screen a stem of its own.
 
 `areas` group screens under a heading; `device_pages` give a picker over
 the module's devices of those families; `links` name the other services.
 A link is a word, never a URL: each service's address is a deployment
 setting (`GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL`,
 `GEECS_CONTROL_ROOM_PORTAL_URL`, `GEECS_CONTROL_ROOM_LOGBOOK_URL`,
-`GEECS_CONTROL_ROOM_CONFIG_EDITOR_URL`). A screen file that does not exist,
+`GEECS_CONTROL_ROOM_CONFIG_EDITOR_URL`, `GEECS_CONTROL_ROOM_TRANSPORT_URL` for the
+beamline rail). A screen file that does not exist,
 a family that is not installed or a service with no address is drawn
 disabled with the reason.
 
