@@ -742,8 +742,7 @@ names a test experiment's configs checkout, whose `EPICS_CA_ADDR_LIST` is
 the sim host and whose `[Paths]` root is a scratch tree (`claim_scan_number`
 is the one creator of scan folders and must never claim in the real data
 tree from a dev box); (3) the PV-level replayer for readers and panels;
-(4) the first real device on the lab worker, the lists in §7–§9; (5) the
-rules move into `CLAUDE.md` and the section here is deleted.
+(4) the first real device on the lab worker, the lists in §7–§9. The section stays as the design and its reasons (the status block above).
 
 ### Open questions — kinds beyond the camera
 

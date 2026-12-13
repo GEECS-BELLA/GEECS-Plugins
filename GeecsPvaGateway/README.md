@@ -8,7 +8,7 @@ pixel (see `GeecsCAGateway/DESIGN.md`, "images stay off CA").
 It serves LabVIEW cameras only and is transitional with them: a camera
 migrated to a native EPICS IOC (the private repo geecs-epics) serves its own
 images and stacks, and a camera server converted to a Linux IOC host leaves
-`[pva] addr_list` and runs no instance (`GeecsBluesky/NATIVE_DEVICES.md`).
+`[pva] addr_list` and runs no instance.
 
 ```
 LabVIEW GEECS camera device --loopback TCP push--> geecs-pva-gateway --PVA/NTNDArray--> the scan worker (stacks, live frames) / any PVA client
