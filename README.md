@@ -21,6 +21,7 @@ teams: a monorepo of independent Python packages managed by
 | `GEECS-Schemas/` | Pydantic schemas for every configs-repo document: scans, analysis recipes, screens, interlocks, the native-device registry, logbook entries | library |
 | `GeecsCAGateway/` | Serves LabVIEW devices' scalars as Channel Access PVs (readback + setpoint). Transitional, until a device moves to an IOC | `geecs-ca-gateway` |
 | `GeecsPvaGateway/` | pvAccess server on each camera host: LabVIEW images and arrays as NTNDArray PVs. Transitional | `geecs-pva-gateway` |
+| `GeecsFrameRelay/` | One relay per camera host serving its cameras' frames to viewers, within stream and rate caps it checks against the host's link | `geecs-frame-relay` |
 
 **Acquisition** — running scans.
 

@@ -42,6 +42,7 @@ One line per package; its own `CLAUDE.md` holds the detail and the rules.
 | `GEECS-Schemas/` | access | Versioned Pydantic schemas for every registered kind (most are configs-repo documents): scan configs, the v3 `AnalysisRecipe` and `AnalysisGroup`, screens and Screen IR, `InterlockSet`, the native-device registry and family files, `LogEntry`, tiers; the docgen reference. No numerics |
 | `GeecsCAGateway/` | access | caproto CA gateway serving LabVIEW devices' scalars as PVs (readback + `:SP`); transitional. Contract: `PV_CONTRACT.md` |
 | `GeecsPvaGateway/` | access | pvAccess server on each camera host: LabVIEW images and arrays as NTNDArray PVs; non-scalars stay off the CA gateway. Transitional |
+| `GeecsFrameRelay/` | access | One process on each camera host serving its cameras to viewers on the lab network directly: subscribes a camera's raw `PVA:OUTPUT` only while watched, renders each allowed form once per display period, caps streams and rate, refuses to start when the host's worst case does not fit its link. Contract: `FRAME_CONTRACT.md`; imports nothing in the repo |
 | `GeecsBluesky/` | acquisition | The scan engine, a native Bluesky application: `GeecsNamespace` devices (native ones included), the plans, `ShotControl`, the queueserver worker (`qserver/`), the Tiled writer, the `qs_client` |
 | `GeecsScanner/` | acquisition | The web scanner console (`geecs-scanner`, :8300): submit, watch and stop scans over `geecs_bluesky.qs_client`; a pure-Python service layer under a JSON API + SSE |
 | `GEECS-Data-Utils/` | data | Finds and reads scan data: `ScanPaths`, the `ScanCatalog` (Tiled/folder) seam, scalar and shot tables, binning, image/trace stack readers, `geecs-himg` |
@@ -294,6 +295,9 @@ GeecsLiveAnalysis    →  GEECS-Analysis (compile_document, analyze_compiled:
                         GEECS-Data-Utils (ShotMeta) — never ScanAnalysis,
                         Core or a surface (`live-analysis-edges`);
                         consumed as PVs, nothing imports it
+GeecsFrameRelay      →  (no intra-repo deps — the `frame-relay-edges`
+                        import contract: its image builds from its own
+                        folder; consumed over HTTP by FRAME_CONTRACT.md)
 GeecsBluesky         →  GEECS-Data-Utils, GEECS-Core, GEECS-Schemas
                         (+ GEECS-Analysis/xopt, optional via the
                         `optimize` extra — the native ask/tell and live measurement
@@ -546,7 +550,7 @@ Every package has a `CHANGELOG.md` following
 `GeecsPvaGateway/`, `GEECS-Schemas/`, `GEECS-MCP/`, `GEECS-DataPortal/`,
 `GEECS-Interlocks/`, `GEECS-LogTriage/`, `GeecsLogbook/`, `GeecsWebTheme/`, `GeecsScanner/`,
 `GeecsArchiver/`, `GeecsCanopy/`, `GeecsControlRoom/`, `GeecsConfigurator/`,
-`GeecsAnalysisWorker/`, `GeecsLiveAnalysis/`, `GeecsScreens/`
+`GeecsAnalysisWorker/`, `GeecsLiveAnalysis/`, `GeecsFrameRelay/`, `GeecsScreens/`
 (`scripts/doc_audit.py` checks this list and the repository map above
 against the packages on disk).
 
