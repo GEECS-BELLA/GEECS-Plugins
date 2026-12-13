@@ -5,6 +5,12 @@ processing, per-scan orchestration, and the path/loading layer they both
 build on. If you have a scan folder on the data server and want to make
 sense of what's in it, start here.
 
+There is one analysis core, GEECS-Analysis, and one recipe format. The
+same recipe runs after a scan (Scan Analysis, or the analysis worker for
+a day), as a preview in the Data Portal, live on a device's stream
+(GeecsLiveAnalysis, served as PVs) and inside the optimizer. The
+[analysis core](core.md) page explains the recipe and its runners.
+
 <div class="grid cards" markdown>
 
 -   :material-book-open-variant:{ .lg .middle } **Recipe reference**
@@ -28,7 +34,8 @@ sense of what's in it, start here.
     thresholding) and a measure for beam profile, FROG, magspec, HASO
     and 1D traces.
 
-    [:octicons-arrow-right-24: HASO wavefront](haso.md) ·
+    [:octicons-arrow-right-24: Analysis core](core.md) ·
+    [HASO wavefront](haso.md) ·
     [Spectral interferometry](spectral_interferometry.md)
 
 -   :material-chart-areaspline:{ .lg .middle } **Scan Analysis**
@@ -37,7 +44,8 @@ sense of what's in it, start here.
 
     Orchestrates analysis across a complete scan — shot binning, per-bin
     processing, summary-figure rendering, s-file appending — whenever it is
-    asked to, from the Data Portal, Python, or the MCP tools.
+    asked to: a scan from the Data Portal or Python, a day through the
+    analysis worker.
 
     [:octicons-arrow-right-24: Overview](../scan_analysis/overview.md)
 
