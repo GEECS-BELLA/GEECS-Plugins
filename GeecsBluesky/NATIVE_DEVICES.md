@@ -10,7 +10,7 @@ items each section lists as "not yet". `CLAUDE.md` § "Devices" states the
 rules as built; this note keeps the design and its reasons, and the section
 numbers other documents cite. Each device's own state (its IOC, its
 acceptance, its switch from LabVIEW) is the private repo geecs-epics'
-(`docs/readiness.md`). §6 (gated runs) is moot: the gated mode was deleted
+(`geecs-epics/docs/readiness.md`). §6 (gated runs) is moot: the gated mode was deleted
 on 2026-11-14.
 
 ## Why
@@ -76,7 +76,7 @@ devices:
 - Schema: GEECS-Schemas' `NativeDevices` (`geecs_schemas.epics`), v1;
   `kind` a discriminated union. Read through `ConfigsRepoResolver` like every configs document.
 - geecs-epics CI checks every registry name has a `services/*/ioc.yaml`
-  serving the derived prefix (`scripts/check_registry.py`; it reads the
+  serving the derived prefix (`geecs-epics/scripts/check_registry.py`; it reads the
   configs repo, not the reverse).
 
 ## 2. One owner, enforced — new code
@@ -531,8 +531,8 @@ ADDriver on ADCSimDetector's pattern (address 0 the `[channels × samples]`
 NDArray per capture, addresses 1..N one array per channel) behind a
 vendor-neutral scope settings contract and a documented chain (per-channel
 ROI → STAT; HDF5, PVA and StdArrays on the full array). The contract is
-geecs-epics' `docs/scope-contract.md` (and `docs/spectrometer-contract.md`
-for the spectrometer); this note defines only what
+`geecs-epics/docs/scope-contract.md` (and
+`geecs-epics/docs/spectrometer-contract.md` for the spectrometer); this note defines only what
 GEECS consumes: the stack, the stamp pair, which STAT values become
 columns, the refusals.
 
