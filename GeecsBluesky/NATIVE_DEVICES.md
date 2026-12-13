@@ -1,9 +1,17 @@
 # Native EPICS devices in the scan path — design note
 
-Status: **built** — `NativeCamera` (#1117), the registry and the
-bind-time refusals (#1118); hardware acceptance pending. Once accepted,
-the rules below move into `CLAUDE.md` and this note is deleted. §6 (native
-cameras in gated runs) is moot: the gated mode was deleted on 2026-11-14.
+Status (2026-12): **built and in production.** Every kind below is built:
+the camera (`NativeCamera`, §3) — dozens of native cameras switched from
+LabVIEW and strict-counted in scans — the positioner (`NativeMotor`, §7),
+the setpoint device and the sensor (`NativeSetpointDevice`, `NativeSensor`,
+§8), the array detector for the scope contract (`NativeArrayDetector`, §9)
+and the witness (§10). Not built: the spectrometer template (§9) and the
+items each section lists as "not yet". `CLAUDE.md` § "Devices" states the
+rules as built; this note keeps the design and its reasons, and the section
+numbers other documents cite. Each device's own state (its IOC, its
+acceptance, its switch from LabVIEW) is the private repo geecs-epics'
+(`docs/readiness.md`). §6 (gated runs) is moot: the gated mode was deleted
+on 2026-11-14.
 
 ## Why
 
@@ -24,7 +32,7 @@ differ from what the scan path assumes. It must be a **GEECS camera whose
 transport is areaDetector**: the same contract as `GeecsDetector`, over
 stock AD records.
 
-## Rules in `CLAUDE.md` this changes
+## Rules in `CLAUDE.md` this changed
 
 - *"The DB as the roster's source of truth"* → the DB **plus** a native
   registry in the configs repo, disjoint by construction (§2).
@@ -47,8 +55,8 @@ GEECS-only branch otherwise): the
 calibration plans, `optimize` (its live frames match on gateway PVs),
 scan-mode profiles (the IOC never acknowledges `ScanStart`; box-less
 profiles fire no edge), a preset that asks for `X.scalars` of a native
-camera. Out entirely: other device kinds, native settables in the
-scanner's lists, the archive set.
+camera. Out of the first build, added since: the other kinds (§7–§10),
+native settables in the scanner's lists and the archive set (§10).
 
 ## 1. The registry — in the configs repo
 
@@ -65,12 +73,11 @@ devices:
   (`<experiment>:<device>:`, GEECS normalization), so it cannot drift from
   `ioc.yaml`; the record suffixes are fixed per kind (`cam1:`, `HDF1:`).
   No hosts, no paths: facility values keep their one home.
-- Schema: a new GEECS-Schemas model (proposed: NativeDevices in an
-  epics module), v1; `kind` a discriminated union. Read through `ConfigsRepoResolver` like every configs document.
+- Schema: GEECS-Schemas' `NativeDevices` (`geecs_schemas.epics`), v1;
+  `kind` a discriminated union. Read through `ConfigsRepoResolver` like every configs document.
 - geecs-epics CI checks every registry name has a `services/*/ioc.yaml`
-  serving the derived prefix (it reads the configs repo; not the reverse).
-- The test IOC (`ADTEST:CAM1`) is renamed to the convention before it is
-  registered.
+  serving the derived prefix (`scripts/check_registry.py`; it reads the
+  configs repo, not the reverse).
 
 ## 2. One owner, enforced — new code
 
@@ -151,7 +158,7 @@ with GEECS logics:
   lock's readback** (a refused put can complete as success, #868): an IOC
   that does not take it refuses the run, the camera untouched. While it is
   set the IOC refuses acquisition writes from anyone but the worker's CA
-  user (panels, Phoebus, an agent). It is released in `ensure_stopped`
+  user (the Control Room's device pages, an agent, a stray CA client). It is released in `ensure_stopped`
   only once the camera is back — after the restore succeeds, or when this
   session took the lock but never snapshotted (nothing was touched). A
   failed restore keeps it set: the camera is not back. Arming and restore
@@ -244,18 +251,6 @@ with GEECS logics:
 | The IOC does not take the run lock (`RUN:Lock` stays Free) | prepare refuses, naming it, before the camera is touched |
 | Restore fails at unstage | the error is raised; the run lock stays set (cleared by hand: `RUN:Lock` 0, after checking no run holds the camera) |
 
-## 5. Where the changes land
-
-- **GEECS-Schemas**: the registry model (proposed above) + docgen.
-- **GeecsBluesky**: a new native module under devices/ (proposed), the
-  POSIX path provider, the namespace merge + ownership check, the bind-time refusals, the stack
-  check's `/entry` finalized read, `CLAUDE.md`.
-- **GEECS-Data-Utils**: `scan_stack` reads the stock EPICS timestamp pair.
-- **configs repo**: `<experiment>/native_devices.yaml`.
-- **geecs-epics**: the layout + attributes XML (finalized; done in #2), the renamed
-  test IOC, the migration checklist, the CI name check.
-- **Deploy**: IOC hosts mount the share at the worker's path, run chrony.
-
 ## Acceptance
 
 **Bench, done** (2026-10-22, software trigger, the device in a strict-shaped
@@ -264,7 +259,8 @@ plan from a client, not yet the queueserver): 5 shots → 5 frames, datums
 `/entry.finalized == 1` after unstage; `find_stack_file` finds the stack
 and every row's stamp joins its own frame; the camera back in free-run.
 
-**Now, software trigger** (no cable): a strict 10-shot `count` of the
+**Software trigger, done** (in production since 2026-12: each switched
+camera's strict count is its record in geecs-epics): a strict 10-shot `count` of the
 registered camera (`trigger_source: software`) through the queueserver
 gives 10 frames in `ScanNNN/<device>/<device>.h5` that `find_stack_file`
 finds, an s-file of 10 rows joined by stamp, a clean stack check, the run
@@ -304,13 +300,13 @@ required or not.
    can be scheduled for a precise time — software-initiated with
    hardware-grade timing. Ties into the PTP plan; not in v1.
 
-## Kinds beyond the camera — design (not built)
+## Kinds beyond the camera
 
-Status: **design for review, provisional until built.** Everything in
-§7 to §11 is a starting point, not a contract: the first build of each kind
-may change it, and the maintainer's answers to the open questions below
-(2026-10-23) are starting points too, never a rule a later change must
-argue its way past. The roster collapses to four kinds: the
+Each kind's status line says what is built; §7 to §10 were designed
+before the builds and the "Found when built" notes record where a build
+changed the design. The maintainer's answers to the open questions below
+(2026-10-23) were starting points, never a rule a later change must argue
+its way past. The roster collapses to four kinds: the
 camera above, a positioner, a setpoint device and an array detector.
 Integration is per kind, never per device: each kind is designed here
 first, developed against geecs-epics' simulators (decision 13: a
@@ -318,7 +314,7 @@ device-level fake behind the real IOC image plus a PV-level replayer, the
 real prefixes on an isolated network) and accepted on its first real
 device. Decision 14 fixes the framework per class: array-like devices are
 areaDetector drivers, stages motor records, setpoint devices plain
-records. Names marked *proposed* do not exist and are not in backticks.
+records.
 Every kind maps onto the settable contract the CA gateway already teaches
 every client (`GeecsCAGateway/PV_CONTRACT.md`) rather than inventing one.
 
@@ -342,7 +338,7 @@ the Thorlabs stages become motor records (the motion image the catalogue
 plans, `geecs-epics/docs/device-catalogue.md`). A filter wheel is a
 discrete positioner: a motor record with integer positions, not a kind.
 
-**Registry entry** (*proposed* kind epics_motor): one device, several
+**Registry entry** (kind `epics_motor`): one device, several
 axes; the axes are the record names under the prefix, so the registry
 still carries names only. No tolerance, units or limits here — the record
 owns them (`.RDBD`, `.EGU`, `.HLM`/`.LLM`), the one home for device facts.
@@ -397,7 +393,7 @@ run's movers**: `liveness_gate` sees only detectors today, while `sweep_movers` 
 severity read. The IOC itself down is the connect failure at stage.
 
 **Simulator**: motorSim, already running as `simmotor1` on the upstream
-motorsim image (`geecs-epics/hosts/sim/compose.yaml`). **Acceptance** on
+motorsim image (`geecs-epics/hosts/sim-undulator/compose.yaml`). **Acceptance** on
 the first real stage:
 `mv` lands within `.RDBD`; a 3 × 10 `sweep` has 30 rows with the axis at
 each target; a target past `.HLM` is refused before the put; a limit
@@ -503,7 +499,7 @@ within the IOC's set tolerance (`within_tolerance`); it fails at once when the `
 record goes INVALID after the put (a `#NAK`, the SEVR rule) or a status
 bit raises, and on the timeout with `GeecsConfirmTimeoutError`'s words:
 `CaConfirmSettable`'s topology — set X, confirm on Y — with Y the readback
-record; the device (*proposed* NativeSettable) is that logic over two IOC PVs.
+record; the device (`NativeSetpoint`) is that logic over two IOC PVs.
 
 **Out-of-range writes**: a native `ao` record **clamps** to `DRVH`/`DRVL`
 where the gateway rejects (`PV_CONTRACT.md` §2, on purpose); clamping
@@ -534,8 +530,9 @@ catalogue row is the record today). The PicoScope driver becomes an
 ADDriver on ADCSimDetector's pattern (address 0 the `[channels × samples]`
 NDArray per capture, addresses 1..N one array per channel) behind a
 vendor-neutral scope settings contract and a documented chain (per-channel
-ROI → STAT; HDF5, PVA and StdArrays on the full array). **The contract is
-geecs-epics' own docs PR, not yet opened**; this note defines only what
+ROI → STAT; HDF5, PVA and StdArrays on the full array). The contract is
+geecs-epics' `docs/scope-contract.md` (and `docs/spectrometer-contract.md`
+for the spectrometer); this note defines only what
 GEECS consumes: the stack, the stamp pair, which STAT values become
 columns, the refusals.
 
@@ -651,8 +648,8 @@ discriminated by `kind`; `NativeDevices.devices` is unchanged; docgen follows.
 | kind | options | binds as |
 |---|---|---|
 | `aravis_camera` (built) | `trigger_source` | `NativeCamera` |
-| epics_motor | axes | a noun with one stock `Motor` per axis |
-| setpoint_device | settables (timeout; the tolerance is the IOC's record), readbacks, status | one confirm-on-readback Movable per settable |
+| `epics_motor` (built) | `axes` | `NativeMotor`: one stock `Motor` per axis |
+| `setpoint_device` (built) | `settables` (timeout; the tolerance is the IOC's record), `readbacks`, `status` | `NativeSetpointDevice`: one confirm-on-readback Movable per settable |
 | `array_detector` (built for `scope_contract`; `spectrometer_contract` refuses at open) | `trigger_source` (`external`: the trigger input, box-gated; `free_run`: the device's own clock, fly runs only), `template` (`scope_contract` default, `spectrometer_contract`); `scalars` not built | `NativeArrayDetector`: the camera's path over the driver's `SCOPE1:` records |
 | `sensor` (built) | `readbacks` (each a numeric readback role of the family), `template` (required: the kind has no default family; `ls455` the first) | `NativeSensor`: a setpoint device with no settables — each readback a row column `<device>-<record>` (s-file `Device record`), the `.scalars` view, a telemetry candidate; no scan axis, no setup target, nothing written |
 | `witness` (built) | `counter` (default `Counter1`), `domain` (default `main`) | `Witness`: recorded, never waited on — its count, stamp and epoch in each strict row; one per domain (`EVENT_SCHEMA.md`) |
@@ -748,18 +745,6 @@ tree from a dev box); (3) the PV-level replayer for readers and panels;
 (4) the first real device on the lab worker, the lists in §7–§9; (5) the
 rules move into `CLAUDE.md` and the section here is deleted.
 
-### 11. Where the changes land
-
-- **S** (first) — GEECS-Schemas, GEECS-Core, `qs_client/presets.py`: the
-  union members, option models and suffix tables, docgen; the prefix rule
-  in `pv_naming`; names → kind in `expand_preset`.
-- **M**, **P**, **A** — GeecsBluesky, independent after S: the positioner
-  noun (post-move check, grown gate); the confirm-on-readback Movable
-  (`DRVH`/`DRVL` refusal); the shared native-detector base, the scalar
-  columns by frame id, the scope stack shape in GEECS-Data-Utils.
-- **L** — GeecsScanner, after M and P. **R** — GeecsArchiver, after S.
-  geecs-epics: the two contract docs, the motion image.
-
 ### Open questions — kinds beyond the camera
 
 1. **Registry kind names.** (a) epics_motor / setpoint_device /
@@ -794,23 +779,3 @@ rules move into `CLAUDE.md` and the section here is deleted.
    and (c) needs a tool the appliance does not ship.
 10. **The scope's stack shape.** (a) `(N, samples, channels)` from the
     full-array HDF plugin; (b) one file per channel. Recommend (a).
-
-### Review dispositions (PR #1140)
-
-Fresh-context adversarial review (PR #1140), eight findings, all
-**fixed**: (1) the gate never saw a mover → its set grows by `sweep_movers`;
-(2) a stampless strict detector is admitted today → positioners and
-setpoint devices admitted per row, refused as non-essential or sole gated
-essential; (3) prefix rule and suffix sets given one home; (4) the existing
-geecs-epics simulators named; (5) `_log_unhonoured_motor_targets` is the
-warning at stake; (6) #1136 marked open; (7) the scope contract pointed
-at, not restated; (8) `source` is list-level; residual of (2) reconciled in §7.
-
-**Second pass (maintainer's reviewer, 2026-10-23), one P2.** Matching
-`UniqueId_RBV` with callbacks enabled did not prove a STAT scalar was
-computed for the shot: with `ComputeStatistics` off the plugin still
-advances its frame id and keeps the old Total/Net/Min/Max, and
-`ComputeCentroid` gates the centroid family separately. — Fixed in §9:
-each declared scalar maps to its compute flag, checked at prepare and read
-with the value, `NaN` with a note when off; the acceptance adds the
-flag-off-mid-run case.
