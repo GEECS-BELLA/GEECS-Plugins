@@ -395,8 +395,6 @@ class ScanPaths:
             File extension for the shot file (default: 'png').
         base_directory : Optional[Union[Path, str]], optional
             Base directory for the scan (default: CONFIG.local_base_path).
-        experiment : Optional[str], optional
-            Experiment name (default: CONFIG.experiment).
 
         Returns
         -------
