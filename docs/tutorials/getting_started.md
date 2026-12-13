@@ -12,7 +12,7 @@ repo's AI tooling uses when it helps a new developer get set up.
     `/get-started` — the agent will walk you through everything on this
     page interactively, fix problems as they come up, and help you plan
     your first project. And if you're ever confused or stuck, contact
-    Sam — questions are welcome.
+    the maintainer — questions are welcome.
 
 ## What you need first
 
@@ -87,7 +87,7 @@ the [site profile](../platform/site_profile.md) (a service host's
 ```
 
 Create the directory and file if they don't exist. A representative
-file (ask a teammate or Sam for the right values for your machine —
+file (ask a teammate or the maintainer for the right values for your machine —
 the data path in particular depends on how the data share is mounted):
 
 ```ini
