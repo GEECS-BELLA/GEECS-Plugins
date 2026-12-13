@@ -1,3 +1,3 @@
 # Base Module
 
-::: ScanAnalysis.scan_analysis.base
+::: scan_analysis.base
