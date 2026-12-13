@@ -1,4 +1,4 @@
-/* The screens renderer: a dense grid of groups (operator_surfaces.md §3, ~85
+/* The screens renderer: a dense grid of groups (~85
    controls at once), each group worn in its kit token. Tokens only. */
 .kit .screen{display:grid;grid-auto-columns:minmax(17rem,1fr);gap:var(--gap);padding:var(--pad);align-items:start}
 .kit .sgroup{--tone:var(--slate);border:var(--bw) solid var(--rule);border-top:3px solid var(--tone);border-radius:var(--r);background:var(--surface);padding:4px 8px 6px}
