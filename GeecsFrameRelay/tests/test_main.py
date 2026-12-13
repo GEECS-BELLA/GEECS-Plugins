@@ -9,14 +9,15 @@ import yaml
 from aiohttp import web
 
 from geecs_frame_relay.__main__ import main
+from geecs_frame_relay.relay import RELAY_KEY
 
 EXAMPLE = Path(__file__).parent.parent / "deploy" / "relay.example.yaml"
 
 
 @pytest.fixture
-def served(monkeypatch) -> list[dict]:
-    calls: list[dict] = []
-    monkeypatch.setattr(web, "run_app", lambda app, **kw: calls.append(kw))
+def served(monkeypatch) -> list[web.Application]:
+    calls: list[web.Application] = []
+    monkeypatch.setattr(web, "run_app", lambda app, **kw: calls.append(app))
     return calls
 
 
@@ -72,3 +73,11 @@ def test_serve_refuses_a_pva_server_not_on_this_host(tmp_path, served) -> None:
     sysfs = _sysfs(tmp_path, "1000")
     assert main(["serve", str(path), "--sysfs", str(sysfs)]) == 2
     assert not served
+
+
+def test_serve_admits_and_reports_the_lower_measured_link(tmp_path, served) -> None:
+    """Recorded 1000 Mbit/s, negotiated 500: the relay's budget is at 500."""
+    assert main(["serve", str(EXAMPLE), "--sysfs", str(_sysfs(tmp_path, "500"))]) == 0
+    budget = served[0][RELAY_KEY].budget
+    assert budget.link_mbps == 500
+    assert budget.as_dict()["allowed_mbps"] == 400

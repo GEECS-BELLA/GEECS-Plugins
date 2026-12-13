@@ -190,9 +190,13 @@ so the relay checks both: every `guard_period_s` it reads every writer at
 once, its `dimension`, `uncompressedSize`, `uniqueId` and `timeStamp`
 (never the pixels). A writer puts the whole relay **on hold** when, since
 the previous check, it wrote a new frame (its `uniqueId` moved) beyond its
-reservation, or it wrote faster than its `acquisition_hz` by more than 10 %
-(the `uniqueId` change over the time between checks; a first check or a
-counter that went back measures no rate). On hold, every frame request is
+reservation, or it wrote faster than its `acquisition_hz` by more than 10 %.
+The rate is the frames' own: the `uniqueId` change, less one frame of
+slack, over the change in the two frames' `timeStamp`; under two frames,
+or stamps that do not move, measure none. A first check, a counter that
+went back (a restart), a writer back from unreachable, and an empty frame
+(no dimension, or 0 bytes: an IOC with no frame yet) hold nothing and
+measure no rate. On hold, every frame request is
 answered 503 with a body naming the writer, what it wrote and rule 7, and
 no stream is opened. `GET /status` shows the hold (`hold`, and each writer
 under `writers`). The hold clears at the first check that finds the writer

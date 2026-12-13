@@ -27,9 +27,9 @@ class FakeContext:
 
     def __init__(self, _settings: Settings | None = None) -> None:
         self.monitors: dict[str, list[tuple[object, FakeMonitor]]] = {}
-        # The guard's gets: pv -> (dimension sizes, uncompressedSize, uniqueId)
-        # or an error.
-        self.geometry: dict[str, tuple[list[int], int, int] | Exception] = {}
+        # The guard's gets: pv -> (dimension sizes, uncompressedSize, uniqueId[,
+        # the frame's stamp, seconds; default 0: no rate measured]) or an error.
+        self.geometry: dict[str, tuple | Exception] = {}
         self.requests: list[tuple[str, object]] = []
 
     async def get(self, pv, request=None):
@@ -37,11 +37,16 @@ class FakeContext:
         found = self.geometry.get(pv, TimeoutError("no such PV"))
         if isinstance(found, Exception):
             raise found
-        sizes, n, uid = found
+        sizes, n, uid, *rest = found
+        stamp = rest[0] if rest else 0.0
         return {
             "dimension": [{"size": d} for d in sizes],
             "uncompressedSize": n,
             "uniqueId": uid,
+            "timeStamp": {
+                "secondsPastEpoch": int(stamp),
+                "nanoseconds": round((stamp % 1) * 1e9),
+            },
         }
 
     def monitor(self, pv, callback, notify_disconnect=False):
@@ -96,10 +101,8 @@ async def settled(relay, timeout: float = 5.0) -> None:
         await asyncio.sleep(0.01)
 
 
-async def tick(relay, seconds: float = 10.0) -> None:
-    """One guard tick, ``seconds`` after the last (each seen time moved back)."""
-    for name, (uid, t) in list(relay.seen.items()):
-        relay.seen[name] = (uid, t - seconds)
+async def tick(relay) -> None:
+    """One guard tick (a rate is measured from the frames' own stamps)."""
     await relay.guard()
 
 

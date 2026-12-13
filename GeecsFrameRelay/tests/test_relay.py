@@ -615,20 +615,65 @@ async def test_a_stopped_writer_is_no_hold_whatever_its_last_frame(relay) -> Non
     assert not r.holds
 
 
-async def test_a_writer_faster_than_its_rate_is_a_hold(relay) -> None:
-    """5 Hz reserved: 56 frames in 10 s (5.6 Hz) holds, 54 (5.4 Hz) does not."""
-    _, ctx, r = await relay()
-    ctx.geometry[PV] = ([8, 6], 96, 100)
+@pytest.mark.parametrize(
+    ("hz", "delta", "dt", "held"),
+    [
+        (0.5, 6, 10.0, False),  # 0.5 Hz, a 10 s tick that caught 6 frames
+        (1, 3, 2.0, False),  # 1 Hz, a 2 s tick that caught 3
+        (1, 11, 10.0, False),  # 1 Hz, a 10 s tick that caught 11
+        (5, 56, 10.0, False),  # 5.5 Hz less a frame of slack: within 10 %
+        (5, 58, 10.0, True),  # 5.7 Hz: beyond 10 %
+        (5, 120, 10.0, True),  # a scan run at 12 Hz
+        (5, 120, 0.0, False),  # stamps that do not move measure no rate
+    ],
+)
+async def test_the_rate_is_the_frames_own(relay, hz, delta, dt, held) -> None:
+    """Delta uniqueId over the frames' stamps, less one frame of slack."""
+    _, ctx, r = await relay(acquisition_hz=hz, max_display_hz=None)
+    ctx.geometry[PV] = ([8, 6], 96, 100, 1_700_000_000.25)
     await tick(r)
-    ctx.geometry[PV] = ([8, 6], 96, 154)
-    await tick(r, seconds=10)
+    ctx.geometry[PV] = ([8, 6], 96, 100 + delta, 1_700_000_000.25 + dt)
+    await tick(r)
+    assert ("CAM" in r.holds) is held
+    if held:
+        assert "acquisition_hz 5" in r.holds["CAM"]
+
+
+async def test_an_ioc_restart_is_a_first_tick(relay) -> None:
+    """Down, back with no frame, then frames past the reservation: one hold, later."""
+    _, ctx, r = await relay()
+    ctx.geometry[PV] = ([8, 6], 96, 12345, 100.0)
+    await tick(r)
+    ctx.geometry[PV] = TimeoutError()
+    await tick(r)
+    assert "CAM" not in r.seen
+    ctx.geometry[PV] = ([], 0, 0, 0.0)  # back, no frame yet
+    await tick(r)
     assert not r.holds
-    ctx.geometry[PV] = ([8, 6], 96, 210)
-    await tick(r, seconds=10)
-    assert "5.6 Hz" in r.holds["CAM"] and "acquisition_hz 5" in r.holds["CAM"]
-    ctx.geometry[PV] = ([8, 6], 96, 3)  # the IOC restarted: no rate measured
-    await tick(r, seconds=0.001)
+    ctx.geometry[PV] = ([16, 6], 192, 1, 200.0)  # a new frame past the reservation
+    await tick(r)
+    assert "CAM" in r.holds
+
+
+async def test_an_empty_frame_is_no_frame_whatever_its_counter(relay) -> None:
+    _, ctx, r = await relay()
+    ctx.geometry[PV] = ([8, 6], 96, 3, 1.0)
+    await tick(r)
+    ctx.geometry[PV] = ([], 0, 5, 2.0)  # no dimension, 0 bytes, a moved counter
+    await tick(r)
     assert not r.holds
+
+
+async def test_a_counter_that_went_back_is_a_first_tick(relay) -> None:
+    _, ctx, r = await relay()
+    ctx.geometry[PV] = ([16, 6], 192, 12345, 100.0)
+    await tick(r)
+    ctx.geometry[PV] = ([16, 6], 192, 3, 0.5)  # restarted between two ticks
+    await tick(r)
+    assert not r.holds
+    ctx.geometry[PV] = ([16, 6], 192, 4, 0.7)
+    await tick(r)
+    assert "CAM" in r.holds
 
 
 async def test_a_held_writer_that_becomes_unreachable_is_no_hold(relay) -> None:

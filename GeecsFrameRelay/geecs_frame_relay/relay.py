@@ -246,12 +246,17 @@ def _verdict(
     sizes: list[int],
     nbytes: int,
     uid: int,
-    now: float,
+    stamp: float,
     previous: tuple[int, float] | None,
 ) -> str | None:
-    """Why a writer holds the relay at this tick, or None (see ``Relay.guard``)."""
-    if previous is None:
-        return None  # a first tick: no frame is known to be new
+    """Why a writer holds the relay at this tick, or None (see ``Relay.guard``).
+
+    ``previous`` is the last tick's frame (``uniqueId``, stamp). The rate is
+    the frames' own: the ``uniqueId`` change over their stamps' change, less
+    one frame of slack for where the two ticks fell in the train.
+    """
+    if previous is None or uid < previous[0]:
+        return None  # a first tick, or a counter that went back (a restart)
     delta = uid - previous[0]
     if delta == 0:
         return None  # stopped: its last frame writes nothing
@@ -262,13 +267,16 @@ def _verdict(
             f"check, beyond its reservation of {w.max_width}x{w.max_height}, "
             f"{w.channels} channel(s) at {w.bytes_per_pixel} bytes"
         )
-    rate = delta / max(now - previous[1], 1e-6)
-    if delta > 0 and rate > w.acquisition_hz * (1 + RATE_TOLERANCE):
+    dt = stamp - previous[1]
+    if delta < 2 or dt <= 0:
+        return None  # too few frames, or stamps that do not move: no rate
+    rate = (delta - 1) / dt
+    if rate > w.acquisition_hz * (1 + RATE_TOLERANCE):
         return (
-            f"relay on hold (rule 7): writer {name} is writing at {rate:.1f} Hz, "
-            f"above its reserved acquisition_hz {w.acquisition_hz:g} Hz"
+            f"relay on hold (rule 7): writer {name} is writing at {rate:.1f} Hz "
+            f"or more, above its reserved acquisition_hz {w.acquisition_hz:g} Hz"
         )
-    return None  # within; a counter reset (delta < 0) measures no rate
+    return None
 
 
 def _region(cam: Camera, q: dict[str, str]) -> Form:
@@ -410,7 +418,7 @@ class Relay:
         # hold the whole relay; unreachable writers write nothing, and are shown.
         self.holds: dict[str, str] = {}
         self.unreachable: dict[str, str] = {}
-        self.seen: dict[str, tuple[int, float]] = {}  # uniqueId, monotonic time
+        self.seen: dict[str, tuple[int, float]] = {}  # uniqueId, frame stamp
         self.budget = budget(settings, link_mbps)
 
     # -- streams -----------------------------------------------------------
@@ -524,6 +532,8 @@ class Relay:
             sizes = [int(d["size"]) for d in value["dimension"]]
             nbytes = int(value["uncompressedSize"])
             uid = int(value["uniqueId"])
+            ts = value["timeStamp"]
+            stamp = int(ts["secondsPastEpoch"]) + int(ts["nanoseconds"]) / 1e9
         except (
             TimeoutError,
             RuntimeError,
@@ -534,13 +544,15 @@ class Relay:
         ) as exc:
             self._mark(self.unreachable, name, f"{type(exc).__name__}: {exc}"[:200])
             self._mark(self.holds, name, None)
+            self.seen.pop(name, None)  # back from a restart: a first tick
             return
         self._mark(self.unreachable, name, None)
-        now = time.monotonic()
-        previous, self.seen[name] = self.seen.get(name), (uid, now)
-        self._mark(
-            self.holds, name, _verdict(name, w, sizes, nbytes, uid, now, previous)
-        )
+        previous, self.seen[name] = self.seen.get(name), (uid, stamp)
+        if not sizes or nbytes == 0:
+            verdict = None  # no frame yet (an IOC just started): writes nothing
+        else:
+            verdict = _verdict(name, w, sizes, nbytes, uid, stamp, previous)
+        self._mark(self.holds, name, verdict)
 
     def _mark(self, table: dict[str, str], name: str, reason: str | None) -> None:
         """Set or clear ``name`` in the holds or the unreachable, logging a change."""
