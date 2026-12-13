@@ -183,9 +183,9 @@ Python 3.11 and Poetry are required; Node and pnpm only for `GeecsScreens/`.
 
 ```bash
 poetry install                        # at the root: the analysis packages, Bluesky, docs and lint tools
-cd GeecsCAGateway && poetry install   # services and web surfaces install in their own directory
+(cd GeecsCAGateway && poetry install) # services and web surfaces install in their own directory
 poetry run pre-commit install         # once: ruff, pydocstyle, import contracts on every commit
-cd GeecsScreens && pnpm install       # the screens project (see its AUTHORING.md)
+(cd GeecsScreens && pnpm install)     # the screens project (see its AUTHORING.md)
 ```
 
 The pre-commit hooks auto-fix files and abort a plain `git commit` when they

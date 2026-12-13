@@ -357,8 +357,8 @@ GeecsLogbook         →  GEECS-Data-Utils (ScanPaths, scan_info and the
                         Bluesky
 GeecsScreens         →  GeecsWebTheme (shell colours), GEECS-Schemas (Screen
                         IR profile), Canopy (live HTTP and WebSocket APIs)
-                        — JS: relative file reads, not imports, so
-                        import-linter does not check them
+                        — JS imports and file reads, which Python's
+                        import-linter does not see
 GeecsControlRoom     →  GEECS-Schemas (the screen document, the family
                         files, PanelDevices), GeecsWebTheme (web extra) —
                         an HTTP and WebSocket client of Canopy (Hare) and
@@ -426,9 +426,10 @@ GeecsScanner         →  GeecsBluesky (qs-client + ca extras — the queue
 
 `GEECS-Core` is the GEECS access library: the UDP/TCP wire protocol, the
 experiment DB, the PV naming contract, and the exception tree. The gateways
-build their servers on it; every DAQ- and control-side package imports its
-library parts (`GeecsDb`, `pv_naming`, `configs_repo`, wire-level
-exceptions), and GeecsBluesky consumes the CA gateway purely as a *service* (the PVs, via stock ophyd-async EPICS
+build their servers on it; GeecsBluesky, GeecsScanner, GEECS-Interlocks,
+GeecsArchiver, GeecsCanopy and GeecsConfigurator import its library parts
+(`GeecsDb`, `pv_naming`, `configs_repo`, wire-level exceptions; GeecsControlRoom
+and GeecsScreens never do), and GeecsBluesky consumes the CA gateway purely as a *service* (the PVs, via stock ophyd-async EPICS
 signals) — nothing imports the gateway's code; the DB variable-type rule
 both gateways and GeecsBluesky share lives in `geecs_core.db.variable_types`.
 
