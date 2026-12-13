@@ -18,6 +18,7 @@ Pilot: GeecsBluesky #1048/#1051/#1052. PR ritual: `/land`. Envs:
 `/env-doctor`. Prose rules and the gate: `scripts/doc_audit.py`. Branch
 topology: `CONTRIBUTING.md`. `$ARGUMENTS` — the package directory name;
 `<import_name>` below is its import name (`geecs_bluesky`).
+Python packages only: GeecsScreens (pnpm) is out of scope.
 
 ## Scope
 

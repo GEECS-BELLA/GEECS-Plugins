@@ -5,7 +5,8 @@ programs outside GEECS, against a configuration you choose, and tells
 **Master Control** whether it is safe. It only reports: what a trip stops is
 Master Control's decision.
 
-It runs headless, as a systemd unit on the services box. Anyone on the
+In the lab it is meant to run headless, as a systemd unit on the services box
+(not deployed yet: the [fleet map](../platform/fleet_map.md) says when it is). Anyone on the
 network watches it on its page, where an operator also arms the settings
 checks and reloads the configuration; configurations are edited in the
 [Configurator](configurator.md).
@@ -40,11 +41,14 @@ Where the server listens comes from `~/.config/geecs_python_api/config.ini`:
 ; Master Control's stream
 status_host = 0.0.0.0
 status_port = 5001
-; the web page
+; the web page: 8650 in the reference deployment (the code default
+; 8600 is Canopy's port on a box that runs it)
 web_host = 0.0.0.0
-web_port = 8600
+web_port = 8650
 ; external (UDP) signals
 external_host = 0.0.0.0
+; the shot gate (absent: none)
+gate_port = 5002
 ```
 
 Comments go on their own line: a comment after a value becomes part of it.
@@ -139,8 +143,8 @@ is restored and reloaded.
 
 ## The web page
 
-`http://<server>:<port>/` (the port is the site's; 8600 on a computer of
-your own) shows the verdict and the interlocks to anyone on the network.
+`http://<server>:<port>/` (the port is the site's: 8650 in the reference
+deployment; the code default 8600 is Canopy's port on a box that runs it) shows the verdict and the interlocks to anyone on the network.
 It has two actions, both on the server, never on the experiment.
 
 ![The web page: the verdict, the interlocks, and the inspector with one trend per check against its limit](assets/interlocks_03_web.png)

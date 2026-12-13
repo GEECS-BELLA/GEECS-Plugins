@@ -4,16 +4,19 @@ The caproto **Channel Access soft-IOC** that mirrors GEECS devices as EPICS
 PVs (readback + `:SP` setpoints), built on the GEECS access library
 **GEECS-Core** (`geecs_core`: UDP/TCP transport, experiment DB, PV naming,
 exceptions — extracted from this package 2026-08-20). Every EPICS-ecosystem consumer — GeecsBluesky's ophyd-async
-devices, Phoebus displays, the Archiver Appliance — talks to GEECS
-through these PVs instead of growing its own bespoke bridge.
+devices, the Archiver Appliance, Canopy — talks to GEECS's LabVIEW
+devices through these PVs instead of growing its own bespoke bridge.
+Devices migrated to native EPICS IOCs (the private repo geecs-epics) serve
+their own PVs and leave this gateway; it serves the devices still on
+LabVIEW, and is transitional with them.
 
 ```
 GEECS device  --TCP push stream-->  readback PV   (caget / camonitor)
 GEECS device  <--blocking UDP set--  setpoint PV  (caput …:SP)
 ```
 
-This is **load-bearing infrastructure**, not a prototype: Bluesky GUI scans on
-the Windows control machines and Phoebus displays consume it live. Treat its
+This is **load-bearing infrastructure**, not a prototype: the scan worker,
+the archiver and Canopy consume it live. Treat its
 externally observable behavior as a contract — the three deep references are:
 
 - **`PV_CONTRACT.md`** — the normative API contract for every CA client
@@ -22,7 +25,7 @@ externally observable behavior as a contract — the three deep references are:
   it and its pinned tests in the same PR.
 - **`DEPLOYMENT.md`** — launch/CLI, config resolution, the deployment
   on the services box (192.168.6.22, since 2026-11-15) and its risks, the client-side recipe (Windows
-  included), smoke tests, target systemd shape.
+  included), smoke tests, the systemd unit.
 - **`DESIGN.md`** — why this exists (Path A vs B), the caproto decision,
   regime fitness, foundational decisions, honest gaps.
 
@@ -65,8 +68,9 @@ The access-layer modules this package used to own — `transport/`
 **`GEECS-Core/geecs_core/`** (see its `DESIGN.md`); this package imports them
 from `geecs_core.*` and layers the CA server on top.
 
-Dependency direction: **nothing imports this package except GeecsPvaGateway**
-(config helpers, e.g. `effective_vartype`). GeecsBluesky and GeecsScanner
+Dependency direction: **nothing imports this package** (the DB
+variable-type rule both gateways share is `geecs_core.db.variable_types`).
+GeecsBluesky and GeecsScanner
 take the library parts (`GeecsDb`, `pv_naming`, exceptions) from `geecs-core`
 directly and consume this gateway purely as a *service* (the PVs, via stock
 ophyd-async EPICS signals). The gateway also imports `geecs-schemas` for
@@ -245,8 +249,8 @@ ca_addr_list`, applied by geecs_bluesky at import) is documented in
 - **Scalars/controls only; images stay off CA** (DESIGN.md). Don't add image
   PVs here — they are served by `GeecsPvaGateway/`, the distributed PVA peer
   running on the camera servers (it imports geecs-core's transport, DB, and
-  `pv_naming`, plus this package's config helpers; same one-namespace
-  coexistence as GeecsBluesky).
+  `pv_naming`, never this package; same one-namespace coexistence as
+  GeecsBluesky).
 - Follow the repo-wide conventions (root `CLAUDE.md`): Pydantic v2, NumPy
   docstrings, type hints, `poetry version` + `CHANGELOG.md` at deploy/tag
   time, not per PR.

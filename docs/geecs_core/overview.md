@@ -35,35 +35,34 @@ directory name is historical — the file is the fleet-wide contract). The
 [Getting Started tutorial](../tutorials/getting_started.md) is the
 key-by-key reference.
 
-## Migrating from GEECS-PythonAPI
+??? note "Migrating from GEECS-PythonAPI"
+    `GeecsDevice` succeeds the legacy `GeecsDevice`/`ScanDevice` objects (the
+    `GEECS-PythonAPI` package was removed 2026-08-20). The shape is deliberately
+    familiar:
 
-`GeecsDevice` succeeds the legacy `GeecsDevice`/`ScanDevice` objects (the
-`GEECS-PythonAPI` package was removed 2026-08-20). The shape is deliberately
-familiar:
+    ```python
+    # old
+    from geecs_python_api.controls.devices.scan_device import ScanDevice
+    dev = ScanDevice("U_S1H")
+    dev.set("Current", 0)
 
-```python
-# old
-from geecs_python_api.controls.devices.scan_device import ScanDevice
-dev = ScanDevice("U_S1H")
-dev.set("Current", 0)
+    # new
+    from geecs_core import GeecsDevice
+    dev = GeecsDevice("U_S1H")
+    dev.set("Current", 0)
+    ```
 
-# new
-from geecs_core import GeecsDevice
-dev = GeecsDevice("U_S1H")
-dev.set("Current", 0)
-```
+    What changed, and why it's better:
 
-What changed, and why it's better:
-
-| Legacy behavior | New behavior |
-|---|---|
-| `get`/`set` return `None` on failure | Failures **raise** typed exceptions |
-| `set` echoes back through a state cache | `set` returns the device's actual exe-response readback |
-| `subscribe_var_values([...])` | `subscribe([...])` — same `state` feed, plus `"connected"` |
-| Global `exp_info` + `collect_exp_info` setup | None needed — construction resolves the device directly |
-| Variable aliases (`use_alias_in_TCP_subscription`) | Raw GEECS variable names only |
-| One global lock serialized all devices | Devices command independently |
-| Composite `ScanDevice(name, spec)` | No equivalent here — pseudo scan variables live in the Bluesky engine |
+    | Legacy behavior | New behavior |
+    |---|---|
+    | `get`/`set` return `None` on failure | Failures **raise** typed exceptions |
+    | `set` echoes back through a state cache | `set` returns the device's actual exe-response readback |
+    | `subscribe_var_values([...])` | `subscribe([...])` — same `state` feed, plus `"connected"` |
+    | Global `exp_info` + `collect_exp_info` setup | None needed — construction resolves the device directly |
+    | Variable aliases (`use_alias_in_TCP_subscription`) | Raw GEECS variable names only |
+    | One global lock serialized all devices | Devices command independently |
+    | Composite `ScanDevice(name, spec)` | No equivalent here — pseudo scan variables live in the Bluesky engine |
 
 ## What else is in the library
 
@@ -74,14 +73,23 @@ What changed, and why it's better:
 - **`geecs_core.db.GeecsDb`** — the experiment MySQL database: device
   endpoints, variable metadata, experiment rosters.
 - **`geecs_core.pv_naming`** — the one shared GEECS→EPICS PV naming policy.
+- **`geecs_core.transport.scan_mode`** — Master Control's scan-mode device
+  protocol, the client side the scan worker uses
+  ([GEECS scan mode](../acquisition/scan_mode.md)).
+- **`geecs_core.shot_gate`** — the shot gate's frame, read by the scan worker
+  and served by GEECS-Interlocks ([Interlocks](../web_services/interlocks.md)).
+- **`geecs_core.configs_repo`** — where the configs repository is, and the
+  per-experiment files it holds.
+- **`geecs_core.epics_env`** — the client EPICS environment (CA and PVA
+  address lists) from `config.ini`.
 - **`geecs_core.testing`** — `FakeGeecsServer`, an in-process server speaking
   the real wire protocol, so your code can be tested with no hardware.
 
 When should you *not* use `GeecsDevice`? For data-taking scans (use the
 [web scanner](../web_services/scanner.md) over the Bluesky engine, from the
 browser or its HTTP API — scans need numbering, saving, and shot control),
-and for monitoring dashboards at HTU (the [gateway PVs](../geecs_gateway/client_overview.md)
-serve that better). `GeecsDevice` is the right tool for scripts, notebooks,
+and for watching devices (the [Control Room](../web_services/control_room.md)
+and the [PVs](../geecs_gateway/client_overview.md) serve that better). `GeecsDevice` is the right tool for scripts, notebooks,
 feedback loops, and facilities where the EPICS layer is not deployed. The
 rule binds an AI agent too: an agent takes data through the scanner
 (GEECS-MCP where it is deployed, the scanner's HTTP API where it is not),

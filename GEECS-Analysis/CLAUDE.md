@@ -3,9 +3,12 @@
 The analysis core: every per-shot recipe (steps, measure, figure, summaries)
 runs through it; the legacy ImageAnalysis package and the scan-analyzer
 wrappers around it were deleted 2026-10-16 (tag `legacy-analysis-final`).
-The optimizer uses this core directly for camera recipes; portal image
-processing, unsaved-document rendering and ScanAnalysis' scan runs all
-compile and run v3 recipes through it.
+One recipe, several runners: ScanAnalysis' scan runs (and through them
+GeecsAnalysisWorker's day jobs), the Data Portal's preview and
+unsaved-document rendering, GeecsLiveAnalysis (`analyze_compiled` per live
+frame, served as PVs) and GeecsBluesky's optimizer (camera recipes compiled
+once) all compile and run v3 recipes through it. The user-facing page is
+`docs/analysis/core.md`.
 
 ## Boundaries
 
@@ -128,7 +131,7 @@ nonlinear calibration — `rms` is the Δx-weighted (trapezoid) moment over
 the x coordinates, an integral over x that does not depend on the
 sampling density, and `fwhm` the half-maximum crossings interpolated in x
 (#1029, the one validated scientific change so far); one spacing is not a
-conversion there. This refactor must not silently
+conversion there. The core must not silently
 redefine these quantities. Beam diagonal metrics and slopes stay in local
 sample-index coordinates, as before.
 
@@ -496,7 +499,7 @@ was built on the cropped shape instead.
 
 `engine.stream` is the streaming recipe orchestration boundary. The host supplies
 explicit groups and a loader; no path/config discovery or output writes belong
-here. Raw native arrays must be averaged before v2 axis scaling and processing,
+here. Raw native arrays must be averaged before axis scaling and processing,
 using mean rather than nanmean — and folded into a running sum as each
 member loads (`_Sum`, in the intermediate dtype `np.mean` would use), so a
 raw-bin unit holds one native frame and one accumulator however many shots
@@ -550,8 +553,7 @@ noscan uses ordinary means and omits shot overlays; bin summaries use nanmean
 and average projections. Never re-analyze the averaged processed frame to
 produce mean scalars. Trace samples AND coordinates reduce at the recipe's
 storage dtype, preserving float32 accumulation and the legacy index-wise axis
-average. This is deliberately a v2 boundary, not a general alignment/resampling
-operation. Mismatched shapes skip the averaged figure; unit/rank and camera-axis
+average. This is deliberately not a general alignment/resampling operation. Mismatched shapes skip the averaged figure; unit/rank and camera-axis
 mismatches raise. Aggregate frames have no individual shot identity.
 
 `RunningAverage` is that fold one measurement at a time, and
@@ -562,8 +564,8 @@ many are folded; the sequential fold is numpy's own order for reducing a
 stack along its first axis, so the quotient equals `np.mean`/`np.nanmean`
 over the stack **bit for bit** for frames of more than one element (a stack
 of 1×1 frames reduces along a contiguous axis, pairwise) — pinned against
-the stack and by the
-unchanged differential tests against the legacy `ImageAnalyzerResult.average`.
+the stack and by `test_saved_averages_match_old_results_without_reanalysis`
+(expected values generated at `legacy-analysis-final`).
 Traces fold the same way, coordinates and samples together, in an
 accumulator of the recipe's storage dtype (the dtype the stacked reduction
 used, so float32 accumulation is preserved) — bit for bit, pinned by

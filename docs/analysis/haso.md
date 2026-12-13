@@ -28,8 +28,8 @@ LabVIEW device  ──.himg per shot──▶  scans/ScanNNN/U_HasoLift/
 
 1. **Convert first.** A run reads the device's capture stack and nothing
    else: an unconverted scan is refused with a message naming
-   `HasoLift_stack`. The converter is PR 1 of this arc
-   (`geecs-himg convert`, or the `HasoLift_stack` analyzer in the Portal).
+   `HasoLift_stack`. The converter is `geecs-himg convert`, or the
+   `HasoLift_stack` analyzer in the Portal.
 2. **Backgrounds** are the core's own: a `from_scan` frame input over a
    dark scan of the same day (its stack — convert that scan too) or a
    file, subtracted by a `background_frame` step *before* the measure on

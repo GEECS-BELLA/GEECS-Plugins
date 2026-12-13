@@ -4,7 +4,10 @@ The Scan Analysis package coordinates analysis across complete experimental
 scans. Rather than analysing individual shots in isolation, it iterates a
 configured analyzer across every shot in a scan, bins results by the scanned
 parameter, renders summary figures, and appends derived scalars back to the
-s-file. Run analysis explicitly from the data portal or Python.
+s-file. Run analysis explicitly from the data portal or Python. Each recipe
+is compiled and measured by the [analysis core](../analysis/core.md)
+(GEECS-Analysis), the same core the portal's preview, the live analyses and
+the optimizer run.
 
 The fastest way to see it in action is the
 [Analysis tutorial](../tutorials/analysis.md), which walks the canonical
@@ -50,7 +53,7 @@ when it is stopped or the worker restarts.
 
 ## Config-driven workflow
 
-The configuration model post-PR-E is two-tier:
+The configuration is two-tier:
 
 * **Per-diagnostic configs** under `scan_analysis_configs/analyzers/`. One
   YAML per camera or 1D signal. Each is an `AnalysisRecipe` (format 3):
@@ -82,6 +85,8 @@ dispatches them per-scan according to their priorities. Every recipe
 becomes a `CoreScanAnalyzer` on the `geecs_analysis` core (the legacy
 `Array2DScanAnalyzer` / `Array1DScanAnalyzer` wrappers around ImageAnalysis
 were retired in 2026-10; their outputs are pinned as the core's goldens).
+Product folders keep the legacy names `Array2DScanAnalyzer` /
+`Array1DScanAnalyzer`, a contract their readers consume.
 
 Authoring these YAMLs by hand is fine;
 the **[configurator, opened from the portal](../tutorials/analysis.md)** is the friendlier path.
@@ -97,8 +102,7 @@ Each analyzer produces:
   in the task-queue status file when running through the queue.
 - **Derived scalars** appended back to the s-file as new columns.
 
-Legacy `scan.gdoc_slot` and group `upload_to_scanlog` fields are accepted
-but ignored. They are hidden in the editor.
+A group's legacy `upload_to_scanlog` field is accepted but ignored.
 
 ---
 
@@ -115,7 +119,12 @@ scan_analysis/
 │   ├── diagnostic_factory.py     # create_scan_analyzer(document, ...)
 │   └── analysis_group_loader.py  # discover_analyzers/groups + load_analysis_group,
 │                                 #   ResolvedDiagnosticConfig (models: geecs_schemas.analysis)
-└── analyzers/common/himg_kinds.py  # the .himg data-management jobs
+├── analyzers/common/
+│   ├── himg_kinds.py         # the .himg data-management jobs
+│   └── scalar_columns.py     # ScalarJob: columns computed from the s-file
+├── services/                 # vendor launchers: FROG.dll, WaveKit
+├── tools/spectral_interferometry.py
+└── worker/                   # the analysis worker's job runner (a group over a day)
 ```
 
 The Python group workflow: read a group YAML →

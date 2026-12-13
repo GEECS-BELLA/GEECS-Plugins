@@ -20,8 +20,8 @@ first — toolchain, config file, and a smoke test.
 
     ---
 
-    Build a per-camera analysis recipe in the configurator, add it to a
-    group, and run analysis on a completed scan from the data portal.
+    Build a per-camera analysis recipe, preview it, and run it on a
+    completed scan from the Data Portal.
     Inspect the saved scalars and summary figures.
 
     [:octicons-arrow-right-24: Analysis tutorial](analysis.md)

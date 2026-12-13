@@ -90,8 +90,13 @@ Two kinds of keys, documented line by line in the example file:
   its non-unit conf, which the bootstrap calls). `GEECS_ARCHIVER_JAVA_OPTS`
   is a runtime key of the archiver alone: `docker compose` reads it from the
   unit's environment at start; so are the `GEECS_CANOPY_*` keys
-  (GeecsCanopy's bind, port, front-door prefix and DB switch). The
-  `GEECS_CONTROL_ROOM_*` keys are read by that process itself at start.  These fill the unit templates' placeholders and
+  (GeecsCanopy's bind, port, front-door prefix and DB switch). One Canopy
+  value is not in the recipe: `GEECS_CANOPY_SCREENS_DIR`, the built
+  GeecsScreens bundle Canopy serves at `/screens/`, is set by hand on the
+  host where the bundle is served (GeecsCanopy's `DEPLOYMENT.md`
+  § "Optional operator-screen bundle"). The `GEECS_CONTROL_ROOM_*` keys are
+  read by that process itself at start. The `GEECS_INTERLOCKS_*` keys are
+  GEECS-Interlocks' `DEPLOYMENT.md`'s.  These fill the unit templates' placeholders and
   the rendered `config.ini`; they are harmless in the process
   environment.
 - **Secrets are never site values.** `site.env` is installed world-readable,
@@ -139,6 +144,7 @@ delivers them.
 | `canopy-checkout` | Canopy (`geecs-canopy`): the derived image's build context and `render_conf.sh` | the unit runs `docker compose` from `/etc/geecs/canopy`, like the archiver; a pull changes nothing until `dc build` and a restart |
 | `control-room-checkout` | the Control Room and the screens (`geecs-control-room`) | the surface that writes to devices (through the module on Canopy): it never moves with the portal's pulls |
 | `configurator-checkout` | the configurator (`geecs-configurator`) | it commits to the configs repo and owns the live checkout the other services read (below): it never moves with another service's pull |
+| `interlocks-checkout` | the interlock server (`geecs-interlocks`), deployed only where `GEECS_INTERLOCKS_CONFIG` is set | it reports to Master Control: it never moves with another service's pull |
 | `analysis-worker-checkout` | the analysis worker (`geecs-analysis-worker`), deployed only where `GEECS_ANALYSIS_WORKER_PORT` is set | it runs a day's analysis, so the code it runs never moves with the portal's pull. The portal's Analysis tab runs ScanAnalysis from `portal-checkout`: pull the two together when a batch and a single run must agree |
 | `qs-checkout` | queueserver worker **and** the Tiled writer (`geecs-tiled-writer`: the same package, `GeecsBluesky`, the same poetry env — the consumer half of the worker's document spool); also the MCP server's install source and the web scanner's (`geecs-scanner`, a client of the plan surface this checkout defines) | the MCP bakes a non-editable venv (`<root>/geecs-mcp-venv`) from it so a pull never mutates code under the running server; the writer shares the worker's env on purpose (one spool line format, one env — a pull there is a deploy of both, so restart both) |
 
@@ -388,6 +394,7 @@ certificate and no call depends on the proxy.
 | `GEECS_CONTROL_ROOM_SCANNER_URL` | server | `http://127.0.0.1:8300` | unchanged |
 | `GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL` | browser | `http://<host>:8300` | `https://<name>/<experiment>/scanner` |
 | `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL` | browser | `http://<host>:<port>` | `https://<name>/portal`, `/<experiment>/logbook`, `/config` |
+| `GEECS_CONTROL_ROOM_TRANSPORT_URL` (the launcher's **Transport** link) | browser | `http://<host>:8600/screens/transport.html` | `https://<name>/canopy/screens/transport.html` |
 | `GEECS_CONFIGURATOR_SCANNER_URL`, `_PORTAL_URL` | server | loopback | unchanged |
 | `GEECS_CONFIGURATOR_CORS_ORIGINS` | browser origins | the scanner's and the portal's `http://<host>:<port>` | unchanged: through the proxy the embedded editor is same-origin and needs no entry, and a scanner or portal still opened on its port loads the editor from the name cross-origin, so keep those port origins while the ports are used |
 | `GEECS_CANOPY_ROOT_PATH` | | empty | `/canopy` |
@@ -465,8 +472,11 @@ Deferred, on purpose, until something forces them:
   official image under `geecs-archiver.service` — Docker Engine and the
   compose plugin from Ubuntu's packages (never Docker Desktop), one unit,
   host networking, the image tag pinned in the repo; "platform" here is
-  one package and one unit, and the bootstrap checks for it. The reasons
-  are `GeecsArchiver/PLAN.md` § 3.
+  one package and one unit, and the bootstrap checks for it. The reason:
+  upstream's image is its documented, CI-built artifact with Tomcat and the
+  JDK pinned, so an upgrade is a tag bump, while the native path would make
+  the JVM and Tomcat ours to maintain (Ubuntu's packages lack the Tomcat it
+  needs). The deployed shape is `GeecsArchiver/DEPLOYMENT.md` § 1.
 - **Passwordless sudo for deploys.** A `sudoers.d` rule letting the
   service account run `systemctl {daemon-reload,restart,start,stop}
   geecs-*` would remove the owner's step from routine restarts. Worth it
