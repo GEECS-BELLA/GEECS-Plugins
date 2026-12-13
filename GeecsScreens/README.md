@@ -4,7 +4,9 @@ Operator control screens for GEECS, written as Canopy Screen IR documents
 and drawn by Canopy's screen runtime. This is the preferred route for a new
 operator interface over PVs; the applications (scanner, portal, logbook)
 stay FastAPI services. Canopy serves the built viewer at
-`/canopy/screens/`, and the Control Room's launcher opens it. Screen files
+`/canopy/screens/` once the bundle is mounted (the deploy recipe does not
+mount it yet: `../GeecsCanopy/DEPLOYMENT.md`), and the Control Room's launcher
+opens it there. Screen files
 live in the configs repo, `<experiment>/screens/<name>.screen.json`.
 
 Operator view: [`docs/web_services/screens.md`](../docs/web_services/screens.md).

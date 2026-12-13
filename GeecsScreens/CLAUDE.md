@@ -13,10 +13,13 @@ over an IR stem of the same name). Operator view: the docs page
 authoring commands: [AUTHORING.md](AUTHORING.md).
 
 A Node/pnpm package (Node 24+, pnpm 11), not a Poetry one; nothing imports
-it. Screen files live in the configs repo, `<experiment>/screens/`
-(`<name>.screen.json`, `transport.overview.json`, `<name>.assembly.json`),
-validated by GEECS-Schemas' `screen_ir/pilot.schema.json` in both the
-preview's `pnpm check` and the configs gate.
+it. Screen files live in the configs repo,
+`<experiment>/screens/<name>.screen.json`, validated by GEECS-Schemas'
+`screen_ir/pilot.schema.json` in both the preview's `pnpm check` and the
+configs gate. The transport rail's manifests (`transport.overview.json`,
+`<name>.assembly.json`) are not configs-repo files: they are installed beside
+the served bundle (`transport.html`, `config.json`) and checked by `pnpm check`
+alone (`overview.mjs`), never by the gate.
 
 ## Layout
 

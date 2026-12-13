@@ -15,7 +15,9 @@ already lost the thing this package exists to protect.
   the logbook, configs, interlock reports): a FastAPI service on this kit.
 - **A control view** — live PVs with controls in a designed layout: a
   GeecsScreens screen (Canopy Screen IR) on Canopy, not a new FastAPI
-  surface (`GeecsScreens/CLAUDE.md`). It borrows only `theme.css`'s tokens.
+  surface (`GeecsScreens/CLAUDE.md`). The one exception is the Control
+  Room's device pages, one page per data shape drawn from the family files
+  (`GeecsControlRoom/CLAUDE.md` § "The device pages"). It borrows only `theme.css`'s tokens.
 
 ## Why the kit exists (do not re-litigate)
 

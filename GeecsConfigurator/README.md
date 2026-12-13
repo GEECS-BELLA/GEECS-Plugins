@@ -26,6 +26,8 @@ root can be browsed), `_BIND` (127.0.0.1), `_PORT` (8800), `_CORS_ORIGINS`
 
 ## API
 
+The main routes (the app's `/openapi.json` lists every one).
+
 | Route | |
 |---|---|
 | `GET /api/kinds` | every registered kind: storage (`file`, `code`, `not-a-file` with the reason), tier, path pattern, readers, dry run |
