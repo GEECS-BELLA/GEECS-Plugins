@@ -8,7 +8,7 @@ follows.
 from __future__ import annotations
 
 #: The contract's version, sent in ``X-Frame-Contract``.
-VERSION = "0.1"
+VERSION = "0.2"
 
 #: The forms a camera may allow. ``full`` and ``region`` are never binned.
 FORMS = ("full", "region", "overview")
@@ -46,7 +46,7 @@ HEADERS = (
 )
 
 #: The answers a frame request can get.
-STATUSES = (200, 204, 400, 403, 404, 406, 429, 503)
+STATUSES = (200, 204, 400, 403, 404, 429, 503)
 
 #: The keys of a 429 refusal's JSON body.
 REFUSAL_KEYS = ("refused", "camera", "cap", "holders", "retry_after_s")
@@ -59,5 +59,5 @@ HOLDER_KEYS = ("who", "address", "form", "since")
 #: 2026-12-12).
 MAX_RATE_HZ = 5.0
 
-#: The body's only pixel type in 0.1.
+#: The body's only pixel type in 0.2.
 DTYPE = "uint16"

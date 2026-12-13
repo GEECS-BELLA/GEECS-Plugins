@@ -10,6 +10,7 @@ from tests.conftest import make_settings
 
 
 def test_the_sum_is_scan_writes_plus_viewers_plus_mjpeg() -> None:
+    """Viewers count at raw size, whatever compression the settings declare."""
     s = make_settings(
         width=1000,
         height=1000,
@@ -21,9 +22,9 @@ def test_the_sum_is_scan_writes_plus_viewers_plus_mjpeg() -> None:
     )
     b = budget(s)
     assert b.scan_mbps == pytest.approx(5 * 1000 * 1000 * 16 / 1e6)  # 80
-    assert b.viewer_mbps == pytest.approx(3 * 2 * 1000 * 1000 * 16 * 0.5 / 1e6)  # 48
+    assert b.viewer_mbps == pytest.approx(3 * 2 * 1000 * 1000 * 16 / 1e6)  # 96
     assert b.mjpeg_mbps == 7
-    assert b.total_mbps == pytest.approx(135)
+    assert b.total_mbps == pytest.approx(183)
     assert b.fits
 
 

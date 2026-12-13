@@ -32,6 +32,20 @@ scripts/load.py # the load client of the host measurements
 - **Newest only.** The relay holds the newest p4p value per watched camera
   and renders a form at most once per display period, for all its viewers.
   A viewer is sent no new frame within one period of its last.
+- **One delivery per stream, checked at delivery.** Each request numbers
+  its stream (`Stream.pending`); a newer request, a release, a reap or a
+  form change advances it, and a request that waited on a render delivers
+  only if it is still the newest, its stream still held, and its interval
+  (`relay.interval`: the stream's own rate less the slack, never under the
+  5 Hz ceiling) still met against the stream's last delivery. A frame
+  rendered in an older camera epoch (a disconnect advances it) is never
+  served. 204 on a held frame is the viewer's own `since` alone.
+- **Bounded transfers.** At most `max_transfers` bodies are written at once
+  (503 past it), each within `write_deadline_s`; an aborted write frees its
+  slot and is not a delivery (`Relay._send`). The tests pause a render
+  (`Camera.encode`) or a write on an `asyncio.Event`, never a sleep.
+- **Compression is telemetry.** The relay never reads a declared ratio:
+  rule 7 admits at 1.0, and the ratio each form measured is in `/status`.
 - **No intra-repo imports.** It depends on nothing in the repo, so its image
   builds from this folder alone (the `frame-relay-edges` import contract).
   The shared NTNDArray decoder of #1523 is a later slice.

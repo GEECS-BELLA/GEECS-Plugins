@@ -87,7 +87,8 @@ def budget(settings: Settings, link_mbps: float | None = None) -> Budget:
     loads = []
     per_stream: list[float] = []
     for name, cam in settings.cameras.items():
-        stream = cam.max_display_hz * cam.largest_form_bits() * cam.compression_ratio
+        # Every stream at raw size: a measured ratio is telemetry, never admission.
+        stream = cam.max_display_hz * cam.largest_form_bits()
         loads.append(
             CameraLoad(
                 name=name,
