@@ -642,7 +642,7 @@ portal, the panel running before and after.
 
 ### 10. Cross-cutting
 
-**Registry union and options.** `NativeDevice` gains three members,
+**Registry union and options.** `NativeDevice` gained its members beyond the camera,
 discriminated by `kind`; `NativeDevices.devices` is unchanged; docgen follows.
 
 | kind | options | binds as |
