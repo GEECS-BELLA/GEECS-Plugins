@@ -26,6 +26,17 @@ class FakeContext:
 
     def __init__(self, _settings: Settings | None = None) -> None:
         self.monitors: dict[str, list[tuple[object, FakeMonitor]]] = {}
+        # The guard's gets: pv -> (width, height, uncompressedSize) or an error.
+        self.geometry: dict[str, tuple[int, int, int] | Exception] = {}
+        self.requests: list[tuple[str, object]] = []
+
+    async def get(self, pv, request=None):
+        self.requests.append((pv, request))
+        found = self.geometry.get(pv, TimeoutError("no such PV"))
+        if isinstance(found, Exception):
+            raise found
+        w, h, n = found
+        return {"dimension": [{"size": w}, {"size": h}], "uncompressedSize": n}
 
     def monitor(self, pv, callback, notify_disconnect=False):
         sub = FakeMonitor()
@@ -53,22 +64,51 @@ def frame(pixels: np.ndarray, number: int = 1, stamp: float | None = None):
     return value
 
 
-def make_settings(**camera) -> Settings:
-    cam = {
+#: The keys of make_settings' one camera that are its writer's (the scan facts).
+WRITER_KEYS = {
+    "pv",
+    "pva_server",
+    "max_width",
+    "max_height",
+    "bytes_per_pixel",
+    "acquisition_hz",
+    "mjpeg_mbps_per_client",
+    "mjpeg_clients",
+}
+
+
+def make_settings(
+    writers: dict | None = None, relay: dict | None = None, **camera
+) -> Settings:
+    """One camera CAM served from its writer CAM; ``width``/``height`` are the writer's."""
+    if "width" in camera:
+        camera["max_width"] = camera.pop("width")
+    if "height" in camera:
+        camera["max_height"] = camera.pop("height")
+    writer = {
         "pv": "test:cam:PVA:OUTPUT",
         "pva_server": "127.0.0.1:5517",
-        "width": 8,
-        "height": 6,
-        "full_scale": 4095,
+        "max_width": 8,
+        "max_height": 6,
         "acquisition_hz": 5,
+    }
+    writer.update({k: v for k, v in camera.items() if k in WRITER_KEYS})
+    cam = {
+        "full_scale": 4095,
         "max_display_hz": 2,
         "forms": ["overview", "region", "full"],
         "min_bin": 2,
     }
-    cam.update(camera)
+    cam.update({k: v for k, v in camera.items() if k not in WRITER_KEYS})
     return Settings.model_validate(
         {
-            "relay": {"lab_nic": "eno1", "link_mbps": 1000, "release_after_s": 5},
+            "relay": {
+                "lab_nic": "eno1",
+                "link_mbps": 1000,
+                "release_after_s": 5,
+                **(relay or {}),
+            },
+            "writers": {"CAM": writer, **(writers or {})},
             "cameras": {"CAM": cam},
         }
     )

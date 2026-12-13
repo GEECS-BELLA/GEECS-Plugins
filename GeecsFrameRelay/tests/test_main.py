@@ -1,0 +1,74 @@
+"""The command: check lists every term; serve fails closed on an unknown link."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+from aiohttp import web
+
+from geecs_frame_relay.__main__ import main
+
+EXAMPLE = Path(__file__).parent.parent / "deploy" / "relay.example.yaml"
+
+
+@pytest.fixture
+def served(monkeypatch) -> list[dict]:
+    calls: list[dict] = []
+    monkeypatch.setattr(web, "run_app", lambda app, **kw: calls.append(kw))
+    return calls
+
+
+def _sysfs(tmp_path: Path, speed: str | None) -> Path:
+    root = tmp_path / "net"
+    (root / "eno1").mkdir(parents=True)
+    if speed is not None:
+        (root / "eno1" / "speed").write_text(speed)
+    return root
+
+
+def test_the_example_checks_and_lists_every_term(capsys) -> None:
+    assert main(["check", str(EXAMPLE)]) == 0
+    out = capsys.readouterr().out
+    settings = yaml.safe_load(EXAMPLE.read_text())
+    for name in settings["writers"]:
+        assert f"writer {name}" in out
+    for reader in settings["relay"]["other_readers"]:
+        assert f"reader {reader['name']}" in out
+    for word in ("viewers relay", "mjpeg", "total", "allowed", "burst"):
+        assert word in out
+
+
+def test_serve_refuses_an_unknown_link_speed(tmp_path, served) -> None:
+    assert main(["serve", str(EXAMPLE), "--sysfs", str(_sysfs(tmp_path, None))]) == 2
+    assert not served
+
+
+def test_serve_on_an_unknown_link_with_the_dev_override(tmp_path, served) -> None:
+    sysfs = _sysfs(tmp_path, None)
+    assert (
+        main(["serve", str(EXAMPLE), "--sysfs", str(sysfs), "--dev-assume-link"]) == 0
+    )
+    assert len(served) == 1
+
+
+def test_serve_with_a_known_link(tmp_path, served) -> None:
+    assert main(["serve", str(EXAMPLE), "--sysfs", str(_sysfs(tmp_path, "1000"))]) == 0
+    assert len(served) == 1
+
+
+def test_serve_refuses_a_link_that_negotiated_down(tmp_path, served) -> None:
+    assert main(["serve", str(EXAMPLE), "--sysfs", str(_sysfs(tmp_path, "100"))]) == 2
+    assert not served
+
+
+def test_serve_refuses_a_pva_server_not_on_this_host(tmp_path, served) -> None:
+    settings = yaml.safe_load(EXAMPLE.read_text())
+    first = next(iter(settings["writers"].values()))
+    first["pva_server"] = "192.0.2.10:5517"  # TEST-NET-1: never this host's
+    path = tmp_path / "relay.yaml"
+    path.write_text(yaml.safe_dump(settings))
+    sysfs = _sysfs(tmp_path, "1000")
+    assert main(["serve", str(path), "--sysfs", str(sysfs)]) == 2
+    assert not served

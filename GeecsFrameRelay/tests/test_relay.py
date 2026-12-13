@@ -530,3 +530,84 @@ async def test_a_rerender_overtaken_by_a_disconnect_is_503(relay, monkeypatch) -
     assert "disconnected during the render" in await resp.text()
     assert held.token == first.headers["X-Frame-Token"]  # nothing committed
     assert cam.renders == 1
+
+
+async def test_a_source_wider_than_its_writer_s_bytes_per_pixel_is_refused(
+    relay,
+) -> None:
+    client, ctx, _ = await relay(bytes_per_pixel=1)
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS))  # uint16 against a 1-byte writer
+    resp = await _get(client, "a", form="full")
+    assert resp.status == 503
+    assert "bytes per pixel" in await resp.text()
+    await asyncio.sleep(0.6)
+    await ctx.post(PV, frame(PIXELS.astype(np.uint8), number=2))
+    assert (await _get(client, "a", form="full")).status == 200
+
+
+async def test_a_writer_beyond_its_reservation_holds_the_whole_relay(relay) -> None:
+    """Rule 7: one writer's larger crop puts every camera on hold until it is back."""
+    client, ctx, r = await relay(
+        writers={
+            "OTHER": {
+                "pv": "test:other:PVA:OUTPUT",
+                "pva_server": "127.0.0.1:5518",
+                "max_width": 10,
+                "max_height": 10,
+                "acquisition_hz": 5,
+            }
+        }
+    )
+    ctx.geometry[PV] = (8, 6, 96)
+    ctx.geometry["test:other:PVA:OUTPUT"] = (12, 10, 240)  # the unserved writer
+    await r.guard()
+    assert ctx.requests[0] == (PV, "field(dimension,uncompressedSize)")
+    resp = await _get(client, "a", form="full")
+    assert resp.status == 503
+    text = await resp.text()
+    assert "OTHER" in text and "rule 7" in text
+    assert ctx.open_monitors(PV) == 0  # a held relay opens nothing
+    status = await (await client.get("/status")).json()
+    assert status["hold"] and status["writers"]["OTHER"]["held"]
+    ctx.geometry["test:other:PVA:OUTPUT"] = (10, 10, 200)
+    await r.guard()
+    assert not r.holds
+    assert (await _get(client, "a", form="full")).status == 503  # no frame yet
+    assert ctx.open_monitors(PV) == 1
+
+
+async def test_more_bytes_than_the_reservation_is_a_hold(relay) -> None:
+    """The right geometry at a wider element than the writer reserved."""
+    client, ctx, r = await relay(bytes_per_pixel=1)
+    ctx.geometry[PV] = (8, 6, 96)
+    await r.guard()
+    assert "CAM" in r.holds
+
+
+async def test_an_unreachable_writer_is_shown_not_held(relay) -> None:
+    client, ctx, r = await relay()
+    ctx.geometry[PV] = TimeoutError()
+    await r.guard()
+    assert not r.holds
+    status = await (await client.get("/status")).json()
+    assert status["hold"] == []
+    assert status["writers"]["CAM"]["unreachable"].startswith("TimeoutError")
+    ctx.geometry[PV] = (8, 6, 96)
+    await r.guard()
+    status = await (await client.get("/status")).json()
+    assert status["writers"]["CAM"]["unreachable"] is None
+
+
+async def test_a_hold_that_begins_during_a_render_withholds_its_frame(
+    relay, monkeypatch
+) -> None:
+    client, ctx, r = await relay()
+    gate = Gate(monkeypatch)
+    pending = await _paused(client, ctx, gate)
+    ctx.geometry[PV] = (16, 6, 192)  # wider than the 8x6 reservation
+    await r.guard()
+    gate.go.set()
+    resp = await pending
+    assert resp.status == 503 and "rule 7" in await resp.text()
+    assert r.sent_frames == 0

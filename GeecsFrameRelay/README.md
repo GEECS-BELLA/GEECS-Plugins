@@ -21,18 +21,47 @@ and its nine rules are GEECS-Plugins #1592.
   change voids an older one still rendering, and the rate holds between
   two deliveries whatever the form. At most `max_transfers` frame bodies
   are written at once, each within `write_deadline_s` (defaults 8 and 2 s).
-- Before it serves, the host's worst-case scan writes, viewers and MJPEG
-  must fit its lab link less a margin (rule 7); `geecs-frame-relay check`
-  runs the same sum offline.
+- Before it serves, the host's worst-case load must fit its lab link less a
+  margin, and one trigger's frames from every writer must fit the trigger
+  period less the margin (rule 7); `geecs-frame-relay check` runs the same
+  sums offline and lists every term. A source must be a local raw
+  `PVA:OUTPUT` (rule 2).
+- While it serves, it checks every writer's frame geometry against its
+  reservation each `guard_period_s`; a larger frame puts the whole relay on
+  hold (503 naming the writer) until it is back within it.
+
+## Settings
+
+`deploy/relay.example.yaml` is the shape:
+
+- `writers`: every scan writer on the host, served or not, each with its
+  raw `PVA:OUTPUT` (`pv`), its local `pva_server`, its largest permitted
+  scan geometry (`max_width`, `max_height`), its storage `bytes_per_pixel`,
+  its `acquisition_hz`, and its MJPEG load (`mjpeg_mbps_per_client` ×
+  `mjpeg_clients`). These are the scan facts, and they live only here.
+- `cameras`: the served cameras, each naming its writer (`writer:`, or
+  `pv:` to match it, or by default the writer of its own name), with its
+  display cap, stream cap, forms, minimum bin and `full_scale`.
+- `relay`: the link (`lab_nic`, `link_mbps`, `margin`), the caps, the
+  transfer bound and write deadline (`max_transfers`, `write_deadline_s`),
+  the guard's `guard_period_s`, and `other_readers`: named allowances (`name`,
+  `mbps`, `note`) for readers outside the relay.
+
+Rule 7's sum, in Mbit/s: each writer at its acquisition rate × its largest
+frame, the relay's viewers at their caps, uncompressed (a compression ratio
+is not a byte guarantee), each writer's MJPEG clients, and each other
+reader.
 
 ## Run
 
 ```bash
 geecs-frame-relay check relay.yaml          # rule 7, exit 1 when it does not fit
-geecs-frame-relay serve relay.yaml          # checks rule 7 against the real link, then serves
+geecs-frame-relay serve relay.yaml          # checks rules 2 and 7 against this host and its real link, then serves
 ```
 
-The settings file is `deploy/relay.example.yaml`. `GET /` is a minimal
+`serve` refuses to start when the lab NIC's speed cannot be read;
+`--dev-assume-link` (development only) checks against the recorded
+`link_mbps` instead. `GET /` is a minimal
 viewer page (not an operator surface), `GET /status` what the relay holds
 (streams, transfers, peak RSS, each form's measured gzip ratio),
 `GET /frame/<camera>` a frame, `POST /release?viewer=<id>` a release.
