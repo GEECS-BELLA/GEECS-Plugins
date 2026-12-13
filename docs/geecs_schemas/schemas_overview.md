@@ -16,7 +16,7 @@ any of them in the [Configurator](../web_services/configurator.md).
 A saved scan: the devices that record it and the plan call that runs it.
 The plan is one of the worker's scan plans — `count` (stand still and
 collect shots), `sweep` (move one or more variables through positions,
-several axes forming a grid) or `optimize` — with its arguments
+several axes moving together, or across a grid with `combine: product`) or `optimize` — with its arguments
 (`shots_per_step`, the acquisition mode `strict` or `fly`, …). Each device
 entry says whether its images are saved and whether it is **required**: a
 required device is waited on every shot and a missed shot is refired; a

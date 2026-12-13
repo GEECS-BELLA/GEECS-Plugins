@@ -5,8 +5,8 @@ programs outside GEECS, against a configuration you choose, and tells
 **Master Control** whether it is safe. It only reports: what a trip stops is
 Master Control's decision.
 
-In the lab it runs headless, as a systemd unit on the services box
-(where it is deployed: the [fleet map](../platform/fleet_map.md)). Anyone on the
+In the lab it is meant to run headless, as a systemd unit on the services box
+(not deployed yet: the [fleet map](../platform/fleet_map.md) says when it is). Anyone on the
 network watches it on its page, where an operator also arms the settings
 checks and reloads the configuration; configurations are edited in the
 [Configurator](configurator.md).

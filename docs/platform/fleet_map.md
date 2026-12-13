@@ -16,7 +16,7 @@ back into this table.
 
 !!! note "Snapshot"
     The host cells were re-observed on **2026-11-03** from the services
-    box's unit list; rows added since carry the date they were deployed.
+    box's unit list; later changes are in the git history.
     When a service moves, deploys, or a new one lands, update this page in
     the same PR, and the [Data Flow Map](../sites/data_flow/index.html)'s
     `INFO` entry with it; `scripts/fleet_status.sh` is how you check it

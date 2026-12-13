@@ -17,7 +17,7 @@ site's front door), beside the [scanner](scanner.md) (8300) and the
 ## Open a day
 
 The front page lists days. Open one to get that day's scans in a table:
-time, mode (no-scan, 1D, grid), what was scanned, description, shot
+scan number, time, mode (no-scan, 1D, grid), what was scanned, description, shot
 count and status. The **filter** box narrows the table by any of those words.
 The arrows either side of the date step to the previous and next day.
 
