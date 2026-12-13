@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState } from 'react';
 import { widgetRegistry } from '@slaclab/canopy-screen-widgets';
 
-import { SelectRegion } from './SelectableScreen.jsx';
+import './shutter.css';
+import { ShutterFeedback, ShutterActions, SelectRegion } from './SelectableScreen.jsx';
 import nozzle from './illustrations/nozzle.svg';
 import blade from './illustrations/blade.svg';
 import plume from './illustrations/plume.svg';
@@ -71,7 +72,9 @@ function ScaledPath({ id, props, layout }) {
   </svg>;
 }
 
-function Control({ props }) {
+function Control({ id, props }) {
+  const feedback = useContext(ShutterFeedback);
+  const shutterAction = useContext(ShutterActions).has(id);
   const { channels, targets, locked, send } = useContext(ScreenContext);
   const [draft, setDraft] = useState('');
   const [reply, setReply] = useState('');
@@ -82,11 +85,12 @@ function Control({ props }) {
   async function submit(event) {
     event.preventDefault();
     if (disabled || (numeric && (!draft.trim() || !Number.isFinite(Number(draft))))) return;
+    if (shutterAction) { feedback.setLastAction(id); setReply(''); }
     const { code, message } = await send(props.target, numeric ? Number(draft) : props.value);
     setReply(message);
     if (numeric && ['accepted','attempted'].includes(code)) setDraft('');
   }
-  return <form className="fixture-control" onSubmit={submit}>
+  return <form className={shutterAction ? "fixture-control shutter-action" : "fixture-control"} onSubmit={submit}>
     {numeric && <input type="number" aria-label={props.label} placeholder={sample.units} required
       step="any" min={props.min} max={props.max} disabled={!!disabled} value={draft}
       onChange={event => { setDraft(event.target.value); setReply(''); }} />}
@@ -94,7 +98,7 @@ function Control({ props }) {
     {props.presets && <div className="draft-presets" aria-label="Draft values">{props.presets.map(value =>
       <button type="button" key={value} disabled={!!disabled} onClick={() => { setDraft(String(value)); setReply(''); }}>{value} {sample.units}</button>
     )}</div>}
-    <small role="status">{disabled ? reason : reply}</small>
+    <small role="status" title={disabled ? reason : reply}>{disabled ? reason : (!shutterAction || feedback.lastAction === id) ? reply : ''}</small>
   </form>;
 }
 

@@ -225,3 +225,13 @@ supply `responses` keyed by command target, then by canonical numeric value.
 For example, `{"geecs://Slide/cmd":{"0":{"geecs://Slide/position":2}}}`
 maps an accepted simulated command of 0 to position 2. Live feedback always
 comes from the configured readback.
+
+## Composing shutter cards
+
+For a schematic with pneumatic shutters, run `python3 authoring/shutters.py SOURCE OUTPUT` from GeecsScreens. The two generated documents use the same preview, validation and live renderer as hand-authored IR. Add `--check` to compare the checked-in files byte for byte.
+
+Edit a shutter by symbol in SOURCE/shutters.json. Each declaration supplies a title and caption, a card origin, the inserted blade origin, a beam orientation (horizontal-path or vertical-path), a glyph (blade or aperture), initial fixture values, and explicit command, state, expected, busy, timeout and mismatch bindings. For example, to add a second shutter along a horizontal beam, copy a horizontal-path declaration, assign a unique symbol and its six bindings, place the blade on the beam and place the card beside it. Reference its position as `@symbol.state` in the route formula. The component draws the blade and card, places Insert and Retract, and emits the diagnostic row. A selector showing only commands fits those buttons to their widget slots. Change buttonGap in shutter-layout.json to change their visible spacing together.
+
+The source schematic supplies ordinary screen widgets, formulas, the colDevice diagnostic header and a beamPaths list naming the full beam rectangles. Base fixtures supply cases and non-shutter channels. Cases with a responses map simulate shutter movement. Try both buttons in preview, inspect their feedback, then click empty canvas to deselect. Check the card and feedback against every beam in both shutter positions.
+
+After building the preview runtime, run `node authoring/check-shutters.mjs SOURCE OUTPUT/name.screen.json EVIDENCE_DIR` with Chrome installed. This opens the offline preview, exercises both actions for each shutter, measures button spacing and beam clearance, and saves screenshots.

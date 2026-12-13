@@ -1,0 +1,16 @@
+/* The Shutter component owns the visible button edges as well as the widget slots. */
+.fixture-control.shutter-action,
+.fixture-control.shutter-action > button {
+  box-sizing: border-box;
+  inline-size: 100%;
+  margin-inline: 0;
+}
+
+.fixture-control.shutter-action { gap: 1px; }
+.fixture-control.shutter-action > button { height: 30px; }
+.fixture-control.shutter-action > small {
+  line-height: 16px;
+  height: 17px;
+  overflow: auto;
+  white-space: nowrap;
+}
