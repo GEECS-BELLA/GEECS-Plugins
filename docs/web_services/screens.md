@@ -38,7 +38,7 @@ not see them.
   Hare. Every write a screen sends goes through the module's gated put
   route, the same one the Control Room uses: policy, allow list, hazard
   confirm, run lock, limits, journal. The viewer holds a read key only.
-- The built viewer is mounted at Canopy's `/screens/`; behind the front
+- Where the deployment mounts the built viewer (`GEECS_CANOPY_SCREENS_DIR`, not yet in the deploy recipe: `GeecsCanopy/DEPLOYMENT.md`), it is Canopy's `/screens/`; behind the front
   door that is `/canopy/screens/operator.html?screen=<name>`, and the
   rail is `/canopy/screens/transport.html`.
 - The [Control Room](control_room.md) home launches both kinds of screen.
