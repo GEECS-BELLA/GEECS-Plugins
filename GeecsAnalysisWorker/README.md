@@ -10,7 +10,11 @@ skipped unless the job asks to redo it. The Data Portal's day page
 ("Analyze this day…") is its client, over HTTP alone.
 
 The job runner itself is ScanAnalysis' (`scan_analysis.worker`). This
-package adds the HTTP API over it and the command, and nothing else.
+package adds the HTTP API over it and the command, and nothing else: the
+recipes it runs are GEECS-Analysis' one recipe, run post-scan by
+[ScanAnalysis](../ScanAnalysis/README.md) (the other runners:
+[`docs/analysis/core.md`](../docs/analysis/core.md)). The routes are in
+[`CLAUDE.md`](CLAUDE.md).
 
 Run it:
 
