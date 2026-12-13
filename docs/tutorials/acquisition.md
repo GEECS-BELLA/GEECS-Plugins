@@ -13,7 +13,7 @@ each instance has a port of its own, and the main scanner cannot see a
 bench's devices.
 
 When this tutorial is written it will be a single guided walkthrough:
-configure an experiment, build a save set, run a NOSCAN and a 1D scan,
+pick a trigger profile, build a preset, run a `count` and a `sweep`,
 watch them in the Data Portal, and hand off to the
-[analysis tutorial](analysis.md) — plus the advanced moves (optimization
-scans, action sequences, presets).
+[analysis tutorial](analysis.md) — plus the advanced moves (optimization,
+setups).

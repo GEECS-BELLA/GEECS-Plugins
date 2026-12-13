@@ -80,6 +80,4 @@ These are worth building when you've heard the same question twice from differen
 
 **`/diff-scans`** — compare two scans by scan number. Difference in scalar summary statistics, device lists, log error counts. Useful for "scan 42 worked, scan 43 didn't — what changed?" The output is a structured diff; the agent interprets what's significant.
 
-**`/issue-from-log`** — given a scan log path, draft a GitHub issue with the full context pre-filled: scan tag, exception, traceback, save element YAML, config version. Overlaps with `/triage` for the single-scan case, but without the classification step — useful when you already know something is a bug and just want the issue written.
-
-**`/save-element-check`** — validate a save element YAML against the live experiment database. The CLI queries the database, checks that each device and variable exists, and reports missing entries. The agent explains what each missing entry probably means and suggests corrections.
+**`/issue-from-log`** — given a scan log path, draft a GitHub issue with the full context pre-filled: scan tag, exception, traceback, the preset submitted, config version. Overlaps with `/triage` for the single-scan case, but without the classification step — useful when you already know something is a bug and just want the issue written.

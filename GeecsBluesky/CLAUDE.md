@@ -3,7 +3,8 @@
 Bridges the GEECS hardware control system to the
 [Bluesky](https://blueskyproject.io/) experiment orchestration ecosystem
 as a **native Bluesky application**: ophyd-async devices over the CA
-gateway's PVs, a stock `RunEngine` with GEECS preprocessors and
+gateway's PVs (LabVIEW devices) and native EPICS IOCs' own PVs
+(`NATIVE_DEVICES.md`), a stock `RunEngine` with GEECS preprocessors and
 callbacks, and a queueserver worker that registers a small set of plans.
 This file is the design of record: a PR that changes one of the rules
 below edits it in the same PR.
@@ -1155,14 +1156,16 @@ length).
 
 ## What stays GEECS
 
-The DB as the roster's source of truth (`db_runtime`); day-scoped scan
+The DB as the roster's source of truth (`db_runtime`), beside the native
+device registry, disjoint by construction; day-scoped scan
 numbering (`plans/claim_scan.py` — **the one place a `scans/ScanNNN/`
 folder comes into existence**; analysis code never creates one, the
 cross-package invariant in the root `CLAUDE.md`); the s-file format and its
 `Device Variable` headers (every device's `_column_headers`); ScanInfo; PV
 naming (owned by the gateways and `geecs_core`); the fire between trigger
 and wait.  Transport, DB and PV naming live in GEECS-Core — this package
-touches devices **only** through the gateway's CA PVs (plus, under a
+touches devices **only** through CA PVs — the gateway's, or a native IOC's
+own (plus, under a
 scan-mode profile, the scan-mode messages of `geecs_core.transport`:
 `ScanStart`/`ScanEnd` on the group and the path channel — never a device
 command) and never imports the gateway (circular).

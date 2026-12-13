@@ -2,13 +2,16 @@
 
 GEECS camera images are served live as EPICS **pvAccess (PVA)** PVs of the
 standard **NTNDArray** type by **GeecsPvaGateway** — a distributed service
-running on each Windows camera server, serving only that host's cameras.
-Any PVA-speaking consumer — a stock Phoebus *Image* widget, three lines of
-`p4p`, an ophyd-async signal — gets typed pixel arrays with normalized
-timestamps, with zero knowledge of GEECS internals.
+running on each Windows camera server, serving only that host's LabVIEW
+cameras. Any PVA-speaking consumer — the scan worker's ophyd-async signals,
+the Control Room's camera page, three lines of `p4p`, a Phoebus *Image*
+widget — gets typed pixel arrays with normalized timestamps, with zero
+knowledge of GEECS internals. A camera migrated to a native EPICS IOC
+serves its own PVs and is not behind this gateway
+([Native EPICS devices](../acquisition/native_devices.md)).
 
 ```
-LabVIEW camera device --loopback TCP--> per-server gateway --NTNDArray--> Phoebus / p4p / ophyd-async
+LabVIEW camera device --loopback TCP--> per-server gateway --NTNDArray--> ophyd-async / p4p / Control Room
 ```
 
 The central [GEECS CA gateway](client_overview.md) (scalars/controls) and the
@@ -17,8 +20,8 @@ search finds whichever server owns a PV, and nothing proxies pixels through a
 central box — image bandwidth stays at the edge, by design.
 
 This page is a client-facing orientation. The authoritative detail lives in
-the package alongside the code — `GeecsPvaGateway/DEPLOYMENT.md` (fleet
-runbook, addressing) and `GeecsPvaGateway/CLAUDE.md` (architecture); treat
+the package alongside the code — [`GeecsPvaGateway/DEPLOYMENT.md`](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsPvaGateway/DEPLOYMENT.md) (fleet
+runbook, addressing) and [`GeecsPvaGateway/CLAUDE.md`](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsPvaGateway/CLAUDE.md) (architecture); treat
 those as the source of truth if anything disagrees.
 
 ## Why not just read the camera's TCP stream yourself?
@@ -185,9 +188,9 @@ using both gateways sets both families.
 ## Semantics worth knowing
 
 - **Latest-wins, never backlogged**: a slow consumer gets the newest frame
-  and skips stale ones; nothing queues. The live stream is for *watching* —
-  shot-complete data acquisition lives in the GEECS file path and scan
-  system, not here.
+  and skips stale ones; nothing queues. The live stream is for *watching*;
+  the archival record is the file plugin's stack (below) or the device's
+  native files.
 - **Timestamps are normalized**: each frame carries the device's own
   acquisition timestamp (GEECS's LabVIEW-epoch clock converted to Unix) when
   available, falling back to receive time — so NTNDArray timestamps line up
@@ -197,11 +200,21 @@ using both gateways sets both families.
   shared clone on every restart, and report liveness via the
   heartbeat/version PVs above.
 
+## The file plugin
+
+Each stream variable also serves an areaDetector-shaped HDF5 file plugin
+(`<experiment>:<device>:<variable>:hdf1:` plus the `NDFileHDF5` PV names): a
+lossless second consumer of the same frames that writes one `<device>.h5`
+stack per scan into the scan folder, driven by the scan worker. It is served
+only where `h5py` is installed. `geecs-pva-gateway diff <scan folder>` compares
+a scan's stacks against its native PNGs. Reading the stacks back is
+[GEECS Data Utils](../geecs_data_utils/overview.md)' job.
+
 ## Reading more
 
 - [GEECS Gateway client orientation](client_overview.md) — the scalar/control
   side of the same namespace: naming rules, readbacks vs setpoints, alarms.
-- `GeecsPvaGateway/DEPLOYMENT.md` (in the source tree) — the fleet runbook:
+- `GeecsPvaGateway/DEPLOYMENT.md` (linked above) — the fleet runbook:
   per-box onboarding, rollout via restart PVs, addressing detail.
 - `GeecsPvaGateway/CLAUDE.md` — architecture: gating, supervision, the
   frame path.

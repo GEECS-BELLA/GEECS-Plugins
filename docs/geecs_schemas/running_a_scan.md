@@ -1,168 +1,89 @@
-# Running a scan the new way
+# Running a scan
 
-!!! warning "Status (2026-09-10)"
-    This page describes the scan-request funnel.  On the native-Bluesky
-    feature branch (GEECS-Plugins#807, phase 1 PR 2) a scan is a stock
-    bluesky plan item — a **preset** (device group + plan call) expanded by
-    the client — and save sets no longer exist; the web scanner submits
-    presets today, and this page is rewritten with that foundation. The
-    MCP is **not** being rewired onto it: its write verbs were deleted in
-    geecs-mcp 0.9.0 (GEECS-Plugins#727) because that server is an
-    experiment, not an operator surface.
+This page explains, in plain language, what happens to a scan's description
+and its data when it runs. The config kinds themselves are mapped in
+[Scanner Configs, Explained](schemas_overview.md), and the page you run
+scans from is the [GEECS Scanner](../web_services/scanner.md); this page is
+about the *run*: what you submit, what fills the gaps, and where the data
+lands.
 
-This page explains, in plain language, how a scan is described and what happens
-to its data when it runs on the new engine. If you want the map of the five
-config kinds first, read [Scanner Configs, Explained](schemas_overview.md); for
-the exact fields of each config, see the
-[Schema reference](schema_reference.md). This page is about the *run*: what you
-submit, what fills the gaps, and where the data lands.
+## One preset describes the whole scan
 
-## One document describes the whole scan
+You submit a **preset**: the devices that record, and the plan call — `count`,
+`sweep` or `optimize`, with its arguments. The scanner expands it into
+`plan(detectors, *args, **kwargs)` against the worker's devices and queues
+it; the plan's arguments are the scan's one description, recorded in the
+run's start document.
 
-A **scan request** is the complete description of one scan — the single document
-you submit. It says what kind of scan it is (sweep a variable, sit still and
-collect shots, or let an optimizer drive), which positions to visit and how many
-shots to take, and — by name — which save set and trigger profile to use. A saved preset *is* a scan request.
-
-You rarely have to spell out everything. Whatever the request leaves silent is
-filled from the experiment's standing defaults, and every value that gets filled
-in this way is **recorded in the run's metadata** so the record shows what the
-scan actually used, not what some defaults file happened to say at the time.
-
-### The four layers that decide what a scan does
-
-When a request is silent on something, the answer comes from a fixed stack of
-sources. From the bottom up:
+Whatever the preset leaves silent is filled from a fixed stack of sources,
+and every value filled this way is **recorded in the run's metadata**, so
+the record shows what the scan actually used:
 
 1. **The GEECS experiment database** (MySQL) — the per-device, per-variable
    facts: which variables are logged for scans (`get='yes'`), their types,
-   units, and limits. This is the bedrock the configs sit on; it is not itself a
-   config file you edit here.
+   units and limits. Not a config file you edit here.
 2. **`experiment_defaults.yaml`** — the experiment's standing choices: the
-   default trigger profile and whether background telemetry is on. Applied only where the request is silent;
-   it never overrides a value the request states explicitly.
-3. **The scan request's own fields** — the most specific layer; anything stated
-   here wins.
+   default trigger profile, background telemetry, native image saving.
+   Applied only where the preset is silent.
+3. **The preset** — the most specific layer; anything stated there wins.
 
-## A named device state is a setup, not part of the scan
+Putting the machine into a state before a scan (close the shutters, zero
+the magnets) is a **setup**, applied as a queue item of its own, never from
+inside a scan.
 
-Putting the machine into a state before a scan (close the shutters, zero the
-magnets) is a **setup**: a named list of steps (set a variable, wait, check a
-readback, apply another setup) in the experiment's `setups/`, applied as a
-queue item of its own from the scanner's Setups panel, never from inside a
-scan.
+## Strict and fly
 
-The mechanisms that shape the run itself, none of them a database write:
+A scan plan's `acquisition` argument chooses how shots are taken. **Strict**
+(the default) fires one shot at a time through the trigger profile and
+waits for every required device's record of it before the next. **Fly**
+never drives the trigger: a software timer ticks (once a second by default),
+and each row takes what every device recorded in that tick, joined by time.
+The [scan engine](../acquisition/engine.md) page has the detail.
 
-- the **trigger profile** — the machine's OFF / STANDBY / SCAN / SINGLESHOT /
-  ARMED states, each an ordered list of device writes, driven by the shot
-  controller,
-- the scanner's **save-windowing** — native camera saving is switched on only
-  for the trigger-stopped part of the scan, so free-running frames are never
-  saved as orphan images.
+## The database set-side is the device's
 
-If you remember configuring scan behavior through the database's scan-start /
-scan-end values, that is the part that has moved.
+The GEECS database can write device values at scan boundaries (the
+`set='yes'` rows with their `startvalue` / `endvalue`). **The engine never
+applies those writes.** A device applies them itself on the ScanStart and
+ScanEnd commands of GEECS scan mode: under a trigger profile with
+`use_scan_mode` they take effect exactly as under Master Control, and
+without one they do not ([GEECS scan mode](../acquisition/scan_mode.md)).
+`ExperimentDefaults.apply_db_scan_defaults` is reserved and changes neither.
 
-## The database set-side is intentionally disabled
+The database **get-side** is live: it decides what background telemetry
+records.
 
-The GEECS database can, in principle, write device values at scan boundaries
-(the `set='yes'` rows with their `startvalue` / `endvalue`). **The engine does
-not apply those writes** — the set-side is reserved, not honored. The reason is
-concrete: triggering and camera saving are first-class engine features now, so
-the database's boundary writes would race the shot controller on the DG645 (the
-`set='yes'` rows are the very trigger and amplitude variables the shot
-controller already drives). The reserved schema fields
-(`SaveSetEntry.at_scan_start` / `at_scan_end`,
-`ExperimentDefaults.apply_db_scan_defaults`) are kept for a possible future
-re-enable; a config that still sets them logs one warning and is otherwise
-inert.
+## What gets recorded
 
-The database **get-side** is very much live — it is what decides what gets
-recorded, described next.
+- **The preset's devices** record every subscribed scalar into every row,
+  and save their images when asked. A required device is waited on every
+  shot; one that is not still records every shot it takes, in its own
+  stream.
+- **Background telemetry** reads every other `get='yes'` scalar of the
+  experiment into every row, softly: from the monitor cache, never waited
+  on. Right before the run opens, every candidate is probed once within
+  about a second; a device that does not answer is left out of *that* run
+  and named in the start document (`background_dropped`), and the next run
+  probes it again. A reading marked INVALID reads `NaN`.
 
-## The two-tier recording model
-
-"Required" and "recorded" used to be the same decision. They are two decisions
-now, split across two tiers.
-
-### Tier 1 — the save set (required devices)
-
-The save set is the list of devices the scan *requires*: they get completeness
-guarantees, a dialog if one dies, their images saved when asked, and their
-setup/closeout rituals run around the scan.
-
-What gets recorded for a Tier-1 device is its **`db_scalars` resolution**: by
-default (`db_scalars=true`) the recorded scalars are the device's database
-`get='yes'` variables **∪** any explicit `scalars` you list; `all_scalars=true`
-unions every database variable; `db_scalars=false` (the pin the one-time conversion of
-the legacy save elements wrote) records the explicit list only. Images are always Tier-1 — file saving
-needs coordination with the device, so there is no soft version of it.
-
-Tier-1 data goes to **both** destinations: the legacy on-disk s-file
-(`ScanDataScanNNN.txt` and the `analysis/sNNN.txt` copy) **and** the Tiled
-catalog.
-
-### Tier 2 — background telemetry
-
-Every `get='yes'` variable the run does not record itself — the required
-devices and the non-required ones are the run's; of the scanned axis's
-device only the axis column is — is still recorded, the way Master Control
-did it: every such scalar is read into every row, softly (`BackgroundSnapshot` in GeecsBluesky,
-GEECS-Plugins#1016). This tier is safe by construction:
-
-- it is **read from the gateway's monitor cache and never waited on**, so it
-  cannot slow or stall a shot;
-- the set is decided **per run**: right before the run opens, every candidate
-  is probed once within a bounded budget (about a second for the whole set),
-  and a device that does not answer — a PV the gateway does not serve, a
-  device that went away — is left out of *that* run with a log line and named
-  in the run's start document (`background_dropped`); the next run probes it
-  again, so nothing needs a restart to come back;
-- a reading the gateway marks INVALID (a dead device's stale readbacks) reads
-  `NaN`, and every column is in every row.
-
-Background telemetry goes to **both** destinations, like Tier 1: the columns
-carry their `Device Variable` headers, so the s-file has them (as the Master
-Control s-file did) and Tiled has them in the row stream.
-
-It is on by default for the experiment
-(`ExperimentDefaults.background_telemetry`, read by the worker at every scan)
-and a preset can override it (`Preset.background_telemetry`). The start
-document records the switch (`background_telemetry`) and the devices left out.
-
-### The one-question test for which tier a device belongs to
-
-Does any analysis need the device **shot-by-shot**? If yes, it is Tier-1 by
-definition — synchronicity means waiting, and only required devices are waited
-on. If no, it can stay Tier-2 — softness means never waiting, and the two are
-mutually exclusive.
+Does any analysis need a device **shot-by-shot**? Then it belongs in the
+preset, required: synchronicity means waiting, and background telemetry
+never waits.
 
 ## Where the data lands
 
-- **The s-file** (`ScanDataScanNNN.txt`, copied to `analysis/sNNN.txt`) carries
-  the Tier-1 scalars and the background columns. For every **triggered
-  device** the device's **`acq_timestamp`** column appears in the s-file as
-  well — the raw device acquisition timestamp that ties each saved frame back
-  to its scan row: the run's own devices' as their shot stamp, and a triggered
-  device outside the run's as its last frame's (background telemetry), so a
-  row's alignment to it is checkable. Pure-scalar devices have no stamp.
-- **Tiled** holds the full per-shot event stream: Tier-1 data *and* the
-  background-telemetry columns, under the same `<device>-<variable>` keys as
-  any other column. The worker writes the s-file from the run's own rows at
-  the stop document — no Tiled round trip.
+- **The s-file** (`ScanDataScanNNN.txt`, copied to `analysis/sNNN.txt`)
+  carries the preset's scalars and the background columns. Every triggered
+  device's **`acq_timestamp`** is a column too — the raw device timestamp
+  that ties each saved frame back to its row.
+- **Tiled** holds the run: the start and stop documents and the per-shot
+  streams, under the same `<device>-<variable>` keys. The worker writes the
+  s-file from the run's own rows at the stop document, with no Tiled round
+  trip.
+- **Images and traces** are each device's own files in the scan folder, or
+  a per-scan HDF5 stack where a file plugin or a native IOC writes one.
 
 Join saved files to scan rows by a device's `acq_timestamp`, never by the
 derived `shot_id` (which counts trigger opportunities, not rows). The full
-per-column contract is `GeecsBluesky/EVENT_SCHEMA.md` in the source tree.
-
-## Two habits worth keeping
-
-- **Typos fail loudly.** Configs are validated when loaded — a misspelled key is
-  an immediate error naming the bad field, resolved fail-fast *before* any
-  hardware is touched or a scan number is used up.
-- **You describe intent, not mechanics.** Timestamp bookkeeping, synchronization
-  flags, and parallel laser-off files are gone on purpose — the engine derives
-  them. The legacy save sets, trigger profiles and scan variables were
-  regenerated once in the new format; a legacy file met now is refused,
-  never converted on load.
+per-column contract is
+[`GeecsBluesky/EVENT_SCHEMA.md`](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsBluesky/EVENT_SCHEMA.md).

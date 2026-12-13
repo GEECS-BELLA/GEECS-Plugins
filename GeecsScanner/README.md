@@ -1,10 +1,14 @@
 # GeecsScanner
 
 The web scanner console: submit, watch and stop GEECS scans from a browser.
-A FastAPI service on the worker host over the queueserver client
-(`geecs_bluesky.qs_client`), the third web surface on the GEECS surface kit
-beside the Data Portal and the logbook, and the operator front end (it
-replaced the PySide6 GEECS-Console, deleted 2026-09-14; #869).
+The operator's application for the scan engine (GeecsBluesky): a FastAPI
+service on the worker host over the queueserver client
+(`geecs_bluesky.qs_client`), one of the GEECS applications on the web kit
+(GeecsWebTheme). It replaced the PySide6 GEECS-Console (deleted 2026-09-14).
+
+Operator page: [`docs/web_services/scanner.md`](../docs/web_services/scanner.md).
+Developer context: `CLAUDE.md`. The plans it submits:
+[GeecsBluesky](../GeecsBluesky/README.md).
 
 ## What it is
 
@@ -18,7 +22,7 @@ replaced the PySide6 GEECS-Console, deleted 2026-09-14; #869).
   shared with the MCP.
 - **`geecs_scanner.web`** — the JSON API, `GET /api/events` (Server-Sent
   Events: `status`, `progress`, `console`), `/health`, and the kit served
-  at `/theme`. The page arrives in 0.2.0.
+  at `/theme`.
 
 The page is one Jinja template (`templates/console.html`) and one script
 (`static/scanner.js`) over that API; open `http://<host>:8300/` in a browser.
@@ -56,6 +60,7 @@ without a worker.
 | `POST /api/preflight` | validate + pre-check a preset; submits nothing |
 | `POST /api/submit` | `{preset, acknowledged[], operator, clear_pending, append}` → the queued item (`append`: behind a started queue only) |
 | `POST /api/pause` · `/resume` · `/stop` · `/clear` | the verbs |
+| `POST /api/queue/start` | start a stopped queue: the waiting items run, front first |
 | `DELETE /api/queue/{uid}` | remove one waiting item (409 for the running one, 404 for an unknown uid) |
 | `GET /api/settables` | every numeric settable of the experiment — the GEECS DB's and the native IOCs' scan axes (`native_devices.yaml`: a supply's settables, a motor's axes, units and limits from the records) — aliased first; the value is the canonical `Device:Variable` |
 | `GET /api/readback?variable=&units=` | one live reading of the gateway's **readback** PV (never `:SP`): value, stamp, age; `ok: false` when the gateway does not answer |
@@ -63,6 +68,11 @@ without a worker.
 | `GET /api/setups` · `GET /api/setups/{name}` | the experiment's setups; the preview: every step, nested `apply` setups inlined, the digest and the hazard confirms |
 | `GET /api/setups/{name}/diff` | each write against its live readback (`will_change`, `difference`); nothing written |
 | `POST /api/setups/{name}/apply` | `{operator, acknowledged[]}` → one `apply_setup` queue item; idle-only; 409 `needs_acknowledgement` (the writes, each hazard step) until every question is acknowledged |
+| `POST /api/trajectory` | the preview of a sweep's points (body bounded at 256 KiB) |
+| `GET /api/shot-gate?trigger_profile=` | the shot gate of the profile the form submits under, for the chip |
+| `GET /api/optimization` · `POST /api/optimization/best` | the latest optimization iteration; move to a completed run's recorded best positions |
+| `GET` · `PUT /api/scan-log-variables` | the shared scan-log list every scan records |
+| `GET /api/logged-variables` | every variable of the experiment and whether scans record it (the picker) |
 | `GET /api/calibration` | the stored `shot_offsets.yaml`, summarized |
 | `POST /api/calibration/check` · `/measure` | `check_shot_sync` / `measure_shot_offsets` queue items over `{devices[], trigger_profile, tolerance_s | shots, write}`; idle-only |
 | `POST /api/configs/presets/{name}` | `{preset, overwrite, operator}` → `presets/<name>.yaml` committed to the configs repo's main by the configurator (`--configurator-url`) as the operator's; 409 `exists` without `overwrite`, 409 `conflict` when it changed meanwhile; refused with no configurator |
@@ -70,11 +80,12 @@ without a worker.
 | `POST /api/environment/reopen` | `{operator, reason}` → close and reopen the worker environment so it re-reads trigger profiles, the scan-variable catalogue, the native-device registry and the shot offsets (the configurator's apply). Idle **and** empty only (409 otherwise, and while the environment is closed); held under the service lock; every verb that queues is refused with `reopening` meanwhile, and so is one begun before it that reaches the lock after; the queue is started after if items wait. `/api/status` says `reopening` meanwhile |
 | `GET /api/events?since=&once=` | the SSE stream: `status`, `progress`, `log`, `console` |
 
-Errors are `{"error": {"kind", "message", ...}}` with the kind mapped to a
+The OpenAPI document at `/openapi.json` is the contract; this table is the
+map. Errors are `{"error": {"kind", "message", ...}}` with the kind mapped to a
 status: `invalid_request` 400, `not_found` 404, `policy_refusal` 409,
 `manager_unreachable` 503.
 
 ## Deploy
 
 Its own process, port 8300, unit `geecs-scanner`, beside the portal (8200)
-and the logbook (8400) — one bookmark each. See `deploy/DEPLOYMENT.md`.
+and the logbook (8400). See `deploy/DEPLOYMENT.md`.

@@ -1,9 +1,12 @@
 # GEECS-Data-Utils — Developer Context for Claude
 
-Foundational data layer. Provides scan path navigation, scalar data loading,
-data binning/aggregation, and a queryable Parquet-based scan metadata database.
-Used by GEECS-Analysis, ScanAnalysis, GeecsBluesky, GeecsScanner and the
-Data Portal.
+Foundational data layer: finds and reads scan data. Scan path navigation,
+scalar loading, binning/aggregation, the `ScanCatalog` seam (Tiled and scan
+folders), the shot table, the image/trace stack readers, `Frame`/`Axis` (the
+samples the analysis core consumes) and the `.himg` converter (`geecs-himg`).
+Used by GEECS-Analysis, ScanAnalysis, GeecsLiveAnalysis, GeecsBluesky (and
+GeecsScanner through it), the Data Portal, GeecsLogbook, GEECS-LogTriage and
+GeecsPvaGateway.
 
 ## Package Layout
 
@@ -429,8 +432,15 @@ from geecs_data_utils.plotting_utils import plot_binned, plot_binned_multi
 
 ## How Other Packages Use This
 
+- **GEECS-Analysis / GeecsLiveAnalysis** — `frames` (`Frame`, `Axis`,
+  `ShotMeta`), the samples every step and measure consumes
 - **ScanAnalysis** — `ScanData` for binning scalar data in summary plots;
-  `ScanPaths` as the base for scan folder resolution
+  `ScanPaths` as the base for scan folder resolution; the stack and trace
+  readers
+- **Data Portal** — the `ScanCatalog` layer, the shot table and the readers
+- **GeecsLogbook** — scan-folder reads (`ScanPaths`, `scan_info`, s-file
+  headers); **GEECS-LogTriage** — `scan_log_loader`; **GeecsPvaGateway** —
+  the IMAQ decode and the stack readers
 - **GeecsBluesky / GeecsScanner** — `ScanPaths` for scan folder
   resolution and post-scan file organization (`ScanMode` remains here as
   the `ScanInfoScanNNN.ini` vocabulary)
