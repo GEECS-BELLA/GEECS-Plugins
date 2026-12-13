@@ -14,6 +14,8 @@ readable scan data. Analysis reads scans; it never creates a scan folder.
 
 For what each step, measure, summary and scalar means, with worked figures,
 see the [recipe reference](../sites/analysis_recipes/index.html).
+Recipes run on the [analysis core](../analysis/core.md) (GEECS-Analysis); the
+same file can also run live, on every frame of a device's stream.
 
 ## 1. Open a recorded shot
 
@@ -140,7 +142,7 @@ factory, output contract, and custom analyzers.
 
 ## Retired features
 
-LiveWatch and Google Docs uploads are removed. Existing `scan.gdoc_slot`
-and group `upload_to_scanlog` fields validate but have no effect; the
-a save keeps existing values. Analysis runs only when
-someone asks for it, from the portal, Python, or the MCP tools.
+LiveWatch and Google Docs uploads are removed. A group's legacy
+`upload_to_scanlog` field is still accepted and has no effect. Analysis runs only when someone asks for it: a scan
+from the portal's Analysis tab or Python, or a day (and a watch for its new
+scans) through the portal's day page and the analysis worker.

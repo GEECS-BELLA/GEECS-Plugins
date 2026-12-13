@@ -1,47 +1,28 @@
 # Scanner Configs, Explained
 
-!!! warning "Status (2026-09-10)"
-    The **save set** described below was replaced by the **preset** (the
-    device group *plus* the plan call — a saved queue item) in GEECS-Schemas
-    0.21.0 (GEECS-Plugins#807, native-Bluesky rebuild phase 1 PR 2); see
-    the `preset` section of the [Schema reference](schema_reference.md).
-    The scan-request funnel this page describes now has **no submitter
-    left**: the web scanner submits presets, the worker runs its own
-    plans over them, and geecs-mcp 0.9.0 deleted the MCP's write verbs
-    rather than rewiring them (GEECS-Plugins#727). The document survives
-    as a schema and in archived run metadata.
+Everything the scanner does is driven by a handful of config files in the
+experiment's folder of the configs repository. Each answers a single
+question, and a scan is those answers put together. This page is the
+plain-language map; the per-field [Schema reference](schema_reference.md)
+is generated straight from the code, so it can never drift from what the
+scanner accepts. The same reference covers the other kinds GEECS-Schemas
+defines — analysis recipes and groups, interlocks, screens, the native-device
+registry and its family files, log entries, plot settings and the rest. Edit
+any of them in the [Configurator](../web_services/configurator.md).
 
-Everything the scanner does is driven by five kinds of config file. Each one
-answers a single question, and a scan is just those answers put together.
-This page is the plain-language map; the per-field reference is generated
-straight from the code, so it can never drift from what the scanner actually
-accepts.
+## The scanner's config kinds
 
-## The five config kinds
-
-**Scan request — "what scan am I running?"**
-The one document you actually submit. It says whether you're sweeping a
-variable (`step`), standing still collecting shots (`noscan`), or letting an
-optimizer drive (`optimize`); which positions to visit and how many shots to
-take at each; and — by name — which save set, trigger profile, and action
-plans to use. A step scan can sweep one axis or several — several axes form
-a grid, with the first axis as the slowest loop and the last as the fastest.
-A saved preset *is* a scan request.
-
-**Save set — "which devices does this scan *require*?"**
-The devices the scan cannot do without: they get guarantees (complete data,
-a dialog if one dies), their images are saved if asked, and their
-setup/closeout rituals run around the scan. Each entry records the device's
-standard telemetry (what the device database marks for scan logging) by
-default, plus any extra scalars you list. You don't declare timestamps or
-synchronization flags any more — the scanner works those out. (The
-database's *set-side* scan-start/end writes are **not applied in this
-version** — the scanner handles triggering and camera saving itself; the
-per-entry `at_scan_start` / `at_scan_end` override fields are reserved for a
-possible future re-enable.) Devices *not* in the save set are still logged
-in the background — see
-"Required devices vs background telemetry" below, including the box on
-where these database facts live.
+**Preset — "what scan am I running?"**
+A saved scan: the devices that record it and the plan call that runs it.
+The plan is one of the worker's scan plans — `count` (stand still and
+collect shots), `sweep` (move one or more variables through positions,
+several axes forming a grid) or `optimize` — with its arguments
+(`shots_per_step`, the acquisition mode `strict` or `fly`, …). Each device
+entry says whether its images are saved and whether it is **required**: a
+required device is waited on every shot and a missed shot is refired; a
+device that is not still records every shot it takes but never holds one.
+A preset *is* a queue item in waiting: the scanner expands it into the plan
+call at submission.
 
 **Scan variables — "what am I allowed to sweep?"**
 The catalog behind the Variable dropdown. Each entry gives a friendly name
@@ -52,45 +33,35 @@ probe stage, for example).
 **Trigger profile — "how are shots fired?"**
 The machine's trigger states — OFF, STANDBY, SCAN, SINGLESHOT, ARMED — and,
 for each one, the exact device writes that put the machine there, in the
-order they are sent. A transition can touch several devices (the delay
-generator, a gas-jet controller, a shutter), not just one. Each operating
+order they are sent. A profile can also run scans in GEECS scan mode
+([GEECS scan mode](../acquisition/scan_mode.md)) and name a shot gate (the
+interlock server that must say safe before each shot). Each operating
 condition — laser on, laser off, no gas — is its own profile file, and a
-scan names the one it wants.
+preset names the one it wants.
 
 **Setups — "put the machine in a named state."**
 Named checklists of steps — set a variable, wait, check a readback, apply
 another setup — one file per setup in `setups/`. A setup is applied as its
 own queue item (the scanner's Setups panel, or a Control Room button),
-never from inside a scan; a scan request names none.
+never from inside a scan.
 
-## Required devices vs background telemetry
+**Experiment defaults — "what applies when a preset is silent?"**
+The default trigger profile, whether background telemetry is on, whether
+LabVIEW cameras also write their native files, and Master Control's ECS
+live dump. The worker reads them at every scan.
 
-"Required" and "recorded" used to be the same decision. They aren't any
-more, and the reason is worth two minutes.
+## Recorded devices vs background telemetry
 
-**Why the old opt-in existed.** In the legacy scanner, recording a device
-meant *depending* on it: the scan subscribed to it, waited on it, and one
-dead device out of 117 could stall or kill the whole run. So operators
-declared only the devices that truly mattered — sensible self-defence, but
-it meant everything else vanished from the record. If nobody thought to add
-the vacuum gauges to the save element, the vacuum history of that scan is
-simply gone.
-
-**Why background logging is safe now.** The gateway's monitors run
-permanently, whether or not a scan is happening. A dead device is no longer
-a hang waiting to happen — it's just a set of stale PVs with
-`CONNECTED = false`. Reading a cached value costs zero wait. So the scanner
-can *softly* record every live experiment device — best-effort snapshot
-columns taken from the monitor cache, read-only, never waited on. A device
-that's dead at scan start is dropped with a log line. No dialog, no abort,
-no slowdown: soft recording cannot hurt a scan, so there is no longer a
-reason to throw the data away.
-
-**The one-hand rule: required devices get guarantees; everything else is
-logged if alive.** The save set is the *required* list — completeness
-checks, dialogs, images, rituals. Background telemetry is everything else
-the experiment marks for scan logging (see "Where the database facts come
-from" below), kept because keeping it is free.
+A preset's devices are the scan's own: every subscribed scalar of each is a
+column of every row, and its images are saved when asked. Everything else
+the experiment marks for scan logging is still recorded, the way Master
+Control did it: **background telemetry** reads every such scalar into every
+row *softly* — from the monitor cache, never waited on. A device that does
+not answer when the scan starts is left out of that scan with a log line;
+one whose readings are invalid reads `NaN`. Soft recording cannot slow or
+stall a scan, so there is no reason to throw that data away. It is on by
+default (`ExperimentDefaults.background_telemetry`) and a preset can turn it
+off (`Preset.background_telemetry`).
 
 !!! info "Where the database facts come from"
 
@@ -101,103 +72,66 @@ from" below), kept because keeping it is free.
 
     | Column | Meaning |
     |---|---|
-    | `get` | `'yes'` = the variable is subscribed/logged for scans — the source of a device's standard telemetry (`db_scalars`) and of background telemetry |
-    | `set` | `'yes'` = MC writes this variable at scan boundaries (the *set-side*; **not applied by the current engine** — reserved) |
-    | `startvalue` | the value MC writes at scan start (the reserved `at_scan_start` would override it) |
-    | `endvalue` | the value MC writes at scan end (the reserved `at_scan_end` would override it) |
+    | `get` | `'yes'` = the variable is logged for scans — the source of background telemetry |
+    | `set` | `'yes'` = written at scan boundaries (the *set-side*: applied by the device itself in GEECS scan mode, never by the engine) |
+    | `startvalue` | the value written at scan start |
+    | `endvalue` | the value written at scan end |
 
     The database rows themselves get no schema in this package — device
     facts live below the configs; the configs only *override* them.
 
 Two boundaries follow from the design rather than from preference:
 
-- **Images are only ever required-tier.** File saving needs coordination
-  with the device; there is no "soft" version of it.
-- **If you need a device synchronous to the shots, it is required — by
-  definition.** Softness means never waiting; synchronicity means waiting.
-  A device can't be both, so "can this stay background?" has a one-question
-  answer: does any analysis need it shot-by-shot?
-
-Background telemetry is on by default for the experiment
-(`ExperimentDefaults.background_telemetry`) and can be overridden per scan
-(`Preset.background_telemetry`); its columns reach the s-file exactly as the
-required devices' do. The legacy save elements, converted once into presets, kept
-their exact old recording behavior — they record precisely the variable
-lists they always did; the database-first defaults apply to new configs
-only.
+- **Images are only ever saved for the scan's own devices.** File saving
+  needs coordination with the device; there is no "soft" version of it.
+- **If you need a device synchronous to the shots, it is a preset device.**
+  Softness means never waiting; synchronicity means waiting. Does any
+  analysis need it shot-by-shot? Then put it in the preset, required.
 
 ## How they fit together when a scan runs
 
 ```mermaid
 flowchart LR
-    SR["Scan request<br/><i>the thing you submit</i>"]
+    P["Preset<br/><i>devices + plan call</i>"]
     SV["Scan variables<br/><i>what 'jet_z' actually moves</i>"]
-    SS["Save set<br/><i>the required devices</i>"]
     TP["Trigger profile<br/><i>how shots are fired</i>"]
+    ED["Experiment defaults<br/><i>what a preset leaves out</i>"]
     SCAN(("the scan"))
 
-    SR -- "axes: jet_z, ..." --> SV
-    SR -- "capture.save_sets: [baseline, ...]" --> SS
-    SR -- "capture.trigger_profile: htu" --> TP
+    P -- "sweep axes: jet_z, ..." --> SV
+    P -- "trigger_profile: htu" --> TP
+    ED -. "when the preset is silent" .-> SCAN
     SV --> SCAN
-    SS --> SCAN
     TP --> SCAN
+    P --> SCAN
 ```
 
-When you press Start, the scan request is the only thing submitted. The
-scanner looks up the names it contains: the scan variable tells it what to
-move, the save set tells it what to record, the trigger profile tells it how
-to gate shots. Change what a name
-*means* (say, add a camera to the save set) and every preset using that name
-picks up the change; change the *request* and nothing else is touched.
+When you press Start, the preset is expanded and checked before anything
+moves: every name must resolve (a device the worker serves, a scan variable
+in the catalog, a trigger profile on disk), and every file must validate in
+the current schema. A refusal names exactly what is wrong, before any
+hardware is touched and before a scan number is used up. Change what a name
+*means* (say, add a write to a trigger profile) and every preset using that
+name picks up the change.
 
-### What happens when you submit a scan request
-
-Submitting a request kicks off a short, predictable sequence. First a
-*resolver* turns every name in the request into the real thing: it opens the
-experiment's config folder, finds the save set, trigger profile and scan
-variable you named, and checks each one. Every config is read in the
-current schema only: the old-style files were regenerated once in the new
-format and no converter remains, so an old-style file is refused, naming it
-(an older `schema_version` of the current format is still lifted forward;
-see below). If a name doesn't exist or a file doesn't validate, the submission fails right there with a message
-naming exactly what's wrong — before any hardware is touched and before a
-scan number is used up. Then the engine builds the run from the resolved
-pieces: it connects the save set's devices, puts the trigger device under
-the profile's control, creates the scan variable's mover, and hands
-everything to the scan plan, which sweeps the positions (or just collects
-shots, or lets the optimizer steer) and records the data with the same run
-discipline as any other scan. If the request lists several axes, the scan
-visits every combination as a grid — the first axis is the slow outer loop —
-taking the usual batch of shots at each grid point and recording every
-axis's position in every data row. A pseudo (composite) scan variable —
-one scanned number moving several devices through per-target formulas —
-scans like any other axis. Anything the engine can't execute yet — an
-`all_scalars` save-set entry, for example — is refused up front with a
-clear "not yet" message rather than attempted halfway.
-
-## Two habits worth knowing
+## Habits worth knowing
 
 - **Typos fail loudly.** Config files are checked when loaded — a misspelled
-  field name is an immediate error message naming the bad key, not a setting
-  that silently does nothing.
-- **You describe intent, not mechanics.** If you remember declaring
-  `synchronous:` flags, `acq_timestamp` bookkeeping variables, or parallel
-  laser-off files: those are gone on purpose. The scanner derives them; the
-  old files were regenerated once in the new format, and an old-format file
-  is refused rather than converted.
+  field name is an immediate error naming the bad key, not a setting that
+  silently does nothing.
+- **You describe intent, not mechanics.** Synchronization flags,
+  `acq_timestamp` bookkeeping and parallel laser-off files are gone on
+  purpose: the engine derives them. The legacy files were regenerated once
+  in the new format, and an old-format file is refused rather than converted.
 - **`schema_version` is not something you maintain.** It marks the file
   layout generation, and the tools migrate old files forward automatically
-  when they load — a preset saved under an older layout keeps working, and
-  the number only changes when a field moves or is renamed, never for a
-  newly added option.
+  when they load; the number only changes when a field moves or is renamed.
 
 ## Where to next
 
-- **[Running a scan the new way](running_a_scan.md)** — the run itself: the
-  four-layer setup, the two-tier recording model in full, why the database
-  set-side is disabled, and where the data lands.
-- **[Schema reference](schema_reference.md)** — the detailed per-field
-  reference: every field, its type, default, and what it does. It is generated
-  straight from these same schemas (a no-drift test keeps it honest), so it can
-  never disagree with what the scanner actually accepts.
+- **[Running a scan](running_a_scan.md)** — what fills the gaps in a preset,
+  why the engine never applies the database's scan-boundary writes, and
+  where the data lands.
+- **[GEECS Scanner](../web_services/scanner.md)** — the page you run scans from.
+- **[Schema reference](schema_reference.md)** — every field of every kind,
+  its type, default and what it does.

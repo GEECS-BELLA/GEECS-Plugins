@@ -1,26 +1,36 @@
 # GEECS Data Utils
 
-GEECS Data Utils handles the basics of finding and loading GEECS experiment data: resolving scan folder paths from a date and scan number, loading s-files (the per-shot metadata TSV that GEECS records for every scan), and providing the common data structures that other packages in this suite build on.
+GEECS Data Utils finds and reads scan data: it resolves scan folders from a date and scan number, loads the per-shot scalars, lists a day's runs from Tiled or the share, joins each device's records to shots, and reads the stacks devices write. Every other data consumer in the suite builds on it — GEECS-Analysis, ScanAnalysis, GeecsBluesky, the Data Portal, the logbook — and it depends on nothing else in the repo. Use it directly to load and explore scan data from a script.
 
-This package is **typically used as a dependency** — Scan Analysis and the GEECS Python API pull it in automatically. You might use it directly when writing scripts to load and explore scan data outside of those frameworks.
+```python
+from geecs_data_utils import ScanData, ScanPaths, ScanTag
+
+tag = ScanTag(year=2024, month=6, day=15, number=42, experiment="Undulator")
+folder = ScanPaths(tag=tag).get_folder()         # raises if the folder is missing
+
+data = ScanData.from_date(year=2024, month=6, day=15, number=42, experiment="Undulator")
+df = data.data_frame                              # one row per shot
+```
+
+The base path comes from `~/.config/geecs_python_api/config.ini` (`GeecsPathsConfig`). Analysis code only reads scan folders; it never creates one.
 
 ---
 
-## Core Functionality
+## What is in the package
 
-**Path Resolution** — Given an experiment name, date, and scan number, resolve the correct data folder on disk. Handles the GEECS directory convention so you don't have to hard-code paths.
+| Layer | Modules | What it does |
+|---|---|---|
+| Paths | `ScanTag`, `ScanPaths`, `GeecsPathsConfig` | The GEECS folder convention: experiment, date and scan number to a folder |
+| Scalars | `ScanData`, `data.dataset.DatasetBuilder`, `data.binning` | The s-file (or TDMS) as a DataFrame; multi-scan datasets, outlier rules and binning |
+| Correlations | `analysis.correlation.CorrelationReport` | Ranked correlations of a target column against everything recorded |
+| Scan catalog | `tiled_catalog` (`ScanCatalog`, `TiledScanCatalog`), `folder_catalog` | A day's runs from Tiled, or from the share's `ScanInfo` files for scans Tiled never recorded; the Data Portal browses through this layer |
+| Shot table | `shot_table`, `shot_join` | Which record of each per-shot device belongs to which shot |
+| Frames | `frames` (`Frame`, `Axis`) | Coordinate-aware samples, the input the analysis core measures |
+| Stacks | `io.scan_stack`, `io.scope_stack`, `io.arrays` | The per-scan HDF5 stacks: images, lineouts, waveforms and native scope captures |
+| HASO `.himg` | `io.himg_stack`, `io.himg_compact`, the `geecs-himg` command | Lossless conversion of HASO's one-file-per-shot captures into a stack, verification, and compaction |
+| Analysis status | `analysis_status` | Reads the task queue's per-scan status files |
 
-```python
-from geecs_data_utils import ScanTag
-from geecs_data_utils.scan_paths import get_scan_folder
-
-tag = ScanTag(year=2024, month=6, day=15, number=42)
-folder = get_scan_folder(experiment="Undulator", scan_tag=tag)
-```
-
-**S-File Loading** — Load the s-file for a scan as a pandas DataFrame, with shot numbers, timestamps, and all recorded device variables.
-
-**Type Definitions** — Common types (`ScanTag`, path aliases, etc.) used consistently across the plugin suite.
+The package's `CLAUDE.md` on GitHub carries the detail of each layer.
 
 ---
 
@@ -29,6 +39,7 @@ folder = get_scan_folder(experiment="Undulator", scan_tag=tag)
 | Notebook | What it covers |
 |---|---|
 | [Basic Usage](examples/basic_usage.ipynb) | Loading scan data, resolving paths, reading s-files |
+| [Correlation Analysis](examples/correlation_analysis.ipynb) | Building a dataset across scans and ranking correlations |
 
 ---
 

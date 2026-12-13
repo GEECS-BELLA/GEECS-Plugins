@@ -7,9 +7,10 @@ The logbook is where people write down what happened. It has two books:
 - the **ops book**, one page per month, for routine operations that are
   not about a particular scan (a laser alignment, a vacuum pump swap).
 
-It runs on the worker host on port **8400**
-(`http://<worker-host>:8400/`), beside the [scanner](scanner.md) (8300)
-and the [Data Portal](data_portal.md) (8200).
+It runs on the services box on port **8400** (`/<experiment>/logbook`
+behind the site's front door), beside the [scanner](scanner.md) (8300)
+and the [Data Portal](data_portal.md) (8200); where each runs is the
+[fleet map](../platform/fleet_map.md).
 
 ## The scan log
 
@@ -95,7 +96,7 @@ button posts a plot into that scan's entry.
 
 ## Where notes are kept
 
-Notes live in the logbook's own database on the worker host, and each is
+Notes live in the logbook's own database on its host, and each is
 also written out as a markdown file under `{experiment}/logbook/` on the
 data share, in the same year/month/day layout as the scan data but
 outside the scan folders (the Summary and Calibrations notes in
