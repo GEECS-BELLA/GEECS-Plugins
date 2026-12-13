@@ -59,6 +59,9 @@ applicable), How-To pages, Examples (notebooks), API Reference
 (mkdocstrings-generated). To document a new package, add a section under the
 group that matches its audience rather than creating a new top-level tab —
 that one-tab-per-package sprawl is exactly what the purpose grouping replaced.
+Every package declares the page that covers it in `scripts/doc_audit.py`'s
+`DOCS_HOME` (or `None` with a reason); `doc_audit`'s `docs-coverage` check fails
+a package that has none, so a new package adds its entry with its page.
 
 The Tutorials tab is the cross-package, user-facing entry point — it holds
 the end-to-end walkthroughs (currently Analysis; Acquisition is stubbed
