@@ -166,9 +166,9 @@ screen names and fetches the corresponding IR documents from the configured
 experiment. Give elements the same optional `group` name to display their
 panels together in beam order. Selecting another member highlights its card.
 
-### Compose an assembly in an offline overview
+### Compose an assembly
 
-An offline overview element may use `"assembly": "diagnostic-station"` in place of
+An overview element may use `"assembly": "diagnostic-station"` in place of
 `"screen"`. Use the assembly basename as the selection ID, including in `initial`.
 The sibling file `diagnostic-station.assembly.json` lists its child screens in display order.
 
@@ -176,12 +176,19 @@ The sibling file `diagnostic-station.assembly.json` lists its child screens in d
 {"title": "Diagnostic station", "components": ["position", "signal"]}
 ```
 
-Place each child's ordinary `.screen.json` and `.fixtures.json` beside the overview.
-Use unique lowercase, hyphen-separated child names within each assembly. Other
+For offline preview, place each child's ordinary `.screen.json` and `.fixtures.json` beside the overview.
+In offline fixtures, use unique lowercase, hyphen-separated child names. Other
 assemblies can reference the same child. Each child renders its own fixture picker
 and keeps its own simulated state. Reload restores the last selected child's fixture.
-Run `pnpm check` and `pnpm preview` on the overview as usual. The live viewer uses
-screen references; assembly references are currently for offline authoring.
+Run `pnpm check` and `pnpm preview` on the overview as usual.
+
+In the live viewer the site supplies the assembly manifest beside
+`transport.overview.json`. Its child names resolve through the configured
+experiment's Canopy documents route, just like standalone panels. Use the exact
+experiment screen names, including any uppercase letters or underscores. Each child
+loads independently. If one document fails to load, its error names the child
+and Retry reloads that child. Other panels keep their readings, drafts and
+operator. Assembly manifests contain names only and use no display key.
 
 ### Moving illustrations
 
@@ -196,3 +203,41 @@ An offline fixture can declare an `echo` mapping from a command target to a nume
 readback to model an immediate response. Only an accepted preview command updates
 that local value. Switching fixtures resets the simulation. Other fixtures retain
 their supplied readbacks, including after a command.
+
+### Categorical alarm readouts
+
+A `geecs-readout` can give specific integer values a label under EPICS MAJOR
+severity using `"majorLabels": {"3": "Position conflict"}`. Only a connected,
+current sample can supply that label. Unmapped MAJOR values, INVALID and
+disconnection show Unknown. Drawings and controls still treat the input as
+unavailable. For an offline MAJOR case, use an unknown fixture channel with
+`"majorValue": 3`; omit that field for missing feedback.
+
+### Selectable regions
+
+Place a `geecs-select` widget directly on the root canvas. Give it a descriptive
+`label` and a `shows` array of top-level detail widget IDs. The first selector
+starts active. Selecting another reveals its details, including any commands;
+selection itself only changes the view. Selectors use fixed geometry.
+
+Click empty canvas or press Escape to clear the selection. Escape returns keyboard focus to the selector. Clearing a selection unmounts its details and discards any unsent draft. A selector may set `actionGroup` to the device name. Its fixed-value buttons then use compact full-width slots, include the device in their accessible names, and share one latest-action reply.
+
+For offline feedback that differs from the command value, a fixture case can
+supply `responses` keyed by command target, then by canonical numeric value.
+For example, `{"geecs://Slide/cmd":{"0":{"geecs://Slide/position":2}}}`
+maps an accepted simulated command of 0 to position 2. Live feedback always
+comes from the configured readback.
+
+## When to make a component
+
+Start with ordinary screen widgets. A stage with one position readback and one setpoint can use those widgets directly. Extract a component when several instances share behavior that future edits need to keep consistent. For example, every shutter card handles blade motion, selection, Insert/Retract commands, and feedback the same way. Each shutter declaration in the private site config supplies its orientation, placement, and device bindings. The reusable component is an authoring-time generator that emits ordinary Screen IR. See the [shutter generator](authoring/shutters.py) and its [regression test](tests/shutter-authoring.spec.mjs).
+
+## Composing shutter cards
+
+For a schematic with pneumatic shutters, run `python3 authoring/shutters.py SOURCE OUTPUT` from GeecsScreens. The two generated documents use the same preview, validation and live renderer as hand-authored IR. Add `--check` to compare the checked-in files byte for byte.
+
+Edit a shutter by symbol in SOURCE/shutters.json. Each declaration supplies a title and caption, a card origin, the inserted blade origin, a beam orientation (horizontal-path or vertical-path), a glyph (blade or aperture), initial fixture values, and explicit command, state, expected, busy, timeout and mismatch bindings. For example, to add a second shutter along a horizontal beam, copy a horizontal-path declaration, assign a unique symbol and its six bindings, place the blade on the beam and place the card beside it. Reference its position as `@symbol.state` in the route formula. The component draws the blade and card, places Insert and Retract, and emits the diagnostic row. The generator sets `actionGroup` from the shutter title. In `shutter-layout.json`, set `buttonWidth`, `buttonGap`, and `bladeTravel` in pixels for the button width, space between buttons, and blade retraction distance.
+
+The source schematic supplies ordinary screen widgets, formulas, the colDevice diagnostic header and a beamPaths list naming the full beam rectangles. Base fixtures supply cases and non-shutter channels. Cases with a responses map simulate shutter movement. Try both buttons in preview, inspect their feedback, then click empty canvas to deselect. Check the card and feedback against every beam in both shutter positions.
+
+After building the preview runtime, run `node authoring/check-shutters.mjs SOURCE OUTPUT/name.screen.json EVIDENCE_DIR` with Chrome installed. This opens the offline preview, exercises both actions for each shutter, measures button spacing and beam clearance, and saves screenshots.

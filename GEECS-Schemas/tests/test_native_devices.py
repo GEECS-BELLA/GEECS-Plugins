@@ -211,6 +211,27 @@ def test_a_tdk_chains_unit_is_a_settable_with_its_own_fault_bits() -> None:
         NativeDevices.model_validate({"devices": {"U_Chain": entry | {"status": ["panel_off_ch4"]}}})  # fmt: skip
 
 
+def test_a_delay_generator_is_a_setpoint_device_whose_delays_are_settables() -> None:
+    """A delay generator's delay is written at <CH>:Delay and confirmed within <CH>:Delay_RBV:TOL; a set waits on Unverified_RBV."""
+    entry = {
+        "kind": "setpoint_device",
+        "template": "delay_generator",
+        "settables": {"C:Delay_RBV": {"timeout": 15}},
+        "readbacks": ["A:Delay_RBV", "D:Delay_RBV"],
+        "status": ["Unverified_RBV"],
+    }
+    dg = NativeDevices.model_validate({"devices": {"U_Box": entry}}).devices["U_Box"]
+    family = load_families()["delay_generator"]
+    assert dg.setpoint_records(family) == {"C:Delay_RBV": "C:Delay"}
+    assert dg.tolerance_records(family) == {"C:Delay_RBV": "C:Delay_RBV:TOL"}
+    # an amplitude has no set tolerance: no scan axis
+    with pytest.raises(ValidationError, match="AB:Amplitude_RBV.*no setpoint role"):
+        NativeDevices.model_validate({"devices": {"U_Box": entry | {"settables": {"AB:Amplitude_RBV": {}}}}})  # fmt: skip
+    # the error code is no fault bit: listed as a status bit it would be refused
+    with pytest.raises(ValidationError, match="Error_RBV.*is not a fault bit"):
+        NativeDevices.model_validate({"devices": {"U_Box": entry | {"status": ["Error_RBV"]}}})  # fmt: skip
+
+
 def test_a_setpoint_device_is_not_a_detector_kind() -> None:
     assert "setpoint_device" not in DETECTOR_KINDS
 

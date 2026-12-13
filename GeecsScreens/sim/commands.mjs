@@ -116,6 +116,25 @@ try {
   console.log(
     'Module loss disabled controls; Formula Engine loss replaced a live position marker with unknown geometry.',
   );
+  const initialPosts = posts.length;
+  const beforeAssembly = await journal();
+  await page.goto(origin + '/canopy/screens/transport.html');
+  const assembly = page.getByRole('region', { name: 'Simulated instrument' });
+  await expect(assembly.getByRole('alert')).toContainText('not-installed');
+  await expect(assembly.getByLabel('R56 readback')).toHaveAttribute('data-state', 'live');
+  await expect(assembly.getByLabel('Independent readback')).toHaveAttribute('data-state', 'live');
+  await page.getByLabel('Operator', { exact: true }).fill('sim');
+  const demand = assembly.getByLabel('Set R56');
+  await demand.fill('418');
+  await assembly.getByRole('button', { name: 'Retry not-installed' }).click();
+  await expect(assembly.getByRole('alert')).toContainText('not-installed');
+  await expect(demand).toHaveValue('418');
+  assert.deepEqual(await journal(), beforeAssembly);
+  await demand.press('Enter');
+  await expect(assembly.getByLabel('R56 readback')).toContainText('418');
+  await expect(assembly.getByLabel('Independent readback')).toContainText('418');
+  assert.equal(posts.length, initialPosts + 1);
+  console.log('A missing child and its retry preserved both live siblings and the draft; one deliberate simulator put reached both readbacks.');
 } finally {
   await browser.close();
 }

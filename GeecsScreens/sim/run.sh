@@ -6,6 +6,7 @@ CANOPY_IMAGE=$(sed -n 's/^CANOPY_IMAGE = "\(.*\)"/\1/p' ../GeecsCanopy/geecs_can
 export CANOPY_IMAGE
 compose=(docker compose -f sim/compose.yaml)
 pnpm run build
+cp sim/transport.overview.json sim/instrument.assembly.json dist/
 python3 sim/fixtures.py sim/.state/configs
 echo '{"base":"/canopy","experiment":"Sim","readKey":"m2-screen-fixture"}' > dist/config.json
 "${compose[@]}" build

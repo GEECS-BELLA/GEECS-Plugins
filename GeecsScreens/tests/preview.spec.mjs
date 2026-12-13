@@ -120,6 +120,20 @@ test('validates widget contracts and fixture bindings', () => {
     expect(() => checkDocuments(screen, fixtures)).toThrow(/simulated/);
   }
   delete first.echo;
+  first.responses = { [original]: { '1.0': { [set.props.readback]: 2 } } };
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/simulated readbacks/);
+  first.responses = { [original]: { '1': { [set.props.readback]: 2 } } };
+  expect(() => checkDocuments(screen, fixtures)).not.toThrow();
+  delete first.responses;
+  const selector = { id: 'select', type: 'geecs-select', geometry: set.geometry,
+    props: { label: 'Select control', shows: ['absent'] } };
+  screen.root.children.push(selector);
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/top-level/);
+  selector.props.shows = [set.id];
+  screen.formulas = [{ name: 'origin', expression: 's', bindings: { s: set.props.readback } }];
+  selector.rules = [{ id: 'move', name: 'move', formula: 'origin', targetProperty: 'x', default: 0 }];
+  expect(() => checkDocuments(screen, fixtures)).toThrow(/false schema|boolean schema/);
+  screen.root.children.pop();
   set.props.target += '_typo';
   expect(() => checkDocuments(screen, fixtures)).toThrow(/No fixture declares/);
   set.props.target = original;
@@ -161,4 +175,34 @@ test('both supported readout widgets display text from fixtures', async ({ page 
   await page.goto('/');
   await expect(page.getByLabel('Status',{exact:true})).toHaveText('Ready');
   await expect(page.getByLabel('SIM:STATUS')).toHaveText('Ready');
+});
+
+test('a categorical MAJOR label belongs only to its opted-in readout', async ({ page }) => {
+  const screen = example('screen');
+  const address = 'geecs://Slide/position';
+  const readout = { id: 'position', type: 'geecs-readout',
+    geometry: { x: 0, y: 0, width: 200, height: 24 },
+    props: { pv: address, label: 'Slide position', majorLabels: { 3: 'Position conflict' } } };
+  screen.root.children = [readout, { ...readout, id: 'plain',
+    geometry: { ...readout.geometry, y: 30 }, props: { pv: address, label: 'Plain position' } }];
+  screen.formulas = [];
+  const fixtures = [3, 2, undefined].map((majorValue, index) => ({
+    name: ['Both switches', 'Unmapped alarm', 'Lost input'][index],
+    targets: [], channels: { [address]: { value: 0, state: 'unknown', units: '', precision: 0, majorValue } },
+  }));
+  checkDocuments(screen, fixtures);
+  const bad = structuredClone(fixtures);
+  bad[0].channels[address].state = 'live';
+  expect(() => checkDocuments(screen, bad)).toThrow(/MAJOR fixture/);
+  const typo = structuredClone(screen);
+  typo.root.children[0].props.majorLabels = { '3.0': 'Position conflict' };
+  expect(() => checkDocuments(typo, fixtures)).toThrow();
+  await page.route('**/preview-documents.json', route => route.fulfill({ json: { screen, fixtures } }));
+  await page.goto('/');
+  await expect(page.getByLabel('Slide position')).toHaveText('Position conflict');
+  await expect(page.getByLabel('Plain position')).toHaveText('Unknown');
+  for (const name of ['Unmapped alarm', 'Lost input']) {
+    await choose(page, name);
+    await expect(page.getByLabel('Slide position')).toHaveText('Unknown');
+  }
 });

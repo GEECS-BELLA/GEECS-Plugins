@@ -123,11 +123,19 @@ def _widget_bindings(
     root: dict, formulas: dict[str, set[str]], definitions: dict
 ) -> Iterator[tuple[str, bool]]:
     """Yield read/write bindings after checking IDs and the rule references."""
+    top = {widget["id"]: widget["type"] for widget in root.get("children", [])}
     ids: set[str] = set()
     for node in _walk(root):
         if node["id"] in ids:
             raise ValueError(f"duplicate widget id {node['id']!r}")
         ids.add(node["id"])
+        if node["type"] == "geecs-select" and (
+            node["id"] not in top
+            or any(
+                top.get(ref) in (None, "geecs-select") for ref in node["props"]["shows"]
+            )
+        ):
+            raise ValueError(f"{node['id']}: selection needs top-level detail widgets")
         properties = definitions[node["type"]]["properties"]
         for key, value in node["props"].items():
             if (
