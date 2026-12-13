@@ -65,7 +65,7 @@ def _serve(args: argparse.Namespace) -> int:
         )
         return 2
     web.run_app(
-        make_app(settings),
+        make_app(settings, link_mbps=link),
         host=settings.relay.bind,
         port=settings.relay.port,
         access_log=None,

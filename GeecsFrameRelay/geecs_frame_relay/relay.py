@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import resource
 import sys
@@ -24,6 +25,7 @@ from typing import Any
 
 from aiohttp import web
 
+from geecs_frame_relay.budget import budget
 from geecs_frame_relay.contract import (
     BIN_MODES,
     DTYPE,
@@ -40,7 +42,7 @@ from geecs_frame_relay.frames import (
     source_from_value,
 )
 from geecs_frame_relay.settings import Camera as CameraSettings
-from geecs_frame_relay.settings import Settings
+from geecs_frame_relay.settings import Settings, Writer
 
 #: A stream may take its next frame this fraction of its own period after
 #: its last: polls jitter, and a frame missed by a hair would wait a whole
@@ -48,8 +50,12 @@ from geecs_frame_relay.settings import Settings
 #: the ceiling (:func:`interval`).
 RATE_SLACK = 0.95
 
-#: The guard's get: the geometry alone, never the pixels.
-GUARD_REQUEST = "field(dimension,uncompressedSize)"
+#: The guard's get: the geometry and the frame counter, never the pixels.
+GUARD_REQUEST = "field(dimension,uncompressedSize,uniqueId,timeStamp)"
+#: A writer measured this much above its acquisition_hz is beyond its reservation.
+RATE_TOLERANCE = 0.1
+
+log = logging.getLogger("geecs_frame_relay")
 
 _VIEWER = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
@@ -234,6 +240,37 @@ class Camera:
         return await asyncio.to_thread(_render_value, value, key, form, self)
 
 
+def _verdict(
+    name: str,
+    w: Writer,
+    sizes: list[int],
+    nbytes: int,
+    uid: int,
+    now: float,
+    previous: tuple[int, float] | None,
+) -> str | None:
+    """Why a writer holds the relay at this tick, or None (see ``Relay.guard``)."""
+    if previous is None:
+        return None  # a first tick: no frame is known to be new
+    delta = uid - previous[0]
+    if delta == 0:
+        return None  # stopped: its last frame writes nothing
+    if not w.within(sizes, nbytes):
+        return (
+            f"relay on hold (rule 7): writer {name} wrote a "
+            f"{'x'.join(map(str, sizes))} frame of {nbytes} bytes since the last "
+            f"check, beyond its reservation of {w.max_width}x{w.max_height}, "
+            f"{w.channels} channel(s) at {w.bytes_per_pixel} bytes"
+        )
+    rate = delta / max(now - previous[1], 1e-6)
+    if delta > 0 and rate > w.acquisition_hz * (1 + RATE_TOLERANCE):
+        return (
+            f"relay on hold (rule 7): writer {name} is writing at {rate:.1f} Hz, "
+            f"above its reserved acquisition_hz {w.acquisition_hz:g} Hz"
+        )
+    return None  # within; a counter reset (delta < 0) measures no rate
+
+
 def _region(cam: Camera, q: dict[str, str]) -> Form:
     """A full-resolution region within the sensor, or 400."""
     s = cam.settings
@@ -351,7 +388,12 @@ def _frame_headers(
 class Relay:
     """The host's cameras, their streams and the HTTP routes."""
 
-    def __init__(self, settings: Settings, context_factory: Any = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        context_factory: Any = None,
+        link_mbps: float | None = None,
+    ) -> None:
         self.settings = settings
         self.cameras = {n: Camera(n, c) for n, c in settings.cameras.items()}
         self.slots = asyncio.Semaphore(settings.relay.encoder_slots)
@@ -368,6 +410,8 @@ class Relay:
         # hold the whole relay; unreachable writers write nothing, and are shown.
         self.holds: dict[str, str] = {}
         self.unreachable: dict[str, str] = {}
+        self.seen: dict[str, tuple[int, float]] = {}  # uniqueId, monotonic time
+        self.budget = budget(settings, link_mbps)
 
     # -- streams -----------------------------------------------------------
     def held(self) -> int:
@@ -457,47 +501,57 @@ class Relay:
 
     # -- the guard ---------------------------------------------------------
     async def guard(self) -> None:
-        """Check every writer's frame against its reservation, once (rule 7).
+        """Check every writer against its reservation, once, concurrently (rule 7).
 
-        A cheap get of ``dimension`` and ``uncompressedSize`` only. A frame
-        larger than its writer's reservation puts the whole relay on hold
-        until it is back within it; an unreachable writer is no hold.
+        A cheap get of the geometry and ``uniqueId`` only; one tick takes at
+        most one timeout however many writers are down. A writer holds the
+        whole relay while it writes new frames beyond its reservation (its
+        ``uniqueId`` moved since the last tick), or faster than its
+        ``acquisition_hz`` by more than ``RATE_TOLERANCE``. A stopped writer
+        writes nothing, whatever its last frame, and an unreachable writer
+        writes nothing we can see: neither is a hold.
         """
+        await asyncio.gather(
+            *(self._guard_one(n, w) for n, w in self.settings.writers.items())
+        )
+
+    async def _guard_one(self, name: str, w: Writer) -> None:
         timeout = min(5.0, self.settings.relay.guard_period_s)
-        for name, w in self.settings.writers.items():
-            try:
-                value = await asyncio.wait_for(
-                    self.context.get(w.pv, request=GUARD_REQUEST), timeout
-                )
-                sizes = [int(d["size"]) for d in value["dimension"]]
-                nbytes = int(value["uncompressedSize"])
-            except (
-                TimeoutError,
-                RuntimeError,
-                OSError,
-                LookupError,
-                ValueError,
-                TypeError,
-            ) as exc:
-                self.unreachable[name] = f"{type(exc).__name__}: {exc}"[:200]
-                self.holds.pop(name, None)
-                continue
-            self.unreachable.pop(name, None)
-            width, height = (sizes + [1, 1])[:2]
-            if (
-                len(sizes) > 2
-                or width > w.max_width
-                or height > w.max_height
-                or nbytes > w.max_bytes
-            ):
-                self.holds[name] = (
-                    f"relay on hold (rule 7): writer {name} is writing "
-                    f"{'x'.join(map(str, sizes))} frames of {nbytes} bytes, beyond "
-                    f"its reservation of {w.max_width}x{w.max_height} at "
-                    f"{w.bytes_per_pixel} bytes per pixel"
-                )
-            else:
-                self.holds.pop(name, None)
+        try:
+            value = await asyncio.wait_for(
+                self.context.get(w.pv, request=GUARD_REQUEST), timeout
+            )
+            sizes = [int(d["size"]) for d in value["dimension"]]
+            nbytes = int(value["uncompressedSize"])
+            uid = int(value["uniqueId"])
+        except (
+            TimeoutError,
+            RuntimeError,
+            OSError,
+            LookupError,
+            ValueError,
+            TypeError,
+        ) as exc:
+            self._mark(self.unreachable, name, f"{type(exc).__name__}: {exc}"[:200])
+            self._mark(self.holds, name, None)
+            return
+        self._mark(self.unreachable, name, None)
+        now = time.monotonic()
+        previous, self.seen[name] = self.seen.get(name), (uid, now)
+        self._mark(
+            self.holds, name, _verdict(name, w, sizes, nbytes, uid, now, previous)
+        )
+
+    def _mark(self, table: dict[str, str], name: str, reason: str | None) -> None:
+        """Set or clear ``name`` in the holds or the unreachable, logging a change."""
+        kind = "hold" if table is self.holds else "unreachable"
+        if reason is None:
+            if table.pop(name, None) is not None:
+                log.warning("writer %s: %s cleared", name, kind)
+            return
+        if name not in table:
+            log.warning("writer %s: %s: %s", name, kind, reason)
+        table[name] = reason
 
     def _hold_text(self) -> str:
         """Every writer beyond its reservation, by name ("" when no hold)."""
@@ -700,9 +754,15 @@ class Relay:
             },
             "peak_rss_bytes": peak_rss_bytes(),
             "hold": [self.holds[n] for n in sorted(self.holds)],
+            "budget": self.budget.as_dict(),
             "writers": {
                 n: {
-                    "reservation": [w.max_width, w.max_height, w.bytes_per_pixel],
+                    "reservation": [
+                        w.max_width,
+                        w.max_height,
+                        w.channels,
+                        w.bytes_per_pixel,
+                    ],
                     "held": n in self.holds,
                     "unreachable": self.unreachable.get(n),
                 }
@@ -809,9 +869,11 @@ def _pva_context(settings: Settings) -> Any:
 RELAY_KEY: web.AppKey[Relay] = web.AppKey("relay", Relay)
 
 
-def make_app(settings: Settings, context_factory: Any = None) -> web.Application:
-    """Build the relay's application."""
-    relay = Relay(settings, context_factory)
+def make_app(
+    settings: Settings, context_factory: Any = None, link_mbps: float | None = None
+) -> web.Application:
+    """Build the relay's application; ``link_mbps`` is the link rule 7 used."""
+    relay = Relay(settings, context_factory, link_mbps)
     app = web.Application()
     app[RELAY_KEY] = relay
     app.cleanup_ctx.append(relay.lifespan)

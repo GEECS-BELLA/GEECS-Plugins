@@ -1,4 +1,4 @@
-"""Rule 7: the host's sum and burst against its link; rule 2 and the writers."""
+"""Rule 7: the host's sum against its link, the burst reported; rule 2 and the writers."""
 
 from __future__ import annotations
 
@@ -79,40 +79,48 @@ def test_it_does_not_fit_a_slower_link() -> None:
     assert "DOES NOT FIT" in budget(s, link_mbps=100).render()
 
 
-def test_the_burst_of_one_trigger_must_fit_its_period() -> None:
-    """Five 5 MP uint16 writers at 1 Hz: 1.05 Gbit per trigger."""
-    writers = {
-        f"W{i}": {
-            **UNSERVED,
-            "pv": f"test:w{i}:PVA:OUTPUT",
-            "max_width": 2592,
-            "max_height": 2048,
-            "acquisition_hz": 1,
-        }
-        for i in range(4)
-    }
-    s = make_settings(
-        width=2592,
-        height=2048,
-        acquisition_hz=1,
-        max_display_hz=1,
+def _mixed_rates(**relay):
+    """A: 100x100 uint16 at 10 Hz, served; B: 2448x2048 uint16 at 1 Hz, not served."""
+    b = {**UNSERVED, "max_width": 2448, "max_height": 2048, "acquisition_hz": 1}
+    return make_settings(
+        width=100,
+        height=100,
+        acquisition_hz=10,
+        max_display_hz=2,
         forms=["overview"],
-        min_bin=8,
+        min_bin=2,
         stream_cap=1,
-        writers=writers,
-        relay={"link_mbps": 10_000, "margin": 0.2},
+        writers={"B": b},
+        relay=relay,
     )
+
+
+def test_the_burst_is_reported_on_the_link_the_other_terms_leave() -> None:
+    s = _mixed_rates(other_readers=[{"name": "big", "mbps": 600}])
     b = budget(s)
-    assert b.sum_fits
-    assert b.burst_s == pytest.approx(5 * 2592 * 2048 * 16 / 10e9)
-    assert b.burst_fits
-    b = budget(s, link_mbps=1000)
-    assert b.burst_s == pytest.approx(5 * 2592 * 2048 * 16 / 1e9)  # 0.42 s
-    assert b.burst_fits  # against 0.8 s
-    s.writers["W0"].acquisition_hz = 5  # the fastest trigger: 0.16 s
-    b = budget(s, link_mbps=1000)
-    assert not b.burst_fits and not b.fits
-    assert "burst" in b.render() and "DOES NOT FIT" in b.render()
+    bits = (100 * 100 + 2448 * 2048) * 16
+    viewers = 2 * 50 * 50 * 16 / 1e6
+    assert b.burst_bits == bits
+    assert b.burst_link_mbps == pytest.approx(800 - 600 - viewers)
+    assert b.burst_s == pytest.approx(bits / ((800 - 600 - viewers) * 1e6))  # 0.40 s
+    assert dict(b.periods) == {"CAM": pytest.approx(0.1), "B": pytest.approx(1.0)}
+    text = b.render()
+    assert "not admitted" in text
+    assert "period of CAM: 100.0 ms" in text and "period of B: 1000.0 ms" in text
+    assert b.as_dict()["burst"]["periods_s"] == {"CAM": 0.1, "B": 1.0}
+
+
+def test_a_burst_longer_than_a_period_does_not_fail_the_check() -> None:
+    """The burst (0.40 s) is past A's 0.1 s period; the sum fits, so it fits."""
+    b = budget(_mixed_rates(other_readers=[{"name": "big", "mbps": 600}]))
+    assert b.burst_s > 0.1
+    assert b.fits
+    assert "DOES NOT FIT" not in b.render()
+
+
+def test_no_link_left_is_an_infinite_burst() -> None:
+    b = budget(_mixed_rates(other_readers=[{"name": "all", "mbps": 800}]))
+    assert b.burst_s == float("inf") and not b.fits
 
 
 def test_the_display_default_is_2_hz_or_a_slower_acquisition() -> None:
@@ -209,3 +217,29 @@ def test_a_5mp_camera_at_5hz_with_three_full_streams_does_not_fit_1gb() -> None:
         min_bin=2,
     )
     assert budget(s).fits
+
+
+def test_a_colour_writer_reserves_its_channels() -> None:
+    from geecs_frame_relay.settings import Writer
+
+    w = Writer.model_validate(
+        {**UNSERVED, "max_width": 8, "max_height": 6, "channels": 3}
+    )
+    assert w.max_bytes == 8 * 6 * 3 * 2
+    assert w.within([3, 8, 6], 288)  # RGB1
+    assert w.within([8, 3, 6], 288)  # RGB2
+    assert w.within([8, 6, 3], 288)  # RGB3
+    assert w.within([8, 6], 96)  # a mono frame is smaller
+    assert not w.within([4, 8, 6], 384)  # a fourth channel
+    assert not w.within([4, 8, 6], 288)  # ... even within its bytes
+    assert not w.within([3, 9, 6], 288)  # wider
+    w = Writer.model_validate({**UNSERVED, "bytes_per_pixel": 4})
+    assert w.max_bytes == 1000 * 500 * 4
+    with pytest.raises(ValidationError):
+        Writer.model_validate({**UNSERVED, "bytes_per_pixel": 3})
+
+
+@pytest.mark.parametrize("writer", [{"channels": 3}, {"bytes_per_pixel": 4}])
+def test_a_served_camera_is_mono_uint8_or_uint16(writer) -> None:
+    with pytest.raises(ValidationError, match="mono uint8 or uint16"):
+        make_settings(**writer)

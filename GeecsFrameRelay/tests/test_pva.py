@@ -11,7 +11,7 @@ from p4p.server import Server
 from p4p.server.thread import SharedPV
 
 from geecs_frame_relay.relay import GUARD_REQUEST, RELAY_KEY, _pva_context, make_app
-from tests.conftest import frame, make_settings
+from tests.conftest import frame, make_settings, settled, tick
 
 
 def _free_port() -> int:
@@ -58,25 +58,36 @@ async def test_a_real_monitor_through_the_name_server(aiohttp_client, camera) ->
 async def test_the_guard_reads_geometry_alone_and_holds_on_a_larger_crop(
     aiohttp_client, camera
 ) -> None:
-    """p4p's asyncio get takes the pvRequest: dimension and size, never the pixels."""
+    """p4p's asyncio get takes the pvRequest: geometry and counter, never the pixels."""
     pv, address = camera
     settings = make_settings(pva_server=address)
     app = make_app(settings, _pva_context)
     await aiohttp_client(app)
     r = app[RELAY_KEY]
+    await settled(r)
     value = await asyncio.wait_for(
         r.context.get("test:cam:PVA:OUTPUT", request=GUARD_REQUEST), 5
     )
-    assert value.changedSet() == {"dimension", "uncompressedSize"}
+    assert {f.split(".")[0] for f in value.changedSet()} == {
+        "dimension",
+        "uncompressedSize",
+        "uniqueId",
+        "timeStamp",
+    }
     assert value["value"] is None  # the pixels never cross
     pv.post(frame(np.zeros((6, 8), dtype=np.uint16), number=1))
-    await r.guard()
+    await tick(r)
     assert not r.holds and not r.unreachable
     pv.post(frame(np.zeros((6, 10), dtype=np.uint16), number=2))  # wider than 8
-    await r.guard()
+    await tick(r)
     assert "CAM" in r.holds
-    pv.post(frame(np.zeros((6, 8), dtype=np.uint16), number=3))
-    await r.guard()
+    await tick(r)  # no new frame: stopped on its oversized frame
+    assert not r.holds
+    pv.post(frame(np.zeros((6, 10), dtype=np.uint16), number=3))
+    await tick(r)
+    assert "CAM" in r.holds
+    pv.post(frame(np.zeros((6, 8), dtype=np.uint16), number=4))
+    await tick(r)
     assert not r.holds
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 
 import numpy as np
@@ -26,8 +27,9 @@ class FakeContext:
 
     def __init__(self, _settings: Settings | None = None) -> None:
         self.monitors: dict[str, list[tuple[object, FakeMonitor]]] = {}
-        # The guard's gets: pv -> (width, height, uncompressedSize) or an error.
-        self.geometry: dict[str, tuple[int, int, int] | Exception] = {}
+        # The guard's gets: pv -> (dimension sizes, uncompressedSize, uniqueId)
+        # or an error.
+        self.geometry: dict[str, tuple[list[int], int, int] | Exception] = {}
         self.requests: list[tuple[str, object]] = []
 
     async def get(self, pv, request=None):
@@ -35,8 +37,12 @@ class FakeContext:
         found = self.geometry.get(pv, TimeoutError("no such PV"))
         if isinstance(found, Exception):
             raise found
-        w, h, n = found
-        return {"dimension": [{"size": w}, {"size": h}], "uncompressedSize": n}
+        sizes, n, uid = found
+        return {
+            "dimension": [{"size": d} for d in sizes],
+            "uncompressedSize": n,
+            "uniqueId": uid,
+        }
 
     def monitor(self, pv, callback, notify_disconnect=False):
         sub = FakeMonitor()
@@ -71,10 +77,30 @@ WRITER_KEYS = {
     "max_width",
     "max_height",
     "bytes_per_pixel",
+    "channels",
     "acquisition_hz",
     "mjpeg_mbps_per_client",
     "mjpeg_clients",
 }
+
+
+async def settled(relay, timeout: float = 5.0) -> None:
+    """Wait for the relay's startup guard tick to have seen every writer."""
+    loop = asyncio.get_running_loop()
+    end = loop.time() + timeout
+    while any(
+        n not in relay.seen and n not in relay.unreachable
+        for n in relay.settings.writers
+    ):
+        assert loop.time() < end, "the startup guard tick never finished"
+        await asyncio.sleep(0.01)
+
+
+async def tick(relay, seconds: float = 10.0) -> None:
+    """One guard tick, ``seconds`` after the last (each seen time moved back)."""
+    for name, (uid, t) in list(relay.seen.items()):
+        relay.seen[name] = (uid, t - seconds)
+    await relay.guard()
 
 
 def make_settings(

@@ -17,6 +17,7 @@ from __future__ import annotations
 import ipaddress
 import socket
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
@@ -70,8 +71,11 @@ class Writer(BaseModel):
     )
     max_width: int = Field(gt=0, description="The largest scan frame width, pixels.")
     max_height: int = Field(gt=0, description="The largest scan frame height, pixels.")
-    bytes_per_pixel: int = Field(
-        default=2, ge=1, le=2, description="Storage bytes per pixel (uint8 or uint16)."
+    bytes_per_pixel: Literal[1, 2, 4] = Field(
+        default=2, description="Storage bytes per element (uint8, uint16, 32-bit)."
+    )
+    channels: Literal[1, 3] = Field(
+        default=1, description="Colour channels: 1 (mono) or 3 (RGB)."
     )
     acquisition_hz: float = Field(
         gt=0, description="The worst-case acquisition rate (a scan's)."
@@ -80,7 +84,10 @@ class Writer(BaseModel):
         default=0.0, ge=0, description="One MJPEG client's load, Mbit/s (measured)."
     )
     mjpeg_clients: int = Field(
-        default=0, ge=0, description="The MJPEG clients this camera allows."
+        default=0,
+        ge=0,
+        description="The MJPEG clients allowed for: an allowance, not a cap "
+        "(the IOC does not enforce it).",
     )
 
     @model_validator(mode="after")
@@ -109,7 +116,29 @@ class Writer(BaseModel):
     @property
     def max_bytes(self) -> int:
         """The largest scan frame, bytes: the reservation's ``uncompressedSize``."""
-        return self.max_width * self.max_height * self.bytes_per_pixel
+        return self.max_width * self.max_height * self.channels * self.bytes_per_pixel
+
+    def within(self, sizes: list[int], nbytes: int) -> bool:
+        """Whether a frame of ``sizes`` and ``nbytes`` is inside the reservation.
+
+        A 2-dimension frame is width, height. A 3-dimension frame is colour:
+        its colour dimension (first, middle or last: areaDetector's RGB1, RGB2,
+        RGB3) must equal ``channels``, the other two being width and height.
+        """
+        if nbytes > self.max_bytes:
+            return False
+        if len(sizes) == 2:
+            shapes = [(sizes[0], sizes[1])]
+        elif len(sizes) == 3:
+            a, b, c = sizes
+            shapes = [
+                wh
+                for colour, wh in ((a, (b, c)), (b, (a, c)), (c, (a, b)))
+                if colour == self.channels
+            ]
+        else:
+            return False
+        return any(w <= self.max_width and h <= self.max_height for w, h in shapes)
 
     @property
     def frame_bits(self) -> int:
@@ -118,7 +147,7 @@ class Writer(BaseModel):
 
     @property
     def mjpeg_mbps(self) -> float:
-        """The camera's MJPEG load: per client × clients, Mbit/s."""
+        """The camera's MJPEG allowance: per client × clients, Mbit/s."""
         return self.mjpeg_mbps_per_client * self.mjpeg_clients
 
 
@@ -169,6 +198,12 @@ class Camera(BaseModel):
 
     def bind(self, name: str, writer: Writer) -> None:
         """Take the scan facts from ``writer``; rule 5 against its rate."""
+        if writer.channels != 1 or writer.bytes_per_pixel > 2:
+            raise ValueError(
+                f"writer {name} is {writer.channels}-channel at "
+                f"{writer.bytes_per_pixel} bytes: a served camera is mono uint8 "
+                "or uint16"
+            )
         self.writer, self.pv, self._source = name, writer.pv, writer
         if self.max_display_hz is None:
             self.max_display_hz = min(DEFAULT_DISPLAY_HZ, writer.acquisition_hz)

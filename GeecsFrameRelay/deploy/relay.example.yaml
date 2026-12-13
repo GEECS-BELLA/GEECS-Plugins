@@ -18,8 +18,8 @@ relay:
   # deadline after which a body not yet written is aborted.
   max_transfers: 8
   write_deadline_s: 2
-  # How often each writer's geometry is checked against its reservation; a
-  # writer beyond it puts the whole relay on hold (rule 7).
+  # How often every writer is checked against its reservation: new frames
+  # beyond its geometry, or above its rate by 10 %, hold the whole relay.
   guard_period_s: 10
   # Readers of this host's cameras outside the relay, by allowance (rule 7).
   other_readers:
@@ -34,10 +34,11 @@ writers:
     pva_server: "127.0.0.1:5517"     # the IOC's EPICS_PVAS_SERVER_PORT, on this host
     max_width: 1288                  # the largest scan geometry permitted
     max_height: 728
-    bytes_per_pixel: 2               # storage; a wider source is refused
+    channels: 1                      # 1 or 3; a served camera is mono
+    bytes_per_pixel: 2               # 1, 2 or 4; a wider source is refused
     acquisition_hz: 5                # the worst case a scan runs at
     mjpeg_mbps_per_client: 4         # one MJPEG client, measured
-    mjpeg_clients: 2
+    mjpeg_clients: 2                 # an allowance: the IOC does not enforce it
   UC_Example_Unserved:
     pv: "experiment:uc_example_unserved:PVA:OUTPUT"
     pva_server: "127.0.0.1:5518"

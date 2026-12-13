@@ -167,29 +167,42 @@ frame at once.
 
 The relay's settings file (`deploy/relay.example.yaml`) holds every **scan
 writer** on the host, served or not: its raw `PVA:OUTPUT` and its local PVA
-server (rule 2), its largest permitted scan geometry, its storage bytes per
-pixel, its acquisition rate and its MJPEG clients. Each served camera names
-its writer and serves under the writer's geometry, rate and bytes per pixel;
+server (rule 2), its largest permitted scan geometry, its colour channels
+(1 or 3) and storage bytes per element (1, 2 or 4), its acquisition rate,
+and its MJPEG allowance (a per-client load × a client count the IOC does
+not enforce). Each served camera names its writer, which must be mono uint8
+or uint16, and serves under the writer's geometry, rate and bytes per pixel;
 per camera it holds the display cap, the stream cap, the allowed forms and
 the minimum bin and its mode. A camera listed with no `forms` gets a binned
 overview only. The relay refuses to start on settings that break a rule (a
 display cap above the acquisition rate, a source that is not a local raw
-`PVA:OUTPUT`), whose host sum or one trigger's burst does not fit the link
-(rule 7, `geecs-frame-relay check`), or when the lab link's speed cannot be
-read. It serves 503 for a camera whose real frame is larger than its
+`PVA:OUTPUT`), whose host sum does not fit the link (rule 7,
+`geecs-frame-relay check`), or when the lab link's speed cannot be read.
+The burst (one trigger's frames from every writer, on the link the viewers,
+MJPEG and other readers leave, beside each writer's own period) is reported
+by `check` and in `/status`'s `budget` for acceptance, not admitted. It serves 503 for a camera whose real frame is larger than its
 writer's reservation, or wider per pixel.
 
 ### The hold
 
-Rule 7 reserves each writer's largest scan frame, so the relay checks it:
-every `guard_period_s` it reads each writer's `dimension` and
-`uncompressedSize` (never the pixels). While any writer's frame exceeds its
-reservation, the whole relay is **on hold**: every frame request is answered
-503 with a body naming the writer, the frame it writes, its reservation and
-rule 7, and no stream is opened. `GET /status` shows the hold (`hold`, and
-each writer under `writers`). The hold clears at the first check that finds
-the frame back within the reservation. A writer that cannot be reached
-writes nothing and is no hold; `/status` shows it as unreachable.
+Rule 7 reserves each writer's largest scan frame at its acquisition rate,
+so the relay checks both: every `guard_period_s` it reads every writer at
+once, its `dimension`, `uncompressedSize`, `uniqueId` and `timeStamp`
+(never the pixels). A writer puts the whole relay **on hold** when, since
+the previous check, it wrote a new frame (its `uniqueId` moved) beyond its
+reservation, or it wrote faster than its `acquisition_hz` by more than 10 %
+(the `uniqueId` change over the time between checks; a first check or a
+counter that went back measures no rate). On hold, every frame request is
+answered 503 with a body naming the writer, what it wrote and rule 7, and
+no stream is opened. `GET /status` shows the hold (`hold`, and each writer
+under `writers`). The hold clears at the first check that finds the writer
+within its reservation, or stopped (its `uniqueId` unchanged, whatever its
+last frame). A writer that cannot be reached writes nothing the relay can
+see and is no hold (a held writer that becomes unreachable clears);
+`/status` shows it as unreachable. A writer whose `pva_server` names the
+wrong port is therefore never guarded: it stays unreachable in `/status`
+(and in the log) for as long as the relay runs. Each change into or out of
+a hold, and into or out of unreachable, is logged at warning level.
 
 Per host the file also holds the stream cap, the transfer bound
 (`max_transfers`), the write deadline (`write_deadline_s`), the guard's
@@ -212,4 +225,4 @@ period (`guard_period_s`) and the readers outside the relay
   reservation holds every camera ("The hold"). The settings name every scan
   writer on the host, and a served camera serves under its writer's
   geometry and bytes per pixel; no settings field declares a compression
-  ratio.
+  ratio. The burst is reported in `/status`'s `budget`, not admitted.
