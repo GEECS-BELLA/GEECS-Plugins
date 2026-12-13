@@ -162,7 +162,7 @@ DOCS_HOME: dict[str, str | None] = {
     "GEECS-Analysis": "analysis/core.md",
     "GeecsLiveAnalysis": "analysis/core.md",
     "ScanAnalysis": "scan_analysis/overview.md",
-    "GeecsAnalysisWorker": "scan_analysis/overview.md",
+    "GeecsAnalysisWorker": "analysis/core.md",
     "GEECS-DataPortal": "web_services/data_portal.md",
     "GEECS-LogTriage": "skills/overview.md",
     "GeecsWebTheme": "web_services/index.md",
