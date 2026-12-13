@@ -1,8 +1,8 @@
 # GeecsArchiver — Deployment
 
 How the Archiver Appliance is installed on a service host, how its archive
-set is onboarded, and how it is operated. The plan and the pilot record are
-in `PLAN.md`; the appliance's own documentation is
+set is onboarded, and how it is operated. The design rules are this
+package's `CLAUDE.md`; the appliance's own documentation is
 <https://epicsarchiver.readthedocs.io/>. Every facility value below comes
 from the host's `site.env` (`docs/platform/site_profile.md`) — nothing in
 this runbook is a value to type.
@@ -30,15 +30,6 @@ client and reconnects on its own through gateway restarts.
 ---
 
 ## 2. Install
-
-> **Container recipe unverified until Phase 3.** The 2026-10-02 pilot ran the
-> appliance from tarballs as the service account. Everything container-specific
-> below — `docker compose` as the service account, Tomcat running as a non-root
-> uid inside upstream's image (its `work/`, `temp/`, `logs/` directories), the
-> bind-mounted `server.xml`/`context.xml`, JDBM2 persistence through the state
-> directory, a re-added PV picking up its existing partitions — is designed from
-> upstream's image and documentation and **has not run yet**. The first
-> production install is its test; fix the recipe there and drop this note.
 
 ### Prerequisites (root, once per host)
 
@@ -175,7 +166,17 @@ change. Rerunning when nothing changed is a no-op.
   the first sample after (pilot: a 14 s gap). No action.
 - **Disk.** The one metric that pages. Watch `GEECS_ARCHIVER_DATA_ROOT`
   (yearly files under `lts/`); the ETL's out-of-space default *deletes
-  source streams*, so alert well before. Sizing: `PLAN.md` §5.
+  source streams*, so alert well before. Sizing, for ~650 served PVs: the
+  gateway suppresses exact repeats, so a static PV costs nothing; every PV
+  changing every second at the 1 s default would be ~0.6 GB/day, and the
+  realistic load (analysis scalars while beam runs, a few noisy readbacks)
+  is single-digit GB a month. A 2 TB mirror lasts years.
+- **Storage.** Protocol-buffer files (upstream's default; its Parquet
+  backend is a later, per-store choice that Phoebus and the retrieval API
+  would not notice). The long-term store stays on the host's local mirror:
+  a share-mounted LTS is untested under the ETL and needs a soak first.
+  The LTS is append-only yearly files per PV, so `rsync` to the share is
+  the whole data-backup recipe.
 - **Configuration backup.** The store under `/var/lib/geecs-archiver` is a
   cache; the record is the rule plus the committed policy (its `include`
   list is where a hand-added PV belongs). `geecs-archiver export-config

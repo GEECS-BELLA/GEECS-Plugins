@@ -44,14 +44,14 @@ order, so that two workers never run at once. It is in
 `docs/platform/site_profile.md` § "Moving an experiment from plain units to
 an instance".
 
-The unit templates themselves stay with their services
-(`GeecsCAGateway/deploy/`, `GEECS-DataPortal/deploy/`,
-`GeecsLogbook/deploy/`, `GeecsBluesky/qserver/deploy/` — three units: the manager and the
-`geecs-qserver-ready` readiness oneshot, rendered and enabled together, and
-`geecs-tiled-writer`, the Tiled writer over the engine's spool, its own
-service from the same clone and env —
-`GEECS-MCP/deploy/`, `GeecsScanner/deploy/`, `GeecsArchiver/deploy/` — whose
-`render_conf.sh` also fills the appliance's non-unit conf (compose.yaml,
-appliances.xml) from the same `site.env`, called by the bootstrap;
-`GeecsCanopy/deploy/`, the same shape (its `render_conf.sh` fills compose.yaml);
-`GeecsControlRoom/deploy/`); this directory only knows their list.
+The unit templates themselves stay with their services, each in its
+package's `deploy/`; this directory only knows their list, `TEMPLATES` in
+`render_units.sh` (the main experiment's units, then the `@` instance
+templates). Two shapes to know: GeecsBluesky's `qserver/deploy/` holds three
+units (the manager, the `geecs-qserver-ready` readiness oneshot, rendered
+and enabled together, and `geecs-tiled-writer`, the Tiled writer over the
+engine's spool, from the same clone and env); GeecsArchiver and GeecsCanopy
+each carry a `render_conf.sh` that fills their non-unit conf (compose.yaml,
+and the archiver's appliances.xml) from the same `site.env`, called by the
+bootstrap. The live analyses (GeecsLiveAnalysis) are not units here: each
+runs from its own image on the device's host.

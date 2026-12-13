@@ -383,16 +383,15 @@ the legacy `execCommand("copy")` path carries text only.
 
 ## The logbook link (`--logbook-url`)
 
-The logbook is **its own service** (GeecsLogbook 0.10.0: unit
+The logbook is **its own service** (unit
 `geecs-logbook`, port 8400, entries in `/var/lib/geecs-logbook`; runbook
 `GeecsLogbook/deploy/DEPLOYMENT.md`). The portal no longer mounts it —
 `/log` on the portal's port is nobody's route — and knows it only as a
 URL: `--logbook-url` is the logbook's base, and the run page links each
 scan to its card there (`<base>/day/YYYY-MM-DD#ScanNNN`; `GET
 /api/run/{uid}` carries the same URL as `logbook`). An absolute URL
-(`http://<host>:8400`) is used as given; a path (`/log`, once the fleet's
-front door routes it to the logbook) is same-origin and carries the
-portal's own proxy prefix. Without the flag there is no link. Set it on
+(`http://<host>:8400`) is used as given; a path is same-origin and
+carries the portal's own proxy prefix. Without the flag there is no link. Set it on
 the host through `GEECS_PORTAL_EXTRA_ARGS` in `site.env`.
 
 **Behind a front door that serves the logbook on its own path**
