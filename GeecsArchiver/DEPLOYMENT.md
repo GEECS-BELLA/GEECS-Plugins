@@ -27,6 +27,11 @@ client and reconnects on its own through gateway restarts.
 | Logs | `journalctl -u geecs-archiver` (Tomcat's stdout) |
 | Health | `geecs-archiver status`; `curl http://<host>:17665/mgmt/bpl/getApplianceMetrics` |
 
+The management UI and its `/mgmt` API are unauthenticated and can pause and
+re-archive PVs: keep port 17665 on the lab subnet (optionally bind the
+connector with `address=` in `deploy/server.xml`) and never forward it or put
+it behind the front door.
+
 ---
 
 ## 2. Install

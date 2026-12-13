@@ -1,6 +1,8 @@
 # GEECS-Schemas
 
-Versioned Pydantic models for every document in the GEECS configs repo:
+Versioned Pydantic models for every kind in `SCHEMA_REGISTRY` (most are
+configs-repo documents; `storage.KIND_STORAGE` says which are not, such as
+the family files and log entries):
 the scanner's (presets, scan variables, trigger profiles, setups,
 experiment defaults, optimizer configs), the analysis documents (recipes,
 `.himg` and scalar-column jobs, groups), and the platform's (interlocks,
