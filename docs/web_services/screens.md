@@ -88,7 +88,9 @@ changes").
 3. Commit it to the configs repo. The configs gate rechecks every IR
    screen of an experiment when `native_devices.yaml` or
    `panel_devices.yaml` changes: an unknown role, a wrong axis or a
-   command on a read-only role is refused.
+   command on a read-only role is refused. A device in neither registry
+   (a GEECS DB device) is not checked there: the module resolves it live,
+   so a misspelt device name shows only in the viewer.
 4. Open `/canopy/screens/operator.html?screen=<name>` directly and check
    the readbacks, then add the stem to `home.yaml`.
 

@@ -19,6 +19,14 @@ on:
       - 'GEECS-Core/geecs_core/**'
       - 'GEECS-Data-Utils/geecs_data_utils/**'
       - 'ScanAnalysis/scan_analysis/**'
+      # what the build installs: a dependency change can break the install
+      - 'GeecsBluesky/pyproject.toml'
+      - 'ScanAnalysis/pyproject.toml'
+      - 'GEECS-Core/pyproject.toml'
+      - 'GEECS-Data-Utils/pyproject.toml'
+      - 'GEECS-Analysis/pyproject.toml'
+      - 'GEECS-Schemas/pyproject.toml'
+      - 'docs/requirements.txt'
 
 concurrency:
   group: docs-${{ github.ref }}

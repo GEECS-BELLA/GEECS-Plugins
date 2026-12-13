@@ -108,7 +108,9 @@ The reference toolchain is `docs/requirements.txt` (what RTD and CI
 install); the root Poetry env pins older mkdocstrings/griffe, so when a
 local `poetry run mkdocs build` and CI disagree, reproduce CI:
 `pip install ./GeecsBluesky ./ScanAnalysis -r docs/requirements.txt` in a
-fresh Python 3.11 venv.
+fresh Python 3.11 venv. `docs/requirements.txt` is unpinned, so a red docs
+build on a PR that changed nothing the build reads is toolchain drift (a new
+release adding a warning): fix the warning or pin the package, in its own PR.
 
 The build pulls in path-installed dev packages (GeecsBluesky, GEECS-Analysis,
 ScanAnalysis, etc.) because mkdocstrings imports them to read docstrings.
