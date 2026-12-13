@@ -10,8 +10,17 @@ needs, and nothing else.
   `ScanModeAckListener`, `ScanModeServer`).
 - **`geecs_core.db`** — `GeecsDb`, the experiment MySQL database client
   (device endpoints, variable metadata, experiment rosters; credentials via
-  the standard `~/.config/geecs_python_api/config.ini` chain).
+  the standard `~/.config/geecs_python_api/config.ini` chain), and the DB
+  rules every consumer shares: `variable_types`, `served_set` (what the CA
+  gateway serves), `scalar_policy`, `device_streams` (capture streams),
+  `settables` (the movable picker's list), `overlap` (devices enabled in two
+  live experiments).
 - **`geecs_core.pv_naming`** — the one shared GEECS→EPICS PV naming policy.
+- **`geecs_core.shot_gate`** — the shot gate's frame (protocol v1), the one
+  module GEECS-Interlocks renders with and GeecsBluesky parses with.
+- **`geecs_core.configs_repo`** — where the configs repo is and the
+  per-experiment files it holds; **`geecs_core.epics_env`** — the client
+  EPICS address list from `config.ini`.
 - **`geecs_core.exceptions`** — the one `GeecsError` tree.
 - **`geecs_core.testing`** — `FakeGeecsServer`/`FakeGeecsDevice`, an
   in-process server speaking the real wire protocol for offline tests, and
@@ -20,11 +29,12 @@ needs, and nothing else.
   get/set/subscribe client for scripts and notebooks (see its module
   docstring for the threading model and reserved `state` keys).
 
-Consumers: `GeecsCAGateway` (the CA soft-IOC), `GeecsPvaGateway` (the
-distributed image server), `GeecsBluesky` (DB metadata, naming, exceptions),
-`GeecsScanner` (`GeecsDb` for its settables list and health), and end-user
-scripts (via `client`). See `DESIGN.md` for the
-layering rules and what does *not* belong here.
+Consumers: the two gateways (the LabVIEW devices' CA and PVA servers),
+GeecsBluesky, GeecsScanner, GEECS-Interlocks, GeecsArchiver, GeecsCanopy,
+GeecsConfigurator, and end-user scripts (via `client`). `DESIGN.md` holds the
+layering rules and what does *not* belong here; `CLAUDE.md` the developer
+context. Docs site: [overview](../docs/geecs_core/overview.md) and the
+[device basics notebook](../docs/geecs_core/examples/geecs_device_basics.ipynb).
 
 ```bash
 cd GEECS-Core

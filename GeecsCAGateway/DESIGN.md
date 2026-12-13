@@ -219,8 +219,7 @@ Recorded so the next build phase doesn't relitigate them.
   the backstop for a stall of any other cause.
 - **Fuller metadata contract** — curated value-based alarm limits (HIHI/…)
   landed in 0.7.0 (`ca_alarm_limits` overlay, PV_CONTRACT.md §5); archive
-  deadbands remain future, beyond the units/precision/control-limits already
-  wired.
+  deadbands landed 2026-10 (next item).
 - **Archive-rate control belongs in an archive event mask, not the value
   deadband.** Through 0.5.0 the readback monitor deadband inherited the DB
   `tolerance` to pre-limit future Archiver Appliance volume — but that
@@ -233,9 +232,10 @@ Recorded so the next build phase doesn't relitigate them.
   `DBE_VALUE` events carry every change — one PV, two audiences, both
   truthful for their purpose (PV_CONTRACT.md §4). Not the tolerance: a
   set-convergence criterion is the wrong size for history.
-- **Sharding + systemd** for production fault isolation.
-- **A `GatewayConfig.from_geecs_experiment(name)`** that enumerates a whole
-  experiment's devices from the DB dict.
+- **Sharding** for production fault isolation (the systemd unit is live,
+  `DEPLOYMENT.md` §5).
+- ~~**A `GatewayConfig.from_geecs_experiment(name)`**~~ **DONE**
+  (`config.py`).
 - ~~**Extract `transport/` + `db/`** into a shared base package that both the
   ophyd backend and this gateway depend on.~~ **DONE 2026-08-20**: the shared
   base package is `GEECS-Core` (`geecs_core`) — see its `DESIGN.md`.

@@ -1,8 +1,9 @@
 # GeecsCAGateway — PV Contract
 
 This is the **normative contract** between the gateway (PV producer) and every
-Channel Access client — GeecsBluesky's CA-backed ophyd-async devices, Phoebus
-displays, the planned Archiver Appliance, ad-hoc `caget`/`camonitor` use.
+Channel Access client — GeecsBluesky's CA-backed ophyd-async devices, the
+Archiver Appliance (GeecsArchiver), Canopy's transitional GEECS DB source,
+Phoebus and other displays, ad-hoc `caget`/`camonitor` use.
 Clients (including GeecsBluesky) *consume* this contract; the gateway owns it.
 If gateway behavior and this document disagree, one of them has a bug — fix it
 here or there, never by letting them drift silently.
