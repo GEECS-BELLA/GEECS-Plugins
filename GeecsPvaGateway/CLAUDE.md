@@ -4,13 +4,13 @@ The **PVA peer of GeecsCAGateway**: a pvAccess server exposing GEECS camera
 images — and, since 0.12.0, the devices' array variables (lineouts, scope
 traces) — as NTNDArray PVs. Same access-layer doctrine as the CA gateway (DB is
 the source of truth, `pv_naming` is the one naming policy, GEECS wire protocol
-via the gateway's transport), but deployed **distributed** — one instance per
+via GEECS-Core's transport), but deployed **distributed** — one instance per
 Windows camera server, serving only that host's cameras — because a central
 process relaying ~100 cameras is a bandwidth bottleneck (`GeecsCAGateway/
 DESIGN.md`: "images stay off CA; data stays at the edge").
 
 ```
-LabVIEW camera device --loopback TCP push--> this gateway --NTNDArray--> Phoebus / ophyd-async / p4p
+LabVIEW camera device --loopback TCP push--> this gateway --NTNDArray--> the scan worker / any PVA client
 ```
 
 The central CA gateway and these instances are peers in one flat namespace:
@@ -18,7 +18,11 @@ CA/PVA search finds whichever server owns a PV; nothing proxies pixels.
 
 This is **load-bearing production infrastructure, not a prototype**: deployed
 fleet-wide for Undulator since 2026-08 (one NSSM instance per active camera
-server; Phoebus camera screens and any p4p/ophyd-async client consume it live).
+server; the scan worker's file-plugin stacks and live optimizer frames, and
+any p4p/ophyd-async client, consume it live). Each instance retires with its
+host: a camera server converted to a Linux IOC host serves its cameras
+natively (areaDetector, from the IOC; the private repo geecs-epics) and
+leaves `[pva] addr_list`.
 Treat its externally observable behavior — PV names, NTNDArray shape,
 instance-PV semantics — as a contract.
 
