@@ -18,10 +18,11 @@ and its nine rules are GEECS-Plugins #1592.
   accepts it and it is smaller; the measured ratios are telemetry in
   `/status`, never admission.
 - One delivery pending per stream: a newer request, a release or a form
-  change voids an older one still rendering, and one still queued for an
-  encoder leaves the queue unrendered, holding no frame (at most one queued
-  render per stream; an encoder slot is held until its thread ends, and
-  the newest frame is read when it starts). The rate holds between
+  change voids an older one still rendering. A queued render belongs to its
+  form and leaves the encoder queue unrendered once no request wants it,
+  holding no frame meanwhile (at most one queued render per form a live
+  request wants); an encoder slot is held until its thread ends, and the
+  newest frame is read when it starts. The rate holds between
   two deliveries whatever the form. At most `max_transfers` frame bodies
   are written at once, each within `write_deadline_s` (defaults 8 and 2 s).
 - Before it serves, the host's worst-case load must fit its lab link less a

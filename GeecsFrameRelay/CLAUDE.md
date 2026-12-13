@@ -40,12 +40,14 @@ scripts/load.py # the load client of the host measurements
   5 Hz ceiling) still met against the stream's last delivery. A frame
   rendered in an older camera epoch (a disconnect advances it) is never
   served. 204 on a held frame is the viewer's own `since` alone.
-- **Superseded work never encodes.** A request waits for a render, or for
-  an encoder slot (`Encoders`), holding no camera value, and leaves the
-  queue at once when its stream's `void` resolves (`Stream.supersede`):
-  at most one queued render per stream. The value is read when the slot is
-  taken, and the slot is released when the encoding thread ends, not when
-  its request does.
+- **Unwanted work never encodes.** A request waits for a render, or for
+  an encoder slot (`Encoders`), holding no camera value. Its stream's
+  `void` resolves when it is superseded (`Stream.supersede`). A queued
+  render is its form's: it leaves the queue before taking a slot once every
+  request waiting on the form is void (`Output.interest`, `unwanted`), so
+  queued renders are at most one per form a live request wants. The value
+  is read when the slot is taken, and the slot is released when the
+  encoding thread ends, not when its request does.
 - **Bounded transfers.** At most `max_transfers` bodies are written at once
   (503 past it), each within `write_deadline_s`; an aborted write frees its
   slot and is not a delivery (`Relay._send`). The tests pause a render
