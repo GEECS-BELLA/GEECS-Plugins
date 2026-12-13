@@ -20,7 +20,7 @@ import time
 import uuid
 from collections import deque
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -157,6 +157,17 @@ class Output:
     next_render: float = 0.0
     # Resolved when the render of this form in progress ends; None when idle.
     rendering: asyncio.Future | None = None
+    # The voids of the requests waiting on this form, the renderer's included.
+    interest: set[asyncio.Future] = field(default_factory=set)
+    # Resolved once every request in ``interest`` is void: the queued render
+    # is the form's, and leaves the encoder queue only when no one wants it.
+    unwanted: asyncio.Future | None = None
+
+    def check(self, _: object = None) -> None:
+        """Resolve ``unwanted`` when no request still wants this render."""
+        u = self.unwanted
+        if u is not None and not u.done() and all(v.done() for v in self.interest):
+            u.set_result(None)
 
 
 async def _first(*futures: asyncio.Future) -> None:
@@ -194,6 +205,10 @@ class Encoders:
         self.waiting.append(grant)
         try:
             await _first(grant, void)
+        except asyncio.CancelledError:
+            if grant.done() and not grant.cancelled():
+                self.release()  # granted, then cancelled before it was used
+            raise
         finally:
             if not grant.done():
                 self.waiting.remove(grant)
@@ -282,17 +297,34 @@ class Camera:
 
         One render of a form at a time, for all its viewers. A request waits
         holding no camera value, and leaves at once when ``void`` resolves
-        (its stream superseded it): it never takes an encoder slot then. The
-        value encoded is the newest when its slot is taken.
+        (its stream superseded it). The queued render is the form's: it keeps
+        its place in the encoder queue while any request on the form still
+        wants it, and leaves before taking a slot when none does. The value
+        encoded is the newest when its slot is taken. (A render orphaned by a
+        disconnect or a release finishes on its old ``Output`` and commits
+        nothing: its epoch or its form is gone.)
         """
         out = self.outputs.setdefault(form, Output())
-        while out.rendering is not None and not void.done():
-            await _first(out.rendering, void)  # another viewer renders this form
-        if void.done() or not self._due(out):
-            return out
-        rendering = out.rendering = asyncio.get_running_loop().create_future()
+        out.interest.add(void)
+        void.add_done_callback(out.check)
         try:
-            if not await encoders.acquire(void):
+            while out.rendering is not None and not void.done():
+                await _first(out.rendering, void)  # another request renders it
+            if void.done() or not self._due(out):
+                return out
+            return await self._render(out, form, encoders)
+        finally:
+            out.interest.discard(void)
+            out.check()
+
+    async def _render(self, out: Output, form: Form, encoders: Encoders) -> Output:
+        """Queue, then encode the newest value into ``out`` (see :meth:`frame`)."""
+        loop = asyncio.get_running_loop()
+        rendering = out.rendering = loop.create_future()
+        unwanted = out.unwanted = loop.create_future()
+        out.check()
+        try:
+            if not await encoders.acquire(unwanted):
                 return out
             work: asyncio.Future | None = None
             try:
@@ -305,7 +337,7 @@ class Camera:
                 work = asyncio.ensure_future(self.encode(value, key, form))
                 del value  # the thread holds it while it runs, nothing after
                 # The slot is the thread's until it ends, whatever this request does.
-                work.add_done_callback(lambda _: encoders.release())
+                work.add_done_callback(lambda done: _finished(done, encoders))
                 encoded = await asyncio.shield(work)
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
                 if epoch == self.epoch:
@@ -325,7 +357,7 @@ class Camera:
                 self.renders += 1
             return out
         finally:
-            out.rendering = None
+            out.rendering = out.unwanted = None
             rendering.set_result(None)
 
     def _due(self, out: Output) -> bool:
@@ -340,6 +372,13 @@ class Camera:
     async def encode(self, value: Any, key: tuple, form: Form) -> Encoded:
         """Render off the event loop (the tests pause here)."""
         return await asyncio.to_thread(_render_value, value, key, form, self)
+
+
+def _finished(work: asyncio.Future, encoders: Encoders) -> None:
+    """An encode ended: its slot is free, and its outcome read if no one will."""
+    encoders.release()
+    if not work.cancelled():
+        work.exception()  # read here: its request may have been cancelled
 
 
 def _key(value: Any) -> tuple:

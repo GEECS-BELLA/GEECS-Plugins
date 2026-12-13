@@ -463,6 +463,150 @@ async def test_a_slot_is_held_until_its_thread_ends(relay, monkeypatch) -> None:
     assert r.encoders.free == r.encoders.n
 
 
+async def _queued(r, client, ctx, held, viewer, **q):
+    """A request of ``viewer`` waiting at the encoder (its ticket taken)."""
+    cam = r.cameras["CAM"]
+    before = len(r.encoders.waiting)
+    task = asyncio.create_task(_get(client, viewer, **q))
+    while len(r.encoders.waiting) == before and not task.done():
+        await asyncio.sleep(0)
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert cam.streams.get(viewer) is not None
+    return task
+
+
+async def _blocked(relay, monkeypatch, **camera):
+    """One encoder slot, held by viewer ``b``'s render of frame 1."""
+    client, ctx, r = await relay(**camera)
+    r.encoders = Encoders(1)
+    await _get(client, "b", form="full")  # watched
+    held = HeldEncoder(monkeypatch)
+    await ctx.post(PV, frame(PIXELS, number=1))
+    blocker = asyncio.create_task(_get(client, "b", form="full"))
+    while not held.entered:
+        await asyncio.sleep(0)
+    return client, ctx, r, held, blocker
+
+
+@pytest.mark.parametrize("how", ["release", "reap"])
+async def test_a_released_or_reaped_request_leaves_the_queue(
+    relay, monkeypatch, how
+) -> None:
+    client, ctx, r, held, blocker = await _blocked(relay, monkeypatch)
+    queued = await _queued(r, client, ctx, held, "a", form="region", region="0,0,4,4")
+    assert len(r.encoders.waiting) == 1
+    if how == "release":
+        r.release("a")
+    else:
+        stream_a = r.cameras["CAM"].streams["a"]
+        r.cameras["CAM"].streams["b"].touched = stream_a.touched + 6  # b stays
+        r.reap(stream_a.touched + 6)
+    resp = await asyncio.wait_for(queued, 2)  # before any encode is released
+    assert resp.status == 204
+    assert not r.encoders.waiting and len(held.entered) == 1
+    held.go.set()
+    assert (await blocker).status == 200
+
+
+async def test_a_shared_form_keeps_its_place_when_its_renderer_leaves(
+    relay, monkeypatch
+) -> None:
+    """Viewer a changing form leaves c's render of the shared form where it was."""
+    client, ctx, r, held, blocker = await _blocked(relay, monkeypatch, stream_cap=4)
+    region = {"form": "region", "region": "0,0,4,4"}
+    cam = r.cameras["CAM"]
+    r.open(cam, "c", "", "", Form("region", region=(0, 0, 4, 4)))  # c opens on it
+    a = await _queued(r, client, ctx, held, "a", **region)  # a renders it, queued
+    c = asyncio.create_task(_get(client, "c", **region))  # c waits on a's render
+    for _ in range(10):
+        await asyncio.sleep(0)
+    d = await _queued(r, client, ctx, held, "d", form="overview", bin="2")
+    r.open(cam, "a", "", "", Form("full"))  # a leaves the region
+    for _ in range(10):
+        await asyncio.sleep(0)
+    held.go.set()
+    assert (await blocker).status == 200
+    assert (await a).status == 204
+    assert (await c).status == 200
+    assert (await d).status == 200
+    forms = [f.form for _, f in held.entered]
+    assert forms == ["full", "region", "overview"]  # c's render kept its place
+
+
+async def test_no_second_render_within_a_period_across_viewers(relay) -> None:
+    """The camera's period holds for a form, whichever viewer asks."""
+    client, ctx, r = await relay()
+    await _get(client, "a", form="full")
+    await ctx.post(PV, frame(PIXELS, number=1))
+    assert (await _get(client, "a", form="full")).status == 200
+    await ctx.post(PV, frame(PIXELS, number=2))
+    resp = await _get(client, "b", form="full")  # inside the 0.5 s period
+    assert resp.status == 200 and resp.headers["X-Frame-Number"] == "1"
+    assert r.cameras["CAM"].renders == 1
+
+
+# -- Encoders alone -----------------------------------------------------------
+
+
+async def test_a_voided_waiter_passes_the_slot_to_the_next() -> None:
+    enc = Encoders(1)
+    loop = asyncio.get_running_loop()
+    live, gone, other = (loop.create_future() for _ in range(3))
+    assert await enc.acquire(live)
+    first = asyncio.create_task(enc.acquire(gone))
+    second = asyncio.create_task(enc.acquire(other))
+    await asyncio.sleep(0)
+    gone.set_result(None)
+    assert await first is False
+    assert len(enc.waiting) == 1
+    enc.release()
+    assert await second is True
+    assert enc.busy == 1 and not enc.waiting
+
+
+async def test_a_waiter_voided_as_it_is_granted_gives_the_slot_back() -> None:
+    enc = Encoders(1)
+    loop = asyncio.get_running_loop()
+    live, gone = loop.create_future(), loop.create_future()
+    assert await enc.acquire(live)
+    waiter = asyncio.create_task(enc.acquire(gone))
+    await asyncio.sleep(0)
+    enc.release()  # granted ...
+    gone.set_result(None)  # ... and voided, before it runs
+    assert await waiter is False
+    assert enc.free == 1
+
+
+async def test_a_waiter_cancelled_in_the_queue_leaves_it() -> None:
+    enc = Encoders(1)
+    loop = asyncio.get_running_loop()
+    live, mine = loop.create_future(), loop.create_future()
+    assert await enc.acquire(live)
+    waiter = asyncio.create_task(enc.acquire(mine))
+    await asyncio.sleep(0)
+    waiter.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await waiter
+    assert not enc.waiting
+    enc.release()
+    assert enc.free == 1
+
+
+async def test_a_waiter_cancelled_after_its_grant_gives_the_slot_back() -> None:
+    enc = Encoders(1)
+    loop = asyncio.get_running_loop()
+    live, mine = loop.create_future(), loop.create_future()
+    assert await enc.acquire(live)
+    waiter = asyncio.create_task(enc.acquire(mine))
+    await asyncio.sleep(0)
+    enc.release()  # granted ...
+    waiter.cancel()  # ... and cancelled, before it runs
+    with pytest.raises(asyncio.CancelledError):
+        await waiter
+    assert enc.free == 1 and not enc.waiting
+
+
 # -- bounded transfers --------------------------------------------------------
 
 
