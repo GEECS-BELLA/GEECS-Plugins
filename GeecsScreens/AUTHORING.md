@@ -215,13 +215,12 @@ unavailable. For an offline MAJOR case, use an unknown fixture channel with
 
 ### Selectable regions
 
-Click empty canvas or press Escape to clear the selection. Escape returns keyboard focus to the selector. Clearing a selection unmounts its details and discards any unsent draft. A selector may set `actionGroup` to the device name. Its fixed-value buttons then use compact full-width slots, include the device in their accessible names, and share one latest-action reply.
-
-
 Place a `geecs-select` widget directly on the root canvas. Give it a descriptive
 `label` and a `shows` array of top-level detail widget IDs. The first selector
 starts active. Selecting another reveals its details, including any commands;
 selection itself only changes the view. Selectors use fixed geometry.
+
+Click empty canvas or press Escape to clear the selection. Escape returns keyboard focus to the selector. Clearing a selection unmounts its details and discards any unsent draft. A selector may set `actionGroup` to the device name. Its fixed-value buttons then use compact full-width slots, include the device in their accessible names, and share one latest-action reply.
 
 For offline feedback that differs from the command value, a fixture case can
 supply `responses` keyed by command target, then by canonical numeric value.
@@ -231,13 +230,13 @@ comes from the configured readback.
 
 ## When to make a component
 
-Start with ordinary screen widgets. A stage with one position readback and one setpoint can use those widgets directly. Extract a component when several instances share behavior that future edits need to keep consistent. For example, every shutter card handles blade motion, selection, Insert/Retract commands, and feedback the same way. Each site declaration supplies its own orientation, placement, and device bindings.
+Start with ordinary screen widgets. A stage with one position readback and one setpoint can use those widgets directly. Extract a component when several instances share behavior that future edits need to keep consistent. For example, every shutter card handles blade motion, selection, Insert/Retract commands, and feedback the same way. Each shutter declaration in the private site config supplies its orientation, placement, and device bindings. The reusable component is an authoring-time generator that emits ordinary Screen IR. See the [shutter generator](authoring/shutters.py) and its [regression test](tests/shutter-authoring.spec.mjs).
 
 ## Composing shutter cards
 
 For a schematic with pneumatic shutters, run `python3 authoring/shutters.py SOURCE OUTPUT` from GeecsScreens. The two generated documents use the same preview, validation and live renderer as hand-authored IR. Add `--check` to compare the checked-in files byte for byte.
 
-Edit a shutter by symbol in SOURCE/shutters.json. Each declaration supplies a title and caption, a card origin, the inserted blade origin, a beam orientation (horizontal-path or vertical-path), a glyph (blade or aperture), initial fixture values, and explicit command, state, expected, busy, timeout and mismatch bindings. For example, to add a second shutter along a horizontal beam, copy a horizontal-path declaration, assign a unique symbol and its six bindings, place the blade on the beam and place the card beside it. Reference its position as `@symbol.state` in the route formula. The component draws the blade and card, places Insert and Retract, and emits the diagnostic row. Set actionGroup on a selector to the device name to opt into compact action buttons, device-specific accessible names and shared feedback. Escape also clears selection. Change buttonGap in shutter-layout.json to change their visible spacing together.
+Edit a shutter by symbol in SOURCE/shutters.json. Each declaration supplies a title and caption, a card origin, the inserted blade origin, a beam orientation (horizontal-path or vertical-path), a glyph (blade or aperture), initial fixture values, and explicit command, state, expected, busy, timeout and mismatch bindings. For example, to add a second shutter along a horizontal beam, copy a horizontal-path declaration, assign a unique symbol and its six bindings, place the blade on the beam and place the card beside it. Reference its position as `@symbol.state` in the route formula. The component draws the blade and card, places Insert and Retract, and emits the diagnostic row. The generator sets `actionGroup` from the shutter title. In `shutter-layout.json`, set `buttonWidth`, `buttonGap`, and `bladeTravel` in pixels for the button width, space between buttons, and blade retraction distance.
 
 The source schematic supplies ordinary screen widgets, formulas, the colDevice diagnostic header and a beamPaths list naming the full beam rectangles. Base fixtures supply cases and non-shutter channels. Cases with a responses map simulate shutter movement. Try both buttons in preview, inspect their feedback, then click empty canvas to deselect. Check the card and feedback against every beam in both shutter positions.
 

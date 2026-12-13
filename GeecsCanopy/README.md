@@ -5,7 +5,7 @@ backend: live PVs over WebSocket (Hare), snapshots (Squirrel), an archiver
 read API (Mole) and a PV directory (Raccoon), run unpatched in a derived
 image. This package is the GEECS-shaped part around it.
 
-To build, edit, or preview an operator panel, start with the [GeecsScreens authoring guide](../GeecsScreens/AUTHORING.md).
+To build, edit, or preview a Canopy Screen IR drawing, start with the [GeecsScreens authoring guide](../GeecsScreens/AUTHORING.md). For Control Room YAML screens and family-driven device pages, see [Authoring screens and policy](../docs/geecs_canopy/authoring.md).
 
 | | |
 |---|---|
