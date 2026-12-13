@@ -12,10 +12,11 @@ this package's output but live elsewhere.
 geecs_log_triage/
   __init__.py             # Public API
   schemas.py              # Pydantic models: LogEntry, ErrorFingerprint, etc.
-  parser.py               # Regex parser for scan.log format
+  parser.py               # re-export of geecs_data_utils.scan_log_loader (the parser)
   fingerprint.py          # Normalize + hash error signatures
   classifier.py           # Map exception types -> Classification enum
   harvester.py            # Walk scans for a date, aggregate into TriageReport
+  render.py               # TriageReport -> Markdown (the default output, triage.md)
   cli.py                  # `geecs-log-triage` console entry point
 ```
 
@@ -24,7 +25,8 @@ geecs_log_triage/
 The parser targets **two** per-scan log formats (both accepted by one regex;
 the context token is captured as `shot` either way):
 
-- Legacy engine (`GEECS-Scanner-GUI/geecs_scanner/logging_setup.py`):
+- Legacy engine (`GEECS-Scanner-GUI/geecs_scanner/logging_setup.py`, deleted;
+  at the tag `legacy-scanner-final`):
 
   ```
   %(asctime)s.%(msecs)03d %(levelname)s %(name)s [%(threadName)s] shot=%(shot_id)s - %(message)s

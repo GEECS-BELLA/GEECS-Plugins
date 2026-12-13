@@ -1,15 +1,18 @@
 # ScanAnalysis — Developer Context for Claude
 
-Post-scan analysis framework. Explicit portal and Python runs execute configurable
-image/1D analyzers. LiveWatch and Google Docs uploads are retired; the
-analysis worker's watch (below) analyses a day's new scans only once an
-operator starts one.
+Post-scan analysis framework: the post-scan runner of GEECS-Analysis' one
+recipe (`docs/analysis/core.md`; the other runners are the portal preview,
+GeecsLiveAnalysis and GeecsBluesky's optimizer). Explicit portal and Python
+runs execute recipes over completed scans. LiveWatch and Google Docs uploads
+are retired; the analysis worker's watch (below) analyses a day's new scans
+only once an operator starts one.
 
 ## Package Layout
 
 ```
 scan_analysis/
   base.py                          # ScanAnalyzer abstract base class (the contract CoreScanAnalyzer and the .himg jobs honour)
+  core_recipe.py                   # ScanRecipe: the one host-side view of a recipe (source, runner, planner, sink)
   core_inputs.py                   # core compilation + loaded file-background and table bindings + services
   core_services.py                 # the services a measure names (the FROG retriever, the WaveKit engine), built from config.ini + the scan's stack
   core_backgrounds.py              # scan backgrounds: exact strip-wise per-pixel statistics over a scan's frames, cached
@@ -643,8 +646,8 @@ Change a name and its parser together;
 
 LiveWatchGUI, LiveTaskRunner and Google Docs uploads were removed in 1.26.0.
 The group loader and explicit task queue remain.
-Existing `gdoc_slot` and `upload_to_scanlog` fields validate but have no effect;
-a save keeps the authored values.
+A group's `upload_to_scanlog` field validates but has no effect; a save keeps
+the authored value.
 ScanAnalysis has no LogMaker, watchdog or Qt dependency.
 
 ## Key Design Decisions
