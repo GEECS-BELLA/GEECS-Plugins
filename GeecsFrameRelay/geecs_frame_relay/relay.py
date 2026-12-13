@@ -18,8 +18,9 @@ import resource
 import sys
 import time
 import uuid
+from collections import deque
 from contextlib import suppress
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -113,8 +114,10 @@ class Stream:
     """One viewer receiving one form of one camera.
 
     ``pending`` numbers the stream's requests: only the newest may deliver,
-    and a release, a reap or a form change advances it, so an older request
-    still rendering gets no frame.
+    and a release, a reap or a form change advances it (:meth:`supersede`),
+    so an older request still rendering gets no frame. ``void`` is resolved
+    when the newest request is superseded, so a request still waiting for a
+    render leaves the queue at once, holding nothing.
     """
 
     viewer: str
@@ -125,6 +128,20 @@ class Stream:
     touched: float
     last_sent: float = float("-inf")
     pending: int = 0
+    void: asyncio.Future | None = None
+
+    def supersede(self) -> None:
+        """Void the newest request: it delivers nothing and stops waiting."""
+        self.pending += 1
+        if self.void is not None and not self.void.done():
+            self.void.set_result(None)
+        self.void = None
+
+    def ticket(self) -> tuple[int, asyncio.Future]:
+        """A new request: supersede the last, and number this one."""
+        self.supersede()
+        self.void = asyncio.get_running_loop().create_future()
+        return self.pending, self.void
 
 
 @dataclass
@@ -138,7 +155,63 @@ class Output:
     epoch: int = -1  # the camera's epoch the frame was rendered in
     ratio: float | None = None  # gzip bytes / raw bytes of the last render
     next_render: float = 0.0
-    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    # Resolved when the render of this form in progress ends; None when idle.
+    rendering: asyncio.Future | None = None
+
+
+async def _first(*futures: asyncio.Future) -> None:
+    """Wait until any of ``futures`` is done; cancels none of them."""
+    await asyncio.wait(futures, return_when=asyncio.FIRST_COMPLETED)
+
+
+class Encoders:
+    """The host's encoder slots, whose queue a superseded request leaves.
+
+    A request waits for a slot with its stream's ``void``; once voided it
+    leaves the queue before taking a slot. A slot is released when the
+    encoding thread ends, not when its request does, so ``busy`` counts the
+    thread work really executing.
+    """
+
+    def __init__(self, n: int) -> None:
+        self.n = n
+        self.free = n
+        self.waiting: deque[asyncio.Future] = deque()
+
+    @property
+    def busy(self) -> int:
+        """Slots taken by work executing now."""
+        return self.n - self.free
+
+    async def acquire(self, void: asyncio.Future) -> bool:
+        """Take a slot, or False when ``void`` resolves first (no slot taken)."""
+        if void.done():
+            return False
+        if self.free > 0 and not self.waiting:
+            self.free -= 1
+            return True
+        grant = asyncio.get_running_loop().create_future()
+        self.waiting.append(grant)
+        try:
+            await _first(grant, void)
+        finally:
+            if not grant.done():
+                self.waiting.remove(grant)
+                grant.cancel()
+        if void.done():  # voided, granted or not
+            if not grant.cancelled():
+                self.release()
+            return False
+        return True
+
+    def release(self) -> None:
+        """Give a slot back, to the queue's first live waiter if any."""
+        self.free += 1
+        while self.free > 0 and self.waiting:
+            grant = self.waiting.popleft()
+            if not grant.done():
+                self.free -= 1
+                grant.set_result(None)
 
 
 class Camera:
@@ -202,31 +275,47 @@ class Camera:
         self.status = "not watched"
 
     # -- frames ----------------------------------------------------------
-    async def frame(self, form: Form, slots: asyncio.Semaphore) -> Output:
-        """The form's newest frame, rendered at most once per period."""
+    async def frame(
+        self, form: Form, encoders: Encoders, void: asyncio.Future
+    ) -> Output:
+        """The form's newest frame, rendered at most once per period.
+
+        One render of a form at a time, for all its viewers. A request waits
+        holding no camera value, and leaves at once when ``void`` resolves
+        (its stream superseded it): it never takes an encoder slot then. The
+        value encoded is the newest when its slot is taken.
+        """
         out = self.outputs.setdefault(form, Output())
-        async with out.lock:
-            value = self.value
-            now = time.monotonic()
-            if value is None or now < out.next_render:
+        while out.rendering is not None and not void.done():
+            await _first(out.rendering, void)  # another viewer renders this form
+        if void.done() or not self._due(out):
+            return out
+        rendering = out.rendering = asyncio.get_running_loop().create_future()
+        try:
+            if not await encoders.acquire(void):
                 return out
-            epoch = self.epoch
+            work: asyncio.Future | None = None
             try:
-                key = (
-                    int(value["uniqueId"]),
-                    int(value["timeStamp.secondsPastEpoch"]),
-                    int(value["timeStamp.nanoseconds"]),
-                )
+                now, value, epoch = time.monotonic(), self.value, self.epoch
+                if value is None:
+                    return out
+                key = _key(value)
                 if key == out.key:
                     return out
-                async with slots:
-                    encoded = await self.encode(value, key, form)
+                work = asyncio.ensure_future(self.encode(value, key, form))
+                del value  # the thread holds it while it runs, nothing after
+                # The slot is the thread's until it ends, whatever this request does.
+                work.add_done_callback(lambda _: encoders.release())
+                encoded = await asyncio.shield(work)
             except (ValueError, TypeError, KeyError, OverflowError) as exc:
                 if epoch == self.epoch:
                     self.status = out.error = str(exc)
                     out.encoded = out.token = out.key = None
                     out.next_render = now + self.period
                 return out
+            finally:
+                if work is None:
+                    encoders.release()
             if epoch == self.epoch:
                 out.encoded, out.key, out.error = encoded, key, None
                 out.epoch = epoch
@@ -234,11 +323,32 @@ class Camera:
                 out.token = uuid.uuid4().hex[:16]
                 out.next_render = now + self.period
                 self.renders += 1
-        return out
+            return out
+        finally:
+            out.rendering = None
+            rendering.set_result(None)
+
+    def _due(self, out: Output) -> bool:
+        """Whether a render of ``out`` may start: a newer frame, past its period."""
+        if self.value is None or time.monotonic() < out.next_render:
+            return False
+        try:
+            return _key(self.value) != out.key
+        except (ValueError, TypeError, KeyError, OverflowError):
+            return True  # the render reports it
 
     async def encode(self, value: Any, key: tuple, form: Form) -> Encoded:
         """Render off the event loop (the tests pause here)."""
         return await asyncio.to_thread(_render_value, value, key, form, self)
+
+
+def _key(value: Any) -> tuple:
+    """A frame's identity: its uniqueId and its stamp."""
+    return (
+        int(value["uniqueId"]),
+        int(value["timeStamp.secondsPastEpoch"]),
+        int(value["timeStamp.nanoseconds"]),
+    )
 
 
 #: A guard tick's sight of a writer: uniqueId, the frame's stamp, wall time.
@@ -422,7 +532,7 @@ class Relay:
     ) -> None:
         self.settings = settings
         self.cameras = {n: Camera(n, c) for n, c in settings.cameras.items()}
-        self.slots = asyncio.Semaphore(settings.relay.encoder_slots)
+        self.encoders = Encoders(settings.relay.encoder_slots)
         self._context_factory = context_factory or _pva_context
         self.context: Any = None
         self.started = time.time()
@@ -466,7 +576,7 @@ class Relay:
         if stream is not None:
             stream.touched = now
             if stream.form != form:
-                stream.pending += 1  # the old form's delivery is replaced
+                stream.supersede()  # the old form's delivery is replaced
                 old, stream.form = stream.form, form
                 if all(s.form != old for s in cam.streams.values()):
                     cam.outputs.pop(old, None)  # forms held = forms watched
@@ -507,7 +617,7 @@ class Relay:
         for cam in self.cameras.values():
             for viewer, s in list(cam.streams.items()):
                 if now - s.touched > release:
-                    s.pending += 1  # an outstanding delivery is void
+                    s.supersede()  # an outstanding delivery is void
                     del cam.streams[viewer]
             live = {s.form for s in cam.streams.values()}
             for form in list(cam.outputs):
@@ -522,7 +632,7 @@ class Relay:
         for cam in self.cameras.values():
             stream = cam.streams.pop(viewer, None)
             if stream is not None:
-                stream.pending += 1  # an outstanding delivery is void
+                stream.supersede()  # an outstanding delivery is void
                 n += 1
         self.reap(time.monotonic())
         return n
@@ -675,13 +785,12 @@ class Relay:
             self.refusals += 1
             return web.json_response(refusal.body, status=429, headers=headers)
         cam.start(self.context)  # again, after a monitor that finished
-        stream.pending += 1  # supersedes any older request of this viewer
-        ticket = stream.pending
+        ticket, void = stream.ticket()  # supersedes any older request of it
         least = interval(rate)
         # The stream's own rate first: inside its period nothing is rendered.
         if time.monotonic() - stream.last_sent < least:
             return web.Response(status=204, headers=headers)
-        out = await cam.frame(form, self.slots)
+        out = await cam.frame(form, self.encoders, void)
         refused = self._undeliverable(cam, stream, ticket, out, q.get("since"), least)
         if refused is not None:
             status, text = refused
@@ -795,6 +904,11 @@ class Relay:
                 "high_water": self.transfers_high,
                 "max": self.settings.relay.max_transfers,
                 "aborted": self.aborted,
+            },
+            "encoders": {
+                "busy": self.encoders.busy,
+                "queued": len(self.encoders.waiting),
+                "slots": self.encoders.n,
             },
             "peak_rss_bytes": peak_rss_bytes(),
             "hold": [self.holds[n] for n in sorted(self.holds)],

@@ -150,7 +150,9 @@ for: a request that waited on a render is checked again, against its
 stream's own last delivery, before its body is sent. A request that is
 superseded by a newer one on the same viewer, or whose stream is released
 (`POST /release`, or idle for `release_after_s`) or changes form while it
-waits, is answered 204 and is sent no frame. A render that was in flight
+waits, is answered 204 and is sent no frame; one still waiting for an
+encoder leaves at once and is never rendered. A render encodes the
+camera's newest frame when an encoder takes it up. A render that was in flight
 when the camera disconnected is never served: it is answered 503 with the
 reason.
 

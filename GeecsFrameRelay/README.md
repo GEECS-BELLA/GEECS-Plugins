@@ -18,7 +18,10 @@ and its nine rules are GEECS-Plugins #1592.
   accepts it and it is smaller; the measured ratios are telemetry in
   `/status`, never admission.
 - One delivery pending per stream: a newer request, a release or a form
-  change voids an older one still rendering, and the rate holds between
+  change voids an older one still rendering, and one still queued for an
+  encoder leaves the queue unrendered, holding no frame (at most one queued
+  render per stream; an encoder slot is held until its thread ends, and
+  the newest frame is read when it starts). The rate holds between
   two deliveries whatever the form. At most `max_transfers` frame bodies
   are written at once, each within `write_deadline_s` (defaults 8 and 2 s).
 - Before it serves, the host's worst-case load must fit its lab link less a
@@ -68,7 +71,8 @@ geecs-frame-relay serve relay.yaml          # checks rules 2 and 7 against this 
 `--dev-assume-link` (development only) checks against the recorded
 `link_mbps` instead. `GET /` is a minimal
 viewer page (not an operator surface), `GET /status` what the relay holds
-(streams, transfers, peak RSS, each form's measured gzip ratio),
+(streams, transfers, encoders busy and queued, peak RSS, each form's
+measured gzip ratio),
 `GET /frame/<camera>` a frame, `POST /release?viewer=<id>` a release.
 
 ## Deploy

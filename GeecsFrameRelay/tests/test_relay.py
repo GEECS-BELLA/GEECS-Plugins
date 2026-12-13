@@ -5,15 +5,23 @@ from __future__ import annotations
 import asyncio
 import gzip
 import time
+from types import SimpleNamespace
 
 import aiohttp
 import numpy as np
 import pytest
 from aiohttp import web
 
+from geecs_frame_relay import relay as relay_module
 from geecs_frame_relay.contract import HEADERS, REFUSAL_KEYS
 from geecs_frame_relay.frames import Form
-from geecs_frame_relay.relay import RELAY_KEY, Camera, accepted_encodings, make_app
+from geecs_frame_relay.relay import (
+    RELAY_KEY,
+    Camera,
+    Encoders,
+    accepted_encodings,
+    make_app,
+)
 from tests.conftest import FakeContext, frame, make_settings, settled, tick
 
 PV = "test:cam:PVA:OUTPUT"
@@ -253,14 +261,18 @@ async def test_an_unbinned_overview_says_none(relay) -> None:
     assert resp.headers["X-Frame-Bin-Mode"] == "none"
 
 
-async def test_switching_forms_never_beats_the_5_hz_ceiling(relay) -> None:
+async def test_switching_forms_never_beats_the_5_hz_ceiling(relay, monkeypatch) -> None:
     """Inside 1/5 s of its last frame a stream gets nothing, even on a new form."""
     client, ctx, r = await relay(acquisition_hz=30, max_display_hz=5)
     await _get(client, "a", form="full")
     await ctx.post(PV, frame(PIXELS))
     assert (await _get(client, "a", form="full", rate="30")).status == 200
     stream = r.cameras["CAM"].streams["a"]
-    stream.last_sent -= 0.195  # past the 0.95 slack of a 5 Hz period, inside 1/5 s
+    now = time.monotonic()  # the relay's clock, frozen: the margin is 5 ms
+    monkeypatch.setattr(
+        relay_module, "time", SimpleNamespace(monotonic=lambda: now, time=time.time)
+    )
+    stream.last_sent = now - 0.195  # past the 0.95 slack of a 5 Hz period, inside 1/5 s
     resp = await _get(client, "a", form="region", region="0,0,2,2", rate="30")
     assert resp.status == 204
 
@@ -362,6 +374,93 @@ async def test_a_disconnect_during_a_render_is_503(relay, monkeypatch) -> None:
     assert resp.status == 503
     assert "disconnected" in await resp.text()
     assert r.sent_frames == 0
+
+
+# -- the encoder queue: superseded work leaves it before taking a slot -------
+
+
+class HeldEncoder:
+    """Every encode waits on ``go``; counts entries and the values it was given."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.go = asyncio.Event()
+        self.entered: list[tuple] = []
+        original = Camera.encode
+
+        async def encode(cam, value, key, form):
+            self.entered.append((key, form))
+            await self.go.wait()
+            return await original(cam, value, key, form)
+
+        monkeypatch.setattr(Camera, "encode", encode)
+
+
+async def test_form_changes_on_one_stream_queue_no_superseded_encode(
+    relay, monkeypatch
+) -> None:
+    """The outside review's case: 20 alternating regions behind a held encoder.
+
+    Every superseded request leaves the queue with 204 at once, holding no
+    camera value; only the newest request encodes, and it encodes the newest
+    frame, not the one posted when it queued.
+    """
+    client, ctx, r = await relay()
+    r.encoders = Encoders(1)  # the review's case: one slot
+    cam = r.cameras["CAM"]
+    await _get(client, "a", form="full")  # watched
+    held = HeldEncoder(monkeypatch)
+    await ctx.post(PV, frame(PIXELS, number=1))
+    # Another viewer's render holds the only encoder slot.
+    blocker = asyncio.create_task(_get(client, "b", form="full"))
+    while not held.entered:
+        await asyncio.sleep(0)
+    assert r.encoders.busy == 1
+    tasks = []
+    for i in range(20):
+        await ctx.post(PV, frame(PIXELS, number=100 + i))
+        region = "0,0,4,4" if i % 2 == 0 else "1,0,4,4"
+        tasks.append(
+            asyncio.create_task(_get(client, "a", form="region", region=region))
+        )
+        while cam.streams["a"].pending < 2 * (i + 1) + 1:
+            await asyncio.sleep(0)  # this request has its ticket
+        for _ in range(5):
+            await asyncio.sleep(0)
+        # Bounded: one queued request (the newest), one output per watched form.
+        assert len(r.encoders.waiting) <= 1
+        assert len(cam.outputs) <= 2
+    superseded = await asyncio.gather(*tasks[:-1])
+    assert [resp.status for resp in superseded] == [204] * 19  # before any encode
+    assert len(held.entered) == 1  # only the blocker's
+    await ctx.post(PV, frame(PIXELS, number=500))
+    held.go.set()
+    assert (await blocker).status == 200
+    newest = await tasks[-1]
+    assert newest.status == 200
+    assert newest.headers["X-Frame-Number"] == "500"  # read when its slot was taken
+    assert [k[0] for k, f in held.entered] == [1, 500]  # no superseded frame encoded
+    assert r.encoders.busy == 0 and not r.encoders.waiting
+
+
+async def test_a_slot_is_held_until_its_thread_ends(relay, monkeypatch) -> None:
+    """A render cancelled while its encode runs keeps the slot until the thread ends."""
+    client, ctx, r = await relay()
+    gate = Gate(monkeypatch)
+    await _get(client, "a", form="full")  # watched
+    await ctx.post(PV, frame(PIXELS, number=7))
+    cam = r.cameras["CAM"]
+    void = asyncio.get_running_loop().create_future()
+    render = asyncio.create_task(cam.frame(Form("full"), r.encoders, void))
+    await gate.entered.wait()
+    render.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await render
+    assert r.encoders.busy == 1  # the encode still runs
+    assert cam.outputs[Form("full")].rendering is None  # another may queue
+    gate.go.set()
+    while r.encoders.busy:
+        await asyncio.sleep(0)
+    assert r.encoders.free == r.encoders.n
 
 
 # -- bounded transfers --------------------------------------------------------
