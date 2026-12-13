@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState } from 'react';
 import { widgetRegistry } from '@slaclab/canopy-screen-widgets';
 
 import './shutter.css';
-import { ShutterFeedback, ShutterActions, SelectRegion } from './SelectableScreen.jsx';
+import { ActionGroup, SelectRegion } from './SelectableScreen.jsx';
 import nozzle from './illustrations/nozzle.svg';
 import blade from './illustrations/blade.svg';
 import plume from './illustrations/plume.svg';
@@ -73,8 +73,8 @@ function ScaledPath({ id, props, layout }) {
 }
 
 function Control({ id, props }) {
-  const feedback = useContext(ShutterFeedback);
-  const shutterAction = useContext(ShutterActions).has(id);
+  const feedback = useContext(ActionGroup);
+  const shutterAction = feedback?.members.includes(id) && props.value !== undefined;
   const { channels, targets, locked, send } = useContext(ScreenContext);
   const [draft, setDraft] = useState('');
   const [reply, setReply] = useState('');
@@ -94,7 +94,7 @@ function Control({ id, props }) {
     {numeric && <input type="number" aria-label={props.label} placeholder={sample.units} required
       step="any" min={props.min} max={props.max} disabled={!!disabled} value={draft}
       onChange={event => { setDraft(event.target.value); setReply(''); }} />}
-    <button className={props.tone} disabled={!!disabled} type="submit" title={disabled ? reason : props.label}>{numeric ? 'Set' : props.label}</button>
+    <button aria-label={shutterAction ? props.label + ' ' + feedback.label : undefined} className={props.tone} disabled={!!disabled} type="submit" title={disabled ? reason : props.label}>{numeric ? 'Set' : props.label}</button>
     {props.presets && <div className="draft-presets" aria-label="Draft values">{props.presets.map(value =>
       <button type="button" key={value} disabled={!!disabled} onClick={() => { setDraft(String(value)); setReply(''); }}>{value} {sample.units}</button>
     )}</div>}

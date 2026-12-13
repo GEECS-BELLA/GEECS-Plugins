@@ -1,8 +1,7 @@
 import React, { createContext, useContext, useState } from 'react';
 import { ScreenRenderer } from '@slaclab/canopy-screen-runtime';
 
-export const ShutterFeedback = createContext(null);
-export const ShutterActions = createContext(new Set());
+export const ActionGroup = createContext(null);
 const Selection = createContext(null);
 
 export function SelectRegion({ id, props }) {
@@ -20,18 +19,26 @@ export function SelectableScreen({ screen }) {
   const active = choice === undefined ? selectors[0] : selectors.find(widget => widget.id === choice);
   const details = new Set(selectors.flatMap(widget => widget.props.shows));
   const visible = children.filter(widget => !details.has(widget.id) || active?.props.shows.includes(widget.id));
-  const actionIds = active?.props.shows ?? [];
-  const commandsOnly = actionIds.every(id => children.some(w => w.id === id && w.type === 'geecs-command'));
+  const group = active?.props.actionGroup ? {
+    label: active.props.actionGroup, members: active.props.shows, lastAction, setLastAction,
+  } : null;
+  function clear() {
+    select(null);
+    setLastAction(null);
+  }
   return <Selection.Provider value={{ selected: active?.id, select }}>
-    <ShutterFeedback.Provider value={{ lastAction, setLastAction }}>
-    <ShutterActions.Provider value={new Set(commandsOnly ? actionIds : [])}>
-    <div onClick={event => {
-      const canvas = event.currentTarget.firstElementChild;
-      if (event.target === canvas || event.target === canvas?.firstElementChild) select(null);
-    }}>
-      <ScreenRenderer screen={{ ...screen, root: { ...screen.root, children: visible } }} />
-    </div>
-    </ShutterActions.Provider>
-    </ShutterFeedback.Provider>
+    <ActionGroup.Provider value={group}>
+      <div style={{ width: 'fit-content' }} onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.currentTarget.querySelector('.select-region[aria-pressed="true"]')?.focus();
+          clear();
+        }
+      }} onClick={event => {
+        const canvas = event.currentTarget.firstElementChild;
+        if (event.target === canvas || event.target === canvas?.firstElementChild) clear();
+      }}>
+        <ScreenRenderer screen={{ ...screen, root: { ...screen.root, children: visible } }} />
+      </div>
+    </ActionGroup.Provider>
   </Selection.Provider>;
 }

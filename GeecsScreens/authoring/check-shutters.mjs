@@ -58,7 +58,7 @@ try {
       for(let j=0;j<parts;j++){
         const blade=box(widgets.get(d.symbol+'blade'+j).geometry);
         assert(separate(frame,blade,4),'card touches inserted blade '+d.symbol);
-        blade[d.orientation==='horizontal-path'?'y':'x']-=20;
+        blade[d.orientation==='horizontal-path'?'y':'x']-=layout.bladeTravel;
         assert(separate(frame,blade,4),'card touches retracted blade '+d.symbol);
       }
     }
@@ -68,7 +68,7 @@ try {
   for(const device of devices){
     const select=page.getByRole('button',{name:'Select '+device.title,exact:true});
     await select.click();
-    const buttons=['Insert','Retract'].map(name=>page.getByRole('button',{name,exact:true}));
+    const buttons=['Insert','Retract'].map(name=>page.getByRole('button',{name:name+' '+device.title,exact:true}));
     const [a,b]=await Promise.all(buttons.map(btn=>btn.boundingBox()));
     assert(a && b,'Missing button on '+device.title);
     assert.equal(b.x-a.x-a.width,layout.buttonGap,device.title+' visible gap');
@@ -100,7 +100,18 @@ try {
   }
   await snap('selected');
   const footer=await page.locator('footer').innerText();
-  await page.locator('[data-testid=screen-root]').click({position:{x:50,y:200}});
+  const canvas=page.getByTestId('screen-root');
+  const blank=await canvas.evaluate(root=>{
+    const r=root.getBoundingClientRect();
+    for(let y=4;y<Math.min(r.height,innerHeight-r.top);y+=8){
+      for(let x=4;x<Math.min(r.width,innerWidth-r.left);x+=8){
+        const hit=document.elementFromPoint(r.left+x,r.top+y);
+        if(hit===root || hit===root.firstElementChild)return {x,y};
+      }
+    }
+  });
+  assert(blank,'Visible canvas has no empty area');
+  await canvas.click({position:blank});
   assert.equal(await page.locator('.select-region[aria-pressed=true]').count(),0);
   assert.equal(await page.locator('.shutter-action').count(),0);
   assert.equal(await page.locator('footer').innerText(),footer);

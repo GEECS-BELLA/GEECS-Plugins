@@ -21,12 +21,14 @@ ALARM = {"state": "3", "timeout": "1", "mismatch": "1"}
 CARD_WIDTH, CARD_HEIGHT = 184, 90
 
 
-def read(directory, name):
+def read(directory: Path, name: str) -> dict | list:
     """Read a UTF-8 JSON source document."""
     return json.loads((directory / name).read_text(encoding="utf-8"))
 
 
-def widget(id, kind, x, y, width, height, props):
+def widget(
+    id: str, kind: str, x: int, y: int, width: int, height: int, props: dict
+) -> dict:
     """Construct a positioned screen widget."""
     return dict(
         id=id,
@@ -36,7 +38,7 @@ def widget(id, kind, x, y, width, height, props):
     )
 
 
-def text(id, value, x, y, width):
+def text(id: str, value: str, x: int, y: int, width: int) -> dict:
     """Construct a schematic label."""
     return widget(
         id,
@@ -49,7 +51,7 @@ def text(id, value, x, y, width):
     )
 
 
-def rectangle(id, x, y, w, h, color, fill):
+def rectangle(id: str, x: int, y: int, w: int, h: int, color: str, fill: bool) -> dict:
     """Construct a blade or frame rectangle."""
     return widget(
         id,
@@ -62,7 +64,7 @@ def rectangle(id, x, y, w, h, color, fill):
     )
 
 
-def shutter(d, layout, row, formulas):
+def shutter(d: dict, layout: dict, row: int, formulas: list) -> list[dict]:
     """Expand one shutter declaration into its display and controls."""
     k, title, b = d["symbol"], d["title"], d["bindings"]
     x, y = d["card"]
@@ -85,7 +87,7 @@ def shutter(d, layout, row, formulas):
         origin = py if vertical else px
         glyph["rules"] = []
         for prop, expr, default in [
-            (direction, f"{origin} - 20 * (s == 2)", origin),
+            (direction, f"{origin} - {layout['bladeTravel']} * (s == 2)", origin),
             (
                 "height" if vertical else "width",
                 f"{length} * ((s == 1) or (s == 2))",
@@ -161,13 +163,17 @@ def shutter(d, layout, row, formulas):
             y,
             CARD_WIDTH,
             38,
-            dict(label="Select " + title, shows=[a["id"] for a in actions]),
+            dict(
+                label="Select " + title,
+                actionGroup=title,
+                shows=[a["id"] for a in actions],
+            ),
         )
     )
     return parts + actions
 
 
-def add_fixture(d, fixture, refs):
+def add_fixture(d: dict, fixture: dict, refs: dict) -> None:
     """Register a shutter and its simulated readbacks."""
     if d.get("fixtureOnly"):
         raise ValueError("Fixture-only shutters belong in offline experiments")
@@ -190,10 +196,12 @@ def add_fixture(d, fixture, refs):
             }
 
 
-def build(source):
+def build(source: Path) -> tuple[dict, dict]:
     """Resolve schematic references and compile screen and fixture documents."""
     screen, fixture = read(source, "schematic.json"), read(source, "base.fixtures.json")
     devices, layout = read(source, "shutters.json"), read(source, "shutter-layout.json")
+    if not screen["id"] or Path(screen["id"]).name != screen["id"]:
+        raise ValueError("Screen id must be a file name")
     screen.pop("beamPaths")  # full-route geometry used by the layout test
     refs = {}
     headers = {w["id"]: w for w in screen["root"]["children"]}
@@ -218,7 +226,7 @@ def build(source):
     return screen, fixture
 
 
-def outputs(source, directory, check=False):
+def outputs(source: Path, directory: Path, check: bool = False) -> None:
     """Write the generated documents or check their exact contents."""
     screen, fixture = build(source)
     for kind, data in zip(("screen", "fixtures"), (screen, fixture)):
