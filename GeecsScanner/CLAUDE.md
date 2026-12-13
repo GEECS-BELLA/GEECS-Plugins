@@ -1,8 +1,8 @@
 # GeecsScanner — Developer Context for Claude
 
 The web scanner console: a FastAPI service on the worker host that submits,
-watches and stops scans through `geecs_bluesky.qs_client`. The third surface
-on the GEECS surface kit (GeecsWebTheme), a peer of the Data Portal and the
+watches and stops scans through `geecs_bluesky.qs_client`. One of the GEECS
+applications on the web kit (GeecsWebTheme), a peer of the Data Portal and the
 logbook, and the operator front end (it replaced the PySide6 GEECS-Console,
 deleted 2026-09-14; #869).
 
