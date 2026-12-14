@@ -45,6 +45,7 @@ from geecs_schemas.analysis.recipe import (
     Summary,
     WaterfallSummary,
     is_analysis_output,
+    sfile_scalar_column,
 )
 from geecs_schemas._base import declared_schema_version
 
@@ -59,6 +60,7 @@ __all__ = [
     "HimgJobRuntime",
     "AnalysisGroup",
     "AnalysisRecipe",
+    "sfile_scalar_column",
     "AverageSummary",
     "BandSummary",
     "AnalyzerRef",

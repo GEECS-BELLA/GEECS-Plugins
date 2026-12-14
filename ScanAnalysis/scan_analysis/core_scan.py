@@ -12,6 +12,7 @@ import pandas as pd
 from geecs_analysis.engine.stream import ShotGroup, UnitResult, run_units
 from geecs_analysis.pipeline import shot_scalar_columns
 from geecs_data_utils.frames import ShotMeta
+from geecs_schemas.analysis import sfile_scalar_column
 
 from scan_analysis.core_inputs import PreparedRecipe, prepare_recipe
 from scan_analysis.core_recipe import AnalysisDocument, ScanRecipe, scan_recipe
@@ -164,8 +165,7 @@ class PreparedScan:
 
     def scalar_column(self, key: str) -> str:
         """The s-file column of one bare scalar: output prefix, key, metric suffix."""
-        prefix = f"{self.output_name}_" if self.output_name else ""
-        return f"{prefix}{key}{self.metric_suffix}"
+        return sfile_scalar_column(self.output_name, key, self.metric_suffix)
 
     def declared_columns(self) -> tuple[str, ...]:
         """Every column the measure can emit (``emitted_scalars``), named as written.

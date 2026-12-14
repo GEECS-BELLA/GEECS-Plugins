@@ -1306,6 +1306,43 @@ A camera stacked under the first on the Images page, and how its row looks.
 | `xmin` | `float (optional)` | no | None | A trace row's x window, low side; empty: no limit. |
 | `xmax` | `float (optional)` | no | None | A trace row's x window, high side; empty: no limit. |
 
+## `column_descriptions`
+
+Tier: `operator` · File: `scanner_configs/experiments/<experiment>/column_descriptions.yaml`
+
+### ColumnDescriptions
+
+An experiment's data columns, each with what it means.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `schema_version` | `int` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
+| `columns` | `dict[str, ColumnDescription]` | no | empty | The column's device name ('Device Variable', without Master Control's ' Alias:…' suffix) or its alias alone → its meaning. |
+
+Example:
+
+```yaml
+schema_version: 1
+# <experiment>/column_descriptions.yaml: what each data column means, shown by the Data Portal.
+# The key is the column's device name (without " Alias:...") or its alias alone. An analysis recipe's
+# columns need no entry: the measure carries their meaning (an entry here overrides it).
+columns:
+  "1BL energy on target [J]":
+    description: Energy of 1BL in the target chamber, from the beamsplitter reflection and the compressor's loss.
+  "1BL FWHM [fs]":
+    description: Was computed from the compressor position; the stages were rehomed, so the equation is wrong.
+    status: outdated
+```
+
+### ColumnDescription
+
+One column's meaning.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `description` | `str` | yes | — | What the column means, for a person reading a plot: what is measured or computed, from what, and its units when the name does not carry them. |
+| `status` | `'current' \| 'outdated' \| 'unused'` | no | 'current' | 'current' (the default); 'outdated' when the column is still written but its value is no longer right (say why in the description); 'unused' when nothing meaningful is written to it. |
+
 ## `scan_type`
 
 Tier: `operator` · File: `scanner_configs/experiments/<experiment>/scan_types/<name>.yaml`

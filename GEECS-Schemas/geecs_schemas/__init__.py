@@ -80,6 +80,12 @@ from geecs_schemas.screens import (
     Widget,
     resolve as resolve_screen,
 )
+from geecs_schemas.column_descriptions import (
+    COLUMN_DESCRIPTIONS_FILENAME,
+    ColumnDescription,
+    ColumnDescriptions,
+    ColumnStatus,
+)
 from geecs_schemas.home_layout import (
     HOME_LAYOUT_FILENAME,
     Area,
@@ -311,6 +317,11 @@ __all__ = [
     "HomeLink",
     "HOME_LAYOUT_FILENAME",
     "resolve_screen",
+    # column_descriptions (what each data column means: <experiment>/column_descriptions.yaml)
+    "ColumnDescriptions",
+    "ColumnDescription",
+    "ColumnStatus",
+    "COLUMN_DESCRIPTIONS_FILENAME",
     # plot_settings (the Data Portal plotter's named sets: <experiment>/plot_settings/<name>.yaml)
     "PlotterSettings",
     "ImageCamera",
@@ -420,6 +431,7 @@ SCHEMA_REGISTRY: dict[str, type[VersionedSchemaModel]] = {
     "screen": Screen,
     "home_layout": HomeLayout,
     "plot_settings": PlotterSettings,
+    "column_descriptions": ColumnDescriptions,
     "scan_type": ScanType,
     "analysis_recipe": AnalysisRecipe,
     "analysis_group": AnalysisGroup,

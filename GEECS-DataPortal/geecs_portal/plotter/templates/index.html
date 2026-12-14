@@ -5,6 +5,11 @@
   lists are rendered here; plotter.js filters them, submits on change, and
   draws the figure fetched from data-figure-url.
 #}{# A column only some of the plotted scans have says how many. #}
+{# What a column means (the configs repo's descriptions, else its recipe's):
+   a hover on its entry in a pick list, and a line under the picker. #}
+{%- macro meant(c) %}{% set m = meanings.get(c) if meanings else none %}{% if m %} title="{{ m.text }}{% if m.status != 'current' %} ({{ m.status }}){% endif %}"{% if m.status != 'current' %} class="col-{{ m.status }}"{% endif %}{% endif %}{% endmacro %}
+{%- macro meaning_line(c) %}{% set m = meanings.get(c) if (meanings and c) else none %}{% if m %}
+            <p class="hint col-meaning">{% if m.status != 'current' %}<b class="col-{{ m.status }}">{{ 'not used' if m.status == 'unused' else m.status }}:</b> {% endif %}{{ m.text }}</p>{% endif %}{% endmacro %}
 {%- macro cov(c) %}{% if coverage and coverage[c] < scan_total %} · in {{ coverage[c] }} of {{ scan_total }} scans{% endif %}{% endmacro %}
 {# A one-line picker (the kit's .combo): the current pick on a button; a
    click, or typing, opens a popover with the filter box over the list.
@@ -229,8 +234,8 @@
             {% set shown = (kept ~ " (not in this scan)") if kept else names[picked] if picked else "pick a column" %}
             {% call picker(key, label, shown, key ~ "f", filter_text) %}
               {% if kept %}<option value="{{ kept }}" selected>{{ kept }} (not in this scan)</option>{% endif %}
-              {% for c in columns %}<option value="{{ c }}"{% if c == picked %} selected{% endif %}>{{ names[c] }}{{ cov(c) }}</option>{% endfor %}
-            {% endcall %}
+              {% for c in columns %}<option value="{{ c }}"{% if c == picked %} selected{% endif %}{{ meant(c) }}>{{ names[c] }}{{ cov(c) }}</option>{% endfor %}
+            {% endcall %}{{ meaning_line(picked) }}
           </div>
 {% endmacro %}{# The big view: one bin or shot at full size, every row of the strip
    stacked in it (rows = the camera rows that have tiles), stepped together
@@ -485,7 +490,7 @@
             {% if image_scalars | length < max_scalars %}
             <div class="field">
               {% call picker("scaladd", "scalar", "add a scalar…", "scalf", scalf, "filter columns") %}
-                {% for c in columns + text_columns %}{% if c not in image_scalars %}<option value="{{ c }}">{{ ynames.get(c, c) }}</option>{% endif %}{% endfor %}
+                {% for c in columns + text_columns %}{% if c not in image_scalars %}<option value="{{ c }}"{{ meant(c) }}>{{ ynames.get(c, c) }}</option>{% endif %}{% endfor %}
               {% endcall %}
             </div>
             {% endif %}
@@ -513,7 +518,7 @@
               {% set shown = ynames[mapv_saved] if mapv_saved else "same as Y1" ~ (": " ~ ynames[map_defaults.mapv] if map_defaults.mapv else "") %}
               {% call picker("mapv", "scalar", shown, "mapf", mapf, "filter columns") %}
                 <option value=""{% if not mapv_saved %} selected{% endif %}>same as Y1{% if map_defaults.mapv %}: {{ ynames[map_defaults.mapv] }}{% endif %}</option>
-                {% for c in columns %}<option value="{{ c }}"{% if c == mapv_saved %} selected{% endif %}>{{ ynames[c] }}</option>{% endfor %}
+                {% for c in columns %}<option value="{{ c }}"{% if c == mapv_saved %} selected{% endif %}{{ meant(c) }}>{{ ynames[c] }}</option>{% endfor %}
               {% endcall %}
             </div>
             {% for key, label, saved in (("mapx", "X axis", mapx_saved), ("mapy", "Y axis", mapy_saved)) %}
@@ -552,10 +557,11 @@
               </div>
               {% call picker("x", "X", xnames[x] if x else "shot #", "xf", xf) %}
                 <option value=""{% if not x %} selected{% endif %}>shot #</option>
-                {% for c in columns %}<option value="{{ c }}"{% if c == x %} selected{% endif %}>{{ xnames[c] }}{{ cov(c) }}</option>{% endfor %}
-              {% endcall %}
+                {% for c in columns %}<option value="{{ c }}"{% if c == x %} selected{% endif %}{{ meant(c) }}>{{ xnames[c] }}{{ cov(c) }}</option>{% endfor %}
+              {% endcall %}{{ meaning_line(x) }}
             </div>
             {{ y_field("y", "Y", y, ynames, yalias, yf, 1, yfit, yorder) }}
+            <p class="hint"><a href="{{ root }}/columns?day={{ day }}&amp;scan={{ scan }}&amp;set={{ set | urlencode }}">What every column means</a></p>
             {# GEECSplotter's Y2 and Y3: as many Y rows as the toolbar's "Y
                plots" says, each on its own axis in its own colour. #}
             {% if ycount >= 2 %}{{ y_field("y2", "Y2", y2, y2names, y2alias, y2f, 2, y2fit, y2order, kept=y2_kept) }}{% endif %}

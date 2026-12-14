@@ -23,6 +23,7 @@ from geecs_schemas._base import SchemaModel
 from geecs_schemas.analysis.document import ANALYZERS_FOLDER
 from geecs_schemas.analysis.group import GROUPS_FOLDER
 from geecs_schemas.archive_policy import ARCHIVE_POLICY_FILENAME, ARCHIVER_CONFIG_FOLDER
+from geecs_schemas.column_descriptions import COLUMN_DESCRIPTIONS_FILENAME
 from geecs_schemas.derived_channels import (
     DERIVED_CHANNELS_FILENAME,
     GATEWAY_CONFIG_FOLDER,
@@ -174,6 +175,7 @@ KIND_STORAGE: dict[str, KindStorage] = {
     "screen": _experiment(SCREENS_DIRNAME),
     "home_layout": _experiment("", HOME_LAYOUT_FILENAME),
     "plot_settings": _experiment(PLOT_SETTINGS_FOLDER),
+    "column_descriptions": _experiment("", COLUMN_DESCRIPTIONS_FILENAME),
     "scan_type": _experiment(SCAN_TYPES_FOLDER),
     "setup": _experiment(SETUPS_FOLDER, suffixes=YAML_SUFFIXES),
     "analysis_recipe": _analysis(ANALYZERS_FOLDER, ANALYSIS_DISPATCH),

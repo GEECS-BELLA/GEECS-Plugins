@@ -75,6 +75,12 @@ CONSUMERS: dict[str, list[Consumer]] = {
             "per request, once it reads the configs repo's sets",
         )
     ],
+    "column_descriptions": [
+        _c(
+            "Data Portal (column meanings beside its pickers, its columns page)",
+            _PER_REQUEST,
+        )
+    ],
     "scan_type": [
         _c(
             "Data Portal (an Analysis tab's post to the logbook)",

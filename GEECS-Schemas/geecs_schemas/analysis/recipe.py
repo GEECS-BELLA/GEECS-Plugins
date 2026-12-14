@@ -586,6 +586,17 @@ class RecipeRuntime(SchemaModel):
 # ----------------------------------------------------------------- document
 
 
+def sfile_scalar_column(output_name: str, key: str, suffix: str = "") -> str:
+    """The s-file column a recipe writes one bare scalar to.
+
+    ``<output_name>_<key><suffix>``; with an empty output name, the key and
+    suffix alone. The one naming rule: ScanAnalysis writes by it and the
+    Data Portal names a recipe's columns by it.
+    """
+    prefix = f"{output_name}_" if output_name else ""
+    return f"{prefix}{key}{suffix}"
+
+
 class AnalysisRecipe(VersionedSchemaModel):
     """One device's analysis: input, ordered steps, a measure, the draw, the summaries.
 
@@ -674,6 +685,12 @@ class AnalysisRecipe(VersionedSchemaModel):
     def effective_output_name(self) -> str:
         """``output_name`` if set, else ``device`` — the one output label."""
         return self.output_name if self.output_name is not None else self.device
+
+    def scalar_column(self, key: str) -> str:
+        """The s-file column this recipe writes the bare scalar *key* to."""
+        return sfile_scalar_column(
+            self.effective_output_name, key, self.scalar_suffix or ""
+        )
 
     @property
     def input_kind(self) -> str:

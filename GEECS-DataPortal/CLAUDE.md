@@ -1272,7 +1272,7 @@ tile's rows alike; a shot or picked tile names its row and needs none.
 **Manual bins** (the author, 2026-12-14): the set's `bin_config` (the ⚙
 bins drawer, on both pages) bins the strip too when its `bin_col` is not
 `Bin #`: a column named, or `analysis.FOLLOW_X` (`"@x"`), which every route
-resolves to the page's X (`analysis.follow_x`; X "" → `Bin #`) before
+resolves to the page's X (`analysis.follow_x`; X "", the shot number, → `Shotnumber`, so a no-scan splits into runs of shots) before
 anything bins, so no primitive sees the token. `images.manual_binning`
 keeps the fields that pick a bin's shots (`bin_rows`: the column, edges,
 width, Data-Utils' `bin_count`, quantiles, `min_count`), and every bin
@@ -1287,6 +1287,21 @@ names a `Bin #`, so the big view ignores it while manual bins are on
 (`data-manual-bins`), as it does for pooled scans. The drawer offers no
 width, count or quantiles with `Bin #`: the strip keeps one tile per
 `Bin #`, so the plot must too.
+
+**What a column means** (the author, 2026-12-14): `plotter/meanings.py`'s
+`ColumnMeanings` joins two sources under `--configs-root`: the
+experiment's `column_descriptions.yaml` (GEECS-Schemas'
+`ColumnDescriptions`, keyed by a column's device name or its alias, looked
+up in that order) and the analyzers tree (each recipe's columns named by
+`AnalysisRecipe.scalar_column`, the one rule ScanAnalysis writes by, with
+the measure's `scalar_docs`; a scalar job's columns their `description`,
+formula or labels). The file wins over a recipe. Both are re-read when
+their files change, checked at most every `RECHECK_S`; a bad file or
+recipe describes nothing and never breaks a page. The pick lists carry
+each meaning as an option's `title` (outdated and unused greyed), the
+picked X and Y show it under the picker, and `/plot/columns?day=&scan=`
+lists every column of the scan (without a scan, the file's entries). Read
+only: the file is the configurator's.
 
 **Scan conditions** (the author, 2026-11-05): above the strip, one line
 per condition column of a scalar-columns job (`plotter.scans.conditions`
