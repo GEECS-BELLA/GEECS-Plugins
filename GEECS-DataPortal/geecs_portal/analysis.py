@@ -129,6 +129,22 @@ def _bin_number(key: str, value: object, kind: type) -> object:
     return as_float
 
 
+#: The bin settings' column that follows the page's X (``bin_col`` in a
+#: plot settings set's ``bin_config``): resolved by :func:`follow_x` before
+#: anything bins, so no primitive and no snippet ever sees it.
+FOLLOW_X = "@x"
+
+
+def follow_x(cfg: BinningConfig, x: Optional[str]) -> BinningConfig:
+    """*cfg* with :data:`FOLLOW_X` replaced by the X column drawn.
+
+    X ``""`` (the shot number) or ``None`` bins by ``Bin #``, as before.
+    """
+    if cfg.bin_col != FOLLOW_X:
+        return cfg
+    return dataclasses.replace(cfg, bin_col=x or BinningConfig().bin_col)
+
+
 def parse_bincfg(raw: str) -> BinningConfig:  # noqa: C901, PLR0912
     """Deserialize the ``bincfg`` query param (empty → defaults).
 

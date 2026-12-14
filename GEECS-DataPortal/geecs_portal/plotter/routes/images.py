@@ -135,8 +135,8 @@ def tile_url(
     """A tile's PNG URL, relative to the app root; the page adds the display.
 
     Manual *bins* (``images.binning_text``: the set's bin column, width,
-    count or quantiles) ride on a bin's and a picked shot's URL, so the
-    route rebuilds the same bins.
+    count or quantiles) ride on a bin's URL, so the route rebuilds the
+    same bins (a picked shot names its row and needs none).
 
     A trace row's x *window* rides along (its tile and the big view's figure).
 
@@ -383,8 +383,12 @@ def strip_code(
     mtol: Optional[float] = None,
     binx: Optional[str] = None,
     binning: Optional[BinningConfig] = None,
+    filters: str = "",
 ) -> str:
     """The notebook snippet that loads each tile's pixels as the page does.
+
+    The shot *filters* (the set's JSON) keep the page's shots; manual
+    *binning* bins them as the page does.
 
     With *refs* (the open scan and the others) the strip is their
     ``multi.scan_set``, pooled within *mtol*.
@@ -396,7 +400,8 @@ def strip_code(
         + _code_import(binning)
         + _code_head(day, scan, experiment, refs, mtol, binx)
         + f"prep = ImagePrep(hits={prep.hits!r}, centre={prep.centre!r})\n"
-        f"for tile in images.tiles(frame, {strip!r}{by}{_code_bins(refs, binning)}):\n"
+        + _code_keep(filters)
+        + f"for tile in images.tiles(frame, {strip!r}{by}{_code_bins(refs, binning)}{_keep_arg(filters)}):\n"
         "    try:\n"
         f"        pixels = images.tile_array(folder, frame, {device!r}, tile.rows, prep)\n"
         "    except images.NoImage as why:\n"
@@ -654,6 +659,7 @@ def trace_code(
     binx: Optional[str] = None,
     window: Optional[images.XWindow] = None,
     binning: Optional[BinningConfig] = None,
+    filters: str = "",
 ) -> str:
     """The notebook snippet that loads each trace tile as the page does.
 
@@ -670,7 +676,8 @@ def trace_code(
         "from datetime import date\n"
         + _code_import(binning)
         + _code_head(day, scan, experiment, refs, mtol, binx)
-        + f"for tile in images.tiles(frame, {strip!r}{by}{_code_bins(refs, binning)}):\n"
+        + _code_keep(filters)
+        + f"for tile in images.tiles(frame, {strip!r}{by}{_code_bins(refs, binning)}{_keep_arg(filters)}):\n"
         "    try:\n"
         "        found = images.channel_traces(\n"
         f"            folder, frame, {device!r}, tile.rows, {list(channels)!r}\n"
@@ -729,6 +736,16 @@ def _code_bins(
     if len(refs) > 1:
         return ", bin_col=folder.bin_col" + named
     return ""
+
+
+def _code_keep(filters: str) -> str:
+    """The strip snippet's shot filters line (``""`` without filters)."""
+    return f"keep = images.shot_rows(frame, {filters!r})\n" if filters else ""
+
+
+def _keep_arg(filters: str) -> str:
+    """The ``tiles`` argument that keeps only the filtered shots."""
+    return ", keep=keep" if filters else ""
 
 
 def _code_import(binning: Optional[BinningConfig]) -> str:

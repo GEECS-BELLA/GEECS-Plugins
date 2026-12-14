@@ -21,7 +21,6 @@ its s-file, or a ScanSet with its merged frame.
 
 from __future__ import annotations
 
-import dataclasses
 import functools
 import json
 import threading
@@ -51,29 +50,16 @@ from geecs_data_utils.data.scan_merge import (
 from geecs_data_utils.io.display_png import window_levels
 from geecs_data_utils.io.shot_images import ScanRows
 
-#: The bin settings' column that follows the Plot page's X (``bin_col``
-#: in the set's ``bin_config``): resolved by :func:`follow_x` before any
-#: binning, so no primitive ever sees it.
-FOLLOW_X = "@x"
+from geecs_portal import analysis
 
 #: What a strip is binned by: a bin column (``Bin #``, several scans'
 #: merged number), or the set's manual bins (:func:`manual_binning`).
 Binning = Union[str, BinningConfig]
 
 
-def follow_x(cfg: BinningConfig, x: Optional[str]) -> BinningConfig:
-    """*cfg* with :data:`FOLLOW_X` replaced by the page's X column.
-
-    X ``""`` (the shot number) or ``None`` bins by ``Bin #``, as before.
-    """
-    if cfg.bin_col != FOLLOW_X:
-        return cfg
-    return dataclasses.replace(cfg, bin_col=x or SCAN_BIN_COLUMN)
-
-
 def is_manual(cfg: BinningConfig) -> bool:
     """Whether *cfg* bins by a column of the viewer's, not the scanner's ``Bin #``."""
-    return cfg.bin_col not in (SCAN_BIN_COLUMN, MERGED_BIN_COLUMN, FOLLOW_X)
+    return cfg.bin_col not in (SCAN_BIN_COLUMN, MERGED_BIN_COLUMN, analysis.FOLLOW_X)
 
 
 #: The fields that decide which shots share a bin (``bin_rows``); the
@@ -94,10 +80,10 @@ def manual_binning(cfg: BinningConfig, x: Optional[str]) -> Optional[BinningConf
     """The set's bins for a strip: ``None`` for the scanner's ``Bin #``.
 
     *cfg* is the set's ``bin_config`` (the Plot page's bins), *x* the page's
-    X column; :data:`FOLLOW_X` bins by X. Only the fields that pick a
+    X column; ``analysis.FOLLOW_X`` bins by X. Only the fields that pick a
     bin's shots are kept, so a change of error bars reloads no tile.
     """
-    cfg = follow_x(cfg, x)
+    cfg = analysis.follow_x(cfg, x)
     if not is_manual(cfg):
         return None
     kept = {name: getattr(cfg, name) for name in _ROW_FIELDS}
@@ -421,6 +407,8 @@ def bins(
         return [(label, rows) for label, rows in bin_rows(frame, cfg, mask) if rows]
     except KeyError:
         raise NoImage(f"this scan has no {name} column") from None
+    except ValueError as why:  # numbers pandas cannot cut (bad edges)
+        raise NoImage(f"the shots cannot be binned by {name}: {why}") from None
 
 
 def _parsed_filters(filters: str) -> RowFilters:

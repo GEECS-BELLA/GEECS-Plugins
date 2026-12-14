@@ -8,6 +8,7 @@ shots 2 and 4 together, and shot 3 (no charge) a bin of its own, last.
 
 from __future__ import annotations
 
+import html
 import io
 import json
 from pathlib import Path
@@ -39,15 +40,17 @@ def _pixel(response) -> int:
 
 class TestResolving:
     def test_bin_by_x_follows_the_x_picked(self) -> None:
-        cfg = BinningConfig(bin_col=images.FOLLOW_X, bin_count=3, agg="mean")
-        assert images.follow_x(cfg, CHARGE).bin_col == CHARGE
+        cfg = BinningConfig(bin_col=analysis.FOLLOW_X, bin_count=3, agg="mean")
+        assert analysis.follow_x(cfg, CHARGE).bin_col == CHARGE
         # X "" is the shot number: Bin #, as before.
-        assert images.follow_x(cfg, "").bin_col == "Bin #"
+        assert analysis.follow_x(cfg, "").bin_col == "Bin #"
 
     def test_bin_number_is_no_manual_binning(self) -> None:
         assert images.manual_binning(BinningConfig(), CHARGE) is None
         assert images.manual_binning(BinningConfig(bin_width=2.0), CHARGE) is None
-        assert images.manual_binning(BinningConfig(bin_col=images.FOLLOW_X), "") is None
+        assert (
+            images.manual_binning(BinningConfig(bin_col=analysis.FOLLOW_X), "") is None
+        )
 
     def test_only_the_fields_that_pick_shots_are_kept(self) -> None:
         cfg = BinningConfig(bin_col=CHARGE, bin_count=4, agg="mean", err="std")
@@ -103,6 +106,22 @@ class TestTiles:
         frame = _frame(share)
         found = images.tiles(frame, "pick", bin_col=BY_CHARGE)
         assert [t.rows for t in found] == [(1,), (2,), (3,)]
+
+    @pytest.mark.parametrize(
+        "cfg",
+        [
+            BinningConfig(bin_col=CHARGE, bin_width=5.0),
+            BinningConfig(bin_col=CHARGE, quantile_bins=2),
+        ],
+    )
+    def test_no_kept_charge_is_one_unlabelled_bin_never_a_crash(
+        self, share: Path, cfg: BinningConfig
+    ) -> None:
+        """Shot 3 alone (its charge NaN): a width or quantiles over no value."""
+        frame = _frame(share)
+        found = images.tiles(frame, "bins", keep=frozenset({3}), bin_col=cfg)
+        assert [(t.rows, t.caption) for t in found] == [((3,), "no value · 1 shot")]
+        assert images.tiles(frame, "bins", keep=frozenset(), bin_col=cfg) == []
 
     def test_a_missing_column_says_so(self, share: Path) -> None:
         with pytest.raises(images.NoImage, match="nope"):
@@ -185,13 +204,52 @@ class TestPage:
         assert ">25.5 · 2 shots<" in page  # X is the column binned: no repeat
         assert "3 bins of U_ICT charge" in page  # the strip's title
         assert "bins=%7B%22bin_col%22%3A%22U_ICT+charge%22" in page
+        # A 2-D map's ?bin= names a Bin #: the big view ignores it here.
+        assert 'data-manual-bins="true"' in page
+
+    def test_the_page_code_keeps_the_filtered_shots_and_bins(
+        self, client: TestClient, share: Path, camera: Path
+    ) -> None:
+        """Charge > 11 keeps shots 2 and 4; two equal-width bins over 12..30."""
+        filters = (
+            '{"groups":[{"conditions":[{"column":"U_ICT charge","low":11,'
+            '"high":"inf"}]}],"nan_policy":"exclude"}'
+        )
+        page = post(
+            client,
+            scan=1,
+            page="images",
+            device=CAM,
+            x=CHARGE,
+            xauto="false",
+            filters=filters,
+            bincfg=json.dumps({"bin_col": "@x", "bin_count": 2}),
+        )
+        assert ">16.5 · 1 shot<" in page and ">25.5 · 1 shot<" in page
+        start = page.index("from datetime import date")
+        code = page[start : page.index("</", start)]
+        code = html.unescape(code).replace(
+            "experiment='Testexp'", f"experiment='Testexp', base_path={str(share)!r}"
+        )
+        namespace: dict = {}
+        exec(code, namespace)
+        assert [
+            t.rows
+            for t in namespace["images"].tiles(
+                namespace["frame"],
+                "bins",
+                keep=namespace["keep"],
+                bin_col=BinningConfig(bin_col=CHARGE, bin_count=2),
+            )
+        ] == [(2,), (4,)]
+        assert namespace["pixels"][2, 3] == 40  # the last tile: shot 4
 
     def test_bin_number_is_still_the_default(
         self, client: TestClient, camera: Path
     ) -> None:
         page = post(client, scan=1, page="images", device=CAM)
         assert page.count('class="tile"') == 2
-        assert "bins=" not in page
+        assert "&amp;bins=" not in page and "?bins=" not in page
         assert 'id="bins-open"' in page  # the drawer opens from the rail too
 
     def test_the_plot_bins_by_x_too(self, client: TestClient) -> None:

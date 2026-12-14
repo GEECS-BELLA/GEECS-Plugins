@@ -205,15 +205,21 @@ window.PlotTools = (function () {
   const FOLLOW_X = "@x";
   const byButtons = () => [...document.querySelectorAll("#bs-by [data-by]")];
   const binBy = () => (byButtons().find((b) => b.getAttribute("aria-pressed") === "true") || {}).dataset?.by || "bin";
-  const showBy = (by) => {
-    for (const b of byButtons()) b.setAttribute("aria-pressed", b.dataset.by === by ? "true" : "false");
-    document.getElementById("bs-col-row").hidden = by !== "col";
-  };
   const showHow = () => {
     const how = document.getElementById("bs-how").value;
     const box = document.getElementById("bs-n");
     box.hidden = how === "each";
     box.placeholder = how === "width" ? "width" : "bins";
+  };
+  const showBy = (by) => {
+    for (const b of byButtons()) b.setAttribute("aria-pressed", b.dataset.by === by ? "true" : "false");
+    document.getElementById("bs-col-row").hidden = by !== "col";
+    // Bin # is the scanner's bins as they are: no width, count or quantiles
+    // (the Images strip keeps one tile per Bin #, so the plot must too).
+    const how = document.getElementById("bs-how");
+    how.disabled = by === "bin";
+    if (by === "bin") how.value = "each";
+    showHow();
   };
   for (const b of byButtons()) b.addEventListener("click", () => showBy(b.dataset.by));
   document.getElementById("bs-how")?.addEventListener("change", showHow);
@@ -221,12 +227,11 @@ window.PlotTools = (function () {
     const cfg = parsed(form.elements.bincfg.value, {});
     const set = (id, value) => { document.getElementById(id).value = value; };
     const col = cfg.bin_col || "Bin #";
-    showBy(col === FOLLOW_X ? "x" : col === "Bin #" ? "bin" : "col");
-    set("bs-col", col === FOLLOW_X || col === "Bin #" ? "" : col);
     const how = cfg.bin_width ? "width" : cfg.bin_count ? "count" : cfg.quantile_bins ? "quantiles" : "each";
     set("bs-how", how);
     set("bs-n", cfg.bin_width ?? cfg.bin_count ?? cfg.quantile_bins ?? "");
-    showHow();
+    showBy(col === FOLLOW_X ? "x" : col === "Bin #" ? "bin" : "col");
+    set("bs-col", col === FOLLOW_X || col === "Bin #" ? "" : col);
     set("bs-agg", cfg.agg || "median");
     set("bs-err", cfg.err || "iqr");
     set("bs-plo", cfg.percentiles ? cfg.percentiles[0] : "0.25");
@@ -241,7 +246,7 @@ window.PlotTools = (function () {
     const col = value("bs-col").trim();
     if (by === "x") cfg.bin_col = FOLLOW_X;
     else if (by === "col" && col && col !== "Bin #") cfg.bin_col = col;
-    const how = value("bs-how");
+    const how = by === "bin" ? "each" : value("bs-how");
     const n = parseFloat(value("bs-n"));
     if (how === "width" && Number.isFinite(n) && n > 0) cfg.bin_width = n;
     if ((how === "count" || how === "quantiles") && Number.isInteger(n) && n >= 1)

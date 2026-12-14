@@ -805,6 +805,7 @@ def _fill_images(
             x or "",
             first["window"],
             binning,
+            settings.shot_filters,
         )
     elif first["tiles"]:
         prep = ImagePrep(hits=first["hits"], centre=first["centre"])
@@ -820,6 +821,7 @@ def _fill_images(
             settings.merge_tolerance,
             x or "",
             binning,
+            settings.shot_filters,
         )
 
 

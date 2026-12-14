@@ -50,8 +50,9 @@
 
   // ---- where to start: the map's bin, else this tab's last pick ----
   function start() {
-    // A map cell names the open scan's bin; pooled scans number their own.
-    const wanted = d.multi === "true" ? null : new URLSearchParams(location.search).get("bin");
+    // A map cell names the open scan's Bin #; pooled scans number their
+    // own, and manual bins are named by their centre: neither is a Bin #.
+    const wanted = d.multi === "true" || d.manualBins === "true" ? null : new URLSearchParams(location.search).get("bin");
     if (wanted !== null) {
       const i = rows[0].tiles.findIndex((t) => t.dataset.bin === wanted);
       if (i >= 0) return i;

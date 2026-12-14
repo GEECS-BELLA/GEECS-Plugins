@@ -1283,7 +1283,10 @@ too, in place of the merged number). The shot filters go into
 shots', as on the binned plot. A manual bin's caption leads with its
 centre (the scan variable's value after it, unless that is the column
 binned by), and a shot tile's `bin` is its centre; a 2-D map's `?bin=`
-names `Bin #` values and so finds no manual bin.
+names a `Bin #`, so the big view ignores it while manual bins are on
+(`data-manual-bins`), as it does for pooled scans. The drawer offers no
+width, count or quantiles with `Bin #`: the strip keeps one tile per
+`Bin #`, so the plot must too.
 
 **Scan conditions** (the author, 2026-11-05): above the strip, one line
 per condition column of a scalar-columns job (`plotter.scans.conditions`
