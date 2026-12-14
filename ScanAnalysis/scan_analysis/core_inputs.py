@@ -21,6 +21,7 @@ from geecs_analysis.steps.background_frame import BackgroundFrameSpec
 from geecs_data_utils.config_roots import scan_analysis_config
 from geecs_data_utils.frames import Frame
 from geecs_data_utils.io.images import read_imaq_image
+from geecs_data_utils.io.scan_stack import find_stack_file, read_sensor_origin
 from geecs_data_utils.io.tables import read_table
 from geecs_data_utils.tables import Table
 
@@ -113,8 +114,13 @@ def prepare_recipe(
     surveys) are read here, a relative path against the analysis-configs
     root (``config_roots.scan_analysis_config``); a table that cannot be
     read fails the preparation — there is no fallback.
+
+    A camera recipe with ``input.sensor_offset`` is placed at the crop offset
+    the device's capture stack records (:func:`sensor_placed`).
     """
-    recipe = compile_document(document, allow_file_backgrounds=True)
+    recipe = sensor_placed(
+        document, compile_document(document, allow_file_backgrounds=True), data_dir
+    )
     service = measure_definition(recipe.analysis.measure).service
     if service is not None and not services:
         raise ServicesNotRequested(
@@ -165,6 +171,31 @@ def prepare_recipe(
         recipe,
         bind_inputs(recipe.analysis.steps, inputs, measure=recipe.analysis.measure),
     )
+
+
+def sensor_placed(
+    document: AnalysisDocument, recipe: CompiledRecipe, data_dir: Path | None
+) -> CompiledRecipe:
+    """The recipe with its frames at the sensor position the scan's stack records.
+
+    Only for a camera input with ``sensor_offset``: the device folder's
+    capture stack gives the origin (``read_sensor_origin``: the driver's
+    MinY, MinX when the scan was taken; a binned or reversed stack is
+    refused). Without a device folder (a context-free preview) or without a
+    stack (frames from per-shot files) the frames stay at ``(0, 0)``, as
+    every recipe without the option is. One origin serves the whole scan:
+    the stack records one. Bound background frames are not moved, so a
+    ``background_frame`` with ``alignment: axes`` refuses an offset frame;
+    ``samples`` alignment is positional and unaffected.
+    """
+    if not getattr(document.input, "sensor_offset", False) or data_dir is None:
+        return recipe
+    stack = find_stack_file(Path(data_dir))
+    if stack is None:
+        return recipe
+    origin = read_sensor_origin(stack)
+    logger.debug("%s: frames at sensor origin %s (row, column)", stack, origin)
+    return replace(recipe, frame_origin=origin)
 
 
 def load_table(path: str) -> Table:

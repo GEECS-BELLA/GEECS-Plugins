@@ -420,7 +420,10 @@ AnalysisRecipe                    # One YAML per diagnostic (schema_version 3)
                                   #   ("device_hdf5" opts in to the capture
                                   #   frame stack; a camera falls back to
                                   #   per-shot files, a "pva_stack" line does
-                                  #   not and records no_data), a line's
+                                  #   not and records no_data), a camera's
+                                  #   sensor_offset (frames placed at the
+                                  #   stack's recorded crop offset, by
+                                  #   core_inputs.sensor_placed), a line's
                                   #   loading / scales / units / siblings
   inputs: {name: FrameInput}      # frames/tables the host loads and binds:
                                   #   path | from_scan | table

@@ -267,7 +267,13 @@ measured map (`StoredToRaw`: flips and the stored image's origin on the
 sensor), pixel for pixel at equal binning only; the new row's `note` names
 the map, what it was measured from and its parent.
 A row holds only at its own binning, sensor offset and reversal, which a
-frame cannot state: a frame taken at another offset is mapped shifted.
+frame read in its own pixels cannot state: a frame taken at another offset
+is mapped shifted. A recipe whose input reads with `sensor_offset` gets the
+frame in sensor coordinates (the capture stack's recorded crop offset,
+carried as `CompiledRecipe.frame_origin`; a binned or reversed stack is
+refused), so a row fitted on the whole sensor holds for every crop of rows:
+its `roi` is then in `units: axis`, sensor rows, and a crop that loses
+`r_ref` is refused.
 `whole_width` (default true) refuses a frame whose columns are not the
 row's whole `0..width-1`: a crop of another width is another origin on the
 sensor; a recipe that cuts columns sets it false, which also accepts a

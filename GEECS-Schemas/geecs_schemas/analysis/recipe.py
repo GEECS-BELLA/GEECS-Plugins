@@ -151,6 +151,27 @@ class CameraInput(_InputBase):
     ndim: ClassVar[int] = 2
 
     kind: Literal["camera"] = Field("camera", description="Image input.")
+    sensor_offset: bool = Field(
+        False,
+        description=(
+            "Place each frame where its capture stack says it sits on the "
+            "sensor (areaDetector's NDArrayDimOffset: the driver's MinX, MinY), "
+            "so the frame's coordinates, an axis-unit roi and a measure's pixel "
+            "coordinates are the sensor's whatever the camera's crop. Needs "
+            "format device_hdf5; a stack that records no offset, or a frame "
+            "read from per-shot files, is at (0, 0) as without this."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _offset_needs_the_stack(self) -> "CameraInput":
+        """Only a capture stack records where its frames sit on the sensor."""
+        if self.sensor_offset and self.format != "device_hdf5":
+            raise ValueError(
+                "input.sensor_offset reads the offset the capture stack records: "
+                f"it needs format device_hdf5, not {self.format!r}"
+            )
+        return self
 
 
 class LineInput(_InputBase):

@@ -89,6 +89,11 @@ class CompiledRecipe:
     y_unit: str = ""
     label: str = ""
     camera_origin: tuple[int, int] = (0, 0)
+    #: The sensor (row, column) of a camera frame's pixel (0, 0): the frame's
+    #: axes start there. A host sets it from the data it reads (a recipe's
+    #: ``input.sensor_offset``: the capture stack's recorded crop offset);
+    #: ``(0, 0)``, the default, is a frame in its own pixel coordinates.
+    frame_origin: tuple[int, int] = (0, 0)
     file_backgrounds: tuple[FileBackground, ...] = ()
     scan_backgrounds: tuple[ScanBackground, ...] = ()
     #: A line input's named auxiliary channels the measure reads, in the
@@ -141,7 +146,7 @@ def analyze_compiled(
     if recipe.input_kind == "camera":
         if data.ndim != 2:
             raise ValueError("Camera input must be HxW")
-        frame = Frame.from_array(data, shot=shot)
+        frame = _placed(Frame.from_array(data, shot=shot), recipe.frame_origin)
     else:
         frame, channels = _trace_input(data, recipe, shot)
 
@@ -149,10 +154,14 @@ def analyze_compiled(
         for spec in recipe.analysis.steps:
             if recipe.input_kind == "camera" and isinstance(spec, RoiSpec):  # noqa: SIM102 — reads clearer nested
                 # Legacy returns the full image for a crop wholly outside the input.
+                # Axis bounds are in the frame's coordinates, so they are measured
+                # from its origin (the sensor's, with frame_origin; else 0).
                 if any(
                     lo >= min(hi, size)
                     for (lo, hi), size in zip(
-                        spec.bounds, frame.data.shape, strict=True
+                        _from_origin(spec, recipe.frame_origin),
+                        frame.data.shape,
+                        strict=True,
                     )
                 ):
                     continue
@@ -182,9 +191,13 @@ def analyze_compiled(
         frame = frame.replace(
             data=frame.data,
             axes=tuple(
-                Axis(np.arange(size) + origin, label=label)
-                for size, origin, label in zip(
-                    frame.data.shape, recipe.camera_origin, ("y", "x"), strict=True
+                Axis(np.arange(size) + origin + sensor, label=label)
+                for size, origin, sensor, label in zip(
+                    frame.data.shape,
+                    recipe.camera_origin,
+                    recipe.frame_origin,
+                    ("y", "x"),
+                    strict=True,
                 )
             ),
         )
@@ -202,6 +215,37 @@ def analyze_compiled(
         data[data < 0] = 0
         result = replace(result, frame=frame.replace(data=data), notes=())
     return result
+
+
+def _placed(frame: Frame, origin: tuple[int, int]) -> Frame:
+    """The camera frame with its axes starting at the sensor *origin* (row, column)."""
+    from geecs_data_utils.frames import Axis
+
+    if origin == (0, 0):
+        return frame
+    return frame.replace(
+        data=frame.data,
+        axes=tuple(
+            Axis(axis.values + o, unit=axis.unit, label=axis.label)
+            for axis, o in zip(frame.axes, origin, strict=True)
+        ),
+    )
+
+
+def _from_origin(
+    spec: RoiSpec, origin: tuple[int, int]
+) -> tuple[tuple[float | None, float | None], ...]:
+    """An image roi's bounds counted from the frame's first pixel.
+
+    Index bounds already are; axis bounds are coordinates, less the frame's
+    origin. The legacy wholly-outside test reads these.
+    """
+    if spec.units == "index":
+        return spec.bounds
+    return tuple(
+        (None if lo is None else lo - o, None if hi is None else hi - o)
+        for (lo, hi), o in zip(spec.bounds, origin, strict=True)
+    )
 
 
 def _trace_input(

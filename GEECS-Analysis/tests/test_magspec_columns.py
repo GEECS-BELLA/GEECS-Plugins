@@ -756,3 +756,50 @@ def test_a_column_cut_is_refused_unless_the_recipe_allows_it(paths):
     with pytest.raises(ValueError, match="columns 10..199 are not the row's whole"):
         run(paths, "SideCam", steps=steps)
     assert run(paths, "SideCam", steps=steps, whole_width=False).scalars
+
+
+#: The strip as an axis-unit roi: sensor rows 20-40, every column.
+SENSOR_ROI = [{"step": "roi", "bounds": [[20, 40], [0, W - 1]], "units": "axis"}]
+
+
+def run_placed(paths, raw, origin, steps=SENSOR_ROI):
+    """The SideCam recipe on *raw* placed at sensor *origin* (input.sensor_offset)."""
+    compiled = compile_recipe(
+        recipe(paths, "SideCam", steps), allow_file_backgrounds=True
+    )
+    tables = {request.key: read_table(request.path) for request in compiled.tables}
+    shot = ShotMeta("TestMagCam", 1, scalars={FIELD: 800.0})
+    placed = dataclasses.replace(compiled, frame_origin=origin)
+    return analyze_compiled(raw, placed, shot=shot, inputs=tables)
+
+
+def test_a_crop_of_rows_at_its_sensor_offset_measures_as_the_full_frame(paths):
+    full = run(paths, "SideCam", steps=SENSOR_ROI)
+    cropped = run_placed(paths, beam()[10:50], (10, 0))
+    assert cropped.scalars == full.scalars
+    assert cropped.extras.keys() == full.extras.keys()
+    for name, extra in full.extras.items():
+        np.testing.assert_array_equal(cropped.extras[name].data, extra.data)
+        np.testing.assert_array_equal(
+            cropped.extras[name].axes[0].values, extra.axes[0].values
+        )
+    np.testing.assert_array_equal(cropped.frame.data, full.frame.data)
+    np.testing.assert_array_equal(cropped.frame.axes[0].values, np.arange(20, 41))
+
+
+def test_the_default_origin_is_the_frames_own_pixels(paths):
+    full = run(paths, "SideCam", steps=SENSOR_ROI)
+    unplaced = run_placed(paths, beam(), (0, 0))
+    assert unplaced.scalars == full.scalars
+    np.testing.assert_array_equal(unplaced.frame.axes[0].values, np.arange(20, 41))
+
+
+def test_a_placed_crop_without_r_ref_is_refused(paths):
+    # Sensor rows 35-59: the roi keeps 35-40, and r_ref 30 is not among them.
+    with pytest.raises(ValueError, match="r_ref 30 is outside the frame's rows 35..40"):
+        run_placed(paths, beam()[35:], (35, 0))
+
+
+def test_a_placed_crop_of_columns_is_refused_whole_width(paths):
+    with pytest.raises(ValueError, match="not the row's whole"):
+        run_placed(paths, beam()[:, 5:], (0, 5), steps=[])

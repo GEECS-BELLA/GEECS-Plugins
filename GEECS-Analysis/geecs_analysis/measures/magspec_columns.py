@@ -197,11 +197,15 @@ def magspec_columns(
     and height, with ``r_ref`` among the frame's rows, and (``whole_width``,
     the default) its columns exactly the row's ``0..width-1``, so a crop of
     another width is refused. The ``roi`` step keeps the sensor coordinates.
-    The frame cannot say its binning, its sensor offset (areaDetector
-    MinX/MinY) or its reversal, so a row is valid only for frames taken at
-    the row's own (its ``binning``, ``offset_x``/``offset_y`` and
-    ``reverse_x``/``reverse_y`` cells): a frame of the row's width taken at
-    another offset is mapped shifted, not refused.
+    A frame read in its own pixels cannot say its binning, its sensor offset
+    (areaDetector MinX/MinY) or its reversal, so a row is valid only for
+    frames taken at the row's own (its ``binning``, ``offset_x``/``offset_y``
+    and ``reverse_x``/``reverse_y`` cells): a frame of the row's width taken
+    at another offset is mapped shifted, not refused. A recipe whose input
+    reads with ``sensor_offset`` gets frames in sensor coordinates (the
+    capture stack's recorded offset; a binned or reversed stack is refused
+    there), so a row fitted on the whole sensor at offset 0 holds for every
+    crop of rows, and a crop that loses ``r_ref`` or a column is refused here.
     """
     import numpy as np
     from geecs_data_utils.frames import Frame

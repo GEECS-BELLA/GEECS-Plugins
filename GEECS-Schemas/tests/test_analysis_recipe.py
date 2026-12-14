@@ -383,3 +383,15 @@ def test_a_capture_stack_does_not_apply_to_an_analysis_output():
                 },
             }
         )
+
+
+def test_sensor_offset_defaults_off_and_needs_the_capture_stack():
+    assert AnalysisRecipe.model_validate(CAMERA).input.sensor_offset is False
+    stack = {"kind": "camera", "format": "device_hdf5", "sensor_offset": True}
+    assert AnalysisRecipe.model_validate({**CAMERA, "input": stack}).input.sensor_offset
+    with pytest.raises(
+        ValidationError, match="sensor_offset .* needs format device_hdf5"
+    ):
+        AnalysisRecipe.model_validate(
+            {**CAMERA, "input": {"kind": "camera", "sensor_offset": True}}
+        )

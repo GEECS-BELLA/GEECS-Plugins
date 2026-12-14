@@ -65,6 +65,10 @@ Things to check in the preview:
 - **Is the input format right?** Cameras that save a stack per scan need
   `input.format: device_hdf5`; without it the run looks for per-shot files and
   reports "No file found for shot N".
+- **Does the camera's crop move?** With `input.sensor_offset: true` (stacks
+  only) each scan's frames are placed where the camera's crop put them on the
+  sensor, as the stack records it: write the `roi` in `units: axis`, sensor
+  pixels, and one recipe stays right whatever crop a scan was taken with.
 - **Does the trace need joining?** A spectrometer split across cameras uses
   `input.siblings` to join them into one trace before the steps run, and
   `input.stitch_at` (one cut per sibling, in the files' own x before `x_scale`, the segments listed from low x

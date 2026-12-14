@@ -1380,6 +1380,7 @@ Frames are camera images (2D).
 | `folder` | `str (optional)` | no | None | Data subfolder under scans/ScanNNN/ when it differs from the device (stitched or post-processed outputs in a sibling folder), or analysis:<folder> to read the per-shot files an earlier analysis wrote under analysis/ScanNNN/<folder>/ (analysis:<folder>/<series> when the folder holds several). |
 | `file_tail` | `str (optional)` | no | None | Filename suffix that identifies this device's files ('.png', '.txt', '_postprocessed.tsv'); unset uses the kind's default. |
 | `format` | `'per_shot_files' \| 'device_hdf5' (optional)` | no | None | 'device_hdf5' reads the per-device frame stack the PVA gateway's file plugin writes; a camera falls back to per-shot files when no stack can be mapped, a 'pva_stack' trace does not. |
+| `sensor_offset` | `bool` | no | False | Place each frame where its capture stack says it sits on the sensor (areaDetector's NDArrayDimOffset: the driver's MinX, MinY), so the frame's coordinates, an axis-unit roi and a measure's pixel coordinates are the sensor's whatever the camera's crop. Needs format device_hdf5; a stack that records no offset, or a frame read from per-shot files, is at (0, 0) as without this. |
 
 ### LineInput
 

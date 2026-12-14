@@ -172,6 +172,12 @@
           "default": null,
           "description": "'device_hdf5' reads the per-device frame stack the PVA gateway's file plugin writes; a camera falls back to per-shot files when no stack can be mapped, a 'pva_stack' trace does not.",
           "title": "Format"
+        },
+        "sensor_offset": {
+          "default": false,
+          "description": "Place each frame where its capture stack says it sits on the sensor (areaDetector's NDArrayDimOffset: the driver's MinX, MinY), so the frame's coordinates, an axis-unit roi and a measure's pixel coordinates are the sensor's whatever the camera's crop. Needs format device_hdf5; a stack that records no offset, or a frame read from per-shot files, is at (0, 0) as without this.",
+          "title": "Sensor Offset",
+          "type": "boolean"
         }
       },
       "title": "CameraInput",
