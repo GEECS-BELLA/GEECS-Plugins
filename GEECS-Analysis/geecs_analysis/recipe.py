@@ -36,7 +36,6 @@ from geecs_analysis.registry import (
 )
 from geecs_analysis.render.specs import FigureSpec
 from geecs_analysis.specs import Analysis
-from geecs_analysis.steps.background_frame import BackgroundFrameSpec
 from geecs_analysis.steps.roi import RoiSpec
 
 #: The published recipe reference: one card per step, measure and summary,
@@ -230,24 +229,47 @@ def _line_recipe(source: LineInput, analysis: Analysis, common: dict) -> Compile
 #: (the legacy beam convention), which no sensor offset survives.
 _AXES_RESETTING_MEASURES = frozenset({"beam", "hi_res_mag_cam"})
 
+#: The image steps that keep a placed frame in sensor coordinates: pointwise
+#: (a level, a clip), local filters (near a crop's edge they see the edge, as
+#: on any crop), connected objects, and the two that select in the frame's
+#: coordinates, ``roi`` and ``circular_mask``, in ``units: axis`` only. Every
+#: other step is refused under ``input.sensor_offset`` (a crosshair mask or a
+#: rotation about the array's centre, a vignette at a fixed origin, a bound
+#: background frame), and so is a new one until it is added here.
+_SENSOR_PLACED_STEPS = frozenset(
+    {
+        "background_constant",
+        "clip_above",
+        "clip_below",
+        "gaussian",
+        "median",
+        "zero_below",
+        "object_filter",
+        "roi",
+        "circular_mask",
+    }
+)
+_AXIS_UNIT_STEPS = frozenset({"roi", "circular_mask"})
+
 
 def _check_sensor_placed(analysis: Analysis) -> None:
     """Refuse what would not stay in sensor coordinates under ``input.sensor_offset``.
 
-    An index ``roi`` cuts by position, so it would keep other sensor rows at
-    every crop; a ``background_frame`` binds a frame in its own pixels, never
-    placed at its own scan's offset; the beam measures reset the axes.
+    Only :data:`_SENSOR_PLACED_STEPS` compile, ``roi`` and ``circular_mask``
+    in ``units: axis`` (an index one keeps other sensor pixels at every
+    crop); the axis-resetting beam measures are refused.
     """
     for spec in analysis.steps:
-        if isinstance(spec, RoiSpec) and spec.units == "index":
+        if spec.step not in _SENSOR_PLACED_STEPS:
             raise RecipeError(
-                "input.sensor_offset: write the roi in units: axis (sensor pixels); "
-                "an index roi keeps other sensor rows at every crop"
+                f"input.sensor_offset: the {spec.step} step would not keep the frame "
+                "in sensor coordinates (it depends on where the frame starts); the "
+                f"steps it allows: {', '.join(sorted(_SENSOR_PLACED_STEPS))}"
             )
-        if isinstance(spec, BackgroundFrameSpec):
+        if spec.step in _AXIS_UNIT_STEPS and spec.units != "axis":
             raise RecipeError(
-                "input.sensor_offset does not place a background_frame's frame at its "
-                "own scan's offset; use background_constant, or no sensor_offset"
+                f"input.sensor_offset: write the {spec.step} in units: axis (sensor "
+                "pixels); in index units it keeps other sensor pixels at every crop"
             )
     if analysis.measure.kind in _AXES_RESETTING_MEASURES:
         raise RecipeError(

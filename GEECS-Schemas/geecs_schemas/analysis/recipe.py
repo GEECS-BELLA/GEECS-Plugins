@@ -161,9 +161,10 @@ class CameraInput(_InputBase):
             "format device_hdf5 and a host that reads the scan's stack (a scan "
             "run, or a preview of a scan); any other host refuses the recipe. "
             "A stack that records no offset, or frames from per-shot files, are "
-            "at (0, 0). The analysis refuses an index-unit roi (write it in "
-            "units: axis, sensor pixels), a background_frame, and the beam "
-            "measures, none of which would stay in sensor coordinates."
+            "at (0, 0). The analysis allows only the steps that keep sensor "
+            "coordinates (levels, clips, gaussian, median, object_filter, and "
+            "roi and circular_mask in units: axis) and refuses the beam "
+            "measures."
         ),
     )
 

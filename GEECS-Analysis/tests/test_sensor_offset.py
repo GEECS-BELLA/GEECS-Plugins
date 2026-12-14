@@ -48,6 +48,30 @@ def test_without_the_option_the_frame_is_in_its_own_pixels():
             "background_frame",
         ),
         ([AXIS_ROI], {"kind": "beam"}, "beam measure resets"),
+        (
+            [{"step": "circular_mask", "center": [5, 5], "radius": 3}],
+            None,
+            "circular_mask in units: axis",
+        ),
+        (
+            [
+                {
+                    "step": "crosshair_mask",
+                    "center": [5, 5],
+                    "width": 4,
+                    "height": 4,
+                    "thickness": 1,
+                }
+            ],
+            None,
+            "crosshair_mask step",
+        ),
+        ([{"step": "rotate", "angle": 1.0}], None, "rotate step"),
+        (
+            [{"step": "vignette", "full_width": 10, "full_height": 10}],
+            None,
+            "vignette step",
+        ),
     ],
 )
 def test_what_would_leave_sensor_coordinates_is_refused(steps, measure, message):
@@ -55,3 +79,15 @@ def test_what_would_leave_sensor_coordinates_is_refused(steps, measure, message)
     doc = document(steps, measure, inputs=dark if "background" in message else None)
     with pytest.raises(RecipeError, match=message):
         compile_recipe(doc, allow_file_backgrounds=True)
+
+
+def test_the_steps_that_keep_sensor_coordinates_compile():
+    steps = [
+        {"step": "background_constant", "level": 1},
+        {"step": "median"},
+        {"step": "gaussian", "sigma": 1.0},
+        {"step": "zero_below", "level": 0},
+        {"step": "circular_mask", "center": [15, 5], "radius": 3, "units": "axis"},
+        AXIS_ROI,
+    ]
+    assert compile_recipe(document(steps)).sensor_offset
