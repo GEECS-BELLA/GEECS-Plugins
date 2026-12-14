@@ -33,7 +33,7 @@
       {% if day and scan %}<a class="btn sm ghost" href="{{ root }}/?day={{ day }}&amp;scan={{ scan }}{% if set %}&amp;set={{ set | urlencode }}{% endif %}">&larr; back to the plot</a>{% endif %}
     </div>
     <p class="hint">From the experiment's <code>column_descriptions.yaml</code> in the configs repo (edit it in the configurator), else from the analysis recipe that writes the column.
-      {% if not file %}This portal was started without a configs root, so nothing is described.{% endif %}</p>
+      {% if unread %}{{ unread[0] | upper }}{{ unread[1:] }}.{% endif %}</p>
     {% if error %}<p class="err">{{ error }}</p>{% endif %}
     {% set described = rows | selectattr("meaning") | list | length %}
     <div class="row">

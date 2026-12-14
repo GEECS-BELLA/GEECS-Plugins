@@ -53,7 +53,8 @@ class Meaning:
     #: ``current``, ``outdated`` or ``unused`` (the file's word; a recipe's
     #: columns are ``current``).
     status: str = "current"
-    #: Where it was written: ``"column descriptions"`` or ``"recipe <name>"``.
+    #: Where it was written: ``"column descriptions"`` or ``"recipe <folder>/<name>"``
+    #: (the recipe's path under the analyzers tree; the first in path order wins).
     source: str = ""
 
 
@@ -80,7 +81,11 @@ class _Watched:
                 logger.info("column meanings: cannot read the sources (%s)", exc)
                 return self._value
             if current != self._print:
-                self._value = self._build()
+                try:
+                    self._value = self._build()
+                except OSError as exc:
+                    logger.info("column meanings: cannot read the sources (%s)", exc)
+                    return self._value
                 self._print = current
             return self._value
 
@@ -99,15 +104,26 @@ class ColumnMeanings:
     def __init__(self, configs_root: Optional[Path], experiment: str):
         self.file: Optional[Path] = None
         self.analyzers: Optional[Path] = None
+        #: Why nothing is read, for the columns page; empty when the file is.
+        self.unread = ""
+
         if configs_root is not None:
             if experiment:
                 folder = STORAGE_ROOT_PATHS["experiment"].replace(
                     "<experiment>", experiment
                 )
                 self.file = Path(configs_root) / folder / COLUMN_DESCRIPTIONS_FILENAME
+            else:
+                self.unread = (
+                    "no experiment is configured, so only the analysis recipes "
+                    "describe columns"
+                )
             self.analyzers = (
                 Path(configs_root) / STORAGE_ROOT_PATHS["analysis"] / "analyzers"
             )
+        else:
+            self.unread = "this portal was started without a configs root, so nothing is described"
+
         self._hand = _Watched(self._file_print, self._read_file)
         self._recipes = _Watched(self._tree_print, self._read_recipes)
 
@@ -204,8 +220,19 @@ class ColumnMeanings:
             except Exception as exc:  # noqa: BLE001 — one bad recipe must not hide the rest
                 logger.debug("column meanings: skipping %s (%s)", path, exc)
                 continue
+            source = (
+                "recipe " + path.relative_to(self.analyzers).with_suffix("").as_posix()
+            )
             for column, text in columns.items():
-                found.setdefault(column, Meaning(text, source=f"recipe {path.stem}"))
+                kept = found.setdefault(column, Meaning(text, source=source))
+                if kept.text != text:
+                    logger.debug(
+                        "column meanings: %s is described by %s and %s; %s kept",
+                        column,
+                        kept.source,
+                        source,
+                        kept.source,
+                    )
         return found
 
 

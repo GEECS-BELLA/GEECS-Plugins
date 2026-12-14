@@ -168,7 +168,7 @@ def register(router: APIRouter, ctx: Context) -> None:
                 "set": name or "",
                 "error": error,
                 "rows": ctx.meanings.rows(columns),
-                "file": ctx.meanings.file,
+                "unread": ctx.meanings.unread,
             },
         )
 

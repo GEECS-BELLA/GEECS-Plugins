@@ -106,7 +106,7 @@ def test_a_recipe_column_takes_its_measure_s_words_unless_the_file_has_it(
 ) -> None:
     meanings = ColumnMeanings(described, EXPERIMENT)
     from_recipe = meanings.lookup("other_" + SCALAR)
-    assert from_recipe.source == "recipe other" and from_recipe.text
+    assert from_recipe.source == "recipe TST/other" and from_recipe.text
     assert meanings.lookup("cam_" + SCALAR).text == "Overridden here."
 
 
@@ -182,3 +182,24 @@ def test_the_pages_work_without_a_configs_root(share: Path, settings_dir: Path) 
     )
     assert bare.get("/?day=2026-10-02&scan=1&set=default").status_code == 200
     assert "without a configs root" in bare.get("/columns").text
+
+
+def test_without_an_experiment_the_recipes_still_describe(described: Path) -> None:
+    meanings = ColumnMeanings(described, "")
+    assert meanings.lookup("other_" + SCALAR) is not None
+    assert meanings.lookup("U_ICT charge") is None
+    assert "only the analysis recipes" in meanings.unread
+
+
+def test_an_unreadable_tree_keeps_what_was_read(
+    described: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    meanings = ColumnMeanings(described, EXPERIMENT)
+    assert meanings.lookup("Noted") is not None
+    write_analyzer(described, "newer", {"kind": "scalar_columns", "columns": []})
+
+    def broken(self):
+        raise OSError("share gone")
+
+    monkeypatch.setattr(ColumnMeanings, "_read_recipes", broken)
+    assert meanings.lookup("Noted").text == "Said in the job."

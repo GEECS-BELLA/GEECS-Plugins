@@ -78,7 +78,7 @@ CONSUMERS: dict[str, list[Consumer]] = {
     "column_descriptions": [
         _c(
             "Data Portal (column meanings beside its pickers, its columns page)",
-            _PER_REQUEST,
+            "on file change, checked at most every 30 s",
         )
     ],
     "scan_type": [
@@ -100,9 +100,21 @@ CONSUMERS: dict[str, list[Consumer]] = {
         _c("worker", "per apply (the scanner queues it)"),
         _c("Canopy's GEECS module", "per request, short cache (a screen button)"),
     ],
-    "analysis_recipe": [_c("ScanAnalysis (the portal's runs)", "per run")],
+    "analysis_recipe": [
+        _c("ScanAnalysis (the portal's runs)", "per run"),
+        _c(
+            "Data Portal (its columns' meanings)",
+            "on file change, checked at most every 30 s",
+        ),
+    ],
     "himg_job": [_c("ScanAnalysis (the portal's runs)", "per run")],
-    "scalar_job": [_c("ScanAnalysis (the portal's runs)", "per run")],
+    "scalar_job": [
+        _c("ScanAnalysis (the portal's runs)", "per run"),
+        _c(
+            "Data Portal (its columns' meanings)",
+            "on file change, checked at most every 30 s",
+        ),
+    ],
     "analysis_group": [_c("ScanAnalysis (the portal's runs)", "per run")],
 }
 
