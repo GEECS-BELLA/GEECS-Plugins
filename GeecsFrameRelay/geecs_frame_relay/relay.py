@@ -23,6 +23,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from importlib import resources
 from pathlib import Path
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from aiohttp import web
@@ -796,6 +797,28 @@ class Relay:
         headers["Access-Control-Expose-Headers"] = ", ".join(HEADERS)
         return headers
 
+    def preflight(
+        self, method: str
+    ) -> Callable[[web.Request], Awaitable[web.Response]]:
+        """An ``OPTIONS`` handler: the CORS preflight of a route served by ``method``.
+
+        Browsers send none for the contract's own requests (a plain GET, a
+        bodyless POST, no custom headers), but a page that adds a header or
+        a body type gets an answer rather than a 405. An origin not allowed is
+        403 (as on the route); the answer allows ``method`` and no request
+        headers beyond the CORS-safelisted ones, without credentials.
+        """
+
+        async def handler(request: web.Request) -> web.Response:
+            headers = self._cors(request)
+            headers["Allow"] = f"{method}, OPTIONS"
+            if "Access-Control-Allow-Origin" in headers:
+                headers["Access-Control-Allow-Methods"] = method
+                headers["Access-Control-Max-Age"] = "600"
+            return web.Response(status=204, headers=headers)
+
+        return handler
+
     async def get_frame(self, request: web.Request) -> web.StreamResponse:
         """``GET /frame/<camera>``: FRAME_CONTRACT.md."""
         headers = self._cors(request)
@@ -1079,6 +1102,9 @@ def make_app(
     app.router.add_get("/status", relay.get_status)
     app.router.add_get("/frame/{name}", relay.get_frame, allow_head=False)
     app.router.add_post("/release", relay.post_release)
+    app.router.add_route("OPTIONS", "/status", relay.preflight("GET"))
+    app.router.add_route("OPTIONS", "/frame/{name}", relay.preflight("GET"))
+    app.router.add_route("OPTIONS", "/release", relay.preflight("POST"))
     return app
 
 
