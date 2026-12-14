@@ -281,7 +281,22 @@ the frame's own pixels inside the hole bit for bit (they are ground truth),
 the fitted unscattered beam outside, shape-matched per direction on a ring
 just inside the edge and joined continuously by a term that decays over
 a few edge widths. Below `min_amplitude` the frame is returned unchanged
-with NaN scalars.
+with NaN scalars, and so is a shot whose fit r² is below `beam_min_r2`
+(0.3): no target or no charge, where the fit latches onto noise and hot
+pixels with an amplitude that can match a real beam's but an r² that
+cannot. The beam's position relative to the aperture is the **fitted**
+centre less the spec's hole centre (`beam_dx/dy_from_aperture`): the only
+estimate that stays unbiased when the hole clips the beam (the core
+centroid inside the hole, kept as the model-free
+`core_dx/dy_from_aperture`, is pulled toward the centre). The hole is
+fixed hardware and is never measured per shot: a small focused beam
+lights too little of its edge to place it. The position is trusted
+(`beam_trusted` 1) when the fit r² is at least `position_min_r2` (0.8)
+and the centre lies within the fit radius; otherwise the offsets are NaN
+but the reconstruction is still made (a real, structured beam fits
+poorly). `beam_outside_hole` marks a trusted centre outside the hole,
+placed from the clipped edge and the halo. Both are 0/1 scalars, never a
+bitfield, so a bin's mean is the fraction of its shots.
 
 The `discharge_delay` measure (`algorithms.discharge_delay`, new; the
 LabVIEW "open scope trace file and calc delay" VI without its

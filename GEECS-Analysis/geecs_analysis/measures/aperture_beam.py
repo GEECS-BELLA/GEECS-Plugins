@@ -9,6 +9,12 @@ per shot under the analysis folder (``-recon``) in the raw data's format.
 The hole and the scattering are hardware constants in the spec, in pixel
 indices of the processed frame (a ``roi`` step before this measure moves the
 hole's centre with it).
+
+The beam's offset from the hole is the fitted centre less the spec's hole
+centre (fixed hardware, never measured per shot), the one estimate the
+hole's clipping does not bias; ``beam_trusted`` says which shots'
+positions to trust. A shot whose fit explains next to nothing (``beam_min_r2``:
+no target, no charge) is returned unchanged.
 """
 
 from __future__ import annotations
@@ -36,6 +42,12 @@ SCALAR_DOCS: dict[str, str] = {
     "y_CoM": "Centroid of the reconstructed beam above the background, row, in frame coordinates",
     "recon_total": "Sum of the reconstructed image above the background, in counts",
     "edge_step_rms": "Rms over directions of the measured edge less the scaled beam there, in counts",
+    "beam_dx_from_aperture": "Fitted beam centre less the hole centre in the spec, x, in frame coordinates; NaN unless beam_trusted",
+    "beam_dy_from_aperture": "Fitted beam centre less the hole centre in the spec, y, in frame coordinates; NaN unless beam_trusted",
+    "core_dx_from_aperture": "Model-free cross-check, NaN unless beam_trusted: centroid of the beam's core (above half its in-hole peak) inside the hole less the hole centre, x; pulled toward the centre near the edge",
+    "core_dy_from_aperture": "Model-free cross-check, NaN unless beam_trusted: centroid of the beam's core (above half its in-hole peak) inside the hole less the hole centre, y; pulled toward the centre near the edge",
+    "beam_trusted": "1 when the beam position is trusted (fit r² at least position_min_r2, centre within the fit radius), else 0; its mean over shots is the fraction trusted",
+    "beam_outside_hole": "1 when the trusted beam centre lies outside the hole (placed from the clipped edge and the halo), else 0; NaN unless beam_trusted",
 }
 
 #: The reconstruction, per shot, under ``analysis/ScanNNN/<output name>-recon/``.
@@ -94,6 +106,17 @@ class ApertureBeamSpec(MeasureSpec):
         description="Below this fitted amplitude (counts) the frame is returned unchanged and the fit scalars are NaN.",
     )
 
+    position_min_r2: float = Field(
+        0.8,
+        le=1,
+        description="Below this fit r² the beam position is not trusted (offsets NaN, beam_trusted 0); the reconstruction is still made.",
+    )
+    beam_min_r2: float = Field(
+        0.3,
+        le=1,
+        description="Below this fit r² there is no beam (no target, no charge: the fit has latched onto noise): the frame is returned unchanged and its reconstruction scalars are NaN.",
+    )
+
     def emitted_scalars(self) -> frozenset[str]:
         """Every scalar is emitted on every shot (NaN when the beam is too weak)."""
         return frozenset(SCALAR_DOCS)
@@ -114,12 +137,46 @@ def _coordinate(axis, index: float) -> float:
     return float(values[end] + (index - end) * step)
 
 
+def _positions(model, filtered, fit, spec, xaxis, yaxis, notes) -> dict[str, float]:
+    """The beam's offset from the hole centre in the spec (fitted and core), and whether to trust it.
+
+    The hole is fixed hardware: its centre is the spec's, never measured on
+    the shot (a small beam lights too little of the edge to place it). An
+    untrusted position leaves both offsets NaN.
+    """
+    import numpy as np
+
+    rho = float(model.rho(np.float64(fit.x0), np.float64(fit.y0)))
+    if not (np.isfinite(fit.r2) and fit.r2 >= spec.position_min_r2) or not (
+        rho < spec.fit_radius
+    ):
+        notes.append(
+            f"Beam position not trusted: fit r² {fit.r2:.2f}, "
+            f"centre at {rho:.2f} of the hole's radius"
+        )
+        return {"beam_trusted": 0.0}
+    hx, hy = _coordinate(xaxis, spec.hole_x), _coordinate(yaxis, spec.hole_y)
+    out = {
+        "beam_trusted": 1.0,
+        "beam_outside_hole": float(rho >= 1),
+        "beam_dx_from_aperture": _coordinate(xaxis, fit.x0) - hx,
+        "beam_dy_from_aperture": _coordinate(yaxis, fit.y0) - hy,
+    }
+    cx, cy = model.core_centroid(filtered, fit.background)
+    if np.isfinite(cx) and np.isfinite(cy):
+        out["core_dx_from_aperture"] = _coordinate(xaxis, cx) - hx
+        out["core_dy_from_aperture"] = _coordinate(yaxis, cy) - hy
+    return out
+
+
 @measure(ApertureBeamSpec, ndim={2}, analysis_images=ANALYSIS_IMAGES)
 def aperture_beam(frame: Frame, spec: ApertureBeamSpec) -> Measurement:
     """Fit the beam, reconstruct the frame outside the hole, and measure the reconstruction.
 
     The frame inside the hole is returned bit for bit (as float64); the
     hole's outline is drawn as segments and the fitted centre as a marker.
+    A shot below ``min_amplitude`` or ``beam_min_r2`` (no beam) is returned
+    unchanged, its offsets and reconstruction scalars NaN.
     """
     import numpy as np
 
@@ -155,6 +212,23 @@ def aperture_beam(frame: Frame, spec: ApertureBeamSpec) -> Measurement:
             f"Fitted amplitude {fit.amplitude:.3g} below {spec.min_amplitude:g}: "
             "frame returned unchanged"
         )
+        scalars["beam_trusted"] = 0.0
+        out = Frame(image, frame.axes, frame.shot, frame.unit, frame.label)
+        return Measurement(scalars, out, tuple(overlays), tuple(notes))
+    if not (np.isfinite(fit.r2) and fit.r2 >= spec.beam_min_r2):
+        # No target, no charge: the fit has latched onto noise and hot pixels
+        # (its amplitude can match a real beam's; its r² cannot). Paint no
+        # beam outside the hole; keep what says why.
+        scalars.update(
+            beam_amplitude=fit.amplitude,
+            background=fit.background,
+            fit_r2=fit.r2,
+            beam_trusted=0.0,
+        )
+        notes.append(
+            f"Fit r² {fit.r2:.2f} below {spec.beam_min_r2:g}: no beam, "
+            "frame returned unchanged"
+        )
         out = Frame(image, frame.axes, frame.shot, frame.unit, frame.label)
         return Measurement(scalars, out, tuple(overlays), tuple(notes))
     reconstruction, info = model.reconstruct(
@@ -176,6 +250,7 @@ def aperture_beam(frame: Frame, spec: ApertureBeamSpec) -> Measurement:
         recon_total=total,
         edge_step_rms=info["edge_step_rms"],
     )
+    scalars.update(_positions(model, filtered, fit, spec, xaxis, yaxis, notes))
     if total > 0:
         scalars.update(
             inside_fraction=float(signal[model.inside].sum() / total),

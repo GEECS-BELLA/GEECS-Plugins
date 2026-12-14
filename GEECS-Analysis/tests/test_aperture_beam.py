@@ -103,7 +103,8 @@ def test_a_weak_shot_is_returned_unchanged_with_nan_scalars():
     image = np.random.default_rng(1).normal(5, 1, SHAPE)
     result = aperture_beam(Frame.from_array(image), spec(min_amplitude=100))
     assert np.array_equal(result.frame.data, image)
-    assert all(np.isnan(v) for v in result.scalars.values())
+    assert result.scalars["beam_trusted"] == 0
+    assert all(np.isnan(v) for k, v in result.scalars.items() if k != "beam_trusted")
     assert any("below 100" in note for note in result.notes)
 
 
@@ -116,3 +117,101 @@ def test_the_measure_declares_its_analysis_image():
 def test_an_analysis_image_suffix_is_part_of_one_folder_name(suffix):
     with pytest.raises(ValueError):
         AnalysisImage(suffix)
+
+
+# -- the beam's position relative to the aperture -------------------------
+
+
+def test_the_position_from_the_aperture_is_the_fitted_centre_less_the_hole():
+    result = aperture_beam(Frame.from_array(screen(noise=2.0)), spec())
+    s = result.scalars
+    assert s["beam_dx_from_aperture"] == pytest.approx(TRUTH.x0 - HOLE.x, abs=0.5)
+    assert s["beam_dy_from_aperture"] == pytest.approx(TRUTH.y0 - HOLE.y, abs=0.5)
+    assert s["beam_trusted"] == 1 and s["beam_outside_hole"] == 0
+    # the core centroid inside the hole: near the truth, pulled a little toward the centre
+    assert s["core_dx_from_aperture"] == pytest.approx(TRUTH.x0 - HOLE.x, abs=3)
+    assert s["core_dy_from_aperture"] == pytest.approx(TRUTH.y0 - HOLE.y, abs=3)
+    assert abs(s["core_dy_from_aperture"]) < abs(TRUTH.y0 - HOLE.y)
+
+
+def test_a_beam_centred_outside_the_hole_keeps_its_position_and_is_flagged():
+    """The core centroid is held inside the hole; the fit is not, and says the centre is outside."""
+    outside = BeamFit(800.0, HOLE.x, HOLE.y - 40.0, 14.0, 10.0, 6.0, 1.0)
+    s = aperture_beam(Frame.from_array(screen(outside, noise=2.0)), spec()).scalars
+    assert s["beam_dy_from_aperture"] == pytest.approx(-40.0, abs=1.0)
+    assert -32 < s["core_dy_from_aperture"] < -20
+    assert s["beam_trusted"] == 1 and s["beam_outside_hole"] == 1
+
+
+def test_hot_pixels_and_x_ray_hits_do_not_move_the_position():
+    clean = screen(noise=2.0)
+    hit = clean.copy()
+    rng = np.random.default_rng(3)
+    for y, x in zip(rng.integers(5, 155, 40), rng.integers(5, 115, 40)):
+        hit[y : y + rng.integers(1, 3), x : x + rng.integers(1, 3)] = 60000.0
+    a = aperture_beam(Frame.from_array(clean), spec()).scalars
+    b = aperture_beam(Frame.from_array(hit), spec()).scalars
+    for key in ("beam_dx_from_aperture", "beam_dy_from_aperture"):
+        assert b[key] == pytest.approx(a[key], abs=0.3)
+    for key in ("core_dx_from_aperture", "core_dy_from_aperture"):
+        assert b[key] == pytest.approx(a[key], abs=0.5)
+
+
+def test_no_beam_returns_the_frame_unchanged_with_no_position():
+    """No target: the fit latches onto noise, whatever its amplitude; its r² is what says so."""
+    rng = np.random.default_rng(4)
+    image = rng.normal(5, 2, SHAPE)
+    for y, x in zip(rng.integers(0, 160, 30), rng.integers(0, 120, 30)):
+        image[y, x] = 5000.0  # hot pixels, as on the real camera's no-target frames
+    result = aperture_beam(Frame.from_array(image), spec())
+    s = result.scalars
+    assert s["fit_r2"] < 0.3
+    assert np.array_equal(result.frame.data, image)
+    assert np.isnan(s["beam_dx_from_aperture"]) and np.isnan(s["core_dx_from_aperture"])
+    assert np.isnan(s["x_CoM"]) and np.isnan(s["beam_outside_hole"])
+    assert s["beam_trusted"] == 0
+    assert any("no beam" in note for note in result.notes)
+
+
+def test_a_poorly_fitted_real_beam_keeps_its_reconstruction_but_not_its_position():
+    """Two lobes: a real beam the Gaussian fits badly (r² between the two gates)."""
+    lobe = BeamFit(800.0, HOLE.x - 15, HOLE.y, 5.0, 5.0, 6.0, 1.0)
+    other = BeamFit(800.0, HOLE.x + 15, HOLE.y, 5.0, 5.0, 0.0, 1.0)
+    image = screen(lobe, noise=2.0) + model().screen(other)
+    result = aperture_beam(Frame.from_array(image), spec())
+    s = result.scalars
+    assert 0.3 <= s["fit_r2"] < 0.8
+    assert s["beam_trusted"] == 0 and np.isnan(s["beam_dx_from_aperture"])
+    assert np.isfinite(s["recon_total"]) and np.isfinite(s["x_CoM"])
+    assert any("not trusted" in note for note in result.notes)
+
+
+def test_a_centre_beyond_the_fit_radius_is_not_trusted():
+    s = aperture_beam(
+        Frame.from_array(screen(noise=2.0)), spec(fit_radius=1.05)
+    ).scalars
+    # the true centre sits at 0.79 of the hole's radius: inside 1.05, so trusted ...
+    assert s["beam_trusted"] == 1
+    far = BeamFit(800.0, HOLE.x, HOLE.y - 75.0, 14.0, 10.0, 6.0, 1.0)
+    s = aperture_beam(Frame.from_array(screen(far, noise=2.0)), spec()).scalars
+    # ... and one fitted beyond the fit radius (75 px off a 28 px hole) is not
+    assert s["beam_trusted"] == 0 and np.isnan(s["beam_dy_from_aperture"])
+
+
+def test_a_hole_outside_the_frame_does_not_raise():
+    """A misconfigured hole (an roi cropped it away): no position, no exception."""
+    s = aperture_beam(
+        Frame.from_array(screen(noise=2.0)), spec().model_copy(update={"hole_x": 300.0})
+    ).scalars
+    assert np.isnan(s["core_dx_from_aperture"])
+
+
+def test_calibrated_axes_carry_the_offset_into_frame_units():
+    axes = (Axis(np.arange(SHAPE[0]) * 0.5), Axis(np.arange(SHAPE[1]) * 0.5 + 10))
+    s = aperture_beam(Frame(screen(), axes), spec()).scalars
+    assert s["beam_dx_from_aperture"] == pytest.approx(
+        (TRUTH.x0 - HOLE.x) * 0.5, abs=0.3
+    )
+    assert s["beam_dy_from_aperture"] == pytest.approx(
+        (TRUTH.y0 - HOLE.y) * 0.5, abs=0.3
+    )
