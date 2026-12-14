@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import ssl
 import sys
 from pathlib import Path
 
@@ -64,13 +65,35 @@ def _serve(args: argparse.Namespace) -> int:
             settings.relay.lab_nic,
         )
         return 2
+    tls = tls_context(settings.relay.tls_cert, settings.relay.tls_key)
+    log.info(
+        "serving %s on %s:%d",
+        "HTTPS" if tls else "plain HTTP (development: no tls_cert)",
+        settings.relay.bind,
+        settings.relay.port,
+    )
     web.run_app(
         make_app(settings, link_mbps=link),
         host=settings.relay.bind,
         port=settings.relay.port,
         access_log=None,
+        ssl_context=tls,
     )
     return 0
+
+
+def tls_context(cert: Path | None, key: Path | None) -> ssl.SSLContext | None:
+    """The server's TLS context (TLS 1.2 or later), or None for plain HTTP.
+
+    An unreadable or mismatched pair raises (``OSError`` or ``ssl.SSLError``),
+    so ``serve`` refuses to start rather than fall back to plain HTTP.
+    """
+    if cert is None or key is None:
+        return None
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(cert, key)
+    return context
 
 
 def main(argv: list[str] | None = None) -> int:

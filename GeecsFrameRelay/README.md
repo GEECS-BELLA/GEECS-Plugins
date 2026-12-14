@@ -76,6 +76,17 @@ viewer page (not an operator surface), `GET /status` what the relay holds
 measured gzip ratio),
 `GET /frame/<camera>` a frame, `POST /release?viewer=<id>` a release.
 
+**HTTPS** (rule 3): with `tls_cert` and `tls_key` in the settings (PEM, the
+chain leaf first), `serve` serves TLS 1.2 or later and refuses to start on a
+pair it cannot load, rather than fall back to plain HTTP. Without them it
+serves plain HTTP, for development: a page served over HTTPS cannot fetch
+from it. A browser page on another origin is served only when its `Origin`
+is in `origins`, exactly as the browser sends it (`https://host`, no path or
+trailing slash; the settings refuse any other shape); `OPTIONS` preflights
+are answered for those origins. The certificate is the host's: the facility
+issues it from its internal CA, naming the host as pages address it; it is
+read at start, so a renewal restarts the relay.
+
 ## Deploy
 
 A container per camera host, under a fixed CPU limit (rule 8), built on the
