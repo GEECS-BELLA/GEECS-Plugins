@@ -20,6 +20,8 @@
     const opInput = $("operator"), dialog = $("hazard-dialog");
     opInput.value = window.GeecsOperator.get(); // the name every surface shares (theme-boot.js)
     opInput.addEventListener("change", () => window.GeecsOperator.set(opInput.value));
+    // another window's change of the shared name (the camera's main page, for its pop-out, which shows no box)
+    if (window.addEventListener) window.addEventListener("storage", () => { if (document.activeElement !== opInput) opInput.value = window.GeecsOperator.get(); });
     const sayIn = (out) => (word, text, detail) => { if (!out) return; out.dataset.state = S.outcomeState(word); out.textContent = text; out.title = detail || ""; };
     const hazardsOf = (pairs) => C.hazards(pairs, Object.fromEntries(pairs.map(([role, , axis]) => [role, page.entry(role, axis)])));
     const named = (role, axis) => (axis ? `${axis} · ${role}` : role);
@@ -37,7 +39,12 @@
     const run = C.single(async (pairs, confirmed = false, opts = {}) => {
       const say = sayIn(opts.out || $("write-out"));
       const operator = opInput.value.trim();
-      if (!operator) { opInput.focus(); say("unknown", "unsent · name yourself in the header first"); return false; }
+      if (!operator) {
+        const popout = !!(document.body && document.body.classList && document.body.classList.contains("popout")); // the camera's pop-out: no header of its own
+        if (!popout) opInput.focus();
+        say("unknown", popout ? "unsent · name yourself on the camera's main page first" : "unsent · name yourself in the header first");
+        return false;
+      }
       changed();
       try {
         const marked = hazardsOf(pairs);

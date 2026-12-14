@@ -4,6 +4,10 @@
 // dialog: it changes what scans save) and the lineouts and histogram (the on-request arrays, polled only while
 // the plots are open) are the camera's own. Each control is a family role: filled from Hare, enabled on the
 // module's word (camera_rules.js's control), written once through the module's put route, its outcome shown.
+// Each crosshair's group (issue 1589) is the rail's controls (shown, name, x, y, shape) and two of the page's own: the
+// arms' radii (half OVER1's SizeX / SizeY: a typed radius writes twice it, on Enter, Esc drops it) and one colour
+// picker writing its Red, Green and Blue as one list; each struck through like the rail's on the module's words.
+// The header's Collapse all / Expand all closes or opens every fold of the page (the rail's groups, the readings).
 (function () {
   "use strict";
   const P = window.GeecsDevicePage, R = window.GeecsCameraRules, V = window.GeecsCameraView;
@@ -31,7 +35,80 @@
     $("cam-roi-full").disabled = !roiOk("min_x") || !(V.value("max_x") > 0);
     $("roi-full").disabled = !roiOk("roi_minx") || !V.frameSize()[0]; // no full frame while the geometry is unknown
   }
-  V.hooks.push(fill, rail.fill); // a write's start and end: the controls disabled, then enabled
+  // ---- each crosshair's radii and colour: filled unless focused or a draft, enabled on the module's word
+  const KIT = JSON.parse($("kit-state").textContent);
+  const radii = [...document.querySelectorAll("[data-radius-role]")], colours = [...document.querySelectorAll("[data-colour]")];
+  const rgbRoles = (el) => ["r", "g", "b"].map((k) => `crosshair${el.dataset.colour}_${k}`);
+  function mark(el, roles) { // struck through, the module's words in the tooltip and (for a screen reader) beside it
+    const field = el.closest(".field"), words = roles.map((role) => [roles.length > 1 ? role.split("_").pop() : "", P.word(role)]);
+    const d = window.GeecsDeviceRules.deadField(words, KIT);
+    field.classList.toggle("dead", d.dead);
+    field.querySelector("label").title = d.why;
+    field.querySelector(".word").textContent = d.why || P.word(roles[0]);
+  }
+  function fillCrosshairs() {
+    for (const el of radii) {
+      const role = el.dataset.radiusRole, c = R.control(P.view(), P.entry(role), V.busy()), r = R.radius(V.value(role));
+      el.disabled = !c.enabled;
+      el.title = c.why;
+      if (!focused(el) && !el.dataset.draft && r !== null) el.value = String(r);
+      mark(el, [role]);
+    }
+    for (const el of colours) {
+      const roles = rgbRoles(el), c = R.control(P.view(), P.entry(roles[0]), V.busy());
+      el.disabled = !c.enabled || roles.some((role) => !P.entry(role));
+      el.title = c.why;
+      if (!focused(el) && roles.every((role) => typeof V.value(role) === "number")) el.value = R.crosshairColour(...roles.map(V.value));
+      mark(el, roles);
+    }
+  }
+  for (const el of radii) {
+    el.addEventListener("input", () => { el.dataset.draft = "1"; });
+    el.addEventListener("keydown", async (ev) => {
+      if (ev.key === "Escape") { delete el.dataset.draft; el.blur(); fillCrosshairs(); return; }
+      if (ev.key !== "Enter" || !el.dataset.draft) return;
+      ev.preventDefault();
+      const size = R.sizeOf(el.value);
+      if (size === null) { $("write-out").dataset.state = "unknown"; $("write-out").textContent = "unsent · the radius is not a number of pixels"; return; }
+      if ((await send([[el.dataset.radiusRole, size]])) === true) delete el.dataset.draft; // refused or unsent: the draft stays, to fix or drop
+      fillCrosshairs();
+    });
+  }
+  // the picker's `change` is its chosen colour (its `input` fires while dragging): one list, Red, Green, Blue
+  for (const el of colours) {
+    el.addEventListener("change", async () => {
+      const rgb = R.rgbOf(el.value);
+      if (rgb) await send(rgbRoles(el).map((role, i) => [role, rgb[i]]));
+      el.blur();
+      fillCrosshairs();
+    });
+  }
+  // One button in the device's header closes every fold (the rail's groups and the readings) or, all closed, opens
+  // them; its word follows the folds, however each was last opened or closed.
+  const foldAll = $("fold-all"), folds = [...document.querySelectorAll("#camera details.fold")];
+  if (foldAll && folds.length) {
+    const word = () => { foldAll.textContent = folds.some((d) => d.open) ? "Collapse all" : "Expand all"; };
+    foldAll.addEventListener("click", () => { const open = !folds.some((d) => d.open); for (const d of folds) d.open = open; word(); });
+    for (const d of folds) d.addEventListener("toggle", word);
+    word();
+  } else if (foldAll) foldAll.hidden = true;
+  // Pop out: this camera alone in a small window of its own (`?window=1`), sized to the frame at about 480 px
+  // high beside a narrow rail; one window per camera, raised again if already open. Inside it (`popout` on
+  // <body>) every fold but Acquisition starts closed, and the button is out of sight.
+  const popOut = $("pop-out"), popout = document.body.classList.contains("popout");
+  if (popOut && !popout) {
+    popOut.addEventListener("click", () => {
+      const [w, h] = V.frameSize(), aspect = w > 0 && h > 0 ? w / h : 4 / 3;
+      const ih = 480, width = Math.round(250 + ih * aspect + 60), height = ih + 205;
+      const win = window.open(popOut.dataset.url, `camera-${document.querySelector("main.device").dataset.device}`, `popup,width=${width},height=${height}`);
+      if (win) win.focus();
+    });
+  }
+  if (popout) {
+    for (const d of folds) d.open = d.dataset.title === "Acquisition";
+    if (foldAll) foldAll.textContent = folds.some((d) => d.open) ? "Collapse all" : "Expand all";
+  }
+  V.hooks.push(fill, rail.fill, fillCrosshairs); // a write's start and end: the controls disabled, then enabled
   for (const el of roiFields) el.addEventListener("input", () => { roiDraft = true; $("cam-roi-revert").hidden = false; });
 
   // ---- the camera ROI: one draft of four fields, applied behind the dialog (it changes what scans save)

@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from tests._node import call_all, needs_node, run
+import ast
+import re
+from pathlib import Path
+
+from tests._node import STATIC, call_all, needs_node, run
 
 VIEW = {"ok": True, "state": "live", "roles": {}}
 W = {"role": "exposure", "writable": True, "locked": True}
@@ -448,6 +452,75 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ("whole: a typed number, rounded", "whole", [" 12.6 "], 13),
     ("whole: empty writes nothing", "whole", [""], None),
     ("number: not a number writes nothing", "number", ["abc"], None),
+    # a crosshair's look (#1589): the radius shown is half OVER1's size, a typed one writes twice it
+    ("radius: half the stored size", "radius", [21], 10.5),
+    ("radius: unread is none", "radius", [None], None),
+    ("size of: twice the radius, whole", "sizeOf", [" 10.5 "], 21),
+    ("size of: 0 is a size", "sizeOf", ["0"], 0),
+    ("size of: negative is unsent", "sizeOf", ["-2"], None),
+    ("size of: junk is unsent", "sizeOf", ["ten"], None),
+    ("size of: empty is unsent", "sizeOf", [""], None),
+    ("colour: the three bytes, clamped", "crosshairColour", [255, 128, 300], "#ff80ff"),
+    ("colour: an unread byte is 0", "crosshairColour", [None, 16, 1], "#001001"),
+    ("rgb of: a picker's value", "rgbOf", ["#FF8000"], [255, 128, 0]),
+    ("rgb of: anything else is none", "rgbOf", ["red"], None),
+    (
+        "fit window: the box's width and height back, what stands round it kept",
+        "windowFor",
+        [
+            {
+                "box": [500, 475],
+                "native": False,
+                "inner": [800, 700],
+                "pane": 520,
+                "cap": 475,
+                "page": 690,
+            }
+        ],
+        [782, 700],
+    ),
+    (
+        "fit window: a box narrower than its cap allows trims the window",
+        "windowFor",
+        [
+            {
+                "box": [400, 380],
+                "native": False,
+                "inner": [800, 700],
+                "pane": 520,
+                "cap": 475,
+                "page": 690,
+            }
+        ],
+        [682, 605],
+    ),
+    (
+        "fit window: at 1:1 the page's own height",
+        "windowFor",
+        [
+            {
+                "box": [1034, 982],
+                "native": True,
+                "inner": [800, 700],
+                "pane": 520,
+                "cap": 0,
+                "page": 1300,
+            }
+        ],
+        [1316, 1300],
+    ),
+    (
+        "native box: a wide frame, its margin at least 16 px a side",
+        "nativeBox",
+        [1000, 500],
+        [1064, 532],
+    ),  # fmt: skip
+    (
+        "native box: a tall frame, its margin at least 16 px a side",
+        "nativeBox",
+        [500, 1000],
+        [532, 1064],
+    ),  # fmt: skip
 ]
 
 
@@ -456,6 +529,24 @@ def test_every_row() -> None:
     got = call_all("camera_rules.js", [(fn, args) for _, fn, args, _ in ROWS])
     wrong = [(name, want, have) for (name, _, _, want), have in zip(ROWS, got) if have != want]  # fmt: skip
     assert not wrong, wrong
+
+
+@needs_node
+def test_the_binary_map_is_nis_table_stepped() -> None:
+    """NI Vision's Binary palette (IMAQ Vision Concepts Manual, Table 2-1): 0 black, 255 white, 1..254 cycling 15 colours, never blended; through the levels like any map."""
+    table = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255), (0, 255, 255), (255, 127, 0), (255, 0, 127), (127, 255, 0), (127, 0, 255), (0, 127, 255), (0, 255, 127), (255, 127, 127), (127, 255, 127), (127, 127, 255)]  # fmt: skip
+    flat, levelled, known = call_all("camera_rules.js", [("lut", ["binary", "linear", 0, 255]), ("lut", ["binary", "linear", 100, 200]), ("knownMap", ["binary"])])  # fmt: skip
+
+    def rgb(lut: list[int], v: int) -> tuple[int, ...]:
+        return tuple(lut[3 * v : 3 * v + 3])
+
+    assert (
+        rgb(flat, 0) == (0, 0, 0)
+        and rgb(flat, 255) == (255, 255, 255)
+        and known is True
+    )
+    assert [rgb(flat, v) for v in range(1, 16)] == table and rgb(flat, 16) == table[0] and rgb(flat, 254) == table[(254 - 1) % 15]  # fmt: skip
+    assert rgb(levelled, 100) == (0, 0, 0) and rgb(levelled, 200) == (255, 255, 255) and rgb(levelled, 150) == table[(128 - 1) % 15]  # fmt: skip
 
 
 @needs_node
@@ -594,3 +685,30 @@ for (const name of ["None","Rot90","Rot180","Rot270","Mirror","Rot90Mirror","Rot
 console.log(true);
 """,
     )
+
+
+_TABLES = (
+    Path(__file__).resolve().parents[2]
+    / "GEECS-Data-Utils/geecs_data_utils/io/colour_tables.py"
+)
+
+
+def _js_tables() -> dict[str, str]:
+    """camera_rules.js's LABVIEW tables, each its concatenated string literals."""
+    block = re.search(r"const LABVIEW = \{(.*?)\n  \};", (STATIC / "camera_rules.js").read_text(), re.S).group(1)  # fmt: skip
+    return {name: "".join(re.findall(r'"([0-9a-f]*)"', body)) for name, body in re.findall(r"(\w+):\s*((?:\s*\"[0-9a-f]*\"\s*\+?)+),", block)}  # fmt: skip
+
+
+def test_the_labview_tables_are_the_portals() -> None:
+    """The page's LabVIEW maps are GEECS-Data-Utils' tables (#1256), byte for byte: read from its source, never imported (the Control Room does not depend on it)."""
+    tree = ast.parse(_TABLES.read_text())
+    tables = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "TABLES")  # fmt: skip
+    assert _js_tables() == tables
+
+
+@needs_node
+def test_a_labview_map_runs_end_to_end() -> None:
+    """A LabVIEW table is a map like the others: its first colour at black, its last at white."""
+    low, wby = call_all("camera_rules.js", [("lut", ["enhance_low", "linear", 0, 255]), ("lut", ["white_blue_yellow", "linear", 0, 4095, 4095])])  # fmt: skip
+    assert low[:3] == [255, 255, 255] and low[-3:] == [255, 0, 0]
+    assert len(wby) == 4096 * 3 and wby[:3] == [250, 250, 250] and wby[-3:] == [255, 253, 197]  # fmt: skip

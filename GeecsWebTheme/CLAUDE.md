@@ -253,7 +253,11 @@ attribute, never a class.
 severity but *who wrote this*, because the logbook already separates what an
 analyzer wrote from what a person wrote and the scanner will want the same
 for agent-submitted actions. Colour is never the only carrier: every chip is
-a dot **and** a word.
+a dot **and** a word. One accepted dense variant, the Control Room camera
+page's compact rail (GeecsControlRoom/CLAUDE.md): no dot, the word kept for a
+screen reader, and a value's label struck through while it is not live, the
+words in its tooltip. The strike carries the state without colour, so the rule
+holds; a second surface wanting it should make it a kit class first.
 
 Every pane owes five states: `loading · empty · error · stale · denied`.
 `stale` is the one that matters for hardware — a live number that silently

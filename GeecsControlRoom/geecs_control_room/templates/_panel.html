@@ -17,6 +17,12 @@
   A `grid` group draws its short controls as compact labelled cells. Every
   control carries its role (and axis); device_rail.js fills it from Hare,
   enables it on the module's word and writes it through device_writes.js.
+  `skip` names roles a page draws itself (the camera's crosshairs): left off
+  the rail, and a group with nothing else left out. `fold` draws each group
+  as the kit's `details.fold` (open; its heading the summary, its title in
+  `data-title`), so a page can close the groups it is not using.
+  Called with a `call` block, the rail puts the caller's markup for a group
+  (given the group's title) at the group's end: a page's own tools for it.
   A screen's `group` widget draws one group with `rail` and the panel's
   readings with `readings` (its ids under the widget's `prefix`, its label
   the first group's `title`).
@@ -52,13 +58,15 @@
   </div></div>
 {%- endmacro %}
 
-{% macro rail(panel, specs, axis=none, prefix="c", title=none) -%}
-{% for group in panel.rail %}{% set g = loop.index %}
-<section class="group{% if group.layout == 'grid' %} grid-cells{% endif %}" data-roles="{{ group.roles | tojson | forceescape }}">
-  <h4>{{ title if title and loop.first else group.title }}</h4>
+{% macro rail(panel, specs, axis=none, prefix="c", title=none, skip=(), fold=false) -%}
+{% for group in panel.rail %}{% set g = loop.index %}{% if group.roles | reject("in", skip) | list %}{% set heading = title if title and loop.first else group.title %}
+{% if fold %}<details class="group fold{% if group.layout == 'grid' %} grid-cells{% endif %}" data-roles="{{ group.roles | tojson | forceescape }}" data-title="{{ group.title }}" open>
+  <summary><h4>{{ heading }}</h4></summary>{% else %}<section class="group{% if group.layout == 'grid' %} grid-cells{% endif %}" data-roles="{{ group.roles | tojson | forceescape }}">
+  <h4>{{ heading }}</h4>{% endif %}
   <div class="row">{% for r in group.roles if r not in panel.inside %}{% set id = prefix ~ "-" ~ (axis ~ "-" if axis else "") ~ g ~ "-" ~ loop.index %}
-    {% if r in panel.tweak %}{{ tweak(specs[r], panel.tweak[r], specs, id, axis) }}{% else %}{{ control(specs[r], id, panel.buttons.get(r), axis) }}{% endif %}{% endfor %}</div>
-</section>{% endfor %}
+    {% if r in skip %}{% elif r in panel.tweak %}{{ tweak(specs[r], panel.tweak[r], specs, id, axis) }}{% else %}{{ control(specs[r], id, panel.buttons.get(r), axis) }}{% endif %}{% endfor %}</div>
+{% if caller is defined %}{{ caller(group.title) }}{% endif %}
+{% if fold %}</details>{% else %}</section>{% endif %}{% endif %}{% endfor %}
 {%- endmacro %}
 
 {% macro readings(panel, specs, axis=none) -%}

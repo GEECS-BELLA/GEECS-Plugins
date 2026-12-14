@@ -51,7 +51,7 @@
   }
   try {
     const s = JSON.parse(localStorage.getItem(storeKey) || "null");
-    if (s) { stored = s; if (R.MAPS[s.cmap]) cmapSel.value = s.cmap; scaleSel.value = s.scale || "linear"; autoLive.checked = !!s.auto; }
+    if (s) { stored = s; if (R.knownMap(s.cmap)) cmapSel.value = s.cmap; scaleSel.value = s.scale || "linear"; autoLive.checked = !!s.auto; }
   } catch (_) { /* nothing remembered */ }
   showLevels();
 
@@ -111,8 +111,31 @@
   function sized() {
     if (!lum) return; // between modes: the last frame's geometry holds, so a toggle keeps the view
     const [nw, nh] = geometry ? [geometry.width, geometry.height] : R.imageSize(fw, fh, value("width"), value("height"), raw);
-    if (nw !== iw || nh !== ih) { iw = nw; ih = nh; if (!view.moved) fit(); }
+    if (nw !== iw || nh !== ih) {
+      iw = nw; ih = nh;
+      hug();
+      if (!view.moved) fit();
+    }
   }
+
+  // ---- the box takes the frame's shape: as high as the window allows (camera.css's max-height, the cap), as
+  // wide as that makes it, narrower when the pane is; no band of empty box around the image. The resize
+  // observer then refits the image; the pane's and the window's resizes size the box again.
+  // A sized box (`sizedAt`, a zoom: 1 at 1:1, else the zoom Fit window found) is the image's size at that zoom
+  // plus the fit margin, whatever the window (class `native`): the image panel
+  // then scrolls sideways and the page down, so every pixel can be seen at 100 %.
+  let sizedAt = null;
+  function hug() {
+    if (!(iw > 0 && ih > 0)) return;
+    viewport.classList.add("hug");
+    viewport.classList.toggle("native", sizedAt !== null);
+    viewport.style.aspectRatio = `${iw} / ${ih}`;
+    if (sizedAt !== null) { viewport.style.width = `${Math.ceil(R.nativeBox(iw * sizedAt, ih * sizedAt)[0])}px`; return; }
+    const cap = parseFloat(getComputedStyle(viewport).maxHeight) || 600, room = viewport.closest(".pane").clientWidth - 2;
+    viewport.style.width = `${Math.max(120, Math.min(room, cap * iw / ih))}px`;
+  }
+  window.addEventListener("resize", hug);
+  new ResizeObserver(hug).observe(viewport.closest(".pane"));
 
   // ---- the viewer
   const toView = (x, y) => R.toView(view, x, y), toImage = (x, y) => R.toImage(view, x, y);
@@ -138,16 +161,20 @@
     const dpr = window.devicePixelRatio || 1, r = viewport.getBoundingClientRect();
     vw = r.width; vh = r.height;
     canvas.width = Math.round(vw * dpr); canvas.height = Math.round(vh * dpr);
-    if (!view.moved) fit(); else draw();
+    if (sizedAt !== null) centredAt(sizedAt); // the box is the image's size at that zoom: kept so, centred
+    else if (!view.moved) fit(); else draw();
   }
 
   // ---- the layer: crosshairs (stored colour) and the analysis ROI (accent), this viewer's edit held until stored
   const token = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
   const held = { xh: {}, roi: null };
   const can = (role) => R.control(P.view(), P.entry(role), write.busy()).enabled;
+  // the crosshairs the page drew a group for (the template's: every crosshairN the device serves)
+  const CROSSHAIRS = [...document.querySelectorAll("#camera [data-crosshair]")].map((g) => Number(g.dataset.crosshair));
   function crosshair(n) {
     const g = (f) => value(`crosshair${n}_${f}`);
-    const c = { n, use: !!g("use"), x: g("x"), y: g("y"), sx: g("sx") || 0, sy: g("sy") || 0, name: g("name") || String(n) };
+    const shape = (P.meta(`crosshair${n}_shape`).enumChoices || [])[g("shape")]; // the record's own word for its Shape
+    const c = { n, use: !!g("use"), x: g("x"), y: g("y"), sx: g("sx") || 0, sy: g("sy") || 0, name: g("name") || String(n), box: shape === "Rectangle" };
     const h = held.xh[n];
     if (h && (h.dragging || (performance.now() < h.until && (h.x !== c.x || h.y !== c.y)))) return { ...c, x: h.x, y: h.y };
     delete held.xh[n];
@@ -172,20 +199,22 @@
       c.save(); c.strokeStyle = token("--accent"); c.lineWidth = 1.5; c.setLineDash([6, 4]);
       c.strokeRect(q.l, q.t, q.r - q.l, q.b - q.t); c.restore();
     }
-    for (const n of [1, 2]) {
+    for (const n of CROSSHAIRS) {
       const x = crosshair(n);
       if (!x.use || typeof x.x !== "number" || typeof x.y !== "number") continue;
       const [vx, vy] = toView(x.x + 0.5, x.y + 0.5);
       const ax = Math.max(12, (x.sx / 2) * view.scale), ay = Math.max(12, (x.sy / 2) * view.scale);
       c.save(); c.lineWidth = 1.5; c.strokeStyle = c.fillStyle = x.colour || token("--accent");
-      c.beginPath(); c.moveTo(vx - ax, vy); c.lineTo(vx + ax, vy); c.moveTo(vx, vy - ay); c.lineTo(vx, vy + ay);
-      c.arc(vx, vy, 5, 0, 2 * Math.PI); c.stroke();
+      c.beginPath();
+      if (x.box) c.rect(vx - ax, vy - ay, 2 * ax, 2 * ay); // Shape Rectangle: the box the radii span
+      else { c.moveTo(vx - ax, vy); c.lineTo(vx + ax, vy); c.moveTo(vx, vy - ay); c.lineTo(vx, vy + ay); }
+      c.moveTo(vx + 5, vy); c.arc(vx, vy, 5, 0, 2 * Math.PI); c.stroke();
       c.font = "11px " + (token("--ff-mono") || "monospace"); c.fillText(x.name, vx + 7, vy - 7); c.restore();
     }
   });
   function crosshairAt(cx, cy) {
     if (!overlaysOn()) return null; // hidden overlays are never dragged
-    for (const n of [1, 2]) {
+    for (const n of CROSSHAIRS) {
       const x = crosshair(n);
       if (!x.use || typeof x.x !== "number" || !can(`crosshair${n}_x`)) continue;
       const [vx, vy] = toView(x.x + 0.5, x.y + 0.5);
@@ -222,7 +251,14 @@
   let drag = null, edit = null, clickTimer = null;
   const clicks = [];
   const local = (ev) => { const r = viewport.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
-  viewport.addEventListener("wheel", (ev) => { ev.preventDefault(); const [cx, cy] = local(ev); zoomAt(cx, cy, Math.exp(-ev.deltaY * 0.0015)); }, { passive: false });
+  viewport.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const [cx, cy] = local(ev), factor = Math.exp(-ev.deltaY * 0.0015);
+    // on the main page zooming out of a sized box puts the box back under the window, fitted; in the pop-out the
+    // image zooms inside it, and Fit window then sizes the box (and the window) to the zoom
+    if (sizedAt !== null && !popout && factor < 1) { toFit(); return; }
+    zoomAt(cx, cy, factor);
+  }, { passive: false });
   viewport.addEventListener("pointerdown", (ev) => {
     if (ev.button !== 0) return;
     const [cx, cy] = local(ev);
@@ -251,9 +287,72 @@
   viewport.addEventListener("pointerup", endDrag);
   viewport.addEventListener("pointercancel", endDrag);
   viewport.addEventListener("pointerleave", () => { $("cursor").textContent = ""; });
-  viewport.addEventListener("dblclick", () => { clearTimeout(clickTimer); fit(); });
-  $("zoom-fit").addEventListener("click", fit);
-  $("zoom-one").addEventListener("click", () => zoomAt(vw / 2, vh / 2, 1 / view.scale));
+  viewport.addEventListener("dblclick", () => { clearTimeout(clickTimer); toFit(); });
+  // 1:1 shows the whole image at 100 %: the box grows to the image's size (`sizedAt` 1, hug), the page or the
+  // panel scrolling where the window is smaller. Fit, a double click (or, on the main page, zooming out) puts the
+  // box back under the window and fits the image. Neither touches the window, in the pop-out either: its size is
+  // the operator's (the window's corner) and its Fit window's, on request.
+  const popout = document.body.classList.contains("popout");
+  function centredAt(scale) { view = { scale, ox: (vw - iw * scale) / 2, oy: (vh - ih * scale) / 2, moved: true }; draw(); }
+  function toOne() {
+    if (sizedAt === null) fittedH = viewport.getBoundingClientRect().height; // the fitted box, for Fit window to come back to
+    sizedAt = 1; hug(); resize(); // each reads the box's new size at once (resize), so the zoom is never worked out on the old one
+  }
+  function toFit() { sizedAt = null; hug(); view.moved = false; resize(); }
+  // The pop-out's Fit window: one resize, worked out from the box's own geometry and not from the page's layout
+  // (which follows the window, so measuring it would chase its own tail). Zoomed (at 1:1, or by the wheel), the
+  // box first becomes the image's size at that zoom (`sizedAt`), the image centred in it, and the window gets
+  // that box plus what stands beside it and the page's own height. Fitted, the box keeps its height, and the
+  // window gets that box in the frame's shape plus what stands round it; once it has grown the window for a
+  // zoom, its next press in a fitted view goes back to the box from before (`fittedH`). Pressed again it asks
+  // for nothing. As far as the screen allows, moved back onto it where growing would push it off.
+  let fittedH = 0, grown = false;
+  const fits = (n, gap) => Math.min(n, gap);
+  function ask(dw, dh) { // one resize, kept on the screen: moved back onto it where growing would push it off
+    if (Math.abs(dw) < 2 && Math.abs(dh) < 2) return false;
+    try {
+      const left = screen.availLeft || 0, top = screen.availTop || 0;
+      const mx = Math.min(0, left + screen.availWidth - (window.screenX + window.outerWidth + dw));
+      const my = Math.min(0, top + screen.availHeight - (window.screenY + window.outerHeight + dh));
+      if (mx || my) window.moveBy(mx, my);
+      window.resizeBy(dw, dh);
+      return true;
+    } catch (_) { return false; /* not ours to resize */ }
+  }
+  function fitWindow() {
+    const pane = viewport.closest(".pane"), page = document.querySelector("main.device");
+    if (!(iw > 0 && ih > 0) || !viewport.getBoundingClientRect().height) return;
+    const zoomed = sizedAt !== null || view.moved;
+    if (zoomed) {
+      if (sizedAt === null) fittedH = viewport.getBoundingClientRect().height;
+      sizedAt = view.scale; hug(); resize();
+    }
+    const h = !zoomed && grown && fittedH > 0 ? fittedH : viewport.getBoundingClientRect().height;
+    grown = zoomed;
+    // the width first, from the box's geometry; the height once that width is laid out (a header that wraps
+    // differently at the new width moves everything under it). Zoomed, the box is fixed: the window's height
+    // is the page's own, measured. Fitted, the box's height cap follows the window's height one for one: the
+    // window changes by what the cap is still to change to equal the box's height.
+    const box = zoomed ? R.nativeBox(iw * sizedAt, ih * sizedAt) : [h * iw / ih, h];
+    const target = () => R.windowFor({ // measured afresh each time it is asked
+      box, native: zoomed, inner: [window.innerWidth, window.innerHeight], pane: pane.clientWidth,
+      cap: parseFloat(getComputedStyle(viewport).maxHeight), page: page.getBoundingClientRect().bottom + window.scrollY,
+    });
+    const width = target()[0];
+    const height = () => ask(0, fits(target()[1] - window.innerHeight, screen.availHeight - window.outerHeight));
+    if (!ask(fits(width - window.innerWidth, screen.availWidth - window.outerWidth), 0)) { height(); return; }
+    let done = false;
+    const then = () => { if (done) return; done = true; window.removeEventListener("resize", landed); height(); }; // its read lays the page out at the new width
+    let quiet = null;
+    const landed = () => { clearTimeout(quiet); quiet = setTimeout(then, 120); }; // the width's resize steps settled
+    window.addEventListener("resize", landed);
+    setTimeout(then, 600); // a browser that sends no resize event: measured anyway
+  }
+  if ($("fit-window")) $("fit-window").addEventListener("click", fitWindow);
+  $("zoom-fit").addEventListener("click", toFit);
+  $("zoom-one").addEventListener("click", toOne);
+  $("zoom-fit").title = "fit the image to the window";
+  $("zoom-one").title = popout ? "the image at 100 % (Fit window grows the window to hold it)" : "the image at 100 %, the page scrolling to show all of it";
   new ResizeObserver(resize).observe(viewport);
 
   function showCursor(cx, cy) {

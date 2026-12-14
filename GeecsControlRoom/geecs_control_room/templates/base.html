@@ -3,7 +3,8 @@
   needs to reach Canopy — Hare's WebSocket URL and the display's READ key
   (never a write key: every write goes through the module's put route).
   hare.js reads them; a page adds its own blocks (`crumbs`: the trail after
-  the brand, which is the home's link and the trail's first step).
+  the brand, which is the home's link and the trail's first step;
+  `body_class`: words added to <body>'s class, the camera's `popout`).
 #}<!doctype html>
 <html lang="en"{% if kiosk %} data-theme="bella" data-mode="dark" data-density="compact"{% endif %}>
 <head>
@@ -16,7 +17,7 @@
 <link rel="stylesheet" href="{{ root }}/static/control_room.css">
 {% block head %}{% endblock %}
 </head>
-<body class="kit" data-root="{{ root }}" data-hare-url="{{ hare_url }}" data-hare-key="{{ settings.read_key }}">
+<body class="kit{% block body_class %}{% endblock %}" data-root="{{ root }}" data-hare-url="{{ hare_url }}" data-hare-key="{{ settings.read_key }}">
 
 {% if not kiosk %}
 <header class="topbar">
