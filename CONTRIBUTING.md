@@ -369,10 +369,11 @@ LogMaker4GoogleDocs has no suite. A master push and a weekly run take the
 whole matrix. The other workflows: `doc-audit.yml` (`scripts/doc_audit.py
 --strict` and the quality ratchet, whole tree), `docs.yml` (`mkdocs build
 --strict`), `pre-commit.yml`, `operator-screens.yml` (GeecsScreens: `pnpm
-check`, the Playwright preview tests, the simulator), and
-`live-analysis-image.yml`, which builds and smoke-tests GeecsLiveAnalysis'
-image on the PRs and master merges that can change it and pushes it to
-ghcr.io only from its release tag on a master commit. Everything is
+check`, the Playwright preview tests, the simulator), and the two image
+workflows, `live-analysis-image.yml` and `frame-relay-image.yml`, which
+build and smoke-test GeecsLiveAnalysis' and GeecsFrameRelay's images on
+the PRs and master merges that can change them and push each to ghcr.io
+only from its release tag on a master commit. Everything is
 hermetic — no lab network, no hardware.
 `integration`-marked tests need the lab and are deselected by default;
 never run the top-level hardware scripts without lab access and operator

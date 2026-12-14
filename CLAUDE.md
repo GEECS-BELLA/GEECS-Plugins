@@ -42,7 +42,7 @@ One line per package; its own `CLAUDE.md` holds the detail and the rules.
 | `GEECS-Schemas/` | access | Versioned Pydantic schemas for every registered kind (most are configs-repo documents): scan configs, the v3 `AnalysisRecipe` and `AnalysisGroup`, screens and Screen IR, `InterlockSet`, the native-device registry and family files, `LogEntry`, tiers; the docgen reference. No numerics |
 | `GeecsCAGateway/` | access | caproto CA gateway serving LabVIEW devices' scalars as PVs (readback + `:SP`); transitional. Contract: `PV_CONTRACT.md` |
 | `GeecsPvaGateway/` | access | pvAccess server on each camera host: LabVIEW images and arrays as NTNDArray PVs; non-scalars stay off the CA gateway. Transitional |
-| `GeecsFrameRelay/` | access | One process on each camera host serving its cameras to viewers on the lab network directly: subscribes a camera's raw `PVA:OUTPUT` only while watched, renders each allowed form once per display period, caps streams and rate, refuses to start when the host's worst case does not fit its link. Contract: `FRAME_CONTRACT.md`; imports nothing in the repo |
+| `GeecsFrameRelay/` | access | One process on each camera host serving its cameras to viewers on the lab network directly: subscribes a camera's raw `PVA:OUTPUT` only while watched, renders each allowed form once per display period, caps streams and rate, refuses to start when the host's worst case does not fit its link. Contract: `FRAME_CONTRACT.md`; the Control Room's camera pages read their raw frames from it; imports nothing in the repo |
 | `GeecsBluesky/` | acquisition | The scan engine, a native Bluesky application: `GeecsNamespace` devices (native ones included), the plans, `ShotControl`, the queueserver worker (`qserver/`), the Tiled writer, the `qs_client` |
 | `GeecsScanner/` | acquisition | The web scanner console (`geecs-scanner`, :8300): submit, watch and stop scans over `geecs_bluesky.qs_client`; a pure-Python service layer under a JSON API + SSE |
 | `GEECS-Data-Utils/` | data | Finds and reads scan data: `ScanPaths`, the `ScanCatalog` (Tiled/folder) seam, scalar and shot tables, binning, image/trace stack readers, `geecs-himg` |
@@ -559,10 +559,12 @@ Git tags (`geecs-scanner-v0.8.0` style) are cut at **milestones** — a state
 deployed across experiments or one we may need to reproduce (e.g. the
 access-layer landing, 2026-07-06) — not on every merge. The per-package
 `CHANGELOG.md` + `pyproject.toml` versions, bumped at each deploy, are
-the routine record. One exception: GeecsLiveAnalysis is released by its
-tag, since a tag `geecs-live-analysis-v<version>` on master is what
-publishes its image (`.github/workflows/live-analysis-image.yml`; the steps
-and the digest pin are its README's § Deploy).
+the routine record. Two exceptions, each released by its tag, since a tag
+on master is what publishes its image: GeecsLiveAnalysis
+(`geecs-live-analysis-v<version>`, `.github/workflows/live-analysis-image.yml`)
+and GeecsFrameRelay (`geecs-frame-relay-v<version>`,
+`.github/workflows/frame-relay-image.yml`); the steps and the digest pin are
+each README's § Deploy.
 
 ## Cross-package invariants
 

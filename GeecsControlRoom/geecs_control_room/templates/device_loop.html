@@ -77,7 +77,7 @@
   <div class="loop-grid">
     <div class="loop-left">
       {% if picture %}
-      <article class="panel image loop-frame" id="loop-frame" data-raw-url="{{ root }}/api/devices/{{ frame.camera | urlencode }}/frame.raw" data-x="{{ frame.x }}" data-y="{{ frame.y }}">
+      <article class="panel image loop-frame" id="loop-frame" {% if settings.frame_relays.get(frame.camera) %}data-relay-url="{{ settings.frame_relays[frame.camera] }}" data-relay-source="{{ frame.camera }}"{% else %}data-raw-url="{{ root }}/api/devices/{{ frame.camera | urlencode }}/frame.raw"{% endif %} data-x="{{ frame.x }}" data-y="{{ frame.y }}">
         <header>
           <span class="eyebrow">{{ frame.camera }} · raw frame</span>
           <span class="key measured">measured</span>
@@ -141,4 +141,4 @@
 </div>
 {% endif %}
 {% endblock %}
-{% block scripts %}{{ super() }}{% if device and shared %}<script src="{{ root }}/static/loop_page.js" defer></script>{% if (frame and not frame.problem) or analysis %}<script src="{{ root }}/static/loop_rules.js" defer></script>{% endif %}{% if frame and not frame.problem %}<script src="{{ root }}/static/loop_frame.js" defer></script>{% endif %}{% if analysis %}<script src="{{ root }}/static/live_analysis_rules.js" defer></script><script src="{{ root }}/static/loop_measure.js" defer></script>{% endif %}{% endif %}{% endblock %}
+{% block scripts %}{{ super() }}{% if device and shared %}<script src="{{ root }}/static/loop_page.js" defer></script>{% if (frame and not frame.problem) or analysis %}<script src="{{ root }}/static/loop_rules.js" defer></script>{% endif %}{% if frame and not frame.problem %}{% if settings.frame_relays.get(frame.camera) %}<script src="{{ root }}/static/frame_relay_client.js" defer></script>{% endif %}<script src="{{ root }}/static/loop_frame.js" defer></script>{% endif %}{% if analysis %}<script src="{{ root }}/static/live_analysis_rules.js" defer></script><script src="{{ root }}/static/loop_measure.js" defer></script>{% endif %}{% endif %}{% endblock %}

@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+
 import httpx
 from fastapi import FastAPI, Request
 from geecs_web_theme.web import (
@@ -24,6 +25,7 @@ from geecs_web_theme.web import (
 
 from geecs_control_room.http_pool import reclaiming_transport
 from geecs_control_room import (
+    camera_wall,
     device_pages,
     home,
     images,
@@ -94,6 +96,8 @@ def create_app(
     app.include_router(samples.router(samples.Samples(camera)))
     app.include_router(trends.router(vole))
     app.include_router(device_pages.router(settings))
+
+    app.include_router(camera_wall.router(settings.camera_wall))
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "geecs-frame-relay"
-version = "0.1.0"
+version = "0.2.0"
 description = "The frame relay: a camera host's watched cameras, by form and rate, to viewers on the lab network (FRAME_CONTRACT.md)"
 authors = ["GEECS-BELLA"]
 readme = "README.md"

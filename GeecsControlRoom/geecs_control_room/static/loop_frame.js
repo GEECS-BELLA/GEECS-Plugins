@@ -1,4 +1,4 @@
-// The loop page's frame (device_loop.html): the camera's raw frame, asked of this server at most
+// The loop page's frame (device_loop.html): the camera's raw frame, from the configured relay or Control Room at most
 // twice a second, with the loop's measured position and target on it. camera_rules.js gives the
 // ask, the decoding, the levels, the paint and the fit (the camera page's own); loop_rules.js where
 // the marks go and the words. The loop's values are the device page's (GeecsDevicePage, Hare's
@@ -94,5 +94,10 @@
   P.on(redraw); // the marks follow the loop's values between frames, once a display frame
   new ResizeObserver(resize).observe(viewport);
   setInterval(redraw, 1000); // the chip's age, while nothing else changes
-  poll();
+  if (box.dataset.relayUrl) {
+    GeecsFrameRelayClient.fullView(box, "Loop display", () => true, take, reason => {
+      failed = reason || null;
+      redraw();
+    });
+  } else poll();
 })();

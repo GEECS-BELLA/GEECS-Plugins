@@ -241,6 +241,16 @@ refused (`409 already_running`).
 
 ![An action whose check failed](assets/control_room_07_action_failed.jpg)
 
+## The camera alignment panel
+
+When enabled, **Camera panel** on the home page opens the configured camera overviews at
+`/camera-wall`. Lower a tile’s **White level** to bring out a weak beam. Each
+camera keeps its own level while the panel is open. Selecting a camera opens
+its full 16-bit frame at the same level. Select **Camera panel** to return to the overviews. A held-frame
+label shows the age of the last exposure. Each tile reads directly from
+its camera host. A tile marked **Offline** reserves a position without requesting images.
+It stays offline until its layout entry is enabled. Hiding the panel releases its streams.
+
 ## The camera page
 
 A camera's page (`/device/camera/<name>`, from the home's camera picker)
@@ -265,9 +275,11 @@ and a single bright pixel smears into a block).
 ![The raw view at 1:1, dark theme](assets/control_room_09_camera_raw_dark.png)
 
 Tick **Raw** in the image header to see the camera's own frame instead: its
-12-bit counts, uncompressed, with the colour map, scale and levels applied
+sensor counts, at full precision, with the colour map, scale and levels applied
 in your browser. Untick it to go back. The page always opens on the MJPEG
-stream; Raw is never remembered.
+stream; Raw is never remembered. When a relay is configured, Raw and the loop's
+camera display fetch full frames directly from the camera host. A busy relay
+shows its refusal on the page. Other cameras use the Control Room frame route.
 
 **What Raw shows.** The frame as the camera driver produced it, before the
 IOC rotates or flips it and before any background is subtracted. "Raw"

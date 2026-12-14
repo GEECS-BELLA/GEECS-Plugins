@@ -76,12 +76,32 @@ viewer page (not an operator surface), `GET /status` what the relay holds
 measured gzip ratio),
 `GET /frame/<camera>` a frame, `POST /release?viewer=<id>` a release.
 
+**HTTPS** (rule 3): with `tls_cert` and `tls_key` in the settings (PEM, the
+chain leaf first), `serve` serves TLS 1.2 or later and refuses to start on a
+pair it cannot load, rather than fall back to plain HTTP. Without them it
+serves plain HTTP, for development: a page served over HTTPS cannot fetch
+from it. A browser page on another origin is served only when its `Origin`
+is in `origins`, exactly as the browser sends it (`https://host`, no path or
+trailing slash; the settings refuse any other shape); `OPTIONS` preflights
+are answered for those origins. The certificate is the host's: the facility
+issues it from its internal CA, naming the host as pages address it; it is
+read at start, so a renewal restarts the relay.
+
 ## Deploy
 
-A container per camera host, under a fixed CPU limit (rule 8), built on the
-host from this folder at a commit (`deploy/Dockerfile` says how). The
-instance, its settings and its compose fragment are the private facility
-repo's.
+A container per camera host, under a fixed CPU limit (rule 8). An instance
+runs the published image, pinned by digest:
+`ghcr.io/geecs-bella/geecs-frame-relay:<version>@sha256:…`, the digest from
+the publishing run's summary; the version alone is not a pin (a registry tag
+can be moved). The `frame-relay-image` workflow builds the image from this
+folder alone and smoke-tests it (`deploy/smoke.sh`: no network, a non-root
+user, `check`, and `/status` over HTTP and over HTTPS) on every pull request
+that can change it and on every merge to master. It publishes only from a
+release tag `geecs-frame-relay-v<version>` naming the version in
+`pyproject.toml` and a commit on master, and never overwrites a published
+version. So a release is: `poetry version patch|minor`, the CHANGELOG entry,
+merge, tag. The instance, its settings and its compose fragment are the
+private facility repo's; `deploy/Dockerfile` still builds one by hand.
 
 ## Load test
 

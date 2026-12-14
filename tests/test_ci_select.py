@@ -246,6 +246,13 @@ def test_package_unit_file_selects_both_its_package_and_root() -> None:
     assert "GeecsScanner" in legs
 
 
+def test_relay_contract_edit_runs_the_viewer_client() -> None:
+    legs, _ = ci_select.classify(
+        ["GeecsFrameRelay/geecs_frame_relay/contract.py"], ci_select.discover_graph()
+    )
+    assert {"GeecsFrameRelay", "GeecsControlRoom"} <= legs
+
+
 def test_template_edit_runs_the_theme_guard() -> None:
     """GeecsWebTheme's tests walk other packages' templates.
 
