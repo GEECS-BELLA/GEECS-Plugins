@@ -15,6 +15,7 @@ only the writer's: a served camera names its writer and reads them from it.
 from __future__ import annotations
 
 import ipaddress
+import re
 import socket
 from pathlib import Path
 from typing import Literal
@@ -23,6 +24,11 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from geecs_frame_relay.contract import BIN_MODES, FORMS, MAX_RATE_HZ
+
+#: An origin as a browser sends it in ``Origin``.
+_ORIGIN = re.compile(
+    r"^https?://[a-z0-9._-]+(:[0-9]{1,5})?$|^https?://\[[0-9a-f:.]+\](:[0-9]{1,5})?$"
+)
 
 #: The stream cap per camera when the settings name none (rule 4).
 DEFAULT_STREAM_CAP = 3
@@ -269,7 +275,15 @@ class Relay(BaseModel):
     port: int = Field(default=8890, gt=0, lt=65536)
     origins: list[str] = Field(
         default_factory=list,
-        description="Browser origins allowed besides the relay's own page.",
+        description="Browser origins allowed besides the relay's own page, "
+        "each exactly as a browser sends it: scheme://host[:port].",
+    )
+    tls_cert: Path | None = Field(
+        default=None,
+        description="PEM certificate chain (leaf first); with tls_key, serve HTTPS.",
+    )
+    tls_key: Path | None = Field(
+        default=None, description="PEM private key of tls_cert."
     )
     lab_nic: str = Field(description="The host's lab-network interface.")
     link_mbps: float = Field(
@@ -297,6 +311,14 @@ class Relay(BaseModel):
         names = [r.name for r in self.other_readers]
         if len(set(names)) != len(names):
             raise ValueError("two other_readers share one name")
+        if (self.tls_cert is None) != (self.tls_key is None):
+            raise ValueError("tls_cert and tls_key go together, or neither")
+        for origin in self.origins:
+            if not _ORIGIN.match(origin):
+                raise ValueError(
+                    f"origin {origin!r} is not scheme://host[:port], lowercase "
+                    "(no path or trailing slash, as a browser sends Origin: it matches exactly)"
+                )
         return self
 
 

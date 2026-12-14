@@ -4,8 +4,17 @@
 relay:
   bind: 0.0.0.0
   port: 8890
-  # Browser origins allowed besides the relay's own page (CORS).
+  # Browser origins allowed besides the relay's own page (CORS), each exactly
+  # as a browser sends it: scheme://host[:port], no path or trailing slash.
   origins: []
+  # HTTPS: the host's certificate chain (leaf first) and its key, both PEM,
+  # absolute paths as the container sees them (e.g. /tls/cert.pem), read
+  # once at start: a renewed certificate takes a restart. Both or neither;
+  # neither serves plain HTTP (development only: a page served over HTTPS
+  # cannot fetch from it). The certificate must name the host as pages
+  # address it (an IP SAN for an address, a DNS SAN for a name).
+  tls_cert: null
+  tls_key: null
   # The lab NIC and its negotiated speed (ethtool), recorded; the relay also
   # reads the real speed at start and checks rule 7 against the lower. An
   # unreadable speed refuses the start (serve --dev-assume-link off a host).
