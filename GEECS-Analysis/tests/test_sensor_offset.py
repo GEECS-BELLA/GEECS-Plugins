@@ -47,7 +47,7 @@ def test_without_the_option_the_frame_is_in_its_own_pixels():
             None,
             "background_frame",
         ),
-        ([AXIS_ROI], {"kind": "beam"}, "beam measure resets"),
+        ([AXIS_ROI], {"kind": "beam"}, "beam measure would not"),
         (
             [{"step": "circular_mask", "center": [5, 5], "radius": 3}],
             None,

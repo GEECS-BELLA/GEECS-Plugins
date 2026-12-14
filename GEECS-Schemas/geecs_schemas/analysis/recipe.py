@@ -163,8 +163,9 @@ class CameraInput(_InputBase):
             "A stack that records no offset, or frames from per-shot files, are "
             "at (0, 0). The analysis allows only the steps that keep sensor "
             "coordinates (levels, clips, gaussian, median, object_filter, and "
-            "roi and circular_mask in units: axis) and refuses the beam "
-            "measures."
+            "roi and circular_mask in units: axis) and the measures that read "
+            "the frame's coordinates (magspec_columns, none). Near the crop's "
+            "edge a filter sees the edge, as on any crop."
         ),
     )
 

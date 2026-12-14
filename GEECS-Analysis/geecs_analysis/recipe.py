@@ -225,13 +225,19 @@ def _line_recipe(source: LineInput, analysis: Analysis, common: dict) -> Compile
     )
 
 
-#: Measures that reset the frame's axes to the first index crop's origin
-#: (the legacy beam convention), which no sensor offset survives.
-_AXES_RESETTING_MEASURES = frozenset({"beam", "hi_res_mag_cam"})
+#: The measures that read the frame's own coordinates, so keep a placed
+#: frame in sensor coordinates: ``magspec_columns`` (each column's energy at
+#: its sensor column, ``r_ref`` among the sensor rows) and ``none``. Every
+#: other measure is refused under ``input.sensor_offset`` (one that counts
+#: pixels from the frame's first, as ``magspec``'s energy axis or the beam
+#: measures' reset axes), and so is a new one until it is added here.
+_SENSOR_PLACED_MEASURES = frozenset({"magspec_columns", "none"})
 
 #: The image steps that keep a placed frame in sensor coordinates: pointwise
 #: (a level, a clip), local filters (near a crop's edge they see the edge, as
-#: on any crop), connected objects, and the two that select in the frame's
+#: on any crop: a result within a kernel's reach of the crop's edge, or an
+#: object the crop cuts, differs from the full frame's), connected objects,
+#: and the two that select in the frame's
 #: coordinates, ``roi`` and ``circular_mask``, in ``units: axis`` only. Every
 #: other step is refused under ``input.sensor_offset`` (a crosshair mask or a
 #: rotation about the array's centre, a vignette at a fixed origin, a bound
@@ -257,7 +263,7 @@ def _check_sensor_placed(analysis: Analysis) -> None:
 
     Only :data:`_SENSOR_PLACED_STEPS` compile, ``roi`` and ``circular_mask``
     in ``units: axis`` (an index one keeps other sensor pixels at every
-    crop); the axis-resetting beam measures are refused.
+    crop), and only :data:`_SENSOR_PLACED_MEASURES`.
     """
     for spec in analysis.steps:
         if spec.step not in _SENSOR_PLACED_STEPS:
@@ -271,10 +277,11 @@ def _check_sensor_placed(analysis: Analysis) -> None:
                 f"input.sensor_offset: write the {spec.step} in units: axis (sensor "
                 "pixels); in index units it keeps other sensor pixels at every crop"
             )
-    if analysis.measure.kind in _AXES_RESETTING_MEASURES:
+    if analysis.measure.kind not in _SENSOR_PLACED_MEASURES:
         raise RecipeError(
-            f"input.sensor_offset: the {analysis.measure.kind} measure resets the "
-            "frame's axes to its crop's own pixels"
+            f"input.sensor_offset: the {analysis.measure.kind} measure would not "
+            "keep the frame in sensor coordinates; the measures it allows: "
+            f"{', '.join(sorted(_SENSOR_PLACED_MEASURES))}"
         )
 
 

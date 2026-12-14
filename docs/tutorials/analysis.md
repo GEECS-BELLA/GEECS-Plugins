@@ -71,8 +71,10 @@ Things to check in the preview:
   pixels, and one recipe stays right whatever crop a scan was taken with.
   Only the steps that keep sensor coordinates are allowed with it (levels,
   clips, `gaussian`, `median`, `object_filter`, and `roi` and
-  `circular_mask` in `units: axis`); the beam measures, and any view that
-  cannot read the scan's stack, refuse it.
+  `circular_mask` in `units: axis`) and only the measures that read the
+  frame's coordinates (`magspec_columns`, `none`); a view that cannot read
+  the scan's stack refuses it. Keep the crop's edges clear of the region you
+  measure: a filter near the edge sees the edge, as on any crop.
 - **Does the trace need joining?** A spectrometer split across cameras uses
   `input.siblings` to join them into one trace before the steps run, and
   `input.stitch_at` (one cut per sibling, in the files' own x before `x_scale`, the segments listed from low x

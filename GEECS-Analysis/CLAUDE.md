@@ -279,8 +279,11 @@ sets it: a live host or a per-shot render refuses it instead of reading
 the frame's own pixels. Under the option the compile allows only the
 steps that keep sensor coordinates (`recipe._SENSOR_PLACED_STEPS`, `roi`
 and `circular_mask` in `units: axis`; a new step is refused until added
-there) and refuses the axis-resetting beam measures; the legacy skip of a wholly-outside `roi` does not apply (the
-step refuses an empty selection).
+there) and only the measures that read the frame's coordinates
+(`_SENSOR_PLACED_MEASURES`: `magspec_columns`, `none`). A filter within
+its reach of the crop's edge sees the edge, as on any crop. The legacy skip
+of a wholly-outside `roi` does not apply (the step refuses an empty
+selection).
 `whole_width` (default true) refuses a frame whose columns are not the
 row's whole `0..width-1`: a crop of another width is another origin on the
 sensor; a recipe that cuts columns sets it false, which also accepts a
