@@ -792,7 +792,9 @@ class Relay:
             return headers
         own = f"{request.scheme}://{request.host}"
         if origin != own and origin not in self.settings.relay.origins:
-            raise web.HTTPForbidden(text=f"origin {origin} is not allowed")
+            raise web.HTTPForbidden(
+                text=f"origin {origin} is not allowed", headers=headers
+            )
         headers["Access-Control-Allow-Origin"] = origin
         headers["Access-Control-Expose-Headers"] = ", ".join(HEADERS)
         return headers

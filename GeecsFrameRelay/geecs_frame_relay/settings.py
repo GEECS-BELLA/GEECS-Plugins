@@ -27,7 +27,7 @@ from geecs_frame_relay.contract import BIN_MODES, FORMS, MAX_RATE_HZ
 
 #: An origin as a browser sends it in ``Origin``.
 _ORIGIN = re.compile(
-    r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$|^https?://\[[0-9A-Fa-f:.]+\](:[0-9]{1,5})?$"
+    r"^https?://[a-z0-9._-]+(:[0-9]{1,5})?$|^https?://\[[0-9a-f:.]+\](:[0-9]{1,5})?$"
 )
 
 #: The stream cap per camera when the settings name none (rule 4).
@@ -316,8 +316,8 @@ class Relay(BaseModel):
         for origin in self.origins:
             if not _ORIGIN.match(origin):
                 raise ValueError(
-                    f"origin {origin!r} is not scheme://host[:port] "
-                    "(no path or trailing slash: a browser's Origin header matches exactly)"
+                    f"origin {origin!r} is not scheme://host[:port], lowercase "
+                    "(no path or trailing slash, as a browser sends Origin: it matches exactly)"
                 )
         return self
 

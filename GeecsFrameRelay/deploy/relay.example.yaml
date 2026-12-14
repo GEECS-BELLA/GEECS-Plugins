@@ -8,8 +8,11 @@ relay:
   # as a browser sends it: scheme://host[:port], no path or trailing slash.
   origins: []
   # HTTPS: the host's certificate chain (leaf first) and its key, both PEM,
-  # as the container sees them. Both or neither; neither serves plain HTTP
-  # (development only: a page served over HTTPS cannot fetch from it).
+  # absolute paths as the container sees them (e.g. /tls/cert.pem), read
+  # once at start: a renewed certificate takes a restart. Both or neither;
+  # neither serves plain HTTP (development only: a page served over HTTPS
+  # cannot fetch from it). The certificate must name the host as pages
+  # address it (an IP SAN for an address, a DNS SAN for a name).
   tls_cert: null
   tls_key: null
   # The lab NIC and its negotiated speed (ethtool), recorded; the relay also

@@ -117,7 +117,13 @@ def test_an_origin_as_a_browser_sends_it_is_accepted(origin) -> None:
 
 @pytest.mark.parametrize(
     "origin",
-    ["https://room.example/", "https://room.example/path", "room.example", "*"],
+    [
+        "https://room.example/",
+        "https://room.example/path",
+        "room.example",
+        "*",
+        "https://Room.Example",
+    ],
 )
 def test_an_origin_a_browser_never_sends_is_refused(origin) -> None:
     """A trailing slash or a path would never match: refused at load, not 403 later."""
@@ -252,6 +258,7 @@ async def test_a_preflight_for_another_origin_is_403(client) -> None:
         },
     )
     assert r.status == 403
+    assert "Origin" in r.headers["Vary"]
 
 
 async def test_a_frame_for_an_allowed_origin_names_it(client) -> None:

@@ -84,7 +84,8 @@ from it. A browser page on another origin is served only when its `Origin`
 is in `origins`, exactly as the browser sends it (`https://host`, no path or
 trailing slash; the settings refuse any other shape); `OPTIONS` preflights
 are answered for those origins. The certificate is the host's: the facility
-issues it from its internal CA.
+issues it from its internal CA, naming the host as pages address it; it is
+read at start, so a renewal restarts the relay.
 
 ## Deploy
 
