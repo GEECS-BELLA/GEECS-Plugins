@@ -15,6 +15,41 @@ goes through the module's put route. `CLAUDE.md` holds the rules.
     GEECS_CONTROL_ROOM_CANOPY_URL=http://127.0.0.1:8600 \
     GEECS_CONTROL_ROOM_READ_KEY=… poetry run geecs-control-room
 
+## Running it off the box
+
+A local copy pointed at the services box's Canopy (to preview a page before a
+PR, say) needs what the box's own unit has by being there:
+
+- **Canopy through the front door.** Set `GEECS_CONTROL_ROOM_CANOPY_URL` to
+  Canopy as the front door serves it (`https://<front door>/canopy`), not the
+  loopback address in the example above, and leave
+  `GEECS_CONTROL_ROOM_CANOPY_BROWSER_URL` unset (it falls back to the same).
+  That address is TLS signed by the site's internal CA
+  ([Site Profile § A front door](../docs/platform/site_profile.md#a-front-door)),
+  and Python reads no system keychain: set `SSL_CERT_FILE` to a bundle of
+  `certifi`'s roots and that CA's certificate.
+- **A read key of your own.** The maintainer makes it (read only, named for
+  you, revoked alone if it leaks). Read it at a hidden prompt rather than
+  writing it on the command line as the example above does
+  (`read -rs GEECS_CONTROL_ROOM_READ_KEY; export GEECS_CONTROL_ROOM_READ_KEY`),
+  and never put it in a file in a checkout or in a chat with an agent.
+- **Channel Access to the lab.** On the lab's network or VPN, set
+  `EPICS_CA_AUTO_ADDR_LIST=NO` and `EPICS_CA_ADDR_LIST` to the box's own list
+  (`grep '^EPICS_CA_' /etc/geecs/site.env` there). That file is the list's
+  only complete copy: geecs-epics records how it is built
+  (`geecs-epics/docs/runbooks/ioc-host.md`, "Several IOCs on one host"), not
+  the list, and `deploy/site.env.example` is an example. Without it the pages'
+  values still read (they come through Canopy), but nothing this process reads
+  over CA does: no camera frame, arrays, trace or live-analysis sample. The
+  camera's JPEG itself comes over HTTP from the IOC's MJPEG server, at the
+  address CA found the IOC at, so that port must be reachable from here too.
+
+Leave `GEECS_CONTROL_ROOM_FRAME_RELAYS` off a local run: a relay serves only
+the origins it allows, and a local page is not one of them. Commit none of
+these values. A write from the local page moves the real device: clear it
+with the operators first, and leave the Operator name empty while only
+looking.
+
 ## Deploy
 
 On the services host, beside Canopy (`GeecsCanopy/DEPLOYMENT.md`), from its
