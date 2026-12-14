@@ -1,9 +1,17 @@
 """The optional wall launcher supplies endpoints for direct browser-to-host reads."""
 
 from pathlib import Path
+from typing import Self
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field, HttpUrl, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    Field,
+    HttpUrl,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
 
 
 class WallTile(BaseModel):
@@ -11,8 +19,18 @@ class WallTile(BaseModel):
 
     label: str
     name: str | None = None
-    url: HttpUrl
+    url: HttpUrl | None = None
+    offline: bool = False
     bin: int = Field(default=2, ge=1)
+
+    @model_validator(mode="after")
+    def validate_source(self) -> Self:
+        """A placeholder reserves a named position and never has a relay endpoint."""
+        if self.offline and (not self.name or self.url is not None):
+            raise ValueError("Offline camera requires a name and no URL")
+        if not self.offline and self.url is None:
+            raise ValueError("Live camera requires a relay URL")
+        return self
 
     @property
     def key(self) -> str:
@@ -39,7 +57,7 @@ def router(wall_path: Path | None) -> APIRouter:
             selected = None
             if inspect is not None:
                 selected = next((tile for tile in tiles if tile.key == inspect), None)
-                if selected is None:
+                if selected is None or selected.offline:
                     raise HTTPException(404, "Camera is absent from the panel")
             return request.app.state.templates.TemplateResponse(
                 request, "camera_wall.html", {"tiles": tiles, "selected": selected}

@@ -113,3 +113,22 @@ def test_wall_manifest_failure_is_local_to_the_wall(tmp_path):
         )
         assert 'src="/room/static/camera_wall.js"' in html
         assert "/device/camera/" not in html
+
+        path.write_text(
+            '[{"name":"offline-camera","label":"Reserved","offline":true},'
+            '{"label":"Input","url":"http://camera.test/frame/input"}]'
+        )
+        response = client.get("/camera-wall")
+        assert response.status_code == 200
+        placeholder = response.text.split('class="panel offline-tile"', 1)[1].split(
+            "</article>", 1
+        )[0]
+        assert "Reserved" in placeholder and "Offline" in placeholder
+        assert all(
+            token not in placeholder
+            for token in ("data-frame-url", "data-device", "<a ", "<canvas")
+        )
+        assert (
+            client.get("/camera-wall", params={"inspect": "offline-camera"}).status_code
+            == 404
+        )
