@@ -1271,8 +1271,8 @@ tile's rows alike; a shot or picked tile names its row and needs none.
 
 **Manual bins** (the author, 2026-12-14): the set's `bin_config` (the ⚙
 bins drawer, on both pages) bins the strip too when its `bin_col` is not
-`Bin #`: a column named, or `images.FOLLOW_X` (`"@x"`), which every route
-resolves to the page's X (`images.follow_x`; X "" → `Bin #`) before
+`Bin #`: a column named, or `analysis.FOLLOW_X` (`"@x"`), which every route
+resolves to the page's X (`analysis.follow_x`; X "" → `Bin #`) before
 anything bins, so no primitive sees the token. `images.manual_binning`
 keeps the fields that pick a bin's shots (`bin_rows`: the column, edges,
 width, Data-Utils' `bin_count`, quantiles, `min_count`), and every bin
