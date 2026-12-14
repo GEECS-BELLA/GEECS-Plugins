@@ -108,7 +108,7 @@ def _services(args, stack):
         )
         cameras[name] = dict(full_scale=4095, forms=["overview", "full"], stream_cap=1)
         pixels = np.zeros((401, 601), dtype=np.uint16)
-        pixels[-1, -1] = 4095 - i
+        pixels[-1, -1] = 1000 - i
         sources[pv] = (SharedPV(initial=frame(pixels, 1)), pixels)
         server = Server(
             providers=[{pv: sources[pv][0]}],
@@ -271,9 +271,18 @@ async def _check_overview(page, browser, room, tile):
 
 async def _inspect_each(page, client, tiles, seen):
     """Switch a saturated camera in place and verify the native corner count."""
-    for tile in tiles:
+    sliders = page.get_by_role("slider")
+    assert await sliders.count() == len(tiles)
+    await page.get_by_label("Color map").select_option("grey")
+    expected = ["4095"] * len(tiles)
+    for index, tile in enumerate(tiles):
         url = tile["url"]
         overview = next(u for u in reversed(seen) if u.startswith(url + "?"))
+        overview_canvas = page.locator(".camera-tile canvas").nth(index)
+        corner = "(c) => c.getContext('2d').getImageData(0,c.height-1,1,1).data[0]"
+        assert 0 < await overview_canvas.evaluate(corner) < 128
+        await sliders.nth(index).fill("900")
+        assert await overview_canvas.evaluate(corner) == 255
         await page.get_by_role(
             "link", name="Inspect " + tile["label"] + " in 16-bit"
         ).click()
@@ -291,7 +300,8 @@ async def _inspect_each(page, client, tiles, seen):
         ) as response:
             assert response.status == 429
         await page.get_by_label("Color map").select_option("grey")
-        await page.get_by_role("slider").fill("2000")
+        assert await page.get_by_role("slider").input_value() == "900"
+        await page.get_by_role("slider").fill("800")
         tile_canvas = page.locator(".camera-tile:visible canvas")
         assert (
             await tile_canvas.evaluate(
@@ -303,9 +313,12 @@ async def _inspect_each(page, client, tiles, seen):
         await page.wait_for_function(
             "Array.from(document.querySelectorAll('.camera-tile canvas')).every(c=>!c.hidden && c.width===201)"
         )
-        assert await page.locator(".camera-tile input").evaluate_all(
-            "(inputs) => inputs.every(input => input.value === '4095')"
+        expected[index] = "800"
+        assert (
+            await sliders.evaluate_all("(inputs) => inputs.map(i => i.value)")
+            == expected
         )
+        assert await overview_canvas.evaluate(corner) == 255
 
 
 if __name__ == "__main__":

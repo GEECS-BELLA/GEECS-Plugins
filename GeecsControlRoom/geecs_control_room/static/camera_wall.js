@@ -142,7 +142,6 @@ function cameraView(tile) {
     const full = selected === tile.dataset.key;
     const next = full ? "full" : "overview";
     if (form !== next) {
-      white.disabled = true;
       raw = null; problem = ""; tile.wallGeometry = null;
       tile.dispatchEvent(new Event("geometry"));
       canvas.hidden = true;

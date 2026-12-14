@@ -31,3 +31,6 @@
 .camera-wall.inspection canvas { width: auto; max-width: 100%; }
 .wall-palette > a { float: left; }
 .camera-wall footer { overflow-wrap: anywhere; padding: 1px 5px; }
+.camera-wall .wall-level { display: flex; align-items: center; gap: .4em; padding: 1px 5px; flex-wrap: wrap; }
+.camera-wall .wall-level input { flex: 1 1 4em; min-width: 0; max-width: 12em; }
+.camera-wall .wall-level output { font-variant-numeric: tabular-nums; }

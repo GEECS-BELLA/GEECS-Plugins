@@ -14,8 +14,8 @@
       <svg preserveAspectRatio="none" class="aim" aria-hidden="true"><path fill="none" vector-effect="non-scaling-stroke"/></svg></div>
     </a>
     <footer>Connecting</footer>
-    <div class="details" hidden><label>White level <input type="range" min="1" max="65535" disabled> <output></output></label>
-    {% if tile.name %}<a href="{{ root }}/device/camera/{{ tile.name|urlencode }}">Camera controls</a>{% endif %}</div>
+    <label class="wall-level">White level <input aria-label="{{ tile.label }} white level" type="range" min="1" max="65535" disabled> <output></output></label>
+    <div class="details" hidden>{% if tile.name %}<a href="{{ root }}/device/camera/{{ tile.name|urlencode }}">Camera controls</a>{% endif %}</div>
   </article>
   {% endfor %}
 </main>

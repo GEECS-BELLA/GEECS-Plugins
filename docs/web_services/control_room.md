@@ -236,8 +236,9 @@ refused (`409 already_running`).
 ## The four-camera alignment panel
 
 When enabled, **Camera panel** on the home page opens four binned views at
-`/camera-wall`. Select a camera for its full 16-bit frame and white-level
-control. Select **Camera panel** to return to the overviews. A held-frame
+`/camera-wall`. Lower a tile’s **White level** to bring out a weak beam. Each
+camera keeps its own level while the panel is open. Selecting a camera opens
+its full 16-bit frame at the same level. Select **Camera panel** to return to the overviews. A held-frame
 label shows the age of the last exposure. Each tile reads directly from
 its camera host. Hiding the panel releases its streams.
 
