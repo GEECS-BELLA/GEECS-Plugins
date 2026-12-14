@@ -4,6 +4,24 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows semantic versioning; it is bumped when it is deployed or tagged.
 
+## [0.2.0] - 2026-12-13
+
+The first published image: `ghcr.io/geecs-bella/geecs-frame-relay:0.2.0`,
+from the tag `geecs-frame-relay-v0.2.0` (`.github/workflows/frame-relay-image.yml`).
+
+### Added
+
+- Frame contract 0.2: one delivery per stream, bounded transfers (#1604).
+- The scan reservation by writer: the guard's hold on writers beyond it,
+  named outside readers, no compression credit (#1605).
+- HTTPS (`tls_cert`, `tls_key`), exact origins and CORS preflights (#1617).
+- The image's smoke test (`deploy/smoke.sh`) and its publishing workflow.
+
+### Changed
+
+- Rule 5's 5 Hz ceiling for any viewer stream (#1601).
+- Superseded render work leaves the encoder queue (#1614).
+
 ## [0.1.0] - 2026-12-12
 
 ### Added
