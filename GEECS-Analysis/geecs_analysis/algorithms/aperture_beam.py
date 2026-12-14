@@ -240,10 +240,12 @@ class ApertureModel:
         percentile, so a stray pixel cannot set it) is weighted, inside the
         hole. Model-free, and blind to the halo outside the hole; a beam near
         the edge is pulled toward the hole's centre. NaN, NaN when nothing
-        rises above the cut.
+        rises above the cut or no pixel lies in the hole.
         """
-        signal = gaussian_filter(filtered, 2.0) - background
         inside = self.inside
+        if not inside.any():
+            return float("nan"), float("nan")
+        signal = gaussian_filter(filtered, 2.0) - background
         peak = float(np.percentile(signal[inside], 99.5))
         weight = np.where(inside, np.clip(signal - fraction * peak, 0, None), 0.0)
         total = float(weight.sum())
