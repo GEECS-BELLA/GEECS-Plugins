@@ -44,6 +44,11 @@ RECHECK_S = 30.0
 
 T = TypeVar("T")
 
+#: What a bad file or recipe raises: I/O, YAML, a validation or compile
+#: refusal (pydantic's ValidationError, RecipeError and UnsupportedRecipe are
+#: ValueErrors), or a document of the wrong shape.
+_UNREADABLE = (OSError, ValueError, TypeError, KeyError, AttributeError, yaml.YAMLError)
+
 
 @dataclass(frozen=True)
 class Meaning:
@@ -183,8 +188,10 @@ class ColumnMeanings:
         try:
             data = yaml.safe_load(self.file.read_text(encoding="utf-8"))
             doc = ColumnDescriptions.model_validate(data)
-        except Exception as exc:  # noqa: BLE001 — a bad file is logged, never a broken page
-            logger.warning("column meanings: %s is not readable: %s", self.file, exc)
+        except _UNREADABLE:  # a bad file is logged, never a broken page
+            logger.warning(
+                "column meanings: %s is not readable", self.file, exc_info=True
+            )
             return {}
         return {
             name: Meaning(entry.description, entry.status, "column descriptions")
@@ -217,8 +224,8 @@ class ColumnMeanings:
                     yaml.safe_load(path.read_text(encoding="utf-8"))
                 )
                 columns = _document_columns(document)
-            except Exception as exc:  # noqa: BLE001 — one bad recipe must not hide the rest
-                logger.debug("column meanings: skipping %s (%s)", path, exc)
+            except _UNREADABLE:  # one bad recipe must not hide the rest
+                logger.debug("column meanings: skipping %s", path, exc_info=True)
                 continue
             source = (
                 "recipe " + path.relative_to(self.analyzers).with_suffix("").as_posix()
