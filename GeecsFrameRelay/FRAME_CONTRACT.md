@@ -58,8 +58,18 @@ levels (never carried).
 
 ## The frame
 
-0.2 is plain HTTP on the lab network. HTTPS, which a Control Room page
-served over HTTPS needs (rule 3), is the host side's, in a later slice.
+0.2 is served over HTTPS when the host's settings name a certificate
+(`tls_cert`, `tls_key`), as a Control Room page served over HTTPS needs
+(rule 3): the host issues it from the facility's internal CA. Without one
+it is plain HTTP, for development. Either way the paths, headers and
+statuses are the ones on this page.
+
+A browser page on another origin is served when its `Origin` is one the
+host allows, exactly as the browser sends it (`https://host`, no path or
+trailing slash); another origin is 403. The contract's requests need no
+CORS preflight (a plain `GET`, a bodyless `POST`, no custom headers), but
+an `OPTIONS` preflight is answered 204 for an allowed origin, allowing the
+route's method and no further request headers, without credentials.
 
 A 200 answer's body is the frame's pixels, row-major, little-endian
 unsigned 16-bit, `width × height` of them, the camera's orientation as the

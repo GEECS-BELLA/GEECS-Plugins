@@ -64,5 +64,10 @@ scripts/load.py # the load client of the host measurements
 - **No intra-repo imports.** It depends on nothing in the repo, so its image
   builds from this folder alone (the `frame-relay-edges` import contract).
   The shared NTNDArray decoder of #1523 is a later slice.
+- **HTTPS, or say why not.** `tls_cert` and `tls_key` (both or neither)
+  serve TLS; a pair that does not load stops `serve`, never a silent fall
+  back to HTTP. Plain HTTP is development only. Origins are exact
+  (`scheme://host[:port]`, validated at load), and every route answers an
+  `OPTIONS` preflight for them (`tests/test_tls.py`).
 - **No facility values.** Hosts, PVs, ports and link speeds are in each
   host's settings file in the private facility repo.
