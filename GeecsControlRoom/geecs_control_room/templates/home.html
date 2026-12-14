@@ -43,7 +43,7 @@
 
   <div class="grid">
     <article class="panel">
-      <header><span class="eyebrow">Launcher</span>{% if settings.camera_wall %}<a class="btn sm" href="{{ root }}/camera-wall">Camera panel</a>{% endif %}{% if edit_url %}<span class="spacer"></span><a class="btn sm ghost" href="{{ edit_url }}" target="_blank" rel="noopener" title="Open home.yaml in the configurator">Edit layout</a>{% endif %}</header>
+      <header><span class="eyebrow">Launcher</span>{% if settings.camera_wall and launcher.areas|length != 1 %}<a class="btn sm" href="{{ root }}/camera-wall">Camera panel</a>{% endif %}{% if edit_url %}<span class="spacer"></span><a class="btn sm ghost" href="{{ edit_url }}" target="_blank" rel="noopener" title="Open home.yaml in the configurator">Edit layout</a>{% endif %}</header>
       <div class="body">
       {% if launcher.state != "ok" %}
         <div class="state" data-state="{{ launcher.state }}">
@@ -57,6 +57,13 @@
           {% if e.href %}<a class="btn sm" href="{{ '' if e.canopy else root }}{{ e.href }}">{{ e.title }}</a>
           {% else %}<span class="entry"><button class="btn sm" type="button" disabled title="{{ e.reason }}">{{ e.title }}</button><span class="dim">{{ e.reason }}</span></span>{% endif %}
         {% endfor %}
+        {% if launcher.areas|length == 1 %}
+          {% for e in launcher.area_tools %}
+            {% if e.href %}<a class="btn sm" href="{{ e.href }}" target="_blank" rel="noopener">{{ e.title }}</a>
+            {% else %}<span class="entry"><button class="btn sm" disabled title="{{ e.reason }}">{{ e.title }}</button><span class="dim">{{ e.reason }}</span></span>{% endif %}
+          {% endfor %}
+          {% if settings.camera_wall %}<a class="btn sm" href="{{ root }}/camera-wall">Camera panel</a>{% endif %}
+        {% endif %}
         </div></div>
       {% endfor %}
       {% if launcher.device_pages %}

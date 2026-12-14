@@ -388,6 +388,7 @@ class Launcher:
     areas: list[tuple[str, list[Entry]]] = field(default_factory=list)
     device_pages: list[Entry] = field(default_factory=list)
     links: list[Entry] = field(default_factory=list)
+    area_tools: list[Entry] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     state: str = "ok"  # ok | empty (no file) | error (it does not validate)
 
@@ -444,7 +445,15 @@ def launcher(settings: Settings) -> Launcher:
         ]  # fmt: skip
     ]
     areas = [(a.title, [screen(n) for n in a.screens]) for a in layout.areas]
-    return Launcher(areas, pages, links)
+    result = Launcher(areas, pages, links)
+    # For a single-area experiment the operator tools belong beside its screens.
+    # Keep these out of areas itself: that list also supplies preset screen scopes.
+    if len(areas) == 1:
+        for word, entry in zip(layout.links, links):
+            if word == "transport":
+                result.area_tools.append(entry)
+        result.links = [entry for entry in links if entry not in result.area_tools]
+    return result
 
 
 def preset_router(settings: Settings) -> APIRouter:

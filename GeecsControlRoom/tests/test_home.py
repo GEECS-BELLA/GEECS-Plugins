@@ -202,6 +202,30 @@ def test_transport_service_opens_the_site_url_and_is_not_a_preset_scope(
         assert client.get("/api/home/presets").json()["screens"] == []
 
 
+def test_single_area_groups_operator_tools_without_adding_preset_scopes(
+    settings, module
+):
+    folder = settings.experiment_dir
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "home.yaml").write_text(
+        "areas: [{title: HTU, screens: [beam]}]\nlinks: [transport, portal]\n"
+    )
+    s = Settings(
+        **{
+            **settings.__dict__,
+            "camera_wall": folder / "wall.json",
+            "links": {"transport": "/canopy/transport", "portal": "/portal"},
+        }
+    )
+    with TestClient(create_app(s, module), root_path="/room") as client:
+        html = client.get("/").text
+        area = html.split(">HTU</span>", 1)[1].split("</div></div>", 1)[0]
+        assert 'href="/room/camera-wall"' in area and 'href="/canopy/transport"' in area
+        assert html.count(">Camera panel</a>") == html.count(">Transport</a>") == 1
+        assert 'href="/portal"' in html.split(">Services</span>", 1)[1]
+        assert client.get("/api/home/presets").json()["screens"] == []
+
+
 def test_the_launcher_opens_the_configurator_on_this_experiments_documents(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
     """The config editor link, Edit layout and a screen's Edit screen: links to the configurator, never its API."""
     assert settings.editor_url("screen", "x.yaml") == ""  # not configured: no link
