@@ -16,3 +16,8 @@ For the loopback Chromium bench, install the relay and Control Room environments
 Pass `--chromium /path/to/chromium` for a locally installed browser. The bench starts four
 synthetic PVA cameras and the actual relay and Control Room on separate origins. Registry and
 Hare scalar metadata are simulated.
+
+To reserve a position for an offline camera, use a layout entry such as
+`{"label":"Amp 2 depletion","name":"UC_Amp2DeplSouth","offline":true}`.
+Omit the URL. The tile displays “Offline” and opens no subscription.
+When the camera is ready, replace `offline` with its relay `url` and reload the page.

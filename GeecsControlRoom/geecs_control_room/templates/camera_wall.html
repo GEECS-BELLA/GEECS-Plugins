@@ -7,6 +7,12 @@
 <label>Color map <select id="wall-map"></select></label></div>
 <main class="camera-wall" aria-label="Camera panel">
   {% for tile in tiles %}
+  {% if tile.offline %}
+  <article class="panel offline-tile">
+    <header><strong>{{ tile.label }}</strong></header>
+    <footer>Offline</footer>
+  </article>
+  {% else %}
   <article class="panel camera-tile" data-frame-url="{{ tile.url }}" data-device="{{ tile.name or '' }}" data-key="{{ tile.key }}" data-bin="{{ tile.bin }}">
     <header><strong>{{ tile.label }}</strong><span class="spacer"></span><small class="form"></small></header>
     <a class="inspect" href="{{ root }}/camera-wall?{{ {'inspect': tile.key}|urlencode }}" aria-label="Inspect {{ tile.label }} in 16-bit">
@@ -14,9 +20,10 @@
       <svg preserveAspectRatio="none" class="aim" aria-hidden="true"><path fill="none" vector-effect="non-scaling-stroke"/></svg></div>
     </a>
     <footer>Connecting</footer>
-    <div class="details" hidden><label>White level <input type="range" min="1" max="65535" disabled> <output></output></label>
-    {% if tile.name %}<a href="{{ root }}/device/camera/{{ tile.name|urlencode }}">Camera controls</a>{% endif %}</div>
+    <label class="wall-level">White level <input aria-label="{{ tile.label }} white level" type="range" min="1" max="65535" disabled> <output></output></label>
+    <div class="details" hidden>{% if tile.name %}<a href="{{ root }}/device/camera/{{ tile.name|urlencode }}">Camera controls</a>{% endif %}</div>
   </article>
+  {% endif %}
   {% endfor %}
 </main>
 {% endblock %}

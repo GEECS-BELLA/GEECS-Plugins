@@ -113,3 +113,41 @@ def test_wall_manifest_failure_is_local_to_the_wall(tmp_path):
         )
         assert 'src="/room/static/camera_wall.js"' in html
         assert "/device/camera/" not in html
+
+        path.write_text(
+            '[{"name":"offline-camera","label":"Reserved","offline":true},'
+            '{"label":"Input","url":"http://camera.test/frame/input"}]'
+        )
+        response = client.get("/camera-wall")
+        assert response.status_code == 200
+        placeholder = response.text.split('class="panel offline-tile"', 1)[1].split(
+            "</article>", 1
+        )[0]
+        assert "Reserved" in placeholder and "Offline" in placeholder
+        assert all(
+            token not in placeholder
+            for token in ("data-frame-url", "data-device", "<a ", "<canvas")
+        )
+        assert (
+            client.get("/camera-wall", params={"inspect": "offline-camera"}).status_code
+            == 404
+        )
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        '{"offline":true,"name":"held","label":"Held","url":"https://relay.test/frame/held"}',
+        '{"offline":true,"label":"Unnamed"}',
+        '{"name":"live","label":"Missing endpoint"}',
+    ],
+)
+def test_wall_rejects_layout_entries_with_ambiguous_sources(tmp_path, entry):
+    from geecs_control_room.app import create_app
+
+    path = tmp_path / "wall.json"
+    path.write_text(f"[{entry}]")
+    settings = Settings.from_env(_ENV | {"GEECS_CONTROL_ROOM_CAMERA_WALL": str(path)})
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/camera-wall").status_code == 503
+        assert client.get("/healthz").is_success
