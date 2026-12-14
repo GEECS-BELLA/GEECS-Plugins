@@ -128,7 +128,7 @@ function cameraView(tile) {
     output.value = white.value + " counts";
     label.textContent = form === "full" ? "Full · 16-bit" : "Overview · bin " + raw.step;
     paint();
-  }, reason => { problem = reason; status(); });
+  }, reason => { problem = reason; status(); }, "Alignment panel");
   function update() {
     stream(pageOpen && active && visible && !document.hidden ? form : null);
   }

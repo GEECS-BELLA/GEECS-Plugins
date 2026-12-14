@@ -17,6 +17,7 @@ from typing import get_args
 from urllib.parse import urlencode
 
 from geecs_schemas import HomeLink
+from pydantic import HttpUrl, TypeAdapter, ValidationError
 
 _P = "GEECS_CONTROL_ROOM_"
 #: The launcher's link words (GEECS-Schemas ``HomeLink``), each read from ``<P><WORD>_URL``.
@@ -46,6 +47,7 @@ class Settings:
     links: Mapping[str, str] = field(default_factory=dict)
 
     camera_wall: Path | None = None
+    frame_relays: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def experiment_dir(self) -> Path:
@@ -91,6 +93,17 @@ class Settings:
         links = {w: v for w in _LINKS if (v := env.get(f"{_P}{w.upper()}_URL", "").strip())}  # fmt: skip
         if browser := env.get(_P + "SCANNER_BROWSER_URL", "").strip():
             links["scanner"] = browser  # the scanner as the browser reaches it
+        frame_relays = {}
+        if relay_file := env.get(_P + "FRAME_RELAYS", "").strip():
+            try:
+                urls = TypeAdapter(dict[str, HttpUrl]).validate_json(
+                    Path(relay_file).read_bytes()
+                )
+            except (OSError, ValidationError) as exc:
+                raise SettingsError(
+                    f"Could not read GEECS_CONTROL_ROOM_FRAME_RELAYS file {relay_file!r} as a camera-to-HTTP-URL map"
+                ) from exc
+            frame_relays = {name: str(url) for name, url in urls.items()}
         return cls(
             experiment=need("EXPERIMENT", "GEECS_EXPERIMENT"),
             configs_root=Path(need("CONFIGS_ROOT", "GEECS_CONFIGS_ROOT")),
@@ -102,5 +115,6 @@ class Settings:
             port=int(port),
             scanner_url=env.get(_P + "SCANNER_URL", "").strip().rstrip("/"),
             links=links,
+            frame_relays=frame_relays,
             camera_wall=Path(wall) if (wall := env.get(_P + "CAMERA_WALL")) else None,
         )

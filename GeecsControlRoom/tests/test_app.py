@@ -51,6 +51,23 @@ def test_settings_refuse_a_missing_value(key: str) -> None:
         Settings.from_env({k: v for k, v in _ENV.items() if k != key})
 
 
+def test_frame_relay_map_from_environment(tmp_path):
+    key = "GEECS_CONTROL_ROOM_FRAME_RELAYS"
+    path = tmp_path / "relays.json"
+    env = _ENV | {key: f"  {path} "}
+    assert Settings.from_env(_ENV).frame_relays == {}
+    for content in (None, "{", '{"Cam1": "ftp://relay.test/frame/Cam1"}'):
+        if content is not None:
+            path.write_text(content)
+        with pytest.raises(SettingsError, match=key) as exc:
+            Settings.from_env(env)
+        assert str(path) in str(exc.value)
+    path.write_text('{"Cam1": "https://relay.test/frame/Cam1"}')
+    assert Settings.from_env(env).frame_relays == {
+        "Cam1": "https://relay.test/frame/Cam1"
+    }
+
+
 def test_healthz(client: TestClient) -> None:
     assert client.get("/healthz").json() == {"status": "ok", "experiment": "Bench"}
 

@@ -4,7 +4,7 @@
   The frame is pulled one at a time from this server's frame proxy
   (/api/devices/<name>/frame.jpg: the JPEG the IOC's MJPEG server holds, at
   the URL the module names for role `image`), or with Raw on, the driver's
-  16-bit frame (/api/devices/<name>/frame.raw, before TRANS1 and PROC1) at
+  16-bit frame (relay or frame.raw, before TRANS1 and PROC1) at
   2 Hz, rotated / flipped here by role `transform`; colour map, levels and
   scale are this viewer's own, per mode. Crosshairs, the analysis ROI and the acquisition
   controls are family roles, each written through the module's put route
@@ -23,7 +23,7 @@
 {%- endmacro %}
 {% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css">{% endblock %}
 {% block kind_component %}
-<div class="camera" id="camera" data-frame-url="{{ root }}/api/devices/{{ name | urlencode }}/frame.jpg" data-raw-url="{{ root }}/api/devices/{{ name | urlencode }}/frame.raw" data-arrays-url="{{ root }}/api/devices/{{ name | urlencode }}/arrays">
+<div class="camera" id="camera" data-frame-url="{{ root }}/api/devices/{{ name | urlencode }}/frame.jpg" {% if settings.frame_relays.get(name) %}data-relay-url="{{ settings.frame_relays[name] }}" data-relay-source="{{ name }}"{% else %}data-raw-url="{{ root }}/api/devices/{{ name | urlencode }}/frame.raw"{% endif %} data-arrays-url="{{ root }}/api/devices/{{ name | urlencode }}/arrays">
   <aside class="rail panel-rail">
     {{ P.rail(panel, specs) }}
     <section class="group roi-tools">
@@ -112,4 +112,4 @@
   </div>
 </dialog>
 {% endblock %}
-{% block scripts %}{{ super() }}{% if device %}<script src="{{ root }}/static/camera.js" defer></script><script src="{{ root }}/static/camera_controls.js" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{{ super() }}{% if device %}{% if settings.frame_relays.get(name) %}<script src="{{ root }}/static/frame_relay_client.js" defer></script>{% endif %}<script src="{{ root }}/static/camera.js" defer></script><script src="{{ root }}/static/camera_controls.js" defer></script>{% endif %}{% endblock %}

@@ -9,7 +9,7 @@
 // counter: a 304 is nothing new), and a frame whose X-Frame-Tag is unchanged
 // is not decoded again. Coordinates: image pixels are MJPG1's (roles width and
 // height; the JPEG is stretched over them); view pixels are CSS pixels in the
-// viewport. With Raw on, the driver's 16-bit frame (frame.raw) is polled at
+// viewport. With Raw on, the driver's 16-bit frame (relay or frame.raw) is polled at
 // 2 Hz instead, rotated / flipped by role `transform` as TRANS1 would, so
 // every overlay keeps MJPEG mode's coordinates; levels are per mode. The rules
 // are camera_rules.js's (tested under node).
@@ -293,6 +293,7 @@
     for (;;) {
       while (raw) await untilToggle();
       await visible();
+      if (raw) continue;
       const t0 = performance.now(), g = gen;
       try {
         const got = await R.within(FRAME_TIMEOUT_MS, async (signal) => {
@@ -414,5 +415,14 @@
   resize();
   sayMode();
   loop();
-  rawLoop();
+  if (box.dataset.relayUrl) {
+    const updateRelay = GeecsFrameRelayClient.fullView(box, "Camera page", () => raw, f => {
+      if (!heldRaw || f.tag !== heldRaw.tag) shown.push(performance.now());
+      takeRaw(f);
+    }, reason => {
+      if (reason) failed(reason);
+      else $("image-error").hidden = true;
+    });
+    rawIn.addEventListener("change", updateRelay);
+  } else rawLoop();
 })();

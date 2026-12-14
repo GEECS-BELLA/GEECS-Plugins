@@ -267,9 +267,11 @@ and a single bright pixel smears into a block).
 ![The raw view at 1:1, dark theme](assets/control_room_09_camera_raw_dark.png)
 
 Tick **Raw** in the image header to see the camera's own frame instead: its
-12-bit counts, uncompressed, with the colour map, scale and levels applied
+sensor counts, at full precision, with the colour map, scale and levels applied
 in your browser. Untick it to go back. The page always opens on the MJPEG
-stream; Raw is never remembered.
+stream; Raw is never remembered. When a relay is configured, Raw and the loop's
+camera display fetch full frames directly from the camera host. A busy relay
+shows its refusal on the page. Other cameras use the Control Room frame route.
 
 **What Raw shows.** The frame as the camera driver produced it, before the
 IOC rotates or flips it and before any background is subtracted. "Raw"

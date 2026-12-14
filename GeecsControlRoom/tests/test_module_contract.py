@@ -522,7 +522,7 @@ def _db_devices() -> list:
 
 
 @pytest.fixture
-async def db_room(tmp_path: Path):
+async def db_room(tmp_path: Path, request):
     """The room over a module that also serves two DB devices (read before the first request)."""
     env = make_env(tmp_path, gateway=_db_devices)
     write_documents(tmp_path, registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"), policy=POLICY.replace("easydriver]", "easydriver, PLC Digital Output]"))  # fmt: skip
@@ -530,7 +530,7 @@ async def db_room(tmp_path: Path):
     canopy = FastAPI()
     canopy.mount("/geecs", env.app)
     module = ModuleClient("http://canopy.test", "read-key", transport=httpx.ASGITransport(app=canopy))  # fmt: skip
-    settings = Settings(experiment=EXPERIMENT, configs_root=tmp_path, canopy_url="http://canopy.test", read_key="read-key")  # fmt: skip
+    settings = Settings(experiment=EXPERIMENT, configs_root=tmp_path, canopy_url="http://canopy.test", read_key="read-key", frame_relays=getattr(request, "param", {}))  # fmt: skip
     app = create_app(settings, module, camera=Images(FakeCa(), lambda url: b""))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://room.test") as client:  # fmt: skip
         yield SimpleNamespace(env=env, client=client)
@@ -965,6 +965,34 @@ async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
     # the loop's roles the marks read are served on both axes
     roles = (await db_room.client.get("/api/devices/stab")).json()["roles"]
     assert {(r["role"], r["axis"]) for r in roles} >= {("value", "x"), ("value", "y"), ("setpoint_applied", "x"), ("setpoint_applied", "y")}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "db_room", [{"Cam1": "https://relay.test/frame/Cam1"}], indirect=True
+)
+async def test_configured_relay_serves_camera_and_loop_display(db_room) -> None:
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    for route, renderer in [
+        ("camera/Cam1", "camera.js"),
+        ("loop/stab", "loop_frame.js"),
+    ]:
+        page = (await db_room.client.get("/device/" + route)).text
+        assert (
+            'data-relay-url="https://relay.test/frame/Cam1" data-relay-source="Cam1"'
+            in page
+        )
+        assert "data-raw-url" not in page
+        assert page.index("/static/frame_relay_client.js") < page.index(
+            "/static/" + renderer
+        )
+        if route.startswith("camera"):
+            assert "/api/devices/Cam1/frame.jpg" in page
 
 
 async def test_a_loop_whose_row_names_an_analysis_shows_it_in_a_measurement_tab(
