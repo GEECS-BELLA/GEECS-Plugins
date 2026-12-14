@@ -4,24 +4,30 @@ A trigger profile write ``{device, variable, value}`` whose ``device`` is in
 the experiment's native registry (``native_devices.yaml``) names a **role**
 of the device's family in ``variable`` (``trigger_source``,
 ``ab_amplitude``, ``single_shot``), never a GEECS variable.  The role
-resolves to records the way every native reader names them: the family file
-(``load_families``), the device's panel data where it has some
-(``PanelDevice.resolve``: its omissions and its own suffixes), the prefix
-``native_device_prefix(experiment, device)`` and
-:func:`~geecs_schemas.epics.family.role_pv`.
+resolves to records the way every native reader names them: the registry
+and the panel file joined by
+:func:`~geecs_schemas.screens.device_roles` (the family, the device's
+omissions and own suffixes; a panel family that differs from the
+registry's is refused), the prefix ``native_device_prefix(experiment,
+device)`` and :func:`~geecs_schemas.epics.family.role_pv`.  Only a
+``setpoint_device`` takes part.
 
 What a write's success means — a native put's completion is not the
 gateway's (there it means GEECS converged; here, that the IOC processed the
 record), so each kind of role is confirmed on what the IOC serves:
 
-- **An enum or a bit** — its readback reads the written label, exactly,
-  within ``CONFIRM_TIMEOUT_S``.
-- **A setpoint (a number)** — its readback within the IOC's own set
-  tolerance, the family's ``tolerance_by`` record (geecs-epics decision 21;
-  the rule ``NativeSetpoint`` applies): read before the put, a tolerance
-  only while it connects, is not INVALID and is finite and above zero.  A
-  numeric role with no ``tolerance_by``, or a device omitting it, is
-  refused when the profile loads: there is no fallback number.
+- **A setpoint (a number)** — the native setpoint device's own set
+  (:class:`~geecs_bluesky.devices.native_setpoint.NativeSetpoint`, one
+  implementation): refused before the put without the IOC's set tolerance
+  (the family's ``tolerance_by`` record, geecs-epics decision 21), outside
+  the setpoint's ``DRVL``/``DRVH``, with a status bit tripped or the
+  readback INVALID; refused when the setpoint goes INVALID on the write;
+  done when the readback is within the tolerance.  A numeric role with no
+  ``tolerance_by``, or a device omitting it, is refused when the profile
+  loads: there is no fallback number.
+- **An enum or a bit** — the written record is not INVALID after the put,
+  and its readback reads the written label, exactly, within
+  ``CONFIRM_TIMEOUT_S`` (the native setpoint device has no enum settable).
 - **A command** (no readback: the delay generator's ``single_shot``) — the
   put completes, the written record is not INVALID, and the family's
   ``error`` record (the instrument's last error code) reads 0 after
@@ -30,36 +36,37 @@ record), so each kind of role is confirmed on what the IOC serves:
   left is delivered just after the put completes.  A family with no
   ``error`` role confirms a command by completion and severity alone.
 
-Every write first checks that the written record is not INVALID after the
-put (an IOC's refusal).  A refusal raises :class:`NativeTriggerWriteError`
-naming the device, the role and what was read; the controller never
-retries it (a refire must never issue an extra physical shot).
+A refusal raises (:class:`NativeTriggerWriteError` for an enum or a
+command, the native setpoint device's errors for a number) naming the
+device, the role or record and what was read; the controller never retries
+it (a refire must never issue an extra physical shot).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from geecs_core.pv_naming import native_device_prefix
 from geecs_schemas.epics.family import Role, load_families, role_pv
+from geecs_schemas.screens import device_roles
 
-from geecs_bluesky.devices.ca.motor import within_tolerance
+from geecs_bluesky.devices.native_setpoint import NativeSetpoint
 from geecs_bluesky.exceptions import GeecsConfigurationError, GeecsError
+from geecs_bluesky.utils import is_connected
 
 logger = logging.getLogger(__name__)
 
 #: CA severity of an INVALID alarm (``FORMAT_TIME``'s ``.severity``).
 INVALID_SEVERITY = 3
 
-#: How long a written enum's or setpoint's readback has to arrive.  The
-#: drivers re-read a readback in the written record's own processing chain
-#: (a forward link), which a put with completion waits for, so it is there
-#: at completion; the window covers a readback re-read by a separate scan.
+#: How long a written enum's readback has to arrive.  The drivers re-read a
+#: readback in the written record's own processing chain (a forward link),
+#: which a put with completion waits for, so it is there at completion; the
+#: window covers a readback re-read by a separate scan.
 CONFIRM_TIMEOUT_S = 2.0
 
 #: Poll interval while a readback is awaited.
@@ -71,8 +78,8 @@ CONFIRM_POLL_S = 0.05
 #: quiet IOC).  Comparable with the ~200 ms a gateway fire costs.
 ERROR_SETTLE_S = 0.2
 
-#: How long the tolerance record has to answer before the put.
-TOLERANCE_TIMEOUT_S = 2.0
+#: How long a numeric role's setpoint device has to connect at its first set.
+CONNECT_TIMEOUT_S = 5.0
 
 #: The family role every confirmed command reads, when the family has it.
 ERROR_ROLE = "error"
@@ -88,22 +95,27 @@ _KIND_OF_TYPE: Mapping[str, RoleKind] = {
 
 
 class NativeTriggerWriteError(GeecsError):
-    """A trigger profile's write to a native device was refused, or not confirmed.
+    """A trigger profile's write of an enum or a command to a native device was refused, or not confirmed.
 
-    ``written`` says whether the put was made.  Never retried by the
-    controller: each needs the operator (a refused fire raised again would
-    be an extra physical shot).
+    ``written`` says whether the put was made: ``True``, ``False``, or
+    ``None`` when it cannot be known (a put that timed out).  Never retried
+    by the controller: each needs the operator (a refused fire raised again
+    would be an extra physical shot).
     """
 
     def __init__(
-        self, device: str, role: str, value: str, reason: str, *, written: bool
+        self, device: str, role: str, value: str, reason: str, *, written: bool | None
     ) -> None:
         self.device_name = device
         self.role = role
         self.value = value
         self.reason = reason
         self.written = written
-        outcome = "the write was made" if written else "nothing was written"
+        outcome = {
+            True: "the write was made",
+            False: "nothing was written",
+            None: "whether it was written is not known",
+        }[written]
         super().__init__(f"{device}/{role}: {value!r} refused — {reason} ({outcome})")
 
 
@@ -114,21 +126,29 @@ class NativeTarget:
     device: str
     role: str
     kind: RoleKind
+    prefix: str
     write_pv: str
     readback_pv: str | None = None
     tolerance_pv: str | None = None
     error_pv: str | None = None
+    #: The registry's status bits (records under the prefix), which a numeric set checks.
+    status: tuple[str, ...] = ()
 
     @property
     def liveness_records(self) -> tuple[str, ...]:
-        """The records whose severity judges the device live: what a write is confirmed on."""
+        """The PVs whose severity judges the device live: what a write is confirmed on."""
         return tuple(pv for pv in (self.readback_pv, self.error_pv) if pv is not None)
+
+    def record(self, pv: str | None) -> str:
+        """*pv*'s record name under the device's prefix."""
+        assert pv is not None and pv.startswith(self.prefix)
+        return pv.removeprefix(self.prefix)
 
 
 def native_device_roles(
     device: str, native_devices: Any, panel_devices: Any
-) -> tuple[str, dict[str, Role]] | None:
-    """The family template and roles of *device* as it has them, or ``None`` when it is not native.
+) -> tuple[str, dict[str, Role], tuple[str, ...]] | None:
+    """The family template, roles and status bits of *device* as it has them, or ``None`` when it is not native.
 
     Parameters
     ----------
@@ -144,12 +164,11 @@ def native_device_roles(
     Raises
     ------
     GeecsConfigurationError
-        The device is native but not a setpoint device, its family is not
-        installed, or the panel file could not be read (its omissions are
-        unknown).
+        The device is native but not a setpoint device, the panel file
+        could not be read (its omissions are unknown), or the two files do
+        not join (``device_roles``: a family not installed, two families).
     """
-    entries = getattr(native_devices, "devices", None) or {}
-    entry = entries.get(device)
+    entry = (getattr(native_devices, "devices", None) or {}).get(device)
     if entry is None:
         return None
     if entry.kind != "setpoint_device":
@@ -157,18 +176,18 @@ def native_device_roles(
             f"{device}: a trigger profile writes only a native setpoint device's "
             f"roles; {device} is a {entry.kind}"
         )
-    template = entry.family_template
-    family = load_families().get(template)
-    if family is None:
-        raise GeecsConfigurationError(f"{device}: family {template!r} is not installed")
     if panel_devices is None:
         raise GeecsConfigurationError(
             f"{device}: the panel devices file could not be read, so which of "
-            f"{template!r}'s roles the device omits is unknown"
+            f"{entry.family_template!r}'s roles the device omits is unknown"
         )
-    panel = (getattr(panel_devices, "devices", None) or {}).get(device)
-    roles = panel.resolve(family) if panel is not None else list(family.roles)
-    return template, {r.name: r for r in roles}
+    try:
+        family, roles, _axes = device_roles(
+            device, load_families(), panel_devices, native_devices
+        )
+    except KeyError as exc:
+        raise GeecsConfigurationError(f"{device}: {exc.args[0]}") from None
+    return family.template, roles, tuple(entry.status)
 
 
 def resolve_native_target(
@@ -179,6 +198,7 @@ def resolve_native_target(
     experiment: str | None,
     template: str,
     roles: Mapping[str, Role],
+    status: Sequence[str] = (),
 ) -> NativeTarget:
     """Resolve one profile write to a native device into its records.
 
@@ -225,6 +245,7 @@ def resolve_native_target(
             device,
             role_name,
             kind,
+            prefix,
             write_pv,
             error_pv=role_pv(prefix, None, error) if error is not None else None,
         )
@@ -236,7 +257,9 @@ def resolve_native_target(
         )
     readback_pv = role_pv(prefix, None, readback)
     if kind == "enum":
-        return NativeTarget(device, role_name, kind, write_pv, readback_pv=readback_pv)
+        return NativeTarget(
+            device, role_name, kind, prefix, write_pv, readback_pv=readback_pv
+        )
     try:
         float(value)
     except ValueError:
@@ -254,14 +277,63 @@ def resolve_native_target(
         device,
         role_name,
         kind,
+        prefix,
         write_pv,
         readback_pv=readback_pv,
         tolerance_pv=role_pv(prefix, None, tolerance),
+        status=tuple(status),
     )
 
 
+class NativeSetpointPut:
+    """A numeric role's write: the native setpoint device's confirmed set, connected at its first use.
+
+    The setpoint is kept off the box's device tree, so an IOC that does not
+    answer refuses the write (and, before a run, the liveness gate refuses
+    the run), never the box's connect.
+
+    Parameters
+    ----------
+    target :
+        The resolved records (``kind == "numeric"``).
+    timeout :
+        Seconds the set waits for its readback (the controller's
+        ``put_timeout``).
+    """
+
+    def __init__(self, target: NativeTarget, *, timeout: float = 10.0) -> None:
+        assert target.kind == "numeric"
+        self.target = target
+        self.setpoint = NativeSetpoint(
+            target.device,
+            target.record(target.readback_pv),
+            target.prefix,
+            setpoint=target.record(target.write_pv),
+            tolerance=target.record(target.tolerance_pv),
+            timeout=timeout,
+            status=target.status,
+            name=f"{target.device}-{target.role}",
+        )
+
+    async def put(self, value: str) -> None:
+        """Set *value*; returns once the readback is within the IOC's set tolerance."""
+        if not is_connected(self.setpoint):
+            try:
+                await self.setpoint.connect(timeout=CONNECT_TIMEOUT_S)
+            except Exception as exc:  # every failure is the same answer
+                raise NativeTriggerWriteError(
+                    self.target.device,
+                    self.target.role,
+                    value,
+                    f"its records do not connect within {CONNECT_TIMEOUT_S:g} s "
+                    f"({type(exc).__name__}): the IOC is down or does not serve them",
+                    written=False,
+                ) from exc
+        await self.setpoint.set(float(value))
+
+
 class _AiocaBackend:
-    """The CA calls a native trigger put makes, over aioca (the ``ca`` extra)."""
+    """The CA calls an enum or command put makes, over aioca (the ``ca`` extra)."""
 
     async def caput(self, pv: str, value: Any, timeout: float) -> None:
         from aioca import caput
@@ -277,13 +349,18 @@ class _AiocaBackend:
         return reading, int(reading.severity)
 
 
+def _put_timed_out(exc: BaseException) -> bool:
+    """Whether a failed put is a timeout (the IOC may have written), not a refusal."""
+    return isinstance(exc, TimeoutError) or "timeout" in str(exc).lower()
+
+
 class NativeTriggerPut:
-    """Put one profile value to a native device's role and confirm it (module docstring).
+    """Put one profile value to a native enum or command role and confirm it (module docstring).
 
     Parameters
     ----------
     target :
-        The resolved records.
+        The resolved records (``kind`` ``enum`` or ``command``).
     timeout :
         The put's budget, seconds (the controller's ``put_timeout``).
     backend :
@@ -294,60 +371,32 @@ class NativeTriggerPut:
     def __init__(
         self, target: NativeTarget, *, timeout: float = 10.0, backend: Any = None
     ) -> None:
+        assert target.kind in ("enum", "command")
         self.target = target
         self._timeout = timeout
         self._ca = backend or _AiocaBackend()
 
     def _refused(
-        self, value: str, reason: str, *, written: bool
+        self, value: str, reason: str, *, written: bool | None
     ) -> NativeTriggerWriteError:
         return NativeTriggerWriteError(
             self.target.device, self.target.role, value, reason, written=written
         )
 
-    async def _read_tolerance(self, value: str) -> float:
-        pv = self.target.tolerance_pv
-        assert pv is not None
-        try:
-            tol, severity = await self._ca.get(
-                pv, as_string=False, timeout=TOLERANCE_TIMEOUT_S
-            )
-            tol = float(tol)
-        except Exception as exc:  # every failure is the same answer
-            raise self._refused(
-                value,
-                f"no set tolerance: {pv} did not answer ({type(exc).__name__})",
-                written=False,
-            ) from exc
-        if severity >= INVALID_SEVERITY or not math.isfinite(tol) or tol <= 0:
-            raise self._refused(
-                value,
-                f"no set tolerance: {pv} reads {tol:g}"
-                f"{' INVALID' if severity >= INVALID_SEVERITY else ''} (a tolerance "
-                "is that record connected, not INVALID and above zero)",
-                written=False,
-            )
-        return tol
-
     async def put(self, value: str) -> None:
         """Write *value* and return once the IOC shows it took (module docstring)."""
         target = self.target
-        tolerance = None
-        if target.kind == "numeric":
-            tolerance = await self._read_tolerance(value)
-            wire: Any = float(value)
-        elif target.kind == "command":
-            wire = int(value)
-        else:
-            wire = value
+        wire: Any = int(value) if target.kind == "command" else value
         try:
             await self._ca.caput(target.write_pv, wire, self._timeout)
-        except Exception as exc:  # a refused or unanswered put: the IOC said no
+        except (
+            Exception
+        ) as exc:  # refused (a bad choice, no write access) or unanswered
             raise self._refused(
                 value,
                 f"the put to {target.write_pv} failed ({type(exc).__name__}: "
                 f"{' '.join(str(exc).split())})",
-                written=True,
+                written=None if _put_timed_out(exc) else False,
             ) from exc
         _, severity = await self._ca.get(
             target.write_pv, as_string=True, timeout=CONFIRM_TIMEOUT_S
@@ -359,7 +408,7 @@ class NativeTriggerPut:
         if target.kind == "command":
             await self._confirm_command(value)
         else:
-            await self._confirm_readback(value, tolerance)
+            await self._confirm_label(value)
         logger.info("%s/%s: %s confirmed", target.device, target.role, value)
 
     async def _confirm_command(self, value: str) -> None:
@@ -378,34 +427,32 @@ class NativeTriggerPut:
                 written=True,
             )
 
-    async def _confirm_readback(self, value: str, tolerance: float | None) -> None:
+    async def _confirm_label(self, value: str) -> None:
         pv = self.target.readback_pv
         assert pv is not None
-        as_string = self.target.kind == "enum"
         loop = asyncio.get_running_loop()
         deadline = loop.time() + CONFIRM_TIMEOUT_S
         while True:
             current, severity = await self._ca.get(
-                pv, as_string=as_string, timeout=CONFIRM_TIMEOUT_S
+                pv, as_string=True, timeout=CONFIRM_TIMEOUT_S
             )
-            if severity < INVALID_SEVERITY and self._matches(current, value, tolerance):
+            if severity < INVALID_SEVERITY and str(current) == value:
                 return
             if loop.time() >= deadline:
                 extra = " INVALID" if severity >= INVALID_SEVERITY else ""
-                within = "" if tolerance is None else f" within {tolerance:g}"
                 raise self._refused(
                     value,
-                    f"{pv} reads {current!r}{extra}, not {value!r}{within} after "
+                    f"{pv} reads {current!r}{extra}, not {value!r} after "
                     f"{CONFIRM_TIMEOUT_S:g} s",
                     written=True,
                 )
             await asyncio.sleep(CONFIRM_POLL_S)
 
-    @staticmethod
-    def _matches(current: Any, value: str, tolerance: float | None) -> bool:
-        if tolerance is None:
-            return str(current) == value
-        try:
-            return within_tolerance(float(current), float(value), tolerance)
-        except (TypeError, ValueError):
-            return False
+
+def native_setter(
+    target: NativeTarget, *, timeout: float = 10.0, backend: Any = None
+) -> NativeSetpointPut | NativeTriggerPut:
+    """The setter for *target*: the native setpoint device's set for a number, the confirmed put otherwise."""
+    if target.kind == "numeric":
+        return NativeSetpointPut(target, timeout=timeout)
+    return NativeTriggerPut(target, timeout=timeout, backend=backend)

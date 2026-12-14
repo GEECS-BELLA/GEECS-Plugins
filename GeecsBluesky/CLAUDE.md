@@ -91,7 +91,8 @@ geecs_bluesky/
                             #   states, Pausable; CaPutSetter + the writes
                             #   (ShotControlWrites, QUIESCE_FROM)
   devices/native_trigger.py # a profile write to a native device: role → records
-                            #   (NativeTarget), the confirmed put (NativeTriggerPut)
+                            #   (NativeTarget); a number set by NativeSetpoint,
+                            #   an enum or command by the confirmed put (NativeTriggerPut)
   devices/stamp_stream.py   # StampStream: a streamed triggered device without a plugin
   devices/background.py     # BackgroundSnapshot — the run's background telemetry,
                             #   warm_up / warm_up_on at environment open
@@ -334,14 +335,17 @@ qserver/                    # the worker: launcher, startup profile, permissions
   device's `CaPutSetter` (every value as its wire string, 10 s budget —
   pinned by `tests/test_gateway_put.py`), or, for a device in
   `native_devices.yaml`, whose `variable` is a family role, a
-  `NativeTriggerPut` (`devices/native_trigger.py`): the put, then the
-  written record not INVALID, then an enum's readback reading the label, a
-  number's readback within the IOC's `tolerance_by` record (refused before
-  the put without one, and refused at load for a role with none), a
-  command (`single_shot`) by the family's `error` record reading 0; a
-  profile may mix both.  The native roles resolve at load through the
-  family and the device's panel data (its omissions), and a write the
-  device cannot take skips the profile loudly; `Pausable` keyed on the standing state
+  setter from `devices/native_trigger.py`: a number through
+  `NativeSetpoint`'s own set (its pre-put refusals, its confirmation within
+  the IOC's `tolerance_by` record; a role with none is refused at load), an
+  enum or a command through `NativeTriggerPut` (the put, the written record
+  not INVALID, then an enum's readback reading the label, a command —
+  `single_shot` — by the family's `error` record reading 0); a profile may
+  mix both.  The native roles resolve at load through
+  `geecs_schemas.screens.device_roles` (the registry and the panel file
+  joined: the omissions), and a write the device cannot take skips the
+  profile loudly — the trigger-profile dry run refuses the same draft
+  (`submit_preflight.native_profile_refusal`); `Pausable` keyed on the standing state
   (ARMED → nothing; SCAN/STANDBY → OFF and back).  Neither
   notification ever raises.  Not a flyer: the box has no counter.
   `pause_count` is how the strict slot learns a pause cut into it.

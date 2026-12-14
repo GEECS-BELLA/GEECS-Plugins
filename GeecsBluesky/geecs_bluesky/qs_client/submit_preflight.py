@@ -194,7 +194,9 @@ def run_submit_preflight(
         if trigger_profile is not None
         else _resolve_trigger_profile(preset, experiment, resolver)
     )
-    refusal = scan_mode_refusal(item, profile)
+    refusal = scan_mode_refusal(item, profile) or native_profile_refusal(
+        profile, experiment, resolver
+    )
     if refusal is not None:
         report.refusal = refusal
         return report
@@ -221,14 +223,16 @@ def run_submit_preflight(
     return report
 
 
-def run_trigger_profile_preflight(document: Mapping[str, Any], experiment: str) -> PreflightReport:  # fmt: skip
+def run_trigger_profile_preflight(document: Mapping[str, Any], experiment: str, *, resolver: Any = None) -> PreflightReport:  # fmt: skip
     """The worker's own checks of a trigger-profile document, unsaved; nothing is queued.
 
-    The configurator's dry run of a draft: ``validate`` is the schema and
-    the adapter the worker builds the trigger box from
-    (:func:`~geecs_bluesky.devices.shot_control.trigger_writes_from_profile`),
-    a hard refusal; ``gateway_liveness`` reads each device the profile
-    writes, a question (fail-open), as a scan's preflight does. Never raises.
+    The configurator's dry run of a draft: ``validate`` is the schema, the
+    adapter the worker builds the trigger box from
+    (:func:`~geecs_bluesky.devices.shot_control.trigger_writes_from_profile`)
+    and the worker's resolution of every write to a native device
+    (:func:`native_profile_refusal`), a hard refusal;
+    ``gateway_liveness`` reads each GEECS device the profile writes, a
+    question (fail-open), as a scan's preflight does. Never raises.
     """
     from pydantic import ValidationError
 
@@ -244,8 +248,13 @@ def run_trigger_profile_preflight(document: Mapping[str, Any], experiment: str) 
     except (ValidationError, GeecsConfigurationError, TypeError, ValueError) as exc:
         report.refusal = str(exc)
         return report
+    resolver = resolver or _make_default_resolver(experiment)
+    refusal = native_profile_refusal(profile, experiment, resolver)
+    if refusal is not None:
+        report.refusal = refusal
+        return report
     report.passed("validate")
-    gateway = _gateway_box(devices, None, experiment=experiment)
+    gateway = _gateway_box(devices, resolver)
     if gateway:
         _liveness_fail_open(report, gateway, experiment)
     elif devices:
@@ -378,9 +387,59 @@ def _resolve_trigger_profile(preset: Any, experiment: str, resolver: Any) -> Any
         return None
 
 
-def _gateway_box(
-    devices: list[str], resolver: Any, *, experiment: str | None = None
-) -> list[str]:
+def native_profile_refusal(profile: Any, experiment: str, resolver: Any) -> Optional[str]:  # fmt: skip
+    """Why the worker would not load *profile* for its native writes, or ``None``.
+
+    The worker's own resolution
+    (:func:`~geecs_bluesky.devices.shot_control.native_targets`) against the
+    resolver's registry and panel file: a write to a native device naming a
+    role the family lacks or the device omits, a read-only role, a value
+    of the wrong kind, a number with no set tolerance — the worker skips
+    such a profile at load, and a scan naming it is then refused as an
+    unknown profile.  An unreadable registry is no verdict (fail-open,
+    logged); an unreadable panel file refuses a profile writing a native
+    device, as the worker does.
+    """
+    if profile is None:
+        return None
+    from geecs_bluesky.devices.shot_control import (
+        NO_PANEL_DEVICES,
+        native_targets,
+        trigger_writes_from_profile,
+    )
+    from geecs_bluesky.exceptions import GeecsConfigurationError
+
+    from geecs_schemas.epics import NativeDevices
+    from geecs_schemas.epics.panel_devices import PanelDevices
+
+    try:
+        native = resolver.resolve_native_devices()
+    except Exception as exc:  # noqa: BLE001 — preflight fails open
+        logger.warning("trigger profile preflight: native registry not read (%s)", exc)
+        return None
+    if not isinstance(native, NativeDevices) or not native.devices:
+        return None
+    panel: Any = NO_PANEL_DEVICES
+    if hasattr(resolver, "resolve_panel_devices"):  # as the worker's load
+        try:
+            panel = resolver.resolve_panel_devices()
+        except Exception:  # noqa: BLE001 — the worker's answer: unknown omissions
+            panel = None
+        if panel is not None and not isinstance(panel, PanelDevices):
+            panel = None
+    try:
+        native_targets(
+            trigger_writes_from_profile(profile),
+            experiment=experiment,
+            native_devices=native,
+            panel_devices=panel,
+        )
+    except GeecsConfigurationError as exc:
+        return str(exc)
+    return None
+
+
+def _gateway_box(devices: list[str], resolver: Any) -> list[str]:
     """*devices* (a trigger profile's) without those in the native registry.
 
     A native box device has no gateway ``CONNECTED`` to probe; the worker's
@@ -390,7 +449,6 @@ def _gateway_box(
     if not devices:
         return []
     try:
-        resolver = resolver or _make_default_resolver(experiment or "")
         native = set(resolver.resolve_native_devices().devices)
     except Exception as exc:  # noqa: BLE001 — preflight fails open
         logger.warning("liveness preflight: native registry not read (%s)", exc)

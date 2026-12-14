@@ -14,10 +14,12 @@ heartbeat the archiver keeps).
 Read by GeecsCanopy, by GeecsControlRoom (the home and the screens), and
 by the archiver's registry pass for the device's
 archived roles, prefix, axes and IOC.
-The scan worker never reads it, so a device
-listed here may still be owned by the GEECS DB (a bench device on a bench
-prefix): ``native_devices.yaml`` stays what the worker binds, and a device
-in both takes its axes from the registry and its panel data from here.
+The scan worker reads it only to resolve a trigger
+profile's writes to a native device (its omissions and suffixes), so a
+device listed here may still be owned by the GEECS DB (a bench device on a
+bench prefix): ``native_devices.yaml`` stays what the worker binds, and a
+device in both takes its axes from the registry and its panel data from
+here.
 """
 
 from __future__ import annotations

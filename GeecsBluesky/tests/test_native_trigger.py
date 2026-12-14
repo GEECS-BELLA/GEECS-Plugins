@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import math
 from typing import Any
 
 import pytest
@@ -16,18 +15,24 @@ from bluesky.utils import FailedStatus
 from geecs_schemas.epics import NativeDevices
 from geecs_schemas.epics.panel_devices import PanelDevices
 from geecs_schemas.trigger_profile import TriggerProfile
+from ophyd_async.core import callback_on_mock_put, set_mock_value
 
 import geecs_bluesky.devices.native_setpoint as native_setpoint
 import geecs_bluesky.devices.native_trigger as native_trigger
 import geecs_bluesky.devices.shot_control as shot_control_module
-from geecs_bluesky.devices.native_setpoint import NativeSetpointDevice
+from geecs_bluesky.devices.native_setpoint import NativeSetpoint, NativeSetpointDevice
 from geecs_bluesky.devices.native_trigger import (
     NativeTarget,
     NativeTriggerPut,
     NativeTriggerWriteError,
 )
 from geecs_bluesky.devices.shot_control import ShotControl
-from geecs_bluesky.exceptions import GeecsConfigurationError, GeecsDeviceDownError
+from geecs_bluesky.exceptions import (
+    GeecsConfigurationError,
+    GeecsDeviceDownError,
+    GeecsNoSetToleranceError,
+    GeecsSetpointRefusedError,
+)
 from geecs_bluesky.plans import registry
 from geecs_bluesky.plans.strict import needed_device_names
 from tests.ca_mock_helpers import connect_mock
@@ -51,6 +56,7 @@ NATIVE = NativeDevices.model_validate(
                 "kind": "setpoint_device",
                 "template": "delay_generator",
                 "settables": {"A:Delay_RBV": {}},
+                "status": ["Unverified_RBV"],
             },
             "U_Axes": {"kind": "epics_motor", "axes": ["m1"]},
         }
@@ -85,7 +91,7 @@ NATIVE_PROFILE = _profile(
 
 
 class FakeIOC:
-    """The CA calls of a native trigger put, against a dict of records."""
+    """The CA calls of an enum or command put, against a dict of records."""
 
     def __init__(self, values: dict[str, Any] | None = None) -> None:
         self.values: dict[str, Any] = dict(values or {})
@@ -93,12 +99,16 @@ class FakeIOC:
         self.puts: list[tuple[str, Any]] = []
         #: PV → what a put to it does to the records (the IOC's processing chain).
         self.effects: dict[str, Any] = {}
-        self.refuse: set[str] = set()
+        #: PV → the exception a put to it raises.
+        self.refuse: dict[str, BaseException] = {}
+        #: Every put, the numeric setpoints' included (``_prime`` adds them), in order.
+        self.log: list[tuple[str, Any]] = []
 
     async def caput(self, pv: str, value: Any, timeout: float) -> None:
         if pv in self.refuse:
-            raise OSError(f"{pv}: put refused")
+            raise self.refuse[pv]
         self.puts.append((pv, value))
+        self.log.append((pv, value))
         self.values[pv] = value
         effect = self.effects.get(pv)
         if effect is not None:
@@ -112,18 +122,8 @@ class FakeIOC:
 
 
 def _dg645() -> FakeIOC:
-    """A DG645 behind the contract: each setpoint re-reads its readback, *TRG leaves LERR 0."""
-    ioc = FakeIOC(
-        {
-            P + "AB:Amplitude_RBV:TOL": 0.005,
-            P + "AB:Amplitude_RBV": 0.5,
-            P + "TriggerSource_RBV": "Internal",
-            P + "Error_RBV": 0,
-        }
-    )
-    ioc.effects[P + "AB:Amplitude"] = lambda io, v: io.values.__setitem__(
-        P + "AB:Amplitude_RBV", round(v, 2)
-    )
+    """A DG645 behind the contract: the source re-reads its readback, *TRG leaves LERR 0."""
+    ioc = FakeIOC({P + "TriggerSource_RBV": "Internal", P + "Error_RBV": 0})
     ioc.effects[P + "TriggerSource"] = lambda io, v: io.values.__setitem__(
         P + "TriggerSource_RBV", v
     )
@@ -135,6 +135,7 @@ def _fast(monkeypatch) -> None:
     monkeypatch.setattr(native_trigger, "ERROR_SETTLE_S", 0.0)
     monkeypatch.setattr(native_trigger, "CONFIRM_TIMEOUT_S", 0.1)
     monkeypatch.setattr(native_trigger, "CONFIRM_POLL_S", 0.01)
+    monkeypatch.setattr(native_setpoint, "POLL_INTERVAL_S", 0.01)
 
 
 @pytest.fixture
@@ -152,8 +153,40 @@ def _box(
         panel_devices=PANEL,
         native_backend=ioc,
         name="box",
+        put_timeout=0.5,
         **kw,
     )
+
+
+def _prime(
+    RE: RunEngine, sc: ShotControl, ioc: FakeIOC, tolerance: float = 0.005
+) -> NativeSetpoint:
+    """Connect the box and its amplitude's setpoint on mocks: a DG645's AB output, 0.01 V steps."""
+    connect_mock(RE, sc)
+    amplitude = sc.native_setpoints[("U_Box", "ab_amplitude")]
+    connect_mock(RE, amplitude)
+    set_mock_value(amplitude.drive_high, 5.0)
+    set_mock_value(amplitude.drive_low, 0.5)
+    for child in (amplitude.setpoint_severity, amplitude.readback_severity):
+        set_mock_value(child, "NO_ALARM")
+    record = amplitude._tolerance
+    set_mock_value(record.value, tolerance)
+    set_mock_value(record.severity, "NO_ALARM")
+    set_mock_value(record.alarm, "NO_ALARM")
+
+    def follows(value: float, **_: Any) -> None:
+        ioc.log.append((P + "AB:Amplitude", value))
+        set_mock_value(amplitude.readback, round(value, 2))
+
+    callback_on_mock_put(amplitude.setpoint, follows)
+    return amplitude
+
+
+def _run(RE: RunEngine, make_awaitable):
+    async def call():
+        return await make_awaitable()
+
+    return asyncio.run_coroutine_threadsafe(call(), RE._loop).result(timeout=10.0)
 
 
 # ------------------------------------------------------------ the resolution
@@ -165,20 +198,35 @@ def test_a_native_write_resolves_its_role_to_the_contracts_records() -> None:
         panel_devices=PANEL,
     )
     assert targets[("U_Box", "trigger_source")] == NativeTarget(
-        "U_Box", "trigger_source", "enum", P + "TriggerSource", readback_pv=P + "TriggerSource_RBV"
+        "U_Box", "trigger_source", "enum", P, P + "TriggerSource", readback_pv=P + "TriggerSource_RBV"
     )  # fmt: skip
     assert targets[("U_Box", "ab_amplitude")] == NativeTarget(
         "U_Box",
         "ab_amplitude",
         "numeric",
+        P,
         P + "AB:Amplitude",
         readback_pv=P + "AB:Amplitude_RBV",
         tolerance_pv=P + "AB:Amplitude_RBV:TOL",
+        status=("Unverified_RBV",),
     )
     # the single shot: no readback; confirmed on the instrument's error
     assert targets[("U_Box", "single_shot")] == NativeTarget(
-        "U_Box", "single_shot", "command", P + "SingleShot", error_pv=P + "Error_RBV"
+        "U_Box", "single_shot", "command", P, P + "SingleShot", error_pv=P + "Error_RBV"
     )
+
+
+def test_a_numeric_write_sets_through_the_native_setpoint_device() -> None:
+    sc = _box(FakeIOC())
+    amplitude = sc.native_setpoints[("U_Box", "ab_amplitude")]
+    assert isinstance(amplitude, NativeSetpoint)
+    assert (amplitude.setpoint.source, amplitude.readback.source) == (
+        f"ca://{P}AB:Amplitude",
+        f"ca://{P}AB:Amplitude_RBV",
+    )
+    assert amplitude.tolerance_pv == P + "AB:Amplitude_RBV:TOL"
+    # never a child of the box (its connect would fail the box when the IOC is down)
+    assert amplitude not in dict(sc.children()).values()
 
 
 def test_a_device_without_panel_data_keeps_every_family_role() -> None:
@@ -187,13 +235,20 @@ def test_a_device_without_panel_data_keeps_every_family_role() -> None:
         experiment="TestExp",
         native_devices=NATIVE,
     )
-    assert sc.native_liveness["U_Box"] is not None
+    assert list(sc.native_setpoints) == [("U_Box", "a_amplitude")]
+
+
+def test_the_registry_must_be_named() -> None:
+    """``native_devices`` has no default: a forgotten one would send role writes to gateway names."""
+    with pytest.raises(TypeError, match="native_devices"):
+        ShotControl.from_profile(NATIVE_PROFILE, experiment="TestExp")  # type: ignore[call-arg]
 
 
 @pytest.mark.parametrize(
     ("write", "words"),
     [
         (_w("no_such_role", "1"), "not one of the family's roles"),
+        (_w("Trigger.ExecuteSingleShot", "on"), "not one of the family's roles"),
         (_w("a_amplitude", "4.0"), "omitted on this device"),
         (_w("unverified", "1"), "read only"),
         (_w("ab_amplitude", "high"), "takes a number"),
@@ -228,6 +283,20 @@ def test_an_amplitude_whose_tolerance_the_device_omits_is_refused() -> None:
         )
 
 
+def test_a_panel_family_other_than_the_registrys_is_refused() -> None:
+    """The schema layer's join (``device_roles``) refuses two families for one device."""
+    panel = PanelDevices.model_validate(
+        {"devices": {"U_Box": {"family": "easydriver"}}}
+    )
+    with pytest.raises(GeecsConfigurationError, match="a easydriver in the panel file"):
+        ShotControl.from_profile(
+            NATIVE_PROFILE,
+            experiment="TestExp",
+            native_devices=NATIVE,
+            panel_devices=panel,
+        )
+
+
 def test_an_unreadable_panel_file_refuses_only_a_native_profile() -> None:
     with pytest.raises(GeecsConfigurationError, match="omits is unknown"):
         ShotControl.from_profile(
@@ -243,7 +312,7 @@ def test_an_unreadable_panel_file_refuses_only_a_native_profile() -> None:
     assert list(sc.liveness_signals) == ["DG"] and sc.native_liveness == {}
 
 
-# ------------------------------------------------------------ the confirmed put
+# ------------------------------------------------------------ the enum and the command
 def _put(target_role: str, ioc: FakeIOC) -> NativeTriggerPut:
     targets = shot_control_module.native_targets(
         shot_control_module.trigger_writes_from_profile(NATIVE_PROFILE),
@@ -265,34 +334,22 @@ def test_an_enum_whose_readback_disagrees_is_refused_after_the_write() -> None:
     ioc.effects.clear()  # the readback never follows
     with pytest.raises(NativeTriggerWriteError, match="reads 'Internal'") as info:
         asyncio.run(_put("trigger_source", ioc).put("SS ext rise edge"))
-    assert info.value.written
+    assert info.value.written is True
 
 
-def test_a_number_is_put_as_a_number_and_confirmed_within_the_iocs_tolerance() -> None:
+def test_a_put_the_ioc_refuses_wrote_nothing_and_a_timed_out_one_is_unknown() -> None:
+    """A label outside the record's choices is refused by the IOC: nothing was written."""
     ioc = _dg645()
-    asyncio.run(_put("ab_amplitude", ioc).put("4.0"))
-    assert ioc.puts == [(P + "AB:Amplitude", 4.0)]
-    ioc.effects[P + "AB:Amplitude"] = lambda io, v: io.values.__setitem__(
-        P + "AB:Amplitude_RBV", v + 0.02
-    )
-    with pytest.raises(NativeTriggerWriteError, match="within 0.005"):
-        asyncio.run(_put("ab_amplitude", ioc).put("4.0"))
-
-
-@pytest.mark.parametrize(
-    ("tolerance", "severity"),
-    [(0.0, 0), (-1.0, 0), (math.nan, 0), (0.005, 3), (None, 0)],
-)
-def test_no_tolerance_refuses_before_the_put(tolerance, severity) -> None:
-    ioc = _dg645()
-    if tolerance is None:
-        del ioc.values[P + "AB:Amplitude_RBV:TOL"]
-    else:
-        ioc.values[P + "AB:Amplitude_RBV:TOL"] = tolerance
-        ioc.severity[P + "AB:Amplitude_RBV:TOL"] = severity
-    with pytest.raises(NativeTriggerWriteError, match="no set tolerance") as info:
-        asyncio.run(_put("ab_amplitude", ioc).put("4.0"))
-    assert not info.value.written and ioc.puts == []
+    ioc.refuse[P + "TriggerSource"] = OSError("ECA_PUTFAIL: bad choice")
+    with pytest.raises(NativeTriggerWriteError, match="nothing was written") as info:
+        asyncio.run(
+            _put("trigger_source", ioc).put("Single shot external rising edges")
+        )
+    assert info.value.written is False
+    ioc.refuse[P + "TriggerSource"] = TimeoutError("put timed out")
+    with pytest.raises(NativeTriggerWriteError, match="not known") as info:
+        asyncio.run(_put("trigger_source", ioc).put("Line"))
+    assert info.value.written is None
 
 
 def test_the_single_shot_is_confirmed_on_the_instruments_error() -> None:
@@ -303,28 +360,74 @@ def test_the_single_shot_is_confirmed_on_the_instruments_error() -> None:
     ioc.effects[P + "SingleShot"] = lambda io, v: io.values.__setitem__(P + "Error_RBV", 15)  # fmt: skip
     with pytest.raises(NativeTriggerWriteError, match="error 15") as info:
         asyncio.run(_put("single_shot", ioc).put("1"))
-    assert info.value.written
+    assert info.value.written is True
 
 
-def test_a_refused_put_and_an_invalid_setpoint_are_refusals() -> None:
-    ioc = _dg645()
-    ioc.refuse.add(P + "TriggerSource")
-    with pytest.raises(NativeTriggerWriteError, match="put refused"):
-        asyncio.run(_put("trigger_source", ioc).put("Line"))
+def test_an_invalid_setpoint_after_the_put_is_a_refusal() -> None:
     ioc = _dg645()
     ioc.effects[P + "SingleShot"] = lambda io, v: io.severity.__setitem__(P + "SingleShot", 3)  # fmt: skip
     with pytest.raises(NativeTriggerWriteError, match="went INVALID"):
         asyncio.run(_put("single_shot", ioc).put("1"))
 
 
+# ------------------------------------------------------------ the number: NativeSetpoint's set
+def test_a_number_is_confirmed_within_the_iocs_tolerance(RE: RunEngine) -> None:
+    ioc = _dg645()
+    sc = _box(ioc)
+    _prime(RE, sc, ioc)
+    RE(mv(sc, "ARMED"))
+    assert ioc.log == [
+        (P + "AB:Amplitude", 4.0),
+        (P + "TriggerSource", "SS ext rise edge"),
+    ]
+
+
+def test_a_number_past_the_drive_limit_is_refused_before_the_put(RE: RunEngine) -> None:
+    """The native ``ao`` would clamp and write: refused first, as every native set is."""
+    ioc = _dg645()
+    profile = _profile({"ARMED": [_w("ab_amplitude", "6.0")]})
+    sc = _box(ioc, profile)
+    _prime(RE, sc, ioc)
+    with pytest.raises(FailedStatus) as info:
+        RE(mv(sc, "ARMED"))
+    cause = info.value.__cause__ or info.value.args[0].exception()
+    assert isinstance(cause, GeecsSetpointRefusedError) and not cause.written
+    assert "drive limits" in str(cause) and ioc.log == []
+
+
+@pytest.mark.parametrize("tolerance", [0.0, -1.0])
+def test_no_tolerance_refuses_the_number_before_the_put(
+    RE: RunEngine, tolerance
+) -> None:
+    ioc = _dg645()
+    sc = _box(ioc, _profile({"ARMED": [_w("ab_amplitude", "4.0")]}))
+    _prime(RE, sc, ioc, tolerance=tolerance)
+    with pytest.raises(FailedStatus) as info:
+        RE(mv(sc, "ARMED"))
+    cause = info.value.__cause__ or info.value.args[0].exception()
+    assert isinstance(cause, GeecsNoSetToleranceError) and ioc.log == []
+
+
+def test_a_number_whose_readback_is_already_invalid_is_refused_before_the_put(
+    RE: RunEngine,
+) -> None:
+    ioc = _dg645()
+    sc = _box(ioc, _profile({"ARMED": [_w("ab_amplitude", "4.0")]}))
+    amplitude = _prime(RE, sc, ioc)
+    set_mock_value(amplitude.readback_severity, "INVALID")
+    with pytest.raises(FailedStatus):
+        RE(mv(sc, "ARMED"))
+    assert ioc.log == []
+
+
 # ------------------------------------------------------------ the controller
 def test_the_box_drives_a_native_device_in_declared_order(RE: RunEngine) -> None:
     ioc = _dg645()
     sc = _box(ioc)
-    connect_mock(RE, sc)
+    _prime(RE, sc, ioc)
     RE(mv(sc, "ARMED"))
     RE(mv(sc, "SINGLESHOT"))
-    assert ioc.puts == [
+    assert ioc.log == [
         (P + "AB:Amplitude", 4.0),
         (P + "TriggerSource", "SS ext rise edge"),
         (P + "SingleShot", 1),
@@ -366,14 +469,13 @@ def test_a_mixed_profile_writes_both_transports_in_order(
     assert [pv for pv, _ in log] == ["testexp:u_gasjet:jet:SP", P + "TriggerSource"]
     assert list(sc.liveness_signals) == ["U_GasJet"]
     assert list(sc.native_liveness) == ["U_Box"]
-    assert sc.box_devices == ["U_GasJet", "U_Box"]
 
 
 def test_a_refused_native_fire_raises_and_is_not_refired(RE: RunEngine) -> None:
     ioc = _dg645()
     ioc.effects[P + "SingleShot"] = lambda io, v: io.values.__setitem__(P + "Error_RBV", 15)  # fmt: skip
     sc = _box(ioc)
-    connect_mock(RE, sc)
+    _prime(RE, sc, ioc)
     with pytest.raises(FailedStatus):
         RE(mv(sc, "SINGLESHOT"))
     assert ioc.puts == [(P + "SingleShot", 1)]
@@ -384,16 +486,16 @@ def test_pause_from_scan_drives_the_native_box_off_and_resume_restores(
 ) -> None:
     ioc = _dg645()
     sc = _box(ioc)
-    connect_mock(RE, sc)
+    _prime(RE, sc, ioc)
     RE(mv(sc, "SCAN"))
-    ioc.puts.clear()
+    ioc.log.clear()
 
     async def pause_resume() -> None:
         await sc.pause()
         await sc.resume()
 
-    asyncio.run_coroutine_threadsafe(pause_resume(), RE._loop).result(timeout=10)
-    assert ioc.puts == [
+    _run(RE, pause_resume)
+    assert ioc.log == [
         (P + "AB:Amplitude", 0.5),
         (P + "TriggerSource", "SS ext rise edge"),
         (P + "AB:Amplitude", 4.0),
@@ -441,38 +543,82 @@ def test_a_native_box_is_never_spared_as_optional(RE: RunEngine, monkeypatch) ->
         RE(registry.liveness_gate(sc, [noun], optional=[noun]))
 
 
-# ------------------------------------------------------------ loading
+# ------------------------------------------------------------ loading and the preflight
+class Resolver:
+    """A configs repo with the box in its registry and panel file."""
+
+    def __init__(self, profiles: dict[str, TriggerProfile] | None = None) -> None:
+        self.profiles = profiles or {}
+
+    def list_trigger_profiles(self):
+        return list(self.profiles)
+
+    def resolve_trigger_profile(self, name):
+        return self.profiles[name]
+
+    def resolve_native_devices(self):
+        return NATIVE
+
+    def resolve_panel_devices(self):
+        return PANEL
+
+    def resolve_experiment_defaults(self):
+        return None
+
+
+LABVIEW_NAMES = _profile(
+    {"ARMED": [_w("Trigger.Source", "Single shot external rising edges")]}, name="Stale"
+)
+
+
 def test_profiles_from_a_resolver_resolve_native_writes() -> None:
-    class Resolver:
-        def list_trigger_profiles(self):
-            return ["Native", "Broken"]
-
-        def resolve_trigger_profile(self, name):
-            if name == "Broken":
-                return _profile({"ARMED": [_w("a_amplitude", "4.0")]}, name="Broken")
-            return NATIVE_PROFILE
-
-        def resolve_native_devices(self):
-            return NATIVE
-
-        def resolve_panel_devices(self):
-            return PANEL
-
-        def resolve_experiment_defaults(self):
-            return None
-
-    profiles = registry.TriggerProfiles.from_resolver(Resolver(), experiment="TestExp")
-    # the one writing an omitted role is skipped loudly, the other loads
+    resolver = Resolver({"Native": NATIVE_PROFILE, "Stale": LABVIEW_NAMES})
+    profiles = registry.TriggerProfiles.from_resolver(resolver, experiment="TestExp")
+    # the one still naming the LabVIEW variable is skipped loudly, the other loads
     assert profiles.names == ["Native"]
     assert list(profiles.resolve("Native").native_liveness) == ["U_Box"]
 
 
+def test_the_dry_run_refuses_what_the_worker_would_drop(monkeypatch) -> None:
+    """The configurator's dry run runs the worker's native resolution, so a saved draft loads."""
+    from geecs_bluesky.qs_client import run_trigger_profile_preflight, submit_preflight
+
+    probed: list[list[str]] = []
+    monkeypatch.setattr(
+        submit_preflight,
+        "_liveness_fail_open",
+        lambda report, devices, experiment, **_: probed.append(devices),
+    )
+    report = run_trigger_profile_preflight(
+        LABVIEW_NAMES.model_dump(mode="json"), "TestExp", resolver=Resolver()
+    )
+    assert report.refusal and "not one of the family's roles" in report.refusal
+    assert probed == []
+    report = run_trigger_profile_preflight(
+        NATIVE_PROFILE.model_dump(mode="json"), "TestExp", resolver=Resolver()
+    )
+    assert (
+        report.refusal is None and probed == []
+    )  # every device native: no gateway probe
+    assert [(o.check, o.result.value) for o in report.outcomes] == [
+        ("validate", "passed"),
+        ("gateway_liveness", "skipped"),
+    ]
+
+
+def test_the_native_refusal_is_fail_open_on_an_unreadable_registry() -> None:
+    from geecs_bluesky.qs_client.submit_preflight import native_profile_refusal
+
+    class Broken(Resolver):
+        def resolve_native_devices(self):
+            raise OSError("share down")
+
+    assert native_profile_refusal(LABVIEW_NAMES, "TestExp", Broken()) is None
+    assert "Trigger.Source" in (native_profile_refusal(LABVIEW_NAMES, "TestExp", Resolver()) or "")  # fmt: skip
+
+
 def test_the_client_preflight_probes_no_gateway_pv_for_a_native_box() -> None:
     from geecs_bluesky.qs_client import submit_preflight
-
-    class Resolver:
-        def resolve_native_devices(self):
-            return NATIVE
 
     assert submit_preflight._gateway_box(["U_Box", "DG"], Resolver()) == ["DG"]
 
