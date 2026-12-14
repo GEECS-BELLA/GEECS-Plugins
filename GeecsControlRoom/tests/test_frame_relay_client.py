@@ -105,3 +105,32 @@ console.log(JSON.stringify({calls, tag}));
         [form, "Loop display"]
         for form in [None, "full", None, None, None, "full", None]
     ]
+
+
+@needs_node
+@pytest.mark.parametrize("status", [403, 429, 503])
+def test_device_page_can_distinguish_forbidden_form_from_capacity_refusal(status):
+    result = run(
+        "frame_relay_client.js",
+        """
+global.window = global;
+global.crypto = require("node:crypto").webcrypto;
+require(process.argv[1]);
+const status = Number(require("node:fs").readFileSync(0, "utf8"));
+global.fetch = async () => ({
+  ok: false, status, text: async () => "reason",
+  json: async () => ({refused: "stream cap", holders: [{who: "another viewer"}]})
+});
+const select = GeecsFrameRelayClient("https://relay.test/frame/CAM", "CAM", 2,
+  () => {}, (reason, code) => {
+    select(null);
+    console.log(JSON.stringify({reason, code}));
+  }, "Camera page");
+select("overview");
+""",
+        str(status),
+    )
+    assert result["code"] == status
+    assert result["reason"] == (
+        "stream cap · another viewer" if status == 429 else "reason"
+    )

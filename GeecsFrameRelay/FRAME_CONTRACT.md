@@ -141,6 +141,9 @@ by `POST /release?viewer=<id>`.
 | `retry_after_s` | when the oldest idle stream would be released, at the latest |
 <!-- /pinned:refusal -->
 
+`GET /status` exposes each served camera’s allowed frame forms as
+`cameras[<source>].forms`, an array of form names. Reading status opens no stream.
+
 ## Rate and newest frame
 
 A camera's display rate is capped by its settings (default 2 Hz, or the

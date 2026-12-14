@@ -141,6 +141,8 @@ async def test_rate_and_bin_are_clamped_and_said(relay) -> None:
 async def test_a_form_the_camera_does_not_allow_is_403(relay) -> None:
     client, _, _ = await relay(forms=["overview"])
     assert (await _get(client, "a", form="full")).status == 403
+    status = await (await client.get("/status")).json()
+    assert status["cameras"]["CAM"]["forms"] == ["overview"]
 
 
 async def test_no_second_frame_within_a_period(relay) -> None:

@@ -257,7 +257,7 @@ dialog (it changes what every scan with this camera saves), and the
 **display** (colour map, scale, levels), which is yours alone and writes
 nothing. Cameras with a configured overview open directly on the relay at up to 1 Hz.
 Each overview pixel shows the peak in its sensor bin. The first frame sets white
-at its 99.9th percentile. Edit **White** to choose a fixed level; the browser
+at its 99.9th percentile on each visit until you save a level. Edit **White** to choose a fixed level; the browser
 remembers it for this camera across reloads. Overview, full Raw and MJPEG have
 separate saved levels. Cameras without an overview use the IOC's MJPEG display.
 
@@ -299,7 +299,7 @@ megabytes.
 histogram are in counts of the camera's full scale (0–4095 for a 12-bit
 camera), not 0–255. The histogram plot in Raw is the whole raw frame's,
 counted in your browser, so it ignores the IOC's histogram setting and
-range; the MJPEG view plots the IOC's histogram as before. Each view keeps its own levels: what you set in Raw
+range. Overview plots the bin peaks. The MJPEG view plots the IOC's histogram as before. Each view keeps its own levels: what you set in Raw
 does not change the MJPEG view's, and the other way round. **Auto levels**
 puts black and white at the 0.1 and 99.9 percentiles of the frame, and with
 **every frame** ticked it does that on each new frame.

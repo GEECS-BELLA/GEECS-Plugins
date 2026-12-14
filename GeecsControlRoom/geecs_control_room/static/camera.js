@@ -4,15 +4,9 @@
 // module's (window.GeecsDevicePage, from device.js), the values Hare's, every
 // write the module's put route.
 //
-// Frames are PULLED one at a time (never more than one in flight); the loop
-// pauses while the tab is hidden, asks with If-None-Match the held ETag (MJPG1's
-// counter: a 304 is nothing new), and a frame whose X-Frame-Tag is unchanged
-// is not decoded again. Coordinates: image pixels are MJPG1's (roles width and
-// height; the JPEG is stretched over them); view pixels are CSS pixels in the
-// viewport. With Raw on, the driver's 16-bit frame (relay or frame.raw) is polled at
-// 2 Hz instead, rotated / flipped by role `transform` as TRANS1 would, so
-// every overlay keeps MJPEG mode's coordinates; levels are per mode. The rules
-// are camera_rules.js's (tested under node).
+// Mapped cameras open on a 1 Hz peak-binned overview. Full Raw uses the same
+// lease. Unmapped and confirmed full-only cameras open on MJPEG. Relay frames
+// are rotated/flipped into display coordinates for overlays and editing.
 (function () {
   "use strict";
   const P = window.GeecsDevicePage, R = window.GeecsCameraRules, S = window.GeecsScreenRules;
@@ -44,8 +38,8 @@
   // ---- this viewer's display, remembered per camera; the levels per mode, as fractions of its full scale
   let stored = {};
   const buildLut = () => { lut = R.lut(cmapSel.value, scaleSel.value, blackIn.value, whiteIn.value, full); };
-  function save() {
-    stored = { cmap: cmapSel.value, scale: scaleSel.value, auto: autoLive.checked, levels: R.storeLevels(stored, mode(), blackIn.value, whiteIn.value, full) };
+  function save(rememberLevels = true) {
+    stored = { cmap: cmapSel.value, scale: scaleSel.value, auto: autoLive.checked, levels: rememberLevels ? R.storeLevels(stored, mode(), blackIn.value, whiteIn.value, full) : stored.levels };
     try { localStorage.setItem(storeKey, JSON.stringify(stored)); } catch (_) { /* no storage */ }
   }
   // the mode's stored levels into the inputs, whose range is the mode's full scale
@@ -93,6 +87,7 @@
   // rawHist: the drawn raw frame's histogram, full + 1 bins of its transformed values (the plot's and auto-levels')
   let heldRaw = null, rawHist = null;
   function takeRaw(f) {
+    const first = !heldRaw || heldRaw.full !== f.full;
     heldRaw = f;
     const name = transformNow();
     geometry = f.step > 1 ? R.overviewGeometry(name, f.sw, f.sh, f.step) : null;
@@ -101,12 +96,11 @@
     if (f.full !== full) { full = f.full; showLevels(); }
     if (t.width !== fw || t.height !== fh) { fw = frame.width = t.width; fh = frame.height = t.height; }
     lum = t.data;
-    rawHist = { values: R.histogram(lum, full), full };
+    rawHist = { values: R.histogram(lum, full), full, overview: mode() === "overview" };
     if (autoLive.checked) autoLevels();
-    else if (mode() === "overview" && !stored.levels?.overview) {
+    else if (first && mode() === "overview" && !stored.levels?.overview) {
       whiteIn.value = R.autoLevels(rawHist.values, full).white;
       buildLut();
-      save();
     }
     sized();
     recolour();
@@ -373,7 +367,7 @@
     $("image-state").hidden = !w.counterChip;
   }
   rawIn.addEventListener("change", () => {
-    if (lum) save(); // preserve first-frame initialization when toggled during startup
+    if (lum && mode() !== "overview") save();
     raw = rawIn.checked;
     gen++;
     // nothing of the other mode is drawn again: its lum goes, its last picture stays until this mode's first frame
@@ -390,7 +384,8 @@
   // the rate ages on its own clock, so a request still waiting reads as frames stopping, not as the last rate
   setInterval(() => {
     while (shown.length && shown[0] < performance.now() - 2000) shown.shift();
-    $("fps").textContent = `${(shown.length / 2).toFixed(1)} new frames/s`;
+    const age = heldRaw?.receivedAt === undefined ? "" : ` · frame age ${R.relayFrameAge(heldRaw, performance.now()).toFixed(1)} s`;
+    $("fps").textContent = `${(shown.length / 2).toFixed(1)} new frames/s${age}`;
   }, 500);
 
   // ---- the image chip and the overlays on every change (the readings and the device's errors are the rail's)
@@ -414,11 +409,12 @@
   // ---- wiring; what camera_controls.js uses
   buildLut();
   for (const el of [cmapSel, scaleSel, blackIn, whiteIn]) el.addEventListener("change", () => {
-    if (el === blackIn || el === whiteIn) autoLive.checked = false;
-    buildLut(); recolour(); save();
+    const editLevels = el === blackIn || el === whiteIn;
+    if (editLevels) autoLive.checked = false;
+    buildLut(); recolour(); save(editLevels);
   });
-  autoLive.addEventListener("change", save);
-  $("auto-once").addEventListener("click", () => { autoLevels(); recolour(); save(); });
+  autoLive.addEventListener("change", () => save(!autoLive.checked && !!lum));
+  $("auto-once").addEventListener("click", () => { if (lum) { autoLevels(); recolour(); save(); } });
   $("reset-levels").addEventListener("click", () => { blackIn.value = 0; whiteIn.value = full; scaleSel.value = "linear"; autoLive.checked = false; buildLut(); recolour(); save(); });
   $("roi-show").addEventListener("change", draw);
 
@@ -426,7 +422,7 @@
   // disabled while a list runs, and a refusal drops this viewer's held edits (the image snaps back to the readbacks)
   const write = window.GeecsDeviceWrites.make(P, () => hooks.forEach((f) => f()), () => { held.xh = {}; held.roi = null; draw(); });
   const writeOrSay = write.write, hazardsOf = write.hazardsOf;
-  const W = window.GeecsCameraView = { write: writeOrSay, busy: write.busy, hazardsOf, value, hooks, modes, clicks, layers, toView, redraw: draw, rawHistogram: () => rawHist, frameSize: () => (overlaysOn() ? [iw, ih] : [0, 0]) }; // an unknown transform's geometry is not the ROI's
+  const W = window.GeecsCameraView = { write: writeOrSay, busy: write.busy, hazardsOf, value, hooks, modes, clicks, layers, toView, redraw: draw, displayHistogram: () => rawHist, frameSize: () => (overlaysOn() ? [iw, ih] : [0, 0]) }; // an unknown transform's geometry is not the ROI's
   resize();
   sayMode();
   if (box.dataset.relayUrl) {
