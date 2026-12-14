@@ -89,10 +89,19 @@ read at start, so a renewal restarts the relay.
 
 ## Deploy
 
-A container per camera host, under a fixed CPU limit (rule 8), built on the
-host from this folder at a commit (`deploy/Dockerfile` says how). The
-instance, its settings and its compose fragment are the private facility
-repo's.
+A container per camera host, under a fixed CPU limit (rule 8). An instance
+runs the published image, pinned by digest:
+`ghcr.io/geecs-bella/geecs-frame-relay:<version>@sha256:…`, the digest from
+the publishing run's summary; the version alone is not a pin (a registry tag
+can be moved). The `frame-relay-image` workflow builds the image from this
+folder alone and smoke-tests it (`deploy/smoke.sh`: no network, a non-root
+user, `check`, and `/status` over HTTP and over HTTPS) on every pull request
+that can change it and on every merge to master. It publishes only from a
+release tag `geecs-frame-relay-v<version>` naming the version in
+`pyproject.toml` and a commit on master, and never overwrites a published
+version. So a release is: `poetry version patch|minor`, the CHANGELOG entry,
+merge, tag. The instance, its settings and its compose fragment are the
+private facility repo's; `deploy/Dockerfile` still builds one by hand.
 
 ## Load test
 
