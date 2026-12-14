@@ -1,6 +1,6 @@
 // Browser transport for GeecsFrameRelay's FRAME_CONTRACT.md v0.2.
 "use strict";
-window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatus) {
+window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatus, who = "Alignment panel") {
   let viewer, form, token, timer, pending, failures = 0, generation = 0;
   async function poll() {
     if (!form || pending) return;
@@ -15,7 +15,7 @@ window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatu
       const params = url.searchParams;
       params.set("viewer", viewer);
       params.set("form", form);
-      params.set("who", "Alignment panel");
+      params.set("who", who);
       params.set("rate", form === "full" ? 2 : 1);
       if (form === "overview") {
         params.set("bin", bin);
@@ -91,4 +91,18 @@ window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatu
       poll();
     }
   };
+};
+
+// Full sensor frames for the existing device and loop renderers. A hidden or
+// navigated-away page releases the viewer; a relay refusal stays on this path.
+window.GeecsFrameRelayClient.fullView = function (box, who, enabled, onFrame, onStatus) {
+  const stream = GeecsFrameRelayClient(box.dataset.relayUrl, box.dataset.relaySource, 1,
+    frame => onFrame({...frame, tag: frame.number}), onStatus, who);
+  let open = true;
+  const update = () => stream(open && !document.hidden && enabled() ? "full" : null);
+  document.addEventListener("visibilitychange", update);
+  window.addEventListener("pagehide", () => { open = false; update(); });
+  window.addEventListener("pageshow", () => { open = true; update(); });
+  update();
+  return update;
 };

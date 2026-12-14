@@ -68,8 +68,40 @@ def test_relay_contract_and_elapsed_frame_age(age):
     assert release == ["/release", request[1], "POST"]
     assert request[1]
     if age == "1.25":
-        assert result["frame"] == ["42", 1234, 3.25]
+        assert result["frame"][:2] == ["42", 1234]
+        assert result["frame"][2] == pytest.approx(3.25)
         assert result["reason"] == ""
     else:
         assert result["frame"] is None
         assert result["reason"] == "Invalid relay frame age"
+
+
+@needs_node
+def test_full_view_releases_and_resumes_only_for_visible_active_pages():
+    result = run(
+        "frame_relay_client.js",
+        """
+global.window = global;
+require(process.argv[1]);
+const fullView = GeecsFrameRelayClient.fullView, calls = [], events = {};
+global.document = {hidden: false, addEventListener: (type, fn) => events[type] = fn};
+global.addEventListener = document.addEventListener;
+let enabled = false, tag;
+global.GeecsFrameRelayClient = (url, source, bin, receive, status, who) => {
+  receive({number: "42"});
+  return form => calls.push([form, who]);
+};
+const update = fullView({dataset: {relayUrl: "https://relay.test/frame/CAM", relaySource: "CAM"}},
+  "Loop display", () => enabled, frame => tag = frame.tag, () => {});
+enabled = true; update();
+document.hidden = true; events.visibilitychange();
+events.pagehide(); document.hidden = false; events.visibilitychange();
+events.pageshow(); enabled = false; update();
+console.log(JSON.stringify({calls, tag}));
+""",
+    )
+    assert result["tag"] == "42"
+    assert result["calls"] == [
+        [form, "Loop display"]
+        for form in [None, "full", None, None, None, "full", None]
+    ]
