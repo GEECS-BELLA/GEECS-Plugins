@@ -5,8 +5,13 @@ the PVA peer of GeecsCAGateway. One instance runs on each Windows camera
 server and serves that host's cameras; the central CA gateway never touches a
 pixel (see `GeecsCAGateway/DESIGN.md`, "images stay off CA").
 
+It serves LabVIEW cameras only and is transitional with them: a camera
+migrated to a native EPICS IOC (the private repo geecs-epics) serves its own
+images and stacks, and a camera server converted to a Linux IOC host leaves
+`[pva] addr_list` and runs no instance.
+
 ```
-LabVIEW GEECS camera device --loopback TCP push--> geecs-pva-gateway --PVA/NTNDArray--> Phoebus / ophyd-async / p4p
+LabVIEW GEECS camera device --loopback TCP push--> geecs-pva-gateway --PVA/NTNDArray--> the scan worker (stacks, live frames) / any PVA client
 ```
 
 ```bash
@@ -42,5 +47,6 @@ geecs-pva-gateway --experiment Undulator --list   # show what would be served
   installed (a fleet pin the launcher installs from the share on restart). `geecs-pva-gateway diff <scan
   folder>` compares a scan's stacks against its native PNGs.
 
-See `CLAUDE.md` for architecture and `DEPLOYMENT.md` for the Windows camera
-server runbook (install, firewall, NSSM service).
+See `CLAUDE.md` for architecture, `DEPLOYMENT.md` for the Windows camera
+server runbook (install, firewall, NSSM service), and the docs site's
+[image PVs](../docs/geecs_gateway/image_pvs.md) page.

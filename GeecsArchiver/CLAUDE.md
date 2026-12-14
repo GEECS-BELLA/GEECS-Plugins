@@ -6,9 +6,9 @@ Access client would. This package is the GEECS-shaped glue: the rule that
 says *which* PVs, the client that tells the appliance, and the deploy recipe
 that puts the appliance on a service host under the site profile.
 
-`PLAN.md` is the arc's plan (decisions, phases, the 2026-10-02 pilot record);
-`DEPLOYMENT.md` is the runbook. When the phases are done, the plan is deleted
-and the runbook carries the record.
+`DEPLOYMENT.md` is the runbook (install, onboarding, operations, sizing);
+the 2026-10-02 pilot that proved the appliance reads caproto's PVs is in git
+history (the deleted `PLAN.md`).
 
 ## Layout
 
@@ -29,7 +29,6 @@ geecs_archiver/
 deploy/
   geecs-archiver.service   unit TEMPLATE (User=@SERVICE_USER@, EnvironmentFile=@SITE_ENV@)
   compose.yaml.in          upstream image pinned by tag; host networking; JDBM2 persistence
-                           (container pieces UNVERIFIED until the Phase 3 install — DEPLOYMENT §2)
   appliances.xml.in        single appliance; data_retrieval_url = @ARCHIVER_HOST@
   server.xml context.xml policies.py archappl.properties   static conf
   render_conf.sh           fills the .in files from site.env (render_units.sh does units only)
@@ -109,7 +108,7 @@ deploy/
   over `policies.py`); there are no named policies to keep in step.
 - **Excluded by construction:** the timestamp variables — `acq_timestamp`,
   `systimestamp` and any device's own `…timestamp` (disk burn), image / array variables (not CA), `path` long-strings (the
-  appliance cannot type the gateway's char arrays — pilot finding, PLAN §12).
+  appliance cannot type the gateway's char arrays — the 2026-10-02 pilot's finding).
 - **Archive-rate control** is the appliance's (sampling period / policy /
   ETL decimation) plus the DB's `archive_deadband` column, which the
   gateway applies to `DBE_LOG` events only — the appliance's CA monitor

@@ -39,9 +39,11 @@ facility value, and the bootstrap that stands a host up from it.
     The GEECS access layer as EPICS services: a central Channel Access
     server mirroring GEECS devices as scalar/control PVs, plus distributed
     pvAccess gateways on the camera servers serving live images as
-    NTNDArray PVs — so Phoebus, an Archiver Appliance, or ophyd-async /
+    NTNDArray PVs — so Canopy, an Archiver Appliance, or ophyd-async /
     Bluesky can talk to GEECS like any other IOC, no bespoke bridge
-    required.
+    required. This is the path for devices still on LabVIEW; migrated
+    devices serve their own PVs
+    ([native EPICS devices](../acquisition/native_devices.md)).
 
     [:octicons-arrow-right-24: Client overview](../geecs_gateway/client_overview.md) ·
     [Camera images (PVA)](../geecs_gateway/image_pvs.md)
@@ -64,9 +66,10 @@ facility value, and the bootstrap that stands a host up from it.
 
     SLAC's Canopy as the display backend, with the GEECS device module
     inside it: the one path for an operator's write (policy, hazard
-    confirm, run lock, limits, journal), setups and presets. How to
-    write the Control Room's screens, its launcher and the write policy.
+    confirm, run lock, limits, journal), setups and presets. The screens
+    drawn over it are under Operator surfaces.
 
-    [:octicons-arrow-right-24: Authoring screens and policy](../geecs_canopy/authoring.md)
+    [:octicons-arrow-right-24: Operator screens](../web_services/screens.md) ·
+    [Authoring screens and policy](../geecs_canopy/authoring.md)
 
 </div>

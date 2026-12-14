@@ -487,7 +487,7 @@ const INFO = {
   "name": "CA gateway",
   "role": "GeecsCAGateway: GEECS devices as Channel Access PVs.",
   "status": "robust",
-  "does": "Mirrors every scalar GEECS variable as an EPICS PV, with a writable `:SP` setpoint PV beside each settable one. Phoebus, Bluesky, a future Archiver and OSPREY's generic EPICS tools all reach GEECS through it with no GEECS-specific code.",
+  "does": "Mirrors every scalar GEECS variable as an EPICS PV, with a writable `:SP` setpoint PV beside each settable one. The scan worker, the Archiver Appliance, Canopy and any generic EPICS tool reach GEECS's LabVIEW devices through it with no GEECS-specific code; a device migrated to a native EPICS IOC serves its own PVs instead.",
   "how": [
    "A caproto soft IOC on the services box (the central server until 2026-11-15). At start it pulls the served set, limits and variable types from the GEECS DB for the experiment.",
    "A TCP subscription per device feeds the readback PVs; a `caput` on a `:SP` becomes a blocking UDP set to the device.",
@@ -601,7 +601,7 @@ const INFO = {
  },
  "scanner": {
   "name": "GEECS Scanner",
-  "role": "The operator front end. A web page on the worker host; replaced the PySide6 GEECS-Console (deleted 2026-09-14).",
+  "role": "The operator front end. A web page on the services box; replaced the PySide6 GEECS-Console (deleted 2026-09-14).",
   "status": "hardening",
   "does": "Where an operator picks or composes a scan, submits it to the queue, watches it live, moves a device, applies a setup, and checks the shot-offset calibration. It owns no engine.",
   "how": [
@@ -609,7 +609,7 @@ const INFO = {
    "The submission document is a preset (device group, plan call, trigger profile). The scanner expands it with the same `expand_preset` every client uses and binds no device itself; preflight questions must be acknowledged before a submit.",
    "Health chips poll the manager and its readiness. The devices panel lists every numeric settable from the GEECS DB, alias first, and reads the gateway's readback PV over Channel Access — never the setpoint."
   ],
-  "now": "Deployed on the worker host as `geecs-scanner` and hardware-accepted (2026-09-14): scans, moves and action plans from a browser. The PySide6 console it replaced is gone; its final state is the tag `geecs-console-v0.32.1-final`.",
+  "now": "Deployed on the services box as `geecs-scanner` and hardware-accepted (2026-09-14): scans, moves and setups from a browser. The PySide6 console it replaced is gone; its final state is the tag `geecs-console-v0.32.1-final`.",
   "next": [
    "Operators as a GEECS-DB table: a picklist with a light password, a required operator name that reaches ScanInfo, ownership on stop and pause.",
    "Design iterations on the deployed page: type-ahead over the settables list, small-value formatting, the rail's Today list.",
@@ -632,7 +632,7 @@ const INFO = {
    "Runs as a systemd HTTP service on port 8100 on the services box, installed non-editably into its own venv. A stdio mode exists for single-machine use.",
    "Every write that takes an operator records 'agent, admin supervision (name)' — a record of who supervised, not a permission: access is the OSPREY profile's lists and hooks."
   ],
-  "now": "geecs-mcp 0.10.0 (2026-10-17) rebuilt it as a thin HTTP client of the scanner, the portal and the logbook, so the closed loop the PMQ campaigns ran by hand — submit, wait, analyse, read the numbers, document — is a set of tools.",
+  "now": "Development paused until the foundational work is complete. geecs-mcp 0.10.0 (2026-10-17) rebuilt it as a thin HTTP client of the scanner, the portal and the logbook, so the closed loop the PMQ campaigns ran by hand — submit, wait, analyse, read the numbers, document — is a set of tools.",
   "next": [
    "Live checks from an OSPREY machine: the loop end to end, a denied write with writes off, allow-listed reads passing silently.",
    "Domains added as they earn their keep: health, DB, logs (the triage report as a tool), deeper analysis over Tiled, archiver when that project reactivates.",

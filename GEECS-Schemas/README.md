@@ -1,17 +1,21 @@
 # GEECS-Schemas
 
-Versioned Pydantic models for every GEECS scanner config — presets (the
-saved scan: device group + plan call), scan requests, scan variables,
-trigger profiles, and setups. Every kind is authored new-schema only; no
-legacy-YAML converter remains. The legacy scan-device pair was retired
-2026-09 (GEECS-Plugins#779); the save elements and scan presets were
-regenerated as presets once (#807); the action library was converted once
-into one setup per plan (`setups/<name>.yaml`); the shot-control files were
-regenerated as trigger profiles and their converter deleted (#1361).
+Versioned Pydantic models for every kind in `SCHEMA_REGISTRY` (most are
+configs-repo documents; `storage.KIND_STORAGE` says which are not, such as
+the family files and log entries):
+the scanner's (presets, scan variables, trigger profiles, setups,
+experiment defaults, optimizer configs), the analysis documents (recipes,
+`.himg` and scalar-column jobs, groups), and the platform's (interlocks,
+the native-device registry and family files, panel devices, operator
+policy, screens and the Screen IR, the Control Room's home layout, plot
+settings, archive policy, derived channels, shot offsets, log entries).
+Every kind is authored new-schema only; no legacy-YAML converter remains.
 
-**Configs are schemas; YAML is just serialization.** This package is the
-schema layer of the target architecture. It depends on **Pydantic and gest-api**, so the engine, the GUI, scripts, and docs tooling can all import the
-same models without dragging in hardware or analysis stacks. The runtime VOCS model is GEST’s own model; Xopt and analysis stay worker-side.
+**Configs are schemas; YAML is just serialization.** The package depends
+on Pydantic, gest-api (the VOCS model) and jsonschema (the Screen IR's
+validator), so the engine, the web surfaces, scripts and docs tooling all
+import the same models without hardware or analysis stacks. Xopt and
+analysis stay worker-side.
 
 ## Design principles
 
@@ -80,48 +84,23 @@ independently:
 
 ## Model inventory
 
-| Kind (registry key) | Model | Replaces |
-|---|---|---|
-| `preset` | `Preset` | save elements (`save_devices/*.yaml`) + scan presets (`scan_presets/*.yaml`): the device group (`device`, `save_images`) plus the stock plan call — a saved queue item (GEECS-Plugins#807, PR 2) |
-| `scan_request` | `ScanRequest` | `ScanConfig`, GUI submission state (the MCP's funnel contract until it is rewired onto presets; the web scanner submits presets) |
-| `scan_variables` | `ScanVariables` | `scan_devices.yaml` + `composite_variables.yaml` — retired 2026-09: catalogs are authored new-schema only, there is no converter |
-| `trigger_profile` | `TriggerProfile` | shot-control configs (one profile per operating condition); states are machine states holding *ordered, multi-device* write lists |
-| `setup` | `Setup` | `action_library/actions.yaml`, one file per named device state (`setups/<name>.yaml`): `set` / `wait` / `check` / `apply` steps |
-| `experiment_defaults` | `ExperimentDefaults` | (new — legacy kept these choices in GUI state) per-experiment fallbacks where a scan is silent |
-| `analysis_recipe` | `AnalysisRecipe` | the analysis recipe (`scan_analysis_configs/analyzers/<ns>/<id>.yaml`) — format 3: `input`, ordered `steps` and a `measure` (registry references the analysis core binds), `figure`, `summaries`, `scan`. The retired v2 diagnostic (`analyzer:` + `image:`) is refused |
-| `himg_job` | `HimgJob` | a `.himg` data-management job in the same tree (top-level `kind:`) |
-| `scalar_job` | `ScalarJob` | new s-file columns computed from existing ones by formula (`kind: scalar_columns`) |
-| `analysis_group` | `AnalysisGroup` | analysis groups (`scan_analysis_configs/groups/<ns>/<name>.yaml`) — unchanged shape plus the `schema_version` stamp |
+`SCHEMA_REGISTRY` in `geecs_schemas/__init__.py` maps every kind string to
+its model, and the generated reference
+(`docs/geecs_schemas/schema_reference.md`, kept current by a no-drift
+test) documents each one field by field; the JSON Schema artifacts sit
+beside it. Neither is restated here. Where each kind lives in the
+configs repo is `storage.KIND_STORAGE`; its configurator tier is the
+model's own `tier`.
 
-`SCHEMA_REGISTRY` in `geecs_schemas/__init__.py` maps the kind strings to the
-models for generic tooling.
-
-Supporting models: `ScanAxis` (a step scan sweeps one axis or several — a
-multi-axis request is an outer-product grid, first axis outermost/slowest;
-schema-side only in M1), `PositionRange` / `PositionList`, `OptimizerConfig` (GEST VOCS, measurements and derived outputs),
-`PresetDevice` / `PlanCall` (the preset's device group — `device`,
-`save_images` — and its stock plan call), `ScanVariable` /
-`PseudoScanVariable`, `TriggerWrite` / `TriggerState`, and the setup's
-step types.
-
-The analysis documents live in the `geecs_schemas.analysis` subpackage:
-`recipe` (`AnalysisRecipe` and its parts), `processing_1d`
-(`Data1DType`, `Data1DLoading` — a field-for-field mirror of
-GEECS-Data-Utils' `Data1DConfig` to keep data/analysis runtime
-dependencies outside this vocabulary package), `document`
-(`load_analysis_document`), `himg` and `group`. A recipe's steps and
-measure are the analysis core's registry vocabulary, so adding an
-analyzer happens in GEECS-Analysis alone. The `.himg` data-management jobs (`himg_to_stack`,
-`himg_compact`, `himg_restore`: one step over the device folder, no
-ImageAnalyzer) are not analyzer kinds but a document of their own,
-`himg.HimgJob` (top-level `kind:`, `schema_version: 1`), which
-ScanAnalysis's factory maps to its runners. `HimgJob.destructive` marks
-the one job whose run deletes data files (`himg_compact`), so a host
-that offers one-click runs asks for a typed confirmation first.
-`scalar.ScalarJob` (`kind: scalar_columns`, `schema_version: 1`) is the
-third document: one formula per new s-file column over existing columns
-(the `restricted_expr` whitelist, syntax checked at load), shot by shot,
-merged back into the s-file — no device folder, no products.
+The analysis documents are the `geecs_schemas.analysis` subpackage
+(`recipe`, `himg`, `scalar`, `group`, and `document.load_analysis_document`,
+which reads a top-level `kind` as a job, else a recipe). A recipe's steps
+and measure are the analysis core's registry vocabulary, so adding an
+analyzer happens in GEECS-Analysis alone. `HimgJob.destructive` marks the
+one job whose run deletes data files (`himg_compact`), so a host that
+offers one-click runs asks for a typed confirmation first. The native-device
+registry and family files are `geecs_schemas.epics`; the screen document
+and the Screen IR are `geecs_schemas.screens` and `geecs_schemas.screen_ir`.
 
 One non-model module: `geecs_schemas.restricted_expr` — the shared
 AST-whitelist core behind both GEECS expression eval sites (the gateway's

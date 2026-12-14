@@ -3,21 +3,45 @@
 The Data Portal shows what a scan recorded, in any browser on the lab
 network: pick a day, pick a scan, then look at its metadata, plot its
 scalars, map a 2D scan, page through camera images and traces, and run a
-saved analysis. It never changes the data. The only thing it writes is
-analysis output, and only when you press **Run** on the Analysis tab.
+saved analysis. It never changes recorded data, with one exception: the
+`.himg` compaction, which deletes files only after you type the scan's
+number. It writes analysis output when you press **run**, your settings
+set as you click, and, through the configurator and the logbook, the
+shared sets you save and the plots you send.
 
-It runs on the worker host on port **8200**
-(`http://<worker-host>:8200/`), beside the [scanner](scanner.md) (8300)
-and the [logbook](logbook.md) (8400).
+It runs on the services box on port **8200** (`/portal` behind the
+site's front door), beside the [scanner](scanner.md) (8300) and the
+[logbook](logbook.md) (8400); where each runs is the
+[fleet map](../platform/fleet_map.md).
 
 ## Open a day
 
 The front page lists days. Open one to get that day's scans in a table:
-number, mode (no-scan, 1D, grid), shot count, status, description and
-save set. The **filter** box narrows the table by any of those words.
+scan number, time, mode (no-scan, 1D, grid), what was scanned, description, shot
+count and status. The **filter** box narrows the table by any of those words.
 The arrows either side of the date step to the previous and next day.
 
 Click a scan to open its run page.
+
+## Analyze a whole day
+
+Where the site runs the analysis worker, the day page has **Analyze
+this day…**. It opens a drawer:
+
+- Pick an **analysis group**, untick any analyzer to leave out, and
+  optionally narrow the **scans** (`5-12, 20`; empty is all). Scans
+  already analyzed are skipped unless you tick **redo**. Press **Run**.
+- **Watch for new scans** has the worker look at the day every few
+  seconds and analyze each new scan once it has settled (the scanner has
+  closed it and its files have sat still). Nothing is redone. One watch
+  at a time: starting one replaces the last.
+- **Jobs** lists the worker's runs and their progress.
+
+The worker is its own service: a job or a watch keeps going when the page
+or the portal closes, until you stop it or the worker restarts. Each
+scan's results are recorded in its `analysis_status/` folder, which is how
+a later run knows what is done. The drawer and the Analysis tab below run
+the same recipes.
 
 ## Find your way around a scan
 
@@ -106,6 +130,13 @@ scan (its device has data in the scan); the rest are folded away.
    that would not load) keep what they had.
 
 A missing scan folder is reported, never created.
+
+Where the experiment configures them, the tab also lists the HASO `.himg`
+data-management jobs: convert to a stack, compact, and restore. Compaction
+deletes the `.himg` sources once every frame is checked against the stack
+(restore rebuilds them byte for byte); its row says
+*deletes files*, and it starts only after you type the scan's number
+([HASO](../analysis/haso.md)).
 
 ## Edit a recipe
 

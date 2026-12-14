@@ -1,8 +1,8 @@
 # GEECS Data Utils
 
-Utilities for **GEECS experimental data**: scan folder layout, loading TDMS/scalar tables into pandas, path/config discovery, and shared helpers used across GEECS plugins.
+The foundational data layer: it finds and reads GEECS scan data — scan folder layout, scalar tables into pandas, the scan catalog, the shot table and the image/trace stacks — for every analysis runner and web surface. It depends on nothing else in the repo. The design rules are in [`CLAUDE.md`](CLAUDE.md).
 
-Common entry points are re-exported from `geecs_data_utils` (see `__all__` in `geecs_data_utils/__init__.py`). Subpackages below cover newer shared **data** / **analysis** layers and optional **modeling**.
+Common entry points are re-exported from `geecs_data_utils` (see `__all__` in `geecs_data_utils/__init__.py`).
 
 ## Core scan handling (`scan_paths`, `scan_data`)
 
@@ -22,6 +22,16 @@ Typical pattern: construct **`ScanData`** (or **`ScanPaths`**) for one scan, the
 
 - **`ScanTag`** — Structured experiment/date/scan-number identifier (pydantic model).
 - **`ScanMode`** — Scan-mode enumeration as recorded in `ScanInfoScanNNN.ini`.
+
+## Scan catalog and shot table (`tiled_catalog`, `folder_catalog`, `shot_table`)
+
+- **`ScanCatalog`** — one protocol over a day's runs: **`TiledScanCatalog`** (runs the Bluesky worker recorded), **`FolderScanCatalog`** (scan folders on the share, every era) and **`MergedScanCatalog`** (Tiled first, folders behind it). The Data Portal browses through it.
+- **`shot_table`** — which record of each per-shot device belongs to which shot, for both run layouts (`GeecsBluesky/EVENT_SCHEMA.md`). No I/O.
+
+## Samples and stacks (`frames`, `io`)
+
+- **`Frame`** / **`Axis`** (`frames`) — coordinate-aware samples, the input of every GEECS-Analysis step and measure.
+- **`io`** — per-shot image and trace readers, the camera and scope stack readers (`scan_stack`, `scope_stack`) and the HASO `.himg` capture stacks. The **`geecs-himg`** command converts, verifies, compacts and restores `.himg` folders by hand (CLAUDE.md § "HASO `.himg` capture stacks").
 
 ## Plotting helpers (`plotting_utils`)
 

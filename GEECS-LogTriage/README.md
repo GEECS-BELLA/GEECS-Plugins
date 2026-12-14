@@ -22,22 +22,25 @@ poetry install
 
 ## Quick start
 
+The output is Markdown by default (`render.py`); with `--date` and
+`--experiment` and no `--output` it is written as `triage.md` in the day
+folder, beside `scans/`. `--format json` gives the `TriageReport` document.
+
 ```bash
-poetry run geecs-log-triage --date 2026-05-07 --experiment Undulator \
-    --level error --output triage.json
+poetry run geecs-log-triage --date 2026-05-07 --experiment Undulator --level error
 ```
 
-Date range:
+Date range, as JSON:
 
 ```bash
 poetry run geecs-log-triage --date-range 2026-05-01:2026-05-07 \
-    --experiment Undulator --level warning --output week.json
+    --experiment Undulator --level warning --format json --output week.json
 ```
 
-Inspect a single scan directly:
+One scan of a day (`--scan N`), or a single scan folder directly:
 
 ```bash
-poetry run geecs-log-triage --scan-folder /path/to/Scan037 --output one.json
+poetry run geecs-log-triage --scan-folder /path/to/Scan037 --format json --output one.json
 ```
 
 ## Output shape
@@ -61,8 +64,6 @@ folder path, and the `ErrorFingerprint` (with classification).
   `Y{YYYY}/{MM-Month}/{YY_MMDD}/scans/Scan{NNN}/` convention.
 - All output models are Pydantic v2.
 
-## Status
-
-v0.1.0 — scaffolding + parser + fingerprint + classifier + harvester + CLI.
-Tested against synthetic fixtures only; needs validation against real
-production `scan.log` files.
+The unit tests run on synthetic fixtures; the `/triage` skill
+(`.claude/skills/triage/`) runs this package on real days' logs. Developer
+context: [`CLAUDE.md`](CLAUDE.md).

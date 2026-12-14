@@ -1,9 +1,13 @@
 # GeecsLiveAnalysis
 
-A live analysis: the GEECS-Analysis recipe a scan's analysis runs, run on
-every frame of a device's raw PVA stream and served as PVs by a
-pythonSoftIOC. One process (one container) per analysis, on the device's
-host. The names it serves are [`PV_CONTRACT.md`](PV_CONTRACT.md).
+A live analysis: the live runner of the [GEECS-Analysis](../GEECS-Analysis/README.md)
+core. The recipe a scan's analysis runs is run on every frame of a device's
+raw PVA stream and served as PVs by a pythonSoftIOC; one process (one
+container) per analysis, on the device's host. The names it serves are
+[`PV_CONTRACT.md`](PV_CONTRACT.md); the rules are [`CLAUDE.md`](CLAUDE.md);
+the other runners are in [`docs/analysis/core.md`](../docs/analysis/core.md);
+the operator's view is the Control Room's live-analysis page
+([`docs/web_services/control_room.md`](../docs/web_services/control_room.md#the-live-analysis-page)).
 
 Why it exists, and its rules, are the facility repo's decision 25
 (`geecs-epics/docs/decisions.md`): one algorithm, one home — the recipe

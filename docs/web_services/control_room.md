@@ -82,7 +82,9 @@ word is.
 
 The launcher lists the experiment's screens by area, a device picker per
 family (cameras, motors, supplies, …), and links to the other services
-(Scanner, Data Portal, Logbook, Config editor). An entry the page cannot
+(Scanner, Data Portal, Logbook, Transport, Config editor). A screen opens
+here, or, when it is a Canopy operator screen, in Canopy's screen viewer in
+a new tab; **Transport** opens the beamline rail there. An entry the page cannot
 offer (a screen file that does not exist, a service the deployment has
 not configured) is drawn disabled with the reason beside it. Every device,
 picked or not, is also in the [device directory](#the-device-directory)
@@ -167,6 +169,12 @@ A screen is a grid of titled groups, each a column of widgets. Every
 widget shows a label, the value, and a status dot with its word. Its
 controls are the device pages' own, so a setting works the same on a
 screen as on its device's page.
+
+!!! note "New control screens"
+    The screens drawn here (the control center, the steering magnets) are
+    the Control Room's YAML screens. New control screens are written for
+    Canopy's screen viewer instead, and these are expected to move there:
+    see [Operator screens](screens.md).
 
 - A **setpoint** is a setting: the field shows the device's setpoint, with
   `set` and `now` under it and `differs` after a write that did not land
@@ -380,8 +388,8 @@ family file, never from the page.
 
 A live analysis's page (`/device/live_analysis/<name>`) is a view of one
 live-analysis IOC: a recipe the portal runs on a scan, run here on every
-frame of one stream as it arrives (the B-cave ICT's charge, for one). The
-page writes nothing.
+frame of one stream as it arrives (the B-cave ICT's charge, for one), on
+the same [analysis core](../analysis/core.md). The page writes nothing.
 
 - **The readings** are the analysis's health and identity: whether the
   stream is connected and its last event, the frames received, analysed
@@ -611,6 +619,7 @@ driving it does not stop a write from here.
 
 ## Where to next
 
-- Writing a screen, the home's launcher, a setup or the write
+- Writing a new control screen: [Operator screens](screens.md).
+- Writing a YAML screen, the home's launcher, a setup or the write
   policy: [Authoring screens and policy](../geecs_canopy/authoring.md).
 - Running scans: [GEECS Scanner](scanner.md).

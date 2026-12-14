@@ -23,7 +23,6 @@ package is the GEECS-shaped recipe around it.
 | `geecs_archiver/cli.py` | `geecs-archiver list \| onboard \| status \| export-config` |
 | `deploy/` | The systemd unit template, the compose + appliance conf templates, `render_conf.sh` |
 | `DEPLOYMENT.md` | The runbook |
-| `PLAN.md` | The arc's plan and the pilot record (deleted when `DEPLOYMENT.md` carries everything) |
 
 ## Quick use
 

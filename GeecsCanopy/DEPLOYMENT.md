@@ -351,8 +351,15 @@ snapshots and the minted keys: state that exists nowhere else.
 
 ### Optional operator-screen bundle
 
-`GEECS_CANOPY_SCREENS_DIR` mounts the built GeecsScreens directory at
-`/screens/`. The existing front door strips `/canopy/` and forwards to Canopy, so the
+`GEECS_CANOPY_SCREENS_DIR` mounts the built GeecsScreens directory
+(`pnpm build`) at `/screens/` (`geecs_canopy/app.py`). **The recipe does
+not set it**: `deploy/compose.yaml.in` passes no such variable and mounts no
+bundle, `deploy/site.env.example` has no key, and `render_conf.sh`
+rewrites the rendered `compose.yaml`; only `GeecsScreens/sim/compose.yaml`
+sets it. To serve the bundle today, add a `compose.override.yaml` beside the
+rendered file in `/etc/geecs/canopy` (compose merges it at `up`) giving the
+`api` service the variable and a read-only bind mount of the bundle
+directory, then restart the unit. The existing front door strips `/canopy/` and forwards to Canopy, so the
 operator URL starts with `/canopy/screens/`. The Control Room owns the
 separate `/screens/{name}` URLs for YAML screens. Supply `config.json` beside
 `operator.html` with the browser base path, experiment and display read key
@@ -368,7 +375,7 @@ to the experiment home. Open the candidate IR URL directly and verify its
 readbacks with an empty operator field. Add the screen stem to the home,
 then open both a YAML screen and the IR screen through the launcher.
 A YAML file wins when both formats have the same stem. Use a distinct
-stem to offer both during a pilot. Device-wide IR preset scopes include
+stem to offer both while a screen moves. Device-wide IR preset scopes include
 only devices with explicit command targets.
 
 To roll back, restore the previous home first. Restore the previous

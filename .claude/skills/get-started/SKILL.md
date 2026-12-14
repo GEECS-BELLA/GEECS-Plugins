@@ -99,9 +99,11 @@ them; the human-facing reference is
    is reachable (never let a DB call hang blind):
    `GeecsDb.get_all_experiment_variables("<expt>")` from the
    GeecsCAGateway env; a device count proves config → DB works.
-5. **Sibling configs repo**: analyzer configs live in
-   `GEECS-Plugins-Configs`, expected as a sibling checkout. Only needed
-   for analysis-config work; note it, don't block on it.
+5. **Sibling configs repo**: every config document (scans, analysis
+   recipes, screens, interlocks, the native-device registry) lives in the
+   configs repo, expected as a sibling checkout and edited in production
+   through the configurator. Only needed for config work; note it, don't
+   block on it.
 
 Off the lab network, stop after step 3 and say plainly which later
 steps will need the lab (or VPN).
@@ -112,9 +114,9 @@ When the user has no concrete goal — or their goal maps onto one of
 these — offer 2–3 of the following, gentlest first. Read the listed
 reference before building; each is deliberately small.
 
-1. **Hook a diagnostic into the scan task queue — zero Python.**
-   Author a unified analyzer YAML in the configs repo; LiveWatch runs
-   it on every new scan. Walkthrough with screenshots:
+1. **Analyze a scan with a recipe — zero Python.**
+   Author an analysis recipe in the configurator and run it on a scan
+   from the Data Portal's Analysis tab. Walkthrough with screenshots:
    `docs/tutorials/analysis.md`.
 2. **An analysis notebook.** A Jupyter notebook that loads a scan and
    plots something: `ScanData.from_date(...)` → `data_frame` → `bin` →
@@ -133,10 +135,13 @@ reference before building; each is deliberately small.
    camera's PVA `NTNDArray` PV (a few lines of `p4p`) and displaying
    frames. Orientation: `docs/geecs_gateway/image_pvs.md`; authority:
    `GeecsPvaGateway/CLAUDE.md`. Needs the lab network.
-5. **A small single-purpose GUI.** Template: `ScanAnalysis/LiveWatchGUI/`
-   (six files — window, worker thread, log pane). For a web surface,
-   the template is `GeecsScanner/` on the surface kit (`GeecsWebTheme`):
-   a pure-Python service layer under a thin FastAPI + Jinja page.
+5. **An operator control screen — no lab needed.** A Canopy Screen IR
+   document in `GeecsScreens/`, previewed offline against in-memory
+   fixtures (`pnpm preview`); GeecsScreens is the preferred route for new
+   operator interfaces. Read `GeecsScreens/AUTHORING.md` first; needs
+   Node + pnpm. For a web *application* instead, the template is
+   `GeecsScanner/` on the surface kit (read `GeecsWebTheme/CLAUDE.md`
+   first): a pure-Python service layer under a thin FastAPI + Jinja page.
 6. **A small CLI/report tool**, shaped like `GEECS-LogTriage`
    (Pydantic models → deterministic core → thin CLI; its `CLAUDE.md`
    is the most digestible package doc in the repo).
@@ -145,11 +150,12 @@ reference before building; each is deliberately small.
 
 Steer first projects toward the actively developed packages
 (GEECS-Analysis, ScanAnalysis, GEECS-Data-Utils, GeecsScanner,
-GeecsBluesky, the gateways). Never start a newcomer in — and never cite
+GeecsBluesky, GeecsScreens, the configurator). GEECS-MCP is paused: don't
+start a newcomer there. Never start a newcomer in — and never cite
 as a style reference — anything on the root `CLAUDE.md` "Known debt"
 list, `extras/` (legacy dump pending pruning), or
 `LogMaker4GoogleDocs` (awaiting refactor). The legacy packages
-(GEECS-PythonAPI, GEECS-Scanner-GUI) were deleted from `dev` 2026-08-20 —
+(GEECS-PythonAPI, GEECS-Scanner-GUI) were deleted at the M6 cutover, 2026-08-20 —
 their successors are `geecs_core.client.GeecsDevice` and GeecsScanner (the
 PySide6 GEECS-Console in between was deleted 2026-09-14, tag
 `geecs-console-v0.32.1-final`).

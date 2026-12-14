@@ -1,62 +1,125 @@
 # GEECS-Plugins
 
 The software around GEECS (the Generalized Equipment and Experiment Control
-System) used on the BELLA Center laser-plasma accelerator beamlines at
-Lawrence Berkeley National Laboratory. GEECS itself is a LabVIEW device
-layer; this repository adds what sits around it: an EPICS access layer that
-serves GEECS devices as process variables (PVs), scan acquisition built on
-[Bluesky](https://blueskyproject.io/), tools for navigating and loading scan
-data, per-image and per-scan analysis, and the web pages operators use to run
-scans and browse results. It is developed and run by the BELLA Center
-beamline teams. It is a monorepo of independent Python packages, each with
-its own `pyproject.toml`, managed by [Poetry](https://python-poetry.org/).
+System) on the BELLA Center laser-plasma accelerator beamlines at Lawrence
+Berkeley National Laboratory. GEECS devices are either LabVIEW devices,
+described by the experiment database, or native EPICS IOCs. This repository
+holds what they plug into: the access layer that serves them as EPICS
+process variables (PVs), scan acquisition built on
+[Bluesky](https://blueskyproject.io/), scan data and analysis, and the web
+pages operators use. It is developed and run by the BELLA Center beamline
+teams: a monorepo of independent Python packages managed by
+[Poetry](https://python-poetry.org/), plus one pnpm project (`GeecsScreens/`).
 
-## Packages
+## Packages, by layer
+
+**Access** — reaching the devices.
 
 | Package | Purpose | Entry point / port |
 |---|---|---|
-| `GEECS-Core/` | GEECS access library: UDP/TCP wire protocol, experiment DB, PV naming, the error tree, a synchronous device client, a fake server for tests | library |
-| `GEECS-Data-Utils/` | Scan folder navigation, scalar loading, binning, the scan catalog | library; `geecs-himg` |
-| `GEECS-Schemas/` | Pydantic schemas for every scanner and analysis config document | library |
-| `GeecsWebTheme/` | Shared stylesheets and FastAPI glue for every web surface | library |
-| `GEECS-Analysis/` | Pure analysis core: coordinate-aware processing steps driven by recipe documents | library |
-| `ScanAnalysis/` | Post-scan analysis: task queue, config system, scan analyzers | library |
-| `GeecsBluesky/` | Bluesky backend: GEECS devices as ophyd-async devices, the scan plans, the queueserver worker, the Tiled writer, the queue client | queueserver worker (`qserver/launch_re_manager.sh`); `geecs-tiled-writer` |
-| `GeecsCAGateway/` | Channel Access gateway serving GEECS devices as PVs (readback + setpoint) | `geecs-ca-gateway` |
-| `GeecsPvaGateway/` | pvAccess server on each camera host, serving images and array variables as NTNDArray PVs | `geecs-pva-gateway` |
-| `GeecsArchiver/` | Deploy recipe for the EPICS Archiver Appliance and the tool that derives its archive set from the GEECS DB | `geecs-archiver` |
-| `GEECS-LogTriage/` | Scan-log error triage into a structured report | `geecs-log-triage` |
-| `GeecsScanner/` | Web scanner console: submit, watch and stop scans | `geecs-scanner`, port 8300 |
-| `GEECS-DataPortal/` | Web scan browser: day, scan, metadata, plots, images; on-request analysis | `geecs-data-portal`, port 8200 |
-| `GeecsLogbook/` | Web logbook: a scans book over scan folders and an ops book | `geecs-logbook`, port 8400 |
-| `GEECS-MCP/` | Experimental MCP server for AI agents: scan status and results, stop/pause, and a few gated actions (resume, clear queue, run analysis) | `python -m geecs_mcp`, port 8100 |
-| `LogMaker4GoogleDocs/` | Legacy Google Docs experiment-log uploader, being replaced by `GeecsLogbook/` | library |
+| `GEECS-Core/` | The access library: UDP/TCP wire protocol, experiment DB, PV naming, the one error tree, a synchronous device client, a fake server for tests | library |
+| `GEECS-Schemas/` | Pydantic schemas for every configs-repo document: scans, analysis recipes, screens, interlocks, the native-device registry, logbook entries | library |
+| `GeecsCAGateway/` | Serves LabVIEW devices' scalars as Channel Access PVs (readback + setpoint). Transitional, until a device moves to an IOC | `geecs-ca-gateway` |
+| `GeecsPvaGateway/` | pvAccess server on each camera host: LabVIEW images and arrays as NTNDArray PVs. Transitional | `geecs-pva-gateway` |
+| `GeecsFrameRelay/` | One relay per camera host serving its cameras' frames to viewers, within stream and rate caps it checks against the host's link | `geecs-frame-relay` |
 
-Each package has its own `README.md` and `CHANGELOG.md` and is versioned
-independently.
+**Acquisition** — running scans.
 
-### Dependencies
+| Package | Purpose | Entry point / port |
+|---|---|---|
+| `GeecsBluesky/` | The scan engine: devices (native ones included) as ophyd-async devices, the plans, shot control, the queueserver worker, the Tiled writer, the queue client | queueserver worker; `geecs-tiled-writer` |
+| `GeecsScanner/` | The operator's application for the engine: submit, watch and stop scans | `geecs-scanner`, :8300 |
 
-Arrows mean "imports" (some edges are optional extras, e.g. the portal's
-analysis features). Edges only point down the layers, and packages in one
-layer never import each other; this is enforced on every commit by
-[import-linter](https://import-linter.readthedocs.io/) (`.importlinter`).
+**Data and analysis** — one analysis core, several runners.
+
+| Package | Purpose | Entry point / port |
+|---|---|---|
+| `GEECS-Data-Utils/` | Finds and reads scan data: paths, the scan catalog, stacks, the shot table, binning | library; `geecs-himg` |
+| `GEECS-Analysis/` | The analysis core: one recipe of steps and a measure, run by every consumer below | library |
+| `ScanAnalysis/` | Runs recipes post-scan over a scan folder: task queue, scan analyzers, the job runner | library |
+| `GeecsAnalysisWorker/` | HTTP service running a day's analysis for the Data Portal | `scan-analysis-worker`, :8900 |
+| `GeecsLiveAnalysis/` | Runs a recipe on every frame of a device's stream and serves the results as PVs | `geecs-live-analysis` |
+| `GEECS-DataPortal/` | Web scan browser: days, scans, plots, images; previews and runs analysis on request | `geecs-data-portal`, :8200 |
+| `GEECS-LogTriage/` | Deterministic scan-log error triage into a report | `geecs-log-triage` |
+
+**Operator surfaces** — see [the two kinds](#two-kinds-of-operator-surface).
+
+| Package | Purpose | Entry point / port |
+|---|---|---|
+| `GeecsWebTheme/` | The look and layout kit every web surface uses | library |
+| `GeecsLogbook/` | Web logbook: a scans book over scan folders and an ops book | `geecs-logbook`, :8400 |
+| `GeecsConfigurator/` | The one editor for configs-repo documents, saving through a GitHub App | `geecs-configurator`, :8800 |
+| `GeecsCanopy/` | SLAC's Canopy as the display backend: deploy recipe, directory adapter, the GEECS module at `/geecs` (the one write path) | `geecs-canopy` |
+| `GeecsScreens/` | PV control screens as Canopy Screen IR documents: offline preview and the live bundle Canopy serves. The preferred route for new operator interfaces | `pnpm preview`, `pnpm build` |
+| `GeecsControlRoom/` | The experiment's home, launcher and device pages over Canopy | `geecs-control-room`, :8700 |
+
+**Platform** — what the services run on.
+
+| Package | Purpose | Entry point / port |
+|---|---|---|
+| `GeecsArchiver/` | Deploy recipe for the EPICS Archiver Appliance and the tool that derives its archive set | `geecs-archiver` |
+| `GEECS-Interlocks/` | Software interlock server: reports SAFE / WARNING to Master Control and the shot gate, never acts on devices; web page with Arm and Reload | `geecs-interlocks serve` |
+
+**Paused and legacy.**
+
+| Package | Purpose | Entry point / port |
+|---|---|---|
+| `GEECS-MCP/` | **Paused** until the foundational work is complete. MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook | `python -m geecs_mcp` |
+| `LogMaker4GoogleDocs/` | **Legacy**: Google Docs experiment-log uploader, being replaced by `GeecsLogbook/` | library |
+
+Each package has its own `README.md`, `CLAUDE.md` and `CHANGELOG.md` and is
+versioned independently. Ports are the reference deployment's; a site sets
+its own (`docs/platform/fleet_map.md`).
+
+## Two kinds of operator surface
+
+- **Applications** — FastAPI services on the `GeecsWebTheme` kit: the
+  scanner, the Data Portal, the logbook, the configurator, the interlocks
+  page. Each owns a workflow over records, files or queues.
+- **Control views** — PV screens with designed layouts, served by Canopy
+  (`GeecsCanopy`, whose GEECS module is the one write path). New control
+  screens are written in `GeecsScreens`. `GeecsControlRoom` is the
+  experiment's home and device pages; its YAML screens are expected to move
+  to `GeecsScreens`. A screen binds PVs and never computes.
+
+## Native EPICS devices and the private repo
+
+Devices still on LabVIEW reach EPICS through the two gateways. Migrated
+devices are native EPICS IOCs that serve their own PVs; their instances,
+hosts, decisions and facility runbooks live in the private repo
+`GEECS-BELLA/geecs-epics`. This repo holds everything those IOCs plug into:
+the registry schema (`geecs_schemas.epics`), GeecsBluesky's native devices,
+Canopy's directory adapter, the Control Room's device pages and
+GeecsScreens, the archiver's registry pass, and live analysis. No facility
+value from that repo is copied here.
+
+## Dependencies
+
+Arrows mean "imports" (dotted: an optional extra). Edges point down the
+layers and packages on one row never import each other; `.importlinter`
+enforces this on every commit.
 
 ```mermaid
 graph TD
-  subgraph surfaces["Web surfaces and agents"]
+  subgraph surfaces["Surfaces"]
     Scanner[GeecsScanner]
     Portal[GEECS-DataPortal]
     Logbook[GeecsLogbook]
-    MCP[GEECS-MCP]
+    ControlRoom[GeecsControlRoom]
+    Configurator[GeecsConfigurator]
+    Interlocks[GEECS-Interlocks]
+    Worker[GeecsAnalysisWorker]
+    MCP["GEECS-MCP (paused)"]
   end
-  subgraph services["Acquisition, EPICS services, scan analysis"]
+  subgraph services["Services"]
     Bluesky[GeecsBluesky]
     ScanAnalysis
     CAGW[GeecsCAGateway]
     PVAGW[GeecsPvaGateway]
     Archiver[GeecsArchiver]
+    Canopy[GeecsCanopy]
     Triage[GEECS-LogTriage]
+    Live[GeecsLiveAnalysis]
   end
   subgraph analysis["Analysis core"]
     Analysis[GEECS-Analysis]
@@ -68,55 +131,70 @@ graph TD
     Theme[GeecsWebTheme]
   end
   Scanner --> Bluesky & Schemas & Core & Theme
-  Portal --> ScanAnalysis & Analysis & DataUtils & Theme
+  Portal --> Analysis & DataUtils & Schemas & Theme
+  Portal -.-> ScanAnalysis
   Logbook --> DataUtils & Schemas & Theme
-  MCP --> Bluesky & ScanAnalysis & DataUtils
-  Bluesky --> Analysis & Core & DataUtils & Schemas
-  ScanAnalysis --> Analysis & DataUtils & Schemas & Theme
+  ControlRoom --> Schemas & Theme
+  Configurator --> Schemas & Core & Theme
+  Interlocks --> Core & Schemas & Theme
+  Worker --> ScanAnalysis
+  Bluesky --> Core & DataUtils & Schemas
+  Bluesky -.-> Analysis
+  ScanAnalysis --> Analysis & DataUtils & Schemas
   CAGW --> Core & Schemas
   PVAGW --> Core & DataUtils
   Archiver --> Core & Schemas
+  Canopy --> Core & Schemas
   Triage --> DataUtils
+  Live --> Analysis & DataUtils & Schemas
   Analysis --> DataUtils & Schemas
 ```
 
-`LogMaker4GoogleDocs` stands alone. Nothing imports the gateways: they are
-consumed as services, over the network, as PVs.
+GEECS-MCP imports nothing in the repo: it calls the scanner, portal and
+logbook over HTTP. `LogMaker4GoogleDocs` stands alone. Nothing imports a
+gateway, live analysis or the analysis worker: they are services. GeecsScreens
+is not Python; it reads the Screen IR profile from GEECS-Schemas and the
+theme from GeecsWebTheme as files, and talks to Canopy over HTTP.
 
 ## How the pieces fit at run time
 
-- **GEECS devices** (LabVIEW) are described by the **experiment DB** and spoken
-  to over UDP/TCP through `GEECS-Core`.
-- The **CA gateway** serves every device's scalar variables as EPICS PVs; a
-  **PVA gateway** on each camera host serves images and arrays. Stock EPICS
-  clients (Phoebus, the Archiver Appliance, ophyd-async) read and write them.
-- The **queueserver worker** (`GeecsBluesky`) runs Bluesky plans against those
-  PVs. Each scan gets a numbered folder in a date-structured tree on the data
-  share: the worker writes the scalar tables and scan metadata there, the
-  devices save their own per-shot files (images, traces) into it, and the
+- **Devices**: LabVIEW devices are spoken to through `GEECS-Core`; the **CA
+  gateway** and the **PVA gateways** serve them as PVs. Native IOCs serve
+  their own.
+- **Scans**: the **scanner** submits to the **queueserver worker**
+  (`GeecsBluesky`), which runs Bluesky plans against those PVs. Each scan
+  gets a numbered folder in a date-structured tree on the data share, and the
   **Tiled writer** registers each run in a [Tiled](https://blueskyproject.io/tiled/) catalog.
-- The **scanner** submits scans to the worker; the **data portal** browses the
-  scan folders and runs analysis on request; the **logbook** shows each day's
-  scans beside operator notes.
-- The end-to-end picture, including the scan folder layout, is in the
-  [data-flow map](https://geecs-plugins.readthedocs.io/en/latest/sites/data_flow/) and the [tutorials](docs/tutorials/).
+- **Analysis**: the **Data Portal** browses scan folders and runs analysis on
+  request, a scan at a time or a day at a time through the **analysis
+  worker**; **live analysis** serves a recipe's results per frame as PVs.
+- **Control**: **Canopy** carries live values to the Control Room and
+  GeecsScreens, and its GEECS module is the one write path. The **archiver**
+  keeps between-scan history; the **interlock server** reports to Master
+  Control and the shot gate.
+- **Configuration**: every config document lives in the configs repo and is
+  edited through the **configurator**. The **logbook** shows each day's scans
+  beside operator notes.
+- The end-to-end picture is the
+  [data-flow map](https://geecs-plugins.readthedocs.io/en/latest/sites/data_flow/).
 
 ## Getting started
 
-Python 3.11 and Poetry are required.
+Python 3.11 and Poetry are required; Node and pnpm only for `GeecsScreens/`.
 
 ```bash
 poetry install                        # at the root: the analysis packages, Bluesky, docs and lint tools
-cd GeecsCAGateway && poetry install   # services and web surfaces install in their own directory
+(cd GeecsCAGateway && poetry install) # services and web surfaces install in their own directory
 poetry run pre-commit install         # once: ruff, pydocstyle, import contracts on every commit
+(cd GeecsScreens && pnpm install)     # the screens project (see its AUTHORING.md)
 ```
 
 The pre-commit hooks auto-fix files and abort a plain `git commit` when they
 do; `scripts/commit.sh -m "..."` applies the fixes, re-stages and commits.
 
 Code that touches the data share, the experiment DB or the gateways reads a
-client config at `~/.config/geecs_python_api/config.ini`; the keys and the
-service-host counterpart (`/etc/geecs/site.env`) are described in
+client config at `~/.config/geecs_python_api/config.ini`; its keys and the
+service-host counterpart (`/etc/geecs/site.env`) are in
 [docs/platform/site_profile.md](docs/platform/site_profile.md).
 
 ```bash
@@ -124,10 +202,9 @@ service-host counterpart (`/etc/geecs/site.env`) are described in
 poetry run mkdocs serve # the documentation site, locally (root env)
 ```
 
-- [Getting started tutorial](docs/tutorials/getting_started.md) — the step-by-step version of this section.
-- [CONTRIBUTING.md](CONTRIBUTING.md) — branching, versioning, and the PR process.
-- [CLAUDE.md](CLAUDE.md) — instructions for AI agents working here (each
-  package has its own).
+- [Getting started tutorial](docs/tutorials/getting_started.md) — the step-by-step version; or type `/get-started` in Claude Code.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — branching, review, and the PR process.
+- [CLAUDE.md](CLAUDE.md) — instructions for AI agents (each package has its own).
 
 ## Where things live
 
@@ -135,11 +212,10 @@ poetry run mkdocs serve # the documentation site, locally (root env)
   from [docs/](docs/).
 - **Deployment:** [docs/platform/fleet_map.md](docs/platform/fleet_map.md)
   lists every service and where its recipe lives; [deploy/](deploy/) holds the
-  shared host bootstrap, and each service keeps its recipe in its package
-  (`<Package>/deploy/`; the worker's is `GeecsBluesky/qserver/deploy/`).
+  shared host bootstrap, and each service keeps its recipe in its package.
 - **Not packages:** `scripts/` (check, commit and audit tools), `tests/`
-  (repo-wide contract tests), `Planning/` (design notes).
-  `extras/` is unmaintained legacy material; do not build on it.
+  (repo-wide contract tests), `Planning/` (live design notes, deleted when
+  the work lands). `extras/` is unmaintained legacy material; do not build on it.
 - **Issues:** [GitHub issues](https://github.com/GEECS-BELLA/GEECS-Plugins/issues).
 
 ## License

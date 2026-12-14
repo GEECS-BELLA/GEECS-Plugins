@@ -3,8 +3,9 @@
 The GEECS Scanner is the operator front end for running scans on a GEECS
 beamline, and it is a web page: open it in a browser, pick or compose a
 scan, submit it, watch it run. Scans execute in the Bluesky queueserver
-worker ([GeecsBluesky](../platform/fleet_map.md)); devices are reached
-through the GEECS Channel-Access gateway; every scan is recorded both as a
+worker ([the scan engine](../acquisition/engine.md)); devices still on
+LabVIEW are reached through the GEECS Channel-Access gateway, migrated ones
+at their own EPICS IOCs; every scan is recorded both as a
 classic GEECS scan folder and as a structured run in the Tiled catalog.
 
 It replaced the PySide6 GEECS-Console in September 2026 (final state at
@@ -14,10 +15,10 @@ can be submitted headlessly from a script with identical results.
 
 ## Where it runs
 
-The scanner is a service on the worker host (systemd unit `geecs-scanner`,
+The scanner is a service on the services box (systemd unit `geecs-scanner`,
 port **8300**), beside the [Data Portal](data_portal.md) (8200) and the
 [logbook](logbook.md) (8400) — one bookmark each. Nothing is installed on an operator machine: open
-`http://<worker-host>:8300/` in a browser on the lab network. The host and
+`http://<services-box>:8300/` in a browser on the lab network. The host and
 the other services are on the [fleet map](../platform/fleet_map.md).
 
 A hub that runs a **second experiment** gives it a scanner of its own on
@@ -77,7 +78,7 @@ set completion.
 A preflight question is for a **person** to answer: an agent relays it and
 waits, and never acknowledges one on its own. And data is never taken by
 writing to devices directly (`GeecsDevice.set`, or a gateway `:SP` PV):
-that path has no scan number, no save set and no shot control, and
+that path has no scan number, no saving and no shot control, and
 nothing records that it happened.
 
 ## A tour of the page
@@ -251,12 +252,12 @@ own `Scan<N>.txt` (written when the previous scan ended) is moved aside to
 Read it back in the [Data Portal](data_portal.md) (day → scan → metadata, scalar plots,
 images, from any browser) or from Python through the `ScanCatalog` layer
 and the s-file readers in [Data Utils](../geecs_data_utils/overview.md).
-The column contract is `GeecsBluesky/EVENT_SCHEMA.md` in the repository.
+The column contract is [`GeecsBluesky/EVENT_SCHEMA.md`](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsBluesky/EVENT_SCHEMA.md).
 
 ## When something is wrong
 
 - **`manager` chip down** — the RE Manager does not answer. The
-  queueserver stack lives on the worker host; see the
+  queueserver stack lives on the services box; see the
   [fleet map](../platform/fleet_map.md) for the units and their probes.
 - **Preflight says the worker is not ready**, or a submit is refused with
   *"not in the list of allowed plans"* — the worker's RunEngine
