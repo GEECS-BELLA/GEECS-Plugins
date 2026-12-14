@@ -136,7 +136,7 @@ class TriggerProfiles:
         if hasattr(resolver, "resolve_panel_devices"):
             try:
                 panel = resolver.resolve_panel_devices()
-            except Exception as exc:  # noqa: BLE001 — only native profiles need it
+            except (GeecsConfigurationError, OSError, ValueError) as exc:
                 logger.warning(
                     "panel devices not loaded (%s): a trigger profile writing a "
                     "native device is skipped",

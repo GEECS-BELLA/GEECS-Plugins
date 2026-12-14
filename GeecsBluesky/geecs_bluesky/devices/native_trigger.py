@@ -1,45 +1,24 @@
-"""A trigger profile's writes to a native EPICS device: role → records, and the confirmed put.
+"""A trigger profile's writes to a native EPICS device: role → records, and the confirmed set.
 
-A trigger profile write ``{device, variable, value}`` whose ``device`` is in
-the experiment's native registry (``native_devices.yaml``) names a **role**
-of the device's family in ``variable`` (``trigger_source``,
-``ab_amplitude``, ``single_shot``), never a GEECS variable.  The role
-resolves to records the way every native reader names them: the registry
-and the panel file joined by
-:func:`~geecs_schemas.screens.device_roles` (the family, the device's
-omissions and own suffixes; a panel family that differs from the
-registry's is refused), the prefix ``native_device_prefix(experiment,
-device)`` and :func:`~geecs_schemas.epics.family.role_pv`.  Only a
-``setpoint_device`` takes part.
+A write ``{device, variable, value}`` to a device in ``native_devices.yaml``
+names a role of its family in ``variable``.  It resolves through
+:func:`~geecs_schemas.screens.device_roles` (registry and panel file
+joined), ``native_device_prefix`` and :func:`~geecs_schemas.epics.family.role_pv`;
+only a ``setpoint_device`` takes part, and a write the device cannot take
+refuses the profile at load.
 
-What a write's success means — a native put's completion is not the
-gateway's (there it means GEECS converged; here, that the IOC processed the
-record), so each kind of role is confirmed on what the IOC serves:
+Confirmation, since a native put's completion is the IOC's processing, not
+GEECS's convergence:
 
-- **A setpoint (a number)** — the native setpoint device's own set
-  (:class:`~geecs_bluesky.devices.native_setpoint.NativeSetpoint`, one
-  implementation): refused before the put without the IOC's set tolerance
-  (the family's ``tolerance_by`` record, geecs-epics decision 21), outside
-  the setpoint's ``DRVL``/``DRVH``, with a status bit tripped or the
-  readback INVALID; refused when the setpoint goes INVALID on the write;
-  done when the readback is within the tolerance.  A numeric role with no
-  ``tolerance_by``, or a device omitting it, is refused when the profile
-  loads: there is no fallback number.
-- **An enum or a bit** — the written record is not INVALID after the put,
-  and its readback reads the written label, exactly, within
-  ``CONFIRM_TIMEOUT_S`` (the native setpoint device has no enum settable).
-- **A command** (no readback: the delay generator's ``single_shot``) — the
-  put completes, the written record is not INVALID, and the family's
-  ``error`` record (the instrument's last error code) reads 0 after
-  ``ERROR_SETTLE_S``: the driver queries the instrument's error after every
-  write and posts a change on an I/O-interrupt record, so the code a write
-  left is delivered just after the put completes.  A family with no
-  ``error`` role confirms a command by completion and severity alone.
+- a number — :class:`~geecs_bluesky.devices.native_setpoint.NativeSetpoint`'s
+  own set, within the IOC's ``tolerance_by`` record (no fallback number);
+- an enum or a bit — the written record not INVALID, its readback reading
+  the label exactly;
+- a command — the written record not INVALID, the family's ``error``
+  record reading 0 after ``ERROR_SETTLE_S``.
 
-A refusal raises (:class:`NativeTriggerWriteError` for an enum or a
-command, the native setpoint device's errors for a number) naming the
-device, the role or record and what was read; the controller never retries
-it (a refire must never issue an extra physical shot).
+A refusal is raised and never retried (a refire must never add a shot).
+The full rule set is ``NATIVE_DEVICES.md`` §8a.
 """
 
 from __future__ import annotations

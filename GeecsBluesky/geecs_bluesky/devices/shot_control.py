@@ -2,35 +2,24 @@
 
 - **Movable** over the profile's named states: ``bps.mv(shot_control,
   "ARMED")`` replays that state's ordered ``(device, variable, value)``
-  writes, each completing before the next.  ``"SINGLESHOT"`` is the
+  writes, each completing before the next; ``"SINGLESHOT"`` is the
   momentary fire, never a standing state.
-- **Pausable**, keyed on the standing state: ``ARMED`` is quiescent by
-  construction, so ``pause()`` does nothing; ``SCAN`` and ``STANDBY`` pass
-  external edges (:data:`QUIESCE_FROM`), so a pause there drives ``OFF``
-  and ``resume()`` restores what the plan had (the RunEngine calls both on
-  every Pausable it has seen in a message).  Neither ever raises.
+- **Pausable**, keyed on the standing state: a pause in ``SCAN`` or
+  ``STANDBY`` (:data:`QUIESCE_FROM`) drives ``OFF`` and ``resume()``
+  restores it; ``ARMED`` needs nothing.  Neither ever raises.
 
-The box's GEECS devices carry the gateway's ``CONNECTED`` PV as one
-``str`` signal each (:attr:`ShotControl.liveness_signals`); its native
-devices (in the experiment's ``native_devices.yaml``) a liveness noun each,
-judged by the native setpoint device's rule — a confirming readback
-INVALID, or the IOC not answering (:attr:`ShotControl.native_liveness`).
-Both are read once by the run's liveness gate before the first move, never
-a column.
+One cached setter per target: a GEECS device's gateway ``:SP`` put
+(:class:`~geecs_bluesky.devices.ca.gateway_put.CaPutSetter`), a native
+device's role write (:mod:`geecs_bluesky.devices.native_trigger`); a profile
+may mix both.  Liveness, read once by the run's gate before the first move:
+the gateway's ``CONNECTED`` per GEECS device (:attr:`ShotControl.liveness_signals`),
+a native setpoint noun per native device (:attr:`ShotControl.native_liveness`).
+The ``state`` config signal mirrors the standing state into every descriptor.
 
-Writes go, in declared order, through one cached setter per target: a
-gateway ``:SP`` put for a GEECS device
-(:class:`~geecs_bluesky.devices.ca.gateway_put.CaPutSetter`), a confirmed
-put to a family role's records for a native one, whose ``variable`` is the
-role (:mod:`geecs_bluesky.devices.native_trigger`); a profile may mix
-both.  The ``state`` config signal mirrors the standing state into every
-descriptor.
 :func:`trigger_writes_from_profile` adapts a configs-repo ``TriggerProfile``
-into :class:`ShotControlWrites` (per state, the ordered writes as verbatim
-wire strings; a state with no writes is "not defined" for this box).
-Under ``use_scan_mode`` an all-empty profile is the box-less case — the
-shot message is the only trigger — and builds a controller whose every
-state is a logged no-op (:attr:`ShotControl.boxless`), not a refusal.
+into :class:`ShotControlWrites` (a state with no writes is "not defined").
+Under ``use_scan_mode`` an all-empty profile is the box-less case: every
+state a logged no-op (:attr:`ShotControl.boxless`), not a refusal.
 """
 
 from __future__ import annotations
@@ -387,7 +376,11 @@ class ShotControl(StandardReadable):
 
     @property
     def native_setpoints(self) -> dict[tuple[str, str], NativeSetpoint]:
-        """``(device, role)`` → the native setpoint device each numeric native write sets through."""
+        """``(device, role)`` → the native setpoint device each numeric native write sets through.
+
+        The test seam: kept off the device tree, these are connected at their
+        first set, so a test reaches them here to connect them on mocks.
+        """
         return dict(self._native_setpoints)
 
     def defines(self, state: str | TriggerState) -> bool:

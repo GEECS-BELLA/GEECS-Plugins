@@ -412,9 +412,10 @@ def native_profile_refusal(profile: Any, experiment: str, resolver: Any) -> Opti
     from geecs_schemas.epics import NativeDevices
     from geecs_schemas.epics.panel_devices import PanelDevices
 
+    unreadable = (GeecsConfigurationError, OSError, ValueError, AttributeError)
     try:
         native = resolver.resolve_native_devices()
-    except Exception as exc:  # noqa: BLE001 — preflight fails open
+    except unreadable as exc:  # fail-open: no verdict without the registry
         logger.warning("trigger profile preflight: native registry not read (%s)", exc)
         return None
     if not isinstance(native, NativeDevices) or not native.devices:
@@ -423,7 +424,7 @@ def native_profile_refusal(profile: Any, experiment: str, resolver: Any) -> Opti
     if hasattr(resolver, "resolve_panel_devices"):  # as the worker's load
         try:
             panel = resolver.resolve_panel_devices()
-        except Exception:  # noqa: BLE001 — the worker's answer: unknown omissions
+        except unreadable:  # the worker's answer: unknown omissions
             panel = None
         if panel is not None and not isinstance(panel, PanelDevices):
             panel = None
@@ -448,9 +449,11 @@ def _gateway_box(devices: list[str], resolver: Any) -> list[str]:
     """
     if not devices:
         return []
+    from geecs_bluesky.exceptions import GeecsConfigurationError
+
     try:
         native = set(resolver.resolve_native_devices().devices)
-    except Exception as exc:  # noqa: BLE001 — preflight fails open
+    except (GeecsConfigurationError, OSError, ValueError, AttributeError) as exc:
         logger.warning("liveness preflight: native registry not read (%s)", exc)
         return list(devices)
     return [d for d in devices if d not in native]
