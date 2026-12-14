@@ -172,7 +172,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "The experiment's devices with a panel: each one's family and per-device panel data.\n\n``<experiment>/panel_devices.yaml`` in the configs repository, read by\nthe native-device readers (module docstring). A device here may still be owned by the GEECS DB\n(a bench device): the scan worker reads ``native_devices.yaml``, never\nthis file.",
+  "description": "The experiment's devices with a panel: each one's family and per-device panel data.\n\n``<experiment>/panel_devices.yaml`` in the configs repository, read by\nthe native-device readers (module docstring). A device here may still be owned by the GEECS DB\n(a bench device): the scan worker reads ``native_devices.yaml``, and\nthis file only to resolve a trigger profile's writes to a native device\n(its omissions and suffixes).",
   "properties": {
     "schema_version": {
       "const": 1,

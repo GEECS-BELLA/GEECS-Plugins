@@ -523,6 +523,44 @@ tolerance; a value past `DRVH` refused before the put; a `#NAK` (output
 disabled) fails the set naming the alarm; the interlock bit raised
 mid-move fails the set naming the bit.
 
+### 8a. A trigger box on a native setpoint device
+
+A trigger profile write (`{device, variable, value}`) to a device in the
+registry names a **role** of its family in `variable` (a delay
+generator's `trigger_source`, `ab_amplitude`, `single_shot`), resolved
+when the profile loads through the family, the device's panel data (its
+omissions and suffixes: the worker reads `panel_devices.yaml` for this
+alone) and the prefix, by `role_pv` as every reader names a record
+(`devices/native_trigger.py`). Only a `setpoint_device` takes part. A
+write naming a role the family lacks or the device omits, a read-only
+role, a value not of the role's kind, or a number with no set tolerance
+skips the profile at load (the worker log names it); a GEECS device in the
+same profile keeps the gateway put.
+
+What the write's success means — a native put's completion is the IOC's
+processing, not the gateway's convergence:
+
+| Role | Confirmed by |
+|---|---|
+| enum, bit | the readback reads the written label, exactly (values are the IOC's labels: a DG645's `SS ext rise edge`, not LabVIEW's `Single shot external rising edges`) |
+| setpoint (a number) | the readback within the IOC's `tolerance_by` record, read before the put by decision 21's rule (connected, not INVALID, finite, above zero; else refused, nothing written). A DG645's amplitudes: `<O>:Amplitude_RBV:TOL` |
+| command (`single_shot`, no readback) | the put completes, the record is not INVALID, and the family's `error` record (a DG645's `Error_RBV`, the instrument's last error code, posted by the driver after every write) reads 0 after 0.2 s: a single shot on a source that is not single shot is the DG645's error 15 |
+
+Every write fails at once when the written record goes INVALID. A refusal
+(`NativeTriggerWriteError`, `written` as `GeecsSetpointRefusedError`'s) is
+never retried: a refused `SINGLESHOT` is raised untouched, the refire rule.
+A native `ao` clamps a value past `DRVH`/`DRVL`: its readback then misses
+the target and the write is refused after it.
+
+**Liveness**: the box's native device is a liveness noun
+(`ShotControl.native_liveness`, a `NativeSetpointDevice` with
+`severity_only` records: the readbacks and the error its writes confirm
+on), judged by the gate with the setpoint device's rule; never a child of
+the box, so an IOC that does not answer is the gate's refusal, not a failed
+connect. Always needed (`needed_device_names`). The client preflight probes
+no gateway PV for it. Scan mode leaves it out of `ScanStart` (it is not in
+`liveness_signals`, the roster's source).
+
 ### 9. Array detector — areaDetector, the camera's path end to end
 
 **Ruled 2026-10-23 in the PicoScope session**: the scope goes the

@@ -1001,14 +1001,16 @@ def test_the_fw102c_family_is_the_wheels_record_names() -> None:
 
 
 def test_the_delay_generator_family_is_the_contracts_names() -> None:
-    """geecs-epics' delay-generator contract: channels A-H, outputs T0 to GH, the trigger, the error and the verified flag, every model's union."""
+    """geecs-epics' delay-generator contract: channels A-H, outputs T0 to GH, the trigger, the single shot, the error and the verified flag, every model's union."""
     dg = load_families()["delay_generator"]
     assert dg.kind == "setpoint_device" and not dg.per_axis and not dg.actions
     channels, outputs = "ABCDEFGH", ["T0", "A", "B", "AB", "C", "D", "CD", "EF", "GH"]
     want = {"Unverified_RBV", "Error_RBV", "ErrorMessage_RBV"}
     want |= {f"{c}:{s}" for c in channels for s in ("Delay_RBV", "Delay_RBV:TOL", "Reference_RBV")}  # fmt: skip
     want |= {f"{o}:{s}_RBV" for o in outputs for s in ("Amplitude", "Offset", "Polarity", "Load", "Mode")}  # fmt: skip
+    want |= {f"{o}:Amplitude_RBV:TOL" for o in outputs}
     want |= {f"Trigger{s}_RBV" for s in ("Source", "Level", "Slope", "Load", "Rate")}
+    want |= {"SingleShot"}
     assert {r.suffix for r in dg.roles} == want
     # each delay is a settable: written at <CH>:Delay, confirmed on <CH>:Delay_RBV within the IOC's :TOL
     for c in channels:
@@ -1018,10 +1020,28 @@ def test_the_delay_generator_family_is_the_contracts_names() -> None:
         # a delay reads its readback, never the setpoint record: a DG535's reads UDF INVALID until written
         delay = dg.role(f"{c.lower()}_delay")
         assert (delay.suffix, delay.readback) == (f"{c}:Delay_RBV", delay.name)
-    # every setting reads its readback and writes its setpoint; only a delay confirms a set
-    writable = [r for r in dg.roles if r.writable]
+    # each amplitude too, within the IOC's <O>:Amplitude_RBV:TOL (a model whose IOC serves none omits it)
+    for o in outputs:
+        assert (
+            dg.role(f"{o.lower()}_amplitude").tolerance_by
+            == f"{o.lower()}_amplitude_tol"
+        )
+        assert dg.role(f"{o.lower()}_amplitude_tol").suffix == f"{o}:Amplitude_RBV:TOL"
+    # the single shot: a write-only command, no readback, no setpoint pair
+    shot = dg.role("single_shot")
+    assert (shot.type, shot.suffix, shot.write, shot.readback) == (
+        "command",
+        "SingleShot",
+        None,
+        None,
+    )
+    # every setting reads its readback and writes its setpoint; a delay and an amplitude confirm a set
+    writable = [r for r in dg.roles if r.writable and r.type != "command"]
     assert all(r.suffix == f"{r.write}_RBV" for r in writable)
-    assert all((r.tolerance_by is None) != r.name.endswith("_delay") for r in writable)
+    assert all(
+        (r.tolerance_by is None) != r.name.endswith(("_delay", "_amplitude"))
+        for r in writable
+    )
     # the verified flag is the one fault bit: a set waits on it
     assert [r.suffix for r in dg.roles if r.fault] == ["Unverified_RBV"]
     assert not any(r.archive for r in dg.roles if r.text)

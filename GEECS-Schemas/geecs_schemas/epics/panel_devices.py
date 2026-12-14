@@ -321,8 +321,9 @@ class PanelDevices(VersionedSchemaModel):
 
     ``<experiment>/panel_devices.yaml`` in the configs repository, read by
     the native-device readers (module docstring). A device here may still be owned by the GEECS DB
-    (a bench device): the scan worker reads ``native_devices.yaml``, never
-    this file.
+    (a bench device): the scan worker reads ``native_devices.yaml``, and
+    this file only to resolve a trigger profile's writes to a native device
+    (its omissions and suffixes).
     """
 
     tier: ClassVar[Tier] = "maintainer"

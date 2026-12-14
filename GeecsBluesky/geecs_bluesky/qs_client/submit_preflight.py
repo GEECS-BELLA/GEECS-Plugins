@@ -203,7 +203,7 @@ def run_submit_preflight(
     devices = list(item.devices)
     # A fly run never drives the box, and the worker never judges it there.
     fly = item.kwargs.get("acquisition", "strict") == "fly"
-    box = [] if fly else list(_trigger_profile_devices(profile))
+    box = [] if fly else _gateway_box(_trigger_profile_devices(profile), resolver)
     for device in [*item.needed, *box]:
         if device not in devices:
             devices.append(device)
@@ -245,8 +245,15 @@ def run_trigger_profile_preflight(document: Mapping[str, Any], experiment: str) 
         report.refusal = str(exc)
         return report
     report.passed("validate")
-    if devices:
-        _liveness_fail_open(report, devices, experiment)
+    gateway = _gateway_box(devices, None, experiment=experiment)
+    if gateway:
+        _liveness_fail_open(report, gateway, experiment)
+    elif devices:
+        report.skipped(
+            "gateway_liveness",
+            "the profile writes only native devices: the worker's liveness gate "
+            "judges them by their IOCs",
+        )
     return report
 
 
@@ -369,6 +376,26 @@ def _resolve_trigger_profile(preset: Any, experiment: str, resolver: Any) -> Any
             exc,
         )
         return None
+
+
+def _gateway_box(
+    devices: list[str], resolver: Any, *, experiment: str | None = None
+) -> list[str]:
+    """*devices* (a trigger profile's) without those in the native registry.
+
+    A native box device has no gateway ``CONNECTED`` to probe; the worker's
+    liveness gate judges it by its IOC (``ShotControl.native_liveness``).
+    Fail-open: a registry that cannot be read leaves the list as it is.
+    """
+    if not devices:
+        return []
+    try:
+        resolver = resolver or _make_default_resolver(experiment or "")
+        native = set(resolver.resolve_native_devices().devices)
+    except Exception as exc:  # noqa: BLE001 — preflight fails open
+        logger.warning("liveness preflight: native registry not read (%s)", exc)
+        return list(devices)
+    return [d for d in devices if d not in native]
 
 
 def _trigger_profile_devices(profile: Any) -> list[str]:

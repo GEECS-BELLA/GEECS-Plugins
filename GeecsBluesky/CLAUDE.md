@@ -90,6 +90,8 @@ geecs_bluesky/
   devices/shot_control.py   # ShotControl — the trigger box: Movable over the profile's
                             #   states, Pausable; CaPutSetter + the writes
                             #   (ShotControlWrites, QUIESCE_FROM)
+  devices/native_trigger.py # a profile write to a native device: role → records
+                            #   (NativeTarget), the confirmed put (NativeTriggerPut)
   devices/stamp_stream.py   # StampStream: a streamed triggered device without a plugin
   devices/background.py     # BackgroundSnapshot — the run's background telemetry,
                             #   warm_up / warm_up_on at environment open
@@ -328,9 +330,18 @@ qserver/                    # the worker: launcher, startup profile, permissions
 - **`ShotControl`** — `Movable` over the trigger profile's states (`OFF`,
   `STANDBY`, `SCAN`, `ARMED`, `SINGLESHOT` — OFF is the only quiet
   state, STANDBY is the machine's idle and passes edges), replaying each
-  state's ordered writes through one cached `CaPutSetter` per target (every
-  value as its wire string, 10 s budget — pinned by
-  `tests/test_gateway_put.py`); `Pausable` keyed on the standing state
+  state's ordered writes through one cached setter per target: a GEECS
+  device's `CaPutSetter` (every value as its wire string, 10 s budget —
+  pinned by `tests/test_gateway_put.py`), or, for a device in
+  `native_devices.yaml`, whose `variable` is a family role, a
+  `NativeTriggerPut` (`devices/native_trigger.py`): the put, then the
+  written record not INVALID, then an enum's readback reading the label, a
+  number's readback within the IOC's `tolerance_by` record (refused before
+  the put without one, and refused at load for a role with none), a
+  command (`single_shot`) by the family's `error` record reading 0; a
+  profile may mix both.  The native roles resolve at load through the
+  family and the device's panel data (its omissions), and a write the
+  device cannot take skips the profile loudly; `Pausable` keyed on the standing state
   (ARMED → nothing; SCAN/STANDBY → OFF and back).  Neither
   notification ever raises.  Not a flyer: the box has no counter.
   `pause_count` is how the strict slot learns a pause cut into it.
@@ -575,7 +586,10 @@ is accepted: no mode holds the rep rate on a moving scan.
 
 **Before the bracket's first move** every bound plan runs the liveness
 gate (`plans/registry.py::liveness_gate`): one `CONNECTED` read for
-the trigger profile's device(s) (`ShotControl.liveness_signals`), every
+the trigger profile's GEECS device(s) (`ShotControl.liveness_signals`; a
+native box device is a liveness noun judged as a native setpoint device,
+`ShotControl.native_liveness`: a record its writes confirm on INVALID, or
+the IOC not answering), every
 listed detector, through the one verdict
 rule in `devices/ca/liveness.py` (`read_disconnected`, fail-open — only
 the exact `Disconnected` string counts; a native detector is judged by its

@@ -480,6 +480,10 @@ class NativeSetpointDevice(StandardReadable):
         Further readback records, columns of the row.
     status :
         Status bits every settable checks.
+    severity_only :
+        Further records judged for liveness by their ``.SEVR`` alone, never
+        read as columns (a trigger box's readbacks of any type, the
+        controller's liveness noun, ``ShotControl.native_liveness``).
     name :
         ophyd-async device name (the event keys' stem).
 
@@ -500,6 +504,7 @@ class NativeSetpointDevice(StandardReadable):
         tolerances: Mapping[str, str],
         readbacks: Iterable[str] = (),
         status: Iterable[str] = (),
+        severity_only: Iterable[str] = (),
         name: str = "",
     ) -> None:
         self._geecs_device_name = device
@@ -521,7 +526,7 @@ class NativeSetpointDevice(StandardReadable):
         self.readback_severities = DeviceVector(
             {
                 index: epics_signal_r(str, _ca(prefix + record + ".SEVR"))
-                for index, record in enumerate(readbacks)
+                for index, record in enumerate([*readbacks, *severity_only])
             }
         )
         with self.add_children_as_readables():
