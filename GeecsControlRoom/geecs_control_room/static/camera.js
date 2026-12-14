@@ -140,14 +140,13 @@
   const token = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
   const held = { xh: {}, roi: null };
   const can = (role) => R.control(P.view(), P.entry(role), write.busy()).enabled;
-  const hex2 = (v) => Math.max(0, Math.min(255, Number(v) | 0)).toString(16).padStart(2, "0");
   function crosshair(n) {
     const g = (f) => value(`crosshair${n}_${f}`);
     const c = { n, use: !!g("use"), x: g("x"), y: g("y"), sx: g("sx") || 0, sy: g("sy") || 0, name: g("name") || String(n) };
     const h = held.xh[n];
     if (h && (h.dragging || (performance.now() < h.until && (h.x !== c.x || h.y !== c.y)))) return { ...c, x: h.x, y: h.y };
     delete held.xh[n];
-    return { ...c, colour: `#${hex2(g("r"))}${hex2(g("g"))}${hex2(g("b"))}` };
+    return { ...c, colour: R.crosshairColour(g("r"), g("g"), g("b")) };
   }
   function roi() {
     const b = { minx: value("roi_minx"), miny: value("roi_miny"), sizex: value("roi_sizex"), sizey: value("roi_sizey") };

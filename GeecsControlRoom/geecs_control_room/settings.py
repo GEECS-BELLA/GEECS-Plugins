@@ -45,6 +45,8 @@ class Settings:
     #: The launcher's links as the browser reaches them, by ``HomeLink`` word; empty: not configured.
     links: Mapping[str, str] = field(default_factory=dict)
 
+    camera_wall: Path | None = None
+
     @property
     def experiment_dir(self) -> Path:
         """The experiment's folder in the configs repository.
@@ -100,4 +102,5 @@ class Settings:
             port=int(port),
             scanner_url=env.get(_P + "SCANNER_URL", "").strip().rstrip("/"),
             links=links,
+            camera_wall=Path(wall) if (wall := env.get(_P + "CAMERA_WALL")) else None,
         )

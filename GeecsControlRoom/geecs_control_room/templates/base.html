@@ -5,12 +5,12 @@
   hare.js reads them; a page adds its own blocks (`crumbs`: the trail after
   the brand, which is the home's link and the trail's first step).
 #}<!doctype html>
-<html lang="en">
+<html lang="en"{% if kiosk %} data-theme="bella" data-mode="dark" data-density="compact"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ settings.title }}{% endblock %} — {{ settings.experiment }}</title>
-<script src="{{ root }}/theme/theme-boot.js"></script>
+{% if not kiosk %}<script src="{{ root }}/theme/theme-boot.js"></script>{% endif %}
 <link rel="stylesheet" href="{{ root }}/theme/theme.css">
 <link rel="stylesheet" href="{{ root }}/theme/kit.css">
 <link rel="stylesheet" href="{{ root }}/static/control_room.css">
@@ -18,6 +18,7 @@
 </head>
 <body class="kit" data-root="{{ root }}" data-hare-url="{{ hare_url }}" data-hare-key="{{ settings.read_key }}">
 
+{% if not kiosk %}
 <header class="topbar">
   <div class="topbar-in">
     <a class="brand" href="{{ root }}/">{{ settings.title }} <span class="sub">{{ settings.experiment }}</span></a>
@@ -28,12 +29,15 @@
     <div data-theme-picker></div>
   </div>
 </header>
+{% endif %}
 
 {% block body %}{% endblock %}
 
+{% if not kiosk %}
 <script src="{{ root }}/theme/theme.js" defer></script>
 <script src="{{ root }}/theme/kit.js" defer></script>
 <script src="{{ root }}/static/hare.js" defer></script>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>
