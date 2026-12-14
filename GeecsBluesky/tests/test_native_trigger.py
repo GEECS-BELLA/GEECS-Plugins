@@ -579,6 +579,20 @@ def test_profiles_from_a_resolver_resolve_native_writes() -> None:
     assert list(profiles.resolve("Native").native_liveness) == ["U_Box"]
 
 
+def test_profiles_load_with_no_configs_root_for_the_panel_file() -> None:
+    """A resolver with no configs root raises RuntimeError on the panel read: logged, never fatal."""
+
+    class NoRoot(Resolver):
+        def resolve_panel_devices(self):
+            raise RuntimeError("no scanner config root")
+
+    profiles = registry.TriggerProfiles.from_resolver(
+        NoRoot({"Native": NATIVE_PROFILE, "Gateway": LABVIEW_NAMES}),
+        experiment="TestExp",
+    )
+    assert profiles.names == []  # both name U_Box, a native device: skipped, not raised
+
+
 def test_the_dry_run_refuses_what_the_worker_would_drop(monkeypatch) -> None:
     """The configurator's dry run runs the worker's native resolution, so a saved draft loads."""
     from geecs_bluesky.qs_client import run_trigger_profile_preflight, submit_preflight
