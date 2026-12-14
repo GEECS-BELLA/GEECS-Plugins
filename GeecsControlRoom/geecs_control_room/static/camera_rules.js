@@ -321,10 +321,16 @@
     return s === "" || !Number.isFinite(n) ? null : n;
   }
 
+  // Both viewers draw the RGB stored with the camera crosshair.
+  function crosshairColour(r, g, b) {
+    const hex2 = v => Math.max(0, Math.min(255, Number(v) | 0)).toString(16).padStart(2, "0");
+    return `#${hex2(r)}${hex2(g)}${hex2(b)}`;
+  }
+
   // Use the relay's clock for exposure age and the browser's monotonic clock for elapsed time.
   function relayFrameAge(frame, now) {
     return frame.age + (now - frame.receivedAt) / 1000;
   }
 
-  Object.assign(rules, { relayFrameAge, MAPS, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, fetchRaw, paint, transformName, transformFrame, modeWords, imageSize, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, imageChip, alarms, hazards, notComputed, histogramPlot, rawIsNew, jpegIsNew, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
+  Object.assign(rules, { crosshairColour, relayFrameAge, MAPS, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, fetchRaw, paint, transformName, transformFrame, modeWords, imageSize, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, imageChip, alarms, hazards, notComputed, histogramPlot, rawIsNew, jpegIsNew, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
 })(typeof module === "object" ? module.exports : (window.GeecsCameraRules = {}));

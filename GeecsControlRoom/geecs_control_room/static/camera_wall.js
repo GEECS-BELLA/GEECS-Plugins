@@ -44,7 +44,7 @@ async function watchTarget(tile) {
     const cx = project(x + 0.5, width, geometry.flipX);
     const cy = project(y + 0.5, height, geometry.flipY);
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    path.setAttribute("stroke", `rgb(${rgb.join(",")})`);
+    path.setAttribute("stroke", GeecsCameraRules.crosshairColour(...rgb));
     path.setAttribute("d", `M${cx-halfX} ${cy}h${2*halfX} M${cx} ${cy-halfY}v${2*halfY}`);
   }
   const observer = new ResizeObserver(draw);
