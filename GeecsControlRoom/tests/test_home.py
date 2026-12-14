@@ -226,6 +226,29 @@ def test_single_area_groups_operator_tools_without_adding_preset_scopes(
         assert client.get("/api/home/presets").json()["screens"] == []
 
 
+def test_multi_area_keeps_global_tools_and_single_area_shows_disabled_transport(
+    settings, module
+):
+    folder = settings.experiment_dir
+    folder.mkdir(parents=True, exist_ok=True)
+    layout = folder / "home.yaml"
+    s = Settings(**{**settings.__dict__, "camera_wall": folder / "wall.json"})
+    with TestClient(create_app(s, module)) as client:
+        layout.write_text(
+            "areas: [{title: First, screens: [a]}, {title: Second, screens: [b]}]\nlinks: [transport]\n"
+        )
+        html = client.get("/").text
+        assert html.count(">Camera panel</a>") == html.count(">Transport</button>") == 1
+        assert (
+            ">Camera panel</a>"
+            in html.split(">Launcher</span>")[1].split("</header>")[0]
+        )
+        assert ">Transport</button>" in html.split(">Services</span>")[1]
+        layout.write_text("areas: [{title: First, screens: [a]}]\nlinks: [transport]\n")
+        area = client.get("/").text.split(">First</span>")[1].split("</div></div>")[0]
+        assert 'type="button" disabled' in area and ">Transport</button>" in area
+
+
 def test_the_launcher_opens_the_configurator_on_this_experiments_documents(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
     """The config editor link, Edit layout and a screen's Edit screen: links to the configurator, never its API."""
     assert settings.editor_url("screen", "x.yaml") == ""  # not configured: no link
