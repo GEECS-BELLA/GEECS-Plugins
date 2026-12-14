@@ -303,6 +303,9 @@ async def _inspect_each(page, client, tiles, seen):
         await page.wait_for_function(
             "Array.from(document.querySelectorAll('.camera-tile canvas')).every(c=>!c.hidden && c.width===201)"
         )
+        assert await page.locator(".camera-tile input").evaluate_all(
+            "(inputs) => inputs.every(input => input.value === '4095')"
+        )
 
 
 if __name__ == "__main__":

@@ -233,6 +233,14 @@ refused (`409 already_running`).
 
 ![An action whose check failed](assets/control_room_07_action_failed.jpg)
 
+## The four-camera alignment panel
+
+When enabled, **Camera panel** on the home page opens four binned views at
+`/camera-wall`. Select a camera for its full 16-bit frame and white-level
+control. Select **Camera panel** to return to the overviews. A held-frame
+label shows the age of the last exposure. Each tile reads directly from
+its camera host. Hiding the panel releases its streams.
+
 ## The camera page
 
 A camera's page (`/device/camera/<name>`, from the home's camera picker)
