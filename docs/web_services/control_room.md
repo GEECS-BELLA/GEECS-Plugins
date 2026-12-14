@@ -233,14 +233,15 @@ refused (`409 already_running`).
 
 ![An action whose check failed](assets/control_room_07_action_failed.jpg)
 
-## The four-camera alignment panel
+## The camera alignment panel
 
-When enabled, **Camera panel** on the home page opens four binned views at
+When enabled, **Camera panel** on the home page opens the configured camera overviews at
 `/camera-wall`. Lower a tile’s **White level** to bring out a weak beam. Each
 camera keeps its own level while the panel is open. Selecting a camera opens
 its full 16-bit frame at the same level. Select **Camera panel** to return to the overviews. A held-frame
 label shows the age of the last exposure. Each tile reads directly from
-its camera host. Hiding the panel releases its streams.
+its camera host. A tile marked **Offline** reserves a position without requesting images.
+It stays offline until its layout entry is enabled. Hiding the panel releases its streams.
 
 ## The camera page
 
