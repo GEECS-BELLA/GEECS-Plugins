@@ -736,7 +736,7 @@ def _figure_response(
     except analysis.BadParam as bad:
         raise HTTPException(status_code=400, detail=str(bad)) from None
     if cfg is not None:
-        # "bin by X" (⚙ bins) follows the X drawn; X "" (shot #) is Bin #.
+        # "bin by X" (⚙ bins) follows the X drawn; X "" bins by shot number.
         cfg = analysis.follow_x(cfg, x)
     pooled = None
     if cfg is not None and len(refs) > 1 and scan_view != "overlay":
