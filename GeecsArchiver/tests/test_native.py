@@ -38,6 +38,7 @@ CAMERA_PVS = sorted(
         "undulator:uc_visaebeam6:cam1:AcquirePeriod_RBV",
         "undulator:uc_visaebeam6:cam1:Gain_RBV",
         "undulator:uc_visaebeam6:cam1:TriggerMode_RBV",
+        "undulator:uc_visaebeam6:cam1:TriggerDelay_RBV",
         "undulator:uc_visaebeam6:cam1:TriggerSource_RBV",
         "undulator:uc_visaebeam6:cam1:Acquire_RBV",
         "undulator:uc_visaebeam6:cam1:MinX_RBV",
