@@ -25,7 +25,7 @@ from starlette.concurrency import run_in_threadpool
 
 from geecs_portal import analysis
 from geecs_portal import figures as portal_figures
-from geecs_portal.plotter import figures, maps, multi, scans
+from geecs_portal.plotter import figures, images, maps, multi, scans
 from geecs_portal.plotter.routes import Context, read_form
 from geecs_schemas.plot_settings import MAX_FIT_ORDER, MAX_Y_LISTS, PlotterSettings
 from geecs_portal.plotter.settings import (
@@ -735,6 +735,9 @@ def _figure_response(
         cfg = analysis.parse_bincfg(bincfg) if view == "bin" else None
     except analysis.BadParam as bad:
         raise HTTPException(status_code=400, detail=str(bad)) from None
+    if cfg is not None:
+        # "bin by X" (⚙ bins) follows the X drawn; X "" (shot #) is Bin #.
+        cfg = images.follow_x(cfg, x)
     pooled = None
     if cfg is not None and len(refs) > 1 and scan_view != "overlay":
         frame, cfg, tol = _merged_bins(frame, cfg, x, tolerance)

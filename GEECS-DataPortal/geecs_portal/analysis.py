@@ -106,7 +106,7 @@ _BIN_CHOICES = {
 #: dataclass, so type/arity discipline lives HERE — a wrong-typed field
 #: must 400 at the boundary, never 500 (or silently coerce) inside
 #: bin_frame.
-_BIN_INTS = ("ddof", "min_count", "quantile_bins")
+_BIN_INTS = ("ddof", "min_count", "bin_count", "quantile_bins")
 _BIN_FLOATS = ("bin_width", "origin")
 _BIN_BOOLS = ("right", "scale_to_sigma")
 
@@ -187,6 +187,9 @@ def parse_bincfg(raw: str) -> BinningConfig:  # noqa: C901, PLR0912
         # 0 divides to inf inside compute_bin_key (OverflowError → 500);
         # negative widths build empty edge arrays.
         raise BadParam("bad bincfg param: bin_width must be > 0")
+    for key in ("bin_count", "quantile_bins"):
+        if payload.get(key) is not None and payload[key] < 1:
+            raise BadParam(f"bad bincfg param: {key} must be >= 1")
     for key in _BIN_BOOLS:
         if key in payload and not isinstance(payload[key], bool):
             raise BadParam(f"bad bincfg param: {key} must be a boolean")

@@ -80,8 +80,20 @@ which asks first.
   processing as a preview, without writing anything. A spectrometer or
   scope has no strip: it shows one shot's trace at a time, as an
   interactive plot. A 2-D map cell's **View this cell's images** opens
-  this page on that cell's bin. The strip shows every shot: the Plot
-  page's shot filters narrow its plots and map, not the strip.
+  this page on that cell's bin. The Plot page's shot filters apply here
+  too: a bin averages only the shots they keep.
+
+  **Bins** (the ⚙ bins drawer, on the Plot page's toolbar and in the
+  Images rail) are shared by both pages. By default a bin is the
+  scanner's `Bin #`. To bin a no-scan, or any scan, by something you
+  measured, pick **bin by: X axis** (whichever X the Plot page shows; it
+  follows when you change X) or **column** (one you name), and how the
+  bins are made: each value, a width, *this many, equal width* over the
+  values' range, or *this many, equal shots* (quantiles). The Images
+  strip then shows one tile per bin, its shots' average, captioned with
+  the bin's centre and its shot count; the Plot page's binned view draws
+  the same bins. Only the shots the filters keep set the range. Switch
+  back to **Bin #** to bin as the scanner did.
 - **Analysis** — shown when the portal has an analysis configuration.
   See below.
 

@@ -721,7 +721,7 @@ design rules"). The rules that are the portal's own:
   anything is drawn, the **binned view** (`xy_view`, `bin_config`: the
   scan page's `/binned` on this page's three-slot axes,
   `plotter.figures.binned_figure`; a fit there is made to the bin means
-  drawn, below), the
+  drawn, below; a `bin_col` of `"@x"` follows X, below "Manual bins"), the
   **display settings** (`display`: server-side through the portal's own
   helpers, the raw `layout` patch merged in the browser only) and the
   toolbar's **copy** and **send to the scan's log entry**, which posts to
@@ -1268,6 +1268,22 @@ from its passing shots and drops out with none, a bin tile's index is
 its place among the bins left). A bin tile's URL and the levels route
 carry the set's filter JSON (`filters=`), so every route resolves a
 tile's rows alike; a shot or picked tile names its row and needs none.
+
+**Manual bins** (the author, 2026-12-14): the set's `bin_config` (the ⚙
+bins drawer, on both pages) bins the strip too when its `bin_col` is not
+`Bin #`: a column named, or `images.FOLLOW_X` (`"@x"`), which every route
+resolves to the page's X (`images.follow_x`; X "" → `Bin #`) before
+anything bins, so no primitive sees the token. `images.manual_binning`
+keeps the fields that pick a bin's shots (`bin_rows`: the column, edges,
+width, Data-Utils' `bin_count`, quantiles, `min_count`), and every bin
+tile, levels and trace URL carries them as `bins=` (the route's
+`Opened.bin_col` is then that config, over several scans' merged frame
+too, in place of the merged number). The shot filters go into
+`bin_rows` as its mask, so a width's or a count's range is the kept
+shots', as on the binned plot. A manual bin's caption leads with its
+centre (the scan variable's value after it, unless that is the column
+binned by), and a shot tile's `bin` is its centre; a 2-D map's `?bin=`
+names `Bin #` values and so finds no manual bin.
 
 **Scan conditions** (the author, 2026-11-05): above the strip, one line
 per condition column of a scalar-columns job (`plotter.scans.conditions`
