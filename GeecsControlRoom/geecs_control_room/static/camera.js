@@ -369,7 +369,7 @@
     const w = words();
     $("raw-note").textContent = [overview && !raw ? "Overview · up to 1 Hz" : "", w.note].filter(Boolean).join(" · ");
     $("raw-note").dataset.state = w.overlays ? "" : "degraded";
-    $("levels-hint").textContent = overview && !raw ? "Peak-binned sensor counts. White level is saved for this camera in this browser." : w.hint;
+    $("levels-hint").textContent = overview && !raw ? "Peak-binned sensor counts. This browser remembers the display levels for each camera." : w.hint;
     $("image-state").hidden = !w.counterChip;
   }
   rawIn.addEventListener("change", () => {
