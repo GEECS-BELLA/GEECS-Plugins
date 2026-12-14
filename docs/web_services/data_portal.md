@@ -95,6 +95,17 @@ which asks first.
   the bin's centre and its shot count; the Plot page's binned view draws
   the same bins. Only the shots the filters keep set the range. Switch
   back to **Bin #** to bin as the scanner did.
+
+  **What a column means.** Hover over a column in any pick list to read
+  its description; the picked X and Y show theirs under the picker, and
+  columns marked outdated or not used are greyed. **What every column
+  means** (under the Y picker) lists every column of the open scan with
+  its alias and description, with a filter and a switch for the ones
+  nobody has described yet. The descriptions come from the experiment's
+  `column_descriptions.yaml` in the configs repo, which you edit in the
+  configurator (a key is the column's device name or its alias). A
+  column an analysis recipe writes needs no entry: its description comes
+  from the recipe's measure, and an entry in the file replaces it.
 - **Analysis** — shown when the portal has an analysis configuration.
   See below.
 

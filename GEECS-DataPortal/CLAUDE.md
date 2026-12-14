@@ -1288,6 +1288,21 @@ names a `Bin #`, so the big view ignores it while manual bins are on
 width, count or quantiles with `Bin #`: the strip keeps one tile per
 `Bin #`, so the plot must too.
 
+**What a column means** (the author, 2026-12-14): `plotter/meanings.py`'s
+`ColumnMeanings` joins two sources under `--configs-root`: the
+experiment's `column_descriptions.yaml` (GEECS-Schemas'
+`ColumnDescriptions`, keyed by a column's device name or its alias, looked
+up in that order) and the analyzers tree (each recipe's columns named by
+`AnalysisRecipe.scalar_column`, the one rule ScanAnalysis writes by, with
+the measure's `scalar_docs`; a scalar job's columns their `description`,
+formula or labels). The file wins over a recipe. Both are re-read when
+their files change, checked at most every `RECHECK_S`; a bad file or
+recipe describes nothing and never breaks a page. The pick lists carry
+each meaning as an option's `title` (outdated and unused greyed), the
+picked X and Y show it under the picker, and `/plot/columns?day=&scan=`
+lists every column of the scan (without a scan, the file's entries). Read
+only: the file is the configurator's.
+
 **Scan conditions** (the author, 2026-11-05): above the strip, one line
 per condition column of a scalar-columns job (`plotter.scans.conditions`
 over `geecs_data_utils.scan_conditions`: the labels from the scan's own

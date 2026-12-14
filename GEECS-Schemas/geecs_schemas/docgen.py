@@ -348,6 +348,18 @@ device_pages:
     families: [ad_camera_chain]             # the picker lists the roster's devices of these
 links: [scanner, portal, logbook, config_editor]
 """,
+    "column_descriptions": """\
+schema_version: 1
+# <experiment>/column_descriptions.yaml: what each data column means, shown by the Data Portal.
+# The key is the column's device name (without " Alias:...") or its alias alone. An analysis recipe's
+# columns need no entry: the measure carries their meaning (an entry here overrides it).
+columns:
+  "1BL energy on target [J]":
+    description: Energy of 1BL in the target chamber, from the beamsplitter reflection and the compressor's loss.
+  "1BL FWHM [fs]":
+    description: Was computed from the compressor position; the stages were rehomed, so the equation is wrong.
+    status: outdated
+""",
     "plot_settings": """\
 schema_version: 1
 # <experiment>/plot_settings/<name>.yaml: a set of the portal's Plot and Images pages.

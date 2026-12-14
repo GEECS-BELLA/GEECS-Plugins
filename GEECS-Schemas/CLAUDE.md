@@ -218,6 +218,17 @@ on different versions against one configs repo). Choice fields are plain
 strings for the same reason; the portal checks the choices where its page
 posts them (`geecs_portal.plotter.settings.CHOICES`), never here.
 
+## Column descriptions
+
+`column_descriptions.py`: `ColumnDescriptions`, what each of an
+experiment's data columns means (`<experiment>/column_descriptions.yaml`,
+operator tier): a column's device name without Master Control's
+` Alias:…` suffix, or the alias alone (a reader tries the device name
+first; a key carrying the suffix is refused) → a `description` and a
+`status` (`current`, `outdated`, `unused`). An analysis recipe's columns need no entry: each measure's `scalar_docs` is their
+meaning, paired with the recipe's column prefix by the reader; an entry
+here overrides it. The Data Portal reads it.
+
 ## Scan types
 
 `scan_type.py`: `ScanType`, what kind of scan this was and the analysis

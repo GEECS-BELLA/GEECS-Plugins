@@ -140,6 +140,38 @@ def register(router: APIRouter, ctx: Context) -> None:
             ctx, request, "images", day, scan, name, here_day, here_scan, keep
         )
 
+    @router.get("/columns", response_class=HTMLResponse)
+    def columns_page(
+        request: Request,
+        day: Optional[date] = None,
+        scan: Optional[int] = None,
+        name: Optional[str] = Query(None, alias="set"),
+    ) -> Response:
+        """Every column of the scan with what it means; without a scan, the file's entries."""
+        error, columns = None, None
+        if day is not None and scan is not None:
+            try:
+                run = ctx.run(day, scan)
+            except HTTPException as missing:
+                error = missing.detail
+            else:
+                frame = scans.load_frame(run)
+                picks = scans.columns(frame)
+                columns = [*picks, *multi.text_columns([frame], picks)]
+        return ctx.templates.TemplateResponse(
+            request,
+            "columns.html",
+            {
+                "experiment": ctx.experiment,
+                "day": day,
+                "scan": scan,
+                "set": name or "",
+                "error": error,
+                "rows": ctx.meanings.rows(columns),
+                "unread": ctx.meanings.unread,
+            },
+        )
+
     @router.post("/", response_class=HTMLResponse)
     async def apply(request: Request) -> Response:
         """Save the form's controls into the open set, then reopen the page."""
@@ -241,6 +273,9 @@ def _render(
         else:
             extras = _extra_runs(ctx, page)
             _fill(page, run, settings, ctx.experiment, ctx.logbook_send, extras)
+            page["meanings"] = ctx.meanings.table(
+                [*page.get("columns", []), *page.get("text_columns", [])]
+            )
     return ctx.templates.TemplateResponse(
         request,
         "index.html",
