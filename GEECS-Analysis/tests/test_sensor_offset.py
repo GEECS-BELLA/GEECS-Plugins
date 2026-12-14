@@ -48,6 +48,16 @@ def test_without_the_option_the_frame_is_in_its_own_pixels():
             "background_frame",
         ),
         ([AXIS_ROI], {"kind": "beam"}, "beam measure would not"),
+        # magspec counts its energy axis from the frame's column 0.
+        (
+            [AXIS_ROI],
+            {
+                "kind": "magspec",
+                "calibration": {"kind": "polynomial", "coeffs": [20, 0.5]},
+                "energy_range": [30, 90],
+            },
+            "magspec measure would not",
+        ),
         (
             [{"step": "circular_mask", "center": [5, 5], "radius": 3}],
             None,
