@@ -255,10 +255,11 @@ and the readings above the image. Two blocks are the camera's own: the
 **camera ROI**, whose four fields you edit together and apply behind a
 dialog (it changes what every scan with this camera saves), and the
 **display** (colour map, scale, levels), which is yours alone and writes
-nothing. By default the image is the IOC's
-MJPEG display stream: 8-bit and JPEG-compressed, good for watching a beam,
-too coarse for a camera's noise (a dark floor flattens to a few grey levels
-and a single bright pixel smears into a block).
+nothing. Cameras with a configured overview open directly on the relay at up to 1 Hz.
+Each overview pixel shows the peak in its sensor bin. The first frame sets white
+at its 99.9th percentile. Edit **White** to choose a fixed level; the browser
+remembers it for this camera across reloads. Overview, full Raw and MJPEG have
+separate saved levels. Cameras without an overview use the IOC's MJPEG display.
 
 ### Raw view
 
@@ -268,8 +269,7 @@ and a single bright pixel smears into a block).
 
 Tick **Raw** in the image header to see the camera's own frame instead: its
 sensor counts, at full precision, with the colour map, scale and levels applied
-in your browser. Untick it to go back. The page always opens on the MJPEG
-stream; Raw is never remembered. When a relay is configured, Raw and the loop's
+in your browser. Untick it to go back. The full Raw selection lasts until you leave the page. When a relay is configured, Raw and the loop's
 camera display fetch full frames directly from the camera host. A busy relay
 shows its refusal on the page. Other cameras use the Control Room frame route.
 

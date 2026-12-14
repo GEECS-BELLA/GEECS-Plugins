@@ -95,7 +95,7 @@
   new ResizeObserver(resize).observe(viewport);
   setInterval(redraw, 1000); // the chip's age, while nothing else changes
   if (box.dataset.relayUrl) {
-    GeecsFrameRelayClient.fullView(box, "Loop display", () => true, take, reason => {
+    GeecsFrameRelayClient.deviceView(box, "Loop display", () => "full", take, reason => {
       failed = reason || null;
       redraw();
     });

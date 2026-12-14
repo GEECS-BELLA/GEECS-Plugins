@@ -349,7 +349,10 @@ host. Configure `GEECS_CONTROL_ROOM_FRAME_RELAYS` with the path to a JSON
 object mapping exact camera registry names to browser-facing frame URLs
 (e.g. `{"Cam1":"https://relay.example/frame/Cam1"}`). Include only
 cameras enabled for full frames. A relay refusal stays visible on the
-page. Unmapped cameras use the CA path below. MJPEG mode, plots, and the
+page. The camera page opens on a 1 Hz peak-binned relay overview. Its first
+frame supplies the 99.9th-percentile white level until a level is saved for
+that camera and mode. Confirmed full-only and unmapped cameras open on MJPEG.
+Unmapped cameras use the CA path below for Raw. MJPEG mode, plots, and the
 loop's measurement and control inputs keep their existing sources.
 
 `GET /api/devices/{name}/frame.raw` (`images.py`) and the page's Raw mode

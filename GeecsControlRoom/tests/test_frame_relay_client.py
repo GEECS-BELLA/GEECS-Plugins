@@ -83,7 +83,7 @@ def test_full_view_releases_and_resumes_only_for_visible_active_pages():
         """
 global.window = global;
 require(process.argv[1]);
-const fullView = GeecsFrameRelayClient.fullView, calls = [], events = {};
+const deviceView = GeecsFrameRelayClient.deviceView, calls = [], events = {};
 global.document = {hidden: false, addEventListener: (type, fn) => events[type] = fn};
 global.addEventListener = document.addEventListener;
 let enabled = false, tag;
@@ -91,8 +91,8 @@ global.GeecsFrameRelayClient = (url, source, bin, receive, status, who) => {
   receive({number: "42"});
   return form => calls.push([form, who]);
 };
-const update = fullView({dataset: {relayUrl: "https://relay.test/frame/CAM", relaySource: "CAM"}},
-  "Loop display", () => enabled, frame => tag = frame.tag, () => {});
+const update = deviceView({dataset: {relayUrl: "https://relay.test/frame/CAM", relaySource: "CAM"}},
+  "Loop display", () => enabled ? "full" : null, frame => tag = frame.tag, () => {});
 enabled = true; update();
 document.hidden = true; events.visibilitychange();
 events.pagehide(); document.hidden = false; events.visibilitychange();
