@@ -56,6 +56,9 @@ geecs_scanner/
     events.py     GET /api/events — SSE: status, progress, log (scan.log), console
   templates/console.html   the page; the kit's vocabulary, page-only classes from static/
   static/scanner.js        API + EventSource + capture/form → Preset
+  static/event-stream.js   the one EventSource, kept alive: a new one with backoff when the
+                           browser gives up or no frame comes for 15 s; each handler guarded;
+                           the "disconnected — reconnecting" banner's state
   static/scan-log-list.js  the scan-log list panel (its own fetches; no SSE)
   static/scan-sounds.js    opt-in audible progress: a beep per shot, a chime at the end
   static/sweep-composer.js trajectory editing → Sweep payload

@@ -761,8 +761,8 @@ def test_queue_sections_and_add_to_queue_beside_start(client: TestClient) -> Non
     assert "append: !!S.pendingAppend" in script
     # The running row's scan number arrives with the start document, after the
     # queue refresh: the progress handler redraws that one row.
-    progress = script[script.index('es.addEventListener("progress"') :]
-    progress = progress[: progress.index("});")]
+    progress = script[script.index("function onProgressFrame(") :]
+    progress = progress[: progress.index("\n  }\n")]
     assert 'section("q-run", [S.queue.running]' in progress
     assert 'p.state === "running" || p.state === "paused"' in script
     assert (
