@@ -38,7 +38,13 @@ serve_and_ask() {
     docker run -d --platform linux/amd64 --name "$name" --network none \
         -v "$work:/config:ro" "$image" serve --dev-assume-link "/config/$settings" >/dev/null
     for _ in $(seq 60); do
-        if docker exec "$name" python - "$scheme" <<'PY' 2>/dev/null; then
+        if [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" != true ]; then
+            docker logs "$name" >&2
+            echo "serve over $scheme: the relay exited" >&2
+            return 1
+        fi
+        # -i: the script below is the probe's stdin; without it python runs nothing.
+        if docker exec -i "$name" python - "$scheme" <<'PY' 2>/dev/null; then
 import json, ssl, sys, urllib.request
 scheme = sys.argv[1]
 ctx = ssl.create_default_context(cafile="/config/cert.pem") if scheme == "https" else None
