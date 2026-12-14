@@ -739,7 +739,11 @@ def _fill_images(
     # theirs (X, or another): they replace Bin # on the strip too.
     page["binning"] = binning = strip_binning(settings.bin_config, x)
     page["binned_by"] = (
-        page["xnames"].get(binning.bin_col, binning.bin_col) if binning else ""
+        "shot #"
+        if binning and binning.bin_col == analysis.SHOT_COLUMN
+        else page["xnames"].get(binning.bin_col, binning.bin_col)
+        if binning
+        else ""
     )
     source, frame = _strip_source(page, run, frame, folder, x, settings, extras)
     page["cams"] = cams = [

@@ -42,14 +42,16 @@ class TestResolving:
     def test_bin_by_x_follows_the_x_picked(self) -> None:
         cfg = BinningConfig(bin_col=analysis.FOLLOW_X, bin_count=3, agg="mean")
         assert analysis.follow_x(cfg, CHARGE).bin_col == CHARGE
-        # X "" is the shot number: Bin #, as before.
-        assert analysis.follow_x(cfg, "").bin_col == "Bin #"
+        # X "" is the shot number: a no-scan splits by it, never one Bin #.
+        assert analysis.follow_x(cfg, "").bin_col == analysis.SHOT_COLUMN
+        assert analysis.follow_x(cfg, None).bin_col == analysis.SHOT_COLUMN
 
     def test_bin_number_is_no_manual_binning(self) -> None:
         assert images.manual_binning(BinningConfig(), CHARGE) is None
         assert images.manual_binning(BinningConfig(bin_width=2.0), CHARGE) is None
         assert (
-            images.manual_binning(BinningConfig(bin_col=analysis.FOLLOW_X), "") is None
+            images.manual_binning(BinningConfig(bin_col="Bin #", bin_count=3), "")
+            is None
         )
 
     def test_only_the_fields_that_pick_shots_are_kept(self) -> None:
@@ -206,6 +208,22 @@ class TestPage:
         assert "bins=%7B%22bin_col%22%3A%22U_ICT+charge%22" in page
         # A 2-D map's ?bin= names a Bin #: the big view ignores it here.
         assert 'data-manual-bins="true"' in page
+
+    def test_x_as_shot_number_splits_the_shots(
+        self, client: TestClient, camera: Path
+    ) -> None:
+        """A no-scan's X is the shot number: two equal-width bins over shots 1-4."""
+        page = post(
+            client,
+            scan=1,
+            page="images",
+            device=CAM,
+            x="",
+            xauto="false",
+            bincfg=json.dumps({"bin_col": "@x", "bin_count": 2}),
+        )
+        assert "2 bins of shot #" in page
+        assert ">1.75 · 2 shots<" in page and ">3.25 · 2 shots<" in page
 
     def test_the_page_code_keeps_the_filtered_shots_and_bins(
         self, client: TestClient, share: Path, camera: Path

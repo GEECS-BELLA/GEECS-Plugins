@@ -87,7 +87,8 @@ which asks first.
   Images rail) are shared by both pages. By default a bin is the
   scanner's `Bin #`. To bin a no-scan, or any scan, by something you
   measured, pick **bin by: X axis** (whichever X the Plot page shows; it
-  follows when you change X) or **column** (one you name), and how the
+  follows when you change X, and with X the shot number, as on a no-scan,
+  it splits the shots into runs of shot numbers) or **column** (one you name), and how the
   bins are made: each value, a width, *this many, equal width* over the
   values' range, or *this many, equal shots* (quantiles). The Images
   strip then shows one tile per bin, its shots' average, captioned with
