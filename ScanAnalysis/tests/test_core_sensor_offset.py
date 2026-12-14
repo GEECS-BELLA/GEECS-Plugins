@@ -15,7 +15,10 @@ from geecs_data_utils.io.scan_stack import (
 )
 from geecs_schemas.analysis import AnalysisRecipe
 
-from scan_analysis.core_inputs import prepare_recipe
+from geecs_analysis.engine.compiled import analyze_compiled
+from geecs_analysis.recipe import compile_document
+
+from scan_analysis.core_inputs import ScanContextRequired, prepare_recipe
 from scan_analysis.core_scan import prepare_scan
 
 SHOTS = 4
@@ -115,8 +118,24 @@ def test_the_origin_is_read_from_the_scans_stack(tmp_path):
     assert prepare_recipe(
         document(True), data_dir=cropped.parent
     ).recipe.frame_origin == (MIN_Y, 3)
-    # A context-free preview has no stack to read: the frame's own pixels.
-    assert prepare_recipe(document(True)).recipe.frame_origin == (0, 0)
+
+
+def test_a_host_without_the_scan_refuses_rather_than_reads_own_pixels(tmp_path):
+    # A context-free preview has no stack to read the offset from.
+    with pytest.raises(ScanContextRequired, match="sensor offset"):
+        prepare_recipe(document(True))
+    # A host that compiles and runs frames itself (live analysis, the portal's
+    # per-shot render) never placed the recipe: the frame is refused.
+    compiled = compile_document(document(True, STRIP))
+    assert compiled.frame_origin is None
+    with pytest.raises(ValueError, match="this host placed none"):
+        analyze_compiled(FULL[0], compiled)
+
+
+def test_device_files_without_a_stack_are_at_the_origin(tmp_path):
+    device = tmp_path / "Camera"
+    device.mkdir()
+    assert prepare_recipe(document(True), data_dir=device).recipe.frame_origin == (0, 0)
 
 
 def test_a_binned_stack_is_refused(tmp_path):

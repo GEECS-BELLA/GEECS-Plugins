@@ -11,6 +11,7 @@ import pytest
 from geecs_data_utils.frames import ShotMeta
 from geecs_data_utils.io import read_table
 from geecs_schemas.analysis import AnalysisRecipe
+from geecs_schemas.analysis.recipe import CameraInput
 from pydantic import ValidationError
 
 from geecs_analysis.algorithms import magspec_columns as calibration
@@ -764,11 +765,16 @@ SENSOR_ROI = [{"step": "roi", "bounds": [[20, 40], [0, W - 1]], "units": "axis"}
 
 def run_placed(paths, raw, origin, steps=SENSOR_ROI):
     """The SideCam recipe on *raw* placed at sensor *origin* (input.sensor_offset)."""
-    compiled = compile_recipe(
-        recipe(paths, "SideCam", steps), allow_file_backgrounds=True
+    document = recipe(paths, "SideCam", steps).model_copy(
+        update={
+            "input": CameraInput(format="device_hdf5", sensor_offset=True),
+        }
     )
+    compiled = compile_recipe(document, allow_file_backgrounds=True)
+    assert compiled.sensor_offset and compiled.frame_origin is None
     tables = {request.key: read_table(request.path) for request in compiled.tables}
     shot = ShotMeta("TestMagCam", 1, scalars={FIELD: 800.0})
+    # What the scan host does with the origin its stack records.
     placed = dataclasses.replace(compiled, frame_origin=origin)
     return analyze_compiled(raw, placed, shot=shot, inputs=tables)
 
@@ -798,6 +804,12 @@ def test_a_placed_crop_without_r_ref_is_refused(paths):
     # Sensor rows 35-59: the roi keeps 35-40, and r_ref 30 is not among them.
     with pytest.raises(ValueError, match="r_ref 30 is outside the frame's rows 35..40"):
         run_placed(paths, beam()[35:], (35, 0))
+
+
+def test_a_placed_roi_wholly_off_the_crop_is_refused_not_skipped(paths):
+    # Sensor rows 45-59 hold none of the roi's 20-40: no full-frame fallback.
+    with pytest.raises(ValueError, match="ROI selects no samples"):
+        run_placed(paths, beam()[45:], (45, 0))
 
 
 def test_a_placed_crop_of_columns_is_refused_whole_width(paths):

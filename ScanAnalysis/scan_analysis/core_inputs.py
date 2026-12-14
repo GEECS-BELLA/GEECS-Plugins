@@ -178,23 +178,27 @@ def sensor_placed(
 ) -> CompiledRecipe:
     """The recipe with its frames at the sensor position the scan's stack records.
 
-    Only for a camera input with ``sensor_offset``: the device folder's
-    capture stack gives the origin (``read_sensor_origin``: the driver's
-    MinY, MinX when the scan was taken; a binned or reversed stack is
-    refused). Without a device folder (a context-free preview) or without a
-    stack (frames from per-shot files) the frames stay at ``(0, 0)``, as
-    every recipe without the option is. One origin serves the whole scan:
-    the stack records one. Bound background frames are not moved, so a
-    ``background_frame`` with ``alignment: axes`` refuses an offset frame;
-    ``samples`` alignment is positional and unaffected.
+    Only for a camera input with ``sensor_offset`` (compiled with no origin,
+    which no frame runs with): the device folder's capture stack gives it
+    (``read_sensor_origin``: the driver's MinY, MinX when the scan was taken;
+    a binned or reversed stack is refused). One origin serves the whole
+    scan: the stack records one, and a scan's frames come all from its stack
+    or all from per-shot files. Frames from per-shot files (no stack) have
+    no recorded offset and are at ``(0, 0)``. Without a device folder (a
+    context-free preview) there is nothing to read the offset from, and the
+    recipe is refused (:class:`ScanContextRequired`) rather than run in the
+    frame's own pixels.
     """
-    if not getattr(document.input, "sensor_offset", False) or data_dir is None:
+    if not recipe.sensor_offset:
         return recipe
+    if data_dir is None:
+        raise ScanContextRequired(
+            "this recipe reads frames at their sensor offset (input.sensor_offset), "
+            "which needs the scan's capture stack: no scan folder was given"
+        )
     stack = find_stack_file(Path(data_dir))
-    if stack is None:
-        return recipe
-    origin = read_sensor_origin(stack)
-    logger.debug("%s: frames at sensor origin %s (row, column)", stack, origin)
+    origin = (0, 0) if stack is None else read_sensor_origin(stack)
+    logger.debug("%s: frames at sensor origin %s (row, column)", data_dir, origin)
     return replace(recipe, frame_origin=origin)
 
 

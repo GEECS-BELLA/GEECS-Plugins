@@ -69,6 +69,8 @@ Things to check in the preview:
   only) each scan's frames are placed where the camera's crop put them on the
   sensor, as the stack records it: write the `roi` in `units: axis`, sensor
   pixels, and one recipe stays right whatever crop a scan was taken with.
+  An index `roi`, a `background_frame` and the beam measures are refused
+  with it, and so is any view that cannot read the scan's stack.
 - **Does the trace need joining?** A spectrometer split across cameras uses
   `input.siblings` to join them into one trace before the steps run, and
   `input.stitch_at` (one cut per sibling, in the files' own x before `x_scale`, the segments listed from low x

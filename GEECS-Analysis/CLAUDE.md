@@ -273,7 +273,14 @@ frame in sensor coordinates (the capture stack's recorded crop offset,
 carried as `CompiledRecipe.frame_origin`; a binned or reversed stack is
 refused), so a row fitted on the whole sensor holds for every crop of rows:
 its `roi` is then in `units: axis`, sensor rows, and a crop that loses
-`r_ref` is refused.
+`r_ref` is refused. Such a recipe compiles with no origin (`frame_origin`
+None), which no frame runs with until a host that reads the scan's stack
+sets it: a live host or a per-shot render refuses it instead of reading
+the frame's own pixels. The compile refuses, under the option, an index
+`roi` (it cuts other sensor rows at every crop), a `background_frame` (its
+frame is not placed at its own scan's offset) and the axis-resetting beam
+measures; the legacy skip of a wholly-outside `roi` does not apply (the
+step refuses an empty selection).
 `whole_width` (default true) refuses a frame whose columns are not the
 row's whole `0..width-1`: a crop of another width is another origin on the
 sensor; a recipe that cuts columns sets it false, which also accepts a

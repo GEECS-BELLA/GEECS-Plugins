@@ -158,8 +158,12 @@ class CameraInput(_InputBase):
             "sensor (areaDetector's NDArrayDimOffset: the driver's MinX, MinY), "
             "so the frame's coordinates, an axis-unit roi and a measure's pixel "
             "coordinates are the sensor's whatever the camera's crop. Needs "
-            "format device_hdf5; a stack that records no offset, or a frame "
-            "read from per-shot files, is at (0, 0) as without this."
+            "format device_hdf5 and a host that reads the scan's stack (a scan "
+            "run, or a preview of a scan); any other host refuses the recipe. "
+            "A stack that records no offset, or frames from per-shot files, are "
+            "at (0, 0). The analysis refuses an index-unit roi (write it in "
+            "units: axis, sensor pixels), a background_frame, and the beam "
+            "measures, none of which would stay in sensor coordinates."
         ),
     )
 

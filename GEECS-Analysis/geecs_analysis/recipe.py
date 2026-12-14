@@ -36,6 +36,7 @@ from geecs_analysis.registry import (
 )
 from geecs_analysis.render.specs import FigureSpec
 from geecs_analysis.specs import Analysis
+from geecs_analysis.steps.background_frame import BackgroundFrameSpec
 from geecs_analysis.steps.roi import RoiSpec
 
 #: The published recipe reference: one card per step, measure and summary,
@@ -225,10 +226,43 @@ def _line_recipe(source: LineInput, analysis: Analysis, common: dict) -> Compile
     )
 
 
+#: Measures that reset the frame's axes to the first index crop's origin
+#: (the legacy beam convention), which no sensor offset survives.
+_AXES_RESETTING_MEASURES = frozenset({"beam", "hi_res_mag_cam"})
+
+
+def _check_sensor_placed(analysis: Analysis) -> None:
+    """Refuse what would not stay in sensor coordinates under ``input.sensor_offset``.
+
+    An index ``roi`` cuts by position, so it would keep other sensor rows at
+    every crop; a ``background_frame`` binds a frame in its own pixels, never
+    placed at its own scan's offset; the beam measures reset the axes.
+    """
+    for spec in analysis.steps:
+        if isinstance(spec, RoiSpec) and spec.units == "index":
+            raise RecipeError(
+                "input.sensor_offset: write the roi in units: axis (sensor pixels); "
+                "an index roi keeps other sensor rows at every crop"
+            )
+        if isinstance(spec, BackgroundFrameSpec):
+            raise RecipeError(
+                "input.sensor_offset does not place a background_frame's frame at its "
+                "own scan's offset; use background_constant, or no sensor_offset"
+            )
+    if analysis.measure.kind in _AXES_RESETTING_MEASURES:
+        raise RecipeError(
+            f"input.sensor_offset: the {analysis.measure.kind} measure resets the "
+            "frame's axes to its crop's own pixels"
+        )
+
+
 def _camera_recipe(
     recipe: AnalysisRecipe, analysis: Analysis, common: dict
 ) -> CompiledRecipe:
     """The compiled camera recipe: the crop origin and the host's input requests."""
+    placed = bool(getattr(recipe.input, "sensor_offset", False))
+    if placed:
+        _check_sensor_placed(analysis)
     origin = (0, 0)
     for spec in analysis.steps:
         # Beam coordinates start where the first crop starts, as the pure
@@ -239,6 +273,8 @@ def _camera_recipe(
     return CompiledRecipe(
         **common,
         camera_origin=origin,
+        sensor_offset=placed,
+        frame_origin=None if placed else (0, 0),
         file_backgrounds=tuple(
             FileBackground(key, binding.path, binding.fallback_level)
             for key, binding in recipe.inputs.items()
