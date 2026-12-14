@@ -103,7 +103,9 @@ def test_a_weak_shot_is_returned_unchanged_with_nan_scalars():
     image = np.random.default_rng(1).normal(5, 1, SHAPE)
     result = aperture_beam(Frame.from_array(image), spec(min_amplitude=100))
     assert np.array_equal(result.frame.data, image)
-    assert all(np.isnan(v) for v in result.scalars.values())
+    flags = result.scalars["position_flags"]
+    assert flags == 1
+    assert all(np.isnan(v) for k, v in result.scalars.items() if k != "position_flags")
     assert any("below 100" in note for note in result.notes)
 
 
@@ -116,3 +118,60 @@ def test_the_measure_declares_its_analysis_image():
 def test_an_analysis_image_suffix_is_part_of_one_folder_name(suffix):
     with pytest.raises(ValueError):
         AnalysisImage(suffix)
+
+
+# -- the beam's position relative to the aperture -------------------------
+
+
+def test_the_position_from_the_aperture_is_the_fitted_centre_less_the_hole():
+    result = aperture_beam(Frame.from_array(screen(noise=2.0)), spec())
+    s = result.scalars
+    assert s["beam_dx_from_aperture"] == pytest.approx(TRUTH.x0 - HOLE.x, abs=0.5)
+    assert s["beam_dy_from_aperture"] == pytest.approx(TRUTH.y0 - HOLE.y, abs=0.5)
+    assert s["position_flags"] == 0
+
+
+def test_a_beam_centred_outside_the_hole_keeps_its_position_and_is_flagged():
+    """The core centroid is held inside the hole; the fit is not, and says the centre is outside."""
+    outside = BeamFit(800.0, HOLE.x, HOLE.y - 40.0, 14.0, 10.0, 6.0, 1.0)
+    s = aperture_beam(Frame.from_array(screen(outside, noise=2.0)), spec()).scalars
+    assert s["beam_dy_from_aperture"] == pytest.approx(-40.0, abs=1.0)
+    assert -32 < s["core_dy_from_aperture"] < -20
+    assert int(s["position_flags"]) & 2
+
+
+def test_hot_pixels_and_x_ray_hits_do_not_move_the_position():
+    clean = screen(noise=2.0)
+    hit = clean.copy()
+    rng = np.random.default_rng(3)
+    for y, x in zip(rng.integers(5, 155, 40), rng.integers(5, 115, 40)):
+        hit[y : y + rng.integers(1, 3), x : x + rng.integers(1, 3)] = 60000.0
+    a = aperture_beam(Frame.from_array(clean), spec()).scalars
+    b = aperture_beam(Frame.from_array(hit), spec()).scalars
+    for key in ("beam_dx_from_aperture", "beam_dy_from_aperture"):
+        assert b[key] == pytest.approx(a[key], abs=0.3)
+    for key in ("core_dx_from_aperture", "core_dy_from_aperture"):
+        assert b[key] == pytest.approx(a[key], abs=0.5)
+
+
+def test_a_weak_fit_gives_no_position_and_the_no_beam_flag():
+    weak = BeamFit(4.0, 72.0, 66.0, 14.0, 10.0, 6.0, 1.0)
+    result = aperture_beam(Frame.from_array(screen(weak, noise=3.0)), spec())
+    s = result.scalars
+    assert np.isnan(s["beam_dx_from_aperture"]) and np.isnan(s["beam_dy_from_aperture"])
+    assert np.isnan(s["core_dx_from_aperture"])
+    assert np.array_equal(result.frame.data, screen(weak, noise=3.0))
+    assert np.isnan(s["x_CoM"]) and np.isfinite(s["fit_r2"])
+    assert int(s["position_flags"]) & 1
+    assert any("not trusted" in note for note in result.notes)
+
+
+def test_calibrated_axes_carry_the_offset_into_frame_units():
+    axes = (Axis(np.arange(SHAPE[0]) * 0.5), Axis(np.arange(SHAPE[1]) * 0.5 + 10))
+    s = aperture_beam(Frame(screen(), axes), spec()).scalars
+    assert s["beam_dx_from_aperture"] == pytest.approx(
+        (TRUTH.x0 - HOLE.x) * 0.5, abs=0.3
+    )
+    assert s["beam_dy_from_aperture"] == pytest.approx(
+        (TRUTH.y0 - HOLE.y) * 0.5, abs=0.3
+    )

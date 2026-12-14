@@ -33,7 +33,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.ndimage import gaussian_filter1d, median_filter
+from scipy.ndimage import (
+    gaussian_filter,
+    gaussian_filter1d,
+    median_filter,
+)
 from scipy.optimize import least_squares
 from scipy.signal import fftconvolve
 from scipy.special import erfc
@@ -223,6 +227,32 @@ class ApertureModel:
         scattered = np.pad(scattered, pad, mode="edge")
         direct = self.beam(fit) * self.transmission_at(self._rho)
         return direct + fit.amplitude * self.transmission * scattered + fit.background
+
+    # -- positions --------------------------------------------------------
+
+    def core_centroid(
+        self, filtered: np.ndarray, background: float, fraction: float = 0.5
+    ) -> tuple[float, float]:
+        """Centroid of the beam's core inside the hole, from the median-filtered frame.
+
+        The frame is smoothed (2-pixel Gaussian), the background removed, and
+        only what lies above ``fraction`` of its in-hole peak (the 99.5th
+        percentile, so a stray pixel cannot set it) is weighted, inside the
+        hole. Model-free, and blind to the halo outside the hole; a beam near
+        the edge is pulled toward the hole's centre. NaN, NaN when nothing
+        rises above the cut.
+        """
+        signal = gaussian_filter(filtered, 2.0) - background
+        inside = self.inside
+        peak = float(np.percentile(signal[inside], 99.5))
+        weight = np.where(inside, np.clip(signal - fraction * peak, 0, None), 0.0)
+        total = float(weight.sum())
+        if peak <= 0 or total <= 0:
+            return float("nan"), float("nan")
+        return (
+            float((self._x * weight).sum() / total),
+            float((self._y * weight).sum() / total),
+        )
 
     # -- reconstruction ---------------------------------------------------
 
