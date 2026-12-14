@@ -108,7 +108,7 @@ function cameraView(tile) {
   }
   function status() {
     if (!raw || problem) { footer.textContent = problem || "Connecting"; return; }
-    const age = Date.now() / 1000 - raw.stamp;
+    const age = GeecsCameraRules.relayFrameAge(raw, performance.now());
     footer.textContent = (age < -1 ? "Check source clock" : age > 3 ? "Held frame" : "Frame") +
       " " + raw.number + " · " + age.toFixed(1) + " s" + (tile.wallGeometry ? "" : " · orientation unknown");
   }
@@ -142,6 +142,7 @@ function cameraView(tile) {
     const full = selected === tile.dataset.key;
     const next = full ? "full" : "overview";
     if (form !== next) {
+      white.disabled = true;
       raw = null; problem = ""; tile.wallGeometry = null;
       tile.dispatchEvent(new Event("geometry"));
       canvas.hidden = true;

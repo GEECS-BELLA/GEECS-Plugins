@@ -1,0 +1,75 @@
+"""Exercise the wall adapter with the relay's published header vocabulary under Node."""
+
+import json
+import runpy
+from pathlib import Path
+
+import pytest
+
+from tests._node import needs_node, run
+
+_CONTRACT = (
+    Path(__file__).resolve().parents[2]
+    / "GeecsFrameRelay/geecs_frame_relay/contract.py"
+)
+
+_CLIENT = """
+const fs = require("node:fs"), path = require("node:path");
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
+global.window = global;
+global.crypto = require("node:crypto").webcrypto;
+global.GeecsCameraRules = require(path.join(path.dirname(process.argv[1]), "camera_rules.js"));
+require(process.argv[1]);
+const fields = {
+  Contract: input.version, Source: "CAM", Number: "42", Age: input.age,
+  Form: "overview", Width: "1", Height: "1", Dtype: input.dtype, "Full-Scale": "4095",
+  Sensor: "2,2", Origin: "0,0", Bin: "2", Token: "first"
+};
+const requests = [];
+let frame = null;
+global.fetch = async (url, init) => {
+  requests.push([url.pathname, url.searchParams.get("viewer"), init.method || "GET"]);
+  return {
+    ok: true, status: 200, headers: {get(key) {
+      if (!input.headers.includes(key)) throw new Error("Undeclared relay header: " + key);
+      return fields[key.slice("X-Frame-".length)] ?? null;
+    }},
+    arrayBuffer: async () => Uint16Array.of(1234).buffer
+  };
+};
+const setForm = GeecsFrameRelayClient("https://relay.test/frame/CAM", "CAM", 2, f => {
+  frame = [f.number, f.data[0], GeecsCameraRules.relayFrameAge(f, f.receivedAt + 2000)];
+}, reason => {
+  setForm(null);
+  console.log(JSON.stringify({frame, reason, requests}));
+});
+setForm("overview");
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("age", ["1.25", None, "", "invalid"])
+def test_relay_contract_and_elapsed_frame_age(age):
+    contract = runpy.run_path(str(_CONTRACT))
+    result = run(
+        "frame_relay_client.js",
+        _CLIENT,
+        json.dumps(
+            dict(
+                headers=contract["HEADERS"],
+                version=contract["VERSION"],
+                dtype=contract["DTYPE"],
+                age=age,
+            )
+        ),
+    )
+    request, release = result["requests"]
+    assert request == ["/frame/CAM", release[1], "GET"]
+    assert release == ["/release", request[1], "POST"]
+    assert request[1]
+    if age == "1.25":
+        assert result["frame"] == ["42", 1234, 3.25]
+        assert result["reason"] == ""
+    else:
+        assert result["frame"] is None
+        assert result["reason"] == "Invalid relay frame age"

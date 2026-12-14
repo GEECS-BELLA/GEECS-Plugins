@@ -115,8 +115,8 @@ deploy/
   services: Hare's WebSocket for live values, the module's routes for
   verdicts and writes, Vole's buffer for a trend's past (read key, § "The
   trends"). Never import `geecs_canopy`, GeecsBluesky, the
-  portal or the logbook (import contract `control-room-edges`). The one
-  exception to "through Canopy" is what Hare does not carry: a camera's
+  portal or the logbook (import contract `control-room-edges`). The camera wall reads pixels directly from the camera host’s frame relay (#1592 rule 3).
+  Other read-only exceptions carry what Hare does not: a camera's
   frame and its arrays, a trace, and a live analysis's sample are read over Channel Access by this
   server (`images.py`, `traces.py`, `samples.py`, aioca), **read only**, at the PVs the module's device route
   names (never derived here); CA addressing is the standard `EPICS_CA_*`
@@ -248,7 +248,7 @@ deploy/
   A Blackfly's embedded pixels (FlyCapture `FRAME_INFO`) are the camera's
   to turn off, never masked in the page. Never a second `ARR` after
   `TRANS1`, never a write; at most 2 Hz per camera, shared, for the lab
-  network (no binned preview). Hare does not carry images; if it does
+  network on this device-page CA path. The camera wall requests binned relay overviews. Hare does not carry images; if it does
   later, the frame's *source* moves and the rendering stays. The rest is
   § "The raw frame" below.
 - **The GEECS device name is the one identity key.** A binding names a

@@ -252,6 +252,11 @@ def classify(  # noqa: C901
             if not path.endswith(ROOT_TESTED_SUFFIXES):
                 continue
 
+        # The Control Room adapter consumes the relay's HTTP contract across the network.
+        if path == "GeecsFrameRelay/geecs_frame_relay/contract.py":
+            legs.add("GeecsControlRoom")
+            reasons.append(f"{path}: browser frame contract — Control Room leg")
+
         if path.endswith(THEME_GUARDED_SUFFIXES) or path in THEME_GUARDED_FILES:
             legs.add("GeecsWebTheme")
             reasons.append(f"{path}: web asset — theme guard leg")

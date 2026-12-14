@@ -31,6 +31,13 @@ that carries write:
     sudo install -m 0644 <staging>/geecs-control-room.service /etc/systemd/system/
     sudo systemctl daemon-reload && sudo systemctl enable --now geecs-control-room
 
+To enable the four-camera alignment panel, set `GEECS_CONTROL_ROOM_CAMERA_WALL`
+in the unit’s environment to a readable [JSON layout](scripts/camera_wall/wall.example.json).
+Give each tile its camera host’s HTTPS frame URL, trust the relay CA on operator
+workstations, and allow the Control Room origin on each relay. Restart the Control
+Room and open `/camera-wall`. The host serves the page and metadata. The browser
+reads binned overviews and full-resolution inspection frames directly from the relays.
+
 CA addressing is `site.env`'s `EPICS_CA_*`.
 
 ### Raw frames
