@@ -11,7 +11,7 @@ rules as built; this note keeps the design and its reasons, and the section
 numbers other documents cite. Each device's own state (its IOC, its
 acceptance, its switch from LabVIEW) is the private repo geecs-epics': each facility's
 `geecs-epics/facilities/<name>/status.md`, and which device types are supported
-and how well proven is its `docs/device-catalogue.md`. §6 (gated runs) is moot: the gated mode was deleted
+and how well proven is its `geecs-epics/docs/device-catalogue.md`. §6 (gated runs) is moot: the gated mode was deleted
 on 2026-11-14.
 
 ## Why
