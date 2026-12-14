@@ -213,10 +213,14 @@ def prepare_scan(
     prepared = prepare_recipe(snapshot, data_dir=directory)
     source = prepare_source(spec, scan_folder, row_snapshot)
     # A sensor_offset recipe is placed by the frames the source selected
-    # (the stack, or per-shot files when the stack joined no shot).
-    prepared = replace(
-        prepared, recipe=sensor_placed(prepared.recipe, source.references.values())
-    )
+    # (the stack, or per-shot files when the stack joined no shot). A scan
+    # that maps no frame has nothing to place: it stays unplaced, runs no
+    # frame, and the host's empty-scan path reports it as for any recipe.
+    if source.references:
+        prepared = replace(
+            prepared,
+            recipe=sensor_placed(prepared.recipe, source.references.values()),
+        )
     mode = "per_bin" if spec.average_frames_first else "per_shot"
     return PreparedScan(
         prepared,

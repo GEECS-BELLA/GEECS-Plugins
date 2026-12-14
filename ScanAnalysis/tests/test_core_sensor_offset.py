@@ -179,6 +179,16 @@ def test_a_fallback_to_files_beside_a_stack_is_refused(tmp_path):
         prepare_document(document(True), scan_folder=scan, sources=[pngs[0]])
 
 
+def test_a_scan_that_maps_no_frame_is_empty_not_refused(tmp_path):
+    scan = tmp_path / "Scan003"
+    stack(scan / "Camera", FULL[:, MIN_Y : MIN_Y + SIZE_Y], (0, MIN_Y))
+    # The stack joins no shot and no per-shot file is there: no data, as for
+    # any recipe, never a refusal about the frames' source.
+    prepared = prepare_scan(document(True, STRIP), scan, UNJOINED)
+    assert not prepared.groups
+    assert prepared.prepared.recipe.frame_origin is None
+
+
 def test_per_shot_files_without_a_stack_are_at_the_origin(tmp_path):
     scan = tmp_path / "Scan003"
     pngs = per_shot_files(scan / "Camera")
