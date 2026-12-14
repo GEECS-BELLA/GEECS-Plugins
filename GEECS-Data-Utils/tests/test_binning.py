@@ -204,7 +204,7 @@ class TestNumericBinning:
             self._xframe(), BinningConfig(bin_col="x", bin_count=2, agg="mean")
         )
         assert result.frame.index.name == "x (binned)"
-        assert np.allclose(result.frame.index.tolist(), [0.6, 1.6], atol=1e-3)
+        assert result.frame.index.tolist() == pytest.approx([0.6, 1.6])
         assert result.counts.tolist() == [3, 2]
 
     def test_bin_count_keeps_every_value_and_the_nan_rows_apart(self):
@@ -217,12 +217,49 @@ class TestNumericBinning:
         frame = pd.DataFrame({"x": [2.0, 2.0, 2.0]})
         found = bin_rows(frame, BinningConfig(bin_col="x", bin_count=4))
         assert len(found) == 1 and found[0][1] == (1, 2, 3)
-        assert found[0][0] == pytest.approx(2.0, abs=1e-2)  # include_lowest nudge
+        assert found[0][0] == pytest.approx(2.0)
 
     def test_bin_count_over_no_values_leaves_every_row_unlabelled(self):
         frame = pd.DataFrame({"x": [np.nan, np.nan]})
         found = bin_rows(frame, BinningConfig(bin_col="x", bin_count=4))
         assert [rows for _, rows in found] == [(1, 2)]
+
+    def test_centres_are_the_true_edges_not_the_nudged_first(self):
+        # pd.cut's include_lowest lowers the first left edge by 0.1 % of
+        # the range; the label is the bin's own centre all the same.
+        frame = pd.DataFrame({"x": [0.0, 0.4, 0.6, 1.0]})
+        width = bin_rows(frame, BinningConfig(bin_col="x", bin_width=0.5))
+        count = bin_rows(frame, BinningConfig(bin_col="x", bin_count=2))
+        quantiles = bin_rows(frame, BinningConfig(bin_col="x", quantile_bins=2))
+        for found in (width, count):
+            assert [label for label, _ in found] == [0.25, 0.75]
+        assert [label for label, _ in quantiles] == [0.25, 0.75]
+
+    @pytest.mark.parametrize(
+        "cfg",
+        [
+            BinningConfig(bin_col="x", bin_width=0.5),
+            BinningConfig(bin_col="x", bin_count=2),
+            BinningConfig(bin_col="x", quantile_bins=2),
+        ],
+    )
+    def test_an_infinite_value_is_left_unlabelled(self, cfg):
+        frame = pd.DataFrame({"x": [0.0, 1.0, np.inf, np.nan]})
+        found = bin_rows(frame, cfg)
+        assert [rows for _, rows in found] == [(1,), (2,), (3, 4)]
+
+    @pytest.mark.parametrize(
+        "cfg",
+        [
+            BinningConfig(bin_col="x", bin_width=0.5),
+            BinningConfig(bin_col="x", quantile_bins=2),
+        ],
+    )
+    def test_no_finite_value_leaves_every_row_unlabelled(self, cfg):
+        frame = pd.DataFrame({"x": [np.nan, np.inf, 1.0]})
+        assert [rows for _, rows in bin_rows(frame, cfg, mask=[True, True, False])] == [
+            (1, 2)
+        ]
 
     def test_non_numeric_source_bins_by_identity(self):
         frame = pd.DataFrame({"mode": ["a", "a", "b"], "v": [1.0, 3.0, 5.0]})

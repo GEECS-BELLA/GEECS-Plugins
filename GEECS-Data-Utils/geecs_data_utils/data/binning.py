@@ -135,45 +135,55 @@ class BinnedFrame:
     counts: "pd.Series" = field(repr=False)
 
 
-#: :func:`_numeric_bins`' answer for a count of bins over no finite value.
+#: :func:`_numeric_bins`' answer for a width, count or quantiles over no finite value.
 _NO_VALUES = object()
 
 
 def _numeric_bins(s: "pd.Series", cfg: BinningConfig) -> object:
-    """*s* cut per the config's numeric mode; ``None`` for identity binning.
+    """*s* cut per the config's numeric mode, with its edges; ``None`` for identity binning.
 
     Explicit edges, then a width, then a count of equal-width bins, then
-    quantiles. A count over no finite value is :data:`_NO_VALUES`.
+    quantiles. A width, a count and quantiles span the finite values: an
+    infinite one is left unlabelled like a NaN, and with no finite value
+    at all the answer is :data:`_NO_VALUES`. The edges returned (``None``
+    for explicit edges, which are the config's own) are the bins' true
+    ones: ``pd.cut``'s ``include_lowest`` lowers the first category's
+    left edge a little, which a centre label must not show.
     """
     import numpy as np
     import pandas as pd
 
     if cfg.bin_edges is not None:
-        return pd.cut(s, bins=list(cfg.bin_edges), right=cfg.right)
+        return pd.cut(s, bins=list(cfg.bin_edges), right=cfg.right), None
+    if cfg.bin_width is None and cfg.bin_count is None and cfg.quantile_bins is None:
+        return None
+    values = s.astype(float)
+    finite = values.where(np.isfinite(values))
+    if finite.isna().all():
+        return _NO_VALUES
+    if (
+        cfg.quantile_bins is not None
+        and cfg.bin_width is None
+        and cfg.bin_count is None
+    ):
+        bins, edges = pd.qcut(
+            finite, q=max(1, int(cfg.quantile_bins)), duplicates="drop", retbins=True
+        )
+        return bins, edges
+    vmin = finite.min() if cfg.origin is None else cfg.origin
+    vmax = finite.max()
+    if vmax < vmin:
+        vmin, vmax = vmax, vmin
     if cfg.bin_width is not None:
-        vmin = s.min() if cfg.origin is None else cfg.origin
-        vmax = s.max()
-        if vmax < vmin:
-            vmin, vmax = vmax, vmin
         n = int(np.ceil((vmax - vmin) / float(cfg.bin_width))) or 1
         edges = vmin + np.arange(n + 1, dtype=float) * float(cfg.bin_width)
-        return pd.cut(s, bins=edges, right=cfg.right, include_lowest=True)
-    if cfg.bin_count is not None:
-        finite = s[np.isfinite(s.astype(float))]
-        if finite.empty:
-            return _NO_VALUES
-        vmin = finite.min() if cfg.origin is None else cfg.origin
-        vmax = finite.max()
-        if vmax < vmin:
-            vmin, vmax = vmax, vmin
+    else:
         count = max(1, int(cfg.bin_count))
         if vmax == vmin:  # one value: one bin centred on it
             vmin, vmax, count = vmin - 0.5, vmax + 0.5, 1
         edges = np.linspace(float(vmin), float(vmax), count + 1)
-        return pd.cut(s, bins=edges, right=cfg.right, include_lowest=True)
-    if cfg.quantile_bins is not None:
-        return pd.qcut(s, q=max(1, int(cfg.quantile_bins)), duplicates="drop")
-    return None
+    bins = pd.cut(finite, bins=edges, right=cfg.right, include_lowest=True)
+    return bins, edges
 
 
 def compute_bin_key(
@@ -214,24 +224,32 @@ def compute_bin_key(
     if not pd.api.types.is_numeric_dtype(s):
         return s, src
 
-    bins = _numeric_bins(s, cfg)
-    if bins is None:
+    found = _numeric_bins(s, cfg)
+    if found is None:
         return s, src
-    if bins is _NO_VALUES:
+    if found is _NO_VALUES:
         return pd.Series(np.nan, index=s.index), f"{src} (binned)"
+    bins, edges = found
 
     if cfg.label == "interval":
         labels = bins.astype(str)
     else:
-        left = bins.cat.categories.left.values
-        right = bins.cat.categories.right.values
+        if edges is None:
+            left = np.asarray(bins.cat.categories.left, dtype=float)
+            right = np.asarray(bins.cat.categories.right, dtype=float)
+        else:
+            left, right = np.asarray(edges[:-1], float), np.asarray(edges[1:], float)
         if cfg.label == "left":
             label_vals = left
         elif cfg.label == "right":
             label_vals = right
         else:  # "center"
             label_vals = (left + right) / 2.0
-        labels = bins.map(dict(zip(bins.cat.categories, label_vals)))
+        codes = bins.cat.codes.to_numpy()
+        picked = np.full(len(codes), np.nan)
+        ok = codes >= 0
+        picked[ok] = label_vals[codes[ok]]
+        labels = pd.Series(picked, index=s.index)
     return labels, f"{src} (binned)"
 
 
