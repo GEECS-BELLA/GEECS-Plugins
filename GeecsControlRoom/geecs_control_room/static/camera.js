@@ -23,7 +23,7 @@
   // lum: the frame's values (16-bit sensor counts); full: the mode's full scale (from the relay)
   let lut = [], lum = null, fw = 0, fh = 0, iw = 0, ih = 0, full = R.ASSUMED_FULL;
   let view = { scale: 1, ox: 0, oy: 0, moved: false }, vw = 0, vh = 0;
-  // raw: the full-frame toggle (never remembered); gen: bumped on every toggle, so an answer of the other mode is dropped
+  // raw: the full-frame toggle (never remembered)
   let raw = false, rawState = { transform: null }; // the drawn raw frame's transform and full scale (none before the first)
   rawIn.checked = false; // a browser may restore the box on reload; start with the overview
   let geometry = null;
@@ -252,7 +252,7 @@
   // ---- the frame loop: one request in flight, latest wins, paused while hidden
   const shown = [];
   const failed = (e) => { $("image-error-text").textContent = String(e.message || e); $("image-error").hidden = false; };
-  // The mode's words: the note beside the toggle, the levels' hint, MJPG1's counter chip shown in MJPEG mode only.
+  // The mode's words: the note beside the toggle, the levels' hint.
   function sayMode() {
     const w = words();
     $("raw-note").textContent = [box.dataset.relayUrl && !raw ? "Overview · up to 1 Hz" : "", w.note].filter(Boolean).join(" · ");
