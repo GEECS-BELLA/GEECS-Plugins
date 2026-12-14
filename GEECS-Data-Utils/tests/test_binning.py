@@ -10,7 +10,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from geecs_data_utils.data.binning import BinnedFrame, BinningConfig, bin_frame
+from geecs_data_utils.data.binning import (
+    BinnedFrame,
+    BinningConfig,
+    bin_frame,
+    bin_rows,
+)
 
 
 def _frame() -> pd.DataFrame:
@@ -192,6 +197,32 @@ class TestNumericBinning:
             self._xframe(), BinningConfig(bin_col="x", quantile_bins=2, agg="mean")
         )
         assert result.counts.tolist() == [3, 2]
+
+    def test_bin_count_splits_the_range_evenly(self):
+        # range 0.1..2.1 in two: edges 0.1, 1.1, 2.1 (as bin_width=1.0)
+        result = bin_frame(
+            self._xframe(), BinningConfig(bin_col="x", bin_count=2, agg="mean")
+        )
+        assert result.frame.index.name == "x (binned)"
+        assert np.allclose(result.frame.index.tolist(), [0.6, 1.6], atol=1e-3)
+        assert result.counts.tolist() == [3, 2]
+
+    def test_bin_count_keeps_every_value_and_the_nan_rows_apart(self):
+        frame = pd.DataFrame({"x": [0.0, 1.0, 2.0, 3.0, np.nan]})
+        found = bin_rows(frame, BinningConfig(bin_col="x", bin_count=3))
+        assert [rows for _, rows in found] == [(1, 2), (3,), (4,), (5,)]
+        assert np.isnan(found[-1][0])
+
+    def test_bin_count_over_one_value_is_one_bin(self):
+        frame = pd.DataFrame({"x": [2.0, 2.0, 2.0]})
+        found = bin_rows(frame, BinningConfig(bin_col="x", bin_count=4))
+        assert len(found) == 1 and found[0][1] == (1, 2, 3)
+        assert found[0][0] == pytest.approx(2.0, abs=1e-2)  # include_lowest nudge
+
+    def test_bin_count_over_no_values_leaves_every_row_unlabelled(self):
+        frame = pd.DataFrame({"x": [np.nan, np.nan]})
+        found = bin_rows(frame, BinningConfig(bin_col="x", bin_count=4))
+        assert [rows for _, rows in found] == [(1, 2)]
 
     def test_non_numeric_source_bins_by_identity(self):
         frame = pd.DataFrame({"mode": ["a", "a", "b"], "v": [1.0, 3.0, 5.0]})

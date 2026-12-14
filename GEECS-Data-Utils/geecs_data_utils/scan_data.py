@@ -660,6 +660,7 @@ class ScanData:
             cfg.dropna,
             edges,  # new
             (None if cfg.bin_width is None else float(cfg.bin_width)),  # new
+            (None if cfg.bin_count is None else int(cfg.bin_count)),
             (None if cfg.quantile_bins is None else int(cfg.quantile_bins)),  # new
             cfg.right,
             cfg.label,  # new
