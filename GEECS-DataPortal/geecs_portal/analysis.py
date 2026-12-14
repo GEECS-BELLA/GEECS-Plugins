@@ -106,7 +106,7 @@ _BIN_CHOICES = {
 #: dataclass, so type/arity discipline lives HERE — a wrong-typed field
 #: must 400 at the boundary, never 500 (or silently coerce) inside
 #: bin_frame.
-_BIN_INTS = ("ddof", "min_count", "quantile_bins")
+_BIN_INTS = ("ddof", "min_count", "bin_count", "quantile_bins")
 _BIN_FLOATS = ("bin_width", "origin")
 _BIN_BOOLS = ("right", "scale_to_sigma")
 
@@ -127,6 +127,22 @@ def _bin_number(key: str, value: object, kind: type) -> object:
             raise BadParam(f"bad bincfg param: {key} must be an integer")
         return int(value)
     return as_float
+
+
+#: The bin settings' column that follows the page's X (``bin_col`` in a
+#: plot settings set's ``bin_config``): resolved by :func:`follow_x` before
+#: anything bins, so no primitive and no snippet ever sees it.
+FOLLOW_X = "@x"
+
+
+def follow_x(cfg: BinningConfig, x: Optional[str]) -> BinningConfig:
+    """*cfg* with :data:`FOLLOW_X` replaced by the X column drawn.
+
+    X ``""`` (the shot number) or ``None`` bins by ``Bin #``, as before.
+    """
+    if cfg.bin_col != FOLLOW_X:
+        return cfg
+    return dataclasses.replace(cfg, bin_col=x or BinningConfig().bin_col)
 
 
 def parse_bincfg(raw: str) -> BinningConfig:  # noqa: C901, PLR0912
@@ -187,6 +203,9 @@ def parse_bincfg(raw: str) -> BinningConfig:  # noqa: C901, PLR0912
         # 0 divides to inf inside compute_bin_key (OverflowError → 500);
         # negative widths build empty edge arrays.
         raise BadParam("bad bincfg param: bin_width must be > 0")
+    for key in ("bin_count", "quantile_bins"):
+        if payload.get(key) is not None and payload[key] < 1:
+            raise BadParam(f"bad bincfg param: {key} must be >= 1")
     for key in _BIN_BOOLS:
         if key in payload and not isinstance(payload[key], bool):
             raise BadParam(f"bad bincfg param: {key} must be a boolean")

@@ -735,6 +735,9 @@ def _figure_response(
         cfg = analysis.parse_bincfg(bincfg) if view == "bin" else None
     except analysis.BadParam as bad:
         raise HTTPException(status_code=400, detail=str(bad)) from None
+    if cfg is not None:
+        # "bin by X" (⚙ bins) follows the X drawn; X "" (shot #) is Bin #.
+        cfg = analysis.follow_x(cfg, x)
     pooled = None
     if cfg is not None and len(refs) > 1 and scan_view != "overlay":
         frame, cfg, tol = _merged_bins(frame, cfg, x, tolerance)

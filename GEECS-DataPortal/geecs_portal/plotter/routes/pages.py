@@ -39,6 +39,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 from geecs_analysis.image_prep import ImagePrep
+from geecs_data_utils.data.binning import BinningConfig
 from geecs_data_utils.data.scan_merge import (
     SCAN_COLUMN,
     default_bin_tolerance,
@@ -461,6 +462,8 @@ def _page(
         "roi": "",
         "display_query": "",
         "levels_url": "",
+        "binning": None,
+        "binned_by": "",
         "devices": [],
         "device_labels": {},
         "device": "",
@@ -732,6 +735,12 @@ def _fill_images(
     # is on): the captions' values, and where pooled bins are placed.
     x = page["x"]  # "": the shot number, so the captions carry no value
     page["strip_x"] = page["xnames"].get(x, x) if x else ""
+    # The Plot page's bins (⚙ bins), when the viewer bins by a column of
+    # theirs (X, or another): they replace Bin # on the strip too.
+    page["binning"] = binning = strip_binning(settings.bin_config, x)
+    page["binned_by"] = (
+        page["xnames"].get(binning.bin_col, binning.bin_col) if binning else ""
+    )
     source, frame = _strip_source(page, run, frame, folder, x, settings, extras)
     page["cams"] = cams = [
         _camera_row(page, run, frame, settings, folder, devices, look, place, x, source)
@@ -795,6 +804,8 @@ def _fill_images(
             settings.merge_tolerance,
             x or "",
             first["window"],
+            binning,
+            settings.shot_filters,
         )
     elif first["tiles"]:
         prep = ImagePrep(hits=first["hits"], centre=first["centre"])
@@ -809,7 +820,22 @@ def _fill_images(
             _strip_refs(page, extras),
             settings.merge_tolerance,
             x or "",
+            binning,
+            settings.shot_filters,
         )
+
+
+def strip_binning(bin_config: str, x: str) -> Optional[BinningConfig]:
+    """The set's manual bins for the strip (``images.manual_binning``); ``None`` for ``Bin #``.
+
+    A saved config the parser refuses bins by ``Bin #``: the Plot page
+    says what is wrong with it.
+    """
+    try:
+        cfg = analysis.parse_bincfg(bin_config)
+    except analysis.BadParam:
+        return None
+    return images.manual_binning(cfg, x)
 
 
 def _strip_refs(
@@ -989,6 +1015,7 @@ def _camera_row(
             extra=page["scans_text"],
             mtol=settings.merge_tolerance,
             window=row["window"],
+            binning=page.get("binning"),
         )
     except HTTPException as missing:
         row["problem"] = missing.detail
@@ -1013,6 +1040,11 @@ def _camera_row(
             **({"bg": row["bg"]} if row["bg"] else {}),
             **({"channel": row["channels"]} if trace else {}),
             **multi_query(page["scans_text"], settings.merge_tolerance, x or ""),
+            **(
+                {"bins": images.binning_text(page["binning"])}
+                if page.get("binning") and page["strip"] == "bins"
+                else {}
+            ),
             **window_query(row["window"]),
             **({"axes": "true"} if row["axes_on"] else {}),
         },
