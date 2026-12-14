@@ -413,33 +413,6 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
         [None, None, None, None, None],
         {"values": [], "lo": 0, "step": 0, "empty": False},
     ),  # fmt: skip
-    # the raw loop draws a new representation: the counter, or the full scale landing under the same counter
-    (
-        "raw is new: the same ETag is not",
-        "rawIsNew",
-        ['"7;4095"', '"7;4095"', '"7"'],
-        False,
-    ),  # fmt: skip
-    (
-        "raw is new: the scale landing is",
-        "rawIsNew",
-        ['"7;4095"', '"7"', '"7"'],
-        True,
-    ),  # fmt: skip
-    (
-        "raw is new: the counter moving is",
-        "rawIsNew",
-        ['"8;4095"', '"7;4095"', '"8"'],
-        True,
-    ),  # fmt: skip
-    ("raw is new: no tag is always", "rawIsNew", ['"7"', '"7"', None], True),
-    ("raw is new: no ETag is always", "rawIsNew", [None, None, '"7"'], True),
-    # the MJPEG loop decodes new bytes only (frames/s counts these); a 304 never reaches it
-    ("jpeg is new: the same tag is not", "jpegIsNew", ["0a1b2c3d", "0a1b2c3d"], False),
-    ("jpeg is new: a new tag is", "jpegIsNew", ["0a1b2c3d", "ffffffff"], True),
-    ("jpeg is new: the first is", "jpegIsNew", ["0a1b2c3d", None], True),
-    ("jpeg is new: no tag is always", "jpegIsNew", [None, None], True),
-    ("jpeg answer: 304 is nothing new", "rawAnswer", [304], "same"),
     # both loops ask conditionally once an ETag is held
     ("if-none-match: the held ETag", "ifNoneMatch", ['"3"'], {"If-None-Match": '"3"'}),
     ("if-none-match: none held, none sent", "ifNoneMatch", [None], {}),

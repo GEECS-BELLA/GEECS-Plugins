@@ -73,10 +73,7 @@ async def room(tmp_path: Path):
     settings = Settings(experiment=EXPERIMENT, configs_root=tmp_path, canopy_url="http://canopy.test", read_key="read-key")  # fmt: skip
     ca = FakeCa()
 
-    async def fetch(url: str) -> bytes:
-        return b"\xff\xd8" + url.encode()
-
-    app = create_app(settings, module, camera=Images(ca, fetch))
+    app = create_app(settings, module, camera=Images(ca))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://room.test") as client:  # fmt: skip
         yield SimpleNamespace(env=env, client=client, broken=broken, ca=ca)
 
@@ -293,17 +290,9 @@ async def test_the_camera_page_reads_the_image_and_arrays_at_the_pvs_the_module_
     roles = {r["role"]: r for r in (await room.client.get("/api/devices/Cam1")).json()["roles"]}  # fmt: skip
     assert all(CAMERA_FIELDS <= set(r) for r in roles.values())
     assert roles["image"]["read"] == "once" and roles["exposure"]["locked"] is True
-    image = roles["image"]["pv"]
-    frame = await room.client.get("/api/devices/Cam1/frame.jpg")
-    counter = roles["image_counter"][
-        "pv"
-    ]  # the JPEG is held on MJPG1's counter, at the PV the module names
-    assert frame.status_code == 200 and room.ca.calls == [
-        ("scalar", counter),
-        ("text", image),
-        ("host", image),
-    ]
-    assert counter.endswith("MJPG1:ArrayCounter_RBV") and frame.headers["etag"]
+    for suffix in ("frame.jpg", "frame.raw"):
+        assert (await room.client.get(f"/api/devices/Cam1/{suffix}")).status_code == 404
+    assert room.ca.calls == []
     arrays = (await room.client.get("/api/devices/Cam1/arrays")).json()
     asked = {r: e["pv"] for r, e in roles.items() if e["read"] == "on_request" and e["type"] == "array"}  # fmt: skip
     assert arrays["pvs"] == asked and set(asked) == {"profile_x", "profile_y", "cursor_profile_x", "cursor_profile_y", "histogram"}  # fmt: skip
@@ -313,13 +302,8 @@ async def test_the_camera_page_reads_the_image_and_arrays_at_the_pvs_the_module_
     )
     assert {roles[r]["read"] for r in ("raw_width", "raw_height", "raw_counter")} == {"on_request"}  # fmt: skip
     assert all(roles[r]["verdict"] is None for r in ("raw_width", "raw_height", "raw_counter"))  # fmt: skip
-    raw = await room.client.get(
-        "/api/devices/Cam1/frame.raw"
-    )  # read at the PVs the module names
-    assert raw.status_code == 200 and ("frame", tuple(roles[r]["pv"] for r in ("raw_frame", "raw_width", "raw_height"))) in room.ca.calls  # fmt: skip
-    assert {("scalar", roles["raw_counter"]["pv"]), ("scalar", roles["full_scale"]["pv"])} <= set(room.ca.calls)  # fmt: skip
     page = await room.client.get("/device/camera/Cam1")
-    assert 'id="camera"' in page.text and "/api/devices/Cam1/frame.jpg" in page.text
+    assert 'id="camera"' in page.text and "image unavailable" in page.text
     assert (
         'id="hazard-dialog"' in page.text
     )  # a policy-marked role is asked, then sent with confirm
@@ -531,7 +515,7 @@ async def db_room(tmp_path: Path, request):
     canopy.mount("/geecs", env.app)
     module = ModuleClient("http://canopy.test", "read-key", transport=httpx.ASGITransport(app=canopy))  # fmt: skip
     settings = Settings(experiment=EXPERIMENT, configs_root=tmp_path, canopy_url="http://canopy.test", read_key="read-key", frame_relays=getattr(request, "param", {}))  # fmt: skip
-    app = create_app(settings, module, camera=Images(FakeCa(), lambda url: b""))
+    app = create_app(settings, module, camera=Images(FakeCa()))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://room.test") as client:  # fmt: skip
         yield SimpleNamespace(env=env, client=client)
 
@@ -948,7 +932,8 @@ async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
         policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
     )
     page = (await db_room.client.get("/device/loop/stab")).text
-    assert '<article class="panel image loop-frame" id="loop-frame" data-raw-url="/api/devices/Cam1/frame.raw" data-x="x" data-y="y">' in page  # fmt: skip
+    assert "image unavailable" in page
+    assert "data-relay-url" not in page and "data-raw-url" not in page
     assert (
         page.index('class="loop-left"')
         < page.index('id="loop-frame"')
@@ -993,7 +978,7 @@ async def test_configured_relay_serves_camera_and_loop_display(db_room) -> None:
             "/static/" + renderer
         )
         if route.startswith("camera"):
-            assert "/api/devices/Cam1/frame.jpg" in page
+            assert "/api/devices/Cam1/frame.jpg" not in page
 
 
 async def test_a_loop_whose_row_names_an_analysis_shows_it_in_a_measurement_tab(

@@ -82,7 +82,7 @@
     return { ...was, [mode]: { black: l.black / full, white: l.white / full } };
   }
 
-  // ---- the raw frame (/api/devices/<name>/frame.raw: uint16 LE row-major, geometry, full scale and tag in headers)
+  // ---- the raw frame (relay pixels: uint16 LE row-major, geometry, full scale and tag in headers)
   const ASSUMED_FULL = 4095;
   // What a poll's answer means, raw or JPEG: 200 a frame, 304 nothing new (never an error), anything else the error.
   const rawAnswer = (status) => (status === 200 ? "frame" : status === 304 ? "same" : "error");
@@ -263,11 +263,6 @@
     const hist = iocHist || [], off = notComputed(histogramOn, "histogram"), lo = histMin || 0;
     return { values: off ? [] : hist, lo, step: ((histMax || hist.length) - lo) / (hist.length || 1), empty: off || false };
   }
-  // A raw answer is drawn when its ETag (the representation: the counter and the full scale) is not the one
-  // drawn last; an answer with no tag or no ETag is always drawn.
-  const rawIsNew = (etag, lastEtag, tag) => tag === null || etag === null || etag !== lastEtag;
-  // A JPEG answer is decoded when its X-Frame-Tag (the bytes' checksum) is not the one drawn last; no tag, always.
-  const jpegIsNew = (tag, lastTag) => tag === null || tag !== lastTag;
   // A poll's conditional headers: If-None-Match the held ETag, none while nothing is held.
   const ifNoneMatch = (etag) => (etag ? { "If-None-Match": etag } : {});
   // One write list at a time for the whole page (the rail and the image's edits): a call while one runs
@@ -298,18 +293,6 @@
     return Promise.race([work(ctl.signal), deadline]).finally(() => clearTimeout(timer));
   };
 
-  // One ask of a raw-frame route (the camera page's Raw view, the loop page's frame): null for "nothing new"
-  // (304), [ETag, the decoded frame] for a frame; a refusal throws the route's own detail. `ask` is fetch.
-  async function fetchRaw(ask, url, etag, signal) {
-    const r = await ask(url, { cache: "no-store", headers: ifNoneMatch(etag), signal });
-    const answer = rawAnswer(r.status);
-    if (answer === "same") return null;
-    if (answer === "error") { let d = `answered ${r.status}`; try { d = (await r.json()).detail || d; } catch (_) { /* not JSON */ } throw new Error(d); }
-    const h = (k) => r.headers.get(k);
-    const f = decodeRaw(await r.arrayBuffer(), { width: h("X-Frame-Width"), height: h("X-Frame-Height"), fullScale: h("X-Frame-Full-Scale"), tag: h("X-Frame-Tag") });
-    if (!f.ok) throw new Error(f.why);
-    return [h("ETag"), f];
-  }
   // Values through a colour table (lut()'s, three bytes a level) into RGBA pixels; a value past the full scale is drawn as the full scale.
   function paint(values, full, table, px) {
     for (let i = 0, j = 0; i < values.length; i++, j += 4) {
@@ -340,5 +323,5 @@
     return frame.age + (now - frame.receivedAt) / 1000;
   }
 
-  Object.assign(rules, { overviewGeometry, crosshairColour, relayFrameAge, MAPS, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, fetchRaw, paint, transformName, transformFrame, modeWords, imageSize, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, imageChip, alarms, hazards, notComputed, histogramPlot, rawIsNew, jpegIsNew, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
+  Object.assign(rules, { overviewGeometry, crosshairColour, relayFrameAge, MAPS, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, paint, transformName, transformFrame, modeWords, imageSize, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, imageChip, alarms, hazards, notComputed, histogramPlot, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
 })(typeof module === "object" ? module.exports : (window.GeecsCameraRules = {}));

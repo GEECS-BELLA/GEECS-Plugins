@@ -27,8 +27,7 @@
   its own page reads them) and the steps running; the recipe's crop is
   drawn on the frame (loop_measure.js). Its markup carries `data-an`, never
   `data-ro`: device_rail.js fills this page's readings from the loop.
-  The frame is this server's raw-frame route for the camera
-  (/api/devices/<camera>/frame.raw, § "The raw frame"), drawn untransformed:
+  The frame is read from the camera relay and drawn untransformed:
   a loop's values are raw pixels. The page computes nothing from the image
   and writes nothing from the frame.
 #}{% extends "device.html" %}
@@ -77,14 +76,14 @@
   <div class="loop-grid">
     <div class="loop-left">
       {% if picture %}
-      <article class="panel image loop-frame" id="loop-frame" {% if settings.frame_relays.get(frame.camera) %}data-relay-url="{{ settings.frame_relays[frame.camera] }}" data-relay-source="{{ frame.camera }}"{% else %}data-raw-url="{{ root }}/api/devices/{{ frame.camera | urlencode }}/frame.raw"{% endif %} data-x="{{ frame.x }}" data-y="{{ frame.y }}">
+      <article class="panel image loop-frame" id="loop-frame" {% if settings.frame_relays.get(frame.camera) %}data-relay-url="{{ settings.frame_relays[frame.camera] }}" data-relay-source="{{ frame.camera }}"{% endif %} data-x="{{ frame.x }}" data-y="{{ frame.y }}">
         <header>
           <span class="eyebrow">{{ frame.camera }} · raw frame</span>
           <span class="key measured">measured</span>
           <span class="key target">target</span>
           <span class="key crop" id="loop-frame-crop" hidden>recipe's ROI</span>
           <span class="mono dim" id="loop-frame-note"></span>
-          <span class="chip" id="loop-frame-state" data-state="unknown">frame unknown</span>
+          <span class="chip" id="loop-frame-state" data-state="unknown">{{ "frame unknown" if settings.frame_relays.get(frame.camera) else "image unavailable" }}</span>
         </header>
         <div class="viewport" id="loop-viewport"><canvas id="loop-image" aria-label="the camera's raw frame with the loop's measured position and target"></canvas></div>
         <div class="state" data-state="error" id="loop-frame-error" hidden><div class="t">No frame</div><div class="m mono" id="loop-frame-error-text"></div></div>

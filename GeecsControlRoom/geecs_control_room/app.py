@@ -52,13 +52,11 @@ def create_app(
     camera: images.Images | None = None,
     vole: trends.VoleClient | None = None,
 ) -> FastAPI:
-    """Build the app; ``module``, ``vole`` and ``scanner`` default to clients of the settings' URLs, ``camera`` to CA and HTTP."""
+    """Build the app; ``module``, ``vole`` and ``scanner`` default to clients of the settings' URLs, ``camera`` to CA."""
     module = module or ModuleClient(settings.canopy_url, settings.read_key)
     vole = vole or trends.VoleClient(settings.canopy_url, settings.read_key)
-    fetch = None
     if camera is None:
-        fetch = images.HttpFetch()
-        camera = images.Images(images.AiocaCa(), fetch)
+        camera = images.Images(images.AiocaCa())
     if scanner is None and settings.scanner_url:
         scanner = scanner_client(settings.scanner_url)
 
@@ -69,8 +67,6 @@ def create_app(
         await vole.aclose()
         if scanner is not None:
             await scanner.aclose()
-        if fetch is not None:
-            await fetch.aclose()
 
     app = FastAPI(title=settings.title, lifespan=lifespan)
     app.add_middleware(ForwardedPrefixMiddleware)

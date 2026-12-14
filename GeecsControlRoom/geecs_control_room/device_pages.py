@@ -476,8 +476,7 @@ def loop_extras(settings: Settings, kind: str, name: str, body: Optional[dict[st
 def loop_frame(panel: PanelDevices, native: NativeDevices, entry: PanelDevice, axes: list[str]) -> Optional[dict[str, Any]]:  # fmt: skip
     """A loop page's frame: the camera its panel row names and the two axes that are the frame's x and y; ``None`` for a row naming no camera or a loop of one axis. A named device that is no registry camera is a ``problem`` the page says, and it asks for no frame.
 
-    The frame is the camera's raw one (``/api/devices/<camera>/frame.raw``,
-    § "The raw frame": the driver's, before any transform), since a loop's
+    The frame is the camera relay's full frame, before any transform, since a loop's
     values are raw pixels: the page draws it untransformed and puts the
     loop's own values and targets on it. Nothing here reads the camera.
     """

@@ -1,10 +1,7 @@
 {#
   The camera page (GeecsControlRoom/CLAUDE.md § "The device pages"): device.html with the
   camera's component in `kind_component`, every role's table folded below.
-  The default is a 1 Hz binned relay overview where supported, otherwise this server's frame proxy
-  (/api/devices/<name>/frame.jpg: the JPEG the IOC's MJPEG server holds, at
-  the URL the module names for role `image`), or with Raw on, the driver's
-  16-bit frame (relay or frame.raw, before TRANS1 and PROC1) at
+  The camera host relay serves the binned overview at 1 Hz or full Raw at up to
   2 Hz, rotated / flipped here by role `transform`; colour map, levels and
   scale are this viewer's own, per mode. Crosshairs, the analysis ROI and the acquisition
   controls are family roles, each written through the module's put route
@@ -23,7 +20,7 @@
 {%- endmacro %}
 {% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css">{% endblock %}
 {% block kind_component %}
-<div class="camera" id="camera" data-frame-url="{{ root }}/api/devices/{{ name | urlencode }}/frame.jpg" {% if settings.frame_relays.get(name) %}data-relay-url="{{ settings.frame_relays[name] }}" data-relay-source="{{ name }}"{% else %}data-raw-url="{{ root }}/api/devices/{{ name | urlencode }}/frame.raw"{% endif %} data-arrays-url="{{ root }}/api/devices/{{ name | urlencode }}/arrays">
+<div class="camera" id="camera" {% if settings.frame_relays.get(name) %}data-relay-url="{{ settings.frame_relays[name] }}" data-relay-source="{{ name }}"{% endif %} data-arrays-url="{{ root }}/api/devices/{{ name | urlencode }}/arrays">
   <aside class="rail panel-rail">
     {{ P.rail(panel, specs) }}
     <section class="group roi-tools">
@@ -74,17 +71,16 @@
     <article class="panel image">
       <header>
         <span class="eyebrow">image</span>
-        <label class="dim raw-toggle" title="Show the full-resolution sensor frame, at most 2 frames/s"><input type="checkbox" id="raw-mode" autocomplete="off"> Raw</label>
+        <label class="dim raw-toggle" title="Show the full-resolution sensor frame, at most 2 frames/s"><input type="checkbox" id="raw-mode" {% if not settings.frame_relays.get(name) %}disabled{% endif %} autocomplete="off"> Raw</label>
         <span class="mono dim" id="raw-note"></span>
         <span class="mono dim" id="cursor"></span>
         <span class="mono dim" id="zoom-level"></span>
         <button class="btn sm ghost" type="button" id="zoom-fit">Fit</button>
         <button class="btn sm ghost" type="button" id="zoom-one">1:1</button>
-        <span class="chip" id="image-state" data-state="unknown">image unknown</span>
         <span class="mono dim" id="fps"></span>
       </header>
       <div class="viewport" id="viewport"><canvas id="image" aria-label="live camera image"></canvas></div>
-      <div class="state" data-state="error" id="image-error" hidden><div class="t">No frame</div><div class="m mono" id="image-error-text"></div></div>
+      <div class="state" data-state="error" id="image-error" {% if settings.frame_relays.get(name) %}hidden{% endif %}><div class="t">{{ 'No frame' if settings.frame_relays.get(name) else 'image unavailable' }}</div><div class="m mono" id="image-error-text"></div></div>
     </article>
 
     <details class="disc plots" id="plots">
