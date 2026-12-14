@@ -299,7 +299,6 @@ async def _inspect_each(page, client, tiles, seen):
             url, params={"viewer": "bench-other", "form": "full"}
         ) as response:
             assert response.status == 429
-        await page.get_by_label("Color map").select_option("grey")
         assert await page.get_by_role("slider").input_value() == "900"
         await page.get_by_role("slider").fill("800")
         tile_canvas = page.locator(".camera-tile:visible canvas")
