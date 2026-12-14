@@ -422,8 +422,9 @@ AnalysisRecipe                    # One YAML per diagnostic (schema_version 3)
                                   #   per-shot files, a "pva_stack" line does
                                   #   not and records no_data), a camera's
                                   #   sensor_offset (frames placed at the
-                                  #   stack's recorded crop offset, by
-                                  #   core_inputs.sensor_placed), a line's
+                                  #   stack's recorded crop offset, bound
+                                  #   by core_inputs.sensor_placed to the
+                                  #   frames the source selected), a line's
                                   #   loading / scales / units / siblings
   inputs: {name: FrameInput}      # frames/tables the host loads and binds:
                                   #   path | from_scan | table

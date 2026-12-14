@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Mapping
+from typing import Iterable, Mapping
 
 import numpy as np
 from geecs_analysis.engine.compiled import UnsupportedRecipe, CompiledRecipe
@@ -21,7 +21,7 @@ from geecs_analysis.steps.background_frame import BackgroundFrameSpec
 from geecs_data_utils.config_roots import scan_analysis_config
 from geecs_data_utils.frames import Frame
 from geecs_data_utils.io.images import read_imaq_image
-from geecs_data_utils.io.scan_stack import find_stack_file, read_sensor_origin
+from geecs_data_utils.io.scan_stack import ShotRef, find_stack_file, read_sensor_origin
 from geecs_data_utils.io.tables import read_table
 from geecs_data_utils.tables import Table
 
@@ -115,12 +115,12 @@ def prepare_recipe(
     root (``config_roots.scan_analysis_config``); a table that cannot be
     read fails the preparation — there is no fallback.
 
-    A camera recipe with ``input.sensor_offset`` is placed at the crop offset
-    the device's capture stack records (:func:`sensor_placed`).
+    A camera recipe with ``input.sensor_offset`` comes back unplaced
+    (``frame_origin`` None): the origin belongs to the frames actually read,
+    which the caller binds with :func:`sensor_placed` once it has resolved
+    them (``core_scan.prepare_scan``; a preview, from the frame's source).
     """
-    recipe = sensor_placed(
-        document, compile_document(document, allow_file_backgrounds=True), data_dir
-    )
+    recipe = compile_document(document, allow_file_backgrounds=True)
     service = measure_definition(recipe.analysis.measure).service
     if service is not None and not services:
         raise ServicesNotRequested(
@@ -173,32 +173,69 @@ def prepare_recipe(
     )
 
 
-def sensor_placed(
-    document: AnalysisDocument, recipe: CompiledRecipe, data_dir: Path | None
-) -> CompiledRecipe:
-    """The recipe with its frames at the sensor position the scan's stack records.
+class SensorOriginUnknown(UnsupportedRecipe):
+    """A ``sensor_offset`` recipe's frames have no known place on the sensor.
 
-    Only for a camera input with ``sensor_offset`` (compiled with no origin,
-    which no frame runs with): the device folder's capture stack gives it
-    (``read_sensor_origin``: the driver's MinY, MinX when the scan was taken;
-    a binned or reversed stack is refused). One origin serves the whole
-    scan: the stack records one, and a scan's frames come all from its stack
-    or all from per-shot files. Frames from per-shot files (no stack) have
-    no recorded offset and are at ``(0, 0)``. Without a device folder (a
-    context-free preview) there is nothing to read the offset from, and the
-    recipe is refused (:class:`ScanContextRequired`) rather than run in the
-    frame's own pixels.
+    The frames' source decides it (:func:`sensor_placed`): with no source
+    named, or per-shot files beside a capture stack, the recipe is refused
+    rather than run in coordinates it cannot vouch for.
+    """
+
+
+def sensor_placed(recipe: CompiledRecipe, sources: Iterable[Path]) -> CompiledRecipe:
+    """The recipe placed at the sensor position of the frames it will read.
+
+    Only for a ``sensor_offset`` recipe (compiled unplaced); any other is
+    returned as it is. *sources* are the inputs actually selected: a run's
+    resolved references, a preview's frame source(s). The origin is theirs:
+
+    - frames of a capture stack (``ShotRef``): the offset that stack
+      records (``read_sensor_origin``; a binned or reversed stack is
+      refused), one stack only;
+    - per-shot files in a folder with no capture stack: ``(0, 0)``, files
+      recording no offset (the LabVIEW-era frames);
+    - per-shot files beside a capture stack (the run fell back to them,
+      the stack joining no shot): refused. The stack's offset does not
+      describe them and nothing records theirs.
+
+    No source (a context-free preview, or a caller that does not say where
+    its frames came from) is refused too (:class:`SensorOriginUnknown`).
     """
     if not recipe.sensor_offset:
         return recipe
-    if data_dir is None:
-        raise ScanContextRequired(
-            "this recipe reads frames at their sensor offset (input.sensor_offset), "
-            "which needs the scan's capture stack: no scan folder was given"
+    sources = list(sources)
+    if not sources:
+        raise SensorOriginUnknown(
+            "this recipe reads frames at their sensor offset (input.sensor_offset): "
+            "the frames' source (their capture stack) must be given, and none was"
         )
-    stack = find_stack_file(Path(data_dir))
-    origin = (0, 0) if stack is None else read_sensor_origin(stack)
-    logger.debug("%s: frames at sensor origin %s (row, column)", data_dir, origin)
+    stacks = {Path(str(source)) for source in sources if isinstance(source, ShotRef)}
+    files = [Path(source) for source in sources if not isinstance(source, ShotRef)]
+    if stacks and files:
+        raise SensorOriginUnknown(
+            "input.sensor_offset: the frames come from a capture stack and from "
+            "per-shot files at once; their sensor positions cannot be one origin"
+        )
+    if len(stacks) > 1:
+        raise SensorOriginUnknown(
+            f"input.sensor_offset: the frames come from {len(stacks)} capture stacks"
+        )
+    if stacks:
+        (stack,) = stacks
+        origin = read_sensor_origin(stack)
+    else:
+        beside = sorted(
+            {str(found) for f in files if (found := find_stack_file(f.parent))}
+        )
+        if beside:
+            raise SensorOriginUnknown(
+                "input.sensor_offset: the frames are per-shot files, but their folder "
+                f"holds a capture stack ({beside[0]}) that joined none of these shots: "
+                "the stack's offset does not describe the files and nothing records "
+                "theirs"
+            )
+        origin = (0, 0)
+    logger.debug("frames at sensor origin %s (row, column)", origin)
     return replace(recipe, frame_origin=origin)
 
 
