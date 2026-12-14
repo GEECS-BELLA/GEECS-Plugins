@@ -255,10 +255,11 @@ and the readings above the image. Two blocks are the camera's own: the
 **camera ROI**, whose four fields you edit together and apply behind a
 dialog (it changes what every scan with this camera saves), and the
 **display** (colour map, scale, levels), which is yours alone and writes
-nothing. By default the image is the IOC's
-MJPEG display stream: 8-bit and JPEG-compressed, good for watching a beam,
-too coarse for a camera's noise (a dark floor flattens to a few grey levels
-and a single bright pixel smears into a block).
+nothing. Cameras with a configured overview open directly on the relay at up to 1 Hz.
+Each overview pixel shows the peak in its sensor bin. The first frame sets white
+at its 99.9th percentile on each visit until you save a level. Edit **White** to choose a fixed level; the browser
+remembers it for this camera across reloads. Overview, full Raw and MJPEG have
+separate saved levels. Cameras without an overview use the IOC's MJPEG display.
 
 ### Raw view
 
@@ -268,8 +269,7 @@ and a single bright pixel smears into a block).
 
 Tick **Raw** in the image header to see the camera's own frame instead: its
 sensor counts, at full precision, with the colour map, scale and levels applied
-in your browser. Untick it to go back. The page always opens on the MJPEG
-stream; Raw is never remembered. When a relay is configured, Raw and the loop's
+in your browser. Untick it to go back. The full Raw selection lasts until you leave the page. When a relay is configured, Raw and the loop's
 camera display fetch full frames directly from the camera host. A busy relay
 shows its refusal on the page. Other cameras use the Control Room frame route.
 
@@ -299,7 +299,7 @@ megabytes.
 histogram are in counts of the camera's full scale (0–4095 for a 12-bit
 camera), not 0–255. The histogram plot in Raw is the whole raw frame's,
 counted in your browser, so it ignores the IOC's histogram setting and
-range; the MJPEG view plots the IOC's histogram as before. Each view keeps its own levels: what you set in Raw
+range. Overview plots the bin peaks. The MJPEG view plots the IOC's histogram as before. Each view keeps its own levels: what you set in Raw
 does not change the MJPEG view's, and the other way round. **Auto levels**
 puts black and white at the 0.1 and 99.9 percentiles of the frame, and with
 **every frame** ticked it does that on each new frame.

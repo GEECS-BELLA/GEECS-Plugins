@@ -4,15 +4,9 @@
 // module's (window.GeecsDevicePage, from device.js), the values Hare's, every
 // write the module's put route.
 //
-// Frames are PULLED one at a time (never more than one in flight); the loop
-// pauses while the tab is hidden, asks with If-None-Match the held ETag (MJPG1's
-// counter: a 304 is nothing new), and a frame whose X-Frame-Tag is unchanged
-// is not decoded again. Coordinates: image pixels are MJPG1's (roles width and
-// height; the JPEG is stretched over them); view pixels are CSS pixels in the
-// viewport. With Raw on, the driver's 16-bit frame (relay or frame.raw) is polled at
-// 2 Hz instead, rotated / flipped by role `transform` as TRANS1 would, so
-// every overlay keeps MJPEG mode's coordinates; levels are per mode. The rules
-// are camera_rules.js's (tested under node).
+// Mapped cameras open on a 1 Hz peak-binned overview. Full Raw uses the same
+// lease. Unmapped and confirmed full-only cameras open on MJPEG. Relay frames
+// are rotated/flipped into display coordinates for overlays and editing.
 (function () {
   "use strict";
   const P = window.GeecsDevicePage, R = window.GeecsCameraRules, S = window.GeecsScreenRules;
@@ -29,21 +23,23 @@
   const frame = document.createElement("canvas"), fctx = frame.getContext("2d", { willReadFrequently: true });
   const cmapSel = $("cmap"), scaleSel = $("scale"), blackIn = $("level-lo"), whiteIn = $("level-hi"), autoLive = $("auto-live"), rawIn = $("raw-mode");
   // lum: the frame's values (8-bit from the JPEG, 16-bit raw); full: the mode's full scale (255, or the raw frame's)
-  let lut = [], lum = null, fw = 0, fh = 0, iw = 0, ih = 0, full = 255;
+  let lut = [], lum = null, fw = 0, fh = 0, iw = 0, ih = 0, full = box.dataset.relayUrl ? R.ASSUMED_FULL : 255;
   let view = { scale: 1, ox: 0, oy: 0, moved: false }, vw = 0, vh = 0;
-  // raw: the mode (MJPEG by default, never remembered); gen: bumped on every toggle, so an answer of the other mode is dropped
+  // raw: the full-frame toggle (never remembered); gen: bumped on every toggle, so an answer of the other mode is dropped
   let raw = false, gen = 0, rawState = { transform: null }; // the drawn raw frame's transform and full scale (none before the first)
-  rawIn.checked = false; // a browser may restore the box on reload; the page starts in MJPEG, so the box says so
-  const mode = () => (raw ? "raw" : "mjpeg");
+  rawIn.checked = false; // a browser may restore the box on reload; start with the overview or MJPEG
+  let overview = !!box.dataset.relayUrl, geometry = null;
+  const mode = () => raw ? "raw" : overview ? "overview" : "mjpeg";
+  const sensorPixels = () => raw || overview;
   const transformNow = () => R.transformName(P.frame("transform"), P.meta("transform"));
-  const words = () => R.modeWords(raw, rawState);
-  const overlaysOn = () => words().overlays;
+  const words = () => R.modeWords(sensorPixels(), rawState);
+  const overlaysOn = () => !!lum && words().overlays;
 
   // ---- this viewer's display, remembered per camera; the levels per mode, as fractions of its full scale
   let stored = {};
   const buildLut = () => { lut = R.lut(cmapSel.value, scaleSel.value, blackIn.value, whiteIn.value, full); };
-  function save() {
-    stored = { cmap: cmapSel.value, scale: scaleSel.value, auto: autoLive.checked, levels: R.storeLevels(stored, mode(), blackIn.value, whiteIn.value, full) };
+  function save(rememberLevels = true) {
+    stored = { cmap: cmapSel.value, scale: scaleSel.value, auto: autoLive.checked, levels: rememberLevels ? R.storeLevels(stored, mode(), blackIn.value, whiteIn.value, full) : stored.levels };
     try { localStorage.setItem(storeKey, JSON.stringify(stored)); } catch (_) { /* no storage */ }
   }
   // the mode's stored levels into the inputs, whose range is the mode's full scale
@@ -62,7 +58,7 @@
   function autoLevels() {
     if (!lum) return;
     // raw: the held frame's histogram (counted once per frame in takeRaw); MJPEG: the JPEG's, counted here
-    const l = R.autoLevels(raw && rawHist ? rawHist.values : R.histogram(lum, full), full);
+    const l = R.autoLevels(rawHist ? rawHist.values : R.histogram(lum, full), full);
     blackIn.value = l.black; whiteIn.value = l.white;
     buildLut();
   }
@@ -91,15 +87,21 @@
   // rawHist: the drawn raw frame's histogram, full + 1 bins of its transformed values (the plot's and auto-levels')
   let heldRaw = null, rawHist = null;
   function takeRaw(f) {
+    const first = !heldRaw || heldRaw.full !== f.full;
     heldRaw = f;
     const name = transformNow();
+    geometry = f.step > 1 ? R.overviewGeometry(name, f.sw, f.sh, f.step) : null;
     const t = R.transformFrame(name, f.data, f.width, f.height) || { data: f.data, width: f.width, height: f.height };
     rawState = { transform: name, full: f.full, assumed: f.assumed };
     if (f.full !== full) { full = f.full; showLevels(); }
     if (t.width !== fw || t.height !== fh) { fw = frame.width = t.width; fh = frame.height = t.height; }
     lum = t.data;
-    rawHist = { values: R.histogram(lum, full), full };
+    rawHist = { values: R.histogram(lum, full), full, overview: mode() === "overview" };
     if (autoLive.checked) autoLevels();
+    else if (first && mode() === "overview" && !stored.levels?.overview) {
+      whiteIn.value = R.autoLevels(rawHist.values, full).white;
+      buildLut();
+    }
     sized();
     recolour();
     sayMode();
@@ -108,7 +110,7 @@
   // The image's size from the module's roles (MJPG1 ArraySize), checked against the JPEG's shape; raw: the frame's own.
   function sized() {
     if (!lum) return; // between modes: the last frame's geometry holds, so a toggle keeps the view
-    const [nw, nh] = R.imageSize(fw, fh, value("width"), value("height"), raw);
+    const [nw, nh] = geometry ? [geometry.width, geometry.height] : R.imageSize(fw, fh, value("width"), value("height"), raw);
     if (nw !== iw || nh !== ih) { iw = nw; ih = nh; if (!view.moved) fit(); }
   }
 
@@ -124,7 +126,10 @@
     if (!fw) return;
     ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
     ctx.imageSmoothingEnabled = view.scale * dpr < 1; // magnified: square pixels
-    ctx.drawImage(frame, 0, 0, iw, ih);
+    if (geometry) {
+      const {left, top, step} = geometry;
+      ctx.drawImage(frame, left / step, top / step, iw / step, ih / step, 0, 0, iw, ih);
+    } else ctx.drawImage(frame, 0, 0, iw, ih);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (overlaysOn()) for (const layer of layers) layer(ctx);
     $("zoom-level").textContent = Math.round(view.scale * 100) + "%";
@@ -255,8 +260,9 @@
     if (!lum) return;
     const [ix, iy] = toImage(cx, cy).map(Math.floor);
     if (ix < 0 || iy < 0 || ix >= iw || iy >= ih) { $("cursor").textContent = ""; return; }
-    const jx = Math.min(fw - 1, Math.floor((ix * fw) / iw)), jy = Math.min(fh - 1, Math.floor((iy * fh) / ih));
-    $("cursor").textContent = `x ${ix}  y ${iy}  ${words().value} ${lum[jy * fw + jx]}`;
+    const jx = geometry ? Math.floor((ix + geometry.left) / geometry.step) : Math.floor(ix * fw / iw);
+    const jy = geometry ? Math.floor((iy + geometry.top) / geometry.step) : Math.floor(iy * fh / ih);
+    $("cursor").textContent = `x ${ix}  y ${iy}  ${geometry ? "bin peak" : words().value} ${lum[jy * fw + jx]}`;
   }
 
   // ---- the frame loop: one request in flight, latest wins, paused while hidden
@@ -355,19 +361,19 @@
   // The mode's words: the note beside the toggle, the levels' hint, MJPG1's counter chip shown in MJPEG mode only.
   function sayMode() {
     const w = words();
-    $("raw-note").textContent = w.note;
+    $("raw-note").textContent = [overview && !raw ? "Overview · up to 1 Hz" : "", w.note].filter(Boolean).join(" · ");
     $("raw-note").dataset.state = w.overlays ? "" : "degraded";
-    $("levels-hint").textContent = w.hint;
+    $("levels-hint").textContent = overview && !raw ? "Peak-binned sensor counts. This browser remembers the display levels for each camera." : w.hint;
     $("image-state").hidden = !w.counterChip;
   }
   rawIn.addEventListener("change", () => {
-    save(); // the leaving mode's levels
+    if (lum && mode() !== "overview") save();
     raw = rawIn.checked;
     gen++;
     // nothing of the other mode is drawn again: its lum goes, its last picture stays until this mode's first frame
     lum = null; waiting = null; heldRaw = null; rawHist = null; lastTag = null; jpegEtag = null; etag = null; lastRawEtag = null; shown.length = 0;
     rawState = { ...rawState, transform: transformNow() };
-    full = raw ? rawState.full || R.ASSUMED_FULL : 255;
+    full = sensorPixels() ? rawState.full || R.ASSUMED_FULL : 255;
     showLevels();
     sayMode();
     draw();
@@ -378,7 +384,8 @@
   // the rate ages on its own clock, so a request still waiting reads as frames stopping, not as the last rate
   setInterval(() => {
     while (shown.length && shown[0] < performance.now() - 2000) shown.shift();
-    $("fps").textContent = `${(shown.length / 2).toFixed(1)} new frames/s`;
+    const age = heldRaw?.receivedAt === undefined ? "" : ` · frame age ${R.relayFrameAge(heldRaw, performance.now()).toFixed(1)} s`;
+    $("fps").textContent = `${(shown.length / 2).toFixed(1)} new frames/s${age}`;
   }, 500);
 
   // ---- the image chip and the overlays on every change (the readings and the device's errors are the rail's)
@@ -386,8 +393,8 @@
   function refresh() {
     queued = false;
     // the transform changed under a held raw frame: drawn again with the new one (before the first, only said)
-    if (raw && heldRaw && transformNow() !== rawState.transform) takeRaw(heldRaw);
-    else if (raw && !heldRaw) rawState = { ...rawState, transform: transformNow() };
+    if (heldRaw && transformNow() !== rawState.transform) takeRaw(heldRaw);
+    else if (sensorPixels() && !heldRaw) rawState = { ...rawState, transform: transformNow() };
     sayMode();
     const chip = R.imageChip(P.entry("image_counter") ? P.word("image_counter") : "unknown");
     $("image-state").textContent = chip.text;
@@ -401,9 +408,13 @@
 
   // ---- wiring; what camera_controls.js uses
   buildLut();
-  for (const el of [cmapSel, scaleSel, blackIn, whiteIn]) el.addEventListener("change", () => { buildLut(); recolour(); save(); });
-  autoLive.addEventListener("change", save);
-  $("auto-once").addEventListener("click", () => { autoLevels(); recolour(); save(); });
+  for (const el of [cmapSel, scaleSel, blackIn, whiteIn]) el.addEventListener("change", () => {
+    const editLevels = el === blackIn || el === whiteIn;
+    if (editLevels) autoLive.checked = false;
+    buildLut(); recolour(); save(editLevels);
+  });
+  autoLive.addEventListener("change", () => save(!autoLive.checked && !!lum));
+  $("auto-once").addEventListener("click", () => { if (lum) { autoLevels(); recolour(); save(); } });
   $("reset-levels").addEventListener("click", () => { blackIn.value = 0; whiteIn.value = full; scaleSel.value = "linear"; autoLive.checked = false; buildLut(); recolour(); save(); });
   $("roi-show").addEventListener("change", draw);
 
@@ -411,18 +422,44 @@
   // disabled while a list runs, and a refusal drops this viewer's held edits (the image snaps back to the readbacks)
   const write = window.GeecsDeviceWrites.make(P, () => hooks.forEach((f) => f()), () => { held.xh = {}; held.roi = null; draw(); });
   const writeOrSay = write.write, hazardsOf = write.hazardsOf;
-  const W = window.GeecsCameraView = { write: writeOrSay, busy: write.busy, hazardsOf, value, hooks, modes, clicks, layers, toView, redraw: draw, rawHistogram: () => (raw && heldRaw && rawHist ? rawHist : null), frameSize: () => (overlaysOn() ? [iw, ih] : [0, 0]) }; // an unknown transform's geometry is not the ROI's
+  const W = window.GeecsCameraView = { write: writeOrSay, busy: write.busy, hazardsOf, value, hooks, modes, clicks, layers, toView, redraw: draw, displayHistogram: () => rawHist, frameSize: () => (overlaysOn() ? [iw, ih] : [0, 0]) }; // an unknown transform's geometry is not the ROI's
   resize();
   sayMode();
-  loop();
   if (box.dataset.relayUrl) {
-    const updateRelay = GeecsFrameRelayClient.fullView(box, "Camera page", () => raw, f => {
+    let checking = false;
+    async function checkForms() {
+      if (checking || !overview) return;
+      checking = true;
+      // A forbidden overview may be a full-only camera. Confirm its forms
+      // before starting MJPEG. A transient failure can be checked on the next 403.
+      try {
+        const response = await fetch(new URL("../status", box.dataset.relayUrl), {
+          signal: AbortSignal.timeout(3000), credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer"
+        });
+        if (!response.ok) return;
+        const forms = (await response.json()).cameras?.[box.dataset.relaySource]?.forms;
+        if (!Array.isArray(forms) || !forms.includes("full") || forms.includes("overview")) return;
+        overview = false;
+        if (!raw) {
+          heldRaw = rawHist = geometry = lum = null;
+          shown.length = 0;
+          full = 255;
+          showLevels();
+          sayMode();
+        }
+        updateRelay();
+        loop();
+      } catch (_) { /* The refusal remains visible until capability discovery succeeds. */ }
+      finally { checking = false; }
+    }
+    const updateRelay = GeecsFrameRelayClient.deviceView(box, "Camera page", () => raw ? "full" : overview ? "overview" : null, f => {
       if (!heldRaw || f.tag !== heldRaw.tag) shown.push(performance.now());
       takeRaw(f);
-    }, reason => {
+    }, (reason, status) => {
+      if (status === 403 && !raw) checkForms();
       if (reason) failed(reason);
       else $("image-error").hidden = true;
     });
     rawIn.addEventListener("change", updateRelay);
-  } else rawLoop();
+  } else { loop(); rawLoop(); }
 })();

@@ -115,6 +115,14 @@
     if (typeof v === "string") return v;
     return typeof v === "number" && meta && meta.enumChoices && meta.enumChoices[v] !== undefined ? meta.enumChoices[v] : null;
   }
+  // In transformed sensor coordinates a partial edge bin can be at the start.
+  // The difference between padded and true transformed origins is that padding.
+  function overviewGeometry(name, w, h, step) {
+    const at = Object.hasOwn(TRANSFORMS, name) ? TRANSFORMS[name] : TRANSFORMS.None;
+    const [x, y] = at(0, 0, w, h);
+    const [px, py] = at(0, 0, Math.ceil(w / step) * step, Math.ceil(h / step) * step);
+    return {width: SWAPS.has(name) ? h : w, height: SWAPS.has(name) ? w : h, left: px - x, top: py - y, step};
+  }
   // The frame as TRANS1 would hand it on (the MJPEG's, the crosshairs' and the ROI's geometry); null for an unknown name.
   function transformFrame(name, data, w, h) {
     const at = Object.prototype.hasOwnProperty.call(TRANSFORMS, name) ? TRANSFORMS[name] : null;
@@ -332,5 +340,5 @@
     return frame.age + (now - frame.receivedAt) / 1000;
   }
 
-  Object.assign(rules, { crosshairColour, relayFrameAge, MAPS, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, fetchRaw, paint, transformName, transformFrame, modeWords, imageSize, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, imageChip, alarms, hazards, notComputed, histogramPlot, rawIsNew, jpegIsNew, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
+  Object.assign(rules, { overviewGeometry, crosshairColour, relayFrameAge, MAPS, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, fetchRaw, paint, transformName, transformFrame, modeWords, imageSize, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, imageChip, alarms, hazards, notComputed, histogramPlot, rawIsNew, jpegIsNew, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
 })(typeof module === "object" ? module.exports : (window.GeecsCameraRules = {}));

@@ -7,7 +7,7 @@ window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatu
     const version = generation;
     const request = new AbortController();
     pending = request;
-    let reachableUnavailable = false;
+    let reachableUnavailable = false, status;
     let delay = form === "full" ? 500 : 1000;
     const watchdog = setTimeout(() => request.abort(), 6000);
     try {
@@ -25,6 +25,7 @@ window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatu
       const r = await fetch(url, {signal: request.signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer"});
       if (version !== generation) return;
       if (!r.ok) {
+        status = r.status;
         reachableUnavailable = r.status === 503;
         if (r.status === 429) {
           const body = await r.json();
@@ -63,7 +64,7 @@ window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatu
         if (!reachableUnavailable) {
           delay = Math.max(delay, Math.min(30000, 2000 * 2 ** Math.min(failures++, 4)));
         }
-        onStatus(e.message);
+        onStatus(e.message, status);
       }
     } finally {
       clearTimeout(watchdog);
@@ -93,13 +94,13 @@ window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatu
   };
 };
 
-// Full sensor frames for the existing device and loop renderers. A hidden or
+// Device and loop displays share visibility and lease handling. A hidden or
 // navigated-away page releases the viewer; a relay refusal stays on this path.
-window.GeecsFrameRelayClient.fullView = function (box, who, enabled, onFrame, onStatus) {
-  const stream = GeecsFrameRelayClient(box.dataset.relayUrl, box.dataset.relaySource, 1,
+window.GeecsFrameRelayClient.deviceView = function (box, who, selectedForm, onFrame, onStatus) {
+  const stream = GeecsFrameRelayClient(box.dataset.relayUrl, box.dataset.relaySource, 2,
     frame => onFrame({...frame, tag: frame.number}), onStatus, who);
   let open = true;
-  const update = () => stream(open && !document.hidden && enabled() ? "full" : null);
+  const update = () => stream(open && !document.hidden ? selectedForm() : null);
   document.addEventListener("visibilitychange", update);
   window.addEventListener("pagehide", () => { open = false; update(); });
   window.addEventListener("pageshow", () => { open = true; update(); });

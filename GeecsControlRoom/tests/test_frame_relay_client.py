@@ -83,7 +83,7 @@ def test_full_view_releases_and_resumes_only_for_visible_active_pages():
         """
 global.window = global;
 require(process.argv[1]);
-const fullView = GeecsFrameRelayClient.fullView, calls = [], events = {};
+const deviceView = GeecsFrameRelayClient.deviceView, calls = [], events = {};
 global.document = {hidden: false, addEventListener: (type, fn) => events[type] = fn};
 global.addEventListener = document.addEventListener;
 let enabled = false, tag;
@@ -91,8 +91,8 @@ global.GeecsFrameRelayClient = (url, source, bin, receive, status, who) => {
   receive({number: "42"});
   return form => calls.push([form, who]);
 };
-const update = fullView({dataset: {relayUrl: "https://relay.test/frame/CAM", relaySource: "CAM"}},
-  "Loop display", () => enabled, frame => tag = frame.tag, () => {});
+const update = deviceView({dataset: {relayUrl: "https://relay.test/frame/CAM", relaySource: "CAM"}},
+  "Loop display", () => enabled ? "full" : null, frame => tag = frame.tag, () => {});
 enabled = true; update();
 document.hidden = true; events.visibilitychange();
 events.pagehide(); document.hidden = false; events.visibilitychange();
@@ -105,3 +105,32 @@ console.log(JSON.stringify({calls, tag}));
         [form, "Loop display"]
         for form in [None, "full", None, None, None, "full", None]
     ]
+
+
+@needs_node
+@pytest.mark.parametrize("status", [403, 429, 503])
+def test_device_page_can_distinguish_forbidden_form_from_capacity_refusal(status):
+    result = run(
+        "frame_relay_client.js",
+        """
+global.window = global;
+global.crypto = require("node:crypto").webcrypto;
+require(process.argv[1]);
+const status = Number(require("node:fs").readFileSync(0, "utf8"));
+global.fetch = async () => ({
+  ok: false, status, text: async () => "reason",
+  json: async () => ({refused: "stream cap", holders: [{who: "another viewer"}]})
+});
+const select = GeecsFrameRelayClient("https://relay.test/frame/CAM", "CAM", 2,
+  () => {}, (reason, code) => {
+    select(null);
+    console.log(JSON.stringify({reason, code}));
+  }, "Camera page");
+select("overview");
+""",
+        str(status),
+    )
+    assert result["code"] == status
+    assert result["reason"] == (
+        "stream cap · another viewer" if status == 429 else "reason"
+    )

@@ -570,3 +570,27 @@ console.log(JSON.stringify([t.data.constructor.name, Array.from(t.data), t.width
 @needs_node
 def test_a_typed_frame_transforms_as_typed() -> None:
     assert run("camera_rules.js", _TRANSFORM_TYPED) == ["Uint16Array", [3, 0, 4, 40000, 65535, 2], 2, 3]  # fmt: skip
+
+
+@needs_node
+def test_overview_partial_bins_match_every_transformed_sensor_pixel():
+    assert run(
+        "camera_rules.js",
+        """
+const R = require(process.argv[1]);
+const w = 7, h = 5, step = 3, cols = Math.ceil(w/step), rows = Math.ceil(h/step);
+const bins = Uint16Array.from({length: cols*rows}, (_, i) => i);
+const sensor = Uint16Array.from({length: w*h}, (_, i) =>
+  Math.floor(Math.floor(i/w)/step)*cols + Math.floor((i%w)/step));
+for (const name of ["None","Rot90","Rot180","Rot270","Mirror","Rot90Mirror","Rot180Mirror","Rot270Mirror"]) {
+  const g = R.overviewGeometry(name,w,h,step);
+  const pixels = R.transformFrame(name,sensor,w,h), image = R.transformFrame(name,bins,cols,rows);
+  if (g.width !== pixels.width || g.height !== pixels.height) throw Error(name);
+  for (let y = 0; y < g.height; y++) for (let x = 0; x < g.width; x++) {
+    const bin = Math.floor((y+g.top)/step)*image.width + Math.floor((x+g.left)/step);
+    if (image.data[bin] !== pixels.data[y*g.width+x]) throw Error(name);
+  }
+}
+console.log(true);
+""",
+    )
