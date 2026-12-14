@@ -122,9 +122,11 @@ deploy/
   services: Hare's WebSocket for live values, the module's routes for
   verdicts and writes, Vole's buffer for a trend's past (read key, § "The
   trends"). Never import `geecs_canopy`, GeecsBluesky, the
-  portal or the logbook (import contract `control-room-edges`). The camera wall reads pixels directly from the camera host’s frame relay (#1592 rule 3).
+  portal or the logbook (import contract `control-room-edges`). The camera wall, and for a camera configured in `GEECS_CONTROL_ROOM_FRAME_RELAYS`
+  the camera page's Raw mode and the loop page, read pixels directly from the camera
+  host's frame relay (#1592 rule 3; § "The raw frame").
   Other read-only exceptions carry what Hare does not: a camera's
-  frame and its arrays, a trace, and a live analysis's sample are read over Channel Access by this
+  frame (the JPEG, and the raw frame of a camera with no relay configured) and its arrays, a trace, and a live analysis's sample are read over Channel Access by this
   server (`images.py`, `traces.py`, `samples.py`, aioca), **read only**, at the PVs the module's device route
   names (never derived here); CA addressing is the standard `EPICS_CA_*`
   environment from `site.env`, never `config.ini` or GEECS-Core. No write
@@ -988,6 +990,7 @@ The optional read-only camera wall uses the direct GeecsFrameRelay v0.2 binned o
 
 | Key | Meaning |
 |---|---|
+| `GEECS_CONTROL_ROOM_FRAME_RELAYS` | JSON file mapping a camera to its relay's browser-facing frame URL (§ "The raw frame"); unset: every raw frame over CA |
 | `GEECS_CONTROL_ROOM_CAMERA_WALL` | JSON layout path for the optional `/camera-wall` launcher entry |
 | `GEECS_CONTROL_ROOM_EXPERIMENT` | the experiment (unset: `GEECS_EXPERIMENT`) |
 | `GEECS_CONTROL_ROOM_CONFIGS_ROOT` | the configs repo root (unset: `GEECS_CONFIGS_ROOT`) |
