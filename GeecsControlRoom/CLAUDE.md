@@ -343,14 +343,14 @@ successor (§ "The trace").
 
 ## The raw frame
 
-For a camera with a frame relay, both the camera page’s Raw mode and the
-loop page’s camera display request full sensor frames directly from the
+For a camera with a frame relay, both the camera page's Raw mode and the
+loop page's camera display request full sensor frames directly from the
 host. Configure `GEECS_CONTROL_ROOM_FRAME_RELAYS` with the path to a JSON
 object mapping exact camera registry names to browser-facing frame URLs
 (e.g. `{"Cam1":"https://relay.example/frame/Cam1"}`). Include only
 cameras enabled for full frames. A relay refusal stays visible on the
 page. Unmapped cameras use the CA path below. MJPEG mode, plots, and the
-loop’s measurement and control inputs keep their existing sources.
+loop's measurement and control inputs keep their existing sources.
 
 `GET /api/devices/{name}/frame.raw` (`images.py`) and the page's Raw mode
 (`camera.js`, `camera_rules.js`) are one contract, pinned end to end by

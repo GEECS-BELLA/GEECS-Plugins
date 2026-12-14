@@ -1,6 +1,6 @@
 // Browser transport for GeecsFrameRelay's FRAME_CONTRACT.md v0.2.
 "use strict";
-window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatus, who = "Alignment panel") {
+window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatus, who) {
   let viewer, form, token, timer, pending, failures = 0, generation = 0;
   async function poll() {
     if (!form || pending) return;

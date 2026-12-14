@@ -94,14 +94,14 @@ class Settings:
         if browser := env.get(_P + "SCANNER_BROWSER_URL", "").strip():
             links["scanner"] = browser  # the scanner as the browser reaches it
         frame_relays = {}
-        if relay_file := env.get(_P + "FRAME_RELAYS"):
+        if relay_file := env.get(_P + "FRAME_RELAYS", "").strip():
             try:
                 urls = TypeAdapter(dict[str, HttpUrl]).validate_json(
                     Path(relay_file).read_bytes()
                 )
             except (OSError, ValidationError) as exc:
                 raise SettingsError(
-                    "Could not load the configured frame relay directory"
+                    f"Could not read GEECS_CONTROL_ROOM_FRAME_RELAYS file {relay_file!r} as a camera-to-HTTP-URL map"
                 ) from exc
             frame_relays = {name: str(url) for name, url in urls.items()}
         return cls(

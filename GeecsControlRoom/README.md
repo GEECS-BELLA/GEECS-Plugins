@@ -31,6 +31,13 @@ that carries write:
     sudo install -m 0644 <staging>/geecs-control-room.service /etc/systemd/system/
     sudo systemctl daemon-reload && sudo systemctl enable --now geecs-control-room
 
+For the camera page's Raw mode and loop displays, set
+`GEECS_CONTROL_ROOM_FRAME_RELAYS` to a JSON file mapping exact camera registry
+names to their full-frame endpoint, e.g. `{"Cam1":"https://relay.example/frame/Cam1"}`.
+Restart the Control Room after editing it. Check an enabled page's browser
+network requests for the configured relay URL. An omitted or misspelled
+camera name selects the existing frame path through the Control Room.
+
 To enable the four-camera alignment panel, set `GEECS_CONTROL_ROOM_CAMERA_WALL`
 in the unit’s environment to a readable [JSON layout](scripts/camera_wall/wall.example.json).
 Give each tile its camera host’s HTTPS frame URL, trust the relay CA on operator

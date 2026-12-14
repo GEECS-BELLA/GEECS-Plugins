@@ -42,7 +42,7 @@ const setForm = GeecsFrameRelayClient("https://relay.test/frame/CAM", "CAM", 2, 
 }, reason => {
   setForm(null);
   console.log(JSON.stringify({frame, reason, requests}));
-});
+}, "Test viewer");
 setForm("overview");
 """
 
