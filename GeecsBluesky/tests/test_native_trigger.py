@@ -339,8 +339,10 @@ def test_an_enum_whose_readback_disagrees_is_refused_after_the_write() -> None:
 
 def test_a_put_the_ioc_refuses_wrote_nothing_and_a_timed_out_one_is_unknown() -> None:
     """A label outside the record's choices is refused by the IOC: nothing was written."""
+    from aioca import CANothing
+
     ioc = _dg645()
-    ioc.refuse[P + "TriggerSource"] = OSError("ECA_PUTFAIL: bad choice")
+    ioc.refuse[P + "TriggerSource"] = CANothing(P + "TriggerSource", 160)  # ECA_PUTFAIL
     with pytest.raises(NativeTriggerWriteError, match="nothing was written") as info:
         asyncio.run(
             _put("trigger_source", ioc).put("Single shot external rising edges")
@@ -349,6 +351,37 @@ def test_a_put_the_ioc_refuses_wrote_nothing_and_a_timed_out_one_is_unknown() ->
     ioc.refuse[P + "TriggerSource"] = TimeoutError("put timed out")
     with pytest.raises(NativeTriggerWriteError, match="not known") as info:
         asyncio.run(_put("trigger_source", ioc).put("Line"))
+    assert info.value.written is None
+
+
+def test_a_disconnect_after_the_single_shot_is_sent_is_unknown_never_unwritten() -> (
+    None
+):
+    """CA promises nothing after a circuit disconnect: the shot may have fired."""
+    from aioca import CANothing
+
+    ioc = _dg645()
+    fired: list[int] = []
+
+    async def caput(pv: str, value: Any, timeout: float) -> None:
+        fired.append(value)  # the IOC executed *TRG ...
+        raise CANothing(pv, 192)  # ... then the circuit dropped (ECA_DISCONN)
+
+    ioc.caput = caput  # type: ignore[method-assign]
+    with pytest.raises(NativeTriggerWriteError, match="not known") as info:
+        asyncio.run(_put("single_shot", ioc).put("1"))
+    assert fired == [1] and info.value.written is None
+    # a command refused for access, and only that, wrote nothing
+    ioc2 = _dg645()
+    ioc2.refuse[P + "SingleShot"] = CANothing(P + "SingleShot", 376)  # ECA_NOWTACCESS
+    with pytest.raises(NativeTriggerWriteError, match="nothing was written") as info:
+        asyncio.run(_put("single_shot", ioc2).put("1"))
+    assert info.value.written is False
+    ioc2.refuse[P + "SingleShot"] = CANothing(
+        P + "SingleShot", 160
+    )  # PUTFAIL on a command
+    with pytest.raises(NativeTriggerWriteError, match="not known") as info:
+        asyncio.run(_put("single_shot", ioc2).put("1"))
     assert info.value.written is None
 
 

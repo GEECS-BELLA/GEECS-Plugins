@@ -320,6 +320,36 @@ class TestRunSubmitPreflight:
         assert report.refusal is None and report.questions == []
         assert all("U_DG645_ShotControl" not in names for names in probed)
 
+    def test_a_fly_run_naming_no_profile_never_judges_the_default(
+        self, engine, monkeypatch
+    ):
+        """The worker builds no default profile for such a run: a broken default refuses nothing."""
+        monkeypatch.setattr(
+            submit_preflight,
+            "_make_default_resolver",
+            lambda experiment: _FakeResolver(
+                {"HTU-Test": _profile()}, default="HTU-Test"
+            ),
+        )
+        monkeypatch.setattr(
+            submit_preflight,
+            "native_profile_refusal",
+            lambda profile, experiment, resolver: "stale native role",
+        )
+        fly = _preset(
+            plan={"name": "count", "kwargs": {"num": 2, "acquisition": "fly"}}
+        )
+        assert run_submit_preflight(fly, "Undulator").refusal is None
+        # strict uses the default profile, so it is judged; so is a fly run naming it
+        assert (
+            run_submit_preflight(_preset(), "Undulator").refusal == "stale native role"
+        )
+        named = _preset(
+            plan={"name": "count", "kwargs": {"num": 2, "acquisition": "fly"}},
+            trigger_profile="HTU-Test",
+        )
+        assert run_submit_preflight(named, "Undulator").refusal == "stale native role"
+
     def test_every_listed_device_down_is_still_a_question(self, engine, monkeypatch):
         """None needed, all down: the worker refuses the run, so the operator is told."""
         monkeypatch.setattr(

@@ -551,7 +551,10 @@ processing, not the gateway's convergence:
 
 Every write fails at once when the written record goes INVALID. A refusal
 (`NativeTriggerWriteError` for an enum or a command — `written` `False`
-when the IOC refused the put itself, `None` when the put timed out — §8's
+only when the put was provably refused before the record processed (write
+access denied, or an enum value the server rejected), `None` for anything
+else: a timeout, or a circuit disconnect after the request was sent, which
+CA says nothing about, so a single shot may have fired — §8's
 errors for a number) is never retried: a refused `SINGLESHOT` is raised
 untouched, the refire rule.
 

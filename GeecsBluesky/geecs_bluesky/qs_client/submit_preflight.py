@@ -194,8 +194,16 @@ def run_submit_preflight(
         if trigger_profile is not None
         else _resolve_trigger_profile(preset, experiment, resolver)
     )
-    refusal = scan_mode_refusal(item, profile) or native_profile_refusal(
-        profile, experiment, resolver
+    # A fly item naming no profile resolves none at the worker (registry):
+    # the default profile is never built for it, so it is not judged here.
+    unused_default = (
+        item.kwargs.get("acquisition", "strict") == "fly"
+        and item.kwargs.get("trigger_profile") is None
+    )
+    refusal = scan_mode_refusal(item, profile) or (
+        None
+        if unused_default
+        else native_profile_refusal(profile, experiment, resolver)
     )
     if refusal is not None:
         report.refusal = refusal

@@ -328,9 +328,30 @@ class _AiocaBackend:
         return reading, int(reading.severity)
 
 
-def _put_timed_out(exc: BaseException) -> bool:
-    """Whether a failed put is a timeout (the IOC may have written), not a refusal."""
-    return isinstance(exc, TimeoutError) or "timeout" in str(exc).lower()
+#: Channel Access status codes (``caerr.h``) that prove a put was refused
+#: before the record processed: write access denied (checked by the client
+#: before it sends), and a put the server's database rejected (an enum label
+#: outside the record's choices).
+ECA_NOWTACCESS = 376
+ECA_PUTFAIL = 160
+
+
+def _put_outcome(exc: BaseException, kind: str) -> bool | None:
+    """``False`` when a failed put provably wrote nothing, else ``None`` (unknown).
+
+    Only a positive refusal is ``False``: write access denied, or, for an enum,
+    the server rejecting the value.  Anything else — a timeout, a circuit
+    disconnect after the request was sent (CA promises nothing about whether
+    the server processed it), any unrecognised error — is unknown; a command
+    (a single shot) is never ``False`` but for access, since its record
+    executes on any value.
+    """
+    code = getattr(exc, "errorcode", None)
+    if code == ECA_NOWTACCESS:
+        return False
+    if kind == "enum" and code == ECA_PUTFAIL:
+        return False
+    return None
 
 
 class NativeTriggerPut:
@@ -375,7 +396,7 @@ class NativeTriggerPut:
                 value,
                 f"the put to {target.write_pv} failed ({type(exc).__name__}: "
                 f"{' '.join(str(exc).split())})",
-                written=None if _put_timed_out(exc) else False,
+                written=_put_outcome(exc, target.kind),
             ) from exc
         _, severity = await self._ca.get(
             target.write_pv, as_string=True, timeout=CONFIRM_TIMEOUT_S
