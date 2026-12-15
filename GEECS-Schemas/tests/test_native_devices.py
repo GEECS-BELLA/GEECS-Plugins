@@ -550,6 +550,53 @@ def test_a_bad_sensor_is_refused(entry, why) -> None:
         NativeDevices.model_validate({"devices": {"U_Probe": entry}})
 
 
+WFS_RESULTS = [
+    "RoC_RBV",
+    "RoCZernike_RBV",
+    "MeanCurvature_RBV",
+    "SpotsUsed_RBV",
+    "BeamCentroidX_RBV",
+    "BeamCentroidY_RBV",
+]
+
+
+def test_a_wavefront_sensors_results_are_a_sensors_readbacks() -> None:
+    """A sensor may name a wavefront family: its results are row columns (a loop's calibration scan), the family's kind unchanged."""
+    doc = {
+        "devices": {
+            "U_WFS": {
+                "kind": "sensor",
+                "template": "wfs_contract",
+                "readbacks": WFS_RESULTS,
+            }
+        }
+    }
+    from geecs_schemas import Sensor
+
+    wfs = NativeDevices.model_validate(doc).devices["U_WFS"]
+    assert (
+        isinstance(wfs, Sensor)
+        and wfs.readbacks == WFS_RESULTS
+        and wfs.family_template == "wfs_contract"
+    )
+    assert (
+        load_families()["wfs_contract"].kind == "wavefront_sensor"
+    )  # its page and every per-kind rule stay its own
+
+
+@pytest.mark.parametrize(
+    "entry, why",
+    [
+        ({"kind": "sensor", "template": "wfs_contract", "readbacks": ["LowPower_RBV"]}, "has it as a enum"),
+        ({"kind": "sensor", "template": "wfs_contract", "readbacks": ["Exposure"]}, "names no such record"),
+        ({"kind": "aravis_camera", "template": "wfs_contract", "trigger_source": "software"}, "is a 'wavefront_sensor' family, not 'aravis_camera'"),
+    ],
+)  # fmt: skip
+def test_only_a_sensor_takes_a_wavefront_family(entry, why) -> None:
+    with pytest.raises(ValidationError, match=why):
+        NativeDevices.model_validate({"devices": {"U_WFS": entry}})
+
+
 def test_a_gaussmeter_is_no_setpoint_device() -> None:
     """The ls455 family is a sensor's: a setpoint_device entry naming it is refused, so its field is never a settable."""
     entry = {"kind": "setpoint_device", "template": "ls455", "settables": {"rawfield": {}}}  # fmt: skip

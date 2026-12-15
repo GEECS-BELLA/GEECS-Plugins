@@ -346,6 +346,26 @@ def test_a_registry_device_it_cannot_resolve_is_drift_not_a_silent_drop():
     assert "UC_VisaEBeam6" in result.unresolved[0]
 
 
+def test_a_sensor_on_a_wavefront_family_is_resolved_with_the_familys_own_defaults():
+    """A sensor entry naming wfs_contract (GEECS-Schemas' Sensor.FAMILY_KINDS) is no drift; its roles follow the family's kind."""
+    registry = {
+        "U_WFS": {
+            "kind": "sensor",
+            "template": "wfs_contract",
+            "readbacks": ["RoC_RBV"],
+        }
+    }
+    result = native(registry)
+    assert not result.drift and result.unresolved == []
+    # the family's own (detector) defaults, as the panel pass gives today: settings readbacks, no per-frame result
+    assert result.candidates and all(
+        c.pv.startswith("undulator:u_wfs:") for c in result.candidates
+    )
+    assert not [
+        c for c in result.candidates if c.pv.endswith(("RoC_RBV", "MeanCurvature_RBV"))
+    ]
+
+
 def test_a_registry_kind_defaults_to_the_shared_tables_family_whatever_else_is_installed():
     camera = FAMILIES["ad_camera_chain"]
     families = dict(FAMILIES) | {
