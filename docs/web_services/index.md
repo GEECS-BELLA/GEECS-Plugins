@@ -33,8 +33,14 @@ under one `https://` address, and the pages link to each other by name:
 
 `<name>` is your site's. The port addresses keep working. A browser
 warns on the name until the site's certificate authority is trusted on
-that machine, a one-time step your site's runbook describes. The setup
-is in the [Site Profile](../platform/site_profile.md#a-front-door).
+that machine, a one-time step your site's runbook describes. The same
+authority signs each camera host's frame relay, which the page of a
+camera configured with a relay, and the camera wall, fetch frames from
+directly. A frame request cannot
+be clicked through a warning, so on a machine that does not trust it the
+pages load but **the camera images stay blank**. Trusting it once covers
+the relays too. The setup is in the
+[Site Profile](../platform/site_profile.md#a-front-door).
 
 Every service's header, the Control Room's included, carries a **Docs**
 link back to its page here, except the Configurator's, which does not
