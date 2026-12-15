@@ -1103,21 +1103,20 @@ class GeecsCaGateway:
         if channel is None:
             return
         severity = AlarmSeverity.NO_ALARM if connected else AlarmSeverity.MAJOR_ALARM
+        status = AlarmStatus.NO_ALARM if connected else AlarmStatus.COMM
         # Transitions only: the supervisor calls this after every failed
         # reconnect (every 30 s for a device left off), and each write is an
         # archived sample. An unchanged state, and an unchanged count, post
-        # nothing.
-        if (
-            str(channel.value) == ("Connected" if connected else "Disconnected")
-            and channel.severity == severity
-        ):
-            return
+        # nothing; the count is still recomputed, so a failed write heals.
         try:
-            await channel.write(
-                1 if connected else 0,
-                severity=severity,
-                status=AlarmStatus.NO_ALARM if connected else AlarmStatus.COMM,
-            )
+            if not (
+                str(channel.value) == ("Connected" if connected else "Disconnected")
+                and channel.severity == severity
+                and channel.status == status
+            ):
+                await channel.write(
+                    1 if connected else 0, severity=severity, status=status
+                )
             count = self._gateway_status.get(GATEWAY_DEVICES_CONNECTED)
             if count is not None:
                 total = sum(
