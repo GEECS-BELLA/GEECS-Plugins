@@ -20,6 +20,31 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ("pressed: the button of the value read", "pressed", [1, 1], True),
     ("pressed: the other button", "pressed", [0, 1], False),
     ("pressed: unknown presses neither", "pressed", [None, 0], False),
+    (
+        "forbidden overview suggests explicit Raw",
+        "relayMessage",
+        ["Form denied", 403, False],
+        "Form denied · Select Raw to request the full frame.",
+    ),
+    (
+        "forbidden overview without detail",
+        "relayMessage",
+        ["", 403, False],
+        "Overview unavailable · Select Raw to request the full frame.",
+    ),
+    (
+        "forbidden Raw keeps the relay reason",
+        "relayMessage",
+        ["Form denied", 403, True],
+        "Form denied",
+    ),
+    (
+        "capacity refusal keeps the holders",
+        "relayMessage",
+        ["Busy: viewer A", 429, False],
+        "Busy: viewer A",
+    ),
+    ("recovery clears the refusal", "relayMessage", ["", None, False], ""),
     # levels and the colour map
     (
         "levels: white kept above black",
@@ -81,8 +106,8 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     (
         "store: the other mode's kept",
         "storeLevels",
-        [{"levels": {"mjpeg": {"black": 0, "white": 1}}}, "raw", 0, 4095, 4095],
-        {"mjpeg": {"black": 0, "white": 1}, "raw": {"black": 0, "white": 1}},
+        [{"levels": {"overview": {"black": 0, "white": 1}}}, "raw", 0, 4095, 4095],
+        {"overview": {"black": 0, "white": 1}, "raw": {"black": 0, "white": 1}},
     ),
     (
         "stored: an 8-bit white of 255 is the raw full scale, not 255",
@@ -94,8 +119,8 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
         "stored: a 12-bit black of 56 read at 255",
         "storedLevels",
         [
-            {"levels": {"mjpeg": {"black": 56 / 4095, "white": 4000 / 4095}}},
-            "mjpeg",
+            {"levels": {"overview": {"black": 56 / 4095, "white": 4000 / 4095}}},
+            "overview",
             255,
         ],
         {"black": 3, "white": 249},
@@ -103,14 +128,8 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     (
         "stored: nothing for the mode is 0 to full scale",
         "storedLevels",
-        [{"levels": {"mjpeg": {"black": 0.5, "white": 1}}}, "raw", 4095],
+        [{"levels": {"overview": {"black": 0.5, "white": 1}}}, "raw", 4095],
         {"black": 0, "white": 4095},
-    ),
-    (
-        "stored: the JPEG's levels from before modes",
-        "storedLevels",
-        [{"black": "10", "white": "200"}, "mjpeg", 255],
-        {"black": 10, "white": 200},
     ),
     (
         "stored: the JPEG's old levels never reach raw",
@@ -169,79 +188,44 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ),
     # the toggle's words
     (
-        "mode words: MJPEG",
-        "modeWords",
-        [False],
-        {
-            "note": "",
-            "hint": "The 8-bit stream, stretched in this browser: nothing is written to the camera.",
-            "value": "level",
-            "counterChip": True,
-            "overlays": True,
-        },
-    ),
-    (
         "mode words: raw, untransformed, full scale read",
         "modeWords",
-        [True, {"transform": "None", "full": 4095, "assumed": False}],
+        [{"transform": "None", "full": 4095, "assumed": False}],
         {
             "note": "full scale 4095",
             "hint": RAW_HINT,
             "value": "counts",
-            "counterChip": False,
             "overlays": True,
         },
     ),
     (
         "mode words: raw, full scale assumed",
         "modeWords",
-        [True, {"transform": "Rot90", "full": 4095, "assumed": True}],
+        [{"transform": "Rot90", "full": 4095, "assumed": True}],
         {
             "note": "Rot90 applied · 4095 · full scale assumed",
             "hint": RAW_HINT,
             "value": "counts",
-            "counterChip": False,
             "overlays": True,
         },
     ),
     (
         "mode words: raw, transform unknown hides the overlays",
         "modeWords",
-        [True, {"transform": None, "full": 4095, "assumed": False}],
+        [{"transform": None, "full": 4095, "assumed": False}],
         {
             "note": "rotate / flip unknown: the driver's frame as is, overlays hidden · full scale 4095",
             "hint": RAW_HINT,
             "value": "counts",
-            "counterChip": False,
             "overlays": False,
         },
     ),
-    (
-        "size: a raw frame is its served size",
-        "imageSize",
-        [1600, 1200, 2592, 2048, True],
-        [1600, 1200],
-    ),
-    # the JPEG stretched over MJPG1's size when the shapes agree
-    ("size: unread is the JPEG's", "imageSize", [640, 480, None, None], [640, 480]),
     ("gesture: a completed pointer commits", "gestureEnds", ["pointerup"], "commit"),
     (
         "gesture: a cancelled pointer discards",
         "gestureEnds",
         ["pointercancel"],
         "discard",
-    ),
-    (
-        "size: a scaled JPEG takes the IOC's size",
-        "imageSize",
-        [1600, 130, 2448, 200],
-        [2448, 200],
-    ),
-    (
-        "size: a disagreeing shape keeps the JPEG's",
-        "imageSize",
-        [960, 1200, 1280, 1024],
-        [960, 1200],
     ),
     # the view
     ("view: image to view", "toView", [V0, 3, 4], [16, 28]),
@@ -337,18 +321,6 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ),  # fmt: skip
     # words
     (
-        "image chip: stale",
-        "imageChip",
-        ["stale"],
-        {"text": "image stale", "word": "stale"},
-    ),
-    (
-        "image chip: silent is unknown",
-        "imageChip",
-        [None],
-        {"text": "image unknown", "word": "unknown"},
-    ),  # fmt: skip
-    (
         "alarms: the module's error verdicts by label",
         "alarms",
         [
@@ -413,33 +385,6 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
         [None, None, None, None, None],
         {"values": [], "lo": 0, "step": 0, "empty": False},
     ),  # fmt: skip
-    # the raw loop draws a new representation: the counter, or the full scale landing under the same counter
-    (
-        "raw is new: the same ETag is not",
-        "rawIsNew",
-        ['"7;4095"', '"7;4095"', '"7"'],
-        False,
-    ),  # fmt: skip
-    (
-        "raw is new: the scale landing is",
-        "rawIsNew",
-        ['"7;4095"', '"7"', '"7"'],
-        True,
-    ),  # fmt: skip
-    (
-        "raw is new: the counter moving is",
-        "rawIsNew",
-        ['"8;4095"', '"7;4095"', '"8"'],
-        True,
-    ),  # fmt: skip
-    ("raw is new: no tag is always", "rawIsNew", ['"7"', '"7"', None], True),
-    ("raw is new: no ETag is always", "rawIsNew", [None, None, '"7"'], True),
-    # the MJPEG loop decodes new bytes only (frames/s counts these); a 304 never reaches it
-    ("jpeg is new: the same tag is not", "jpegIsNew", ["0a1b2c3d", "0a1b2c3d"], False),
-    ("jpeg is new: a new tag is", "jpegIsNew", ["0a1b2c3d", "ffffffff"], True),
-    ("jpeg is new: the first is", "jpegIsNew", ["0a1b2c3d", None], True),
-    ("jpeg is new: no tag is always", "jpegIsNew", [None, None], True),
-    ("jpeg answer: 304 is nothing new", "rawAnswer", [304], "same"),
     # both loops ask conditionally once an ETag is held
     ("if-none-match: the held ETag", "ifNoneMatch", ['"3"'], {"If-None-Match": '"3"'}),
     ("if-none-match: none held, none sent", "ifNoneMatch", [None], {}),
@@ -544,9 +489,9 @@ def test_the_decode_of_a_frame_and_its_refusals() -> None:
 _ROUND_TRIP = """
 const R = require(process.argv[1]);
 // stored in one mode at its scale, read back in each mode at each scale
-const s = { levels: R.storeLevels({ levels: R.storeLevels({}, "mjpeg", 3, 255, 255) }, "raw", 56, 4000, 4095) };
+const s = { levels: R.storeLevels({ levels: R.storeLevels({}, "overview", 3, 255, 255) }, "raw", 56, 4000, 4095) };
 console.log(JSON.stringify({
-  mjpeg: R.storedLevels(s, "mjpeg", 255),
+  overview: R.storedLevels(s, "overview", 255),
   raw: R.storedLevels(s, "raw", 4095),
   raw16: R.storedLevels(s, "raw", 65535),
 }));
@@ -556,7 +501,7 @@ console.log(JSON.stringify({
 @needs_node
 def test_levels_round_trip_as_fractions_between_the_scales() -> None:
     got = run("camera_rules.js", _ROUND_TRIP)
-    assert got == {"mjpeg": {"black": 3, "white": 255}, "raw": {"black": 56, "white": 4000}, "raw16": {"black": 896, "white": 64015}}  # fmt: skip
+    assert got == {"overview": {"black": 3, "white": 255}, "raw": {"black": 56, "white": 4000}, "raw16": {"black": 896, "white": 64015}}  # fmt: skip
 
 
 _TRANSFORM_TYPED = """

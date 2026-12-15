@@ -5,7 +5,7 @@
 // write the module's put route.
 //
 // Mapped cameras open on a 1 Hz peak-binned overview. Full Raw uses the same
-// lease. Unmapped and confirmed full-only cameras open on MJPEG. Relay frames
+// lease. Relay frames
 // are rotated/flipped into display coordinates for overlays and editing.
 (function () {
   "use strict";
@@ -13,26 +13,23 @@
   const box = document.getElementById("camera");
   if (!P || !box) return;
   const $ = (id) => document.getElementById(id);
-  const KIT = JSON.parse($("kit-state").textContent);
   const value = (role) => { const f = P.frame(role); return f ? f.value : undefined; };
-  const MAX_FPS = 10, HOLD_MS = 2000, GRAB_PX = 9, EDGE_PX = 6;
-  const FRAME_TIMEOUT_MS = 5000; // a frame request past this is abandoned: the loop never waits on a stalled connection
+  const HOLD_MS = 2000, GRAB_PX = 9, EDGE_PX = 6;
   const storeKey = `geecs-control-room:${P.name}:display`;
 
   const viewport = $("viewport"), canvas = $("image"), ctx = canvas.getContext("2d");
   const frame = document.createElement("canvas"), fctx = frame.getContext("2d", { willReadFrequently: true });
   const cmapSel = $("cmap"), scaleSel = $("scale"), blackIn = $("level-lo"), whiteIn = $("level-hi"), autoLive = $("auto-live"), rawIn = $("raw-mode");
-  // lum: the frame's values (8-bit from the JPEG, 16-bit raw); full: the mode's full scale (255, or the raw frame's)
-  let lut = [], lum = null, fw = 0, fh = 0, iw = 0, ih = 0, full = box.dataset.relayUrl ? R.ASSUMED_FULL : 255;
+  // lum: the frame's values (16-bit sensor counts); full: the mode's full scale (from the relay)
+  let lut = [], lum = null, fw = 0, fh = 0, iw = 0, ih = 0, full = R.ASSUMED_FULL;
   let view = { scale: 1, ox: 0, oy: 0, moved: false }, vw = 0, vh = 0;
-  // raw: the full-frame toggle (never remembered); gen: bumped on every toggle, so an answer of the other mode is dropped
-  let raw = false, gen = 0, rawState = { transform: null }; // the drawn raw frame's transform and full scale (none before the first)
-  rawIn.checked = false; // a browser may restore the box on reload; start with the overview or MJPEG
-  let overview = !!box.dataset.relayUrl, geometry = null;
-  const mode = () => raw ? "raw" : overview ? "overview" : "mjpeg";
-  const sensorPixels = () => raw || overview;
+  // raw: the full-frame toggle (never remembered)
+  let raw = false, rawState = { transform: null }; // the drawn raw frame's transform and full scale (none before the first)
+  rawIn.checked = false; // a browser may restore the box on reload; start with the overview
+  let geometry = null;
+  const mode = () => raw ? "raw" : "overview";
   const transformNow = () => R.transformName(P.frame("transform"), P.meta("transform"));
-  const words = () => R.modeWords(sensorPixels(), rawState);
+  const words = () => R.modeWords(rawState);
   const overlaysOn = () => !!lum && words().overlays;
 
   // ---- this viewer's display, remembered per camera; the levels per mode, as fractions of its full scale
@@ -57,7 +54,6 @@
 
   function autoLevels() {
     if (!lum) return;
-    // raw: the held frame's histogram (counted once per frame in takeRaw); MJPEG: the JPEG's, counted here
     const l = R.autoLevels(rawHist ? rawHist.values : R.histogram(lum, full), full);
     blackIn.value = l.black; whiteIn.value = l.white;
     buildLut();
@@ -69,18 +65,6 @@
     R.paint(lum, full, lut, img.data);
     fctx.putImageData(img, 0, 0);
     draw();
-  }
-
-  function takeFrame(bitmap) {
-    if (bitmap.width !== fw || bitmap.height !== fh) { fw = frame.width = bitmap.width; fh = frame.height = bitmap.height; }
-    fctx.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    const px = fctx.getImageData(0, 0, fw, fh).data;
-    if (!lum || lum.length !== fw * fh) lum = new Uint8Array(fw * fh);
-    for (let i = 0, j = 0; i < lum.length; i++, j += 4) lum[i] = px[j];
-    if (autoLive.checked) autoLevels();
-    sized();
-    recolour();
   }
 
   // The driver's frame, rotated / flipped as TRANS1 would (an unknown transform: as is, the overlays hidden).
@@ -107,10 +91,10 @@
     sayMode();
   }
 
-  // The image's size from the module's roles (MJPG1 ArraySize), checked against the JPEG's shape; raw: the frame's own.
+  // Overview pixels cover bins in sensor coordinates; full frames have one value per pixel.
   function sized() {
     if (!lum) return; // between modes: the last frame's geometry holds, so a toggle keeps the view
-    const [nw, nh] = geometry ? [geometry.width, geometry.height] : R.imageSize(fw, fh, value("width"), value("height"), raw);
+    const [nw, nh] = geometry ? [geometry.width, geometry.height] : [fw, fh];
     if (nw !== iw || nh !== ih) { iw = nw; ih = nh; if (!view.moved) fit(); }
   }
 
@@ -267,118 +251,25 @@
 
   // ---- the frame loop: one request in flight, latest wins, paused while hidden
   const shown = [];
-  // lastTag: the drawn JPEG's X-Frame-Tag; jpegEtag: the last answer's ETag (none while the counter is unread)
-  let lastTag = null, jpegEtag = null, waiting = null, drawing = false;
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const visible = () => new Promise((r) => {
-    if (!document.hidden) return r();
-    document.addEventListener("visibilitychange", function on() { if (!document.hidden) { document.removeEventListener("visibilitychange", on); r(); } });
-  });
-  async function drawLatest() {
-    if (drawing) return;
-    drawing = true;
-    try {
-      while (waiting) {
-        const blob = waiting, g = gen;
-        waiting = null;
-        const bitmap = await createImageBitmap(blob);
-        if (g !== gen) { bitmap.close(); continue; } // toggled while decoding: not this mode's frame
-        takeFrame(bitmap); $("image-error").hidden = true; shown.push(performance.now());
-      }
-    } catch (e) {
-      $("image-error-text").textContent = "the frame could not be decoded: " + (e.message || e);
-      $("image-error").hidden = false;
-      lastTag = null; jpegEtag = null; // the next ask fetches the bytes again, never a 304 with nothing drawn
-    } finally { drawing = false; }
-  }
-  // the two loops wait out the other mode; a toggle wakes them
-  const toggled = [];
-  const untilToggle = () => new Promise((r) => toggled.push(r));
   const failed = (e) => { $("image-error-text").textContent = String(e.message || e); $("image-error").hidden = false; };
-  async function loop() {
-    for (;;) {
-      while (raw) await untilToggle();
-      await visible();
-      if (raw) continue;
-      const t0 = performance.now(), g = gen;
-      try {
-        const got = await R.within(FRAME_TIMEOUT_MS, async (signal) => {
-          const r = await fetch(box.dataset.frameUrl, { cache: "no-store", headers: R.ifNoneMatch(jpegEtag), signal });
-          const answer = R.rawAnswer(r.status);
-          if (answer === "same") return null;
-          if (answer === "error") { let d = `answered ${r.status}`; try { d = (await r.json()).detail || d; } catch (_) { /* not JSON */ } throw new Error(d); }
-          return [r.headers.get("ETag"), r.headers.get("X-Frame-Tag"), await r.blob()];
-        });
-        if (g !== gen) continue; // toggled while asking
-        $("image-error").hidden = true; // a good answer ends a transport error, new frame or not (a decode failure says so again)
-        if (got) {
-          const [e, tag, blob] = got;
-          jpegEtag = e;
-          if (R.jpegIsNew(tag, lastTag)) { lastTag = tag; waiting = blob; drawLatest(); }
-        }
-      } catch (e) {
-        if (g !== gen) continue;
-        jpegEtag = null; // the next ask is a full one
-        failed(e);
-        await sleep(1000);
-      }
-      await sleep(Math.max(0, 1000 / MAX_FPS - (performance.now() - t0)));
-    }
-  }
-
-  // ---- the raw loop: 2 Hz, If-None-Match the held ETag; a 304 is "nothing new", never the error branch
-  const RAW_PERIOD_MS = 500, RAW_TIMEOUT_MS = 5000;
-  let etag = null, lastRawEtag = null;
-  async function rawLoop() {
-    for (;;) {
-      while (!raw) await untilToggle();
-      await visible();
-      const t0 = performance.now(), g = gen;
-      try {
-        const got = await R.within(RAW_TIMEOUT_MS, (signal) => R.fetchRaw(fetch, box.dataset.rawUrl, etag, signal));
-        if (g !== gen) continue;
-        $("image-error").hidden = true;
-        if (got) {
-          etag = got[0];
-          const f = got[1];
-          // deduped on the representation: the same tag with a full scale newly read is drawn again at that scale
-          if (R.rawIsNew(etag, lastRawEtag, f.tag)) {
-            const moved = f.tag === null || !heldRaw || f.tag !== heldRaw.tag;
-            lastRawEtag = etag; takeRaw(f);
-            if (moved) shown.push(performance.now()); // the rate counts new frames, not a scale landing
-          }
-        }
-      } catch (e) {
-        if (g !== gen) continue;
-        etag = null; // the next ask is a full one
-        failed(e);
-        await sleep(1000);
-      }
-      await sleep(Math.max(0, RAW_PERIOD_MS - (performance.now() - t0)));
-    }
-  }
-
-  // The mode's words: the note beside the toggle, the levels' hint, MJPG1's counter chip shown in MJPEG mode only.
+  // The mode's words: the note beside the toggle, the levels' hint.
   function sayMode() {
     const w = words();
-    $("raw-note").textContent = [overview && !raw ? "Overview · up to 1 Hz" : "", w.note].filter(Boolean).join(" · ");
+    $("raw-note").textContent = [box.dataset.relayUrl && !raw ? "Overview · up to 1 Hz" : "", w.note].filter(Boolean).join(" · ");
     $("raw-note").dataset.state = w.overlays ? "" : "degraded";
-    $("levels-hint").textContent = overview && !raw ? "Peak-binned sensor counts. This browser remembers the display levels for each camera." : w.hint;
-    $("image-state").hidden = !w.counterChip;
+    $("levels-hint").textContent = box.dataset.relayUrl && !raw ? "Peak-binned sensor counts. This browser remembers the display levels for each camera." : w.hint;
   }
   rawIn.addEventListener("change", () => {
     if (lum && mode() !== "overview") save();
     raw = rawIn.checked;
-    gen++;
     // nothing of the other mode is drawn again: its lum goes, its last picture stays until this mode's first frame
-    lum = null; waiting = null; heldRaw = null; rawHist = null; lastTag = null; jpegEtag = null; etag = null; lastRawEtag = null; shown.length = 0;
+    lum = null; heldRaw = null; rawHist = null; geometry = null; shown.length = 0;
     rawState = { ...rawState, transform: transformNow() };
-    full = sensorPixels() ? rawState.full || R.ASSUMED_FULL : 255;
+    full = rawState.full || R.ASSUMED_FULL;
     showLevels();
     sayMode();
     draw();
     $("image-error").hidden = true;
-    toggled.splice(0).forEach((r) => r());
     modes.forEach((f) => f()); // the plots drawn from this mode's histogram now, not at their next poll
   });
   // the rate ages on its own clock, so a request still waiting reads as frames stopping, not as the last rate
@@ -388,17 +279,14 @@
     $("fps").textContent = `${(shown.length / 2).toFixed(1)} new frames/s${age}`;
   }, 500);
 
-  // ---- the image chip and the overlays on every change (the readings and the device's errors are the rail's)
+  // ---- update overlays on every change (the readings and the device's errors are the rail's)
   let queued = false;
   function refresh() {
     queued = false;
     // the transform changed under a held raw frame: drawn again with the new one (before the first, only said)
     if (heldRaw && transformNow() !== rawState.transform) takeRaw(heldRaw);
-    else if (sensorPixels() && !heldRaw) rawState = { ...rawState, transform: transformNow() };
+    else if (!heldRaw) rawState = { ...rawState, transform: transformNow() };
     sayMode();
-    const chip = R.imageChip(P.entry("image_counter") ? P.word("image_counter") : "unknown");
-    $("image-state").textContent = chip.text;
-    $("image-state").dataset.state = KIT[chip.word] || "unknown";
     sized();
     draw();
     hooks.forEach((f) => f());
@@ -426,40 +314,14 @@
   resize();
   sayMode();
   if (box.dataset.relayUrl) {
-    let checking = false;
-    async function checkForms() {
-      if (checking || !overview) return;
-      checking = true;
-      // A forbidden overview may be a full-only camera. Confirm its forms
-      // before starting MJPEG. A transient failure can be checked on the next 403.
-      try {
-        const response = await fetch(new URL("../status", box.dataset.relayUrl), {
-          signal: AbortSignal.timeout(3000), credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer"
-        });
-        if (!response.ok) return;
-        const forms = (await response.json()).cameras?.[box.dataset.relaySource]?.forms;
-        if (!Array.isArray(forms) || !forms.includes("full") || forms.includes("overview")) return;
-        overview = false;
-        if (!raw) {
-          heldRaw = rawHist = geometry = lum = null;
-          shown.length = 0;
-          full = 255;
-          showLevels();
-          sayMode();
-        }
-        updateRelay();
-        loop();
-      } catch (_) { /* The refusal remains visible until capability discovery succeeds. */ }
-      finally { checking = false; }
-    }
-    const updateRelay = GeecsFrameRelayClient.deviceView(box, "Camera page", () => raw ? "full" : overview ? "overview" : null, f => {
+    const updateRelay = GeecsFrameRelayClient.deviceView(box, "Camera page", () => raw ? "full" : "overview", f => {
       if (!heldRaw || f.tag !== heldRaw.tag) shown.push(performance.now());
       takeRaw(f);
     }, (reason, status) => {
-      if (status === 403 && !raw) checkForms();
-      if (reason) failed(reason);
+      const message = R.relayMessage(reason, status, raw);
+      if (message) failed(message);
       else $("image-error").hidden = true;
     });
     rawIn.addEventListener("change", updateRelay);
-  } else { loop(); rawLoop(); }
+  }
 })();

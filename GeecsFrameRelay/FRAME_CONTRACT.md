@@ -4,8 +4,7 @@ What a camera host's frame relay serves to a viewer: one frame of one
 camera, over HTTP, in the form and at the rate the camera's settings allow.
 This page is the contract; `tests/test_contract.py` pins every table below
 against the code (`geecs_frame_relay.contract`), so a change to one fails
-until the other follows. Version 0 is the Control Room's `frame.raw`
-(`GeecsControlRoom/CLAUDE.md`, "The raw frame"), which this does not change.
+until the other follows. Version 0 described the retired Control Room `frame.raw` endpoint.
 
 The plan and its rules are GEECS-Plugins #1592 ("Rules"). What 0.2
 changed from 0.1 is at the end of this page. Not in 0.2: processed frames
