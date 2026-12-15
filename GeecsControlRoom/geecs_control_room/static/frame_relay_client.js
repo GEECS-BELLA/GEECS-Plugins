@@ -96,12 +96,15 @@ window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatu
 
 // Device and loop displays share visibility and lease handling. A hidden or
 // navigated-away page releases the viewer; a relay refusal stays on this path.
+// So does a page that pauses its frames (`data-frames-paused` on the box, said
+// with a `geecs:frames` event on the document: a wavefront sensor's map views).
 window.GeecsFrameRelayClient.deviceView = function (box, who, selectedForm, onFrame, onStatus) {
   const stream = GeecsFrameRelayClient(box.dataset.relayUrl, box.dataset.relaySource, 2,
     frame => onFrame({...frame, tag: frame.number}), onStatus, who);
   let open = true;
-  const update = () => stream(open && !document.hidden ? selectedForm() : null);
+  const update = () => stream(open && !document.hidden && !box.dataset.framesPaused ? selectedForm() : null);
   document.addEventListener("visibilitychange", update);
+  document.addEventListener("geecs:frames", update);
   window.addEventListener("pagehide", () => { open = false; update(); });
   window.addEventListener("pageshow", () => { open = true; update(); });
   update();

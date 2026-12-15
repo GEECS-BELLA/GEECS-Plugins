@@ -329,6 +329,61 @@ puts black and white at the 0.1 and 99.9 percentiles of the frame, and with
 
 Nothing in Raw writes to the camera.
 
+## The wavefront sensor page
+
+A Shack-Hartmann wavefront sensor's page (`/device/wavefront/<name>`) is the
+camera page with the sensor's own controls and readings: **Acquisition**,
+the **Pupil** the fit uses, and **Analysis** (the Zernike order, the
+reference) in the rail; the curvature, the spots found and used, the beam on
+the sensor and the warnings above the image. The image is the sensor's spot
+field.
+
+Above the image, **View** chooses what the image box shows:
+
+- **Spot field**: the sensor's camera image, as on any camera page. Every
+  visit opens here.
+- **Wavefront**: the wavefront at each lenslet, in micrometres, one cell per
+  lenslet. The colours run from one hue through a neutral at zero to a
+  second hue, so the sign reads at a glance; a lenslet with no value (no
+  spot, outside the pupil, no fit) is left blank.
+- **Intensity**: the light in each lenslet's spot, in counts, pale to
+  strong. A lenslet where no spot was accepted is left blank.
+
+![The Wavefront view in the light theme, on synthetic data (defocus and tilt in a round pupil): the view choice, Hold scale, the range and the grid in the header, a cell's value on hover](assets/control_room_22_wavefront_map_light.png)
+
+![The Intensity view in the dark theme, on synthetic data (a Gaussian beam in a round pupil)](assets/control_room_23_intensity_map_dark.png)
+
+**Reading a map.** Row 0 of the sensor's lenslets is at the top, as in the
+spot field, and the cells are square. The axes are millimetres from the
+centre of the lenslet grid (lenslet column and row while the page cannot
+read the lenslet pitch), with y growing downwards like the rows. Hover over
+a cell for its place and value. Drag to zoom, double-click for the whole
+map; the zoom is kept when you switch between Wavefront and Intensity. The
+header shows the colour range, the size of the lenslet grid
+(`47 × 35 lenslets` at full frame, fewer in a smaller region) and a chip
+with the state of the sensor's analysis: `analysis stale` means the map on
+screen is the last one the sensor made, not a new one.
+
+**The colour range** follows the data: every new map is rescaled, the
+wavefront symmetric about zero out to its largest magnitude and the
+intensity from zero to its largest value. Tick **Hold scale** to keep the
+range as it is now, so that a change in the beam shows as a change in
+colour and not as a change of scale; a value beyond a held range is drawn
+in the scale's end colour. Untick it to rescale again. The held range is
+yours alone, per view, and is forgotten when you leave the page.
+
+**When there is no map.** `No map: the sensor has no analysed frame` means
+the sensor's arrays do not fill its lenslet grid: the sensor is not
+acquiring, the frame could not be analysed, or you caught it between two
+regions (the next read a second later puts the map back). The line under it
+says what the page saw. `No map` on a red ground is a read that failed, with
+the reason.
+
+A map is read about once a second while it is on screen, and not at all
+while the tab is hidden or the spot field is showing. While a map is on
+screen the page stops asking for camera frames; they start again when you
+choose **Spot field**. Nothing in these views writes to the sensor.
+
 ## The trace page
 
 A trace's page (`/device/trace/<name>`) is one page for every device whose

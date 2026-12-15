@@ -396,9 +396,11 @@ def test_a_wavefront_sensor_is_the_camera_page_under_a_kind_of_its_own() -> None
 
     family = load_families()["wfs_contract"]
     assert kind_of("wfs_contract") == "wavefront"
-    assert (
-        KINDS["wavefront"].template == KINDS["camera"].template == "device_camera.html"
-    )
+    # the kind's own template is the camera's with the kind's views added (tests/test_wavefront_maps.py)
+    assert KINDS["camera"].template == "device_camera.html"
+    assert KINDS["wavefront"].template == "device_wavefront.html"
+    extends = '{% extends "device_camera.html" %}'
+    assert extends in (Path(__file__).parents[1] / "geecs_control_room/templates/device_wavefront.html").read_text()  # fmt: skip
     # a kind of its own: nothing keyed by the camera kind (its ROI's roles, a registry entry) reaches it
     assert family.kind == "wavefront_sensor" and "wavefront" not in OWN_ROLES
     body = {"roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": None} for r in family.roles]}  # fmt: skip

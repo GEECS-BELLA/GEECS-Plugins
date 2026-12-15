@@ -270,9 +270,13 @@
   // lastTag: the drawn JPEG's X-Frame-Tag; jpegEtag: the last answer's ETag (none while the counter is unread)
   let lastTag = null, jpegEtag = null, waiting = null, drawing = false;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // away: the tab hidden, or the frames paused by a view that draws something else in the image's place
+  // (`data-frames-paused` on the box, said with a `geecs:frames` event: a wavefront sensor's maps, wavefront_maps.js)
+  const away = () => document.hidden || !!box.dataset.framesPaused, AWAY = ["visibilitychange", "geecs:frames"];
   const visible = () => new Promise((r) => {
-    if (!document.hidden) return r();
-    document.addEventListener("visibilitychange", function on() { if (!document.hidden) { document.removeEventListener("visibilitychange", on); r(); } });
+    if (!away()) return r();
+    const on = () => { if (!away()) { AWAY.forEach((t) => document.removeEventListener(t, on)); r(); } };
+    AWAY.forEach((t) => document.addEventListener(t, on));
   });
   async function drawLatest() {
     if (drawing) return;

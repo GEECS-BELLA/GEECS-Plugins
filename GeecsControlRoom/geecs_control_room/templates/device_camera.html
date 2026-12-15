@@ -70,7 +70,7 @@
   <div class="pane">
     {{ P.readings(panel, specs) }}
     <div class="alarms" id="alarms"></div>
-
+{% block image_views %}{# a kind's own views of the image, above it (device_wavefront.html); a camera has none #}{% endblock %}
     <article class="panel image">
       <header>
         <span class="eyebrow">image</span>

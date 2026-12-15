@@ -75,6 +75,10 @@ geecs_control_room/
                     lineouts and histogram; the Raw toggle (frame.raw at 2 Hz, rotated / flipped by role
                     `transform` as TRANS1 would, levels per mode as fractions of the full scale);
                     device.js's GeecsDevicePage gives it the roles, values, words
+  static/wavefront_maps.js, wavefront_maps_rules.js, wavefront_maps.css   a wavefront sensor's map views
+                    (device_wavefront.html: the camera's template with the kind's view choice above the image): the
+                    wavefront and the lenslets' light as Plotly heatmaps from /arrays, asked only while a map shows,
+                    the spot field's frames paused meanwhile; the rules pure (§ "The device pages", the map views)
   traces.py         a trace (/api/devices/{name}/trace?y=: the family's axis role (`axis_of`) and an array
                     it draws, `[channels, samples]` by its `channels_by`, float32 LE gzip framed, held on
                     its `fresh_by` counter with ETag/304; § "The trace" below), over CA through Images' cache
@@ -108,7 +112,7 @@ geecs_control_room/
   templates/        base.html (every page's shell; `crumbs` the trail after the brand), screen.html (EVERY screen), device.html (every
                     device page: header with the operator, the hazard dialog, the folded role tables, and by default
                     the settables page; a kind with a data component fills `kind_component`: device_camera.html the
-                    camera's, device_trace.html the trace's, device_loop.html the loop's page: the picture left, tabs right), _panel.html (the rail's macros: control, tweak, rail,
+                    camera's (device_wavefront.html: the same, with a wavefront sensor's views in its `image_views` block), device_trace.html the trace's, device_loop.html the loop's page: the picture left, tabs right), _panel.html (the rail's macros: control, tweak, rail,
                     readings, trends, hazard_dialog; one copy), the pages
 examples/sim_bench.yaml   the worked example: the geecs-epics simulator bench's four devices
 docs/             the example rendered live (the PR's screenshots)
@@ -354,7 +358,9 @@ successor (§ "The trace").
 
 **A wavefront sensor is the camera page under a kind of its own.** The kind
 word `wavefront` (family kind `wavefront_sensor`, `wfs_contract`:
-geecs-epics' wavefront-sensor contract) draws `device_camera.html`: its
+geecs-epics' wavefront-sensor contract) draws `device_wavefront.html`,
+which is `device_camera.html` with the kind's own views in its one empty
+block (`image_views`, the map views below): its
 spot field is MJPG1 and ARR on the driver's frames with `FullScale`, the
 suffixes `ad_camera_chain` uses, so `frame.jpg` and `frame.raw` find it by
 the same role names; its rail and readings are the sensor's own (the
@@ -365,12 +371,78 @@ this IOC has neither `cam1` nor a run lock, so none of its roles is
 `locked` (the module refuses every write to a locked role of a family with
 no `lock` role). The page still draws the sections a wavefront sensor has
 no roles for, as it does for any camera that lacks them: the Camera ROI
-and Analysis ROI controls disabled, the plots saying "no profile" over a
-404 from `/arrays`, Raw with "rotate / flip unknown… overlays hidden" (no
+and Analysis ROI controls disabled, the plots saying "no profile" (the
+answer from `/arrays` holds the sensor's two maps and no profile; a 404
+for a sensor that omits them), Raw with "rotate / flip unknown… overlays hidden" (no
 `transform` role), and the Camera ROI's hint about a run holding the
-camera, which does not apply (no run lock). A view of its own (the
-wavefront, the lenslet intensities) is a template for this kind, never a
-branch in the camera's. It is a panel device only (`panel_devices.yaml`).
+camera, which does not apply (no run lock). A view of its own is the
+kind's template, never a branch in the camera's. It is a panel device only
+(`panel_devices.yaml`).
+
+**Its map views** (`device_wavefront.html`, `wavefront_maps.js`,
+`wavefront_maps_rules.js`): on a device that serves `wavefront_map`, a
+choice above the image between **Spot field** (the camera page's image,
+the view every visit opens on), **Wavefront** and **Intensity** (offered
+where the device serves `intensity_map`). A device that omits
+`wavefront_map` gets the camera page byte for byte, and a camera's page
+never loads any of it (`test_wavefront_maps.py`).
+
+- **The data is the family's two on-request arrays**, one value per
+  lenslet, row-major, row 0 first, `lenslets_y` rows of `lenslets_x`:
+  `wavefront_map` (µm; NaN where a lenslet has no value: no spot, outside
+  the pupil, no fit) and `intensity_map` (counts; 0 where no spot was
+  accepted); both empty on a frame with no analysis. They need no route of
+  their own: `/api/devices/{name}/arrays` serves every on-request array
+  (NaN as `null`), and the page asks it once a second **only while a map
+  shows and the tab is visible**. The grid and `lenslet_pitch` are the
+  page's values from Hare, like every value.
+- **Never a wrong picture.** An array that is missing, empty, or not
+  `lenslets_x × lenslets_y` long (a region change read between the two
+  sources, the counts not read yet) is the pane's `empty` state, "No map:
+  the sensor has no analysed frame", with what the page saw under it; a
+  refused or silent route is `error` with the route's words. The plot is
+  out of sight in both, and the answer held is dropped when the view or
+  the tab goes, so a map from earlier is never shown as now.
+- **The drawing** is a Plotly heatmap through the theme's template
+  (`GeecsWebTheme/CLAUDE.md` § "Line plots are Plotly"; the cartesian
+  bundle has `heatmap`): a cell per lenslet with a hairline between cells,
+  equal aspect, row 0 at the top as the spot field is drawn, a colour bar
+  titled with the role's label and units, the cell's place and value on
+  hover. The axes are millimetres from the grid's centre where
+  `lenslet_pitch` is read, else the lenslet's column and row; y grows down
+  the rows (the page claims no sign convention of the sensor's). Blank
+  cells (the wavefront's nulls, the light's zeros) show the plot's ground.
+- **The colours are tokens**, read when drawn and again on `geecs:theme`:
+  the wavefront diverges `--trace-6` / `--rule` / `--trace-4` about zero
+  (teal and ochre in every palette: two hues no palette makes red, since a
+  red cell reads as an alarm, and that stay apart for a colour-blind
+  viewer), the light runs `--rule` to `--trace-5`. The neutral is
+  `--rule`, never the surface, so a cell at zero is still a cell.
+- **The range** is this viewer's own, written nowhere: rescaled on every
+  update (the wavefront symmetric about zero out to its largest magnitude,
+  the light from 0 to its largest value), or with **Hold scale** the range
+  last drawn, per view, until unticked (unticked on every load). The
+  viewer's zoom is kept across updates and between the two maps of one
+  grid.
+- **Under a map the spot field asks for no frame.** `wavefront_maps.js`
+  marks the camera's box `data-frames-paused` and says so with a
+  `geecs:frames` event on the document; `camera.js`'s two loops
+  (`visible()`) and the relay's lease (`frame_relay_client.js`
+  `deviceView`) wait on it exactly as they wait on a hidden tab, and go on
+  when Spot field is chosen again. The image panel and the lineouts are
+  out of sight meanwhile. Neither script knows about the maps: any view
+  that takes the image's place pauses the frames the same way.
+- **The chip beside the map** is the module's word for `count`, the
+  analysis's frame counter: the arrays carry no counter of their own (the
+  roles have no `fresh_by`: nothing monitors them), so a map of a stopped
+  analysis is said to be `stale` there, never judged by the page.
+- **Rules with rows**: `wavefront_maps_rules.js` (the reshape and its
+  refusals, what a view leaves blank, the two ranges and Hold, the axes,
+  the heatmap) in `test_wavefront_maps_rules_js.py`, which also runs
+  `wavefront_maps.js` itself over a fake page (asked only while shown, the
+  states, Hold, the pause and its event); the page, the route's JSON
+  through the rules, the relay's lease and `camera.js`'s loops under a map
+  in `test_wavefront_maps.py`.
 
 ## The raw frame
 
