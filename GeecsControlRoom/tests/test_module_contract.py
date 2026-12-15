@@ -188,9 +188,10 @@ async def test_a_button_applies_a_setup_and_the_page_reads_its_run(room) -> None
     assert page.status_code == 200 and 'data-action="park"' in page.text
     listed = {p["name"]: p for p in (await room.client.get("/api/actions")).json()["plans"]}  # fmt: skip
     # every field screen.js and the setups page (setups.js) read from a listed setup
-    assert {"name", "description", "steps", "hazardSteps", "running"} <= set(listed["park"])  # fmt: skip
+    assert {"name", "description", "steps", "hazardSteps", "digest", "running"} <= set(listed["park"])  # fmt: skip
     assert listed["broken"]["problem"]
-    started = await room.client.post("/api/actions/park/run", json={"operator": "ann"})
+    # the digest of the setup as shown travels through, and binds the run to it
+    started = await room.client.post("/api/actions/park/run", json={"operator": "ann", "digest": listed["park"]["digest"]})  # fmt: skip
     assert started.status_code == 202
     for _ in range(100):
         run = (

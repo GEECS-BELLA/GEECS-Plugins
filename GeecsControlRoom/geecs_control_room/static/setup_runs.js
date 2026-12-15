@@ -43,9 +43,12 @@
     }
 
     // Sent once: the module's status and answer (202 and the run, or its refusal); a lost answer throws.
-    async function start(plan, operator, confirm) {
+    // `digest`: the list's for the setup as the operator was shown it. The module
+    // refuses a confirm without one (428 confirm_unbound) and a run whose setup or
+    // hazard steps changed since (409 setup_changed), before any write.
+    async function start(plan, operator, confirm, digest) {
       const r = await fetch(`${root}/api/actions/${encodeURIComponent(plan)}/run`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operator, confirm }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(digest ? { operator, confirm, digest } : { operator, confirm }),
       });
       const body = await r.json();
       if (r.status === 202) track(plan, body);

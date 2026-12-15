@@ -3,10 +3,12 @@
 // steps, Apply and the run step by step. Apply always asks once (a list
 // makes the wrong choice one click away): the setup's description, its step
 // count and its hazard steps, then the run is sent once with the header's
-// operator (the name every surface shares). `confirm` is sent only for the
-// hazard steps the dialog showed, so a hazard the module finds since is
-// refused (428) and asked again; while the module cannot say which steps
-// are hazards, Apply waits. The run is the module's,
+// operator (the name every surface shares) and the list's digest of the
+// setup the dialog showed: its steps and its hazard steps. The module
+// recomputes it before any write and refuses a setup or a hazard changed
+// since (409 setup_changed), so a confirm never covers a step it did not
+// show; `confirm` is sent only when hazard steps were shown. While the
+// module cannot say which steps are hazards, Apply waits. The run is the module's,
 // polled until it ends, with Stop while it runs; the page never retries. The
 // chosen setup is kept in the URL's #fragment, so a reload or a shared link
 // opens on it. The rules are screen_rules.js's (tested under node).
@@ -112,9 +114,10 @@
     draw();
     try {
       // the hazard confirm only for the hazards shown: a hazard the module finds since asks again (428)
-      const { status, body } = await setups.start(plan.name, operator, R.hazardLines(plan).length > 0);
+      const { status, body } = await setups.start(plan.name, operator, R.hazardLines(plan).length > 0, plan.digest);
       if (status === 202) outcome("");
       else outcome(R.refusalWord(status), body.code, body.detail);
+      if (body.code === "setup_changed") await setups.readPlans(); // show what changed before the next Apply
     } catch (err) {
       outcome("unknown", "no_answer", "read the run before running it again");
     }

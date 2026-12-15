@@ -163,7 +163,7 @@
     el.dataset.busy = "1";
     drawAction(el);
     try {
-      const { status, body } = await setups.start(plan.name, operator, asked);
+      const { status, body } = await setups.start(plan.name, operator, asked, plan.digest);
       if (status === 202) outcome(el, "");
       else outcome(el, R.refusalWord(status), body.code, body.detail);
     } catch (err) {

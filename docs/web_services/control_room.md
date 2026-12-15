@@ -235,7 +235,9 @@ a single write. The button's word follows the run:
 | `lost` | The module no longer knows the run (it restarted). The journal says what was written. |
 
 Only one run of a plan at a time: pressing it again while it runs is
-refused (`409 already_running`).
+refused (`409 already_running`). A confirm covers the setup as it was shown:
+one changed since is refused before any write (`409 setup_changed`); press
+again to see and confirm the new version.
 
 ![An action running](assets/control_room_06_action_running.jpg)
 
@@ -250,7 +252,11 @@ its description, its step count and its hazard steps. Name yourself in the
 header, then press **Apply**. The page asks once, always (on a list the wrong
 setup is one click away). While the module cannot say which steps are
 hazards (it could not read its devices), the page says "hazards unknown" and
-Apply waits. Then the module runs it exactly as a [setup
+Apply waits. Your answer covers the setup exactly as the dialog showed it: if
+the setup or its hazard steps changed while you looked (someone saved it in
+the configurator, a hazard was added to the policy), the module refuses the
+run before writing anything (`denied · setup_changed`) and the page shows the
+new version to confirm. Then the module runs it exactly as a [setup
 button](#setup-buttons) would: every set through the same checks as a single
 write (your grant for the device, the hazard confirm, a camera's run lock,
 the bounds), each written to the journal. The word beside Apply follows the

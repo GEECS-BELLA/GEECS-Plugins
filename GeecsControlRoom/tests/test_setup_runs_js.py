@@ -45,7 +45,7 @@ global.fetch = async (url, opts = {}) => {
 
   // a run started once: the operator and confirm sent, the run tracked
   answers["POST /room/api/actions/b/run"] = [202, { id: "r1", plan: "b", state: "running", steps: [{ index: 1, state: "running" }] }];
-  const started = await s.start("b", "ann", true);
+  const started = await s.start("b", "ann", true, "d1");
   out.started = [started.status, s.run("b").id, sent[sent.length - 1]];
 
   // a refusal: the status and body back, nothing tracked
@@ -98,7 +98,7 @@ def test_the_library_is_the_modules_in_its_order_with_a_run_started_elsewhere(ou
 def test_a_run_is_sent_once_with_the_operator_and_tracked(out) -> None:
     status, run_id, request = out["started"]
     assert status == 202 and run_id == "r1"
-    assert request == ["POST", "/room/api/actions/b/run", {"operator": "ann", "confirm": True}]  # fmt: skip
+    assert request == ["POST", "/room/api/actions/b/run", {"operator": "ann", "confirm": True, "digest": "d1"}]  # fmt: skip
 
 
 @needs_node

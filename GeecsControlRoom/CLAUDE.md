@@ -200,10 +200,13 @@ deploy/
   with no file to edit), the chosen one's description, step count and
   hazard steps, Apply and the run step by step with Stop. Apply always asks
   once, hazard steps or not (a list puts the wrong choice one click away),
-  and sends `confirm` only for the hazard steps it showed, so a hazard the
-  module finds since is refused (428) and asked again; while the module
-  cannot say (`hazardSteps` null: its devices unread) Apply waits, never
-  reading null as none. A screen button and the page share one run client
+  and sends the list's `digest` of the setup it showed (its steps and its
+  hazard steps), with `confirm` only when it showed hazard steps; the
+  module recomputes the digest before any write and refuses a setup or a
+  hazard changed since (409 `setup_changed`; the page re-reads the list),
+  so a confirm never covers a step the operator was not shown. While the
+  module cannot say (`hazardSteps` null: its devices unread) Apply waits,
+  never reading null as none. A screen button sends the digest too. A screen button and the page share one run client
   (`setup_runs.js`): the run is the module's, applied through its gates,
   and neither page retries. The scanner's Setups panel is the other
   executor (the queue path, serialized with scans). Its configurator links (the chosen

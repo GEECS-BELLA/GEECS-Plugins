@@ -30,8 +30,8 @@ const document = { body: { dataset: { root: "" } }, getElementById: (id) => ids[
   querySelector: (s) => (s === "main.setups" ? main : s === ".ws .dot" ? dot : null), createElement: (t) => el(t) };
 const PLANS = [
   { name: "A", description: "unknown hazards", steps: 1, hazardSteps: null },
-  { name: "B", description: "no hazards", steps: 2, hazardSteps: [] },
-  { name: "C", description: "one hazard", steps: 1, hazardSteps: [{ index: 1, device: "U_PLC", role: "do2", value: 1 }] },
+  { name: "B", description: "no hazards", steps: 2, hazardSteps: [], digest: "dB" },
+  { name: "C", description: "one hazard", steps: 1, hazardSteps: [{ index: 1, device: "U_PLC", role: "do2", value: 1 }], digest: "dC" },
 ];
 const posts = [];
 const fetch = async (url, opts = {}) => {
@@ -97,9 +97,10 @@ def test_the_edit_link_opens_the_chosen_setup(out) -> None:
 
 
 @needs_node
-def test_apply_always_asks_and_confirms_only_the_hazards_it_showed(out) -> None:
+def test_apply_always_asks_and_names_the_setup_it_showed(out) -> None:
+    """The list's digest goes with every run: the module refuses one whose setup or hazards changed since (409)."""
     assert out["asked"] == ["", "Hazard step 1: U_PLC · do2 ← 1"]  # asked for both
     assert out["posts"] == [
-        ["/api/actions/B/run", {"operator": "ann", "confirm": False}],
-        ["/api/actions/C/run", {"operator": "ann", "confirm": True}],
+        ["/api/actions/B/run", {"operator": "ann", "confirm": False, "digest": "dB"}],
+        ["/api/actions/C/run", {"operator": "ann", "confirm": True, "digest": "dC"}],
     ]
