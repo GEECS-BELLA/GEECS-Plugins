@@ -1,7 +1,7 @@
 """
 Writes a .bat file to symlink all the folders within badger-plugins to the conda virtual environment location for
 badger.  Make sure that your conda environment is specified in setup_Xopt-GEECS.bat
-(the default is 'C:/Users/loasis.LOASIS/AppData/Local/anaconda3/env/Xopt-GEECS')
+(the default is 'C:/Users/<user>/AppData/Local/anaconda3/env/Xopt-GEECS')
 
 -Chris
 """
