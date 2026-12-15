@@ -8,8 +8,9 @@ section's arrays, so nothing on the page asks the ``arrays`` route but a map
 that shows). The two maps are the family's on-request arrays, so the
 ``arrays`` route serves them with no code of their own: its JSON is reshaped
 here by ``wavefront_maps_rules.js`` under node, the server and the page pinned
-against each other. While a map shows, the spot field asks for no frame: the
-relay's lease (``frame_relay_client.js``'s ``deviceView``) is released, run under node.
+against each other. While a map shows, the spot field asks for no frame:
+``camera.js`` gives the theme's relay client (``deviceView``) no form, so the
+lease is released, both run under node.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from geecs_schemas import load_families
+from geecs_web_theme import static_dir
 
 from geecs_control_room import device_pages
 from geecs_control_room.app import create_app
@@ -30,7 +32,7 @@ from geecs_control_room.module_client import ModuleClient
 from geecs_control_room.settings import Settings
 from geecs_web_theme.testing import node_available
 
-from tests._node import STATIC, needs_node, run
+from tests._node import needs_node, run
 from tests.test_images import Env
 
 MAPS = ("wavefront_map", "intensity_map")
@@ -296,26 +298,62 @@ console.log(JSON.stringify([say("wavefront", "wavefront_map"), say("intensity", 
 
 # ---- while a map shows, the spot field asks for no frame
 
-_RELAY = """
-global.window = global;
-require(process.argv[1]);
-const calls = [], events = {};
-global.document = { hidden: false, addEventListener: (type, fn) => { events[type] = fn; } };
-global.addEventListener = () => {};
-global.GeecsFrameRelayClient = Object.assign(() => (form) => calls.push(form), { deviceView: GeecsFrameRelayClient.deviceView });
-const box = { dataset: { relayUrl: "https://relay.test/frame/wfs1", relaySource: "wfs1" } };
-GeecsFrameRelayClient.deviceView(box, "Camera page", () => "overview", () => {}, () => {});
-box.dataset.framesPaused = "1"; events["geecs:frames"]();          // a map shows: the lease is released
-document.hidden = true; events.visibilitychange();                   // and stays released under a hidden tab
-document.hidden = false; events.visibilitychange();                  // or a tab shown again
-delete box.dataset.framesPaused; events["geecs:frames"]();          // the spot field again: the form is asked for
-console.log(JSON.stringify(calls));
+# The real camera.js in a VM over a fake page with a relay, and the theme's real relay client: its `deviceView`
+# (the visibility and lease handling) drives a recording stream in place of the transport. Every element and
+# canvas context is the harness's.
+_CAMERA = r"""
+const vm = require("vm"), fs = require("fs"), path = require("path");
+const dir = path.dirname(process.argv[1]), theme = fs.readFileSync(0, "utf8").trim(); // the theme's static folder, on stdin
+const anything = () => new Proxy(function () {}, { get: (t, k) => (k === "data" ? new Uint8ClampedArray(4) : k === Symbol.toPrimitive ? () => 0 : anything()), apply: () => anything() });
+function el(props = {}) {
+  const on = {};
+  return Object.assign({ dataset: {}, style: {}, hidden: false, textContent: "", value: "0", checked: false, width: 0, height: 0, clientWidth: 640, clientHeight: 480,
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, closest: () => el(), querySelector: () => null, querySelectorAll: () => [],
+    addEventListener(t, f) { (on[t] = on[t] || []).push(f); }, fire(t) { (on[t] || []).forEach((f) => f()); },
+    getContext: () => anything(), getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 480 }), setPointerCapture() {} }, props);
+}
+const box = el({ dataset: { relayUrl: "https://relay.test/frame/wfs1", relaySource: "wfs1", arraysUrl: "/api/devices/wfs1/arrays" } });
+const ids = { camera: box };
+const listeners = {}, forms = [];
+const listen = (t, f) => { (listeners[t] = listeners[t] || []).push(f); };
+const say = (t) => (listeners[t] || []).forEach((f) => f());
+const page = { console, performance: { now: () => 0 }, localStorage: { getItem: () => null, setItem() {} }, devicePixelRatio: 1, screen: {},
+  document: { hidden: false, body: el(), getElementById: (id) => ids[id] || (ids[id] = el()), createElement: () => el(), querySelector: () => null, querySelectorAll: () => [], addEventListener: listen },
+  addEventListener: listen, ResizeObserver: class { observe() {} }, getComputedStyle: () => ({ getPropertyValue: () => "", maxHeight: "600px" }),
+  requestAnimationFrame() {}, setInterval() {}, setTimeout() {}, clearTimeout() {},
+  GeecsCameraRules: require(path.join(dir, "camera_rules.js")), GeecsScreenRules: {}, GeecsFrameViewer: { ...globalThis.GeecsFrameViewer, create: () => anything() },
+  GeecsDevicePage: { name: "wfs1", frame: () => undefined, meta: () => ({}), entry: () => undefined, view: () => ({ ok: true, roles: {} }), word: () => "unknown", on() {} },
+  GeecsDeviceWrites: { make: () => ({ write: async () => true, busy: () => false, hazardsOf: () => [] }) } };
+page.window = page; // a browser's window is its global object
+const ctx = vm.createContext(page);
+vm.runInContext(fs.readFileSync(path.join(theme, "frame_relay_client.js"), "utf8"), ctx);
+// the theme's own deviceView over a stream that records each form asked (null: the lease released)
+const deviceView = page.GeecsFrameRelayClient.deviceView;
+page.GeecsFrameRelayClient = Object.assign(() => (form) => { if (form !== forms[forms.length - 1]) forms.push(form); }, { deviceView });
+vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
+const pause = (on) => { if (on) box.dataset.framesPaused = "1"; else delete box.dataset.framesPaused; say("geecs:frames"); };
+const raw = (on) => { ids["raw-mode"].checked = on; ids["raw-mode"].fire("change"); };
+const out = { opened: forms.slice() };                      // the spot field: the overview's lease
+pause(true); out.paused = forms.slice();                    // a map shows: released
+page.document.hidden = true; say("visibilitychange"); page.document.hidden = false; say("visibilitychange");
+raw(true);
+out.stillPaused = forms.slice();                            // a tab shown again, or Raw ticked, under the map: still none
+pause(false); out.resumed = forms.slice();                  // the spot field again: the form the page wants now
+raw(false); pause(true); pause(false);
+out.again = forms.slice();
+console.log(JSON.stringify(out));
 """
 
 
 @needs_node
 def test_the_relays_lease_is_released_while_a_map_shows() -> None:
-    assert run("frame_relay_client.js", _RELAY) == ["overview", None, None, None, "overview"]  # fmt: skip
+    """``camera.js`` gives the theme's ``deviceView`` no form while the box is marked paused, and asks again on ``geecs:frames``."""
+    page = run("camera.js", _CAMERA, str(static_dir()))
+    assert page["opened"] == ["overview"]
+    assert page["paused"] == ["overview", None]
+    assert page["stillPaused"] == ["overview", None]
+    assert page["resumed"] == ["overview", None, "full"]
+    assert page["again"] == ["overview", None, "full", "overview", None, "overview"]
 
 
 # The real camera_controls.js in a VM over a fake page, with and without the lineouts section (`#plots`): its
@@ -323,7 +361,7 @@ def test_the_relays_lease_is_released_while_a_map_shows() -> None:
 _CONTROLS = r"""
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const dir = path.dirname(process.argv[1]);
-const section = process.argv[2] === "with";
+const section = fs.readFileSync(0, "utf8").trim() === "with";
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 function el(props = {}) {
   return Object.assign({ dataset: {}, style: {}, hidden: false, open: true, textContent: "", value: "0", checked: false, disabled: false, title: "", clientWidth: 0, clientHeight: 0,
@@ -352,13 +390,7 @@ const ctx = vm.createContext({ window, document, fetch, console, getComputedStyl
 
 @needs_node
 def test_camera_controls_ask_the_arrays_route_only_where_the_page_has_the_lineouts_section() -> None:  # fmt: skip
-    import subprocess
-
-    def controls(section: str) -> dict[str, Any]:
-        done = subprocess.run(["node", "-e", _CONTROLS, str(STATIC / "camera_controls.js"), section], capture_output=True, text=True, check=True, timeout=10)  # fmt: skip
-        return json.loads(done.stdout)
-
-    camera, sensor = controls("with"), controls("without")
+    camera, sensor = (run("camera_controls.js", _CONTROLS, section) for section in ("with", "without"))  # fmt: skip
     # a camera's page: the section's poll (every 0.5 s while open), its redraw on a mode change, the lineout cursor
     assert camera == camera | {"threw": None, "intervals": [500], "asked": 1, "modes": 1, "layers": 1, "clicks": 1}  # fmt: skip
     # a wavefront sensor's page has no such section: nothing thrown, nothing asked, no cursor

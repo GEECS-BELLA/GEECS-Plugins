@@ -50,3 +50,11 @@ footer { padding: .6rem 1.5rem; color: var(--slate); font-size: .875rem; }
   border: 2px solid transparent; border-radius: 3px; background: transparent; }
 .select-region[aria-pressed="true"] { border-color: var(--accent); }
 .select-region:focus-visible { outline: 2px dashed var(--accent); outline-offset: 2px; }
+
+.frame-viewer { box-sizing: border-box; height: 100%; padding: 12px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.frame-heading,.frame-tools { display: flex; align-items: center; gap: 14px; }
+.frame-heading { justify-content: space-between; }
+.frame-heading span { color: var(--slate); }
+.frame-graph { flex: 1; min-height: 0; }
+.frame-tools input { width: 5em; }
+.frame-graph canvas { width: 100%; height: 100%; }

@@ -363,7 +363,10 @@ directory, then restart the unit. The existing front door strips `/canopy/` and 
 operator URL starts with `/canopy/screens/`. The Control Room owns the
 separate `/screens/{name}` URLs for YAML screens. Supply `config.json` beside
 `operator.html` with the browser base path, experiment and display read key
-as described in GeecsScreens/AUTHORING.md. Keep it out of source control.
+as described in GeecsScreens/AUTHORING.md. For camera widgets, use its
+“Camera images” staging command to populate `frameRelays` from the canonical
+Control Room relay file. Refresh that field when the registered URLs change.
+Keep the generated config out of source control.
 For rollback, restore the previous bundle and its matching config, then
 open a representative experiment screen in the pinned viewer on the sim.
 

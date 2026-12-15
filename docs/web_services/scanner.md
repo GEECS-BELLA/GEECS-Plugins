@@ -17,7 +17,8 @@ can be submitted headlessly from a script with identical results.
 
 The scanner is a service on the services box (systemd unit `geecs-scanner`,
 port **8300**), beside the [Data Portal](data_portal.md) (8200) and the
-[logbook](logbook.md) (8400) — one bookmark each. Nothing is installed on an operator machine: open
+[logbook](logbook.md) (8400) — one bookmark each. Nothing is installed on an operator machine (it trusts
+the site's certificate authority once: [Operator surfaces](index.md)): open
 `http://<services-box>:8300/` in a browser on the lab network. The host and
 the other services are on the [fleet map](../platform/fleet_map.md).
 

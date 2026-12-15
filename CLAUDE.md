@@ -35,6 +35,11 @@ tooling. Python packages use **Poetry**. The GeecsScreens frontend uses pnpm.
 ## Repository Map
 
 One line per package; its own `CLAUDE.md` holds the detail and the rules.
+Operating the fleet (what runs where; deploying, restarting, checking or
+troubleshooting a service) starts at `docs/platform/fleet_map.md`, whose
+Runbook column is the runbook index, with `docs/platform/site_profile.md`
+(what a site configures), `docs/web_services/` (the operator's view) and
+`/fleet-status` (what is actually running).
 
 | Package | Layer | Description |
 |---|---|---|
@@ -54,7 +59,7 @@ One line per package; its own `CLAUDE.md` holds the detail and the rules.
 | `GEECS-DataPortal/` | application | Scan browser (`geecs-data-portal`, :8200): day → scan → metadata, plots (`/plot`), images; read-only except explicit analysis runs, the logbook send and plot settings |
 | `GeecsLogbook/` | application | The logbook (`geecs-logbook`, :8400): a scans book over scan folders and an ops book; a day is a query, not a document. Successor to LogMaker4GoogleDocs |
 | `GeecsConfigurator/` | application | The one editor for configs-repo documents (`geecs-configurator`, :8800): drawn from the schema, validated, saved by tier through a GitHub App; imported by nothing |
-| `GeecsWebTheme/` | surfaces (kit) | The look and layout kit of every web surface: colour tokens (`theme.css`), layout kit (`kit.css`), `plot.js`, the FastAPI glue. **Read its `CLAUDE.md` before building a web surface** |
+| `GeecsWebTheme/` | surfaces (kit) | The look and layout kit of every web surface: colour tokens (`theme.css`), layout kit (`kit.css`), line plots, the camera canvas and relay client, the FastAPI glue. **Read its `CLAUDE.md` before building a web surface** |
 | `GeecsCanopy/` | control | SLAC's Canopy as the display backend: the deploy recipe (pinned image), the Raccoon directory adapter and the GEECS module at `/geecs`, the one write path. Canopy is the host process, never a dependency |
 | `GeecsScreens/` | control | PV control screens as Canopy Screen IR documents (pnpm/React): offline preview with fixtures and the live bundle Canopy serves. **The preferred route for new operator interfaces** |
 | `GeecsControlRoom/` | control | The experiment's home, launcher and device pages over Canopy (`geecs-control-room`, :8700), and the YAML screen renderer; new control screens go to GeecsScreens |
@@ -334,7 +339,7 @@ GEECS-DataPortal     →  GEECS-Data-Utils (tiled extra — the ScanCatalog
                         change there fails the portal's suite in the
                         same PR
 GeecsWebTheme        →  (no intra-repo deps — stylesheets, small
-                        scripts (plot.js, the one Plotly template),
+                        scripts (plot.js for line plots, frame-viewer.js and frame_relay_client.js for camera images),
                         the vendored Plotly bundle and a path helper; fastapi + jinja2 only
                         via the `web` extra, for geecs_web_theme.web, the
                         one copy of the forwarded-prefix middleware, the
@@ -359,7 +364,7 @@ GeecsLogbook         →  GEECS-Data-Utils (ScanPaths, scan_info and the
                         a peer VIEW LAYER of GEECS-DataPortal. Never
                         imports the portal, ScanAnalysis, or anything
                         Bluesky
-GeecsScreens         →  GeecsWebTheme (shell colours), GEECS-Schemas (Screen
+GeecsScreens         →  GeecsWebTheme (shell colours, decoded image display and browser relay client), GEECS-Schemas (Screen
                         IR profile), Canopy (live HTTP and WebSocket APIs)
                         — JS imports and file reads, which Python's
                         import-linter does not see

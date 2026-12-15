@@ -1,3 +1,4 @@
+import { FrameViewer } from './FrameViewer.jsx';
 import React, { createContext, useContext, useState } from 'react';
 import { widgetRegistry } from '@slaclab/canopy-screen-widgets';
 
@@ -102,9 +103,16 @@ function Control({ id, props }) {
   </form>;
 }
 
+function CameraFrame({ props }) {
+  const { offline, frameRelays, channels } = useContext(ScreenContext);
+  const sample = channels[props.orientation];
+  const orientation = sample?.state === "live" || (offline && sample && !sample.state) ? sample.enumLabel ?? sample.value : null;
+  return <FrameViewer key={props.camera} camera={props.camera} offline={!!offline} endpoint={frameRelays?.[props.camera]} orientation={orientation}/>;
+}
+
 export function registerScreenWidgets() {
   widgetRegistry.register({ type: 'PVTextDisplay', component: Readout });
   for (const [type, component] of Object.entries({
-    'geecs-select': SelectRegion, 'geecs-unknown': UnknownShape, 'geecs-readout': Readout, 'geecs-set': Control, 'geecs-command': Control, 'geecs-scaled-path': ScaledPath, 'geecs-illustration': Illustration,
+    'geecs-frame-viewer': CameraFrame, 'geecs-select': SelectRegion, 'geecs-unknown': UnknownShape, 'geecs-readout': Readout, 'geecs-set': Control, 'geecs-command': Control, 'geecs-scaled-path': ScaledPath, 'geecs-illustration': Illustration,
   })) widgetRegistry.register({ type, component });
 }

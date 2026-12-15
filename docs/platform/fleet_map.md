@@ -26,7 +26,9 @@ back into this table.
 
 The diagram below is the operations view: hosts, ports and links. For the
 same fleet drawn as a *data flow*, with a clickable detail panel per
-component, see the [Data Flow Map](../sites/data_flow/index.html).
+component, see the [Data Flow Map](../sites/data_flow/index.html), which does
+not yet draw the live analyses, the frame relays or the interlock server
+(this page is current).
 
 ```mermaid
 flowchart TB
@@ -61,6 +63,7 @@ flowchart TB
     subgraph iochosts["IOC hosts (Linux; the private geecs-epics repo)"]
         iocs["Native EPICS IOCs<br/>(migrated cameras, scopes, motors, supplies)"]
         live["Live analyses<br/>(GeecsLiveAnalysis)"]
+        relay["Frame relays<br/>HTTPS :8890 (GeecsFrameRelay)"]
     end
 
     subgraph camsrv["Camera servers (Windows, LabVIEW)"]
@@ -89,6 +92,8 @@ flowchart TB
     iocs -- "CA" --> canopy
     live -- "CA (analysis PVs)" --> canopy
     iocs -- "PVA raw stream" --> live
+    iocs -- "PVA raw stream, while watched" --> relay
+    relay -- "HTTPS :8890, frames direct (no box)" --> browser
     cagw -- "CA monitors: the archive set" --> archiver
     iocs -- "CA monitors: the registry's set" --> archiver
     archiver -- "history" --> phoebus
@@ -176,13 +181,37 @@ rendered from it, never edited by hand.
 | Configurator (GeecsConfigurator) — every configs-repo document drawn from its schema, its tier deciding what a save does (a commit to main as the operator, a PR for the maintainer); setups captured, diffed and applied through the scanner; the editor the portal, the scanner and the Control Room embed. Reached from any browser on the lab network like the portal and the scanner. The deployed shape: bound to the lab interface (`GEECS_CONFIGURATOR_BIND`), with `GEECS_CONFIGURATOR_CORS_ORIGINS` listing the scanner's and the portal's browser origins, the bind set per box (DEPLOYMENT.md's Once per services box, step 2), the origins added at the configs-root switch (`deploy/site.env.example`'s loopback bind is a front-door install's, its list the port origins still in use beside one) | 192.168.6.22 (the services box) | `<root>/configurator-checkout` | HTTP 8800 | systemd `geecs-configurator` | `GET /healthz` (`commits`, `credential`, `main`, `share`, `owns`) | [GeecsConfigurator/DEPLOYMENT.md](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsConfigurator/DEPLOYMENT.md) |
 | Analysis worker (GeecsAnalysisWorker) — batch-runs analysis groups over a day's scans for the portal's day page ("Analyze this day"); starts idle, and watches a day for new scans only once an operator starts a watch. The API is unauthenticated, so it listens on loopback and the portal reaches it there (`--analysis-worker-url`); deployed only where `GEECS_ANALYSIS_WORKER_PORT` is set | 192.168.6.22 (the services box, since 2026-11-20) | `<root>/analysis-worker-checkout` | HTTP 8900 (loopback) | systemd `geecs-analysis-worker` | `GET /health` (`ok`, the experiment, the configs folder, active jobs) | [GeecsAnalysisWorker/README.md](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsAnalysisWorker/README.md) |
 | Interlock server (GEECS-Interlocks) — watches device values and external UDP status packets against one configuration and reports SAFE / TRIPPED to Master Control on a TCP stream (report only: Master Control decides what a trip stops); its page shows the verdict and carries Arm and Reload with the operator's name. **Not deployed yet**: the unit exists, deployed only where `GEECS_INTERLOCKS_CONFIG` is set | the services box (planned) | `<root>/interlocks-checkout` | TCP 5001 (Master Control's stream, the GEECS DB's entry), HTTP 8650 (the page), TCP 5002 (the shot gate, when `GEECS_INTERLOCKS_GATE_PORT` is set), the configuration's UDP ports | systemd `geecs-interlocks` (`Type=notify`, watchdog fed by the evaluation loop) | `GET /healthz`; `geecs-interlocks listen <host>:5001` | [GEECS-Interlocks/DEPLOYMENT.md](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GEECS-Interlocks/DEPLOYMENT.md) |
-| Front door — one TLS reverse proxy naming the web surfaces `https://<name>/<path>` (`/` the Control Room, `/<experiment>/scanner` and `/logbook`, `/portal`, `/config`, `/canopy`); browser URLs use it, server-to-server URLs stay on the ports, and every surface still answers on its own port | 192.168.6.22 (the services box, since 2026-11-16) | — (not installed by this repo: the site's own proxy; the GEECS-BELLA sites run geecs-epics' Ansible role `front_door`, host nginx) | HTTPS 443 (by name), HTTP 80 (the CA certificate, else a redirect) | systemd `nginx` | every route fetched by name over TLS (the role's last task) | [Site Profile § A front door](site_profile.md#a-front-door) |
+| Front door — one TLS reverse proxy naming the web surfaces `https://<name>/<path>` (`/` the Control Room, `/<experiment>/scanner` and `/logbook`, `/portal`, `/config`, `/canopy`); browser URLs use it, server-to-server URLs stay on the ports, and every surface still answers on its own port. Each browser machine trusts the site's CA once, which covers the frame relays too | 192.168.6.22 (the services box, since 2026-11-16) | — (not installed by this repo: the site's own proxy; the GEECS-BELLA sites run geecs-epics' Ansible role `front_door`, host nginx) | HTTPS 443 (by name), HTTP 80 (the CA certificate, else a redirect) | systemd `nginx` | every route fetched by name over TLS (the role's last task) | [Site Profile § A front door](site_profile.md#a-front-door) |
 | PVA image gateways (GeecsPvaGateway) | each deployed camera server — the roster is the DB (endpoints hosting the experiment's image devices: 11 for Undulator on 2026-09-04), the deployed set is `config.ini [pva] addr_list` (9); the other 2 hosts are *not deployed* (cameras only nominally, no instance installed) and show as such on the screen and in `scripts/fleet_status.sh` | — (installs from the lab's shared "Active Version" clone on the data share; per host only a baked venv — **the share clone's checked-out commit is the fleet pin**) | pvAccess TCP 5075 / UDP 5076 | NSSM service `GeecsPvaGateway` (auto-start, pull-on-restart) | fleet status Phoebus screen (`deploy/fleet_status_undulator.bob`, generated per experiment by `deploy/gen_fleet_status.py`) | [GeecsPvaGateway/DEPLOYMENT.md](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsPvaGateway/DEPLOYMENT.md) |
 | Native EPICS IOCs — migrated devices (cameras, scopes, motors, supplies) serving their own PVs in the experiment's namespace, never through the gateways; listed in the configs repo's `native_devices.yaml` | the IOC hosts (Linux; named in the private geecs-epics repo) | — (images from the `ioc-*` repos; instances in geecs-epics) | CA and PVA, per IOC | per the private repo (containers under systemd) | the device's PVs; its Control Room device page | the private geecs-epics repo's host runbook |
 | Live analyses (GeecsLiveAnalysis) — one pythonSoftIOC per analysis, running a GEECS-Analysis recipe on every frame of a device's PVA stream and serving the results as PVs | the device's IOC host | — (the published image, pinned by digest) | the analysis's PVs | the IOC host's compose, with a restart policy | the analysis's frame counters; its Control Room live-analysis page | [GeecsLiveAnalysis/README.md](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsLiveAnalysis/README.md) |
+| Frame relays (GeecsFrameRelay) — one per camera host, serving its cameras' frames to browsers directly over HTTPS, reading a camera's raw stream only while watched, within a per-host budget that reserves the scan writes first (rule 7) and per-camera stream and rate caps; the Control Room's camera pages, loop pages and camera wall read them (`GEECS_CONTROL_ROOM_FRAME_RELAYS` maps a camera to its relay). A browser that does not trust the site's CA (the front door's, which signs the relays too) loads the pages with the **camera images blank** | each camera IOC host | — (the published image, pinned by digest; each host's profile in the private geecs-epics repo) | HTTPS 8890 | the IOC host's compose, with a restart policy | `GET /status` (the budget's terms and total, holds, streams) | [GeecsFrameRelay/README.md](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsFrameRelay/README.md#deploy) |
 | GEECS MySQL DB | 192.168.6.14 | — | 3306 | LabVIEW/GEECS infrastructure (not managed by this repo) | `scripts/lab_status.sh` (a handshake-completing probe — never a bare TCP connect, see below); any `GeecsDb` client connect | — |
 | Data share (NAS) | NAS appliance | — | SMB | storage infrastructure (not managed by this repo) | mount visible, scan folders resolvable | — |
 | GEECS LabVIEW devices | Windows device hosts | — | GEECS wire protocol (UDP/TCP) | Master Control / device GUIs | device `CONNECTED` PV via the gateway | — |
+
+## Logs and troubleshooting
+
+A systemd unit logs to the journal: `journalctl -u <unit>` on its host (the
+Supervision column names the unit). A unit that runs `docker compose`
+(Canopy, the archiver) also has its containers' own logs, `docker compose
+logs` from the unit's directory, and so do the IOCs, live analyses and
+frame relays on the IOC hosts.
+
+When a service is down, its runbook's troubleshooting section:
+
+| Service | Section |
+|---|---|
+| CA gateway | [DEPLOYMENT.md § 6. Troubleshooting](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsCAGateway/DEPLOYMENT.md#6-troubleshooting) |
+| Queueserver worker | [qserver/README.md § Troubleshooting](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsBluesky/qserver/README.md#troubleshooting) |
+| Scanner | [When something is wrong](../web_services/scanner.md#when-something-is-wrong) |
+| Data Portal | [DEPLOYMENT.md § Troubleshooting](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GEECS-DataPortal/DEPLOYMENT.md#troubleshooting) |
+| Logbook | [DEPLOYMENT.md § Health and troubleshooting](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsLogbook/deploy/DEPLOYMENT.md#health-and-troubleshooting) |
+| Archiver | [DEPLOYMENT.md § 6. Troubleshooting](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsArchiver/DEPLOYMENT.md#6-troubleshooting) |
+| Control Room: a camera image blank, a write refused | [When the image is blank](../web_services/control_room.md#when-the-image-is-blank), [When a write is refused](../web_services/control_room.md#when-a-write-is-refused) |
+
+The rest have no section of their own: their health check (the table above)
+and the journal are the way in.
 
 !!! warning "Never probe the MySQL port with a bare TCP connect"
     MySQL counts every connection that opens TCP to 3306 and drops without

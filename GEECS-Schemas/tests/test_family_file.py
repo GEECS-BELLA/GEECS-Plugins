@@ -17,7 +17,7 @@ from geecs_schemas import (
     load_families,
 )
 from geecs_schemas.epics import family as family_module
-from geecs_schemas.epics.family import REGISTRY_KIND_FAMILIES, FamilyKind
+from geecs_schemas.epics.family import FamilyKind
 
 #: A tiny family touching every link: a counter-judged statistic, a
 #: setpoint with its readback, a parameter written beside its _RBV that
@@ -225,12 +225,16 @@ def test_the_installed_families_cannot_be_changed_in_place() -> None:
         families["fastps"].role("current").label = "amps"
 
 
-def test_every_registry_kind_has_a_family_kind() -> None:
-    registry_kinds = {
+def _registry_kinds() -> set[str]:
+    """The kinds a ``native_devices.yaml`` entry may carry."""
+    return {
         member.model_fields["kind"].annotation.__args__[0]
         for member in NativeDevice.__args__[0].__args__
     }
-    assert registry_kinds <= set(FamilyKind.__args__)
+
+
+def test_every_registry_kind_has_a_family_kind() -> None:
+    assert _registry_kinds() <= set(FamilyKind.__args__)
 
 
 def test_an_unknown_key_is_refused() -> None:
@@ -283,7 +287,7 @@ def test_the_wavefront_family_serves_an_image_without_the_camera_chain() -> None
     # a kind of its own, and no registry kind: a panel device only, so no native entry can name
     # this template as a camera's and nothing keyed by the camera kind reaches it
     assert wfs.kind == "wavefront_sensor"
-    assert wfs.kind not in REGISTRY_KIND_FAMILIES
+    assert wfs.kind not in _registry_kinds()
     # the image is served as the camera family serves it, so the page's two routes find it
     camera = load_families()["ad_camera_chain"]
     for name in (

@@ -541,4 +541,3 @@ dependencies:
   - pip:
       - jupyter-server==1.24.0
       - pypng==0.20220715.0
-prefix: C:\Users\loasis\AppData\Local\anaconda3\envs\geecs

@@ -1014,7 +1014,7 @@ async def test_configured_relay_serves_camera_and_loop_display(db_room) -> None:
             in page
         )
         assert "data-raw-url" not in page
-        assert page.index("/static/frame_relay_client.js") < page.index(
+        assert page.index("/theme/frame_relay_client.js") < page.index(
             "/static/" + renderer
         )
         if route.startswith("camera"):

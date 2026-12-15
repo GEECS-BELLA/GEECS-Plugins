@@ -1,3 +1,4 @@
+import { fixtureRelay } from './fixture-relay.mjs';
 import { loadDocuments, loadOverview } from './check.mjs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,10 +30,11 @@ const server = await createServer({
   root,
   configFile: false,
   resolve: { dedupe: ['react', 'react-dom', '@slaclab/canopy-react', '@carbon/react'] },
-  server: { host: '127.0.0.1', port: Number(process.env.PREVIEW_PORT ?? 5173), strictPort: process.env.PREVIEW_PORT !== '0' },
+  server: { fs: { allow: [root, resolve(root,'../GEECS-Schemas/geecs_schemas/screen_ir'), resolve(root,'../GeecsWebTheme/geecs_web_theme/static')] }, host: '127.0.0.1', port: Number(process.env.PREVIEW_PORT ?? 5173), strictPort: process.env.PREVIEW_PORT !== '0' },
   plugins: [{
     name: 'geecs-preview-documents',
     configureServer(server) {
+      server.middlewares.use(fixtureRelay);
       server.watcher.add(dirname(screenPath));
       // Vite's legacy hot-update hook handles edits; also recover on file creation or removal.
       const reload = file => {

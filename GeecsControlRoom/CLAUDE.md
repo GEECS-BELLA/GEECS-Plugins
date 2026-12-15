@@ -121,7 +121,11 @@ deploy/
   portal or the logbook (import contract `control-room-edges`). The camera wall, camera device page and loop image pane read pixels directly from the camera host’s relay (#1592 rule 3; § "The raw frame"). A camera’s plot arrays, a trace and a live analysis sample are read over Channel Access by this
   server (`images.py`, `traces.py`, `samples.py`, aioca), **read only**, at the PVs the module's device route
   names (never derived here); CA addressing is the standard `EPICS_CA_*`
-  environment from `site.env`, never `config.ini` or GEECS-Core. No write
+  environment from `site.env`, never `config.ini` or GEECS-Core. Off the
+  box (a developer's local run, README § "Running it off the box") the
+  values are the box's `/etc/geecs/site.env`, which the user supplies:
+  never from geecs-epics (it holds how the list is built, not the list),
+  never `deploy/site.env.example`, never committed. No write
   ever leaves this process but through the module's put route.
 - **Read keys only (no operator key carries Canopy `write`).** The
   page carries the display's read key (on `<body>`, for Hare's socket);
@@ -348,8 +352,10 @@ block (`image_views`, the map views below): its
 spot field is the camera page's image, so it is drawn from the frame relay
 of a sensor named in `GEECS_CONTROL_ROOM_FRAME_RELAYS` (§ "The raw frame";
 a sensor with no relay says "image unavailable", and its map views work all
-the same); the family serves MJPG1, ARR and `FullScale` under the suffixes
-and role names `ad_camera_chain` uses; its rail and readings are the sensor's own (the
+the same); the family serves MJPG1, and ARR with `FullScale` where an instance
+serves a raw frame, under the suffixes and role names `ad_camera_chain`
+uses (the first sensors serve none: their panel entries omit `full_scale`
+and the four `raw_*` roles); its rail and readings are the sensor's own (the
 region, the pupil, the curvature, the warnings). It is not a family of the
 camera kind because that kind is the registry's: the archiver's liveness
 record (`cam1:AsynIO.CNCT`) and the worker's camera are keyed by it, and
@@ -462,12 +468,14 @@ byte, and a camera's page never loads any of it and renders as it did
   grid.
 - **Under a map the spot field asks for no frame.** `wavefront_maps.js`
   marks the camera's box `data-frames-paused` and says so with a
-  `geecs:frames` event on the document. The relay's lease
-  (`frame_relay_client.js` `deviceView`, the page's one source of frames)
-  waits on it exactly as it waits on a hidden tab: released under a map,
-  taken again when Spot field is chosen. The image panel is out of sight
-  meanwhile. The relay client knows nothing about the maps: any view that
-  takes the image's place pauses the frames the same way.
+  `geecs:frames` event on the document. `camera.js`, which owns the page's
+  relay lease, then gives the theme's relay client no form
+  (`frame_relay_client.js` `deviceView`: no form is the lease released, as
+  for a hidden tab) and asks again on the event: released under a map,
+  taken again, in the form the page wants by then, when Spot field is
+  chosen. The image panel is out of sight meanwhile. The mark and the event
+  are the Control Room's own, between these two scripts; the theme's client
+  knows neither.
 - **The chip beside the map** is the module's word for `count`, the
   analysis's frame counter: the arrays carry no counter of their own (the
   roles have no `fresh_by`: nothing monitors them), so a map of a stopped
@@ -482,8 +490,8 @@ byte, and a camera's page never loads any of it and renders as it did
   another region a new plot, the request's deadline against the route's,
   the resize, the pause and its event); the page with and without the
   lineouts section, the route's JSON through the rules, `camera_controls.js`
-  without `#plots` and the relay's lease under a map in
-  `test_wavefront_maps.py`.
+  without `#plots`, and `camera.js` over the theme's `deviceView` releasing
+  the lease under a map, in `test_wavefront_maps.py`.
 
 ## The raw frame
 

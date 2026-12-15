@@ -141,8 +141,9 @@ on; it needs two axes, the frame's x and y) and an `analysis` (the live
 analysis it steers on, a device of the same file whose family is a
 `live_analysis`: the loop's page shows it beside the loop, read only).
 
-One family kind is no registry kind: `live_analysis` (`live_analysis.json`,
-a GeecsLiveAnalysis soft IOC, a `panel_devices.yaml` device only). Its
+Of the three family kinds that are no registry kind, `live_analysis`
+(`live_analysis.json`, a GeecsLiveAnalysis soft IOC, a `panel_devices.yaml`
+device only) is the one whose family describes no instance's values. Its
 family names the records every instance serves (`PV_CONTRACT.md`'s health,
 identity, sample and steps), read only, archived by none (the archive
 policy's native includes keep them), and **never an instance's outputs**:

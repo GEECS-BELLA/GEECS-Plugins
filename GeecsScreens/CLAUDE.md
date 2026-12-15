@@ -41,7 +41,7 @@ tests/                                     Playwright (`pnpm test`)
 
 ## Rules
 
-- **Live reads come from Canopy** — Hare and the Formula Engine through the
+- **Live control reads come from Canopy** — Hare and the Formula Engine through the
   SDK clients, with one batch of the module's verdicts per refresh
   (`/geecs/v1/screens/{experiment}/state`). The bundle carries a display
   **read** key only.
@@ -55,3 +55,5 @@ tests/                                     Playwright (`pnpm test`)
   uses GeecsWebTheme's tokens (a relative CSS import, no literal colours).
 - `pnpm test` runs in CI (`operator-screens.yml`) and in `scripts/check.sh`;
   `sim/run.sh` is the loopback acceptance test of the built viewer.
+
+Image widgets consume browser relay frames through GeecsWebTheme. Resolve their camera names with the site registry map in `config.json` (AUTHORING.md, “Camera images”).

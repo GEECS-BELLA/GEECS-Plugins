@@ -90,6 +90,7 @@ export function openSession(config, document, onChange, commandLocks) {
     if (verdict && !['stale', 'live'].includes(verdict)) return inactive;
     return {
       value,
+      enumLabel: data.enumChoices?.[value],
       precision: Math.min(15, Math.max(0, data.precision || 0)),
       units: data.units || entry?.units || '',
       state: verdict || 'live',

@@ -362,3 +362,9 @@ def test_a_group_widgets_read_waits_past_the_polls_timeout() -> None:
 
     asyncio.run(embedded(Module(), [("U_PLC", None, "settings")]))
     assert asked == [EMBED_TIMEOUT_S] and EMBED_TIMEOUT_S > 2 * READ_TIMEOUT_S
+
+
+def test_yaml_screen_loads_the_shared_viewer_before_device_rules(client: TestClient, settings: Settings) -> None:  # fmt: skip
+    _screens(settings)
+    page = client.get("/screens/sim_bench").text
+    assert page.index("/theme/frame-viewer.js") < page.index("/static/camera_rules.js")

@@ -130,7 +130,7 @@ the experiment's registry knows (`native_devices.yaml` and
 the module serves, not a chosen few: the launcher above is the curated
 layer, the directory is the complete one. Devices are grouped by the page
 that draws them (camera, trace, motor, supply, sensor, live analysis, loop,
-settables); each
+wavefront, settables); each
 group's heading opens that kind's picker, and each device's name opens its
 page. A row gives the device's family, the module's word for it (the same
 words as the lists above), the IOC that serves it, and that IOC's
@@ -353,6 +353,26 @@ puts black and white at the 0.1 and 99.9 percentiles of the frame, and with
     lit point. Zoom past 1:1 to see it as a block.
 
 Nothing in Raw writes to the camera.
+
+### When the image is blank
+
+The page loads but the image area shows "No frame" or "image unavailable":
+
+- **"No frame", with "Failed to fetch" (or the browser's network error):**
+  the browser refused the relay's frames, with no warning to click through.
+  Either the site's certificate authority is not trusted on this machine
+  (trust it once: [Operator surfaces](index.md)), or the Control Room's
+  origin is not in the relay's allowed `origins`. Open the relay's `/status`
+  in the same browser: a certificate warning there means the trust.
+- **"Image unavailable", naming the camera:** the camera has no entry in the
+  Control Room's relay map (`GEECS_CONTROL_ROOM_FRAME_RELAYS`, read at
+  start: a change needs a restart), or the name is misspelled.
+- **Refused or held:** the relay names its reason (a stream cap, naming the
+  holders, or a hold while a scan writes beyond its reservation, naming the
+  writer); its `/status` shows the holds.
+
+The deploy side of all three is `GeecsControlRoom/README.md` and the
+relay's `README.md`.
 
 ## The wavefront sensor page
 
