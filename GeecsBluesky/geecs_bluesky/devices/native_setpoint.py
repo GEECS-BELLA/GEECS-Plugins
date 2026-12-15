@@ -21,9 +21,8 @@ before the claim (:func:`native_set_tolerances`).
 axis and a setup's ``set`` step find); :class:`NativeSetpointDevice` is
 the noun, a per-row scalar device; :class:`NativeSensor` is a noun with
 no settables (the registry's ``sensor``: readbacks alone).  A two-state
-settable (a PLC coil) takes 0 or 1 and is done when its readback reads it
-exactly, with no tolerance or drive limits.  Not here yet: the liveness
-gate grown by the movers, enum settables, a user offset for pseudos.
+settable (a PLC coil) takes 0 or 1, confirmed exactly.  Not here yet: the
+liveness gate grown by the movers, enum settables, a pseudo's user offset.
 """
 
 from __future__ import annotations
