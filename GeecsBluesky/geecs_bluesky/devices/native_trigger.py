@@ -346,7 +346,12 @@ def _put_outcome(exc: BaseException, kind: str) -> bool | None:
     (a single shot) is never ``False`` but for access, since its record
     executes on any value.
     """
+    # aioca's CANothing carries the code as ``errorcode`` (a failed put
+    # callback); a status the CA call itself returned (write access, refused
+    # before sending) arrives as epicscorelibs' CAException, as ``status``.
     code = getattr(exc, "errorcode", None)
+    if code is None:
+        code = getattr(exc, "status", None)
     if code == ECA_NOWTACCESS:
         return False
     if kind == "enum" and code == ECA_PUTFAIL:

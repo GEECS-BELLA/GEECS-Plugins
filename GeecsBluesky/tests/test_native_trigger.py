@@ -373,7 +373,12 @@ def test_a_disconnect_after_the_single_shot_is_sent_is_unknown_never_unwritten()
     assert fired == [1] and info.value.written is None
     # a command refused for access, and only that, wrote nothing
     ioc2 = _dg645()
-    ioc2.refuse[P + "SingleShot"] = CANothing(P + "SingleShot", 376)  # ECA_NOWTACCESS
+    from epicscorelibs.ca.cadef import CAException, ca_array_put_callback
+
+    # as real aioca raises it: the CA call's own status, before anything is sent
+    ioc2.refuse[P + "SingleShot"] = CAException(
+        376, ca_array_put_callback
+    )  # ECA_NOWTACCESS
     with pytest.raises(NativeTriggerWriteError, match="nothing was written") as info:
         asyncio.run(_put("single_shot", ioc2).put("1"))
     assert info.value.written is False
