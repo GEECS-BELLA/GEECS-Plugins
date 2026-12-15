@@ -9,7 +9,11 @@
 
    - opens a new EventSource, with backoff (1, 2, 4 … 30 s), when the
      browser has closed its own, and when no frame has arrived for
-     STALE_MS (the server sends a status frame every second);
+     STALE_MS. The server sends a status frame every second, and a
+     "heartbeat" frame every 5 s while a round waits on a slow manager or
+     share, so the watchdog measures the connection, never the manager.
+     The backoff resets on the first frame, not on open: a server that
+     answers the headers but never a frame still backs off;
    - says which state it is in through onState ("open", "reconnecting"
      with the attempt and the delay), so the page can show it;
    - runs each event's handler in its own try/catch: one handler's
@@ -53,9 +57,10 @@
 
     var es = null, attempt = 0, timer = null, lastAt = now(), fresh = true, stopped = false;
 
+    function heard() { lastAt = now(); attempt = 0; }
     function guarded(name, fn) {
       return function (ev) {
-        lastAt = now();
+        heard();
         try { fn(ev); } catch (e) { log(e); }
       };
     }
@@ -69,9 +74,9 @@
       Object.keys(handlers).forEach(function (name) {
         es.addEventListener(name, guarded(name, handlers[name]));
       });
+      es.addEventListener("heartbeat", heard);
       es.onopen = function () {
         lastAt = now();
-        attempt = 0;
         var wasFresh = fresh;
         fresh = false;
         try { onOpen(wasFresh); } catch (e) { log(e); }

@@ -10,6 +10,8 @@ One stream, three event types, each a JSON object:
   one frame per chunk, from the folder the start document names; a new
   run replays its file from the top, and a folder this host cannot read
   is said once (``available: false``);
+- ``heartbeat`` — sent every ``HEARTBEAT_S`` while a round waits on the
+  manager or the share, so a slow manager never reads as a lost connection;
 - ``console``  — one manager console-output line each, carrying
   ``id: <epoch>:<seq>`` so the browser's own reconnect resumes where it
   left off (``Last-Event-ID``); ``?since=<seq>`` is the manual form. A new
@@ -29,6 +31,7 @@ closes — for tests and for ``curl``.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
@@ -43,6 +46,12 @@ from geecs_scanner.service.scanner import ScannerService
 POLL_S = 1.0
 #: Seconds between keepalive comments on an otherwise quiet stream.
 KEEPALIVE_S = 15.0
+#: Seconds between ``heartbeat`` frames while a round waits on the manager or
+#: the share: the page's watchdog (``event-stream.js``, 15 s) measures the
+#: connection, never how slow the manager is.
+HEARTBEAT_S = 5.0
+#: How often a round waiting on its call looks at the client and the heartbeat clock.
+_WAIT_TICK_S = 0.25
 
 _HEADERS = {
     "Cache-Control": "no-cache",
@@ -54,6 +63,25 @@ _HEADERS = {
 def _frame(event: str, payload: object, event_id: str | None = None) -> str:
     head = f"id: {event_id}\n" if event_id else ""
     return f"{head}event: {event}\ndata: {json.dumps(payload, default=str)}\n\n"
+
+
+async def _wait(future: asyncio.Future, request: Request) -> AsyncIterator[str]:
+    """Wait for *future*, yielding a ``heartbeat`` frame every ``HEARTBEAT_S``.
+
+    *future* is a blocking call on the loop's executor; it runs on a thread and is never cancelled; a client that leaves
+    while it waits ends the wait (the generator returns) and the thread
+    finishes on its own, so a stalled manager or share holds one thread per
+    page, never one per reconnect.
+    """
+    beat = time.monotonic()
+    while not future.done():
+        if time.monotonic() - beat >= HEARTBEAT_S:
+            beat = time.monotonic()
+            yield _frame("heartbeat", {"waiting": True})
+        if await request.is_disconnected():
+            return
+        # Wakes the moment the call is done, else after a tick: never cancels it.
+        await asyncio.wait({future}, timeout=_WAIT_TICK_S)
 
 
 def _resume_from(request: Request, since: int, epoch: str) -> int:
@@ -96,7 +124,13 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901
                 # Every round, changed or not: the page shows how long ago the
                 # manager last answered, and a quiet manager must read as
                 # "answered, unchanged", never as "unheard-from".
-                status = await anyio.to_thread.run_sync(service.status)
+                loop = asyncio.get_running_loop()
+                pending = loop.run_in_executor(None, service.status)
+                async for beat in _wait(pending, request):
+                    yield beat
+                if not pending.done():
+                    return
+                status = pending.result()
                 last_sent = time.monotonic()
                 yield _frame("status", status.model_dump())
                 progress = service.progress()
@@ -117,9 +151,14 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901
                         False,
                     )
                 if log_folder:
-                    chunk = await anyio.to_thread.run_sync(
-                        service.scan_log, log_offset, log_folder
+                    pending = loop.run_in_executor(
+                        None, service.scan_log, log_offset, log_folder
                     )
+                    async for beat in _wait(pending, request):
+                        yield beat
+                    if not pending.done():
+                        return
+                    chunk = pending.result()
                     if chunk.available:
                         log_offset = chunk.offset
                         if chunk.lines:

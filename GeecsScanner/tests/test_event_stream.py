@@ -36,8 +36,13 @@ function tick(ms) {
   }
   T = end;
 }
-function FakeES(url) { this.url = url; this.readyState = 0; this.closed = false; this.l = {}; made.push(this); }
+var autoOpen = false;  // a server that answers the headers at once
+function FakeES(url) {
+  this.url = url; this.readyState = 0; this.closed = false; this.l = {}; made.push(this);
+  var me = this; if (autoOpen) setT(function () { if (!me.closed) me.opened(); }, 0);
+}
 FakeES.prototype.addEventListener = function (n, f) { this.l[n] = f; };
+FakeES.prototype.alive = function () { this.emit("status", {}); };
 FakeES.prototype.close = function () { this.closed = true; this.readyState = 2; };
 FakeES.prototype.emit = function (n, data) { this.l[n]({data: JSON.stringify(data)}); };
 FakeES.prototype.opened = function () { this.readyState = 1; this.onopen(); };
@@ -99,7 +104,7 @@ var before = made.length; tick(999); var early = made.length; tick(1);
 var second = made.length;
 made[1].readyState = 2; made[1].onerror();       // and again: twice as long
 tick(1999); var early2 = made.length; tick(1);
-made[2].opened();
+made[2].opened(); made[2].alive();
 console.log(JSON.stringify({before, early, second, early2, after: made.length,
   states, opens, firstClosed: made[0].closed, delays: [M.delay(1), M.delay(2), M.delay(3), M.delay(10)]}));
 """
@@ -169,3 +174,28 @@ def test_the_page_loads_it_and_lives_on_it() -> None:
     js = (ROOT / "static/scanner.js").read_text()
     assert "GEECS_STREAM.open(" in js
     assert "new EventSource(" not in js  # the module is the one place
+
+
+def test_a_server_that_opens_but_never_sends_backs_off() -> None:
+    """The backoff resets on a frame, not on open (headers only is not alive)."""
+    out = run(
+        """
+autoOpen = true; start();
+tick(180000);
+console.log(JSON.stringify({made: made.length, delays: states.filter(function (s) { return s[0] === "reconnecting"; }).map(function (s) { return s[2]; })}));
+"""
+    )
+    assert out["delays"][:5] == [1000, 2000, 4000, 8000, 16000]
+    assert out["made"] < 10
+
+
+def test_heartbeats_keep_a_waiting_stream() -> None:
+    """A slow manager round: no status for a minute, a heartbeat every 5 s."""
+    out = run(
+        """
+start(); made[0].opened(); made[0].alive();
+for (var i = 0; i < 12; i++) { tick(5000); made[0].l.heartbeat({data: "{}"}); }
+console.log(JSON.stringify({made: made.length, states}));
+"""
+    )
+    assert out == {"made": 1, "states": [["open", 0, None]]}

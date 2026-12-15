@@ -62,3 +62,25 @@ def test_since_resumes_the_console_cursor(
     events = _events(client.get("/api/events?once=1&since=2").text)
     console = [d for e, d in events if e == "console"]
     assert [d["text"] for d in console] == ["three"]
+
+
+def test_a_slow_status_round_sends_heartbeats_first(
+    client: TestClient, monkeypatch
+) -> None:
+    """A manager round slower than HEARTBEAT_S: heartbeats keep the page's watchdog quiet."""
+    import time
+
+    from geecs_scanner.service.scanner import ScannerService
+    from geecs_scanner.web import events as events_module
+
+    monkeypatch.setattr(events_module, "HEARTBEAT_S", 0.05)
+    real = ScannerService.status
+
+    def slow(self):
+        time.sleep(0.8)  # several wait ticks (0.25 s)
+        return real(self)
+
+    monkeypatch.setattr(ScannerService, "status", slow)
+    kinds = [e for e, _ in _events(client.get("/api/events?once=1").text)]
+    assert kinds[0] == "heartbeat" and kinds.count("heartbeat") >= 2
+    assert kinds[kinds.count("heartbeat")] == "status"
