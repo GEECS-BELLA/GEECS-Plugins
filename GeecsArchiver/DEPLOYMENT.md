@@ -165,23 +165,25 @@ change. Rerunning when nothing changed is a no-op.
 - **Health.** `geecs-archiver status` (versions, PV counts, event and data
   rates, this experiment's disconnected PVs); the management UI; the unit's
   journal. The appliance's disconnected-PV list is the archiver-side
-  mirror of the gateway's `connected` PVs.
+  mirror of the gateway's `connected` PVs. The daily checks: § 7, item 6.
 - **Gateway restart.** Normal. The appliance logs the disconnect, reconnects
   by itself and records the outage as connection-lost / regained fields on
   the first sample after (pilot: a 14 s gap). No action.
 - **Disk.** The one metric that pages. Watch `GEECS_ARCHIVER_DATA_ROOT`
   (yearly files under `lts/`); the ETL's out-of-space default *deletes
-  source streams*, so alert well before. Sizing, for ~650 served PVs: the
-  gateway suppresses exact repeats, so a static PV costs nothing; every PV
-  changing every second at the 1 s default would be ~0.6 GB/day, and the
-  realistic load (analysis scalars while beam runs, a few noisy readbacks)
-  is single-digit GB a month. A 2 TB mirror lasts years.
+  source streams*, so alert well before. Sizing: a sample costs about 20
+  bytes, so one PV stored every second is about 1.7 MB/day. A PV that does
+  not change costs nothing; one that posts noise or a counter every second
+  costs as much as real data. The first facility measured 200 MB/day on
+  2,462 PVs, 79% of it IOC heartbeats, before "The configuration" below;
+  under it, the heartbeats alone fell to about 3 MB/day; a 2 TB mirror
+  lasts decades either way.
 - **Storage.** Protocol-buffer files (upstream's default; its Parquet
   backend is a later, per-store choice that Phoebus and the retrieval API
   would not notice). The long-term store stays on the host's local mirror:
   a share-mounted LTS is untested under the ETL and needs a soak first.
-  The LTS is append-only yearly files per PV, so `rsync` to the share is
-  the whole data-backup recipe.
+  The LTS is append-only yearly files per PV; how to back them up is § 7,
+  item 5.
 - **Configuration backup.** The store under `/var/lib/geecs-archiver` is a
   cache; the record is the rule plus the committed policy (its `include`
   list is where a hand-added PV belongs). `geecs-archiver export-config
@@ -233,7 +235,62 @@ change. Rerunning when nothing changed is a no-op.
 
 ---
 
-## 7. Second facility
+## 7. The configuration
+
+What every facility's appliance runs, measured on the first (2026-12-15).
+Items 1, 2, 5 and 6 are this package's and the experiment's policy file;
+item 3 is the family files' (GEECS-Schemas); item 4 is the IOCs', and
+the facility repo (geecs-epics) applies it. This section is the one home
+of these rules; the facility repo points here.
+
+1. **The appliance.** `deploy/` as rendered, `sampleBufferCapacityAdjustment`
+   5.0 among it: a buffer sized for 1 Hz dropped samples from any faster PV;
+   5.0 holds to about 5 Hz. A PV posting faster gets its own
+   `sampling_overrides` entry with `sampling_period: 0.1` (MONITOR uses the
+   period only to size its buffer; `minimumSamplingPeriod` allows 0.1).
+   The value is read when a channel is created, so a change needs a restart
+   (a few minutes with no archiving), and the drop counters start again
+   from zero.
+2. **Counters once a minute.** Every experiment's `archive_policy.yaml`
+   carries:
+
+   ```yaml
+   sampling_overrides:
+     - match: "*:heartbeat"
+       sampling_period: 60
+       sampling_method: SCAN
+   ```
+
+   The devIocStats heartbeats and the gateway's tick every second and were
+   most of the volume. A dead IOC still shows: the appliance records a
+   disconnect per PV whatever the method. `devices_connected` stays on
+   every change, so a short dropout is not lost.
+3. **Duplicates out of the set.** A role that is a fixed function of
+   another archived role of the same device (the same quantity in another
+   unit, or an archived value minus an archived setpoint) and posts as
+   often is not archived: the loop contract's `value_display` and `error`.
+   A device computed from another device's PVs (the chicane's R56) is not
+   such a duplicate: its records are what operators set and read.
+4. **The archive deadband is the record's `ADEL`.** The appliance sends no
+   deadband of its own (CLAUDE.md), so a readback scanned periodically
+   stores its noise unless its record sets one. The rule: 5-10 times the
+   readback's noise measured over a quiet night (the 99th percentile of
+   the change between consecutive samples), rounded to 1, 2 or 5 times a
+   power of ten; 0 for per-shot beam data, whose every sample is the
+   record. A gateway PV's deadband is the DB's `archive_deadband` column.
+5. **The backup** (§ 4's "Storage" and "Configuration backup" say what is
+   stored). The yearly `lts/` files only grow: copy them with
+   `rsync --append-verify` (only the new tail; a file whose source shrank is
+   never copied over) and alarm on one that shrank. A versioned backup
+   (`--backup-dir`) keeps a whole copy of every file each night, which is
+   most of the archive per night. `sts/` (up to two hours) is not copied.
+   The configuration store is a cache: back up `export-config`, not the
+   live JDBM2 file.
+6. **The checks.** Daily: `getEventRateReport` (a PV over about 0.5 events/s
+   that is not beam data wants an `ADEL`), `getPVsByDroppedEventsBuffer`
+   (any non-zero count is lost data), the archive's GB/day, and the disk.
+
+## 8. Second facility
 
 Copy `deploy/site.env.example`, set every value (the archiver keys
 included), run the install above, then `geecs-archiver onboard
