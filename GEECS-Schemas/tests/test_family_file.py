@@ -263,6 +263,7 @@ def test_the_installed_families_load_by_template() -> None:
         "scope_contract",
         "spectrometer_contract",
         "tdk_zplus_chain",
+        "wfs_contract",
         "witness_counter",
     }
     assert families["motor_record"].per_axis
@@ -273,6 +274,51 @@ def test_the_installed_families_load_by_template() -> None:
     assert camera.role("raw_frame").read_mode == "never" and camera.role("raw_frame").type == "array"  # fmt: skip
     assert {camera.role(r).read_mode for r in ("raw_width", "raw_height", "raw_counter")} == {"on_request"}  # fmt: skip
     assert not any(camera.role(r).archive for r in ("raw_frame", "raw_width", "raw_height", "raw_counter"))  # fmt: skip
+
+
+def test_the_wavefront_family_is_a_camera_without_a_run_lock() -> None:
+    """A second family of the camera kind: the camera page draws its spot field, with no chain behind it."""
+    wfs = load_families()["wfs_contract"]
+    assert wfs.kind == "aravis_camera"
+    # the image is served as every camera family serves it, so the camera page's two routes find it
+    camera = load_families()["ad_camera_chain"]
+    for name in (
+        "image",
+        "image_counter",
+        "full_scale",
+        "raw_frame",
+        "raw_width",
+        "raw_height",
+        "raw_counter",
+    ):
+        assert wfs.role(name).suffix == camera.role(name).suffix, name
+        assert wfs.role(name).read_mode == camera.role(name).read_mode, name
+    assert not any(
+        wfs.role(r).archive
+        for r in ("raw_frame", "raw_width", "raw_height", "raw_counter")
+    )
+    # no run lock: the module refuses every write to a locked role of a family with no `lock` role
+    names = {role.name for role in wfs.roles}
+    assert "lock" not in names
+    assert not [role.name for role in wfs.roles if role.locked]
+    # a frame's results post only on a change, so each is judged fresh by the analysis's frame counter
+    assert (
+        wfs.role("count").type == "counter" and wfs.role("count").read_mode == "monitor"
+    )
+    for name in (
+        "mean_curvature",
+        "roc",
+        "spots_found",
+        "spots_used",
+        "beam_diameter_x",
+        "residual",
+    ):
+        assert wfs.role(name).fresh_by == "count", name
+    # the loop's variable and its display twin are the two results archived
+    assert {role.name for role in wfs.roles if role.archive and role.fresh_by} == {
+        "mean_curvature",
+        "roc",
+    }
 
 
 def test_the_installed_families_mark_their_hazards() -> None:

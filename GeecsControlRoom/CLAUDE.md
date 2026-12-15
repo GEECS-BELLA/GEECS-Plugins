@@ -352,6 +352,20 @@ buffer), never the camera page's (the settables page draws the trends a
 family's panel names, § "The trends"). A LabVIEW scope panel only showed traces; the trace page is its
 successor (§ "The trace").
 
+**A second family of the camera kind serves an image without the chain.**
+`wfs_contract` is a Shack-Hartmann wavefront sensor (geecs-epics'
+wavefront-sensor contract): its spot field is MJPG1 and ARR on the
+driver's frames with `FullScale`, the suffixes `ad_camera_chain` uses, so
+`frame.jpg` and `frame.raw` find it; its rail and readings are the
+sensor's own (the region, the pupil, the curvature, the warnings). It has
+no ROI, statistics, overlay or transform plugin, so the page's Camera ROI
+and Analysis ROI controls stay disabled, the plots say "no profile", and
+Raw draws the driver's frame with overlays hidden (no `transform` role).
+It has no run lock, so none of its roles is `locked`: the module refuses
+every write to a locked role of a family with no `lock` role. Today it is
+a panel device only (`panel_devices.yaml`); the scan worker binds nothing
+of it.
+
 ## The raw frame
 
 For a camera with a frame relay, both the camera page's Raw mode and the
