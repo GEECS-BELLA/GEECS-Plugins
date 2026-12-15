@@ -12,7 +12,8 @@
 // the polling, the words, a flipper's lamps and the action buttons: a button
 // naming a setup asks the module to apply it (once, confirmed when the
 // setup writes a hazard role) and shows the run as the module reports it,
-// polled until it ends, with Stop while it runs. The rules are
+// polled until it ends, with Stop while it runs (the run's transport is
+// setup_runs.js, shared with the setups page). The rules are
 // screen_rules.js's and device_rules.js's (tested under node).
 (function () {
   "use strict";
@@ -130,51 +131,31 @@
     out.title = detail || "";
   }
 
-  // ---- setups: the module's list and its runs, by name
-  const plans = {}, runs = {}, runOf = {}, watching = new Set();
-  let plansError = "not read yet";
-  const ofPlan = (plan) => widgets.filter((w) => w.dataset.action === plan);
+  // ---- setups: the module's list and its runs (setup_runs.js), drawn on each button naming one
+  const actionWidgets = widgets.filter((w) => w.dataset.action);
+  // built only for a screen with an action button: a screen without one never asks the module for setups
+  const setups = actionWidgets.length ? window.GeecsSetupRuns.make({ root, pollMs: POLL_MS, onChange: () => actionWidgets.forEach(drawAction) }) : null;
+  const ofPlan = (plan) => actionWidgets.filter((w) => w.dataset.action === plan);
 
   function drawAction(el) {
-    const plan = plans[el.dataset.action], run = runs[runOf[el.dataset.action]];
+    const plan = setups.plans[el.dataset.action], run = setups.run(el.dataset.action);
     const live = !!run && !R.runEnded(run);
     const state = el.querySelector(".ws"), act = el.querySelector(".act");
-    state.querySelector(".word").textContent = run ? R.runWord(run) : plan ? "ready" : plansError ? "unknown" : "no such plan";
+    state.querySelector(".word").textContent = run ? R.runWord(run) : plan ? "ready" : setups.error ? "unknown" : "no such plan";
     state.querySelector(".dot").dataset.state = run ? R.runState(run) : plan ? "ok" : "unknown";
     state.title = run ? R.runDetail(run) : "";
     act.disabled = !plan || live || !!el.dataset.busy;
-    act.title = plan ? plan.description : plansError || "not in the module's library";
+    act.title = plan ? plan.description : setups.error || "not in the module's library";
     el.querySelector(".stop").hidden = !live;
-  }
-
-  function track(plan, run) {
-    runs[run.id] = run;
-    runOf[plan] = run.id;
-    if (!R.runEnded(run)) watching.add(run.id);
-    ofPlan(plan).forEach(drawAction);
-  }
-
-  async function readPlans() {
-    try {
-      const r = await fetch(`${root}/api/actions`);
-      const body = await r.json();
-      if (!r.ok) throw new Error(body.detail || `answered ${r.status}`);
-      plansError = null;
-      for (const p of body.plans) plans[p.name] = p;
-      for (const p of body.plans) if (p.running && !runs[p.running]) track(p.name, { id: p.running, plan: p.name, state: "running", steps: [] });
-    } catch (err) {
-      plansError = `the module's actions: ${err.message}`;
-    }
-    actionWidgets.forEach(drawAction);
   }
 
   async function runAction(el) {
     const operator = opInput.value.trim();
     if (!operator) { opInput.focus(); return outcome(el, "unsent", "", "name yourself in the header first"); }
-    await readPlans(); // the hazard steps as the module sees them now
-    const plan = plans[el.dataset.action];
-    if (!plan) return outcome(el, "unsent", "", plansError || "not in the module's library");
-    const hazards = (plan.hazardSteps || []).map((h) => `step ${h.index}: ${h.device} · ${h.role} ← ${h.value}`);
+    await setups.readPlans(); // the hazard steps as the module sees them now
+    const plan = setups.plans[el.dataset.action];
+    if (!plan) return outcome(el, "unsent", "", setups.error || "not in the module's library");
+    const hazards = R.hazardLines(plan);
     const asked = hazards.length > 0 || !!el.dataset.confirm;
     const note = [el.dataset.confirm, hazards.length ? `Hazard ${hazards.join("; ")}` : ""].filter(Boolean).join(" — ");
     if (asked && !(await ask("Run", plan.description || plan.name, note, el))) return outcome(el, "unsent", "", "not confirmed");
@@ -182,12 +163,9 @@
     el.dataset.busy = "1";
     drawAction(el);
     try {
-      const r = await fetch(`${root}/api/actions/${encodeURIComponent(plan.name)}/run`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operator, confirm: asked }),
-      });
-      const a = await r.json();
-      if (r.status === 202) { outcome(el, ""); track(plan.name, a); }
-      else outcome(el, [403, 409, 428].includes(r.status) ? "denied" : "refused", a.code, a.detail);
+      const { status, body } = await setups.start(plan.name, operator, asked);
+      if (status === 202) outcome(el, "");
+      else outcome(el, R.refusalWord(status), body.code, body.detail);
     } catch (err) {
       outcome(el, "unknown", "no_answer", "read the run before running it again");
     }
@@ -195,35 +173,11 @@
     ofPlan(plan.name).forEach(drawAction);
   }
 
-  // a 404: the module no longer holds the run (restarted, or past the last 100): it is lost, not running
-  async function readRun(id, signal) {
-    const r = await fetch(`${root}/api/actions/runs/${encodeURIComponent(id)}`, { signal });
-    if (r.status === 404) return { ...runs[id], state: "lost" };
-    if (!r.ok) throw new Error(`answered ${r.status}`);
-    return r.json();
-  }
-
-  function seenRun(id, got) {
-    if (!got.ok) return;
-    if (R.runEnded(got.value)) watching.delete(id);
-    const plan = got.value.plan || Object.keys(runOf).find((p) => runOf[p] === id);
-    if (plan) track(plan, got.value);
-  }
-
-  const actionWidgets = widgets.filter((w) => w.dataset.action);
   for (const el of actionWidgets) {
     el.querySelector(".act").addEventListener("click", () => runAction(el));
-    el.querySelector(".stop").addEventListener("click", () => {
-      const id = runOf[el.dataset.action];
-      if (id) fetch(`${root}/api/actions/runs/${encodeURIComponent(id)}/stop`, { method: "POST" }).catch(() => {});
-    });
+    el.querySelector(".stop").addEventListener("click", () => setups.stop(el.dataset.action));
   }
-  if (actionWidgets.length) {
-    readPlans();
-    const runPoller = window.GeecsPoller.makePoller({ fetch: readRun, pollMs: POLL_MS / 2, onView: seenRun });
-    setInterval(() => runPoller.tick([...watching]), POLL_MS / 2);
-    setInterval(readPlans, 5 * POLL_MS); // a module back up, a library edited, a run started elsewhere
-  }
+  if (actionWidgets.length) setups.begin();
 
   hare.onStatus((s) => {
     hareState = s;

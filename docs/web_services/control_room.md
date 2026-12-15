@@ -88,7 +88,7 @@ a new tab; **Transport** opens the beamline rail there. An entry the page cannot
 offer (a screen file that does not exist, a service the deployment has
 not configured) is drawn disabled with the reason beside it. Every device,
 picked or not, is also in the [device directory](#the-device-directory)
-below.
+below. **Setups** opens [the setups page](#the-setups-page).
 
 ### Presets
 
@@ -241,7 +241,27 @@ refused (`409 already_running`).
 
 ![An action whose check failed](assets/control_room_07_action_failed.jpg)
 
-## The camera alignment panel
+## The setups page
+
+**Setups** on the home's launcher opens every setup of the experiment in one
+list: each file in the experiment's `setups/`, so a setup saved in the
+configurator appears here at once, with no screen to edit. Choose one to see
+its description, its step count and its hazard steps. Name yourself in the
+header, then press **Apply**. The page asks once, always (on a list the wrong
+setup is one click away), then the module runs it exactly as a [setup
+button](#setup-buttons) would: every set through the same checks as a single
+write (your grant for the device, the hazard confirm, a camera's run lock,
+the bounds), each written to the journal. The word beside Apply follows the
+run with the button's words, and **Last run** lists every step with its state
+and, for a failed step, why. **Stop** ends a run between steps. The chosen
+setup stays in the page's address, so a reload or a shared link opens on it.
+
+**Edit** opens the chosen setup in the configurator, and **New or browse in
+the configurator** opens the experiment's setups there, where a new one
+starts. Both are missing when the deployment has no configurator configured.
+
+![The setups page with a run on step 3 of 6](assets/control_room_22_setups_running.jpg)
+
 
 When enabled, **Camera panel** on the home page opens the configured camera overviews at
 `/camera-wall`. Lower a tile’s **White level** to bring out a weak beam. Each

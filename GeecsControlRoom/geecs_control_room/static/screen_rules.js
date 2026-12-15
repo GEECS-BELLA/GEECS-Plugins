@@ -85,6 +85,12 @@
   const runDetail = (run) => ((run.steps || []).find((s) => s.state === "failed") || {}).detail || "";
   const runState = (run) => RUN[run.state] || "unknown";
   const runEnded = (run) => ["done", "failed", "stopped", "lost"].includes(run.state);
+  // A setup's hazard steps as the confirm says them: "step 2: U_PLC · do2 ← 1".
+  const hazardLines = (plan) => (plan.hazardSteps || []).map((h) => `step ${h.index}: ${h.device} · ${h.role} ← ${h.value}`);
+  // A run the module would not start: its gates (grant, conflict, confirm) deny; anything else refuses.
+  const refusalWord = (status) => ([403, 409, 428].includes(status) ? "denied" : "refused");
+  // One step of a run as the setups page lists it: its state word, and why it failed.
+  const stepWord = (step) => (step.state === "failed" && step.code ? `failed · ${step.code}` : step.state || "queued");
 
-  Object.assign(rules, { key, deviceView, misfit, judge, show, bounds, outcomeState, sourceLine, runWord, runDetail, runState, runEnded });
+  Object.assign(rules, { key, deviceView, misfit, judge, show, bounds, outcomeState, sourceLine, runWord, runDetail, runState, runEnded, hazardLines, refusalWord, stepWord });
 })(typeof module === "object" ? module.exports : (window.GeecsScreenRules = {}));

@@ -31,6 +31,7 @@ from geecs_control_room import (
     images,
     samples,
     screens,
+    setups,
     traces,
     trends,
 )
@@ -85,6 +86,7 @@ def create_app(
     app.state.templates = templates
     app.include_router(screens.router(settings, device_pages.embedded))
     app.include_router(screens.action_router())
+    app.include_router(setups.router(settings))
     app.include_router(home.router(settings, scanner))
     app.include_router(home.preset_router(settings))
     app.include_router(images.router(camera))
