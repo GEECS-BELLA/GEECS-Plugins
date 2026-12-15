@@ -41,5 +41,6 @@ def register(router: APIRouter, service: ScannerService) -> None:
                 "version": __version__,
                 "portal": service.portal_url,
                 "configurator": service.configurator_browser_url,
+                "control_room": service.control_room_browser_url,
             },
         )

@@ -69,13 +69,14 @@ pull request, so the maintainer tier shows the compare link instead.
 ## Setups: two executors, one document
 
 A setup (`<experiment>/setups/<name>.yaml`, GEECS-Schemas' `Setup`) is
-applied two ways, both reading the same files. The **queue path** is the
-scanner's apply (`apply_setup` on the worker, one queue item, the hazard
-confirmations asked as preflight questions, **no grant check**, as moves
-and scans have none). The **Canopy module's executor** keeps its routes and
-its gates (the operator policy's grants and hazards, the camera run lock)
-for screen buttons, the Control Room's setups page (every setup in one list)
-and Squirrel's restore. Squirrel presets stay Canopy's:
+applied two ways, both reading the same files. The **Canopy module's
+executor** is the operators' (its gates: the operator policy's grants and
+hazards, the camera run lock): screen buttons, the Control Room's setups
+page (every setup in one list) and Squirrel's restore. The **queue path**,
+the worker's `apply_setup` plan, stays for a queue client that adds it
+directly; no web page queues one (the scanner's Setups panel and this
+page's Apply were removed: the worker resolves only devices it opens, so a
+setup writing a PLC coil or a filter wheel failed there). Squirrel presets stay Canopy's:
 setups do not use them. A setup `set` is the device's own completion; no
 second confirmation layer is added.
 
@@ -214,21 +215,19 @@ second confirmation layer is added.
   (the `configurator-edges` contract). Nothing in the repo imports it.
 - **One uvicorn worker** (the commit lock is per process). CORS
   answers only the origins in `GEECS_CONFIGURATOR_CORS_ORIGINS`.
-- **Setups on the surface are the scanner's** (`setups.py`, the page's
-  `static/setups.js`). Capture reads (`POST /api/setups/capture`: one
-  `GET /api/readback` per variable through the experiment's scanner, a
+- **Setups on the surface are the scanner's, and read-only** (`setups.py`,
+  the page's `static/setups.js`). Capture reads (`POST /api/setups/capture`:
+  one `GET /api/readback` per variable through the experiment's scanner, a
   reading the scanner flags `not_numeric` read again as a word; one that did
-  not answer stays unread) and answers a draft;
-  nothing is written to a device, and the draft is saved through the one
-  save route (`PUT` with `create`), so its author, tier and ownership are
-  the save's. The diff and the apply are relayed status and body as the
-  scanner answered; the apply's `acknowledged` goes on as the page sent it
-  and this service never answers a question; an experiment this box does
-  not own (`setups.applies_for`: a box naming its experiments applies only
-  those, commit path or not) is a 403 before the scanner is asked. The page applies the
-  setup as committed: Apply waits while the form holds an edit. Pinned by
-  `tests/test_setups_surface.py` (a recording fake scanner and the
-  scanner's demo app).
+  not answer stays unread) and answers a draft; nothing is written to a
+  device, and the draft is saved through the one save route (`PUT` with
+  `create`), so its author, tier and ownership are the save's. The diff is
+  relayed status and body as the scanner answered. Nothing here applies a
+  setup: with `GEECS_CONFIGURATOR_CONTROL_ROOM_URL` an open setup links to
+  the Control Room's setups page (`<url>/setups#<name>`), shown only for an
+  experiment this box owns (`setups.applies_for`: a box naming its
+  experiments links only those). Pinned by `tests/test_setups_surface.py`
+  (a recording fake scanner and the scanner's demo app).
 - **A save on the page asks the kind's dry run first** (`/api/dry-run`):
   a refusal stops it there; a check that ran with nothing to confirm (every
   outcome passed, no question, no output) saves on that one press, its line kept above the

@@ -113,15 +113,10 @@ deploy/           the unit template + DEPLOYMENT.md
 - **The demo is sample content**, chosen by a flag; nothing in it is a
   default for a deployment.
 
-- **Idle-only items.** A move (`mv`), a setup (`apply_setup`) and the two
+- **Idle-only items.** A move (`mv`) and the two
   calibration plans are queue items that run by themselves the moment they
   are added, so the service refuses them unless the manager is idle **and
-  nothing waits** — the check and the add happen under the one lock. The
-  setup preview flattens nested `apply` steps with GEECS-Schemas'
-  `flatten_setup` (never the worker's plans: `geecs_bluesky.plans` is off
-  limits); an unresolvable setup cannot be applied. The page's Setups panel
-  relays the apply's questions into the same acknowledgement dialog a
-  scan's preflight uses.
+  nothing waits** — the check and the add happen under the one lock.
 - **Append only behind a started queue** (#1281). Add to Queue posts
   `append: true`: the client adds behind the waiting items while the
   queue is started, and while it is stopped (a failed item may sit at the
@@ -142,25 +137,16 @@ deploy/           the unit template + DEPLOYMENT.md
   the item in history `failed`, back at the front, and stops the queue;
   `stop_scan()` stops the queue as the real client does (`queue_stop`, then
   `re_stop`); an add or a queue start starts it again.
-- **A setup is applied as one idle-only `apply_setup` item**
-  (`GET /api/setups`, `GET /api/setups/{name}` the preview with its digest
-  and hazard confirms, `GET /api/setups/{name}/diff` each write against its
-  readback on `/api/readback`'s path, `POST /api/setups/{name}/apply`).
-  The apply needs the operator, then asks its questions as the preflight
-  does (`policy_refusal` with `needs_acknowledgement`, relayed by the
-  client, never acknowledged here): the setup's writes, and one hazard
-  confirm per `set` the family files (as `panel_devices.yaml` amends them)
-  or the operator policy's `hazards` name (`geecs_schemas.setup_hazards`;
-  a DB device's family is its device type, read once from the DB, and a
-  device whose family cannot be told is asked about whenever a family rule
-  names the role). Every check carries the setup's digest, so an
-  acknowledgement never covers an edited setup, and the item's
-  `md["geecs"]["setup"]` carries that digest, which the worker checks
-  before its first write (`GeecsBluesky/EVENT_SCHEMA.md`). An unreadable
-  policy or device file refuses the apply. No grant is checked: the queue
-  path, like a move or a scan; grants are the device module's gate. The
-  reopen generation is read before the questions are judged, so a reopen
-  that ran meanwhile refuses the item.
+- **The scanner applies no setup.** Operators apply one from the Control
+  Room's setups page, through Canopy's device module (its grants, hazards
+  and journal); the worker resolves only the devices it opens, so a setup
+  writing a PLC coil or a filter wheel could not run as a queue item. With
+  `--control-room-browser-url` (a site value) the rail's Setups link opens
+  that page. What stays is read-only: `GET /api/setups/{name}/diff`, each
+  write against its readback on `/api/readback`'s path (the configurator's
+  diff), flattened with GEECS-Schemas' `flatten_setup` (never the worker's
+  plans: `geecs_bluesky.plans` is off limits). An `apply_setup` item a
+  queue client adds directly still shows in the queue and history.
 - **The scanner never writes the configs tree.** "Save as preset" asks
   the configurator (`service/preset_saver.py`, `--configurator-url`, a
   site value) over HTTP with the standard library's client: it reads the

@@ -65,9 +65,7 @@ without a worker.
 | `GET /api/settables` | every numeric settable of the experiment — the GEECS DB's and the native IOCs' scan axes (`native_devices.yaml`: a supply's settables, a motor's axes, units and limits from the records) — aliased first; the value is the canonical `Device:Variable` |
 | `GET /api/readback?variable=&units=` | one live reading of the gateway's **readback** PV (never `:SP`): value, stamp, age; `ok: false` when the gateway does not answer |
 | `POST /api/move` | `{variable, value, operator}` → one `mv` queue item; idle-only (409 while a plan runs or anything waits) |
-| `GET /api/setups` · `GET /api/setups/{name}` | the experiment's setups; the preview: every step, nested `apply` setups inlined, the digest and the hazard confirms |
-| `GET /api/setups/{name}/diff` | each write against its live readback (`will_change`, `difference`); nothing written |
-| `POST /api/setups/{name}/apply` | `{operator, acknowledged[]}` → one `apply_setup` queue item; idle-only; 409 `needs_acknowledgement` (the writes, each hazard step) until every question is acknowledged |
+| `GET /api/setups/{name}/diff` | each write of a setup against its live readback (`will_change`, `difference`); nothing written (the configurator's diff). No route applies a setup: the Control Room's setups page does, through Canopy |
 | `POST /api/trajectory` | the preview of a sweep's points (body bounded at 256 KiB) |
 | `GET /api/shot-gate?trigger_profile=` | the shot gate of the profile the form submits under, for the chip |
 | `GET /api/optimization` · `POST /api/optimization/best` | the latest optimization iteration; move to a completed run's recorded best positions |

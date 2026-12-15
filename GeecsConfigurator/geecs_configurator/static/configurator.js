@@ -15,7 +15,7 @@
     operator.addEventListener("change", function () { window.GeecsOperator.set(operator.value); });
   }
   //: What the setups surface (setups.js) asks of this page: the operator, and whether the form holds an unsaved edit.
-  window.GeecsConfiguratorPage = { operator: function () { return operator ? operator.value.trim() : ""; }, ready: function () { return false; }, dirty: function () { return false; } };
+  window.GeecsConfiguratorPage = { operator: function () { return operator ? operator.value.trim() : ""; }, dirty: function () { return false; } };
   // ---- New (a kind that starts blank): the embed's start form in its drawer; a created document opens here.
   var newDoc = document.getElementById("new-doc");
   if (newDoc) newDoc.addEventListener("click", function () {
@@ -34,7 +34,6 @@
   };
   var $ = function (sel) { return document.querySelector(sel); };
   var form, schema, stored, info, etag, readOnly;
-  window.GeecsConfiguratorPage.ready = function () { return !!form; };
   window.GeecsConfiguratorPage.dirty = function () { return !!form && GeecsForm.diff(stored, form.value(), schema).changes.length > 0; };
 
   function el(tag, attrs, text) {

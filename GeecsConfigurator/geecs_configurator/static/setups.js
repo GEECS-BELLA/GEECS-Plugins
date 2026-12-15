@@ -1,4 +1,4 @@
-/* The setups surface on the configurator's page: capture, the diff against live, the apply.
+/* The setups surface on the configurator's page: capture and the diff against live, both read-only.
  *
  * - Capture reads live readbacks through the service (POST /api/setups/capture: the scanner's readback
  *   path, nothing written to a device) into a draft, then saves it through the one save route as a new
@@ -6,11 +6,8 @@
  * - A capture's answer is shown, and Save offered, only while it still answers the form: an edit of the
  *   name, description or variables, or a later Capture, makes every earlier answer stale (a generation,
  *   and the inputs it was asked with compared again on arrival). Save sends the capture it was offered.
- * - The diff and the apply are the scanner's, relayed by the service, on the setup as committed: an
- *   unsaved edit in the form is never what is applied, so Apply waits for it to be saved or discarded.
- * - The apply's questions come back from the scanner (409, needs_acknowledgement); every one is shown in
- *   the acknowledgement dialog and the apply is sent again only with the ones ticked. The page never
- *   answers a question itself, and the scanner checks every answer against the setup's digest.
+ * - The diff is the scanner's, relayed by the service, on the setup as committed. Nothing here applies a
+ *   setup: the page links to the Control Room's setups page, which applies it through Canopy.
  */
 (function () {
   "use strict";
@@ -134,7 +131,7 @@
     });
   }
 
-  // ---------------------------------------------------------------- the diff and the apply (an open setup)
+  // ---------------------------------------------------------------- the diff (an open setup)
   var live = $("#live");
   if (!live || live.dataset.scanner !== "on" || !name) return;
   var setupPath = "/api/setups/" + encodeURIComponent(name);
@@ -164,41 +161,4 @@
       fill(host, [el("p", {}, d.changes + " of " + d.rows.length + " write(s) would change a reading" + (d.unread ? "; " + d.unread + " not read" : "") + ". A noisy readback differs from its value: read the last column."), wrap]);
     }).catch(function (e) { fill(host, [el("div", { class: "state", "data-state": "error" }, String(e.message || e))]); });
   });
-
-  function says(t) { $("#apply-says").textContent = t; }
-  function apply(acknowledged) {
-    var who = page.operator();
-    if (!who) { says("Type your name (top right): the apply is queued as yours."); return; }
-    if (!page.ready()) { says("The setup did not load here: reload the page before applying it."); return; }
-    if (page.dirty()) { says("Save or discard your edit first: the scanner applies the setup as committed."); return; }
-    $("#live-apply").disabled = true; says("Asking the scanner…");
-    call("POST", setupPath + "/apply" + query, { operator: who, acknowledged: acknowledged }).then(function (r) {
-      $("#live-apply").disabled = false;
-      var err = r.body && r.body.error;
-      if (r.status === 200) { says("Queued on the worker: " + (r.body.summary || r.body.plan) + (r.body.item_uid ? " (item " + r.body.item_uid.slice(0, 8) + ")" : "") + ". The scanner's queue shows how it went."); return; }
-      if (r.status === 409 && err && err.needs_acknowledgement) { says(""); openAck(err.needs_acknowledgement); return; }
-      says("Not applied: " + why(r.body));
-    }).catch(function (e) { $("#live-apply").disabled = false; says("Not applied: " + (e.message || e)); });
-  }
-  // Every question the scanner asked, each ticked by the operator; Apply stays off until all are.
-  function openAck(questions) {
-    var list = $("#ack-list"); list.textContent = "";
-    questions.forEach(function (q) {
-      var li = el("li"), label = el("label"), box = el("input", { type: "checkbox", class: "ackbox", "data-check": q.check });
-      var text = el("span", {}, q.title); text.appendChild(el("span", { class: "m" }, q.message));
-      label.appendChild(box); label.appendChild(text); li.appendChild(label); list.appendChild(li);
-    });
-    $("#dlg-ack-title").textContent = "Setup " + name + ": " + questions.length + " thing" + (questions.length === 1 ? "" : "s") + " to acknowledge";
-    $("#do-apply").disabled = true;
-    window.GeecsKit.confirm($("#dlg-ack")).open();
-  }
-  $("#ack-list").addEventListener("change", function () {
-    $("#do-apply").disabled = !Array.prototype.every.call(document.querySelectorAll("#ack-list .ackbox"), function (c) { return c.checked; });
-  });
-  $("#do-apply").addEventListener("click", function () {
-    var acked = Array.prototype.filter.call(document.querySelectorAll("#ack-list .ackbox"), function (c) { return c.checked; }).map(function (c) { return c.getAttribute("data-check"); });
-    window.GeecsKit.confirm($("#dlg-ack")).close();
-    apply(acked);
-  });
-  $("#live-apply").addEventListener("click", function () { apply([]); });
 })();

@@ -349,69 +349,6 @@ class ItemOut(BaseModel):
     )
 
 
-class SetupOut(BaseModel):
-    """One setup as the list shows it."""
-
-    name: str
-    description: str = ""
-    steps: int = Field(description="Concrete steps after nested applies are inlined")
-    writes: int = Field(default=0, description="How many steps write to hardware")
-    nested: list[str] = Field(
-        default_factory=list, description="Setups this one applies by name"
-    )
-    captured_by: Optional[str] = Field(default=None, description="Who captured it")
-    captured_at: Optional[str] = Field(default=None, description="When, ISO 8601")
-    problem: Optional[str] = Field(
-        default=None,
-        description="Why it cannot be applied (unknown nested setup, a loop)",
-    )
-
-
-class SetupStepOut(BaseModel):
-    """One flattened step of a setup."""
-
-    index: int = Field(description="Its number in the flattened setup, from 1")
-    do: str
-    device: Optional[str] = None
-    variable: Optional[str] = None
-    value: Optional[Any] = None
-    expected: Optional[Any] = None
-    tolerance: Optional[float] = None
-    seconds: Optional[float] = None
-    from_setup: Optional[str] = Field(
-        default=None, description="The nested setup this step was inlined from"
-    )
-    text: str
-
-
-class SetupHazardOut(BaseModel):
-    """A ``set`` step that needs the hazard confirm, and why."""
-
-    index: int
-    device: str
-    variable: str
-    value: Any
-    reasons: list[str]
-
-
-class SetupDetailOut(BaseModel):
-    """``GET /api/setups/{name}``: what applying it would do, in order, and what it asks."""
-
-    name: str
-    description: str = ""
-    steps: list[SetupStepOut]
-    writes: int = Field(description="How many steps write to hardware")
-    digest: str = Field(description="geecs_schemas.setup_digest of these steps")
-    path: str = Field(description="The file as the configs repository names it")
-    hazards: Optional[list[SetupHazardOut]] = Field(
-        default=None,
-        description="The hazard confirms an apply asks; null when unknowable",
-    )
-    hazard_problem: Optional[str] = Field(
-        default=None, description="Why the hazards cannot be told (an apply is refused)"
-    )
-
-
 class SetupDiffRow(BaseModel):
     """One ``set`` step against the live readback."""
 
@@ -443,19 +380,6 @@ class SetupDiffOut(BaseModel):
     rows: list[SetupDiffRow]
     changes: int = Field(description="Rows whose readback differs")
     unread: int = Field(description="Rows whose readback did not answer")
-
-
-class SetupApplyIn(BaseModel):
-    """``POST /api/setups/{name}/apply``: who applies it and what they acknowledged."""
-
-    operator: Optional[str] = Field(
-        default=None,
-        description="Who applies it (required: an empty one is refused by the service)",
-    )
-    acknowledged: list[str] = Field(
-        default_factory=list,
-        description="The checks of the questions answered Continue (from needs_acknowledgement)",
-    )
 
 
 class CalibrationDeviceOut(BaseModel):

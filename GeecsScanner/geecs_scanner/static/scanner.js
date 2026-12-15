@@ -61,7 +61,7 @@
     consoleSeq: 0, epoch: null,
     formable: true, formableNote: "",
     pendingPreset: null, pendingAck: [],
-    devices: [], setups: [], setupName: null, armed: false, calibration: null,
+    devices: [], calibration: null,
     settables: [], settablesNote: "", readbackVar: null, readbackTimer: null,
     tail: "scanlog", logFolder: null, logLines: [], consoleLines: []
   };
@@ -485,19 +485,18 @@
       api("/api/scan-variables"),
       api("/api/configs/trigger_profiles"),
       api("/api/devices").catch(function () { return []; }),
-      api("/api/setups").catch(function (e) { return { error: e.message }; }),
       api("/api/calibration").catch(function (e) { return { stored: false, detail: e.message }; }),
       api("/api/settables").catch(function (e) { return { items: [], source: "?", detail: e.message }; }),
       api("/api/configs/optimizer_configs").catch(function (e) { return { names: [], detail: e.message }; })
     ]).then(function (res) {
       S.presets = res[0].names; S.variables = res[1]; S.triggers = res[2].names;
-      S.devices = res[3]; S.setups = res[4].error ? [] : res[4]; S.calibration = res[5];
+      S.devices = res[3]; S.calibration = res[4];
       var optimizers = $("optimizer-config");
       optimizers.textContent = ""; optimizers.appendChild(option("", "Choose an optimizer…"));
-      res[7].names.forEach(function (n) { optimizers.appendChild(option(n, n)); });
-      renderOptimizerAvailability(res[7]);
-      S.settables = res[6].items || []; S.settablesNote = res[6].detail || "";
-      renderMoveVars(); renderDeviceList(); renderSetups(res[4].error || null); renderCalibration();
+      res[6].names.forEach(function (n) { optimizers.appendChild(option(n, n)); });
+      renderOptimizerAvailability(res[6]);
+      S.settables = res[5].items || []; S.settablesNote = res[5].detail || "";
+      renderMoveVars(); renderDeviceList(); renderCalibration(); renderIdleGates();
       renderPresetList();
       composer.variables(S.variables.filter(function (v) { return v.scannable; }).concat(S.settables));
       var tr = $("trig"); tr.textContent = "";
@@ -884,8 +883,8 @@
   }
 
   // The acknowledgement dialog: *questions* from the server, *heading* its
-  // first words, *then* called with the ticked checks (a scan's submit, a
-  // setup's apply). The server decides; the page never acknowledges itself.
+  // first words, *then* called with the ticked checks (a scan's submit).
+  // The server decides; the page never acknowledges itself.
   function submitAcked(acked) { submit(S.pendingPreset, acked, false); }
   function openAck(questions, heading, then) {
     S.pendingAck = questions.map(function (q) { return q.check; });
@@ -971,7 +970,7 @@
 
   /* ------------------------------------------------- idle-only items */
 
-  // A move, a setup or a calibration is a queue item that runs by itself
+  // A move or a calibration is a queue item that runs by itself
   // as soon as it is added: allowed only while nothing runs or waits. The
   // server judges it (the status's idle_blocker, the verbs' own refusal).
   function idle() {
@@ -995,10 +994,6 @@
     $("btn-move").title = mvName && !mvKnown ? "no settable named " + mvName : why;
     var mvWord = ok ? "idle" : (why || "held");
     setChip($("mv-chip"), ok ? K.ok : K.unknown, mvWord, why);
-    $("setup-arm").disabled = !ok || !S.setupName || !!(currentSetup() && currentSetup().problem);
-    $("setup-apply").disabled = !ok || !S.armed;
-    $("setup-apply").title = why;
-    if (!ok && S.armed) setArmed(false);
     var twoDevices = tableDevices().length >= 2;
     $("cal-check").disabled = !ok || !twoDevices; $("cal-measure").disabled = !ok || !twoDevices;
     $("cal-check").title = $("cal-measure").title = why || (twoDevices ? "" : "needs two devices in the New scan table");
@@ -1118,87 +1113,6 @@
     post("/api/move", { variable: picked.name, value: v, operator: operator() })
       .then(function (out) { $("mv-note").textContent = "Queued: " + out.summary + " (" + out.reference + ")"; refreshQueue(); })
       .catch(itemRefused).then(renderIdleGates);
-  });
-
-  /* ---- setups */
-  function currentSetup() {
-    return S.setups.filter(function (a) { return a.name === S.setupName; })[0] || null;
-  }
-  function setArmed(on) {
-    S.armed = on;
-    var armWord = on ? "armed" : "disarmed";
-    setChip($("setup-chip"), on ? K.degraded : K.unknown, armWord);
-    $("setup-arm").textContent = on ? "Disarm" : "Arm";
-    $("setup-apply").disabled = !on || !idle();
-  }
-  function renderSetups(problem) {
-    var sel = $("setup"); sel.textContent = "";
-    sel.appendChild(option("", S.setups.length ? "— pick a setup —" : "no setups in the configs tree", !S.setups.length));
-    S.setups.forEach(function (a) {
-      // A setup that cannot be applied stays pickable: the preview shows why.
-      var label = a.name + " · " + (a.problem ? "cannot apply" : a.steps + " step" + (a.steps === 1 ? "" : "s") + (a.nested.length ? " · applies " + a.nested.join(", ") : ""));
-      sel.appendChild(option(a.name, label, false, a.problem || a.description || ""));
-    });
-    if (S.setupName) sel.value = S.setupName;
-    $("setups-note").textContent = problem ? "Setups: " + problem
-      : S.setups.length ? "" : "No setups in the configs tree.";
-    renderIdleGates();
-  }
-  $("setup").addEventListener("change", function () {
-    if (this.value) { selectSetup(this.value); return; }
-    S.setupName = null; setArmed(false);
-    $("setup-preview-group").hidden = true;
-    renderIdleGates();
-  });
-  function selectSetup(name) {
-    S.setupName = name; setArmed(false);
-    $("setup").value = name;
-    var a = currentSetup();
-    $("setup-preview-group").hidden = false;
-    $("setup-preview-title").textContent = "preview · " + name;
-    var ol = $("setup-steps"); ol.textContent = "";
-    if (a && a.problem) {
-      var li = document.createElement("li"); li.className = "prob"; li.textContent = a.problem; ol.appendChild(li);
-      $("setup-writes").textContent = "";
-      renderIdleGates();
-      return;
-    }
-    api("/api/setups/" + encodeURIComponent(name)).then(function (d) {
-      if (S.setupName !== name) return;
-      var hazards = {};
-      (d.hazards || []).forEach(function (h) { hazards[h.index] = h; });
-      d.steps.forEach(function (st) {
-        var li = document.createElement("li");
-        if (st.do === "set") li.className = "write";
-        li.textContent = st.text + (hazards[st.index] ? " · hazard" : "");
-        if (st.from_setup) { var f = document.createElement("span"); f.className = "from"; f.textContent = "← " + st.from_setup; li.appendChild(f); }
-        ol.appendChild(li);
-      });
-      $("setup-writes").textContent = d.writes + " write" + (d.writes === 1 ? "" : "s") + " · " + d.steps.length + " steps"
-        + (d.hazard_problem ? " · " + d.hazard_problem : "") + (d.description ? " · " + d.description : "");
-      renderIdleGates();
-    }).catch(function (e) { showError("Setup " + name + ": " + e.message); });
-  }
-  // The server asks (its writes, each hazard step); the page relays the
-  // questions into the acknowledgement dialog and sends back what was ticked.
-  function applySetup(name, acknowledged) {
-    post("/api/setups/" + encodeURIComponent(name) + "/apply", { operator: operator(), acknowledged: acknowledged })
-      .then(itemQueued)
-      .catch(function (e) {
-        if (e.status === 409 && e.payload.needs_acknowledgement) {
-          openAck(e.payload.needs_acknowledgement, "Setup " + name + " asks", function (acked) { applySetup(name, acked); });
-          return;
-        }
-        itemRefused(e);
-      })
-      .then(renderIdleGates);
-  }
-  $("setup-arm").addEventListener("click", function () { setArmed(!S.armed); });
-  $("setup-apply").addEventListener("click", function () {
-    if (!S.armed || !S.setupName) return;
-    var name = S.setupName;
-    setArmed(false);
-    applySetup(name, []);
   });
 
   /* ---- calibration */

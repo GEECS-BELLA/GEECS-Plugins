@@ -432,6 +432,15 @@ GEECS_PORTAL_EXTRA_ARGS=<as before> --configurator-browser-url http://<this host
 GEECS_CONFIGURATOR_CORS_ORIGINS=<the origins already there>,http://<this host>:<the portal's port>
 ```
 
+An open setup's **Apply in the Control Room** links to the Control Room's
+setups page, which applies it through Canopy: the Control Room as the browser
+reaches it (`https://<front door>` behind one, `http://<this host>:<GEECS_CONTROL_ROOM_PORT>`
+without). Unset, the link is not shown.
+
+```
+GEECS_CONFIGURATOR_CONTROL_ROOM_URL=https://<front door>
+```
+
 Unset `PORTAL_URL`, the analysis documents save with no consumer check (their
 schema alone) and a recipe's form types a step as a name and its parameters as
 written; a portal that does not answer is a note on the save, never a refusal.

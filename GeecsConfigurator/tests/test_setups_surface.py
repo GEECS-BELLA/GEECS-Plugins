@@ -1,4 +1,4 @@
-"""Setups on the surface: capture reads and never writes, the diff and the apply are the scanner's, relayed.
+"""Setups on the surface: capture reads and never writes, the diff is the scanner's, relayed; Apply is a link.
 
 Two layers: a fake scanner (an httpx mock transport recording every request)
 for what this service sends and refuses, and the scanner's real demo app for
@@ -27,13 +27,12 @@ B = "?experiment=Bench"
 
 
 class FakeScanner:
-    """The scanner's routes as a recording mock: readbacks by name, a canned diff and apply."""
+    """The scanner's routes as a recording mock: readbacks by name, a canned diff."""
 
     def __init__(self) -> None:
         self.seen: list[tuple[str, str, Any]] = []
         self.readings: dict[str, Any] = {"U_PS:Current": 1.25, "U_Jet:Pressure": 2.0}
         self.words: dict[str, str] = {"U_PLC:shutter1": "off"}
-        self.apply_answer: tuple[int, Any] = (409, {"error": {"kind": "policy_refusal", "message": "acknowledge", "needs_acknowledgement": [{"check": "setup:abc", "title": "Apply", "message": "m"}], "digest": "abc"}})  # fmt: skip
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content) if request.content else None
@@ -56,8 +55,6 @@ class FakeScanner:
             return httpx.Response(200, json={"items": [{"name": "U_PS:Current", "device": "U_PS", "variable": "Current"}], "source": "db"})  # fmt: skip
         if path.endswith("/diff"):
             return httpx.Response(200, json={"name": "low_power", "digest": "abc", "rows": [], "changes": 0, "unread": 0})  # fmt: skip
-        if path.endswith("/apply"):
-            return httpx.Response(self.apply_answer[0], json=self.apply_answer[1])
         return httpx.Response(404, json={"detail": "no route"})
 
 
@@ -129,11 +126,10 @@ def test_capture_refuses_without_an_operator_a_bad_name_or_any_reading(surface: 
         assert r.status_code == 422 and words in r.text, r.text
 
 
-def test_no_scanner_no_capture_diff_or_apply(root: Path, fake: FakeScanner) -> None:
+def test_no_scanner_no_capture_or_diff(root: Path, fake: FakeScanner) -> None:
     with _app(Settings(configs_root=root, experiment="Bench"), fake) as c:
         assert c.post(f"/api/setups/capture{B}", json=CAPTURE).status_code == 503
         assert c.get(f"/api/setups/low_power/diff{B}").status_code == 503
-        assert c.post(f"/api/setups/low_power/apply{B}", json={"operator": "Ada"}).status_code == 503  # fmt: skip
     assert fake.seen == []
 
 
@@ -151,7 +147,7 @@ def test_a_capture_saves_through_the_save_route_as_the_operators(committing_surf
     assert r.status_code == 409
 
 
-# ------------------------------------------------------------------ the diff and the apply, relayed
+# ------------------------------------------------------------------ the diff, relayed; Apply, a link
 
 
 def test_the_diff_and_the_settables_are_the_scanners(surface: TestClient, fake: FakeScanner) -> None:  # fmt: skip
@@ -162,39 +158,28 @@ def test_the_diff_and_the_settables_are_the_scanners(surface: TestClient, fake: 
     assert [(m, p) for m, p, _ in fake.seen] == [("GET", "/api/setups/low_power/diff"), ("GET", "/api/settables")]  # fmt: skip
 
 
-def test_the_apply_relays_the_questions_and_never_answers_one(surface: TestClient, fake: FakeScanner) -> None:  # fmt: skip
-    r = surface.post(f"/api/setups/low_power/apply{B}", json={"operator": "Ada"})
-    assert r.status_code == 409 and r.json() == fake.apply_answer[1]  # verbatim
-    fake.apply_answer = (200, {"item_uid": "u1", "submitted_as": "x", "plan": "apply_setup", "summary": "setup low_power"})  # fmt: skip
-    r = surface.post(f"/api/setups/low_power/apply{B}", json={"operator": "Ada", "acknowledged": ["setup:abc"]})  # fmt: skip
-    assert r.status_code == 200 and r.json()["item_uid"] == "u1"
-    # what reached the scanner: exactly the page's answers, nothing added
-    assert [b for m, p, b in fake.seen if p.endswith("/apply")] == [
-        {"operator": "Ada", "acknowledged": []},
-        {"operator": "Ada", "acknowledged": ["setup:abc"]},
-    ]
-
-
-def test_another_boxs_experiment_is_never_applied_from_here(committing_surface: TestClient, fake: FakeScanner) -> None:  # fmt: skip
-    r = committing_surface.post("/api/setups/low_power/apply?experiment=Empty", json={"operator": "Ada"})  # fmt: skip
-    assert r.status_code == 403 and "not this services box's" in r.text
+def test_no_route_applies_a_setup(surface: TestClient, fake: FakeScanner) -> None:  # fmt: skip
+    """The apply left this service: a setup is applied from the Control Room's setups page."""
+    assert surface.post(f"/api/setups/low_power/apply{B}", json={"operator": "Ada"}).status_code in (404, 405)  # fmt: skip
     assert fake.seen == []
 
 
-def test_a_read_only_box_naming_what_it_owns_applies_only_those(root: Path, fake: FakeScanner) -> None:  # fmt: skip
-    """No commit path, but EXPERIMENTS named: the other scanner its site names is never reached; the page's Apply is off."""
+def test_apply_links_to_the_control_rooms_setups_page_for_an_owned_experiment(root: Path, fake: FakeScanner) -> None:  # fmt: skip
+    """The link opens <control room>/setups#<name>; another box's experiment, or no Control Room, shows none."""
     other = root / "scanner_configs/experiments/Empty/setups"
     other.mkdir(parents=True)
     (other / "low_power.yaml").write_text(
         "name: low_power\nsteps:\n  - {do: wait, seconds: 1}\n"
     )
-    env = {"GEECS_CONFIGS_ROOT": str(root), "GEECS_EXPERIMENT": "Bench", "GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_SCANNER_URL": f"Bench={SCANNER},Empty={SCANNER}"}  # fmt: skip
+    env = {"GEECS_CONFIGS_ROOT": str(root), "GEECS_EXPERIMENT": "Bench", "GEECS_CONFIGURATOR_EXPERIMENTS": "Bench", "GEECS_CONFIGURATOR_SCANNER_URL": f"Bench={SCANNER},Empty={SCANNER}", "GEECS_CONFIGURATOR_CONTROL_ROOM_URL": "https://front.test/control/"}  # fmt: skip
     with _app(Settings.from_env(env), fake) as c:
-        assert c.post("/api/setups/low_power/apply?experiment=Empty", json={"operator": "Ada"}).status_code == 403  # fmt: skip
-        assert fake.seen == []
-        assert c.post(f"/api/setups/low_power/apply{B}", json={"operator": "Ada"}).status_code == 409  # its questions  # fmt: skip
-        page = c.get("/?experiment=Empty&kind=setup&id=low_power.yaml").text
-        assert 'id="live-apply" disabled' in page
+        page = c.get(f"/{B}&kind=setup&id=low_power.yaml").text
+        assert 'href="https://front.test/control/setups#low_power"' in page
+        assert 'id="live-apply"' not in c.get("/?experiment=Empty&kind=setup&id=low_power.yaml").text  # fmt: skip
+    del env["GEECS_CONFIGURATOR_CONTROL_ROOM_URL"]
+    with _app(Settings.from_env(env), fake) as c:
+        assert 'id="live-apply"' not in c.get(f"/{B}&kind=setup&id=low_power.yaml").text  # fmt: skip
+    assert fake.seen == []
 
 
 def test_a_silent_scanner_is_a_502(root: Path) -> None:
@@ -226,16 +211,11 @@ def demo(root: Path, tmp_path: Path) -> TestClient:
             yield c
 
 
-def test_capture_diff_and_apply_against_the_scanners_routes(demo: TestClient) -> None:
+def test_capture_and_diff_against_the_scanners_routes(demo: TestClient) -> None:
     out = demo.post(f"/api/setups/capture{B}", json={**CAPTURE, "variables": ["U_S1H:current"]}).json()  # fmt: skip
     assert out["document"]["steps"][0]["value"] == 0.0 and out["unread"] == []
     d = demo.get(f"/api/setups/low_power/diff{B}").json()
     assert {r["variable"] for r in d["rows"]} == {"current", "Jet pressure", "shutter1", "shutter2"}  # fmt: skip
-    r = demo.post(f"/api/setups/low_power/apply{B}", json={"operator": "Ada"})
-    asked = [q["check"] for q in r.json()["error"]["needs_acknowledgement"]]
-    assert r.status_code == 409 and asked[0].startswith("setup:")
-    r = demo.post(f"/api/setups/low_power/apply{B}", json={"operator": "Ada", "acknowledged": asked})  # fmt: skip
-    assert r.status_code == 200 and r.json()["plan"] == "apply_setup"
 
 
 def test_the_scanners_readback_reads_a_word(demo: TestClient) -> None:

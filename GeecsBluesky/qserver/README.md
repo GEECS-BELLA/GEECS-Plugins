@@ -119,8 +119,10 @@ A manual move is a queue item of the stock `mv` plan (above): idle-only
 ordering and queue provenance for free; a setup is an `apply_setup` item.
 Nothing goes through `function_execute` (it needs an idle manager, see
 Troubleshooting); a step preview is client-side
-(`geecs_schemas.flatten_setup`, the same walk the worker executes); the web
-scanner's setups panel queues `apply_setup` items through its apply route.
+(`geecs_schemas.flatten_setup`, the same walk the worker executes). No web
+page queues one: operators apply setups from the Control Room's setups page,
+through Canopy's device module; the plan stays for a queue client that adds it
+directly.
 
 ## Troubleshooting
 

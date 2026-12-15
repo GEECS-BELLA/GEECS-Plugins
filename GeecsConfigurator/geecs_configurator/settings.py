@@ -45,6 +45,11 @@ the analysis documents' dry run and a recipe's form, bound to the analysis
 core's registry). Unset, those applies are handed to the maintainer (pending)
 and those dry runs say they did not run. ``_APPLY_SECONDS`` (default 30; 0 =
 off) is how often the queued applies are tried.
+
+**Where a setup is applied**: ``_CONTROL_ROOM_URL``, the Control Room as the
+browser reaches it; an open setup links to its setups page
+(``<url>/setups#<name>``), which applies it through Canopy. Unset, the link
+is not shown.
 """
 
 from __future__ import annotations
@@ -131,6 +136,7 @@ class Settings:
     scanner_url: str = ""
     archiver_command: str = ""
     portal_url: str = ""
+    control_room_url: str = ""
     apply_seconds: float = 30.0
 
     def scanner_urls(self) -> dict[str, str]:
@@ -217,5 +223,6 @@ class Settings:
             scanner_url=get("SCANNER_URL").rstrip("/"),
             archiver_command=get("ARCHIVER_COMMAND"),
             portal_url=get("PORTAL_URL").rstrip("/"),
+            control_room_url=get("CONTROL_ROOM_URL").rstrip("/"),
             apply_seconds=apply_every,
         )
