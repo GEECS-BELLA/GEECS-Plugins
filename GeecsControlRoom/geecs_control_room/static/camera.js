@@ -29,7 +29,7 @@
   let geometry = null;
   const mode = () => raw ? "raw" : "overview";
   const transformNow = () => R.transformName(P.frame("transform"), P.meta("transform"));
-  const words = () => R.modeWords(true, rawState);
+  const words = () => R.modeWords(rawState);
   const overlaysOn = () => !!lum && words().overlays;
 
   // ---- this viewer's display, remembered per camera; the levels per mode, as fractions of its full scale
@@ -91,7 +91,7 @@
     sayMode();
   }
 
-  // The image's size from the module's roles (MJPG1 ArraySize), checked against the JPEG's shape; raw: the frame's own.
+  // Overview pixels cover bins in sensor coordinates; full frames have one value per pixel.
   function sized() {
     if (!lum) return; // between modes: the last frame's geometry holds, so a toggle keeps the view
     const [nw, nh] = geometry ? [geometry.width, geometry.height] : [fw, fh];
@@ -279,7 +279,7 @@
     $("fps").textContent = `${(shown.length / 2).toFixed(1)} new frames/s${age}`;
   }, 500);
 
-  // ---- the image chip and the overlays on every change (the readings and the device's errors are the rail's)
+  // ---- update overlays on every change (the readings and the device's errors are the rail's)
   let queued = false;
   function refresh() {
     queued = false;
@@ -318,8 +318,8 @@
       if (!heldRaw || f.tag !== heldRaw.tag) shown.push(performance.now());
       takeRaw(f);
     }, (reason, status) => {
-      if (status === 403 && !raw) reason = (reason || "Overview unavailable") + " · Select Raw to request the full frame.";
-      if (reason) failed(reason);
+      const message = R.relayMessage(reason, status, raw);
+      if (message) failed(message);
       else $("image-error").hidden = true;
     });
     rawIn.addEventListener("change", updateRelay);

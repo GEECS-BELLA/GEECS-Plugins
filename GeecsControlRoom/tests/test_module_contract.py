@@ -286,7 +286,16 @@ async def test_the_device_page_reads_its_fields_and_the_picker_its_states(room) 
     assert listing["roster"] is True and [(d["name"], d["state"]) for d in listing["devices"]] == [("Cam1", "unknown")]  # fmt: skip
 
 
-async def test_the_camera_page_reads_the_image_and_arrays_at_the_pvs_the_module_names(room) -> None:  # fmt: skip
+def assert_camera_relay_state(page: str, mapped: bool) -> None:
+    (toggle,) = re.findall(r'<input\b[^>]*\bid="raw-mode"[^>]*>', page)
+    (error,) = re.findall(r'<div\b[^>]*\bid="image-error"[^>]*>', page)
+    assert ("disabled" in toggle) is (not mapped)
+    assert ("hidden" in error) is mapped
+    assert ("image unavailable" in page) is (not mapped)
+    assert ("No frame relay is configured for Cam1." in page) is (not mapped)
+
+
+async def test_the_camera_page_serves_plot_arrays_and_retires_the_frame_routes(room) -> None:  # fmt: skip
     roles = {r["role"]: r for r in (await room.client.get("/api/devices/Cam1")).json()["roles"]}  # fmt: skip
     assert all(CAMERA_FIELDS <= set(r) for r in roles.values())
     assert roles["image"]["read"] == "once" and roles["exposure"]["locked"] is True
@@ -303,7 +312,8 @@ async def test_the_camera_page_reads_the_image_and_arrays_at_the_pvs_the_module_
     assert {roles[r]["read"] for r in ("raw_width", "raw_height", "raw_counter")} == {"on_request"}  # fmt: skip
     assert all(roles[r]["verdict"] is None for r in ("raw_width", "raw_height", "raw_counter"))  # fmt: skip
     page = await room.client.get("/device/camera/Cam1")
-    assert 'id="camera"' in page.text and "image unavailable" in page.text
+    assert_camera_relay_state(page.text, mapped=False)
+    assert "data-relay-url" not in page.text
     assert (
         'id="hazard-dialog"' in page.text
     )  # a policy-marked role is asked, then sent with confirm
@@ -920,10 +930,16 @@ async def test_a_loop_draws_its_own_records_once_and_a_pane_per_axis(db_room) ->
     assert answer["code"] == "bad_request" and "takes no axis" in answer["detail"]
 
 
+@pytest.mark.parametrize(
+    ("db_room", "mapped"),
+    [({}, False), ({"Cam1": "https://relay.test/frame/Cam1"}, True)],
+    indirect=["db_room"],
+)
 async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
     db_room,
+    mapped,
 ) -> None:
-    """The loop page with a camera: the frame's host asks this server's raw-frame route for the camera (never the loop), carries the two axes that are its x and y, and loads the frame script; the settables body is under it."""
+    """A mapped camera gets a frame pane. Without a relay the operator sees the reason and the left column holds the trends."""
     write_documents(
         db_room.env.folder.parents[2],
         registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
@@ -932,8 +948,19 @@ async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
         policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
     )
     page = (await db_room.client.get("/device/loop/stab")).text
-    assert "image unavailable" in page
-    assert "data-relay-url" not in page and "data-raw-url" not in page
+    if not mapped:
+        assert (
+            "image unavailable" in page
+            and "No frame relay is configured for Cam1." in page
+        )
+        assert "data-relay-url" not in page and "data-raw-url" not in page
+        assert 'id="loop-frame"' not in page and "loop_frame.js" not in page
+        assert (
+            page.index('class="loop-left"')
+            < page.index("Value · x")
+            < page.index('class="loop-right"')
+        )
+        return
     assert (
         page.index('class="loop-left"')
         < page.index('id="loop-frame"')
@@ -978,9 +1005,12 @@ async def test_configured_relay_serves_camera_and_loop_display(db_room) -> None:
             "/static/" + renderer
         )
         if route.startswith("camera"):
-            assert "/api/devices/Cam1/frame.jpg" not in page
+            assert_camera_relay_state(page, mapped=True)
 
 
+@pytest.mark.parametrize(
+    "db_room", [{"Cam1": "https://relay.test/frame/Cam1"}], indirect=True
+)
 async def test_a_loop_whose_row_names_an_analysis_shows_it_in_a_measurement_tab(
     db_room,
 ) -> None:

@@ -97,6 +97,19 @@ async def test_an_unmoved_counter_costs_one_scalar_read_and_a_304() -> None:
     assert ("head", (AXIS,)) in reads(env) and ("floats", (AXIS,)) not in reads(env)
 
 
+@pytest.mark.parametrize(
+    "condition, expected",
+    [('W/"7"', 304), ('"6", "7"', 304), ("*", 304), ('W/"6", "8"', 200)],
+)
+async def test_conditional_trace_reads_match_the_current_representation(condition, expected) -> None:  # fmt: skip
+    env = scope()
+    async with client(env) as c:
+        response = await c.get(URL, headers={"If-None-Match": condition})
+    assert response.status_code == expected
+    assert response.headers["etag"] == '"7"'
+    assert bool(response.content) is (expected == 200)
+
+
 async def test_a_new_timebase_of_the_same_length_reads_the_axis_again() -> None:
     env = scope()
     async with client(env) as c:

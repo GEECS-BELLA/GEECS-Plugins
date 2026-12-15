@@ -1,4 +1,4 @@
-"""The frame proxy and the arrays route over fake transports: no CA library, no IOC, the module stubbed."""
+"""The arrays route over fake transports: no CA library, no IOC, the module stubbed."""
 
 from __future__ import annotations
 
@@ -72,36 +72,16 @@ ROLES = [
         "type": "counter",
     },  # fmt: skip
 ]
-RAW = ("bench:cam:ARR:ArrayData", "bench:cam:ARR:ArraySize0_RBV", "bench:cam:ARR:ArraySize1_RBV")  # fmt: skip
-COUNTER, FULL_SCALE = "bench:cam:ARR:ArrayCounter_RBV", "bench:cam:FullScale"
 
 
 class FakeCa:
-    """The reads, recorded; ``fail`` makes the arrays read raise, ``frame_fails`` / ``counter_fails`` theirs.
-
-    The raw frame: ``raw`` is what CA delivers asked as ``DBR_SHORT`` (int16
-    values, a count above 32767 negative; width, height),
-    ``counters`` the successive ``ArrayCounter_RBV`` reads (the last repeats),
-    ``full_scale`` the ``FullScale`` read (``None``: unreadable).
-    The JPEG: ``image_counters`` the successive ``MJPG1:ArrayCounter_RBV``
-    reads (the last repeats), ``image_counter_fails`` makes them raise.
-    A trace (``traces.py``): ``floats_by`` the float32 arrays by PV (a missing
-    one raises, as a silent PV), ``scalars`` a scalar by PV ahead of the rules
-    above (a channel count). A live analysis's sample (``samples.py``):
-    ``stamped_by`` its values and stamp by PV (a missing one raises),
-    ``texts`` a text by PV ahead of the JPEG's URL.
-    """
+    """Record the CA reads used by plots, traces, and analysis samples."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, Any]] = []
-        self.fail = self.frame_fails = self.counter_fails = False
+        self.fail = self.counter_fails = False
         self.gate: asyncio.Event | None = None
-        self.raw: tuple[np.ndarray, int, int] = (np.arange(12, dtype=np.int16), 4, 3)
         self.counters: list[float] = [7.0]
-        self.image_counters: list[float] = [3.0]
-        self.image_counter_fails = False
-        self.full_scale: float | None = 4095.0
-        self.scale_gate: asyncio.Event | None = None
         self.floats_by: dict[str, np.ndarray] = {}
         self.scalars: dict[str, float] = {}
         self.stamped_by: dict[str, tuple[list[float], float | None]] = {}
@@ -109,13 +89,7 @@ class FakeCa:
 
     async def text(self, pv: str) -> str:
         self.calls.append(("text", pv))
-        if pv in self.texts:
-            return self.texts[pv]
-        return "http://iochost.lab:8081/CAM1.MJPG.jpg"
-
-    async def host(self, pv: str) -> str:
-        self.calls.append(("host", pv))
-        return "10.0.0.5:5064"
+        return self.texts[pv]
 
     async def arrays(self, pvs: list[str]) -> list[list[float]]:
         self.calls.append(("arrays", tuple(pvs)))
@@ -129,27 +103,11 @@ class FakeCa:
         self.calls.append(("scalar", pv))
         if pv in self.scalars:
             return self.scalars[pv]
-        if "MJPG1:" in pv:  # the JPEG's counter, the module's or this file's
-            if self.image_counter_fails:
-                raise TimeoutError("no answer from the IOC")
-            return self.image_counters.pop(0) if len(self.image_counters) > 1 else self.image_counters[0]  # fmt: skip
         if pv.endswith("ArrayCounter_RBV"):
             if self.counter_fails:
                 raise TimeoutError("no answer from the IOC")
             return self.counters.pop(0) if len(self.counters) > 1 else self.counters[0]
-        if self.scale_gate:
-            await self.scale_gate.wait()
-        if self.full_scale is None:
-            raise TimeoutError("no answer from the IOC")
-        return self.full_scale
-
-    async def frame(self, frame: str, width: str, height: str) -> tuple[np.ndarray, int, int]:  # fmt: skip
-        self.calls.append(("frame", (frame, width, height)))
-        if self.gate:
-            await self.gate.wait()
-        if self.frame_fails:
-            raise TimeoutError("no answer from the IOC")
-        return self.raw
+        raise TimeoutError(f"no answer from {pv}")
 
     async def floats(self, pvs: list[str], count: int | None = None) -> list[np.ndarray]:  # fmt: skip
         self.calls.append(
@@ -170,19 +128,10 @@ class FakeCa:
             raise TimeoutError(f"no answer from {pv}")
         return self.stamped_by[pv]
 
-    def kinds(self) -> list[str]:
-        """The reads by kind, the full scale's apart: ``counter`` / ``frame`` / ``scale`` / ``image_counter``."""
-        names = {FULL_SCALE: "scale", COUNTER: "counter", IMAGE_COUNTER: "image_counter"}  # fmt: skip
-        return [names.get(a, k) if isinstance(a, str) else k for k, a in self.calls]
-
 
 class Env:
     def __init__(self, roles: list[dict[str, Any]] | None = ROLES, status: int = 200) -> None:  # fmt: skip
-        self.ca, self.urls, self.reads, self.clock = FakeCa(), [], 0, [0.0]
-        self.fetch_fails, self.gate = False, None
-        self.body: bytes | None = (
-            None  # set: every fetch returns these bytes (else each fetch's own)
-        )
+        self.ca, self.reads, self.clock = FakeCa(), 0, [0.0]
         self.status, self.roles = status, roles
         self.family: str | None = (
             None  # the device route's family (the trace route reads it)
@@ -201,14 +150,6 @@ class Env:
 
         self.module = ModuleClient("http://canopy.test", "k", transport=httpx.MockTransport(answer))  # fmt: skip
         self.images = Images(self.ca, clock=lambda: self.clock[0])
-
-    async def fetch(self, url: str) -> bytes:
-        self.urls.append(url)
-        if self.gate:
-            await self.gate.wait()
-        if self.fetch_fails:
-            raise httpx.ConnectError("refused")
-        return self.body if self.body is not None else b"\xff\xd8jpeg" + str(len(self.urls)).encode()  # fmt: skip
 
     def client(self) -> httpx.AsyncClient:
         from fastapi import FastAPI
@@ -260,6 +201,15 @@ async def test_unreadable_arrays_are_a_503_and_none_named_a_404() -> None:
         r = await c.get("/api/devices/Cam/arrays")
     assert r.status_code == 404 and "no on-request array" in r.json()["detail"]
     assert bare.ca.calls == []
+
+
+async def test_a_module_failure_before_any_good_route_is_an_unavailable_array() -> None:
+    env = Env(status=503)
+    async with env.client() as c:
+        response = await c.get("/api/devices/Cam/arrays")
+    assert response.status_code == 503
+    assert "the module answered 503 for Cam" in response.json()["detail"]
+    assert env.ca.calls == []
 
 
 async def test_the_module_route_is_reread_after_its_ttl() -> None:

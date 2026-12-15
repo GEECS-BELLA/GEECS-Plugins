@@ -1,4 +1,7 @@
-"""Shared CA access for camera plots, traces and analysis samples."""
+"""Read-only CA access for plots, traces and analysis samples.
+
+PV names come from the module device route, cached for ROUTE_TTL_S.
+"""
 
 from __future__ import annotations
 

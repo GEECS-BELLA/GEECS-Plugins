@@ -18,12 +18,13 @@
 {% macro roi(role, label) -%}
 <div class="field coord"><label for="c-{{ role }}">{{ label }}</label><input type="number" id="c-{{ role }}" data-roi-role="{{ role }}" step="1" disabled></div>
 {%- endmacro %}
+{% set relay = settings.frame_relays.get(name) %}
 {% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css">{% endblock %}
 {% block kind_component %}
-<div class="camera" id="camera" {% if settings.frame_relays.get(name) %}data-relay-url="{{ settings.frame_relays[name] }}" data-relay-source="{{ name }}"{% endif %} data-arrays-url="{{ root }}/api/devices/{{ name | urlencode }}/arrays">
+<div class="camera" id="camera" {% if relay %}data-relay-url="{{ relay }}" data-relay-source="{{ name }}"{% endif %} data-arrays-url="{{ root }}/api/devices/{{ name | urlencode }}/arrays">
   <aside class="rail panel-rail">
     {{ P.rail(panel, specs) }}
-    <section class="group roi-tools">
+    <section class="group roi-tools" {% if not relay %}hidden{% endif %}>
       <div class="row">
         <button class="btn sm" type="button" id="roi-full" disabled>Analysis ROI: full frame</button>
         <label class="dim"><input type="checkbox" id="roi-show" checked> show it</label>
@@ -42,7 +43,7 @@
       <div class="hint dim">The camera ROI changes what scans save; the analysis ROI does not. Camera writes are refused while a run holds the camera.</div>
     </section>
 
-    <section class="group">
+    <section class="group" {% if not relay %}hidden{% endif %}>
       <h4>Display</h4>
       <div class="row">
         <div class="field"><label for="cmap">Colour map</label>
@@ -59,7 +60,7 @@
         <label class="dim"><input type="checkbox" id="auto-live"> every frame</label>
         <button class="btn sm ghost" type="button" id="reset-levels">Reset</button>
       </div>
-      <div class="hint dim" id="levels-hint">The 8-bit stream, stretched in this browser: nothing is written to the camera.</div>
+      <div class="hint dim" id="levels-hint">Display levels apply in this browser.</div>
     </section>
     <div class="out" id="write-out" data-state="unknown" role="status"></div>
   </aside>
@@ -69,9 +70,9 @@
     <div class="alarms" id="alarms"></div>
 
     <article class="panel image">
-      <header>
+      <header {% if not relay %}hidden{% endif %}>
         <span class="eyebrow">image</span>
-        <label class="dim raw-toggle" title="Show the full-resolution sensor frame, at most 2 frames/s"><input type="checkbox" id="raw-mode" {% if not settings.frame_relays.get(name) %}disabled{% endif %} autocomplete="off"> Raw</label>
+        <label class="dim raw-toggle" title="Show the full-resolution sensor frame, at most 2 frames/s"><input type="checkbox" id="raw-mode" {% if not relay %}disabled{% endif %} autocomplete="off"> Raw</label>
         <span class="mono dim" id="raw-note"></span>
         <span class="mono dim" id="cursor"></span>
         <span class="mono dim" id="zoom-level"></span>
@@ -79,12 +80,12 @@
         <button class="btn sm ghost" type="button" id="zoom-one">1:1</button>
         <span class="mono dim" id="fps"></span>
       </header>
-      <div class="viewport" id="viewport"><canvas id="image" aria-label="live camera image"></canvas></div>
-      <div class="state" data-state="error" id="image-error" {% if settings.frame_relays.get(name) %}hidden{% endif %}><div class="t">{{ 'No frame' if settings.frame_relays.get(name) else 'image unavailable' }}</div><div class="m mono" id="image-error-text"></div></div>
+      <div class="viewport" id="viewport" {% if not relay %}hidden{% endif %}><canvas id="image" aria-label="live camera image"></canvas></div>
+      <div class="state" data-state="error" id="image-error" {% if relay %}hidden{% endif %}><div class="t">{{ 'No frame' if relay else 'image unavailable' }}</div><div class="m mono" id="image-error-text">{% if not relay %}No frame relay is configured for {{ name }}.{% endif %}</div></div>
     </article>
 
     <details class="disc plots" id="plots">
-      <summary>Lineouts and histogram <span class="dim">click the image to move the lineout cursor</span></summary>
+      <summary>Lineouts and histogram {% if relay %}<span class="dim">click the image to move the lineout cursor</span>{% endif %}</summary>
       <div class="dbody">
         <div class="plot"><div class="plot-head"><span class="eyebrow">x lineout</span><span class="key t1">ROI average</span><span class="key t2">through cursor</span></div><canvas id="plot-x"></canvas></div>
         <div class="plot"><div class="plot-head"><span class="eyebrow">y lineout</span><span class="key t1">ROI average</span><span class="key t2">through cursor</span></div><canvas id="plot-y"></canvas></div>
@@ -108,4 +109,4 @@
   </div>
 </dialog>
 {% endblock %}
-{% block scripts %}{{ super() }}{% if device %}{% if settings.frame_relays.get(name) %}<script src="{{ root }}/static/frame_relay_client.js" defer></script>{% endif %}<script src="{{ root }}/static/camera.js" defer></script><script src="{{ root }}/static/camera_controls.js" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{{ super() }}{% if device %}{% if relay %}<script src="{{ root }}/static/frame_relay_client.js" defer></script>{% endif %}<script src="{{ root }}/static/camera.js" defer></script><script src="{{ root }}/static/camera_controls.js" defer></script>{% endif %}{% endblock %}

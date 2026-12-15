@@ -114,11 +114,7 @@ deploy/
   services: Hare's WebSocket for live values, the module's routes for
   verdicts and writes, Vole's buffer for a trend's past (read key, § "The
   trends"). Never import `geecs_canopy`, GeecsBluesky, the
-  portal or the logbook (import contract `control-room-edges`). The camera wall, and for a camera configured in `GEECS_CONTROL_ROOM_FRAME_RELAYS`
-  the camera page's Raw mode and the loop page, read pixels directly from the camera
-  host's frame relay (#1592 rule 3; § "The raw frame").
-  Other read-only exceptions carry what Hare does not: a camera's
-  frame (the JPEG, and the raw frame of a camera with no relay configured) and its arrays, a trace, and a live analysis's sample are read over Channel Access by this
+  portal or the logbook (import contract `control-room-edges`). The camera wall, camera device page and loop image pane read pixels directly from the camera host’s relay (#1592 rule 3; § "The raw frame"). A camera’s plot arrays, a trace and a live analysis sample are read over Channel Access by this
   server (`images.py`, `traces.py`, `samples.py`, aioca), **read only**, at the PVs the module's device route
   names (never derived here); CA addressing is the standard `EPICS_CA_*`
   environment from `site.env`, never `config.ini` or GEECS-Core. No write
@@ -239,20 +235,16 @@ deploy/
   device (`device.html`'s `crumbs` block, inherited by every kind's
   template).
 - **The raw frame is the driver's frame; the page transforms it.** The
-  camera family's `raw_frame` role is `ARR:ArrayData` (`NDStdArrays`,
-  `USHORT`) on `CAM1.CAM`, the driver's own port: before `TRANS1`, before
-  background subtraction (`PROC1`). The MJPEG stream, the crosshair store
-  (`OVER1`) and the analysis ROI (`ROI1`) are after `TRANS1`, so in Raw the
-  page applies the `transform` role's value (read from Hare like every
-  value, never a header) to the decoded frame before drawing, and every
-  overlay coordinate stays MJPEG mode's. A transform that is not one of
+  camera host relay reads the driver’s PVA output before `TRANS1` and
+  background subtraction (`PROC1`). Crosshairs (`OVER1`) and the analysis
+  ROI (`ROI1`) use coordinates after `TRANS1`, so the camera page applies
+  the `transform` role from Hare to the overview and full frame before
+  drawing the overlays. A transform outside
   `TRANS1:Type`'s eight is drawn untransformed with the overlays hidden and
   said. "Raw" means exactly that, and the page says so. Mono frames only.
   A Blackfly's embedded pixels (FlyCapture `FRAME_INFO`) are the camera's
-  to turn off, never masked in the page. Never a second `ARR` after
-  `TRANS1`, never a write; at most 2 Hz per camera, shared, for the lab
-  network on this device-page CA path. The camera wall requests binned relay overviews. Hare does not carry images; if it does
-  later, the frame's *source* moves and the rendering stays. The rest is
+  to turn off, never masked in the page. Full Raw requests up to 2 Hz from the host. The overview requests up to
+  1 Hz. The camera wall requests binned relay overviews. See
   § "The raw frame" below.
 - **The GEECS device name is the one identity key.** A binding names a
   device and a family role (and an axis), never a PV a second time; a bare
@@ -304,12 +296,10 @@ and trends alone).
   camera ROI, behind its dialog). The role tables sit folded under the
   panel on every page (operator roles first, `expert` in a nested
   disclosure).
-- **The image and the arrays** are this server's CA reads, read only
-  (§ "Rules that hold here", "A client of Canopy, never a part of it");
-  they are polled, never streamed (SSE was the prototype's), each read
-  shared: the JPEG, the raw frame and a trace held on the producing
-  plugin's counter (§ "The JPEG", "The raw frame", "The trace"), the
-  camera's plot arrays at most every 0.5 s.
+- **Frame, trace and plot reads.** The camera host relay serves browser frames
+  (§ "The raw frame"). The services box reads traces over CA and reuses each
+  trace while its producing counter holds (§ "The trace"). Camera plot
+  arrays are read at most every 0.5 s and shared across viewers.
 - **A page never computes a verdict.** Units are the family's (a camera's
   exposure in s). A run-locked role is drawn enabled: the module refuses
   it (423) and its outcome says why. Not on any page, each the module's
@@ -350,8 +340,7 @@ For a camera with a frame relay, both the camera page's Raw mode and the
 loop page's camera display request full sensor frames directly from the
 host. Configure `GEECS_CONTROL_ROOM_FRAME_RELAYS` with the path to a JSON
 object mapping exact camera registry names to browser-facing frame URLs
-(e.g. `{"Cam1":"https://relay.example/frame/Cam1"}`). Include only
-cameras enabled for full frames. A relay refusal stays visible on the
+(e.g. `{"Cam1":"https://relay.example/frame/Cam1"}`). Map cameras offering overview, full, or both forms. Loop image panes require full frames. A relay refusal stays visible on the
 page. The camera page opens on a 1 Hz peak-binned relay overview. Its first
 frame supplies the 99.9th-percentile white level until a level is saved for
 that camera and mode. An unmapped camera displays “image unavailable”. If an overview is refused, the operator can select Raw. The relay client manages visibility, backoff and lease release.
@@ -858,7 +847,7 @@ The optional read-only camera wall uses the direct GeecsFrameRelay v0.2 binned o
 
 | Key | Meaning |
 |---|---|
-| `GEECS_CONTROL_ROOM_FRAME_RELAYS` | JSON file mapping a camera to its relay's browser-facing frame URL (§ "The raw frame"); unset: every raw frame over CA |
+| `GEECS_CONTROL_ROOM_FRAME_RELAYS` | JSON file mapping a camera to its relay's browser-facing frame URL (§ "The raw frame"); unset: camera and loop image panes show “image unavailable” |
 | `GEECS_CONTROL_ROOM_CAMERA_WALL` | JSON layout path for the optional `/camera-wall` launcher entry |
 | `GEECS_CONTROL_ROOM_EXPERIMENT` | the experiment (unset: `GEECS_EXPERIMENT`) |
 | `GEECS_CONTROL_ROOM_CONFIGS_ROOT` | the configs repo root (unset: `GEECS_CONFIGS_ROOT`) |
@@ -874,11 +863,8 @@ The optional read-only camera wall uses the direct GeecsFrameRelay v0.2 binned o
 ## Testing
 
 `poetry run pytest tests -q`: the module is stubbed with httpx's
-`MockTransport`; `test_images.py` drives the frame, raw frame and arrays
-routes over a fake CA and a fake fetch (no CA library, no IOC): the raw
-frame's bytes are checked on the wire (`aiter_raw`, then `gzip.decompress`),
-since httpx would decode the gzip itself, and the fake CA's `counters` script
-the counter probe and the mid-batch retry. The page scripts run under node (skipped without it; no
+`MockTransport`; `test_images.py` drives the camera plot arrays over a fake CA.
+`test_frame_relay_client.py` exercises the browser relay client. The page scripts run under node (skipped without it; no
 npm, no jsdom): `test_hare_js.py` with a fake socket, `test_poller_js.py`
 with a fake fetch, and `test_screen_rules_js.py` / `test_home_rules_js.py` /
 `test_directory_rules_js.py` / `test_device_rules_js.py` / `test_camera_rules_js.py` / `test_trend_rules_js.py` as tables, one row per rule (`tests/_node.py` is the harness);

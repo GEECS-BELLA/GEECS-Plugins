@@ -35,7 +35,7 @@ that carries write:
 
 For the camera page's overview and Raw modes and loop displays, set
 `GEECS_CONTROL_ROOM_FRAME_RELAYS` to a JSON file mapping exact camera registry
-names to their full-frame endpoint, e.g. `{"Cam1":"https://relay.example/frame/Cam1"}`.
+names to their frame endpoint, e.g. `{"Cam1":"https://relay.example/frame/Cam1"}`.
 Restart the Control Room after editing it. Check an enabled page's browser
 network requests for the configured relay URL. An omitted or misspelled
 camera name displays “image unavailable”.
@@ -50,6 +50,16 @@ reads binned overviews and full-resolution inspection frames directly from the r
 CA addressing is `site.env`'s `EPICS_CA_*`.
 
 ### Deployment notes
+
+- The services box still reads trace waveforms over Channel Access. Leave
+  `EPICS_CA_AUTO_ARRAY_BYTES` unset or set to `YES` for automatic buffer sizing.
+  If a site disables it, set `EPICS_CA_MAX_ARRAY_BYTES` above the largest
+  waveform payload the unit reads, accounting for channel count, sample count
+  and element width. Check the IOC-side limit separately.
+- For `/api/devices/{name}/trace`, the front door must pass the gzip body
+  and its `Content-Encoding: gzip` header through together. Exclude
+  `application/octet-stream` from proxy recompression so the browser decodes
+  the float32 payload once.
 
 - **A family change rebuilds Canopy's image at deploy**: the module's
   roles come from the image's copy of GEECS-Schemas, the page's drawn
