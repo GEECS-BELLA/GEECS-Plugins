@@ -25,6 +25,9 @@ This module is the read side of that contract, deliberately small:
   :func:`read_frame` is the same read against a handle the caller keeps
   open across a run), and :func:`frame_index_for_acq_timestamp` for a caller that wants to
   address a frame (by :class:`ShotRef`) rather than receive it.
+- :func:`read_sensor_origin` — where a camera stack's frames sit on the
+  sensor (areaDetector's recorded crop offset), for analysis in sensor
+  coordinates.
 - :func:`stack_content_kind` — whether the frames are pixels, an
   x-vs-y array (the gateway serves both through one file plugin) or a
   native scope's multi-channel captures, which is what a renderer and
@@ -393,6 +396,58 @@ def read_frame(stack: "h5py.File", shot_index: int) -> np.ndarray:
             f"frames: {stack.filename}"
         )
     return np.asarray(frames[shot_index])
+
+
+#: areaDetector's NDFileHDF5 records the frames' geometry as attributes of
+#: :data:`FRAMES_DATASET`, one value per dimension in x, y order: the first
+#: sensor pixel (the driver's MinX, MinY), the binning and the reversal.
+DIM_OFFSET_ATTRIBUTE = "NDArrayDimOffset"
+DIM_BINNING_ATTRIBUTE = "NDArrayDimBinning"
+DIM_REVERSE_ATTRIBUTE = "NDArrayDimReverse"
+
+
+def read_sensor_origin(path: "str | Path") -> tuple[int, int]:
+    """The sensor (row, column) of the stack's frame pixel (0, 0).
+
+    A native camera's stack records where its frames sit on the sensor
+    (:data:`DIM_OFFSET_ATTRIBUTE`, x then y): a camera cropped to rows
+    200-415 writes ``[0, 200]`` and this returns ``(200, 0)``. The writer
+    records it once per stack, from the frames it opened the file with.
+
+    A stack without the attribute (a writer that does not record it) is at
+    ``(0, 0)``. A stack whose frames are binned or reversed is refused: its
+    pixels are not the sensor's, so no offset places them. So is one whose
+    geometry is not two-dimensional (an array or a scope stack).
+    """
+    with open_stack(path) as f:
+        attrs = f[FRAMES_DATASET].attrs
+        if DIM_OFFSET_ATTRIBUTE not in attrs:
+            return 0, 0
+        geometry = {
+            name: np.atleast_1d(np.asarray(attrs[name])).astype(int).tolist()
+            for name in (
+                DIM_OFFSET_ATTRIBUTE,
+                DIM_BINNING_ATTRIBUTE,
+                DIM_REVERSE_ATTRIBUTE,
+            )
+            if name in attrs
+        }
+    if any(len(values) != 2 for values in geometry.values()):
+        raise ValueError(f"{path}: the frames' geometry is not 2-D: {geometry}")
+    if geometry.get(DIM_BINNING_ATTRIBUTE, [1, 1]) != [1, 1]:
+        raise ValueError(
+            f"{path}: the frames are binned {geometry[DIM_BINNING_ATTRIBUTE]} (x, y): "
+            "their pixels are not the sensor's"
+        )
+    if geometry.get(DIM_REVERSE_ATTRIBUTE, [0, 0]) != [0, 0]:
+        raise ValueError(
+            f"{path}: the frames are reversed {geometry[DIM_REVERSE_ATTRIBUTE]} (x, y): "
+            "their pixels are not the sensor's"
+        )
+    x, y = geometry[DIM_OFFSET_ATTRIBUTE]
+    if x < 0 or y < 0:
+        raise ValueError(f"{path}: a negative sensor offset {x, y} (x, y)")
+    return y, x
 
 
 #: What one frame of a stack holds.  The gateway serves images and arrays

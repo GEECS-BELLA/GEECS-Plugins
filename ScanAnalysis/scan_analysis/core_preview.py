@@ -19,6 +19,7 @@ file a run writes; the frame preview is.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Sequence
 
@@ -31,7 +32,7 @@ from geecs_analysis.recipe import AnalysisDocument, figure_of, summaries_of
 from geecs_analysis.registry import summary_definition
 from geecs_analysis.render import RenderError
 
-from scan_analysis.core_inputs import PreparedRecipe, prepare_recipe
+from scan_analysis.core_inputs import PreparedRecipe, prepare_recipe, sensor_placed
 from scan_analysis.core_sink import draw_product, draw_summary
 from scan_analysis.core_source import source_directory
 
@@ -53,6 +54,7 @@ def prepare_document(
     *,
     scan_folder: Optional[Path] = None,
     services: bool = False,
+    sources: Sequence[Path] = (),
 ) -> PreparedRecipe:
     """Compile the document and load its frame inputs the way a run does.
 
@@ -64,18 +66,24 @@ def prepare_document(
     program per frame (``frog``) is refused the same way unless the caller
     asks for ``services``: a per-request view must never start one; the
     explicit previews below do.
+
+    A ``sensor_offset`` recipe is placed by *sources*, where the caller read
+    its frames (``ShotRef`` into a capture stack, or a per-shot file), by the
+    run's rule (``core_inputs.sensor_placed``); without them it is refused
+    (``SensorOriginUnknown``, an ``UnsupportedRecipe``).
     """
     data_dir = (
         source_directory(document, scan_folder) if scan_folder is not None else None
     )
     # A preview never reads a whole scan or writes a cache: a scan background
     # is used only once a run has computed it (``ScanContextRequired``).
-    return prepare_recipe(
+    prepared = prepare_recipe(
         document,
         data_dir=data_dir,
         services=services,
         compute_scan_backgrounds=False,
     )
+    return replace(prepared, recipe=sensor_placed(prepared.recipe, sources))
 
 
 def measure_frame(prepared: PreparedRecipe, array: np.ndarray) -> Measurement:
@@ -88,12 +96,15 @@ def preview_frame(
     array: np.ndarray,
     *,
     scan_folder: Optional[Path] = None,
+    sources: Sequence[Path] = (),
 ) -> Figure:
     """One frame drawn as the sink draws every shot product (``draw_product``).
 
     An explicit preview: a measure's service (the FROG DLL) runs, as in a run.
     """
-    prepared = prepare_document(document, scan_folder=scan_folder, services=True)
+    prepared = prepare_document(
+        document, scan_folder=scan_folder, services=True, sources=sources
+    )
     return draw_product(measure_frame(prepared, array), figure_of(document))
 
 
@@ -105,6 +116,7 @@ def preview_summary(
     index: int,
     *,
     scan_folder: Optional[Path] = None,
+    sources: Sequence[Path] = (),
 ) -> Figure:
     """The document's ``index``-th summary laid out over *arrays* by the sink's draw.
 
@@ -127,7 +139,9 @@ def preview_summary(
     if not arrays or len(arrays) != len(positions):
         raise ValueError("a summary preview needs one position per frame")
     options = summaries[index]
-    prepared = prepare_document(document, scan_folder=scan_folder, services=True)
+    prepared = prepare_document(
+        document, scan_folder=scan_folder, services=True, sources=sources
+    )
     results = [measure_frame(prepared, array) for array in arrays]
     figure = figure_of(document)
     if summary_definition(options).consumes == "average":
