@@ -622,3 +622,35 @@ async def test_restart_pv_requests_clean_shutdown() -> None:
     gw2 = GeecsCaGateway(cfg)
     await gw2.pvdb["undulator:cagateway:restart"].write(1)
     assert gw2._restart_requested.is_set()
+
+
+async def test_repeated_disconnect_posts_the_transition_once() -> None:
+    """A device left off is re-marked after every failed reconnect: post once.
+
+    The supervisor calls ``_mark_device_invalid`` after each failed dial (every
+    30 s at the backoff ceiling); re-writing an already INVALID/COMM PV posted
+    the same value to every monitor and archived it each time (2026-12-15:
+    ~200 PVs of devices left off, one sample each every 30 s).
+    """
+    gw = _gated_gateway(archive_deadband=None)
+    channel, _spec = gw._readbacks[DEVICE]["Pos"]
+    monitors = _Monitors(channel)
+    await monitors.start()
+    callback = gw._make_callback(gw.config.devices[0])
+
+    await callback({"Pos": 5.0})
+    monitors.received()
+    for _ in range(3):
+        await gw._mark_device_invalid(DEVICE)
+    got = monitors.received()
+    assert got["live"] == pytest.approx([5.0])
+    assert got["archiver"] == pytest.approx([5.0])
+    assert got["alarm_only"] == pytest.approx([5.0])
+    assert channel.alarm.severity == AlarmSeverity.INVALID_ALARM
+
+    # what _supervise does on a reconnect: the first frame clears it
+    gw._last_written[DEVICE] = {}
+    gw._last_archived[DEVICE] = {}
+    await callback({"Pos": 5.0})
+    assert channel.alarm.severity == AlarmSeverity.NO_ALARM
+    assert monitors.received()["alarm_only"] == pytest.approx([5.0])
