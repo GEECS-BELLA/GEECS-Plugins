@@ -638,7 +638,9 @@ class FamilyFile(VersionedSchemaModel):
         reads (a ``bo`` read back as itself, a shutter's ``cmd``: it would
         confirm against its own write), and a bit whose state another role
         reads (``readback``: an output enable's request, or an NI-USB line's
-        ``bo1_rbv``), since its own record is not that state.
+        ``bo1_rbv``), since its own record is not that state; nor a role
+        the family marks ``confirm: hazard``, since a scan axis asks no
+        hazard confirm (a device's own ``hazard`` list is asked by a setup).
         """
         for role in self.roles:
             if (
@@ -648,6 +650,7 @@ class FamilyFile(VersionedSchemaModel):
                 and role.write is not None
                 and role.write != role.suffix
                 and role.readback is None
+                and role.confirm is None
             ):
                 return role
         return None
