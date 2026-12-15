@@ -184,6 +184,24 @@ async def test_a_setup_changed_since_it_was_shown_is_refused_before_any_write(
     assert (await ended(env, started.json()["runId"]))["state"] == "done"
 
 
+async def test_a_step_that_turns_hazardous_mid_run_is_refused_at_its_put(env):
+    """The confirm covers the hazard steps the pre-check found; a step a policy change makes hazardous during a wait is not."""
+    _hazard_on_ps1(env)
+    env.hare.values[RB] = live(1.0)
+    move = {"do": "set", "device": "Mot1", "variable": "m1", "value": 2.0}
+    library(env, park=[SET, {"do": "wait", "seconds": 0.3}, move])
+    shown = await _listed(env, "park")
+    started = await run(env, "park", confirm=True, digest=shown["digest"])
+    assert started.status_code == 202, started.json()
+    policy = yaml.safe_load((env.folder / "operator_policy.yaml").read_text())
+    policy["hazards"].append({"devices": ["Mot1"], "roles": ["val"]})
+    (env.folder / "operator_policy.yaml").write_text(yaml.safe_dump(policy))
+    body = await ended(env, started.json()["runId"])
+    assert body["state"] == "failed" and body["steps"][2]["state"] == "failed"
+    assert body["steps"][2]["code"] == "confirm_required", body["steps"][2]
+    assert [p[0] for p in env.hare.puts] == [SP]
+
+
 async def test_a_setup_with_no_hazard_runs_with_its_digest_and_without_one(env):
     library(env, park=[SET])
     shown = await _listed(env, "park")

@@ -134,7 +134,9 @@ deploy/
   A run's confirm is bound to what the operator was shown: the list's `digest`
   (`confirm_digest`: the steps' `setup_digest` and the hazard steps judged
   now) comes back with the run, a confirm without it is 428 `confirm_unbound`
-  and a changed one 409 `setup_changed`, before any write.
+  and a changed one 409 `setup_changed`, before any write. Each put carries
+  the confirm only for a step the pre-check found hazardous (`StepRun.confirmed`):
+  a step a policy change makes hazardous mid-run is refused at its put.
   Verdicts claim no more than the evidence: `live`; `stale` (channel up,
   the producing counter stopped); `off`; `not answering` (the IOC answers,
   the hardware behind it does not: the asyn connection flag, a device

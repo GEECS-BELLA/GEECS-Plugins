@@ -87,6 +87,11 @@ class StepRun:
         None  # the role written or read (the variable, on a DB device)
     )
     axis: Optional[str] = None
+    #: The run's confirm, carried by this step's put only when the pre-check
+    #: found it a hazard step: a step that turns hazardous mid-run (a policy
+    #: hazard added during a wait) is refused at its put, never covered by a
+    #: confirm given to other steps.
+    confirmed: bool = False
     state: str = "queued"  # queued | running | done | failed | stopped | skipped
     journal_id: Optional[int] = None
     code: Optional[str] = None
@@ -128,6 +133,27 @@ class Run:
         body = {"id": self.id, "plan": self.plan, "operator": self.operator, "state": self.state}  # fmt: skip
         body |= {"startedAt": self.started, "steps": [s.body() for s in self.steps]}
         return body | ({"endedAt": self.ended} if self.ended else {})
+
+
+def _bind_confirm(steps: list[StepRun], hazards: list[dict[str, Any]], confirm: bool, shown: tuple[str, str | None] | None) -> None:  # fmt: skip
+    """Bind the run's confirm to what was shown, and to the hazard steps alone.
+
+    ``shown`` (a setup's run from the route: its steps' digest now, the digest
+    the operator was shown): a confirm without a digest is 428
+    ``confirm_unbound``, a digest that is no longer the setup's (its steps and
+    its hazard steps as judged now, :func:`confirm_digest`) 409
+    ``setup_changed``. Each step then carries the confirm only when it is one
+    of ``hazards``, so a put judged hazardous later is refused at the gate.
+    """
+    if shown is not None:
+        now, given = shown
+        if confirm and given is None:
+            raise Refusal(428, "confirm_unbound", "a confirm must name the setup it confirms: send the digest the list gave")  # fmt: skip
+        if given is not None and given != confirm_digest(now, hazards):
+            raise Refusal(409, "setup_changed", "the setup or its hazard steps changed since it was shown: read it again and confirm anew")  # fmt: skip
+    flagged = {h["index"] for h in hazards}
+    for s in steps:
+        s.confirmed = confirm and s.index in flagged
 
 
 def confirm_digest(steps_digest: str, hazards: list[dict[str, Any]]) -> str:
@@ -313,12 +339,7 @@ class Executor:
             if isinstance(step, SetupSetStep):
                 await self._precheck_set(s, step, d, role, operator, policy)
         hazards = self._hazards([s.step for s in steps], devices, policy)
-        if shown is not None:
-            now, given = shown
-            if confirm and given is None:
-                raise Refusal(428, "confirm_unbound", "a confirm must name the setup it confirms: send the digest the list gave")  # fmt: skip
-            if given is not None and given != confirm_digest(now, hazards):
-                raise Refusal(409, "setup_changed", "the setup or its hazard steps changed since it was shown: read it again and confirm anew")  # fmt: skip
+        _bind_confirm(steps, hazards, confirm, shown)
         if hazards and not confirm:
             listed = ", ".join(f"{h['index']} ({h['device']} {h['role']})" for h in hazards)  # fmt: skip
             raise Refusal(428, "confirm_required", f"the setup writes hazard roles: steps {listed}", tuple(h["index"] for h in hazards))  # fmt: skip
@@ -403,7 +424,7 @@ class Executor:
                 if run.stop.is_set():  # stopped while another run held the device
                     s.end("stopped")
                     return False
-                req = PutRequest(step.device, s.role or step.variable, step.value, run.operator, s.axis, run.confirm, run.key_name, run.id)  # fmt: skip
+                req = PutRequest(step.device, s.role or step.variable, step.value, run.operator, s.axis, s.confirmed, run.key_name, run.id)  # fmt: skip
                 outcome = await put_role(self.module, req)
             s.journal_id = outcome.entry.id
             if outcome.entry.outcome != "accepted":
