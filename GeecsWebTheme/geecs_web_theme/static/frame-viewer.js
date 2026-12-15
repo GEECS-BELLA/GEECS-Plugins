@@ -184,6 +184,32 @@
     return out;
   }
 
+  // ---- the view: view = image * scale + offset (CSS pixels in the viewport)
+  const toView = (v, x, y) => [x * v.scale + v.ox, y * v.scale + v.oy];
+  const toImage = (v, x, y) => [(x - v.ox) / v.scale, (y - v.oy) / v.scale];
+  const FIT_MARGIN = 16, MAX_ZOOM = 40;
+  const fitScale = (vw, vh, iw, ih, margin = FIT_MARGIN) => (!iw || !ih ? 1 : Math.max(0.01, Math.min((vw - 2 * margin) / iw, (vh - 2 * margin) / ih)));
+
+  function fit(vw, vh, iw, ih) {
+    const scale = fitScale(vw, vh, iw, ih);
+    return { scale, ox: (vw - iw * scale) / 2, oy: (vh - ih * scale) / 2, moved: false };
+  }
+
+  // Zoom by `factor`, the image point under (cx, cy) staying put; down to half the fit (or 100 %).
+  function zoomAt(v, cx, cy, factor, fitted, min = Math.min(1, fitted / 2), max = MAX_ZOOM) {
+    const scale = Math.min(max, Math.max(min, v.scale * factor));
+    const [ix, iy] = toImage(v, cx, cy);
+    return { scale, ox: cx - ix * scale, oy: cy - iy * scale, moved: true };
+  }
+
+  function sampleAt(view, cx, cy, width, height, geometry, pixels, columns) {
+    const [x, y] = toImage(view, cx, cy).map(n => Math.floor(n + 1e-9));
+    if (x < 0 || y < 0 || x >= width || y >= height) return null;
+    const col = geometry ? Math.floor((x + geometry.left) / geometry.step) : Math.floor(x * columns / width);
+    const row = geometry ? Math.floor((y + geometry.top) / geometry.step) : Math.floor(y * (pixels.length / columns) / height);
+    return {x, y, value: pixels[row * columns + col]};
+  }
+
   function create(canvas) {
     const surface = document.createElement("canvas");
     const pixels = surface.getContext("2d");
@@ -216,6 +242,6 @@
     }
     return {setFrame, draw};
   }
-  Object.assign(api, {ASSUMED_FULL, decodeRaw, relayFrameAge, paint, create, MAPS, LABVIEW, NI_BINARY, knownMap, levels, lut, histogram, autoLevels, overviewGeometry, transformFrame, knownOrientation, sensorToView});
+  Object.assign(api, {toView, toImage, FIT_MARGIN, fitScale, fit, zoomAt, sampleAt, paletteNames: [...Object.keys(MAPS), ...Object.keys(STEPPED)], ASSUMED_FULL, decodeRaw, relayFrameAge, paint, create, MAPS, LABVIEW, NI_BINARY, knownMap, levels, lut, histogram, autoLevels, overviewGeometry, transformFrame, knownOrientation, sensorToView});
 })(globalThis.GeecsFrameViewer ||= {});
 if (typeof module === "object") module.exports = globalThis.GeecsFrameViewer;

@@ -250,8 +250,11 @@ rotation and mirroring. A missing or unknown transform shows the sensor view.
 The widget reads an overview directly from the host relay. An unknown name
 or unavailable feed has a per-widget unavailable state. The offline preview
 uses synthetic frames; a string orientation fixture such as `Rot90` exercises
-rotation. The widget offers palette, black/white levels and centered zoom.
-The camera page additionally offers pan and pixel inspection.
+rotation. Each widget has its own palette, intensity scale and black/white levels.
+Wheel over a feature to zoom around the pointer, drag to pan, or double-click
+to fit. Wheel over the toolbar or the surrounding panel to scroll the page.
+The cursor reports oriented image coordinates and the overview bin’s
+peak intensity. The Fit and zoom buttons also work from the keyboard.
 
 During bundle staging, populate `frameRelays` in its runtime `config.json`
 from the Control Room's configured registry map. On the host with site.env
