@@ -31,6 +31,8 @@ geecs_control_room/
   screens.py        load(): a screen file bound by resolve_screen; GET /screens/{name},
                     its image files, and the module pass-throughs (/api/devices/{name}[/put],
                     /api/actions, …/{plan}/run, …/runs/{id}[/stop])
+  setups.py         the setups page at /setups (templates/setups.html): the configurator links
+                    (the chosen setup's, the experiment's setups); the list and runs are the pass-throughs above
   device_pages.py   KINDS (kind word → family kind → template; `settables` the module's DB devices, family
                     kind None); `catalogue` the one registry join (every device with its kind word, None for
                     no page); `db_devices` the roster's DB devices; /device/{kind} the picker (the registry's
@@ -47,6 +49,9 @@ geecs_control_room/
                     (its device's GeecsDeviceSource, or its bare PV's; a deferred widget's kind fits) under
                     the ONE rail (device_rail.js) and device_writes.js (a group widget's controls and readings
                     too), the words, a flipper's lamps, the action runs
+  static/setup_runs.js   one page's client of the module's setups: the library, a run sent once,
+                    each run polled until it ends, a stop; screen.js's action buttons and setups.js draw from it
+  static/setups.js  the setups page's live half: one list, Apply (always asked once), the run step by step
   static/screen_rules.js, home_rules.js, directory_rules.js   the pages' rules, pure (verdict word,
                     misfit, value shown, bounds, outcome state; the home lists' words; the
                     directory's filter, row words and chip)
@@ -193,6 +198,24 @@ deploy/
   the run once, and shows the module's run (`running 2/5`, `failed · step
   3 · out_of_bounds`) with Stop while it runs. A sequence is never
   scripted in a screen.
+- **The setups page lists every setup; a screen button names one.**
+  `/setups` (linked from the home's launcher) is one list of the module's
+  setups (`/api/actions`, so a setup committed in the configurator appears
+  with no file to edit), the chosen one's description, step count and
+  hazard steps, Apply and the run step by step with Stop. Apply always asks
+  once, hazard steps or not (a list puts the wrong choice one click away),
+  and sends the list's `digest` of the setup it showed (its steps and its
+  hazard steps), with `confirm` only when it showed hazard steps; the
+  module recomputes the digest before any write and refuses a setup or a
+  hazard changed since (409 `setup_changed`; the page re-reads the list),
+  so a confirm never covers a step the operator was not shown. While the
+  module cannot say (`hazardSteps` null: its devices unread) Apply waits,
+  never reading null as none. A screen button sends the digest too. A screen button and the page share one run client
+  (`setup_runs.js`): the run is the module's, applied through its gates,
+  and neither page retries. The scanner's Setups panel is the other
+  executor (the queue path, serialized with scans). Its configurator links (the chosen
+  setup, the experiment's setups where a new one starts) are absent when
+  no editor is configured.
 - **Dense, like the panel it replaces.** When no group spans columns,
   each column packs its groups top to bottom in row order (a LabVIEW
   panel's layout; grid row tracks would leave gaps under short groups);

@@ -1,0 +1,11 @@
+/* The setups page: the chooser and Apply on one row, the run's steps below. Tokens only. */
+.kit .setups{display:grid;gap:var(--gap);padding:var(--pad);max-width:64rem}
+.kit .setups .row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
+.kit .setups .field.grow{flex:1 1 18rem}
+.kit .setups .field select{width:100%}
+.kit .setups .hazards{color:var(--warn)}
+.kit .setups .state-line[data-state="error"]{color:var(--crit)}
+.kit .setups .ws{display:flex;align-items:center;gap:6px;margin:0}
+.kit .setups tbody tr[data-state="failed"] td{color:var(--crit)}
+.kit .setups tbody tr[data-state="running"] td{color:var(--accent)}
+.kit .setups tbody td:first-child{font-variant-numeric:tabular-nums}

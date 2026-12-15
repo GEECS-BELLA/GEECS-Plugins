@@ -74,7 +74,8 @@ scanner's apply (`apply_setup` on the worker, one queue item, the hazard
 confirmations asked as preflight questions, **no grant check**, as moves
 and scans have none). The **Canopy module's executor** keeps its routes and
 its gates (the operator policy's grants and hazards, the camera run lock)
-for screen buttons and Squirrel's restore. Squirrel presets stay Canopy's:
+for screen buttons, the Control Room's setups page (every setup in one list)
+and Squirrel's restore. Squirrel presets stay Canopy's:
 setups do not use them. A setup `set` is the device's own completion; no
 second confirmation layer is added.
 

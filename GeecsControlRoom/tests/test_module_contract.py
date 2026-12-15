@@ -176,15 +176,22 @@ async def test_a_button_applies_a_setup_and_the_page_reads_its_run(room) -> None
         "name: park\ndescription: park it\nsteps:\n"
         "  - {do: set, device: ps1, variable: current_sp, value: 1.0}\n"
     )
+    # a setup the module cannot walk is listed with its problem (the setups page's "cannot run")
+    (folder / "setups" / "broken.yaml").write_text(
+        "name: broken\ndescription: applies a missing setup\nsteps:\n  - {do: apply, setup: nowhere}\n"
+    )
     (folder / "screens").mkdir()
     (folder / "screens" / "s.yaml").write_text(
         "title: S\ngroups:\n  - {title: G, at: [1, 1], widgets: [{kind: button, label: Park, bind: {action: park}}]}\n"  # fmt: skip
     )
     page = await room.client.get("/screens/s")
     assert page.status_code == 200 and 'data-action="park"' in page.text
-    listed = (await room.client.get("/api/actions")).json()["plans"]
-    assert {"name", "description", "hazardSteps", "running"} <= set(listed[0])
-    started = await room.client.post("/api/actions/park/run", json={"operator": "ann"})
+    listed = {p["name"]: p for p in (await room.client.get("/api/actions")).json()["plans"]}  # fmt: skip
+    # every field screen.js and the setups page (setups.js) read from a listed setup
+    assert {"name", "description", "steps", "hazardSteps", "digest", "running"} <= set(listed["park"])  # fmt: skip
+    assert listed["broken"]["problem"]
+    # the digest of the setup as shown travels through, and binds the run to it
+    started = await room.client.post("/api/actions/park/run", json={"operator": "ann", "digest": listed["park"]["digest"]})  # fmt: skip
     assert started.status_code == 202
     for _ in range(100):
         run = (
@@ -193,8 +200,9 @@ async def test_a_button_applies_a_setup_and_the_page_reads_its_run(room) -> None
         if run["state"] != "running":
             break
         await asyncio.sleep(0.01)
-    assert {"id", "plan", "state", "steps"} <= set(run) and run["state"] == "done"
-    assert {"index", "state", "journalId"} <= set(run["steps"][0])
+    assert {"id", "plan", "operator", "state", "steps"} <= set(run) and run["state"] == "done"  # fmt: skip
+    # the setups page lists each step: what it did, on which device and role
+    assert {"index", "do", "device", "role", "state", "journalId"} <= set(run["steps"][0])  # fmt: skip
 
 
 #: Every field home.js reads from a preset, a diff row and the diff's counts.

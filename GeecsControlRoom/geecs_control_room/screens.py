@@ -188,12 +188,13 @@ class PutBody(BaseModel):
 
 
 class RunBody(BaseModel):
-    """An action run as the module takes it: who asks, and the plan's one hazard confirm."""
+    """An action run as the module takes it: who asks, the plan's one hazard confirm, and the digest of the setup as shown."""
 
     model_config = ConfigDict(extra="forbid")
 
     operator: str = Field(min_length=1)
     confirm: bool = False
+    digest: str | None = Field(None, min_length=1)
 
 
 class _Roster:
@@ -321,7 +322,7 @@ def action_router() -> APIRouter:
 
     @r.post("/api/actions/{plan}/run")
     async def run(request: Request, plan: str, body: RunBody) -> Any:
-        call = request.app.state.module.post(f"/actions/{quote(plan, safe='')}/run", body.model_dump())  # fmt: skip
+        call = request.app.state.module.post(f"/actions/{quote(plan, safe='')}/run", body.model_dump(exclude_none=True))  # fmt: skip
         return await through(
             call, "no answer; read the actions list before running it again"
         )

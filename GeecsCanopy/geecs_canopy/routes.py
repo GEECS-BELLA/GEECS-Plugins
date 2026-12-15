@@ -43,12 +43,13 @@ class PutBody(BaseModel):
 
 
 class RunBody(BaseModel):
-    """A run of a plan: who asks, and the one hazard confirm for the whole plan."""
+    """A run of a plan: who asks, the one hazard confirm for the whole plan, and the digest of what was shown."""
 
     model_config = ConfigDict(extra="forbid")
 
     operator: str = Field(min_length=1)
     confirm: bool = False
+    digest: str | None = Field(None, min_length=1, description="The list's digest of the setup as shown: required with confirm, checked whenever sent (409 setup_changed).")  # fmt: skip
 
 
 #: A name in a description line: no newline, no comma (the grammar's separators).
@@ -185,7 +186,7 @@ def _action_routes(app: FastAPI, actions: Executor, read: list[Any], read_access
 
     @app.post("/v1/actions/{name}/run")
     async def run(name: str, body: RunBody, key: Any = Security(read_access)) -> Any:
-        started = await actions.start(name, body.operator, body.confirm, getattr(key, "name", None))  # fmt: skip
+        started = await actions.start(name, body.operator, body.confirm, getattr(key, "name", None), body.digest)  # fmt: skip
         return JSONResponse(status_code=202, content={"runId": started.id} | started.body())  # fmt: skip
 
     @app.get("/v1/actions/runs/{run_id}", dependencies=read)

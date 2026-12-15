@@ -88,7 +88,7 @@ a new tab; **Transport** opens the beamline rail there. An entry the page cannot
 offer (a screen file that does not exist, a service the deployment has
 not configured) is drawn disabled with the reason beside it. Every device,
 picked or not, is also in the [device directory](#the-device-directory)
-below.
+below. **Setups** opens [the setups page](#the-setups-page).
 
 ### Presets
 
@@ -235,11 +235,40 @@ a single write. The button's word follows the run:
 | `lost` | The module no longer knows the run (it restarted). The journal says what was written. |
 
 Only one run of a plan at a time: pressing it again while it runs is
-refused (`409 already_running`).
+refused (`409 already_running`). A confirm covers the setup as it was shown:
+one changed since is refused before any write (`409 setup_changed`); press
+again to see and confirm the new version.
 
 ![An action running](assets/control_room_06_action_running.jpg)
 
 ![An action whose check failed](assets/control_room_07_action_failed.jpg)
+
+## The setups page
+
+**Setups** on the home's launcher opens every setup of the experiment in one
+list: each file in the experiment's `setups/`, so a setup saved in the
+configurator appears here at once, with no screen to edit. Choose one to see
+its description, its step count and its hazard steps. Name yourself in the
+header, then press **Apply**. The page asks once, always (on a list the wrong
+setup is one click away). While the module cannot say which steps are
+hazards (it could not read its devices), the page says "hazards unknown" and
+Apply waits. Your answer covers the setup exactly as the dialog showed it: if
+the setup or its hazard steps changed while you looked (someone saved it in
+the configurator, a hazard was added to the policy), the module refuses the
+run before writing anything (`denied · setup_changed`) and the page shows the
+new version to confirm. Then the module runs it exactly as a [setup
+button](#setup-buttons) would: every set through the same checks as a single
+write (your grant for the device, the hazard confirm, a camera's run lock,
+the bounds), each written to the journal. The word beside Apply follows the
+run with the button's words, and **Last run** lists every step with its state
+and, for a failed step, why. **Stop** ends a run between steps. The chosen
+setup stays in the page's address, so a reload or a shared link opens on it.
+
+**Edit** opens the chosen setup in the configurator, and **New or browse in
+the configurator** opens the experiment's setups there, where a new one
+starts. Both are missing when the deployment has no configurator configured.
+
+![The setups page with a run on step 3 of 6](assets/control_room_22_setups_running.jpg)
 
 ## The camera alignment panel
 
