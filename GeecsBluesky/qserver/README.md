@@ -67,9 +67,8 @@ qserver queue start
 
 `apply_setup` applies a setup (`setups/<name>.yaml`, read from disk on
 every item) as plain stubs over the same devices: no run is opened, nothing
-is claimed. The web scanner's apply route queues it with the operator's
-confirmations in `md` (`EVENT_SCHEMA.md`), which a hand-queued item lacks,
-so its digest is not checked.
+is claimed. A hand-queued item carries no `md`, so no digest is checked;
+a client that sends one is held to it (`EVENT_SCHEMA.md`).
 
 The `qserver` CLI parses that argument as a **Python literal, not JSON**:
 `null` / `true` / `false` are rejected with an unhelpful "Error occurred
@@ -119,8 +118,10 @@ A manual move is a queue item of the stock `mv` plan (above): idle-only
 ordering and queue provenance for free; a setup is an `apply_setup` item.
 Nothing goes through `function_execute` (it needs an idle manager, see
 Troubleshooting); a step preview is client-side
-(`geecs_schemas.flatten_setup`, the same walk the worker executes); the web
-scanner's setups panel queues `apply_setup` items through its apply route.
+(`geecs_schemas.flatten_setup`, the same walk the worker executes). No web
+page queues one: operators apply setups from the Control Room's setups page,
+through Canopy's device module; the plan stays for a queue client that adds it
+directly.
 
 ## Troubleshooting
 

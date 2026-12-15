@@ -104,13 +104,14 @@ steps. On a setup's page:
   and drafts a setup from them. Nothing is written to a device.
 - **Diff against live** compares the setup as committed with the
   machine now.
-- **Apply…** queues the setup on the scanner as one item. You confirm the
-  scanner's questions (the hazards) first.
+- **Apply in the Control Room ↗** opens the Control Room's setups page on
+  this setup, where you apply it (and confirm its hazard steps). The link
+  shows when the site names the Control Room and this box owns the
+  experiment.
 
-![A setup diffed against the live readbacks](assets/configurator_02_setup.png)
+![A setup diffed against the live readbacks (taken with the old Apply button)](assets/configurator_02_setup.png)
 
-Apply waits while the form holds an unsaved edit: what is applied is the
-setup as committed.
+What is applied is the setup as committed: save an edit before you apply.
 
 ## From other pages
 

@@ -189,13 +189,15 @@ def test_start_gate_needs_a_valid_form_not_a_loaded_preset() -> None:
     assert got["paused"]["start"] is True and "paused" in got["paused"]["title"], got
 
 
-def test_presets_and_setups_are_dropdowns(client: TestClient) -> None:
-    """The rail's preset picklist and the setups picklist are selects."""
+def test_presets_are_a_dropdown_and_setups_a_control_room_link(client: TestClient, service) -> None:  # fmt: skip
+    """The rail's preset picklist is a select; Setups is a link to the Control Room's page, shown when one is set."""
     html = client.get("/").text
-    assert '<select id="preset"' in html and '<select id="setup">' in html
+    assert '<select id="preset"' in html
     assert 'id="presets"' not in html and 'id="actions-list"' not in html
-    # the preview the setup dropdown drives
-    assert 'id="setup-steps"' in html
+    assert 'id="setups"' not in html and 'id="setup-apply"' not in html
+    assert '/setups"' not in html
+    service.control_room_browser_url = "https://front.test/control"
+    assert 'href="https://front.test/control/setups"' in client.get("/").text
 
 
 def test_the_preset_mini_is_the_configurators_embedded_editor(client: TestClient, service) -> None:  # fmt: skip
@@ -316,7 +318,6 @@ def test_hints_carry_state_or_a_unit_never_prose(client: TestClient) -> None:
         'id="sweep-message"',
         'id="shots-hint"',
         'id="presets-note"',
-        'id="setups-note"',
         'id="mv-hint"',
         'id="devq-hint"',
         '<span class="hint">seconds</span>',

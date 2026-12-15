@@ -73,11 +73,8 @@ from geecs_scanner.service.models import (
     ReopenOut,
     SavePresetIn,
     SavePresetOut,
-    SetupApplyIn,
-    SetupDetailOut,
     SetupDiffOut,
     SetupDiffRow,
-    SetupOut,
     ScanLogListIn,
     ScanLogListOut,
     ScanLogOut,
@@ -141,6 +138,10 @@ class ScannerService:
     configurator_browser_url : str, optional
         The configurator as the browser reaches it: "Edit preset…" opens its
         embedded editor; empty hides the button.
+    control_room_browser_url : str, optional
+        The Control Room as the browser reaches it: the rail's Setups link
+        opens its setups page (a setup is applied there, through Canopy);
+        empty hides the link.
     settables : SettablesSource, optional
         The movable panel's list of numeric settables; defaults to the
         GEECS DB beside the native device registry
@@ -150,10 +151,6 @@ class ScannerService:
         Where a variable's live value comes from; defaults to the CA
         gateway, or a native axis's own IOC
         (:class:`~geecs_scanner.service.readback.CaReadback`).
-    device_types : DbDeviceTypes-like, optional
-        Each DB device's device type, the family a setup's hazard rules
-        name (``by_device()``); defaults to the GEECS DB
-        (:class:`~geecs_scanner.service.settables.DbDeviceTypes`).
     heartbeat_path : Path, optional
         The Tiled writer's ``heartbeat.json``; defaults to the one under
         ``GEECS_TILED_WRITER_STATE`` (the units' shared state directory).
@@ -177,13 +174,13 @@ class ScannerService:
         version: str = "",
         portal_url: str = "",
         configurator_browser_url: str = "",
+        control_room_browser_url: str = "",
         settables: Any = None,
         readback: Any = None,
         heartbeat_path: Optional[Path] = None,
         scan_log_list: Any = None,
         logged_variables: Any = None,
         presets: Any = None,
-        device_types: Any = None,
         shot_gates: Any = None,
     ) -> None:
         self.client = client
@@ -196,6 +193,7 @@ class ScannerService:
         self.portal_url = portal_url.rstrip("/")
         #: The configurator as the browser reaches it (a site value): the preset panel's embedded editor; "" hides it.
         self.configurator_browser_url = configurator_browser_url.rstrip("/")
+        self.control_room_browser_url = control_room_browser_url.rstrip("/")
         self._preflight = preflight
         self._settables = settables
         self._readback = readback
@@ -207,8 +205,6 @@ class ScannerService:
         self._shot_gates = shot_gates
         self._scan_log_list = scan_log_list
         self._logged_variables = logged_variables
-        #: The DB's device types (a setup's hazard confirms by family); see :meth:`_db_families`.
-        self._device_types = device_types
         if presets is None:
             from geecs_scanner.service.preset_saver import NoConfigurator
 
@@ -708,48 +704,6 @@ class ScannerService:
 
     # ------------------------------------------------------------ setups
 
-    def setups(self) -> list[SetupOut]:
-        """Every setup of the experiment: name, steps, writes, nested names, who captured it."""
-        from geecs_scanner.service.setups import flatten
-
-        setups = self._setups()
-        out: list[SetupOut] = []
-        for name in sorted(setups):
-            setup = setups[name]
-            nested = [str(s.setup) for s in setup.steps if str(s.do) == "apply"]
-            row = SetupOut(name=name, description=setup.description, steps=len(setup.steps), nested=nested)  # fmt: skip
-            if setup.captured is not None:
-                row.captured_by = setup.captured.by
-                row.captured_at = setup.captured.at.isoformat()
-            try:
-                flat = flatten(name, setup, setups, "")
-                row.steps = len(flat.steps)
-                row.writes = sum(1 for s, _ in flat.steps if s.do == "set")
-            except ScannerError as exc:
-                row.problem = exc.message
-            out.append(row)
-        return out
-
-    def setup(self, name: str) -> SetupDetailOut:
-        """The preview: every step applying *name* would run, in order, and the hazard confirms it asks."""
-        from geecs_scanner.service.setups import describe, hazards
-
-        flat = self._flattened(name)
-        steps = [describe(i, s, o) for i, (s, o) in enumerate(flat.steps, 1)]
-        out = SetupDetailOut(
-            name=name,
-            description=flat.description,
-            steps=steps,
-            writes=sum(1 for s in steps if s.do == "set"),
-            digest=flat.digest,
-            path=flat.path,
-        )
-        try:
-            out.hazards = hazards(flat, resolver=self.resolver, db_families=self._db_families())  # fmt: skip
-        except ScannerError as exc:
-            out.hazard_problem = exc.message
-        return out
-
     async def setup_diff(self, name: str) -> SetupDiffOut:
         """Each ``set`` step of *name* against its live readback (``/api/readback``'s path); nothing written.
 
@@ -786,58 +740,6 @@ class ScannerService:
             rows=rows,
             changes=sum(1 for r in rows if r.will_change),
             unread=sum(1 for r in rows if not r.ok),
-        )
-
-    def apply_setup(self, name: str, body: SetupApplyIn) -> ItemOut:
-        """Queue ``apply_setup(name)``: operator required, every question acknowledged, idle only.
-
-        The questions are the setup's writes and one hazard confirm per
-        hazardous step (:mod:`.setups`); one not acknowledged is
-        ``policy_refusal`` carrying ``needs_acknowledgement`` and the
-        setup's ``digest``, never acknowledged here. The item's ``md``
-        carries the digest the operator confirmed, which the worker checks
-        before its first write. No grant is checked (the queue path, like a
-        move or a scan).
-        """
-        from geecs_scanner.service.setups import hazards, provenance, questions
-
-        operator = (body.operator or "").strip()
-        if not operator:
-            raise ScannerError(
-                "invalid_request",
-                "enter your name (the operator) first: a setup is applied under it",
-            )
-        generation = self._reopen_guard()
-        # Refused before its questions: an operator never confirms writes that
-        # cannot be queued. The check that counts is repeated under the lock.
-        self._require_idle(f"setup {name!r}")
-        flat = self._flattened(name)
-        found = hazards(flat, resolver=self.resolver, db_families=self._db_families())
-        asked = questions(flat, found)
-        pending = [q for q in asked if q.check not in set(body.acknowledged)]
-        if pending:
-            raise ScannerError(
-                "policy_refusal",
-                f"{len(pending)} question(s) need acknowledging before setup {name!r} is applied",
-                needs_acknowledgement=[q.model_dump() for q in pending],
-                digest=flat.digest,
-            )
-        commit_of = getattr(self.resolver, "configs_commit", None)
-        md = provenance(flat, operator=operator, commit=commit_of() if commit_of else None, answered=asked, client=self.identity)  # fmt: skip
-        logger.info(
-            "setup %r (%s, digest %s) applied by %s: %d hazard confirm(s)",
-            name,
-            flat.path,
-            flat.digest[:12],
-            operator,
-            len(found),
-        )
-        return self._queue_item(
-            "apply_setup",
-            [name],
-            {"md": md},
-            what=f"setup {name!r}",
-            generation=generation,
         )
 
     def calibration(self) -> CalibrationOut:
@@ -1285,14 +1187,6 @@ class ScannerService:
                 "not_found", f"no setup {name!r} in setups/", setups=sorted(setups)
             )
         return flatten(name, setups[name], setups, self.resolver.setup_repo_path(name))
-
-    def _db_families(self) -> Optional[dict[str, str]]:
-        """Each DB device's device type; ``None`` when the DB did not answer (the hazards then ask)."""
-        if self._device_types is None:
-            from geecs_scanner.service.settables import DbDeviceTypes
-
-            self._device_types = DbDeviceTypes(self.experiment)
-        return self._device_types.by_device()
 
     @staticmethod
     def _device_references(devices: list[str]) -> list[str]:

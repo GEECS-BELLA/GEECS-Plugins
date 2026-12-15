@@ -126,7 +126,7 @@ deploy/
   `attempted` journal row; each request then leaves one outcome row naming
   it in `attempt` (unless the journal cannot take one). An operator
   sequence is a setup (GEECS-Schemas' `Setup`, `setups/<name>.yaml`, the
-  file the worker's `apply_setup` reads; one document, two executors, one
+  file the worker's `apply_setup` reads, a queue client's alone now; one document, two executors, one
   step-variable grammar: `split_step_variable`, plus `actions.target()`'s
   two worker spellings: a name matched ignoring case, and a settable named
   by its readback, `current`, setting its tolerance-confirmed setpoint), applied by `actions.py`

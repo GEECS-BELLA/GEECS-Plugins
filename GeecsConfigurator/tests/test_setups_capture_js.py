@@ -39,7 +39,7 @@ ids.forEach((i) => { nodes["#" + i] = el(i === "cap-save" || i === "cap-read" ? 
 nodes["#cap-save"].disabled = true;
 const body = el("body"); body.dataset = { root: "", id: "", experiment: "Bench" };
 global.document = { body, createElement: el, querySelector: (s) => nodes[s] || null, querySelectorAll: () => [] };
-global.window = { GeecsConfiguratorPage: { operator: () => "Ada", ready: () => true, dirty: () => false } };
+global.window = { GeecsConfiguratorPage: { operator: () => "Ada", dirty: () => false } };
 global.location = { href: "" };
 const sent = [], held = [];
 global.fetch = (url, init) => {

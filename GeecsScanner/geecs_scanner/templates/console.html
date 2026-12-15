@@ -51,7 +51,7 @@
         <a href="#submit">New scan</a>
         <a href="#queue">Queue</a>
         <a href="#devices">Devices</a>
-        <a href="#setups">Setups</a>
+        {% if control_room %}<a href="{{ control_room }}/setups" target="_blank" rel="noopener" title="Setups are applied from the Control Room's setups page">Setups ↗</a>{% endif %}
         <a href="#calib">Calibration</a>
       </nav>
     </div>
@@ -290,34 +290,6 @@
           </div>
         </div>
         <footer class="eyebrow">readback = what the device reports over the gateway, not the setpoint · the request stores the canonical Device:Variable</footer>
-      </section>
-
-      <section id="setups" class="panel" aria-labelledby="a-h">
-        <header>
-          <span class="eyebrow" id="a-h">setups</span>
-          <span class="chip" data-state="unknown" id="setup-chip">disarmed</span>
-        </header>
-        <div class="body">
-          <div class="fields">
-            <div class="field wide"><label for="setup">setup</label><select id="setup"></select><span class="hint" id="setups-note">Loading the setups…</span></div>
-          </div>
-          <div class="group" id="setup-preview-group" hidden>
-            <div class="row">
-              <span class="eyebrow" id="setup-preview-title">preview</span>
-              <span class="spacer"></span>
-              <span class="dim note" id="setup-writes"></span>
-            </div>
-            <ol class="well steps" id="setup-steps"></ol>
-          </div>
-        </div>
-        <footer>
-          <div class="row">
-            <span class="dim note">Arm, then Apply — an <code>apply_setup</code> queue item, idle only; its writes and hazard steps are confirmed first. Arming is never remembered.</span>
-            <span class="spacer"></span>
-            <button class="btn sm" type="button" id="setup-arm" disabled>Arm</button>
-            <button class="btn sm primary" type="button" id="setup-apply" disabled>Apply</button>
-          </div>
-        </footer>
       </section>
 
       <section id="calib" class="panel" aria-labelledby="c-h">

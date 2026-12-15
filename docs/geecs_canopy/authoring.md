@@ -219,7 +219,7 @@ disabled with the reason.
 ## A setup for a button
 
 A button bound `{action: <name>}` applies the setup `setups/<name>.yaml`,
-the same file the scanner's Setups panel applies as a queue item. A setup
+the same file the Control Room's setups page lists. A setup
 is an ordered list of steps, one setup per file, its name the file's stem:
 
 ```yaml

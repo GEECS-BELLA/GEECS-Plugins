@@ -42,7 +42,7 @@ The main routes (the app's `/openapi.json` lists every one).
 | `GET /api/readback?variable=` | one live readback of `Device:Variable`, through the scanner |
 | `PUT /api/documents/{kind}/{id}?experiment=` | save (etag-guarded; the dry run first) as the tier says |
 | `POST /api/delete-check/{kind}/{id}`, `DELETE /api/documents/{kind}/{id}` | who reads it, then delete as the tier says |
-| `POST /api/setups/capture`, `GET /api/setups/{name}/diff`, `POST /api/setups/{name}/apply` | setups against the live values, through the scanner |
+| `POST /api/setups/capture`, `GET /api/setups/{name}/diff` | setups against the live values, through the scanner (read-only; a setup is applied from the Control Room's setups page, `_CONTROL_ROOM_URL`) |
 
 ## Deploy
 
@@ -50,7 +50,7 @@ A unit template (`deploy/geecs-configurator.service`) rendered from site.env
 by `deploy/render_units.sh`; `deploy/bootstrap_host.sh --only configurator`
 clones `configurator-checkout`, installs and prints the enable step. Site keys:
 `GEECS_CONFIGURATOR_PORT` (unset: not deployed), `_BIND`, `_CORS_ORIGINS`,
-`_EXTRA_ARGS`. The applies and dry runs: `_SCANNER_URL`, `_ARCHIVER_COMMAND`, `_APPLY_SECONDS`; the configs-root switch is `DEPLOYMENT.md`. The Control Room's launcher links to it through
+`_EXTRA_ARGS`. The applies and dry runs: `_SCANNER_URL`, `_ARCHIVER_COMMAND`, `_APPLY_SECONDS`; the setups' Apply link: `_CONTROL_ROOM_URL`; the configs-root switch is `DEPLOYMENT.md`. The Control Room's launcher links to it through
 `GEECS_CONTROL_ROOM_CONFIG_EDITOR_URL`.
 
 The commit path (the GitHub App once per org; per services box its key, the

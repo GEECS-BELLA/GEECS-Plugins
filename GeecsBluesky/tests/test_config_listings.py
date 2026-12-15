@@ -405,39 +405,16 @@ def test_setups_are_read_fresh_and_resolved_by_name(repo):
         resolver.setups()
 
 
-def test_the_policy_and_panel_devices_absent_are_empty_and_invalid_refuse(repo):
+def test_the_panel_devices_absent_are_empty_and_invalid_refuse(repo):
     from geecs_bluesky.exceptions import GeecsConfigurationError
 
     resolver = ConfigsRepoResolver("TestExp", experiments_root=repo)
-    assert resolver.resolve_operator_policy().hazards == []
     assert resolver.resolve_panel_devices().devices == {}
-    (repo / "TestExp" / "operator_policy.yaml").write_text("hazards: [{roles: []}]\n")
-    with pytest.raises(GeecsConfigurationError, match="operator policy"):
-        resolver.resolve_operator_policy()
     (repo / "TestExp" / "panel_devices.yaml").write_text(
         "devices: {X: {family: nope}}\n"
     )
     with pytest.raises(GeecsConfigurationError, match="panel devices"):
         resolver.resolve_panel_devices()
-
-
-def test_configs_commit_is_the_checkouts_head_and_none_outside_one(repo):
-    import shutil
-    import subprocess
-
-    resolver = ConfigsRepoResolver("TestExp", experiments_root=repo)
-    assert resolver.configs_commit() is None
-    vcs = shutil.which("git")
-    if vcs is None:
-        pytest.skip("no git on this host")
-    ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-    subprocess.run([vcs, "init", "-q", str(repo)], check=True)
-    subprocess.run([vcs, "-C", str(repo), "add", "-A"], check=True)
-    subprocess.run([vcs, "-C", str(repo), *ident, "commit", "-qm", "x"], check=True)
-    head = subprocess.run(
-        [vcs, "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True
-    ).stdout.strip()
-    assert resolver.configs_commit() == head
 
 
 #: The retired shot-control dialect: one device, ``{variable: {state: value}}``.

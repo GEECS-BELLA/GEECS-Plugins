@@ -212,8 +212,9 @@ deploy/
   module cannot say (`hazardSteps` null: its devices unread) Apply waits,
   never reading null as none. A screen button sends the digest too. A screen button and the page share one run client
   (`setup_runs.js`): the run is the module's, applied through its gates,
-  and neither page retries. The scanner's Setups panel is the other
-  executor (the queue path, serialized with scans). Its configurator links (the chosen
+  and neither page retries. The scanner's rail and the configurator's
+  open setup link here (`/setups`, `#<name>`): no other page applies a
+  setup. Its configurator links (the chosen
   setup, the experiment's setups where a new one starts) are absent when
   no editor is configured.
 - **Dense, like the panel it replaces.** When no group spans columns,

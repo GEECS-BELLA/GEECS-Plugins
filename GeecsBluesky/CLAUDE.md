@@ -45,7 +45,7 @@ registered: `sweep` is the one moving plan, and it uses `scan_nd`
 internally.  A preset can name only the three scan plans
 (`qs_client.presets.PRESET_PLAN_NAMES`); the utilities take no detector
 list or no positions.  `apply_setup` walks a setup with
-`geecs_schemas.flatten_setup`, the walk the scanner previews with.
+`geecs_schemas.flatten_setup`, the walk the scanner's diff and Canopy's module run.
 
 Every bound scan verb takes, keyword-only, `trigger_profile`,
 `shots_per_step`, `acquisition` (`strict` default, or `fly`; the retired

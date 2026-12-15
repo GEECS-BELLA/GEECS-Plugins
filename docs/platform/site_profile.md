@@ -392,6 +392,8 @@ certificate and no call depends on the proxy.
 | scanner `--portal-url` (`GEECS_SCANNER_EXTRA_ARGS`) | browser | `http://<host>:8200` | `https://<name>/portal` |
 | scanner `--configurator-url` | server | `http://<configurator bind>:8800` | unchanged |
 | scanner `--configurator-browser-url` | browser | `http://<host>:8800` | `https://<name>/config` |
+| scanner `--control-room-browser-url` | browser | `http://<host>:8700` | `https://<name>` |
+| `GEECS_CONFIGURATOR_CONTROL_ROOM_URL` | browser | `http://<host>:8700` | `https://<name>` |
 | `GEECS_CONTROL_ROOM_CANOPY_URL` | server | `http://127.0.0.1:8600` (no prefix: `--root-path` adds it) | unchanged |
 | `GEECS_CONTROL_ROOM_CANOPY_BROWSER_URL` | browser | `http://<host>:8600` | `https://<name>/canopy` |
 | `GEECS_CONTROL_ROOM_SCANNER_URL` | server | `http://127.0.0.1:8300` | unchanged |

@@ -34,7 +34,6 @@ from geecs_core.configs_repo import (
 from geecs_schemas import (
     EXPERIMENT_DEFAULTS_FILENAME,
     NATIVE_DEVICES_FILENAME,
-    OPERATOR_POLICY_FILENAME,
     OPTIMIZER_CONFIGS_FOLDER,
     PANEL_DEVICES_FILENAME,
     PRESETS_FOLDER,
@@ -45,7 +44,6 @@ from geecs_schemas import (
     TRIGGER_PROFILES_FOLDER,
     ExperimentDefaults,
     NativeDevices,
-    OperatorPolicy,
     PanelDevices,
     Preset,
     Setup,
@@ -497,40 +495,6 @@ class ConfigsRepoResolver:
         """The setup's file as the configs repository names it (``scanner_configs/experiments/<experiment>/setups/<file>``)."""
         file = self._named_yaml_path(SETUPS_FOLDER, name).name
         return "/".join((*EXPERIMENTS_SUBDIR, self._experiment, SETUPS_FOLDER, file))
-
-    def configs_commit(self) -> str | None:
-        """The commit the configs checkout holds (``git rev-parse HEAD``); ``None`` when it cannot say.
-
-        Provenance only (a setup's ``md``): a checkout that is not a git
-        working tree, a git that is missing or slow, is no commit, never
-        a failure.
-        """
-        import subprocess
-
-        try:
-            out = subprocess.run(
-                ["git", "-C", str(self._root), "rev-parse", "HEAD"],
-                capture_output=True,
-                text=True,
-                timeout=5,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError, RuntimeError):
-            return None
-        commit = out.stdout.strip()
-        return commit if out.returncode == 0 and len(commit) == 40 else None
-
-    def resolve_operator_policy(self) -> OperatorPolicy:
-        """Load ``<experiment>/operator_policy.yaml``; no file is the empty policy (no hazards named).
-
-        Raises
-        ------
-        GeecsConfigurationError
-            The file exists but is unreadable or not a valid policy.
-        """
-        return self._optional_document(
-            OPERATOR_POLICY_FILENAME, "operator policy", OperatorPolicy
-        )
 
     def resolve_panel_devices(self) -> PanelDevices:
         """Load ``<experiment>/panel_devices.yaml``; no file is no panel devices.

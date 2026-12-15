@@ -41,9 +41,8 @@ preset names the one it wants.
 
 **Setups — "put the machine in a named state."**
 Named checklists of steps — set a variable, wait, check a readback, apply
-another setup — one file per setup in `setups/`. A setup is applied as its
-own queue item (the scanner's Setups panel, or a Control Room button),
-never from inside a scan.
+another setup — one file per setup in `setups/`. A setup is applied from the
+Control Room (its setups page, or a screen button), never from inside a scan.
 
 **Experiment defaults — "what applies when a preset is silent?"**
 The default trigger profile, whether background telemetry is on, whether
