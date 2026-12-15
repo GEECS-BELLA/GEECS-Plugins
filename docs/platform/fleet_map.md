@@ -26,9 +26,9 @@ back into this table.
 
 The diagram below is the operations view: hosts, ports and links. For the
 same fleet drawn as a *data flow*, with a clickable detail panel per
-component, see the [Data Flow Map](../sites/data_flow/index.html), a snapshot
-of 2026-11-15 that predates the live analyses, the frame relays and the
-interlock server (this page is current).
+component, see the [Data Flow Map](../sites/data_flow/index.html), which does
+not yet draw the live analyses, the frame relays or the interlock server
+(this page is current).
 
 ```mermaid
 flowchart TB

@@ -356,20 +356,20 @@ Nothing in Raw writes to the camera.
 
 ### When the image is blank
 
-The page loads but the image area shows nothing, or "image unavailable":
+The page loads but the image area shows "No frame" or "image unavailable":
 
-- **Nothing at all, the rest of the page live:** the browser does not trust
-  the site's certificate authority, so it refuses the relay's frames without
-  a warning to click through. Trust it once on that machine
-  ([Operator surfaces](index.md)); open the relay's `/status` in the same
-  browser to check.
+- **"No frame", with "Failed to fetch" (or the browser's network error):**
+  the browser refused the relay's frames, with no warning to click through.
+  Either the site's certificate authority is not trusted on this machine
+  (trust it once: [Operator surfaces](index.md)), or the Control Room's
+  origin is not in the relay's allowed `origins`. Open the relay's `/status`
+  in the same browser: a certificate warning there means the trust.
 - **"Image unavailable", naming the camera:** the camera has no entry in the
   Control Room's relay map (`GEECS_CONTROL_ROOM_FRAME_RELAYS`, read at
   start: a change needs a restart), or the name is misspelled.
-- **Refused or held:** the relay names its reason (a stream or rate cap, or a
-  hold while a scan writes beyond its reservation); its `/status` shows the
-  holds. The Control Room's origin must also be in the relay's allowed
-  origins.
+- **Refused or held:** the relay names its reason (a stream cap, naming the
+  holders, or a hold while a scan writes beyond its reservation, naming the
+  writer); its `/status` shows the holds.
 
 The deploy side of all three is `GeecsControlRoom/README.md` and the
 relay's `README.md`.

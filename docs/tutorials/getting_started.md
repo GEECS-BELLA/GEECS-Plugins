@@ -211,7 +211,6 @@ mechanics while you watch.
 - [Operator surfaces](../web_services/index.md) — the pages themselves need
   nothing installed; a new machine trusts the site's certificate authority
   once, or camera images stay blank.
-
 - [Analysis tutorial](analysis.md) — the end-to-end walkthrough:
   configure an analyzer, run it on a real scan, get summary figures.
 - [Home page](../index.md) — the map of what each package does and how
