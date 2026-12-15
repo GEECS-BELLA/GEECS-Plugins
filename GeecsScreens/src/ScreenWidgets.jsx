@@ -104,8 +104,10 @@ function Control({ id, props }) {
 }
 
 function CameraFrame({ props }) {
-  const { offline } = useContext(ScreenContext);
-  return <FrameViewer key={props.camera} camera={props.camera} offline={!!offline}/>;
+  const { offline, frameRelays, channels } = useContext(ScreenContext);
+  const sample = channels[props.orientation];
+  const orientation = sample?.state === "live" || (offline && sample && !sample.state) ? sample.enumLabel ?? sample.value : null;
+  return <FrameViewer key={props.camera} camera={props.camera} offline={!!offline} endpoint={frameRelays?.[props.camera]} orientation={orientation}/>;
 }
 
 export function registerScreenWidgets() {

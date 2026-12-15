@@ -46,7 +46,7 @@ export function checkDocuments(screen, fixtures) {
       const ref = profile.$defs[node.type].properties[key].$ref;
       if (ref === '#/$defs/read') {
         addresses.add(value);
-        if (!['geecs-readout','pv-label'].includes(node.type)) numeric.add(value);
+        if (!['geecs-readout','pv-label','geecs-frame-viewer'].includes(node.type)) numeric.add(value);
       }
       if (ref === '#/$defs/write') commands.add(value);
     }

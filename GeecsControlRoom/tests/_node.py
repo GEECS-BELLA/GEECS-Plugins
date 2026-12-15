@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from geecs_web_theme import static_dir
 from geecs_web_theme.testing import node_available
 
 STATIC = Path(__file__).resolve().parents[1] / "geecs_control_room/static"
@@ -23,7 +24,14 @@ console.log(JSON.stringify(calls.map(([fn, args]) => R[fn](...args))));
 def run(script: str, harness: str, stdin: str = "") -> Any:
     """Run ``harness`` with ``process.argv[1]`` the static ``script``; its stdout, as JSON."""
     out = subprocess.run(
-        ["node", "-e", harness, str(STATIC / script)],
+        [
+            "node",
+            "--require",
+            str(static_dir() / "frame-viewer.js"),
+            "-e",
+            harness,
+            str(STATIC / script),
+        ],
         input=stdin,
         capture_output=True,
         text=True,

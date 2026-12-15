@@ -97,7 +97,8 @@ scalar plot) is **Plotly, drawn through `plot.js`**, the one template this
 package derives from its tokens. Camera and MagSpec images use the canvas renderer in `frame-viewer.js`.
 Pass it decoded pixels. The caller owns relay leases, frame identity and freshness,
 and supplies any overlays. Positive or signed floating-point samples use an
-explicit intensity interval. Sensor overlays use the crop origin, orientation
+explicit intensity interval on the raster API. The histogram and automatic
+levels helpers accept unsigned camera counts. Sensor overlays use the crop origin, orientation
 and unbinned dimensions. Display levels and zoom stay in the browser.
 Adoption: the Control Room's trace page draws through it (2026-11-05), and
 the settables page's trends (2026-11-18); the

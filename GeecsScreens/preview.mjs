@@ -30,7 +30,7 @@ const server = await createServer({
   root,
   configFile: false,
   resolve: { dedupe: ['react', 'react-dom', '@slaclab/canopy-react', '@carbon/react'] },
-  server: { fs: { allow: [root, resolve(root,'../GEECS-Schemas/geecs_schemas/screen_ir'), resolve(root,'../GeecsWebTheme/geecs_web_theme/static'), resolve(root,'../GeecsControlRoom/geecs_control_room/static')] }, host: '127.0.0.1', port: Number(process.env.PREVIEW_PORT ?? 5173), strictPort: process.env.PREVIEW_PORT !== '0' },
+  server: { fs: { allow: [root, resolve(root,'../GEECS-Schemas/geecs_schemas/screen_ir'), resolve(root,'../GeecsWebTheme/geecs_web_theme/static')] }, host: '127.0.0.1', port: Number(process.env.PREVIEW_PORT ?? 5173), strictPort: process.env.PREVIEW_PORT !== '0' },
   plugins: [{
     name: 'geecs-preview-documents',
     configureServer(server) {

@@ -8,6 +8,8 @@ import ast
 import re
 from pathlib import Path
 
+from geecs_web_theme import static_dir
+
 from tests._node import call_all, needs_node, run
 
 VIEW = {"ok": True, "state": "live", "roles": {}}
@@ -619,7 +621,7 @@ _TABLES = (
 
 def _js_tables() -> dict[str, str]:
     """camera_rules.js's LABVIEW tables, each its concatenated string literals."""
-    block = re.search(r"const LABVIEW = \{(.*?)\n  \};", (_TABLES.parents[3] / "GeecsWebTheme/geecs_web_theme/static/frame-viewer.js").read_text(), re.S).group(1)  # fmt: skip
+    block = re.search(r"const LABVIEW = \{(.*?)\n  \};", (static_dir() / "frame-viewer.js").read_text(), re.S).group(1)  # fmt: skip
     return {name: "".join(re.findall(r'"([0-9a-f]*)"', body)) for name, body in re.findall(r"(\w+):\s*((?:\s*\"[0-9a-f]*\"\s*\+?)+),", block)}  # fmt: skip
 
 

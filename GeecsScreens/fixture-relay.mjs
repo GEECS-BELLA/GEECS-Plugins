@@ -5,11 +5,6 @@ export function fixtureRelay(req, res, next) {
   const [, , action, encoded, suffix] = url.pathname.split('/');
   if (action === 'release' && req.method === 'POST') { res.writeHead(204).end(); return; }
   if (req.method !== 'GET' || !encoded) { res.writeHead(404).end(); return; }
-  if (action === 'device' && suffix === 'frame-relay') {
-    res.setHeader('Content-Type','application/json');
-    res.end(JSON.stringify({url:'/__fixture_frames/frame/'+encoded}));
-    return;
-  }
   if (action !== 'frame' || url.searchParams.get('form') !== 'overview') { res.writeHead(404).end(); return; }
   const number = Math.floor(Date.now()/1000);
   if (url.searchParams.get('since') === String(number)) {res.writeHead(204).end();return;}

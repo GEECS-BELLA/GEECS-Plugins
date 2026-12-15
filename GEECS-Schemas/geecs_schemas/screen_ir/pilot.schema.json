@@ -119,7 +119,7 @@
       ],
       "additionalProperties": false
     },
-    "geecs-frame-viewer": { "type": "object", "properties": { "camera": { "$ref": "#/$defs/text" } }, "required": ["camera"], "additionalProperties": false },
+    "geecs-frame-viewer": { "type": "object", "properties": { "camera": { "$ref": "#/$defs/text" }, "orientation": { "$ref": "#/$defs/read" } }, "required": ["camera"], "additionalProperties": false },
     "illustrationAsset": { "enum": ["nozzle", "blade", "plume", "laser"] },
     "positiveNumber": { "type": "number", "exclusiveMinimum": 0 },
     "geecs-illustration": {

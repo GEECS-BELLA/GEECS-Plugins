@@ -7,7 +7,7 @@
 (function (rules) {
   "use strict";
 
-  const viewer = globalThis.GeecsFrameViewer || require("../../../GeecsWebTheme/geecs_web_theme/static/frame-viewer.js");
+  const viewer = globalThis.GeecsFrameViewer;
   const {MAPS, LABVIEW, NI_BINARY, knownMap, levels, lut, histogram, autoLevels} = viewer;
 
   // The overview and full frame each remember their levels as fractions of full scale.
@@ -22,18 +22,9 @@
   }
 
   // ---- the raw frame (relay pixels: uint16 LE row-major, geometry, full scale and tag in headers)
-  const ASSUMED_FULL = 4095;
+  const {ASSUMED_FULL, decodeRaw, relayFrameAge, paint} = viewer;
   // What a poll's answer means, raw or JPEG: 200 a frame, 304 nothing new (never an error), anything else the error.
   const rawAnswer = (status) => (status === 200 ? "frame" : status === 304 ? "same" : "error");
-
-  // The body (uint16 LE, row-major, height rows of width, gzip undone by fetch) and its headers, by name.
-  function decodeRaw(buffer, h) {
-    const w = Number(h.width), ht = Number(h.height), fs = Number(h.fullScale);
-    if (!(Number.isInteger(w) && w > 0 && Number.isInteger(ht) && ht > 0)) return { ok: false, why: "the frame came without its geometry" };
-    if (buffer.byteLength !== w * ht * 2) return { ok: false, why: `the frame is ${buffer.byteLength} bytes for ${w}×${ht}` };
-    const assumed = !(h.fullScale !== null && h.fullScale !== undefined && Number.isInteger(fs) && fs > 0 && fs <= 65535);
-    return { ok: true, data: new Uint16Array(buffer), width: w, height: ht, full: assumed ? ASSUMED_FULL : fs, assumed, tag: h.tag ?? null };
-  }
 
   // TRANS1:Type → where the driver's pixel (x, y) of a w×h frame lands, as ADCore's NDPluginTransform
   // writes a mono frame (transformNDArray): Rot90 is clockwise, Mirror flips left-right.
@@ -210,15 +201,6 @@
     return Promise.race([work(ctl.signal), deadline]).finally(() => clearTimeout(timer));
   };
 
-  // Values through a colour table (lut()'s, three bytes a level) into RGBA pixels; a value past the full scale is drawn as the full scale.
-  function paint(values, full, table, px) {
-    for (let i = 0, j = 0; i < values.length; i++, j += 4) {
-      const v = values[i], k = 3 * (v > full ? full : v);
-      px[j] = table[k]; px[j + 1] = table[k + 1]; px[j + 2] = table[k + 2]; px[j + 3] = 255;
-    }
-    return px;
-  }
-
   // A whole number typed into a field, or null for an empty or non-numeric one (which writes nothing).
   function whole(raw) {
     const s = String(raw).trim(), n = Number(s);
@@ -239,11 +221,6 @@
   function relayMessage(reason, status, raw) {
     if (status === 403 && !raw) return (reason || "Overview unavailable") + " · Select Raw to request the full frame.";
     return reason;
-  }
-
-  // Use the relay's clock for exposure age and the browser's monotonic clock for elapsed time.
-  function relayFrameAge(frame, now) {
-    return frame.age + (now - frame.receivedAt) / 1000;
   }
 
   Object.assign(rules, { overviewGeometry, crosshairColour, relayMessage, relayFrameAge, MAPS, LABVIEW, NI_BINARY, knownMap, radius, sizeOf, radiusWrites, rgbOf, nativeBox, windowFor, FIT_MARGIN, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, paint, transformName, transformFrame, modeWords, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, alarms, hazards, notComputed, histogramPlot, ifNoneMatch, single, valid, whole, number, gestureEnds, within });

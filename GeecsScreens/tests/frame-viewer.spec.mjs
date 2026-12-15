@@ -32,14 +32,10 @@ test('bundled operator view keeps two relay sources independent through loss and
   };
   let lost = false;
   const leases = new Map();
-  await page.route('**/config.json', r => r.fulfill({json:{base:'',experiment:'Sim',readKey:'fixture'}}));
+  await page.route('**/config.json', r => r.fulfill({json:{base:'/canopy', experiment:'Sim', readKey:'fixture',frameRelays:Object.fromEntries(names.map(name=>[name,'/relay/frame/'+name]))}}));
   await page.route('**/documents/pair', r => r.fulfill({json:{experiment:'Sim',screen,reads:[],targets:[]}}));
   await page.route('**/Sim/state*', r => r.fulfill({json:{experiment:'Sim',devices:{}}}));
   await page.routeWebSocket('**/hare/v1/ws/pvs*', () => {});
-  await page.route('**/api/devices/*/frame-relay', r => {
-    const name = new URL(r.request().url()).pathname.split('/')[3];
-    return r.fulfill({json:{url:'/relay/frame/'+name}});
-  });
   await page.route('**/relay/frame/*', async r => {
     const url = new URL(r.request().url()), name = url.pathname.split('/').pop();
     leases.set(name, url.searchParams.get('viewer'));
@@ -58,4 +54,24 @@ test('bundled operator view keeps two relay sources independent through loss and
   await expect(panels[1].locator('canvas')).toBeVisible();
   lost = false;
   await expect(panels[0].getByRole('status')).toContainText(/Frame \d+/);
+});
+
+test('shared canvas maps signed intensities and cropped, rotated sensor coordinates', async ({ page }) => {
+  await page.goto('/');
+  const result = await page.evaluate(() => {
+    const api = window.GeecsFrameViewer;
+    const canvas = document.createElement('canvas');
+    canvas.width = 3;
+    canvas.height = 1;
+    const raster = api.create(canvas);
+    raster.setFrame({width:3, height:1, data:new Float32Array([-1,0.5,NaN])}, [0,0,0,100,100,100,255,255,255], -1, 1);
+    raster.draw({scale:1, ox:0, oy:0}, 3, 1, null, 1);
+    const frame = {originX:30, originY:200, sw:10, sh:8, orientation:'Rot90'};
+    return {
+      pixels: [...canvas.getContext('2d').getImageData(0,0,3,1).data],
+      point: api.sensorToView(frame,{scale:2, ox:5, oy:4},32,203),
+      saturated: api.autoLevels([0,0,1]),
+    };
+  });
+  expect(result).toEqual({pixels:[0,0,0,255,255,255,255,255,0,0,0,0],point:[13,8],saturated:{black:1,white:2}});
 });

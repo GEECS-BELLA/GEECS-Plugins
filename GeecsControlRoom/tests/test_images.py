@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -156,22 +155,9 @@ class Env:
         from fastapi import FastAPI
 
         app = FastAPI()
-        app.state.settings = SimpleNamespace(
-            frame_relays={"Cam": "http://relay.test/frame/Cam"}
-        )
         app.state.module = self.module
         app.include_router(router(self.images))
         return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://room.test")  # fmt: skip
-
-
-async def test_frame_relay_lookup_is_by_camera_name_and_never_reads_ca() -> None:
-    env = Env()
-    async with env.client() as c:
-        registered = await c.get("/api/devices/Cam/frame-relay")
-        missing = await c.get("/api/devices/Other/frame-relay")
-    assert registered.json() == {"url": "http://relay.test/frame/Cam"}
-    assert missing.status_code == 404
-    assert env.ca.calls == []
 
 
 async def test_the_arrays_are_the_on_request_roles_by_name_finite_only() -> None:

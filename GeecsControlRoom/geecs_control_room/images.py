@@ -237,16 +237,6 @@ def router(images: Images) -> APIRouter:
     def refused(exc: Unavailable) -> JSONResponse:
         return JSONResponse({"code": "unavailable", "detail": exc.detail}, status_code=exc.status)  # fmt: skip
 
-    @r.get("/api/devices/{name}/frame-relay")
-    async def frame_relay(request: Request, name: str) -> JSONResponse:
-        """Resolve a camera by its registered relay name for an embedded viewer."""
-        url = request.app.state.settings.frame_relays.get(name)
-        if not url:
-            return JSONResponse(
-                {"detail": "No frame relay configured"}, status_code=404
-            )
-        return JSONResponse({"url": url})
-
     @r.get("/api/devices/{name}/arrays")
     async def arrays(request: Request, name: str) -> Any:
         try:

@@ -114,7 +114,7 @@
     for (let v = 0; v <= full; v++) { acc += hist[v]; if (acc > n * 0.001) { black = v; break; } }
     acc = 0;
     for (let v = 0; v <= full; v++) { acc += hist[v]; if (acc >= n * 0.999) { white = v; break; } }
-    return { black, white: white <= black ? Math.min(full, black + 1) : white };
+    return levels(black, white, full);
   }
 
   const TRANSFORMS = {
@@ -159,6 +159,31 @@
     const [tx, ty] = TRANSFORMS[orientation](x-originX, y-originY, sw, sh);
     return [view.ox + tx*view.scale, view.oy + ty*view.scale];
   }
+  const ASSUMED_FULL = 4095;
+  function decodeRaw(buffer, h) {
+    const w = Number(h.width), ht = Number(h.height), fs = Number(h.fullScale);
+    if (!(Number.isInteger(w) && w > 0 && Number.isInteger(ht) && ht > 0)) return { ok: false, why: "the frame came without its geometry" };
+    if (buffer.byteLength !== w * ht * 2) return { ok: false, why: `the frame is ${buffer.byteLength} bytes for ${w}×${ht}` };
+    const assumed = !(h.fullScale !== null && h.fullScale !== undefined && Number.isInteger(fs) && fs > 0 && fs <= 65535);
+    return { ok: true, data: new Uint16Array(buffer), width: w, height: ht, full: assumed ? ASSUMED_FULL : fs, assumed, tag: h.tag ?? null };
+  }
+
+  function relayFrameAge(frame, now) {
+    return frame.age + (now - frame.receivedAt) / 1000;
+  }
+
+  function paint(data, high, table, out, low = 0) {
+    const max = table.length / 3 - 1;
+    const factor = max / (high - low);
+    for (let i = 0; i < data.length; i++) {
+      const sample = data[i], k = 3 * Math.round(Math.min(max, Math.max(0, (sample - low) * factor)));
+      const j = i * 4;
+      out[j] = table[k]; out[j+1] = table[k+1]; out[j+2] = table[k+2];
+      out[j+3] = Number.isFinite(sample) ? 255 : 0;
+    }
+    return out;
+  }
+
   function create(canvas) {
     const surface = document.createElement("canvas");
     const pixels = surface.getContext("2d");
@@ -173,14 +198,7 @@
         surface.height = height;
         image = pixels.createImageData(width, height);
       }
-      const max = table.length / 3 - 1;
-      const factor = max / (high - low);
-      for (let i = 0; i < data.length; i++) {
-        const sample = data[i], k = 3 * Math.round(Math.min(max, Math.max(0, (sample - low) * factor)));
-        const j = i * 4;
-        image.data[j] = table[k]; image.data[j+1] = table[k+1]; image.data[j+2] = table[k+2];
-        image.data[j+3] = Number.isFinite(sample) ? 255 : 0;
-      }
+      paint(data, high, table, image.data, low);
       pixels.putImageData(image, 0, 0);
       frame = next;
     }
@@ -198,6 +216,6 @@
     }
     return {setFrame, draw};
   }
-  Object.assign(api, {create, MAPS, LABVIEW, NI_BINARY, knownMap, levels, lut, histogram, autoLevels, overviewGeometry, transformFrame, knownOrientation, sensorToView});
+  Object.assign(api, {ASSUMED_FULL, decodeRaw, relayFrameAge, paint, create, MAPS, LABVIEW, NI_BINARY, knownMap, levels, lut, histogram, autoLevels, overviewGeometry, transformFrame, knownOrientation, sensorToView});
 })(globalThis.GeecsFrameViewer ||= {});
 if (typeof module === "object") module.exports = globalThis.GeecsFrameViewer;

@@ -244,7 +244,23 @@ After building the preview runtime, run `node authoring/check-shutters.mjs SOURC
 
 ### Camera images
 
-Place a `geecs-frame-viewer` widget with a `camera` property set to the registry
-name. The live client resolves that name through the Control Room and requests
-an overview directly from the host relay. An unavailable mapping or relay is
-shown in the panel. The offline preview supplies simulated frames.
+Place a `geecs-frame-viewer` with `camera` set to the registry name.
+Set `orientation` to `geecs://<camera>/transform` to follow its live display
+rotation and mirroring. A missing or unknown transform shows the sensor view.
+The widget reads an overview directly from the host relay. An unknown name
+or unavailable feed has a per-widget unavailable state. The offline preview
+uses synthetic frames; a string orientation fixture such as `Rot90` exercises
+rotation. The widget offers palette, black/white levels and centered zoom.
+The camera page additionally offers pan and pixel inspection.
+
+During bundle staging, populate `frameRelays` in its runtime `config.json`
+from the Control Room's configured registry map. On the host with site.env
+loaded and the staged viewer config in the current directory, run:
+
+```sh
+jq --slurpfile map "$GEECS_CONTROL_ROOM_FRAME_RELAYS" '.frameRelays = $map[0]' \
+  config.json > config.json.new && mv config.json.new config.json
+```
+
+Regenerate the staged config when the site changes the map. A bundle without
+image widgets can omit this key.
