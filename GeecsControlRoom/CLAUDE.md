@@ -354,8 +354,9 @@ of a sensor named in `GEECS_CONTROL_ROOM_FRAME_RELAYS` (§ "The raw frame";
 a sensor with no relay says "image unavailable", and its map views work all
 the same); the family serves MJPG1, and ARR with `FullScale` where an instance
 serves a raw frame, under the suffixes and role names `ad_camera_chain`
-uses (the first sensors serve none: their panel entries omit `full_scale`
-and the four `raw_*` roles); its rail and readings are the sensor's own (the
+uses (the first sensors serve none, 8-bit sensors on a host whose link has no
+room for a raw frame over CA: their panel entries omit `full_scale` and the
+four `raw_*` roles); its rail and readings are the sensor's own (the
 region, the pupil, the curvature, the warnings). It is not a family of the
 camera kind because that kind is the registry's: the archiver's liveness
 record (`cam1:AsynIO.CNCT`) and the worker's camera are keyed by it, and
