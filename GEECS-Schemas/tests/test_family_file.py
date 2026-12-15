@@ -17,7 +17,7 @@ from geecs_schemas import (
     load_families,
 )
 from geecs_schemas.epics import family as family_module
-from geecs_schemas.epics.family import FamilyKind
+from geecs_schemas.epics.family import REGISTRY_KIND_FAMILIES, FamilyKind
 
 #: A tiny family touching every link: a counter-judged statistic, a
 #: setpoint with its readback, a parameter written beside its _RBV that
@@ -280,6 +280,10 @@ def test_the_wavefront_family_serves_an_image_without_the_camera_chain() -> None
     """What a wavefront sensor's family must hold for the module to read, judge and write it."""
     wfs = load_families()["wfs_contract"]
     by_name = {role.name: role for role in wfs.roles}
+    # a kind of its own, and no registry kind: a panel device only, so no native entry can name
+    # this template as a camera's and nothing keyed by the camera kind reaches it
+    assert wfs.kind == "wavefront_sensor"
+    assert wfs.kind not in REGISTRY_KIND_FAMILIES
     # the image is served as the camera family serves it, so the page's two routes find it
     camera = load_families()["ad_camera_chain"]
     for name in (

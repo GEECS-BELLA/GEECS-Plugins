@@ -165,6 +165,7 @@ def test_the_home_pickers_carry_their_kind(settings: Settings, folder: Path) -> 
         "sensor",
         "live_analysis",
         "loop",
+        "wavefront",
         "settables",
     }
 
@@ -387,6 +388,28 @@ def test_a_gaussmeter_is_a_settables_page_under_sensor_with_readings_and_no_rail
     drawn = page_panel(body, family, [], kind="sensor")["panel"]
     assert drawn["rail"] == []
     assert drawn["readings"][:2] == ["rawfield", "field"]
+
+
+def test_a_wavefront_sensor_is_the_camera_page_under_a_kind_of_its_own() -> None:
+    """``wfs_contract`` draws on the camera page's template under ``wavefront``: its own rail and readings, an image, no camera ROI."""
+    from geecs_control_room.device_pages import OWN_ROLES, kind_of
+
+    family = load_families()["wfs_contract"]
+    assert kind_of("wfs_contract") == "wavefront"
+    assert (
+        KINDS["wavefront"].template == KINDS["camera"].template == "device_camera.html"
+    )
+    # a kind of its own: nothing keyed by the camera kind (its ROI's roles, a registry entry) reaches it
+    assert family.kind == "wavefront_sensor" and "wavefront" not in OWN_ROLES
+    body = {"roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": None} for r in family.roles]}  # fmt: skip
+    drawn = page_panel(body, family, [], kind="wavefront")["panel"]
+    assert [g["title"] for g in drawn["rail"]] == ["Acquisition", "Pupil", "Analysis"]
+    assert drawn["rail"][0]["roles"][:2] == ["acquire", "image_mode"]
+    assert {"roc", "mean_curvature", "spots_found", "low_power"} <= set(
+        drawn["readings"]
+    )
+    # the image is found by the same role names the camera page's routes ask for
+    assert {"image", "raw_frame", "raw_width", "raw_height", "raw_counter"} <= {r.name for r in family.roles}  # fmt: skip
 
 
 def test_a_group_of_the_devices_own_records_is_drawn_with_no_axis_and_an_axiss_with_its_axis() -> None:  # fmt: skip
