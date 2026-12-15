@@ -651,7 +651,8 @@ the device directory, laid out to fit the window without scrolling.
   camera.
 - **On the right, the tabs.** *Operate*: the error in large figures, the
   position against the target for each axis, *use current value*, *accept
-  jump*, and the value's trend. *Controller*: gain, deadband, largest
+  jump*, and the value's trend: each frame's value, the setpoint and the
+  last full average. *Controller*: gain, deadband, largest
   step and travel limits for each axis, the actuator's position and last
   step, the number of samples averaged, and the counters, then the other
   trends: the averaged error and the actuator's. (A loop with no camera
