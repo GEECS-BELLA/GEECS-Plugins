@@ -191,8 +191,11 @@ change. Rerunning when nothing changed is a no-op.
   restores it) for a like-for-like restore after a disk loss. It holds
   every PV's type info but not the appliance's aliases (an IOC alias is
   archived under its source record): save `mgmt/bpl/getAllAliases` beside
-  it, or a restore loses them. A nightly job writing both to the data
-  share is the intended shape (the first facility's: § 7, item 5).
+  it. `importConfig` restores no aliases, so after a restore each one is
+  added back with `mgmt/bpl/addAlias`; without them the history stays under
+  the source names, but no longer answers to the alias. A nightly job
+  writing both to the data share is the intended shape (what to copy:
+  § 7, item 5).
 - **Upgrade.** Bump the tag in `deploy/compose.yaml.in` in a reviewed PR,
   pull the clone, re-render, reinstall `/etc/geecs/archiver`, then
   `sudo systemctl restart geecs-archiver` (compose pulls the new image on
