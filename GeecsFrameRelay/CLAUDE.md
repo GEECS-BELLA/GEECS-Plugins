@@ -61,6 +61,13 @@ scripts/load.py # the load client of the host measurements
   writer writes new frames beyond its reservation or above its rate, never
   on a stopped or unreachable writer. Nothing is counted compressed, and the
   burst is reported, not admitted.
+- **A source nothing saves reserves nothing.** A writer with `saved: false`
+  (a wavefront sensor's spot field: no scan writes its frames to the share)
+  is served under its geometry and rate like a camera, counts its viewers
+  and MJPEG, and is at 0 in the scan sum, out of the burst, and never a
+  hold: a sensor run at a loop's rate must not take the host's cameras off
+  the air. It is still a local raw `PVA:OUTPUT` (rule 2), and rule 5 still
+  caps its display at its `acquisition_hz`.
 - **No intra-repo imports.** It depends on nothing in the repo, so its image
   builds from this folder alone (the `frame-relay-edges` import contract).
   The shared NTNDArray decoder of #1523 is a later slice.
