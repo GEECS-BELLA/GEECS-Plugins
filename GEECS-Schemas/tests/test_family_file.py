@@ -288,11 +288,18 @@ def test_the_wavefront_family_serves_an_image_without_the_camera_chain() -> None
     # this template as a camera's and nothing keyed by the camera kind reaches it
     assert wfs.kind == "wavefront_sensor"
     assert wfs.kind not in _registry_kinds()
-    # the image is served as the camera family serves it, so the page's two routes find it
+    # the spot field reaches the page through the frame relay, from the plugin at PVA:OUTPUT: its
+    # frame counter and sizes are that plugin's, and no JPEG server is served (no `image` role)
+    assert "image" not in by_name
+    assert {n: by_name[n].suffix for n in ("image_counter", "width", "height")} == {
+        "image_counter": "PVA:ArrayCounter_RBV",
+        "width": "PVA:ArraySize0_RBV",
+        "height": "PVA:ArraySize1_RBV",
+    }
+    assert not [n for n, r in by_name.items() if r.suffix.startswith("MJPG1:")]
+    # a raw frame, where an instance serves one, is served as the camera family serves it
     camera = load_families()["ad_camera_chain"]
     for name in (
-        "image",
-        "image_counter",
         "full_scale",
         "raw_frame",
         "raw_width",

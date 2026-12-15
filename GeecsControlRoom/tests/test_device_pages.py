@@ -392,7 +392,7 @@ def test_a_gaussmeter_is_a_settables_page_under_sensor_with_readings_and_no_rail
 
 
 def test_a_wavefront_sensor_is_the_camera_page_under_a_kind_of_its_own() -> None:
-    """``wfs_contract`` draws on the camera page's template under ``wavefront``: its own rail and readings, an image, no camera ROI."""
+    """``wfs_contract`` draws on the camera page's template under ``wavefront``: its own rail and readings, no camera ROI."""
     from geecs_control_room.device_pages import OWN_ROLES, kind_of
 
     family = load_families()["wfs_contract"]
@@ -411,8 +411,9 @@ def test_a_wavefront_sensor_is_the_camera_page_under_a_kind_of_its_own() -> None
     assert {"roc", "mean_curvature", "spots_found", "low_power"} <= set(
         drawn["readings"]
     )
-    # the image is found by the same role names the camera page's routes ask for
-    assert {"image", "raw_frame", "raw_width", "raw_height", "raw_counter"} <= {r.name for r in family.roles}  # fmt: skip
+    # the raw frame, where an instance serves one, by the role names the camera page asks for; no JPEG
+    assert {"raw_frame", "raw_width", "raw_height", "raw_counter"} <= {r.name for r in family.roles}  # fmt: skip
+    assert "image" not in {r.name for r in family.roles}
 
 
 def test_a_group_of_the_devices_own_records_is_drawn_with_no_axis_and_an_axiss_with_its_axis() -> None:  # fmt: skip

@@ -375,10 +375,12 @@ block (`image_views`, the map views below): its
 spot field is the camera page's image, so it is drawn from the frame relay
 of a sensor named in `GEECS_CONTROL_ROOM_FRAME_RELAYS` (§ "The raw frame";
 a sensor with no relay says "image unavailable", and its map views work all
-the same); the family serves MJPG1, and ARR with `FullScale` where an instance
-serves a raw frame, under the suffixes and role names `ad_camera_chain`
-uses (the first sensors serve none: their panel entries omit `full_scale`
-and the four `raw_*` roles); its rail and readings are the sensor's own (the
+the same); its `image_counter`, `width` and `height` are the relay's source
+plugin's (`PVA:`, the spot field at `PVA:OUTPUT`), not a JPEG server's, and it
+has no `image` role (no sensor serves a JPEG); ARR with `FullScale` where an
+instance serves a raw frame, under the suffixes and role names
+`ad_camera_chain` uses (the first sensors serve none: their panel entries omit
+`full_scale` and the four `raw_*` roles); its rail and readings are the sensor's own (the
 region, the pupil, the curvature, the warnings). It is not a family of the
 camera kind because that kind is the registry's: the archiver's liveness
 record (`cam1:AsynIO.CNCT`) and the worker's camera are keyed by it, and
