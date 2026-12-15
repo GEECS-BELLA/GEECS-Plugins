@@ -276,11 +276,11 @@ def test_the_installed_families_load_by_template() -> None:
     assert not any(camera.role(r).archive for r in ("raw_frame", "raw_width", "raw_height", "raw_counter"))  # fmt: skip
 
 
-def test_the_wavefront_family_is_a_camera_without_a_run_lock() -> None:
-    """A second family of the camera kind: the camera page draws its spot field, with no chain behind it."""
+def test_the_wavefront_family_serves_an_image_without_the_camera_chain() -> None:
+    """What a wavefront sensor's family must hold for the module to read, judge and write it."""
     wfs = load_families()["wfs_contract"]
-    assert wfs.kind == "aravis_camera"
-    # the image is served as every camera family serves it, so the camera page's two routes find it
+    by_name = {role.name: role for role in wfs.roles}
+    # the image is served as the camera family serves it, so the page's two routes find it
     camera = load_families()["ad_camera_chain"]
     for name in (
         "image",
@@ -291,34 +291,52 @@ def test_the_wavefront_family_is_a_camera_without_a_run_lock() -> None:
         "raw_height",
         "raw_counter",
     ):
-        assert wfs.role(name).suffix == camera.role(name).suffix, name
-        assert wfs.role(name).read_mode == camera.role(name).read_mode, name
+        assert by_name[name].suffix == camera.role(name).suffix, name
+        assert by_name[name].read_mode == camera.role(name).read_mode, name
+    # no run lock: the module refuses every write to a locked role of a family with no `lock` role
+    assert "lock" not in by_name
+    assert not [name for name, role in by_name.items() if role.locked]
+    # a numeric setpoint with no bounds is refused (bounds_unknown): each has the family's, or its
+    # record's own control limits (named here, so a new one is a decision)
+    record_limited = {"exposure", "trigger_delay", "zernike_order", "min_spots"}
+    setpoints = {name for name, role in by_name.items() if role.type == "setpoint"}
+    assert {
+        name for name in setpoints if by_name[name].limits is None
+    } == record_limited
+    # a monitored counter is judged by its own advance: only the two that advance with every frame
+    # are counters (one that counts losses would read stale on a healthy sensor)
+    monitored = {
+        n
+        for n, r in by_name.items()
+        if r.type == "counter" and r.read_mode == "monitor"
+    }
+    assert monitored == {"count", "image_counter"}
+    assert by_name["dropped"].type == by_name["frames_in_acquire"].type == "readback"
+    # a frame's results post only on a change, so each, the warnings included, is fresh by the
+    # analysis's frame counter; nothing else is
+    results = {
+        "mean_curvature", "delta_curvature", "roc", "roc_zernike",
+        "curvature_x", "curvature_y", "curvature_xy", "tilt_x", "tilt_y", "residual",
+        "wavefront_pv", "wavefront_rms", "wavefront_min", "wavefront_max",
+        "beam_centroid_x", "beam_centroid_y", "beam_diameter_x", "beam_diameter_y",
+        "spots_found", "spots_used", "spots_x", "spots_y",
+        "saturated", "low_power", "fit_failed", "analysis_time",
+    }  # fmt: skip
+    assert {
+        name for name, role in by_name.items() if role.fresh_by == "count"
+    } == results
+    assert not [
+        name for name, role in by_name.items() if role.fresh_by not in (None, "count")
+    ]
+    # no per-frame value is archived by the family (tens of events a second from one device):
+    # a device opts one in through its panel entry
+    assert not [
+        name for name in results | {"count", "image_counter"} if by_name[name].archive
+    ]
     assert not any(
-        wfs.role(r).archive
+        by_name[r].archive
         for r in ("raw_frame", "raw_width", "raw_height", "raw_counter")
     )
-    # no run lock: the module refuses every write to a locked role of a family with no `lock` role
-    names = {role.name for role in wfs.roles}
-    assert "lock" not in names
-    assert not [role.name for role in wfs.roles if role.locked]
-    # a frame's results post only on a change, so each is judged fresh by the analysis's frame counter
-    assert (
-        wfs.role("count").type == "counter" and wfs.role("count").read_mode == "monitor"
-    )
-    for name in (
-        "mean_curvature",
-        "roc",
-        "spots_found",
-        "spots_used",
-        "beam_diameter_x",
-        "residual",
-    ):
-        assert wfs.role(name).fresh_by == "count", name
-    # the loop's variable and its display twin are the two results archived
-    assert {role.name for role in wfs.roles if role.archive and role.fresh_by} == {
-        "mean_curvature",
-        "roc",
-    }
 
 
 def test_the_installed_families_mark_their_hazards() -> None:
@@ -345,6 +363,8 @@ def test_the_installed_families_mark_their_hazards() -> None:
     # every output asks first, as a supply's does: the magnets' requests, and each unit's on the chain
     assert hazards["emq_triplet_bipolar"] == ["output_ch1_sp", "output_ch2_sp", "output_ch3_sp"]  # fmt: skip
     assert hazards["tdk_zplus_chain"] == [f"enable_output_ch{n}_sp" for n in (1, 2, 3, 4)]  # fmt: skip
+    # a wavefront sensor's settings are hazardous by what reads it (a loop): a device's `hazard`
+    assert hazards["wfs_contract"] == []
 
 
 def test_autosaved_round_trips_and_defaults_false() -> None:
@@ -374,6 +394,8 @@ def test_the_installed_families_mark_what_autosave_restores() -> None:
     assert saved["ls455"] == set()
     # the delay generators' IOCs run no autosave: nothing is restored into the instrument
     assert saved["delay_generator"] == set()
+    # the wavefront sensor's IOC runs no autosave: every start is the driver's defaults
+    assert saved["wfs_contract"] == set()
 
 
 def test_the_loader_refuses_a_file_named_for_another_template(
