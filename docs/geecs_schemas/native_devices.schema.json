@@ -22,7 +22,7 @@
             }
           ],
           "default": null,
-          "description": "The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
+          "description": "The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
           "title": "Template"
         },
         "trigger_source": {
@@ -64,7 +64,7 @@
             }
           ],
           "default": null,
-          "description": "The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
+          "description": "The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
           "title": "Template"
         },
         "trigger_source": {
@@ -105,7 +105,7 @@
             }
           ],
           "default": null,
-          "description": "The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
+          "description": "The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
           "title": "Template"
         },
         "axes": {
@@ -180,7 +180,7 @@
             }
           ],
           "default": null,
-          "description": "The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
+          "description": "The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
           "title": "Template"
         },
         "settables": {
@@ -252,7 +252,7 @@
             }
           ],
           "default": null,
-          "description": "The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
+          "description": "The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
           "title": "Template"
         },
         "counter": {

@@ -722,7 +722,7 @@ A GigE Vision camera behind ADAravis, writing HDF5 through its IOC's own file pl
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'aravis_camera'` | yes | — | Device kind: 'aravis_camera' (an areaDetector ADAravis camera). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `trigger_source` | `'line0' \| 'line1' \| 'software'` | yes | — | Where each frame comes from. 'line0' / 'line1': the camera's hardware input on that line (a Basler's opto-isolated input is Line1, a FLIR Blackfly's Line0), wired to a timing-system output gated by the trigger box; the line must be one of the camera's own TriggerSource choices. 'software': the scan worker presses the camera's software trigger at each shot (exposed when the worker says go, not when the laser fires). |
 
 ### ArrayDetector
@@ -732,7 +732,7 @@ A scope or spectrometer behind its contract's areaDetector chain (``NATIVE_DEVIC
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'array_detector'` | yes | — | Device kind: 'array_detector' (a scope or spectrometer behind its contract's areaDetector chain). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `trigger_source` | `'external' \| 'free_run'` | yes | — | Where each capture comes from. 'external': an edge at the device's trigger input (the scope contract's TriggerMode Normal, the spectrometer contract's External), wired to a timing-system output gated by the trigger box, as a camera's line is. 'free_run': the device captures on its own clock, answering no edge (the scope contract's Free run, the spectrometer's Internal, the simulator), so a capture is matched to a row by its stamp alone; the scan worker admits it in fly runs only (a strict run is trigger-gated). The worker builds the scope_contract template (a spectrometer_contract entry refuses its environment until built); readers on an older schema refuse the whole file. |
 
 ### EpicsMotor
@@ -742,7 +742,7 @@ A positioner: one device, one EPICS motor record per axis.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'epics_motor'` | yes | — | Device kind: 'epics_motor' (EPICS motor records, one per axis). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `axes` | `list[str]` | yes | — | The axes, as the motor record names under the device's prefix (e.g. ['x', 'y', 'z'] for '<experiment>:<device>:x' …). Each is a scan axis 'Device:axis'. The record owns the axis's limits, units and deadband. |
 
 ### SetpointDevice
@@ -752,7 +752,7 @@ A setpoint device: a supply's plain records (``NATIVE_DEVICES.md`` §8).
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'setpoint_device'` | yes | — | Device kind: 'setpoint_device' (a supply's plain records: setpoint, readback, status bits). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `settables` | `dict[str, SetpointSettable]` | yes | — | The settables, by readback record name under the device's prefix (e.g. {'current': {timeout: 10}} for '<experiment>:<device>:current', written at the family's setpoint role for it, 'current:SP', and confirmed within the IOC's set tolerance, 'current:TOL'). Each must be a readback the family writes through a setpoint role with a 'tolerance_by'. Each is a scan axis 'Device:record' and a setup's set target. |
 | `readbacks` | `list[str]` | no | empty | Further numeric readback records, read into each row beside the settables' own (e.g. ['voltage']). |
 | `status` | `list[str]` | no | empty | Status bits, two-state records that read 1 when tripped (e.g. ['fault', 'interlock']): a set is refused while one reads 1 and fails if one rises while it waits. |
@@ -782,7 +782,7 @@ A trigger domain's witness: a hardware count of its edges, the count's stamp, an
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'witness'` | yes | — | Device kind: 'witness' (a counter of a trigger domain's edges). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `counter` | `str` | no | 'Counter1' | The counter record's name stem under the device's prefix: the count is '<counter>Counts'. It must be the family's count record. |
 | `domain` | `str` | no | 'main' | The trigger domain it counts (a plain word): the edges every synchronous device of that domain sees. One witness per domain; strict runs record the 'main' domain's. |
 

@@ -132,10 +132,13 @@ the one place a role's record is named and `role_places` the one list of
 through them, never joining prefix, axis and suffix themselves. A shared
 role links only to shared roles, takes no axis in a binding, a put or a
 step, and a rail group or a trend is all shared or all per-axis. A family's
-`kind` is a registry kind or one of three kinds of a panel device only, each
+`kind` is a registry kind or one of three kinds no registry entry has, each
 with a page kind of its own: `live_analysis`, `wavefront_sensor` (a
 Shack-Hartmann sensor: an image as a camera serves one, none of the camera
-chain) and `feedback_loop`. A loop's panel row alone may name a `camera`
+chain) and `feedback_loop`. A `sensor` entry may still name a
+`wavefront_sensor` family (`Sensor.FAMILY_KINDS`): its results become a
+scan's row columns while the family keeps its kind and its page; readers
+check an entry's family through `accepts_family_kind`, never by equal kinds. A loop's panel row alone may name a `camera`
 (the device whose raw frame the loop's page draws its position and target
 on; it needs two axes, the frame's x and y) and an `analysis` (the live
 analysis it steers on, a device of the same file whose family is a

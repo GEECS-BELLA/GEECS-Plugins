@@ -205,8 +205,8 @@ def _registry_device(
             f"panel_devices.yaml {entry.family!r} (one family per device)"
         )
     family = families.get(template)
-    if family is None or family.kind != native.kind:
-        return f"{name}: no family {template!r} of kind {native.kind!r}"
+    if family is None or not native.accepts_family_kind(family.kind):
+        return f"{name}: no family {template!r} of a kind a {native.kind!r} entry takes"
     derived = native_device_prefix(experiment, name)
     if entry is not None and entry.prefix not in (None, derived):
         return (

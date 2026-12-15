@@ -61,7 +61,8 @@ class _NativeEntry(SchemaModel):
     template: Optional[TemplateName] = Field(
         None,
         description=(
-            "The family file the device instantiates, one of its kind's; "
+            "The family file the device instantiates, of a kind the entry "
+            "accepts (its own kind; a sensor also a wavefront sensor's); "
             "absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also "
             "in panel_devices.yaml names the same family there. Older readers "
             "refuse the key: write it only once every reader has this schema."
@@ -79,11 +80,10 @@ class _NativeEntry(SchemaModel):
                 f"template {self.template!r} is not an installed family "
                 f"({', '.join(sorted(families))})"
             )
-        allowed = self.FAMILY_KINDS or {self.kind}
-        if family.kind not in allowed:
+        if not self.accepts_family_kind(family.kind):
             raise ValueError(
                 f"template {self.template!r} is a {family.kind!r} family, "
-                f"not {' or '.join(repr(k) for k in sorted(allowed))}"
+                f"not {' or '.join(repr(k) for k in sorted(self.family_kinds))}"
             )
         return self
 
@@ -96,6 +96,15 @@ class _NativeEntry(SchemaModel):
         if self.template is None:
             data.pop("template", None)
         return data
+
+    @property
+    def family_kinds(self) -> frozenset[str]:
+        """The family kinds this entry may instantiate: its own kind, unless the entry's class widens it (``FAMILY_KINDS``)."""
+        return self.FAMILY_KINDS or frozenset({self.kind})
+
+    def accepts_family_kind(self, kind: str) -> bool:
+        """Whether a family of *kind* may be this entry's: every reader checks through here, never ``family.kind == entry.kind``."""
+        return kind in self.family_kinds
 
     @property
     def family_template(self) -> str:
