@@ -58,6 +58,7 @@
 {% block body_class %}{% if request.query_params.get("window") == "1" %} popout{% endif %}{% endblock %}
 {% block header_tools %}<button class="btn sm ghost fold-all" type="button" id="fold-all" aria-controls="camera">Collapse all</button>
 <button class="btn sm ghost fit-window" type="button" id="fit-window" title="size this window to what it shows">Fit window</button>
+<button class="btn sm ghost image-only" type="button" id="image-only" title="only the image, filling this window (H; Esc or H to come back)">Hide controls</button>
 <button class="btn sm ghost pop-out" type="button" id="pop-out" data-url="{{ root }}/device/camera/{{ name | urlencode }}?window=1" title="this camera alone, in a small window of its own">Pop out</button>{% endblock %}
 {% block kind_component %}
 {# every crosshair role the page draws itself, off the rail #}
@@ -123,6 +124,8 @@
         <span class="mono dim" id="fps"></span>
       </header>
       <div class="viewport" id="viewport" {% if not relay %}hidden{% endif %}><canvas id="image" aria-label="live camera image"></canvas><span class="mono cursor-read" id="cursor"></span></div>
+      <span class="chip image-state" id="image-state" data-state="unknown" role="status" hidden></span>
+      <button class="btn sm show-controls" type="button" id="show-controls" title="the controls back (H or Esc)">Show controls</button>
       <div class="state" data-state="error" id="image-error" {% if relay %}hidden{% endif %}><div class="t">{{ 'No frame' if relay else 'image unavailable' }}</div><div class="m mono" id="image-error-text">{% if not relay %}No frame relay is configured for {{ name }}.{% endif %}</div></div>
     </article>
 {% block lineouts %}{# the lineouts and histogram; a kind whose family has none of their roles leaves them out (device_wavefront.html) #}

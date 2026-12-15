@@ -236,7 +236,7 @@
     c.moveTo(vx - 10, vy); c.lineTo(vx + 10, vy); c.moveTo(vx, vy - 10); c.lineTo(vx, vy + 10); c.stroke(); c.restore();
   });
   V.clicks.push((ix, iy) => {
-    if (!plots.open || !R.control(P.view(), P.entry("cursor_x"), V.busy()).enabled) return;
+    if (!plots.open || document.body.classList.contains("image-only") || !R.control(P.view(), P.entry("cursor_x"), V.busy()).enabled) return; // the plots out of sight: a click only looks
     send([["cursor_x", Math.round(R.imageToRoi(axis("x"), ix))], ["cursor_y", Math.round(R.imageToRoi(axis("y"), iy))]]);
   });
 })();

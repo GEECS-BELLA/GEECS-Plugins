@@ -412,6 +412,170 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ("rgb of: a picker's value", "rgbOf", ["#FF8000"], [255, 128, 0]),
     ("rgb of: anything else is none", "rgbOf", ["red"], None),
     (
+        "edge: a fresh frame of a live camera is ok",
+        "imageEdge",
+        [
+            {
+                "error": False,
+                "frame": True,
+                "age": 1.0,
+                "device": "ok",
+                "deviceWord": "live",
+                "alarms": False,
+            }
+        ],
+        {"state": "ok", "why": ""},
+    ),  # fmt: skip
+    (
+        "edge: no frame yet",
+        "imageEdge",
+        [
+            {
+                "error": False,
+                "frame": False,
+                "age": None,
+                "device": "ok",
+                "deviceWord": "live",
+                "alarms": False,
+            }
+        ],
+        {"state": "degraded", "why": "no frame yet"},
+    ),  # fmt: skip
+    (
+        "edge: frames stopped, the frame held past 3 s",
+        "imageEdge",
+        [
+            {
+                "error": False,
+                "frame": True,
+                "age": 4.21,
+                "device": "ok",
+                "deviceWord": "live",
+                "alarms": False,
+            }
+        ],
+        {"state": "degraded", "why": "held frame"},
+    ),  # fmt: skip
+    (
+        "edge: exactly 3 s is still fresh",
+        "imageEdge",
+        [
+            {
+                "error": False,
+                "frame": True,
+                "age": 3.0,
+                "device": "ok",
+                "deviceWord": "live",
+                "alarms": False,
+            }
+        ],
+        {"state": "ok", "why": ""},
+    ),  # fmt: skip
+    (
+        "edge: the source clock ahead",
+        "imageEdge",
+        [
+            {
+                "error": False,
+                "frame": True,
+                "age": -2.0,
+                "device": "ok",
+                "deviceWord": "live",
+                "alarms": False,
+            }
+        ],
+        {"state": "degraded", "why": "check source clock"},
+    ),  # fmt: skip
+    (
+        "edge: no frame age known",
+        "imageEdge",
+        [
+            {
+                "error": False,
+                "frame": True,
+                "age": None,
+                "device": "ok",
+                "deviceWord": "live",
+                "alarms": False,
+            }
+        ],
+        {"state": "degraded", "why": "frame age unknown"},
+    ),  # fmt: skip
+    (
+        "edge: the camera stale",
+        "imageEdge",
+        [
+            {
+                "error": False,
+                "frame": True,
+                "age": 1.0,
+                "device": "degraded",
+                "deviceWord": "stale",
+                "alarms": False,
+            }
+        ],
+        {"state": "degraded", "why": "camera stale"},
+    ),  # fmt: skip
+    (
+        "edge: the camera in error, as the header shows it",
+        "imageEdge",
+        [
+            {
+                "error": False,
+                "frame": True,
+                "age": 1.0,
+                "device": "failed",
+                "deviceWord": "error",
+                "alarms": False,
+            }
+        ],
+        {"state": "failed", "why": "camera error"},
+    ),  # fmt: skip
+    (
+        "edge: a role in alarm, as the header shows it",
+        "imageEdge",
+        [
+            {
+                "error": False,
+                "frame": True,
+                "age": 1.0,
+                "device": "ok",
+                "deviceWord": "live",
+                "alarms": True,
+            }
+        ],
+        {"state": "failed", "why": "alarm"},
+    ),  # fmt: skip
+    (
+        "edge: the page says no frame",
+        "imageEdge",
+        [
+            {
+                "error": True,
+                "frame": True,
+                "age": 1.0,
+                "device": "ok",
+                "deviceWord": "live",
+                "alarms": False,
+            }
+        ],
+        {"state": "failed", "why": "no frame"},
+    ),  # fmt: skip
+    ("frame age: fresh is nothing to say", "frameAgeWords", [2.9], None),  # fmt: skip
+    ("frame age: held", "frameAgeWords", [7.24], "held frame"),  # fmt: skip
+    (
+        "frame age: the source clock ahead",
+        "frameAgeWords",
+        [-1.5],
+        "check source clock",
+    ),  # fmt: skip
+    (
+        "frame age: unknown is nothing to say",
+        "frameAgeWords",
+        [None],
+        None,
+    ),  # fmt: skip
+    (
         "fit window to image",
         "windowFor",
         [[600, 400], [500, 300], [800, 600], [1920, 1080]],

@@ -518,7 +518,10 @@ def test_a_cameras_crosshairs_are_its_own_groups_on_a_compact_rail(settings: Set
     # every group folds, open at load, and so do the readings: the family's, the crosshair's and the page's own
     for fold in ('<details class="group fold" data-roles=', 'data-title="Acquisition" data-hue="1" open>', '<details class="group fold crosshair" data-hue="3" data-crosshair="1" open>', '<details class="group fold camera-roi" data-hue="4" open>', '<details class="group fold display" data-hue="5" hidden open>', '<details class="fold stats" open>'):  # fmt: skip
         assert fold in html, fold
-    assert re.search(r'id="heartbeat">[^<]*</span>\s*<button class="btn sm ghost fold-all" type="button" id="fold-all" aria-controls="camera">Collapse all</button>\s*<button class="btn sm ghost fit-window" type="button" id="fit-window"[^>]*>Fit window</button>\s*<button class="btn sm ghost pop-out" type="button" id="pop-out" data-url="/device/camera/Cam1\?window=1"[^>]*>Pop out</button>\s*</header>', html)  # fmt: skip
+    assert (
+        '<button class="btn sm show-controls" type="button" id="show-controls"' in html
+    )  # image-only's way back, over the image
+    assert re.search(r'id="heartbeat">[^<]*</span>\s*<button class="btn sm ghost fold-all" type="button" id="fold-all" aria-controls="camera">Collapse all</button>\s*<button class="btn sm ghost fit-window" type="button" id="fit-window"[^>]*>Fit window</button>\s*<button class="btn sm ghost image-only" type="button" id="image-only"[^>]*>Hide controls</button>\s*<button class="btn sm ghost pop-out" type="button" id="pop-out" data-url="/device/camera/Cam1\?window=1"[^>]*>Pop out</button>\s*</header>', html)  # fmt: skip
     # the pop-out window is the same page with `popout` on <body>
     with _room(settings) as c:
         assert (

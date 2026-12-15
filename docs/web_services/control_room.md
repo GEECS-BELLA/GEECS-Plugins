@@ -316,6 +316,20 @@ press **Fit window** to fit the window around the image at that zoom, up
 to the available screen size. Use **Full screen** or **F** to fill the
 monitor with the image. Escape returns to the camera page.
 
+**Hide controls** (or **H**) in a pop-out leaves only the image, filling the
+window: every header, the rail, the readings and the plots go out of sight,
+and the image keeps its crosshairs, ROI and cursor readout. Size the window
+by its corner, tile several on a monitor, or press **F** for full screen.
+With the header gone, the image's edge shows its state, and a chip in its
+corner says why whenever it is not green: green while frames arrive from a
+live camera; amber with no frame yet, a frame held more than 3 s (the camera
+wall's threshold too), the camera's clock ahead, or the camera not live; red
+when the page has no frame, the camera is in error or a setting is in alarm.
+A click on the image does not move the lineout cursor while the controls are
+hidden. **H** or **Escape** brings the controls back, as does the **Show
+controls** button in the image's corner while the pointer is over it. A
+pop-out always opens with its controls.
+
 The colour maps include GEECSplotter's LabVIEW tables, *enhance low* and
 *white–blue–yellow* (the same ones the Data Portal offers), and NI Vision's
 *binary* palette, as in the LabVIEW camera displays: each 8-bit level its

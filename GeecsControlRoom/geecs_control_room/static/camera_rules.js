@@ -51,6 +51,34 @@
   // the frame's shape.
   const nativeBox = (iw, ih) => { const h = ih + 2 * FIT_MARGIN * Math.max(1, ih / iw); return [h * iw / ih, h]; };
 
+  // A relay frame's age on the relay's clock, judged once for every view of it (the camera wall's footer, the
+  // pop-out's image-only edge): held past HELD_S (frames stopped), the source's clock ahead below CLOCK_AHEAD_S;
+  // words for each, null while the frame is fresh or its age unknown. Steady words (no seconds): the pop-out's chip
+  // is a live region, read out when its words change, not as a held frame ages.
+  const HELD_S = 3, CLOCK_AHEAD_S = -1;
+  function frameAgeWords(age) {
+    if (typeof age !== "number") return null;
+    if (age < CLOCK_AHEAD_S) return "check source clock";
+    return age > HELD_S ? "held frame" : null;
+  }
+  // The pop-out's image-only mode shows no header, so the image says whether it is live: { state, why }, a kit
+  // state (the edge's colour and the chip's dot) and its words (the chip's text; empty while ok). Failed as the header
+  // would show it: the page's no-frame panel, the camera in error, a role in alarm. Degraded: no frame yet, a frame
+  // held or from a clock ahead (frameAgeWords), its age unknown, the camera not live. A frozen picture never passes
+  // for a live one, and never on colour alone.
+  function imageEdge({ error, frame, age, device, deviceWord, alarms }) {
+    const camera = `camera ${deviceWord || "not live"}`;
+    if (error) return { state: "failed", why: "no frame" };
+    if (device === "failed") return { state: "failed", why: camera };
+    if (alarms) return { state: "failed", why: "alarm" };
+    if (!frame) return { state: "degraded", why: "no frame yet" };
+    const held = frameAgeWords(age);
+    if (held) return { state: "degraded", why: held };
+    if (typeof age !== "number") return { state: "degraded", why: "frame age unknown" };
+    if (device !== "ok") return { state: "degraded", why: camera };
+    return { state: "ok", why: "" };
+  }
+
   // Keep the measured non-image space and account for the browser frame at the screen edges.
   function windowFor(box, viewport, outer, available) {
     return box.map((size, i) => Math.round(Math.min(available[i], outer[i] - viewport[i] + size) - outer[i]));
@@ -207,6 +235,6 @@
     return reason;
   }
 
-  Object.assign(rules, { overviewGeometry, crosshairColour, relayMessage, relayFrameAge, MAPS, LABVIEW, NI_BINARY, knownMap, radius, sizeOf, radiusWrites, rgbOf, nativeBox, windowFor, FIT_MARGIN, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, paint, transformName, transformFrame, modeWords, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, alarms, hazards, notComputed, histogramPlot, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
+  Object.assign(rules, { HELD_S, CLOCK_AHEAD_S, frameAgeWords, imageEdge, overviewGeometry, crosshairColour, relayMessage, relayFrameAge, MAPS, LABVIEW, NI_BINARY, knownMap, radius, sizeOf, radiusWrites, rgbOf, nativeBox, windowFor, FIT_MARGIN, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, paint, transformName, transformFrame, modeWords, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, alarms, hazards, notComputed, histogramPlot, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
 })(globalThis.GeecsCameraRules ||= {});
 if (typeof module === "object") module.exports = globalThis.GeecsCameraRules;

@@ -283,10 +283,27 @@
     if (document.fullscreenElement === viewport) document.exitFullscreen();
     else viewport.requestFullscreen().catch(() => {});
   }
+  // The pop-out's image-only mode: every control, reading and header out of sight, the image filling the window
+  // (the layout changes, the resize observer refits). It lasts until the window closes: a pop-out always opens with
+  // its controls. The image's edge then carries its state (camera_rules.js's imageEdge, judged with the frame rate).
+  function imageOnly(on) {
+    if (!popout) return;
+    document.body.classList.toggle("image-only", on);
+    view.moved = false;
+    resize();
+    ($(on ? "show-controls" : "image-only") || {}).focus?.(); // keyboard and screen readers follow the way back
+  }
+  const imageOnlyNow = () => document.body.classList.contains("image-only");
   $("image-fullscreen").addEventListener("click", fullscreen);
+  if ($("image-only")) $("image-only").addEventListener("click", () => imageOnly(true));
+  $("show-controls").addEventListener("click", () => imageOnly(false));
   document.addEventListener("keydown", (event) => {
-    if (event.key.toLowerCase() === "f" && !event.repeat && !event.altKey && !event.metaKey && !event.ctrlKey &&
-        !event.target.closest("input,select,textarea,[contenteditable=true]")) fullscreen();
+    const typing = event.target instanceof Element && event.target.closest("input,select,textarea,[contenteditable=true]"); // a field's own keys
+    if (event.repeat || event.altKey || event.metaKey || event.ctrlKey || typing) return;
+    const key = event.key.toLowerCase();
+    if (key === "f") fullscreen();
+    else if (key === "h") imageOnly(!imageOnlyNow());
+    else if (key === "escape" && imageOnlyNow() && !document.fullscreenElement) imageOnly(false); // in full screen Esc leaves that first
   });
   if ($("fit-window")) $("fit-window").addEventListener("click", fitWindow);
   $("zoom-fit").addEventListener("click", toFit);
@@ -329,6 +346,16 @@
     while (shown.length && shown[0] < performance.now() - 2000) shown.shift();
     const age = heldRaw?.receivedAt === undefined ? "" : ` · frame age ${R.relayFrameAge(heldRaw, performance.now()).toFixed(1)} s`;
     $("fps").textContent = `${(shown.length / 2).toFixed(1)} new frames/s${age}`;
+    if (popout) {
+      const alarms = [...document.querySelectorAll("#camera .alarms")].some((el) => el.textContent.trim());
+      const chip = $("device-state");
+      const edge = R.imageEdge({ error: !$("image-error").hidden, frame: !!heldRaw, age: heldRaw?.receivedAt === undefined ? null : R.relayFrameAge(heldRaw, performance.now()),
+        device: chip?.dataset.state, deviceWord: chip?.textContent.trim(), alarms });
+      viewport.dataset.edge = edge.state;
+      const state = $("image-state"); // the edge's words, a dot and a word, shown while the image is not fine
+      state.dataset.state = edge.state; state.hidden = edge.state === "ok";
+      if (state.textContent !== edge.why) state.textContent = edge.why; // a live region: read out only when its words change
+    }
   }, 500);
 
   // ---- update overlays on every change (the readings and the device's errors are the rail's)
