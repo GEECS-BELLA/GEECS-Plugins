@@ -130,7 +130,7 @@ the experiment's registry knows (`native_devices.yaml` and
 the module serves, not a chosen few: the launcher above is the curated
 layer, the directory is the complete one. Devices are grouped by the page
 that draws them (camera, trace, motor, supply, sensor, live analysis, loop,
-settables); each
+wavefront, settables); each
 group's heading opens that kind's picker, and each device's name opens its
 page. A row gives the device's family, the module's word for it (the same
 words as the lists above), the IOC that serves it, and that IOC's
