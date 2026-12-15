@@ -336,7 +336,7 @@ camera page with the sensor's own controls and readings: **Acquisition**,
 the **Pupil** the fit uses, and **Analysis** (the Zernike order, the
 reference) in the rail; the curvature, the spots found and used, the beam on
 the sensor and the warnings above the image. The image is the sensor's spot
-field.
+field. The page has no lineouts and histogram section: those are a camera's.
 
 Above the image, **View** chooses what the image box shows:
 
@@ -372,12 +372,24 @@ colour and not as a change of scale; a value beyond a held range is drawn
 in the scale's end colour. Untick it to rescale again. The held range is
 yours alone, per view, and is forgotten when you leave the page.
 
-**When there is no map.** `No map: the sensor has no analysed frame` means
-the sensor's arrays do not fill its lenslet grid: the sensor is not
-acquiring, the frame could not be analysed, or you caught it between two
-regions (the next read a second later puts the map back). The line under it
-says what the page saw. `No map` on a red ground is a read that failed, with
-the reason.
+**When there is no map.** The map's place then says why. Only the red one
+is a fault:
+
+- `No wavefront on this frame` (`no fit: none of 47 × 35 lenslets has a
+  value`) and `No light on this frame` (`no spot in any of 47 × 35
+  lenslets`): the sensor analysed the frame and found nothing to show. This
+  is what you see whenever the laser is off or blocked. The map comes back
+  with the next frame that has a fit, or light, and Hold scale keeps its
+  range meanwhile.
+- `No map: the sensor has no analysed frame`: the sensor sent no map at all
+  (it is not acquiring, or the frame was not analysed).
+- `No map` with a line such as `1200 values for 47 × 35 lenslets`: you
+  caught the sensor between two regions; the next read a second later puts
+  the map back. `the lenslet counts are not read` means the page itself has
+  lost touch with the device's values for the moment (the header says
+  `unknown` too); for the first few seconds of that the map stays up, marked
+  `47 × 35 lenslets · as last read`.
+- `No map` on a red ground is a read that failed, with the reason.
 
 A map is read about once a second while it is on screen, and not at all
 while the tab is hidden or the spot field is showing. While a map is on

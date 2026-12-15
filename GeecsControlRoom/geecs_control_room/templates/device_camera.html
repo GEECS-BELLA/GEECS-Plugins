@@ -86,7 +86,7 @@
       <div class="viewport" id="viewport"><canvas id="image" aria-label="live camera image"></canvas></div>
       <div class="state" data-state="error" id="image-error" hidden><div class="t">No frame</div><div class="m mono" id="image-error-text"></div></div>
     </article>
-
+{% block lineouts %}{# the lineouts and histogram; a kind whose family has none of their roles leaves them out (device_wavefront.html) #}
     <details class="disc plots" id="plots">
       <summary>Lineouts and histogram <span class="dim">click the image to move the lineout cursor</span></summary>
       <div class="dbody">
@@ -95,7 +95,7 @@
         <div class="plot"><div class="plot-head"><span class="eyebrow">histogram</span><label class="dim"><input type="checkbox" id="hist-log" checked> log</label></div><canvas id="plot-hist"></canvas></div>
         <div class="dim" id="plots-note" role="status"></div>
       </div>
-    </details>
+    </details>{% endblock %}
   </div>
 </div>
 

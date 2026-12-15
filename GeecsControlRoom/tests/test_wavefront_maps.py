@@ -3,7 +3,9 @@
 The page is the camera's template under the kind's own (``device_wavefront.html``):
 a device that serves ``wavefront_map`` gets the view choice and the map's
 scripts, a camera gets neither, and a sensor that omits the role is the camera
-page byte for byte. The two maps are the family's on-request arrays, so the
+page less its lineouts section, byte for byte (the family has none of that
+section's arrays, so nothing on the page asks the ``arrays`` route but a map
+that shows). The two maps are the family's on-request arrays, so the
 ``arrays`` route serves them with no code of their own: its JSON is reshaped
 here by ``wavefront_maps_rules.js`` under node, the server and the page pinned
 against each other. While a map shows, the spot field asks for no frame, on
@@ -26,7 +28,9 @@ from geecs_control_room import device_pages
 from geecs_control_room.app import create_app
 from geecs_control_room.module_client import ModuleClient
 from geecs_control_room.settings import Settings
-from tests._node import needs_node, run
+from geecs_web_theme.testing import node_available
+
+from tests._node import STATIC, needs_node, run
 from tests.test_images import Env
 
 MAPS = ("wavefront_map", "intensity_map")
@@ -51,12 +55,22 @@ def _device(name: str, family: str, omit: tuple[str, ...] = ()) -> dict[str, Any
     return {"name": name, "family": family, "state": "live", "heartbeat": "live", "axes": [], "roles": roles}  # fmt: skip
 
 
+#: The arrays the camera page's lineouts and histogram draw (the camera chain's STAT plugin).
+LINEOUTS = ("profile_x", "profile_y", "cursor_profile_x", "cursor_profile_y", "histogram")  # fmt: skip
+_HISTOGRAM = {"role": "histogram", "axis": None, "label": "histogram", "type": "array", "read": "on_request", "pv": "bench:wfs_stat:STAT:Histogram_RBV", "writePv": None}  # fmt: skip
+_WITH_STAT = _device("wfs_stat", "wfs_contract")
 _DEVICES = {
     "wfs1": _device("wfs1", "wfs_contract"),
     "wfs_old": _device("wfs_old", "wfs_contract", omit=MAPS),
     "wfs_dark": _device("wfs_dark", "wfs_contract", omit=("intensity_map",)),
+    # a sensor serving one of the lineout arrays (no family does today): the section's rule, both ways
+    "wfs_stat": _WITH_STAT | {"roles": [*_WITH_STAT["roles"], _HISTOGRAM]},
     "Cam1": _device("Cam1", "ad_camera_chain"),
+    "CamBare": _device("CamBare", "ad_camera_chain", omit=LINEOUTS),
 }
+_SECTION = re.compile(
+    r'\n    <details class="disc plots" id="plots">.*?</details>', re.S
+)
 
 
 def _room(settings: Settings) -> TestClient:
@@ -92,9 +106,14 @@ def test_a_wavefront_sensor_with_the_maps_offers_the_three_views(settings: Setti
     assert 'data-map="wavefront_map" data-label="wavefront map" data-units="um"' in html
     assert 'data-map="intensity_map" data-label="lenslet intensity map" data-units="counts"' in html  # fmt: skip
     assert "data-role" not in re.search(r'id="map-views">(.*?)</article>', html, re.S)[1]  # fmt: skip
-    # Hold scale, the empty state, and the analysis's word beside the map
+    # Hold scale, the state pane (a status a screen reader hears), the plot (an image by its label), and the
+    # analysis's word beside the map
     assert 'id="map-hold"' in html and "Hold scale" in html
-    assert '<div class="state" data-state="empty" id="map-none" hidden>' in html
+    assert (
+        '<div class="state" data-state="empty" id="map-none" role="status" hidden>'
+        in html
+    )
+    assert '<div class="map-plot" id="map-plot" role="img" aria-label="one value per lenslet"></div>' in html  # fmt: skip
     assert 'id="map-state" data-state="unknown" data-counter="count"' in html
     # the map's scripts and the theme's Plotly, after the camera's own; the route asked is the arrays'
     for asset in ("/theme/plotly-cartesian-3.1.1.min.js", "/theme/plot.js", "/static/wavefront_maps_rules.js", "/static/wavefront_maps.js", "/static/wavefront_maps.css"):  # fmt: skip
@@ -103,6 +122,17 @@ def test_a_wavefront_sensor_with_the_maps_offers_the_three_views(settings: Setti
     assert 'data-arrays-url="/api/devices/wfs1/arrays"' in html
     # the two arrays are rows of the role table, read on request
     assert {'<tr data-role="wavefront_map"', '<tr data-role="intensity_map"'} <= set(re.findall(r'<tr data-role="\w+"', html))  # fmt: skip
+    # no lineouts and histogram section: the family has none of its arrays, so nothing here asks /arrays but a map
+    assert 'id="plots"' not in html and "Lineouts and histogram" not in html
+    assert not set(LINEOUTS) & {r["role"] for r in _DEVICES["wfs1"]["roles"]}
+
+
+def test_the_lineouts_section_is_drawn_for_the_devices_that_have_its_arrays(settings: Settings) -> None:  # fmt: skip
+    """The camera's template always carries the section; the wavefront kind's only where the device serves one of its arrays."""
+    with _room(settings) as c:
+        pages = {name: c.get(f"/device/{kind}/{name}").text for kind, name in (("camera", "Cam1"), ("camera", "CamBare"), ("wavefront", "wfs1"), ("wavefront", "wfs_old"), ("wavefront", "wfs_stat"))}  # fmt: skip
+    assert {name: len(_SECTION.findall(html)) for name, html in pages.items()} == {"Cam1": 1, "CamBare": 1, "wfs1": 0, "wfs_old": 0, "wfs_stat": 1}  # fmt: skip
+    assert _views(pages["wfs_stat"]) == [("spots", ""), ("wavefront", "wavefront_map"), ("intensity", "intensity_map")]  # fmt: skip
 
 
 def test_a_sensor_without_the_light_offers_the_wavefront_alone(settings: Settings) -> None:  # fmt: skip
@@ -115,21 +145,27 @@ def test_a_camera_page_carries_none_of_it(settings: Settings) -> None:
     with _room(settings) as c:
         r = c.get("/device/camera/Cam1")
     assert r.status_code == 200 and '<article class="panel image">' in r.text
-    for word in ("map-views", "map-panel", "wavefront_maps", "plotly", "plot.js", "Hold scale", "image_views"):  # fmt: skip
+    for word in ("map-views", "map-panel", "wavefront_maps", "plotly", "plot.js", "Hold scale", "image_views", "lineouts"):  # fmt: skip
         assert word not in r.text, word
     assert _views(r.text) == []
+    assert 'id="plots"' in r.text and "Lineouts and histogram" in r.text
 
 
-def test_a_sensor_that_omits_the_maps_is_the_camera_page_byte_for_byte(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    """The kind's template adds nothing for a device without ``wavefront_map``: what it draws is what ``device_camera.html`` draws."""
+def test_a_sensor_that_omits_the_maps_is_the_camera_page_less_its_lineouts_byte_for_byte(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """The kind's template adds nothing for a device without ``wavefront_map``: what it draws is what ``device_camera.html`` draws, less the section whose arrays the family lacks."""
     with _room(settings) as c:
         own = c.get("/device/wavefront/wfs_old")
         assert own.status_code == 200 and _views(own.text) == []
         assert "wavefront_maps" not in own.text and "plotly" not in own.text
+        with_stat = c.get("/device/wavefront/wfs_stat").text
         kind = device_pages.KINDS["wavefront"]
         assert kind.template == "device_wavefront.html"
         monkeypatch.setitem(device_pages.KINDS, "wavefront", device_pages.Kind(kind.family_kind, "device_camera.html"))  # fmt: skip
-        assert c.get("/device/wavefront/wfs_old").text == own.text
+        camera = c.get("/device/wavefront/wfs_old").text
+        assert len(_SECTION.findall(camera)) == 1
+        assert _SECTION.sub("", camera) == own.text
+        # and with the section's arrays served, the kind's page keeps the camera's section whole
+        assert _SECTION.findall(c.get("/device/wavefront/wfs_stat").text) == _SECTION.findall(with_stat)  # fmt: skip
 
 
 # ---- the arrays route serves the two maps
@@ -216,7 +252,7 @@ async def test_the_page_reshapes_the_maps_the_route_serves() -> None:
     top = max(abs(v) for v in wave if v == v)
     assert w["range"] == pytest.approx([-top, top]) and i["range"] == [0, max(light)]
     assert got["swapped"] == NY  # reshaped as told: the counts are the sensor's
-    assert got["other"] == {"ok": False, "why": f"{NX * NY} values for {NX} × {NY - 1} lenslets"}  # fmt: skip
+    assert got["other"] == {"ok": False, "title": "No map", "why": f"{NX * NY} values for {NX} × {NY - 1} lenslets"}  # fmt: skip
 
 
 @needs_node
@@ -230,10 +266,32 @@ async def test_a_frame_with_no_analysis_is_the_empty_state_never_a_picture() -> 
     async with env.client() as c:
         r = await c.get("/api/devices/Cam/arrays")
     assert r.status_code == 200 and r.json()["arrays"] == {"wavefront_map": [], "intensity_map": []}  # fmt: skip
-    harness = 'const R = require(process.argv[1]); const a = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(JSON.stringify([R.NO_MAP, R.reshape(a.wavefront_map, 0, 0), R.reshape(a.intensity_map, 47, 35)]));'  # fmt: skip
-    title, unread, stale_grid = run("wavefront_maps_rules.js", harness, json.dumps(r.json()["arrays"]))  # fmt: skip
-    assert title == "No map: the sensor has no analysed frame"
-    assert unread == stale_grid == {"ok": False, "why": "the map is empty"}
+    harness = 'const R = require(process.argv[1]); const a = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(JSON.stringify([R.reshape(a.wavefront_map, 0, 0), R.reshape(a.intensity_map, 47, 35)]));'  # fmt: skip
+    unread, stale_grid = run("wavefront_maps_rules.js", harness, json.dumps(r.json()["arrays"]))  # fmt: skip
+    assert unread == stale_grid == {"ok": False, "title": "No map: the sensor has no analysed frame", "why": "the map is empty"}  # fmt: skip
+
+
+async def test_a_frame_with_no_fit_or_no_light_is_its_own_words() -> None:
+    """Grid-sized arrays with a value in no cell (the laser off): the route serves them, and the page's rule calls each view blank."""
+    env, _, _ = _sensor()
+
+    async def laser_off(pvs: list[str]) -> list[list[float]]:
+        return [[float("nan")] * (NX * NY) if pv.endswith("WavefrontMap_RBV") else [0.0] * (NX * NY) for pv in pvs]  # fmt: skip
+
+    env.ca.arrays = laser_off  # type: ignore[method-assign]
+    async with env.client() as c:
+        arrays = (await c.get("/api/devices/Cam/arrays")).json()["arrays"]
+    assert arrays["wavefront_map"] == [None] * (NX * NY) and arrays["intensity_map"] == [0.0] * (NX * NY)  # fmt: skip
+    if not node_available():
+        pytest.skip("node is not installed")
+    harness = """
+const R = require(process.argv[1]), a = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const say = (view, role) => { const g = R.reshape(a[role], 47, 35); return [g.ok, R.blank(view, g.rows), R.blankWords(view, g.nx, g.ny)]; };
+console.log(JSON.stringify([say("wavefront", "wavefront_map"), say("intensity", "intensity_map")]));
+"""
+    wave, light = run("wavefront_maps_rules.js", harness, json.dumps(arrays))
+    assert wave == [True, True, {"title": "No wavefront on this frame", "detail": "no fit: none of 47 × 35 lenslets has a value"}]  # fmt: skip
+    assert light == [True, True, {"title": "No light on this frame", "detail": "no spot in any of 47 × 35 lenslets"}]  # fmt: skip
 
 
 # ---- while a map shows, the spot field asks for no frame
@@ -329,3 +387,52 @@ def test_camera_js_asks_this_server_for_no_frame_while_a_map_shows() -> None:
     assert page["rawPaused"] == ""
     assert only(page["rawResumed"]) == {"frame.raw"}
     assert page["waiting"] == 0
+
+
+# The real camera_controls.js in a VM over a fake page, with and without the lineouts section (`#plots`): its
+# poll of the arrays route, the plots' redraw hook and the lineout cursor are the section's alone.
+_CONTROLS = r"""
+const vm = require("vm"), fs = require("fs"), path = require("path");
+const dir = path.dirname(process.argv[1]);
+const section = process.argv[2] === "with";
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
+function el(props = {}) {
+  return Object.assign({ dataset: {}, style: {}, hidden: false, open: true, textContent: "", value: "0", checked: false, disabled: false, title: "", clientWidth: 0, clientHeight: 0,
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, addEventListener() {}, closest: () => el(), querySelector: () => el(), querySelectorAll: () => [], getContext: () => ({}) }, props);
+}
+const ids = { "kit-state": el({ textContent: "{}" }) };
+const document = { hidden: false, activeElement: null, body: el(), querySelector: () => el(), querySelectorAll: () => [],
+  getElementById: (id) => (id === "plots" && !section ? null : ids[id] || (ids[id] = el({ dataset: { roiRole: id.replace("c-", "") } }))) };
+const V = { write: async () => true, busy: () => false, hazardsOf: () => [], value: () => undefined, hooks: [], modes: [], clicks: [], layers: [], toView: () => [0, 0], redraw() {}, displayHistogram: () => null, frameSize: () => [0, 0] };
+const window = { GeecsCameraRules: require(path.join(dir, "camera_rules.js")), GeecsCameraView: V,
+  GeecsDevicePage: { name: "wfs1", frame: () => undefined, meta: () => ({}), entry: () => undefined, view: () => ({ ok: true, roles: {} }), word: () => "unknown", on() {} },
+  GeecsDeviceRail: { make: () => ({ fill() {} }) }, GeecsDeviceRules: { deadField: () => ({ dead: false, why: "" }) }, devicePixelRatio: 1, open() {} };
+const asked = [], intervals = [];
+const fetch = async (url) => { asked.push(String(url)); return { ok: true, status: 200, json: async () => ({ arrays: {} }) }; };
+const ctx = vm.createContext({ window, document, fetch, console, getComputedStyle: () => ({ getPropertyValue: () => "" }),
+  setInterval: (f, ms) => { intervals.push({ f, ms }); return intervals.length; }, setTimeout, clearTimeout });
+(async () => {
+  let threw = null;
+  try { vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx); } catch (e) { threw = String(e); }
+  for (const t of intervals) { try { t.f(); } catch (e) { threw = threw || String(e); } }
+  await flush();
+  console.log(JSON.stringify({ threw, intervals: intervals.map((t) => t.ms), asked: asked.length, hooks: V.hooks.length, modes: V.modes.length, layers: V.layers.length, clicks: V.clicks.length }));
+})();
+"""
+
+
+@needs_node
+def test_camera_controls_ask_the_arrays_route_only_where_the_page_has_the_lineouts_section() -> None:  # fmt: skip
+    import subprocess
+
+    def controls(section: str) -> dict[str, Any]:
+        done = subprocess.run(["node", "-e", _CONTROLS, str(STATIC / "camera_controls.js"), section], capture_output=True, text=True, check=True, timeout=10)  # fmt: skip
+        return json.loads(done.stdout)
+
+    camera, sensor = controls("with"), controls("without")
+    # a camera's page: the section's poll (every 0.5 s while open), its redraw on a mode change, the lineout cursor
+    assert camera == camera | {"threw": None, "intervals": [500], "asked": 1, "modes": 1, "layers": 1, "clicks": 1}  # fmt: skip
+    # a wavefront sensor's page has no such section: nothing thrown, nothing asked, no cursor
+    assert sensor == sensor | {"threw": None, "intervals": [], "asked": 0, "modes": 0, "layers": 0, "clicks": 0}  # fmt: skip
+    # and what the script wires above the plots (the rail, the camera ROI) is wired the same on both
+    assert sensor["hooks"] == camera["hooks"] >= 2

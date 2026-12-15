@@ -11,7 +11,10 @@
  * Trace i takes --trace-((i mod n) + 1) through the layout's colorway (n the
  * --trace-k tokens the palette defines), so a page sets no line colour of its
  * own and a theme change recolours every trace. axisFormat(units) is the one
- * rule for SI prefixes on an axis. Images are each surface's own.
+ * rule for SI prefixes on an axis. Images are each surface's own. A heatmap
+ * is drawn through the same layout and config; its colour scale is still its
+ * page's, from the tokens (the Control Room's wavefront_maps_rules.js, the
+ * first: a second heatmap moves that derivation here).
  *
  * window.GeecsPlot in a page, module.exports under node (tests/test_plot_js.py).
  */

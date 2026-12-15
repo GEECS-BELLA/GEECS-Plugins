@@ -8,7 +8,8 @@
   (wavefront_maps.js, its rules wavefront_maps_rules.js) from this server's
   /api/devices/<name>/arrays, asked once a second only while a map shows; the spot field asks for
   no frame meanwhile. The colour range follows the data unless Hold scale keeps it. Nothing here
-  writes. A device that omits `wavefront_map` is the camera page and nothing more.
+  writes. The camera page's lineouts and histogram are left out for a family with none of their
+  arrays (this one's), so a device that omits `wavefront_map` is the camera page less that section.
 #}{% extends "device_camera.html" %}
 {% block head %}{{ super() }}{% if device and "wavefront_map" in specs %}<link rel="stylesheet" href="{{ root }}/static/wavefront_maps.css">{% endif %}{% endblock %}
 {% block image_views %}{% if "wavefront_map" in specs %}
@@ -28,8 +29,11 @@
         <span class="mono dim" id="map-grid"></span>
         {% if "count" in specs %}<span class="chip" id="map-state" data-state="unknown" data-counter="count">analysis unknown</span>{% endif %}
       </header>
-      <div class="map-plot" id="map-plot" aria-label="one value per lenslet"></div>
-      <div class="state" data-state="empty" id="map-none" hidden><div class="t" id="map-none-title">No map</div><div class="m mono" id="map-none-text"></div></div>
+      <div class="map-plot" id="map-plot" role="img" aria-label="one value per lenslet"></div>
+      <div class="state" data-state="empty" id="map-none" role="status" hidden><div class="t" id="map-none-title">No map</div><div class="m mono" id="map-none-text"></div></div>
     </article>
 {% endif %}{% endblock %}
+{# The lineouts and histogram are the camera chain's (STAT's profiles and histogram): a family with none of those
+   arrays has no such section, so nothing on its page asks /arrays but a map that shows. #}
+{% block lineouts %}{% if specs.keys() | select("in", ("profile_x", "profile_y", "cursor_profile_x", "cursor_profile_y", "histogram")) | list %}{{ super() }}{% endif %}{% endblock %}
 {% block scripts %}{{ super() }}{% if device and "wavefront_map" in specs %}<script src="{{ root }}/theme/plotly-cartesian-3.1.1.min.js" defer></script><script src="{{ root }}/theme/plot.js" defer></script><script src="{{ root }}/static/wavefront_maps_rules.js" defer></script><script src="{{ root }}/static/wavefront_maps.js" defer></script>{% endif %}{% endblock %}

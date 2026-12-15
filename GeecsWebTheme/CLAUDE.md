@@ -102,6 +102,12 @@ the settables page's trends (2026-11-18); the
 camera page's lineouts and histogram are still its own canvas drawing (owed:
 onto `plot.js`, `decimate` moving here from `trace_rules.js` if the camera
 needs it); the portal's figures are below.
+The first **heatmap** through the template is the Control Room's wavefront
+sensor page (its Wavefront and Intensity maps): the layout,
+config and the colour bar's faces are the template's, and its two colour
+scales are derived from the tokens in that page's `wavefront_maps_rules.js`
+(`colourscale`). A second heatmap moves that derivation into `plot.js`,
+never a copy.
 
 - **One vendored bundle**, `static/plotly-cartesian-<version>.min.js`
   (MIT, the version in the file name): the official `cartesian` dist bundle

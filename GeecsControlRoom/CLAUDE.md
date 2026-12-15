@@ -76,7 +76,7 @@ geecs_control_room/
                     `transform` as TRANS1 would, levels per mode as fractions of the full scale);
                     device.js's GeecsDevicePage gives it the roles, values, words
   static/wavefront_maps.js, wavefront_maps_rules.js, wavefront_maps.css   a wavefront sensor's map views
-                    (device_wavefront.html: the camera's template with the kind's view choice above the image): the
+                    (device_wavefront.html: the camera's template with the kind's view choice above the image, less the lineouts): the
                     wavefront and the lenslets' light as Plotly heatmaps from /arrays, asked only while a map shows,
                     the spot field's frames paused meanwhile; the rules pure (§ "The device pages", the map views)
   traces.py         a trace (/api/devices/{name}/trace?y=: the family's axis role (`axis_of`) and an array
@@ -371,11 +371,15 @@ this IOC has neither `cam1` nor a run lock, so none of its roles is
 `locked` (the module refuses every write to a locked role of a family with
 no `lock` role). The page still draws the sections a wavefront sensor has
 no roles for, as it does for any camera that lacks them: the Camera ROI
-and Analysis ROI controls disabled, the plots saying "no profile" (the
-answer from `/arrays` holds the sensor's two maps and no profile; a 404
-for a sensor that omits them), Raw with "rotate / flip unknown… overlays hidden" (no
+and Analysis ROI controls disabled, Raw with "rotate / flip unknown… overlays hidden" (no
 `transform` role), and the Camera ROI's hint about a run holding the
-camera, which does not apply (no run lock). A view of its own is the
+camera, which does not apply (no run lock). One section it leaves out: the
+lineouts and histogram are the camera chain's (STAT's profiles and
+histogram), so `device_wavefront.html` draws the camera's `lineouts` block
+only for a device that serves one of those arrays (none of this family
+does), and `camera_controls.js` returns before its plots where the page
+has no `#plots`: nothing on a wavefront sensor's page asks `/arrays` but a
+map that shows. A view of its own is the
 kind's template, never a branch in the camera's. It is a panel device only
 (`panel_devices.yaml`).
 
@@ -384,8 +388,9 @@ kind's template, never a branch in the camera's. It is a panel device only
 choice above the image between **Spot field** (the camera page's image,
 the view every visit opens on), **Wavefront** and **Intensity** (offered
 where the device serves `intensity_map`). A device that omits
-`wavefront_map` gets the camera page byte for byte, and a camera's page
-never loads any of it (`test_wavefront_maps.py`).
+`wavefront_map` gets the camera page less its lineouts section, byte for
+byte, and a camera's page never loads any of it and renders as it did
+(`test_wavefront_maps.py`).
 
 - **The data is the family's two on-request arrays**, one value per
   lenslet, row-major, row 0 first, `lenslets_y` rows of `lenslets_x`:
@@ -394,15 +399,40 @@ never loads any of it (`test_wavefront_maps.py`).
   accepted); both empty on a frame with no analysis. They need no route of
   their own: `/api/devices/{name}/arrays` serves every on-request array
   (NaN as `null`), and the page asks it once a second **only while a map
-  shows and the tab is visible**. The grid and `lenslet_pitch` are the
-  page's values from Hare, like every value.
-- **Never a wrong picture.** An array that is missing, empty, or not
-  `lenslets_x × lenslets_y` long (a region change read between the two
-  sources, the counts not read yet) is the pane's `empty` state, "No map:
-  the sensor has no analysed frame", with what the page saw under it; a
-  refused or silent route is `error` with the route's words. The plot is
-  out of sight in both, and the answer held is dropped when the view or
-  the tab goes, so a map from earlier is never shown as now.
+  shows and the tab is visible**; nothing else on the page asks it. The
+  request is given up after 5 s, longer than the route's own wait on the
+  IOC (`images.py`'s `CA_TIMEOUT_S`, 3 s), so a silent IOC is the route's
+  503 with its words, never "the Control Room did not answer in time". The
+  grid and `lenslet_pitch` are the page's values from Hare, like every
+  value.
+- **Never a wrong picture, and each state in whose words it is.** What is
+  not a map is the pane's state, the plot out of sight:
+  - an **empty array**: `empty`, "No map: the sensor has no analysed
+    frame" (the sensor's own answer for a frame it did not analyse, and
+    the only case with that title);
+  - an array that is missing or not `lenslets_x × lenslets_y` long (a
+    region change read between the two sources), or counts the page has
+    not read: `empty`, a plain "No map" over what the page saw ("1200
+    values for 47 × 35 lenslets", "the lenslet counts are not read"),
+    since the cause may be the page's and not the sensor's;
+  - a **frame that fills the grid with a value in no cell**: `empty`, in
+    the operator's words, "No wavefront on this frame" / "no fit: none of
+    47 × 35 lenslets has a value", "No light on this frame" / "no spot in
+    any of 47 × 35 lenslets" (`blank`, `blankWords`). It is what a healthy
+    sensor serves whenever its laser is off, so it reads as normal, never
+    as an error, and it is **never handed to Plotly** (below);
+  - a refused or silent route: `error`, "No map" with the route's words.
+
+  The answer held is dropped when the view or the tab goes, so a map from
+  earlier is never shown as now.
+- **One missed poll of the module does not take the map down.** While the
+  module's device route is silent the page knows no value at all, the
+  lenslet counts included (`device.js` empties the roles). The map is then
+  reshaped by the grid the page last read (`gridNow`), for at most
+  `GRID_HOLD_MS` (7 s: the device route is asked again 4 s after a
+  failure) and only while the array still has exactly that many values;
+  the header says "47 × 35 lenslets · as last read". Past the hold, or on
+  an array of another size: "No map" / "the lenslet counts are not read".
 - **The drawing** is a Plotly heatmap through the theme's template
   (`GeecsWebTheme/CLAUDE.md` § "Line plots are Plotly"; the cartesian
   bundle has `heatmap`): a cell per lenslet with a hairline between cells,
@@ -412,6 +442,25 @@ never loads any of it (`test_wavefront_maps.py`).
   `lenslet_pitch` is read, else the lenslet's column and row; y grows down
   the rows (the page claims no sign convention of the sensor's). Blank
   cells (the wavefront's nulls, the light's zeros) show the plot's ground.
+- **The axes carry their own ranges; Plotly's state decides nothing.**
+  Each axis is given its range from the first cell's outer edge to the
+  last's, y from the last row up to row 0, with `autorange: false`. Never
+  `autorange: "reversed"`: an autorange keeps the direction the axis had
+  last, and a heatmap with no number in `z` is invisible to it, so one
+  blank frame (a failed fit, a dark frame, or a view switched while the
+  fit failed) left every later map with row 0 at the bottom for the page's
+  life. Hence the blank frame is a state and never a
+  plot. For the same reason **one grid is one plot**: an update of the
+  same grid, pitch and kind of axis is `Plotly.react`; another is
+  `Plotly.newPlot`, because beside an axis held to its domain (the square
+  cells) Plotly keeps the first fixed range it was given and returns to
+  it. A grid one lenslet across is given that cell's centre and width
+  (`x0`/`dx`): a lone coordinate is drawn a whole unit wide.
+- **The plot keeps the host's size.** Plotly measures the host once, and
+  its `responsive` listens to the window alone and skips a hidden plot, so
+  a `ResizeObserver` on the host calls `Plotly.Plots.resize` whenever the
+  host's size is no longer the plot's and the plot is in sight: a window
+  resized, or the density changed, while the map was hidden or shown.
 - **The colours are tokens**, read when drawn and again on `geecs:theme`:
   the wavefront diverges `--trace-6` / `--rule` / `--trace-4` about zero
   (teal and ochre in every palette: two hues no palette makes red, since a
@@ -421,27 +470,34 @@ never loads any of it (`test_wavefront_maps.py`).
 - **The range** is this viewer's own, written nowhere: rescaled on every
   update (the wavefront symmetric about zero out to its largest magnitude,
   the light from 0 to its largest value), or with **Hold scale** the range
-  last drawn, per view, until unticked (unticked on every load). The
+  last drawn, per view, until unticked (unticked on every load); a blank
+  frame draws nothing and leaves the held range as it was. The
   viewer's zoom is kept across updates and between the two maps of one
   grid.
 - **Under a map the spot field asks for no frame.** `wavefront_maps.js`
   marks the camera's box `data-frames-paused` and says so with a
-  `geecs:frames` event on the document; `camera.js`'s two loops
-  (`visible()`) and the relay's lease (`frame_relay_client.js`
-  `deviceView`) wait on it exactly as they wait on a hidden tab, and go on
-  when Spot field is chosen again. The image panel and the lineouts are
-  out of sight meanwhile. Neither script knows about the maps: any view
-  that takes the image's place pauses the frames the same way.
+  `geecs:frames` event on the document. Every source of frames the page
+  has waits on it exactly as it waits on a hidden tab, and goes on when
+  Spot field is chosen again: the relay's lease (`frame_relay_client.js`
+  `deviceView`) and, where `camera.js` asks this server for frames itself,
+  its own loops (`visible()`). The image panel is out of sight meanwhile.
+  Neither script knows about the maps: any view that takes the image's
+  place pauses the frames the same way.
 - **The chip beside the map** is the module's word for `count`, the
   analysis's frame counter: the arrays carry no counter of their own (the
   roles have no `fresh_by`: nothing monitors them), so a map of a stopped
   analysis is said to be `stale` there, never judged by the page.
-- **Rules with rows**: `wavefront_maps_rules.js` (the reshape and its
-  refusals, what a view leaves blank, the two ranges and Hold, the axes,
-  the heatmap) in `test_wavefront_maps_rules_js.py`, which also runs
-  `wavefront_maps.js` itself over a fake page (asked only while shown, the
-  states, Hold, the pause and its event); the page, the route's JSON
-  through the rules, the relay's lease and `camera.js`'s loops under a map
+- **Rules with rows**: `wavefront_maps_rules.js` (the grid held, the
+  reshape and its refusals with their titles, what a view leaves blank and
+  the blank frame's words, the two ranges and Hold, the axes, the heatmap
+  with its descending y range and the single-lenslet case) in
+  `test_wavefront_maps_rules_js.py`, which also runs `wavefront_maps.js`
+  itself over a fake page (asked only while shown, the states, a blank
+  frame then a fitted one, Hold across it, the grid held and let go,
+  another region a new plot, the request's deadline against the route's,
+  the resize, the pause and its event); the page with and without the
+  lineouts section, the route's JSON through the rules, `camera_controls.js`
+  without `#plots`, the relay's lease and `camera.js`'s loops under a map
   in `test_wavefront_maps.py`.
 
 ## The raw frame
