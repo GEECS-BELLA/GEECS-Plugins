@@ -336,7 +336,8 @@ repository installs the proxy. A site provides it, and the GEECS-BELLA
 sites run geecs-epics' Ansible role `front_door` (its
 Ansible runbook, "Front door": the internal CA, the
 certificates, DNS, a new facility's checklist; trusting the CA on each
-browser machine is its `docs/runbooks/workstation.md`). The same CA signs the
+browser machine is its workstation runbook, `runbooks/workstation.md` in
+its docs). The same CA signs the
 camera hosts' frame relays, so one trust per machine covers both. This
 section is what the GEECS services need from any proxy, and what changes
 in `site.env` when one arrives.

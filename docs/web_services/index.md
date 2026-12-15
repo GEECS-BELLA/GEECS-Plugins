@@ -35,7 +35,8 @@ under one `https://` address, and the pages link to each other by name:
 `<name>` is your site's. The port addresses keep working. A browser
 warns on the name until the site's certificate authority is trusted on
 that machine, a one-time step your site's runbook describes (at the
-GEECS-BELLA sites, the facility repo geecs-epics' `docs/runbooks/workstation.md`). The same
+GEECS-BELLA sites, the facility repo geecs-epics' workstation runbook,
+`runbooks/workstation.md` in its docs). The same
 authority signs each camera host's frame relay, which the page of a
 camera configured with a relay, and the camera wall, fetch frames from
 directly. A frame request cannot
