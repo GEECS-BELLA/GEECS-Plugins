@@ -863,6 +863,8 @@ async def test_a_source_nothing_saves_never_holds(relay) -> None:
     assert not r.holds
     status = await (await client.get("/status")).json()
     assert status["hold"] == []
+    assert status["writers"]["OTHER"]["unreachable"] is None  # read, and seen reachable
+    assert status["writers"]["OTHER"]["rate_source"] is None  # no rate is measured
     assert status["writers"]["OTHER"]["saved"] is False
     assert status["writers"]["OTHER"]["held"] is False
     assert status["writers"]["CAM"]["saved"] is True

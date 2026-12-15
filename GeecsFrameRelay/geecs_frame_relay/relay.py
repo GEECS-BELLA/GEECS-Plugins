@@ -719,10 +719,10 @@ class Relay:
             self.seen.pop(name, None)  # back from a restart: a first tick
             return
         self._mark(self.unreachable, name, None)
-        if not w.saved:
-            return  # no scan reservation: its camera refuses a larger frame itself
         now: Seen = (uid, stamp, time.monotonic())
         previous, self.seen[name] = self.seen.get(name), now
+        if not w.saved:
+            return  # no scan reservation: its camera refuses a larger frame itself
         if not sizes:
             self._mark(self.holds, name, None)  # no frame yet (a new IOC)
             return
