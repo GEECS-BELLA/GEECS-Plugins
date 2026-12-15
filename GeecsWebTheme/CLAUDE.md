@@ -94,7 +94,13 @@ keyboard), so it sets the vocabulary rather than inheriting a compromise.
 
 Every line plot on every GEECS surface (a trace, a lineout, a histogram, a
 scalar plot) is **Plotly, drawn through `plot.js`**, the one template this
-package derives from its tokens. Camera and MagSpec images use the canvas renderer in `frame-viewer.js`.
+package derives from its tokens. Camera and MagSpec images use the canvas renderer in `frame-viewer.js`. Its
+`PALETTES` is every camera viewer's one colour-map list (order, labels, and
+`DEFAULT_PALETTE`, grey): a viewer fills its picker with `paletteOptions`
+and keeps no list of its own. A new map goes in `MAPS` (or `STEPPED`, never
+blended) and the Data Portal must offer it under the same name
+(the Data Portal's `tests/test_viewer_palettes.py` holds the two together;
+docs/web_services/camera_viewers.md is the reference).
 Pass it decoded pixels. The caller owns relay leases, frame identity and freshness,
 and supplies any overlays. Positive or signed floating-point samples use an
 explicit intensity interval on the raster API. The histogram and automatic

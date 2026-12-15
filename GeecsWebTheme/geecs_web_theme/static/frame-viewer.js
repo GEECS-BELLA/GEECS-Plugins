@@ -2,16 +2,22 @@
 // overlays. This component has no camera connection, timers or write path.
 (function (api) {
   "use strict";
-  // ---- colour maps: control points [t, r, g, b], interpolated to 256 levels
+  // ---- colour maps: control points [t, r, g, b], interpolated to 256 levels. The perceptual maps are matplotlib's
+  // own, sampled at 33 points: interpolated, each stays within 5/255 of matplotlib's own 256 levels, so a camera
+  // reads all but the same here as in the Data Portal, which draws them with matplotlib itself.
   const MAPS = {
     grey: [[0, 0, 0, 0], [1, 255, 255, 255]],
-    viridis: [[0, 68, 1, 84], [0.25, 59, 82, 139], [0.5, 33, 145, 140], [0.75, 94, 201, 98], [1, 253, 231, 37]],
-    inferno: [[0, 0, 0, 4], [0.25, 87, 16, 110], [0.5, 188, 55, 84], [0.75, 249, 142, 9], [1, 252, 255, 164]],
+    viridis: [[0, 68, 1, 84], [0.03125, 71, 13, 96], [0.0625, 72, 24, 106], [0.09375, 72, 35, 116], [0.125, 71, 45, 123], [0.15625, 69, 55, 129], [0.1875, 66, 64, 134], [0.21875, 62, 73, 137], [0.25, 59, 82, 139], [0.28125, 55, 91, 141], [0.3125, 51, 99, 141], [0.34375, 47, 107, 142], [0.375, 44, 114, 142], [0.40625, 41, 122, 142], [0.4375, 38, 130, 142], [0.46875, 35, 137, 142], [0.5, 33, 145, 140], [0.53125, 31, 152, 139], [0.5625, 31, 160, 136], [0.59375, 34, 167, 133], [0.625, 40, 174, 128], [0.65625, 50, 182, 122], [0.6875, 63, 188, 115], [0.71875, 78, 195, 107], [0.75, 94, 201, 98], [0.78125, 112, 207, 87], [0.8125, 132, 212, 75], [0.84375, 152, 216, 62], [0.875, 173, 220, 48], [0.90625, 194, 223, 35], [0.9375, 216, 226, 25], [0.96875, 236, 229, 27], [1, 253, 231, 37]],
+    magma: [[0, 0, 0, 4], [0.03125, 3, 3, 18], [0.0625, 10, 8, 34], [0.09375, 19, 13, 52], [0.125, 29, 17, 71], [0.15625, 41, 17, 90], [0.1875, 54, 16, 107], [0.21875, 68, 15, 118], [0.25, 81, 18, 124], [0.28125, 93, 23, 127], [0.3125, 106, 28, 129], [0.34375, 118, 33, 129], [0.375, 131, 38, 129], [0.40625, 144, 42, 129], [0.4375, 156, 46, 127], [0.46875, 170, 51, 125], [0.5, 183, 55, 121], [0.53125, 196, 60, 117], [0.5625, 208, 65, 111], [0.59375, 220, 72, 105], [0.625, 231, 82, 99], [0.65625, 239, 93, 94], [0.6875, 245, 107, 92], [0.71875, 249, 121, 93], [0.75, 252, 137, 97], [0.78125, 253, 152, 105], [0.8125, 254, 167, 114], [0.84375, 254, 182, 124], [0.875, 254, 196, 136], [0.90625, 254, 211, 149], [0.9375, 253, 226, 163], [0.96875, 252, 240, 178], [1, 252, 253, 191]],
+    inferno: [[0, 0, 0, 4], [0.03125, 4, 3, 18], [0.0625, 11, 7, 36], [0.09375, 21, 11, 55], [0.125, 33, 12, 74], [0.15625, 47, 10, 91], [0.1875, 61, 9, 101], [0.21875, 74, 12, 107], [0.25, 87, 16, 110], [0.28125, 100, 21, 110], [0.3125, 113, 25, 110], [0.34375, 125, 30, 109], [0.375, 138, 34, 106], [0.40625, 151, 39, 102], [0.4375, 163, 44, 97], [0.46875, 176, 49, 91], [0.5, 188, 55, 84], [0.53125, 199, 62, 76], [0.5625, 210, 70, 68], [0.59375, 219, 80, 59], [0.625, 228, 90, 49], [0.65625, 235, 102, 40], [0.6875, 241, 115, 29], [0.71875, 246, 128, 19], [0.75, 249, 142, 9], [0.78125, 251, 157, 7], [0.8125, 252, 172, 17], [0.84375, 251, 188, 33], [0.875, 249, 203, 53], [0.90625, 245, 219, 76], [0.9375, 242, 234, 105], [0.96875, 243, 246, 138], [1, 252, 255, 164]],
+    plasma: [[0, 13, 8, 135], [0.03125, 34, 6, 144], [0.0625, 49, 5, 151], [0.09375, 63, 4, 156], [0.125, 76, 2, 161], [0.15625, 89, 1, 165], [0.1875, 102, 0, 167], [0.21875, 114, 1, 168], [0.25, 126, 3, 168], [0.28125, 138, 9, 165], [0.3125, 149, 17, 161], [0.34375, 160, 26, 156], [0.375, 170, 35, 149], [0.40625, 179, 44, 142], [0.4375, 188, 53, 135], [0.46875, 196, 62, 127], [0.5, 204, 71, 120], [0.53125, 211, 81, 113], [0.5625, 218, 90, 106], [0.59375, 224, 99, 99], [0.625, 230, 108, 92], [0.65625, 235, 118, 85], [0.6875, 240, 128, 78], [0.71875, 245, 139, 71], [0.75, 248, 149, 64], [0.78125, 251, 161, 57], [0.8125, 253, 172, 51], [0.84375, 254, 184, 44], [0.875, 253, 197, 39], [0.90625, 252, 210, 37], [0.9375, 248, 223, 37], [0.96875, 244, 237, 39], [1, 240, 249, 33]],
+    cividis: [[0, 0, 34, 78], [0.03125, 0, 40, 91], [0.0625, 0, 46, 106], [0.09375, 5, 51, 113], [0.125, 26, 56, 111], [0.15625, 39, 62, 110], [0.1875, 50, 67, 109], [0.21875, 59, 73, 108], [0.25, 67, 78, 108], [0.28125, 75, 84, 108], [0.3125, 83, 90, 109], [0.34375, 90, 95, 110], [0.375, 97, 101, 111], [0.40625, 104, 106, 113], [0.4375, 111, 112, 115], [0.46875, 118, 118, 118], [0.5, 125, 124, 120], [0.53125, 132, 130, 121], [0.5625, 140, 136, 120], [0.59375, 147, 142, 120], [0.625, 155, 148, 118], [0.65625, 163, 154, 116], [0.6875, 171, 160, 114], [0.71875, 180, 167, 111], [0.75, 188, 174, 108], [0.78125, 196, 180, 104], [0.8125, 205, 187, 99], [0.84375, 213, 194, 94], [0.875, 222, 201, 88], [0.90625, 231, 209, 80], [0.9375, 240, 216, 70], [0.96875, 249, 224, 58], [1, 254, 232, 56]],
+    turbo: [[0, 48, 18, 59], [0.03125, 57, 42, 115], [0.0625, 64, 64, 162], [0.09375, 68, 86, 199], [0.125, 70, 107, 227], [0.15625, 70, 128, 246], [0.1875, 66, 148, 255], [0.21875, 55, 168, 250], [0.25, 40, 188, 235], [0.28125, 28, 205, 216], [0.3125, 24, 221, 194], [0.34375, 31, 233, 175], [0.375, 50, 242, 152], [0.40625, 78, 249, 125], [0.4375, 109, 254, 98], [0.46875, 139, 255, 75], [0.5, 164, 252, 60], [0.53125, 185, 246, 53], [0.5625, 205, 236, 52], [0.59375, 223, 223, 55], [0.625, 238, 207, 58], [0.65625, 248, 190, 57], [0.6875, 253, 172, 52], [0.71875, 254, 150, 43], [0.75, 251, 126, 33], [0.78125, 244, 102, 23], [0.8125, 235, 80, 14], [0.84375, 223, 63, 8], [0.875, 208, 47, 5], [0.90625, 190, 33, 2], [0.9375, 169, 22, 1], [0.96875, 146, 11, 1], [1, 122, 4, 3]],
     jet: [[0, 0, 0, 128], [0.125, 0, 0, 255], [0.375, 0, 255, 255], [0.625, 255, 255, 0], [0.875, 255, 0, 0], [1, 128, 0, 0]],
   };
   // GEECSplotter's LabVIEW colour tables, the ones the portal offers (issue 1256): GEECS-Data-Utils'
-  // io/colour_tables.py TABLES, the same RRGGBB hex, lowest value first (tests/test_camera_rules_js.py holds the
-  // two equal). Each becomes a map of its n colours (255 and 253: LabVIEW's under/overflow ends left off),
+  // io/colour_tables.py TABLES, the same RRGGBB hex, lowest value first (the Data Portal's
+  // tests/test_viewer_palettes.py holds the two equal). Each becomes a map of its n colours (255 and 253: LabVIEW's under/overflow ends left off),
   // colour i the control point at i / (n - 1).
   const LABVIEW = {
     enhance_low:
@@ -56,13 +62,33 @@
   for (const [name, hex] of Object.entries(LABVIEW)) MAPS[name] = tablePoints(hex);
   // NI Vision's Binary palette, the LabVIEW camera displays' (issue 1589): the IMAQ Vision Concepts Manual's
   // Table 2-1, 15 colours in 17 cycles over the 8-bit display level, 0 black and 255 white. A stepped map: each
-  // level its own colour, never blended, so labelled or thresholded values stay distinct.
+  // level its own colour, never blended, so labelled or thresholded values stay distinct. Named ni_binary, not
+  // binary: matplotlib's own "binary" (white to black) is a different map, and the Data Portal draws with matplotlib.
   const NI_BINARY = [
     [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255], [255, 127, 0], [255, 0, 127],
     [127, 255, 0], [127, 0, 255], [0, 127, 255], [0, 255, 127], [255, 127, 127], [127, 255, 127], [127, 127, 255],
   ];
-  const STEPPED = { binary: (g) => (g <= 0 ? [0, 0, 0] : g >= 255 ? [255, 255, 255] : NI_BINARY[(g - 1) % 15]) };
+  const STEPPED = { ni_binary: (g) => (g <= 0 ? [0, 0, 0] : g >= 255 ? [255, 255, 255] : NI_BINARY[(g - 1) % 15]) };
   const knownMap = (name) => !!(MAPS[name] || STEPPED[name]);
+  // The palettes every camera viewer offers, in this order and with these labels (the camera page, the camera
+  // wall, GeecsScreens' frame panels): the one list, so no viewer keeps its own. Each viewer opens on
+  // DEFAULT_PALETTE until its operator picks another. The Data Portal offers each of these too, among more
+  // (GEECS-Data-Utils' io/colour_tables.py; the Data Portal's tests/test_viewer_palettes.py holds them together).
+  // Their order is the maps' own (MAPS, the LabVIEW tables, then the stepped ones); a label where the name alone
+  // would not say what it is; the default the first, greyscale.
+  const LABELS = { enhance_low: "enhance low (LabVIEW)", white_blue_yellow: "white–blue–yellow (LabVIEW)", ni_binary: "binary (NI)" };
+  const PALETTES = Object.freeze([...Object.keys(MAPS), ...Object.keys(STEPPED)].map((id) => Object.freeze({ id, label: LABELS[id] || id, stepped: !!STEPPED[id] })));  // prettier-ignore
+  const DEFAULT_PALETTE = PALETTES[0].id;
+  // A select offered every palette, in order, labelled; `chosen` selected when known, else the default.
+  // A palette renamed since a viewer remembered it, so the choice survives: NI's binary was "binary" until matplotlib's
+  // own binary made it ni_binary.
+  const RENAMED = { binary: "ni_binary" };
+  function paletteOptions(select, remembered) {
+    if (!select) return;
+    const chosen = RENAMED[remembered] || remembered;
+    if (typeof Option === "function" && select.replaceChildren) select.replaceChildren(...PALETTES.map((p) => new Option(p.label, p.id)));
+    select.value = knownMap(chosen) ? chosen : DEFAULT_PALETTE; // a page without options (a test's): the value alone
+  }
   // The scale bends t in 0..1 after the levels; it stretches the values shown, it adds no range.
   const SCALES = { linear: (t) => t, sqrt: (t) => Math.sqrt(t), log: (t) => Math.log1p(1000 * t) / Math.log1p(1000) };
 
@@ -95,7 +121,9 @@
     const out = [];
     for (let v = 0; v <= full; v++) {
       const t = bend(Math.min(1, Math.max(0, (v - black) / (white - black))));
-      out.push(...(step ? step(Math.round(t * 255)) : mapColour(points, t).map(Math.round))); // a stepped map: the 8-bit level's own colour
+      // a stepped map's level as matplotlib's ListedColormap picks it (floor(t * 256), the top one 255): every whole
+      // 8-bit level lands on itself, and a value between levels on the same one the Data Portal draws
+      out.push(...(step ? step(Math.min(255, Math.floor(t * 256))) : mapColour(points, t).map(Math.round))); // a stepped map: the 8-bit level's own colour
     }
     return out;
   }
@@ -242,6 +270,6 @@
     }
     return {setFrame, draw};
   }
-  Object.assign(api, {toView, toImage, FIT_MARGIN, fitScale, fit, zoomAt, sampleAt, paletteNames: [...Object.keys(MAPS), ...Object.keys(STEPPED)], ASSUMED_FULL, decodeRaw, relayFrameAge, paint, create, MAPS, LABVIEW, NI_BINARY, knownMap, levels, lut, histogram, autoLevels, overviewGeometry, transformFrame, knownOrientation, sensorToView});
+  Object.assign(api, {toView, toImage, FIT_MARGIN, fitScale, fit, zoomAt, sampleAt, paletteNames: PALETTES.map((p) => p.id), PALETTES, DEFAULT_PALETTE, paletteOptions, ASSUMED_FULL, decodeRaw, relayFrameAge, paint, create, MAPS, LABVIEW, NI_BINARY, knownMap, levels, lut, histogram, autoLevels, overviewGeometry, transformFrame, knownOrientation, sensorToView});
 })(globalThis.GeecsFrameViewer ||= {});
 if (typeof module === "object") module.exports = globalThis.GeecsFrameViewer;

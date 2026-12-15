@@ -2,11 +2,10 @@
 
 const palette = document.querySelector("#wall-map");
 const paletteKey = "geecs.cameraWall.colormap";
-for (const name of Object.keys(GeecsCameraRules.MAPS)) palette.add(new Option(name, name));
-try {
-  const saved = localStorage.getItem(paletteKey);
-  if (Object.hasOwn(GeecsCameraRules.MAPS, saved)) palette.value = saved;
-} catch (_) { /* Storage may be disabled for a kiosk. */ }
+// every viewer's palettes, in their order and labels (frame-viewer.js); the saved choice, else the default
+let saved = null;
+try { saved = localStorage.getItem(paletteKey); } catch (_) { /* Storage may be disabled for a kiosk. */ }
+GeecsFrameViewer.paletteOptions(palette, saved);
 
 palette.addEventListener("change", () => {
   try { localStorage.setItem(paletteKey, palette.value); } catch (_) { /* Kiosk storage. */ }

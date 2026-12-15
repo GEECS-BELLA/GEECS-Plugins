@@ -47,8 +47,9 @@ test('bundled operator view keeps two relay sources independent through loss and
   const panels = names.map(name => page.getByRole('region',{name:name+' frame viewer'}));
   for (const panel of panels) await expect(panel.getByRole('status')).toContainText(/Frame \d+/);
   expect(new Set(leases.values()).size).toBe(2);
-  await panels[0].getByLabel('Palette').selectOption('grey');
-  await expect(panels[1].getByLabel('Palette')).toHaveValue('viridis');
+  await expect(panels[1].getByLabel('Palette')).toHaveValue('grey'); // every viewer's default
+  await panels[0].getByLabel('Palette').selectOption('viridis');
+  await expect(panels[1].getByLabel('Palette')).toHaveValue('grey'); // each panel keeps its own
   lost = true;
   await expect(panels[0].locator('canvas')).toBeHidden();
   await expect(panels[1].locator('canvas')).toBeVisible();

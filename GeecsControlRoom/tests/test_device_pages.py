@@ -537,7 +537,5 @@ def test_a_cameras_crosshairs_are_its_own_groups_on_a_compact_rail(settings: Set
         '<label for="c-xh1-x">x ' in html
     )  # the group names the crosshair: its fields say only what they are
     assert (
-        '<option value="enhance_low">' in html
-        and '<option value="white_blue_yellow">' in html
-        and '<option value="binary">binary (NI)</option>' in html
-    )
+        '<select id="cmap"></select>' in html
+    )  # the palettes are every viewer's one list (frame-viewer.js's PALETTES), filled by the page
