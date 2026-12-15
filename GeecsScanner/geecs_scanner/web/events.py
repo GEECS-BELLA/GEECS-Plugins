@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
 import time
 from collections.abc import AsyncIterator, Callable
 
@@ -50,6 +51,12 @@ KEEPALIVE_S = 15.0
 #: the share: the page's watchdog (``event-stream.js``, 15 s) measures the
 #: connection, never how slow the manager is.
 HEARTBEAT_S = 5.0
+#: The events route's own threads for its blocking calls (the manager poll,
+#: the scan.log read): a stalled share fills these, never the loop's default
+#: executor (the readback and setup-diff routes) or anyio's threadpool (the
+#: sync routes, Stop among them). Full, the pages' rounds queue and their
+#: manager age goes stale; heartbeats still flow, so no page reconnects.
+_EXECUTOR = ThreadPoolExecutor(max_workers=16, thread_name_prefix="geecs-events")
 #: How often a round waiting on its call looks at the client and the heartbeat clock.
 _WAIT_TICK_S = 0.25
 
@@ -70,13 +77,13 @@ async def _blocking(
 ) -> AsyncIterator[str]:
     """Run ``fn(*args)`` on a thread; yield a ``heartbeat`` frame every ``HEARTBEAT_S``.
 
-    The result lands in *box* (empty if the client left first). The call is
-    never cancelled: a client that leaves ends the wait and the thread
-    finishes on its own, so a stalled manager or share holds one thread per
-    page, never one per reconnect, and never a slot of the threadpool the
-    sync routes (Stop among them) run on.
+    The result lands in *box* (empty if the client left first). The call
+    runs on ``_EXECUTOR`` and is never cancelled: a client that leaves ends
+    the wait and the thread finishes on its own. The heartbeats keep a live
+    page from reconnecting while it waits, so a stall costs a thread per
+    open page plus one per reload or real drop, bounded by ``_EXECUTOR``.
     """
-    future = asyncio.get_running_loop().run_in_executor(None, fn, *args)
+    future = asyncio.get_running_loop().run_in_executor(_EXECUTOR, fn, *args)
     beat = time.monotonic()
     while not future.done():
         if time.monotonic() - beat >= HEARTBEAT_S:
