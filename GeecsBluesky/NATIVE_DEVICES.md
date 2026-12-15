@@ -487,9 +487,11 @@ bound scan's tolerance gate skips it, so it is absent from
 Easy-Driver's `output_sp` for `enable_output`, the EMQ triplet's
 `output_chN:SP`) is not one: that request is a hazard the page confirms,
 never a scan's or a setup's write. This is what lets a setup's `set` step
-switch a coil through the queue (`{do: set, device: U_PLC, variable:
-do_ch6, value: 1}`), with the hazard confirmations the scanner asks from
-the family and the device's `hazard` list.
+switch a coil through the queue (`{do: set, device: U_PLC, variable: do6,
+value: 1}`), with the hazard confirmations the scanner asks from the family
+and the device's `hazard` list. A two-state settable answers to its role's
+name as well as its record (`do6` and `do_ch6` are the same child), because
+Canopy's executor names a step by its role: one setup file runs on both.
 
 The CAEN ELS Easy-Driver (`eztest1`, StreamDevice over its Lantronix
 bridge) is the template for every scalar device with a readback and a

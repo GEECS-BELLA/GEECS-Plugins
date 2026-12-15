@@ -288,7 +288,7 @@ def test_a_plc_coil_is_a_two_state_settable() -> None:
         "do_ch1": "do_ch1:SP",
     }
     assert plc.tolerance_records(family) == {}
-    assert plc.two_state_records(family) == ["do_ch6", "do_ch1"]
+    assert plc.two_state_records(family) == {"do_ch6": "do6", "do_ch1": "do1"}
 
 
 @pytest.mark.parametrize(

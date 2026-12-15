@@ -444,14 +444,20 @@ class SetpointDevice(_NativeEntry):
             if (tolerance := self._family_record(family, record)[1]) is not None
         }
 
-    def two_state_records(self, family: FamilyFile) -> list[str]:
-        """The two-state settables: writable ``bit`` roles' own records, confirmed by an exact readback.
+    def two_state_records(self, family: FamilyFile) -> dict[str, str]:
+        """The two-state settables, each record to its role's name: writable ``bit`` roles' own records, confirmed by an exact readback.
 
         Written 0 or 1 at the role's write record and done when the readback
-        reads the written state; they have no set-tolerance record. *family*
-        as for :meth:`setpoint_records`.
+        reads the written state; they have no set-tolerance record. The role
+        name (``do6`` for ``do_ch6``) is what a page and a screen call the
+        coil, so a setup step may name it either way. *family* as for
+        :meth:`setpoint_records`.
         """
-        return [r for r in self.settables if _two_state_role(family, r) is not None]
+        return {
+            record: role.name
+            for record in self.settables
+            if (role := _two_state_role(family, record)) is not None
+        }
 
     def _family_record(
         self, family: FamilyFile, record: str

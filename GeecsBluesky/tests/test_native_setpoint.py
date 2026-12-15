@@ -920,8 +920,9 @@ def test_a_coil_with_an_invalid_readback_refuses_before_any_put(RE) -> None:
     get_mock_put(plc.do_ch6.setpoint).assert_not_called()
 
 
-def test_a_setup_step_switches_a_coil(RE) -> None:
-    """``{do: set, device: U_PLC, variable: do_ch6, value: 1}`` — a setup's coil step."""
+@pytest.mark.parametrize("variable", ["do6", "do_ch6", "DO6"])
+def test_a_setup_step_switches_a_coil(RE, variable) -> None:
+    """``{do: set, device: U_PLC, variable: do6, value: 1}`` — the configs' coil step, by role or by record."""
     ns = GeecsNamespace(
         ROSTER, file_plugin_hosts=None, native_devices=_registry(U_PLC=COILS)
     )
@@ -936,7 +937,7 @@ def test_a_setup_step_switches_a_coil(RE) -> None:
         {
             "name": "on",
             "steps": [
-                {"do": "set", "device": "U_PLC", "variable": "do_ch6", "value": 1}
+                {"do": "set", "device": "U_PLC", "variable": variable, "value": 1}
             ],
         }
     )
@@ -951,6 +952,7 @@ def test_a_setup_step_switches_a_coil(RE) -> None:
     RE(apply_setup_plan(_OneSetup(), ns)("on"))
     assert _run(RE, coil.readback.get_value) == 1.0
     get_mock_put(coil.setpoint).assert_called_once_with(True)
+    assert ns.variable("U_PLC", variable) is coil
 
 
 def test_the_run_reads_no_tolerance_for_a_coil(RE) -> None:

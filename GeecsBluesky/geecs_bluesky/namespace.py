@@ -714,6 +714,13 @@ class GeecsNamespace:
             attr = settable_attribute(record)  # the child or the column
             attrs[record.lower()] = attr
             attrs[attr.lower()] = attr
+        if isinstance(entry, SetpointDevice):
+            # A two-state settable also answers to its role's name, the coil's
+            # name on a page or a screen (do6 for do_ch6), so one setup step
+            # works on both executors (Canopy names a step by its role).
+            family = load_families()[entry.family_template]
+            for record, role in entry.two_state_records(family).items():
+                attrs.setdefault(role.lower(), settable_attribute(record))
         for record in settables:
             # Confirmed on its readback: a catalog ``kind: motor`` opt-in is
             # redundant, never unhonoured.
