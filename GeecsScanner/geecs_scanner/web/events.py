@@ -22,9 +22,9 @@ SSE, not WebSocket: one direction, plain HTTP, survives every reverse
 proxy with one "no buffering" line, and the browser reconnects on its own
 — except after a non-200 answer or a connection that died silently, which
 the page's ``event-stream.js`` covers by opening a new stream (no
-``Last-Event-ID``: the console replays, and the page clears its tail).
+``Last-Event-ID``: the manager's output lines replay, and the page clears its tail).
 The generator polls the service (each poll a bounded manager round trip on
-the threadpool) and sleeps between rounds; a comment line every fifteen
+the route's own threads, heartbeats while it waits) and sleeps between rounds; a comment line every fifteen
 seconds keeps idle connections open.  ``?once=1`` sends one round and
 closes — for tests and for ``curl``.
 """
