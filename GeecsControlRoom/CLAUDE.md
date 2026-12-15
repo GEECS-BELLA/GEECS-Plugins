@@ -355,9 +355,13 @@ successor (§ "The trace").
 **A wavefront sensor is the camera page under a kind of its own.** The kind
 word `wavefront` (family kind `wavefront_sensor`, `wfs_contract`:
 geecs-epics' wavefront-sensor contract) draws `device_camera.html`: its
-spot field is MJPG1 and ARR on the driver's frames with `FullScale`, the
-suffixes `ad_camera_chain` uses, so `frame.jpg` and `frame.raw` find it by
-the same role names; its rail and readings are the sensor's own (the
+spot field is MJPG1 on the driver's frames, and ARR with `FullScale` where
+an instance serves the raw frame, the suffixes `ad_camera_chain` uses, so
+`frame.jpg` and `frame.raw` find it by the same role names. The first
+sensors serve the JPEG alone (8-bit sensors on a host whose link has no
+room for a raw frame over CA): their registry entries omit `full_scale`
+and the four `raw_*` roles, and Raw answers "names no raw_frame role".
+Its rail and readings are the sensor's own (the
 region, the pupil, the curvature, the warnings). It is not a family of the
 camera kind because that kind is the registry's: the archiver's liveness
 record (`cam1:AsynIO.CNCT`) and the worker's camera are keyed by it, and
