@@ -504,54 +504,82 @@
   /* --------------------------------------------------------------- SSE */
 
   var lastKey = "";
+  function onStatus(ev) {
+    S.status = JSON.parse(ev.data); S.statusAt = nowS();
+    renderStatus();
+    var key = [S.status.re_state, S.status.items_in_queue, S.status.running_item_uid].join("|");
+    if (key !== lastKey) { lastKey = key; refreshQueue(); }
+  }
+  function onProgressFrame(ev) {
+    var p = JSON.parse(ev.data), was = S.progress || {};
+    // The sounds are a nicety: an exception there (an audio device the
+    // browser refuses) must never stop the shot counter.
+    try { if (window.GEECS_SOUNDS) window.GEECS_SOUNDS.onProgress(S.progress, p); } catch (e) { if (window.console) window.console.error(e); }
+    var finished = S.progress && S.progress.state !== p.state && (p.state === "done" || p.state === "aborted");
+    S.progress = p;
+    renderProgress();
+    if (finished) refreshQueue();
+    // The Ongoing row's scan number comes from the start document, which
+    // lands after the queue refresh that first showed the item running.
+    else if (S.queue && S.queue.running && (p.scan_number !== was.scan_number || p.state !== was.state)) section("q-run", [S.queue.running], "Nothing running.", false);
+  }
+  function onConsole(ev) {
+    var line = JSON.parse(ev.data);
+    if (S.epoch !== null && line.epoch !== S.epoch) { S.consoleLines = []; }
+    S.epoch = line.epoch;
+    S.consoleSeq = line.seq;
+    pushLine(S.consoleLines, { at: line.at, text: line.text });
+    if (S.tail === "manager") appendTail(line);
+  }
+  function onLog(ev) {
+    var chunk = JSON.parse(ev.data);
+    if (chunk.folder !== S.logFolder) { S.logFolder = chunk.folder; S.logLines = []; if (S.tail === "scanlog") $("tail").textContent = ""; }
+    if (!chunk.available) {
+      $("tail-note").textContent = chunk.detail || "scan.log not readable from this host";
+      return;
+    }
+    $("tail-note").textContent = "";
+    chunk.lines.forEach(function (text) {
+      var line = { at: logStamp(text), text: text };
+      pushLine(S.logLines, line);
+      if (S.tail === "scanlog") appendTail(line);
+    });
+  }
+  // Every connection replays the run's scan.log from the top, so the tail
+  // starts over on each; a new EventSource (not the browser's own resume,
+  // which sends Last-Event-ID) replays the console ring too.
+  function onStreamOpen(fresh) {
+    S.logFolder = null;
+    if (fresh) { S.consoleLines = []; S.epoch = null; }
+    renderTail();
+  }
+  function onStreamState(state, info) {
+    var banner = $("stream-lost");
+    if (state === "open") {
+      banner.hidden = true;
+      return;
+    }
+    var since = S.statusAt ? " What this page shows is from " + new Date(S.statusAt * 1000).toLocaleTimeString() + "." : "";
+    var when = info.inMs == null ? "" : " (attempt " + info.attempt + ", in " + Math.round(info.inMs / 1000) + " s)";
+    $("stream-lost-text").textContent = "Disconnected from the scanner — reconnecting" + when + "." + since;
+    banner.title = info.why || "";
+    banner.hidden = false;
+    setChip($("chip-manager"), K.failed, "manager", "event stream lost: " + (info.why || "reconnecting"));
+  }
   function connect() {
-    // The browser reconnects by itself and sends Last-Event-ID (the console
-    // frames carry id: "<epoch>:<seq>"), so a blip resumes where it left
-    // off; a new epoch means the scanner restarted, and the tail starts over.
-    var es = new EventSource(ROOT + "/api/events");
-    es.addEventListener("status", function (ev) {
-      S.status = JSON.parse(ev.data); S.statusAt = nowS();
-      renderStatus();
-      var key = [S.status.re_state, S.status.items_in_queue, S.status.running_item_uid].join("|");
-      if (key !== lastKey) { lastKey = key; refreshQueue(); }
-    });
-    es.addEventListener("optimization", function (e) { S.optimization = JSON.parse(e.data); renderOptimization(); });
-    es.addEventListener("progress", function (ev) {
-      var p = JSON.parse(ev.data), was = S.progress || {};
-      if (window.GEECS_SOUNDS) window.GEECS_SOUNDS.onProgress(S.progress, p);
-      var finished = S.progress && S.progress.state !== p.state && (p.state === "done" || p.state === "aborted");
-      S.progress = p;
-      renderProgress();
-      if (finished) refreshQueue();
-      // The Ongoing row's scan number comes from the start document, which
-      // lands after the queue refresh that first showed the item running.
-      else if (S.queue && S.queue.running && (p.scan_number !== was.scan_number || p.state !== was.state)) section("q-run", [S.queue.running], "Nothing running.", false);
-    });
-    es.addEventListener("console", function (ev) {
-      var line = JSON.parse(ev.data);
-      if (S.epoch !== null && line.epoch !== S.epoch) { S.consoleLines = []; }
-      S.epoch = line.epoch;
-      S.consoleSeq = line.seq;
-      pushLine(S.consoleLines, { at: line.at, text: line.text });
-      if (S.tail === "manager") appendTail(line);
-    });
-    es.addEventListener("log", function (ev) {
-      var chunk = JSON.parse(ev.data);
-      if (chunk.folder !== S.logFolder) { S.logFolder = chunk.folder; S.logLines = []; if (S.tail === "scanlog") $("tail").textContent = ""; }
-      if (!chunk.available) {
-        $("tail-note").textContent = chunk.detail || "scan.log not readable from this host";
-        return;
-      }
-      $("tail-note").textContent = "";
-      chunk.lines.forEach(function (text) {
-        var line = { at: logStamp(text), text: text };
-        pushLine(S.logLines, line);
-        if (S.tail === "scanlog") appendTail(line);
-      });
-    });
-    es.onerror = function () {
-      setChip($("chip-manager"), K.failed, "manager", "event stream lost; reconnecting");
-    };
+    // The browser resumes a dropped stream by itself (sending Last-Event-ID,
+    // the console frames' "<epoch>:<seq>"), but gives up on a non-200
+    // answer and never notices a connection that died silently: the
+    // module opens a new EventSource for both, with backoff, and keeps one
+    // handler's exception from stopping the others.
+    var stream = window.GEECS_STREAM.open(ROOT + "/api/events", {
+      status: onStatus,
+      optimization: function (e) { S.optimization = JSON.parse(e.data); renderOptimization(); },
+      progress: onProgressFrame,
+      console: onConsole,
+      log: onLog,
+    }, { onState: onStreamState, onOpen: onStreamOpen });
+    $("stream-reconnect").addEventListener("click", function () { stream.reconnect(); });
   }
 
   function pushLine(buf, line) { buf.push(line); while (buf.length > 300) buf.shift(); }

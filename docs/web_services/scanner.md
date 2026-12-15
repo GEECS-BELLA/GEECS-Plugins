@@ -346,6 +346,13 @@ The column contract is `GeecsBluesky/EVENT_SCHEMA.md` in the repository.
 - **`manager` chip down** — the RE Manager does not answer. The
   queueserver stack lives on the worker host; see the
   [fleet map](../platform/fleet_map.md) for the units and their probes.
+- **"Disconnected from the scanner — reconnecting"** above the page, the
+  `manager` chip red, and nothing updating while another browser shows
+  the run moving — this browser lost its event stream (a laptop that
+  slept, a Wi-Fi change). The page opens a new one by itself, waiting
+  longer after each failed try (1 s, 2 s, 4 s … up to 30 s); **Reconnect
+  now** skips the wait. Until it is back, the buttons show the state from
+  the time the banner gives. A reload does the same.
 - **Preflight says the worker is not ready**, or a submit is refused with
   *"not in the list of allowed plans"* — the worker's RunEngine
   environment is closed or its plan list is stale. That is a worker-side
