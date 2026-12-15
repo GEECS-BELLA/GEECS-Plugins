@@ -34,7 +34,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 import anyio
 from fastapi import APIRouter, Request
@@ -65,14 +65,18 @@ def _frame(event: str, payload: object, event_id: str | None = None) -> str:
     return f"{head}event: {event}\ndata: {json.dumps(payload, default=str)}\n\n"
 
 
-async def _wait(future: asyncio.Future, request: Request) -> AsyncIterator[str]:
-    """Wait for *future*, yielding a ``heartbeat`` frame every ``HEARTBEAT_S``.
+async def _blocking(
+    request: Request, box: list, fn: Callable[..., object], *args: object
+) -> AsyncIterator[str]:
+    """Run ``fn(*args)`` on a thread; yield a ``heartbeat`` frame every ``HEARTBEAT_S``.
 
-    *future* is a blocking call on the loop's executor; it runs on a thread and is never cancelled; a client that leaves
-    while it waits ends the wait (the generator returns) and the thread
+    The result lands in *box* (empty if the client left first). The call is
+    never cancelled: a client that leaves ends the wait and the thread
     finishes on its own, so a stalled manager or share holds one thread per
-    page, never one per reconnect.
+    page, never one per reconnect, and never a slot of the threadpool the
+    sync routes (Stop among them) run on.
     """
+    future = asyncio.get_running_loop().run_in_executor(None, fn, *args)
     beat = time.monotonic()
     while not future.done():
         if time.monotonic() - beat >= HEARTBEAT_S:
@@ -80,8 +84,48 @@ async def _wait(future: asyncio.Future, request: Request) -> AsyncIterator[str]:
             yield _frame("heartbeat", {"waiting": True})
         if await request.is_disconnected():
             return
-        # Wakes the moment the call is done, else after a tick: never cancels it.
+        # Wakes the moment the call is done, else after a tick.
         await asyncio.wait({future}, timeout=_WAIT_TICK_S)
+    box.append(future.result())
+
+
+class _LogFollower:
+    """One connection's place in the run's ``scan.log``.
+
+    A new run (another folder) replays its file from the top; a folder this
+    host cannot read is said once.
+    """
+
+    def __init__(self) -> None:
+        self.folder: str | None = None
+        self.offset = 0
+        self.said_missing = False
+
+    async def frames(
+        self, request: Request, service: ScannerService, folder: str | None, box: list
+    ) -> AsyncIterator[str]:
+        """Yield this round's ``log`` frame (if any); *box* gets True once read."""
+        if folder and folder != self.folder:
+            self.folder, self.offset, self.said_missing = folder, 0, False
+        if not self.folder:
+            box.append(True)
+            return
+        got: list = []
+        async for beat in _blocking(
+            request, got, service.scan_log, self.offset, self.folder
+        ):
+            yield beat
+        if not got:
+            return
+        box.append(True)
+        chunk = got[0]
+        if chunk.available:
+            self.offset = chunk.offset
+            if chunk.lines:
+                yield _frame("log", chunk.model_dump())
+        elif not self.said_missing:
+            self.said_missing = True
+            yield _frame("log", chunk.model_dump())
 
 
 def _resume_from(request: Request, since: int, epoch: str) -> int:
@@ -116,23 +160,19 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901
             last_optimization: str | None = None
             epoch = service.streams.epoch
             cursor = _resume_from(request, since, epoch)
-            log_folder: str | None = None
-            log_offset = 0
-            log_said_missing = False
+            log = _LogFollower()
             last_sent = time.monotonic()
             while True:
                 # Every round, changed or not: the page shows how long ago the
                 # manager last answered, and a quiet manager must read as
                 # "answered, unchanged", never as "unheard-from".
-                loop = asyncio.get_running_loop()
-                pending = loop.run_in_executor(None, service.status)
-                async for beat in _wait(pending, request):
-                    yield beat
-                if not pending.done():
+                got: list = []
+                async for frame in _blocking(request, got, service.status):
+                    yield frame
+                if not got:
                     return
-                status = pending.result()
                 last_sent = time.monotonic()
-                yield _frame("status", status.model_dump())
+                yield _frame("status", got[0].model_dump())
                 progress = service.progress()
                 p = progress.model_dump_json()
                 if p != last_progress:
@@ -144,29 +184,14 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901
                 if encoded != last_optimization:
                     last_optimization = encoded
                     yield _frame("optimization", optimization.model_dump())
-                if progress.scan_folder and progress.scan_folder != log_folder:
-                    log_folder, log_offset, log_said_missing = (
-                        progress.scan_folder,
-                        0,
-                        False,
-                    )
-                if log_folder:
-                    pending = loop.run_in_executor(
-                        None, service.scan_log, log_offset, log_folder
-                    )
-                    async for beat in _wait(pending, request):
-                        yield beat
-                    if not pending.done():
-                        return
-                    chunk = pending.result()
-                    if chunk.available:
-                        log_offset = chunk.offset
-                        if chunk.lines:
-                            last_sent = time.monotonic()
-                            yield _frame("log", chunk.model_dump())
-                    elif not log_said_missing:
-                        log_said_missing = True
-                        yield _frame("log", chunk.model_dump())
+                read: list = []
+                async for frame in log.frames(
+                    request, service, progress.scan_folder, read
+                ):
+                    last_sent = time.monotonic()
+                    yield frame
+                if not read:
+                    return
                 for line in service.console_since(cursor):
                     cursor = line.seq
                     last_sent = time.monotonic()
