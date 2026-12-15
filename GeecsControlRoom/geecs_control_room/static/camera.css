@@ -12,7 +12,7 @@
 .kit .plot-head .key::before{content:"";display:inline-block;width:10px;height:2px;margin-right:4px;vertical-align:middle;background:currentColor}
 .kit .plot-head .key.t1{color:var(--trace-1)}
 .kit .plot-head .key.t2{color:var(--trace-2)}
-.kit .device[data-kind="camera"]{max-width:none}
+.kit .device[data-kind="camera"],.kit .device[data-kind="wavefront"]{max-width:none}
 /* The Raw toggle and its note (the transform applied, the full scale; an unknown transform warns). */
 .kit .panel.image header .raw-toggle{display:inline-flex;align-items:center;gap:4px;font-size:12px}
 .kit .panel.image header #raw-note:empty{display:none}

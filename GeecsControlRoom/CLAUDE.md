@@ -352,6 +352,26 @@ buffer), never the camera page's (the settables page draws the trends a
 family's panel names, § "The trends"). A LabVIEW scope panel only showed traces; the trace page is its
 successor (§ "The trace").
 
+**A wavefront sensor is the camera page under a kind of its own.** The kind
+word `wavefront` (family kind `wavefront_sensor`, `wfs_contract`:
+geecs-epics' wavefront-sensor contract) draws `device_camera.html`: its
+spot field is MJPG1 and ARR on the driver's frames with `FullScale`, the
+suffixes `ad_camera_chain` uses, so `frame.jpg` and `frame.raw` find it by
+the same role names; its rail and readings are the sensor's own (the
+region, the pupil, the curvature, the warnings). It is not a family of the
+camera kind because that kind is the registry's: the archiver's liveness
+record (`cam1:AsynIO.CNCT`) and the worker's camera are keyed by it, and
+this IOC has neither `cam1` nor a run lock, so none of its roles is
+`locked` (the module refuses every write to a locked role of a family with
+no `lock` role). The page still draws the sections a wavefront sensor has
+no roles for, as it does for any camera that lacks them: the Camera ROI
+and Analysis ROI controls disabled, the plots saying "no profile" over a
+404 from `/arrays`, Raw with "rotate / flip unknown… overlays hidden" (no
+`transform` role), and the Camera ROI's hint about a run holding the
+camera, which does not apply (no run lock). A view of its own (the
+wavefront, the lenslet intensities) is a template for this kind, never a
+branch in the camera's. It is a panel device only (`panel_devices.yaml`).
+
 ## The raw frame
 
 For a camera with a frame relay, both the camera page's Raw mode and the

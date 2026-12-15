@@ -50,15 +50,18 @@ Level = Literal["operator", "expert"]
 #: How the bridge reads a role's record.
 ReadMode = Literal["monitor", "on_request", "once", "never"]
 
-#: The kind a family serves: ``geecs_schemas.epics``' registry kinds, and two
-#: kinds no registry device has, each a ``panel_devices.yaml`` device only
-#: (no scan binds it) with a page kind of its own: ``live_analysis``, a
+#: The kind a family serves: ``geecs_schemas.epics``' registry kinds, and
+#: three kinds no registry device has, each a ``panel_devices.yaml`` device
+#: only (no scan binds it) with a page kind of its own: ``live_analysis``, a
 #: GeecsLiveAnalysis soft IOC, whose family names the records every instance
 #: serves, never its outputs (the IOC names those itself, in
-#: ``SampleLayout_RBV``), and ``feedback_loop``, a feedback loop.
+#: ``SampleLayout_RBV``); ``feedback_loop``, a feedback loop; and
+#: ``wavefront_sensor``, a Shack-Hartmann sensor, which serves an image as a
+#: camera does but has none of the camera chain (no ``cam1`` records, no run
+#: lock), so nothing keyed by ``aravis_camera`` reaches it.
 FamilyKind = Literal[
     "aravis_camera", "epics_motor", "setpoint_device", "array_detector", "sensor",
-    "witness", "live_analysis", "feedback_loop",
+    "witness", "live_analysis", "feedback_loop", "wavefront_sensor",
 ]  # fmt: skip
 
 #: Registry kind (``NativeDevices``) → the family a registry device
@@ -563,7 +566,8 @@ class FamilyFile(VersionedSchemaModel):
     kind: FamilyKind = Field(
         description=(
             "The native-device kind whose devices instantiate the template; "
-            "'live_analysis' and 'feedback_loop' are kinds of a panel device only."
+            "'live_analysis', 'feedback_loop' and 'wavefront_sensor' are kinds "
+            "of a panel device only."
         )
     )
     description: str = Field(

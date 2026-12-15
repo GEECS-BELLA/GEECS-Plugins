@@ -68,6 +68,8 @@ KINDS = {
     "sensor": Kind("sensor", "device.html"),
     "live_analysis": Kind("live_analysis", "device_live_analysis.html"),
     "loop": Kind("feedback_loop", "device_loop.html"),
+    # a Shack-Hartmann sensor: the camera page, for a family with an image and none of the camera chain
+    "wavefront": Kind("wavefront_sensor", "device_camera.html"),
     DB_KIND: Kind(None, "device.html"),
 }
 #: The templates that draw the settables body (the rail, the readings, the trends): the rest fill the pane themselves.
