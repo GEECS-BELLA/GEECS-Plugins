@@ -127,7 +127,7 @@
     },
     "Sensor": {
       "additionalProperties": false,
-      "description": "A sensor: a read-only device's plain readbacks, recorded in every row (a gaussmeter's field).\n\nNothing is written: the device has no settable, so it is no scan axis\nand no setup's target, and its IOC may refuse every client write.  The\nentry names the readback records under the device's prefix\n(``<experiment>:<device>:<record>``) a row reads, each a numeric\nreadback role of the family; the units are the record's ``EGU``.  The\ndevice is judged down when one of them reads INVALID, a setpoint\ndevice's rule. ``template`` is required: the kind has no default\nfamily (a gaussmeter and a pressure gauge share no records). Readers on an older schema refuse the whole file over\nthe unknown kind: list one only once the readers that see the file (the\nworker, Canopy, the archiver, the Control Room) are deployed with this\nkind.",
+      "description": "A sensor: a read-only device's plain readbacks, recorded in every row (a gaussmeter's field).\n\nNothing is written: the device has no settable, so it is no scan axis\nand no setup's target, and its IOC may refuse every client write.  The\nentry names the readback records under the device's prefix\n(``<experiment>:<device>:<record>``) a row reads, each a numeric\nreadback role of the family; the units are the record's ``EGU``.  The\ndevice is judged down when one of them reads INVALID, a setpoint\ndevice's rule. ``template`` is required: the kind has no default\nfamily (a gaussmeter and a pressure gauge share no records). It names a\n``sensor`` family, or a ``wavefront_sensor`` one: a Shack-Hartmann\nsensor's results (its RoC, curvature, spots) are a sensor's readbacks in\na scan, while the family keeps its own kind for its page, so nothing keyed\nby the kind (the page, the archiver's defaults) changes. Readers on an older schema refuse the whole file over\nthe unknown kind: list one only once the readers that see the file (the\nworker, Canopy, the archiver, the Control Room) are deployed with this\nkind.",
       "properties": {
         "kind": {
           "const": "sensor",
@@ -136,7 +136,7 @@
           "type": "string"
         },
         "template": {
-          "description": "The family file the device instantiates, a sensor family (e.g. 'ls455'). Required: the kind has no default family. A device also in panel_devices.yaml names the same family there.",
+          "description": "The family file the device instantiates, a sensor family (e.g. 'ls455') or a wavefront sensor's ('wfs_contract'). Required: the kind has no default family. A device also in panel_devices.yaml names the same family there.",
           "pattern": "^[a-z][a-z0-9_]*$",
           "title": "Template",
           "type": "string"

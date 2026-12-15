@@ -56,6 +56,8 @@ class _NativeEntry(SchemaModel):
     """What every registry entry carries beside its kind: the family it instantiates."""
 
     kind: str
+    #: The family kinds a ``template`` of this entry may be: the entry's own kind, unless widened.
+    FAMILY_KINDS: ClassVar[frozenset[str]] = frozenset()
     template: Optional[TemplateName] = Field(
         None,
         description=(
@@ -77,10 +79,11 @@ class _NativeEntry(SchemaModel):
                 f"template {self.template!r} is not an installed family "
                 f"({', '.join(sorted(families))})"
             )
-        if family.kind != self.kind:
+        allowed = self.FAMILY_KINDS or {self.kind}
+        if family.kind not in allowed:
             raise ValueError(
                 f"template {self.template!r} is a {family.kind!r} family, "
-                f"not {self.kind!r}"
+                f"not {' or '.join(repr(k) for k in sorted(allowed))}"
             )
         return self
 
@@ -429,12 +432,17 @@ class Sensor(_NativeEntry):
     readback role of the family; the units are the record's ``EGU``.  The
     device is judged down when one of them reads INVALID, a setpoint
     device's rule. ``template`` is required: the kind has no default
-    family (a gaussmeter and a pressure gauge share no records). Readers on an older schema refuse the whole file over
+    family (a gaussmeter and a pressure gauge share no records). It names a
+    ``sensor`` family, or a ``wavefront_sensor`` one: a Shack-Hartmann
+    sensor's results (its RoC, curvature, spots) are a sensor's readbacks in
+    a scan, while the family keeps its own kind for its page, so nothing keyed
+    by the kind (the page, the archiver's defaults) changes. Readers on an older schema refuse the whole file over
     the unknown kind: list one only once the readers that see the file (the
     worker, Canopy, the archiver, the Control Room) are deployed with this
     kind.
     """
 
+    FAMILY_KINDS: ClassVar[frozenset[str]] = frozenset({"sensor", "wavefront_sensor"})
     kind: Literal["sensor"] = Field(
         description=(
             "Device kind: 'sensor' (a read-only device's readbacks, one row "
@@ -444,7 +452,8 @@ class Sensor(_NativeEntry):
     template: TemplateName = Field(
         description=(
             "The family file the device instantiates, a sensor family "
-            "(e.g. 'ls455'). Required: the kind has no default family. A "
+            "(e.g. 'ls455') or a wavefront sensor's ('wfs_contract'). Required: "
+            "the kind has no default family. A "
             "device also in panel_devices.yaml names the same family there."
         ),
     )
