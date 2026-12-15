@@ -100,3 +100,39 @@ test('the widget applies its orientation binding and labels an unknown sensor vi
   await expect.poll(() => aspect(viewers[0])).toBeLessThan(0.5);
   await expect.poll(() => aspect(viewers[1])).toBeGreaterThan(2);
 });
+
+test('zoom anchors the inspected bin, pan follows the pointer and Fit restores the view', async ({page}) => {
+  await page.route('**/preview-documents.json', async route => {
+    const docs = await (await route.fetch()).json();
+    docs.screen.root.children = [{id:'cam', type:'geecs-frame-viewer', props:{camera:'FixtureCamera'},
+      geometry:{x:0, y:0, width:820, height:400}}];
+    await route.fulfill({json:docs});
+  });
+  await page.goto('/');
+  const panel = page.getByRole('region', {name:'FixtureCamera frame viewer'});
+  await expect(panel.getByRole('status')).toContainText(/Frame \d+/);
+  const canvas = panel.locator('canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const box = await canvas.boundingBox();
+  const x = Math.round(box.x + box.width*0.54), y = Math.round(box.y + box.height/2);
+  const reading = panel.locator('.frame-inspect span').last();
+  const coords = async () => (await reading.textContent()).split(' ·')[0];
+  await page.mouse.move(x,y);
+  await expect(reading).toContainText('counts');
+  const start = await coords();
+  await page.mouse.wheel(0,-120);
+  await page.mouse.move(x+30,y);
+  const zoomed = await coords();
+  await page.mouse.move(x,y);
+  await expect.poll(coords).toBe(start);
+  await page.mouse.down();
+  await page.mouse.move(x+40,y,{steps:5});
+  await page.mouse.up();
+  await page.mouse.move(x,y);
+  await expect.poll(coords).not.toBe(start);
+  await panel.getByRole('button',{name:'Fit',exact:true}).click();
+  await page.mouse.move(x,y);
+  await expect.poll(coords).toBe(start);
+  await page.mouse.move(x+30,y);
+  await expect.poll(coords).not.toBe(zoomed);
+});

@@ -58,3 +58,6 @@ footer { padding: .6rem 1.5rem; color: var(--slate); font-size: .875rem; }
 .frame-graph { flex: 1; min-height: 0; }
 .frame-tools input { width: 5em; }
 .frame-graph canvas { width: 100%; height: 100%; }
+.frame-tools { flex-wrap: wrap; gap: 6px 10px; }
+.frame-inspect { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.frame-graph canvas { cursor: crosshair; touch-action: none; }
