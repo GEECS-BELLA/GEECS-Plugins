@@ -73,10 +73,7 @@ async def room(tmp_path: Path):
     settings = Settings(experiment=EXPERIMENT, configs_root=tmp_path, canopy_url="http://canopy.test", read_key="read-key")  # fmt: skip
     ca = FakeCa()
 
-    async def fetch(url: str) -> bytes:
-        return b"\xff\xd8" + url.encode()
-
-    app = create_app(settings, module, camera=Images(ca, fetch))
+    app = create_app(settings, module, camera=Images(ca))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://room.test") as client:  # fmt: skip
         yield SimpleNamespace(env=env, client=client, broken=broken, ca=ca)
 
@@ -289,21 +286,22 @@ async def test_the_device_page_reads_its_fields_and_the_picker_its_states(room) 
     assert listing["roster"] is True and [(d["name"], d["state"]) for d in listing["devices"]] == [("Cam1", "unknown")]  # fmt: skip
 
 
-async def test_the_camera_page_reads_the_image_and_arrays_at_the_pvs_the_module_names(room) -> None:  # fmt: skip
+def assert_camera_relay_state(page: str, mapped: bool) -> None:
+    (toggle,) = re.findall(r'<input\b[^>]*\bid="raw-mode"[^>]*>', page)
+    (error,) = re.findall(r'<div\b[^>]*\bid="image-error"[^>]*>', page)
+    assert ("disabled" in toggle) is (not mapped)
+    assert ("hidden" in error) is mapped
+    assert ("image unavailable" in page) is (not mapped)
+    assert ("No frame relay is configured for Cam1." in page) is (not mapped)
+
+
+async def test_the_camera_page_serves_plot_arrays_and_retires_the_frame_routes(room) -> None:  # fmt: skip
     roles = {r["role"]: r for r in (await room.client.get("/api/devices/Cam1")).json()["roles"]}  # fmt: skip
     assert all(CAMERA_FIELDS <= set(r) for r in roles.values())
     assert roles["image"]["read"] == "once" and roles["exposure"]["locked"] is True
-    image = roles["image"]["pv"]
-    frame = await room.client.get("/api/devices/Cam1/frame.jpg")
-    counter = roles["image_counter"][
-        "pv"
-    ]  # the JPEG is held on MJPG1's counter, at the PV the module names
-    assert frame.status_code == 200 and room.ca.calls == [
-        ("scalar", counter),
-        ("text", image),
-        ("host", image),
-    ]
-    assert counter.endswith("MJPG1:ArrayCounter_RBV") and frame.headers["etag"]
+    for suffix in ("frame.jpg", "frame.raw"):
+        assert (await room.client.get(f"/api/devices/Cam1/{suffix}")).status_code == 404
+    assert room.ca.calls == []
     arrays = (await room.client.get("/api/devices/Cam1/arrays")).json()
     asked = {r: e["pv"] for r, e in roles.items() if e["read"] == "on_request" and e["type"] == "array"}  # fmt: skip
     assert arrays["pvs"] == asked and set(asked) == {"profile_x", "profile_y", "cursor_profile_x", "cursor_profile_y", "histogram"}  # fmt: skip
@@ -313,13 +311,9 @@ async def test_the_camera_page_reads_the_image_and_arrays_at_the_pvs_the_module_
     )
     assert {roles[r]["read"] for r in ("raw_width", "raw_height", "raw_counter")} == {"on_request"}  # fmt: skip
     assert all(roles[r]["verdict"] is None for r in ("raw_width", "raw_height", "raw_counter"))  # fmt: skip
-    raw = await room.client.get(
-        "/api/devices/Cam1/frame.raw"
-    )  # read at the PVs the module names
-    assert raw.status_code == 200 and ("frame", tuple(roles[r]["pv"] for r in ("raw_frame", "raw_width", "raw_height"))) in room.ca.calls  # fmt: skip
-    assert {("scalar", roles["raw_counter"]["pv"]), ("scalar", roles["full_scale"]["pv"])} <= set(room.ca.calls)  # fmt: skip
     page = await room.client.get("/device/camera/Cam1")
-    assert 'id="camera"' in page.text and "/api/devices/Cam1/frame.jpg" in page.text
+    assert_camera_relay_state(page.text, mapped=False)
+    assert "data-relay-url" not in page.text
     assert (
         'id="hazard-dialog"' in page.text
     )  # a policy-marked role is asked, then sent with confirm
@@ -531,7 +525,7 @@ async def db_room(tmp_path: Path, request):
     canopy.mount("/geecs", env.app)
     module = ModuleClient("http://canopy.test", "read-key", transport=httpx.ASGITransport(app=canopy))  # fmt: skip
     settings = Settings(experiment=EXPERIMENT, configs_root=tmp_path, canopy_url="http://canopy.test", read_key="read-key", frame_relays=getattr(request, "param", {}))  # fmt: skip
-    app = create_app(settings, module, camera=Images(FakeCa(), lambda url: b""))
+    app = create_app(settings, module, camera=Images(FakeCa()))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://room.test") as client:  # fmt: skip
         yield SimpleNamespace(env=env, client=client)
 
@@ -544,8 +538,8 @@ async def _meta(room, device: str, role: str, axis, meta: dict) -> None:
 
 
 def _groups(text: str) -> list[tuple[str, list[str]]]:
-    """Each rail group's heading and roles, in the page's order."""
-    found = re.findall(r'<section class="group([^"]*)" data-roles="([^"]*)">\s*<h4>([^<]*)</h4>', text)  # fmt: skip
+    """Each rail group's heading and roles, in the page's order (a section, or a fold: the camera's)."""
+    found = re.findall(r'<(?:section|details) class="group([^"]*)" data-roles="([^"]*)"[^>]*>\s*(?:<summary>)?<h4>([^<]*)</h4>', text)  # fmt: skip
     return [(title + (" (grid)" if "grid-cells" in cls else ""), json.loads(html.unescape(roles))) for cls, roles, title in found]  # fmt: skip
 
 
@@ -830,13 +824,26 @@ async def test_a_select_and_a_valued_toggle_draw_the_rails_controls_and_write_th
 async def test_the_camera_page_draws_its_familys_panel_with_the_rails_controls(
     room,
 ) -> None:
-    """The camera's rail and readings are the family's panel, drawn by the shared macros; its camera ROI stays its own, out of the rail's reach."""
+    """The camera's rail and readings are the family's panel, drawn by the shared macros; its camera ROI and its crosshairs (issue 1589: a group each) stay its own, the ROI out of the rail's reach."""
     page = (await room.client.get("/device/camera/Cam1")).text
     assert _groups(page) == [
         ("Acquisition", ["acquire", "exposure", "period", "gain", "trigger_mode", "trigger_delay"]),
-        ("Crosshairs", ["crosshair1_use", "crosshair2_use", "crosshair1_x", "crosshair1_y", "crosshair2_x", "crosshair2_y"]),
         ("Analysis ROI", ["roi_minx", "roi_miny", "roi_sizex", "roi_sizey"]),
     ]  # fmt: skip
+    for n in (
+        1,
+        2,
+    ):  # every crosshair the family serves: the rail's controls and the page's radii and colour
+        assert f"<h4>Crosshair {n}</h4>" in page and f'data-radius-role="crosshair{n}_sx"' in page and f'data-colour="{n}"' in page  # fmt: skip
+        assert (
+            f'data-role="crosshair{n}_shape"' in page
+            and f'data-role="crosshair{n}_name"' in page
+        )
+    # the analysis ROI's own tools sit inside its group, once
+    roi_box = re.search(
+        r'data-title="Analysis ROI" data-hue="2" open>(.*?)</details>', page, re.S
+    )
+    assert roi_box and 'id="roi-full"' in roi_box.group(1) and 'id="roi-show"' in roi_box.group(1) and page.count('id="roi-full"') == 1  # fmt: skip
     # a setting is the setpoint control; acquire the panel's Stop / Start pair
     assert re.search(r'<div class="field setpoint"><label for="[^"]+">exposure <small>s</small></label><input type="number" id="[^"]+" data-role="exposure"', page)  # fmt: skip
     assert re.search(r'<label for="[^"]+">trigger delay <small>us</small></label><input type="number" id="[^"]+" data-role="trigger_delay"', page)  # fmt: skip
@@ -936,10 +943,16 @@ async def test_a_loop_draws_its_own_records_once_and_a_pane_per_axis(db_room) ->
     assert answer["code"] == "bad_request" and "takes no axis" in answer["detail"]
 
 
+@pytest.mark.parametrize(
+    ("db_room", "mapped"),
+    [({}, False), ({"Cam1": "https://relay.test/frame/Cam1"}, True)],
+    indirect=["db_room"],
+)
 async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
     db_room,
+    mapped,
 ) -> None:
-    """The loop page with a camera: the frame's host asks this server's raw-frame route for the camera (never the loop), carries the two axes that are its x and y, and loads the frame script; the settables body is under it."""
+    """A mapped camera gets a frame pane. Without a relay the operator sees the reason and the left column holds the trends."""
     write_documents(
         db_room.env.folder.parents[2],
         registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
@@ -948,7 +961,19 @@ async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
         policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
     )
     page = (await db_room.client.get("/device/loop/stab")).text
-    assert '<article class="panel image loop-frame" id="loop-frame" data-raw-url="/api/devices/Cam1/frame.raw" data-x="x" data-y="y">' in page  # fmt: skip
+    if not mapped:
+        assert (
+            "image unavailable" in page
+            and "No frame relay is configured for Cam1." in page
+        )
+        assert "data-relay-url" not in page and "data-raw-url" not in page
+        assert 'id="loop-frame"' not in page and "loop_frame.js" not in page
+        assert (
+            page.index('class="loop-left"')
+            < page.index("Value · x")
+            < page.index('class="loop-right"')
+        )
+        return
     assert (
         page.index('class="loop-left"')
         < page.index('id="loop-frame"')
@@ -993,9 +1018,12 @@ async def test_configured_relay_serves_camera_and_loop_display(db_room) -> None:
             "/static/" + renderer
         )
         if route.startswith("camera"):
-            assert "/api/devices/Cam1/frame.jpg" in page
+            assert_camera_relay_state(page, mapped=True)
 
 
+@pytest.mark.parametrize(
+    "db_room", [{"Cam1": "https://relay.test/frame/Cam1"}], indirect=True
+)
 async def test_a_loop_whose_row_names_an_analysis_shows_it_in_a_measurement_tab(
     db_room,
 ) -> None:

@@ -15,7 +15,7 @@ import pytest
 from httpcore._async import connection_pool
 
 from geecs_control_room import app as app_module
-from geecs_control_room import images, trends
+from geecs_control_room import trends
 from geecs_control_room.http_pool import ReclaimingPool
 from geecs_control_room.module_client import ModuleClient
 
@@ -99,11 +99,11 @@ async def test_httpcore_still_orphans_it_so_the_rule_is_still_needed(monkeypatch
 
 
 async def test_every_client_the_control_room_builds_has_the_reclaiming_pool():
-    """The module's, Vole's, the camera frames' and the scanner's: an httpx that builds its pool another way fails here."""
-    clients = [ModuleClient("http://m.test", "k"), trends.VoleClient("http://m.test", "k"), images.HttpFetch()]  # fmt: skip
+    """The module's, Vole's and the scanner's: an httpx that builds its pool another way fails here."""
+    clients = [ModuleClient("http://m.test", "k"), trends.VoleClient("http://m.test", "k")]  # fmt: skip
     scanner = app_module.scanner_client("http://s.test")
     try:
-        pools = [clients[0]._http, clients[1]._http, clients[2]._client, scanner]
+        pools = [clients[0]._http, clients[1]._http, scanner]
         assert all(type(c._transport._pool) is ReclaimingPool for c in pools)
     finally:
         for c in (*clients, scanner):

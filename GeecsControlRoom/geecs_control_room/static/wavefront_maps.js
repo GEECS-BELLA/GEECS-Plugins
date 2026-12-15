@@ -6,8 +6,8 @@
 // lenslets_y) and the pitch are the page's own values from Hare (window.GeecsDevicePage). An array that does not
 // fill the grid, and a frame with a value in no cell (no fit, no light), is a state pane with its words, never a
 // picture. While a map shows the spot field asks for no frame: the box carries `data-frames-paused` and a
-// `geecs:frames` event says so (camera.js's loops and the relay's lease wait on it). The colour range and Hold
-// are this viewer's own, written nowhere. The rules are wavefront_maps_rules.js's.
+// `geecs:frames` event says so (the relay's lease waits on it: frame_relay_client.js's deviceView). The colour
+// range and Hold are this viewer's own, written nowhere. The rules are wavefront_maps_rules.js's.
 (function () {
   "use strict";
   const P = window.GeecsDevicePage, R = window.GeecsWavefrontMapRules, C = window.GeecsCameraRules, G = window.GeecsPlot;

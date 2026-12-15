@@ -8,8 +8,8 @@ section's arrays, so nothing on the page asks the ``arrays`` route but a map
 that shows). The two maps are the family's on-request arrays, so the
 ``arrays`` route serves them with no code of their own: its JSON is reshaped
 here by ``wavefront_maps_rules.js`` under node, the server and the page pinned
-against each other. While a map shows, the spot field asks for no frame, on
-either path: ``camera.js``'s own loops and the relay's lease, each run under node.
+against each other. While a map shows, the spot field asks for no frame: the
+relay's lease (``frame_relay_client.js``'s ``deviceView``) is released, run under node.
 """
 
 from __future__ import annotations
@@ -316,77 +316,6 @@ console.log(JSON.stringify(calls));
 @needs_node
 def test_the_relays_lease_is_released_while_a_map_shows() -> None:
     assert run("frame_relay_client.js", _RELAY) == ["overview", None, None, None, "overview"]  # fmt: skip
-
-
-# The real camera.js in a VM over a fake page with no relay: its JPEG loop and, with Raw on, its raw loop ask
-# this server (frame.jpg, frame.raw). Every element, canvas context and timer is the harness's; each `step`
-# runs the timers that are due and lets the loops settle.
-_CAMERA = r"""
-const vm = require("vm"), fs = require("fs"), path = require("path");
-const dir = path.dirname(process.argv[1]);
-const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
-const anything = () => new Proxy(function () {}, { get: (t, k) => (k === "data" ? new Uint8ClampedArray(4) : k === Symbol.toPrimitive ? () => 0 : anything()), apply: () => anything() });
-function el(props = {}) {
-  const on = {};
-  return Object.assign({ dataset: {}, style: {}, hidden: false, textContent: "", value: "0", checked: false, width: 0, height: 0, clientWidth: 640,
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, closest: () => el(), querySelector: () => null, querySelectorAll: () => [],
-    addEventListener(t, f) { (on[t] = on[t] || []).push(f); }, fire(t) { (on[t] || []).forEach((f) => f()); },
-    getContext: () => anything(), getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 480 }), setPointerCapture() {} }, props);
-}
-const box = el({ dataset: { frameUrl: "/api/devices/wfs1/frame.jpg", rawUrl: "/api/devices/wfs1/frame.raw", arraysUrl: "/api/devices/wfs1/arrays" } });
-const ids = { camera: box, "kit-state": el({ textContent: "{}" }) };
-const listeners = {}, timers = [], asked = [];
-const document = { hidden: false, body: el(), getElementById: (id) => ids[id] || (ids[id] = el()), createElement: () => el(), querySelector: () => null, querySelectorAll: () => [],
-  addEventListener: (t, f) => { (listeners[t] = listeners[t] || new Set()).add(f); }, removeEventListener: (t, f) => { if (listeners[t]) listeners[t].delete(f); } };
-const say = (type) => [...(listeners[type] || [])].forEach((f) => f());
-const window = { GeecsCameraRules: require(path.join(dir, "camera_rules.js")), GeecsScreenRules: {}, devicePixelRatio: 1, addEventListener() {},
-  GeecsDevicePage: { name: "wfs1", frame: () => undefined, meta: () => ({}), entry: () => undefined, view: () => ({ ok: true, roles: {} }), word: () => "unknown", on() {} },
-  GeecsDeviceWrites: { make: () => ({ write: async () => true, busy: () => false, hazardsOf: () => [] }) } };
-const fetch = async (url) => { asked.push(String(url).split("/").pop()); return { status: 304, headers: { get: () => null } }; };
-const ctx = vm.createContext({ window, document, fetch, console, performance: { now: () => 0 }, localStorage: { getItem: () => null, setItem() {} },
-  ResizeObserver: class { observe() {} }, getComputedStyle: () => ({ getPropertyValue: () => "", maxHeight: "600px" }), requestAnimationFrame() {}, setInterval() {},
-  setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {} });
-const step = async (n = 1) => { for (let i = 0; i < n; i++) { timers.splice(0).forEach((f) => f()); await flush(); } };
-let mark = 0;
-const since = async (n) => { await step(); mark = asked.length; await step(n); return asked.slice(mark).join(","); }; // the turn in flight ends, then n turns
-const pause = (on) => { if (on) box.dataset.framesPaused = "1"; else delete box.dataset.framesPaused; say("geecs:frames"); };
-(async () => {
-  const out = {};
-  vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
-  await flush();
-  out.jpeg = await since(3);                    // the spot field: frame.jpg asked on every turn
-  pause(true);
-  out.paused = await since(4);                  // a map shows: nothing asked
-  document.hidden = true; say("visibilitychange"); document.hidden = false; say("visibilitychange");
-  out.shownAgain = await since(4);              // a tab shown again is still under the map
-  pause(false);
-  out.resumed = await since(3);
-  ids["raw-mode"].checked = true; ids["raw-mode"].fire("change");
-  out.raw = await since(3);                     // Raw: frame.raw asked instead
-  pause(true);
-  out.rawPaused = await since(4);
-  pause(false);
-  out.rawResumed = await since(3);
-  out.waiting = Object.values(listeners).reduce((n, set) => n + set.size, 0); // a loop that went on leaves no listener behind
-  console.log(JSON.stringify(out));
-})();
-"""
-
-
-@needs_node
-def test_camera_js_asks_this_server_for_no_frame_while_a_map_shows() -> None:
-    page = run("camera.js", _CAMERA)
-
-    def only(asked: str) -> set[str]:
-        return set(asked.split(","))
-
-    assert only(page["jpeg"]) == {"frame.jpg"}
-    assert page["paused"] == "" and page["shownAgain"] == ""
-    assert only(page["resumed"]) == {"frame.jpg"}
-    assert only(page["raw"]) == {"frame.raw"}
-    assert page["rawPaused"] == ""
-    assert only(page["rawResumed"]) == {"frame.raw"}
-    assert page["waiting"] == 0
 
 
 # The real camera_controls.js in a VM over a fake page, with and without the lineouts section (`#plots`): its

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from tests._node import call_all, needs_node, run
+from tests._node import call_all, needs_node
 
 pytestmark = needs_node
 
@@ -119,34 +119,6 @@ def test_rule(answers: list[Any], i: int) -> None:
         assert {k: got[k] for k in ("measuredOn", "targetOn", "sized", "why")} == {k: want[k] for k in ("measuredOn", "targetOn", "sized", "why")}  # fmt: skip
     else:
         assert got == want
-
-
-_FETCH_RAW = """
-const R = require(process.argv[1]);
-const answer = (status, headers, body, json) => ({ status, headers: { get: (k) => (k in headers ? headers[k] : null) }, arrayBuffer: async () => body, json: async () => { if (json === undefined) throw new Error("not JSON"); return json; } });
-const frame = new Uint16Array([1, 2, 3, 4, 5, 6]).buffer, H = { "X-Frame-Width": "3", "X-Frame-Height": "2", "X-Frame-Full-Scale": "4095", "X-Frame-Tag": "7", ETag: '"7;4095"' };
-const asked = [];
-const ask = (a) => async (url, init) => { asked.push([url, init.headers, init.cache]); return a; };
-const tell = async (work) => { try { const got = await work; return got === null ? null : [got[0], got[1].width, got[1].height, got[1].tag, Array.from(got[1].data)]; } catch (e) { return "error: " + e.message; } };
-(async () => console.log(JSON.stringify({
-  frame: await tell(R.fetchRaw(ask(answer(200, H, frame)), "/f", null, null)),
-  same: await tell(R.fetchRaw(ask(answer(304, {}, null)), "/f", '"7;4095"', null)),
-  refused: await tell(R.fetchRaw(ask(answer(404, {}, null, { detail: "names no raw_frame role" })), "/f", null, null)),
-  refusedBare: await tell(R.fetchRaw(ask(answer(502, {}, null)), "/f", null, null)),
-  misfit: await tell(R.fetchRaw(ask(answer(200, { ...H, "X-Frame-Width": "4" }, frame)), "/f", null, null)),
-  asked,
-})))();
-"""
-
-
-def test_one_ask_of_a_raw_frame_route_is_the_camera_pages_and_the_loop_pages() -> None:
-    """``fetchRaw`` (camera_rules.js): a frame decoded with its ETag, a 304 nothing new, a refusal the route's own detail, bytes that do not fit their geometry an error; the ask is conditional once an ETag is held."""
-    got = run("camera_rules.js", _FETCH_RAW)
-    assert got["frame"] == ['"7;4095"', 3, 2, "7", [1, 2, 3, 4, 5, 6]]
-    assert got["same"] is None
-    assert got["refused"] == "error: names no raw_frame role" and got["refusedBare"] == "error: answered 502"  # fmt: skip
-    assert got["misfit"].startswith("error: ")
-    assert got["asked"][0] == ["/f", {}, "no-store"] and got["asked"][1][1] == {"If-None-Match": '"7;4095"'}  # fmt: skip
 
 
 def test_paint_puts_values_through_a_colour_table_and_clamps_at_the_full_scale() -> (

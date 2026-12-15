@@ -78,7 +78,7 @@ def fake_ca(stream: str = "Bench:ict:Pva1:Image") -> FakeCa:
 def app_of(ca: FakeCa, module: Module, clock: list[float]) -> httpx.AsyncClient:
     app = FastAPI()
     app.state.module = module.client()
-    images = Images(ca, fetch=None, clock=lambda: clock[0])  # type: ignore[arg-type]
+    images = Images(ca, clock=lambda: clock[0])  # type: ignore[arg-type]
     app.include_router(router(Samples(images, clock=lambda: clock[0])))
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://room.test")  # fmt: skip
 

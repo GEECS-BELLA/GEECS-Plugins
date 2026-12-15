@@ -14,6 +14,60 @@
     inferno: [[0, 0, 0, 4], [0.25, 87, 16, 110], [0.5, 188, 55, 84], [0.75, 249, 142, 9], [1, 252, 255, 164]],
     jet: [[0, 0, 0, 128], [0.125, 0, 0, 255], [0.375, 0, 255, 255], [0.625, 255, 255, 0], [0.875, 255, 0, 0], [1, 128, 0, 0]],
   };
+  // GEECSplotter's LabVIEW colour tables, the ones the portal offers (issue 1256): GEECS-Data-Utils'
+  // io/colour_tables.py TABLES, the same RRGGBB hex, lowest value first (tests/test_camera_rules_js.py holds the
+  // two equal). Each becomes a map of its n colours (255 and 253: LabVIEW's under/overflow ends left off),
+  // colour i the control point at i / (n - 1).
+  const LABVIEW = {
+    enhance_low:
+      "ffffffe4ecfdc9d8fbaec5f994b2f7799ef55e8bf34377f12864ef2951ed2a3deb2b2ae92c2ae72c2ae52d29e32e29e1" +
+      "2f29df3029dd3129db3229d93328d63328d43428d23528d03628ce3728cc3827ca3927c83a27c63a27c43b27c23c27c0" +
+      "3d26be3e26bc3f26ba4026b84126b64125b44225b24325b04425af4525ae4625ae4724ad4824ac4824ab4924aa4a24a9" +
+      "4b24a94c23a84d23a74e23a64f23a54f23a45023a45122a35222a25322a15422a05522a056219f57219e57219d58219c" +
+      "59219b5a219b5b209a5c20995d20985e20975e20975f2096601f95611f94621f93631f92641f92651f91651e90661e8f" +
+      "671e8e681e8d691e8d6a1e8c6b1d8b6c1d8a6c1d896d1d896e1d886f1c87701c86711c85721c84731c84731c83741b82" +
+      "751b81761b80771b7f781b7f791b7e7a1a7d7a1a7c7b1a7b7c1a7b7d1a7a7e1a797f1978801977811976821976821975" +
+      "83187484187385187286187187187188187089176f89176e8a176d8b176d8c176c8d176b8e166a8f1669901668901668" +
+      "91166792166693156594156495156496156397156297146198146099145f9a145f9b145e9c145d9d135c9e135b9e135a" +
+      "9f135aa01359a11358a21257a31256a41256a51255a51254a61253a71152a81151a91151aa1150ab114fac104ead104d" +
+      "ad104cae104caf104bb0104ab10f49b20f48b30f48b40f47b40f46b50f45b60e44b70e43b80e43b90e42ba0e41bb0e40" +
+      "bb0d3fbc0d3fbd0d3ebe0d3dbf0d3cc00c3bc10c3ac20c3ac20c39c30c38c40c37c50b36c60b35c70b35c80b34c90b33" +
+      "c90b32ca0a31cb0a31cc0a30cd0a2fce0a2ecf0a2dd0092cd0092cd1092bd2092ad30929d40928d50827d60827d70826" +
+      "d80825d80824d90723da0723db0722dc0721dd0720de071fdf061edf061ee0061de1061ce2061be3061ae40519e50519" +
+      "e60518e60517e70516e80515e90415ea0414eb0413ec0412ed0411ed0310ee0310ef030ff0030ef1030df2030cf3020c" +
+      "f4020bf4020af50209f60208f70207f80107f90106fa0105fb0104fb0103fc0102fd0002fe0001ff0000ff0000",
+    white_blue_yellow:
+      "fafafaf8f8faf6f6faf3f3faf1f1faeeeefaececfae9e9fae7e7fae4e4fae2e2fae0e0faddddfadbdbfad8d8fad6d6fa" +
+      "d3d3fad1d1facecefaccccfac9c9fac7c7fbc5c5fbc2c2fbc0c0fbbdbdfbbbbbfbb8b8fbb6b6fbb3b3fbb1b1fbaeaefb" +
+      "acacfbaaaafba7a7fba5a5fba2a2fba0a0fb9d9dfb9b9bfb9898fb9696fc9494fc9191fc8f8ffc8c8cfc8a8afc8787fc" +
+      "8585fc8282fc8080fc7d7dfc7b7bfc7979fc7676fc7474fc7171fc6f6ffc6c6cfc6a6afc6767fc6565fc6262fd6060fd" +
+      "5e5efd5b5bfd5959fd5656fd5454fd5151fd4f4ffd4c4cfd4a4afd4848fd4545fd4343fd4040fd3e3efd3b3bfd3939fd" +
+      "3636fd3434fd3131fe2f2ffe2d2dfe2a2afe2828fe2525fe2323fe2020fe1e1efe1b1bfe1919fe1616fe1414fe1212fe" +
+      "0f0ffe0d0dfe0a0afe0808fe0505fe0303fe0000fe0200fc0500fa0800f70b00f50e01f31101f01401ee1701ec1901e9" +
+      "1c02e71f02e42202e22502e02802dd2b03db2d03d93003d63303d43603d23904cf3c04cd3f04cb4104c84404c64705c3" +
+      "4a05c14d05bf5005bc5305ba5606b85806b55b06b35e06b16106ae6407ac6707a96a07a76c07a56f07a27208a075089e" +
+      "78089b7b08997e089781099483099286099089098d8c098b8f0a88920a86950a84970a819a0a7f9d0b7da00b7aa30b78" +
+      "a60b76a90b73ac0c71ae0c6eb10c6cb40c6ab70c67ba0d65bd0d63c00d60c20d5ec50d5cc80e59cb0e57ce0e55d10e52" +
+      "d40e50d60f4dd90f4bdc0f49df0f46e20f44e51042e8103feb103ded103bf01038f31136f61133f91131fc112fff122c" +
+      "ff162cff1a2cff1e2cff222cff272cff2b2cff2f2cff332cff372cff3c2cff402cff442cff482cff4c2cff502cff552c" +
+      "ff592cff5d2cff612bff652bff6a2bff6e2bff722bff762bff7a2bff7f2bff832bff872bff8b2bff8f2bff942bff982b" +
+      "ff9c2bffa02bffa42bffa82bffad2bffb12affb52affb92affbd2affc22affc62affca2affce2affd22affd72affdb2a" +
+      "ffdf2affe32affe72affeb2afff02afff42afff82afffb35fffb52fffc6ffffc8cfffda8fffdc5",
+  };
+  const tablePoints = (hex) => {
+    const n = hex.length / 6;
+    return Array.from({ length: n }, (_, i) => [i / (n - 1), ...[0, 2, 4].map((k) => parseInt(hex.slice(6 * i + k, 6 * i + k + 2), 16))]);
+  };
+  for (const [name, hex] of Object.entries(LABVIEW)) MAPS[name] = tablePoints(hex);
+  // NI Vision's Binary palette, the LabVIEW camera displays' (issue 1589): the IMAQ Vision Concepts Manual's
+  // Table 2-1, 15 colours in 17 cycles over the 8-bit display level, 0 black and 255 white. A stepped map: each
+  // level its own colour, never blended, so labelled or thresholded values stay distinct.
+  const NI_BINARY = [
+    [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255], [255, 127, 0], [255, 0, 127],
+    [127, 255, 0], [127, 0, 255], [0, 127, 255], [0, 255, 127], [255, 127, 127], [127, 255, 127], [127, 127, 255],
+  ];
+  const STEPPED = { binary: (g) => (g <= 0 ? [0, 0, 0] : g >= 255 ? [255, 255, 255] : NI_BINARY[(g - 1) % 15]) };
+  const knownMap = (name) => !!(MAPS[name] || STEPPED[name]);
   // The scale bends t in 0..1 after the levels; it stretches the values shown, it adds no range.
   const SCALES = { linear: (t) => t, sqrt: (t) => Math.sqrt(t), log: (t) => Math.log1p(1000 * t) / Math.log1p(1000) };
 
@@ -41,12 +95,12 @@
 
   // value 0..full → [r, g, b] x (full + 1), through the levels, the scale, then the map.
   function lut(cmap, scale, blackRaw, whiteRaw, full = 255) {
-    const points = MAPS[cmap] || MAPS.grey, bend = SCALES[scale] || SCALES.linear;
+    const points = MAPS[cmap] || MAPS.grey, step = STEPPED[cmap], bend = SCALES[scale] || SCALES.linear;
     const { black, white } = levels(blackRaw, whiteRaw, full);
     const out = [];
     for (let v = 0; v <= full; v++) {
       const t = bend(Math.min(1, Math.max(0, (v - black) / (white - black))));
-      out.push(...mapColour(points, t).map(Math.round));
+      out.push(...(step ? step(Math.round(t * 255)) : mapColour(points, t).map(Math.round))); // a stepped map: the 8-bit level's own colour
     }
     return out;
   }
@@ -68,13 +122,10 @@
     return { black, white: white <= black ? Math.min(full, black + 1) : white };
   }
 
-  // ---- levels per mode, stored as fractions of the mode's full scale: a stored 8-bit white never
-  // saturates the raw view, a 12-bit black never zeroes the JPEG. `stored` is the page's display record.
+  // The overview and full frame each remember their levels as fractions of full scale.
   function storedLevels(stored, mode, full) {
     const f = stored && stored.levels && stored.levels[mode];
     if (f && Number.isFinite(f.black) && Number.isFinite(f.white)) return levels(f.black * full, f.white * full, full);
-    // before levels were per mode: the JPEG's own black and white, in counts of 255
-    if (mode === "mjpeg" && stored && stored.black !== undefined) return levels(stored.black, stored.white ?? 255, 255);
     return { black: 0, white: full };
   }
   function storeLevels(stored, mode, black, white, full) {
@@ -82,7 +133,7 @@
     return { ...was, [mode]: { black: l.black / full, white: l.white / full } };
   }
 
-  // ---- the raw frame (/api/devices/<name>/frame.raw: uint16 LE row-major, geometry, full scale and tag in headers)
+  // ---- the raw frame (relay pixels: uint16 LE row-major, geometry, full scale and tag in headers)
   const ASSUMED_FULL = 4095;
   // What a poll's answer means, raw or JPEG: 200 a frame, 304 nothing new (never an error), anything else the error.
   const rawAnswer = (status) => (status === 200 ? "frame" : status === 304 ? "same" : "error");
@@ -137,27 +188,13 @@
     return { data: out, width: ow, height: oh };
   }
 
-  // The page's words for the mode: the source note, the hint, the value word, and whether
-  // MJPG1's image_counter chip means anything (in raw mode it does not, and is hidden).
-  const HINTS = {
-    mjpeg: "The 8-bit stream, stretched in this browser: nothing is written to the camera.",
-    raw: "The camera's 16-bit frame, levels applied in this browser; nothing is written to the camera. Raw is the driver's frame: no background subtracted, rotate / flip applied here.",
-  };
-  function modeWords(raw, s = {}) {
-    if (!raw) return { note: "", hint: HINTS.mjpeg, value: "level", counterChip: true, overlays: true };
+  // Sensor counts, transform and overlay availability for the frame drawn.
+  const RAW_HINT = "The camera's 16-bit frame, levels applied in this browser; nothing is written to the camera. Raw is the driver's frame: no background subtracted, rotate / flip applied here.";
+  function modeWords(s = {}) {
     const full = s.assumed ? `${ASSUMED_FULL} · full scale assumed` : s.full ? `full scale ${s.full}` : "";
     const known = s.transform !== undefined && Object.prototype.hasOwnProperty.call(TRANSFORMS, s.transform);
     const how = !known ? "rotate / flip unknown: the driver's frame as is, overlays hidden" : s.transform === "None" ? "" : `${s.transform} applied`;
-    return { note: [how, full].filter(Boolean).join(" · "), hint: HINTS.raw, value: "counts", counterChip: false, overlays: known };
-  }
-
-  // The image in image pixels (MJPG1's ArraySize): the IOC's size when it agrees with
-  // the JPEG's shape (ffmpegServer scales a large frame by ONE factor, each side
-  // rounded), else the JPEG's own. The JPEG is stretched over it. A raw frame is its true size.
-  function imageSize(fw, fh, trueW, trueH, raw = false) {
-    if (raw || !trueW || !trueH) return [fw, fh];
-    const ok = (s) => s <= 1 + 1e-9 && Math.abs(trueW * s - fw) <= 1.5 && Math.abs(trueH * s - fh) <= 1.5;
-    return ok(fw / trueW) || ok(fh / trueH) ? [trueW, trueH] : [fw, fh];
+    return { note: [how, full].filter(Boolean).join(" · "), hint: RAW_HINT, value: "counts", overlays: known };
   }
 
   // ---- the view: view = image * scale + offset (CSS pixels in the viewport)
@@ -165,6 +202,15 @@
   const toImage = (v, x, y) => [(x - v.ox) / v.scale, (y - v.oy) / v.scale];
   const FIT_MARGIN = 16, MAX_ZOOM = 40;
   const fitScale = (vw, vh, iw, ih) => (!iw || !ih ? 1 : Math.max(0.01, Math.min((vw - 2 * FIT_MARGIN) / iw, (vh - 2 * FIT_MARGIN) / ih)));
+
+  // The box at 1:1: the image at its own size and the fit margin round it (on the narrower side as needed), in
+  // the frame's shape.
+  const nativeBox = (iw, ih) => { const h = ih + 2 * FIT_MARGIN * Math.max(1, ih / iw); return [h * iw / ih, h]; };
+
+  // Keep the measured non-image space and account for the browser frame at the screen edges.
+  function windowFor(box, viewport, outer, available) {
+    return box.map((size, i) => Math.round(Math.min(available[i], outer[i] - viewport[i] + size) - outer[i]));
+  }
 
   function fit(vw, vh, iw, ih) {
     const scale = fitScale(vw, vh, iw, ih);
@@ -239,10 +285,24 @@
     return { enabled: !busy, why: busy ? "a write is in flight" : why };
   }
 
-  // The image chip: role image_counter's verdict (the image's own freshness, by MJPG1's counter).
-  function imageChip(word) {
-    const text = word === "live" ? "image live" : word === "stale" ? "image stale" : `image ${word || "unknown"}`;
-    return { text, word: word || "unknown" };
+  // ---- a crosshair's look (OVER1:n:, issue 1589): the page shows each arm's radius, half the size the IOC stores
+  // (SizeX / SizeY span the whole cross), and one colour for its three bytes
+  const radius = (size) => (typeof size === "number" && Number.isFinite(size) ? size / 2 : null);
+  // A radius typed → the size written: twice it, whole; empty, junk or negative is null (unsent).
+  function sizeOf(raw) {
+    const t = String(raw ?? "").trim(), r = Number(t);
+    return t !== "" && Number.isFinite(r) && r >= 0 ? Math.round(2 * r) : null;
+  }
+  function radiusWrites(role, size, centre) {
+    if (!Number.isInteger(centre) || !Number.isInteger(size) || size < 0) return [];
+    // ADCore keeps the last-written position mode. Anchor Center before Size so
+    // a rejected second put cannot leave the reference mark displaced.
+    return [[role.replace(/_s([xy])$/, "_$1"), centre], [role, size]];
+  }
+  // #rrggbb (a colour input's value) → [r, g, b]; anything else null (the inverse of crosshairColour).
+  function rgbOf(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? "").trim());
+    return m ? [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16)) : null;
   }
 
   // The device's errors: every role the module calls `error`, by label.
@@ -263,11 +323,6 @@
     const hist = iocHist || [], off = notComputed(histogramOn, "histogram"), lo = histMin || 0;
     return { values: off ? [] : hist, lo, step: ((histMax || hist.length) - lo) / (hist.length || 1), empty: off || false };
   }
-  // A raw answer is drawn when its ETag (the representation: the counter and the full scale) is not the one
-  // drawn last; an answer with no tag or no ETag is always drawn.
-  const rawIsNew = (etag, lastEtag, tag) => tag === null || etag === null || etag !== lastEtag;
-  // A JPEG answer is decoded when its X-Frame-Tag (the bytes' checksum) is not the one drawn last; no tag, always.
-  const jpegIsNew = (tag, lastTag) => tag === null || tag !== lastTag;
   // A poll's conditional headers: If-None-Match the held ETag, none while nothing is held.
   const ifNoneMatch = (etag) => (etag ? { "If-None-Match": etag } : {});
   // One write list at a time for the whole page (the rail and the image's edits): a call while one runs
@@ -298,18 +353,6 @@
     return Promise.race([work(ctl.signal), deadline]).finally(() => clearTimeout(timer));
   };
 
-  // One ask of a raw-frame route (the camera page's Raw view, the loop page's frame): null for "nothing new"
-  // (304), [ETag, the decoded frame] for a frame; a refusal throws the route's own detail. `ask` is fetch.
-  async function fetchRaw(ask, url, etag, signal) {
-    const r = await ask(url, { cache: "no-store", headers: ifNoneMatch(etag), signal });
-    const answer = rawAnswer(r.status);
-    if (answer === "same") return null;
-    if (answer === "error") { let d = `answered ${r.status}`; try { d = (await r.json()).detail || d; } catch (_) { /* not JSON */ } throw new Error(d); }
-    const h = (k) => r.headers.get(k);
-    const f = decodeRaw(await r.arrayBuffer(), { width: h("X-Frame-Width"), height: h("X-Frame-Height"), fullScale: h("X-Frame-Full-Scale"), tag: h("X-Frame-Tag") });
-    if (!f.ok) throw new Error(f.why);
-    return [h("ETag"), f];
-  }
   // Values through a colour table (lut()'s, three bytes a level) into RGBA pixels; a value past the full scale is drawn as the full scale.
   function paint(values, full, table, px) {
     for (let i = 0, j = 0; i < values.length; i++, j += 4) {
@@ -335,10 +378,16 @@
     return `#${hex2(r)}${hex2(g)}${hex2(b)}`;
   }
 
+  // A full-only camera refuses the default overview. Raw stays an explicit operator choice.
+  function relayMessage(reason, status, raw) {
+    if (status === 403 && !raw) return (reason || "Overview unavailable") + " · Select Raw to request the full frame.";
+    return reason;
+  }
+
   // Use the relay's clock for exposure age and the browser's monotonic clock for elapsed time.
   function relayFrameAge(frame, now) {
     return frame.age + (now - frame.receivedAt) / 1000;
   }
 
-  Object.assign(rules, { overviewGeometry, crosshairColour, relayFrameAge, MAPS, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, fetchRaw, paint, transformName, transformFrame, modeWords, imageSize, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, imageChip, alarms, hazards, notComputed, histogramPlot, rawIsNew, jpegIsNew, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
+  Object.assign(rules, { overviewGeometry, crosshairColour, relayMessage, relayFrameAge, MAPS, LABVIEW, NI_BINARY, knownMap, radius, sizeOf, radiusWrites, rgbOf, nativeBox, windowFor, FIT_MARGIN, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, paint, transformName, transformFrame, modeWords, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, alarms, hazards, notComputed, histogramPlot, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
 })(typeof module === "object" ? module.exports : (window.GeecsCameraRules = {}));

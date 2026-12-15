@@ -6,7 +6,10 @@ from typing import Any
 
 import pytest
 
+from geecs_control_room.screens import KIT_STATE
 from tests._node import call_all, needs_node
+
+KIT = KIT_STATE  # the module's words → the kit's states, as the page reads them
 
 UP = {"value": 1.0, "connected": True, "severity": "NO_ALARM", "alarmStatus": 0}
 ENTRY = {
@@ -186,6 +189,26 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ("alarms: a per-axis device's own records, in the block above its panes", "alarmed", [OWN, None, True], ["state"]),
     ("alarms: an axis pane leaves the device's own records out", "alarmed", [OWN, "x", False], ["actuator"]),
     ("alarms: the device's own block, the module silent", "alarmed", [{"ok": False, "roles": {}}, None, True], []),
+    # the compact rail (the camera page, issue 1589): a label struck through on any value shown not worn `ok`
+    ("dead: live is not struck", "deadField", [[["set", "live"], ["now", "live"]], KIT], {"dead": False, "why": ""}),
+    ("dead: a stale now strikes, named", "deadField", [[["set", "live"], ["now", "stale"]], KIT], {"dead": True, "why": "now: stale"}),
+    ("dead: an unnamed word alone", "deadField", [[["", "not answering"]], KIT], {"dead": True, "why": "not answering"}),
+    ("dead: off is struck", "deadField", [[["", "off"]], KIT], {"dead": True, "why": "off"}),
+    ("dead: no word is unknown", "deadField", [[["", None]], KIT], {"dead": True, "why": "unknown"}),
+    # its set and now: shown only once they have disagreed for half a second
+    ("apart: within the tolerance agrees", "disagree", [0.02, 0.02001, 0.001, True], False),
+    ("apart: past the tolerance", "disagree", [1000000, 1000, 0, True], True),
+    ("apart: float noise is no disagreement", "disagree", [0.1 + 0.2, 0.3, 0, True], False),
+    ("apart: a tolerance not known judges nothing", "disagree", [1.0, 1.5, None, True], False),
+    ("apart: no setpoint of its own never", "disagree", [5, 6, 0, False], False),
+    ("apart: an unread value never", "disagree", [5, None, 0, True], False),
+    ("apart: text by its words", "disagree", ["Overlay 1", "Overlay 2", 0, True], True),
+    ("apart: same text agrees", "disagree", ["Overlay 1", "Overlay 1", 0, True], False),
+    ("held: agreeing is nothing", "heldApart", [None, False, 1000], {"since": None, "show": False}),
+    ("held: a new disagreement starts the hold", "heldApart", [None, True, 1000], {"since": 1000, "show": False}),
+    ("held: not yet half a second", "heldApart", [1000, True, 1499], {"since": 1000, "show": False}),
+    ("held: half a second shows it", "heldApart", [1000, True, 1500], {"since": 1000, "show": True}),
+    ("held: agreeing again clears it", "heldApart", [1000, False, 3000], {"since": None, "show": False}),
 ]  # fmt: skip
 
 

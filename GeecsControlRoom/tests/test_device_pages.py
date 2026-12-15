@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 import httpx
@@ -500,3 +501,42 @@ def test_a_loop_pages_analysis_is_the_live_analysis_its_row_names(settings: Sett
     assert loop_extras(settings, "supply", "stab", body) == {"frame": None, "analysis": None}  # another kind  # fmt: skip
     (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], analysis: gone}\n')  # fmt: skip
     assert loop_extras(settings, "loop", "stab", body) == {"frame": None, "analysis": None}  # files refused: the page still draws  # fmt: skip
+
+
+def test_a_cameras_crosshairs_are_its_own_groups_on_a_compact_rail(settings: Settings, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """#1589: each served crosshair is a group of its own (shown, name, x, y, the radii, one colour picker, shape), off the rail's Crosshairs group; the rail is compact; the LabVIEW maps are offered."""
+    fields = {"use": "bit", "name": "setpoint", "x": "setpoint", "y": "setpoint", "sx": "setpoint", "sy": "setpoint", "r": "setpoint", "g": "setpoint", "b": "setpoint", "shape": "enum"}  # fmt: skip
+    roles = [{"role": f"crosshair1_{f}", "axis": None, "label": f"crosshair 1 {f}", "type": t, "writePv": f"OVER1:1:{f}"} for f, t in fields.items()]  # fmt: skip
+    roles.append({"role": "exposure", "axis": None, "label": "exposure", "type": "setpoint", "writePv": "cam1:AcquireTime"})  # fmt: skip
+    plain = _body
+    monkeypatch.setattr(sys.modules[__name__], "_body", lambda name: plain(name) | ({"roles": roles} if name == "Cam1" else {}))  # fmt: skip
+    with _room(settings) as c:
+        html = c.get("/device/camera/Cam1").text
+    assert 'id="camera" data-compact' in html
+    assert "<h4>Crosshair 1</h4>" in html and "<h4>Crosshair 2</h4>" not in html
+    # every group folds, open at load, and so do the readings: the family's, the crosshair's and the page's own
+    for fold in ('<details class="group fold" data-roles=', 'data-title="Acquisition" data-hue="1" open>', '<details class="group fold crosshair" data-hue="3" data-crosshair="1" open>', '<details class="group fold camera-roi" data-hue="4" open>', '<details class="group fold display" data-hue="5" hidden open>', '<details class="fold stats" open>'):  # fmt: skip
+        assert fold in html, fold
+    assert re.search(r'id="heartbeat">[^<]*</span>\s*<button class="btn sm ghost fold-all" type="button" id="fold-all" aria-controls="camera">Collapse all</button>\s*<button class="btn sm ghost fit-window" type="button" id="fit-window"[^>]*>Fit window</button>\s*<button class="btn sm ghost pop-out" type="button" id="pop-out" data-url="/device/camera/Cam1\?window=1"[^>]*>Pop out</button>\s*</header>', html)  # fmt: skip
+    # the pop-out window is the same page with `popout` on <body>
+    with _room(settings) as c:
+        assert (
+            '<body class="kit popout"' in c.get("/device/camera/Cam1?window=1").text
+            and '<body class="kit"' in html
+        )
+    assert (
+        "<h4>Crosshairs</h4>" not in html
+    )  # the family's group: every role of it drawn by the page
+    for drawn in ('id="c-xh1-x"', 'id="c-xh1-name"', 'data-radius-role="crosshair1_sx"', 'data-radius-role="crosshair1_sy"', 'data-colour="1"', 'data-role="crosshair1_shape"', 'type="checkbox" id="c-xh1-use"'):  # fmt: skip
+        assert drawn in html, drawn
+    assert (
+        len(re.findall(r'<input [^>]*data-role="crosshair1_x"', html)) == 1
+    )  # one control: never also on the rail
+    assert (
+        '<label for="c-xh1-x">x ' in html
+    )  # the group names the crosshair: its fields say only what they are
+    assert (
+        '<option value="enhance_low">' in html
+        and '<option value="white_blue_yellow">' in html
+        and '<option value="binary">binary (NI)</option>' in html
+    )

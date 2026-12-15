@@ -256,18 +256,47 @@ It stays offline until its layout entry is enabled. Hiding the panel releases it
 A camera's page (`/device/camera/<name>`, from the home's camera picker)
 shows its image with the acquisition controls, crosshairs, the analysis ROI,
 the lineouts and the histogram beside it. Its controls are every device
-page's: **Acquisition** (Stop / Start, exposure, period, gain, trigger mode),
-**Crosshairs** and **Analysis ROI**, each setting with `set` and `now` under
-it (see [A setting and the numbers under it](#a-setting-and-the-numbers-under-it)),
-and the readings above the image. Two blocks are the camera's own: the
-**camera ROI**, whose four fields you edit together and apply behind a
-dialog (it changes what every scan with this camera saves), and the
-**display** (colour map, scale, levels), which is yours alone and writes
-nothing. Cameras with a configured overview open directly on the relay at up to 1 Hz.
+page's: **Acquisition** (Stop / Start, exposure, period, gain, trigger mode)
+and **Analysis ROI**, and the readings above the image. A setting's `set` and `now` (see
+[A setting and the numbers under it](#a-setting-and-the-numbers-under-it))
+appear on one line under it only once they have disagreed for half a
+second, a move still under way or a value the camera clamps; while they
+agree, the field alone shows the value. The camera page shows no dot or state
+word beside a value: a setting's name is struck through while any value
+it shows is not live (stale, not answering, unreachable, off or in
+error), and hovering the name says which and why. Each crosshair has a
+group of its own: shown, name, x and y, the x and y **radius** (half the
+cross's full span), its colour, picked in one control, and its shape
+(cross or rectangle). Each is stored in the camera's IOC, so every viewer
+sees the same crosshairs and they survive a restart. Two blocks are the
+camera's own: the **camera ROI**, whose four fields you edit together and
+apply behind a dialog (it changes what every scan with this camera
+saves), and the **display** (colour map, scale, levels), which is yours
+alone and writes nothing. Each block has its own colour, and each, like
+the readings above the image, closes from the arrow by its name, or all at once from **Collapse all**
+beside the camera's name; they open again on the next visit. The image's box takes the frame's own shape, so no empty band
+surrounds it; **1:1** shows every pixel at 100 %, the box growing to the
+image's own size (the page scrolls where the window is smaller), and
+**Fit**, a double click or zooming out brings it back to the window. **Pop out** opens the camera alone in a small window of its
+own, about LabVIEW's size: the image and its controls, every group but
+Acquisition closed, the rest of the site out of the way (one window per
+camera). It has no Operator box: it writes under the name on the main
+page. The zoom buttons never move the window: size it by its corner, or
+zoom the image with the scroll wheel (or 1:1) to the size you want and
+press **Fit window** to fit the window around the image at that zoom, up
+to the available screen size. Use **Full screen** or **F** to fill the
+monitor with the image. Escape returns to the camera page.
+
+The colour maps include GEECSplotter's LabVIEW tables, *enhance low* and
+*white–blue–yellow* (the same ones the Data Portal offers), and NI Vision's
+*binary* palette, as in the LabVIEW camera displays: each 8-bit level its
+own colour, 15 colours repeating, 0 black and 255 white, for thresholded
+and labelled images.
+
+Cameras with a configured overview open directly on the relay at up to 1 Hz.
 Each overview pixel shows the peak in its sensor bin. The first frame sets white
 at its 99.9th percentile on each visit until you save a level. Edit **White** to choose a fixed level; the browser
-remembers it for this camera across reloads. Overview, full Raw and MJPEG have
-separate saved levels. Cameras without an overview use the IOC's MJPEG display.
+remembers it for this camera across reloads. Overview and full Raw have separate saved levels. A camera without a relay mapping shows **image unavailable**. If the relay refuses an overview, the page shows its reason. Select **Raw** to request a full frame if the camera offers it.
 
 ### Raw view
 
@@ -279,12 +308,10 @@ Tick **Raw** in the image header to see the camera's own frame instead: its
 sensor counts, at full precision, with the colour map, scale and levels applied
 in your browser. Untick it to go back. The full Raw selection lasts until you leave the page. When a relay is configured, Raw and the loop's
 camera display fetch full frames directly from the camera host. A busy relay
-shows its refusal on the page. Other cameras use the Control Room frame route.
+shows its refusal on the page.
 
 **What Raw shows.** The frame as the camera driver produced it, before the
-IOC rotates or flips it and before any background is subtracted. "Raw"
-means exactly that: a background you see in the MJPEG view is not removed
-here. The page applies the camera's rotate / flip setting itself, so the
+IOC rotates or flips it and before any background is subtracted. The page applies the camera's rotate / flip setting itself, so the
 crosshairs, the analysis ROI and the cursor sit on the same pixels in both
 views, and toggling keeps your zoom. When that setting is one the page does
 not know, it draws the frame as the driver sent it, hides the overlays and
@@ -293,9 +320,7 @@ The note beside the toggle also names a rotation in use (`Rot90 applied`)
 and the camera's full scale (`full scale 4095`); `4095 · full scale
 assumed` means the camera did not report one.
 
-**Rate.** Raw refreshes at most twice a second, and every viewer of a
-camera shares the one frame the server read, so opening more raw views does
-not load the camera. The chip at the right of the header reads `new
+**Rate.** Raw requests up to two frames per second. Each visible viewer uses a relay stream and its own share of the host’s network bandwidth. The relay shares its camera subscription and frame encoding across viewers. The chip at the right of the header reads `new
 frames/s`: how many new frames the page received over the last two
 seconds. It is not the camera's rate: the page asks twice a second, so it
 reads at most `2.0`, whatever the camera runs at. A camera triggered at 1 Hz
@@ -303,12 +328,12 @@ reads `1.0` (sometimes `1.5`, as frames fall either side of the window), and
 a stopped camera reads `0.0` even though the page keeps asking. Raw is for the lab network; a full-size frame is a few
 megabytes.
 
-**Levels.** In Raw the black and white inputs, the cursor readout and the
+**Levels.** In Raw the black and white inputs, the cursor readout (the
+position and value in the image's bottom-left corner as you hover) and the
 histogram are in counts of the camera's full scale (0–4095 for a 12-bit
 camera), not 0–255. The histogram plot in Raw is the whole raw frame's,
 counted in your browser, so it ignores the IOC's histogram setting and
-range. Overview plots the bin peaks. The MJPEG view plots the IOC's histogram as before. Each view keeps its own levels: what you set in Raw
-does not change the MJPEG view's, and the other way round. **Auto levels**
+range. Overview plots the bin peaks. Overview and full Raw remember their levels independently. **Auto levels**
 puts black and white at the 0.1 and 99.9 percentiles of the frame, and with
 **every frame** ticked it does that on each new frame.
 
