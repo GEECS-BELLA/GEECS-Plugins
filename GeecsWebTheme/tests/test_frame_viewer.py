@@ -27,3 +27,20 @@ console.log(JSON.stringify([Array.from(rgba),
     assert pixels == [1, 2, 3, 255, 51, 52, 53, 255, 51, 52, 53, 255, 0, 0, 0, 0]
     assert point == [12, 9]
     assert unknown is None
+
+
+@pytest.mark.skipif(not node_available(), reason="node is not installed")
+def test_a_picker_is_filled_in_order_and_keeps_a_known_choice() -> None:
+    """paletteOptions: every palette as an option, labelled, in order; a remembered map kept, a renamed one (NI's binary) followed to its new name, an unknown one the default."""
+    program = """
+globalThis.Option = function (text, value) { this.text = text; this.value = value; };
+const v = require(process.argv[1]);
+const select = () => ({ options: [], value: "", replaceChildren(...o) { this.options = o; } });
+const kept = select(), renamed = select(), unknown = select();
+v.paletteOptions(kept, "ni_binary"); v.paletteOptions(renamed, "binary"); v.paletteOptions(unknown, "no such map");
+console.log(JSON.stringify({ options: kept.options.map((o) => [o.value, o.text]), kept: kept.value, renamed: renamed.value, unknown: unknown.value, ids: v.paletteNames }));
+"""
+    got = json.loads(subprocess.check_output(["node", "-e", program, str(static_dir() / "frame-viewer.js")], text=True))  # fmt: skip
+    assert [value for value, _ in got["options"]] == got["ids"]
+    assert ["ni_binary", "binary (NI)"] in got["options"] and got["kept"] == "ni_binary"
+    assert got["renamed"] == "ni_binary" and got["unknown"] == got["ids"][0]

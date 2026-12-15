@@ -57,6 +57,7 @@ nav:
       - Control views:
           - Operator screens (GeecsScreens): web_services/screens.md
           - Control Room: web_services/control_room.md
+          - Camera viewers: web_services/camera_viewers.md
           - Authoring screens and policy: geecs_canopy/authoring.md
 
   # Purpose-grouped tabs. Each group opens on its section-index landing

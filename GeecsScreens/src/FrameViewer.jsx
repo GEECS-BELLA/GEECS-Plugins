@@ -5,7 +5,7 @@ import '../../GeecsWebTheme/geecs_web_theme/static/frame_relay_client.js';
 export function FrameViewer({camera, offline, endpoint, orientation}) {
   const canvas = useRef(null), viewer = useRef(null);
   const [frame, setFrame] = useState(null), [status, setStatus] = useState('Waiting for frame');
-  const [palette, setPalette] = useState('viridis'), [levels, setLevels] = useState(null);
+  const [palette, setPalette] = useState(window.GeecsFrameViewer.DEFAULT_PALETTE), [levels, setLevels] = useState(null); // every viewer's default
   const [age, setAge] = useState(0), [scaleMode, setScaleMode] = useState('linear');
   const navigation = useRef({factor:1, x:0.5, y:0.5}), drag = useRef(null);
   const redraw = useRef(null), projection = useRef(null), cursor = useRef(null), readout = useRef(null);
@@ -123,7 +123,7 @@ export function FrameViewer({camera, offline, endpoint, orientation}) {
       onPointerDown={e=>{if (e.button===0) { drag.current={...locate(e), id:e.pointerId}; e.currentTarget.setPointerCapture(e.pointerId); }}}
       onLostPointerCapture={()=>{drag.current=null;}} onPointerLeave={()=>{cursor.current=null; inspect();}} hidden={!frame || !table} aria-label={camera+' intensity image'}/></div>
     <div className="frame-tools"><label>Palette <select value={palette} onChange={e=>setPalette(e.target.value)}>
-      {rules.paletteNames.map(name=><option key={name}>{name}</option>)}</select></label>
+      {rules.PALETTES.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
       <label>Scale <select value={scaleMode} onChange={e=>setScaleMode(e.target.value)}>
         {['linear','sqrt','log'].map(mode=><option key={mode}>{mode}</option>)}</select></label>
       {['black','white'].map(key=><label key={key}>{key==='black'?'Black':'White'} <input type="number" min="0" max={frame?.full}

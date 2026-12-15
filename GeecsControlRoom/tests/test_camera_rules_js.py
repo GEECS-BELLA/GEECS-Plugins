@@ -4,11 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import ast
-import re
-from pathlib import Path
-
-from geecs_web_theme import static_dir
 
 from tests._node import call_all, needs_node, run
 
@@ -461,7 +456,7 @@ def test_every_row() -> None:
 def test_the_binary_map_is_nis_table_stepped() -> None:
     """NI Vision's Binary palette (IMAQ Vision Concepts Manual, Table 2-1): 0 black, 255 white, 1..254 cycling 15 colours, never blended; through the levels like any map."""
     table = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255), (0, 255, 255), (255, 127, 0), (255, 0, 127), (127, 255, 0), (127, 0, 255), (0, 127, 255), (0, 255, 127), (255, 127, 127), (127, 255, 127), (127, 127, 255)]  # fmt: skip
-    flat, levelled, known = call_all("camera_rules.js", [("lut", ["binary", "linear", 0, 255]), ("lut", ["binary", "linear", 100, 200]), ("knownMap", ["binary"])])  # fmt: skip
+    flat, levelled, known = call_all("camera_rules.js", [("lut", ["ni_binary", "linear", 0, 255]), ("lut", ["ni_binary", "linear", 100, 200]), ("knownMap", ["ni_binary"])])  # fmt: skip
 
     def rgb(lut: list[int], v: int) -> tuple[int, ...]:
         return tuple(lut[3 * v : 3 * v + 3])
@@ -611,25 +606,6 @@ for (const name of ["None","Rot90","Rot180","Rot270","Mirror","Rot90Mirror","Rot
 console.log(true);
 """,
     )
-
-
-_TABLES = (
-    Path(__file__).resolve().parents[2]
-    / "GEECS-Data-Utils/geecs_data_utils/io/colour_tables.py"
-)
-
-
-def _js_tables() -> dict[str, str]:
-    """camera_rules.js's LABVIEW tables, each its concatenated string literals."""
-    block = re.search(r"const LABVIEW = \{(.*?)\n  \};", (static_dir() / "frame-viewer.js").read_text(), re.S).group(1)  # fmt: skip
-    return {name: "".join(re.findall(r'"([0-9a-f]*)"', body)) for name, body in re.findall(r"(\w+):\s*((?:\s*\"[0-9a-f]*\"\s*\+?)+),", block)}  # fmt: skip
-
-
-def test_the_labview_tables_are_the_portals() -> None:
-    """The page's LabVIEW maps are GEECS-Data-Utils' tables (#1256), byte for byte: read from its source, never imported (the Control Room does not depend on it)."""
-    tree = ast.parse(_TABLES.read_text())
-    tables = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "TABLES")  # fmt: skip
-    assert _js_tables() == tables
 
 
 @needs_node

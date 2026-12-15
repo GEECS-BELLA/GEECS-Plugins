@@ -42,6 +42,27 @@ def test_the_renderer_knows_them_by_name(name: str) -> None:
     assert tuple(drawn[0, 0]) == first
 
 
+def test_ni_binary_is_nis_table_stepped_over_the_levels() -> None:
+    """NI Vision's Binary palette: 0 black, 255 white, 1..254 cycling the 15 colours; matplotlib's own binary untouched."""
+    levels = colour_tables.ni_binary_levels()
+    rgb = [tuple(round(c * 255) for c in level) for level in levels]
+    assert len(rgb) == 256 and rgb[0] == (0, 0, 0) and rgb[255] == (255, 255, 255)
+    assert (
+        rgb[1:16] == list(colour_tables.NI_BINARY)
+        and rgb[16] == colour_tables.NI_BINARY[0]
+    )
+    assert safe_cmap("ni_binary") == "ni_binary"
+    import matplotlib as mpl
+
+    assert tuple(round(c * 255) for c in mpl.colormaps["binary"](0)[:3]) == (
+        255,
+        255,
+        255,
+    )
+    drawn = np.asarray(Image.open(io.BytesIO(to_display_png(np.array([[0.0, 1.0 / 255, 1.0]]), cmap="ni_binary", plo=0, phi=100))))  # fmt: skip
+    assert [tuple(px) for px in drawn[0]] == [(0, 0, 0), (255, 0, 0), (255, 255, 255)]
+
+
 def test_registering_twice_is_harmless() -> None:
     colour_tables.register()
     colour_tables.register()

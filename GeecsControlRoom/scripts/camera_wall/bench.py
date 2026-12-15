@@ -218,7 +218,7 @@ async def run(args, stack):
             if "/frame/" in u
         )
         assert not any("/frame/" in u and u.startswith(room) for u in seen)
-        await page.get_by_label("Color map").select_option("viridis")
+        await page.get_by_label("Colour map").select_option("viridis")
         if args.screenshot:
             await page.locator(".camera-wall").screenshot(path=args.screenshot)
         await _check_overview(page, browser, room, tiles[0])
@@ -273,7 +273,7 @@ async def _inspect_each(page, client, tiles, seen):
     """Switch a saturated camera in place and verify the native corner count."""
     sliders = page.get_by_role("slider")
     assert await sliders.count() == len(tiles)
-    await page.get_by_label("Color map").select_option("grey")
+    await page.get_by_label("Colour map").select_option("grey")
     expected = ["4095"] * len(tiles)
     for index, tile in enumerate(tiles):
         url = tile["url"]

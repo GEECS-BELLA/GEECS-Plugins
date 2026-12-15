@@ -316,11 +316,11 @@ press **Fit window** to fit the window around the image at that zoom, up
 to the available screen size. Use **Full screen** or **F** to fill the
 monitor with the image. Escape returns to the camera page.
 
-The colour maps include GEECSplotter's LabVIEW tables, *enhance low* and
-*white–blue–yellow* (the same ones the Data Portal offers), and NI Vision's
-*binary* palette, as in the LabVIEW camera displays: each 8-bit level its
-own colour, 15 colours repeating, 0 black and 255 white, for thresholded
-and labelled images.
+The colour maps are every camera viewer's, opening on grey: the perceptual
+maps, GEECSplotter's LabVIEW tables (*enhance low*, *white–blue–yellow*) and
+NI Vision's *binary* palette, as in the LabVIEW camera displays. The list,
+what each map is and where it is defined are on
+[Camera viewers](camera_viewers.md).
 
 Cameras with a configured overview open directly on the relay at up to 1 Hz.
 Each overview pixel shows the peak in its sensor bin. The first frame sets white
