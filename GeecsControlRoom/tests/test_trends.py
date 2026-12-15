@@ -85,13 +85,14 @@ def test_a_family_with_trends_draws_a_host_per_trend_and_loads_plotly(settings: 
     hosts = re.findall(r'<article class="panel plot-panel trend" data-trend="([^"]*)"><header><span class="eyebrow">([^<]*)<', html)  # fmt: skip
     assert [title for _, title in hosts] == [
         "Value · z",
+        "Averaged error · z",
         "Actuator · z",
     ]  # a loop's page: a plot an axis
     lines = [json.loads(roles.replace("&#34;", '"')) for roles, _ in hosts]
-    assert [[r["role"] for r in t] for t in lines] == [["value_display", "setpoint_display"], ["actuator", "target"]]  # fmt: skip
-    assert lines[1][0] == {"role": "actuator", "label": "actuator", "units": "", "type": "readback"}  # fmt: skip
+    assert [[r["role"] for r in t] for t in lines] == [["value_display", "setpoint_display"], ["mean_error"], ["actuator", "target"]]  # fmt: skip
+    assert lines[2][0] == {"role": "actuator", "label": "actuator", "units": "", "type": "readback"}  # fmt: skip
     assert 'data-trends-url="/api/devices/x/trends"' in html
-    assert html.count('class="trend-plot"') == 2
+    assert html.count('class="trend-plot"') == 3
     # the viewer's window: the choices, the default pressed
     pressed = re.findall(r'data-window="(\d+)" aria-pressed="(\w+)">([^<]*)<', html)
     assert pressed == [
@@ -116,7 +117,7 @@ def test_a_family_without_trends_draws_none_and_loads_no_plotly(settings: Settin
 
 def test_a_trend_is_drawn_with_the_roles_the_device_serves() -> None:
     family = load_families()["loop_contract"]
-    specs = {r.name: {"label": r.label, "units": "mm" if r.name == "target" else None, "type": r.type} for r in family.roles if r.name not in ("actuator", "value_display", "setpoint_display")}  # fmt: skip
+    specs = {r.name: {"label": r.label, "units": "mm" if r.name == "target" else None, "type": r.type} for r in family.roles if r.name not in ("actuator", "value_display", "setpoint_display", "mean_error")}  # fmt: skip
     # a device whose panel row omits roles (the module's route then lists none of them): their lines are left out, and a
     # trend with no role left is dropped. An engine that merely does not serve a record still lists the role, unreachable.
     assert drawn_trends(family, specs) == [{"title": "Actuator", "roles": [{"role": "target", "label": "last target", "units": "mm", "type": "readback"}]}]  # fmt: skip
@@ -150,7 +151,7 @@ def test_the_route_subscribes_each_trend_pv_and_serves_its_history(settings: Set
     body = r.json()
     ms = now / 1e6
     assert (body["device"], body["to"], body["from"], body["now"]) == ("x", ms, ms - 120_000, ms)  # fmt: skip
-    assert set(body["roles"]) == {"value_display", "setpoint_display", "actuator", "target"}  # fmt: skip
+    assert set(body["roles"]) == {"value_display", "setpoint_display", "mean_error", "actuator", "target"}  # fmt: skip
     # oldest first, in milliseconds; an undefined record's null is a gap, and a sample without a time is dropped
     assert body["roles"]["value_display"] == {"pv": "bench:x:z:ValueDisplay_RBV", "state": "history", "why": None, "samples": [[ms - 3000, 1.25], [ms - 2000, 1.5], [ms - 1000, None]]}  # fmt: skip
     # an undefined record, a boolean and a word are no number: gaps, never zeros
@@ -158,9 +159,9 @@ def test_the_route_subscribes_each_trend_pv_and_serves_its_history(settings: Set
     assert body["roles"]["target"] == {"pv": "bench:x:z:Target_RBV", "samples": [], "state": "starting", "why": "not buffered until now"}  # fmt: skip
     # each PV subscribed, then read over the window, with the read key and nothing else
     posts = sorted(q.url.path for q in vole.asked if q.method == "POST")
-    assert posts == sorted(f"/vole/v1/pvs/subscribe/bench:x:z:{s}" for s in ("ValueDisplay_RBV", "SetpointDisplay_RBV", "Actuator_RBV", "Target_RBV"))  # fmt: skip
+    assert posts == sorted(f"/vole/v1/pvs/subscribe/bench:x:z:{s}" for s in ("ValueDisplay_RBV", "SetpointDisplay_RBV", "MeanError_RBV", "Actuator_RBV", "Target_RBV"))  # fmt: skip
     gets = [q for q in vole.asked if q.method == "GET"]
-    assert len(gets) == 4 and {q.method for q in vole.asked} == {"GET", "POST"}
+    assert len(gets) == 5 and {q.method for q in vole.asked} == {"GET", "POST"}
     assert all(dict(q.url.params) == {"from": str(now - 120 * _NS), "to": str(now), "maxPoints": str(trends.MAX_POINTS)} for q in gets)  # fmt: skip
     assert all(q.headers["x-api-key"] == "read-key" and not q.content for q in vole.asked)  # fmt: skip
     for pv in {
@@ -205,9 +206,9 @@ def test_vole_silent_or_refusing_is_words_per_role_never_an_error(settings: Sett
     )
     assert r.status_code == 200
     roles = r.json()["roles"]
-    assert len(roles) == 4 and all(v["samples"] == [] and v["state"] == "failed" and v["why"].startswith(why) for v in roles.values())  # fmt: skip
+    assert len(roles) == 5 and all(v["samples"] == [] and v["state"] == "failed" and v["why"].startswith(why) for v in roles.values())  # fmt: skip
     # the history is asked whatever the subscribe said
-    assert sorted(q.method for q in vole.asked) == ["GET"] * 4 + ["POST"] * 4
+    assert sorted(q.method for q in vole.asked) == ["GET"] * 5 + ["POST"] * 5
 
 
 def test_a_refused_subscribe_never_hides_a_history_and_any_2xx_is_an_answer(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
@@ -252,7 +253,12 @@ def test_only_the_roles_the_device_serves_are_asked(settings: Settings) -> None:
     vole = Vole()
     body = _device("loop_contract", omit=("actuator",))
     r = _room(settings, body, vole).get("/api/devices/x/trends?axis=z")
-    assert set(r.json()["roles"]) == {"value_display", "setpoint_display", "target"}
+    assert set(r.json()["roles"]) == {
+        "value_display",
+        "setpoint_display",
+        "mean_error",
+        "target",
+    }
     assert not any("Actuator" in q.url.path for q in vole.asked)
 
 
@@ -312,4 +318,4 @@ def test_a_shared_trend_is_the_devices_own_block_and_an_axiss_trend_its_panes(se
     assert 'src="/static/trend.js"' in html
     # the loop as it is: its trends are each axis's, so the device's own block asks for none
     assert trends.trend_pvs(_device("loop_contract"), None) == {}
-    assert set(trends.trend_pvs(_device("loop_contract"), "z")) == {"value_display", "setpoint_display", "actuator", "target"}  # fmt: skip
+    assert set(trends.trend_pvs(_device("loop_contract"), "z")) == {"value_display", "setpoint_display", "mean_error", "actuator", "target"}  # fmt: skip

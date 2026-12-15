@@ -988,7 +988,7 @@ async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
         < page.index('class="loop-right"')
     )  # the picture on the left, the tabs on the right
     # with a picture the trends are in the tabs: the first trend under Operate, the rest under Controller
-    assert page.index('data-pane="operate"') < page.index("Value · x") < page.index('data-pane="control"') < page.index("Actuator · x")  # fmt: skip
+    assert page.index('data-pane="operate"') < page.index("Value · x") < page.index('data-pane="control"') < page.index("Averaged error · x") < page.index("Actuator · x")  # fmt: skip
     assert '<span class="eyebrow">Cam1 · raw frame</span>' in page
     for script in ("/static/camera_rules.js", "/static/loop_rules.js", "/static/loop_frame.js"):  # fmt: skip
         assert f'src="{script}"' in page
