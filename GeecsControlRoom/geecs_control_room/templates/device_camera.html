@@ -1,10 +1,7 @@
 {#
   The camera page (GeecsControlRoom/CLAUDE.md § "The device pages"): device.html with the
   camera's component in `kind_component`, every role's table folded below.
-  The default is a 1 Hz binned relay overview where supported, otherwise this server's frame proxy
-  (/api/devices/<name>/frame.jpg: the JPEG the IOC's MJPEG server holds, at
-  the URL the module names for role `image`), or with Raw on, the driver's
-  16-bit frame (relay or frame.raw, before TRANS1 and PROC1) at
+  The camera host relay serves the binned overview at 1 Hz or full Raw at up to
   2 Hz, rotated / flipped here by role `transform`; colour map, levels and
   scale are this viewer's own, per mode. Crosshairs, the analysis ROI and the acquisition
   controls are family roles, each written through the module's put route
@@ -36,7 +33,7 @@
 #}{% extends "device.html" %}{% import "_panel.html" as P %}
 {% macro mine(role, id, label) -%}{% if role in specs %}{{ P.control(dict(specs[role], label=label), id) }}{% endif %}{%- endmacro %}
 {% macro crosshair(n) -%}{% set k = "crosshair%d_" % n %}{% set id = "c-xh%d-" % n %}
-{% if (k ~ "x") in specs %}<details class="group fold crosshair" data-crosshair="{{ n }}" open>
+{% if (k ~ "x") in specs %}<details class="group fold crosshair" data-hue="3" data-crosshair="{{ n }}" open>
   <summary><h4>Crosshair {{ n }}</h4></summary>
   <div class="row">{{ mine(k ~ "use", id ~ "use", "shown") }}{{ mine(k ~ "name", id ~ "name", "name") }}</div>
   <div class="row">{{ mine(k ~ "x", id ~ "x", "x") }}{{ mine(k ~ "y", id ~ "y", "y") }}</div>
@@ -47,15 +44,16 @@
 {%- endmacro %}
 {# the analysis ROI's own tools, inside its rail group (alone, should a family have no such group) #}
 {% macro roi_tools() -%}
-<div class="row roi-tools">
+<div {% if not relay %}hidden{% endif %}><div class="row roi-tools">
   <button class="btn sm" type="button" id="roi-full" disabled>Full frame</button>
   <label class="dim"><input type="checkbox" id="roi-show" checked> show on the image</label>
 </div>
-<div class="hint dim">Drag its edges on the image.</div>
+<div class="hint dim">Drag its edges on the image.</div></div>
 {%- endmacro %}
 {% macro roi(role, label) -%}
 <div class="field coord"><label for="c-{{ role }}">{{ label }}</label><input type="number" id="c-{{ role }}" data-roi-role="{{ role }}" step="1" disabled></div>
 {%- endmacro %}
+{% set relay = settings.frame_relays.get(name) %}
 {% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css">{% endblock %}
 {% block body_class %}{% if request.query_params.get("window") == "1" %} popout{% endif %}{% endblock %}
 {% block header_tools %}<button class="btn sm ghost fold-all" type="button" id="fold-all" aria-controls="camera">Collapse all</button>
@@ -66,13 +64,13 @@
 {% set XH = ("use", "name", "x", "y", "sx", "sy", "r", "g", "b", "shape") %}
 {# the crosshairs this device serves (crosshairN_x), however many its family has #}
 {% set xh = namespace(roles=[], ns=[]) %}{% for n in range(1, 10) if ("crosshair%d_x" % n) in specs %}{% set xh.ns = xh.ns + [n] %}{% for f in XH %}{% set xh.roles = xh.roles + ["crosshair%d_%s" % (n, f)] %}{% endfor %}{% endfor %}
-<div class="camera" id="camera" data-compact data-frame-url="{{ root }}/api/devices/{{ name | urlencode }}/frame.jpg" {% if settings.frame_relays.get(name) %}data-relay-url="{{ settings.frame_relays[name] }}" data-relay-source="{{ name }}"{% else %}data-raw-url="{{ root }}/api/devices/{{ name | urlencode }}/frame.raw"{% endif %} data-arrays-url="{{ root }}/api/devices/{{ name | urlencode }}/arrays">
+<div class="camera" id="camera" data-compact {% if relay %}data-relay-url="{{ relay }}" data-relay-source="{{ name }}"{% endif %} data-arrays-url="{{ root }}/api/devices/{{ name | urlencode }}/arrays">
   <aside class="rail panel-rail">
     {% set roi_group = panel.rail | selectattr("title", "equalto", "Analysis ROI") | list %}
     {% call(title) P.rail(panel, specs, skip=xh.roles, fold=true) %}{% if title == "Analysis ROI" %}{{ roi_tools() }}{% endif %}{% endcall %}
     {% if not roi_group %}<section class="group roi-tools">{{ roi_tools() }}</section>{% endif %}
     {% for n in xh.ns %}{{ crosshair(n) }}{% endfor %}
-    <details class="group fold camera-roi" open>
+    <details class="group fold camera-roi" data-hue="4" open>
       <summary><h4>Camera ROI</h4></summary>
       <div class="row">{{ roi("min_x", "x") }}{{ roi("min_y", "y") }}</div>
       <div class="row">{{ roi("size_x", "width") }}{{ roi("size_y", "height") }}</div>
@@ -84,7 +82,7 @@
       <div class="hint dim">The camera ROI changes what scans save; the analysis ROI does not. Camera writes are refused while a run holds the camera.</div>
     </details>
 
-    <details class="group fold display" open>
+    <details class="group fold display" data-hue="5" {% if not relay %}hidden{% endif %} open>
       <summary><h4>Display</h4></summary>
       <div class="row">
         <div class="field"><label for="cmap">Colour map</label>
@@ -101,7 +99,7 @@
         <label class="dim"><input type="checkbox" id="auto-live"> every frame</label>
         <button class="btn sm ghost" type="button" id="reset-levels">Reset</button>
       </div>
-      <div class="hint dim" id="levels-hint">The 8-bit stream, stretched in this browser: nothing is written to the camera.</div>
+      <div class="hint dim" id="levels-hint">Display levels apply in this browser.</div>
     </details>
     <div class="out" id="write-out" data-state="unknown" role="status"></div>
   </aside>
@@ -114,22 +112,22 @@
     <div class="alarms" id="alarms"></div>
 
     <article class="panel image">
-      <header>
+      <header {% if not relay %}hidden{% endif %}>
         <span class="eyebrow">image</span>
-        <label class="dim raw-toggle" title="Show the full-resolution sensor frame, at most 2 frames/s"><input type="checkbox" id="raw-mode" autocomplete="off"> Raw</label>
+        <label class="dim raw-toggle" title="Show the full-resolution sensor frame, at most 2 frames/s"><input type="checkbox" id="raw-mode" {% if not relay %}disabled{% endif %} autocomplete="off"> Raw</label>
         <span class="mono dim" id="raw-note"></span>
         <span class="mono dim" id="zoom-level"></span>
         <button class="btn sm ghost" type="button" id="zoom-fit">Fit</button>
         <button class="btn sm ghost" type="button" id="zoom-one">1:1</button>
-        <span class="chip" id="image-state" data-state="unknown">image unknown</span>
+        <button class="btn sm ghost" type="button" id="image-fullscreen" title="Full screen (F)">Full screen</button>
         <span class="mono dim" id="fps"></span>
       </header>
-      <div class="viewport" id="viewport"><canvas id="image" aria-label="live camera image"></canvas><span class="mono cursor-read" id="cursor"></span></div>
-      <div class="state" data-state="error" id="image-error" hidden><div class="t">No frame</div><div class="m mono" id="image-error-text"></div></div>
+      <div class="viewport" id="viewport" {% if not relay %}hidden{% endif %}><canvas id="image" aria-label="live camera image"></canvas><span class="mono cursor-read" id="cursor"></span></div>
+      <div class="state" data-state="error" id="image-error" {% if relay %}hidden{% endif %}><div class="t">{{ 'No frame' if relay else 'image unavailable' }}</div><div class="m mono" id="image-error-text">{% if not relay %}No frame relay is configured for {{ name }}.{% endif %}</div></div>
     </article>
 
     <details class="disc plots" id="plots">
-      <summary>Lineouts and histogram <span class="dim">click the image to move the lineout cursor</span></summary>
+      <summary>Lineouts and histogram {% if relay %}<span class="dim">click the image to move the lineout cursor</span>{% endif %}</summary>
       <div class="dbody">
         <div class="plot"><div class="plot-head"><span class="eyebrow">x lineout</span><span class="key t1">ROI average</span><span class="key t2">through cursor</span></div><canvas id="plot-x"></canvas></div>
         <div class="plot"><div class="plot-head"><span class="eyebrow">y lineout</span><span class="key t1">ROI average</span><span class="key t2">through cursor</span></div><canvas id="plot-y"></canvas></div>
@@ -153,4 +151,4 @@
   </div>
 </dialog>
 {% endblock %}
-{% block scripts %}{{ super() }}{% if device %}{% if settings.frame_relays.get(name) %}<script src="{{ root }}/static/frame_relay_client.js" defer></script>{% endif %}<script src="{{ root }}/static/camera.js" defer></script><script src="{{ root }}/static/camera_controls.js" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{{ super() }}{% if device %}{% if relay %}<script src="{{ root }}/static/frame_relay_client.js" defer></script>{% endif %}<script src="{{ root }}/static/camera.js" defer></script><script src="{{ root }}/static/camera_controls.js" defer></script>{% endif %}{% endblock %}

@@ -12,7 +12,7 @@
 .kit .plot-head .key::before{content:"";display:inline-block;width:10px;height:2px;margin-right:4px;vertical-align:middle;background:currentColor}
 .kit .plot-head .key.t1{color:var(--trace-1)}
 .kit .plot-head .key.t2{color:var(--trace-2)}
-.kit .device[data-kind="camera"]{max-width:none}
+.kit .device[data-kind="camera"],.kit .device[data-kind="wavefront"]{max-width:none}
 /* The Raw toggle and its note (the transform applied, the full scale; an unknown transform warns). */
 .kit .panel.image header .raw-toggle{display:inline-flex;align-items:center;gap:4px;font-size:12px}
 .kit .panel.image header #raw-note:empty{display:none}
@@ -35,22 +35,10 @@
 .kit #camera[data-compact] .field.dead>label,.kit #camera[data-compact] .live.dead>.k{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--muted)}
 .kit #camera[data-compact] .field.colour input[type="color"]{display:block;width:100%;height:26px;padding:1px;border:1px solid var(--rule);border-radius:var(--r);background:var(--surface)}
 .kit #camera[data-compact] .field.radius input{width:100%}
-/* The rail's groups fold (the kit's details.fold, open at load) and each is a block of its own colour, so the
-   eye finds a group before reading its heading: a faint tint of the group's hue over the surface and a left
-   edge in it. The hues are the theme's trace colours 3, 4, 5, 6 and 8, the ones no theme makes red (a red block
-   would read as an alarm); light and dark alike. A family group this page does not
-   name stays the muted hue. The readings strip above the image folds too. */
+/* The kit supplies the numbered fold tints. */
 .kit #camera .panel-rail{gap:10px}
-.kit #camera .panel-rail details.group.fold{--hue:var(--muted);padding:8px 10px;border-left:3px solid var(--hue);border-radius:var(--r);background:color-mix(in srgb,var(--hue) 7%,var(--surface))}
 .kit #camera .panel-rail details.group.fold>summary{width:100%}
-.kit #camera .panel-rail details.group.fold>summary::before{color:var(--hue)}
-.kit #camera .panel-rail details.group.fold>summary h4{margin:0;color:color-mix(in srgb,var(--hue) 65%,var(--ink))}
 .kit #camera .panel-rail details.group.fold:not([open])>summary{margin-bottom:0}
-.kit #camera .panel-rail details.group.fold[data-title="Acquisition"]{--hue:var(--trace-3)}
-.kit #camera .panel-rail details.group.fold[data-title="Analysis ROI"]{--hue:var(--trace-4)}
-.kit #camera .panel-rail details.group.fold.crosshair{--hue:var(--trace-5)}
-.kit #camera .panel-rail details.group.fold.camera-roi{--hue:var(--trace-6)}
-.kit #camera .panel-rail details.group.fold.display{--hue:var(--trace-8)}
 .kit #camera details.stats>summary .dim{font-size:12px}
 .kit #camera .panel-rail details.group.fold>summary::before{font-size:12px}
 @media (max-width:900px){.kit #camera .panel-rail>details.group.fold{flex:1 1 280px;align-self:flex-start}}
@@ -70,11 +58,9 @@
 .kit.popout main.device>form.picker,.kit.popout .roles-all,.kit.popout #pop-out{display:none}
 .kit.popout main.device{padding:6px}
 .kit.popout #camera{grid-template-columns:230px minmax(0,1fr);padding:8px}
-.kit.popout #camera .viewport.hug{max-height:max(200px,calc(100vh - 225px))}
 .kit.popout #camera .panel-rail{flex-direction:column;flex-wrap:nowrap;gap:6px}
 .kit.popout #camera .panel-rail>details.group.fold{flex:none;align-self:stretch}
 .kit.popout main.device > article.panel > header > span.dim:not(#heartbeat){display:none}
-@media (max-width:560px){.kit.popout #camera{grid-template-columns:minmax(0,1fr)}}
 /* The pop-out shows no top bar: the operator's name is the main page's (shared, device_writes.js keeps it in step)
    and the device's own header says live. */
 .kit.popout .topbar{display:none}
@@ -92,3 +78,13 @@ html:has(body.kit #camera){scrollbar-gutter:stable}
    a drag. */
 .kit .viewport .cursor-read{position:absolute;left:6px;bottom:6px;padding:1px 6px;border-radius:var(--r);background:var(--surface);color:var(--slate);font-size:11px;opacity:.85;pointer-events:none;white-space:nowrap}
 .kit .viewport .cursor-read:empty{display:none}
+
+.kit.popout main.device {height:100dvh;box-sizing:border-box;display:flex;flex-direction:column}
+.kit.popout main.device > article.panel {flex:1;min-height:0;display:flex;flex-direction:column}
+.kit.popout main.device header {white-space:nowrap;overflow:hidden;flex-wrap:nowrap}
+.kit.popout #camera {flex:1;min-height:0;grid-template-columns:230px minmax(0,1fr)}
+.kit.popout #camera .panel-rail {min-height:0;overflow:auto}
+.kit.popout #camera .pane {min-height:0;display:flex;flex-direction:column}
+.kit.popout #camera .panel.image {flex:1;min-height:0;display:flex;flex-direction:column}
+.kit.popout #camera .viewport {flex:1;min-height:0;height:auto;max-height:none;width:100%}
+.kit #camera .viewport:fullscreen {width:100vw;height:100vh;max-height:none}

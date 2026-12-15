@@ -132,8 +132,10 @@ the one place a role's record is named and `role_places` the one list of
 through them, never joining prefix, axis and suffix themselves. A shared
 role links only to shared roles, takes no axis in a binding, a put or a
 step, and a rail group or a trend is all shared or all per-axis. A family's
-`kind` is a registry kind or `feedback_loop`: a loop is a panel device only,
-with a page kind of its own, and its panel row alone may name a `camera`
+`kind` is a registry kind or one of three kinds of a panel device only, each
+with a page kind of its own: `live_analysis`, `wavefront_sensor` (a
+Shack-Hartmann sensor: an image as a camera serves one, none of the camera
+chain) and `feedback_loop`. A loop's panel row alone may name a `camera`
 (the device whose raw frame the loop's page draws its position and target
 on; it needs two axes, the frame's x and y) and an `analysis` (the live
 analysis it steers on, a device of the same file whose family is a
@@ -149,7 +151,7 @@ output's shape. The IOC names its values itself (`SampleLayout_RBV` beside
 `Sample_RBV`, which is `read: never`, read by the Control Room's own route).
 
 A role's `read` decides who reads it, and the camera's raw-frame roles
-(`ad_camera_chain.json`, the Control Room's Raw view) are the case that
+(`ad_camera_chain.json`, legacy CA camera roles) are the case that
 needs it. `ARR` (`NDStdArrays`, `USHORT`) sits on the driver's own port, so
 its frame is before `TRANS1` and before background subtraction:
 
@@ -159,11 +161,9 @@ its frame is before `TRANS1` and before background subtraction:
 | `raw_width`, `raw_height` | `ARR:ArraySize0_RBV`, `ArraySize1_RBV` | `readback`, expert | `on_request` |
 | `raw_counter` | `ARR:ArrayCounter_RBV` | `counter`, expert | `on_request` |
 
-`raw_frame` is `read: never` because a frame is never JSON: the module's
-bridge never reads it, the Control Room's `frame.raw` route reads it by
-this role name, and the Control Room's `/arrays` serves `on_request` roles
-**of type `array`** only, so `never` keeps a 10 MB frame out of it (no new
-role type: a `frame` type with `on_request` would land it there). The three
+`raw_frame` is `read: never`. The module bridge leaves its pixels alone,
+and the Control Room’s `/arrays` route serves only `on_request` roles of
+type `array`. Browsers obtain camera frames from the host relay. The three
 scalars are `on_request`, never `monitor`: the module judges and
 subscribes only `monitor` roles, so none of the four is judged or
 subscribed on Hare, the device's state does not depend on `ARR` (an `ARR`

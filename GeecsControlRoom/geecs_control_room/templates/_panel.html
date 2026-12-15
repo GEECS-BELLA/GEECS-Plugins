@@ -60,7 +60,7 @@
 
 {% macro rail(panel, specs, axis=none, prefix="c", title=none, skip=(), fold=false) -%}
 {% for group in panel.rail %}{% set g = loop.index %}{% if group.roles | reject("in", skip) | list %}{% set heading = title if title and loop.first else group.title %}
-{% if fold %}<details class="group fold{% if group.layout == 'grid' %} grid-cells{% endif %}" data-roles="{{ group.roles | tojson | forceescape }}" data-title="{{ group.title }}" open>
+{% if fold %}<details class="group fold{% if group.layout == 'grid' %} grid-cells{% endif %}" data-roles="{{ group.roles | tojson | forceescape }}" data-title="{{ group.title }}" {% if group.title in ("Acquisition", "Analysis ROI") %}data-hue="{{ 1 if group.title == "Acquisition" else 2 }}"{% endif %} open>
   <summary><h4>{{ heading }}</h4></summary>{% else %}<section class="group{% if group.layout == 'grid' %} grid-cells{% endif %}" data-roles="{{ group.roles | tojson | forceescape }}">
   <h4>{{ heading }}</h4>{% endif %}
   <div class="row">{% for r in group.roles if r not in panel.inside %}{% set id = prefix ~ "-" ~ (axis ~ "-" if axis else "") ~ g ~ "-" ~ loop.index %}

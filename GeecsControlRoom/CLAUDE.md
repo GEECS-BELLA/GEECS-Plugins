@@ -38,15 +38,7 @@ geecs_control_room/
                     /device/{kind}/{name} the device resolved by one module read (denied / stale panes, never
                     blank) and the panel it draws (`page_panel`: the family's `panel`, else `auto_panel`,
                     trimmed to the served roles by `drawn_panel`; § "The settables page" below)
-  images.py         a camera's frame (/api/devices/{name}/frame.jpg: the IOC's JPEG at the URL role `image`
-                    names, rehosted to the IOC's CA address, one fetch in flight, shared, held on role
-                    `image_counter` with ETag/304; § "The JPEG" below) and arrays
-                    (/api/devices/{name}/arrays: the `on_request` roles of type `array`, at most every 0.5 s, shared)
-                    and the raw frame (/api/devices/{name}/frame.raw: role `raw_frame`, uint16 LE row-major,
-                    gzip framed, geometry + `raw_counter` tag in headers, ETag (counter + full scale)/304; `raw_counter` probed first so
-                    an unmoved camera costs one scalar read; one read in flight, held RAW_HOLD_S; 503 words
-                    for an unreadable counter or frame and a geometry disagreement; the contract is
-                    § "The raw frame" below), over CA (aioca), read only; the module's route cached ROUTE_TTL_S
+  images.py         shared CA reads for plots, traces and analysis samples
   static/hare.js    GeecsHare: Hare's WebSocket, reconnect + resubscribe
   static/home.js    the home's live half: polls the /api/home reads (the presets and the baseline
                     slowly), fills the device pickers, the directory's words and its filter, the presets
@@ -72,7 +64,7 @@ geecs_control_room/
                     the viewer (frame loop, zoom/pan, colour map, levels), crosshairs and analysis ROI
                     drawn and dragged, the rail and readings (the family's panel, device_rail.js over
                     camera.js's writes), its own camera ROI (one draft, a dialog first) and display, the
-                    lineouts and histogram; the Raw toggle (frame.raw at 2 Hz, rotated / flipped by role
+                    lineouts and histogram; the Raw toggle (full relay frames at up to 2 Hz, rotated / flipped by role
                     `transform` as TRANS1 would, levels per mode as fractions of the full scale);
                     device.js's GeecsDevicePage gives it the roles, values, words
   traces.py         a trace (/api/devices/{name}/trace?y=: the family's axis role (`axis_of`) and an array
@@ -94,7 +86,7 @@ geecs_control_room/
                     the read key; `VoleClient`; § "The trends" below)
   static/loop_page.js, loop.css   the loop page's tabs, its grid sized to the window, one trend window for all
   static/loop_frame.js, loop_rules.js   the loop page's frame (device_loop.html): the camera's raw frame
-                    (frame.raw of the camera the loop's panel row names) with the loop's measured position and
+                    (directly from the relay of the camera the loop's panel row names) with the loop's measured position and
                     target on it; the rules pure
   static/loop_measure.js   the loop page's Measurement tab: the live analysis the loop's panel row names,
                     read only (its readings and steps through GeecsDevicePage.other, its values from the
@@ -122,11 +114,7 @@ deploy/
   services: Hare's WebSocket for live values, the module's routes for
   verdicts and writes, Vole's buffer for a trend's past (read key, § "The
   trends"). Never import `geecs_canopy`, GeecsBluesky, the
-  portal or the logbook (import contract `control-room-edges`). The camera wall, and for a camera configured in `GEECS_CONTROL_ROOM_FRAME_RELAYS`
-  the camera page's Raw mode and the loop page, read pixels directly from the camera
-  host's frame relay (#1592 rule 3; § "The raw frame").
-  Other read-only exceptions carry what Hare does not: a camera's
-  frame (the JPEG, and the raw frame of a camera with no relay configured) and its arrays, a trace, and a live analysis's sample are read over Channel Access by this
+  portal or the logbook (import contract `control-room-edges`). The camera wall, camera device page and loop image pane read pixels directly from the camera host’s relay (#1592 rule 3; § "The raw frame"). A camera’s plot arrays, a trace and a live analysis sample are read over Channel Access by this
   server (`images.py`, `traces.py`, `samples.py`, aioca), **read only**, at the PVs the module's device route
   names (never derived here); CA addressing is the standard `EPICS_CA_*`
   environment from `site.env`, never `config.ini` or GEECS-Core. No write
@@ -247,20 +235,16 @@ deploy/
   device (`device.html`'s `crumbs` block, inherited by every kind's
   template).
 - **The raw frame is the driver's frame; the page transforms it.** The
-  camera family's `raw_frame` role is `ARR:ArrayData` (`NDStdArrays`,
-  `USHORT`) on `CAM1.CAM`, the driver's own port: before `TRANS1`, before
-  background subtraction (`PROC1`). The MJPEG stream, the crosshair store
-  (`OVER1`) and the analysis ROI (`ROI1`) are after `TRANS1`, so in Raw the
-  page applies the `transform` role's value (read from Hare like every
-  value, never a header) to the decoded frame before drawing, and every
-  overlay coordinate stays MJPEG mode's. A transform that is not one of
+  camera host relay reads the driver’s PVA output before `TRANS1` and
+  background subtraction (`PROC1`). Crosshairs (`OVER1`) and the analysis
+  ROI (`ROI1`) use coordinates after `TRANS1`, so the camera page applies
+  the `transform` role from Hare to the overview and full frame before
+  drawing the overlays. A transform outside
   `TRANS1:Type`'s eight is drawn untransformed with the overlays hidden and
   said. "Raw" means exactly that, and the page says so. Mono frames only.
   A Blackfly's embedded pixels (FlyCapture `FRAME_INFO`) are the camera's
-  to turn off, never masked in the page. Never a second `ARR` after
-  `TRANS1`, never a write; at most 2 Hz per camera, shared, for the lab
-  network on this device-page CA path. The camera wall requests binned relay overviews. Hare does not carry images; if it does
-  later, the frame's *source* moves and the rendering stays. The rest is
+  to turn off, never masked in the page. Full Raw requests up to 2 Hz from the host. The overview requests up to
+  1 Hz. The camera wall requests binned relay overviews. See
   § "The raw frame" below.
 - **The GEECS device name is the one identity key.** A binding names a
   device and a family role (and an axis), never a PV a second time; a bare
@@ -314,12 +298,10 @@ and trends alone).
   camera ROI, behind its dialog). The role tables sit folded under the
   panel on every page (operator roles first, `expert` in a nested
   disclosure).
-- **The image and the arrays** are this server's CA reads, read only
-  (§ "Rules that hold here", "A client of Canopy, never a part of it");
-  they are polled, never streamed (SSE was the prototype's), each read
-  shared: the JPEG, the raw frame and a trace held on the producing
-  plugin's counter (§ "The JPEG", "The raw frame", "The trace"), the
-  camera's plot arrays at most every 0.5 s.
+- **Frame, trace and plot reads.** The camera host relay serves browser frames
+  (§ "The raw frame"). The services box reads traces over CA and reuses each
+  trace while its producing counter holds (§ "The trace"). Camera plot
+  arrays are read at most every 0.5 s and shared across viewers.
 - **A page never computes a verdict.** Units are the family's (a camera's
   exposure in s). A run-locked role is drawn enabled: the module refuses
   it (423) and its outcome says why. Not on any page, each the module's
@@ -354,142 +336,36 @@ buffer), never the camera page's (the settables page draws the trends a
 family's panel names, § "The trends"). A LabVIEW scope panel only showed traces; the trace page is its
 successor (§ "The trace").
 
+**A wavefront sensor is the camera page under a kind of its own.** The kind
+word `wavefront` (family kind `wavefront_sensor`, `wfs_contract`:
+geecs-epics' wavefront-sensor contract) draws `device_camera.html`: its
+spot field is MJPG1 and ARR on the driver's frames with `FullScale`, the
+suffixes `ad_camera_chain` uses, so `frame.jpg` and `frame.raw` find it by
+the same role names; its rail and readings are the sensor's own (the
+region, the pupil, the curvature, the warnings). It is not a family of the
+camera kind because that kind is the registry's: the archiver's liveness
+record (`cam1:AsynIO.CNCT`) and the worker's camera are keyed by it, and
+this IOC has neither `cam1` nor a run lock, so none of its roles is
+`locked` (the module refuses every write to a locked role of a family with
+no `lock` role). The page still draws the sections a wavefront sensor has
+no roles for, as it does for any camera that lacks them: the Camera ROI
+and Analysis ROI controls disabled, the plots saying "no profile" over a
+404 from `/arrays`, Raw with "rotate / flip unknown… overlays hidden" (no
+`transform` role), and the Camera ROI's hint about a run holding the
+camera, which does not apply (no run lock). A view of its own (the
+wavefront, the lenslet intensities) is a template for this kind, never a
+branch in the camera's. It is a panel device only (`panel_devices.yaml`).
+
 ## The raw frame
 
 For a camera with a frame relay, both the camera page's Raw mode and the
 loop page's camera display request full sensor frames directly from the
 host. Configure `GEECS_CONTROL_ROOM_FRAME_RELAYS` with the path to a JSON
 object mapping exact camera registry names to browser-facing frame URLs
-(e.g. `{"Cam1":"https://relay.example/frame/Cam1"}`). Include only
-cameras enabled for full frames. A relay refusal stays visible on the
+(e.g. `{"Cam1":"https://relay.example/frame/Cam1"}`). Map cameras offering overview, full, or both forms. Loop image panes require full frames. A relay refusal stays visible on the
 page. The camera page opens on a 1 Hz peak-binned relay overview. Its first
 frame supplies the 99.9th-percentile white level until a level is saved for
-that camera and mode. Confirmed full-only and unmapped cameras open on MJPEG.
-Unmapped cameras use the CA path below for Raw. MJPEG mode, plots, and the
-loop's measurement and control inputs keep their existing sources.
-
-`GET /api/devices/{name}/frame.raw` (`images.py`) and the page's Raw mode
-(`camera.js`, `camera_rules.js`) are one contract, pinned end to end by
-`tests/test_raw_page.py` (the route over the fake CA, its bytes through the
-page's rules under node):
-
-- **200**: uint16 little-endian, row-major, `raw_height` rows of
-  `raw_width`; `Content-Type: application/octet-stream`,
-  `Content-Encoding: gzip` from `zlib.compressobj(1, wbits=31)` (gzip
-  framing, which `fetch` decodes; bare `zlib.compress` is zlib framing and
-  a browser will not); `Content-Length` the compressed length;
-  `Cache-Control: no-store`. Headers `X-Frame-Width`, `X-Frame-Height`
-  (read in the frame's batch), `X-Frame-Full-Scale` (role `full_scale`,
-  read once per device in the background, never in the frame's way;
-  omitted while unreadable, and the page then assumes 4095 and says "full
-  scale assumed"), `X-Frame-Tag` = the quoted decimal `raw_counter` (the
-  page shows it), and `ETag` = the representation (a strong validator):
-  `"<counter>"` while the full scale is unread, `"<counter>;<full scale>"`
-  once read (`"7;4095"`). No transform header.
-- **304** on an `If-None-Match` naming the held `ETag` (weak, a list or `*`
-  too): no body, the same `ETag` and `X-Frame-Tag`. A full scale landing
-  after the first frame changes the `ETag`, so the page's next conditional
-  ask is a 200 with the held body and the new `X-Frame-Full-Scale` (no
-  second array read), never a 304 that leaves "full scale assumed" up. The
-  page treats 304 as "nothing new", never as an error (`rawAnswer`), draws
-  an answer whose `ETag` differs from the one drawn last (`rawIsNew`: the
-  same tag at a new scale is drawn again; `new frames/s` counts tags
-  only), and drops its held `ETag` on a toggle, so the first raw ask after
-  one is never a 304 with nothing drawn.
-- **404** when the module names no `raw_frame` (or `raw_width`,
-  `raw_height`, `raw_counter`) role: the PV is never derived. **503** with
-  words: `the frame counter (<pv>) could not be read`, `the raw frame (<pv>)
-  could not be read: <why>`, `geometry disagrees: <n> values for <w>×<h>`
-  (the batch is not atomic across a camera-ROI change, so the length is
-  checked against the geometry before compressing; a colour frame and an
-  empty one fail here too). Never a frame that does not match its headers.
-- **Reads**: one in flight per device, the result held `RAW_HOLD_S` (0.5 s)
-  and shared. `raw_counter` alone first; equal to the held tag, the held
-  frame is served (a 2 Hz poller on a 1 Hz camera costs one scalar read
-  per 0.5 s); else the frame, `raw_width` and `raw_height` in one batch,
-  then the counter again — on a mismatch the batch is read once more and
-  tagged by the second counter. The frame is asked as `DBR_SHORT`
-  (`datatype=np.int16`; a `USHORT` waveform's native CA type is
-  `DBR_LONG`, int32, twice the bytes on the wire) and its sizes natively;
-  a count above 32767 arrives negative and the cast, a `view` as uint16
-  (little-endian), restores it exactly: never a clamp. This replaces the
-  earlier "`astype`, never `view`" rule, which was for the int32 delivery
-  (a view of int32 doubles the element count); a frame that arrives other
-  than 16-bit is a 503 (`the raw frame arrived as <dtype>, not 16-bit`):
-  a guard on this client's read, not a check of the IOC's `FTVL` (the IOC
-  converts any `FTVL` to `DBR_SHORT`; every camera family's `ArrayData` is
-  `USHORT`).
-  The cast and the gzip run in `asyncio.to_thread` (≈ 15 MB peak per
-  read of a 2592×2048 frame).
-- **The page**: Raw off by default and never remembered; on, a 2 Hz poll
-  with `If-None-Match`; the body is a `Uint16Array` (every platform the
-  page runs on is little-endian); the histogram has `full scale + 1` bins,
-  counted once per frame; auto-levels take its 0.1/99.9 percent points and
-  the histogram plot draws it (`histogramPlot`: Raw's own histogram over
-  0..full scale, STAT's `histogram_on` not consulted; MJPEG mode, and Raw
-  before its first frame, draw STAT's over `hist_min`..`hist_max`; the
-  Raw toggle redraws the plot at once), the LUT has `full scale +
-  1` entries over the same maps and scales, and the black/white inputs and
-  the cursor read counts. **Levels are per mode**, stored as fractions of
-  the mode's full scale (255, or `X-Frame-Full-Scale`), so a white of 255
-  from MJPEG never saturates Raw and a 12-bit black never zeroes the JPEG;
-  `levels`, `lut` and `autoLevels` take the full scale. The colour map,
-  scale and auto flag are shared. Raw's chip is `new frames/s` from tags
-  advancing; the `image_counter` chip is hidden. Under auto-levels a lone
-  hot pixel clips to the same white as the noise's top 0.1 percent, under
-  any scale (the white level clips, not the scale); a white at full scale
-  singles it out. The operator page documents this; the maintainer has not
-  ruled on changing the rule, so it stays as it is until they do.
-- **Rules with rows**: every rule Raw adds is a pure function in
-  `camera_rules.js` with a row in `test_camera_rules_js.py` — the
-  histogram at a scale, the percentile levels on it, the LUT at 4096,
-  stored levels per mode, `transformName` and `transformFrame` for each of
-  the eight names (TRANS1's mapping of a W×H frame's (x, y): Rot90
-  (H-1-y, x), Rot180 (W-1-x, H-1-y), Rot270 (y, W-1-x), Mirror (W-1-x, y),
-  Rot90Mirror (y, x), Rot180Mirror (x, H-1-y), Rot270Mirror (H-1-y,
-  W-1-x)), `decodeRaw`, `rawAnswer`, `rawIsNew`, `histogramPlot`,
-  `modeWords`, `imageSize` in raw; for the JPEG, `jpegIsNew` and
-  `ifNoneMatch` (both loops).
-  `camera.js` keeps the DOM work only.
-
-## The JPEG
-
-`GET /api/devices/{name}/frame.jpg` is held on role `image_counter`
-(MJPG1's `ArrayCounter_RBV`) the way `frame.raw` is held on `raw_counter`:
-
-- **Reads**: one in flight per device, shared, at most every
-  `FRAME_EVERY_S` (0.1 s, the floor on the counter probe). The counter
-  first; equal to the held JPEG's and the JPEG younger than `JPEG_REUSE_S`
-  (1 s, timed from the request), the held bytes are served with no
-  upstream fetch (a 10 Hz poller on a 1 Hz camera costs ten scalar reads
-  and one fetch per second, not ten fetches); else the JPEG is fetched,
-  **tagged by the counter read before the fetch** (the plugin stores its
-  JPEG, then posts the counter, so the JPEG is at least that new and a
-  later counter change always fetches again; no second probe, no
-  refetch).
-- **The reuse cap is the safety net**: should a counter ever be posted
-  before its JPEG, the stale frame lasts `JPEG_REUSE_S`, never until the
-  next trigger. A stopped camera therefore costs one fetch per second.
-- **Headers**: `X-Frame-Tag` = the bytes' CRC-32 (unchanged: the page
-  decodes new bytes only); `ETag` = the counter and the CRC
-  (`"3;0a1b2c3d"`), so a capped fetch that brings other bytes under the
-  same counter is a 200, never a 304 that hides them; **304** on a matching
-  `If-None-Match` (`etag_matches`, as the raw route), no body, the same `ETag`
-  and `X-Frame-Tag`.
-- **No counter, no hold**: the module names no `image_counter`, or the
-  probe fails (any CA failure, a NaN): the JPEG is fetched every floor as
-  before the hold, served without an `ETag`, and never held. An unreadable
-  counter is not asked again for `ROUTE_TTL_S` (a silent one would hold
-  every frame for the CA timeout) and never fails the image.
-- **The page**: the MJPEG loop asks with `If-None-Match` the last answer's
-  `ETag` (`ifNoneMatch`), treats a 304 as "nothing new" (`rawAnswer`),
-  decodes an answer whose `X-Frame-Tag` differs from the one drawn
-  (`jpegIsNew`; `new frames/s` counts these only), and drops its held
-  `ETag` on an error, a decode failure and a toggle, so the next ask after
-  one is never a 304 with nothing drawn.
-
-Deploy (bandwidth, the CA array size, the front door's gzip, the Canopy
-image rebuild): `README.md` § Deploy.
+that camera and mode. An unmapped camera displays “image unavailable”. If an overview is refused, the operator can select Raw. The relay client manages visibility, backoff and lease release.
 
 ## The settables page
 
@@ -591,9 +467,7 @@ the right.
   choice passed to every trend section (a section an axis: one read for
   that axis's plots; with a picture the Operate and Controller tabs each
   hold one, so an axis is read twice).
-- **The frame is the camera's raw one**, this server's
-  `/api/devices/<camera>/frame.raw` (§ "The raw frame"), asked at most
-  twice a second with `If-None-Match`, drawn **untransformed**: a loop on
+- **The frame is the camera's raw one**, requested from the camera host at up to 2 Hz and drawn **untransformed**: a loop on
   a live analysis measures raw pixels, so the frame and its marks share
   the driver's coordinates. Never the MJPEG, never a crosshair, an ROI or
   a statistic of the camera's chain: a stabilization reads the raw frame
@@ -627,7 +501,7 @@ the right.
   nothing a loop does.
 - `loop_frame` (device_pages.py) reads the row; `loop_frame.js` polls,
   stretches the levels on every frame and draws, with the camera page's
-  own pieces (camera_rules.js's `fetchRaw`, histogram, auto levels, grey
+  own pieces (the frame relay client, camera_rules.js's histogram, auto levels, grey
   map, `paint` and fit: one ask and one paint for both pages); `loop_rules.js` holds the rules
   (where a mark goes, the note, the chip), each with a row in
   `test_loop_rules_js.py`.
@@ -795,15 +669,9 @@ the role tables out of sight, every fold but Acquisition closed; it writes
 under the shared operator name, `device_writes.js` following the main
 page's changes through the `storage` event; the zoom buttons never move
 its window, only the operator and its Fit window do: shown there alone, it
-sizes the window once from the box's own geometry (`windowFor`), never
-from the page's layout, which follows the window: the width first, then,
-once that width has landed (a header may wrap differently), the height. Zoomed (1:1 or the wheel)
-the box first becomes the image at that zoom, `sizedAt` (`nativeBox` of the
-zoomed image), centred; fitted, the box keeps its height (after it grew the
-window for a zoom, back to the fitted box from before, `fittedH`); in the
-pop-out the wheel zooms inside a sized box. The camera page keeps its
-scrollbar gutter, so a scrollbar never moves the layout), each group a block tinted in its own trace hue
-(3, 4, 5, 6 and 8, the ones no theme makes red). The group hues and the pop-out's one open group (Acquisition) key on the
+uses one resize request to fit the image at its current zoom. The rail width and
+header height stay fixed. Full screen (F) expands the image alone. The kit's
+five group hues distinguish control groups across all themes. The group hues and the pop-out's one open group (Acquisition) key on the
 family's group titles (`data-title`): a family that renames a group gets the
 muted hue and a closed group, nothing worse. Every other panel page keeps the dot and word. The rail skips a group without `data-roles` (a page's own group
 beside the panel's). The rail-and-pane grid (class `camera`) and the
@@ -912,7 +780,7 @@ contract, pinned by `tests/test_traces.py` and `tests/test_trace_rules_js.py`
 (the route's own bytes decoded under node):
 
 - **200**: float32 little-endian, gzip framed (`zlib.compressobj(1, wbits=31)`,
-  as `frame.raw`): the axis (`samples` values), then the y array as the IOC
+  as the other binary responses): the axis (`samples` values), then the y array as the IOC
   lays it out, `channels × samples`, channels fastest (a disabled channel
   NaN); headers `X-Trace-Channels`, `X-Trace-Samples`, `X-Trace-Tag` = the
   quoted counter, `ETag` the same. **304** on a matching `If-None-Match`.
@@ -1032,7 +900,7 @@ The optional read-only camera wall uses the direct GeecsFrameRelay v0.2 binned o
 
 | Key | Meaning |
 |---|---|
-| `GEECS_CONTROL_ROOM_FRAME_RELAYS` | JSON file mapping a camera to its relay's browser-facing frame URL (§ "The raw frame"); unset: every raw frame over CA |
+| `GEECS_CONTROL_ROOM_FRAME_RELAYS` | JSON file mapping a camera to its relay's browser-facing frame URL (§ "The raw frame"); unset: camera and loop image panes show “image unavailable” |
 | `GEECS_CONTROL_ROOM_CAMERA_WALL` | JSON layout path for the optional `/camera-wall` launcher entry |
 | `GEECS_CONTROL_ROOM_EXPERIMENT` | the experiment (unset: `GEECS_EXPERIMENT`) |
 | `GEECS_CONTROL_ROOM_CONFIGS_ROOT` | the configs repo root (unset: `GEECS_CONFIGS_ROOT`) |
@@ -1048,17 +916,12 @@ The optional read-only camera wall uses the direct GeecsFrameRelay v0.2 binned o
 ## Testing
 
 `poetry run pytest tests -q`: the module is stubbed with httpx's
-`MockTransport`; `test_images.py` drives the frame, raw frame and arrays
-routes over a fake CA and a fake fetch (no CA library, no IOC): the raw
-frame's bytes are checked on the wire (`aiter_raw`, then `gzip.decompress`),
-since httpx would decode the gzip itself, and the fake CA's `counters` script
-the counter probe and the mid-batch retry. The page scripts run under node (skipped without it; no
+`MockTransport`; `test_images.py` drives the camera plot arrays over a fake CA.
+`test_frame_relay_client.py` exercises the browser relay client. The page scripts run under node (skipped without it; no
 npm, no jsdom): `test_hare_js.py` with a fake socket, `test_poller_js.py`
 with a fake fetch, and `test_screen_rules_js.py` / `test_home_rules_js.py` /
 `test_directory_rules_js.py` / `test_device_rules_js.py` / `test_camera_rules_js.py` / `test_trend_rules_js.py` as tables, one row per rule (`tests/_node.py` is the harness);
-`test_screen_rail_js.py` runs the real `device_rail.js` and `device_writes.js` over a fake screen (a widget's `confirm` note asks before any put, the pair's values and enum words, a select narrowed to a family role's choices, a bare PV's field disabled, an unsent choice going back) and the real `screen.js` over a fake page (a widget's `precision` shown as `digits`, never the record's precision the settle is judged by; the rail filling a readout's units from Hare, whose placeholder `test_screens.py` pins in the template); `test_raw_page.py` drives the raw path end to end: a 600×600 dark floor with one hot pixel served
-by `frame.raw` over `test_images.py`'s fake CA (as int16, as aioca delivers it asked `DBR_SHORT`), its bytes checked on the
-wire, then decoded, transformed and levelled by `camera_rules.js` under node. A rule a
+`test_screen_rail_js.py` runs the real `device_rail.js` and `device_writes.js` over a fake screen (a widget's `confirm` note asks before any put, the pair's values and enum words, a select narrowed to a family role's choices, a bare PV's field disabled, an unsent choice going back) and the real `screen.js` over a fake page (a widget's `precision` shown as `digits`, never the record's precision the settle is judged by; the rail filling a readout's units from Hare, whose placeholder `test_screens.py` pins in the template). A rule a
 page needs goes in a `*_rules.js` file with a row here; the page script
 keeps the DOM work only.
 

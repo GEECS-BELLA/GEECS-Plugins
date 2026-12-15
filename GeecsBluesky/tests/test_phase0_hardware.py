@@ -128,6 +128,8 @@ def test_one_camera_as_a_standard_detector_on_hardware() -> None:  # noqa: C901,
     shot_control = ShotControl.from_profile(
         resolver.resolve_trigger_profile(profile_name),
         experiment=experiment,
+        native_devices=resolver.resolve_native_devices(),
+        panel_devices=resolver.resolve_panel_devices(),
         name="shot_control",
     )
     assert shot_control.defines("ARMED") and shot_control.defines("SINGLESHOT")

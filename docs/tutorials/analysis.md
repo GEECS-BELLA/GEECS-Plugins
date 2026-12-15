@@ -67,6 +67,16 @@ Things to check in the preview:
 - **Is the input format right?** Cameras that save a stack per scan need
   `input.format: device_hdf5`; without it the run looks for per-shot files and
   reports "No file found for shot N".
+- **Does the camera's crop move?** With `input.sensor_offset: true` (stacks
+  only) each scan's frames are placed where the camera's crop put them on the
+  sensor, as the stack records it: write the `roi` in `units: axis`, sensor
+  pixels, and one recipe stays right whatever crop a scan was taken with.
+  Only the steps that keep sensor coordinates are allowed with it (levels,
+  clips, `gaussian`, `median`, `object_filter`, and `roi` and
+  `circular_mask` in `units: axis`) and only the measures that read the
+  frame's coordinates (`magspec_columns`, `none`); a view that cannot read
+  the scan's stack refuses it. Keep the crop's edges clear of the region you
+  measure: a filter near the edge sees the edge, as on any crop.
 - **Does the trace need joining?** A spectrometer split across cameras uses
   `input.siblings` to join them into one trace before the steps run, and
   `input.stitch_at` (one cut per sibling, in the files' own x before `x_scale`, the segments listed from low x

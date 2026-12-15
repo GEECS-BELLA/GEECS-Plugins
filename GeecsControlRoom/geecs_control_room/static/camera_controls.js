@@ -70,7 +70,13 @@
       ev.preventDefault();
       const size = R.sizeOf(el.value);
       if (size === null) { $("write-out").dataset.state = "unknown"; $("write-out").textContent = "unsent · the radius is not a number of pixels"; return; }
-      if ((await send([[el.dataset.radiusRole, size]])) === true) delete el.dataset.draft; // refused or unsent: the draft stays, to fix or drop
+      const role = el.dataset.radiusRole, centre = role.replace(/_s([xy])$/, "_$1");
+      const pairs = R.radiusWrites(role, size, V.value(centre));
+      if (!pairs.length || P.word(centre) !== "live" || !R.control(P.view(), P.entry(centre), V.busy()).enabled) {
+        $("write-out").textContent = "Unsent · a live, writable crosshair centre is required.";
+        return;
+      }
+      if ((await send(pairs)) === true) delete el.dataset.draft; // refused or unsent: the draft stays, to fix or drop
       fillCrosshairs();
     });
   }
@@ -192,7 +198,7 @@
     const prof = (k) => (profOff ? [] : [{ values: R.valid(a[`profile_${k}`], n(k)), colour: "--trace-1" }, { values: R.valid(a[`cursor_profile_${k}`], n(k)), colour: "--trace-2" }]);
     lines($("plot-x"), prof("x"), { x: (i) => R.roiToImage(ax, i), empty: profOff || "no profile" });
     lines($("plot-y"), prof("y"), { x: (i) => R.roiToImage(ay, i), empty: profOff || "no profile" });
-    // Raw: the drawn frame's own histogram (0..full); MJPEG: STAT's, over hist_min..hist_max
+    // Use the drawn relay frame's histogram when available, otherwise the IOC's STAT histogram.
     $("plot-hist").closest(".plot").querySelector(".eyebrow").textContent = rawHist?.overview ? "Histogram · bin peaks" : "Histogram";
     const hp = R.histogramPlot(rawHist, a.histogram, V.value("histogram_on"), V.value("hist_min"), V.value("hist_max"));
     lines($("plot-hist"), hp.values.length ? [{ values: hp.values, colour: "--trace-3" }] : [], { x: (i) => hp.lo + (i + 0.5) * hp.step, log: $("hist-log").checked, empty: hp.empty || "no histogram" });

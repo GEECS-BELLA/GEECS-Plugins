@@ -351,7 +351,7 @@ One device variable set during a state transition.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `device` | `str` | yes | — | The device to write to, e.g. 'U_DG645_ShotControl' or a gas-jet controller — any settable device can take part in a transition. |
-| `variable` | `str` | yes | — | Which variable on the device to set, e.g. 'Trigger.Source'. |
+| `variable` | `str` | yes | — | Which variable on the device to set, e.g. 'Trigger.Source'; on a device served by its own EPICS IOC (native_devices.yaml), one of its family's roles, e.g. 'trigger_source'. |
 | `value` | `str` | yes | — | The value to send, exactly as the device expects it — a number as text ('4.0'), a word ('on'), or a device option name ('External rising edges'). |
 
 ### ShotGateSpec
@@ -798,7 +798,7 @@ The records of one IOC record template, by role: what every device of the family
 |---|---|---|---|---|
 | `schema_version` | `1` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
 | `template` | `str` | yes | — | The record template's name (the file's stem), e.g. 'motor_record'. |
-| `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'sensor' \| 'witness' \| 'live_analysis' \| 'feedback_loop'` | yes | — | The native-device kind whose devices instantiate the template; 'live_analysis' and 'feedback_loop' are kinds of a panel device only. |
+| `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'sensor' \| 'witness' \| 'live_analysis' \| 'feedback_loop' \| 'wavefront_sensor'` | yes | — | The native-device kind whose devices instantiate the template; 'live_analysis', 'feedback_loop' and 'wavefront_sensor' are kinds of a panel device only. |
 | `description` | `str` | yes | — | One line: what the template is and where it comes from. |
 | `per_axis` | `bool` | no | False | The records repeat per axis (the motor record): every suffix is under '<prefix><axis>' for each axis the device names, but a role marked shared, which is the device's own, at the prefix. |
 | `roles` | `list[Role]` | yes | — | The template's records, by role, in the page's order. |
@@ -1380,6 +1380,7 @@ Frames are camera images (2D).
 | `folder` | `str (optional)` | no | None | Data subfolder under scans/ScanNNN/ when it differs from the device (stitched or post-processed outputs in a sibling folder), or analysis:<folder> to read the per-shot files an earlier analysis wrote under analysis/ScanNNN/<folder>/ (analysis:<folder>/<series> when the folder holds several). |
 | `file_tail` | `str (optional)` | no | None | Filename suffix that identifies this device's files ('.png', '.txt', '_postprocessed.tsv'); unset uses the kind's default. |
 | `format` | `'per_shot_files' \| 'device_hdf5' (optional)` | no | None | 'device_hdf5' reads the per-device frame stack the PVA gateway's file plugin writes; a camera falls back to per-shot files when no stack can be mapped, a 'pva_stack' trace does not. |
+| `sensor_offset` | `bool` | no | False | Place each frame where its capture stack says it sits on the sensor (areaDetector's NDArrayDimOffset: the driver's MinX, MinY), so the frame's coordinates, an axis-unit roi and a measure's pixel coordinates are the sensor's whatever the camera's crop. Needs format device_hdf5 and a host that reads the scan's stack (a scan run, or a preview of a scan); any other host refuses the recipe. The origin is the selected frames': a stack's recorded offset (none recorded: 0, 0); per-shot files in a folder with no stack, (0, 0); per-shot files the run fell back to beside a stack are refused. The analysis allows only the steps that keep sensor coordinates (levels, clips, gaussian, median, object_filter, and roi and circular_mask in units: axis) and the measures that read the frame's coordinates (magspec_columns, none). Near the crop's edge a filter sees the edge, as on any crop. |
 
 ### LineInput
 

@@ -81,7 +81,8 @@ def down_devices(devices: Sequence[Any], signals: Mapping[str, Any] | None = Non
         device: a signal has no ``connected_status`` of its own).
     signals :
         Extra GEECS name → ``CONNECTED`` signal to read first (the trigger
-        box's :attr:`~geecs_bluesky.devices.shot_control.ShotControl.liveness_signals`).
+        box's :attr:`~geecs_bluesky.devices.shot_control.ShotControl.liveness_signals`;
+        its native devices come in *devices*, as their liveness nouns).
 
     Returns
     -------
@@ -202,6 +203,7 @@ def needed_device_names(
     names = {geecs_name(obj) for obj in required}
     names |= {geecs_name(root) for root in mover_roots(movers)}
     names |= {str(d) for d in getattr(shot_control, "liveness_signals", None) or {}}
+    names |= {str(d) for d in getattr(shot_control, "native_liveness", None) or {}}
     return frozenset(names)
 
 

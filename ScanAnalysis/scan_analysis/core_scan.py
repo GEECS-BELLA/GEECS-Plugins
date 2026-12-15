@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from numbers import Real
 from pathlib import Path
 from typing import Iterable, Iterator, Literal, Mapping
@@ -13,7 +13,7 @@ from geecs_analysis.engine.stream import ShotGroup, UnitResult, run_units
 from geecs_analysis.pipeline import shot_scalar_columns
 from geecs_data_utils.frames import ShotMeta
 
-from scan_analysis.core_inputs import PreparedRecipe, prepare_recipe
+from scan_analysis.core_inputs import PreparedRecipe, prepare_recipe, sensor_placed
 from scan_analysis.core_recipe import AnalysisDocument, ScanRecipe, scan_recipe
 from scan_analysis.core_source import (
     RecipeShotSource,
@@ -212,6 +212,15 @@ def prepare_scan(
     directory = source_directory(spec, scan_folder)
     prepared = prepare_recipe(snapshot, data_dir=directory)
     source = prepare_source(spec, scan_folder, row_snapshot)
+    # A sensor_offset recipe is placed by the frames the source selected
+    # (the stack, or per-shot files when the stack joined no shot). A scan
+    # that maps no frame has nothing to place: it stays unplaced, runs no
+    # frame, and the host's empty-scan path reports it as for any recipe.
+    if source.references:
+        prepared = replace(
+            prepared,
+            recipe=sensor_placed(prepared.recipe, source.references.values()),
+        )
     mode = "per_bin" if spec.average_frames_first else "per_shot"
     return PreparedScan(
         prepared,

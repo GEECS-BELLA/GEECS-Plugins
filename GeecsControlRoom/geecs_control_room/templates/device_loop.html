@@ -27,11 +27,11 @@
   its own page reads them) and the steps running; the recipe's crop is
   drawn on the frame (loop_measure.js). Its markup carries `data-an`, never
   `data-ro`: device_rail.js fills this page's readings from the loop.
-  The frame is this server's raw-frame route for the camera
-  (/api/devices/<camera>/frame.raw, § "The raw frame"), drawn untransformed:
+  The frame is read from the camera relay and drawn untransformed:
   a loop's values are raw pixels. The page computes nothing from the image
   and writes nothing from the frame.
 #}{% extends "device.html" %}
+{% set relay = settings.frame_relays.get(frame.camera) if frame and not frame.problem else none %}
 {% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css"><link rel="stylesheet" href="{{ root }}/static/loop.css">{% endblock %}
 {% set WS %}<span class="ws"><span class="dot" data-state="unknown" aria-hidden="true"></span><span class="word">unknown</span></span>{% endset %}
 {% macro unit(spec, axis) -%}
@@ -65,7 +65,7 @@
 {%- endmacro %}
 {% block kind_component %}
 {% if not shared %}{{ super() }}{% else %}
-{% set S = shared.specs %}{% set axes = tables[1:] | map("first") | list %}{% set picture = frame and not frame.problem %}
+{% set S = shared.specs %}{% set axes = tables[1:] | map("first") | list %}
 <div class="body settables loop-page" id="settables">
   <div class="loop-top panel-rail">
     {# the mode's buttons are the contract's three values; each takes the record's own word for its value (data-enum-label) #}
@@ -76,8 +76,8 @@
   </div>
   <div class="loop-grid">
     <div class="loop-left">
-      {% if picture %}
-      <article class="panel image loop-frame" id="loop-frame" {% if settings.frame_relays.get(frame.camera) %}data-relay-url="{{ settings.frame_relays[frame.camera] }}" data-relay-source="{{ frame.camera }}"{% else %}data-raw-url="{{ root }}/api/devices/{{ frame.camera | urlencode }}/frame.raw"{% endif %} data-x="{{ frame.x }}" data-y="{{ frame.y }}">
+      {% if relay %}
+      <article class="panel image loop-frame" id="loop-frame" data-relay-url="{{ relay }}" data-relay-source="{{ frame.camera }}" data-x="{{ frame.x }}" data-y="{{ frame.y }}">
         <header>
           <span class="eyebrow">{{ frame.camera }} · raw frame</span>
           <span class="key measured">measured</span>
@@ -91,7 +91,7 @@
         <div class="hint dim">The camera's raw frame, in the analysis's coordinates (not rotated or flipped); at most two a second, so not always the frame a mark was measured on. Axis {{ frame.x }} across, axis {{ frame.y }} down. While the loop is Off it judges no frame: the cross is its value as posted, beam or not.</div>
       </article>
       {% else %}
-      {% if frame and frame.problem %}<div class="state" data-state="error"><div class="t">No frame</div><div class="m mono">{{ frame.problem }}</div></div>{% endif %}
+      {% if frame %}<div class="state" data-state="error"><div class="t">image unavailable</div><div class="m mono">{{ frame.problem or ("No frame relay is configured for " ~ frame.camera ~ ".") }}</div></div>{% endif %}
       <div class="loop-trends">{{ trend_set(trends, axes, true) }}{{ trend_set(shared.trends, [none], not trends) }}</div>
       {% endif %}
     </div>
@@ -105,7 +105,7 @@
         {% if "error" in specs %}<div class="loop-big">{% for a in axes %}<div><div class="eyebrow">error {{ a }}</div><div class="big">{{ cell(specs.error, a, "big-" ~ a) }}</div></div>{% endfor %}</div>{% endif %}
         {{ axis_table([("Position, this frame", "value"), ("Target", "setpoint"), ("Error, last full average", "mean_error")], specs, axes, "op") }}
         <div class="row">{% for role in ("use_current", "accept") if role in S %}{{ P.control(S[role], "l-" ~ role) }}{% endfor %}</div>
-        {% if picture %}<div class="loop-trends">{{ trend_set(trends[:1], axes, true) }}</div>{% endif %}
+        {% if relay %}<div class="loop-trends">{{ trend_set(trends[:1], axes, true) }}</div>{% endif %}
       </section>
       <section class="loop-pane panel-rail" role="tabpanel" id="pane-control" aria-labelledby="tab-control" data-pane="control" hidden>
         {{ axis_table([("Gain", "gain"), ("Deadband", "deadband"), ("Largest step", "max_step"), ("Low limit", "limit_low"), ("High limit", "limit_high"), ("Actuator", "actuator"), ("Last step", "step"), ("Last target", "target"), ("Smallest error corrected", "resolution")], specs, axes, "ct") }}
@@ -113,10 +113,10 @@
           <div class="row">{% if "average" in S %}{{ P.control(S.average, "l-average") }}{% endif %}</div>
           {{ own_table([("Averages completed", "averages"), ("Steps taken", "steps"), ("Loop is writing the actuator", "owns"), ("Off since the engine started", "off_since_boot")], S) }}
         </div>
-        {% if picture %}<div class="loop-trends">{{ trend_set(trends[1:], axes, true) }}{{ trend_set(shared.trends, [none], not trends[1:]) }}</div>{% endif %}
+        {% if relay %}<div class="loop-trends">{{ trend_set(trends[1:], axes, true) }}{{ trend_set(shared.trends, [none], not trends[1:]) }}</div>{% endif %}
       </section>
       {% if analysis %}
-      <section class="loop-pane loop-measure" role="tabpanel" id="pane-measure" aria-labelledby="tab-measure" data-pane="measure" data-analysis="{{ analysis.name }}"{% if picture %} data-camera="{{ frame.camera }}"{% endif %}{% if analysis.sample %} data-sample-url="{{ root }}/api/devices/{{ analysis.name | urlencode }}/sample"{% endif %} hidden>
+      <section class="loop-pane loop-measure" role="tabpanel" id="pane-measure" aria-labelledby="tab-measure" data-pane="measure" data-analysis="{{ analysis.name }}"{% if frame and not frame.problem %} data-camera="{{ frame.camera }}"{% endif %}{% if analysis.sample %} data-sample-url="{{ root }}/api/devices/{{ analysis.name | urlencode }}/sample"{% endif %} hidden>
         <div class="row measure-head">
           <span class="eyebrow">{{ analysis.name }} · live analysis · read only</span>
           <span class="chip" id="an-state" data-state="unknown">analysis unknown</span>
@@ -141,4 +141,4 @@
 </div>
 {% endif %}
 {% endblock %}
-{% block scripts %}{{ super() }}{% if device and shared %}<script src="{{ root }}/static/loop_page.js" defer></script>{% if (frame and not frame.problem) or analysis %}<script src="{{ root }}/static/loop_rules.js" defer></script>{% endif %}{% if frame and not frame.problem %}{% if settings.frame_relays.get(frame.camera) %}<script src="{{ root }}/static/frame_relay_client.js" defer></script>{% endif %}<script src="{{ root }}/static/loop_frame.js" defer></script>{% endif %}{% if analysis %}<script src="{{ root }}/static/live_analysis_rules.js" defer></script><script src="{{ root }}/static/loop_measure.js" defer></script>{% endif %}{% endif %}{% endblock %}
+{% block scripts %}{{ super() }}{% if device and shared %}<script src="{{ root }}/static/loop_page.js" defer></script>{% if relay or analysis %}<script src="{{ root }}/static/loop_rules.js" defer></script>{% endif %}{% if relay %}<script src="{{ root }}/static/frame_relay_client.js" defer></script><script src="{{ root }}/static/loop_frame.js" defer></script>{% endif %}{% if analysis %}<script src="{{ root }}/static/live_analysis_rules.js" defer></script><script src="{{ root }}/static/loop_measure.js" defer></script>{% endif %}{% endif %}{% endblock %}

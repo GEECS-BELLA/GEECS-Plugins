@@ -8,7 +8,7 @@ first (a spectrometer's raw ``spectrum``, or ``processed``, its
 background-subtracted twin from PROC's own ``ARR``); a y array with ``channels_by``
 is ``[channels, samples]``, channels fastest (a scope's ``ARR`` capture, a
 disabled channel NaN), else one channel; the trace is held on the y
-array's ``fresh_by`` counter, as ``frame.raw`` is held on ``raw_counter``.
+array's ``fresh_by`` counter.
 
 - **200**: float32 little-endian, gzip framed: the axis (``samples``
   values) then the y array as the IOC lays it out (``channels × samples``,

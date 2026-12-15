@@ -89,6 +89,16 @@ class CompiledRecipe:
     y_unit: str = ""
     label: str = ""
     camera_origin: tuple[int, int] = (0, 0)
+    #: The camera input reads with ``input.sensor_offset``: its frames are
+    #: placed in sensor coordinates (the compile has refused what cannot be).
+    sensor_offset: bool = False
+    #: The sensor (row, column) of a camera frame's pixel (0, 0): the frame's
+    #: axes start there. ``(0, 0)``, the default, is a frame in its own pixels.
+    #: A ``sensor_offset`` recipe compiles with ``None``, which no frame runs
+    #: with, and a host that reads the scan's capture stack sets it (ScanAnalysis'
+    #: ``core_inputs.sensor_placed``): a host that cannot is refused, never
+    #: left in the frame's own pixels.
+    frame_origin: tuple[int, int] | None = (0, 0)
     file_backgrounds: tuple[FileBackground, ...] = ()
     scan_backgrounds: tuple[ScanBackground, ...] = ()
     #: A line input's named auxiliary channels the measure reads, in the
@@ -139,23 +149,14 @@ def analyze_compiled(
     bound = bind_inputs(recipe.analysis.steps, inputs, measure=recipe.analysis.measure)
     channels: dict[str, Frame] = {}
     if recipe.input_kind == "camera":
-        if data.ndim != 2:
-            raise ValueError("Camera input must be HxW")
-        frame = Frame.from_array(data, shot=shot)
+        frame = _camera_input(data, recipe, shot)
     else:
         frame, channels = _trace_input(data, recipe, shot)
 
     def process(frame: Frame) -> Frame:
         for spec in recipe.analysis.steps:
-            if recipe.input_kind == "camera" and isinstance(spec, RoiSpec):  # noqa: SIM102 — reads clearer nested
-                # Legacy returns the full image for a crop wholly outside the input.
-                if any(
-                    lo >= min(hi, size)
-                    for (lo, hi), size in zip(
-                        spec.bounds, frame.data.shape, strict=True
-                    )
-                ):
-                    continue
+            if _legacy_skip(spec, frame, recipe):
+                continue
             frame = apply_step(frame, spec, inputs=bound)
         return frame
 
@@ -202,6 +203,54 @@ def analyze_compiled(
         data[data < 0] = 0
         result = replace(result, frame=frame.replace(data=data), notes=())
     return result
+
+
+def _legacy_skip(spec: StepSpec, frame: Frame, recipe: CompiledRecipe) -> bool:
+    """Whether a camera roi is skipped: legacy returns the full image for a crop wholly outside it.
+
+    A ``sensor_offset`` recipe's roi is in sensor coordinates and never
+    skipped: one that selects nothing is refused by the step.
+    """
+    if (
+        recipe.input_kind != "camera"
+        or not isinstance(spec, RoiSpec)
+        or recipe.sensor_offset
+    ):
+        return False
+    return any(
+        lo >= min(hi, size)
+        for (lo, hi), size in zip(spec.bounds, frame.data.shape, strict=True)
+    )
+
+
+def _camera_input(
+    data: np.ndarray, recipe: CompiledRecipe, shot: ShotMeta | None
+) -> Frame:
+    """The HxW frame, its axes starting at the recipe's sensor origin (row, column).
+
+    A ``sensor_offset`` recipe no host placed (``frame_origin`` None) is
+    refused rather than run in the frame's own pixels.
+    """
+    from geecs_data_utils.frames import Axis, Frame
+
+    if data.ndim != 2:
+        raise ValueError("Camera input must be HxW")
+    origin = recipe.frame_origin
+    if origin is None:
+        raise ValueError(
+            "this recipe reads frames at their sensor offset (input.sensor_offset), "
+            "which only the scan's capture stack records; this host placed none"
+        )
+    frame = Frame.from_array(data, shot=shot)
+    if origin == (0, 0):
+        return frame
+    return frame.replace(
+        data=frame.data,
+        axes=tuple(
+            Axis(axis.values + o, unit=axis.unit, label=axis.label)
+            for axis, o in zip(frame.axes, origin, strict=True)
+        ),
+    )
 
 
 def _trace_input(

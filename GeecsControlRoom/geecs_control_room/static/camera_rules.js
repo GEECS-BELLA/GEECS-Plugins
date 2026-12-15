@@ -122,13 +122,10 @@
     return { black, white: white <= black ? Math.min(full, black + 1) : white };
   }
 
-  // ---- levels per mode, stored as fractions of the mode's full scale: a stored 8-bit white never
-  // saturates the raw view, a 12-bit black never zeroes the JPEG. `stored` is the page's display record.
+  // The overview and full frame each remember their levels as fractions of full scale.
   function storedLevels(stored, mode, full) {
     const f = stored && stored.levels && stored.levels[mode];
     if (f && Number.isFinite(f.black) && Number.isFinite(f.white)) return levels(f.black * full, f.white * full, full);
-    // before levels were per mode: the JPEG's own black and white, in counts of 255
-    if (mode === "mjpeg" && stored && stored.black !== undefined) return levels(stored.black, stored.white ?? 255, 255);
     return { black: 0, white: full };
   }
   function storeLevels(stored, mode, black, white, full) {
@@ -136,7 +133,7 @@
     return { ...was, [mode]: { black: l.black / full, white: l.white / full } };
   }
 
-  // ---- the raw frame (/api/devices/<name>/frame.raw: uint16 LE row-major, geometry, full scale and tag in headers)
+  // ---- the raw frame (relay pixels: uint16 LE row-major, geometry, full scale and tag in headers)
   const ASSUMED_FULL = 4095;
   // What a poll's answer means, raw or JPEG: 200 a frame, 304 nothing new (never an error), anything else the error.
   const rawAnswer = (status) => (status === 200 ? "frame" : status === 304 ? "same" : "error");
@@ -191,27 +188,13 @@
     return { data: out, width: ow, height: oh };
   }
 
-  // The page's words for the mode: the source note, the hint, the value word, and whether
-  // MJPG1's image_counter chip means anything (in raw mode it does not, and is hidden).
-  const HINTS = {
-    mjpeg: "The 8-bit stream, stretched in this browser: nothing is written to the camera.",
-    raw: "The camera's 16-bit frame, levels applied in this browser; nothing is written to the camera. Raw is the driver's frame: no background subtracted, rotate / flip applied here.",
-  };
-  function modeWords(raw, s = {}) {
-    if (!raw) return { note: "", hint: HINTS.mjpeg, value: "level", counterChip: true, overlays: true };
+  // Sensor counts, transform and overlay availability for the frame drawn.
+  const RAW_HINT = "The camera's 16-bit frame, levels applied in this browser; nothing is written to the camera. Raw is the driver's frame: no background subtracted, rotate / flip applied here.";
+  function modeWords(s = {}) {
     const full = s.assumed ? `${ASSUMED_FULL} · full scale assumed` : s.full ? `full scale ${s.full}` : "";
     const known = s.transform !== undefined && Object.prototype.hasOwnProperty.call(TRANSFORMS, s.transform);
     const how = !known ? "rotate / flip unknown: the driver's frame as is, overlays hidden" : s.transform === "None" ? "" : `${s.transform} applied`;
-    return { note: [how, full].filter(Boolean).join(" · "), hint: HINTS.raw, value: "counts", counterChip: false, overlays: known };
-  }
-
-  // The image in image pixels (MJPG1's ArraySize): the IOC's size when it agrees with
-  // the JPEG's shape (ffmpegServer scales a large frame by ONE factor, each side
-  // rounded), else the JPEG's own. The JPEG is stretched over it. A raw frame is its true size.
-  function imageSize(fw, fh, trueW, trueH, raw = false) {
-    if (raw || !trueW || !trueH) return [fw, fh];
-    const ok = (s) => s <= 1 + 1e-9 && Math.abs(trueW * s - fw) <= 1.5 && Math.abs(trueH * s - fh) <= 1.5;
-    return ok(fw / trueW) || ok(fh / trueH) ? [trueW, trueH] : [fw, fh];
+    return { note: [how, full].filter(Boolean).join(" · "), hint: RAW_HINT, value: "counts", overlays: known };
   }
 
   // ---- the view: view = image * scale + offset (CSS pixels in the viewport)
@@ -224,17 +207,9 @@
   // the frame's shape.
   const nativeBox = (iw, ih) => { const h = ih + 2 * FIT_MARGIN * Math.max(1, ih / iw); return [h * iw / ih, h]; };
 
-  // The pop-out's Fit window (issue 1589): the window's inner size for a box of `box` [w, h]. Width: the window's
-  // width less the pane's (what stands beside it), the box, and its 2 px border (camera.js's hug leaves the pane
-  // 2 px wider than the box). Height: at a zoom (`native`: the box a fixed size) the page's own height, its
-  // bottom measured; fitted, the window's height less the box's cap plus the box's height (the cap is the
-  // window's height less a fixed allowance, camera.css, so it moves with the window one for one). Rounded up: a
-  // window a pixel short would start the box shrinking. camera.js asks it twice: the width first, then, once
-  // that width has landed, the height with everything measured again.
-  function windowFor({ box, native, inner, pane, cap, page }) {
-    const w = Math.ceil(inner[0] - pane + box[0] + 2);
-    const h = native || !(cap > 0) ? Math.ceil(page) : Math.ceil(inner[1] - cap + box[1]);
-    return [w, h];
+  // Keep the measured non-image space and account for the browser frame at the screen edges.
+  function windowFor(box, viewport, outer, available) {
+    return box.map((size, i) => Math.round(Math.min(available[i], outer[i] - viewport[i] + size) - outer[i]));
   }
 
   function fit(vw, vh, iw, ih) {
@@ -318,16 +293,16 @@
     const t = String(raw ?? "").trim(), r = Number(t);
     return t !== "" && Number.isFinite(r) && r >= 0 ? Math.round(2 * r) : null;
   }
+  function radiusWrites(role, size, centre) {
+    if (!Number.isInteger(centre) || !Number.isInteger(size) || size < 0) return [];
+    // ADCore keeps the last-written position mode. Anchor Center before Size so
+    // a rejected second put cannot leave the reference mark displaced.
+    return [[role.replace(/_s([xy])$/, "_$1"), centre], [role, size]];
+  }
   // #rrggbb (a colour input's value) → [r, g, b]; anything else null (the inverse of crosshairColour).
   function rgbOf(hex) {
     const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? "").trim());
     return m ? [0, 2, 4].map((k) => parseInt(m[1].slice(k, k + 2), 16)) : null;
-  }
-
-  // The image chip: role image_counter's verdict (the image's own freshness, by MJPG1's counter).
-  function imageChip(word) {
-    const text = word === "live" ? "image live" : word === "stale" ? "image stale" : `image ${word || "unknown"}`;
-    return { text, word: word || "unknown" };
   }
 
   // The device's errors: every role the module calls `error`, by label.
@@ -348,11 +323,6 @@
     const hist = iocHist || [], off = notComputed(histogramOn, "histogram"), lo = histMin || 0;
     return { values: off ? [] : hist, lo, step: ((histMax || hist.length) - lo) / (hist.length || 1), empty: off || false };
   }
-  // A raw answer is drawn when its ETag (the representation: the counter and the full scale) is not the one
-  // drawn last; an answer with no tag or no ETag is always drawn.
-  const rawIsNew = (etag, lastEtag, tag) => tag === null || etag === null || etag !== lastEtag;
-  // A JPEG answer is decoded when its X-Frame-Tag (the bytes' checksum) is not the one drawn last; no tag, always.
-  const jpegIsNew = (tag, lastTag) => tag === null || tag !== lastTag;
   // A poll's conditional headers: If-None-Match the held ETag, none while nothing is held.
   const ifNoneMatch = (etag) => (etag ? { "If-None-Match": etag } : {});
   // One write list at a time for the whole page (the rail and the image's edits): a call while one runs
@@ -383,18 +353,6 @@
     return Promise.race([work(ctl.signal), deadline]).finally(() => clearTimeout(timer));
   };
 
-  // One ask of a raw-frame route (the camera page's Raw view, the loop page's frame): null for "nothing new"
-  // (304), [ETag, the decoded frame] for a frame; a refusal throws the route's own detail. `ask` is fetch.
-  async function fetchRaw(ask, url, etag, signal) {
-    const r = await ask(url, { cache: "no-store", headers: ifNoneMatch(etag), signal });
-    const answer = rawAnswer(r.status);
-    if (answer === "same") return null;
-    if (answer === "error") { let d = `answered ${r.status}`; try { d = (await r.json()).detail || d; } catch (_) { /* not JSON */ } throw new Error(d); }
-    const h = (k) => r.headers.get(k);
-    const f = decodeRaw(await r.arrayBuffer(), { width: h("X-Frame-Width"), height: h("X-Frame-Height"), fullScale: h("X-Frame-Full-Scale"), tag: h("X-Frame-Tag") });
-    if (!f.ok) throw new Error(f.why);
-    return [h("ETag"), f];
-  }
   // Values through a colour table (lut()'s, three bytes a level) into RGBA pixels; a value past the full scale is drawn as the full scale.
   function paint(values, full, table, px) {
     for (let i = 0, j = 0; i < values.length; i++, j += 4) {
@@ -420,10 +378,16 @@
     return `#${hex2(r)}${hex2(g)}${hex2(b)}`;
   }
 
+  // A full-only camera refuses the default overview. Raw stays an explicit operator choice.
+  function relayMessage(reason, status, raw) {
+    if (status === 403 && !raw) return (reason || "Overview unavailable") + " · Select Raw to request the full frame.";
+    return reason;
+  }
+
   // Use the relay's clock for exposure age and the browser's monotonic clock for elapsed time.
   function relayFrameAge(frame, now) {
     return frame.age + (now - frame.receivedAt) / 1000;
   }
 
-  Object.assign(rules, { overviewGeometry, crosshairColour, relayFrameAge, MAPS, LABVIEW, NI_BINARY, knownMap, radius, sizeOf, rgbOf, nativeBox, windowFor, FIT_MARGIN, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, fetchRaw, paint, transformName, transformFrame, modeWords, imageSize, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, imageChip, alarms, hazards, notComputed, histogramPlot, rawIsNew, jpegIsNew, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
+  Object.assign(rules, { overviewGeometry, crosshairColour, relayMessage, relayFrameAge, MAPS, LABVIEW, NI_BINARY, knownMap, radius, sizeOf, radiusWrites, rgbOf, nativeBox, windowFor, FIT_MARGIN, levels, lut, histogram, autoLevels, storedLevels, storeLevels, ASSUMED_FULL, rawAnswer, decodeRaw, paint, transformName, transformFrame, modeWords, toView, toImage, fitScale, fit, zoomAt, roiToImage, imageToRoi, dragRoi, roiHandle, fmt, control, pressed, alarms, hazards, notComputed, histogramPlot, ifNoneMatch, single, valid, whole, number, gestureEnds, within });
 })(typeof module === "object" ? module.exports : (window.GeecsCameraRules = {}));

@@ -329,3 +329,5 @@ Remaining edges:
 - `js_colour_literals` judges string literals only: a colour built by
   concatenation is not seen. Scripts read colours through
   `getPropertyValue("--x")`, which is what the token check looks for.
+
+A fold may use `data-hue="1"` through `"5"` for wayfinding. Group hues carry no status or plot-series meaning. The kit owns the tint, edge and heading colours.

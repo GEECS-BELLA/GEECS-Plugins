@@ -367,10 +367,10 @@ GeecsControlRoom     →  GEECS-Schemas (the screen document, the family
                         files, PanelDevices), GeecsWebTheme (web extra) —
                         an HTTP and WebSocket client of Canopy (Hare) and
                         of the GEECS module (/geecs), consumed as
-                        SERVICES; and a CA client (aioca) of the IOCs for a
-                        camera's frame URL and arrays, read only, at the
-                        PVs the module names (the host reaches the IOCs'
-                        CA and MJPEG ports; EPICS_CA_* from site.env).
+                        SERVICES; and a CA client (aioca) of the IOCs for camera
+                        plot arrays, traces and live analysis samples, read only,
+                        at the PVs the module names (EPICS_CA_* from site.env).
+                        Camera pixels travel directly from camera host to browser.
                         Never imports GeecsCanopy, GEECS-Core,
                         GeecsBluesky, the scanner, the portal or the
                         logbook. GeecsCanopy is a DEV-ONLY

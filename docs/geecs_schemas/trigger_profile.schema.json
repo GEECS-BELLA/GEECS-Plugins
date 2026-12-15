@@ -63,7 +63,7 @@
           "type": "string"
         },
         "variable": {
-          "description": "Which variable on the device to set, e.g. 'Trigger.Source'.",
+          "description": "Which variable on the device to set, e.g. 'Trigger.Source'; on a device served by its own EPICS IOC (native_devices.yaml), one of its family's roles, e.g. 'trigger_source'.",
           "minLength": 1,
           "title": "Variable",
           "type": "string"
