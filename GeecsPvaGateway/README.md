@@ -3,7 +3,7 @@
 Distributed pvAccess gateway serving GEECS camera images — and, since 0.12.0, the devices' `1darray` variables (lineouts, scope traces) — as NTNDArray PVs —
 the PVA peer of GeecsCAGateway. One instance runs on each Windows camera
 server and serves that host's cameras; the central CA gateway never touches a
-pixel (see `GeecsCAGateway/DESIGN.md`, "images stay off CA").
+pixel (`GeecsCAGateway/DESIGN.md`, "Deliberate scope boundaries").
 
 It serves LabVIEW cameras only and is transitional with them: a camera
 migrated to a native EPICS IOC (the private repo geecs-epics) serves its own

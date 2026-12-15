@@ -22,7 +22,7 @@ simulators and the facility runbooks live in the private repository
 | Watching and setting them | Canopy's directory adapter (GeecsCanopy `directory`), the Control Room's [device pages](../web_services/control_room.md#the-camera-page) and [operator screens](../web_services/screens.md) |
 | Their history | GeecsArchiver's registry pass: archived from the registry and the family files' archive roles, no DB needed |
 | Live analysis beside the IOC | GeecsLiveAnalysis: a recipe on the device's PVA stream, results served as PVs |
-| A camera's frames to viewers on the lab network | GeecsFrameRelay: one relay per camera host, reading a camera's raw stream only while watched, within its stream and rate caps ([FRAME_CONTRACT.md](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsFrameRelay/FRAME_CONTRACT.md)) |
+| A camera's frames to viewers on the lab network | GeecsFrameRelay: one relay per camera host, reading a camera's raw stream only while watched, within its stream and rate caps ([FRAME_CONTRACT.md](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsFrameRelay/FRAME_CONTRACT.md); deploy and TLS: [README.md](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsFrameRelay/README.md#deploy)) |
 
 ## The registry
 
