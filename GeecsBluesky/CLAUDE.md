@@ -307,7 +307,7 @@ qserver/                    # the worker: launcher, startup profile, permissions
   (`set_tolerances`, `EVENT_SCHEMA.md`); failed at once after
   the put when `:SP` goes INVALID (the IOC's `HIHI`/`LOLO` refusal, a
   `#NAK`), and while waiting when a bit rises or the readback goes INVALID.
-  A **two-state** settable (a writable `bit` role's own record, a PLC coil;
+  A **two-state** settable (a PLC coil: `FamilyFile.two_state_role_for`,
   `SetpointDevice.two_state_records`) has no tolerance: it takes 0 or 1,
   writes that state, reads no drive limits, is done when the readback
   reads it exactly, is recorded as 0.0/1.0 and is absent from

@@ -314,6 +314,23 @@ def test_a_plc_coil_is_a_two_state_settable() -> None:
             "enable_output",
             "'easydriver' has it as bit role 'output' and no setpoint role",
         ),
+        # a bit that writes the record it reads: it would confirm against its own write
+        (
+            "plc_shutter",
+            "cmd",
+            "'plc_shutter' has it as bit role 'cmd' and no setpoint role",
+        ),
+        # a line whose state another role reads (bo1_rbv): its own record is not the state
+        (
+            "niusb_6525",
+            "Bo1",
+            "'niusb_6525' has it as bit role 'bo1' and no setpoint role",
+        ),
+        (
+            "niusb_621x",
+            "Bo1",
+            "'niusb_621x' has it as bit role 'bo1' and no setpoint role",
+        ),
     ],
 )
 def test_a_bit_nothing_writes_is_no_settable(template, record, why) -> None:

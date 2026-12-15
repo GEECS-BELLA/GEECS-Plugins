@@ -627,6 +627,31 @@ class FamilyFile(VersionedSchemaModel):
                 return role
         return None
 
+    def two_state_role_for(self, record: str) -> Optional[Role]:
+        """The coil-shaped role for *record*: a writable ``bit`` that reads *record* and writes a record of its own; ``None`` if none.
+
+        A two-state settable's one rule (a PLC coil: role ``do6`` reads the
+        coil at ``do_ch6`` and writes ``do_ch6:SP``). Its readback is the
+        device's state, separate from the record written, so a set is
+        confirmed when the readback reads the written state exactly, with no
+        set tolerance. Not one: a bit whose write record is the record it
+        reads (a ``bo`` read back as itself, a shutter's ``cmd``: it would
+        confirm against its own write), and a bit whose state another role
+        reads (``readback``: an output enable's request, or an NI-USB line's
+        ``bo1_rbv``), since its own record is not that state.
+        """
+        for role in self.roles:
+            if (
+                role.suffix == record
+                and role.type == "bit"
+                and role.writable
+                and role.write is not None
+                and role.write != role.suffix
+                and role.readback is None
+            ):
+                return role
+        return None
+
     def tolerance_for(self, readback: str) -> Optional[str]:
         """The record holding the set tolerance of a write to *readback*; ``None`` if no role says.
 

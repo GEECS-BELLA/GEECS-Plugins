@@ -472,8 +472,10 @@ negative) is **no tolerance**, never zero.
   long a scan waits for the readback is the client's patience, not a
   device fact.
 
-**Two-state settables** (2026-12-15): a settable that is a writable `bit`
-role's own record (a PLC coil: role `do6` reads `do_ch6` and writes
+**Two-state settables** (2026-12-14): a settable that is the record of a
+coil-shaped `bit` role (`FamilyFile.two_state_role_for`: a writable bit
+that reads the record and writes one of its own, with no other role
+reading its state; a PLC coil: role `do6` reads `do_ch6` and writes
 `do_ch6:SP`, both two-state enums) has no set tolerance, because a set is
 done when the readback reads the written state exactly
 (`SetpointDevice.two_state_records`; `tolerance_records` omits it). The
@@ -485,8 +487,10 @@ and recorded in the row as 0.0 or 1.0, a number like every row column. A
 bound scan's tolerance gate skips it, so it is absent from
 `set_tolerances`. A bit written through a separate request role (the
 Easy-Driver's `output_sp` for `enable_output`, the EMQ triplet's
-`output_chN:SP`) is not one: that request is a hazard the page confirms,
-never a scan's or a setup's write. This is what lets a setup's `set` step
+`output_chN:SP`, an NI-USB line's `Bo1` read back at `bo1_rbv`) is not
+one, nor is a bit whose write record is the record it reads (a shutter's
+`cmd`), which would confirm against its own write. The scanner lists a
+two-state settable as an axis by the same rule. This is what lets a setup's `set` step
 switch a coil through the queue (`{do: set, device: U_PLC, variable: do6,
 value: 1}`), with the hazard confirmations the scanner asks from the family
 and the device's `hazard` list. A two-state settable answers to its role's

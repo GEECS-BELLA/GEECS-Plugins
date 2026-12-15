@@ -22,13 +22,13 @@ axis and a setup's ``set`` step find); :class:`NativeSetpointDevice` is
 the noun, a per-row scalar device; :class:`NativeSensor` is a noun with
 no settables (the registry's ``sensor``: readbacks alone).
 
-A **two-state** settable (``SetpointDevice.two_state_records``: a writable
-bit role's own record, a PLC coil) has no set tolerance: the target must be
+A **two-state** settable (``SetpointDevice.two_state_records``: a PLC coil,
+``FamilyFile.two_state_role_for``) has no set tolerance: the target must be
 0 or 1, it is written as that state, and the set is done when the readback
 reads it exactly.  Its records are two-state enums (``bo``/``bi``), so it has
 no drive limits and its readback is read as a bit, recorded in the row as
 0.0 or 1.0.  Not here yet: the liveness gate grown by the movers, enum
-settables, a user offset for pseudos, the scanner's list.
+settables, a user offset for pseudos.
 """
 
 from __future__ import annotations

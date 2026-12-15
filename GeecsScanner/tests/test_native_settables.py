@@ -109,6 +109,28 @@ def test_a_family_with_another_setpoint_record_is_followed() -> None:
     assert axis.readback_pv == "exp:u_fps:current"
 
 
+def test_a_coil_is_an_axis_read_at_its_record_and_written_at_its_sp(caplog) -> None:
+    """A two-state settable (a PLC coil) lists by its coil-shaped role, with no warning."""
+    doc = {
+        "schema_version": 1,
+        "devices": {
+            "U_PLC": {
+                "kind": "setpoint_device",
+                "template": "plc_dio",
+                "settables": {"do_ch6": {}},
+            }
+        },
+    }
+    with caplog.at_level("WARNING"):
+        (axis,) = native_axes(NativeDevices.model_validate(doc), "Exp")
+    assert (axis.variable, axis.readback_pv, axis.setpoint_pv) == (
+        "do_ch6",
+        "exp:u_plc:do_ch6",
+        "exp:u_plc:do_ch6:SP",
+    )
+    assert not caplog.records
+
+
 def test_native_rows_carry_the_setpoints_units_and_limits() -> None:
     reader = _Reader(_IOC)
     out = _source(reader).settables()

@@ -14,7 +14,8 @@ a set tolerance (a ``readback`` and a ``tolerance_by``): for a
 ``setpoint_device`` the role for each ``settables`` key
 (:meth:`FamilyFile.setpoint_role_for`, the rule the registry validates
 by), for an ``epics_motor`` — a per-axis family — its one such role, under
-each axis.  So a supply's ``current`` is written at ``current:SP`` and read
+each axis.  A two-state settable (a PLC coil) is its coil-shaped ``bit``
+role, read at ``do_ch6`` and written at ``do_ch6:SP``.  So a supply's ``current`` is written at ``current:SP`` and read
 back at ``current``; a motor axis ``m1`` at ``m1.VAL`` and ``m1.RBV``.
 Cameras and witnesses have no axes.
 
@@ -70,9 +71,14 @@ class NativeAxis:
 
 
 def _set_role(family: Any, record: Optional[str]) -> Any:
-    """The family's setpoint role confirmed on a readback within a tolerance: *record*'s, or a per-axis family's one."""
+    """The family's setpoint role confirmed on a readback within a tolerance: *record*'s, or a per-axis family's one.
+
+    A two-state settable (a PLC coil, :meth:`FamilyFile.two_state_role_for`)
+    has no setpoint role: its own coil-shaped ``bit`` role is returned, read
+    at its record and written at its write record.
+    """
     if record is not None:
-        return family.setpoint_role_for(record)
+        return family.setpoint_role_for(record) or family.two_state_role_for(record)
     roles = [
         r
         for r in family.roles
@@ -112,7 +118,11 @@ def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
                 NativeAxis(
                     device,
                     variable,
-                    role_pv(prefix, under, family.role(role.readback)),
+                    role_pv(
+                        prefix,
+                        under,
+                        family.role(role.readback) if role.readback else role,
+                    ),
                     role_pv(prefix, under, role, write=True),
                     role.units,
                     role.limits,
