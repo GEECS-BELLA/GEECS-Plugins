@@ -538,8 +538,8 @@ async def _meta(room, device: str, role: str, axis, meta: dict) -> None:
 
 
 def _groups(text: str) -> list[tuple[str, list[str]]]:
-    """Each rail group's heading and roles, in the page's order."""
-    found = re.findall(r'<section class="group([^"]*)" data-roles="([^"]*)">\s*<h4>([^<]*)</h4>', text)  # fmt: skip
+    """Each rail group's heading and roles, in the page's order (a section, or a fold: the camera's)."""
+    found = re.findall(r'<(?:section|details) class="group([^"]*)" data-roles="([^"]*)"[^>]*>\s*(?:<summary>)?<h4>([^<]*)</h4>', text)  # fmt: skip
     return [(title + (" (grid)" if "grid-cells" in cls else ""), json.loads(html.unescape(roles))) for cls, roles, title in found]  # fmt: skip
 
 
@@ -824,13 +824,26 @@ async def test_a_select_and_a_valued_toggle_draw_the_rails_controls_and_write_th
 async def test_the_camera_page_draws_its_familys_panel_with_the_rails_controls(
     room,
 ) -> None:
-    """The camera's rail and readings are the family's panel, drawn by the shared macros; its camera ROI stays its own, out of the rail's reach."""
+    """The camera's rail and readings are the family's panel, drawn by the shared macros; its camera ROI and its crosshairs (issue 1589: a group each) stay its own, the ROI out of the rail's reach."""
     page = (await room.client.get("/device/camera/Cam1")).text
     assert _groups(page) == [
         ("Acquisition", ["acquire", "exposure", "period", "gain", "trigger_mode", "trigger_delay"]),
-        ("Crosshairs", ["crosshair1_use", "crosshair2_use", "crosshair1_x", "crosshair1_y", "crosshair2_x", "crosshair2_y"]),
         ("Analysis ROI", ["roi_minx", "roi_miny", "roi_sizex", "roi_sizey"]),
     ]  # fmt: skip
+    for n in (
+        1,
+        2,
+    ):  # every crosshair the family serves: the rail's controls and the page's radii and colour
+        assert f"<h4>Crosshair {n}</h4>" in page and f'data-radius-role="crosshair{n}_sx"' in page and f'data-colour="{n}"' in page  # fmt: skip
+        assert (
+            f'data-role="crosshair{n}_shape"' in page
+            and f'data-role="crosshair{n}_name"' in page
+        )
+    # the analysis ROI's own tools sit inside its group, once
+    roi_box = re.search(
+        r'data-title="Analysis ROI" data-hue="2" open>(.*?)</details>', page, re.S
+    )
+    assert roi_box and 'id="roi-full"' in roi_box.group(1) and 'id="roi-show"' in roi_box.group(1) and page.count('id="roi-full"') == 1  # fmt: skip
     # a setting is the setpoint control; acquire the panel's Stop / Start pair
     assert re.search(r'<div class="field setpoint"><label for="[^"]+">exposure <small>s</small></label><input type="number" id="[^"]+" data-role="exposure"', page)  # fmt: skip
     assert re.search(r'<label for="[^"]+">trigger delay <small>us</small></label><input type="number" id="[^"]+" data-role="trigger_delay"', page)  # fmt: skip

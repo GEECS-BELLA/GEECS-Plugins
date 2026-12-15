@@ -256,7 +256,9 @@ deploy/
 - **The kit's rules** (`GeecsWebTheme/CLAUDE.md`): tokens, never a literal
   colour (this package's templates and static files are in
   `GeecsWebTheme/tests/test_no_literal_colours.py`'s `_SURFACES`); status
-  is a dot and a word.
+  is a dot and a word. The one exception is the camera page's compact rail
+  (#1589, § "The device pages"): no dot shown, the word kept for a screen
+  reader and in the label's tooltip, the label struck through instead.
 
 ## The device pages
 
@@ -633,14 +635,45 @@ widget draws no trend.
   stubbed Vole.
 
 The camera page draws its family's panel with the same macros
-(acquisition with acquire's Stop / Start, the crosshairs, the analysis
-ROI; the readings strip), filled and written by this rail through
-`camera.js`'s writes (one list at a time for the page, shared with the
-image's drags). Two blocks stay the camera's own: the camera ROI, one
-draft of four fields applied behind its dialog because it changes what
-scans save (its fields carry `data-roi-role`, never `data-role`, so the
-rail does not bind them), and the display (this viewer's colour map and
-levels). The rail skips a group without `data-roles` (a page's own group
+(acquisition with acquire's Stop / Start, the analysis ROI; the readings
+strip), filled and written by this rail through `camera.js`'s writes (one
+list at a time for the page, shared with the image's drags). Three blocks
+stay the camera's own: the camera ROI, one draft of four fields applied
+behind its dialog because it changes what scans save (its fields carry
+`data-roi-role`, never `data-role`, so the rail does not bind them); the
+crosshairs (#1589), one group for each the device serves (every n with a
+`crosshair<n>_x` role; camera.js reads the groups drawn), every `crosshair<n>_*` role left off
+the rail through the `rail` macro's `skip` (shown, name, x, y and shape
+are the rail's controls relabelled; the radii, half OVER1's `SizeX` /
+`SizeY`, and one colour picker writing Red / Green / Blue as one list are
+`camera_controls.js`'s, `data-radius-role` / `data-colour`); and the
+display (this viewer's colour map, GEECSplotter's two LabVIEW tables
+among them, copied from GEECS-Data-Utils' `io/colour_tables.py` and held
+equal by a test; NI Vision's Binary palette, `NI_BINARY`, the IMAQ Vision
+Concepts Manual's Table 2-1, a stepped map over the 8-bit display level;
+and levels). Its rail is compact (`data-compact`): set
+and now on one line, and out of sight (kept for a screen reader) until
+they have disagreed for half a second (`device_rules.js`'s `disagree`, by
+the setpoint's tolerance through the one comparison `mark` uses, a tolerance
+not known judging nothing, and `heldApart`; the field's `apart`), no dot, each word visually hidden but read, and a
+field's label (a reading's) struck through while any value it shows wears
+a kit state other than `ok` (`device_rules.js`'s `deadField` on the
+module's words, never a timeout of the page's), the words in its
+tooltip; `differs` stays. Every rail group and the readings strip fold
+(the kit's `details.fold`, open at load: the `rail` macro's `fold`, which
+also writes `data-title`), one Collapse all / Expand all in the device's header (`device.html`'s
+`header_tools` block) for them all, the image box the frame's shape (camera.js's `hug`: aspect ratio and width under camera.css's height cap; at 1:1, `native`, the image's own size plus the fit margin, `nativeBox`, the panel and page scrolling), and
+Pop out opening the page with `?window=1` in a small window
+(`base.html`'s `body_class` block: `popout`, the top bar, the picker and
+the role tables out of sight, every fold but Acquisition closed; it writes
+under the shared operator name, `device_writes.js` following the main
+page's changes through the `storage` event; the zoom buttons never move
+its window, only the operator and its Fit window do: shown there alone, it
+uses one resize request to fit the image at its current zoom. The rail width and
+header height stay fixed. Full screen (F) expands the image alone. The kit's
+five group hues distinguish control groups across all themes. The group hues and the pop-out's one open group (Acquisition) key on the
+family's group titles (`data-title`): a family that renames a group gets the
+muted hue and a closed group, nothing worse. Every other panel page keeps the dot and word. The rail skips a group without `data-roles` (a page's own group
 beside the panel's). The rail-and-pane grid (class `camera`) and the
 readings strip are `device.css`'s; `camera.css` is the camera page's alone.
 The screen renderer draws its controls with this rail too, and a `group`
