@@ -17,11 +17,8 @@ export function FrameViewer({camera, offline, endpoint, orientation}) {
     const pos = cursor.current, v = projection.current;
     let text = '';
     if (v && pos) {
-      const x = Math.floor((pos.x-v.ox)/v.scale+1e-9), y = Math.floor((pos.y-v.oy)/v.scale+1e-9);
-      if (x>=0 && y>=0 && x<v.width && y<v.height) {
-        const col = Math.floor((x+v.left)/v.step), row = Math.floor((y+v.top)/v.step);
-        text = `x ${x}  y ${y} · bin peak ${v.pixels[row*v.columns+col]} counts`;
-      }
+      const hit = rules.sampleAt(v, pos.x, pos.y, v.width, v.height, v, v.pixels, v.columns);
+      if (hit) text = `x ${hit.x}  y ${hit.y} · bin peak ${hit.value} counts`;
     }
     if (readout.current) readout.current.textContent = text;
   }
@@ -50,11 +47,10 @@ export function FrameViewer({camera, offline, endpoint, orientation}) {
       const eventPos = locate(e), last = cursor.current;
       const pos = last && Math.hypot(last.x-eventPos.x,last.y-eventPos.y)<1.5 ? last : eventPos;
       const nav = navigation.current;
-      const factor = Math.min(32, Math.max(0.5, nav.factor*(e.deltaY<0?1.25:0.8)));
-      const scale = v.scale*factor/nav.factor;
-      nav.x += (pos.x-v.viewportW/2)*(1/v.scale-1/scale)/v.width;
-      nav.y += (pos.y-v.viewportH/2)*(1/v.scale-1/scale)/v.height;
-      nav.factor = factor; cursor.current = pos; redraw.current?.();
+      const next = rules.zoomAt(v, pos.x, pos.y, e.deltaY<0 ? 1.25 : 0.8, v.fitted, v.fitted/2, v.fitted*32);
+      const [x,y] = rules.toImage(next, v.viewportW/2, v.viewportH/2);
+      nav.x = x/v.width; nav.y = y/v.height; nav.factor = next.scale/v.fitted;
+      cursor.current = pos; redraw.current?.();
     }
     el.addEventListener('wheel',wheel,{passive:false});
     return () => el.removeEventListener('wheel',wheel);
@@ -107,9 +103,10 @@ export function FrameViewer({camera, offline, endpoint, orientation}) {
       if (el.width !== Math.round(width*dpr)) el.width = Math.round(width*dpr);
       if (el.height !== Math.round(height*dpr)) el.height = Math.round(height*dpr);
       const nav = navigation.current;
-      const scale = Math.min(width/geometry.width, height/geometry.height)*nav.factor;
+      const fitted = rules.fitScale(width, height, geometry.width, geometry.height, 0);
+      const scale = fitted*nav.factor;
       const ox = width/2 - nav.x*geometry.width*scale, oy = height/2 - nav.y*geometry.height*scale;
-      projection.current = {...geometry, viewportW:width, viewportH:height, scale, ox, oy, pixels:image.data, columns:image.width};
+      projection.current = {...geometry, viewportW:width, viewportH:height, fitted, scale, ox, oy, pixels:image.data, columns:image.width};
       viewer.current.draw({scale, ox, oy},
         geometry.width, geometry.height, geometry, dpr);
       inspect();
@@ -126,7 +123,7 @@ export function FrameViewer({camera, offline, endpoint, orientation}) {
       onPointerDown={e=>{if (e.button===0) { drag.current={...locate(e), id:e.pointerId}; e.currentTarget.setPointerCapture(e.pointerId); }}}
       onLostPointerCapture={()=>{drag.current=null;}} onPointerLeave={()=>{cursor.current=null; inspect();}} hidden={!frame || !table} aria-label={camera+' intensity image'}/></div>
     <div className="frame-tools"><label>Palette <select value={palette} onChange={e=>setPalette(e.target.value)}>
-      {[...Object.keys(rules.MAPS),'binary'].map(name=><option key={name}>{name}</option>)}</select></label>
+      {rules.paletteNames.map(name=><option key={name}>{name}</option>)}</select></label>
       <label>Scale <select value={scaleMode} onChange={e=>setScaleMode(e.target.value)}>
         {['linear','sqrt','log'].map(mode=><option key={mode}>{mode}</option>)}</select></label>
       {['black','white'].map(key=><label key={key}>{key==='black'?'Black':'White'} <input type="number" min="0" max={frame?.full}

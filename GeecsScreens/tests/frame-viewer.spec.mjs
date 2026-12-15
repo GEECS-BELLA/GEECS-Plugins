@@ -116,6 +116,7 @@ test('zoom anchors the inspected bin, pan follows the pointer and Fit restores t
   const box = await canvas.boundingBox();
   const x = Math.round(box.x + box.width*0.54), y = Math.round(box.y + box.height/2);
   const reading = panel.locator('.frame-inspect span').last();
+  const xOf = text => Number(text.split(/\s+/)[1]);
   const coords = async () => (await reading.textContent()).split(' ·')[0];
   await page.mouse.move(x,y);
   await expect(reading).toContainText('counts');
@@ -129,7 +130,10 @@ test('zoom anchors the inspected bin, pan follows the pointer and Fit restores t
   await page.mouse.move(x+40,y,{steps:5});
   await page.mouse.up();
   await page.mouse.move(x,y);
-  await expect.poll(coords).not.toBe(start);
+  const afterPan = xOf(await coords());
+  const expectedShift = (xOf(zoomed) - xOf(start))*40/30;
+  expect(afterPan).toBeLessThan(xOf(start));
+  expect(Math.abs(xOf(start)-afterPan-expectedShift)).toBeLessThanOrEqual(2);
   await panel.getByRole('button',{name:'Fit',exact:true}).click();
   await page.mouse.move(x,y);
   await expect.poll(coords).toBe(start);

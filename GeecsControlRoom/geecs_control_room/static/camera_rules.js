@@ -45,11 +45,7 @@
     return { note: [how, full].filter(Boolean).join(" · "), hint: RAW_HINT, value: "counts", overlays: known };
   }
 
-  // ---- the view: view = image * scale + offset (CSS pixels in the viewport)
-  const toView = (v, x, y) => [x * v.scale + v.ox, y * v.scale + v.oy];
-  const toImage = (v, x, y) => [(x - v.ox) / v.scale, (y - v.oy) / v.scale];
-  const FIT_MARGIN = 16, MAX_ZOOM = 40;
-  const fitScale = (vw, vh, iw, ih) => (!iw || !ih ? 1 : Math.max(0.01, Math.min((vw - 2 * FIT_MARGIN) / iw, (vh - 2 * FIT_MARGIN) / ih)));
+  const {toView, toImage, FIT_MARGIN, fitScale, fit, zoomAt} = viewer;
 
   // The box at 1:1: the image at its own size and the fit margin round it (on the narrower side as needed), in
   // the frame's shape.
@@ -58,18 +54,6 @@
   // Keep the measured non-image space and account for the browser frame at the screen edges.
   function windowFor(box, viewport, outer, available) {
     return box.map((size, i) => Math.round(Math.min(available[i], outer[i] - viewport[i] + size) - outer[i]));
-  }
-
-  function fit(vw, vh, iw, ih) {
-    const scale = fitScale(vw, vh, iw, ih);
-    return { scale, ox: (vw - iw * scale) / 2, oy: (vh - ih * scale) / 2, moved: false };
-  }
-
-  // Zoom by `factor`, the image point under (cx, cy) staying put; down to half the fit (or 100 %).
-  function zoomAt(v, cx, cy, factor, fitted) {
-    const scale = Math.min(MAX_ZOOM, Math.max(Math.min(1, fitted / 2), v.scale * factor));
-    const [ix, iy] = toImage(v, cx, cy);
-    return { scale, ox: cx - ix * scale, oy: cy - iy * scale, moved: true };
   }
 
   // ---- the analysis ROI's own pixels ↔ image pixels (STAT's results are in the ROI's)

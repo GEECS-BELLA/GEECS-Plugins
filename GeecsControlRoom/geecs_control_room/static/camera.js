@@ -297,11 +297,8 @@
 
   function showCursor(cx, cy) {
     if (!lum) return;
-    const [ix, iy] = toImage(cx, cy).map(Math.floor);
-    if (ix < 0 || iy < 0 || ix >= iw || iy >= ih) { $("cursor").textContent = ""; return; }
-    const jx = geometry ? Math.floor((ix + geometry.left) / geometry.step) : Math.floor(ix * fw / iw);
-    const jy = geometry ? Math.floor((iy + geometry.top) / geometry.step) : Math.floor(iy * fh / ih);
-    $("cursor").textContent = `x ${ix}  y ${iy}  ${geometry ? "bin peak" : words().value} ${lum[jy * fw + jx]}`;
+    const hit = window.GeecsFrameViewer.sampleAt(view, cx, cy, iw, ih, geometry, lum, fw);
+    $("cursor").textContent = hit ? `x ${hit.x}  y ${hit.y}  ${geometry ? "bin peak" : words().value} ${hit.value}` : "";
   }
 
   // ---- the frame loop: one request in flight, latest wins, paused while hidden

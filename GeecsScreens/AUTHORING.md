@@ -252,7 +252,8 @@ or unavailable feed has a per-widget unavailable state. The offline preview
 uses synthetic frames; a string orientation fixture such as `Rot90` exercises
 rotation. Each widget has its own palette, intensity scale and black/white levels.
 Wheel over a feature to zoom around the pointer, drag to pan, or double-click
-to fit. The cursor reports oriented image coordinates and the overview bin’s
+to fit. Wheel over the toolbar or the surrounding panel to scroll the page.
+The cursor reports oriented image coordinates and the overview bin’s
 peak intensity. The Fit and zoom buttons also work from the keyboard.
 
 During bundle staging, populate `frameRelays` in its runtime `config.json`
