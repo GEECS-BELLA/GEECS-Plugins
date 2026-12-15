@@ -150,7 +150,7 @@ reference before building; each is deliberately small.
 
 Steer first projects toward the actively developed packages
 (GEECS-Analysis, ScanAnalysis, GEECS-Data-Utils, GeecsScanner,
-GeecsBluesky, GeecsScreens, the configurator). GEECS-MCP is paused: don't
+GeecsBluesky, GeecsScreens, the configurator). GEECS-MCP is in maintenance only: don't
 start a newcomer there. Never start a newcomer in — and never cite
 as a style reference — anything on the root `CLAUDE.md` "Known debt"
 list, `extras/` (legacy dump pending pruning), or
