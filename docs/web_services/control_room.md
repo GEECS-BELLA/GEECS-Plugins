@@ -354,6 +354,26 @@ puts black and white at the 0.1 and 99.9 percentiles of the frame, and with
 
 Nothing in Raw writes to the camera.
 
+### When the image is blank
+
+The page loads but the image area shows nothing, or "image unavailable":
+
+- **Nothing at all, the rest of the page live:** the browser does not trust
+  the site's certificate authority, so it refuses the relay's frames without
+  a warning to click through. Trust it once on that machine
+  ([Operator surfaces](index.md)); open the relay's `/status` in the same
+  browser to check.
+- **"Image unavailable", naming the camera:** the camera has no entry in the
+  Control Room's relay map (`GEECS_CONTROL_ROOM_FRAME_RELAYS`, read at
+  start: a change needs a restart), or the name is misspelled.
+- **Refused or held:** the relay names its reason (a stream or rate cap, or a
+  hold while a scan writes beyond its reservation); its `/status` shows the
+  holds. The Control Room's origin must also be in the relay's allowed
+  origins.
+
+The deploy side of all three is `GeecsControlRoom/README.md` and the
+relay's `README.md`.
+
 ## The trace page
 
 A trace's page (`/device/trace/<name>`) is one page for every device whose

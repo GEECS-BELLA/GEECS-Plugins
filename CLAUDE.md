@@ -35,6 +35,11 @@ tooling. Python packages use **Poetry**. The GeecsScreens frontend uses pnpm.
 ## Repository Map
 
 One line per package; its own `CLAUDE.md` holds the detail and the rules.
+Operating the fleet (what runs where; deploying, restarting, checking or
+troubleshooting a service) starts at `docs/platform/fleet_map.md`, whose
+Runbook column is the runbook index, with `docs/platform/site_profile.md`
+(what a site configures), `docs/web_services/` (the operator's view) and
+`/fleet-status` (what is actually running).
 
 | Package | Layer | Description |
 |---|---|---|
