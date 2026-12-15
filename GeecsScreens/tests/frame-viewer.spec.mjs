@@ -75,3 +75,28 @@ test('shared canvas maps signed intensities and cropped, rotated sensor coordina
   });
   expect(result).toEqual({pixels:[0,0,0,255,255,255,255,255,0,0,0,0],point:[13,8],saturated:{black:1,white:2}});
 });
+
+test('the widget applies its orientation binding and labels an unknown sensor view', async ({page}) => {
+  await page.route('**/preview-documents.json', async route => {
+    const documents = await (await route.fetch()).json();
+    const orientation = 'geecs://FixtureCamera/transform';
+    documents.screen.root.children = ['Rotated', 'Unknown'].map((name, i) => ({
+      id:name, type:'geecs-frame-viewer', props:{camera:name,...(i === 0 ? {orientation} : {})},
+      geometry:{x:0, y:i*250, width:800, height:245},
+    }));
+    for (const fixture of documents.fixtures) fixture.channels[orientation] = {value:'Rot90'};
+    await route.fulfill({json:documents});
+  });
+  await page.goto('/');
+  const viewers = ['Rotated','Unknown'].map(name => page.getByRole('region',{name:name+' frame viewer'}));
+  const aspect = (viewer) => viewer.locator('canvas').evaluate(canvas => {
+    const {width, height} = canvas, rgba = canvas.getContext('2d').getImageData(0,0,width,height).data;
+    let columns=0, rows=0;
+    for (let x=0;x<width;x++) if (rgba[4*(Math.floor(height/2)*width+x)+3]) columns++;
+    for (let y=0;y<height;y++) if (rgba[4*(y*width+Math.floor(width/2))+3]) rows++;
+    return columns/rows;
+  });
+  await expect(viewers[1].getByRole('status')).toContainText('sensor orientation');
+  await expect.poll(() => aspect(viewers[0])).toBeLessThan(0.5);
+  await expect.poll(() => aspect(viewers[1])).toBeGreaterThan(2);
+});
