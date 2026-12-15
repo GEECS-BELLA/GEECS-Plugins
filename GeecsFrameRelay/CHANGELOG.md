@@ -4,6 +4,18 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package
 follows semantic versioning; it is bumped when it is deployed or tagged.
 
+## [0.3.0] - 2026-12-15
+
+`ghcr.io/geecs-bella/geecs-frame-relay:0.3.0`, from the tag
+`geecs-frame-relay-v0.3.0`.
+
+### Added
+
+- A writer may be a source nothing saves (`saved: false`, a wavefront
+  sensor's spot field): served like a camera, no scan reservation in rule
+  7's sum or the burst, never a hold; `/status` names `saved` per writer
+  (#1639). The frame contract stays 0.2.
+
 ## [0.2.0] - 2026-12-13
 
 The first published image: `ghcr.io/geecs-bella/geecs-frame-relay:0.2.0`,
