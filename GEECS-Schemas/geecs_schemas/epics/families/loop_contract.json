@@ -72,6 +72,7 @@
     "readings": ["mode_taken", "state", "reason", "reason_text", "averages", "steps", "owns", "off_since_boot", "value_display", "setpoint_display", "value", "error", "mean_error", "resolution", "step", "target", "actuator"],
     "trends": [
       {"title": "Value", "roles": ["value_display", "setpoint_display"]},
+      {"title": "Averaged error", "roles": ["mean_error"]},
       {"title": "Actuator", "roles": ["actuator", "target"]}
     ]
   }

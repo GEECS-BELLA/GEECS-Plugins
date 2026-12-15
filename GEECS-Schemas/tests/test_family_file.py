@@ -994,6 +994,7 @@ def test_the_loop_family_serves_the_actuator_and_names_its_trends() -> None:
     assert readings.index("actuator") == readings.index("target") + 1
     assert [(t.title, t.roles) for t in loop.panel.trends] == [
         ("Value", ["value_display", "setpoint_display"]),
+        ("Averaged error", ["mean_error"]),
         ("Actuator", ["actuator", "target"]),
     ]
 

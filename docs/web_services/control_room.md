@@ -653,7 +653,9 @@ the device directory, laid out to fit the window without scrolling.
   position against the target for each axis, *use current value*, *accept
   jump*, and the value's trend. *Controller*: gain, deadband, largest
   step and travel limits for each axis, the actuator's position and last
-  step, the number of samples averaged, and the counters.
+  step, the number of samples averaged, and the counters, then two trends:
+  the *averaged error* (one value for each full average, the number the
+  loop compares with the deadband to decide a step) and the actuator's.
 
 Where the loop's sensor is a camera, the camera's **raw frame** is drawn
 on the left with two marks: a cross on the measured position and a
