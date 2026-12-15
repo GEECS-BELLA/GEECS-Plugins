@@ -225,7 +225,7 @@ preset submitted from a notebook through `geecs_bluesky.qs_client` — or
 through the page's own JSON API, `POST /api/submit` — behaves exactly as
 one submitted from the form.
 
-![The queue, and the Devices · move and Calibration panels below it (taken before the Setups panel was removed)](assets/scanner_03_queue_and_tools.png)
+![The queue, and the Devices · move and Calibration panels below it; the rail's Setups link opens the Control Room](assets/scanner_03_queue_and_tools.png)
 
 ## Where the data lands
 

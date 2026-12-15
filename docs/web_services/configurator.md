@@ -109,7 +109,7 @@ steps. On a setup's page:
   shows when the site names the Control Room and this box owns the
   experiment.
 
-![A setup diffed against the live readbacks (taken with the old Apply button)](assets/configurator_02_setup.png)
+![A setup diffed against the live readbacks, and its Apply link to the Control Room](assets/configurator_02_setup.png)
 
 What is applied is the setup as committed: save an edit before you apply.
 
