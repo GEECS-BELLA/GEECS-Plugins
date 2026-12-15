@@ -248,7 +248,9 @@ list: each file in the experiment's `setups/`, so a setup saved in the
 configurator appears here at once, with no screen to edit. Choose one to see
 its description, its step count and its hazard steps. Name yourself in the
 header, then press **Apply**. The page asks once, always (on a list the wrong
-setup is one click away), then the module runs it exactly as a [setup
+setup is one click away). While the module cannot say which steps are
+hazards (it could not read its devices), the page says "hazards unknown" and
+Apply waits. Then the module runs it exactly as a [setup
 button](#setup-buttons) would: every set through the same checks as a single
 write (your grant for the device, the hazard confirm, a camera's run lock,
 the bounds), each written to the journal. The word beside Apply follows the
@@ -262,6 +264,7 @@ starts. Both are missing when the deployment has no configurator configured.
 
 ![The setups page with a run on step 3 of 6](assets/control_room_22_setups_running.jpg)
 
+## The camera alignment panel
 
 When enabled, **Camera panel** on the home page opens the configured camera overviews at
 `/camera-wall`. Lower a tile’s **White level** to bring out a weak beam. Each

@@ -130,7 +130,7 @@ deploy/
   step-variable grammar: `split_step_variable`, plus `actions.target()`'s
   two worker spellings: a name matched ignoring case, and a settable named
   by its readback, `current`, setting its tolerance-confirmed setpoint), applied by `actions.py`
-  from a screen button: never by Bluesky, never scripted in a screen.
+  from a screen button or the Control Room's setups page: never by Bluesky, never scripted in a screen.
   Verdicts claim no more than the evidence: `live`; `stale` (channel up,
   the producing counter stopped); `off`; `not answering` (the IOC answers,
   the hardware behind it does not: the asyn connection flag, a device

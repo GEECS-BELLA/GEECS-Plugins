@@ -13,6 +13,9 @@ global.window = {
   GeecsScreenRules: require(process.argv[2]),
   GeecsPoller: require(process.argv[3]),
 };
+// begin()'s timers, ticked by hand
+const timers = [];
+global.setInterval = (f) => { timers.push(f); return timers.length; };
 const { make } = require(process.argv[1]);
 const sent = [];
 let answers = {};
@@ -36,8 +39,9 @@ global.fetch = async (url, opts = {}) => {
     { name: "b", description: "B", steps: 2, hazardSteps: [] },
     { name: "a", description: "A", steps: 1, hazardSteps: [], running: "r0" },
   ] }];
+  const seen = changes;
   await s.readPlans();
-  out.listed = [s.error, s.names, s.run("a") && s.run("a").state, changes > 0];
+  out.listed = [s.error, s.names, s.run("a") && s.run("a").state, changes > seen];
 
   // a run started once: the operator and confirm sent, the run tracked
   answers["POST /room/api/actions/b/run"] = [202, { id: "r1", plan: "b", state: "running", steps: [{ index: 1, state: "running" }] }];
@@ -55,6 +59,14 @@ global.fetch = async (url, opts = {}) => {
   s.stop("never");
   await new Promise((r) => setTimeout(r, 0));
   out.stops = sent.slice(before).map(([m, u]) => `${m} ${u}`);
+
+  // the polling (begin): a run the module still holds is followed to its end; one it no longer holds is lost
+  answers["GET /room/api/actions/runs/r1"] = [200, { id: "r1", plan: "b", state: "done", steps: [{ index: 1, state: "done" }] }];
+  answers["GET /room/api/actions/runs/r0"] = [404, { code: "not_found" }];
+  s.begin();
+  timers[0]();
+  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  out.polled = [s.run("b").state, s.run("a").state];
 
   console.log(JSON.stringify(out));
 })();
@@ -97,3 +109,8 @@ def test_a_refusal_comes_back_and_nothing_is_tracked(out) -> None:
 @needs_node
 def test_stop_goes_to_the_tracked_run_only(out) -> None:
     assert out["stops"] == ["POST /room/api/actions/runs/r1/stop"]
+
+
+@needs_node
+def test_a_run_is_followed_to_its_end_and_one_the_module_lost_is_lost(out) -> None:
+    assert out["polled"] == ["done", "lost"]

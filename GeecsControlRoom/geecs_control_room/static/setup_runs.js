@@ -3,8 +3,9 @@
 // setup committed, a run started elsewhere), each setup's latest run polled
 // until it ends, a run started once with the operator's name, and a stop. The
 // screen's action buttons (screen.js) and the setups page (setups.js) both
-// draw from it, so the run's transport has one copy; each page keeps its own
-// drawing, its dialog and its outcome words. A run the module no longer holds
+// draw from it; each page keeps its own drawing, its dialog and its outcome
+// words. (The home's preset restores follow their runs with a copy of the
+// run half, keyed by preset: home.js.) A run the module no longer holds
 // (a 404: it restarted, or the run fell past the last 100) is "lost", never
 // still running. window.GeecsSetupRuns in the page, module.exports under node
 // (where the harness gives it window's rules and poller, and a fetch).
