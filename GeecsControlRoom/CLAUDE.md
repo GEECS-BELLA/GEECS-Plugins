@@ -117,7 +117,11 @@ deploy/
   portal or the logbook (import contract `control-room-edges`). The camera wall, camera device page and loop image pane read pixels directly from the camera host’s relay (#1592 rule 3; § "The raw frame"). A camera’s plot arrays, a trace and a live analysis sample are read over Channel Access by this
   server (`images.py`, `traces.py`, `samples.py`, aioca), **read only**, at the PVs the module's device route
   names (never derived here); CA addressing is the standard `EPICS_CA_*`
-  environment from `site.env`, never `config.ini` or GEECS-Core. No write
+  environment from `site.env`, never `config.ini` or GEECS-Core. Off the
+  box (a developer's local run, README § "Running it off the box") the
+  values are the box's `/etc/geecs/site.env`, which the user supplies:
+  never from geecs-epics (it holds how the list is built, not the list),
+  never `deploy/site.env.example`, never committed. No write
   ever leaves this process but through the module's put route.
 - **Read keys only (no operator key carries Canopy `write`).** The
   page carries the display's read key (on `<body>`, for Hare's socket);
