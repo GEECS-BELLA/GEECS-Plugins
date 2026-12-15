@@ -828,3 +828,138 @@ def test_the_run_gate_names_every_settable_without_a_tolerance(RE) -> None:
         RE(native_set_tolerances([one.current, two.current, one.current]))
     assert "reads 0 INVALID" in str(e.value)
     assert any("reads -1" in n for n in e.value.__notes__)
+
+
+# ------------------------------------------------------- two-state settables
+COILS = {
+    "kind": "setpoint_device",
+    "template": "plc_dio",
+    "settables": {"do_ch6": {"timeout": 1.0}},
+}
+
+
+def _plc(RE: RunEngine) -> NativeSetpointDevice:
+    """A connected mock PLC: coil 6 a two-state settable, off, its records alarm-free."""
+    ns = GeecsNamespace(
+        ROSTER, file_plugin_hosts=None, native_devices=_registry(U_PLC=COILS)
+    )
+    plc = ns["U_PLC"]
+    connect_mock(RE, plc)
+    coil = plc.do_ch6
+    for child in (coil.setpoint_severity, coil.readback_severity):
+        set_mock_value(child, "NO_ALARM")
+    set_mock_value(coil.readback_bit, False)
+    return plc
+
+
+def _coil_follows(coil: NativeSetpoint) -> None:
+    """The coil's readback reads the written state on each put."""
+    callback_on_mock_put(
+        coil.setpoint, lambda value, **_: set_mock_value(coil.readback_bit, value)
+    )
+
+
+def test_a_coil_binds_as_a_two_state_settable_with_no_tolerance_or_drive_limits() -> (
+    None
+):
+    ns = GeecsNamespace(
+        ROSTER, file_plugin_hosts=None, native_devices=_registry(U_PLC=COILS)
+    )
+    coil = ns["U_PLC"].do_ch6
+    assert isinstance(coil, NativeSetpoint) and coil.two_state
+    assert coil.tolerance_pv is None
+    assert coil.drive_high is None and coil.drive_low is None
+    assert coil._setpoint_pv == "testexp:u_plc:do_ch6:SP"
+
+
+def test_a_coil_set_writes_the_state_and_confirms_on_the_exact_readback(RE) -> None:
+    plc = _plc(RE)
+    _coil_follows(plc.do_ch6)
+    _run(RE, lambda: plc.do_ch6.set(1))
+    get_mock_put(plc.do_ch6.setpoint).assert_called_once_with(True)
+    _run(RE, lambda: plc.do_ch6.set(0))
+    assert [c.args[0] for c in get_mock_put(plc.do_ch6.setpoint).call_args_list] == [
+        True,
+        False,
+    ]
+
+
+def test_a_coil_reads_into_the_row_as_a_number(RE) -> None:
+    plc = _plc(RE)
+    set_mock_value(plc.do_ch6.readback_bit, True)
+    reading = _run(RE, plc.read)
+    describe = _run(RE, plc.describe)
+    key = plc.do_ch6.reading_key
+    assert reading[key]["value"] == 1.0
+    assert describe[key]["dtype"] == "number"
+
+
+@pytest.mark.parametrize("value", [0.5, 2, -1, float("nan")])
+def test_a_coil_takes_only_off_or_on_and_refuses_before_any_put(RE, value) -> None:
+    plc = _plc(RE)
+    with pytest.raises(GeecsSetpointRefusedError, match="nothing was written") as e:
+        _run(RE, lambda: plc.do_ch6.set(value))
+    assert e.value.written is False
+    get_mock_put(plc.do_ch6.setpoint).assert_not_called()
+
+
+def test_a_coil_whose_readback_never_follows_times_out(RE) -> None:
+    """A put the PLC does not carry out (the coil stays off) is no confirmation."""
+    plc = _plc(RE)
+    with pytest.raises(GeecsConfirmTimeoutError):
+        _run(RE, lambda: plc.do_ch6.set(1))
+    get_mock_put(plc.do_ch6.setpoint).assert_called_once_with(True)
+
+
+def test_a_coil_with_an_invalid_readback_refuses_before_any_put(RE) -> None:
+    plc = _plc(RE)
+    set_mock_value(plc.do_ch6.readback_severity, "INVALID")
+    set_mock_value(plc.do_ch6.readback_alarm, "COMM")
+    with pytest.raises(GeecsSetpointRefusedError, match=r"INVALID \(COMM\)"):
+        _run(RE, lambda: plc.do_ch6.set(1))
+    get_mock_put(plc.do_ch6.setpoint).assert_not_called()
+
+
+def test_a_setup_step_switches_a_coil(RE) -> None:
+    """``{do: set, device: U_PLC, variable: do_ch6, value: 1}`` — a setup's coil step."""
+    ns = GeecsNamespace(
+        ROSTER, file_plugin_hosts=None, native_devices=_registry(U_PLC=COILS)
+    )
+    plc = ns["U_PLC"]
+    connect_mock(RE, plc)
+    coil = plc.do_ch6
+    for child in (coil.setpoint_severity, coil.readback_severity):
+        set_mock_value(child, "NO_ALARM")
+    set_mock_value(coil.readback_bit, False)
+    _coil_follows(coil)
+    on = Setup.model_validate(
+        {
+            "name": "on",
+            "steps": [
+                {"do": "set", "device": "U_PLC", "variable": "do_ch6", "value": 1}
+            ],
+        }
+    )
+
+    class _OneSetup:
+        def resolve_setup(self, name):
+            return on, {"on": on}
+
+        def setup_repo_path(self, name):
+            return "setups/on.yaml"
+
+    RE(apply_setup_plan(_OneSetup(), ns)("on"))
+    assert _run(RE, coil.readback.get_value) == 1.0
+    get_mock_put(coil.setpoint).assert_called_once_with(True)
+
+
+def test_the_run_reads_no_tolerance_for_a_coil(RE) -> None:
+    """``native_set_tolerances`` skips a two-state settable: it confirms exactly and has no record."""
+    plc = _plc(RE)
+    found = []
+
+    def capture():
+        found.append((yield from native_setpoint.native_set_tolerances([plc.do_ch6])))
+
+    RE(capture())
+    assert found == [{}]

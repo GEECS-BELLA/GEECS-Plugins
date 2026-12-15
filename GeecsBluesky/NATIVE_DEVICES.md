@@ -472,6 +472,25 @@ negative) is **no tolerance**, never zero.
   long a scan waits for the readback is the client's patience, not a
   device fact.
 
+**Two-state settables** (2026-12-15): a settable that is a writable `bit`
+role's own record (a PLC coil: role `do6` reads `do_ch6` and writes
+`do_ch6:SP`, both two-state enums) has no set tolerance, because a set is
+done when the readback reads the written state exactly
+(`SetpointDevice.two_state_records`; `tolerance_records` omits it). The
+target must be 0 or 1 (anything else is refused before the put); it is
+written as that state; the drive limits are not read (a `bo` has none);
+the status bits, the INVALID readback, the setpoint's alarm after the put
+and the timeout are the numeric settable's. Its readback is read as a bit
+and recorded in the row as 0.0 or 1.0, a number like every row column. A
+bound scan's tolerance gate skips it, so it is absent from
+`set_tolerances`. A bit written through a separate request role (the
+Easy-Driver's `output_sp` for `enable_output`, the EMQ triplet's
+`output_chN:SP`) is not one: that request is a hazard the page confirms,
+never a scan's or a setup's write. This is what lets a setup's `set` step
+switch a coil through the queue (`{do: set, device: U_PLC, variable:
+do_ch6, value: 1}`), with the hazard confirmations the scanner asks from
+the family and the device's `hazard` list.
+
 The CAEN ELS Easy-Driver (`eztest1`, StreamDevice over its Lantronix
 bridge) is the template for every scalar device with a readback and a
 request. Its records already spell the gateway contract — readback

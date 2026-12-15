@@ -44,6 +44,7 @@ from geecs_schemas._base import SchemaModel, Tier, VersionedSchemaModel
 from geecs_schemas.epics.family import (
     REGISTRY_KIND_FAMILIES,
     FamilyFile,
+    Role,
     TemplateName,
     families_from,
 )
@@ -253,8 +254,31 @@ class SetpointSettable(SchemaModel):
     )
 
 
+def _two_state_role(family: FamilyFile, record: str) -> Optional[Role]:
+    """The writable ``bit`` role whose own record is *record*; ``None`` if none.
+
+    A two-state settable is a bit that reads and writes as one role (a PLC
+    coil: role ``do6`` reads ``do_ch6`` and writes ``do_ch6:SP``). It has
+    no set tolerance: a set is done when the readback reads the written
+    state exactly. A bit written through a separate request role (an output
+    enable's ``output_sp``) is not one: its request is a hazard the page
+    confirms, never a scan's or a setup's write.
+    """
+    for role in family.roles:
+        if role.suffix == record and role.type == "bit" and role.writable:
+            return role
+    return None
+
+
 def _no_set_tolerance(family: FamilyFile, record: str) -> Optional[str]:
-    """Why *family* gives the settable *record* no set-tolerance record, naming the family and role; ``None`` if it does."""
+    """Why *family* gives the settable *record* no way to confirm a set, naming the family and role; ``None`` if it does.
+
+    A numeric settable is confirmed within its setpoint role's
+    ``tolerance_by`` record; a two-state one (a writable ``bit`` role,
+    :func:`_two_state_role`) by its readback reading the written state.
+    """
+    if _two_state_role(family, record) is not None:
+        return None
     setpoint = family.setpoint_role_for(record)
     if setpoint is None:
         role = next((r for r in family.roles if r.suffix == record), None)
@@ -289,8 +313,11 @@ class SetpointDevice(_NativeEntry):
     readbacks are extra row columns; status bits are two-state records that
     fail a set when they read 1. Limits, units and the set tolerance live in
     the records (``DRVH``/``DRVL``, ``EGU``, ``current:TOL``), the one home
-    for device facts: a settable the family gives no setpoint role with a
-    ``tolerance_by`` is refused.
+    for device facts. A settable that is a writable ``bit`` role's own record
+    (a PLC coil) is two-state: written 0 or 1 at the role's write record and
+    confirmed when the readback reads that state exactly, with no set
+    tolerance. Any other settable the family gives no setpoint role
+    with a ``tolerance_by`` is refused.
     """
 
     kind: Literal["setpoint_device"] = Field(
@@ -307,8 +334,11 @@ class SetpointDevice(_NativeEntry):
             "'<experiment>:<device>:current', written at the family's setpoint "
             "role for it, 'current:SP', and confirmed within the IOC's set "
             "tolerance, 'current:TOL'). Each must be a readback the family "
-            "writes through a setpoint role with a 'tolerance_by'. Each is a "
-            "scan axis 'Device:record' and a setup's set target."
+            "writes through a setpoint role with a 'tolerance_by', or a "
+            "writable bit role's own record (a PLC coil, e.g. {'do_ch6': {}}), "
+            "written 0 or 1 and confirmed when the readback reads that state "
+            "exactly. Each "
+            "is a scan axis 'Device:record' and a setup's set target."
         ),
     )
     readbacks: list[str] = Field(
@@ -350,12 +380,13 @@ class SetpointDevice(_NativeEntry):
         return self
 
     def _check_against(self, family: FamilyFile) -> None:
-        """Refuse a settable the family gives no set tolerance, a record it knows as something else, a status bit it lacks.
+        """Refuse a settable the family gives no way to confirm, a record it knows as something else, a status bit it lacks.
 
         A settable must be a readback the family writes through a setpoint
         role with a ``tolerance_by`` (the IOC's set-tolerance record): the
-        scan worker confirms a set within that record's value and has no
-        other.  A family lists every bit its template has but may omit a
+        scan worker confirms a set within that record's value. Or it is a
+        writable ``bit`` role's own record, confirmed by its readback reading
+        the written state.  A family lists every bit its template has but may omit a
         readback (the Easy-Driver's ``temperature``): a readback the family
         does not name is the template's own business.
         """
@@ -387,7 +418,7 @@ class SetpointDevice(_NativeEntry):
                 )
 
     def setpoint_records(self, family: FamilyFile) -> dict[str, str]:
-        """Each settable's setpoint record: the family's setpoint role for it.
+        """Each settable's setpoint record: the family's setpoint role for it, or a two-state role's write record.
 
         The one rule every reader writes or archives by (the worker, and
         later the scanner's list, the panel and the archiver); *family* is
@@ -399,23 +430,40 @@ class SetpointDevice(_NativeEntry):
         }
 
     def tolerance_records(self, family: FamilyFile) -> dict[str, str]:
-        """Each settable's set-tolerance record: its setpoint role's ``tolerance_by`` role's suffix.
+        """Each numeric settable's set-tolerance record: its setpoint role's ``tolerance_by`` role's suffix.
 
         The record the IOC holds the settable's set tolerance in (a
         supply's ``current:TOL``, geecs-epics decision 21), by the family's
         one rule (:meth:`FamilyFile.tolerance_for`); *family* as for
-        :meth:`setpoint_records`.
+        :meth:`setpoint_records`. A two-state settable
+        (:meth:`two_state_records`) has none and is absent.
         """
         return {
-            record: self._family_record(family, record)[1] for record in self.settables
+            record: tolerance
+            for record in self.settables
+            if (tolerance := self._family_record(family, record)[1]) is not None
         }
 
-    def _family_record(self, family: FamilyFile, record: str) -> tuple[str, str]:
+    def two_state_records(self, family: FamilyFile) -> list[str]:
+        """The two-state settables: writable ``bit`` roles' own records, confirmed by an exact readback.
+
+        Written 0 or 1 at the role's write record and done when the readback
+        reads the written state; they have no set-tolerance record. *family*
+        as for :meth:`setpoint_records`.
+        """
+        return [r for r in self.settables if _two_state_role(family, r) is not None]
+
+    def _family_record(
+        self, family: FamilyFile, record: str
+    ) -> tuple[str, Optional[str]]:
         # Validation refuses this against the same families; a family other
         # than the one validated against is the caller's error.
         refusal = _no_set_tolerance(family, record)
         if refusal is not None:
             raise ValueError(refusal)
+        two_state = _two_state_role(family, record)
+        if two_state is not None:
+            return two_state.write_suffix, None  # type: ignore[return-value]
         return family.setpoint_for(record), family.tolerance_for(record)  # type: ignore[return-value]
 
 

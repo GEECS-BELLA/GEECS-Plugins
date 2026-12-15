@@ -278,6 +278,50 @@ def test_a_bad_setpoint_device_is_refused(change, why) -> None:
         NativeDevices.model_validate({"devices": {"U_VS1H": {**SUPPLY, **change}}})
 
 
+def test_a_plc_coil_is_a_two_state_settable() -> None:
+    """A coil: written 0 or 1 at do_chN:SP, confirmed by its readback do_chN reading that state, no set tolerance."""
+    entry = {"kind": "setpoint_device", "template": "plc_dio", "settables": {"do_ch6": {}, "do_ch1": {"timeout": 5}}}  # fmt: skip
+    plc = NativeDevices.model_validate({"devices": {"U_PLC": entry}}).devices["U_PLC"]
+    family = load_families()["plc_dio"]
+    assert plc.setpoint_records(family) == {
+        "do_ch6": "do_ch6:SP",
+        "do_ch1": "do_ch1:SP",
+    }
+    assert plc.tolerance_records(family) == {}
+    assert plc.two_state_records(family) == ["do_ch6", "do_ch1"]
+
+
+@pytest.mark.parametrize(
+    "template, record, why",
+    [
+        # a discrete input: a bit nothing writes
+        (
+            "plc_dio",
+            "di_ch1",
+            "'plc_dio' has it as bit role 'di1' and no setpoint role",
+        ),
+        # a fault bit is read only
+        (
+            "easydriver",
+            "fault",
+            "'easydriver' has it as bit role 'fault' and no setpoint role",
+        ),
+        # a writable bit named by its write record is a setpoint record
+        ("plc_dio", "do_ch6:SP", "is a setpoint record"),
+        # an output enable's state, written through a separate request role: the page's, not a setup's
+        (
+            "easydriver",
+            "enable_output",
+            "'easydriver' has it as bit role 'output' and no setpoint role",
+        ),
+    ],
+)
+def test_a_bit_nothing_writes_is_no_settable(template, record, why) -> None:
+    entry = {"kind": "setpoint_device", "template": template, "settables": {record: {}}}
+    with pytest.raises(ValidationError, match=why):
+        NativeDevices.model_validate({"devices": {"U": entry}})
+
+
 def test_a_readback_the_family_does_not_name_is_the_templates_business() -> None:
     """easydriver.json omits the template's temperature record: a column, never a settable."""
     entry = {**SUPPLY, "readbacks": ["voltage", "temperature"]}

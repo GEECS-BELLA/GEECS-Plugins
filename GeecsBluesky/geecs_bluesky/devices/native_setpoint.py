@@ -20,8 +20,15 @@ before the claim (:func:`native_set_tolerances`).
 :class:`NativeSetpoint` is one settable (the Movable child ``mv``, a sweep
 axis and a setup's ``set`` step find); :class:`NativeSetpointDevice` is
 the noun, a per-row scalar device; :class:`NativeSensor` is a noun with
-no settables (the registry's ``sensor``: readbacks alone).  Not here yet: the liveness gate grown
-by the movers, enum settables, a user offset for pseudos, the scanner's list.
+no settables (the registry's ``sensor``: readbacks alone).
+
+A **two-state** settable (``SetpointDevice.two_state_records``: a writable
+bit role's own record, a PLC coil) has no set tolerance: the target must be
+0 or 1, it is written as that state, and the set is done when the readback
+reads it exactly.  Its records are two-state enums (``bo``/``bi``), so it has
+no drive limits and its readback is read as a bit, recorded in the row as
+0.0 or 1.0.  Not here yet: the liveness gate grown by the movers, enum
+settables, a user offset for pseudos, the scanner's list.
 """
 
 from __future__ import annotations
@@ -40,6 +47,7 @@ from ophyd_async.core import (
     DeviceVector,
     SignalR,
     StandardReadable,
+    derived_signal_r,
 )
 from ophyd_async.epics.core import epics_signal_r, epics_signal_rw
 
@@ -77,6 +85,20 @@ TOLERANCE_TIMEOUT_S = 2.0
 
 def _ca(pv: str) -> str:
     return f"{CA_TRANSPORT_PREFIX}{pv}"
+
+
+def _bit_as_number(raw: bool) -> float:
+    """A two-state readback as its row value: 0.0 or 1.0 (a row column is a number)."""
+    return float(raw)
+
+
+def _two_state_target(value: float) -> bool | None:
+    """The state a two-state set writes: ``False`` for 0, ``True`` for 1, ``None`` for anything else."""
+    if value == 0:
+        return False
+    if value == 1:
+        return True
+    return None
 
 
 class _ToleranceRecord:
@@ -133,7 +155,9 @@ class NativeSetpoint(StandardReadable):
         The set-tolerance record's name under the prefix (the family's
         ``tolerance_by`` role for that setpoint,
         ``SetpointDevice.tolerance_records``): how close the readback must
-        come, read at every set.
+        come, read at every set.  ``None`` for a two-state settable
+        (``SetpointDevice.two_state_records``): written 0 or 1, done when the
+        readback reads that state exactly.
     timeout :
         Seconds the set waits for the readback after the write: the
         client's patience (the registry's ``SetpointSettable.timeout``).
@@ -151,7 +175,7 @@ class NativeSetpoint(StandardReadable):
         prefix: str,
         *,
         setpoint: str,
-        tolerance: str,
+        tolerance: str | None,
         timeout: float,
         status: Iterable[str] = (),
         name: str = "",
@@ -161,18 +185,35 @@ class NativeSetpoint(StandardReadable):
         self._timeout = float(timeout)
         self._readback_pv = prefix + record
         self._setpoint_pv = prefix + setpoint
-        self._tolerance = _ToleranceRecord(prefix + tolerance)
+        #: A bit written 0 or 1 and confirmed exactly, with no tolerance record.
+        self.two_state = tolerance is None
+        self._tolerance = (
+            None if tolerance is None else _ToleranceRecord(prefix + tolerance)
+        )
         #: The last tolerance read (a change is said once, at the read that sees it).
         self._last_tolerance: float | None = None
-        with self.add_children_as_readables():
-            self.readback = epics_signal_r(float, _ca(self._readback_pv))
         # Not readables: the setpoint is written, never a column; the alarm
-        # fields and the drive limits are read by the set alone.
-        self.setpoint = epics_signal_rw(float, _ca(self._setpoint_pv))
+        # fields and the drive limits are read by the set alone. (Each child
+        # is assigned once: ophyd-async registers a child at its first
+        # assignment.)
+        self.drive_high: SignalR[float] | None
+        self.drive_low: SignalR[float] | None
+        if self.two_state:
+            # Two-state enums (bo/bi): read and written as a bit; the row
+            # records the readback as a number. A bo has no drive limits.
+            self.readback_bit = epics_signal_r(bool, _ca(self._readback_pv))
+            with self.add_children_as_readables():
+                self.readback = derived_signal_r(_bit_as_number, raw=self.readback_bit)
+            self.setpoint = epics_signal_rw(bool, _ca(self._setpoint_pv))
+            self.drive_high = self.drive_low = None
+        else:
+            with self.add_children_as_readables():
+                self.readback = epics_signal_r(float, _ca(self._readback_pv))
+            self.setpoint = epics_signal_rw(float, _ca(self._setpoint_pv))
+            self.drive_high = epics_signal_r(float, _ca(self._setpoint_pv + ".DRVH"))
+            self.drive_low = epics_signal_r(float, _ca(self._setpoint_pv + ".DRVL"))
         self.setpoint_severity = epics_signal_r(str, _ca(self._setpoint_pv + ".SEVR"))
         self.setpoint_alarm = epics_signal_r(str, _ca(self._setpoint_pv + ".STAT"))
-        self.drive_high = epics_signal_r(float, _ca(self._setpoint_pv + ".DRVH"))
-        self.drive_low = epics_signal_r(float, _ca(self._setpoint_pv + ".DRVL"))
         self.readback_severity = epics_signal_r(str, _ca(self._readback_pv + ".SEVR"))
         self.readback_alarm = epics_signal_r(str, _ca(self._readback_pv + ".STAT"))
         self._status: dict[str, SignalR[bool]] = {}
@@ -194,13 +235,13 @@ class NativeSetpoint(StandardReadable):
         await super().connect(
             mock=mock, timeout=timeout, force_reconnect=force_reconnect
         )
-        if mock:
+        if mock and self._tolerance is not None:
             await self._tolerance.connect(mock=True, timeout=timeout)
 
     @property
-    def tolerance_pv(self) -> str:
-        """The set-tolerance record's PV (the family's ``tolerance_by`` role)."""
-        return self._tolerance.pv
+    def tolerance_pv(self) -> str | None:
+        """The set-tolerance record's PV (the family's ``tolerance_by`` role); ``None`` for a two-state settable."""
+        return None if self._tolerance is None else self._tolerance.pv
 
     def _no_tolerance(
         self, read: str, target: float | None
@@ -208,7 +249,7 @@ class NativeSetpoint(StandardReadable):
         return GeecsNoSetToleranceError(
             self._geecs_device_name,
             self._variable,
-            self._tolerance.pv,
+            self.tolerance_pv or "(none)",
             read,
             target=target,
         )
@@ -225,9 +266,15 @@ class NativeSetpoint(StandardReadable):
         Raises
         ------
         GeecsNoSetToleranceError
-            No tolerance, naming the record and what was read of it.
+            No tolerance, naming the record and what was read of it; always
+            for a two-state settable, which confirms exactly and has none.
         """
         record = self._tolerance
+        if record is None:
+            raise self._no_tolerance(
+                "is not served: a two-state settable confirms on the exact state",
+                target,
+            )
         mock = getattr(self.readback, "_mock", None) is not None
         try:
             await record.connect(mock=mock, timeout=TOLERANCE_TIMEOUT_S)
@@ -278,7 +325,7 @@ class NativeSetpoint(StandardReadable):
         return {self.readback.name: f"{self._geecs_device_name} {self._variable}"}
 
     def set(self, value: float) -> AsyncStatus:
-        """Write *value*; done when the readback is within the IOC's set tolerance of it.
+        """Write *value*; done when the readback is within the IOC's set tolerance of it (a two-state settable: reads it exactly).
 
         Implements :class:`bluesky.protocols.Movable`.  A failure is
         ERROR-logged with its cause (the one failed-set line,
@@ -326,25 +373,23 @@ class NativeSetpoint(StandardReadable):
     async def _refuse_before_put(self, target: float) -> float:
         """The checks that write nothing: the value, the tolerance, the drive limits, the bits, the readback.
 
-        Returns the set tolerance read for this set.
+        Returns the set tolerance read for this set (``0.0`` for a two-state
+        settable, whose value must be 0 or 1 and which has no drive limits).
         """
         if not math.isfinite(target):
             raise self._refused(
                 target, "the value is not a finite number", written=False
             )
-        tolerance = await self.read_tolerance(target)
-        high, low = await asyncio.gather(
-            self.drive_high.get_value(cached=False),
-            self.drive_low.get_value(cached=False),
-        )
-        # An ao record with DRVH <= DRVL drives anything (no limits set).
-        if high > low and not low <= target <= high:
-            raise self._refused(
-                target,
-                f"outside the drive limits {low:g} <= x <= {high:g} of "
-                f"{self._setpoint_pv} (the record would clamp it and write)",
-                written=False,
-            )
+        if self.two_state:
+            if _two_state_target(target) is None:
+                raise self._refused(
+                    target,
+                    "a two-state settable takes 0 or 1 (off or on)",
+                    written=False,
+                )
+            tolerance = 0.0
+        else:
+            tolerance = await self._drive_checked(target)
         raised = await self._raised_bits()
         if raised:
             raise self._refused(
@@ -357,19 +402,48 @@ class NativeSetpoint(StandardReadable):
             raise self._refused(target, invalid, written=False)
         return tolerance
 
+    async def _drive_checked(self, target: float) -> float:
+        """The set tolerance, read now, once *target* is inside the setpoint's drive limits."""
+        tolerance = await self.read_tolerance(target)
+        assert self.drive_high is not None and self.drive_low is not None
+        high, low = await asyncio.gather(
+            self.drive_high.get_value(cached=False),
+            self.drive_low.get_value(cached=False),
+        )
+        # An ao record with DRVH <= DRVL drives anything (no limits set).
+        if high > low and not low <= target <= high:
+            raise self._refused(
+                target,
+                f"outside the drive limits {low:g} <= x <= {high:g} of "
+                f"{self._setpoint_pv} (the record would clamp it and write)",
+                written=False,
+            )
+        return tolerance
+
     async def _set_and_wait(self, value: float) -> None:
         target = float(value)
         tolerance = await self._refuse_before_put(target)
-        logger.info(
-            "%s: setting %s → %s (confirm on %s within %g, the IOC's %s)",
-            self.name,
-            self._variable,
-            value,
-            self._readback_pv,
-            tolerance,
-            self._tolerance.pv,
-        )
-        await self._put.put(target)
+        if self.two_state:
+            logger.info(
+                "%s: setting %s → %s (confirm on %s reading exactly %s)",
+                self.name,
+                self._variable,
+                value,
+                self._readback_pv,
+                int(target),
+            )
+            await self._put.put(_two_state_target(target))
+        else:
+            logger.info(
+                "%s: setting %s → %s (confirm on %s within %g, the IOC's %s)",
+                self.name,
+                self._variable,
+                value,
+                self._readback_pv,
+                tolerance,
+                self.tolerance_pv,
+            )
+            await self._put.put(target)
         # The put-callback returns once the record has processed this write,
         # so its alarm is this write's: INVALID is the IOC's HIHI/LOLO
         # refusal (nothing reached the device) or the supply's #NAK.
@@ -399,6 +473,8 @@ class NativeSetpoint(StandardReadable):
         invalid = await self._readback_invalid()
         if invalid is not None:
             raise self._refused(target, invalid, written=True)
+        if self.two_state:
+            return float(await self.readback_bit.get_value(cached=False))
         return float(await self.readback.get_value(cached=False))
 
     async def _confirm(self, target: float, tolerance: float) -> None:
@@ -443,7 +519,12 @@ class NativeSetpoint(StandardReadable):
                 raise
             if loop.time() > deadline:
                 raise expired()
-            if within_tolerance(current, target, tolerance):
+            confirmed = (
+                current == target
+                if self.two_state
+                else within_tolerance(current, target, tolerance)
+            )
+            if confirmed:
                 logger.debug(
                     "%s: confirmed %s = %r (target=%r, tol=%.4g)",
                     self.name,
@@ -476,6 +557,9 @@ class NativeSetpointDevice(StandardReadable):
     tolerances :
         Readback record → its set-tolerance record
         (``SetpointDevice.tolerance_records``, the family's rule).
+    two_state :
+        The settables confirmed on their exact state, with no set-tolerance
+        record (``SetpointDevice.two_state_records``: a PLC coil).
     readbacks :
         Further readback records, columns of the row.
     status :
@@ -502,6 +586,7 @@ class NativeSetpointDevice(StandardReadable):
         *,
         setpoints: Mapping[str, str],
         tolerances: Mapping[str, str],
+        two_state: Iterable[str] = (),
         readbacks: Iterable[str] = (),
         status: Iterable[str] = (),
         severity_only: Iterable[str] = (),
@@ -511,7 +596,12 @@ class NativeSetpointDevice(StandardReadable):
         self._settables: list[NativeSetpoint] = []
         self._readbacks: dict[str, SignalR[float]] = {}
         status = list(status)
-        unrecorded = [r for r in settables if r not in setpoints or r not in tolerances]
+        two_state = set(two_state)
+        unrecorded = [
+            r
+            for r in settables
+            if r not in setpoints or (r not in tolerances and r not in two_state)
+        ]
         if unrecorded:
             raise GeecsConfigurationError(
                 f"device namespace: {device}: settable(s) {unrecorded} have no "
@@ -536,7 +626,7 @@ class NativeSetpointDevice(StandardReadable):
                     record,
                     prefix,
                     setpoint=setpoints[record],
-                    tolerance=tolerances[record],
+                    tolerance=None if record in two_state else tolerances[record],
                     timeout=spec.timeout,
                     status=status,
                 )
@@ -666,14 +756,21 @@ def native_set_tolerances(movers: Iterable[Any]):
     dict
         ``"Device:variable"`` → ``{"pv": <the tolerance record>, "value":
         <its value>}``, the start document's ``set_tolerances``; empty when
-        the run moves no native settable.
+        the run moves no native settable with a tolerance (a two-state settable,
+        confirmed on its exact state, has none and is skipped).
 
     Raises
     ------
     GeecsNoSetToleranceError
         The first settable with no tolerance, every other one in its notes.
     """
-    found = list({id(m): m for m in movers if isinstance(m, NativeSetpoint)}.values())
+    found = list(
+        {
+            id(m): m
+            for m in movers
+            if isinstance(m, NativeSetpoint) and not m.two_state
+        }.values()
+    )
     if not found:
         return {}
 
