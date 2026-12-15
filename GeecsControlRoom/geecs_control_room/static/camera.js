@@ -369,7 +369,9 @@
   resize();
   sayMode();
   if (box.dataset.relayUrl) {
-    const updateRelay = GeecsFrameRelayClient.deviceView(box, "Camera page", () => raw ? "full" : "overview", f => {
+    // No form, so no lease, while a view that draws in the image's place has paused the frames: the box carries
+    // `data-frames-paused` and a `geecs:frames` event on the document says so (a wavefront sensor's maps, wavefront_maps.js).
+    const updateRelay = GeecsFrameRelayClient.deviceView(box, "Camera page", () => box.dataset.framesPaused ? null : raw ? "full" : "overview", f => {
       if (!heldRaw || f.tag !== heldRaw.tag) shown.push(performance.now());
       takeRaw(f);
     }, (reason, status) => {
@@ -378,5 +380,6 @@
       else $("image-error").hidden = true;
     });
     rawIn.addEventListener("change", updateRelay);
+    document.addEventListener("geecs:frames", updateRelay);
   }
 })();

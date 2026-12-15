@@ -374,6 +374,73 @@ The page loads but the image area shows "No frame" or "image unavailable":
 The deploy side of all three is `GeecsControlRoom/README.md` and the
 relay's `README.md`.
 
+## The wavefront sensor page
+
+A Shack-Hartmann wavefront sensor's page (`/device/wavefront/<name>`) is the
+camera page with the sensor's own controls and readings: **Acquisition**,
+the **Pupil** the fit uses, and **Analysis** (the Zernike order, the
+reference) in the rail; the curvature, the spots found and used, the beam on
+the sensor and the warnings above the image. The image is the sensor's spot
+field. The page has no lineouts and histogram section: those are a camera's.
+
+Above the image, **View** chooses what the image box shows:
+
+- **Spot field**: the sensor's camera image, as on any camera page. Every
+  visit opens here.
+- **Wavefront**: the wavefront at each lenslet, in micrometres, one cell per
+  lenslet. The colours run from one hue through a neutral at zero to a
+  second hue, so the sign reads at a glance; a lenslet with no value (no
+  spot, outside the pupil, no fit) is left blank.
+- **Intensity**: the light in each lenslet's spot, in counts, pale to
+  strong. A lenslet where no spot was accepted is left blank.
+
+![The Wavefront view in the light theme, on synthetic data (defocus and tilt in a round pupil): the view choice, Hold scale, the range and the grid in the header, a cell's value on hover](assets/control_room_22_wavefront_map_light.png)
+
+![The Intensity view in the dark theme, on synthetic data (a Gaussian beam in a round pupil)](assets/control_room_23_intensity_map_dark.png)
+
+**Reading a map.** Row 0 of the sensor's lenslets is at the top, as in the
+spot field, and the cells are square. The axes are millimetres from the
+centre of the lenslet grid (lenslet column and row while the page cannot
+read the lenslet pitch), with y growing downwards like the rows. Hover over
+a cell for its place and value. Drag to zoom, double-click for the whole
+map; the zoom is kept when you switch between Wavefront and Intensity. The
+header shows the colour range, the size of the lenslet grid
+(`47 × 35 lenslets` at full frame, fewer in a smaller region) and a chip
+with the state of the sensor's analysis: `analysis stale` means the map on
+screen is the last one the sensor made, not a new one.
+
+**The colour range** follows the data: every new map is rescaled, the
+wavefront symmetric about zero out to its largest magnitude and the
+intensity from zero to its largest value. Tick **Hold scale** to keep the
+range as it is now, so that a change in the beam shows as a change in
+colour and not as a change of scale; a value beyond a held range is drawn
+in the scale's end colour. Untick it to rescale again. The held range is
+yours alone, per view, and is forgotten when you leave the page.
+
+**When there is no map.** The map's place then says why. Only the red one
+is a fault:
+
+- `No wavefront on this frame` (`no fit: none of 47 × 35 lenslets has a
+  value`) and `No light on this frame` (`no spot in any of 47 × 35
+  lenslets`): the sensor analysed the frame and found nothing to show. This
+  is what you see whenever the laser is off or blocked. The map comes back
+  with the next frame that has a fit, or light, and Hold scale keeps its
+  range meanwhile.
+- `No map: the sensor has no analysed frame`: the sensor sent no map at all
+  (it is not acquiring, or the frame was not analysed).
+- `No map` with a line such as `1200 values for 47 × 35 lenslets`: you
+  caught the sensor between two regions; the next read a second later puts
+  the map back. `the lenslet counts are not read` means the page itself has
+  lost touch with the device's values for the moment (the header says
+  `unknown` too); for the first few seconds of that the map stays up, marked
+  `47 × 35 lenslets · as last read`.
+- `No map` on a red ground is a read that failed, with the reason.
+
+A map is read about once a second while it is on screen, and not at all
+while the tab is hidden or the spot field is showing. While a map is on
+screen the page stops asking for camera frames; they start again when you
+choose **Spot field**. Nothing in these views writes to the sensor.
+
 ## The trace page
 
 A trace's page (`/device/trace/<name>`) is one page for every device whose

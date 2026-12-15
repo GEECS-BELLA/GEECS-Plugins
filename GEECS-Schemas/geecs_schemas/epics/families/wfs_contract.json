@@ -2,7 +2,7 @@
   "schema_version": 1,
   "template": "wfs_contract",
   "kind": "wavefront_sensor",
-  "description": "geecs-epics' wavefront-sensor contract: a Shack-Hartmann sensor's settings and one frame's results (curvature, tilts, the beam on the sensor, the warnings) at the device prefix, aliased by each sensor's driver (WFS1) and analysis plugin (SH1; the Thorlabs WFS20 first), with the spot field under the camera family's image role names, so the camera page's template draws it under a kind of its own: a JPEG (MJPG1) on the driver's frames, and the raw frame (ARR, FullScale) where an instance serves one; a device's panel entry omits the raw roles where it does not. No run lock, so no role is locked; no per-frame result is archived by the family (a device opts in); a loop reads LoopSample_RBV from the IOC itself, not through a role.",
+  "description": "geecs-epics' wavefront-sensor contract: a Shack-Hartmann sensor's settings and one frame's results (curvature, tilts, the beam on the sensor, the warnings) at the device prefix, aliased by each sensor's driver (WFS1) and analysis plugin (SH1; the Thorlabs WFS20 first), with the spot field under the camera family's image role names, so the camera page's template draws it under a kind of its own: a JPEG (MJPG1) on the driver's frames, and the raw frame (ARR, FullScale) where an instance serves one; a device's panel entry omits the raw roles where it does not. The wavefront and each lenslet's light are two arrays of one value per lenslet (row-major, LensletsY_RBV rows of LensletsX_RBV; the wavefront NaN where a lenslet has none, the light 0 where no spot was accepted; both empty on a frame with no analysis), read on request as the camera's lineouts are, for the page's map views. No run lock, so no role is locked; no per-frame result is archived by the family (a device opts in); a loop reads LoopSample_RBV from the IOC itself, not through a role.",
   "roles": [
     {"name": "manufacturer", "suffix": "Manufacturer_RBV", "type": "readback", "label": "manufacturer", "text": "string", "level": "expert"},
     {"name": "model", "suffix": "Model_RBV", "type": "readback", "label": "model", "text": "string"},
@@ -67,6 +67,8 @@
     {"name": "spots_y", "suffix": "SpotsY_RBV", "type": "readback", "label": "spot rows", "fresh_by": "count", "level": "expert"},
     {"name": "lenslets_x", "suffix": "LensletsX_RBV", "type": "readback", "label": "lenslet columns", "level": "expert"},
     {"name": "lenslets_y", "suffix": "LensletsY_RBV", "type": "readback", "label": "lenslet rows", "level": "expert"},
+    {"name": "wavefront_map", "suffix": "WavefrontMap_RBV", "type": "array", "label": "wavefront map", "units": "um"},
+    {"name": "intensity_map", "suffix": "IntensityMap_RBV", "type": "array", "label": "lenslet intensity map", "units": "counts"},
     {"name": "saturated", "suffix": "Saturated_RBV", "type": "enum", "label": "saturated", "fresh_by": "count"},
     {"name": "low_power", "suffix": "LowPower_RBV", "type": "enum", "label": "light", "fresh_by": "count"},
     {"name": "fit_failed", "suffix": "FitFailed_RBV", "type": "enum", "label": "fit", "fresh_by": "count"},

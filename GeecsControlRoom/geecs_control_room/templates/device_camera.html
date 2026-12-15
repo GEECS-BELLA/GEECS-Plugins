@@ -110,7 +110,7 @@
       {{ P.readings(panel, specs) }}
     </details>
     <div class="alarms" id="alarms"></div>
-
+{% block image_views %}{# a kind's own views of the image, above it (device_wavefront.html); a camera has none #}{% endblock %}
     <article class="panel image">
       <header {% if not relay %}hidden{% endif %}>
         <span class="eyebrow">image</span>
@@ -125,7 +125,7 @@
       <div class="viewport" id="viewport" {% if not relay %}hidden{% endif %}><canvas id="image" aria-label="live camera image"></canvas><span class="mono cursor-read" id="cursor"></span></div>
       <div class="state" data-state="error" id="image-error" {% if relay %}hidden{% endif %}><div class="t">{{ 'No frame' if relay else 'image unavailable' }}</div><div class="m mono" id="image-error-text">{% if not relay %}No frame relay is configured for {{ name }}.{% endif %}</div></div>
     </article>
-
+{% block lineouts %}{# the lineouts and histogram; a kind whose family has none of their roles leaves them out (device_wavefront.html) #}
     <details class="disc plots" id="plots">
       <summary>Lineouts and histogram {% if relay %}<span class="dim">click the image to move the lineout cursor</span>{% endif %}</summary>
       <div class="dbody">
@@ -134,7 +134,7 @@
         <div class="plot"><div class="plot-head"><span class="eyebrow">histogram</span><label class="dim"><input type="checkbox" id="hist-log" checked> log</label></div><canvas id="plot-hist"></canvas></div>
         <div class="dim" id="plots-note" role="status"></div>
       </div>
-    </details>
+    </details>{% endblock %}
   </div>
 </div>
 

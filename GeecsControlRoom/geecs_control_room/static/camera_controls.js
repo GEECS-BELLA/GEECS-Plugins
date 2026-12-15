@@ -148,6 +148,7 @@
 
   // ---- the plots: the arrays, one read in flight, every 0.5 s while open and visible
   const plots = $("plots"), token = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
+  if (!plots) return; // a page without the section (a wavefront sensor's): no arrays asked, no lineout cursor
   let latest = null;
   const axis = (k) => ({ min: V.value(`roi_min${k}`) || 0, size: V.value(`roi_size${k}`) || 0, bin: V.value(`roi_bin${k}`) || 1, reverse: !!V.value(`roi_rev${k}`) });
 

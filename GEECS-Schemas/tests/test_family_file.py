@@ -347,6 +347,33 @@ def test_the_wavefront_family_serves_an_image_without_the_camera_chain() -> None
     )
 
 
+def test_the_wavefront_family_serves_its_maps_on_request() -> None:
+    """The wavefront and each lenslet's light are arrays a page asks for, as the camera's lineouts are."""
+    families = load_families()
+    wfs, camera = families["wfs_contract"], families["ad_camera_chain"]
+    maps = {
+        "wavefront_map": ("WavefrontMap_RBV", "um"),
+        "intensity_map": ("IntensityMap_RBV", "counts"),
+    }
+    for name, (suffix, units) in maps.items():
+        role = wfs.role(name)
+        assert (role.suffix, role.type, role.units) == (suffix, "array", units), name
+        # read as the camera's lineouts and histogram are: on request, by the type's own rule
+        assert role.read is None and role.read_mode == "on_request", name
+        assert camera.role("profile_x").read is None
+        assert camera.role("profile_x").read_mode == role.read_mode
+        assert camera.role("histogram").read_mode == role.read_mode
+        # never monitored, so no counter judges it; never archived, never written
+        assert role.fresh_by is None and not role.archive and not role.writable, name
+    # they are the family's only arrays a page asks for (the raw frame is its own route's)
+    asked = {r.name for r in wfs.roles if r.type == "array" and r.read_mode == "on_request"}  # fmt: skip
+    assert asked == set(maps)
+    # one value per lenslet: the grid (and its pitch) are monitored roles the page reads beside the arrays
+    grid = ("lenslets_x", "lenslets_y", "lenslet_pitch")
+    assert {wfs.role(r).read_mode for r in grid} == {"monitor"}
+    assert wfs.role("lenslet_pitch").units == "um"
+
+
 def test_the_installed_families_mark_their_hazards() -> None:
     families = load_families()
     hazards = {
