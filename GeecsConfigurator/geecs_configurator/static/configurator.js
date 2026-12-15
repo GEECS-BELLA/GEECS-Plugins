@@ -14,7 +14,7 @@
     operator.value = body.dataset.operator || window.GeecsOperator.get();
     operator.addEventListener("change", function () { window.GeecsOperator.set(operator.value); });
   }
-  //: What the setups surface (setups.js) asks of this page: the operator, and whether the form holds an unsaved edit.
+  //: What the setups surface (setups.js) asks of this page: the operator, and whether the form holds an unsaved edit (Apply's link warns on one).
   window.GeecsConfiguratorPage = { operator: function () { return operator ? operator.value.trim() : ""; }, dirty: function () { return false; } };
   // ---- New (a kind that starts blank): the embed's start form in its drawer; a created document opens here.
   var newDoc = document.getElementById("new-doc");

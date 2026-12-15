@@ -67,9 +67,8 @@ qserver queue start
 
 `apply_setup` applies a setup (`setups/<name>.yaml`, read from disk on
 every item) as plain stubs over the same devices: no run is opened, nothing
-is claimed. The web scanner's apply route queues it with the operator's
-confirmations in `md` (`EVENT_SCHEMA.md`), which a hand-queued item lacks,
-so its digest is not checked.
+is claimed. A hand-queued item carries no `md`, so no digest is checked;
+a client that sends one is held to it (`EVENT_SCHEMA.md`).
 
 The `qserver` CLI parses that argument as a **Python literal, not JSON**:
 `null` / `true` / `false` are rejected with an unhelpful "Error occurred

@@ -98,7 +98,7 @@ class StatusOut(BaseModel):
     )
     idle_blocker: Optional[str] = Field(
         default=None,
-        description="Why an idle-only item (a move, a setup, a calibration, Set to best) is refused now, in one shared sentence (each verb's refusal names that verb); null when allowed",
+        description="Why an idle-only item (a move, a calibration, Set to best) is refused now, in one shared sentence (each verb's refusal names that verb); null when allowed",
     )
 
 
@@ -337,7 +337,7 @@ class MoveIn(BaseModel):
 
 
 class ItemOut(BaseModel):
-    """A queued non-scan item: a move, a setup, a calibration."""
+    """A queued non-scan item: a move or a calibration."""
 
     item_uid: Optional[str] = None
     message: str = ""

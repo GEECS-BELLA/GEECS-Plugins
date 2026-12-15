@@ -45,9 +45,9 @@ the file stem its name): ordered `set` / `wait` / `check` / `apply` steps and
 an optional `captured` record. A `check` matches as the confirm settable
 does (`setup_value_matches`: a number within `tolerance`, a word exactly);
 `flatten_setup` inlines `apply` steps and refuses unknown names and loops.
-`setup_digest` hashes the flattened steps (nested setups included): the
-scanner sends the digest its operator confirmed and the worker refuses a
-setup whose digest moved. `setup_hazards` names the `set` steps that need
+`setup_digest` hashes the flattened steps (nested setups included): Canopy's
+module binds an operator's confirm to it, and the worker refuses an
+`apply_setup` item whose `md` digest moved. `setup_hazards` names the `set` steps that need
 the hazard confirm from the device module's two sources (a family role's
 `confirm: hazard`, as `panel_devices.yaml` amends it, and the operator
 policy's `hazards` by device or family), reading a step's variable widely

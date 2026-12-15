@@ -47,9 +47,10 @@ and those dry runs say they did not run. ``_APPLY_SECONDS`` (default 30; 0 =
 off) is how often the queued applies are tried.
 
 **Where a setup is applied**: ``_CONTROL_ROOM_URL``, the Control Room as the
-browser reaches it; an open setup links to its setups page
-(``<url>/setups#<name>``), which applies it through Canopy. Unset, the link
-is not shown.
+browser reaches it, one URL (the served experiment's) or ``Exp=url,Exp2=url``
+as ``_SCANNER_URL`` (a Control Room serves one experiment); an open setup of
+an experiment with one links to its setups page (``<url>/setups#<name>``),
+which applies it through Canopy. An experiment with none shows no link.
 """
 
 from __future__ import annotations
@@ -72,26 +73,26 @@ from geecs_configurator.ownership import (
 _P = "GEECS_CONFIGURATOR_"
 
 
-def _named_scanners(raw: str) -> dict[str, str] | None:
+def _named_scanners(raw: str, key: str = "SCANNER_URL") -> dict[str, str] | None:
     """``Exp=url,Exp2=url`` as a mapping, or ``None`` when no part names an experiment (one plain URL)."""
     parts = [p.strip() for p in raw.split(",") if p.strip()]
     named = [re.fullmatch(rf"({NAME_CHARS})=(https?://\S+)", p) for p in parts]
     if not any(named):
         return None
     if not all(named):
-        raise SettingsError(f"{_P}SCANNER_URL names an experiment for some parts but not every one: {raw!r}")  # fmt: skip
+        raise SettingsError(f"{_P}{key} names an experiment for some parts but not every one: {raw!r}")  # fmt: skip
     return {m.group(1): m.group(2).rstrip("/") for m in named if m}
 
 
-def _check_scanner_url(scanner: str, experiment: str) -> None:
-    """Refuse a ``_SCANNER_URL`` that names some experiments but not all, or one URL with no served experiment."""
+def _check_scanner_url(scanner: str, experiment: str, key: str = "SCANNER_URL") -> None:
+    """Refuse a per-experiment URL (``_SCANNER_URL``, ``_CONTROL_ROOM_URL``) naming some experiments but not all, or one URL with no served experiment."""
     if not scanner:
         return
-    named = _named_scanners(scanner)
+    named = _named_scanners(scanner, key)
     if named is None and not experiment:
-        raise SettingsError(f"{_P}SCANNER_URL as one URL is the served experiment's: set GEECS_EXPERIMENT, or name each (Exp=url,Exp2=url)")  # fmt: skip
+        raise SettingsError(f"{_P}{key} as one URL is the served experiment's: set GEECS_EXPERIMENT, or name each (Exp=url,Exp2=url)")  # fmt: skip
     if named is None and "," in scanner:
-        raise SettingsError(f"{_P}SCANNER_URL is one URL, or Exp=url for every part: {scanner!r}")  # fmt: skip
+        raise SettingsError(f"{_P}{key} is one URL, or Exp=url for every part: {scanner!r}")  # fmt: skip
 
 
 class SettingsError(ValueError):
@@ -149,6 +150,16 @@ class Settings:
             return named
         return {self.experiment: raw.rstrip("/")} if self.experiment else {}
 
+    def control_room_urls(self) -> dict[str, str]:
+        """Each experiment's Control Room as the browser reaches it, parsed as :meth:`scanner_urls` (one Control Room serves one experiment)."""
+        raw = self.control_room_url
+        if not raw:
+            return {}
+        named = _named_scanners(raw, "CONTROL_ROOM_URL")
+        if named is not None:
+            return named
+        return {self.experiment: raw.rstrip("/")} if self.experiment else {}
+
     @property
     def commits(self) -> bool:
         """Whether the commit path is on (a state directory and an origin)."""
@@ -195,6 +206,11 @@ class Settings:
         )
         share = get("SHARE_CLONE")
         _check_scanner_url(get("SCANNER_URL"), get("EXPERIMENT", "GEECS_EXPERIMENT"))
+        _check_scanner_url(
+            get("CONTROL_ROOM_URL"),
+            get("EXPERIMENT", "GEECS_EXPERIMENT"),
+            "CONTROL_ROOM_URL",
+        )
         origins = tuple(o.strip().rstrip("/") for o in get("CORS_ORIGINS").split(",") if o.strip())  # fmt: skip
         return cls(
             configs_root=Path(root),

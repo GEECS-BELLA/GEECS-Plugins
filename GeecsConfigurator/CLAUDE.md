@@ -33,7 +33,7 @@ geecs_configurator/
   ownership.py   # what this box owns (experiments, analysis folders)
   blank.py       # a new document's draft and where it may go
   form_hints.py  # the layout hints an analysis kind's served schema carries
-  setups.py      # the setups surface: capture, diff, apply (the scanner's)
+  setups.py      # the setups surface: capture and diff (the scanner's, read-only)
   github.py      # the App's tokens and the pull requests
   yaml_edit.py   # the format-keeping splice of a save into the stored text
   log.py         # the commit log and its four states
@@ -223,9 +223,11 @@ second confirmation layer is added.
   device, and the draft is saved through the one save route (`PUT` with
   `create`), so its author, tier and ownership are the save's. The diff is
   relayed status and body as the scanner answered. Nothing here applies a
-  setup: with `GEECS_CONFIGURATOR_CONTROL_ROOM_URL` an open setup links to
-  the Control Room's setups page (`<url>/setups#<name>`), shown only for an
-  experiment this box owns (`setups.applies_for`: a box naming its
+  setup: with `GEECS_CONFIGURATOR_CONTROL_ROOM_URL` (one URL, the served
+  experiment's, or `Exp=url,...`: a Control Room serves one experiment) an
+  open setup links to its experiment's Control Room setups page
+  (`<url>/setups#<name>`, asking first over an unsaved edit), shown only for an
+  experiment that has one and this box owns (`setups.applies_for`: a box naming its
   experiments links only those). Pinned by `tests/test_setups_surface.py`
   (a recording fake scanner and the scanner's demo app).
 - **A save on the page asks the kind's dry run first** (`/api/dry-run`):

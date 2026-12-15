@@ -65,7 +65,8 @@ GEECS scan.
 `apply_setup(name, md=...)` emits no documents, so its `md` is not a
 start document's: it rides in the queue item's `kwargs` (the manager's
 queue and history keep it) and in the worker's log line for the item.
-The web scanner sends:
+No web page queues one today (operators apply setups from the Control
+Room's setups page, through Canopy); a queue client that adds it may send:
 
 | Key | Meaning |
 |---|---|
@@ -74,9 +75,11 @@ The web scanner sends:
 | `geecs.setup.path` | The file as the configs repository names it (`scanner_configs/experiments/<experiment>/setups/<file>`) |
 | `geecs.setup.commit` | The configs checkout's commit when the client read it; `null` when it could not tell |
 | `geecs.setup.digest` | `geecs_schemas.setup_digest` of the flattened steps the operator confirmed; the worker refuses the item, before any write, when the setup's digest differs when it runs |
-| `geecs.submission` | The `SubmissionRecord`: each question the operator acknowledged (the setup's writes, each hazard confirm) as `continued` |
+| `geecs.submission` | The `SubmissionRecord` of what the operator acknowledged |
 
 Only `digest` and `name` are read by the worker; the rest is provenance.
+The web scanner sent all six until 2026-12-15, when its Setups panel was
+removed.
 
 ## Predetermined moving scans: `sweep`
 

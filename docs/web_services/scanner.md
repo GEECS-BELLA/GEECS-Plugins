@@ -63,7 +63,7 @@ order the page does:
    verdicts: `run_word` and `run_kit` (what the manager is doing, and its
    kit state); `start_queue_blocker`, the sentence `POST /api/queue/start`
    would refuse with right now; and `idle_blocker`, one shared sentence
-   for the idle-only items (a move, a setup, a calibration, Set to best),
+   for the idle-only items (a move, a calibration, Set to best),
    each of which names itself in its own refusal. Either is `null` when
    the verb would go through. Start queue and the idle-only controls take
    their enablement from these two fields.
@@ -225,7 +225,7 @@ preset submitted from a notebook through `geecs_bluesky.qs_client` — or
 through the page's own JSON API, `POST /api/submit` — behaves exactly as
 one submitted from the form.
 
-![The queue, and the Devices · move, Setups and Calibration panels below it](assets/scanner_03_queue_and_tools.png)
+![The queue, and the Devices · move and Calibration panels below it (taken before the Setups panel was removed)](assets/scanner_03_queue_and_tools.png)
 
 ## Where the data lands
 
@@ -267,7 +267,7 @@ The column contract is [`GeecsBluesky/EVENT_SCHEMA.md`](https://github.com/GEECS
   nothing. The `gate_hold_s` column records each shot's wait.
 - **`doc stream` chip down while a scan runs** — the page still shows the
   queue's state, but no shot-by-shot progress. Scans are unaffected.
-- **Move, Setups and Calibration are held** — the move chip reads
+- **Move and Calibration are held** — the move chip reads
   `a plan is running` or `items wait in the queue`; they open again when
   the queue is idle.
 - **The scan folder is missing data** — start at the scan's `scan.log`

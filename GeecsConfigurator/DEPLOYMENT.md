@@ -435,7 +435,9 @@ GEECS_CONFIGURATOR_CORS_ORIGINS=<the origins already there>,http://<this host>:<
 An open setup's **Apply in the Control Room** links to the Control Room's
 setups page, which applies it through Canopy: the Control Room as the browser
 reaches it (`https://<front door>` behind one, `http://<this host>:<GEECS_CONTROL_ROOM_PORT>`
-without). Unset, the link is not shown.
+without). A Control Room serves one experiment: one URL is `GEECS_EXPERIMENT`'s,
+and a box owning several names each (`Exp=url,Exp2=url`, as `_SCANNER_URL`). An
+experiment with none shows no link.
 
 ```
 GEECS_CONFIGURATOR_CONTROL_ROOM_URL=https://<front door>

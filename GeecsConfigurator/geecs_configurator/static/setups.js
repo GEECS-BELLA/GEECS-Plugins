@@ -7,7 +7,8 @@
  *   name, description or variables, or a later Capture, makes every earlier answer stale (a generation,
  *   and the inputs it was asked with compared again on arrival). Save sends the capture it was offered.
  * - The diff is the scanner's, relayed by the service, on the setup as committed. Nothing here applies a
- *   setup: the page links to the Control Room's setups page, which applies it through Canopy.
+ *   setup: the page links to the Control Room's setups page, which applies it through Canopy, as
+ *   committed; the link asks first while the form holds an unsaved edit.
  */
 (function () {
   "use strict";
@@ -130,6 +131,13 @@
       }).catch(function (e) { capSave.disabled = captured !== saving; fill(result, [el("div", { class: "banner", "data-state": "error" }, String(e.message || e))]); });
     });
   }
+
+  // ---------------------------------------------------------------- Apply's link (an open setup)
+  // The Control Room applies the setup as committed: an unsaved edit here is not it, so the link asks first.
+  var applyLink = $("#live-apply");
+  if (applyLink) applyLink.addEventListener("click", function (ev) {
+    if (page.dirty() && !window.confirm("This setup has an unsaved edit. The Control Room applies it as committed, without your edit. Open it anyway?")) ev.preventDefault();
+  });
 
   // ---------------------------------------------------------------- the diff (an open setup)
   var live = $("#live");

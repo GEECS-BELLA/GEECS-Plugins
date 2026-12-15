@@ -165,7 +165,7 @@ def test_no_route_applies_a_setup(surface: TestClient, fake: FakeScanner) -> Non
 
 
 def test_apply_links_to_the_control_rooms_setups_page_for_an_owned_experiment(root: Path, fake: FakeScanner) -> None:  # fmt: skip
-    """The link opens <control room>/setups#<name>; another box's experiment, or no Control Room, shows none."""
+    """The link opens the experiment's own Control Room at /setups#<name>; another box's experiment, one with no Control Room, or none set, shows none."""
     other = root / "scanner_configs/experiments/Empty/setups"
     other.mkdir(parents=True)
     (other / "low_power.yaml").write_text(
@@ -176,6 +176,17 @@ def test_apply_links_to_the_control_rooms_setups_page_for_an_owned_experiment(ro
         page = c.get(f"/{B}&kind=setup&id=low_power.yaml").text
         assert 'href="https://front.test/control/setups#low_power"' in page
         assert 'id="live-apply"' not in c.get("/?experiment=Empty&kind=setup&id=low_power.yaml").text  # fmt: skip
+    env["GEECS_CONFIGURATOR_EXPERIMENTS"] = "Bench,Empty"
+    env["GEECS_CONFIGURATOR_CONTROL_ROOM_URL"] = "Bench=https://front.test/bench"
+    with _app(Settings.from_env(env), fake) as c:
+        assert 'href="https://front.test/bench/setups#low_power"' in c.get(f"/{B}&kind=setup&id=low_power.yaml").text  # fmt: skip
+        # owned, but its Control Room is not named: never the other experiment's
+        assert 'id="live-apply"' not in c.get("/?experiment=Empty&kind=setup&id=low_power.yaml").text  # fmt: skip
+    env["GEECS_CONFIGURATOR_CONTROL_ROOM_URL"] = (
+        "Bench=https://front.test/bench,https://x.test"
+    )
+    with pytest.raises(Exception, match="CONTROL_ROOM_URL"):
+        Settings.from_env(env)
     del env["GEECS_CONFIGURATOR_CONTROL_ROOM_URL"]
     with _app(Settings.from_env(env), fake) as c:
         assert 'id="live-apply"' not in c.get(f"/{B}&kind=setup&id=low_power.yaml").text  # fmt: skip

@@ -30,8 +30,7 @@ geecs_scanner/
     errors.py     ScannerError(kind, message, **extra); kind → HTTP status in one table
     verdicts.py   whether start, an idle-only item or a reopen may run now, and the run word:
                   pure over one poll; the verbs raise them and StatusOut carries them
-    setups.py     setups: the preview, the hazard confirms (geecs_schemas.setup_hazards),
-                  the apply's questions and the item's md
+    setups.py     a setup flattened for the read-only diff (no route applies one)
     scanlog.py    read the run's scan.log from the folder the start document names
     preset_saver.py "Save as preset": a PUT to the configurator (stdlib HTTP), which commits it
     scan_log_list.py the shared scan-log list (state-dir JSON, optimistic save) + the picker's logged variables
