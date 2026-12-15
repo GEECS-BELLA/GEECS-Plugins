@@ -114,7 +114,7 @@ function Session({ screen, fixture, fixtures, index, selectFixture, embedded }) 
     return { code, message };
   }
   const drawing = React.useMemo(() => fixtureScreen(screen, { ...fixture, channels }), [screen, fixture, channels]);
-  const context = { ...fixture, channels, locked, drawingAvailable: fixture.drawingAvailable !== false, send };
+  const context = { ...fixture, offline: true, channels, locked, drawingAvailable: fixture.drawingAvailable !== false, send };
   return <>
     <header><Heading>{screen.metadata.title}</Heading>
       <label>Offline fixture <select value={index} onChange={selectFixture}>

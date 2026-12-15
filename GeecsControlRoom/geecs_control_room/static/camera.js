@@ -18,7 +18,7 @@
   const storeKey = `geecs-control-room:${P.name}:display`;
 
   const viewport = $("viewport"), canvas = $("image"), ctx = canvas.getContext("2d");
-  const frame = document.createElement("canvas"), fctx = frame.getContext("2d", { willReadFrequently: true });
+  const viewer = window.GeecsFrameViewer.create(canvas);
   const cmapSel = $("cmap"), scaleSel = $("scale"), blackIn = $("level-lo"), whiteIn = $("level-hi"), autoLive = $("auto-live"), rawIn = $("raw-mode");
   // lum: the frame's values (16-bit sensor counts); full: the mode's full scale (from the relay)
   let lut = [], lum = null, fw = 0, fh = 0, iw = 0, ih = 0, full = R.ASSUMED_FULL;
@@ -61,9 +61,7 @@
 
   function recolour() {
     if (!lum) return;
-    const img = fctx.createImageData(fw, fh);
-    R.paint(lum, full, lut, img.data);
-    fctx.putImageData(img, 0, 0);
+    viewer.setFrame({width: fw, height: fh, data: lum, full}, lut);
     draw();
   }
 
@@ -78,7 +76,7 @@
     const t = R.transformFrame(name, f.data, f.width, f.height) || { data: f.data, width: f.width, height: f.height };
     rawState = { transform: name, full: f.full, assumed: f.assumed };
     if (f.full !== full) { full = f.full; showLevels(); }
-    if (t.width !== fw || t.height !== fh) { fw = frame.width = t.width; fh = frame.height = t.height; }
+    if (t.width !== fw || t.height !== fh) { fw = t.width; fh = t.height; }
     lum = t.data;
     rawHist = { values: R.histogram(lum, full), full, overview: mode() === "overview" };
     if (autoLive.checked) autoLevels();
@@ -127,17 +125,7 @@
   const zoomAt = (cx, cy, factor) => { view = R.zoomAt(view, cx, cy, factor, R.fitScale(vw, vh, iw, ih)); draw(); };
   const layers = [];
   function draw() {
-    const dpr = window.devicePixelRatio || 1;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!fw) return;
-    ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
-    ctx.imageSmoothingEnabled = view.scale * dpr < 1; // magnified: square pixels
-    if (geometry) {
-      const {left, top, step} = geometry;
-      ctx.drawImage(frame, left / step, top / step, iw / step, ih / step, 0, 0, iw, ih);
-    } else ctx.drawImage(frame, 0, 0, iw, ih);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    viewer.draw(view, iw, ih, geometry);
     if (overlaysOn()) for (const layer of layers) layer(ctx);
     $("zoom-level").textContent = Math.round(view.scale * 100) + "%";
   }

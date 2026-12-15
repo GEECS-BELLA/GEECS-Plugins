@@ -15,5 +15,8 @@ export default defineConfig({
     command: 'node preview.mjs tests/data/regression.overview.json',
     env: { PREVIEW_PORT: '5419' },
     url: 'http://127.0.0.1:5419',
+  }, {
+    command: 'node build-live.mjs && pnpm exec vite preview --host 127.0.0.1 --port 5420 --strictPort',
+    url: 'http://127.0.0.1:5420/operator.html',
   }],
 });

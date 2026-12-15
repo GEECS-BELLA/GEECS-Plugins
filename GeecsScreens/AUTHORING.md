@@ -241,3 +241,10 @@ Edit a shutter by symbol in SOURCE/shutters.json. Each declaration supplies a ti
 The source schematic supplies ordinary screen widgets, formulas, the colDevice diagnostic header and a beamPaths list naming the full beam rectangles. Base fixtures supply cases and non-shutter channels. Cases with a responses map simulate shutter movement. Try both buttons in preview, inspect their feedback, then click empty canvas to deselect. Check the card and feedback against every beam in both shutter positions.
 
 After building the preview runtime, run `node authoring/check-shutters.mjs SOURCE OUTPUT/name.screen.json EVIDENCE_DIR` with Chrome installed. This opens the offline preview, exercises both actions for each shutter, measures button spacing and beam clearance, and saves screenshots.
+
+### Camera images
+
+Place a `geecs-frame-viewer` widget with a `camera` property set to the registry
+name. The live client resolves that name through the Control Room and requests
+an overview directly from the host relay. An unavailable mapping or relay is
+shown in the panel. The offline preview supplies simulated frames.
