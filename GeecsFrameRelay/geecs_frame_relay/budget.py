@@ -95,7 +95,13 @@ class Budget:
 
     @property
     def burst_s(self) -> float:
-        """One trigger's frames from every writer on that link, seconds (reported)."""
+        """One trigger's frames from every saved writer on that link, seconds (reported).
+
+        No saved writer is no burst: 0, whatever link is left (an infinity
+        would make ``/status`` invalid JSON).
+        """
+        if self.burst_bits == 0:
+            return 0.0
         if self.burst_link_mbps <= 0:
             return float("inf")
         return self.burst_bits / (self.burst_link_mbps * 1e6)

@@ -73,6 +73,41 @@ def test_a_source_nothing_saves_reserves_no_scan_traffic() -> None:
     assert budget(with_mjpeg).mjpeg_mbps == 14
 
 
+def test_a_host_of_sources_nothing_saves_has_a_finite_burst_in_status() -> None:
+    """No saved writer: the burst is 0 s, even when the viewers fill the allowed link exactly."""
+    import json
+
+    from geecs_frame_relay.settings import Settings
+
+    s = Settings.model_validate(
+        {
+            "relay": {"lab_nic": "eno1", "link_mbps": 20, "margin": 0.2},
+            "writers": {
+                "SENSOR": {
+                    **UNSERVED,
+                    "max_width": 1000,
+                    "max_height": 1000,
+                    "acquisition_hz": 1,
+                    "saved": False,
+                }
+            },
+            "cameras": {
+                "SENSOR": {
+                    "full_scale": 4095,
+                    "max_display_hz": 1,
+                    "stream_cap": 1,
+                    "forms": ["full"],
+                }
+            },
+        }
+    )
+    b = budget(s)
+    assert b.fits and b.total_mbps == pytest.approx(b.allowed_mbps)  # 16 of 16
+    assert b.burst_bits == 0 and b.burst_link_mbps == pytest.approx(0)
+    assert b.burst_s == 0.0
+    json.dumps(b.as_dict(), allow_nan=False)  # what /status sends must be strict JSON
+
+
 def test_a_source_nothing_saves_keeps_rule_2_and_rule_5() -> None:
     with pytest.raises(ValidationError, match="rule 2"):
         make_settings(saved=False, pv="test:cam:PVA1:OUTPUT")
