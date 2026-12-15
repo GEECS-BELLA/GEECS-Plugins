@@ -20,7 +20,7 @@ Badger is only explicitly supported on Linux, but the installation procedure is 
 ```config.ini
 [Paths]
 geecs_data = C:\GEECS\user data\
-conda_xopt = C:\Users\loasis.LOASIS\AppData\Local\anaconda3\envs\Xopt-GEECS
+conda_xopt = C:\Users\<user>\AppData\Local\anaconda3\envs\Xopt-GEECS
 
 [Experiment]
 expt = Undulator	# Name of the experiment as seen in Master Control.
@@ -46,7 +46,7 @@ Note:  By default the `generate_symlink_bat.py` script will assume that the expe
 4. For the first time launching Badger:
 	1. When the window opens click the "Badger settings" cog button at the bottom-right hand corner.
 	2. In the four "Root" paths, enter in the location of the `Badger-Plugins` folder within the `Xopt-GEECS` conda environment.
-	3. Ex: `C:\Users\loasis.LOASIS\AppData\Local\anaconda3\envs\Xopt-GEECS\Lib\Badger-Plugins`
+	3. Ex: `C:\Users\<user>\AppData\Local\anaconda3\envs\Xopt-GEECS\Lib\Badger-Plugins`
 5. Add a routine by clicking the `+` button in the top-left next to the Search bar
 	1. give the routine a name or can leave as the randomly-generated name
 	2. specify the algorithm (can use `upper_confidence_bound` and set `use_low_noise_prior: false` for experimental data)
@@ -84,7 +84,7 @@ that would be appreciated!
 
 ### Old symlink .bat file
 ```setup_Xopt-GEECS.bat
-SET "ANACONDA_Xopt_GEECS=C:\Users\loasis.LOASIS\AppData\Local\anaconda3\envs\Xopt-GEECS"
+SET "ANACONDA_Xopt_GEECS=C:\Users\<user>\AppData\Local\anaconda3\envs\Xopt-GEECS"
 
 git clone https://github.com/slaclab/Badger-Plugins.git "%ANACONDA_Xopt_GEECS%\Lib\Badger-Plugins"
 

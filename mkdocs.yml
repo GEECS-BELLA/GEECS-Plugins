@@ -132,8 +132,6 @@ exclude_docs: |
   CLAUDE.md
   sites/README.md
   sites/**/*.py
-  development_guidelines.md
-  docstring_templates.md
 
 plugins:
   - search
