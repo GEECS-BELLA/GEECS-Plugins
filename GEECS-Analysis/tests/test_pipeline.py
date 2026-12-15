@@ -126,6 +126,7 @@ def test_schema_round_trip_retains_duplicate_steps():
         "circular_mask",
         "crosshair_mask",
         "derivative",
+        "frog_grid",
         "interpolate",
         "lowpass",
         "clip_below",

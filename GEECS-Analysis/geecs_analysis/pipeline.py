@@ -100,6 +100,17 @@ def measure_tables(spec: MeasureSpec) -> Mapping[str, str]:
     }
 
 
+def summary_tables(options: object) -> Mapping[str, str]:
+    """A summary's table bindings, ``{option field: binding key}``, for the fields set."""
+    from geecs_analysis.registry import summary_definition
+
+    return {
+        field: getattr(options, field)
+        for field in summary_definition(options).tables
+        if getattr(options, field) is not None
+    }
+
+
 def shot_scalar_columns(spec: MeasureSpec) -> tuple[str, ...]:
     """The scan's recorded columns the measure reads per shot, as the spec names them.
 

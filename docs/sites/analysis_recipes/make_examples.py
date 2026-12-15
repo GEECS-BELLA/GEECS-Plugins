@@ -428,6 +428,17 @@ STEP_EXAMPLES = {
         {},
         "Differentiate a trace along its axis (e.g. a field integral into the field).",
     ),
+    "frog_grid": (
+        {
+            "delay_fs_per_pixel": 2.0,
+            "sh_nm_per_pixel": -0.4,
+            "sh_nm_at_pixel0": 435.0,
+            "lambda0_nm": 807.5,
+            "n": 64,
+            "bin_delay": 1,
+        },
+        "Resample a GRENOUILLE camera trace onto the square FROG grid frog_ptycho retrieves on.",
+    ),
     "gaussian": ({"sigma": 2.0}, "Smooth noise before widths or peaks are measured."),
     "interpolate": (
         {"count": 120, "lower": 450, "upper": 850},

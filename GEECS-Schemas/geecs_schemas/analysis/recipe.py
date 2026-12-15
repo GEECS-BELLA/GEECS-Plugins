@@ -524,6 +524,99 @@ class ScalarFitSummary(_SummaryBase):
     )
 
 
+class FrogCompressorSummary(_SummaryBase):
+    """A compressor scan's SHG-FROG traces fitted together with one model.
+
+    Each bin's averaged trace on the FROG grid (a ``frog_ptycho`` recipe)
+    is compared with the spectrogram of the measured fundamental spectrum
+    carrying a shared input phase (orders 3..``max_order``) plus the
+    grating pair's own phase at that stage reading; the separation moves
+    ``cos(alpha_deg - beta_offset_deg)`` per mm of stage, held, never
+    fitted. Free are the stage reading where the compressor's phase is
+    nulled and the input phase. Fitted only when the scan steps
+    ``stage_variable`` over at least ``min_positions`` positions; any other
+    run skips it with a note, so a recipe can carry it whether or not the
+    scan steps the compressor. The fit's numbers are written beside the
+    figure.
+
+    Provisional: scan-level results may get a recipe section of their own
+    before 1.0, so this kind may move or be renamed.
+    """
+
+    frame_ndim: ClassVar[frozenset[int]] = frozenset({2})
+
+    kind: Literal["frog_compressor"] = Field(
+        "frog_compressor",
+        description="Fit a compressor scan's FROG traces with one grating-pair model.",
+    )
+    stage_variable: str = Field(
+        ...,
+        min_length=1,
+        description=(
+            "The compressor stage's scan variable as the scan names it (e.g. "
+            "STAGE-1BL-Compression Position.Axis 1); other scans skip the fit."
+        ),
+    )
+    stage_scale: float = Field(
+        1.0,
+        gt=0,
+        description="Millimetres of stage per unit of the scan variable.",
+    )
+    spectrum: str = Field(
+        ...,
+        min_length=1,
+        description=(
+            "Input key of the measured fundamental spectrum (a table with columns "
+            "wavelength_nm and intensity): the model's amplitude."
+        ),
+    )
+    groove_density_per_mm: float = Field(
+        ..., gt=0, description="Groove density of both gratings, lines per mm."
+    )
+    alpha_deg: float = Field(
+        ...,
+        gt=-90,
+        lt=90,
+        description="Incidence angle on the first grating from its normal, degrees.",
+    )
+    separation_m: float = Field(
+        ...,
+        gt=0,
+        description="Perpendicular grating separation at the nulled stage reading, m.",
+    )
+    design_wavelength_nm: float = Field(
+        ...,
+        gt=0,
+        description="Wavelength the slant path is referenced to (the design point), nm.",
+    )
+    passes: int = Field(2, ge=1, description="Passes through the grating pair.")
+    beta_offset_deg: float = Field(
+        ...,
+        description=(
+            "Angle such that the separation moves cos(alpha_deg - beta_offset_deg) "
+            "per unit stage travel (the stage's angle to the grating normal), degrees."
+        ),
+    )
+    stage_shortens_separation: bool = Field(
+        True,
+        description="Whether a larger stage reading shortens the grating separation.",
+    )
+    max_order: int = Field(
+        4,
+        ge=3,
+        le=6,
+        description=(
+            "Highest order of the shared input phase left free (from the third); "
+            "higher orders lower the error but move the stage reading."
+        ),
+    )
+    min_positions: int = Field(
+        3,
+        ge=3,
+        description="Fewest distinct stage positions with a trace before the fit runs.",
+    )
+
+
 Summary = Annotated[
     Union[
         ImageGridSummary,
@@ -531,6 +624,7 @@ Summary = Annotated[
         AverageSummary,
         BandSummary,
         ScalarFitSummary,
+        FrogCompressorSummary,
     ],
     Field(discriminator="kind"),
 ]
@@ -542,6 +636,7 @@ SUMMARY_KINDS: Dict[str, type[_SummaryBase]] = {
     "average": AverageSummary,
     "band": BandSummary,
     "scalar_fit": ScalarFitSummary,
+    "frog_compressor": FrogCompressorSummary,
 }
 
 

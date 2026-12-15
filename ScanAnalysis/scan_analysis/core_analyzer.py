@@ -190,7 +190,9 @@ class CoreScanAnalyzer(ScanAnalyzer):
             # included, so a one-bin scan is labelled the same way).
             plan = replace(plan, position_label=self.scan_parameter or "")
         self.last_plan = plan
-        saved = save_products(plan, self.spec, scan_folder)
+        saved = save_products(
+            plan, self.spec, scan_folder, tables=prepared.prepared.tables
+        )
         self.outcome.product_write_failures += len(saved.failed)
         for note in saved.notes:
             logger.warning("%s: %s", self.device_name, note)

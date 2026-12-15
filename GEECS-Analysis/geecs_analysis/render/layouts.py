@@ -27,6 +27,7 @@ LAYOUTS: dict[str, str] = {
     # One name per light: the name survives every average, the overlays not.
     "slit_edges.bright_gap": "geecs_analysis.render.slit_edges:figure",
     "slit_edges.dark_gap": "geecs_analysis.render.slit_edges:figure",
+    "frog_ptycho": "geecs_analysis.render.frog_ptycho:figure",
 }
 
 

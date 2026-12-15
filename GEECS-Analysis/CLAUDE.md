@@ -57,7 +57,12 @@ compile and run v3 recipes through it.
   it into a `geecs_data_utils.tables.Table` (`io.tables.read_table`) and
   binds it; `bind_inputs` refuses anything else; `apply_measure` hands them
   over as keyword arguments named by the field, `None` when unset
-  (`pipeline.measure_tables`). A measure that reads a **recorded scalar
+  (`pipeline.measure_tables`). A summary kind reads a table the same way:
+  `@summary(..., tables=("spectrum",))` names its option fields, the
+  recipe's compiled `tables` include their keys (an input only a summary
+  uses is not "unused"), and the host passes each to the layout as a
+  keyword (`pipeline.summary_tables`; ScanAnalysis' `draw_summary`).
+  A measure that reads a **recorded scalar
   per shot** (the live dipole field) names the spec fields holding the
   column name with `shot_scalars=(...)`: the host binds that column's
   value on each shot's `ShotMeta.scalars` (`pipeline.shot_scalar_columns`
@@ -260,6 +265,40 @@ float64 line result values reflect RMS negative clipping; float32 results do
 not. Preserve these values at the runtime boundary with private copies. Do not
 propagate these quirks into pure steps or general Frame semantics.
 
+The `frog_ptycho` measure (`algorithms.shg_frog`, a port of the BELLA
+compressor study's pure-Python SHG-FROG, bit for bit on its synthetic and
+real traces): ptychographic retrieval (each delay in random order, the best
+iterate of the second half of the sweeps kept, since the error wanders on
+real data rather than converging), on the square grid the `frog_grid` step
+makes from a GRENOUILLE camera frame (median background, centroid-centred
+delay, the SH wavelength per sensor column `sh_nm_at_pixel0 +
+px·sh_nm_per_pixel` — the frame's `px` axis, so a `roi` first keeps the
+calibration — interpolated onto `n` points of `bin_delay` rows; axes
+`delay` fs and `SH angular frequency` rad/fs, which the measure checks). An
+optional fundamental spectrum (a table input, `wavelength_nm` /
+`intensity`) is imposed once per sweep. Scalars: duration, spectral width,
+G error, the best sweep, TW/J, centre wavelength, the delay asymmetry (a
+floor no single pulse fits below: a per-delay gain or a tilt) and the edge
+fraction (energy in the outer tenth of the window: above ~1 % the pulse
+wraps and the G error cannot tell). Every one is blind to the time-direction
+ambiguity; the lineouts (`retrieved_lineouts` sidecar) are one branch of it.
+No service and no vendor library: it runs anywhere, ~10 s a shot at
+n = 512, so a scan wants `scan.workers`.
+
+The `frog_compressor` summary (`algorithms.grating_compressor`) fits a
+compressor scan's bin panels together: the measured spectrum (its table)
+with one shared input phase (orders 3..`max_order`) plus the exact Treacy
+grating-pair phase at each stage reading, `dL/dstage = cos(alpha −
+beta_offset)` held, `stage0` and the input phase free — the study's joint
+fit, which reproduces its Scan009 numbers at its 810 nm carrier. The pair
+geometry is the recipe's (no facility defaults in code), and the phase is
+evaluated about the trace grid's own carrier (the study used the design
+wavelength while its grid was centred on 807.5 nm; 1.6 µm of stage0). It
+declines (a `RenderError`, so a skipped figure with a note) a noscan, a scan
+of another variable, too few positions or traces off a FROG grid, so a
+recipe can carry it whatever it runs on; the per-position GDD from
+`stage0` in its notes is the time direction a single trace cannot give.
+
 The `spectral_interferometry` measure (`algorithms.spectral_interferometry`,
 new, not a port): τ0 and ΔGDD of two pulses from one spectral
 interferogram (FFT → sideband → inverse FFT → unwrapped phase → weighted
@@ -386,7 +425,7 @@ by the bin and noscan averages and through pickling) is drawn by that
 layout instead (`render.layouts.LAYOUTS`: name → `module:function`, taking
 the measurement and the recipe's `FigureSpec`), so every caller of `single`
 gets it with no change of its own; a layout draws only what the
-measurement carries. One so far: `slit_edges.bright_gap` / `.dark_gap` (two panels and a text box; the name carries the polarity, which a noscan average keeps and its dropped overlays would not).
+measurement carries. Two so far: `slit_edges.bright_gap` / `.dark_gap` (two panels and a text box; the name carries the polarity, which a noscan average keeps and its dropped overlays would not) and `frog_ptycho` (measured and retrieved traces and the two lineouts with their phases; a bin average, whose extras are dropped, draws the measured trace alone).
 `render.specs.FigureSpec` remains numpy-free. Matplotlib kwargs are intentionally
 open-ended and validated by preview rendering, with RenderError at the layout
 boundary. Deep-copy kwargs before passing to matplotlib; normalization objects
