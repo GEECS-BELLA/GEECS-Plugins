@@ -377,7 +377,7 @@ of a sensor named in `GEECS_CONTROL_ROOM_FRAME_RELAYS` (§ "The raw frame";
 a sensor with no relay says "image unavailable", and its map views work all
 the same); its `image_counter`, `width` and `height` are the relay's source
 plugin's (`PVA:`, the spot field at `PVA:OUTPUT`), not a JPEG server's, and it
-has no `image` role (no sensor serves a JPEG); ARR with `FullScale` where an
+has no `image` role (the family names no JPEG); ARR with `FullScale` where an
 instance serves a raw frame, under the suffixes and role names
 `ad_camera_chain` uses (the first sensors serve none: their panel entries omit
 `full_scale` and the four `raw_*` roles); its rail and readings are the sensor's own (the
