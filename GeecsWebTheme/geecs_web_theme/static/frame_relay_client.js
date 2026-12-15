@@ -48,7 +48,7 @@ window.GeecsFrameRelayClient = function (endpoint, device, bin, onFrame, onStatu
         const age = Number(ageHeader);
         if (!ageHeader?.trim() || !Number.isFinite(age)) throw new Error("Invalid relay frame age");
         const receivedAt = performance.now();
-        const raw = GeecsCameraRules.decodeRaw(await r.arrayBuffer(), {width, height, fullScale: Number(get("Full-Scale"))});
+        const raw = GeecsFrameViewer.decodeRaw(await r.arrayBuffer(), {width, height, fullScale: Number(get("Full-Scale"))});
         if (version !== generation) return;
         if (!raw.ok) throw new Error(raw.why);
         onFrame({...raw, sw, sh, step, age, receivedAt, number: get("Number")});

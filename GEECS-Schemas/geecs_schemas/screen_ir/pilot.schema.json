@@ -119,6 +119,7 @@
       ],
       "additionalProperties": false
     },
+    "geecs-frame-viewer": { "type": "object", "properties": { "camera": { "$ref": "#/$defs/text" }, "orientation": { "$ref": "#/$defs/read" } }, "required": ["camera"], "additionalProperties": false },
     "illustrationAsset": { "enum": ["nozzle", "blade", "plume", "laser"] },
     "positiveNumber": { "type": "number", "exclusiveMinimum": 0 },
     "geecs-illustration": {
@@ -240,6 +241,7 @@
             "geecs-command",
             "geecs-select",
             "geecs-set",
+            "geecs-frame-viewer",
             "geecs-illustration",
             "geecs-scaled-path",
             "absolute-canvas",
@@ -274,6 +276,10 @@
         {
           "if": { "properties": { "type": { "const": "geecs-select" } } },
           "then": { "properties": { "props": { "$ref": "#/$defs/geecs-select" }, "rules": false } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "geecs-frame-viewer" } } },
+          "then": { "properties": { "props": { "$ref": "#/$defs/geecs-frame-viewer" } } }
         },
         {
           "if": { "properties": { "type": { "const": "geecs-illustration" } } },

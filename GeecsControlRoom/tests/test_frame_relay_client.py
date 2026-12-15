@@ -5,6 +5,7 @@ import runpy
 from pathlib import Path
 
 import pytest
+from geecs_web_theme import static_dir
 
 from tests._node import needs_node, run
 
@@ -18,7 +19,7 @@ const fs = require("node:fs"), path = require("node:path");
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 global.window = global;
 global.crypto = require("node:crypto").webcrypto;
-global.GeecsCameraRules = require(path.join(path.dirname(process.argv[1]), "camera_rules.js"));
+
 require(process.argv[1]);
 const fields = {
   Contract: input.version, Source: "CAM", Number: "42", Age: input.age,
@@ -38,7 +39,7 @@ global.fetch = async (url, init) => {
   };
 };
 const setForm = GeecsFrameRelayClient("https://relay.test/frame/CAM", "CAM", 2, f => {
-  frame = [f.number, f.data[0], GeecsCameraRules.relayFrameAge(f, f.receivedAt + 2000)];
+  frame = [f.number, f.data[0], GeecsFrameViewer.relayFrameAge(f, f.receivedAt + 2000)];
 }, reason => {
   setForm(null);
   console.log(JSON.stringify({frame, reason, requests}));
@@ -52,7 +53,7 @@ setForm("overview");
 def test_relay_contract_and_elapsed_frame_age(age):
     contract = runpy.run_path(str(_CONTRACT))
     result = run(
-        "frame_relay_client.js",
+        str(static_dir() / "frame_relay_client.js"),
         _CLIENT,
         json.dumps(
             dict(
@@ -79,7 +80,7 @@ def test_relay_contract_and_elapsed_frame_age(age):
 @needs_node
 def test_full_view_releases_and_resumes_only_for_visible_active_pages():
     result = run(
-        "frame_relay_client.js",
+        str(static_dir() / "frame_relay_client.js"),
         """
 global.window = global;
 require(process.argv[1]);
@@ -111,7 +112,7 @@ console.log(JSON.stringify({calls, tag}));
 @pytest.mark.parametrize("status", [403, 429, 503])
 def test_device_page_can_distinguish_forbidden_form_from_capacity_refusal(status):
     result = run(
-        "frame_relay_client.js",
+        str(static_dir() / "frame_relay_client.js"),
         """
 global.window = global;
 global.crypto = require("node:crypto").webcrypto;

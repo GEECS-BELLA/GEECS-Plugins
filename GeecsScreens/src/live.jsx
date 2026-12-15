@@ -28,7 +28,7 @@ export function LiveScreen({ config, document, commandLocks, operator }) {
     <>
       <div className="canvas">
         <ScreenContext.Provider
-          value={{ ...state, send: (target, value) => session.send(target, value, operator) }}
+          value={{ ...state, frameRelays: config.frameRelays, send: (target, value) => session.send(target, value, operator) }}
         >
           <PVServiceProvider service={session.pv}>
             <SelectableScreen screen={state.screen} />

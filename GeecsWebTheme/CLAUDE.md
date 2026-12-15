@@ -94,9 +94,12 @@ keyboard), so it sets the vocabulary rather than inheriting a compromise.
 
 Every line plot on every GEECS surface (a trace, a lineout, a histogram, a
 scalar plot) is **Plotly, drawn through `plot.js`**, the one template this
-package derives from its tokens. Images are each surface's own for now: the
-Control Room's canvas frame viewer is right for 16-bit frames and stays, and
-the Data Portal is bound by nothing about images while it evolves.
+package derives from its tokens. Camera and MagSpec images use the canvas renderer in `frame-viewer.js`.
+Pass it decoded pixels. The caller owns relay leases, frame identity and freshness,
+and supplies any overlays. Positive or signed floating-point samples use an
+explicit intensity interval on the raster API. The histogram and automatic
+levels helpers accept unsigned camera counts. Sensor overlays use the crop origin, orientation
+and unbinned dimensions. Display levels and zoom stay in the browser.
 Adoption: the Control Room's trace page draws through it (2026-11-05), and
 the settables page's trends (2026-11-18); the
 camera page's lineouts and histogram are still its own canvas drawing (owed:
