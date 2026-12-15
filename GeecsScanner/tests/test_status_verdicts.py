@@ -146,7 +146,7 @@ def test_a_closed_environment_keeps_the_start_and_reopen_wording() -> None:
 
 
 def test_a_reopen_in_progress_blocks_on_the_status_as_the_verbs_refuse() -> None:
-    """The page ignored a reopen for a move, a setup and Set to best; the verbs refuse it."""
+    """The page ignored a reopen for a move and Set to best; the verbs refuse it."""
     manager = _Manager(items_in_queue=1)
     service = _service(manager)
     service._reopening.set()  # a reopen holds the lock and runs; the status poll does not wait on it

@@ -205,7 +205,7 @@ deploy/           the unit template + DEPLOYMENT.md
   page reads one readback per name when it loads or adds it, never polls.
   Not the configs repo: a list edited daily would keep that checkout
   dirty and, once committed, block `git pull` on the host.
-- **The page derives no verdict.** Whether Start queue, a move, a setup, a
+- **The page derives no verdict.** Whether Start queue, a move, a
   calibration or Set to best may run, and the run word and its colour, are
   `service/verdicts.py`'s, computed once per status poll and raised by the
   verbs themselves (`StatusOut.start_queue_blocker`, `idle_blocker`,

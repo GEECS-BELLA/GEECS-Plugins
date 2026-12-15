@@ -73,7 +73,7 @@ from geecs_configurator.ownership import (
 _P = "GEECS_CONFIGURATOR_"
 
 
-def _named_scanners(raw: str, key: str = "SCANNER_URL") -> dict[str, str] | None:
+def _named_urls(raw: str, key: str = "SCANNER_URL") -> dict[str, str] | None:
     """``Exp=url,Exp2=url`` as a mapping, or ``None`` when no part names an experiment (one plain URL)."""
     parts = [p.strip() for p in raw.split(",") if p.strip()]
     named = [re.fullmatch(rf"({NAME_CHARS})=(https?://\S+)", p) for p in parts]
@@ -84,11 +84,13 @@ def _named_scanners(raw: str, key: str = "SCANNER_URL") -> dict[str, str] | None
     return {m.group(1): m.group(2).rstrip("/") for m in named if m}
 
 
-def _check_scanner_url(scanner: str, experiment: str, key: str = "SCANNER_URL") -> None:
+def _check_per_experiment_url(
+    scanner: str, experiment: str, key: str = "SCANNER_URL"
+) -> None:
     """Refuse a per-experiment URL (``_SCANNER_URL``, ``_CONTROL_ROOM_URL``) naming some experiments but not all, or one URL with no served experiment."""
     if not scanner:
         return
-    named = _named_scanners(scanner, key)
+    named = _named_urls(scanner, key)
     if named is None and not experiment:
         raise SettingsError(f"{_P}{key} as one URL is the served experiment's: set GEECS_EXPERIMENT, or name each (Exp=url,Exp2=url)")  # fmt: skip
     if named is None and "," in scanner:
@@ -145,7 +147,7 @@ class Settings:
         raw = self.scanner_url
         if not raw:
             return {}
-        named = _named_scanners(raw)
+        named = _named_urls(raw)
         if named is not None:
             return named
         return {self.experiment: raw.rstrip("/")} if self.experiment else {}
@@ -155,7 +157,7 @@ class Settings:
         raw = self.control_room_url
         if not raw:
             return {}
-        named = _named_scanners(raw, "CONTROL_ROOM_URL")
+        named = _named_urls(raw, "CONTROL_ROOM_URL")
         if named is not None:
             return named
         return {self.experiment: raw.rstrip("/")} if self.experiment else {}
@@ -205,8 +207,10 @@ class Settings:
             get("EXPERIMENTS"), get("ANALYSIS_FOLDERS"), commits=bool(state)
         )
         share = get("SHARE_CLONE")
-        _check_scanner_url(get("SCANNER_URL"), get("EXPERIMENT", "GEECS_EXPERIMENT"))
-        _check_scanner_url(
+        _check_per_experiment_url(
+            get("SCANNER_URL"), get("EXPERIMENT", "GEECS_EXPERIMENT")
+        )
+        _check_per_experiment_url(
             get("CONTROL_ROOM_URL"),
             get("EXPERIMENT", "GEECS_EXPERIMENT"),
             "CONTROL_ROOM_URL",
