@@ -26,8 +26,8 @@
 # down. CODEOWNERS.example beside this file routes each pull request to the
 # facility whose folders it touches.
 #
-# It runs on the organization's self-hosted runners (label geecs-ci; the
-# facility repo's runbook, "CI runner"), where a private repository's minutes
+# It runs on the organization's self-hosted runners (label geecs-ci;
+# geecs-epics docs/runbooks/ansible.md, "CI runner"), where a private repository's minutes
 # are not metered. Those runners are shared by the organization's private
 # repositories, one account per instance, so the job holds no secret and no
 # write-scoped token, persists no credentials, installs into a venv of its
@@ -72,7 +72,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install the schemas (the validator needs nothing else)
-        run: python -m venv .venv && .venv/bin/python -m pip install ./plugins/GEECS-Schemas pyyaml
+        run: python -m venv --clear .venv && .venv/bin/python -m pip install ./plugins/GEECS-Schemas pyyaml
       - name: Validate the changed documents
         working-directory: configs
         env:
