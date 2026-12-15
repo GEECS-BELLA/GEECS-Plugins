@@ -351,7 +351,7 @@ One device variable set during a state transition.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `device` | `str` | yes | — | The device to write to, e.g. 'U_DG645_ShotControl' or a gas-jet controller — any settable device can take part in a transition. |
-| `variable` | `str` | yes | — | Which variable on the device to set, e.g. 'Trigger.Source'. |
+| `variable` | `str` | yes | — | Which variable on the device to set, e.g. 'Trigger.Source'; on a device served by its own EPICS IOC (native_devices.yaml), one of its family's roles, e.g. 'trigger_source'. |
 | `value` | `str` | yes | — | The value to send, exactly as the device expects it — a number as text ('4.0'), a word ('on'), or a device option name ('External rising edges'). |
 
 ### ShotGateSpec
