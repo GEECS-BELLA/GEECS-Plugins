@@ -187,7 +187,9 @@ def test_the_profile_names_the_gate_and_one_reader_serves_an_address() -> None:
         states={"SINGLESHOT": [{"device": "DG", "variable": "Fire", "value": "on"}]},
         shot_gate=spec,
     )
-    sc = ShotControl.from_profile(profile, experiment="TestExp", name="pw")
+    sc = ShotControl.from_profile(
+        profile, experiment="TestExp", native_devices=None, name="pw"
+    )
     gate = sc.shot_gate
     assert gate is not None and gate.address == "10.0.0.5:5005"
     assert (gate.hold_pause_s, gate.holdoff_s) == (30.0, 0.0)
@@ -202,7 +204,12 @@ def test_the_profile_names_the_gate_and_one_reader_serves_an_address() -> None:
         name="HTU",
         states={"SINGLESHOT": [{"device": "DG", "variable": "Fire", "value": "on"}]},
     )
-    assert ShotControl.from_profile(plain, experiment="TestExp").shot_gate is None
+    assert (
+        ShotControl.from_profile(
+            plain, experiment="TestExp", native_devices=None
+        ).shot_gate
+        is None
+    )
 
 
 def test_a_gate_needs_a_singleshot_to_hold() -> None:

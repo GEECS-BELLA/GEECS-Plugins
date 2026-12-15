@@ -68,7 +68,11 @@ kept, not contradicted:
 
 The model is deliberately **device-agnostic**: shot-control devices are
 usually DG645 delay generators, but nothing here assumes that — any devices
-with settable variables can take part in a transition.
+with settable variables can take part in a transition.  A device served by
+its own EPICS IOC (the experiment's ``native_devices.yaml``) is written by
+its family's roles (``trigger_source``, ``ab_amplitude``, ``single_shot``),
+with the IOC's own labels as values; the worker resolves and confirms them
+(GeecsBluesky ``devices/native_trigger.py``).
 """
 
 from __future__ import annotations
@@ -129,7 +133,11 @@ class TriggerWrite(SchemaModel):
     )
     variable: str = Field(
         min_length=1,
-        description="Which variable on the device to set, e.g. 'Trigger.Source'.",
+        description=(
+            "Which variable on the device to set, e.g. 'Trigger.Source'; on a "
+            "device served by its own EPICS IOC (native_devices.yaml), one of "
+            "its family's roles, e.g. 'trigger_source'."
+        ),
     )
     value: str = Field(
         description=(

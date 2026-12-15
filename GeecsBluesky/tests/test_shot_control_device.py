@@ -273,7 +273,9 @@ def test_a_scan_mode_profile_with_no_writes_is_a_box_less_controller(
     profile = TriggerProfile.model_validate(
         {"name": "bench", "states": {}, "use_scan_mode": True}
     )
-    sc = ShotControl.from_profile(profile, experiment="TestExp", name="bench")
+    sc = ShotControl.from_profile(
+        profile, experiment="TestExp", native_devices=None, name="bench"
+    )
     connect_mock(RE, sc)
     assert sc.use_scan_mode and sc.boxless
     assert sc.liveness_signals == {} and not sc.defines("ARMED")
@@ -290,7 +292,9 @@ def test_without_the_flag_an_empty_profile_is_still_refused() -> None:
 
     profile = TriggerProfile.model_validate({"name": "empty", "states": {}})
     with pytest.raises(GeecsConfigurationError, match="names no trigger device"):
-        ShotControl.from_profile(profile, experiment="TestExp", name="empty")
+        ShotControl.from_profile(
+            profile, experiment="TestExp", native_devices=None, name="empty"
+        )
 
 
 def test_a_scan_mode_profile_with_writes_keeps_refusing_undefined_states(

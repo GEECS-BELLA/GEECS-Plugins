@@ -1,4 +1,4 @@
-// The loop page's frame (device_loop.html): the camera's raw frame, from the configured relay or Control Room at most
+// The loop page's frame (device_loop.html): the camera's raw frame, from the configured relay at most
 // twice a second, with the loop's measured position and target on it. camera_rules.js gives the
 // ask, the decoding, the levels, the paint and the fit (the camera page's own); loop_rules.js where
 // the marks go and the words. The loop's values are the device page's (GeecsDevicePage, Hare's
@@ -6,15 +6,14 @@
 (function () {
   "use strict";
   const box = document.getElementById("loop-frame"), P = window.GeecsDevicePage;
-  if (!box || !P) return;
+  if (!box?.dataset.relayUrl || !P) return;
   const R = window.GeecsCameraRules, L = window.GeecsLoopRules;
   const $ = (id) => document.getElementById(id);
   const viewport = $("loop-viewport"), canvas = $("loop-image"), ctx = canvas.getContext("2d");
   const frame = document.createElement("canvas"), fctx = frame.getContext("2d");
-  const X = box.dataset.x, Y = box.dataset.y, PERIOD_MS = 500, TIMEOUT_MS = 5000;
+  const X = box.dataset.x, Y = box.dataset.y;
   const token = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
-  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-  let held = null, etag = null, changedAt = null, failed = null, vw = 0, vh = 0, queued = false;
+  let held = null, changedAt = null, failed = null, vw = 0, vh = 0, queued = false;
 
   function take(f) { // a decoded frame: levels from its own histogram, then the grey map
     const lv = R.autoLevels(R.histogram(f.data, f.full), f.full);
@@ -71,33 +70,12 @@
     redraw();
   }
 
-  async function poll() {
-    for (;;) {
-      const t0 = performance.now();
-      if (!document.hidden) {
-        try {
-          const got = await R.within(TIMEOUT_MS, (signal) => R.fetchRaw(fetch, box.dataset.rawUrl, etag, signal));
-          failed = null;
-          if (got) { etag = got[0]; take(got[1]); }
-        } catch (e) {
-          etag = null; failed = String((e && e.message) || e); // the next ask is a full one
-          redraw();
-          await sleep(1000);
-        }
-        redraw();
-      }
-      await sleep(Math.max(0, PERIOD_MS - (performance.now() - t0)));
-    }
-  }
-
   if (window.GeecsLoopPage) window.GeecsLoopPage.on(redraw); // the recipe's crop, when the Measurement tab reads it
   P.on(redraw); // the marks follow the loop's values between frames, once a display frame
   new ResizeObserver(resize).observe(viewport);
   setInterval(redraw, 1000); // the chip's age, while nothing else changes
-  if (box.dataset.relayUrl) {
     GeecsFrameRelayClient.deviceView(box, "Loop display", () => "full", take, reason => {
       failed = reason || null;
       redraw();
     });
-  } else poll();
 })();

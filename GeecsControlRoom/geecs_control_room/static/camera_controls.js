@@ -115,7 +115,7 @@
     const prof = (k) => (profOff ? [] : [{ values: R.valid(a[`profile_${k}`], n(k)), colour: "--trace-1" }, { values: R.valid(a[`cursor_profile_${k}`], n(k)), colour: "--trace-2" }]);
     lines($("plot-x"), prof("x"), { x: (i) => R.roiToImage(ax, i), empty: profOff || "no profile" });
     lines($("plot-y"), prof("y"), { x: (i) => R.roiToImage(ay, i), empty: profOff || "no profile" });
-    // Raw: the drawn frame's own histogram (0..full); MJPEG: STAT's, over hist_min..hist_max
+    // Use the drawn relay frame's histogram when available, otherwise the IOC's STAT histogram.
     $("plot-hist").closest(".plot").querySelector(".eyebrow").textContent = rawHist?.overview ? "Histogram · bin peaks" : "Histogram";
     const hp = R.histogramPlot(rawHist, a.histogram, V.value("histogram_on"), V.value("hist_min"), V.value("hist_max"));
     lines($("plot-hist"), hp.values.length ? [{ values: hp.values, colour: "--trace-3" }] : [], { x: (i) => hp.lo + (i + 0.5) * hp.step, log: $("hist-log").checked, empty: hp.empty || "no histogram" });

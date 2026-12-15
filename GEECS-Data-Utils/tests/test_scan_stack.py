@@ -17,6 +17,7 @@ from geecs_data_utils.io.scan_stack import (
     is_stack_file,
     open_stack,
     read_frame,
+    read_sensor_origin,
     read_shot,
     read_stack_timestamps,
 )
@@ -374,3 +375,42 @@ class TestStockAreaDetectorStacks:
             f["entry"].attrs["finalized"] = 0
         with open_stack(path) as f:
             assert stack_finalized(f) is False
+
+
+def _with_geometry(path, **attrs):
+    """Set the frames dataset's areaDetector geometry attributes (x, y order)."""
+    with h5py.File(path, "r+") as f:
+        for name, value in attrs.items():
+            f[FRAMES_DATASET].attrs[name] = np.asarray(value, dtype=np.int32)
+    return path
+
+
+def test_sensor_origin_is_the_recorded_offset_as_row_then_column(tmp_path) -> None:
+    path = _with_geometry(
+        _write_stack(tmp_path / "Cam"),
+        NDArrayDimOffset=[7, 200],
+        NDArrayDimBinning=[1, 1],
+        NDArrayDimReverse=[0, 0],
+    )
+    assert read_sensor_origin(path) == (200, 7)
+
+
+def test_a_stack_recording_no_offset_is_at_the_origin(tmp_path) -> None:
+    assert read_sensor_origin(_write_stack(tmp_path / "Cam")) == (0, 0)
+
+
+@pytest.mark.parametrize(
+    "attrs, message",
+    [
+        ({"NDArrayDimOffset": [0, 200], "NDArrayDimBinning": [2, 2]}, "binned"),
+        ({"NDArrayDimOffset": [0, 200], "NDArrayDimReverse": [0, 1]}, "reversed"),
+        ({"NDArrayDimOffset": [5]}, "not 2-D"),
+        ({"NDArrayDimOffset": [-1, 0]}, "negative"),
+    ],
+)
+def test_a_stack_whose_pixels_are_not_the_sensors_is_refused(
+    tmp_path, attrs, message
+) -> None:
+    path = _with_geometry(_write_stack(tmp_path / "Cam"), **attrs)
+    with pytest.raises(ValueError, match=message):
+        read_sensor_origin(path)
