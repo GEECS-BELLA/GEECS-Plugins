@@ -10,6 +10,10 @@ served camera with no scan writer.
 The scan facts (the PV, its server, the largest scan geometry, the storage
 bytes per pixel, the acquisition rate, the MJPEG load) are the writer's, and
 only the writer's: a served camera names its writer and reads them from it.
+
+A writer with ``saved: false`` is a source nothing saves (a wavefront
+sensor's spot field): it is served like a camera, rule 7 reserves no scan
+traffic for it, and it never holds the relay.
 """
 
 from __future__ import annotations
@@ -67,7 +71,13 @@ def is_this_hosts(host: str) -> bool:
 
 
 class Writer(BaseModel):
-    """One scan writer on the host: a camera a scan saves, served or not (rule 7)."""
+    """One source on the host: a camera a scan saves, served or not (rule 7).
+
+    With ``saved: false`` it is a source nothing saves: its frames reach
+    viewers only, so rule 7 reserves no scan traffic for it and the guard
+    never holds the relay for it. Its geometry still bounds what its camera
+    serves, and its ``acquisition_hz`` still caps its display rate (rule 5).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -85,6 +95,12 @@ class Writer(BaseModel):
     )
     acquisition_hz: float = Field(
         gt=0, description="The worst-case acquisition rate (a scan's)."
+    )
+    saved: bool = Field(
+        default=True,
+        description="Whether a scan saves its frames. False: a source nothing "
+        "saves; no scan reservation, never a hold (its rate is then only "
+        "rule 5's cap on its display).",
     )
     mjpeg_mbps_per_client: float = Field(
         default=0.0, ge=0, description="One MJPEG client's load, Mbit/s (measured)."
@@ -352,7 +368,7 @@ class Settings(BaseModel):
             if wanted not in self.writers:
                 raise ValueError(
                     f"camera {name}: no writer {wanted}; every served camera "
-                    "is one of the host's scan writers (rule 7)"
+                    "is one of the host's writers (rule 7)"
                 )
             if wanted in served:
                 raise ValueError(

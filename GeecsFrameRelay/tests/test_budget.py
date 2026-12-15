@@ -49,6 +49,37 @@ def test_a_writer_not_served_is_reserved_all_the_same() -> None:
     assert budget(s).scan_mbps == pytest.approx((80 + 40))
 
 
+def test_a_source_nothing_saves_reserves_no_scan_traffic() -> None:
+    """``saved: false`` (a wavefront sensor): its viewers and MJPEG count, its frames do not."""
+    sensor = {**UNSERVED, "acquisition_hz": 30, "saved": False}
+    s = make_settings(width=1000, height=1000, writers={"SENSOR": sensor})
+    b = budget(s)
+    assert b.scan_mbps == pytest.approx(80)  # CAM alone
+    assert b.burst_bits == 1000 * 1000 * 16
+    assert [name for name, _ in b.periods] == ["CAM"]
+    assert "writer SENSOR" in b.render() and "not saved" in b.render()
+    terms = {
+        t["name"]: t["mbps"] for t in b.as_dict()["terms"] if t["kind"] == "writer"
+    }
+    assert terms == {"CAM": 80.0, "SENSOR": 0.0}
+    # served, it is a camera to its viewers: the same viewer term as a saved one
+    served = make_settings(width=1000, height=1000, saved=False)
+    assert budget(served).scan_mbps == 0
+    assert (
+        budget(served).viewer_mbps
+        == budget(make_settings(width=1000, height=1000)).viewer_mbps
+    )
+    with_mjpeg = make_settings(saved=False, mjpeg_mbps_per_client=7, mjpeg_clients=2)
+    assert budget(with_mjpeg).mjpeg_mbps == 14
+
+
+def test_a_source_nothing_saves_keeps_rule_2_and_rule_5() -> None:
+    with pytest.raises(ValidationError, match="rule 2"):
+        make_settings(saved=False, pv="test:cam:PVA1:OUTPUT")
+    with pytest.raises(ValidationError, match="rule 5"):
+        make_settings(saved=False, acquisition_hz=1, max_display_hz=2)
+
+
 def test_a_uint8_writer_is_reserved_at_one_byte() -> None:
     s = make_settings(width=1000, height=1000, bytes_per_pixel=1)
     assert budget(s).scan_mbps == pytest.approx(40)

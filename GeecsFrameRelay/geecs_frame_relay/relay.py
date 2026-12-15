@@ -687,7 +687,9 @@ class Relay:
         ``uniqueId`` moved since the last tick), or faster than its
         ``acquisition_hz`` by more than ``RATE_TOLERANCE``. A stopped writer
         writes nothing, whatever its last frame, and an unreachable writer
-        writes nothing we can see: neither is a hold.
+        writes nothing we can see: neither is a hold. A source nothing saves
+        (``saved: false``) has no reservation to exceed: it is read for
+        ``/status`` (reachable or not) and never holds.
         """
         await asyncio.gather(
             *(self._guard_one(n, w) for n, w in self.settings.writers.items())
@@ -717,6 +719,8 @@ class Relay:
             self.seen.pop(name, None)  # back from a restart: a first tick
             return
         self._mark(self.unreachable, name, None)
+        if not w.saved:
+            return  # no scan reservation: its camera refuses a larger frame itself
         now: Seen = (uid, stamp, time.monotonic())
         previous, self.seen[name] = self.seen.get(name), now
         if not sizes:
@@ -985,6 +989,7 @@ class Relay:
                         w.channels,
                         w.bytes_per_pixel,
                     ],
+                    "saved": w.saved,
                     "held": n in self.holds,
                     "unreachable": self.unreachable.get(n),
                     "rate_source": self.rate_source.get(n),

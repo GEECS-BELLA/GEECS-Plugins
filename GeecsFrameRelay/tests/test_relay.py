@@ -849,6 +849,55 @@ async def test_a_new_frame_beyond_the_reservation_is_a_hold(
     assert "CAM" in r.holds
 
 
+async def test_a_source_nothing_saves_never_holds(relay) -> None:
+    """``saved: false``: no reservation to exceed, at any size or rate; still shown."""
+    sensor = {**OTHER_WRITER["OTHER"], "saved": False}
+    client, ctx, r = await relay(writers={"OTHER": sensor})
+    ctx.geometry[PV] = ([8, 6], 96, 1, 1_700_000_000.0)
+    ctx.geometry[OTHER] = ([12, 10], 240, 1, 1_700_000_000.0)
+    await tick(r)
+    # larger than its geometry, and 30 Hz against its 5: either holds a saved writer
+    ctx.geometry[OTHER] = ([12, 10], 240, 301, 1_700_000_010.0)
+    ctx.geometry[PV] = ([8, 6], 96, 2, 1_700_000_010.0)
+    await tick(r)
+    assert not r.holds
+    status = await (await client.get("/status")).json()
+    assert status["hold"] == []
+    assert status["writers"]["OTHER"]["saved"] is False
+    assert status["writers"]["OTHER"]["held"] is False
+    assert status["writers"]["CAM"]["saved"] is True
+    assert "OTHER" not in status["budget"]["burst"]["periods_s"]
+    ctx.geometry[OTHER] = TimeoutError()
+    await tick(r)
+    status = await (await client.get("/status")).json()
+    assert status["writers"]["OTHER"]["unreachable"].startswith("TimeoutError")
+    assert not r.holds
+    # the same frames from a saved writer do hold: the flag is the difference
+    client, ctx, r = await relay(writers=OTHER_WRITER)
+    ctx.geometry[OTHER] = ([10, 10], 200, 1, 1_700_000_000.0)
+    await tick(r)
+    ctx.geometry[OTHER] = ([10, 10], 200, 301, 1_700_000_010.0)
+    await tick(r)
+    assert "OTHER" in r.holds
+
+
+async def test_a_served_source_nothing_saves_refuses_its_own_larger_frame(
+    relay,
+) -> None:
+    """Its geometry still bounds what its camera serves: 503 for it alone, no hold."""
+    client, ctx, r = await relay(saved=False)
+    ctx.geometry[PV] = ([16, 6], 192, 1)
+    await tick(r)
+    ctx.geometry[PV] = ([16, 6], 192, 2)
+    await tick(r)
+    assert not r.holds
+    await _get(client, "a", form="full")  # opens the monitor
+    await ctx.post(PV, frame(np.arange(96, dtype=np.uint16).reshape(6, 16), 3))
+    resp = await _get(client, "a", form="full")
+    assert resp.status == 503
+    assert "larger than the settings" in await resp.text()
+
+
 async def test_a_stopped_writer_is_no_hold_whatever_its_last_frame(relay) -> None:
     _, ctx, r = await relay()
     ctx.geometry[PV] = ([16, 6], 192, 1)

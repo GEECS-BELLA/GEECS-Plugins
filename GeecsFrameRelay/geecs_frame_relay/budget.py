@@ -4,7 +4,9 @@ For each host, in Mbit/s, every term by name:
 
 - scan writes: every scan writer on the host, served or not, at its
   acquisition rate × its largest permitted frame (``max_width`` ×
-  ``max_height`` × its storage bytes per pixel);
+  ``max_height`` × its storage bytes per pixel); a source nothing saves
+  (``saved: false``) is listed at 0, and is in neither the burst nor its
+  periods;
 - viewers: every stream the caps allow × the camera's display cap × the
   largest form a stream can get, uncompressed (uint16 on the wire); with a
   host stream cap, only the largest that many streams;
@@ -156,14 +158,17 @@ def budget(settings: Settings, link_mbps: float | None = None) -> Budget:
     that negotiated down fails the check rather than passing on paper.
     """
     terms: list[Term] = []
+    saved = {n: w for n, w in settings.writers.items() if w.saved}
     for name, w in settings.writers.items():
+        shape = f"{w.max_width}x{w.max_height}x{w.channels}x{w.bytes_per_pixel} B"
         terms.append(
             Term(
                 "writer",
                 name,
-                w.acquisition_hz * w.frame_bits / 1e6,
-                f"{w.max_width}x{w.max_height}x{w.channels}x{w.bytes_per_pixel} B "
-                f"at {w.acquisition_hz:g} Hz",
+                w.acquisition_hz * w.frame_bits / 1e6 if w.saved else 0.0,
+                f"{shape} at {w.acquisition_hz:g} Hz"
+                if w.saved
+                else f"{shape}, not saved: no scan reservation",
             )
         )
     per_stream: list[float] = []
@@ -207,8 +212,8 @@ def budget(settings: Settings, link_mbps: float | None = None) -> Budget:
     )
     return Budget(
         terms=tuple(terms),
-        burst_bits=sum(w.frame_bits for w in settings.writers.values()),
-        periods=tuple((n, 1 / w.acquisition_hz) for n, w in settings.writers.items()),
+        burst_bits=sum(w.frame_bits for w in saved.values()),
+        periods=tuple((n, 1 / w.acquisition_hz) for n, w in saved.items()),
         link_mbps=settings.relay.link_mbps if link_mbps is None else link_mbps,
         margin=settings.relay.margin,
         sources=sources,
