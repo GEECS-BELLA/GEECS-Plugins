@@ -31,8 +31,8 @@
     {"name": "limit_high_applied", "suffix": ":LimitHigh_RBV", "type": "readback", "label": "high limit applied", "level": "expert", "fields": ["EGU", "PREC"]},
 
     {"name": "value", "suffix": ":Value_RBV", "type": "readback", "label": "value", "fields": ["EGU", "PREC"], "archive": true},
-    {"name": "value_display", "suffix": ":ValueDisplay_RBV", "type": "readback", "label": "value, display unit", "fields": ["EGU", "PREC"], "archive": true},
-    {"name": "error", "suffix": ":Error_RBV", "type": "readback", "label": "error", "fields": ["EGU", "PREC"], "archive": true},
+    {"name": "value_display", "suffix": ":ValueDisplay_RBV", "type": "readback", "label": "value, display unit", "fields": ["EGU", "PREC"]},
+    {"name": "error", "suffix": ":Error_RBV", "type": "readback", "label": "error", "fields": ["EGU", "PREC"]},
     {"name": "mean_error", "suffix": ":MeanError_RBV", "type": "readback", "label": "error of the last average", "fields": ["EGU", "PREC"], "archive": true},
     {"name": "resolution", "suffix": ":Resolution_RBV", "type": "readback", "label": "smallest error corrected", "fields": ["EGU", "PREC"]},
     {"name": "step", "suffix": ":Step_RBV", "type": "readback", "label": "last step", "fields": ["EGU", "PREC"], "archive": true},
