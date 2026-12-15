@@ -1102,20 +1102,28 @@ class GeecsCaGateway:
         channel = self._connected.get(device)
         if channel is None:
             return
+        severity = AlarmSeverity.NO_ALARM if connected else AlarmSeverity.MAJOR_ALARM
+        status = AlarmStatus.NO_ALARM if connected else AlarmStatus.COMM
+        # Transitions only: the supervisor calls this after every failed
+        # reconnect (every 30 s for a device left off), and each write is an
+        # archived sample. An unchanged state, and an unchanged count, post
+        # nothing; the count is still recomputed, so a failed write heals.
         try:
-            await channel.write(
-                1 if connected else 0,
-                severity=(
-                    AlarmSeverity.NO_ALARM if connected else AlarmSeverity.MAJOR_ALARM
-                ),
-                status=AlarmStatus.NO_ALARM if connected else AlarmStatus.COMM,
-            )
+            if not (
+                str(channel.value) == ("Connected" if connected else "Disconnected")
+                and channel.severity == severity
+                and channel.status == status
+            ):
+                await channel.write(
+                    1 if connected else 0, severity=severity, status=status
+                )
             count = self._gateway_status.get(GATEWAY_DEVICES_CONNECTED)
             if count is not None:
                 total = sum(
                     1 for ch in self._connected.values() if str(ch.value) == "Connected"
                 )
-                await count.write(total)
+                if count.value != total:
+                    await count.write(total)
         except Exception:  # noqa: BLE001 — gateway loop must survive
             logger.debug("failed to update CONNECTED for %s", device, exc_info=True)
 
@@ -1155,12 +1163,19 @@ class GeecsCaGateway:
         """Set a device's readback PVs to INVALID severity (data no longer live).
 
         Live frames issue plain value writes, which reset severity to NO_ALARM, so
-        recovery is automatic — only the disconnect transition is set here.
+        recovery is automatic — only the disconnect transition is set here. A PV
+        already INVALID/COMM is left alone: the supervisor calls this after every
+        failed reconnect, and a repeat would post (and archive) the same value.
         """
         for pv, (dev, _var, kind) in self.manifest.items():
             if dev != device or kind != "readback":
                 continue
             channel = self.pvdb[pv]
+            if (
+                channel.severity == AlarmSeverity.INVALID_ALARM
+                and channel.status == AlarmStatus.COMM
+            ):
+                continue
             try:
                 await channel.write(
                     channel.value,
