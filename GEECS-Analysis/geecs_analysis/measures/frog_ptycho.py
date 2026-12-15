@@ -34,9 +34,6 @@ if TYPE_CHECKING:
 #: The per-shot figure's layout name (``render.layouts.LAYOUTS``).
 LAYOUT = "frog_ptycho"
 
-#: The spectrum table's columns.
-SPECTRUM_COLUMNS = ("wavelength_nm", "intensity")
-
 #: The scalar keys: the ``frog`` measure's five, then this measure's own.
 SCALARS = (
     "temporal_fwhm",
@@ -48,9 +45,6 @@ SCALARS = (
     "delay_asymmetry",
     "edge_fraction",
 )
-
-#: Relative tolerance on the grid's Fourier conjugacy, ``d_omega * n * dt = 2 pi``.
-CONJUGACY_RTOL = 1e-9
 
 
 class FrogPtychoSpec(MeasureSpec):
@@ -117,61 +111,6 @@ class FrogPtychoSpec(MeasureSpec):
         return frozenset(SCALARS)
 
 
-def frog_grid_of(frame: Frame) -> tuple[float, float]:
-    """The grid's time step (fs) and fundamental carrier (rad/fs), checked.
-
-    The frame must be what the ``frog_grid`` step makes: square, a uniform
-    delay axis in fs centred on index ``n // 2``, and an angular-frequency
-    axis in rad/fs Fourier-conjugate to it, twice the carrier at ``n // 2``.
-
-    Raises
-    ------
-    ValueError
-        If it is not.
-    """
-    import numpy as np
-
-    from geecs_analysis.steps.frog_grid import DELAY_LABEL, FREQUENCY_LABEL
-
-    if frame.data.ndim != 2 or frame.data.shape[0] != frame.data.shape[1]:
-        raise ValueError(f"a FROG grid is square, got {frame.data.shape}")
-    delay, omega = frame.axes
-    if (delay.unit, delay.label, omega.unit, omega.label) != (
-        "fs",
-        DELAY_LABEL,
-        "rad/fs",
-        FREQUENCY_LABEL,
-    ):
-        raise ValueError(
-            "the trace is not on a FROG grid: run the frog_grid step before this measure"
-        )
-    n = frame.data.shape[0]
-    steps = np.diff(delay.values)
-    dt = float(steps.mean())
-    if dt <= 0 or not np.allclose(steps, dt, rtol=CONJUGACY_RTOL, atol=0.0):
-        raise ValueError("the FROG grid's delay axis is not uniform and ascending")
-    d_omega = float(np.diff(omega.values).mean())
-    if not np.isclose(d_omega * n * dt, 2.0 * np.pi, rtol=CONJUGACY_RTOL, atol=0.0):
-        raise ValueError("the FROG grid's frequency axis is not conjugate to its delay")
-    return dt, float(omega.values[n // 2]) / 2.0
-
-
-def spectrum_from_table(table: Table, n: int, dt: float, carrier: float) -> object:
-    """A spectrum table on the grid's fundamental frequencies (peak-normalised)."""
-    import numpy as np
-
-    from geecs_analysis.algorithms import shg_frog
-
-    wavelength = table.floats(SPECTRUM_COLUMNS[0])
-    intensity = table.floats(SPECTRUM_COLUMNS[1])
-    out = shg_frog.spectrum_on_grid(wavelength, intensity, n, dt, carrier)
-    if not np.any(out > 0):
-        raise ValueError(
-            "the spectrum table does not reach the FROG grid's frequencies"
-        )
-    return out / out.max()
-
-
 @measure(FrogPtychoSpec, ndim={2}, tables=("spectrum",), sidecar="retrieved_lineouts")
 def frog_ptycho(
     frame: Frame, spec: FrogPtychoSpec, *, spectrum: Optional[Table] = None
@@ -182,6 +121,7 @@ def frog_ptycho(
     from geecs_data_utils.frames import Axis, Frame
     from geecs_analysis.algorithms import shg_frog
     from geecs_analysis.measurement import Measurement, Projection
+    from geecs_analysis.steps.frog_grid import frog_grid_of, spectrum_from_table
 
     dt, carrier = frog_grid_of(frame)
     n = frame.data.shape[0]

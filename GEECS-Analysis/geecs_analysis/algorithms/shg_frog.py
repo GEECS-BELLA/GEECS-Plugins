@@ -138,7 +138,13 @@ def temporal_fwhm(field: object, dt_fs: float) -> float:
 
 
 def fwhm(x: NDArray[np.float64], y: NDArray[np.float64]) -> float:
-    """Half-maximum crossings either side of the peak, linearly interpolated."""
+    """Half-maximum crossings either side of the peak, linearly interpolated.
+
+    The crossings nearest the peak, with no baseline removed: the study's
+    definition, kept for parity. Not ``basic_line_stats.compute_fwhm``, which
+    subtracts the minimum and takes the outermost crossings (on a pulse with
+    a satellite the two differ).
+    """
     half, peak = y.max() / 2.0, int(np.argmax(y))
     i = peak
     while i > 0 and y[i] >= half:
@@ -399,7 +405,12 @@ def camera_to_grid(
             for row in clean
         ]
     )
-    trace = np.array([np.interp(delay_out, delay_in, stage[:, k]) for k in range(n)]).T
+    trace = np.array(
+        [
+            np.interp(delay_out, delay_in, stage[:, k], left=0.0, right=0.0)
+            for k in range(n)
+        ]
+    ).T
     trace = np.clip(trace, 0.0, None)
     return trace / max(trace.max(), 1e-300), dt_fs
 

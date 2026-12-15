@@ -4,17 +4,27 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from geecs_analysis.registry import StepSpec, step
 
 if TYPE_CHECKING:
     from geecs_data_utils.frames import Frame
+    from geecs_data_utils.tables import Table
 
 
-#: Axis labels the ``frog_ptycho`` measure recognises its grid by.
+#: Axis labels a FROG-grid consumer recognises the grid by (:func:`frog_grid_of`).
 DELAY_LABEL = "delay"
 FREQUENCY_LABEL = "SH angular frequency"
+
+#: Columns of a fundamental-spectrum table (:func:`spectrum_from_table`).
+SPECTRUM_COLUMNS = ("wavelength_nm", "intensity")
+
+#: Relative tolerance on the grid's Fourier conjugacy, ``d_omega * n * dt = 2 pi``.
+CONJUGACY_RTOL = 1e-9
+
+#: Speed of light in nm/fs, for the spec's numpy-free band check.
+_C_NM_PER_FS = 299.792458
 
 
 class FrogGridSpec(StepSpec):
@@ -70,6 +80,21 @@ class FrogGridSpec(StepSpec):
         description="Subtract the frame's median as the background before gridding.",
     )
 
+    @model_validator(mode="after")
+    def _a_real_band(self) -> FrogGridSpec:
+        """Refuse a zero spectral step, and a grid whose band reaches zero frequency."""
+        if self.sh_nm_per_pixel == 0:
+            raise ValueError("sh_nm_per_pixel must not be zero")
+        carrier = 2.0 * 3.141592653589793 * _C_NM_PER_FS / self.lambda0_nm
+        half_band = 3.141592653589793 / (self.bin_delay * self.delay_fs_per_pixel)
+        if half_band >= carrier:
+            raise ValueError(
+                "the grid's fundamental band reaches zero frequency: raise bin_delay "
+                f"(delay step {self.bin_delay * self.delay_fs_per_pixel:.4g} fs, "
+                f"at least {3.141592653589793 / carrier:.4g} fs needed)"
+            )
+        return self
+
 
 @step(FrogGridSpec, ndim={2})
 def frog_grid(frame: Frame, spec: FrogGridSpec) -> Frame:
@@ -113,3 +138,67 @@ def frog_grid(frame: Frame, spec: FrogGridSpec) -> Frame:
             ),
         ),
     )
+
+
+def frog_grid_of(frame: Frame) -> tuple[float, float]:
+    """The grid's time step (fs) and fundamental carrier (rad/fs), checked.
+
+    The frame must be what the ``frog_grid`` step makes: square, a uniform
+    delay axis in fs centred on index ``n // 2``, and an angular-frequency
+    axis in rad/fs Fourier-conjugate to it, twice the carrier at ``n // 2``,
+    whose fundamental band (carrier ± π/dt) stays above zero frequency.
+
+    Raises
+    ------
+    ValueError
+        If it is not.
+    """
+    import numpy as np
+
+    if frame.data.ndim != 2 or frame.data.shape[0] != frame.data.shape[1]:
+        raise ValueError(f"a FROG grid is square, got {frame.data.shape}")
+    delay, omega = frame.axes
+    if (delay.unit, delay.label, omega.unit, omega.label) != (
+        "fs",
+        DELAY_LABEL,
+        "rad/fs",
+        FREQUENCY_LABEL,
+    ):
+        raise ValueError(
+            "the trace is not on a FROG grid: run the frog_grid step before this measure"
+        )
+    n = frame.data.shape[0]
+    steps = np.diff(delay.values)
+    dt = float(steps.mean())
+    if dt <= 0 or not np.allclose(steps, dt, rtol=CONJUGACY_RTOL, atol=0.0):
+        raise ValueError("the FROG grid's delay axis is not uniform and ascending")
+    d_omega = float(np.diff(omega.values).mean())
+    if not np.isclose(d_omega * n * dt, 2.0 * np.pi, rtol=CONJUGACY_RTOL, atol=0.0):
+        raise ValueError("the FROG grid's frequency axis is not conjugate to its delay")
+    carrier = float(omega.values[n // 2]) / 2.0
+    if carrier - np.pi / dt <= 0:
+        raise ValueError(
+            "the FROG grid's fundamental band reaches zero frequency: its delay step "
+            f"{dt:.4g} fs is too fine for the carrier; raise bin_delay"
+        )
+    return dt, carrier
+
+
+def spectrum_from_table(table: Table, n: int, dt: float, carrier: float) -> object:
+    """A spectrum table on the grid's fundamental frequencies, peak-normalised.
+
+    The table's columns are :data:`SPECTRUM_COLUMNS`; one that does not
+    reach the grid is an error, never a flat zero constraint.
+    """
+    import numpy as np
+
+    from geecs_analysis.algorithms import shg_frog
+
+    wavelength = table.floats(SPECTRUM_COLUMNS[0])
+    intensity = table.floats(SPECTRUM_COLUMNS[1])
+    out = shg_frog.spectrum_on_grid(wavelength, intensity, n, dt, carrier)
+    if not np.any(out > 0):
+        raise ValueError(
+            "the spectrum table does not reach the FROG grid's frequencies"
+        )
+    return out / out.max()

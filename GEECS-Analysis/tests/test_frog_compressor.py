@@ -24,6 +24,7 @@ from geecs_analysis.registry import summary_definition, summary_output
 from geecs_analysis.render import RenderError
 from geecs_analysis.render.specs import FigureSpec
 from geecs_analysis.steps.frog_grid import DELAY_LABEL, FREQUENCY_LABEL
+from geecs_analysis.summaries import frog_compressor
 
 _spec = importlib.util.spec_from_file_location(
     "synthetic_frog", Path(__file__).with_name("synthetic_frog.py")
@@ -216,3 +217,18 @@ def test_the_summary_needs_its_spectrum(scan):
             options,
             FigureSpec(),
         )
+
+
+@pytest.mark.parametrize(
+    "label,matches",
+    [
+        ("STAGE-Compressor:Position.Axis 1", True),
+        ("STAGE-Compressor Position.Axis 1 Alias:Compression", True),
+        ("stage-compressor position.axis 1", True),
+        ("STAGE-Compressor:Position.Axis 10", False),
+        ("STAGE-Compressor:Position.Axis 2", False),
+        ("", False),
+    ],
+)
+def test_the_stage_variable_matches_exactly_once_normalised(label, matches):
+    assert frog_compressor.steps_the_stage(label, STAGE_VARIABLE) is matches

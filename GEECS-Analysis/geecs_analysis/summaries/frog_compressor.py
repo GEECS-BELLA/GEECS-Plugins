@@ -38,13 +38,22 @@ if TYPE_CHECKING:
 
 
 def _normalised(name: str) -> str:
-    """A scan-variable name compared loosely: before any alias, ``:`` as a space, case folded."""
+    """A scan-variable name as compared: no alias, ``:`` as a space, spaces collapsed, case folded.
+
+    The alias is cut here rather than with data-utils' ``plain_column``: the
+    core imports only data-utils' value models.
+    """
     return " ".join(name.split(" Alias:")[0].replace(":", " ").split()).casefold()
 
 
 def steps_the_stage(label: str, stage_variable: str) -> bool:
-    """Whether the scan parameter ``label`` names the compressor stage variable."""
-    return bool(label) and _normalised(stage_variable) in _normalised(label)
+    """Whether the scan parameter ``label`` is the compressor stage variable.
+
+    ScanInfo writes ``Device:Variable``, the s-file ``Device Variable Alias:...``;
+    both name the same variable once normalised. The match is exact, so
+    ``... Axis 1`` is not ``... Axis 10``.
+    """
+    return bool(label) and _normalised(stage_variable) == _normalised(label)
 
 
 def _panels(
@@ -55,7 +64,7 @@ def _panels(
     """The finite positions (mm), their traces and the one grid they share."""
     import numpy as np
 
-    from geecs_analysis.measures.frog_ptycho import frog_grid_of
+    from geecs_analysis.steps.frog_grid import frog_grid_of
 
     stage, traces, grids = [], [], set()
     for result, position in zip(results, positions, strict=True):
@@ -101,7 +110,7 @@ def frog_compressor(
 
     from geecs_analysis.algorithms import grating_compressor as gc
     from geecs_analysis.algorithms import shg_frog
-    from geecs_analysis.measures.frog_ptycho import spectrum_from_table
+    from geecs_analysis.steps.frog_grid import spectrum_from_table
 
     if len(results) != len(positions):
         raise RenderError("frog_compressor requires one position per measurement")

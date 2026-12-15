@@ -16,17 +16,12 @@ import pytest
 from geecs_data_utils.frames import Frame
 
 from geecs_analysis.algorithms import shg_frog
-from geecs_analysis.measures.frog_ptycho import (
-    LAYOUT,
-    SCALARS,
-    FrogPtychoSpec,
-    frog_grid_of,
-)
+from geecs_analysis.measures.frog_ptycho import LAYOUT, SCALARS, FrogPtychoSpec
 from geecs_analysis.render import single
 from geecs_analysis.render.specs import FigureSpec
 from geecs_analysis.run import analyze
 from geecs_analysis.specs import Analysis
-from geecs_analysis.steps.frog_grid import FrogGridSpec
+from geecs_analysis.steps.frog_grid import FrogGridSpec, frog_grid_of
 
 _spec = importlib.util.spec_from_file_location(
     "synthetic_frog", Path(__file__).with_name("synthetic_frog.py")
@@ -344,3 +339,22 @@ def test_the_layout_draws_a_shot_and_an_average(measured):
     assert len(fig.axes) == 6  # four panels and two phase twins
     averaged = replace(result, extras={})
     assert len(single(averaged, FigureSpec()).axes) == 1
+
+
+def test_delays_outside_the_camera_are_zero_not_the_edge_row():
+    """A window taller than the frame is padded with zeros, never the edge row repeated."""
+    rng = np.random.default_rng(5)
+    image = rng.normal(10.0, 1.0, (120, 200))
+    image[50:70, 80:120] += 100.0
+    trace, _ = shg_frog.camera_to_grid(image, n=128, bin_delay=2, **CALIBRATION)
+    reach = 120 * CALIBRATION["delay_fs_per_pixel"] / 2
+    delay = shg_frog.time_grid(128, 2 * CALIBRATION["delay_fs_per_pixel"])
+    assert np.all(trace[np.abs(delay) > reach + 2] == 0.0)
+
+
+def test_a_grid_whose_band_reaches_zero_frequency_is_refused():
+    with pytest.raises(ValueError, match="zero frequency"):
+        FrogGridSpec(**{**CALIBRATION, "delay_fs_per_pixel": 0.85, "bin_delay": 1})
+    with pytest.raises(ValueError, match="must not be zero"):
+        FrogGridSpec(**{**CALIBRATION, "sh_nm_per_pixel": 0.0})
+    assert FrogGridSpec(**{**CALIBRATION, "delay_fs_per_pixel": 0.85, "bin_delay": 2})
