@@ -74,7 +74,7 @@
     if (plan && template) edit.href = template.replace(encodeURIComponent(page.dataset.nameSlot), encodeURIComponent(name));
     $("about").textContent = plan ? `${plan.description || "no description"} · ${plan.steps} step${plan.steps === 1 ? "" : "s"}` : name ? "" : setups.error || "";
     const hazards = plan ? R.hazardLines(plan) : [];
-    const unknown = !!plan && R.hazardsUnknown(plan);
+    const unknown = !!plan && !plan.problem && R.hazardsUnknown(plan); // a setup that cannot run says its problem alone
     $("hazards").hidden = !hazards.length && !unknown;
     $("hazards").textContent = unknown ? "Hazard steps unknown: the module could not read its devices; Apply waits until it can" : hazards.length ? `Hazard ${hazards.join("; ")}` : "";
     $("problem").hidden = !(plan && plan.problem);
