@@ -651,7 +651,8 @@ the device directory, laid out to fit the window without scrolling.
   camera.
 - **On the right, the tabs.** *Operate*: the error in large figures, the
   position against the target for each axis, *use current value*, *accept
-  jump*, and the value's trend. *Controller*: gain, deadband, largest
+  jump*, and the value's trend: each frame's value, the setpoint and the
+  last full average. *Controller*: gain, deadband, largest
   step and travel limits for each axis, the actuator's position and last
   step, the number of samples averaged, and the counters, then the other
   trends: the averaged error and the actuator's. (A loop with no camera
@@ -660,7 +661,9 @@ the device directory, laid out to fit the window without scrolling.
   number the loop compares with the deadband to decide a step. Each is held
   until the next average completes, so a flat line can also mean that the
   loop is holding or has tripped: *Averages completed* counts up only when
-  a new one arrives.
+  a new one arrives. The last full average on the value's trend is held the
+  same way; with *Average* at 1 it is each frame's value, and covers that
+  line.
 
 Where the loop's sensor is a camera, the camera's **raw frame** is drawn
 on the left with two marks: a cross on the measured position and a

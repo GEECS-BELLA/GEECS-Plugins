@@ -591,7 +591,7 @@ disjoint from the live one crosses on the way in one direction or the
 other, whatever the fixed order) and refuses to close while they are
 crossed, so the family needs no ordering of them.
 A family's panel may name **trends** (§ "The trends" below): the
-loop's value beside its setpoint, its averaged error, and its actuator's
+loop's value beside its setpoint and its last full average, its averaged error, and its actuator's
 readback beside the last target. A live image beside a loop is the loop page's, never this
 page's.
 
