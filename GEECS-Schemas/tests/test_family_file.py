@@ -1382,6 +1382,13 @@ def test_the_loop_family_keeps_the_loops_own_records_apart_from_each_axiss() -> 
     assert loop.role("mode").settled_by == "mode_taken"
 
 
+def test_the_loop_archives_no_role_another_archived_role_determines() -> None:
+    """``value_display`` (the value in the operator's unit) and ``error`` (value minus
+    setpoint) post on every frame and are fixed functions of archived roles."""
+    loop = load_families()["loop_contract"]
+    assert {r.name for r in loop.roles if r.archive} == {"mode", "mode_taken", "state", "reason", "average", "owns", "setpoint", "gain", "deadband", "max_step", "limit_low", "limit_high", "value", "mean_error", "step", "target", "actuator"}  # fmt: skip
+
+
 def test_a_shared_role_needs_a_per_axis_family() -> None:
     doc = copy.deepcopy(TINY)
     role(doc, "mean")["shared"] = True
