@@ -188,8 +188,14 @@ change. Rerunning when nothing changed is a no-op.
   cache; the record is the rule plus the committed policy (its `include`
   list is where a hand-added PV belongs). `geecs-archiver export-config
   --out <path>` snapshots the appliance's own view (JSON; `importConfig`
-  restores it) for a like-for-like restore after a disk loss. A nightly systemd timer writing into
-  `{experiment}/archiver/` on the data share is the intended shape.
+  restores it) for a like-for-like restore after a disk loss. It holds
+  every PV's type info but not the appliance's aliases (an IOC alias is
+  archived under its source record): save `mgmt/bpl/getAllAliases` beside
+  it. `importConfig` restores no aliases, so after a restore each one is
+  added back with `mgmt/bpl/addAlias`; without them the history stays under
+  the source names, but no longer answers to the alias. A nightly job
+  writing both to the data share is the intended shape (what to copy:
+  § 7, item 5).
 - **Upgrade.** Bump the tag in `deploy/compose.yaml.in` in a reviewed PR,
   pull the clone, re-render, reinstall `/etc/geecs/archiver`, then
   `sudo systemctl restart geecs-archiver` (compose pulls the new image on
@@ -284,8 +290,8 @@ of these rules; the facility repo points here.
    never copied over) and alarm on one that shrank. A versioned backup
    (`--backup-dir`) keeps a whole copy of every file each night, which is
    most of the archive per night. `sts/` (up to two hours) is not copied.
-   The configuration store is a cache: back up `export-config`, not the
-   live JDBM2 file.
+   The configuration store is a cache: back up `export-config` and
+   `getAllAliases` (the export holds no aliases), not the live JDBM2 file.
 6. **The checks.** Daily: `getEventRateReport` (a PV over about 0.5 events/s
    that is not beam data wants an `ADEL`), `getPVsByDroppedEventsBuffer`
    (any non-zero count is lost data), the archive's GB/day, and the disk.
