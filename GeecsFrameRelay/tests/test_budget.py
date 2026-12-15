@@ -49,6 +49,72 @@ def test_a_writer_not_served_is_reserved_all_the_same() -> None:
     assert budget(s).scan_mbps == pytest.approx((80 + 40))
 
 
+def test_a_source_nothing_saves_reserves_no_scan_traffic() -> None:
+    """``saved: false`` (a wavefront sensor): its viewers and MJPEG count, its frames do not."""
+    sensor = {**UNSERVED, "acquisition_hz": 30, "saved": False}
+    s = make_settings(width=1000, height=1000, writers={"SENSOR": sensor})
+    b = budget(s)
+    assert b.scan_mbps == pytest.approx(80)  # CAM alone
+    assert b.burst_bits == 1000 * 1000 * 16
+    assert [name for name, _ in b.periods] == ["CAM"]
+    assert "writer SENSOR" in b.render() and "not saved" in b.render()
+    terms = {
+        t["name"]: t["mbps"] for t in b.as_dict()["terms"] if t["kind"] == "writer"
+    }
+    assert terms == {"CAM": 80.0, "SENSOR": 0.0}
+    # served, it is a camera to its viewers: the same viewer term as a saved one
+    served = make_settings(width=1000, height=1000, saved=False)
+    assert budget(served).scan_mbps == 0
+    assert (
+        budget(served).viewer_mbps
+        == budget(make_settings(width=1000, height=1000)).viewer_mbps
+    )
+    with_mjpeg = make_settings(saved=False, mjpeg_mbps_per_client=7, mjpeg_clients=2)
+    assert budget(with_mjpeg).mjpeg_mbps == 14
+
+
+def test_a_host_of_sources_nothing_saves_has_a_finite_burst_in_status() -> None:
+    """No saved writer: the burst is 0 s, even when the viewers fill the allowed link exactly."""
+    import json
+
+    from geecs_frame_relay.settings import Settings
+
+    s = Settings.model_validate(
+        {
+            "relay": {"lab_nic": "eno1", "link_mbps": 20, "margin": 0.2},
+            "writers": {
+                "SENSOR": {
+                    **UNSERVED,
+                    "max_width": 1000,
+                    "max_height": 1000,
+                    "acquisition_hz": 1,
+                    "saved": False,
+                }
+            },
+            "cameras": {
+                "SENSOR": {
+                    "full_scale": 4095,
+                    "max_display_hz": 1,
+                    "stream_cap": 1,
+                    "forms": ["full"],
+                }
+            },
+        }
+    )
+    b = budget(s)
+    assert b.fits and b.total_mbps == pytest.approx(b.allowed_mbps)  # 16 of 16
+    assert b.burst_bits == 0 and b.burst_link_mbps == pytest.approx(0)
+    assert b.burst_s == 0.0
+    json.dumps(b.as_dict(), allow_nan=False)  # what /status sends must be strict JSON
+
+
+def test_a_source_nothing_saves_keeps_rule_2_and_rule_5() -> None:
+    with pytest.raises(ValidationError, match="rule 2"):
+        make_settings(saved=False, pv="test:cam:PVA1:OUTPUT")
+    with pytest.raises(ValidationError, match="rule 5"):
+        make_settings(saved=False, acquisition_hz=1, max_display_hz=2)
+
+
 def test_a_uint8_writer_is_reserved_at_one_byte() -> None:
     s = make_settings(width=1000, height=1000, bytes_per_pixel=1)
     assert budget(s).scan_mbps == pytest.approx(40)

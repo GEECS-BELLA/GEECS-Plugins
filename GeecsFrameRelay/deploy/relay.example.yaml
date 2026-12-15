@@ -55,6 +55,18 @@ writers:
     max_height: 1200
     bytes_per_pixel: 2
     acquisition_hz: 5
+  # A source nothing saves (a wavefront sensor's spot field): served like a
+  # camera, but no scan writes its frames, so rule 7 reserves nothing for it
+  # and it never holds the relay, at any rate. acquisition_hz is then only
+  # the cap on its display rate (rule 5).
+  U_Example_Sensor:
+    pv: "experiment:u_example_sensor:PVA:OUTPUT"
+    pva_server: "127.0.0.1:5519"
+    max_width: 1440
+    max_height: 1080
+    bytes_per_pixel: 1
+    acquisition_hz: 30
+    saved: false
 
 # The cameras the relay serves; each is one writer above (by name, `writer:`
 # or `pv:`), whose geometry, rate and bytes per pixel it serves under.
@@ -64,5 +76,12 @@ cameras:
     max_display_hz: 2                # rule 5: never above the writer's rate
     stream_cap: 3                    # rule 4
     forms: [overview, region, full]  # rule 6; none listed: overview only
+    min_bin: 2
+    bin_mode: peak
+  U_Example_Sensor:
+    full_scale: 255                  # an 8-bit sensor
+    max_display_hz: 1
+    stream_cap: 1
+    forms: [overview, full]
     min_bin: 2
     bin_mode: peak

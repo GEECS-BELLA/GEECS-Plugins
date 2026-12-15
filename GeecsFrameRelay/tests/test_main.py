@@ -64,10 +64,14 @@ def test_serve_refuses_a_link_that_negotiated_down(tmp_path, served) -> None:
     assert not served
 
 
-def test_serve_refuses_a_pva_server_not_on_this_host(tmp_path, served) -> None:
+@pytest.mark.parametrize("saved", [True, False])
+def test_serve_refuses_a_pva_server_not_on_this_host(tmp_path, served, saved) -> None:
+    """Rule 2 for every writer: a source nothing saves is at 0 in rule 7, so its local read is all that keeps it off the link."""
     settings = yaml.safe_load(EXAMPLE.read_text())
-    first = next(iter(settings["writers"].values()))
-    first["pva_server"] = "192.0.2.10:5517"  # TEST-NET-1: never this host's
+    (writer,) = [
+        w for w in settings["writers"].values() if w.get("saved", True) is saved
+    ][:1]
+    writer["pva_server"] = "192.0.2.10:5517"  # TEST-NET-1: never this host's
     path = tmp_path / "relay.yaml"
     path.write_text(yaml.safe_dump(settings))
     sysfs = _sysfs(tmp_path, "1000")

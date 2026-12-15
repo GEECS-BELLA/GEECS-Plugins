@@ -194,7 +194,12 @@ overview only. The relay refuses to start on settings that break a rule (a
 display cap above the acquisition rate, a source that is not a local raw
 `PVA:OUTPUT`), whose host sum does not fit the link (rule 7,
 `geecs-frame-relay check`), or when the lab link's speed cannot be read.
-The burst (one trigger's frames from every writer, on the link the viewers,
+A writer with `saved: false` is a **source nothing saves** (a wavefront
+sensor's spot field): it is named and served like any other writer, under
+its geometry and its rate, but rule 7 reserves no scan traffic for it, it is
+in neither the burst nor its periods, and it never holds the relay. Its
+viewers and its MJPEG allowance count as a camera's.
+The burst (one trigger's frames from every saved writer, on the link the viewers,
 MJPEG and other readers leave, beside each writer's own period) is reported
 by `check` and in `/status`'s `budget` for acceptance, not admitted. It serves 503 for a camera whose real frame is larger than its
 writer's reservation, or wider per pixel.
@@ -212,7 +217,8 @@ change in the two frames' `timeStamp`. When the stamps are unset (0) or do
 not move, it falls back to the wall time between the guard's two reads,
 less one frame of slack for where the reads fell in the train: (change − 1)
 / wall time, none under two frames; the fallback is logged once per writer.
-`/status` shows each writer's `rate_source`, `stamps` or `wall`. A first
+`/status` shows each writer's `rate_source`, `stamps` or `wall` (null for a
+source nothing saves: no rate is measured). A first
 check, a counter that went back (a restart), and a writer back from
 unreachable hold nothing and measure no rate; a frame with no dimension (an
 IOC with no frame yet) is no frame. An unset `uncompressedSize` (0) is taken
@@ -227,6 +233,12 @@ see and is no hold (a held writer that becomes unreachable clears);
 wrong port is therefore never guarded: it stays unreachable in `/status`
 (and in the log) for as long as the relay runs. Each change into or out of
 a hold, and into or out of unreachable, is logged at warning level.
+
+A source nothing saves (`saved: false`) has no reservation to exceed: the
+guard reads it (so `/status` shows it reachable or not, with `saved: false`;
+its `reservation` there is the geometry its camera serves under)
+and it holds nothing, at any size or rate. A frame larger than its geometry
+is refused for its own camera alone (503, as for any camera).
 
 Per host the file also holds the stream cap, the transfer bound
 (`max_transfers`), the write deadline (`write_deadline_s`), the guard's

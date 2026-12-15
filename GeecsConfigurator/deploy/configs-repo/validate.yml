@@ -26,6 +26,14 @@
 # down. CODEOWNERS.example beside this file routes each pull request to the
 # facility whose folders it touches.
 #
+# It runs on the organization's self-hosted runners (label geecs-ci;
+# geecs-epics docs/runbooks/ansible.md, "CI runner"), where a private repository's minutes
+# are not metered. Those runners are shared by the organization's private
+# repositories, one account per instance, so the job holds no secret and no
+# write-scoped token, persists no credentials, installs into a venv of its
+# own (never the runner's cached Python), and never runs a fork's pull
+# request.
+#
 # GEECS_PLUGINS_REF is the GEECS-Plugins branch the validator comes from
 # (master; an integration branch's name while an arc that changes the
 # validator is unpromoted, then back to master at its promotion).
@@ -43,7 +51,9 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    if: github.event.pull_request == null || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, geecs-ci]
+    timeout-minutes: 15
     env:
       GEECS_PLUGINS_REF: master
     steps:
@@ -51,16 +61,18 @@ jobs:
         with:
           path: configs
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: GEECS-BELLA/GEECS-Plugins
           ref: ${{ env.GEECS_PLUGINS_REF }}
           path: plugins
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Install the schemas (the validator needs nothing else)
-        run: pip install ./plugins/GEECS-Schemas pyyaml
+        run: python -m venv --clear .venv && .venv/bin/python -m pip install ./plugins/GEECS-Schemas pyyaml
       - name: Validate the changed documents
         working-directory: configs
         env:
@@ -74,4 +86,4 @@ jobs:
           # changed documents must validate; a deleted one must be named by no other
           mapfile -d '' changed < <(git diff -z --name-only --no-renames --diff-filter=ACMRT "$BEFORE" HEAD)
           mapfile -d '' deleted < <(git diff -z --name-only --no-renames --diff-filter=D "$BEFORE" HEAD)
-          python -m geecs_configurator.validation --root . "${changed[@]}" --deleted "${deleted[@]}"
+          ../.venv/bin/python -m geecs_configurator.validation --root . "${changed[@]}" --deleted "${deleted[@]}"

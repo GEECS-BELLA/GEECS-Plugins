@@ -86,6 +86,7 @@ WRITER_KEYS = {
     "acquisition_hz",
     "mjpeg_mbps_per_client",
     "mjpeg_clients",
+    "saved",
 }
 
 

@@ -95,6 +95,37 @@ async def test_the_guard_reads_geometry_alone_and_holds_on_a_larger_crop(
     assert not r.holds
 
 
+async def test_a_source_nothing_saves_is_found_served_and_never_held(
+    aiohttp_client, camera
+) -> None:
+    """``saved: false`` through the real context: found by its server, served, seen reachable, no hold."""
+    pv, address = camera
+    app = make_app(make_settings(pva_server=address, saved=False), _pva_context)
+    client = await aiohttp_client(app)
+    r = app[RELAY_KEY]
+    await settled(r)  # the startup tick saw it: it is in neither table otherwise
+    assert not r.unreachable
+    pixels = np.arange(48, dtype=np.uint16).reshape(6, 8)
+    for _ in range(50):
+        resp = await client.get("/frame/CAM", params={"viewer": "a", "form": "full"})
+        if resp.status == 200 and resp.headers["X-Frame-Number"] == "9":
+            break
+        pv.post(frame(pixels, number=9, stamp=1000.0 + 1))
+        await asyncio.sleep(0.1)
+    assert resp.status == 200, await resp.text()
+    body = np.frombuffer(await resp.read(), "<u2").reshape(6, 8)
+    np.testing.assert_array_equal(body, pixels)
+    await tick(r)
+    # wider than its geometry, and hundreds of hertz by its stamps: a saved writer holds on either
+    pv.post(frame(np.zeros((6, 10), dtype=np.uint16), number=500, stamp=1000.0 + 2))
+    await tick(r)
+    assert not r.holds and not r.unreachable
+    status = await (await client.get("/status")).json()
+    writer = status["writers"]["CAM"]
+    assert writer["saved"] is False and writer["held"] is False
+    assert writer["unreachable"] is None and writer["rate_source"] is None
+
+
 async def test_a_writer_with_no_server_is_unreachable(aiohttp_client) -> None:
     settings = make_settings(
         pva_server=f"127.0.0.1:{_free_port()}", relay={"guard_period_s": 0.5}

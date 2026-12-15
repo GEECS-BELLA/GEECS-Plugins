@@ -35,7 +35,8 @@ and its nine rules are GEECS-Plugins #1592.
   the guard's wall time less a frame of slack when the stamps are unset)
   more than 10 % above its `acquisition_hz`, puts the whole relay on hold (503 naming the writer)
   until it is back within it or stops. An unreachable writer (a wrong port
-  among them) is no hold: `/status` and the log show it.
+  among them) is no hold: `/status` and the log show it. Neither is a source
+  nothing saves (`saved: false`), which has no reservation.
 
 ## Settings
 
@@ -47,7 +48,9 @@ and its nine rules are GEECS-Plugins #1592.
   storage `bytes_per_pixel` (1, 2 or 4), its `acquisition_hz`, and its
   MJPEG allowance (`mjpeg_mbps_per_client` × `mjpeg_clients`, a count the
   IOC does not enforce). These are the scan facts, and they live only here.
-  A served camera's writer is mono uint8 or uint16.
+  A served camera's writer is mono uint8 or uint16. `saved: false` marks a
+  source no scan saves (a wavefront sensor's spot field): served like a
+  camera, with no scan reservation and never a hold.
 - `cameras`: the served cameras, each naming its writer (`writer:`, or
   `pv:` to match it, or by default the writer of its own name), with its
   display cap, stream cap, forms, minimum bin and `full_scale`.
@@ -56,7 +59,7 @@ and its nine rules are GEECS-Plugins #1592.
   the guard's `guard_period_s`, and `other_readers`: named allowances (`name`,
   `mbps`, `note`) for readers outside the relay.
 
-Rule 7's sum, in Mbit/s: each writer at its acquisition rate × its largest
+Rule 7's sum, in Mbit/s: each saved writer at its acquisition rate × its largest
 frame, the relay's viewers at their caps, uncompressed (a compression ratio
 is not a byte guarantee), each writer's MJPEG allowance, and each other
 reader.
