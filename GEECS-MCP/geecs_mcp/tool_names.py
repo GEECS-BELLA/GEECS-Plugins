@@ -66,7 +66,7 @@ READ_TOOLS = (
 #: headless gate) and decides their interactive posture per tier.
 #: ``resume_scan`` is a write, not a halt: it restarts motion;
 #: ``run_analysis`` writes the analysis tree and burns the portal's CPU;
-#: ``post_logbook_entry`` writes a (draft) record in the scans book.
+#: ``post_logbook_entry`` writes a kept record in the scans book.
 WRITE_TOOLS = (
     SUBMIT_PRESET,
     MOVE,

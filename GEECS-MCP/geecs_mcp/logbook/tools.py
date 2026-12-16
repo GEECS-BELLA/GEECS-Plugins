@@ -196,7 +196,7 @@ async def post_logbook_entry(
     figures: Optional[list[dict[str, Any]]] = None,
     payload: Optional[dict[str, Any]] = None,
 ) -> str:
-    """Write an entry in the scans logbook — a DRAFT a person keeps afterwards.
+    """Write an entry in the scans logbook — kept at once, marked as an agent's (agent_analysis).
 
     ``day`` is ``YYYY-MM-DD``; ``scan`` (a scan the portal holds that day)
     files it on that scan's card (omit for a day-level entry).
