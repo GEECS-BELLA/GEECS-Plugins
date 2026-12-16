@@ -90,13 +90,17 @@ def _light(frame: NDArray, stderr: str) -> str:
     if "spot" not in stderr.lower():
         return ""
     top = int(frame.max())
+    if top < 20:
+        return (
+            f" The frame is dark: its brightest pixel is {top} counts, and WaveKit "
+            "finds no spots in it."
+        )
     # Near the top, not at it: a subtracted background spreads a saturated level.
     at_top = 100.0 * float((frame >= 0.95 * top).mean())
     return (
         f" The frame's brightest pixel is {top} counts and {at_top:.1f} % of the "
-        "pixels are within 5 % of it: two percent or more is a saturated frame, "
-        "a brightest pixel of a few counts a dark one; WaveKit finds no spots in "
-        "either."
+        "pixels are within 5 % of it. At two percent or more the frame is probably "
+        "saturated, and WaveKit finds no spots in it: less light or exposure."
     )
 
 

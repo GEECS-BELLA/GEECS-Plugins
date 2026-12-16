@@ -265,7 +265,7 @@ def _open_checked(device_dir: Path) -> Path:
     if not stack.is_file():
         raise NoHimgStack(f"{device_dir} has no stack ({stack.name}); convert first")
     if holds_iocs_header(stack):
-        raise NoHimgStack(f"{stack} {IOCS_STACK}")
+        raise HimgStackError(f"{stack} {IOCS_STACK}")
     if not is_himg_stack(stack):
         raise NoHimgStack(
             f"{stack} is not a {HIMG_SUFFIX} stack (no provenance group); "

@@ -450,6 +450,7 @@ class TestStackHeader:
             lambda: convert_himg_folder(device_dir, overwrite=True),
             lambda: compact_himg_folder(device_dir),
             lambda: restore_himg_folder(device_dir),
+            lambda: verify_himg_stack(stack),
         ):
             with pytest.raises(HimgStackError, match="only copy of its frames"):
                 job()

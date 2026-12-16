@@ -61,8 +61,9 @@ class HasoMask(SpecModel):
 
     Rows ``top:bottom`` and columns ``left:right`` of the sub-aperture grid
     (not camera pixels) stay in the pupil; everything else is masked before
-    the filters and the processed phase. The bounds are clipped to the
-    grid, so a mask larger than the sensor keeps everything.
+    the filters and the processed phase. With ``lift`` the bounds are
+    clipped to the grid, so a mask larger than the sensor keeps everything;
+    without it one past the grid is taken for a LIFT mask and refused.
     """
 
     top: int = Field(ge=0, description="First sub-aperture row kept (inclusive).")

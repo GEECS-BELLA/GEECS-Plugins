@@ -341,14 +341,12 @@ def holds_iocs_header(stack_path: Path) -> bool:
     """Whether *stack_path* was written by the sensor's IOC, one header for the file.
 
     Such a stack is the only copy of its frames: there is no ``.himg`` to
-    convert, compact or restore, and nothing may replace it.
+    convert, compact or restore, and nothing may replace it. A stack that
+    cannot be opened raises: it could be one.
     """
-    try:
-        with open_stack(Path(stack_path)) as f:
-            group = f.get(HIMG_GROUP)
-            return group is not None and HEADER_ATTRIBUTE in group.attrs
-    except OSError:
-        return False
+    with open_stack(Path(stack_path)) as f:
+        group = f.get(HIMG_GROUP)
+        return group is not None and HEADER_ATTRIBUTE in group.attrs
 
 
 def read_source_bytes(path: Path) -> bytes:
@@ -727,6 +725,8 @@ def verify_himg_stack(  # noqa: C901
     missing: list[str] = []
     changed: list[str] = []
     with open_stack(stack_path) as f:
+        if HEADER_ATTRIBUTE in (f.get(HIMG_GROUP) or f).attrs:
+            raise HimgStackError(f"{stack_path} {IOCS_STACK}")
         for dataset in (FRAMES_DATASET, HEADER_DATASET, SOURCE_SHA256_DATASET):
             if dataset not in f:
                 raise HimgStackError(f"{stack_path}: not a .himg stack (no {dataset})")
