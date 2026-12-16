@@ -28,9 +28,9 @@ function el(props = {}) {
     addEventListener(t, f) { (on[t] = on[t] || []).push(f); }, fire(t, ev = {}) { (on[t] || []).forEach((f) => f({ preventDefault() {}, ...ev })); },
     replaceChildren(...k) { this.children = k; }, focus() {} }, props);
 }
-const C = { name: "amps", title: "Amps", bin: 2, version: "v1", tiles: [
-  { camera: "UC_A", label: "A", relay: "https://relay.test/frame/UC_A", problem: null },
-  { camera: "UC_B", label: "B", relay: "https://relay.test/frame/UC_B", problem: null },
+const C = { name: "amps", title: "Amps", bin: 2, version: "v1", api: "https://cfg.test", experiment: "Bench", tiles: [
+  { camera: "UC_A", label: "A", relay: "https://relay.test/frame/UC_A", problem: null, display: null },
+  { camera: "UC_B", label: "B", relay: "https://relay.test/frame/UC_B", problem: null, display: { colormap: "inferno", scale: "log", white: 900 } },
   { camera: "UC_C", label: "C", relay: "", problem: null },
   { camera: "UC_D", label: "D", relay: "", problem: "not a camera of this experiment" } ] };
 // a 2D context that ignores everything but counts its strokes and rectangles
@@ -50,6 +50,16 @@ byId("rail-none").hidden = true; byId("rail-wrap").hidden = true;  // as the tem
 const real = globalThis.GeecsFrameViewer;
 const make = (tag) => tag === "canvas" ? el({ getContext: () => context(null), toBlob: (f) => f("png") })
   : tag === "a" ? el({ click() { downloads.push(this.download); } }) : el();
+const scripts = [], flows = [];
+// the configurator: embed.js's caller and saveFlow, recording what is asked and saved
+const configurator = { caller: () => async (method, path) => (path === "/api/kinds" ? { status: 200, body: {} }
+    : { status: 200, body: { valid: true, read_only: false, etag: "e1", document: { schema_version: 1, title: "Amps", cameras: C.tiles.map((t) => ({ camera: t.camera, ...(t.display ? { display: t.display } : {}) })) } } }),
+  // as embed.js: its button disabled while it asks and enabled on every answer; `page.flowAnswer` "refuse" (a 422,
+  // a 409, an error) calls nothing back
+  saveFlow: (o) => () => {
+    o.button.disabled = true; flows.push({ id: o.docId(), etag: o.etag(), value: o.value(), busy: o.button.disabled }); o.button.disabled = false;
+    if (page.flowAnswer !== "refuse") o.saved({ outcome: "committed", etag: "e2" }, o.value());
+  } };
 const page = { console, JSON, Promise, Map, Set, Uint16Array, AbortSignal, setTimeout, clearTimeout, setInterval: (f) => intervals.push(f), performance,
   Element: class {}, Date, URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} }, version: "v1",
   devicePixelRatio: 1, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
@@ -60,12 +70,12 @@ const page = { console, JSON, Promise, Map, Set, Uint16Array, AbortSignal, setTi
   GeecsHare: { fromPage: () => ({ watch: ([pv], fn) => { watchers[pv] = fn; } }) },
   fetch: async (url) => {
     if (url.endsWith("/version") && page.version === "500") return { ok: false, status: 500 };
-    if (url.endsWith("/version")) return page.version === null ? { ok: false, status: 404 } : { ok: true, status: 200, json: async () => ({ version: page.version, problem: null }) };
+    if (url.endsWith("/version")) return page.version === null ? { ok: false, status: 404 } : { ok: true, status: 200, json: async () => ({ version: page.version, problem: null, panel: page.panel || null }) };
     const cam = decodeURIComponent(url.split("/").pop()), fields = ["use", "x", "y", "sx", "sy", "r", "g", "b", "name", "shape"];
     const roles = ["transform", ...[1, 2].flatMap((n) => fields.map((f) => `crosshair${n}_${f}`))];
     return { ok: true, json: async () => ({ roles: roles.map((role) => ({ role, pv: `${cam}:${role}`, choices: role.endsWith("_shape") ? ["Cross", "Rectangle"] : undefined })) }) }; },
   addEventListener: (t, f) => { (winOn[t] = winOn[t] || []).push(f); },
-  document: { hidden: false, body: { dataset: { root: "" } }, getElementById: byId, createElement: make,
+  document: { hidden: false, body: { dataset: { root: "" } }, head: { append: (s) => scripts.push(s) }, getElementById: byId, createElement: make,
     querySelectorAll: (s) => (s === "#tiles .tile" ? tiles : []), addEventListener: (t, f) => { (docOn[t] = docOn[t] || []).push(f); } } };
 page.window = page;
 const ctx = vm.createContext(page);
@@ -91,6 +101,13 @@ const look = (cam) => ({ ...counts[cam], strokes: strokes[cam], rects: rects[cam
     else if (what === "press") byId(args[0]).fire("click");
     else if (what === "choose") { byId(args[0]).value = args[1]; byId(args[0]).fire(args[2] || "change"); }
     else if (what === "hideCrosshair") { const box = byId("crosshair-list").children.find((l) => l.children[0].dataset.crosshair === String(args[0])).children[0]; box.checked = false; box.fire("change"); }
+    else if (what === "configurator") { page.GeecsConfigurator = configurator; scripts.forEach((s) => s.onload && s.onload()); }
+    else if (what === "panelAnswer") page.panel = args[0];
+    else if (what === "flowAnswer") page.flowAnswer = args[0];
+    else if (what === "saves") out[args[0]] = flows.map((f) => JSON.parse(JSON.stringify(f)));
+    else if (what === "buttons") out[args[0]] = { panel: byId("panel-display").hidden ? "hidden" : byId("panel-display").disabled ? "off" : "on",
+      save: byId("save-display").hidden ? "hidden" : byId("save-display").disabled ? "off" : "on", cmap: byId("cmap").value, scale: byId("scale").value, levelOut: byId("level-out").value };
+    else if (what === "stored") out[args[0]] = store.get(args[1]) ?? null;
     else if (what === "hide") { page.document.hidden = args[0]; (docOn.visibilitychange || []).forEach((f) => f()); }
     else if (what === "chip") out[args[0]] = tileOf(args[1]).parts[".chip"].textContent;
     else if (what === "focused") out[args[0]] = [...focused];
@@ -425,3 +442,103 @@ def test_a_failed_version_check_keeps_what_was_said() -> None:
     assert (
         page["after"]["changed"] == "This panel was changed on the camera panels page."
     )
+
+
+_PANEL_KEY = "geecs-control-room:camera-panel:amps:UC_B:panel-display"
+
+
+@needs_node
+def test_a_tile_the_panel_saves_a_display_for_opens_with_it_and_panels_takes_it_back() -> (
+    None
+):
+    page = _run([
+        ["frame", "UC_B"], ["pick", 1], ["buttons", "opened"],
+        ["choose", "cmap", "grey"], ["buttons", "changed"], ["stored", "panel_own", _PANEL_KEY],
+        ["stored", "camera_own", "geecs-control-room:camera-panel:UC_B:display"],
+        ["press", "panel-display"], ["buttons", "back"], ["stored", "forgotten", _PANEL_KEY],
+    ])  # fmt: skip
+    assert page["opened"] == {
+        "panel": "off",
+        "save": "hidden",
+        "cmap": "inferno",
+        "scale": "log",
+        "levelOut": "900 counts",
+    }
+    assert (
+        page["changed"]["panel"] == "on"
+        and json.loads(page["panel_own"])["cmap"] == "grey"
+    )
+    assert (
+        page["camera_own"] is None
+    )  # kept for this panel, not for the camera everywhere
+    assert (
+        page["back"]["cmap"] == "inferno"
+        and page["back"]["panel"] == "off"
+        and page["forgotten"] is None
+    )
+
+
+@needs_node
+def test_save_to_panel_writes_the_selected_cameras_display_and_its_own_save_is_not_news() -> (
+    None
+):
+    saved = {"camera": "UC_A", "display": {"scale": "linear", "colormap": "inferno"}}
+    after = {"title": "Amps", "cameras": [saved, {"camera": "UC_B", "display": {"colormap": "inferno", "scale": "log", "white": 900}}, {"camera": "UC_C"}, {"camera": "UC_D"}]}  # fmt: skip
+    after = {
+        **after,
+        "cameras": [
+            {**c, "label": t} for c, t in zip(after["cameras"], ["A", "B", "C", "D"])
+        ],
+    }
+    page = _run([
+        ["frame", "UC_A"], ["buttons", "before"], ["configurator"], ["choose", "cmap", "inferno"], ["buttons", "ready"],
+        ["press", "save-display"], ["saves", "saves"], ["buttons", "after"],
+        ["panelAnswer", after], ["version", "v2"], ["bar", "own_save"],
+    ])  # fmt: skip
+    assert page["before"]["save"] == "hidden" and page["ready"]["save"] == "on"
+    (flow,) = page["saves"]
+    assert (flow["id"], flow["etag"]) == ("amps.yaml", "e1")
+    assert (
+        flow["value"]["cameras"][0] == saved
+        and flow["value"]["cameras"][1]["display"]["white"] == 900
+    )  # only the selected camera's
+    assert (
+        page["after"]["panel"] == "off" and page["after"]["save"] == "off"
+    )  # the panel's display is now the one shown
+    assert (
+        page["own_save"]["changed"] is None
+    )  # this window's own save: the new version taken, nothing said
+
+
+@needs_node
+def test_a_refused_save_leaves_save_to_panel_ready_to_press_again() -> None:
+    page = _run([
+        ["frame", "UC_A"], ["configurator"], ["flowAnswer", "refuse"], ["choose", "cmap", "inferno"],
+        ["press", "save-display"], ["saves", "saves"], ["frame", "UC_A"], ["buttons", "after"],
+    ])  # fmt: skip
+    assert (
+        page["saves"][0]["busy"] is True
+    )  # the bar's button disabled while the flow asked
+    assert (
+        page["after"]["save"] == "on" and page["after"]["panel"] == "hidden"
+    )  # nothing saved, nothing stuck
+
+
+@needs_node
+def test_hiding_a_crosshair_on_a_tile_with_a_saved_display_is_the_cameras_never_the_panels() -> (
+    None
+):
+    second = [
+        ["role", "UC_B", f"crosshair1_{k}", v]
+        for k, v in {"use": 1, "x": 1, "y": 1}.items()
+    ]
+    page = _run([
+        ["frame", "UC_B"], ["role", "UC_B", "transform", "None"], *second, ["pick", 1], ["hideCrosshair", 1],
+        ["stored", "panel_own", _PANEL_KEY], ["stored", "camera_own", "geecs-control-room:camera-panel:UC_B:display"],
+        ["choose", "cmap", "grey"], ["press", "panel-display"], ["stored", "camera_after", "geecs-control-room:camera-panel:UC_B:display"],
+    ])  # fmt: skip
+    assert page["panel_own"] is None  # the panel's display not pinned by a crosshair
+    assert json.loads(page["camera_own"])["hide"] == [1]
+    assert json.loads(page["camera_after"])["hide"] == [
+        1
+    ]  # Panel's takes the display back, not the crosshairs

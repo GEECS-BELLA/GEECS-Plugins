@@ -89,7 +89,9 @@ from geecs_schemas.camera_panel import (
     CAMERA_PANEL_MAX,
     CAMERA_PANELS_FOLDER,
     CameraPanel,
+    CameraScale,
     CameraTile,
+    TileDisplay,
     registry_cameras,
 )
 from geecs_schemas.home_layout import (
@@ -321,7 +323,9 @@ __all__ = [
     "resolve_screen",
     # camera_panel (the Control Room's camera panels: <experiment>/camera_panels/<name>.yaml)
     "CameraPanel",
+    "CameraScale",
     "CameraTile",
+    "TileDisplay",
     "CAMERA_PANELS_FOLDER",
     "CAMERA_PANEL_MAX",
     "CAMERA_PANEL_COLUMNS",

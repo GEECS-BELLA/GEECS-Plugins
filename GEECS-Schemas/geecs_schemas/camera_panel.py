@@ -7,6 +7,10 @@ optional label for its tile. The viewer lays them out from the count (up to
 frames come from its configured host relay, never from the file: a panel
 names cameras, not URLs, so a camera with no relay shows as unavailable.
 
+A camera may carry its tile's ``display``: the colour map, scale and levels the
+panel opens it with, saved from the viewer. Each operator's own changes stay in
+their browser, for that panel, until they take the panel's back.
+
 Each experiment's panels are its own folder's: the Control Room lists only
 its experiment's. Whether each name is a camera of the experiment is the
 registry's question (:func:`registry_cameras`), asked by the configurator's
@@ -18,7 +22,7 @@ from __future__ import annotations
 
 from typing import ClassVar, Literal, Optional
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from geecs_schemas._base import SchemaModel, Tier, VersionedSchemaModel
 from geecs_schemas.epics import NativeDevices
@@ -38,6 +42,50 @@ CAMERA_PANEL_COLUMNS = 4
 CAMERA_FAMILY_KIND = "aravis_camera"
 
 
+#: How a tile bends its values between the levels (the camera page's scales).
+CameraScale = Literal["linear", "sqrt", "log"]
+
+
+class TileDisplay(SchemaModel):
+    """How the panel opens a camera's tile: its colour map, scale and levels. Nothing here reaches the camera."""
+
+    colormap: Optional[str] = Field(
+        None,
+        min_length=1,
+        description=(
+            "The colour map, by the viewers' name for it (grey, viridis, inferno, ...). "
+            "Absent, or one the viewer does not know: grey."
+        ),
+    )
+    scale: CameraScale = Field(
+        "linear", description="How values are bent between the levels."
+    )
+    black: Optional[int] = Field(
+        None,
+        ge=0,
+        description="The black level, in counts. Only beside a white level; absent there: 0.",
+    )
+    white: Optional[int] = Field(
+        None,
+        ge=1,
+        description="The white level, in counts. Absent: both levels from each frame (auto).",
+    )
+
+    @model_validator(mode="after")
+    def _levels_in_order(self) -> "TileDisplay":
+        if self.white is None and self.black is not None:
+            raise ValueError("a black level needs a white level beside it")
+        if (
+            self.white is not None
+            and self.black is not None
+            and self.white <= self.black
+        ):
+            raise ValueError(
+                f"the white level ({self.white}) must be above the black level ({self.black})"
+            )
+        return self
+
+
 class CameraTile(SchemaModel):
     """One camera of the panel, by its registry name."""
 
@@ -48,6 +96,10 @@ class CameraTile(SchemaModel):
         None,
         min_length=1,
         description="What its tile reads. Absent: the camera's name.",
+    )
+    display: Optional[TileDisplay] = Field(
+        None,
+        description="How the panel opens its tile. Absent: as each browser last showed the camera.",
     )
 
 
@@ -110,6 +162,8 @@ __all__ = [
     "CAMERA_PANEL_MAX",
     "CAMERA_PANELS_FOLDER",
     "CameraPanel",
+    "CameraScale",
     "CameraTile",
+    "TileDisplay",
     "registry_cameras",
 ]

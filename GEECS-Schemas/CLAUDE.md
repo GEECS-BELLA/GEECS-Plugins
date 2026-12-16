@@ -249,7 +249,11 @@ relay is shown unavailable. Whether a name is a camera of the experiment is
 family first, a device the two files give different families none; a
 wavefront sensor is its own kind, not a camera), which the configurator's
 gate asks on a save and on a registry change, not the model: a camera is
-registered before a panel names it. Panels replace the Control Room's
+registered before a panel names it. A camera's optional `display`
+(`TileDisplay`: colour map by the viewers' name, unvalidated here as
+`PlotSettings`' cmap; scale; a white level, a black level only beside it and
+below it) is how the panel opens its tile, saved from the viewer; it never
+reaches the camera. Panels replace the Control Room's
 JSON-configured camera wall (#1669).
 
 ## Plot settings

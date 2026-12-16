@@ -287,10 +287,26 @@ deploy/
   caption into a PNG download. The viewer carries its panel's `version`
   (`panel_version`: a digest of the saved panel as the checkout has it, the
   file alone: relay mappings and the registry are not in it) and checks
-  `/camera-panels/{name}/version` (that one file read) every 15 s while
-  shown: a change, a deletion (404) or a panel that no longer loads is said
-  under the bar (`role=status`), Reload only for a change (never reloaded
-  under the operator); a failed check leaves what is said.
+  `/camera-panels/{name}/version` (that one file read; the answer carries
+  the panel, so a window knows its own Save to panel by `panelIsDrawn` and
+  takes the new version without a word) every 15 s while shown: a change, a
+  deletion (404) or a panel that no longer loads is said under the bar
+  (`role=status`), Reload only for a change (never reloaded under the
+  operator); a failed check leaves what is said. A tile whose panel saves a
+  `display` (GEECS-Schemas `TileDisplay`, `panelDisplay`) opens with it;
+  this browser's changes to what it draws go under
+  `panelDisplayKey(panel, camera)`, apart from the camera's own, until
+  Panel's forgets them (the crosshairs hidden stay the camera's key, so a
+  crosshair never pins the panel's display). Save to panel loads the
+  configurator's `embed.js` (8 s, as the panels page; no answer: no button,
+  nothing else lost), opens the panel for its etag on each press, sets only
+  the selected camera's `display` (`displayDocument`) and saves through
+  `saveFlow` from the bar's Operator; the flow's own button state is
+  followed through a stand-in button (it enables it on every answer, so no
+  outcome leaves the button stuck), and a 409 is the flow's banner: pressing
+  again saves onto the panel as it now is. The panels
+  page's `draftOf` / `documentOf` carry a camera's `display` through
+  untouched.
   The rail (`controls-rail`, not the kit's `.rail`; collapsed until opened,
   C; remembered per browser) frames the selected camera's page in its
   controls-only mode, loaded only while open (closed, or on a tile with no

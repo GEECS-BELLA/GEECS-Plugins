@@ -192,3 +192,61 @@ def test_a_crosshair_needs_only_its_place_and_a_frames_levels_match_the_viewers(
         + "; console.log(JSON.stringify(V.autoLevels(V.histogram(d, 4095), 4095)));",
     )
     assert theirs == got[2]
+
+
+@needs_node
+def test_a_panels_saved_display_reads_writes_and_compares() -> None:
+    maps = ["grey", "inferno"]
+    got = call_all(R, [
+        ("panelDisplay", [{"colormap": "inferno", "scale": "log", "black": 40, "white": 1800}, maps]),
+        ("panelDisplay", [{"colormap": "nope", "scale": "linear", "white": 900}, maps]),  # unknown map: the default; no black: 0
+        ("panelDisplay", [{"scale": "sqrt"}, maps]), ("panelDisplay", [None, maps]),
+        ("displayDocument", [{"cmap": "inferno", "scale": "log", "level": 1800, "black": 40}]),
+        ("displayDocument", [{"cmap": None, "scale": "linear", "level": None, "black": None}]),
+        ("displayDocument", [{"cmap": None, "scale": "linear", "level": 30, "black": 40}]),  # held above black
+        ("sameShown", [{"cmap": "inferno", "scale": "log", "level": 1800, "black": 40, "hide": [1]}, {"cmap": "inferno", "scale": "log", "level": 1800, "black": 40}]),
+        ("sameShown", [{"cmap": None, "scale": "linear", "level": None, "black": 7}, {"cmap": None, "scale": "linear", "level": None, "black": None}]),
+        ("sameShown", [{"cmap": None, "scale": "log", "level": None, "black": None}, {"cmap": None, "scale": "linear", "level": None, "black": None}]),
+        ("panelDisplayKey", ["amps", "UC_A"]),
+    ])  # fmt: skip
+    assert got[0] == {"cmap": "inferno", "scale": "log", "level": 1800, "black": 40}
+    assert got[1] == {"cmap": None, "scale": "linear", "level": 900, "black": 0}
+    assert (
+        got[2] == {"cmap": None, "scale": "sqrt", "level": None, "black": None}
+        and got[3] is None
+    )
+    assert got[4] == {"scale": "log", "colormap": "inferno", "black": 40, "white": 1800}
+    assert got[5] == {"scale": "linear"} and got[6] == {
+        "scale": "linear",
+        "black": 40,
+        "white": 41,
+    }
+    assert got[7:10] == [
+        True,
+        True,
+        False,
+    ]  # the crosshairs hidden aside; an auto black ignored; the scale counts
+    assert got[10] == "geecs-control-room:camera-panel:amps:UC_A:panel-display"
+
+
+@needs_node
+def test_a_saved_panel_is_known_for_the_one_drawn() -> None:
+    tiles = [
+        {"camera": "UC_A", "label": "A", "display": {"scale": "log", "white": 900}},
+        {"camera": "UC_B", "label": "UC_B", "display": None},
+    ]
+    panel = {"title": "Amps", "cameras": [{"camera": "UC_A", "label": "A", "display": {"colormap": None, "scale": "log", "black": None, "white": 900}}, {"camera": "UC_B", "label": None, "display": None}]}  # fmt: skip
+    moved = {**panel, "cameras": [panel["cameras"][1], panel["cameras"][0]]}
+    relabelled = {
+        **panel,
+        "cameras": [{**panel["cameras"][0], "label": "Amp A"}, panel["cameras"][1]],
+    }
+    redisplayed = {
+        **panel,
+        "cameras": [
+            {**panel["cameras"][0], "display": {"scale": "linear", "white": 900}},
+            panel["cameras"][1],
+        ],
+    }
+    got = call_all(R, [("panelIsDrawn", [p, "Amps", tiles]) for p in (panel, moved, relabelled, redisplayed, None)] + [("panelIsDrawn", [panel, "Other", tiles])])  # fmt: skip
+    assert got == [True, False, False, False, False, False]

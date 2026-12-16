@@ -43,6 +43,33 @@
     return { cmap, level, black, scale, hide };
   }
 
+  // A panel's saved display for a tile (GEECS-Schemas' TileDisplay) as the viewer's display; null when it has none.
+  // A colour map the viewer doesn't know is the default; no white level is auto (and its black, if any, is dropped).
+  function panelDisplay(saved, maps) {
+    if (!saved || typeof saved !== "object") return null;
+    const level = whole(saved.white, 1);
+    return { cmap: maps.includes(saved.colormap) ? saved.colormap : null, scale: SCALES.includes(saved.scale) ? saved.scale : "linear",
+      level, black: level === null ? null : whole(saved.black, 0) ?? 0 };
+  }
+  // A tile's display as the panel saves it: its map (the default left out), scale, and levels unless auto (white kept above black).
+  function displayDocument(d) {
+    const out = { scale: SCALES.includes(d.scale) ? d.scale : "linear" };
+    if (d.cmap) out.colormap = d.cmap;
+    if (d.level) { const black = d.black || 0; Object.assign(out, { black, white: Math.max(d.level, black + 1) }); }
+    return out;
+  }
+  // Whether two displays draw alike (the crosshairs hidden aside): the panel's, against what is shown.
+  const sameShown = (a, b) => !!a && !!b && (a.cmap || null) === (b.cmap || null) && a.scale === b.scale && (a.level || null) === (b.level || null) && (a.level ? (a.black || 0) === (b.black || 0) : true);
+  // This browser's own display for a tile of a panel that saves one: kept for that panel, apart from the camera's.
+  const panelDisplayKey = (panel, camera) => `geecs-control-room:camera-panel:${panel}:${camera}:panel-display`;
+  // Whether a saved panel (the version check's) is what this window draws: the title, the cameras in order, their
+  // labels and saved displays. A window that saved a display then knows the change for its own.
+  function panelIsDrawn(panel, title, tiles) {
+    if (!panel || panel.title !== title || !Array.isArray(panel.cameras) || panel.cameras.length !== tiles.length) return false;
+    const norm = (d) => (d ? JSON.stringify(displayDocument(panelDisplay(d, [d.colormap]))) : null);
+    return panel.cameras.every((c, i) => c.camera === tiles[i].camera && (c.label || c.camera) === tiles[i].label && norm(c.display) === norm(tiles[i].display));
+  }
+
   // The black and white levels a frame is drawn at: the remembered ones (within the frame's full scale, white
   // above black), else the frame's own (its 0.1 % and 99.9 % points, as the camera page's auto levels).
   function levelsFor(display, frameLevels, full) {
@@ -150,5 +177,5 @@
     return [name, number != null ? `frame ${number}` : "no frame", when, `${cmap} ${low}–${high} ${scale}`].join(" · ");
   }
 
-  Object.assign(out, { tileState, SCALES, displayKey, storedDisplay, levelsFor, crosshairRole, crosshair, frameLevels, beamCentre, referenceKey, storedReference, offsetWords, readoutWords, stamp, snapshotName, snapshotCaption });
+  Object.assign(out, { tileState, SCALES, displayKey, storedDisplay, panelDisplay, displayDocument, sameShown, panelDisplayKey, panelIsDrawn, levelsFor, crosshairRole, crosshair, frameLevels, beamCentre, referenceKey, storedReference, offsetWords, readoutWords, stamp, snapshotName, snapshotCaption });
 })(typeof module === "object" && module.exports ? module.exports : (window.GeecsCameraPanelViewRules = {}));

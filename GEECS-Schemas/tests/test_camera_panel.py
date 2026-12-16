@@ -19,7 +19,8 @@ def _panel(n: int) -> dict:
 
 
 def test_a_panel_round_trips() -> None:
-    doc = {"schema_version": 1, "title": "Amplifier chain", "cameras": [{"camera": "UC_Amp2", "label": "Amp 2 input"}, {"camera": "UC_Amp4", "label": None}]}  # fmt: skip
+    shown = {"colormap": "inferno", "scale": "log", "black": 40, "white": 1800}
+    doc = {"schema_version": 1, "title": "Amplifier chain", "cameras": [{"camera": "UC_Amp2", "label": "Amp 2 input", "display": shown}, {"camera": "UC_Amp4", "label": None, "display": None}]}  # fmt: skip
     panel = CameraPanel.model_validate(doc)
     assert panel.model_dump(mode="json") == doc
     assert CameraPanel.tier == "operator"
@@ -72,3 +73,29 @@ def test_the_registrys_cameras_are_its_camera_family_devices() -> None:
     )  # fmt: skip
     assert registry_cameras(native, panel) == {"UC_Cam", "UC_Rowed", "UC_Bench"}
     assert registry_cameras(native, PanelDevices()) == {"UC_Cam", "UC_Relabelled", "UC_Rowed"}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "display, why",
+    [
+        ({"black": 40}, "a black level needs a white level"),
+        ({"black": 900, "white": 900}, "must be above the black level"),
+        ({"scale": "cube"}, "'linear', 'sqrt' or 'log'"),
+        ({"white": 0}, "greater than or equal to 1"),
+        ({"colormap": ""}, "at least 1 character"),
+        ({"colour": "grey"}, "Extra inputs are not permitted"),
+    ],
+)  # fmt: skip
+def test_a_tiles_display_holds_its_levels_in_order(display: dict, why: str) -> None:
+    with pytest.raises(ValidationError, match=why):
+        CameraPanel.model_validate(
+            {"title": "A", "cameras": [{"camera": "UC_A", "display": display}]}
+        )
+
+
+def test_a_tiles_display_may_be_only_a_map_or_a_white_level() -> None:
+    for display in ({"colormap": "viridis"}, {"white": 1200}, {}):
+        tile = CameraPanel.model_validate(
+            {"title": "A", "cameras": [{"camera": "UC_A", "display": display}]}
+        ).cameras[0]
+        assert tile.display is not None and tile.display.scale == "linear"

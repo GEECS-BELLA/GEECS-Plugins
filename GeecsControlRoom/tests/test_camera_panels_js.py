@@ -18,6 +18,33 @@ def test_a_draft_saves_as_the_schemas_document() -> None:
     assert back == {"name": "amps", "title": "Amps", "cameras": [{"camera": "UC_A", "label": "Amp A"}, {"camera": "UC_B", "label": ""}]}  # fmt: skip
 
 
+@needs_node
+def test_a_tiles_saved_display_survives_a_save_from_this_page() -> None:
+    shown = {"colormap": "inferno", "scale": "log", "black": 40, "white": 1800}
+    doc = call_all(
+        R,
+        [
+            (
+                "documentOf",
+                [
+                    {
+                        **DRAFT,
+                        "cameras": [{"camera": "UC_A", "label": "", "display": shown}],
+                    }
+                ],
+            )
+        ],
+    )[0]
+    back = call_all(R, [("draftOf", ["amps", {"title": "Amps", "cameras": [{"camera": "UC_A", "display": shown}, {"camera": "UC_B", "display": None}]}])])[0]  # fmt: skip
+    assert doc["cameras"] == [
+        {"camera": "UC_A", "display": shown}
+    ]  # never set here, never dropped
+    assert back["cameras"] == [
+        {"camera": "UC_A", "label": "", "display": shown},
+        {"camera": "UC_B", "label": ""},
+    ]
+
+
 @pytest.mark.parametrize(
     "draft, opts, said",
     [

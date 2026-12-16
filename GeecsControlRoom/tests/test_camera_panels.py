@@ -48,7 +48,7 @@ def test_the_saved_panels_are_listed_by_name_and_one_that_does_not_load_says_why
     (panels / "broken.yaml").write_text("title: Broken\ncameras: []\n")
     (panels / "notes.txt").write_text("not a panel")
     listed = _config(_page(settings, module))["panels"]
-    assert listed[0] == {"name": "amps", "schema_version": 1, "title": "Amps", "cameras": [{"camera": "UC_Amp2", "label": "Amp 2"}]}  # fmt: skip
+    assert listed[0] == {"name": "amps", "schema_version": 1, "title": "Amps", "cameras": [{"camera": "UC_Amp2", "label": "Amp 2", "display": None}]}  # fmt: skip
     assert listed[1]["name"] == "broken" and "at least 1" in listed[1]["problem"]
     assert len(listed) == 2
 
@@ -123,10 +123,10 @@ def test_the_viewer_resolves_each_camera_to_its_relay_or_why_it_cannot_show(sett
     view = _view(r.text)
     assert (view["name"], view["title"], view["bin"]) == ("amps", "Amps", 2)
     assert view["tiles"] == [
-        {"camera": "UC_Amp2", "label": "Amp 2", "relay": "https://relay.test/frame/UC_Amp2", "problem": None},
-        {"camera": "UC_Amp4", "label": "UC_Amp4", "relay": "", "problem": None},  # registered, no relay: unavailable
-        {"camera": "UC_Gone", "label": "UC_Gone", "relay": "", "problem": "not a camera of this experiment"},  # never its relay
-        {"camera": "U_Stage", "label": "U_Stage", "relay": "", "problem": "not a camera of this experiment"},
+        {"camera": "UC_Amp2", "label": "Amp 2", "relay": "https://relay.test/frame/UC_Amp2", "problem": None, "display": None},
+        {"camera": "UC_Amp4", "label": "UC_Amp4", "relay": "", "problem": None, "display": None},  # registered, no relay: unavailable
+        {"camera": "UC_Gone", "label": "UC_Gone", "relay": "", "problem": "not a camera of this experiment", "display": None},  # never its relay
+        {"camera": "U_Stage", "label": "U_Stage", "relay": "", "problem": "not a camera of this experiment", "display": None},
     ]  # fmt: skip
     # four tiles: one row of four; the bar and a tile per camera, and the shared viewer's scripts before the page's
     assert (
@@ -191,6 +191,10 @@ def test_the_viewer_carries_its_panels_version_and_the_version_follows_a_save(se
         assert c.get("/camera-panels/amps/version").json() == {
             "version": drawn,
             "problem": None,
+            "panel": {
+                "title": "Amps",
+                "cameras": [{"camera": "UC_Amp2", "label": None, "display": None}],
+            },
         }
         path.write_text("title: Amps\ncameras:\n  - {camera: UC_Amp2, label: Amp 2}\n")
         changed = c.get("/camera-panels/amps/version").json()
@@ -204,3 +208,24 @@ def test_the_viewer_carries_its_panels_version_and_the_version_follows_a_save(se
         )  # as the page: the name exactly
         path.unlink()
         assert c.get("/camera-panels/amps/version").status_code == 404
+
+
+def test_the_viewer_carries_each_tiles_saved_display_and_the_configurator(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
+    folder = settings.experiment_dir / "camera_panels"
+    folder.mkdir(parents=True)
+    (folder / "amps.yaml").write_text(
+        "title: Amps\ncameras:\n  - {camera: UC_A, display: {colormap: inferno, white: 900}}\n  - {camera: UC_B}\n"
+    )
+    s = replace(settings, links={"config_editor": "http://cfg.test:8800/"})
+    with TestClient(create_app(s, module)) as c:
+        view = _view(c.get("/camera-panels/amps").text)
+        answer = c.get("/camera-panels/amps/version").json()
+    assert [t["display"] for t in view["tiles"]] == [
+        {"colormap": "inferno", "scale": "linear", "white": 900},
+        None,
+    ]
+    assert (view["api"], view["experiment"]) == ("http://cfg.test:8800", "Bench")
+    assert (
+        answer["panel"]["title"] == "Amps"
+        and answer["panel"]["cameras"][0]["display"]["colormap"] == "inferno"
+    )
