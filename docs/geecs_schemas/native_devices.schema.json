@@ -121,7 +121,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema.",
+          "description": "Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. Spaces and punctuation are fine; at most 40 characters, none of them a control character (a tab, a newline).",
           "title": "Aliases",
           "type": "object"
         }
@@ -220,7 +220,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema.",
+          "description": "Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. Spaces and punctuation are fine; at most 40 characters, none of them a control character (a tab, a newline).",
           "title": "Aliases",
           "type": "object"
         }

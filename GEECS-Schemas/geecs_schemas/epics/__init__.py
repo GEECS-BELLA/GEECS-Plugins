@@ -222,13 +222,18 @@ def _aliases_field() -> Any:
             "request stores, so renaming one breaks nothing. The native "
             "counterpart of the GEECS DB's per-instance variable alias. Older "
             "readers refuse the key: write it only once every reader has this "
-            "schema."
+            "schema. Spaces and punctuation are fine; at most 40 characters, "
+            "none of them a control character (a tab, a newline)."
         ),
     )
 
 
+#: The longest alias a picker row or a table column holds without wrapping.
+ALIAS_MAX = 40
+
+
 def _check_aliases(aliases: dict[str, str], axes: Iterable[str]) -> None:
-    """Refuse an alias naming no scan axis of the device, and a blank or padded one."""
+    """Refuse an alias naming no scan axis, a blank or padded one, a long one, one with a control character."""
     axes = list(axes)
     unknown = sorted(set(aliases) - set(axes))
     if unknown:
@@ -239,6 +244,12 @@ def _check_aliases(aliases: dict[str, str], axes: Iterable[str]) -> None:
     for axis, alias in aliases.items():
         if not alias.strip() or alias != alias.strip():
             raise ValueError(f"alias of {axis!r} is blank or padded: {alias!r}")
+        if len(alias) > ALIAS_MAX:
+            raise ValueError(
+                f"alias of {axis!r} is {len(alias)} characters, over {ALIAS_MAX}: {alias!r}"
+            )
+        if not alias.isprintable():
+            raise ValueError(f"alias of {axis!r} holds a control character: {alias!r}")
 
 
 class EpicsMotor(_NativeEntry):

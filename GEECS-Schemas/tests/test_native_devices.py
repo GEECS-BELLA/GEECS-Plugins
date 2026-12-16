@@ -671,11 +671,30 @@ def test_no_aliases_stay_out_of_the_dump() -> None:
             {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet_X "}},
             "blank or padded",
         ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet\tX"}},
+            "control character",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet\nX"}},
+            "control character",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "x" * 41}},
+            "41 characters, over 40",
+        ),
     ],
 )
 def test_a_bad_alias_is_refused(entry, why) -> None:
     with pytest.raises(ValidationError, match=why):
         NativeDevices.model_validate({"devices": {"U_Dev": entry}})
+
+
+def test_a_label_with_spaces_units_and_forty_characters_is_an_alias() -> None:
+    aliases = {"m1": "Grating separation (um)", "m2": "y" * 40}
+    entry = {"kind": "epics_motor", "axes": ["m1", "m2"], "aliases": aliases}
+    registry = NativeDevices.model_validate({"devices": {"U_Dev": entry}})
+    assert registry.devices["U_Dev"].aliases == aliases
 
 
 def test_one_alias_names_one_axis_across_the_registry() -> None:
