@@ -429,6 +429,18 @@ def wavefront_ioc(wavefront_path, camera, monkeypatch):
     )
 
 
+async def _no_wavefront_and_no_alarm(p: str) -> None:
+    """A dark frame: NaN in every number and map, never the last one, and no alarm."""
+    from aioca import DBR_CHAR_STR, FORMAT_TIME, caget
+
+    assert await caget(p + "Light_RBV") == 2 and await caget(p + "Valid_RBV") == 0
+    assert np.isnan(await caget(p + "PhaseMap_RBV")).all()
+    for number in ("PhaseRms_RBV", "PhasePv_RBV", "AnalysisTime_RBV"):
+        none = await caget(p + number, format=FORMAT_TIME)
+        assert np.isnan(none) and none.severity == 0, number
+    assert "dark" in await caget(p + "LastError_RBV", datatype=DBR_CHAR_STR)
+
+
 def test_a_wavefront_is_served_set_grabbed_and_lifted(
     wavefront_path, camera, wavefront_ioc
 ):
@@ -490,13 +502,8 @@ def test_a_wavefront_is_served_set_grabbed_and_lifted(
             p + "Revision_RBV"
         )
 
-        await frame(13, np.full((6, 8), 4, np.uint8))  # dark: NaN, never the last map
-        assert await caget(p + "Light_RBV") == 2 and await caget(p + "Valid_RBV") == 0
-        assert np.isnan(await caget(p + "PhaseMap_RBV")).all()
-        for number in ("PhaseRms_RBV", "PhasePv_RBV", "AnalysisTime_RBV"):
-            none = await caget(p + number, format=FORMAT_TIME)
-            assert np.isnan(none) and none.severity == 0, number  # no alarm
-        assert "dark" in await caget(p + "LastError_RBV", datatype=DBR_CHAR_STR)
+        await frame(13, np.full((6, 8), 4, np.uint8))  # dark
+        await _no_wavefront_and_no_alarm(p)
         purge_channel_caches()
 
     asyncio.run(run())
