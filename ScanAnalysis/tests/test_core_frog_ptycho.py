@@ -1,0 +1,181 @@
+"""The pure-Python FROG on the core route: every shot retrieved, the compressor fit optional.
+
+A synthetic compressor scan is written in the GEECS layout — GRENOUILLE
+frames made from the grating-pair model at three stage positions, two shots
+each — and run through ``CoreScanAnalyzer``. Every shot is retrieved
+(scalars in the s-file, lineouts beside the shot); the ``frog_compressor``
+summary gets its spectrum table from the configs root through the prepared
+recipe and writes its fit beside its figure. The same recipe on a noscan
+skips the summary with a note and still retrieves every shot.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from functools import partial
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from geecs_data_utils import ScanPaths, ScanTag
+from geecs_data_utils.config_roots import scan_analysis_config
+from geecs_data_utils.testing import make_scan_folder, write_sfile
+from geecs_schemas.analysis import AnalysisRecipe
+
+import scan_analysis.base as base
+from scan_analysis.core_analyzer import CoreScanAnalyzer
+from scan_analysis.core_sink import shot_table_path
+
+_HELPER = Path(__file__).parents[2] / "GEECS-Analysis" / "tests" / "synthetic_frog.py"
+_spec = importlib.util.spec_from_file_location("synthetic_frog", _HELPER)
+synth = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(synth)
+
+TAG = ScanTag(year=2026, month=1, day=1, number=1, experiment="Test")
+STAGE_COLUMN = "STAGE-Compressor Position.Axis 1 Alias:Compression"
+POSITIONS = (4.8, 5.0, 5.2)
+STAGE0, COEFFS = 5.03, (2.0e4, 1.0e5)
+N, BIN_DELAY = 64, 4
+CALIBRATION = {
+    "delay_fs_per_pixel": 2.0,
+    "sh_nm_per_pixel": -0.085,
+    "sh_nm_at_pixel0": 437.7,
+    "lambda0_nm": synth.CARRIER_NM,
+}
+DT = BIN_DELAY * CALIBRATION["delay_fs_per_pixel"]
+
+
+def document(*, compressor: bool = True) -> AnalysisRecipe:
+    summaries = [{"kind": "average"}]
+    if compressor:
+        summaries.append(
+            {
+                "kind": "frog_compressor",
+                "stage_variable": "STAGE-Compressor:Position.Axis 1",
+                "spectrum": "spectrum",
+                "groove_density_per_mm": synth.PAIR.groove_density_per_mm,
+                "alpha_deg": synth.PAIR.alpha_deg,
+                "separation_m": synth.PAIR.separation_m,
+                "design_wavelength_nm": synth.PAIR.design_wavelength_nm,
+                "beta_offset_deg": synth.BETA_OFFSET_DEG,
+            }
+        )
+    return AnalysisRecipe.model_validate(
+        {
+            "device": "FROG",
+            "input": {"kind": "camera", "file_tail": ".npy"},
+            "inputs": {"spectrum": {"table": "calibrations/frog/spectrum.tsv"}},
+            "steps": [
+                {"step": "frog_grid", "n": N, "bin_delay": BIN_DELAY, **CALIBRATION}
+            ],
+            "measure": {
+                "kind": "frog_ptycho",
+                "iterations": 30,
+                "spectrum": "spectrum",
+            },
+            "scan": {"save": True},
+            "summaries": summaries,
+        }
+    )
+
+
+@pytest.fixture
+def configs(tmp_path, monkeypatch) -> Path:
+    """The analysis-configs root with the fundamental spectrum the recipe binds."""
+    root = tmp_path / "configs"
+    table = synth.spectrum_table()
+    path = root / "calibrations" / "frog" / "spectrum.tsv"
+    path.parent.mkdir(parents=True)
+    lines = ["\t".join(table.columns)] + ["\t".join(row) for row in table.rows]
+    path.write_text("\n".join(lines) + "\n")
+    monkeypatch.setattr(scan_analysis_config, "_base_dir", root)
+    return root
+
+
+def build_scan(base_dir: Path, *, noscan: bool) -> Path:
+    stage = [p for p in POSITIONS for _ in range(2)]
+    parameter = "noscan" if noscan else "STAGE-Compressor:Position.Axis 1"
+    scan = make_scan_folder(
+        ScanPaths.get_scan_folder_path(tag=TAG, base_directory=base_dir),
+        devices=["FROG"],
+        scan_info=f'[Scan Info]\nScan No = "1"\nScan Parameter = "{parameter}"\n',
+    )
+    traces_model = synth.compressor_scan(
+        stage, stage0=STAGE0, coeffs=COEFFS, n=N, dt_fs=DT
+    )[1]
+    for shot, x in enumerate(stage, start=1):
+        field = traces_model.field(x, STAGE0, COEFFS)
+        frame = synth.camera_frame(
+            field, DT, shape=(200, 800), centre_row=99.6, **CALIBRATION
+        )
+        np.save(scan / "FROG" / f"Scan001_FROG_{shot:03d}.npy", frame)
+    write_sfile(
+        scan,
+        pd.DataFrame(
+            {
+                "Shotnumber": range(1, len(stage) + 1),
+                "Bin #": [1] * len(stage)
+                if noscan
+                else [1 + i // 2 for i in range(len(stage))],
+                STAGE_COLUMN: stage,
+            }
+        ),
+    )
+    return scan
+
+
+def run(monkeypatch, base_dir: Path, doc, *, noscan: bool = False) -> Path:
+    scan = build_scan(base_dir, noscan=noscan)
+    monkeypatch.setattr(base, "ScanPaths", partial(ScanPaths, base_directory=base_dir))
+    analyzer = CoreScanAnalyzer(doc, id="FROG", priority=1)
+    try:
+        analyzer.run_analysis(TAG)
+    finally:
+        analyzer.cleanup()
+    return scan
+
+
+def test_every_shot_is_retrieved_and_the_compressor_is_fitted(
+    tmp_path, monkeypatch, configs
+):
+    scan = run(monkeypatch, tmp_path, document())
+    rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
+    errors = rows["FROG_frog_error"].to_numpy()
+    assert errors.size == 6 and np.all(errors < 0.03)
+    assert np.all(rows["FROG_frog_iterations"] > 15)
+    # shot to shot: the duration follows the stage, and repeats within a bin
+    fwhm = rows["FROG_temporal_fwhm"].to_numpy()
+    assert np.allclose(fwhm[0::2], fwhm[1::2], rtol=0.02)
+    assert np.ptp(fwhm[0::2]) > 2.0
+    lineouts = pd.read_csv(shot_table_path(scan / "FROG" / "Scan001_FROG_001.npy", 1, "retrieved_lineouts"), sep="\t")  # fmt: skip
+    assert {"temporal_intensity", "spectral_phase"} <= set(lineouts.columns)
+
+    analysis = scan.parent.parent / "analysis" / "Scan001" / "FROG"
+    sidecar = json.loads(
+        next(analysis.rglob("*summary_frog_compressor*.json")).read_text()
+    )
+    assert sidecar["scalars"]["stage0_mm"] == pytest.approx(STAGE0, abs=0.01)
+    assert sidecar["scalars"]["phi_3_fs3"] == pytest.approx(COEFFS[0], rel=0.2)
+    assert sidecar["scalars"]["positions"] == 3
+    assert next(analysis.rglob("*summary_frog_compressor*.png")).stat().st_size > 0
+
+
+def test_a_noscan_skips_the_fit_and_still_retrieves_every_shot(
+    tmp_path, monkeypatch, configs
+):
+    scan = run(monkeypatch, tmp_path, document(), noscan=True)
+    rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
+    assert rows["FROG_frog_error"].notna().sum() == 6
+    analysis = scan.parent.parent / "analysis" / "Scan001" / "FROG"
+    assert not list(analysis.rglob("*summary_frog_compressor*"))
+    assert list(analysis.rglob("*average*"))
+
+
+def test_without_the_summary_the_table_still_reaches_the_measure(
+    tmp_path, monkeypatch, configs
+):
+    scan = run(monkeypatch, tmp_path, document(compressor=False))
+    rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
+    assert rows["FROG_centre_wavelength"].between(800, 815).all()

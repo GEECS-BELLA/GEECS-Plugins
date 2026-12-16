@@ -157,7 +157,13 @@ each shot's `ShotMeta.scalars` (`shot_metadata`; a NaN or absent cell is
 left out, so the measure's fallback applies), passed to `run_units` as
 `shot_metadata`. Table inputs (`recipe.tables`) are read in
 `core_inputs.prepare_recipe`, a relative path against
-`config_roots.scan_analysis_config`; an unreadable table fails the run. `PreparedScan.run()` streams core `UnitResult` outcomes;
+`config_roots.scan_analysis_config`; an unreadable table fails the run.
+`PreparedRecipe.tables` keeps every one of them by key (the measure's are
+also bound in `inputs`; a summary's are not, since `bind_inputs` keeps the
+measure's alone), and the analyzer hands them to `save_products(...,
+tables=)` and the preview to `draw_summary`, which passes a kind the
+tables it registered (`frog_compressor`'s spectrum) as keywords — one it
+needs and was not given is a `RenderError`, a skipped figure. `PreparedScan.run()` streams core `UnitResult` outcomes;
 `scalar_records()` projects bare scalars to `{output_name}_{key}{metric_suffix}`
 without mutating the result or caller's rows. Per-bin updates include all bin
 members even when some inputs fail. Groups follow scalar-row order; empty bins
@@ -218,7 +224,7 @@ symlinks that escape it, and never creates `scans/ScanNNN/`. File names keep
 the legacy shapes (`{device}_{id}_processed.h5`, `_processed_visual.png`,
 `_averaged_image_grid.png`, `_summary_waterfall.png`, `_summary_band.png`) so `parse_output_filename`
 and MCP's display-file contract are unchanged. A summary kind that computes
-scan-level numbers (`scalar_fit`) also gets `<stem>.json` beside its PNG
+scan-level numbers (`scalar_fit`, `frog_compressor`) also gets `<stem>.json` beside its PNG
 (nonfinite as `null`; never a display file; classified `summary` by the
 `_summary_` marker). HDF5 retains the legacy dataset
 name, storage dtype and gzip level. `scan.save: false` writes nothing. A
@@ -424,7 +430,7 @@ AnalysisRecipe                    # One YAML per diagnostic (schema_version 3)
   scan: RecipeRuntime             # priority (100 default; lower runs first),
                                   #   average_frames_first, save, workers
   figure: FigureStyle             # the per-frame draw
-  summaries: [Summary]            # image_grid | waterfall | average | band | scalar_fit
+  summaries: [Summary]            # image_grid | waterfall | average | band | scalar_fit | frog_compressor
 
 AnalysisGroup                     # One YAML per group under groups/
   analyzers: List[AnalyzerRef]    # bare stems or {ref, enabled, priority}

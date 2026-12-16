@@ -18,6 +18,7 @@ from geecs_schemas.analysis import (
     CameraInput,
     ImageGridSummary,
     LineInput,
+    FrogCompressorSummary,
     ScalarFitSummary,
     WaterfallSummary,
     canonical_document,
@@ -63,14 +64,16 @@ class TestRegistry:
         assert SCHEMA_REGISTRY["analysis_recipe"] is AnalysisRecipe
         assert EXPORTED_SCHEMAS["analysis_recipe"] is AnalysisRecipe
 
-    def test_summary_kinds_are_the_frozen_five(self):
+    def test_summary_kinds_are_the_frozen_six(self):
         assert SUMMARY_KINDS == {
             "image_grid": ImageGridSummary,
             "waterfall": WaterfallSummary,
             "average": AverageSummary,
             "band": BandSummary,
             "scalar_fit": ScalarFitSummary,
+            "frog_compressor": FrogCompressorSummary,
         }
+        assert FrogCompressorSummary.frame_ndim == {2}
         assert BandSummary.frame_ndim == {1}
         assert ImageGridSummary.frame_ndim == {2}
         assert WaterfallSummary.frame_ndim == {1}

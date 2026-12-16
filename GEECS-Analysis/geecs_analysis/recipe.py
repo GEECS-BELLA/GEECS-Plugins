@@ -25,7 +25,12 @@ from geecs_analysis.engine.compiled import (
     CompiledRecipe,
     trace_channels,
 )
-from geecs_analysis.pipeline import measure_input, measure_tables, shot_scalar_columns
+from geecs_analysis.pipeline import (
+    measure_input,
+    measure_tables,
+    shot_scalar_columns,
+    summary_tables,
+)
 from geecs_analysis.registry import (
     definition,
     default_measure,
@@ -88,7 +93,7 @@ def compile_recipe(
         )
     required = _step_inputs(analysis)
     required |= _reference_input(recipe, analysis, required)
-    tables = _table_inputs(analysis, required)
+    tables = _table_inputs(recipe, analysis, required)
     required |= tables
     _check_declarations(recipe, required, tables)
     if required and not allow_file_backgrounds:
@@ -294,8 +299,14 @@ def _reference_input(
     return {reference}
 
 
-def _table_inputs(analysis: Analysis, frames: set[str]) -> set[str]:
-    """The keys the measure binds as tables: one per field, none of them a frame."""
+def _table_inputs(
+    recipe: AnalysisRecipe, analysis: Analysis, frames: set[str]
+) -> set[str]:
+    """The keys the measure and the summaries bind as tables, none of them a frame.
+
+    The measure binds one per field; a summary may bind the measure's own
+    key (the measured spectrum both use).
+    """
     keys = list(measure_tables(analysis.measure).values())
     if len(set(keys)) != len(keys):
         raise RecipeError(
@@ -303,6 +314,8 @@ def _table_inputs(analysis: Analysis, frames: set[str]) -> set[str]:
             f"{sorted({key for key in keys if keys.count(key) > 1})}"
         )
     tables = set(keys)
+    for options in recipe.summaries:
+        tables |= set(summary_tables(options).values())
     if tables & frames:
         raise RecipeError(
             f"inputs bound both as a frame and as a table: {sorted(tables & frames)}"
@@ -317,12 +330,12 @@ def _check_declarations(
     declared = set(recipe.inputs)
     if required - declared:
         raise RecipeError(
-            "steps or the measure bind inputs the recipe does not declare: "
+            "steps, the measure or a summary bind inputs the recipe does not declare: "
             f"{sorted(required - declared)}"
         )
     if declared - required:
         raise RecipeError(
-            "recipe declares inputs no step or measure uses: "
+            "recipe declares inputs no step or measure uses, nor a summary: "
             f"{sorted(declared - required)}"
         )
     for key, binding in recipe.inputs.items():

@@ -1,0 +1,360 @@
+"""The SHG-FROG model, the ptychographic retrieval, the frog_grid step and the frog_ptycho measure.
+
+The retrieval hands back a physical quantity with no closed form, so it is
+tested the way that means something: build a pulse whose phase is known,
+make the spectrogram it would produce, and see whether the answer comes
+back. Ported from the BELLA compressor study's tests where they apply.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+import numpy as np
+import pytest
+from geecs_data_utils.frames import Frame
+
+from geecs_analysis.algorithms import shg_frog
+from geecs_analysis.measures.frog_ptycho import LAYOUT, SCALARS, FrogPtychoSpec
+from geecs_analysis.render import single
+from geecs_analysis.render.specs import FigureSpec
+from geecs_analysis.run import analyze
+from geecs_analysis.specs import Analysis
+from geecs_analysis.steps.frog_grid import FrogGridSpec, frog_grid_of
+
+_spec = importlib.util.spec_from_file_location(
+    "synthetic_frog", Path(__file__).with_name("synthetic_frog.py")
+)
+synth = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(synth)
+
+#: A GRENOUILLE-like calibration for the camera tests.
+CALIBRATION = {
+    "delay_fs_per_pixel": 0.9,
+    "sh_nm_per_pixel": -0.085,
+    "sh_nm_at_pixel0": 437.7,
+    "lambda0_nm": 807.5,
+}
+
+
+# ------------------------------------------------------------------ the model
+
+
+def test_frequency_grid_is_the_fourier_conjugate():
+    grid = shg_frog.frequency_grid(64, 2.0)
+    assert grid.size == 64
+    assert np.diff(grid).std() == pytest.approx(0.0, abs=1e-12)
+    assert np.diff(grid)[0] == pytest.approx(2.0 * np.pi / (64 * 2.0))
+    assert grid[32] == 0.0 and shg_frog.time_grid(64, 2.0)[32] == 0.0
+
+
+def test_an_unchirped_pulse_gives_a_trace_symmetric_in_both_axes():
+    field, _ = synth.pulse(64, 2.0, 30.0)
+    trace = shg_frog.shg_trace(field)
+    tol = 1e-10 * trace.max()
+    assert np.allclose(trace[1:, :], trace[1:, :][::-1, :], atol=tol)
+    assert np.allclose(trace[:, 1:], trace[:, 1:][:, ::-1], atol=tol)
+
+
+def test_chirp_widens_the_trace_in_delay_not_in_frequency():
+    flat, _ = synth.pulse(128, 2.0, 30.0)
+    chirped, _ = synth.pulse(128, 2.0, 30.0, phi2=2000.0)
+    a, b = shg_frog.shg_trace(flat), shg_frog.shg_trace(chirped)
+
+    def width(trace, axis):
+        marginal = trace.sum(axis=axis)
+        above = np.flatnonzero(marginal >= 0.5 * marginal.max())
+        return above[-1] - above[0]
+
+    assert width(b, 1) > 1.5 * width(a, 1)
+    assert width(b, 0) == pytest.approx(width(a, 0), abs=2)
+
+
+def test_frog_error_is_zero_for_a_match_and_blind_to_scale():
+    field, _ = synth.pulse(64, 2.0, 30.0, phi2=800.0)
+    trace = shg_frog.shg_trace(field)
+    assert shg_frog.frog_error(trace, trace) == pytest.approx(0.0, abs=1e-12)
+    assert shg_frog.frog_error(trace, 7.3 * trace) == pytest.approx(0.0, abs=1e-12)
+
+
+def test_time_reversal_gives_the_same_trace():
+    """The ambiguity every per-shot scalar must be blind to."""
+    field, _ = synth.pulse(64, 2.0, 30.0, phi2=900.0, phi3=8000.0)
+    reversed_ = np.conj(np.roll(field[::-1], 1))
+    assert np.allclose(
+        shg_frog.shg_trace(field), shg_frog.shg_trace(reversed_), atol=1e-12
+    )
+
+
+def test_temporal_fwhm_and_peak_power_of_a_gaussian():
+    n, dt, want = 512, 0.5, 40.0
+    t = shg_frog.time_grid(n, dt)
+    sigma = want / (2.0 * np.sqrt(2.0 * np.log(2.0)))
+    field = np.exp(-0.25 * (t / sigma) ** 2)
+    assert shg_frog.temporal_fwhm(field, dt) == pytest.approx(want, rel=2e-3)
+    assert shg_frog.peak_power_per_joule(field, dt) == pytest.approx(
+        939.4 / want, rel=2e-3
+    )
+    assert shg_frog.edge_fraction(field) < 1e-6
+
+
+def test_edge_fraction_sees_a_pulse_against_the_window_edge():
+    field = np.zeros(100, complex)
+    field[[0, 50, 99]] = 1.0
+    assert shg_frog.edge_fraction(field) == pytest.approx(2 / 3)
+
+
+# ------------------------------------------------------------- the retrieval
+
+
+@pytest.mark.parametrize("phi2,phi3", [(0.0, 0.0), (2000.0, 0.0), (1500.0, 20000.0)])
+def test_retrieval_recovers_a_known_pulse(phi2, phi3):
+    n, dt = 128, 2.0
+    truth, _ = synth.pulse(n, dt, 40.0, phi2=phi2, phi3=phi3)
+    out = shg_frog.retrieve(shg_frog.shg_trace(truth), 120, seed=1)
+    assert out.error < 1e-3
+    assert out.history[-1] <= out.history[0]
+    assert shg_frog.temporal_fwhm(out.field, dt) == pytest.approx(
+        shg_frog.temporal_fwhm(truth, dt), rel=0.02
+    )
+
+
+def test_the_spectrum_constraint_is_imposed():
+    n, dt = 128, 2.0
+    truth, spectrum = synth.pulse(n, dt, 40.0, phi2=1500.0, split=0.035)
+    out = shg_frog.retrieve(shg_frog.shg_trace(truth), 60, spectrum=spectrum, seed=1)
+    got = np.abs(shg_frog.to_frequency(out.field)) ** 2
+    assert np.max(np.abs(got / got.max() - spectrum / spectrum.max())) < 1e-6
+
+
+def test_the_constraint_does_not_fake_a_fit_to_noise():
+    n, dt = 64, 2.0
+    _, spectrum = synth.pulse(n, dt, 40.0)
+    noise = np.random.default_rng(0).random((n, n))
+    assert shg_frog.retrieve(noise, 40, spectrum=spectrum, seed=1).error > 0.05
+
+
+def test_a_trace_that_is_not_square_is_refused():
+    with pytest.raises(ValueError, match="square"):
+        shg_frog.retrieve(np.ones((16, 32)))
+
+
+def test_the_retrieval_keeps_the_best_iterate_of_the_second_half():
+    n, dt = 64, 6.0
+    grid = shg_frog.frequency_grid(n, dt)
+    field = shg_frog.to_time(
+        np.exp(-((grid / 0.05) ** 2)) * np.exp(1j * 40.0 * grid**2)
+    )
+    trace = shg_frog.shg_trace(field)
+    rng = np.random.default_rng(3)
+    trace = np.clip(
+        trace + 0.02 * trace.max() * rng.standard_normal(trace.shape), 0, None
+    )
+    out = shg_frog.retrieve(trace, 40, seed=2)
+    assert out.error == pytest.approx(float(out.history[20:].min()))
+    assert 20 < out.iteration <= out.history.size
+    assert shg_frog.frog_error(trace, out.trace) == pytest.approx(out.error, rel=1e-9)
+
+
+def test_the_retrieval_is_reproducible_from_its_seed():
+    truth, _ = synth.pulse(64, 3.0, 30.0, phi2=600.0)
+    trace = shg_frog.shg_trace(truth)
+    a, b = shg_frog.retrieve(trace, 10, seed=4), shg_frog.retrieve(trace, 10, seed=4)
+    assert np.array_equal(a.field, b.field)
+
+
+def test_delay_asymmetry_vanishes_for_any_pulse_wherever_it_sits():
+    t = np.arange(64) - 32
+    envelope = np.exp(-((t / 8.0) ** 2))
+    for phase in (0.0 * t, 0.02 * t**2, 4e-4 * t**3, 0.3 * t):
+        trace = shg_frog.shg_trace(envelope * np.exp(1j * phase))
+        for shift in (0, 7, -5):
+            assert shg_frog.delay_asymmetry(np.roll(trace, shift, axis=0))[0] < 1e-12
+
+
+def test_delay_asymmetry_sees_a_per_delay_gain_and_ignores_scale():
+    t = np.arange(64) - 32
+    trace = shg_frog.shg_trace(np.exp(-((t / 8.0) ** 2)) * np.exp(1j * 0.02 * t**2))
+    gained = trace * np.linspace(0.6, 1.4, 64)[:, None]
+    a = shg_frog.delay_asymmetry(gained)[0]
+    assert a > 1e-3
+    assert shg_frog.delay_asymmetry(7.0 * gained)[0] == pytest.approx(a, abs=1e-12)
+
+
+# --------------------------------------------------------- the camera's grid
+
+
+def _camera(field, dt, **overrides):
+    return synth.camera_frame(field, dt, **{**CALIBRATION, **overrides})
+
+
+def test_camera_to_grid_recovers_the_model_trace():
+    """A frame made from a known trace comes back onto the grid as that trace."""
+    n, bin_delay = 128, 3
+    dt = bin_delay * CALIBRATION["delay_fs_per_pixel"]
+    field, _ = synth.pulse(n, dt, 35.0, phi2=600.0)
+    image = _camera(field, dt)
+    trace, got_dt = shg_frog.camera_to_grid(
+        image, n=n, bin_delay=bin_delay, **CALIBRATION
+    )
+    assert got_dt == pytest.approx(dt)
+    want = shg_frog.shg_trace(field)
+    assert shg_frog.frog_error(trace, want / want.max()) < 0.02
+    assert trace.max() == pytest.approx(1.0)
+
+
+def test_the_frog_grid_step_makes_axes_the_measure_recognises():
+    n, bin_delay = 64, 4
+    dt = bin_delay * CALIBRATION["delay_fs_per_pixel"]
+    field, _ = synth.pulse(n, dt, 35.0, phi2=600.0)
+    frame = Frame.from_array(_camera(field, dt))
+    spec = FrogGridSpec(n=n, bin_delay=bin_delay, **CALIBRATION)
+    gridded = analyze(frame, Analysis(steps=(spec,), measure={"kind": "none"})).frame
+    assert gridded.data.shape == (n, n)
+    got_dt, carrier = frog_grid_of(gridded)
+    assert got_dt == pytest.approx(dt)
+    assert carrier == float(shg_frog.angular_frequency(CALIBRATION["lambda0_nm"]))
+
+
+def test_the_frog_grid_step_reads_delay_from_columns_too():
+    n, bin_delay = 64, 4
+    dt = bin_delay * CALIBRATION["delay_fs_per_pixel"]
+    field, _ = synth.pulse(n, dt, 35.0, phi2=600.0)
+    image = _camera(field, dt)
+    rows = analyze(
+        Frame.from_array(image),
+        Analysis(
+            steps=(FrogGridSpec(n=n, bin_delay=bin_delay, **CALIBRATION),),
+            measure={"kind": "none"},
+        ),  # fmt: skip
+    ).frame
+    columns = analyze(
+        Frame.from_array(image.T),
+        Analysis(
+            steps=(
+                FrogGridSpec(
+                    n=n, bin_delay=bin_delay, delay_axis="columns", **CALIBRATION
+                ),
+            ),  # fmt: skip
+            measure={"kind": "none"},
+        ),
+    ).frame
+    assert np.allclose(rows.data, columns.data)
+
+
+def test_a_crop_before_the_grid_keeps_the_sensor_calibration():
+    """roi keeps sensor coordinates, so the wavelength of a column does not move."""
+    n, bin_delay = 64, 4
+    dt = bin_delay * CALIBRATION["delay_fs_per_pixel"]
+    field, _ = synth.pulse(n, dt, 35.0, phi2=600.0)
+    frame = Frame.from_array(_camera(field, dt))
+    grid = FrogGridSpec(n=n, bin_delay=bin_delay, subtract_median=False, **CALIBRATION)
+    whole = analyze(frame, Analysis(steps=({"step": "background_constant", "level": 3.0}, grid), measure={"kind": "none"})).frame  # fmt: skip
+    cropped = analyze(
+        frame,
+        Analysis(
+            steps=(
+                {"step": "background_constant", "level": 3.0},
+                {"step": "roi", "bounds": [[2, 298], [80, 720]]},
+                grid,
+            ),
+            measure={"kind": "none"},
+        ),
+    ).frame
+    assert shg_frog.frog_error(cropped.data, whole.data) < 1e-3
+
+
+def test_the_measure_refuses_a_trace_not_on_a_frog_grid():
+    with pytest.raises(ValueError, match="frog_grid"):
+        analyze(Frame.from_array(np.ones((64, 64))), Analysis(measure=FrogPtychoSpec()))
+
+
+# -------------------------------------------------------------- the measure
+
+
+@pytest.fixture(scope="module")
+def measured():
+    """One synthetic GRENOUILLE frame retrieved through the step and the measure."""
+    n, bin_delay = 64, 4
+    dt = bin_delay * CALIBRATION["delay_fs_per_pixel"]
+    field, _ = synth.pulse(n, dt, 30.0, phi2=400.0, phi3=1000.0)
+    frame = Frame.from_array(_camera(field, dt))
+    recipe = Analysis(
+        steps=(FrogGridSpec(n=n, bin_delay=bin_delay, **CALIBRATION),),
+        measure=FrogPtychoSpec(iterations=60, spectrum="spectrum"),
+    )
+    _, spectrum = synth.pulse(n, dt, 30.0, phi2=400.0, phi3=1000.0)
+    table = synth.table_of(spectrum, n, dt)
+    result = analyze(frame, recipe, inputs={"spectrum": table})
+    return result, field, dt
+
+
+def test_the_measure_emits_its_declared_scalars_and_lineouts(measured):
+    result, _, _ = measured
+    assert set(result.scalars) == set(SCALARS) == FrogPtychoSpec().emitted_scalars()
+    assert set(result.extras) == {
+        "temporal_intensity",
+        "temporal_phase",
+        "spectral_intensity",
+        "spectral_phase",
+    }
+    assert result.extras["temporal_intensity"].axes[0].unit == "fs"
+    assert result.extras["spectral_intensity"].axes[0].unit == "nm"
+    assert np.all(np.diff(result.extras["spectral_intensity"].axes[0].values) > 0)
+    assert result.layout == LAYOUT
+    assert result.frame.data.shape == (64, 64)
+
+
+def test_the_measure_retrieves_the_pulse(measured):
+    result, field, dt = measured
+    s = result.scalars
+    assert s["frog_error"] < 0.02  # the camera resampling, not the retrieval
+    assert s["temporal_fwhm"] == pytest.approx(
+        shg_frog.temporal_fwhm(field, dt), rel=0.08
+    )
+    assert s["centre_wavelength"] == pytest.approx(807.5, abs=1.5)
+    assert s["edge_fraction"] < 0.01
+    assert s["delay_asymmetry"] < 0.01
+    assert 30 < s["frog_iterations"] <= 60
+
+
+def test_the_spectrum_table_must_reach_the_grid():
+    n = 64
+    frame = Frame.from_array(_camera(synth.pulse(n, 3.6, 30.0)[0], 3.6))
+    recipe = Analysis(
+        steps=(FrogGridSpec(n=n, bin_delay=4, **CALIBRATION),),
+        measure=FrogPtychoSpec(iterations=4, spectrum="spectrum"),
+    )
+    far = synth.spectrum_table(centre_nm=1600.0, width_nm=5.0)
+    with pytest.raises(ValueError, match="does not reach"):
+        analyze(frame, recipe, inputs={"spectrum": far})
+
+
+def test_the_layout_draws_a_shot_and_an_average(measured):
+    from dataclasses import replace
+
+    result, _, _ = measured
+    fig = single(result, FigureSpec())
+    assert len(fig.axes) == 6  # four panels and two phase twins
+    averaged = replace(result, extras={})
+    assert len(single(averaged, FigureSpec()).axes) == 1
+
+
+def test_delays_outside_the_camera_are_zero_not_the_edge_row():
+    """A window taller than the frame is padded with zeros, never the edge row repeated."""
+    rng = np.random.default_rng(5)
+    image = rng.normal(10.0, 1.0, (120, 200))
+    image[50:70, 80:120] += 100.0
+    trace, _ = shg_frog.camera_to_grid(image, n=128, bin_delay=2, **CALIBRATION)
+    reach = 120 * CALIBRATION["delay_fs_per_pixel"] / 2
+    delay = shg_frog.time_grid(128, 2 * CALIBRATION["delay_fs_per_pixel"])
+    assert np.all(trace[np.abs(delay) > reach + 2] == 0.0)
+
+
+def test_a_grid_whose_band_reaches_zero_frequency_is_refused():
+    with pytest.raises(ValueError, match="zero frequency"):
+        FrogGridSpec(**{**CALIBRATION, "delay_fs_per_pixel": 0.85, "bin_delay": 1})
+    with pytest.raises(ValueError, match="must not be zero"):
+        FrogGridSpec(**{**CALIBRATION, "sh_nm_per_pixel": 0.0})
+    assert FrogGridSpec(**{**CALIBRATION, "delay_fs_per_pixel": 0.85, "bin_delay": 2})

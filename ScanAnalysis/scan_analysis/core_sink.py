@@ -54,6 +54,7 @@ from geecs_analysis.registry import (
     summary_definition,
     summary_output,
 )
+from geecs_analysis.pipeline import summary_tables
 from geecs_analysis.render import RenderError, single
 
 from scan_analysis.core_products import ProductPlan
@@ -287,19 +288,39 @@ def draw_product(
     return single(measurement, style)
 
 
-def draw_summary(options, measurements, positions, label: str, figure) -> SummaryOutput:
+def draw_summary(
+    options,
+    measurements,
+    positions,
+    label: str,
+    figure,
+    tables: Mapping[str, object] | None = None,
+) -> SummaryOutput:
     """The summary draw: the registered kind's layout over the products it consumes.
 
     ``options`` is one of the recipe's summary entries; the kind's own
-    function draws ``measurements`` at ``positions`` under ``label``. The
+    function draws ``measurements`` at ``positions`` under ``label``. A kind
+    that binds tables (``frog_compressor``'s spectrum) gets each from
+    ``tables`` (the prepared recipe's, by input key) as a keyword named by
+    its option field; one it needs that ``tables`` lacks is a
+    ``RenderError``. The
     result is normalised to a ``SummaryOutput`` (the figure, plus any
     scan-level scalars and notes the kind computed). The sink and the
     editor's summary preview (``core_preview.preview_summary``) make this
     same call.
     """
+    supplied = tables or {}
+    bound = summary_tables(options)
+    missing = sorted(key for key in bound.values() if key not in supplied)
+    if missing:
+        raise RenderError(f"the summary's table inputs are not loaded: {missing}")
+    keywords = {
+        name: supplied[bound[name]] if name in bound else None
+        for name in summary_definition(options).tables
+    }
     return summary_output(
         summary_definition(options).function(
-            list(measurements), list(positions), label, options, figure
+            list(measurements), list(positions), label, options, figure, **keywords
         )
     )
 
@@ -333,7 +354,10 @@ def _save_figure(fig, path: Path) -> None:
 
 
 def save_products(  # noqa: C901, PLR0912, PLR0915
-    plan: ProductPlan, spec: ScanRecipe, scan_folder: Path
+    plan: ProductPlan,
+    spec: ScanRecipe,
+    scan_folder: Path,
+    tables: Mapping[str, object] | None = None,
 ) -> SavedProducts:
     """Write the HDF5/PNG products; disabled saves perform no writes.
 
@@ -351,7 +375,8 @@ def save_products(  # noqa: C901, PLR0912, PLR0915
     output_name selects the analyzer directory. HDF5 retains the legacy
     dataset name, dtype and gzip level. Rendering errors omit only their
     figure and are returned as notes; data/write errors propagate. Scalar
-    persistence is independent of this sink and of ``save``.
+    persistence is independent of this sink and of ``save``. ``tables`` are
+    the prepared recipe's table inputs, for a summary kind that binds one.
     """
     if not spec.save or not (plan.singles or plan.summary or plan.shots):
         return SavedProducts((), (), plan.notes)
@@ -417,6 +442,7 @@ def save_products(  # noqa: C901, PLR0912, PLR0915
                 [p.position for p in panels],
                 plan.position_label,
                 spec.figure,
+                tables,
             )
         except RenderError as exc:
             failed.append(f"Skipped {definition.filename}: {exc}")

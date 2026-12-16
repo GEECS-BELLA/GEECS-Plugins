@@ -137,7 +137,11 @@ def preview_summary(
         )
         if averaged is None:
             raise RenderError("the frames do not average: their shapes differ")
-        return draw_summary(options, [averaged], [None], label, figure).figure
+        return draw_summary(
+            options, [averaged], [None], label, figure, prepared.tables
+        ).figure
     if summary_definition(options).consumes == "shots":
         positions = [None] * len(results)
-    return draw_summary(options, results, positions, label, figure).figure
+    return draw_summary(
+        options, results, positions, label, figure, prepared.tables
+    ).figure

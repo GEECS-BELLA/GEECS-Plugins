@@ -7,8 +7,9 @@ Numerical execution stays in geecs-analysis; no files are written here.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Mapping
 
 import numpy as np
@@ -45,17 +46,24 @@ class PreparedRecipe:
     """An immutable compiled recipe, its loaded frame bindings and its services.
 
     ``inputs`` holds the frames the steps bind and, when the measure names a
-    service (``core_services``), the collaborator built for it. Pickles (a
-    pooled run sends it to each worker once): the bound inputs travel as a
-    plain mapping and are rebound as a read-only view.
+    service (``core_services``), the collaborator built for it. ``tables``
+    holds every table input the recipe declares, by key — the measure's
+    (also bound in ``inputs``) and a summary's (``draw_summary``'s).
+    Pickles (a pooled run sends it to each worker once): the bound inputs
+    travel as a plain mapping and are rebound as a read-only view.
     """
 
     recipe: CompiledRecipe
     inputs: Mapping[str, object]
+    tables: Mapping[str, Table] = field(default_factory=dict)
 
     def __getstate__(self) -> dict:
-        """Pickle the bindings as a plain dict (a proxy view cannot be)."""
-        return {"recipe": self.recipe, "inputs": dict(self.inputs)}
+        """Pickle the bindings as plain dicts (a proxy view cannot be)."""
+        return {
+            "recipe": self.recipe,
+            "inputs": dict(self.inputs),
+            "tables": dict(self.tables),
+        }
 
     def __setstate__(self, state: dict) -> None:
         """Restore the read-only binding view."""
@@ -68,6 +76,9 @@ class PreparedRecipe:
                 dict(state["inputs"]),
                 measure=state["recipe"].analysis.measure,
             ),
+        )
+        object.__setattr__(
+            self, "tables", MappingProxyType(dict(state.get("tables", {})))
         )
 
 
@@ -109,8 +120,8 @@ def prepare_recipe(
     uses only an existing cache and refuses the recipe
     (``ScanContextRequired``) otherwise.
 
-    A measure's table inputs (``recipe.tables``: the ``magspec`` calibration
-    surveys) are read here, a relative path against the analysis-configs
+    The table inputs (``recipe.tables``: the ``magspec`` calibration
+    surveys, a ``frog_compressor`` summary's spectrum) are read here, a relative path against the analysis-configs
     root (``config_roots.scan_analysis_config``); a table that cannot be
     read fails the preparation — there is no fallback.
     """
@@ -158,12 +169,13 @@ def prepare_recipe(
         inputs[request.key] = Frame.from_array(
             _scan_background(document, request, data_dir, compute_scan_backgrounds)
         )
-    for request in recipe.tables:
-        inputs[request.key] = load_table(request.path)
+    tables = {request.key: load_table(request.path) for request in recipe.tables}
+    inputs.update(tables)
     inputs.update(services_for(recipe.analysis.measure, data_dir=data_dir))
     return PreparedRecipe(
         recipe,
         bind_inputs(recipe.analysis.steps, inputs, measure=recipe.analysis.measure),
+        MappingProxyType(tables),
     )
 
 

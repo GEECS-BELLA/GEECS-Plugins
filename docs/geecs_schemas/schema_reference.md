@@ -1405,7 +1405,7 @@ One device's analysis: input, ordered steps, a measure, the draw, the summaries.
 | `measure` | `MeasureRef` | no | MeasureRef(kind='none') | What is measured on each processed frame. |
 | `scan` | `RecipeRuntime` | no | RecipeRuntime(priority=100, average_frames_first=False, save=True, workers=1) | How the recipe runs over a scan. |
 | `figure` | `FigureStyle` | no | FigureStyle(imshow={}, pcolormesh={}, plot={}, colorbar={}, axes={}, fig={}, overlays={}) | The per-frame draw, reused by every summary kind. |
-| `summaries` | `list[ImageGridSummary \| WaterfallSummary \| AverageSummary \| BandSummary \| ScalarFitSummary]` | no | empty | Scan-level figures, each a frozen kind with its own options; an empty list draws no summary. |
+| `summaries` | `list[ImageGridSummary \| WaterfallSummary \| AverageSummary \| BandSummary \| ScalarFitSummary \| FrogCompressorSummary]` | no | empty | Scan-level figures, each a frozen kind with its own options; an empty list draws no summary. |
 
 Example:
 
@@ -1596,6 +1596,26 @@ A straight-line fit of measured scalars against the scan position.
 | `kind` | `'scalar_fit'` | no | 'scalar_fit' | Fit measured scalars against the scan position. |
 | `scalars` | `list[str]` | yes | — | Scalar keys to fit, bare as the measure emits them (e.g. kick_1); one fitted line each. |
 | `model` | `'linear'` | no | 'linear' | The fitted model: 'linear' (slope and intercept). |
+
+### FrogCompressorSummary
+
+A compressor scan's SHG-FROG traces fitted together with one model.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `kind` | `'frog_compressor'` | no | 'frog_compressor' | Fit a compressor scan's FROG traces with one grating-pair model. |
+| `stage_variable` | `str` | yes | — | The compressor stage's scan variable as the scan names it (e.g. STAGE-1BL-Compression Position.Axis 1); other scans skip the fit. |
+| `stage_scale` | `float` | no | 1.0 | Millimetres of stage per unit of the scan variable. |
+| `spectrum` | `str` | yes | — | Input key of the measured fundamental spectrum (a table with columns wavelength_nm and intensity): the model's amplitude. |
+| `groove_density_per_mm` | `float` | yes | — | Groove density of both gratings, lines per mm. |
+| `alpha_deg` | `float` | yes | — | Incidence angle on the first grating from its normal, degrees. |
+| `separation_m` | `float` | yes | — | Perpendicular grating separation at the nulled stage reading, m. |
+| `design_wavelength_nm` | `float` | yes | — | Wavelength the slant path is referenced to (the design point), nm. |
+| `passes` | `int` | no | 2 | Passes through the grating pair. |
+| `beta_offset_deg` | `float` | yes | — | Angle such that the separation moves cos(alpha_deg - beta_offset_deg) per unit stage travel (the stage's angle to the grating normal), degrees. |
+| `stage_shortens_separation` | `bool` | no | True | Whether a larger stage reading shortens the grating separation. |
+| `max_order` | `int` | no | 4 | Highest order of the shared input phase left free (from the third); higher orders lower the error but move the stage reading. |
+| `min_positions` | `int` | no | 3 | Fewest distinct stage positions with a trace before the fit runs. |
 
 ## `analysis_group`
 

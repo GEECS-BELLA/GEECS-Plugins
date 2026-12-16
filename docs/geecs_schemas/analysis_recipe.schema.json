@@ -376,6 +376,107 @@
       "title": "FrameInput",
       "type": "object"
     },
+    "FrogCompressorSummary": {
+      "additionalProperties": false,
+      "description": "A compressor scan's SHG-FROG traces fitted together with one model.\n\nEach bin's averaged trace on the FROG grid (a ``frog_ptycho`` recipe)\nis compared with the spectrogram of the measured fundamental spectrum\ncarrying a shared input phase (orders 3..``max_order``) plus the\ngrating pair's own phase at that stage reading; the separation moves\n``cos(alpha_deg - beta_offset_deg)`` per mm of stage, held, never\nfitted. Free are the stage reading where the compressor's phase is\nnulled and the input phase. Fitted only when the scan steps\n``stage_variable`` over at least ``min_positions`` positions; any other\nrun skips it with a note, so a recipe can carry it whether or not the\nscan steps the compressor. The fit's numbers are written beside the\nfigure.\n\nProvisional: scan-level results may get a recipe section of their own\nbefore 1.0, so this kind may move or be renamed.",
+      "properties": {
+        "kind": {
+          "const": "frog_compressor",
+          "default": "frog_compressor",
+          "description": "Fit a compressor scan's FROG traces with one grating-pair model.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "stage_variable": {
+          "description": "The compressor stage's scan variable as the scan names it (e.g. STAGE-1BL-Compression Position.Axis 1); other scans skip the fit.",
+          "minLength": 1,
+          "title": "Stage Variable",
+          "type": "string"
+        },
+        "stage_scale": {
+          "default": 1.0,
+          "description": "Millimetres of stage per unit of the scan variable.",
+          "exclusiveMinimum": 0,
+          "title": "Stage Scale",
+          "type": "number"
+        },
+        "spectrum": {
+          "description": "Input key of the measured fundamental spectrum (a table with columns wavelength_nm and intensity): the model's amplitude.",
+          "minLength": 1,
+          "title": "Spectrum",
+          "type": "string"
+        },
+        "groove_density_per_mm": {
+          "description": "Groove density of both gratings, lines per mm.",
+          "exclusiveMinimum": 0,
+          "title": "Groove Density Per Mm",
+          "type": "number"
+        },
+        "alpha_deg": {
+          "description": "Incidence angle on the first grating from its normal, degrees.",
+          "exclusiveMaximum": 90,
+          "exclusiveMinimum": -90,
+          "title": "Alpha Deg",
+          "type": "number"
+        },
+        "separation_m": {
+          "description": "Perpendicular grating separation at the nulled stage reading, m.",
+          "exclusiveMinimum": 0,
+          "title": "Separation M",
+          "type": "number"
+        },
+        "design_wavelength_nm": {
+          "description": "Wavelength the slant path is referenced to (the design point), nm.",
+          "exclusiveMinimum": 0,
+          "title": "Design Wavelength Nm",
+          "type": "number"
+        },
+        "passes": {
+          "default": 2,
+          "description": "Passes through the grating pair.",
+          "minimum": 1,
+          "title": "Passes",
+          "type": "integer"
+        },
+        "beta_offset_deg": {
+          "description": "Angle such that the separation moves cos(alpha_deg - beta_offset_deg) per unit stage travel (the stage's angle to the grating normal), degrees.",
+          "title": "Beta Offset Deg",
+          "type": "number"
+        },
+        "stage_shortens_separation": {
+          "default": true,
+          "description": "Whether a larger stage reading shortens the grating separation.",
+          "title": "Stage Shortens Separation",
+          "type": "boolean"
+        },
+        "max_order": {
+          "default": 4,
+          "description": "Highest order of the shared input phase left free (from the third); higher orders lower the error but move the stage reading.",
+          "maximum": 6,
+          "minimum": 3,
+          "title": "Max Order",
+          "type": "integer"
+        },
+        "min_positions": {
+          "default": 3,
+          "description": "Fewest distinct stage positions with a trace before the fit runs.",
+          "minimum": 3,
+          "title": "Min Positions",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stage_variable",
+        "spectrum",
+        "groove_density_per_mm",
+        "alpha_deg",
+        "separation_m",
+        "design_wavelength_nm",
+        "beta_offset_deg"
+      ],
+      "title": "FrogCompressorSummary",
+      "type": "object"
+    },
     "ImageGridSummary": {
       "additionalProperties": false,
       "description": "One panel per bin (the bin-averaged image), one shared colour scale.",
@@ -941,6 +1042,7 @@
           "mapping": {
             "average": "#/$defs/AverageSummary",
             "band": "#/$defs/BandSummary",
+            "frog_compressor": "#/$defs/FrogCompressorSummary",
             "image_grid": "#/$defs/ImageGridSummary",
             "scalar_fit": "#/$defs/ScalarFitSummary",
             "waterfall": "#/$defs/WaterfallSummary"
@@ -962,6 +1064,9 @@
           },
           {
             "$ref": "#/$defs/ScalarFitSummary"
+          },
+          {
+            "$ref": "#/$defs/FrogCompressorSummary"
           }
         ]
       },

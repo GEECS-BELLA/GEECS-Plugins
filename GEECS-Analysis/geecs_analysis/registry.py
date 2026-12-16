@@ -427,6 +427,12 @@ class SummaryDefinition:
     every shot of an unbinned run, which is one group). ``filename`` is the
     marker the sink appends to the device name; the portal's filename
     parser and MCP's display-file contract read these markers.
+
+    ``tables`` names the string fields of the option model that hold
+    table-binding keys (the ``frog_compressor`` kind's measured spectrum):
+    the recipe declares each under ``inputs`` as a ``table``, the scan host
+    reads it as it reads a measure's, and the layout receives the tables as
+    keyword arguments named by the field (``None`` for a field left unset).
     """
 
     spec: type
@@ -434,6 +440,7 @@ class SummaryDefinition:
     ndim: frozenset[int]
     consumes: str
     filename: str
+    tables: tuple[str, ...] = ()
 
 
 _SUMMARIES: dict[type, SummaryDefinition] = {}
@@ -443,7 +450,7 @@ CONSUMES = frozenset({"panels", "average", "shots"})
 
 
 def summary(
-    spec: type, *, consumes: str, filename: str
+    spec: type, *, consumes: str, filename: str, tables: tuple[str, ...] = ()
 ) -> Callable[[Callable[..., object]], Callable[..., object]]:
     """Register a summary kind's layout function for its schema option model.
 
@@ -459,12 +466,21 @@ def summary(
         raise ValueError(f"A summary consumes one of {sorted(CONSUMES)}")
     if not filename or "/" in filename or "\\" in filename:
         raise ValueError("A summary needs a single-component filename marker")
+    tables = tuple(tables)
+    if len(set(tables)) != len(tables) or not all(
+        name in spec.model_fields
+        and spec.model_fields[name].annotation in (str, Optional[str], str | None)
+        for name in tables
+    ):
+        raise ValueError(
+            "A summary's tables must name distinct string fields on its spec"
+        )
 
     def register(function: Callable[..., object]):
         if spec in _SUMMARIES:
             raise ValueError(f"Summary spec already registered: {spec.__name__}")
         _SUMMARIES[spec] = SummaryDefinition(
-            spec, function, frozenset(ndim), consumes, filename
+            spec, function, frozenset(ndim), consumes, filename, tables
         )
         return function
 
