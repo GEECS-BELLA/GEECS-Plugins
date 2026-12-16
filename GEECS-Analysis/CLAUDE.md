@@ -292,8 +292,8 @@ spectral phase flips). The lineouts (`retrieved_lineouts` sidecar, and the
 `-spectrum` / `-temporal` analysis tables: spectrum and phase against
 wavelength, power in TW/J and phase against time) are put on the branch
 whose spectral phase correlates positively with a **reference**
-(`shg_frog.phase_overlap`, over the band at ≥ 5 % of the spectral peak,
-constant and linear parts removed): `reference_gdd/tod/fod`, drifting with
+(`shg_frog.phase_overlap`, over the contiguous run at ≥ 5 % of the
+spectral peak that holds the most energy, constant and linear parts removed): `reference_gdd/tod/fod`, drifting with
 a recorded `stage_column` at `gdd_fs2_per_mm` / `tod_fs3_per_mm` from
 `stage0_mm` — the numbers a compressor scan's `frog_compressor` summary
 reports. That is the BELLA study's rule; on its 2025-04-14 Scan009 it put
