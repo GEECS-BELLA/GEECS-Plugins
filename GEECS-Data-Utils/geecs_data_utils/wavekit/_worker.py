@@ -55,6 +55,8 @@ import time
 logger = logging.getLogger("wavekit_worker")
 
 EXIT_USAGE = 2
+#: What ``wavekit_py`` writes to, wherever the process was started.
+SDK_LOG = "log_dll_load.txt"
 EXIT_SERIAL_MISMATCH = 3
 
 
@@ -123,6 +125,19 @@ def _engine(wkpy, config, params, engines):
     return engine
 
 
+def _trim_sdk_log(limit=1000000):
+    """Empty the log the SDK keeps in the current folder once it is *limit* bytes.
+
+    It adds about 4 kB a frame: at one a second, 350 MB a day.
+    """
+    try:
+        if os.path.getsize(SDK_LOG) > limit:
+            with open(SDK_LOG, "w"):
+                pass
+    except OSError:
+        pass  # none yet, or held open just now: the next frame tries again
+
+
 def serve():
     """Run jobs until standard input closes: one work directory a line, ``@@DONE <code>`` back.
 
@@ -156,6 +171,7 @@ def serve():
                 sys.stderr = kept
         if code:
             engines.clear()
+        _trim_sdk_log()
         print("@@DONE %d" % code, flush=True)
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import pytest
 
@@ -73,12 +75,16 @@ def test_a_failed_frame_costs_that_frame_and_the_engine_not_the_process(make):
     assert engine._process.pid == pid
 
 
+@pytest.mark.parametrize("first", [777, 778])
 def test_a_worker_that_dies_is_that_frames_error_and_the_next_frame_starts_another(
-    make,
+    make, first
 ):
+    """At once, not at the timeout, even while something else holds its output open."""
     engine = make()
     with pytest.raises(WaveKitError, match="worker ended.*the SDK says something"):
-        engine.compute(frame(777), sensor_config=SENSOR)
+        started = time.monotonic()
+        engine.compute(frame(first), sensor_config=SENSOR)
+    assert time.monotonic() - started < 10
     assert engine.compute(frame(6), sensor_config=SENSOR).raw_phase[0, 0] == 6
 
 
@@ -97,6 +103,16 @@ def test_another_sensors_frames_are_refused(make):
     engine.header = header(4980)
     with pytest.raises(WaveKitSensorMismatch, match="4980"):
         engine.compute(frame(5), sensor_config=SENSOR)
+
+
+def test_the_sdks_own_log_does_not_grow_for_weeks(make, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    log = tmp_path / "log_dll_load.txt"
+    engine = make()
+    for size, left in ((1_000, 1_000), (1_000_001, 0)):
+        log.write_bytes(b"x" * size)
+        engine.compute(frame(5), sensor_config=SENSOR)
+        assert log.stat().st_size == left
 
 
 def test_close_ends_the_process(make):

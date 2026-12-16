@@ -24,6 +24,9 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["ResidentWaveKit"]
 
+#: How often a wait for an answer looks whether the worker still runs, in seconds.
+LOOK_S = 0.25
+
 
 class ResidentWaveKit(HasoWaveKit):
     """One worker process for many frames, started at the first and restarted if it dies.
@@ -119,14 +122,25 @@ class ResidentWaveKit(HasoWaveKit):
         answers.put(None)
 
     def _answer(self, deadline: float) -> str:
-        """The worker's next answer; its silence or its end stops it."""
-        try:
-            answer = self._answers.get(timeout=max(0.0, deadline - time.monotonic()))
-        except queue.Empty:
-            self.close()
-            raise subprocess.TimeoutExpired(
-                "the WaveKit worker", self.timeout
-            ) from None
+        """The worker's next answer; its silence or its end stops it.
+
+        Its end is seen on the process, never only on its output: Wine's
+        background processes inherit the pipe and hold it open after the
+        worker is gone, for as long as another worker keeps them running.
+        """
+        process = self._process
+        while True:
+            gone = process.poll() is not None
+            try:
+                answer = self._answers.get(timeout=LOOK_S)
+                break
+            except queue.Empty:
+                if gone:  # and nothing it wrote before it went is left to read
+                    answer = None
+                    break
+            if time.monotonic() > deadline:
+                self.close()
+                raise subprocess.TimeoutExpired("the WaveKit worker", self.timeout)
         if answer is None:
             said = " / ".join(self._said)
             self.close()
