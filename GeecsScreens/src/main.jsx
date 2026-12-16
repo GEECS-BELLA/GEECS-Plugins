@@ -20,7 +20,7 @@ try {
   const response = await fetch('/preview-documents.json');
   const data = await response.json();
   if (!response.ok) throw new Error(data.error);
-  root.render(data.overview ? <Overview overview={data.overview} mode="Offline preview" renderPanel={(screen, onFixtureSelect) =>
+  root.render(data.overview ? <Overview overview={data.overview} mode="Offline preview" offline renderPanel={(screen, onFixtureSelect) =>
     <OfflinePanel panel={data.panels[screen]} selection={screen} onFixtureSelect={onFixtureSelect} />} /> : <Preview {...data} />);
 } catch (error) {
   root.render(<p role="alert">{error.message}</p>);
