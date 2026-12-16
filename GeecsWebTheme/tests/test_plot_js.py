@@ -43,6 +43,8 @@ console.log(JSON.stringify({
   merged: P.merge({ a: { b: 1, c: 2 }, l: [1, 2] }, { a: { c: 3 }, l: [9] }),
   keys: P.themeKeys(t.layout), calls,
   formats: ["s", "V", "A", "Hz", "m", "W", "nm", "counts", "%", "px", "", null, " s "].map((u) => [u, P.axisFormat(u).exponentformat]),
+  map: P.mapTokens((name) => ` tok(${name}) `), mapped: P.mapTokens(() => undefined),
+  scales: [true, false].map((d) => P.colourscale(d, { below: "b", neutral: "n", above: "a", light: "l" })),
   hover: [P.axisFormat("s").hoverformat, P.axisFormat("nm").hoverformat],
 }));
 """
@@ -94,6 +96,18 @@ def test_each_trace_index_maps_to_a_trace_token(out: dict) -> None:
     assert out["layout"]["colorway"] == [f"tok(--trace-{k})" for k in range(1, 5)]
     assert out["tokenOf"] == ["--trace-1", "--trace-2", "--trace-4", "--trace-1", "--trace-2"]  # fmt: skip
     assert out["count"] == [1, 2]  # no trace token: one colour, never zero
+
+
+def test_a_maps_colours_are_tokens_and_its_scale_diverges_or_rises(out: dict) -> None:
+    """The one derivation of a map's colour scale: every wavefront map in the repo takes it from here."""
+    assert out["map"] == {"below": "tok(--trace-6)", "neutral": "tok(--rule)", "above": "tok(--trace-4)", "light": "tok(--trace-5)"}  # fmt: skip
+    assert set(out["mapped"].values()) == {
+        ""
+    }  # a palette without the token: empty, never "undefined"
+    assert out["scales"] == [[[0, "b"], [0.5, "n"], [1, "a"]], [[0, "n"], [1, "l"]]]
+    blocks = defined_tokens((static_dir() / "theme.css").read_text())
+    used = {v.strip()[4:-1] for v in out["map"].values()}
+    assert all(used <= set(b) for s, b in blocks.items() if s != ":root")
 
 
 def test_every_token_the_template_reads_is_defined_in_every_palette(out: dict) -> None:

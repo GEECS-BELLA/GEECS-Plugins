@@ -13,6 +13,7 @@ from geecs_schemas import (
     SCHEMA_REGISTRY,
     FamilyFile,
     NativeDevice,
+    NativeDevices,
     PanelDevices,
     load_families,
 )
@@ -256,7 +257,9 @@ def test_the_installed_families_load_by_template() -> None:
         "emq_triplet_bipolar",
         "fastps",
         "fw102c",
+        "haso_camera",
         "live_analysis",
+        "live_wavefront",
         "loop_contract",
         "ls455",
         "motor_record",
@@ -381,6 +384,91 @@ def test_the_wavefront_family_serves_its_maps_on_request() -> None:
     assert wfs.role("lenslet_pitch").units == "um"
 
 
+def test_the_haso_camera_is_the_camera_chain_less_its_display_chain() -> None:
+    """Every record a HASO's camera shares with the camera family is that family's, role for role; the crop is read only."""
+    families = load_families()
+    haso, chain = families["haso_camera"], families["ad_camera_chain"]
+    # a camera to the registry, the worker and the archiver: `template: haso_camera` on an aravis_camera entry
+    assert haso.kind == chain.kind == "aravis_camera"
+    entry = {"kind": "aravis_camera", "trigger_source": "line1", "template": "haso_camera"}  # fmt: skip
+    assert NativeDevices.model_validate({"devices": {"U_Haso": entry}}).devices["U_Haso"].family_template == "haso_camera"  # fmt: skip
+    # no record of a plugin its IOC does not run
+    plugins = {r.suffix.split(":")[0] for r in haso.roles if ":" in r.suffix}
+    assert plugins == {"cam1", "STAT0", "PVA", "HDF1", "RUN"}
+    # the page's image is the relay's source, so its counter and sizes are that plugin's, as a wavefront sensor's
+    own = {"image_counter", "width", "height"}
+    assert {haso.role(n).suffix for n in own} == {"PVA:ArrayCounter_RBV", "PVA:ArraySize0_RBV", "PVA:ArraySize1_RBV"}  # fmt: skip
+    crop = {"min_x", "min_y", "size_x", "size_y"}
+    for role in haso.roles:
+        if (
+            role.name in crop
+        ):  # the reconstruction places every microlens by its pixel: no page offers another crop
+            assert not role.writable and role.suffix == chain.role(role.name).suffix
+            assert role.archive
+        elif role.name not in own:
+            assert role == chain.role(role.name)
+    # what changes a saved frame is refused while a run holds the camera
+    assert {r.name for r in haso.roles if r.writable} == {r.name for r in haso.roles if r.locked}  # fmt: skip
+    assert {"lock", "owner"} <= set(haso.role_names())
+
+
+#: The records WAVEFRONT_CONTRACT.md gives the live wavefront and, under ``Lift:``, LIFT.
+_WAVEFRONT = {
+    "PhaseMap_RBV", "RawPhaseMap_RBV", "IntensityMap_RBV", "SlopesXMap_RBV", "SlopesYMap_RBV",
+    "PhaseRms_RBV", "PhasePv_RBV", "Valid_RBV", "UniqueId_RBV", "AnalysisTime_RBV", "MapX_RBV", "MapY_RBV",
+    "Revision_RBV",
+}  # fmt: skip
+
+
+def test_the_live_wavefront_family_is_the_contracts_records() -> None:
+    """GeecsLiveAnalysis/WAVEFRONT_CONTRACT.md, role by role: what a HASO's page reads, writes and judges."""
+    wave = load_families()["live_wavefront"]
+    assert wave.kind == "live_wavefront" and wave.kind not in _registry_kinds()
+    assert not wave.per_axis and not wave.actions
+    by_name = {r.name: r for r in wave.roles}
+    grabs = {f"{what}:{r}" for what in ("Background", "Reference") for r in ("Enable", "Grab", "Clear", "State_RBV", "Taken_RBV")}  # fmt: skip
+    assert {r.suffix for r in wave.roles} == {
+        *_WAVEFRONT, *(f"Lift:{s}" for s in _WAVEFRONT), *grabs,
+        "Width_RBV", "Height_RBV", "Light_RBV", "RawMax_RBV", "Saturated_RBV",
+        "Lift:Compute", "Lift:Follow", "Lift:State_RBV", "Lift:LastError_RBV",
+        "Pupil:Enable", "Pupil:Left", "Pupil:Right", "Pupil:Top", "Pupil:Bottom",
+        "Remove:TiltX", "Remove:TiltY", "Remove:Curvature", "Remove:Astigmatism0", "Remove:Astigmatism45",
+        "GrabFrames", "SettingsError_RBV", "SettingsRevision_RBV",
+        "Received_RBV", "Dropped_RBV", "Analysed_RBV", "Connected_RBV", "StreamStatus_RBV",
+        "LastError_RBV", "Stream_RBV", "Core_RBV", "SensorConfig_RBV",
+    }  # fmt: skip
+    # the maps are read one at a time by the Control Room's own route: never by the bridge, never in /arrays
+    maps = [r for r in wave.roles if r.type == "array"]
+    assert len(maps) == 10 and {r.read_mode for r in maps} == {"never"}
+    assert {r.units for r in maps} == {"um", "counts", "mrad"}
+    # LIFT runs when asked: none of its roles is a counter or judged by one, so a quiet LIFT is no stale device
+    lift = {n: r for n, r in by_name.items() if n.startswith("lift_")}
+    assert {r.suffix.split(":")[0] for r in lift.values()} == {"Lift"}
+    assert not [n for n, r in lift.items() if r.type == "counter" or r.fresh_by]
+    assert {r.name for r in wave.roles if r.type == "counter"} == {"received", "analysed"}  # fmt: skip
+    # every live number is judged by the frames analysed
+    for name in ("rms", "pv", "valid", "unique_id", "analysis_time", "light", "raw_max", "saturated", "revision"):  # fmt: skip
+        assert by_name[name].fresh_by == "analysed", name
+    # each live map has LIFT's twin of the same name, label and units
+    for role in maps:
+        if not role.name.startswith("lift_"):
+            assert by_name[f"lift_{role.name}"].units == role.units
+    # no run lock: a setting here changes no saved frame; nothing archived or restored by the family
+    assert not any(r.locked or r.archive or r.autosaved for r in wave.roles)
+    # every writable role is on the rail, and no other but what its control needs beside it
+    railed = [n for g in wave.panel.rail for n in g.roles]
+    assert {r.name for r in wave.roles if r.writable} <= set(railed)
+
+
+def test_a_haso_without_lift_omits_every_lift_role() -> None:
+    """What such a sensor's panel entry says: the IOC serves no ``Lift:`` record, and every other role stands alone."""
+    wave = load_families()["live_wavefront"]
+    lift = [n for n in wave.role_names() if n.startswith("lift_")]
+    entry = {"family": "live_wavefront", "prefix": "bench:haso:", "omit": lift}
+    device = PanelDevices.model_validate({"devices": {"haso": entry}}).devices["haso"]
+    assert not [r for r in device.resolve(wave) if r.suffix.startswith("Lift:")]
+
+
 def test_the_installed_families_mark_their_hazards() -> None:
     families = load_families()
     hazards = {
@@ -407,6 +495,8 @@ def test_the_installed_families_mark_their_hazards() -> None:
     assert hazards["tdk_zplus_chain"] == [f"enable_output_ch{n}_sp" for n in (1, 2, 3, 4)]  # fmt: skip
     # a wavefront sensor's settings are hazardous by what reads it (a loop): a device's `hazard`
     assert hazards["wfs_contract"] == []
+    # a HASO's camera asks nothing more than any camera, and its wavefront's settings change no scan
+    assert hazards["haso_camera"] == hazards["live_wavefront"] == []
 
 
 def test_autosaved_round_trips_and_defaults_false() -> None:
