@@ -46,10 +46,10 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
     pupil_on: bool = False
-    left: float = 0.0
-    right: float = 1e3
-    top: float = 0.0
-    bottom: float = 1e3
+    left: float = Field(0.0, allow_inf_nan=False)
+    right: float = Field(1e3, allow_inf_nan=False)
+    top: float = Field(0.0, allow_inf_nan=False)
+    bottom: float = Field(1e3, allow_inf_nan=False)
     tilt_x: bool = True
     tilt_y: bool = True
     curvature: bool = True
@@ -74,6 +74,17 @@ class Wavefront:
     maps: dict[str, np.ndarray] = field(default_factory=dict)
     elapsed_ms: float = math.nan
     error: str = ""
+    #: The settings' revision it was computed with (:attr:`Held.revision`).
+    revision: int = 0
+
+
+@dataclass(frozen=True)
+class Held:
+    """What a frame is computed with: one look at the store, never changed under it."""
+
+    settings: Settings
+    frames: dict[str, np.ndarray]
+    revision: int
 
 
 def mask_of(
@@ -121,12 +132,20 @@ def spec_of(settings: Settings, config: WavefrontConfig, lift: bool) -> HasoSpec
 
 
 class Store:
-    """The settings and the two grabbed frames, on disk; every write whole or not at all."""
+    """The settings and the two grabbed frames, on disk; every write whole or not at all.
 
-    def __init__(self, folder: Path) -> None:
-        self.folder = Path(folder)
+    A grabbed frame is kept with its sensor (*sensor*, a digest of its header):
+    one of another sensor is not used, whatever instance left it here.
+    """
+
+    def __init__(self, folder: Path, sensor: str = "") -> None:
+        self.folder, self.sensor = Path(folder), sensor
         self.folder.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
+        for left in self.folder.glob(".*.part"):  # a write a stop cut short
+            left.unlink(missing_ok=True)
+        self._lock = threading.RLock()
+        #: Counts every change of the settings or of a held frame since the start.
+        self.revision = 0
         self.settings = self._read_settings()
         self.frames: dict[str, np.ndarray] = {}
         self.taken: dict[str, str] = {}
@@ -147,18 +166,26 @@ class Store:
         path = self.folder / f"{name}.npz"
         try:
             with np.load(path) as data:
-                self.frames[name] = data["frame"]
-                self.taken[name] = str(data["taken"])
+                if str(data["sensor"]) != self.sensor:
+                    log.warning("%s is another sensor's: not used", path)
+                    return
+                frame, taken = data["frame"], str(data["taken"])
         except FileNotFoundError:
-            pass
-        except Exception as exc:  # noqa: BLE001 - a damaged file is no background
-            log.warning("%s is not usable: %s", path, exc)
+            return
+        except Exception:  # a damaged file is no background, never a crash loop
+            log.exception("%s is not usable", path)
+            return
+        self.frames[name], self.taken[name] = frame, taken
 
     def _replace(self, path: Path, write) -> None:
-        handle, name = tempfile.mkstemp(dir=self.folder, prefix=f".{path.name}.")
+        handle, name = tempfile.mkstemp(
+            dir=self.folder, prefix=f".{path.name}.", suffix=".part"
+        )
         try:
             with os.fdopen(handle, "wb") as out:
                 write(out)
+                out.flush()
+                os.fsync(out.fileno())
             os.replace(name, path)
         except BaseException:
             Path(name).unlink(missing_ok=True)
@@ -171,20 +198,32 @@ class Store:
             text = json.dumps(new.model_dump(), indent=1).encode()
             self._replace(self.folder / "settings.json", lambda out: out.write(text))
             self.settings = new
+            self.revision += 1
             return new
+
+    def held(self) -> Held:
+        """The settings and the frames of now, together."""
+        with self._lock:
+            return Held(self.settings, self.frames, self.revision)
 
     def keep_frame(self, name: str, frame: np.ndarray, taken: str) -> None:
         """Keep a grabbed background or reference."""
         path = self.folder / f"{name}.npz"
-        self._replace(path, lambda out: np.savez(out, frame=frame, taken=taken))
-        self.frames = {**self.frames, name: frame}
-        self.taken = {**self.taken, name: taken}
+        frame = frame.astype(np.float32)
+        kept = {"frame": frame, "taken": taken, "sensor": self.sensor}
+        self._replace(path, lambda out: np.savez(out, **kept))
+        with self._lock:
+            self.frames = {**self.frames, name: frame}
+            self.taken = {**self.taken, name: taken}
+            self.revision += 1
 
     def drop_frame(self, name: str) -> None:
         """Forget a background or reference."""
         (self.folder / f"{name}.npz").unlink(missing_ok=True)
-        self.frames = {k: v for k, v in self.frames.items() if k != name}
-        self.taken = {k: v for k, v in self.taken.items() if k != name}
+        with self._lock:
+            self.frames = {k: v for k, v in self.frames.items() if k != name}
+            self.taken = {k: v for k, v in self.taken.items() if k != name}
+            self.revision += 1
 
 
 class Grab:
@@ -214,14 +253,17 @@ def light_of(frame: np.ndarray, config: WavefrontConfig) -> tuple[int, int, floa
     return light, top, percent
 
 
+def reason(exc: Exception) -> str:
+    """An exception in a line: its first, and the last, where the SDK says why."""
+    lines = [line.strip() for line in str(exc).splitlines() if line.strip()]
+    if not lines:
+        return type(exc).__name__
+    said = lines[0] if len(lines) == 1 else f"{lines[0]} [{lines[-1]}]"
+    return f"{type(exc).__name__}: {said}"
+
+
 def compute(
-    frame: RawFrame,
-    settings: Settings,
-    store: Store,
-    config: WavefrontConfig,
-    engine,
-    *,
-    lift,
+    frame: RawFrame, held: Held, config: WavefrontConfig, engine, *, lift: bool
 ) -> Wavefront:
     """One frame's wavefront; a failure is in the result, never raised.
 
@@ -232,11 +274,12 @@ def compute(
     light, top, percent = light_of(frame.data, config)
     head = (frame.unique_id, frame.timestamp, light, top, percent)
     if light == 2:
-        return Wavefront(*head, error=f"dark: the brightest pixel is {top} counts")
+        error = f"dark: the brightest pixel is {top} counts"
+        return Wavefront(*head, error=error, revision=held.revision)
     try:
-        spec = spec_of(settings, config, lift)
-        background = _bound(store, "background", settings.background_on)
-        reference = _bound(store, "reference", settings.reference_on)
+        settings = held.settings
+        background = _bound(held, "background", settings.background_on)
+        reference = _bound(held, "reference", settings.reference_on)
 
         def prepared(pixels: np.ndarray) -> Frame:
             data = pixels.astype(np.float64)
@@ -244,14 +287,23 @@ def compute(
 
         measured = haso(
             prepared(frame.data),
-            spec,
+            spec_of(settings, config, lift),
             engine,
             None if reference is None else prepared(reference),
         )
-    except Exception as exc:  # noqa: BLE001 - one bad frame must not stop the IOC
-        return Wavefront(
-            *head, error=f"{type(exc).__name__}: {str(exc).splitlines()[0]}"
-        )
+        factor = config.grid.lift_factor if lift else 1
+        grid = (config.grid.rows * factor, config.grid.columns * factor)
+        if measured.frame.data.shape != grid:
+            raise ValueError(
+                f"WaveKit's grid is {measured.frame.data.shape} (rows, columns), "
+                f"the instance file's {grid}"
+            )
+    except Exception as exc:  # one bad frame must not stop the IOC
+        error = reason(exc)
+        if error != _logged.get(lift):  # in full once, until another takes its place
+            log.exception("frame %d%s", frame.unique_id, ", LIFT" if lift else "")
+            _logged[lift] = error
+        return Wavefront(*head, error=error, revision=held.revision)
     maps = {"processed": measured.frame.data}
     maps.update({name: measured.extras[name].data for name in MAPS[1:]})
     return Wavefront(
@@ -260,13 +312,18 @@ def compute(
         pv=measured.scalars["phase_pv"],
         maps={k: np.asarray(v, dtype=np.float32) for k, v in maps.items()},
         elapsed_ms=(time.perf_counter() - start) * 1e3,
+        revision=held.revision,
     )
 
 
-def _bound(store: Store, name: str, on: bool) -> Optional[np.ndarray]:
+#: The last error logged in full, live and LIFT apart.
+_logged: dict[bool, str] = {}
+
+
+def _bound(held: Held, name: str, on: bool) -> Optional[np.ndarray]:
     if not on:
         return None
-    frame = store.frames.get(name)
+    frame = held.frames.get(name)
     if frame is None:
         raise LookupError(f"the {name} is on and none was grabbed")
     return frame

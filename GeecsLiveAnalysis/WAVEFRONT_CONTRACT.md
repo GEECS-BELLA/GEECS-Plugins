@@ -28,6 +28,8 @@ read from a recipe, and no put here changes one.
 | `Valid_RBV` | bi: None / Valid | whether this frame has a wavefront |
 | `UniqueId_RBV` | longin | the frame's id, posted last: the frame's other records are there |
 | `AnalysisTime_RBV` | ai, ms | |
+| `Revision_RBV` | longin | the settings' revision it was computed with: a frame already being computed when a put completes still has the old one |
+| `LastError_RBV` | long string | why this frame has no wavefront; empty when it has |
 | `MapX_RBV`, `MapY_RBV` | longin | the grid |
 | `Width_RBV`, `Height_RBV` | ai, mm | the sensor: the maps cover it |
 
@@ -49,7 +51,6 @@ process of its own, so the live records go on.
 | `Lift:Compute` | bo | put 1: LIFT on the newest frame. While one is computing, the last frame asked about is next |
 | `Lift:Follow` | bo: Off / On | on: each time LIFT ends, it goes on to the newest frame. Off after a restart |
 | `Lift:State_RBV` | mbbi: Idle / Computing / Failed | |
-| `Lift:LastError_RBV` | long string | |
 | `Lift:PhaseMap_RBV` ... `Lift:MapY_RBV` | | the live records' names and meanings, on LIFT's grid, for the frame `Lift:UniqueId_RBV` |
 
 ## Settings: shared, kept over a restart
@@ -65,16 +66,17 @@ process of its own, so the live records go on.
 | `Background:Enable`, `Reference:Enable` | bo | subtract it: the background from the pixels, the reference's slopes from the frame's. On with nothing held, a frame has no wavefront, and says so |
 | `Background:State_RBV`, `Reference:State_RBV` | mbbi: None / Grabbing / Held | |
 | `Background:Taken_RBV`, `Reference:Taken_RBV` | long string | when, and of how many frames |
-| `SettingsError_RBV` | long string | why the last put was not taken |
+| `SettingsRevision_RBV` | longin | counts every change of a setting, a background or a reference since the start |
+| `SettingsError_RBV` | long string | why the last put was not taken, or a grab not kept. The setting then reads what runs, not what was put |
 
-A put completes once it is taken: the next frame runs with it. A grab takes only
-this sensor's frames, so it needs no check of whose they are.
+A put completes once it is taken: the next frame started runs with it. A
+background or reference is kept with its sensor, and one another sensor left
+behind is not used.
 
 ## Counters and identity
 
 `Received_RBV`, `Dropped_RBV`, `Analysed_RBV`, `Connected_RBV`, `StreamStatus_RBV`,
 `Stream_RBV` and `Core_RBV` mean what they do in [PV_CONTRACT.md](PV_CONTRACT.md);
-`LastError_RBV` is the last frame's, empty after one with a wavefront;
 `SensorConfig_RBV` is the WaveKit configuration's file name.
 
 No write is behind access security yet, as for a live analysis.

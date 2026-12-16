@@ -105,3 +105,12 @@ def test_close_ends_the_process(make):
     pid = engine._process.pid
     engine.close()
     assert process_gone(pid)
+
+
+def test_only_the_newest_references_slopes_are_kept(make):
+    engine = make()
+    for n in (1, 2, 3):
+        got = engine.compute(frame(10), sensor_config=SENSOR, reference=frame(n))
+        assert got.processed_phase[0, 0] == 10 - n
+    assert len(engine._references) == 1
+    assert len(list(engine._reference_dir.iterdir())) == 1

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import logging
 import os
 import sys
@@ -10,6 +11,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 from geecs_data_utils.wavekit import ResidentWaveKit
 
 from geecs_live_analysis.analysis import RawFrame
@@ -58,9 +60,11 @@ class Host:
         self._newest: RawFrame | None = None
         self._grabs: dict[str, Grab] = {}
         self._lock = threading.Lock()
-        self._wanted = threading.Event()
-        self._follow = False
+        #: Held while a grab is saved, or a held frame cleared: one ends before the other.
+        self._saving = threading.Lock()
+        self._asking = threading.Condition()
         self._asked: RawFrame | None = None
+        self._follow = False
 
     # ---- what a put asks for (called from the records' handlers)
     def grab(self, name: str) -> None:
@@ -70,19 +74,21 @@ class Host:
         self.records.show_grab(name, True)
 
     def clear(self, name: str) -> None:
-        """Stop a grab, and forget what is held."""
+        """Stop a grab, and forget what is held; one being saved is forgotten once it is."""
         with self._lock:
             self._grabs.pop(name, None)
-        self.store.drop_frame(name)
+        with self._saving:
+            self.store.drop_frame(name)
         self.records.show_grab(name, False)
 
     def ask_lift(self) -> None:
         """LIFT on the newest frame; while one runs, on the one asked about last, after it."""
-        self._asked = self._newest
-        if self._asked is None:
+        if self._newest is None:
             self.records.lift_error.set("no frame yet")
             return
-        self._wanted.set()
+        with self._asking:
+            self._asked = self._newest
+            self._asking.notify()
 
     def follow_lift(self, on: bool) -> None:
         """Whether LIFT goes on to the newest frame each time it finishes."""
@@ -95,11 +101,9 @@ class Host:
         """One live frame: the grabs first, so a background is the light as it came."""
         self._newest = frame
         self._feed(frame)
-        result = compute(
-            frame, self.store.settings, self.store, self.config, self.engine, lift=False
-        )
+        result = compute(frame, self.store.held(), self.config, self.engine, lift=False)
         self.records.post(result, self.slot.received, self.slot.dropped)
-        if self._follow and not self._wanted.is_set():
+        if self._follow:
             self.ask_lift()
 
     def _feed(self, frame: RawFrame) -> None:
@@ -107,34 +111,33 @@ class Host:
             grabs = dict(self._grabs)
         for name, grab in grabs.items():
             mean = grab.add(frame.data)
-            if mean is None:
-                continue
+            if mean is not None:
+                self._keep(name, grab, mean, frame.timestamp)
+
+    def _keep(self, name: str, grab: Grab, mean: np.ndarray, stamp: float) -> None:
+        taken = datetime.fromtimestamp(stamp).strftime("%Y-%m-%d %H:%M:%S")
+        with self._saving:
             with self._lock:
                 if self._grabs.get(name) is not grab:
-                    continue  # cleared, or asked for again, meanwhile
+                    return  # cleared, or asked for again, meanwhile
                 del self._grabs[name]
-            taken = datetime.fromtimestamp(frame.timestamp).strftime(
-                "%Y-%m-%d %H:%M:%S"
-            )
-            self.store.keep_frame(name, mean, f"{taken}, mean of {grab.count}")
-            self.records.show_grab(name, False)
+            try:
+                self.store.keep_frame(name, mean, f"{taken}, mean of {grab.count}")
+            except OSError as exc:  # a full or read-only folder costs the grab alone
+                log.exception("the %s was not kept", name)
+                self.records.setting_error.set(f"the {name} was not kept: {exc}")
+        self.records.show_grab(name, False)
 
     def lift_once(self) -> None:
         """LIFT on the frame asked about, under the settings of now."""
-        self._wanted.wait()
-        frame, self._asked = self._asked, None
+        with self._asking:
+            self._asking.wait_for(lambda: self._asked is not None)
+            frame, self._asked = self._asked, None
         self.records.lift_state.set(1)
         result = compute(
-            frame,
-            self.store.settings,
-            self.store,
-            self.config,
-            self.lift_engine,
-            lift=True,
+            frame, self.store.held(), self.config, self.lift_engine, lift=True
         )
         self.records.post_lift(result)
-        if self._asked is None:
-            self._wanted.clear()
 
     def run(self, on_fatal) -> None:
         """Start the threads; an exception out of either ends the process (``on_fatal``)."""
@@ -173,14 +176,15 @@ def main(argv: list[str] | None = None) -> None:
     from geecs_live_analysis.wavefront.ioc import WavefrontRecords
 
     config = load_wavefront_config(args.config)
-    store = Store(config.state_dir)
+    header = sensor_header(config.header_from)
+    store = Store(config.state_dir, hashlib.sha256(header).hexdigest())
     host = Host(config, store)
     host.records = WavefrontRecords(config, store, host)
 
     def die() -> None:
         for engine in (host.engine, host.lift_engine):
             if engine is not None:
-                engine.close()
+                engine.close(wait=0)
         logging.shutdown()
         os._exit(1)
 

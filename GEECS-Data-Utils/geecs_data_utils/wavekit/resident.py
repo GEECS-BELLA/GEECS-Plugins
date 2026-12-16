@@ -46,12 +46,29 @@ class ResidentWaveKit(HasoWaveKit):
             "a ResidentWaveKit holds a running process and is not picklable"
         )
 
-    def close(self) -> None:
-        """End the worker, if one runs."""
+    def close(self, wait: float = 5.0) -> None:
+        """End the worker, if one runs; waited for *wait* seconds and no longer.
+
+        A process stuck in a read of a hung share does not end even when
+        killed. It is left behind: waiting for it would hold the caller too.
+        """
         process, self._process = self._process, None
-        if process is not None:
-            kill_group(process)
-            process.wait()
+        if process is None:
+            return
+        kill_group(process)
+        try:
+            process.wait(wait)
+        except subprocess.TimeoutExpired:
+            logger.warning("the WaveKit worker (pid %d) has not ended", process.pid)
+
+    def _reference_slopes(self, pixels, params: dict) -> Path:
+        """The reference's slopes; only the newest are kept, for a process that runs for weeks."""
+        current = super()._reference_slopes(pixels, params)
+        for key, path in list(self._references.items()):
+            if path != current:
+                del self._references[key]
+                path.unlink(missing_ok=True)
+        return current
 
     def _execute(self, workdir: Path) -> subprocess.CompletedProcess:
         with self._turn:

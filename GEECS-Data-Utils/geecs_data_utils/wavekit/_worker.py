@@ -47,10 +47,12 @@ only ``result.json`` is written, with ``error``, and the exit code is 3.
 """
 
 import json
+import logging
 import os
 import sys
 import time
-import traceback
+
+logger = logging.getLogger("wavekit_worker")
 
 EXIT_USAGE = 2
 EXIT_SERIAL_MISMATCH = 3
@@ -144,9 +146,12 @@ def serve():
                 code = exc.code if isinstance(exc.code, int) else 1
                 if not isinstance(exc.code, int):
                     print(exc.code, file=log)
-            except Exception:  # noqa: BLE001 - any failure is that job's
+            except Exception:
                 code = 1
-                traceback.print_exc()
+                handler = logging.StreamHandler(log)
+                logger.addHandler(handler)
+                logger.exception("the job failed")
+                logger.removeHandler(handler)
             finally:
                 sys.stderr = kept
         if code:
