@@ -237,3 +237,124 @@ def write_scope_stack(
         if finalized:
             entry.attrs["finalized"] = np.int32(1)
     return path
+
+
+def process_gone(pid: int, within: float = 5.0) -> bool:
+    """Whether ``pid`` no longer exists (or is a zombie) within ``within`` seconds."""
+    import os
+    import subprocess
+    import time
+
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        state = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True
+        ).stdout.strip()
+        if not state or state.startswith("Z"):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+#: A stand-in for Imagine Optic's ``wavekit_py``, enough for the WaveKit worker:
+#: one sub-aperture per pixel (two each way with LIFT), the phase the pixel's
+#: value. The first pixel can ask for trouble: 666 a spot-tracker failure, 777 the
+#: process gone (778 with its output still held open), 888 a hang. Every intensity is the frames the engine has seen.
+FAKE_WAVEKIT = """
+import os, struct, subprocess, time
+import numpy as np
+
+class E_COMPUTEPHASESET: ZONAL = 0
+def uint2D(x, y): return (x, y)
+
+class Image:
+    def __init__(self, image_file_path):
+        with open(image_file_path, "rb") as f: data = f.read()
+        _, w, h, n = struct.unpack_from("<4I", data, 1)
+        self.serial = str(int.from_bytes(data[17:19], "little"))
+        self.pixels = np.frombuffer(data, "<u2", offset=17 + n).reshape(h, w).astype(float)
+    def get_haso_serial_number(self): return self.serial
+
+class HasoConfig:
+    @staticmethod
+    def get_serial_number(path): return os.path.basename(path)[4:8]
+
+class HasoEngine:
+    def __init__(self, config_file_path): self.seen, self.lift = 0, False
+    def set_lift_enabled(self, on, nm): self.lift = on
+    def set_lift_option(self, on, nm): pass
+    def set_preferences(self, *a): pass
+    def compute_slopes(self, image, flag):
+        print("the SDK says something", flush=True)
+        first = image.pixels[0, 0]
+        if first == 666: raise RuntimeError("Spot tracker failed")
+        if first == 777: os._exit(9)
+        if first == 778:  # gone, its output held open by a process it left, as Wine's do
+            subprocess.Popen(["sleep", "20"], start_new_session=True)
+            os._exit(9)
+        if first == 888: time.sleep(60)
+        self.seen += 1
+        p = image.pixels
+        if self.lift: p = p.repeat(2, 0).repeat(2, 1)
+        return None, HasoSlopes(p=p, seen=self.seen)
+
+class HasoSlopes:
+    def __init__(self, has_file_path=None, p=None, seen=0, pupil=None):
+        if has_file_path: p = np.load(has_file_path)
+        self.p, self.seen = p, seen
+        self.pupil = np.ones(p.shape, dtype=bool) if pupil is None else pupil
+    def save_to_file(self, path, a, b):
+        with open(path, "wb") as f: np.save(f, self.p)
+    def get_slopes(self): return self.p * 0, self.p * 0
+    def get_pupil_buffer(self): return self.pupil
+
+class Pupil:
+    def __init__(self, hasoslopes): self.data = hasoslopes.pupil.copy()
+    def get_data(self): return self.data
+    def set_data(self, datas): self.data = datas
+class ComputePhaseSet:
+    def __init__(self, type_phase): pass
+    def set_zonal_prefs(self, *a): pass
+class SlopesPostProcessor:
+    def apply_filter(self, s, *flags): return s
+    def apply_substractor(self, s, r): return HasoSlopes(p=s.p - r.p, seen=s.seen, pupil=s.pupil)
+    def apply_pupil(self, s, pupil): return HasoSlopes(p=s.p, seen=s.seen, pupil=pupil.data)
+class HasoData:
+    def __init__(self, hasoslopes): self.s = hasoslopes
+class Array:
+    def __init__(self, a): self.a = a
+    def get_data(self): return [self.a]
+class Compute:
+    @staticmethod
+    def phase_zonal(phase_set, data): return Array(np.where(data.s.pupil, data.s.p, np.nan))
+class Intensity(Array):
+    def __init__(self, hasoslopes): self.a = np.full(hasoslopes.p.shape, float(hasoslopes.seen))
+"""
+
+
+def fake_wavekit(root: Path, sensor: str = "WFS_8244.dat") -> tuple[Path, Path, Path]:
+    """A WaveKit install on the stand-in SDK: ``(sdk, python, configs)`` for an engine.
+
+    ``sensor`` names the one configuration; its characters 4 to 7 are its serial.
+    """
+    import sys
+
+    sdk, configs = Path(root) / "sdk", Path(root) / "configs"
+    (sdk / "wavekit_py").mkdir(parents=True)
+    (sdk / "dlls" / "x64").mkdir(parents=True)
+    (sdk / "wavekit_py" / "__init__.py").write_text(FAKE_WAVEKIT)
+    configs.mkdir()
+    (configs / sensor).write_bytes(b"")
+    return sdk, Path(sys.executable), configs
+
+
+def fake_himg_header(rows: int, columns: int, serial: int = 8244) -> bytes:
+    """A ``.himg`` header the stand-in SDK reads its serial from."""
+    import struct
+
+    blob = serial.to_bytes(2, "little")
+    return b"\x00" + struct.pack("<4I", 2, columns, rows, len(blob)) + blob

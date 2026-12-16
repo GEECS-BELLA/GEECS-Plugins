@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 
 import numpy as np
 import pytest
 import yaml
+from geecs_data_utils.testing import fake_himg_header, fake_wavekit
 
 RECIPE = {
     "schema_version": 3,
@@ -69,3 +71,49 @@ def live_instance_path(tmp_path: Path, instance: dict) -> Path:
     path = tmp_path / "live-instance.yaml"
     path.write_text(yaml.safe_dump({**instance, "live_steps": True}))
     return path
+
+
+#: The stand-in HASO: 6 x 8 microlenses.
+ROWS, COLS = 6, 8
+
+
+@pytest.fixture
+def wavefront_path(tmp_path):
+    """An instance whose WaveKit is the stand-in: a 6 x 8 grid of 0.5 mm, LIFT twice as fine."""
+    _, python, _ = fake_wavekit(tmp_path / "kit")
+    text = base64.b64encode(fake_himg_header(ROWS, COLS)).decode()
+    (tmp_path / "hdf5_layout.xml").write_text(
+        '<hdf5_layout><group name="entry"><group name="himg">'
+        f'<attribute name="header_base64" source="constant" value="{text}"/>'
+        "</group></group></hdf5_layout>"
+    )
+    path = tmp_path / "wavefront.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": 1,
+                "prefix": "test:haso_wavefront:",
+                "stream": "test:uc_testfocus:PVA:OUTPUT",
+                "header_from": "hdf5_layout.xml",
+                "sensor_config": "WFS_8244.dat",
+                "grid": {
+                    "columns": COLS,
+                    "rows": ROWS,
+                    "pitch_mm": 0.5,
+                    "lift_factor": 2,
+                },
+                "wavekit": {
+                    "root": str(tmp_path / "kit"),
+                    "sdk": "sdk",
+                    "python": str(python),
+                    "launcher": [],
+                },
+                "state_dir": str(tmp_path / "state"),
+            }
+        )
+    )
+    return path
+
+
+def ramp(offset: int = 100) -> np.ndarray:
+    return (np.arange(ROWS * COLS).reshape(ROWS, COLS) + offset).astype(np.uint8)

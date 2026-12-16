@@ -1,13 +1,14 @@
 name: live-analysis-image
 
-# The GeecsLiveAnalysis image: built and smoke-tested on every pull request
-# that can change it and on every merge to master, published to ghcr.io
-# only from a release tag.
+# GeecsLiveAnalysis's two images, built and smoke-tested on every pull request
+# that can change them and on every merge to master, published to ghcr.io
+# only from a release tag: geecs-live-analysis, and geecs-live-wavefront with
+# Wine in it (no vendor file: deploy/Dockerfile.wavefront).
 #
 # A tag `geecs-live-analysis-v<version>` (the repo's release-tag form, e.g.
 # geecs-ca-gateway-v0.5.1) must name the version in
 # GeecsLiveAnalysis/pyproject.toml and a commit on master; it publishes
-# ghcr.io/geecs-bella/geecs-live-analysis:<version>. The master gate
+# both under ghcr.io/geecs-bella/, as :<version>. The master gate
 # guards against accident, not against a writer: a tag runs this file as
 # it stands at the tagged commit, and any pushed branch can carry a
 # workflow that asks for `packages: write`. An instance therefore pins the
@@ -15,7 +16,8 @@ name: live-analysis-image
 # tags: the image freezes GEECS-Analysis at the tagged commit, which
 # Core_RBV serves (GEECS_BUILD_COMMIT). A version already published is
 # never overwritten, so re-running a tag's run (or dispatching this
-# workflow on a tag ref) publishes only a version whose push failed.
+# workflow on a tag ref) publishes only a version whose push failed, each
+# image for itself.
 #
 # Two jobs, so that only a tag's run ever holds a registry write token:
 # `image` builds and smoke-tests with read access alone (on a pull
@@ -53,6 +55,13 @@ concurrency:
 
 jobs:
   image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: geecs-live-analysis, dockerfile: Dockerfile, smoke: smoke.sh, scope: live-analysis}
+          - {image: geecs-live-wavefront, dockerfile: Dockerfile.wavefront, smoke: smoke_wavefront.sh, scope: live-wavefront}
+    name: ${{ matrix.image }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -86,33 +95,33 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: GeecsLiveAnalysis/deploy/Dockerfile
+          file: GeecsLiveAnalysis/deploy/${{ matrix.dockerfile }}
           platforms: linux/amd64
           build-args: GEECS_BUILD_COMMIT=${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
-          tags: geecs-live-analysis:ci
+          tags: ${{ matrix.image }}:ci
           load: true
-          cache-from: type=gha,scope=live-analysis
+          cache-from: type=gha,scope=${{ matrix.scope }}
           # min: the final image's layers only, to spare the repo's cache
           # budget (unit-tests' Poetry caches share it).
-          cache-to: type=gha,mode=min,scope=live-analysis
+          cache-to: type=gha,mode=min,scope=${{ matrix.scope }}
 
       - name: Smoke test
-        run: GeecsLiveAnalysis/deploy/smoke.sh geecs-live-analysis:ci "${GITHUB_SHA}"
+        run: GeecsLiveAnalysis/deploy/${{ matrix.smoke }} ${{ matrix.image }}:ci "${GITHUB_SHA}"
 
       - name: Hand the tested image to publish
         if: github.ref_type == 'tag'
         run: |
           set -o pipefail
-          docker save geecs-live-analysis:ci | gzip -1 > image.tar.gz
+          docker save ${{ matrix.image }}:ci | gzip -1 > image.tar.gz
 
       - if: github.ref_type == 'tag'
         uses: actions/upload-artifact@v7
         with:
-          name: image
+          name: ${{ matrix.image }}
           path: image.tar.gz
           retention-days: 1
           # Already gzipped.
@@ -121,18 +130,22 @@ jobs:
   publish:
     if: github.ref_type == 'tag'
     needs: image
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [geecs-live-analysis, geecs-live-wavefront]
     runs-on: ubuntu-24.04
     permissions:
       packages: write
     env:
       # Lower case: Docker refuses an upper-case repository name, and the
       # owner is GEECS-BELLA.
-      IMAGE: ghcr.io/geecs-bella/geecs-live-analysis
+      IMAGE: ghcr.io/geecs-bella/${{ matrix.image }}
       VERSION: ${{ needs.image.outputs.version }}
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: image
+          name: ${{ matrix.image }}
 
       - name: Load the tested image
         run: gunzip -c image.tar.gz | docker load
@@ -156,7 +169,7 @@ jobs:
             echo "::error::could not tell whether ${tag} is published"
             exit 1
           fi
-          docker tag geecs-live-analysis:ci "${tag}"
+          docker tag ${{ matrix.image }}:ci "${tag}"
           docker push "${tag}"
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${tag}")
           echo "Published ${digest}: an instance pins this" >> "$GITHUB_STEP_SUMMARY"

@@ -341,7 +341,7 @@ Two more rules follow from "the stack is the only copy":
 | What | Where |
 |---|---|
 | The measure (`HasoSpec`, packaging, scalars) | `GEECS-Analysis/geecs_analysis/measures/haso.py` |
-| The engine service and the worker | `ScanAnalysis/scan_analysis/services/haso_wavekit.py`, `_wavekit_worker.py` (Python 3.8 syntax) |
+| The engine service and the worker | `GEECS-Data-Utils/geecs_data_utils/wavekit/engine.py`, `resident.py`, `_worker.py` (Python 3.8 syntax) |
 | The doctor | `ScanAnalysis/scan_analysis/services/wavekit_doctor.py` (`geecs-wavekit-doctor`) |
 | The host side: service factory, stack-only source, the wavefront store | `ScanAnalysis/scan_analysis/core_services.py`, `core_source.py`, `core_sink.ShotStore` |
 | The `.himg` codec and the stack converter | `GEECS-Data-Utils/geecs_data_utils/io/himg.py`, `io/himg_stack.py` |

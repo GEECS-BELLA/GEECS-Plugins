@@ -36,7 +36,7 @@ def _frog_retriever(data_dir: Optional[Path]) -> object:
 
 def _haso_wavekit(data_dir: Optional[Path]) -> object:
     """The WaveKit engine (``[Paths] wavekit_*``) with the scan's sensor header."""
-    from scan_analysis.services.haso_wavekit import HasoWaveKit
+    from geecs_data_utils.wavekit import HasoWaveKit
 
     if data_dir is None:
         raise LookupError(

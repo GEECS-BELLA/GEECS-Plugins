@@ -189,6 +189,10 @@ geecs_data_utils/
                                #   table presets.vi"), registered with
                                #   matplotlib by safe_cmap so every
                                #   by-name lookup finds them
+  process_group.py             # a vendor worker under Wine, whose timeout reaches its whole tree
+  wavekit/                     # Imagine Optic's WaveKit out of process: engine.py (a process per shot, a scan's),
+                               #   resident.py (kept between frames, the live wavefront's), _worker.py (the one worker
+                               #   both run, Python 3.8 syntax). Here because neither host may import the other
   himg_cli.py                  # geecs-himg convert | verify | compact | restore: the .himg backlog command
   plotting_utils.py            # Simple matplotlib helpers for binned data
 ```

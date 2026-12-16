@@ -1,7 +1,7 @@
 r"""``geecs-wavekit-doctor`` — check, prepare and self-test a host's WaveKit install.
 
 The ``haso`` measure runs Imagine Optic's WaveKit SDK out of process
-(:mod:`scan_analysis.services.haso_wavekit`). This command walks the
+(:mod:`geecs_data_utils.wavekit`). This command walks the
 install the way the runbook (``docs/analysis/haso.md``) describes it and
 says what is missing, in order:
 
@@ -45,7 +45,7 @@ from typing import Optional, Sequence
 import numpy as np
 
 from geecs_data_utils.io.himg import read_himg
-from scan_analysis.services.haso_wavekit import CONFIG_KEYS, HasoWaveKit
+from geecs_data_utils.wavekit import CONFIG_KEYS, HasoWaveKit
 
 __all__ = [
     "REFERENCE_TOLERANCE",

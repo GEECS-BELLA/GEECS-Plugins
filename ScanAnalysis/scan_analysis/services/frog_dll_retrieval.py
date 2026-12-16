@@ -36,7 +36,7 @@ from typing import Optional, Sequence
 import numpy as np
 from numpy.typing import NDArray
 
-from scan_analysis.services._subprocess import run_process_group
+from geecs_data_utils.process_group import run_process_group
 
 logger = logging.getLogger(__name__)
 

@@ -36,7 +36,7 @@ scan_analysis/
                                    #   ResolvedDiagnosticConfig (the models: geecs_schemas.analysis)
   services/                        # the vendor launchers core_services builds (moved from the retired ImageAnalysis):
                                    #   frog_dll_retrieval.py + _frog_dll_worker.py (FrogDllRetrieval, Kane's 32-bit FROG.dll),
-                                   #   haso_wavekit.py + _wavekit_worker.py (HasoWaveKit, WaveKit), wavekit_doctor.py (geecs-wavekit-doctor)
+                                   #   wavekit_doctor.py (geecs-wavekit-doctor); the WaveKit engine itself is geecs_data_utils.wavekit, shared with the live wavefront
   tools/
     spectral_interferometry.py     # one-file command: read a spectrum (data-utils' reader), run the core's
                                    #   spectral interferometry, print JSON / save the figure where told (never beside the data)

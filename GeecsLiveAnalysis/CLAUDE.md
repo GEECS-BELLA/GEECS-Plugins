@@ -18,6 +18,7 @@ geecs_live_analysis/
   source.py     # LatestSlot (newest frame wins, the rest counted as dropped); PvaSource (one p4p monitor);
                 #   the NTNDArray's numeric attributes kept on the frame
   ioc.py        # Records: the softioc records of PV_CONTRACT.md, posting a Result to them, the settings' puts
+  wavefront/    # geecs-live-wavefront: a HASO's live wavefront, a program of its own (below)
   __main__.py   # geecs-live-analysis <instance.yaml>: build, iocInit, monitor, analyse forever
 deploy/
   Dockerfile    # the image; context = the repository root
@@ -29,6 +30,30 @@ tests/
   test_resilience.py  # long text, a dying worker, a raising callback: never a quiet stop
   test_ioc.py       # end to end on loopback: a p4p fake camera in, the real command, aioca reads
 ```
+
+## The live wavefront
+
+`geecs-live-wavefront` (`wavefront/`, its records `WAVEFRONT_CONTRACT.md`) runs
+the `haso` measure on WaveKit. It is beside the recipe host, not in it: that
+host refuses a measure with a service, serves no maps, and takes its settings
+from a file, where an operator's are put, shared and kept (`/state`).
+
+- **The measure and the engine are a scan's**: `geecs_analysis.measures.haso`
+  on `geecs_data_utils.wavekit.ResidentWaveKit`, which runs the worker a scan's
+  `HasoWaveKit` runs. Never compute a number here; `service.py` turns the
+  settings into a `HasoSpec` and nothing else.
+- **The engine is kept between frames.** Checked against fresh starts, exactly
+  equal, over changing backgrounds, references and masks (2026-12-16). A frame
+  that fails drops it, so a start (a second or two) follows every refused frame:
+  a dark frame is not handed over at all.
+- **Two WaveKit processes**, live and LIFT: LIFT takes many seconds and must not
+  hold the live wavefront up. About 1.3 GB for both.
+- **The sensor's header is its IOC's** (`header_from`: the HDF5 layout its files
+  carry), so WaveKit refuses a `sensor_config` that is another sensor's.
+- **Millimetres, not grid points**, for the pupil: the two grids differ.
+- The tests run the real worker on a stand-in SDK
+  (`geecs_data_utils.testing.fake_wavekit`). The real one is tried by hand, in
+  the image (`deploy/Dockerfile.wavefront`).
 
 ## Rules
 

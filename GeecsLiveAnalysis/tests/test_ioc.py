@@ -17,7 +17,7 @@ import time
 
 import numpy as np
 import pytest
-from conftest import spot
+from conftest import ramp, spot
 from p4p.nt import NTNDArray
 from p4p.server import Server
 from p4p.server.thread import SharedPV
@@ -74,7 +74,7 @@ def camera():
 CA_PORT: list[int] = []
 
 
-def run_ioc(instance_path, camera, monkeypatch):
+def run_ioc(instance_path, camera, monkeypatch, module="geecs_live_analysis"):
     """The real command on an instance file, on this module's CA port; killed after."""
     _, pva = camera
     if not CA_PORT:
@@ -90,7 +90,7 @@ def run_ioc(instance_path, camera, monkeypatch):
         "EPICS_CAS_AUTO_BEACON_ADDR_LIST": "NO",
     }
     process = subprocess.Popen(
-        [sys.executable, "-m", "geecs_live_analysis", str(instance_path)],
+        [sys.executable, "-m", module, str(instance_path)],
         env=env,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
@@ -419,3 +419,91 @@ def test_the_records_are_the_contract(instance_path, tmp_path):
         assert fields["TSE"] == "-2", name
         if records[name][0] != "waveform":
             assert fields["MDEL"] == "-1", name
+
+
+# ---- the live wavefront's program (geecs-live-wavefront), on the stand-in WaveKit
+@pytest.fixture
+def wavefront_ioc(wavefront_path, camera, monkeypatch):
+    yield from run_ioc(
+        wavefront_path, camera, monkeypatch, "geecs_live_analysis.wavefront"
+    )
+
+
+async def _no_wavefront_and_no_alarm(p: str) -> None:
+    """A dark frame: NaN in every number and map, never the last one, and no alarm."""
+    from aioca import DBR_CHAR_STR, FORMAT_TIME, caget
+
+    assert await caget(p + "Light_RBV") == 2 and await caget(p + "Valid_RBV") == 0
+    assert np.isnan(await caget(p + "PhaseMap_RBV")).all()
+    for number in ("PhaseRms_RBV", "PhasePv_RBV", "AnalysisTime_RBV"):
+        none = await caget(p + number, format=FORMAT_TIME)
+        assert np.isnan(none) and none.severity == 0, number
+    assert "dark" in await caget(p + "LastError_RBV", datatype=DBR_CHAR_STR)
+
+
+def test_a_wavefront_is_served_set_grabbed_and_lifted(
+    wavefront_path, camera, wavefront_ioc
+):
+    """The contract over CA: maps with the frame's stamp, puts that take, LIFT on request."""
+    from aioca import DBR_CHAR_STR, FORMAT_TIME, caget, caput, purge_channel_caches
+
+    pv, _ = camera
+    p = "test:haso_wavefront:"
+    data = ramp()
+
+    async def frame(uid: int, pixels=data):
+        pv.post(ntndarray(pixels, uid, STAMP + uid))
+        await wait_for(p + "UniqueId_RBV", lambda v: v == uid)
+
+    async def run():
+        await wait_for(p + "Connected_RBV", lambda v: v == 1)
+        await frame(10)
+        phase = await caget(p + "PhaseMap_RBV", format=FORMAT_TIME)
+        assert phase.timestamp == pytest.approx(STAMP + 10, abs=1e-6)
+        np.testing.assert_array_equal(phase, data.ravel())
+        assert (await caget(p + "MapX_RBV"), await caget(p + "MapY_RBV")) == (8, 6)
+        assert await caget(p + "Valid_RBV") == 1
+        lift = await caget(p + "Lift:PhaseRms_RBV", format=FORMAT_TIME)
+        assert np.isnan(lift) and lift.severity == 0  # none asked for: no alarm
+
+        await caput(p + "Pupil:Left", 1.0, wait=True)
+        await caput(p + "Pupil:Right", 99.0, wait=True)  # clipped to the sensor
+        await caput(p + "Pupil:Enable", 1, wait=True)
+        await frame(11)
+        assert await caget(p + "Pupil:Right") == 4.0
+        inside = np.isfinite(await caget(p + "PhaseMap_RBV")).reshape(6, 8)
+        assert inside[:, 2:].all() and not inside[:, :2].any()
+
+        await caput(p + "GrabFrames", 1, wait=True)
+        await caput(p + "Background:Grab", 1, wait=True)
+        assert await caget(p + "Background:State_RBV") == 1
+        await frame(12)
+        await wait_for(p + "Background:State_RBV", lambda v: v == 2)
+        taken = await caget(p + "Background:Taken_RBV", datatype=DBR_CHAR_STR)
+        assert "mean of 1" in taken
+
+        await caput(p + "Lift:Compute", 1, wait=True)
+        await wait_for(p + "Lift:UniqueId_RBV", lambda v: v == 12)
+        assert len(await caget(p + "Lift:PhaseMap_RBV")) == 12 * 16
+
+        # a put that cannot be kept: the record goes back to what runs
+        state = wavefront_path.parent / "state"
+        state.chmod(0o500)
+        try:
+            await caput(p + "Pupil:Enable", 0, wait=True)
+            assert await caget(p + "Pupil:Enable") == 1
+            assert "pupil_on" in await caget(
+                p + "SettingsError_RBV", datatype=DBR_CHAR_STR
+            )
+        finally:
+            state.chmod(0o700)
+        # refused, so no change: the last frame ran with the settings of now
+        assert await caget(p + "SettingsRevision_RBV") == await caget(
+            p + "Revision_RBV"
+        )
+
+        await frame(13, np.full((6, 8), 4, np.uint8))  # dark
+        await _no_wavefront_and_no_alarm(p)
+        purge_channel_caches()
+
+    asyncio.run(run())
