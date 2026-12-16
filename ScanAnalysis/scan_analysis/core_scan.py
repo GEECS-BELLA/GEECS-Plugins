@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field, replace
 from numbers import Real
 from pathlib import Path
@@ -21,6 +22,8 @@ from scan_analysis.core_source import (
     prepare_source,
     source_directory,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _integer(value: object, label: str, *, positive: bool = False) -> int:
@@ -166,6 +169,23 @@ class PreparedScan:
         """The s-file column of one bare scalar: output prefix, key, metric suffix."""
         prefix = f"{self.output_name}_" if self.output_name else ""
         return f"{prefix}{key}{self.metric_suffix}"
+
+    def engine_files(self) -> tuple[Path, ...]:
+        """The files outside any repository that the measure's engine reads.
+
+        Asked of a service that has ``files_read``; one that cannot name its
+        file (it is missing) gives none here and fails at its first shot.
+        """
+        measure = self.prepared.recipe.analysis.measure
+        files: list[Path] = []
+        for service in self.prepared.inputs.values():
+            files_read = getattr(service, "files_read", None)
+            if callable(files_read):
+                try:
+                    files.extend(files_read(measure))
+                except (OSError, ValueError) as exc:
+                    logger.warning("Engine files not named: %s", exc)
+        return tuple(files)
 
     def declared_columns(self) -> tuple[str, ...]:
         """Every column the measure can emit (``emitted_scalars``), named as written.

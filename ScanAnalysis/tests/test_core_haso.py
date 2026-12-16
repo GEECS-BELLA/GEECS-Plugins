@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import importlib
+import json
 import logging
 import struct
 import textwrap
@@ -39,6 +41,8 @@ STAMPS = [3952000000.0 + n for n in range(1, SHOTS + 1)]  # LabVIEW s
 HELPER = textwrap.dedent(
     '''
     """A picklable stand-in for HasoWaveKit."""
+    from pathlib import Path
+
     import numpy as np
 
 
@@ -67,6 +71,9 @@ HELPER = textwrap.dedent(
 
         def check_sensor(self, header, sensor_config, source):
             self.checked.append((header, sensor_config, source))
+
+        def files_read(self, measure):
+            return (Path(__file__).with_name(measure.sensor_config),)
 
         def share_cores(self, workers):
             self.shared.append(workers)
@@ -144,6 +151,7 @@ def build_scan(base_dir: Path, *, convert: bool = True) -> Path:
 @pytest.fixture
 def helper(tmp_path, monkeypatch):
     (tmp_path / "haso_host_helper.py").write_text(HELPER)
+    (tmp_path / SENSOR).write_bytes(b"licence")
     monkeypatch.syspath_prepend(str(tmp_path))
     importlib.invalidate_caches()
     module = importlib.import_module("haso_host_helper")
@@ -355,7 +363,34 @@ def test_save_false_stores_nothing_but_keeps_the_scalars(tmp_path, monkeypatch, 
     rows = pd.read_csv(analysis / "s12.txt", sep="\t")
     assert f"{DEVICE}_phase_rms" in rows.columns
     written = sorted(p.name for p in analysis.rglob("*") if p.is_file())
-    assert written == ["Scan012_U_HasoLift.txt", "s12.txt"]
+    record = record_of(scan)
+    assert written == ["Scan012_U_HasoLift.txt", record["_name"], "s12.txt"]
+
+
+def record_of(scan: Path) -> dict:
+    """The one run record of a scan, its file name under ``_name``."""
+    (path,) = (scan.parent.parent / "analysis" / "Scan012").glob("*_recipe_*.json")
+    return {**json.loads(path.read_text()), "_name": path.name}
+
+
+def test_the_record_names_and_hashes_the_sensor_file(tmp_path, monkeypatch, helper):
+    """The ``.dat`` is in no repository, so the record identifies it; it is never copied."""
+    scan = run(monkeypatch, tmp_path, recipe())
+    record = record_of(scan)
+    assert record["recipe"]["measure"]["sensor_config"] == SENSOR
+    assert record["engine_files"] == {SENSOR: hashlib.sha256(b"licence").hexdigest()}
+    assert not list((scan.parent.parent / "analysis").rglob("*.dat"))
+    store = f"analysis/Scan012/{DEVICE}/Array2DScanAnalyzer/{DEVICE}_wavefront.h5"
+    assert store in record["outputs"]
+
+
+def test_a_missing_sensor_file_does_not_cost_the_record(tmp_path, monkeypatch, helper):
+    def missing(self, measure):
+        raise FileNotFoundError("no such sensor")
+
+    monkeypatch.setattr(helper.Engine, "files_read", missing)
+    record = record_of(run(monkeypatch, tmp_path, recipe()))
+    assert record["recipe"]["device"] == DEVICE and "engine_files" not in record
 
 
 def test_a_pooled_run_stores_what_the_serial_run_stores(
