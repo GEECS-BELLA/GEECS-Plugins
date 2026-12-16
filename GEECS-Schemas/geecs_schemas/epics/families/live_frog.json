@@ -21,7 +21,7 @@
     {"name": "raw_max", "suffix": "RawMax_RBV", "type": "readback", "label": "brightest pixel", "units": "counts", "fresh_by": "analysed"},
     {"name": "saturated_pixels", "suffix": "SaturatedPixels_RBV", "type": "readback", "label": "saturated pixels", "fresh_by": "analysed"},
     {"name": "unique_id", "suffix": "UniqueId_RBV", "type": "readback", "label": "shot id", "fresh_by": "analysed"},
-    {"name": "note", "suffix": "Note_RBV", "type": "readback", "label": "why no pulse", "text": "char_array"},
+    {"name": "note", "suffix": "Note_RBV", "type": "readback", "label": "what the retrieval says", "text": "char_array"},
     {"name": "curves", "suffix": "Curves_RBV", "type": "array", "label": "curves", "read": "on_request"},
     {"name": "curves_layout", "suffix": "CurvesLayout_RBV", "type": "readback", "label": "curves layout", "text": "char_array", "level": "expert"},
     {"name": "recipe", "suffix": "Recipe_RBV", "type": "readback", "label": "recipe", "text": "char_array"},

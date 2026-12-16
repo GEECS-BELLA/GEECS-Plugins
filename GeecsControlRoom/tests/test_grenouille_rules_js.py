@@ -143,6 +143,8 @@ const state = () => ({ pane: $("pulse-none").hidden ? null : $("pulse-none-title
   values.unique_id = 13; shot(13, null); values.note = ""; await tick(); out.unsaid = state();
   // the same id again, another frame
   values.unique_id = 14; values.analysed = 1; shot(14, 0.5); await tick(); state(); values.analysed = 2; await tick(); out.again = state().asked;
+  // another viewer's read is still held: the last shot's array, asked again until it is this one's
+  values.unique_id = 16; await tick(); out.held = state(); shot(16, 0.5); await tick(); out.heldThen = state(); await tick(); out.heldDone = state().asked;
   noSample = true; values.unique_id = 15; shot(15, 0.5); await tick(); out.noSample = state(); noSample = false;
   out.captions = $("shots").kids.map((f) => f.kids[0].textContent);
   broken = "the arrays could not be read: silent"; values.unique_id = 8; await tick(); out.silent = state(); out.silentWhy = $("pulse-none-text").textContent; broken = null; shot(8, 0.5); await tick(); out.back = state();
@@ -193,6 +195,8 @@ def test_a_shot_with_no_pulse_says_why_and_never_shows_the_last_one(page) -> Non
 @needs_node
 def test_a_repeated_shot_id_is_read_again_and_a_missing_sample_hides_no_pulse(page) -> None:  # fmt: skip
     assert page["again"] == ["/sample", "/arrays"]
+    assert page["held"]["of"] == "shot 14"
+    assert page["heldThen"]["of"] == "shot 16" and page["heldDone"] == []
     assert page["noSample"]["pane"] is None and page["noSample"]["of"] == "shot 15"
     # a trend the instance's sample does not carry says so
     assert page["captions"] == ["Pulse width, rms, fs", "Main peak, fs", "Bandwidth, nm: not in this analysis's sample"]  # fmt: skip

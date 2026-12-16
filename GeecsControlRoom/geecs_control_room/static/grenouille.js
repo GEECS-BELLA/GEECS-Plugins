@@ -160,18 +160,20 @@
   }
   async function read() {
     // an id may come again (a camera restarted): the count of frames analysed tells the two apart
-    const layout = value("curves_layout"), frame = `${value("unique_id")} ${value("analysed")}`;
+    const layout = value("curves_layout"), shot = value("unique_id"), frame = `${shot} ${value("analysed")}`;
     if (!layout || reading || document.hidden || (!why && asked === frame)) return;
     reading = true;
-    const sample = ask(box.dataset.sampleUrl).catch(() => null); // the last shots' alone: without it the pulse is drawn all the same
+    ask(box.dataset.sampleUrl).then((values) => {
+      const before = kept;
+      if (L.isSample(values)) kept = L.record(kept, values, Date.now());
+      if (kept !== before) trend();
+    }).catch(() => {}); // the last shots' alone: the pulse neither needs it nor waits for it
     try {
       const curves = await ask(box.dataset.arraysUrl), got = R.unpack(layout, (curves.arrays || {}).curves);
       if (!got) throw new Error("the curves came without the layout that explains them");
-      pulse = got; why = null; asked = frame;
+      pulse = got; why = null;
+      if (got.shot === shot) asked = frame; // the arrays are shared and held a moment: an older shot's are asked again
       draw();
-      const values = await sample, before = kept;
-      if (values && L.isSample(values)) kept = L.record(kept, values, Date.now());
-      if (kept !== before) trend();
     } catch (e) {
       why = e.message === "timed out" ? "the Control Room did not answer in time" : e instanceof TypeError ? "the Control Room did not answer" : e.message;
       draw();

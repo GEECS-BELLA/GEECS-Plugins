@@ -23,10 +23,10 @@ C = 299.792458
 #: and adds nothing to the rms width.
 FLOOR = 0.02
 
-#: A trace brighter than this fraction of its peak at the frame's edge is cut off there.
-CUT = 0.1
+#: A trace brighter than this fraction of its peak along this many pixels of the frame's edge is cut off there.
+CUT, CUT_PIXELS = 0.1, 20
 #: More than this fraction of the light outside the grid, and the pulse is too long for it.
-SPILT = 0.03
+SPILT = 0.015
 
 
 class NoTrace(ValueError):
@@ -107,9 +107,9 @@ def grid_trace(
     )  # three of the mean's own deviations
     if not a.sum() > 0:
         raise NoTrace("no trace: nothing above the background")
-    edge = max(smooth[[0, 1, -2, -1]].max(), smooth[:, [0, 1, -2, -1]].max()) - level
+    rim = np.concatenate([smooth[[0, -1]].ravel(), smooth[:, [0, -1]].ravel()]) - level
     doubts = []
-    if edge > CUT * (smooth.max() - level):
+    if (rim > CUT * (smooth.max() - level)).sum() >= CUT_PIXELS:
         doubts.append("the trace is cut off at the frame's edge")
     rows, columns = a.shape
     centre_row = a.sum(1) @ np.arange(rows) / a.sum()

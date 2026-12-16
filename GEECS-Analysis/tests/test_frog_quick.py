@@ -127,9 +127,15 @@ def test_a_trace_cut_off_or_too_long_is_said_however_well_it_fits():
     assert cut.notes == (
         "do not trust this pulse: the trace is cut off at the frame's edge",
     )
-    long = run(frame_of(gaussian(200.0)))
-    assert long.scalars["pulse_width_rms"] < 185
+    long = run(frame_of(gaussian(175.0)))
+    assert long.scalars["pulse_width_rms"] < 160
     assert "larger than the retrieval's grid" in long.notes[0]
+
+
+def test_a_spot_at_the_edge_is_no_cut_off_trace():
+    data = frame_of(gaussian(80.0)).data.copy()
+    data[:3, 300:303] = 150
+    assert not run(Frame.from_array(data)).notes
 
 
 def test_a_background_that_is_no_pulse_is_said():
