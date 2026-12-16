@@ -108,7 +108,7 @@ function cameraView(tile) {
   function status() {
     if (!raw || problem) { footer.textContent = problem || "Connecting"; return; }
     const age = GeecsCameraRules.relayFrameAge(raw, performance.now());
-    footer.textContent = (age < -1 ? "Check source clock" : age > 3 ? "Held frame" : "Frame") +
+    footer.textContent = (age < GeecsCameraRules.CLOCK_AHEAD_S ? "Check source clock" : age > GeecsCameraRules.HELD_S ? "Held frame" : "Frame") + // the pop-out's thresholds too
       " " + raw.number + " · " + age.toFixed(1) + " s" + (tile.wallGeometry ? "" : " · orientation unknown");
   }
   function levels() { lut = null; output.value = white.value + " counts"; paint(); }

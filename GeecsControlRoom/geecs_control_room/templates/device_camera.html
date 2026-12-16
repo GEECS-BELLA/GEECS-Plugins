@@ -57,7 +57,8 @@
 {% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css">{% endblock %}
 {% block body_class %}{% if request.query_params.get("window") == "1" %} popout{% endif %}{% endblock %}
 {% block header_tools %}<button class="btn sm ghost fold-all" type="button" id="fold-all" aria-controls="camera">Collapse all</button>
-<button class="btn sm ghost fit-window" type="button" id="fit-window" title="size this window to what it shows">Fit window</button>
+<button class="btn sm ghost fit-window" type="button" id="fit-window" title="size this window to the image at its current zoom, up to the screen size">Fit window</button>
+<button class="btn sm ghost image-only" type="button" id="image-only" title="only the image, filling this window (H; Esc or H to come back)" aria-keyshortcuts="H">Hide controls</button>
 <button class="btn sm ghost pop-out" type="button" id="pop-out" data-url="{{ root }}/device/camera/{{ name | urlencode }}?window=1" title="this camera alone, in a small window of its own">Pop out</button>{% endblock %}
 {% block kind_component %}
 {# every crosshair role the page draws itself, off the rail #}
@@ -116,13 +117,15 @@
         <span class="eyebrow">image</span>
         <label class="dim raw-toggle" title="Show the full-resolution sensor frame, at most 2 frames/s"><input type="checkbox" id="raw-mode" {% if not relay %}disabled{% endif %} autocomplete="off"> Raw</label>
         <span class="mono dim" id="raw-note"></span>
-        <span class="mono dim" id="zoom-level"></span>
+        <span class="mono dim" id="zoom-level" title="the zoom: scroll on the image to zoom, drag to pan, double-click to fit"></span>
         <button class="btn sm ghost" type="button" id="zoom-fit">Fit</button>
         <button class="btn sm ghost" type="button" id="zoom-one">1:1</button>
-        <button class="btn sm ghost" type="button" id="image-fullscreen" title="Full screen (F)">Full screen</button>
+        <button class="btn sm ghost" type="button" id="image-fullscreen" title="the image alone, filling the monitor (F; Esc to come back)" aria-keyshortcuts="F">Full screen</button>
         <span class="mono dim" id="fps"></span>
       </header>
       <div class="viewport" id="viewport" {% if not relay %}hidden{% endif %}><canvas id="image" aria-label="live camera image"></canvas><span class="mono cursor-read" id="cursor"></span></div>
+      <span class="chip image-state" id="image-state" data-state="unknown" role="status" hidden></span>
+      <button class="btn sm show-controls" type="button" id="show-controls" title="the controls back (H or Esc)" aria-keyshortcuts="H Escape">Show controls</button>
       <div class="state" data-state="error" id="image-error" {% if relay %}hidden{% endif %}><div class="t">{{ 'No frame' if relay else 'image unavailable' }}</div><div class="m mono" id="image-error-text">{% if not relay %}No frame relay is configured for {{ name }}.{% endif %}</div></div>
     </article>
 {% block lineouts %}{# the lineouts and histogram; a kind whose family has none of their roles leaves them out (device_wavefront.html) #}

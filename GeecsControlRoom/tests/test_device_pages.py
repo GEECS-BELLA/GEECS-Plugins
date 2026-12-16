@@ -518,7 +518,10 @@ def test_a_cameras_crosshairs_are_its_own_groups_on_a_compact_rail(settings: Set
     # every group folds, open at load, and so do the readings: the family's, the crosshair's and the page's own
     for fold in ('<details class="group fold" data-roles=', 'data-title="Acquisition" data-hue="1" open>', '<details class="group fold crosshair" data-hue="3" data-crosshair="1" open>', '<details class="group fold camera-roi" data-hue="4" open>', '<details class="group fold display" data-hue="5" hidden open>', '<details class="fold stats" open>'):  # fmt: skip
         assert fold in html, fold
-    assert re.search(r'id="heartbeat">[^<]*</span>\s*<button class="btn sm ghost fold-all" type="button" id="fold-all" aria-controls="camera">Collapse all</button>\s*<button class="btn sm ghost fit-window" type="button" id="fit-window"[^>]*>Fit window</button>\s*<button class="btn sm ghost pop-out" type="button" id="pop-out" data-url="/device/camera/Cam1\?window=1"[^>]*>Pop out</button>\s*</header>', html)  # fmt: skip
+    assert (
+        '<button class="btn sm show-controls" type="button" id="show-controls"' in html
+    )  # image-only's way back, over the image
+    assert re.search(r'id="heartbeat">[^<]*</span>\s*<button class="btn sm ghost fold-all" type="button" id="fold-all" aria-controls="camera">Collapse all</button>\s*<button class="btn sm ghost fit-window" type="button" id="fit-window"[^>]*>Fit window</button>\s*<button class="btn sm ghost image-only" type="button" id="image-only"[^>]*>Hide controls</button>\s*<button class="btn sm ghost pop-out" type="button" id="pop-out" data-url="/device/camera/Cam1\?window=1"[^>]*>Pop out</button>\s*</header>', html)  # fmt: skip
     # the pop-out window is the same page with `popout` on <body>
     with _room(settings) as c:
         assert (
@@ -539,3 +542,42 @@ def test_a_cameras_crosshairs_are_its_own_groups_on_a_compact_rail(settings: Set
     assert (
         '<select id="cmap"></select>' in html
     )  # the palettes are every viewer's one list (frame-viewer.js's PALETTES), filled by the page
+
+
+def test_every_camera_page_key_is_named_on_its_control(
+    settings: Settings, folder: Path
+) -> None:
+    """Each key camera.js answers (F, H, Esc) is on a control as ``aria-keyshortcuts`` and in its tooltip; the zoom readout's tooltip lists the mouse."""
+    script = (
+        Path(__file__).resolve().parents[1] / "geecs_control_room/static/camera.js"
+    ).read_text()
+    keys = {k.capitalize() for k in re.findall(r'key === "(\w+)"', script)}
+    assert keys == {
+        "F",
+        "H",
+        "Escape",
+    }  # a new key: name it on its control, and in the user doc's table
+    with _room(settings) as c:
+        html = c.get("/device/camera/Cam1").text
+    named: set[str] = set()
+    for button in re.findall(r"<button [^>]*>", html):
+        shortcuts, title = (
+            re.search(r'aria-keyshortcuts="([^"]*)"', button),
+            re.search(r'title="([^"]*)"', button),
+        )
+        for key in shortcuts[1].split() if shortcuts else []:
+            named.add(key)
+            word = "Esc" if key == "Escape" else key
+            assert title and re.search(rf"[(;] ?(\w+ or )?{word}\b", title[1]), (
+                key,
+                button,
+            )  # "(F; …", "(H or Esc)"
+    assert named == keys
+    doc = (
+        Path(__file__).resolve().parents[2] / "docs/web_services/control_room.md"
+    ).read_text()
+    assert all(
+        f"| **{'Esc' if k == 'Escape' else k}** |" in doc for k in keys
+    )  # and in the user doc's table
+    readout = re.search(r'id="zoom-level" title="([^"]*)"', html)
+    assert readout and all(w in readout[1] for w in ("scroll", "drag", "double-click"))

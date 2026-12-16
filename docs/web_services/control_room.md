@@ -313,8 +313,41 @@ camera). It has no Operator box: it writes under the name on the main
 page. The zoom buttons never move the window: size it by its corner, or
 zoom the image with the scroll wheel (or 1:1) to the size you want and
 press **Fit window** to fit the window around the image at that zoom, up
-to the available screen size. Use **Full screen** or **F** to fill the
-monitor with the image. Escape returns to the camera page.
+to the available screen size. After **1:1**, or Fit window on an image
+you had zoomed or panned, it stays centred at that zoom as the window
+changes, until you pan, zoom, press **Fit** or hide the controls. Use **Full screen** or **F** to fill the
+monitor with the image; **Esc** leaves full screen.
+
+**Hide controls** (or **H**) in a pop-out leaves only the image, filling the
+window: every header, the rail, the readings and the plots go out of sight,
+and the image keeps its crosshairs, ROI and cursor readout. Size the window
+by its corner, tile several on a monitor, or press **F** for full screen.
+With the header gone, the image's edge shows its state, and a chip in its
+corner says why whenever it is not green: green while frames arrive from a
+live camera; amber with no frame yet, a frame held more than 3 s (the camera
+wall's threshold too), the camera's clock ahead, or the camera not live; red
+when the page has no frame, the camera is in error or a setting is in alarm.
+Nothing you do on the image writes to the camera while the controls are
+hidden: a click does not move the lineout cursor, and a drag on a crosshair or
+the ROI pans the image. **H** or **Escape** brings the controls back, as does the **Show
+controls** button in the image's corner while the pointer is over it. A
+pop-out always opens with its controls.
+
+**Keys and mouse.** Hovering a button shows what it does, and its key if it
+has one; hovering the zoom readout lists the mouse actions. Keys do nothing
+while a field, checkbox or list has focus: click the image first.
+
+| Key or action | Where | Does |
+|---|---|---|
+| **F** | camera page, pop-out | full screen: the image alone, filling the monitor |
+| **Esc** | full screen | leaves full screen |
+| **H** | pop-out | hides the controls, or brings them back |
+| **Esc** | pop-out, controls hidden | brings the controls back |
+| scroll on the image | image | zooms about the pointer (on the camera page, scrolling out after **1:1** returns to Fit) |
+| drag the image | image | pans (a press that moves less than 4 px is a click) |
+| double-click the image | image | fits the image to the window (as **Fit**) |
+| click the image | image, lineouts open, controls not hidden | moves the lineout cursor (written to the camera) |
+| drag a crosshair's centre, or an edge or corner of the analysis ROI (while shown) | image, controls not hidden | moves it; written to the camera when you let go |
 
 The colour maps are every camera viewer's, opening on grey: the perceptual
 maps, GEECSplotter's LabVIEW tables (*enhance low*, *white–blue–yellow*) and

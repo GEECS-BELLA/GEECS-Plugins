@@ -88,3 +88,36 @@ html:has(body.kit #camera){scrollbar-gutter:stable}
 .kit.popout #camera .panel.image {flex:1;min-height:0;display:flex;flex-direction:column}
 .kit.popout #camera .viewport {flex:1;min-height:0;height:auto;max-height:none;width:100%}
 .kit #camera .viewport:fullscreen {width:100vw;height:100vh;max-height:none}
+/* The pop-out's image-only mode (H; `image-only` on <body>): the image alone, filling the window. Every header,
+   the rail, the readings, the alarms and the plots are out of sight; the image's edge carries its state instead
+   (camera.js's `data-edge`, camera_rules.js's imageEdge: the kit's ok / degraded / failed colours) with a chip of its
+   words, so a frozen frame never passes for a live one. The way back, besides H and Esc, appears in a corner while
+   the pointer is over the image panel. */
+.kit:not(.popout) #image-only,.kit #show-controls{display:none}
+.kit.popout.image-only main.device{padding:0}
+.kit.popout.image-only main.device > article.panel{border:0;border-radius:0;box-shadow:none}
+.kit.popout.image-only main.device > article.panel > header,
+.kit.popout.image-only #camera .panel-rail,
+.kit.popout.image-only #camera details.stats,
+.kit.popout.image-only #camera .alarms,
+.kit.popout.image-only #camera .panel.image > header,
+.kit.popout.image-only #camera #plots{display:none}
+.kit.popout.image-only #camera{grid-template-columns:minmax(0,1fr);padding:0;gap:0}
+.kit.popout.image-only #camera .pane{gap:0}
+.kit.popout.image-only #camera .panel.image{border:0;border-radius:0;box-shadow:none}
+.kit.popout.image-only #camera .panel.image{position:relative}
+/* the edge on a layer above the image, so a zoomed or panned image never covers it */
+.kit.popout.image-only #camera .viewport{border-radius:0}
+.kit.popout.image-only #camera .viewport::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 3px var(--muted)}
+.kit.popout.image-only #camera .viewport[data-edge="ok"]::after{box-shadow:inset 0 0 0 3px var(--ok)}
+.kit.popout.image-only #camera .viewport[data-edge="degraded"]::after{box-shadow:inset 0 0 0 3px var(--warn)}
+.kit.popout.image-only #camera .viewport[data-edge="failed"]::after{box-shadow:inset 0 0 0 3px var(--crit)}
+/* its words (the kit's chip: a dot and a word) while the image is not fine, never on colour alone */
+.kit #image-state{display:none}
+.kit.popout.image-only #image-state:not([hidden]){display:inline-flex;position:absolute;top:10px;left:10px;z-index:1}
+/* the way back: on the image panel, outside the image box (a click on it never reaches the image), shown on hover */
+.kit.popout.image-only #show-controls{display:block;position:absolute;top:10px;right:10px;z-index:1;opacity:0;transition:opacity .15s}
+.kit.popout.image-only #camera .panel.image:hover #show-controls,.kit.popout.image-only #show-controls:focus-visible{opacity:.9}
+.kit.popout.image-only #camera .pane,.kit.popout.image-only #camera .panel.image{height:100%}
+.kit.popout.image-only #camera .panel.image > .state{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;margin:0;border-radius:0}
+.kit.popout.image-only #camera .pane>.panel.image{align-self:stretch;width:100%;max-width:none}

@@ -832,15 +832,28 @@ the role tables out of sight, every fold but Acquisition closed; it writes
 under the shared operator name, `device_writes.js` following the main
 page's changes through the `storage` event; the zoom buttons never move
 its window, only the operator and its Fit window do: shown there alone, it
-uses one resize request to fit the image at its current zoom. The rail width and
-header height stay fixed. Full screen (F) expands the image alone. The kit's
+uses one resize request to fit the image at its current zoom; after 1:1, or Fit window from a zoomed or panned view, the image stays centred at that zoom as the window changes (camera.js's `sizedAt`), until a pan, a wheel zoom, Fit or Hide controls. The rail width and
+header height stay fixed. Full screen (F) expands the image alone. Hide
+controls (H; `image-only` on <body>, never remembered) leaves the image
+alone filling the window. The image's edge (a layer above the canvas) and
+a kit chip of its words then carry its state (`camera_rules.js`'s
+`imageEdge`, `{state, why}`: failed on the page's no-frame panel, the camera
+failed or a role in alarm, as the header shows them; degraded with no frame,
+a held frame or a clock ahead (`frameAgeWords`, whose `HELD_S` and
+`CLOCK_AHEAD_S` the camera wall shares), an unknown age, or a camera not ok;
+judged with the frame rate). The mode is view-only: lineout clicks
+are ignored, and the crosshairs and the analysis ROI are drawn but never
+dragged (a refusal could not be shown). The way back (H, Esc, or Show controls on the image panel, outside
+the image box so its clicks never reach the image) takes the focus back to
+Hide controls. A wavefront page's typed `?window=1` keeps its view picker
+(its Pop out button points at the camera route). The kit's
 five group hues distinguish control groups across all themes. The group hues and the pop-out's one open group (Acquisition) key on the
 family's group titles (`data-title`): a family that renames a group gets the
 muted hue and a closed group, nothing worse. Every other panel page keeps the dot and word. The rail skips a group without `data-roles` (a page's own group
 beside the panel's). The rail-and-pane grid (class `camera`) and the
 readings strip are `device.css`'s; `camera.css` is the camera page's alone.
 The screen renderer draws its controls with this rail too, and a `group`
-widget draws one of these panels' groups whole (§ "Rules that hold here").
+widget draws one of these panels' groups whole (§ "Rules that hold here"). Every key and mouse action is in the user doc's camera table; each key is also in its button's `title` and `aria-keyshortcuts` (pinned by `test_device_pages.py`), the zoom's mouse actions in the zoom readout's `title`.
 
 ## The setpoint control
 
