@@ -42,6 +42,7 @@ class ResidentWaveKit(HasoWaveKit):
         self._process: Optional[subprocess.Popen] = None
         self._answers: queue.Queue = queue.Queue()
         self._said: deque[str] = deque(maxlen=20)
+        self._sensor_files: dict[str, Path] = {}
 
     def __getstate__(self) -> dict:
         """Refused: a running process cannot travel to a pool worker."""
@@ -63,6 +64,12 @@ class ResidentWaveKit(HasoWaveKit):
             process.wait(wait)
         except subprocess.TimeoutExpired:
             logger.warning("the WaveKit worker (pid %d) has not ended", process.pid)
+
+    def sensor_file(self, sensor_config: str) -> Path:
+        """Looked for once: a share that hangs later must not hold the caller up."""
+        if sensor_config not in self._sensor_files:
+            self._sensor_files[sensor_config] = super().sensor_file(sensor_config)
+        return self._sensor_files[sensor_config]
 
     def _reference_slopes(self, pixels, params: dict) -> Path:
         """The reference's slopes; only the newest are kept, for a process that runs for weeks."""

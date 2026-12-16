@@ -9,7 +9,9 @@ Imagine Optic's WaveKit. `geecs_live_analysis/wavefront/ioc.py` builds it and
 stamp. A frame with no wavefront (dark, refused by WaveKit) posts NaN in every
 map and number, never the last one again, and says why in `LastError_RBV`. The
 newest frame wins: one that arrives while another is computed replaces the one
-waiting, counted in `Dropped_RBV`.
+waiting, counted in `Dropped_RBV`. A frame that takes longer than every
+limit (a hung data share) ends the IOC, which its container restarts: the
+records never hold an old wavefront as if it were new.
 
 **The same numbers as a scan's analysis.** The engine is the `haso` measure with
 `lift: false` (the live records) or `true` (`Lift:`). A recipe with the same
@@ -67,7 +69,7 @@ process of its own, so the live records go on.
 | `Background:State_RBV`, `Reference:State_RBV` | mbbi: None / Grabbing / Held | |
 | `Background:Taken_RBV`, `Reference:Taken_RBV` | long string | when, and of how many frames |
 | `SettingsRevision_RBV` | longin | counts every change of a setting, a background or a reference since the start |
-| `SettingsError_RBV` | long string | why the last put was not taken, or a grab not kept. The setting then reads what runs, not what was put |
+| `SettingsError_RBV` | long string | why the last put was not taken, or a grab not kept. The setting then reads what runs, not what was put, and a monitor sees neither: a client that puts watches this record, or reads the setting back |
 
 A put completes once it is taken: the next frame started runs with it. A
 background or reference is kept with its sensor, and one another sensor left

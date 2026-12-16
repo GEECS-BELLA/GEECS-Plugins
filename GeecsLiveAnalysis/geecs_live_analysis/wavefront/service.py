@@ -13,6 +13,7 @@ import json
 import logging
 import math
 import os
+import re
 import tempfile
 import threading
 import time
@@ -23,7 +24,7 @@ from typing import Optional
 import numpy as np
 from geecs_analysis.measures.haso import HasoFilters, HasoMask, HasoSpec, haso
 from geecs_data_utils.frames import Frame
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from geecs_live_analysis.analysis import RawFrame
 from geecs_live_analysis.wavefront.config import WavefrontConfig
@@ -143,7 +144,8 @@ class Store:
         self.folder.mkdir(parents=True, exist_ok=True)
         for left in self.folder.glob(".*.part"):  # a write a stop cut short
             left.unlink(missing_ok=True)
-        self._lock = threading.RLock()
+        #: Held for every change; a reader that must show one state holds it too.
+        self.lock = threading.RLock()
         #: Counts every change of the settings or of a held frame since the start.
         self.revision = 0
         self.settings = self._read_settings()
@@ -193,7 +195,7 @@ class Store:
 
     def change(self, **values) -> Settings:
         """Take and keep new settings; a value the model refuses changes nothing."""
-        with self._lock:
+        with self.lock:
             new = Settings.model_validate({**self.settings.model_dump(), **values})
             text = json.dumps(new.model_dump(), indent=1).encode()
             self._replace(self.folder / "settings.json", lambda out: out.write(text))
@@ -203,7 +205,7 @@ class Store:
 
     def held(self) -> Held:
         """The settings and the frames of now, together."""
-        with self._lock:
+        with self.lock:
             return Held(self.settings, self.frames, self.revision)
 
     def keep_frame(self, name: str, frame: np.ndarray, taken: str) -> None:
@@ -212,7 +214,7 @@ class Store:
         frame = frame.astype(np.float32)
         kept = {"frame": frame, "taken": taken, "sensor": self.sensor}
         self._replace(path, lambda out: np.savez(out, **kept))
-        with self._lock:
+        with self.lock:
             self.frames = {**self.frames, name: frame}
             self.taken = {**self.taken, name: taken}
             self.revision += 1
@@ -220,7 +222,7 @@ class Store:
     def drop_frame(self, name: str) -> None:
         """Forget a background or reference."""
         (self.folder / f"{name}.npz").unlink(missing_ok=True)
-        with self._lock:
+        with self.lock:
             self.frames = {k: v for k, v in self.frames.items() if k != name}
             self.taken = {k: v for k, v in self.taken.items() if k != name}
             self.revision += 1
@@ -254,12 +256,25 @@ def light_of(frame: np.ndarray, config: WavefrontConfig) -> tuple[int, int, floa
 
 
 def reason(exc: Exception) -> str:
-    """An exception in a line: its first, and the last, where the SDK says why."""
+    """An exception in a line a record holds: the SDK's own words before ours.
+
+    They are the last line of a worker's traceback; what is cut off at the
+    record's end is then the least of it.
+    """
+    if isinstance(exc, ValidationError):
+        return "; ".join(error["msg"] for error in exc.errors())
     lines = [line.strip() for line in str(exc).splitlines() if line.strip()]
     if not lines:
         return type(exc).__name__
-    said = lines[0] if len(lines) == 1 else f"{lines[0]} [{lines[-1]}]"
-    return f"{type(exc).__name__}: {said}"
+    if len(lines) == 1:
+        return f"{type(exc).__name__}: {lines[0]}"
+    return f"{_sdk_words(lines[-1])} ({lines[0]})"
+
+
+def _sdk_words(line: str) -> str:
+    """The last sentence quoted in WaveKit's nested exceptions, else the line as it is."""
+    said = re.findall(r"""b['"](.*?)['"]\)""", line)
+    return said[-1].split("\\n")[-1] if said else line
 
 
 def compute(
@@ -300,10 +315,14 @@ def compute(
             )
     except Exception as exc:  # one bad frame must not stop the IOC
         error = reason(exc)
-        if error != _logged.get(lift):  # in full once, until another takes its place
+        # In full once, until another fault or a good frame: the light's numbers,
+        # in brackets, differ from frame to frame.
+        fault = error.split(" (")[0]
+        if fault != _logged.get(lift):
             log.exception("frame %d%s", frame.unique_id, ", LIFT" if lift else "")
-            _logged[lift] = error
+            _logged[lift] = fault
         return Wavefront(*head, error=error, revision=held.revision)
+    _logged.pop(lift, None)
     maps = {"processed": measured.frame.data}
     maps.update({name: measured.extras[name].data for name in MAPS[1:]})
     return Wavefront(
@@ -316,7 +335,7 @@ def compute(
     )
 
 
-#: The last error logged in full, live and LIFT apart.
+#: The fault last logged in full, live and LIFT apart.
 _logged: dict[bool, str] = {}
 
 

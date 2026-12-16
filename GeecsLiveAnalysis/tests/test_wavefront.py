@@ -11,6 +11,7 @@ from conftest import COLS, ROWS, ramp
 from geecs_data_utils.testing import fake_himg_header
 
 from geecs_live_analysis.analysis import RawFrame
+from geecs_live_analysis.ioc import fit_text
 from geecs_live_analysis.wavefront.__main__ import Host
 from geecs_live_analysis.wavefront.config import load_wavefront_config, sensor_header
 from geecs_live_analysis.wavefront.service import (
@@ -162,7 +163,7 @@ def test_a_frame_wavekit_refuses_is_that_frames_error(host):
     host.live_once(raw(bad, 1))
     host.live_once(raw(ramp(), 2))
     failed, good = host.records.live
-    assert "WaveKitError" in failed.error and not failed.maps
+    assert "Spot tracker failed" in failed.error and not failed.maps
     assert np.isnan(failed.rms) and good.maps
 
 
@@ -252,8 +253,13 @@ def test_an_error_keeps_the_sdks_own_words(host):
     bad = ramp().astype(np.uint16)
     bad[0, 0] = 666
     host.live_once(raw(bad))
-    assert "Spot tracker failed" in host.records.live[-1].error
+    shown = fit_text(host.records.live[-1].error)
+    assert shown.startswith("RuntimeError: Spot tracker failed")
     assert reason(MemoryError()) == "MemoryError"
+    nested = (
+        "failed. light\nException: ('io', Exception('IO', b'Error type x.\\\\nWhy.'))"
+    )
+    assert reason(ValueError(nested)) == "Why. (failed. light)"
 
 
 def test_a_frame_says_which_settings_made_it(host):
@@ -274,3 +280,41 @@ def test_a_write_cut_short_leaves_nothing_behind(tmp_path):
 def test_an_edge_that_is_no_number_is_refused(tmp_path):
     with pytest.raises(ValueError):
         Store(tmp_path).change(left=float("nan"))
+
+
+def test_one_fault_is_logged_in_full_once_until_a_good_frame(host, caplog):
+    bad = ramp().astype(np.uint16)
+    bad[0, 0] = 666
+    for n, level in enumerate((1, 2, 0, 3)):  # the light differs, the fault does not
+        frame = bad.copy() if level else ramp().astype(np.uint16)
+        frame[1, 1 : 1 + level] = 666
+        host.live_once(raw(frame, n))
+    assert sum(r.exc_info is not None for r in caplog.records) == 2
+
+
+def test_a_clear_that_fails_is_said(host, monkeypatch):
+    host.store.keep_frame("background", ramp().astype(float), "then")
+
+    def refuse(name):
+        raise OSError("Read-only file system")
+
+    monkeypatch.setattr(host.store, "drop_frame", refuse)
+    host.clear("background")
+    assert "background was not cleared: Read-only" in host.records.said[-1]
+
+
+def test_a_frame_past_every_limit_ends_the_ioc(host):
+    """The worker's timeout cannot see a wait in this process: the watch does."""
+    ended = threading.Event()
+    host._since["live"] = time.monotonic() - 1e4
+    assert host.stuck(time.monotonic()) == "live"
+    host.run(ended.set)
+    assert ended.wait(5)
+    host.slot.close()
+
+
+def test_a_frame_never_looks_at_the_share_itself(host):
+    host.live_once(raw(ramp(), 1))
+    (host.config.wavekit.root / "configs" / "WFS_8244.dat").unlink()
+    host.live_once(raw(ramp(), 2))
+    assert host.records.live[-1].maps

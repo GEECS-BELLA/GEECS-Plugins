@@ -77,7 +77,7 @@ class Group:
         )
         self.revision = builder.longIn(f"{p}Revision_RBV", initial_value=0, **FRAME)
         self.error = builder.longStringIn(
-            f"{p}LastError_RBV", initial_value="", length=TEXT
+            f"{p}LastError_RBV", initial_value="", length=TEXT, TSE=-2
         )
         self.x = builder.longIn(f"{p}MapX_RBV", initial_value=self.columns)
         self.y = builder.longIn(f"{p}MapY_RBV", initial_value=self.rows)
@@ -106,7 +106,7 @@ class Group:
         self.time.set(result.elapsed_ms, timestamp=stamp)
         self.valid.set(int(good), timestamp=stamp)
         self.revision.set(result.revision, timestamp=stamp)
-        self.error.set(fit_text(result.error))
+        self.error.set(fit_text(result.error), timestamp=stamp)
         # Last: a client that sees the id finds the frame's other records posted.
         self.unique_id.set(result.unique_id, timestamp=stamp)
 
@@ -204,9 +204,13 @@ class WavefrontRecords:
                 self.settings[name].set(self._shown(name), process=False)
             else:
                 self.setting_error.set("")
-            self.settings_revision.set(self.store.revision)
+            self._show_revision()
 
         return take
+
+    def _show_revision(self) -> None:
+        with self.store.lock:  # two threads change it: never the older number last
+            self.settings_revision.set(self.store.revision)
 
     def _shown(self, name: str):
         """A setting as its record holds it: a pupil's edge clamped to the sensor."""
@@ -242,7 +246,7 @@ class WavefrontRecords:
         held = name in self.store.frames
         state.set(1 if grabbing else 2 if held else 0)
         taken.set(fit_text(self.store.taken.get(name, "")))
-        self.settings_revision.set(self.store.revision)
+        self._show_revision()
 
     # ---------------------------------------------------------------------- LIFT
     def _lift(self, builder) -> None:
