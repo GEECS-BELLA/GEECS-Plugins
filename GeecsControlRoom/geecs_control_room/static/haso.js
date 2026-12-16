@@ -132,6 +132,7 @@
     if (got && spotsShown()) text = got.step > 1 ? `brightest of each ${got.step} × ${got.step} pixels` : `${got.nx} × ${got.ny} pixels`;
     else if (got) {
       text = `${lift ? "LIFT, " : ""}shot ${got.shot}, ${got.nx} × ${got.ny}`;
+      if (value(lift ? "lift_unique_id" : "unique_id") === got.shot) text += R.settingsWord(value(lift ? "lift_revision" : "revision"), value("settings_revision"));
       const rms = value(lift ? "lift_rms" : "rms"), pv = value(lift ? "lift_pv" : "pv");
       if (lift && value("lift_unique_id") === got.shot && typeof rms === "number" && typeof pv === "number") text += `, RMS ${R.num(rms, 3)}, peak to valley ${R.num(pv, 3)} um`;
     }

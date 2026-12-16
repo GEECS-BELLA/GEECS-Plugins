@@ -517,7 +517,8 @@ directory (`/device/haso/<name>`). It opens on the **processed phase**, live.
   takes several seconds. Press **Compute LIFT**; the page counts the seconds
   and shows it when it is done, and the live map goes on meanwhile. The
   choice says which shot it is of. **Keep recomputing** goes on to the
-  newest shot each time. A sensor without LIFT has none of this.
+  newest shot each time. A map computed before the last change of a setting
+  says "with earlier settings". A sensor without LIFT has none of this.
 - **Pupil**: tick *use only this area*, then type its four edges in
   millimetres (Enter writes) or drag the box, its edges or its corners on
   the map. Nothing is written until you let go.

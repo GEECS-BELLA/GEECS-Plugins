@@ -416,6 +416,7 @@ def test_the_haso_camera_is_the_camera_chain_less_its_display_chain() -> None:
 _WAVEFRONT = {
     "PhaseMap_RBV", "RawPhaseMap_RBV", "IntensityMap_RBV", "SlopesXMap_RBV", "SlopesYMap_RBV",
     "PhaseRms_RBV", "PhasePv_RBV", "Valid_RBV", "UniqueId_RBV", "AnalysisTime_RBV", "MapX_RBV", "MapY_RBV",
+    "Revision_RBV",
 }  # fmt: skip
 
 
@@ -432,7 +433,7 @@ def test_the_live_wavefront_family_is_the_contracts_records() -> None:
         "Lift:Compute", "Lift:Follow", "Lift:State_RBV", "Lift:LastError_RBV",
         "Pupil:Enable", "Pupil:Left", "Pupil:Right", "Pupil:Top", "Pupil:Bottom",
         "Remove:TiltX", "Remove:TiltY", "Remove:Curvature", "Remove:Astigmatism0", "Remove:Astigmatism45",
-        "GrabFrames", "SettingsError_RBV",
+        "GrabFrames", "SettingsError_RBV", "SettingsRevision_RBV",
         "Received_RBV", "Dropped_RBV", "Analysed_RBV", "Connected_RBV", "StreamStatus_RBV",
         "LastError_RBV", "Stream_RBV", "Core_RBV", "SensorConfig_RBV",
     }  # fmt: skip
@@ -446,7 +447,7 @@ def test_the_live_wavefront_family_is_the_contracts_records() -> None:
     assert not [n for n, r in lift.items() if r.type == "counter" or r.fresh_by]
     assert {r.name for r in wave.roles if r.type == "counter"} == {"received", "analysed"}  # fmt: skip
     # every live number is judged by the frames analysed
-    for name in ("rms", "pv", "valid", "unique_id", "analysis_time", "light", "raw_max", "saturated"):  # fmt: skip
+    for name in ("rms", "pv", "valid", "unique_id", "analysis_time", "light", "raw_max", "saturated", "revision"):  # fmt: skip
         assert by_name[name].fresh_by == "analysed", name
     # each live map has LIFT's twin of the same name, label and units
     for role in maps:

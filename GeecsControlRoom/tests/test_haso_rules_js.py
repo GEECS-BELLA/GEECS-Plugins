@@ -48,6 +48,9 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ("point: a map's, in mm", "pointText", [[6.91, 5.1219], "mm", -0.00312, "um"], "6.91, 5.12 mm: -0.00312 um"),
     ("point: outside the pupil", "pointText", [[1, 1], "mm", None, "um"], "1.00, 1.00 mm: outside the pupil"),
     ("point: the spots', in pixels", "pointText", [[2048.6, 1500], "px", 77, "counts"], "2048, 1500 px: 77 counts"),
+    ("settings: the map's are the ones now", "settingsWord", [4, 4], ""),
+    ("settings: changed since the map", "settingsWord", [3, 4], ", with earlier settings"),
+    ("settings: unread, nothing claimed", "settingsWord", [None, 4], ""),
     ("bar: lowest at the foot", "gradient", [[[0, "a"], [0.5, "b"], [1, "c"]]], "linear-gradient(to top, a 0%, b 50%, c 100%)"),
 ]  # fmt: skip
 

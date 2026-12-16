@@ -132,6 +132,9 @@
     return error || (last ? `The last took ${last}.` : "Finer than the live map, and slower: several seconds a shot.");
   }
 
+  // Beside a map computed before the last change of a setting: LIFT's can be many seconds old.
+  const settingsWord = (made, now) => (finite(made) && finite(now) && made !== now ? ", with earlier settings" : "");
+
   // The colour bar, lowest at the foot, from the stops Plotly or a raster is given.
   const gradient = (scale) => `linear-gradient(to top, ${scale.map(([t, colour]) => `${colour} ${t * 100}%`).join(", ")})`;
   // The point's words: where it is and its value ("outside the pupil" where a map has none).
@@ -140,7 +143,7 @@
     return `${at}: ${value === null ? none : `${num(value)} ${units}`}`;
   }
 
-  Object.assign(rules, { num, SPOTS, EDGES, roleOf, rangedAs, decode, linesAt, inside, boxOf, dragBox, boxWrites, wholeSensor, notices, noWavefront, noLift, liftLabel, liftLine, gradient, pointText });
+  Object.assign(rules, { num, SPOTS, EDGES, roleOf, rangedAs, decode, linesAt, inside, boxOf, dragBox, boxWrites, wholeSensor, notices, noWavefront, noLift, liftLabel, liftLine, settingsWord, gradient, pointText });
 })(
   typeof module === "object" ? module.exports : (window.GeecsHasoRules = {}),
   typeof module === "object" ? require("./camera_rules.js") : window.GeecsCameraRules,
