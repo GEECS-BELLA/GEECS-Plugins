@@ -19,6 +19,8 @@
 /* a switch and its words on one line */
 .kit .haso .panel-rail .field>label:has(>input[type="checkbox"]){display:flex;align-items:center;gap:6px;min-height:1.6em}
 .kit .haso .panel-rail details.group.fold{padding:0 8px 8px}
+/* the last write's outcome stays in sight at the foot of the window: the rail is longer than it, and a drag is on the map */
+.kit .haso .panel-rail>#write-out:not(:empty){position:sticky;bottom:0;z-index:1;padding:8px;background:var(--surface);border-top:1px solid var(--line)}
 .kit .haso .panel-rail .ro{font-size:12px;overflow-wrap:anywhere}
 /* Notices: what is wrong and what to do, above the numbers. A dot and words; the wash is its state's. */
 .kit .haso .notices{display:flex;flex-direction:column;gap:6px}
@@ -35,7 +37,8 @@
 .kit .haso .view-pick .seg[hidden]{display:none}
 .kit .haso .panel.map header .hold{display:inline-flex;align-items:center;gap:4px;font-size:12px}
 .kit .haso .panel.map header .hold[hidden]{display:none}
-.kit .haso .panel.map header .mono:empty{display:none}
+/* what the map is of has a line of its own, always there: its words come and go and the map stays where it is */
+.kit .haso .panel.map header .mono{order:1;flex:1 0 100%;min-height:1.5em}
 .kit .haso .panel.map header .chip{margin-left:auto}
 /* The map and its bar side by side; a pane with words covers both, so a state never moves the page. */
 .kit .haso .stage{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 72px;background:var(--surface-2)}
