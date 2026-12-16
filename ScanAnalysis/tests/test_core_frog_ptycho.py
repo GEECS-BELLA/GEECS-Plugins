@@ -27,7 +27,7 @@ from geecs_schemas.analysis import AnalysisRecipe
 import scan_analysis.base as base
 from scan_analysis.core_analyzer import CoreScanAnalyzer
 from scan_analysis.core_sink import shot_table_path
-from geecs_data_utils.io.shot_traces import read_text_table, trace_device
+from geecs_data_utils.io.shot_traces import column_name, read_text_table, trace_device
 
 _HELPER = Path(__file__).parents[2] / "GEECS-Analysis" / "tests" / "synthetic_frog.py"
 _spec = importlib.util.spec_from_file_location("synthetic_frog", _HELPER)
@@ -151,16 +151,23 @@ def test_every_shot_is_retrieved_and_the_compressor_is_fitted(
     assert np.allclose(fwhm[0::2], fwhm[1::2], rtol=0.02)
     assert np.ptp(fwhm[0::2]) > 2.0
     lineouts = pd.read_csv(shot_table_path(scan / "FROG" / "Scan001_FROG_001.npy", 1, "retrieved_lineouts"), sep="\t")  # fmt: skip
-    assert {"temporal_intensity", "spectral_phase"} <= set(lineouts.columns)
+    # the legacy layout, which frog_spectral_phase recipes read by position
+    assert list(lineouts.columns) == [
+        "time_fs", "temporal_intensity", "temporal_phase", "wavelength_nm",
+        "spectral_intensity", "spectral_phase", "power_tw_per_j",
+    ]  # fmt: skip
 
     # The per-shot tables under analysis/, as the portal's reader sees them.
     day = scan.parent.parent
     for folder, columns in (
         (
             "FROG-spectrum",
-            ("wavelength_nm", "spectral_intensity", "spectral_phase_rad"),
+            ("wavelength [nm]", "spectral_intensity [norm.]", "spectral_phase [rad]"),
         ),
-        ("FROG-temporal", ("time_fs", "power_tw_per_j_TW/J", "temporal_phase_rad")),
+        (
+            "FROG-temporal",
+            ("time [fs]", "power_tw_per_j [TW/J]", "temporal_phase [rad]"),
+        ),
     ):
         device = trace_device(scan, f"analysis:{folder}")
         assert device.kind and device.channels == columns[1:]
@@ -170,6 +177,8 @@ def test_every_shot_is_retrieved_and_the_compressor_is_fitted(
         ]
         names, values = read_text_table(files[0])
         assert names == columns and values.shape == (N, 3)
+        # read back as the portal labels them
+        assert column_name(names[1]) == tuple(columns[1][:-1].split(" [", 1))
         # the phase is blank where there is no light, the intensity never
         assert np.isnan(values[:, 2]).any() and np.isfinite(values[:, 1]).all()
     names, values = read_text_table(files[0])

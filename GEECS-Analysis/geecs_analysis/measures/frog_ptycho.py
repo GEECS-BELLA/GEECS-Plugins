@@ -8,7 +8,8 @@ the field's spectrum to a measured fundamental spectrum (a table input),
 and packaged like the ``frog`` measure: the same five scalar names, plus
 three of its own, and the same four lineouts as extras, so the
 ``retrieved_lineouts`` sidecar and the ``frog_spectral_phase`` recipes read
-it unchanged.
+it unchanged; the fifth extra, power in TW/J, comes after them, a seventh
+sidecar column.
 
 The frame is the **measured** trace on the grid, not the retrieved one, so
 a bin average averages measurements (what a compressor-scan fit needs);
@@ -232,11 +233,13 @@ def frog_ptycho(
         )
 
     extras = {
-        "temporal_intensity": lineout(temporal_intensity, time_axis),
+        "temporal_intensity": lineout(temporal_intensity, time_axis, "norm."),
         "temporal_phase": lineout(temporal_phase, time_axis, "rad"),
-        "power_tw_per_j": lineout(power_tw_per_j, time_axis, "TW/J"),
-        "spectral_intensity": lineout(spectral_intensity, wave_axis),
+        "spectral_intensity": lineout(spectral_intensity, wave_axis, "norm."),
         "spectral_phase": lineout(spectral_phase, wave_axis, "rad"),
+        # Last, so the sidecar's first six columns keep the legacy layout
+        # the frog_spectral_phase recipes read by position.
+        "power_tw_per_j": lineout(power_tw_per_j, time_axis, "TW/J"),
     }
     return Measurement(
         scalars=scalars,

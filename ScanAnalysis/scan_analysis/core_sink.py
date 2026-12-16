@@ -567,7 +567,8 @@ def write_sibling_outputs(
                 str(path),
                 np.column_stack([axis.values, frame.data]),
                 delimiter="\t",
-                header=f"{axis.label} [{axis.unit}]\t{frame.label} [{frame.unit}]",
+                header=f"{_bracket_header(axis.label, axis.unit)}\t"
+                f"{_bracket_header(frame.label, frame.unit)}",
                 comments="",
             )
         written.append(path)
@@ -644,10 +645,14 @@ def analysis_table_folder(
     )
 
 
-def _header_name(label: str, unit: str) -> str:
-    """A table column's header: ``label_unit``, spaces as underscores (the analysis-output style)."""
-    name = (label or "value").replace(" ", "_").replace("\t", "_")
-    return f"{name}_{unit}" if unit else name
+def _bracket_header(label: str, unit: str) -> str:
+    """A text table's column header, ``label [unit]``.
+
+    The form data-utils' ``shot_traces.column_name`` reads back without
+    ambiguity (a ``label_unit`` header splits at the label's own last
+    underscore). The legacy sidecar keeps its ``time_fs`` form by contract.
+    """
+    return f"{label.replace(chr(9), ' ')} [{unit}]"
 
 
 def write_analysis_table(
@@ -690,8 +695,8 @@ def write_analysis_table(
             fraction * float(np.nanmax(level)) if np.isfinite(level).any() else np.inf
         )
         columns[column] = np.where(level >= floor, columns[column], np.nan)
-    header = [_header_name(axis.label, axis.unit)] + [
-        _header_name(key, frame.unit) for key, frame in zip(table.columns, frames)
+    header = [_bracket_header(axis.label or "x", axis.unit)] + [
+        _bracket_header(key, frame.unit) for key, frame in zip(table.columns, frames)
     ]
     data = np.column_stack([np.asarray(axis.values, dtype=float), *columns.values()])
     number = _file_number(shot, file_numbers)
@@ -812,7 +817,8 @@ def write_shot_table(
     its key; shorter columns are padded with NaN. For the FROG retrieval this
     is the legacy ``*_retrieved_lineouts.tsv`` layout exactly (``time_fs``,
     ``temporal_intensity``, ``temporal_phase``, ``wavelength_nm``,
-    ``spectral_intensity``, ``spectral_phase``). The shot's directory must
+    ``spectral_intensity``, ``spectral_phase``), with any later extra on one
+    of those axes after them (``power_tw_per_j``). The shot's directory must
     already exist; nothing is created but the file.
     """
     path = shot_table_path(reference, shot, name, file_numbers)
