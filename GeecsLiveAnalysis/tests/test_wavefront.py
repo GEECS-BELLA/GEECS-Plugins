@@ -313,6 +313,30 @@ def test_a_frame_past_every_limit_ends_the_ioc(host):
     host.slot.close()
 
 
+def test_a_frame_has_the_time_of_two_jobs_and_its_save_is_watched_too(
+    host, monkeypatch
+):
+    now, timeout = time.monotonic(), host.config.wavekit.timeout_s
+    host._since["live"] = now - 2 * timeout - 1  # a new reference, then the frame
+    assert host.stuck(now) is None
+    seen = []
+    monkeypatch.setattr(host, "_feed", lambda frame: seen.append(dict(host._since)))
+    host.live_once(raw(ramp(), 1))
+    assert "live" in seen[0] and not host._since
+
+
+@pytest.mark.parametrize(
+    "last, said",
+    [
+        (r"E: ('io', E('IO', b'Error type x.\nWhy.\n'))", "Why."),
+        ("E: ('io', E('IO', b''))", "E: ('io', E('IO', b''))"),
+        ("E: ('slopes.lib', 'dll not found')", "E: ('slopes.lib', 'dll not found')"),
+    ],
+)
+def test_the_sdks_words_are_never_lost(last, said):
+    assert reason(ValueError(f"failed.\n{last}")) == f"{said} (failed.)"
+
+
 def test_a_frame_never_looks_at_the_share_itself(host):
     host.live_once(raw(ramp(), 1))
     (host.config.wavekit.root / "configs" / "WFS_8244.dat").unlink()

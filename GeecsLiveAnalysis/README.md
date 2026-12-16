@@ -60,7 +60,8 @@ version is never overwritten. So a release is: `poetry version
 patch|minor`, the CHANGELOG entry, merge, tag. The image freezes
 GEECS-Analysis, GEECS-Schemas and GEECS-Data-Utils as they stand at the
 tag, so a fix in one of them alone reaches an instance only through a new
-version of this package.
+version of this package. The same tag publishes the wavefront's image
+([below](#the-live-wavefront)), and neither before both have built and passed.
 
 The package is public: it took this public repo's visibility on its first
 publish (0.1.0, 2026-12-06; an anonymous pull of the manifest succeeds), so
