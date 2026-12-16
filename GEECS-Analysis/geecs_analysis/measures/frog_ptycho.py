@@ -35,6 +35,8 @@ from pydantic import Field, model_validator
 from geecs_analysis.registry import AnalysisTable, MeasureSpec, measure
 
 if TYPE_CHECKING:
+    import numpy as np
+    from numpy.typing import NDArray
     from geecs_data_utils.frames import Frame
     from geecs_data_utils.tables import Table
     from geecs_analysis.measurement import Measurement
@@ -219,7 +221,9 @@ class FrogPtychoSpec(MeasureSpec):
         return frozenset(SCALARS)
 
 
-def _on_reference_branch(field, dt: float, frame: Frame, spec: FrogPtychoSpec):
+def _on_reference_branch(
+    field: NDArray[np.complex128], dt: float, frame: Frame, spec: FrogPtychoSpec
+) -> tuple[NDArray[np.complex128], float, list[str]]:
     """The field on the branch of the time ambiguity its reference agrees with.
 
     Returns the field (time-reversed when the overlap is negative), the

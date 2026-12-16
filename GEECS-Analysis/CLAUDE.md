@@ -303,6 +303,9 @@ grating model shot for shot. With no reference the branch is positive GDD:
 consistent from shot to shot, not a measurement. `direction_overlap` (0–1)
 says how decisive the choice was; within a few µm of stage0, where the
 reference is nearly flat, it falls toward 0 and the direction is a guess.
+A `frog_spectral_phase` recipe over a referenced sidecar wants
+`sign_reference_order: null`: its default canonicalisation (fitted GDD
+positive) is a second branch rule and would undo the reference.
 No service and no vendor library: it runs anywhere, ~8 s a shot at
 n = 512 and 300 sweeps, so a scan wants `scan.workers`. The loop works in
 the FFT's own sample order (the shifts and the gate's roll are

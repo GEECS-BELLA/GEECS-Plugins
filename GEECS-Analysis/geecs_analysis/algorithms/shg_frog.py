@@ -474,8 +474,10 @@ def phase_overlap(
     """How well a field's spectral phase agrees with a reference, from -1 to 1.
 
     ``reference`` holds Taylor coefficients about the grid's carrier, from
-    the second order up (fs^2, fs^3, ...). Over the samples whose spectral
-    intensity is at least ``floor`` of its peak, both phases lose their
+    the second order up (fs^2, fs^3, ...). Over the contiguous run of
+    samples around the spectral peak whose intensity is at least ``floor``
+    of it (a lobe beyond a dip is left out: no unwrap can join it), both
+    phases lose their
     intensity-weighted constant and linear parts (the absolute phase and
     the arrival time, not physics; the field's peak is moved to the
     window's centre before its phase is unwrapped), and the result is their weighted
@@ -489,12 +491,21 @@ def phase_overlap(
     field = np.roll(field, field.size // 2 - int(np.argmax(np.abs(field))))
     spectral = to_frequency(field)
     weight = np.abs(spectral) ** 2
-    lit = weight >= floor * float(weight.max())
+    # The contiguous run around the peak: a dip below the floor would join
+    # two lobes across an unknown number of 2 pi in the unwrap.
+    above = weight >= floor * float(weight.max())
+    peak = int(np.argmax(weight))
+    low, high = peak, peak
+    while low > 0 and above[low - 1]:
+        low -= 1
+    while high < weight.size - 1 and above[high + 1]:
+        high += 1
+    lit = np.zeros_like(above)
+    lit[low : high + 1] = True
     if lit.sum() < 4:
         return float("nan")
     x = frequency_grid(weight.size, dt_fs)[lit]
     w = weight[lit]
-    # unwrap across the lit band only, where the phase is defined
     measured = np.unwrap(np.angle(spectral[lit]))
     modelled = sum(
         c * x ** (order + 2) / math.factorial(order + 2)
