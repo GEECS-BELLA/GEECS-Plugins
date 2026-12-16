@@ -223,7 +223,8 @@ def _aliases_field() -> Any:
             "counterpart of the GEECS DB's per-instance variable alias. Older "
             "readers refuse the key: write it only once every reader has this "
             "schema. Spaces and punctuation are fine; at most 40 characters, "
-            "none of them a control character (a tab, a newline)."
+            "none of them a control or invisible character (a tab, a newline, "
+            "a non-breaking or zero-width space)."
         ),
     )
 
@@ -233,7 +234,7 @@ ALIAS_MAX = 40
 
 
 def _check_aliases(aliases: dict[str, str], axes: Iterable[str]) -> None:
-    """Refuse an alias naming no scan axis, a blank or padded one, a long one, one with a control character."""
+    """Refuse an alias naming no scan axis, a blank or padded one, a long one, one with a hidden character."""
     axes = list(axes)
     unknown = sorted(set(aliases) - set(axes))
     if unknown:
@@ -248,8 +249,13 @@ def _check_aliases(aliases: dict[str, str], axes: Iterable[str]) -> None:
             raise ValueError(
                 f"alias of {axis!r} is {len(alias)} characters, over {ALIAS_MAX}: {alias!r}"
             )
-        if not alias.isprintable():
-            raise ValueError(f"alias of {axis!r} holds a control character: {alias!r}")
+        hidden = [c for c in alias if not c.isprintable()]
+        if hidden:
+            raise ValueError(
+                f"alias of {axis!r} holds a control or invisible character "
+                f"(U+{ord(hidden[0]):04X}; a tab, newline, non-breaking or "
+                f"zero-width space): {alias!r}"
+            )
 
 
 class EpicsMotor(_NativeEntry):

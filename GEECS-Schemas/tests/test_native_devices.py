@@ -673,11 +673,19 @@ def test_no_aliases_stay_out_of_the_dump() -> None:
         ),
         (
             {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet\tX"}},
-            "control character",
+            "control or invisible character",
         ),
         (
             {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet\nX"}},
-            "control character",
+            "control or invisible character",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet\u00a0X"}},
+            r"invisible character \(U\+00A0",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet\u2028X"}},
+            r"invisible character \(U\+2028",
         ),
         (
             {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "x" * 41}},
