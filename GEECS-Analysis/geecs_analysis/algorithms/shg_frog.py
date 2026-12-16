@@ -75,7 +75,10 @@ def shg_trace(field: object) -> NDArray[np.float64]:
     """
     field = np.asarray(field, dtype=complex)
     n = field.size
-    gates = np.array([np.roll(field, shift) for shift in range(-(n // 2), n - n // 2)])
+    shifts = np.arange(-(n // 2), n - n // 2)
+    gates = field[
+        (np.arange(n)[None, :] - shifts[:, None]) % n
+    ]  # row r: roll by shift r
     return np.abs(to_frequency(field[None, :] * gates)) ** 2
 
 
@@ -279,23 +282,33 @@ def retrieve(
         else np.asarray(field0, dtype=complex).copy()
     )
 
-    amplitude = np.sqrt(np.clip(measured, 0.0, None))
+    # The loop works in the FFT's own sample order: ``ifftshift`` and the
+    # gate's roll are permutations, and every other step is element-wise,
+    # so each number equals the centred formulation's bit for bit while the
+    # loop skips two reorderings per transform. ``native`` reorders a
+    # centred array into that order; ``centred`` reorders back.
+    native = np.fft.ifftshift(np.arange(n))
+    centred = np.fft.fftshift(np.arange(n))
+    amplitude = np.sqrt(np.clip(measured, 0.0, None))[:, native]
     floor_amp = float(np.sqrt(max(noise_floor, 0.0)))
     shifts = np.arange(-(n // 2), n - n // 2)
+    columns = np.arange(n)
+    gate_index = (columns[None, :] - shifts[:, None]) % n  # roll by +shift
+    back_index = (columns[None, :] + shifts[:, None]) % n  # roll by -shift
     target = (
         None
         if spectrum is None
-        else np.sqrt(np.clip(np.asarray(spectrum, dtype=float), 0.0, None))
+        else np.sqrt(np.clip(np.asarray(spectrum, dtype=float), 0.0, None))[native]
     )
     history: list[float] = []
     best_score, best_field, best_at = float("inf"), None, 0
+    field = field[native]
 
     for _ in range(iterations):
         for row in rng.permutation(n):
-            shift = int(shifts[row])
-            gate = np.roll(field, shift)
+            gate = field[gate_index[row]]
             signal = field * gate
-            spectral = to_frequency(signal)
+            spectral = np.fft.fft(signal)
             magnitude = np.abs(spectral)
             # Where the model has no light the phase is undefined: keep it.
             safe = np.where(magnitude > 0, magnitude, 1.0)
@@ -308,34 +321,30 @@ def retrieve(
             else:
                 onto = amplitude[row]
             projected = np.where(magnitude > 0, onto * spectral / safe, 0.0)
-            delta = to_time(projected) - signal
+            delta = np.fft.ifft(projected) - signal
 
             # The field appears twice in E(t)E(t-tau), so both roles update.
-            weight = max(float(np.max(np.abs(gate) ** 2)), 1e-300)
+            # The gate is the field rolled, so one peak serves both weights.
+            weight = max(float(np.max(np.abs(field) ** 2)), 1e-300)
             update = beta * np.conj(gate) * delta / weight
-            gate_update = (
-                beta
-                * np.roll(np.conj(field) * delta, -shift)
-                / max(float(np.max(np.abs(field) ** 2)), 1e-300)
-            )
+            gate_update = beta * (np.conj(field) * delta)[back_index[row]] / weight
             field = field + 0.5 * (update + gate_update)
 
         if target is not None:
-            spectral = to_frequency(field)
+            spectral = np.fft.fft(field)
             phase = np.where(
                 np.abs(spectral) > 0,
                 spectral / np.where(np.abs(spectral) > 0, np.abs(spectral), 1.0),
                 1.0,
             )
-            field = to_time(target * phase)
+            field = np.fft.ifft(target * phase)
 
-        score = frog_error(measured, shg_trace(field))
+        score = frog_error(measured, shg_trace(field[centred]))
         history.append(score)
         if len(history) > iterations // 2 and score < best_score:
             best_score, best_field, best_at = score, field.copy(), len(history)
 
-    if best_field is not None:
-        field = best_field
+    field = (field if best_field is None else best_field)[centred]
     return Retrieval(
         field=field,
         error=float(best_score) if history else float("nan"),

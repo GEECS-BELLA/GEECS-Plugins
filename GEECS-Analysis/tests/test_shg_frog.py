@@ -358,3 +358,109 @@ def test_a_grid_whose_band_reaches_zero_frequency_is_refused():
     with pytest.raises(ValueError, match="must not be zero"):
         FrogGridSpec(**{**CALIBRATION, "sh_nm_per_pixel": 0.0})
     assert FrogGridSpec(**{**CALIBRATION, "delay_fs_per_pixel": 0.85, "bin_delay": 2})
+
+
+def _centred_retrieve(
+    measured,
+    iterations,
+    *,
+    spectrum=None,
+    beta=0.25,
+    seed=0,
+    field0=None,
+    noise_floor=0.0,
+):
+    """The retrieval written in centred order, as first ported: the oracle for the fast loop."""
+    measured = np.asarray(measured, dtype=float)
+    n = measured.shape[0]
+    rng = np.random.default_rng(seed)
+    field = (
+        shg_frog._seed(measured, rng)
+        if field0 is None
+        else np.asarray(field0, dtype=complex).copy()
+    )
+    amplitude = np.sqrt(np.clip(measured, 0.0, None))
+    floor_amp = float(np.sqrt(max(noise_floor, 0.0)))
+    shifts = np.arange(-(n // 2), n - n // 2)
+    target = (
+        None
+        if spectrum is None
+        else np.sqrt(np.clip(np.asarray(spectrum, dtype=float), 0.0, None))
+    )
+    history, best_score, best_field, best_at = [], float("inf"), None, 0
+    for _ in range(iterations):
+        for row in rng.permutation(n):
+            shift = int(shifts[row])
+            gate = np.roll(field, shift)
+            signal = field * gate
+            spectral = shg_frog.to_frequency(signal)
+            magnitude = np.abs(spectral)
+            safe = np.where(magnitude > 0, magnitude, 1.0)
+            if floor_amp > 0.0:
+                onto = np.where(
+                    amplitude[row] > floor_amp,
+                    amplitude[row],
+                    np.minimum(magnitude, floor_amp),
+                )
+            else:
+                onto = amplitude[row]
+            projected = np.where(magnitude > 0, onto * spectral / safe, 0.0)
+            delta = shg_frog.to_time(projected) - signal
+            weight = max(float(np.max(np.abs(gate) ** 2)), 1e-300)
+            update = beta * np.conj(gate) * delta / weight
+            gate_update = (
+                beta
+                * np.roll(np.conj(field) * delta, -shift)
+                / max(float(np.max(np.abs(field) ** 2)), 1e-300)
+            )
+            field = field + 0.5 * (update + gate_update)
+        if target is not None:
+            spectral = shg_frog.to_frequency(field)
+            phase = np.where(
+                np.abs(spectral) > 0,
+                spectral / np.where(np.abs(spectral) > 0, np.abs(spectral), 1.0),
+                1.0,
+            )
+            field = shg_frog.to_time(target * phase)
+        gates = np.array([np.roll(field, s) for s in shifts])
+        score = shg_frog.frog_error(
+            measured, np.abs(shg_frog.to_frequency(field[None, :] * gates)) ** 2
+        )
+        history.append(score)
+        if len(history) > iterations // 2 and score < best_score:
+            best_score, best_field, best_at = score, field.copy(), len(history)
+    return (
+        (best_field if best_field is not None else field),
+        best_score,
+        best_at,
+        np.array(history),
+    )
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"noise_floor": 0.003}, {"spectrum": "table"}, {"field0": "seeded"}],
+    ids=["plain", "noise floor", "spectrum", "field0"],
+)
+def test_the_fast_loop_equals_the_centred_formulation_bit_for_bit(options):
+    """FFT-order bookkeeping is permutations only: every output bit is the centred loop's."""
+    n, dt = 64, 4.0
+    field, spectrum = synth.pulse(n, dt, 30.0, phi2=300.0)
+    measured = shg_frog.shg_trace(field)
+    measured = measured / measured.max()
+    kwargs = dict(options)
+    if kwargs.get("spectrum") == "table":
+        kwargs["spectrum"] = spectrum / spectrum.max()
+    if kwargs.get("field0") == "seeded":
+        kwargs["field0"] = np.roll(field, 3) * 0.9
+    got = shg_frog.retrieve(measured, 12, seed=7, **kwargs)
+    field_ref, error_ref, at_ref, history_ref = _centred_retrieve(
+        measured, 12, seed=7, **kwargs
+    )
+    assert np.array_equal(got.field, field_ref)
+    assert got.error == error_ref and got.iteration == at_ref
+    assert np.array_equal(got.history, history_ref)
+    gates = np.array([np.roll(got.field, s) for s in range(-(n // 2), n - n // 2)])
+    assert np.array_equal(
+        got.trace, np.abs(shg_frog.to_frequency(got.field[None, :] * gates)) ** 2
+    )

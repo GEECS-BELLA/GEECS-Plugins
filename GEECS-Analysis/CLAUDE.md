@@ -282,8 +282,14 @@ floor no single pulse fits below: a per-delay gain or a tilt) and the edge
 fraction (energy in the outer tenth of the window: above ~1 % the pulse
 wraps and the G error cannot tell). Every one is blind to the time-direction
 ambiguity; the lineouts (`retrieved_lineouts` sidecar) are one branch of it.
-No service and no vendor library: it runs anywhere, ~10 s a shot at
-n = 512, so a scan wants `scan.workers`.
+No service and no vendor library: it runs anywhere, ~8 s a shot at
+n = 512 and 300 sweeps, so a scan wants `scan.workers`. The loop works in
+the FFT's own sample order (the shifts and the gate's roll are
+permutations, the rest element-wise), so it equals the centred
+formulation bit for bit — `test_the_fast_loop_equals_the_centred_formulation_bit_for_bit`
+keeps that formulation as its oracle; a speed-up that changes the
+arithmetic (fewer sweeps among them) is a numeric change and needs its
+own argument.
 
 The `frog_compressor` summary (`algorithms.grating_compressor`) fits a
 compressor scan's bin panels together: the measured spectrum (its table)
