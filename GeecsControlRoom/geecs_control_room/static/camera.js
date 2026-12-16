@@ -34,6 +34,8 @@
 
   // ---- this viewer's display, remembered per camera; the levels per mode, as fractions of its full scale
   let stored = {};
+  // every viewer's palettes, in their order and labels (frame-viewer.js); the stored choice or the default, set below
+  window.GeecsFrameViewer.paletteOptions(cmapSel);
   const buildLut = () => { lut = R.lut(cmapSel.value, scaleSel.value, blackIn.value, whiteIn.value, full); };
   function save(rememberLevels = true) {
     stored = { cmap: cmapSel.value, scale: scaleSel.value, auto: autoLive.checked, levels: rememberLevels ? R.storeLevels(stored, mode(), blackIn.value, whiteIn.value, full) : stored.levels };
@@ -48,7 +50,7 @@
   }
   try {
     const s = JSON.parse(localStorage.getItem(storeKey) || "null");
-    if (s) { stored = s; if (R.knownMap(s.cmap)) cmapSel.value = s.cmap; scaleSel.value = s.scale || "linear"; autoLive.checked = !!s.auto; }
+    if (s) { stored = s; window.GeecsFrameViewer.paletteOptions(cmapSel, s.cmap); scaleSel.value = s.scale || "linear"; autoLive.checked = !!s.auto; }
   } catch (_) { /* nothing remembered */ }
   showLevels();
 

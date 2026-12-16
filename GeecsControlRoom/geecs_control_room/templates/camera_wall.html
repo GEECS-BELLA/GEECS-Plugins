@@ -4,7 +4,7 @@
 {% block head %}<link rel="stylesheet" href="{{ root }}/static/camera_wall.css">{% endblock %}
 {% block body %}
 <div class="wall-palette"><a id="wall-back" href="{{ root }}/camera-wall" hidden>← Camera panel</a>
-<label>Color map <select id="wall-map"></select></label></div>
+<label>Colour map <select id="wall-map"></select></label></div>
 <main class="camera-wall" aria-label="Camera panel">
   {% for tile in tiles %}
   {% if tile.offline %}

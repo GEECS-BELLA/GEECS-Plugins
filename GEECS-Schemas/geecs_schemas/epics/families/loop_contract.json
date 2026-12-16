@@ -2,7 +2,7 @@
   "schema_version": 1,
   "template": "loop_contract",
   "kind": "feedback_loop",
-  "description": "A feedback loop behind geecs-epics' loop contract (docs/loop-contract.md, the ioc-loop engine, 0.2.0 on): of one axis or several. The loop's own records (the mode, the state and why, the average, the counters) are shared, at the prefix; each axis's (the setpoint held, the tuning and travel limits, what it last saw and did) are under '<prefix><axis>'. A device names its axes as the engine does ('x', 'y'; 'z' for a one-axis loop): an axis's record is '<prefix><axis>:<Name>', so its suffix here starts with the colon.",
+  "description": "A feedback loop behind geecs-epics' loop contract (docs/loop-contract.md, the ioc-loop engine, 0.2.1 on): of one axis or several. The loop's own records (the mode, the state and why, the average, the counters) are shared, at the prefix; each axis's (the setpoint held, the tuning and travel limits, what it last saw and did) are under '<prefix><axis>'. A device names its axes as the engine does ('x', 'y'; 'z' for a one-axis loop): an axis's record is '<prefix><axis>:<Name>', so its suffix here starts with the colon.",
   "per_axis": true,
   "roles": [
     {"name": "mode", "suffix": "Mode", "shared": true, "type": "enum", "label": "mode", "writable": true, "readback": "mode_taken", "settled_by": "mode_taken", "archive": true},
@@ -34,6 +34,7 @@
     {"name": "value_display", "suffix": ":ValueDisplay_RBV", "type": "readback", "label": "value, display unit", "fields": ["EGU", "PREC"]},
     {"name": "error", "suffix": ":Error_RBV", "type": "readback", "label": "error", "fields": ["EGU", "PREC"]},
     {"name": "mean_error", "suffix": ":MeanError_RBV", "type": "readback", "label": "error of the last average", "fields": ["EGU", "PREC"], "archive": true},
+    {"name": "mean_display", "suffix": ":MeanDisplay_RBV", "type": "readback", "label": "last full average, display unit", "fields": ["EGU", "PREC"]},
     {"name": "resolution", "suffix": ":Resolution_RBV", "type": "readback", "label": "smallest error corrected", "fields": ["EGU", "PREC"]},
     {"name": "step", "suffix": ":Step_RBV", "type": "readback", "label": "last step", "fields": ["EGU", "PREC"], "archive": true},
     {"name": "target", "suffix": ":Target_RBV", "type": "readback", "label": "last target", "fields": ["EGU", "PREC"], "archive": true},
@@ -71,7 +72,7 @@
     ],
     "readings": ["mode_taken", "state", "reason", "reason_text", "averages", "steps", "owns", "off_since_boot", "value_display", "setpoint_display", "value", "error", "mean_error", "resolution", "step", "target", "actuator"],
     "trends": [
-      {"title": "Value", "roles": ["value_display", "setpoint_display"]},
+      {"title": "Value", "roles": ["value_display", "setpoint_display", "mean_display"]},
       {"title": "Averaged error", "roles": ["mean_error"]},
       {"title": "Actuator", "roles": ["actuator", "target"]}
     ]

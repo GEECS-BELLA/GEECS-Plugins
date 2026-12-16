@@ -361,7 +361,7 @@ def test_a_loop_is_drawn_whole_by_the_settables_page() -> None:
     )  # a preset restore writes the mode last
     # the actuator's readback beside the last target, and the histories an operator reads a loop by
     assert drawn["readings"][drawn["readings"].index("target") + 1] == "actuator"
-    assert [(t.title, t.roles) for t in family.panel.trends] == [("Value", ["value_display", "setpoint_display"]), ("Averaged error", ["mean_error"]), ("Actuator", ["actuator", "target"])]  # fmt: skip
+    assert [(t.title, t.roles) for t in family.panel.trends] == [("Value", ["value_display", "setpoint_display", "mean_display"]), ("Averaged error", ["mean_error"]), ("Actuator", ["actuator", "target"])]  # fmt: skip
 
 
 def test_a_daq_draws_only_the_channels_it_wires() -> None:
@@ -540,10 +540,8 @@ def test_a_cameras_crosshairs_are_its_own_groups_on_a_compact_rail(settings: Set
         '<label for="c-xh1-x">x ' in html
     )  # the group names the crosshair: its fields say only what they are
     assert (
-        '<option value="enhance_low">' in html
-        and '<option value="white_blue_yellow">' in html
-        and '<option value="binary">binary (NI)</option>' in html
-    )
+        '<select id="cmap"></select>' in html
+    )  # the palettes are every viewer's one list (frame-viewer.js's PALETTES), filled by the page
 
 
 def test_every_camera_page_key_is_named_on_its_control(
