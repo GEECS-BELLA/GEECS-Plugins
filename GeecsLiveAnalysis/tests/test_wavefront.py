@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+import threading
+import time
+
 import numpy as np
 import pytest
 from conftest import COLS, ROWS, ramp
 from geecs_data_utils.testing import fake_himg_header
 
 from geecs_live_analysis.analysis import RawFrame
+from geecs_live_analysis.ioc import fit_text
 from geecs_live_analysis.wavefront.__main__ import Host
 from geecs_live_analysis.wavefront.config import load_wavefront_config, sensor_header
-from geecs_live_analysis.wavefront.service import Settings, Store, mask_of
+from geecs_live_analysis.wavefront.service import (
+    Settings,
+    Store,
+    compute,
+    mask_of,
+    reason,
+)
 
 
 def raw(data: np.ndarray, uid: int = 1) -> RawFrame:
@@ -22,10 +32,11 @@ class FakeRecords:
 
     def __init__(self) -> None:
         self.live, self.lifted, self.grabs = [], [], []
-        self.lift_state = self.lift_error = self
+        self.lift_state = self.lift_error = self.setting_error = self
+        self.said = []
 
     def set(self, value) -> None:
-        pass
+        self.said.append(value)
 
     def post(self, result, received, dropped) -> None:
         self.live.append(result)
@@ -140,7 +151,7 @@ def test_follow_asks_again_with_the_newest_frame(host):
     host.follow_lift(True)
     host.live_once(raw(ramp(), 1))
     host.lift_once()
-    assert not host._wanted.is_set()
+    assert host._asked is None
     host.live_once(raw(ramp(), 2))
     host.lift_once()
     assert [r.unique_id for r in host.records.lifted] == [1, 2]
@@ -152,7 +163,7 @@ def test_a_frame_wavekit_refuses_is_that_frames_error(host):
     host.live_once(raw(bad, 1))
     host.live_once(raw(ramp(), 2))
     failed, good = host.records.live
-    assert "WaveKitError" in failed.error and not failed.maps
+    assert "Spot tracker failed" in failed.error and not failed.maps
     assert np.isnan(failed.rms) and good.maps
 
 
@@ -168,3 +179,142 @@ def test_a_setting_the_model_refuses_changes_nothing(tmp_path):
     with pytest.raises(ValueError):
         store.change(grab_frames=0)
     assert store.settings.grab_frames == 10 and Store(tmp_path).settings == Settings()
+
+
+def test_a_frame_another_sensor_left_is_not_used(tmp_path):
+    """The settings' folder can outlive a sensor: its background must not."""
+    Store(tmp_path, "8244").keep_frame("background", ramp().astype(float), "then")
+    assert Store(tmp_path, "4980").frames == {}
+    assert list(Store(tmp_path, "8244").frames) == ["background"]
+
+
+def test_a_grab_that_cannot_be_saved_costs_the_grab_alone(host, monkeypatch):
+    host.store.change(grab_frames=1)
+    host.grab("background")
+
+    def full(*args):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(host.store, "_replace", full)
+    host.live_once(raw(ramp()))
+    assert host.records.live[-1].maps and host.store.frames == {}
+    assert "No space left" in host.records.said[-1]
+    assert host.records.grabs[-1] == ("background", False)
+
+
+def test_a_clear_while_a_grab_is_saved_wins(host, monkeypatch):
+    host.store.change(grab_frames=1)
+    host.grab("background")
+    saving, cleared = threading.Event(), threading.Event()
+    keep = host.store.keep_frame
+
+    def slow(*args):
+        saving.set()
+        time.sleep(0.2)
+        keep(*args)
+
+    monkeypatch.setattr(host.store, "keep_frame", slow)
+
+    def clear() -> None:
+        saving.wait(5)
+        host.clear("background")
+        cleared.set()
+
+    threading.Thread(target=clear).start()
+    host.live_once(raw(ramp()))
+    assert cleared.wait(5) and host.store.frames == {}
+
+
+def test_a_lift_asked_for_while_one_is_computed_is_next(host):
+    host.live_once(raw(ramp(), 1))
+    host.ask_lift()
+    post = host.records.post_lift
+
+    def ask_again(result) -> None:
+        post(result)
+        if len(host.records.lifted) == 1:
+            host.live_once(raw(ramp(), 2))
+            host.ask_lift()
+
+    host.records.post_lift = ask_again
+    host.lift_once()
+    host.lift_once()
+    assert [r.unique_id for r in host.records.lifted] == [1, 2]
+
+
+def test_a_grid_that_is_not_the_instances_is_the_frames_error(host):
+    grid = host.config.grid.model_copy(update={"columns": ROWS, "rows": COLS})
+    config = host.config.model_copy(update={"grid": grid})
+    result = compute(raw(ramp()), host.store.held(), config, host.engine, lift=False)
+    assert "WaveKit's grid is (6, 8)" in result.error and not result.maps
+
+
+def test_an_error_keeps_the_sdks_own_words(host):
+    bad = ramp().astype(np.uint16)
+    bad[0, 0] = 666
+    host.live_once(raw(bad))
+    shown = fit_text(host.records.live[-1].error)
+    assert shown.startswith("RuntimeError: Spot tracker failed")
+    assert reason(MemoryError()) == "MemoryError"
+    nested = (
+        "failed. light\nException: ('io', Exception('IO', b'Error type x.\\\\nWhy.'))"
+    )
+    assert reason(ValueError(nested)) == "Why. (failed. light)"
+
+
+def test_a_frame_says_which_settings_made_it(host):
+    host.live_once(raw(ramp(), 1))
+    held = host.store.held()
+    host.store.change(tilt_x=False)
+    assert held.settings.tilt_x, "a frame being computed keeps its settings"
+    host.live_once(raw(ramp(), 2))
+    assert [r.revision for r in host.records.live] == [0, 1]
+
+
+def test_a_write_cut_short_leaves_nothing_behind(tmp_path):
+    (tmp_path / ".background.npz.abc.part").write_bytes(b"half")
+    Store(tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_an_edge_that_is_no_number_is_refused(tmp_path):
+    with pytest.raises(ValueError):
+        Store(tmp_path).change(left=float("nan"))
+
+
+def test_one_fault_is_logged_in_full_once_until_a_good_frame(host, caplog):
+    bad = ramp().astype(np.uint16)
+    bad[0, 0] = 666
+    for n, level in enumerate((1, 2, 0, 3)):  # the light differs, the fault does not
+        frame = bad.copy() if level else ramp().astype(np.uint16)
+        frame[1, 1 : 1 + level] = 666
+        host.live_once(raw(frame, n))
+    assert sum(r.exc_info is not None for r in caplog.records) == 2
+
+
+def test_a_clear_that_fails_is_said(host, monkeypatch):
+    host.store.keep_frame("background", ramp().astype(float), "then")
+
+    def refuse(name):
+        raise OSError("Read-only file system")
+
+    monkeypatch.setattr(host.store, "drop_frame", refuse)
+    host.clear("background")
+    assert "background was not cleared: Read-only" in host.records.said[-1]
+
+
+def test_a_frame_past_every_limit_ends_the_ioc(host):
+    """The worker's timeout cannot see a wait in this process: the watch does."""
+    ended = threading.Event()
+    host._since["live"] = time.monotonic() - 1e4
+    assert host.stuck(time.monotonic()) == "live"
+    host.run(ended.set)
+    assert ended.wait(5)
+    host.slot.close()
+
+
+def test_a_frame_never_looks_at_the_share_itself(host):
+    host.live_once(raw(ramp(), 1))
+    (host.config.wavekit.root / "configs" / "WFS_8244.dat").unlink()
+    host.live_once(raw(ramp(), 2))
+    assert host.records.live[-1].maps

@@ -37,10 +37,11 @@ USER analysis
 # The prefix is made here, so a start does not wait for it. WaveKit unpacks each
 # sensor's slopes library into these two folders and fails without them.
 RUN wineboot --init; wineserver --wait; \
-    mkdir -p "$WINEPREFIX/drive_c/ProgramData/Imagine Optic/Core engine" \
+    test -s "$WINEPREFIX/system.reg" \
+    && mkdir -p "$WINEPREFIX/drive_c/ProgramData/Imagine Optic/Core engine" \
              "$WINEPREFIX/drive_c/users/Public/Application Data/Imagine Optic/Core engine" \
     && wine --version
-# Its frames pass through files: a tmpfs at /work keeps them off the disk. The
+# Its frames pass through files: a tmpfs at /work (400 MB) keeps them off the disk. The
 # SDK also writes a log in the current folder.
 ENV TMPDIR=/work
 WORKDIR /work

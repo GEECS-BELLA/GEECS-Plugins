@@ -14,7 +14,13 @@ import numpy as np
 
 from geecs_live_analysis.ioc import FRAME, TEXT, core_identity, fit_text
 from geecs_live_analysis.wavefront.config import WavefrontConfig
-from geecs_live_analysis.wavefront.service import LIGHT, MAPS, Store, Wavefront
+from geecs_live_analysis.wavefront.service import (
+    LIGHT,
+    MAPS,
+    Store,
+    Wavefront,
+    reason,
+)
 
 log = logging.getLogger(__name__)
 
@@ -74,6 +80,10 @@ class Group:
         self.time = builder.aIn(
             f"{p}AnalysisTime_RBV", initial_value=math.nan, EGU="ms", PREC=0, **NUMBER
         )
+        self.revision = builder.longIn(f"{p}Revision_RBV", initial_value=0, **FRAME)
+        self.error = builder.longStringIn(
+            f"{p}LastError_RBV", initial_value="", length=TEXT, TSE=-2
+        )
         self.x = builder.longIn(f"{p}MapX_RBV", initial_value=self.columns)
         self.y = builder.longIn(f"{p}MapY_RBV", initial_value=self.rows)
         size = self.columns * self.rows
@@ -100,6 +110,9 @@ class Group:
         self.pv.set(result.pv, timestamp=stamp)
         self.time.set(result.elapsed_ms, timestamp=stamp)
         self.valid.set(int(good), timestamp=stamp)
+        self.revision.set(result.revision, timestamp=stamp)
+        self.error.set(fit_text(result.error), timestamp=stamp)
+        # Last: a client that sees the id finds the frame's other records posted.
         self.unique_id.set(result.unique_id, timestamp=stamp)
 
 
@@ -126,7 +139,6 @@ class WavefrontRecords:
             "Connected_RBV", "Disconnected", "Connected", initial_value=0
         )
         self.status = self._text(builder, "StreamStatus_RBV")
-        self.error = self._text(builder, "LastError_RBV")
         self._text(builder, "Stream_RBV", config.stream)
         self._text(builder, "SensorConfig_RBV", config.sensor_config)
         self._text(builder, "Core_RBV", core_identity())
@@ -145,26 +157,27 @@ class WavefrontRecords:
 
     # ------------------------------------------------------------------ settings
     def _settings(self, builder) -> None:
-        now = self.store.settings
         grid = self.config.grid
-        limits = {"left": grid.width_mm, "right": grid.width_mm}
-        limits.update(top=grid.height_mm, bottom=grid.height_mm)
+        self.limits = {"left": grid.width_mm, "right": grid.width_mm}
+        self.limits.update(top=grid.height_mm, bottom=grid.height_mm)
+        self.settings = {}
+        self.settings_revision = builder.longIn("SettingsRevision_RBV", initial_value=0)
         self.setting_error = self._text(builder, "SettingsError_RBV")
         for record, name in SWITCHES.items():
-            builder.boolOut(
+            self.settings[name] = builder.boolOut(
                 record,
                 "Off",
                 "On",
-                initial_value=int(getattr(now, name)),
+                initial_value=self._shown(name),
                 on_update=self._put(name, bool),
                 always_update=True,
                 blocking=True,
             )
         for record, name in NUMBERS.items():
-            high = limits[name]
-            builder.aOut(
+            high = self.limits[name]
+            self.settings[name] = builder.aOut(
                 record,
-                initial_value=min(max(getattr(now, name), 0.0), high),
+                initial_value=self._shown(name),
                 EGU="mm",
                 PREC=2,
                 DRVL=0.0,
@@ -175,9 +188,9 @@ class WavefrontRecords:
                 always_update=True,
                 blocking=True,
             )
-        builder.longOut(
+        self.settings["grab_frames"] = builder.longOut(
             "GrabFrames",
-            initial_value=now.grab_frames,
+            initial_value=self._shown("grab_frames"),
             DRVL=1,
             DRVH=100,
             on_update=self._put("grab_frames", int),
@@ -191,11 +204,25 @@ class WavefrontRecords:
                 self.store.change(**{name: kind(value)})
             except Exception as exc:  # never out of a record's handler
                 log.exception("a put of %s was not taken", name)
-                self.setting_error.set(fit_text(f"{name}: {exc}"))
+                self.setting_error.set(fit_text(f"{name}: {reason(exc)}"))
+                # The record shows what runs, not what was asked for.
+                self.settings[name].set(self._shown(name), process=False)
             else:
                 self.setting_error.set("")
+            self._show_revision()
 
         return take
+
+    def _show_revision(self) -> None:
+        with self.store.lock:  # two threads change it: never the older number last
+            self.settings_revision.set(self.store.revision)
+
+    def _shown(self, name: str):
+        """A setting as its record holds it: a pupil's edge clamped to the sensor."""
+        value = getattr(self.store.settings, name)
+        if name in self.limits:
+            return min(max(value, 0.0), self.limits[name])
+        return int(value)
 
     def _grabs(self, builder) -> None:
         self.grab = {}
@@ -224,6 +251,7 @@ class WavefrontRecords:
         held = name in self.store.frames
         state.set(1 if grabbing else 2 if held else 0)
         taken.set(fit_text(self.store.taken.get(name, "")))
+        self._show_revision()
 
     # ---------------------------------------------------------------------- LIFT
     def _lift(self, builder) -> None:
@@ -248,13 +276,12 @@ class WavefrontRecords:
         self.lift_state = builder.mbbIn(
             "Lift:State_RBV", "Idle", "Computing", "Failed", initial_value=0
         )
-        self.lift_error = self._text(builder, "Lift:LastError_RBV")
+        self.lift_error = self.lift.error
 
     def post_lift(self, result: Wavefront) -> None:
-        """LIFT's answer for the frame it was asked about."""
-        self.lift.post(result)
-        self.lift_error.set(fit_text(result.error))
+        """The answer for the frame LIFT was asked about."""
         self.lift_state.set(0 if result.maps else 2)
+        self.lift.post(result)
 
     # ---------------------------------------------------------------------- live
     def post(self, result: Wavefront, received: int, dropped: int) -> None:
@@ -263,12 +290,11 @@ class WavefrontRecords:
         self.light.set(result.light, timestamp=stamp)
         self.raw_max.set(result.raw_max, timestamp=stamp)
         self.saturated.set(result.saturated_percent, timestamp=stamp)
-        self.live.post(result)
         self.received.set(received)
         self.dropped.set(dropped)
         self._count += 1
         self.analysed.set(self._count)
-        self.error.set(fit_text(result.error))
+        self.live.post(result)
 
     def stream_status_changed(self, message: str, connected: bool) -> None:
         """The stream's last event, and whether good frames flow."""

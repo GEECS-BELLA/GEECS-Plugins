@@ -263,9 +263,9 @@ def process_gone(pid: int, within: float = 5.0) -> bool:
 #: A stand-in for Imagine Optic's ``wavekit_py``, enough for the WaveKit worker:
 #: one sub-aperture per pixel (two each way with LIFT), the phase the pixel's
 #: value. The first pixel can ask for trouble: 666 a spot-tracker failure, 777 the
-#: process gone, 888 a hang. Every intensity is the frames the engine has seen.
+#: process gone (778 with its output still held open), 888 a hang. Every intensity is the frames the engine has seen.
 FAKE_WAVEKIT = """
-import os, struct, time
+import os, struct, subprocess, time
 import numpy as np
 
 class E_COMPUTEPHASESET: ZONAL = 0
@@ -293,6 +293,9 @@ class HasoEngine:
         first = image.pixels[0, 0]
         if first == 666: raise RuntimeError("Spot tracker failed")
         if first == 777: os._exit(9)
+        if first == 778:  # gone, its output held open by a process it left, as Wine's do
+            subprocess.Popen(["sleep", "20"], start_new_session=True)
+            os._exit(9)
         if first == 888: time.sleep(60)
         self.seen += 1
         p = image.pixels

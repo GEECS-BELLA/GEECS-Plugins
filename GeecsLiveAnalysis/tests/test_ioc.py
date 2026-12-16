@@ -429,7 +429,9 @@ def wavefront_ioc(wavefront_path, camera, monkeypatch):
     )
 
 
-def test_a_wavefront_is_served_set_grabbed_and_lifted(camera, wavefront_ioc):
+def test_a_wavefront_is_served_set_grabbed_and_lifted(
+    wavefront_path, camera, wavefront_ioc
+):
     """The contract over CA: maps with the frame's stamp, puts that take, LIFT on request."""
     from aioca import DBR_CHAR_STR, FORMAT_TIME, caget, caput, purge_channel_caches
 
@@ -472,14 +474,29 @@ def test_a_wavefront_is_served_set_grabbed_and_lifted(camera, wavefront_ioc):
         await wait_for(p + "Lift:UniqueId_RBV", lambda v: v == 12)
         assert len(await caget(p + "Lift:PhaseMap_RBV")) == 12 * 16
 
+        # a put that cannot be kept: the record goes back to what runs
+        state = wavefront_path.parent / "state"
+        state.chmod(0o500)
+        try:
+            await caput(p + "Pupil:Enable", 0, wait=True)
+            assert await caget(p + "Pupil:Enable") == 1
+            assert "pupil_on" in await caget(
+                p + "SettingsError_RBV", datatype=DBR_CHAR_STR
+            )
+        finally:
+            state.chmod(0o700)
+        # refused, so no change: the last frame ran with the settings of now
+        assert await caget(p + "SettingsRevision_RBV") == await caget(
+            p + "Revision_RBV"
+        )
+
         await frame(13, np.full((6, 8), 4, np.uint8))  # dark: NaN, never the last map
         assert await caget(p + "Light_RBV") == 2 and await caget(p + "Valid_RBV") == 0
         assert np.isnan(await caget(p + "PhaseMap_RBV")).all()
         for number in ("PhaseRms_RBV", "PhasePv_RBV", "AnalysisTime_RBV"):
             none = await caget(p + number, format=FORMAT_TIME)
             assert np.isnan(none) and none.severity == 0, number  # no alarm
-        error = await caget(p + "LastError_RBV", datatype=DBR_CHAR_STR)
-        assert error.startswith("dark")
+        assert "dark" in await caget(p + "LastError_RBV", datatype=DBR_CHAR_STR)
         purge_channel_caches()
 
     asyncio.run(run())

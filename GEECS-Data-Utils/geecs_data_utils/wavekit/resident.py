@@ -24,6 +24,9 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["ResidentWaveKit"]
 
+#: How often a wait for an answer looks whether the worker still runs, in seconds.
+LOOK_S = 0.25
+
 
 class ResidentWaveKit(HasoWaveKit):
     """One worker process for many frames, started at the first and restarted if it dies.
@@ -39,6 +42,7 @@ class ResidentWaveKit(HasoWaveKit):
         self._process: Optional[subprocess.Popen] = None
         self._answers: queue.Queue = queue.Queue()
         self._said: deque[str] = deque(maxlen=20)
+        self._sensor_files: dict[str, Path] = {}
 
     def __getstate__(self) -> dict:
         """Refused: a running process cannot travel to a pool worker."""
@@ -46,12 +50,35 @@ class ResidentWaveKit(HasoWaveKit):
             "a ResidentWaveKit holds a running process and is not picklable"
         )
 
-    def close(self) -> None:
-        """End the worker, if one runs."""
+    def close(self, wait: float = 5.0) -> None:
+        """End the worker, if one runs; waited for *wait* seconds and no longer.
+
+        A process stuck in a read of a hung share does not end even when
+        killed. It is left behind: waiting for it would hold the caller too.
+        """
         process, self._process = self._process, None
-        if process is not None:
-            kill_group(process)
-            process.wait()
+        if process is None:
+            return
+        kill_group(process)
+        try:
+            process.wait(wait)
+        except subprocess.TimeoutExpired:
+            logger.warning("the WaveKit worker (pid %d) has not ended", process.pid)
+
+    def sensor_file(self, sensor_config: str) -> Path:
+        """Looked for once: a share that hangs later must not hold the caller up."""
+        if sensor_config not in self._sensor_files:
+            self._sensor_files[sensor_config] = super().sensor_file(sensor_config)
+        return self._sensor_files[sensor_config]
+
+    def _reference_slopes(self, pixels, params: dict) -> Path:
+        """The reference's slopes; only the newest are kept, for a process that runs for weeks."""
+        current = super()._reference_slopes(pixels, params)
+        for key, path in list(self._references.items()):
+            if path != current:
+                del self._references[key]
+                path.unlink(missing_ok=True)
+        return current
 
     def _execute(self, workdir: Path) -> subprocess.CompletedProcess:
         with self._turn:
@@ -102,14 +129,25 @@ class ResidentWaveKit(HasoWaveKit):
         answers.put(None)
 
     def _answer(self, deadline: float) -> str:
-        """The worker's next answer; its silence or its end stops it."""
-        try:
-            answer = self._answers.get(timeout=max(0.0, deadline - time.monotonic()))
-        except queue.Empty:
-            self.close()
-            raise subprocess.TimeoutExpired(
-                "the WaveKit worker", self.timeout
-            ) from None
+        """The worker's next answer; its silence or its end stops it.
+
+        Its end is seen on the process, never only on its output: Wine's
+        background processes inherit the pipe and hold it open after the
+        worker is gone, for as long as another worker keeps them running.
+        """
+        process = self._process
+        while True:
+            gone = process.poll() is not None
+            try:
+                answer = self._answers.get(timeout=LOOK_S)
+                break
+            except queue.Empty:
+                if gone:  # and nothing it wrote before it went is left to read
+                    answer = None
+                    break
+            if time.monotonic() > deadline:
+                self.close()
+                raise subprocess.TimeoutExpired("the WaveKit worker", self.timeout)
         if answer is None:
             said = " / ".join(self._said)
             self.close()

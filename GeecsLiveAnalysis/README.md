@@ -103,6 +103,6 @@ grid: {columns: 170, rows: 126, pitch_mm: 0.0813, lift_factor: 4}
 wavekit: {root: /mnt/share/software/WaveKit, threads: 2}
 ```
 
-Run it with a tmpfs at `/work` (each frame passes through files) and a volume at
+Run it with a tmpfs of 400 MB at `/work` (each frame passes through files) and a volume at
 `/state`. On an IOC host, held to three cores, a HASO4 LIFT 680 took 0.9 s a frame live
 and 24 s for LIFT beside it. No image is published yet.

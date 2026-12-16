@@ -47,12 +47,16 @@ only ``result.json`` is written, with ``error``, and the exit code is 3.
 """
 
 import json
+import logging
 import os
 import sys
 import time
-import traceback
+
+logger = logging.getLogger("wavekit_worker")
 
 EXIT_USAGE = 2
+#: What ``wavekit_py`` writes to, wherever the process was started.
+SDK_LOG = "log_dll_load.txt"
 EXIT_SERIAL_MISMATCH = 3
 
 
@@ -121,6 +125,19 @@ def _engine(wkpy, config, params, engines):
     return engine
 
 
+def _trim_sdk_log(limit=1000000):
+    """Empty the log the SDK keeps in the current folder once it is *limit* bytes.
+
+    It adds about 4 kB a frame: at one a second, 350 MB a day.
+    """
+    try:
+        if os.path.getsize(SDK_LOG) > limit:
+            with open(SDK_LOG, "w"):
+                pass
+    except OSError:
+        pass  # none yet, or held open just now: the next frame tries again
+
+
 def serve():
     """Run jobs until standard input closes: one work directory a line, ``@@DONE <code>`` back.
 
@@ -144,13 +161,17 @@ def serve():
                 code = exc.code if isinstance(exc.code, int) else 1
                 if not isinstance(exc.code, int):
                     print(exc.code, file=log)
-            except Exception:  # noqa: BLE001 - any failure is that job's
+            except Exception:
                 code = 1
-                traceback.print_exc()
+                handler = logging.StreamHandler(log)
+                logger.addHandler(handler)
+                logger.exception("the job failed")
+                logger.removeHandler(handler)
             finally:
                 sys.stderr = kept
         if code:
             engines.clear()
+        _trim_sdk_log()
         print("@@DONE %d" % code, flush=True)
 
 
