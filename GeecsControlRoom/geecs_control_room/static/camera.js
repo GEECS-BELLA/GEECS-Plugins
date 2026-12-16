@@ -292,9 +292,9 @@
     window.resizeBy(...delta);
   }
   function fullscreen() {
-    if (viewport.hidden) return;
-    if (document.fullscreenElement === viewport) document.exitFullscreen();
-    else viewport.requestFullscreen().catch(() => {});
+    if (document.fullscreenElement === viewport) { document.exitFullscreen(); return; }
+    if (viewport.closest("[hidden]")) return; // no image shown (none relayed, or a wavefront map in its place)
+    viewport.requestFullscreen().catch(() => {});
   }
   // The pop-out's image-only mode: every control, reading and header out of sight, the image filling the window
   // (the layout changes, the resize observer refits). It lasts until the window closes: a pop-out always opens with
@@ -321,8 +321,8 @@
   if ($("fit-window")) $("fit-window").addEventListener("click", fitWindow);
   $("zoom-fit").addEventListener("click", toFit);
   $("zoom-one").addEventListener("click", toOne);
-  $("zoom-fit").title = "fit the image to the window";
-  $("zoom-one").title = popout ? "the image at 100 % (Fit window grows the window to hold it)" : "the image at 100 %, the page scrolling to show all of it";
+  $("zoom-fit").title = "fit the image to the window (or double-click the image)";
+  $("zoom-one").title = popout ? "the image at 100 %, kept centred (Fit window then sizes the window to hold it)" : "the image at 100 %, the page scrolling to show all of it";
   new ResizeObserver(resize).observe(viewport);
 
   function showCursor(cx, cy) {

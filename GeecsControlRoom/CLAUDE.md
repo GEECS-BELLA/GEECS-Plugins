@@ -852,7 +852,7 @@ muted hue and a closed group, nothing worse. Every other panel page keeps the do
 beside the panel's). The rail-and-pane grid (class `camera`) and the
 readings strip are `device.css`'s; `camera.css` is the camera page's alone.
 The screen renderer draws its controls with this rail too, and a `group`
-widget draws one of these panels' groups whole (§ "Rules that hold here").
+widget draws one of these panels' groups whole (§ "Rules that hold here"). Every key and mouse action is in the user doc's camera table; each key is also in its button's `title` and `aria-keyshortcuts` (pinned by `test_device_pages.py`), the zoom's mouse actions in the zoom readout's `title`.
 
 ## The setpoint control
 

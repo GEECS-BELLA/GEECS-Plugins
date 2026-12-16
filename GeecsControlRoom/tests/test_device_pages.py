@@ -544,3 +544,42 @@ def test_a_cameras_crosshairs_are_its_own_groups_on_a_compact_rail(settings: Set
         and '<option value="white_blue_yellow">' in html
         and '<option value="binary">binary (NI)</option>' in html
     )
+
+
+def test_every_camera_page_key_is_named_on_its_control(
+    settings: Settings, folder: Path
+) -> None:
+    """Each key camera.js answers (F, H, Esc) is on a control as ``aria-keyshortcuts`` and in its tooltip; the zoom readout's tooltip lists the mouse."""
+    script = (
+        Path(__file__).resolve().parents[1] / "geecs_control_room/static/camera.js"
+    ).read_text()
+    keys = {k.capitalize() for k in re.findall(r'key === "(\w+)"', script)}
+    assert keys == {
+        "F",
+        "H",
+        "Escape",
+    }  # a new key: name it on its control, and in the user doc's table
+    with _room(settings) as c:
+        html = c.get("/device/camera/Cam1").text
+    named: set[str] = set()
+    for button in re.findall(r"<button [^>]*>", html):
+        shortcuts, title = (
+            re.search(r'aria-keyshortcuts="([^"]*)"', button),
+            re.search(r'title="([^"]*)"', button),
+        )
+        for key in shortcuts[1].split() if shortcuts else []:
+            named.add(key)
+            word = "Esc" if key == "Escape" else key
+            assert title and re.search(rf"[(;] ?(\w+ or )?{word}\b", title[1]), (
+                key,
+                button,
+            )  # "(F; …", "(H or Esc)"
+    assert named == keys
+    doc = (
+        Path(__file__).resolve().parents[2] / "docs/web_services/control_room.md"
+    ).read_text()
+    assert all(
+        f"| **{'Esc' if k == 'Escape' else k}** |" in doc for k in keys
+    )  # and in the user doc's table
+    readout = re.search(r'id="zoom-level" title="([^"]*)"', html)
+    assert readout and all(w in readout[1] for w in ("scroll", "drag", "double-click"))
