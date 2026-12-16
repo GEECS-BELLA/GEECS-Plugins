@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 import numpy as np
-from geecs_data_utils.io.himg import himg_bytes
+from geecs_data_utils.io.himg import himg_bytes, parse_himg_header
 from numpy.typing import NDArray
 
 from scan_analysis.services._subprocess import run_process_group as _run_process_group
@@ -90,11 +90,13 @@ def _light(frame: NDArray, stderr: str) -> str:
     if "spot" not in stderr.lower():
         return ""
     top = int(frame.max())
-    at_top = 100.0 * float((frame == top).mean())
+    # Near the top, not at it: a subtracted background spreads a saturated level.
+    at_top = 100.0 * float((frame >= 0.95 * top).mean())
     return (
         f" The frame's brightest pixel is {top} counts and {at_top:.1f} % of the "
-        "pixels are at it: several percent at one value is a saturated frame, a "
-        "few counts is a dark one; WaveKit finds no spots in either."
+        "pixels are within 5 % of it: two percent or more is a saturated frame, "
+        "a brightest pixel of a few counts a dark one; WaveKit finds no spots in "
+        "either."
     )
 
 
@@ -316,6 +318,41 @@ class HasoWaveKit:
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 
+    def check_sensor(self, header: bytes, sensor_config: str, source: str) -> None:
+        """Refuse frames whose ``.himg`` header is another sensor's than the configuration.
+
+        For a frame that reaches the SDK without its own header: a reference
+        or a background taken from another scan is pixels by then, rebuilt
+        under this engine's header, so the SDK would compare the analyzed
+        scan's sensor with itself. ``source`` names the scan in the message.
+        Free for the header this engine already holds (an IOC writes one to
+        every file); otherwise one worker start, without an engine.
+
+        Raises
+        ------
+        WaveKitSensorMismatch
+            The header carries another sensor's serial.
+        """
+        if header == self.header:
+            return
+        fields = parse_himg_header(header)
+        workdir = Path(tempfile.mkdtemp(prefix="wavekit_"))
+        try:
+            self._run_worker(
+                workdir,
+                np.zeros((fields.height, fields.width), dtype=np.uint16),
+                {
+                    "sdk_path": str(self.sdk_path),
+                    "sensor_config": str(self.sensor_file(sensor_config)),
+                    "task": "identify",
+                },
+                header=header,
+            )
+        except WaveKitSensorMismatch as exc:
+            raise WaveKitSensorMismatch(f"{source}: {exc}") from None
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
     def _reference_slopes(self, pixels: NDArray, params: dict) -> Path:
         """The reference's raw slopes as a ``.has`` file, computed once per key.
 
@@ -362,13 +399,21 @@ class HasoWaveKit:
         self._references[key] = target
         return target
 
-    def _run_worker(self, workdir: Path, frame: NDArray, params: dict) -> dict:
+    def _run_worker(
+        self,
+        workdir: Path,
+        frame: NDArray,
+        params: dict,
+        header: Optional[bytes] = None,
+    ) -> dict:
         """Run one worker task in ``workdir``; its ``result.json`` report.
+
+        ``header`` stands in for this engine's own (:meth:`check_sensor`).
 
         Raises :class:`WaveKitSensorMismatch` (remembered for the engine's
         life) or :class:`WaveKitError` as :meth:`compute` documents.
         """
-        (workdir / "input.himg").write_bytes(himg_bytes(self.header, frame))
+        (workdir / "input.himg").write_bytes(himg_bytes(header or self.header, frame))
         (workdir / "params.json").write_text(json.dumps(params))
         cmd = [
             *self.launcher,

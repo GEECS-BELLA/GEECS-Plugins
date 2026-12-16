@@ -69,6 +69,7 @@ from geecs_data_utils.io.himg import himg_bytes
 from geecs_data_utils.io.himg_stack import (
     HEADER_DATASET,
     HIMG_SUFFIX,
+    IOCS_STACK,
     SOURCE_NAME_DATASET,
     SOURCE_SHA256_DATASET,
     SOURCE_SIZE_DATASET,
@@ -77,6 +78,7 @@ from geecs_data_utils.io.himg_stack import (
     NoHimgFiles,
     Progress,
     forget_pages,
+    holds_iocs_header,
     is_himg_stack,
     list_himg_files,
     package_version,
@@ -262,6 +264,8 @@ def _open_checked(device_dir: Path) -> Path:
     stack = stack_path_for(device_dir)
     if not stack.is_file():
         raise NoHimgStack(f"{device_dir} has no stack ({stack.name}); convert first")
+    if holds_iocs_header(stack):
+        raise NoHimgStack(f"{stack} {IOCS_STACK}")
     if not is_himg_stack(stack):
         raise NoHimgStack(
             f"{stack} is not a {HIMG_SUFFIX} stack (no provenance group); "

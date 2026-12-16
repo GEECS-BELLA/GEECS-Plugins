@@ -7,6 +7,9 @@ Windows box is out of the analysis path (WaveView stays for live viewing).
 
 ## The path
 
+A sensor an EPICS IOC serves writes the capture stack itself, header included: its
+scans enter at `U_HasoLift.h5` below, with nothing to convert or compact.
+
 ```
 LabVIEW device  ──.himg per shot──▶  scans/ScanNNN/U_HasoLift/
                                           │
@@ -263,6 +266,11 @@ Either header carries the HASO's serial, encrypted, and the SDK refuses a recipe
 whose `sensor_config` is for another one. That leaves one link made by hand: the
 header in an IOC's layout must come from a `.himg` its own camera took. A stack
 with no header is refused.
+
+A `from_scan` input (a reference, a dark background) reaches WaveKit as pixels
+under the analysed scan's header, so its own scan's header is checked first,
+once a run. **A `file` input names no sensor and is not checked**: use
+`from_scan`.
 
 An IOC's stack needs no `HasoLift_stack` run: it is already the capture stack.
 

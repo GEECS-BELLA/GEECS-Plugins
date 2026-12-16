@@ -63,6 +63,10 @@ HELPER = textwrap.dedent(
             self.threads = None
             self.shared = []
             self.references = []
+            self.checked = []
+
+        def check_sensor(self, header, sensor_config, source):
+            self.checked.append((header, sensor_config, source))
 
         def share_cores(self, workers):
             self.shared.append(workers)
@@ -438,3 +442,29 @@ def test_an_iocs_stack_runs_without_a_conversion(
     rows = pd.read_csv(scan.parent.parent / "analysis" / "s12.txt", sep="\t")
     assert rows[f"{DEVICE}_phase_rms"].notna().sum() == SHOTS
     assert [e.header for e in helper.built] == [header]
+
+
+def test_a_reference_scans_own_sensor_is_checked(tmp_path, monkeypatch, helper):
+    """The reference is pixels when it reaches the engine: its scan's header is what names its sensor."""
+    doc = recipe(
+        inputs={"probe": {"from_scan": {"scan": 14, "statistic": "mean"}}},
+        measure={
+            "kind": "haso",
+            "sensor_config": SENSOR,
+            "mask": {"top": 1, "bottom": 3, "left": 0, "right": 4},
+            "reference": "probe",
+        },
+    )
+    other = _header()[:-1] + b"\x06"
+    real = build_scan
+
+    def with_probe(base_dir, *, convert):
+        scan = real(base_dir, convert=convert)
+        (scan.parent / "Scan014" / DEVICE).mkdir(parents=True)
+        _native_stack(scan.parent / "Scan014", other)
+        return scan
+
+    monkeypatch.setitem(globals(), "build_scan", with_probe)
+    run(monkeypatch, tmp_path, doc)
+    ((header, config, source),) = helper.built[0].checked
+    assert (header, config) == (other, SENSOR) and "Scan014" in source

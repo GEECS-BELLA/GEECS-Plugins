@@ -140,6 +140,11 @@ HEADER_DATASET = f"{HIMG_GROUP}/header"
 #: The sensor's header in a stack its IOC wrote: base64 text, an attribute of the
 #: group (geecs-epics: each HASO instance's ``hdf5_layout.xml``).
 HEADER_ATTRIBUTE = "header_base64"
+#: What every ``.himg`` job says of such a stack.
+IOCS_STACK = (
+    "was written by the sensor's IOC and is the only copy of its frames: "
+    "there are no .himg files to convert, compact or restore"
+)
 #: ``(N,)`` str: each source file's name.
 SOURCE_NAME_DATASET = f"{HIMG_GROUP}/source_name"
 #: ``(N,)`` 64-char ASCII: the SHA-256 of each source file as read.
@@ -332,6 +337,20 @@ def is_himg_stack(stack_path: Path) -> bool:
         return False
 
 
+def holds_iocs_header(stack_path: Path) -> bool:
+    """Whether *stack_path* was written by the sensor's IOC, one header for the file.
+
+    Such a stack is the only copy of its frames: there is no ``.himg`` to
+    convert, compact or restore, and nothing may replace it.
+    """
+    try:
+        with open_stack(Path(stack_path)) as f:
+            group = f.get(HIMG_GROUP)
+            return group is not None and HEADER_ATTRIBUTE in group.attrs
+    except OSError:
+        return False
+
+
 def read_source_bytes(path: Path) -> bytes:
     """Read a whole file and ask the kernel to forget it.
 
@@ -520,6 +539,8 @@ def write_himg_stack(  # noqa: C901, PLR0912, PLR0915
     stack = stack_path_for(device_dir)
     if stack.exists() and not overwrite:
         raise HimgStackExists(stack)
+    if stack.exists() and holds_iocs_header(stack):
+        raise HimgStackError(f"{stack} {IOCS_STACK}; nothing was touched")
     part = part_path_for(device_dir)
     if overwrite and stack.exists() and is_himg_stack(stack):
         # A compacted folder: the stack is the ONLY copy of frames whose

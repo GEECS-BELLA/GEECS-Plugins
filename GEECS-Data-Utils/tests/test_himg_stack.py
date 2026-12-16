@@ -13,6 +13,10 @@ import pytest
 
 from geecs_data_utils.himg_cli import main as himg_main
 from geecs_data_utils.io.himg import himg_bytes, parse_himg
+from geecs_data_utils.io.himg_compact import (
+    compact_himg_folder,
+    restore_himg_folder,
+)
 from geecs_data_utils.io.himg_stack import (
     HEADER_DATASET,
     SOURCE_NAME_DATASET,
@@ -435,3 +439,18 @@ class TestStackHeader:
             text = base64.b64encode(_header(0)[:-1]).decode()
         with pytest.raises(HimgStackError, match="damaged sensor header"):
             stack_header(self._iocs_stack(tmp_path, text))
+
+    def test_no_himg_job_touches_an_iocs_stack(self, tmp_path):
+        """It is the only copy of its frames, whatever else lies in the folder."""
+        device_dir, _ = native_folder(tmp_path)
+        stack = self._iocs_stack(device_dir, base64.b64encode(_header(0)).decode())
+        stack = stack.rename(device_dir / f"{device_dir.name}.h5")
+        before = stack.read_bytes()
+        for job in (
+            lambda: convert_himg_folder(device_dir, overwrite=True),
+            lambda: compact_himg_folder(device_dir),
+            lambda: restore_himg_folder(device_dir),
+        ):
+            with pytest.raises(HimgStackError, match="only copy of its frames"):
+                job()
+        assert stack.read_bytes() == before

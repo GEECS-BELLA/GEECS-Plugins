@@ -17,14 +17,14 @@ pickle; both services are a few paths, a command prefix and a header.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 from geecs_analysis.registry import MeasureSpec, measure_definition
 from geecs_data_utils.io.himg_stack import stack_header
 
 from scan_analysis.core_source import stack_required
 
-__all__ = ["SERVICE_FACTORIES", "services_for"]
+__all__ = ["SERVICE_FACTORIES", "check_sources", "services_for"]
 
 
 def _frog_retriever(data_dir: Optional[Path]) -> object:
@@ -74,3 +74,23 @@ def services_for(
             "which this host does not provide"
         )
     return {name: factory(data_dir)}
+
+
+def check_sources(
+    measure: MeasureSpec, service: object, device_dirs: Iterable[Path]
+) -> None:
+    """Refuse frames bound from other scans that the measure's service cannot vouch for.
+
+    The ``haso`` measure's reference and backgrounds reach it as pixels, so the
+    sensor that took them is checked here, against the recipe's calibration,
+    from the header each source scan's stack holds. Other services ask
+    nothing of where a frame came from.
+    """
+    if measure_definition(measure).service != "haso":
+        return
+    for device_dir in device_dirs:
+        service.check_sensor(
+            stack_header(stack_required(device_dir)),
+            measure.sensor_config,
+            source=str(device_dir),
+        )
