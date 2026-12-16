@@ -69,6 +69,38 @@ class _NativeEntry(SchemaModel):
         ),
     )
 
+    aliases: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Operators' short names for the device's scan axes, by axis (an "
+            "epics_motor's axis, a setpoint_device's settable): "
+            "{'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis "
+            "first and shows the name beside 'Device:axis', which is what a "
+            "request stores, so renaming one breaks nothing. The native "
+            "counterpart of the GEECS DB's per-instance variable alias. A kind "
+            "with no scan axes takes none. Older readers refuse the key: write "
+            "it only once every reader has this schema."
+        ),
+    )
+
+    @property
+    def scan_axes(self) -> tuple[str, ...]:
+        """The device's scan axes, each a ``Device:axis`` a request names: none unless the kind has them."""
+        return ()
+
+    @model_validator(mode="after")
+    def _aliases_name_scan_axes(self) -> "_NativeEntry":
+        unknown = sorted(set(self.aliases) - set(self.scan_axes))
+        if unknown:
+            axes = ", ".join(self.scan_axes) or "none: this kind has no scan axes"
+            raise ValueError(
+                f"aliases name no scan axis of this device: {unknown} (axes: {axes})"
+            )
+        for axis, alias in self.aliases.items():
+            if not alias.strip() or alias != alias.strip():
+                raise ValueError(f"alias of {axis!r} is blank or padded: {alias!r}")
+        return self
+
     @model_validator(mode="after")
     def _a_family_of_this_kind(self, info: ValidationInfo) -> "_NativeEntry":
         if self.template is None:
@@ -91,10 +123,13 @@ class _NativeEntry(SchemaModel):
     def _absent_stays_absent(
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, object]:
-        # The deployed worker refuses unknown keys: never write a 'template' nobody set.
+        # The deployed worker refuses unknown keys: never write a 'template'
+        # or 'aliases' nobody set.
         data = handler(self)
         if self.template is None:
             data.pop("template", None)
+        if not self.aliases:
+            data.pop("aliases", None)
         return data
 
     @property
@@ -232,6 +267,11 @@ class EpicsMotor(_NativeEntry):
         ),
     )
 
+    @property
+    def scan_axes(self) -> tuple[str, ...]:
+        """Each axis is a scan axis ``Device:axis``."""
+        return tuple(self.axes)
+
     @field_validator("axes")
     @classmethod
     def _axes_are_distinct_names(cls, axes: list[str]) -> list[str]:
@@ -338,6 +378,11 @@ class SetpointDevice(_NativeEntry):
             "fails if one rises while it waits."
         ),
     )
+
+    @property
+    def scan_axes(self) -> tuple[str, ...]:
+        """Each settable is a scan axis ``Device:record``."""
+        return tuple(self.settables)
 
     @model_validator(mode="after")
     def _names_are_distinct_records(self, info: ValidationInfo) -> "SetpointDevice":
@@ -598,7 +643,16 @@ class NativeDevices(VersionedSchemaModel):
         if blank:
             raise ValueError("a native device name must not be blank")
         domains: dict[str, str] = {}
+        aliases: dict[str, str] = {}
         for name, entry in devices.items():
+            for axis, alias in entry.aliases.items():
+                key = alias.casefold()
+                if key in aliases:
+                    raise ValueError(
+                        f"alias {alias!r} names both {aliases[key]} and "
+                        f"{name}:{axis}: an alias names one axis"
+                    )
+                aliases[key] = f"{name}:{axis}"
             if isinstance(entry, Witness):
                 if entry.domain in domains:
                     raise ValueError(
