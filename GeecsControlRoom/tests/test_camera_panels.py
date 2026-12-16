@@ -98,3 +98,83 @@ def test_the_home_links_the_camera_panels_page_with_or_without_a_launcher_file(s
         (folder / "home.yaml").write_text("areas: [{title: HTU, screens: [beam]}]\n")
         html = c.get("/").text
         assert html.count(">Camera panels</a>") == 1
+
+
+# ---- the viewer: /camera-panels/<name>
+
+
+def _view(html: str) -> dict[str, Any]:
+    found = re.search(r'<script type="application/json" id="panel-view-config">(.*?)</script>', html, re.S)  # fmt: skip
+    assert found
+    return json.loads(found[1])
+
+
+def test_the_viewer_resolves_each_camera_to_its_relay_or_why_it_cannot_show(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
+    folder = settings.experiment_dir
+    (folder / "camera_panels").mkdir(parents=True)
+    (folder / "native_devices.yaml").write_text(NATIVE)
+    (folder / "camera_panels" / "amps.yaml").write_text(
+        "title: Amps\ncameras:\n  - {camera: UC_Amp2, label: Amp 2}\n  - {camera: UC_Amp4}\n  - {camera: UC_Gone}\n  - {camera: U_Stage}\n"
+    )
+    relays = {"UC_Amp2": "https://relay.test/frame/UC_Amp2", "UC_Gone": "https://relay.test/frame/UC_Gone"}  # fmt: skip
+    with TestClient(create_app(replace(settings, frame_relays=relays), module)) as c:
+        r = c.get("/camera-panels/amps")
+    assert r.status_code == 200
+    view = _view(r.text)
+    assert (view["name"], view["title"], view["bin"]) == ("amps", "Amps", 2)
+    assert view["tiles"] == [
+        {"camera": "UC_Amp2", "label": "Amp 2", "relay": "https://relay.test/frame/UC_Amp2", "problem": None},
+        {"camera": "UC_Amp4", "label": "UC_Amp4", "relay": "", "problem": None},  # registered, no relay: unavailable
+        {"camera": "UC_Gone", "label": "UC_Gone", "relay": "", "problem": "not a camera of this experiment"},  # never its relay
+        {"camera": "U_Stage", "label": "U_Stage", "relay": "", "problem": "not a camera of this experiment"},
+    ]  # fmt: skip
+    # four tiles: one row of four; the bar and a tile per camera, and the shared viewer's scripts before the page's
+    assert (
+        "grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(1,minmax(0,1fr))"
+        in r.text
+        and r.text.count('class="tile"') == 4
+    )
+    order = [r.text.index(s) for s in ("/theme/frame-viewer.js", "/static/camera_rules.js", "/theme/frame_relay_client.js", "/static/camera_panel_view_rules.js", "/static/camera_panel_view.js")]  # fmt: skip
+    assert order == sorted(order)
+
+
+def test_five_to_eight_cameras_are_two_rows_of_four(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
+    folder = settings.experiment_dir / "camera_panels"
+    folder.mkdir(parents=True)
+    cameras = "".join(f"  - {{camera: UC_{i}}}\n" for i in range(5))
+    (folder / "five.yaml").write_text(f"title: Five\ncameras:\n{cameras}")
+    with TestClient(create_app(settings, module)) as c:
+        assert (
+            "repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))"
+            in c.get("/camera-panels/five").text
+        )
+
+
+def test_the_viewer_of_no_panel_is_404_and_of_a_broken_one_422(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
+    folder = settings.experiment_dir / "camera_panels"
+    folder.mkdir(parents=True)
+    (folder / "broken.yaml").write_text("title: Broken\ncameras: []\n")
+    with TestClient(create_app(settings, module)) as c:
+        assert c.get("/camera-panels/nowhere").status_code == 404
+        broken = c.get("/camera-panels/broken")
+    assert broken.status_code == 422 and "does not load" in broken.text
+
+
+def test_a_registry_that_does_not_load_is_every_tiles_reason(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
+    folder = settings.experiment_dir
+    (folder / "camera_panels").mkdir(parents=True)
+    (folder / "native_devices.yaml").write_text(
+        "devices:\n  UC_Amp2: {kind: aravis_camera}\n"
+    )  # trigger_source missing
+    (folder / "camera_panels" / "amps.yaml").write_text("title: Amps\ncameras:\n  - {camera: UC_Amp2}\n  - {camera: UC_Amp4}\n")  # fmt: skip
+    with TestClient(
+        create_app(
+            replace(settings, frame_relays={"UC_Amp2": "https://relay.test/x"}), module
+        )
+    ) as c:
+        tiles = _view(c.get("/camera-panels/amps").text)["tiles"]
+    assert all(
+        t["relay"] == ""
+        and t["problem"].startswith("the experiment's device files do not load")
+        for t in tiles
+    )

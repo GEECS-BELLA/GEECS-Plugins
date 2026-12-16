@@ -34,7 +34,8 @@ geecs_control_room/
   setups.py         the setups page at /setups (templates/setups.html): the configurator links
                     (the chosen setup's, the experiment's setups); the list and runs are the pass-throughs above
   camera_panels.py  the camera panels page at /camera-panels (templates/camera_panels.html): the experiment's
-                    panels from its configs checkout, its cameras (registry_cameras, each with whether a relay is mapped)
+                    panels from its configs checkout, its cameras (registry_cameras, each with whether a relay is mapped);
+                    a panel's viewer at /camera-panels/{name} (templates/camera_panel_view.html): each tile's relay or why not
   device_pages.py   KINDS (kind word → family kind → template; `settables` the module's DB devices, family
                     kind None); `catalogue` the one registry join (every device with its kind word, None for
                     no page); `db_devices` the roster's DB devices; /device/{kind} the picker (the registry's
@@ -55,7 +56,9 @@ geecs_control_room/
                     each run polled until it ends, a stop; screen.js's action buttons and setups.js draw from it
   static/setups.js  the setups page's live half: one list, Apply (always asked once), the run step by step
   static/camera_panels_rules.js  a panel's draft and document, what keeps it from saving, the picker's cap, the order, the tiles
-  static/camera_panels.js  the camera panels page's live half: the list, the picker, Save and Delete through the configurator's embed.js flows
+  static/camera_panels.js  the camera panels page's live half: the list, the picker, Save and Delete through the configurator's embed.js flows, Open
+  static/camera_panel_view_rules.js  a viewer tile's state and words, its remembered display, crosshair 1's place
+  static/camera_panel_view.js  the viewer's live half: a relay stream and GeecsFrameViewer canvas per tile, the bar for the selected camera
   static/screen_rules.js, home_rules.js, directory_rules.js   the pages' rules, pure (verdict word,
                     misfit, value shown, bounds, outcome state; the home lists' words; the
                     directory's filter, row words and chip)
@@ -239,8 +242,32 @@ deploy/
   after another panel was chosen updates the list only; a create that
   meets a name another console took loads that panel, no longer new; the
   gate's refusal (a 422's errors) shows in its own line. The deployment lists this page's origin in the configurator's
-  `GEECS_CONFIGURATOR_CORS_ORIGINS`. The viewer that shows a panel is
-  #1669's next slice.
+  `GEECS_CONFIGURATOR_CORS_ORIGINS`.
+- **The panel viewer reads; it never writes.** `/camera-panels/{name}`
+  (the page's Open, a window per panel, `popup`) draws the saved panel's
+  tiles, `CAMERA_PANEL_COLUMNS` to a row: each camera's `FRAME_RELAYS`
+  overview (`GeecsFrameRelayClient`, `OVERVIEW_BIN` 2 as the camera page and
+  the wall; only while the window is shown, released on `pagehide`) drawn
+  by the theme's `GeecsFrameViewer.create`, oriented by the camera's
+  `transform` role and crossed by crosshair 1's roles (Hare, the PVs from
+  the module's device entry, as the camera wall reads them). A tile's state
+  is `camera_panel_view_rules.js`'s `tileState` (the camera page's held and
+  clock-ahead thresholds; no relay mapped: unavailable; not a registry
+  camera: failed, and its relay never asked); an orientation word
+  `knownOrientation` does not know draws the frame as it comes and hides the
+  crosshair, as the camera page. Drawing is three steps, each redoing only
+  what its trigger changes (a frame or orientation re-orients; a map or
+  level rebuilds the cached colour table and the pixels; a resize or a
+  crosshair value only redraws), and a Hare diff that changes nothing
+  redraws nothing. The tiles are a radio group (arrows move the
+  selection); the bar selects a tile, links its camera page (the 16-bit
+  frame the wall's inspect gave) and holds the selected camera's colour map
+  and white level (auto: the frame's 99.9th percentile), per camera per
+  browser, never written. Unlike the wall, the crosshair trusts the relay's
+  sensor geometry as the camera page does (no width/height role check). A
+  name that is no saved panel is 404, one that does not load 422. The rail
+  for the selected camera is #1669's slice 4; when the shared viewer
+  (#1592) lands, the tiles' drawing moves onto it with the wall's.
 - **Dense, like the panel it replaces.** When no group spans columns,
   each column packs its groups top to bottom in row order (a LabVIEW
   panel's layout; grid row tracks would leave gaps under short groups);

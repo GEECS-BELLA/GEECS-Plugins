@@ -299,6 +299,36 @@ When the deployment has no configurator configured, the page lists the
 panels but saves nothing, and says so. Panels are planned to replace the
 camera alignment panel below.
 
+### The panel viewer
+
+**Open**, beside a saved panel, shows it in a window of its own, one window
+per panel. Each camera is a tile, four to a row, showing its live overview
+the right way round, with crosshair 1 over it. While a camera's orientation
+can't be read, its frame is drawn as it comes, the tile says **orientation
+unknown**, and the crosshair is hidden, as on the camera page. A tile's
+corner says how it is:
+- **live:** frames are arriving;
+- **no frame yet** (amber): none has arrived since the window opened;
+- **held frame** (amber): nothing new for more than 3 s, as on the camera page;
+- **check source clock** (amber): the camera's clock is ahead of the relay's;
+- **no frame** (red): the relay refused or can't be reached;
+- **unavailable:** no frame relay is mapped for the camera;
+- **not a camera of this experiment** (red): for example, a camera since
+  removed. Every tile says why when the experiment's device files don't load.
+
+The window shows the panel as this Control Room's configs have it, which
+follows a save once the box's configs checkout has it. After changing a
+panel, open it again or reload the window.
+
+Click a tile, choose it in **Camera** on the bar at the top, or move with the
+arrow keys, to select it; the selected tile is outlined. **Camera page** opens
+the selected camera's page, for its full 16-bit frame and every control. The bar's **Colour map** and **White** change
+the selected camera's display, and **Auto** sets white from each frame. These
+are yours alone: they are remembered for that camera in this browser, in
+every panel that shows it, and nothing is written to the camera.
+**Configure** opens the camera panels page. Hiding or closing the window
+stops its frames.
+
 ## The camera alignment panel
 
 When enabled, **Camera panel** on the home page opens the configured camera overviews at

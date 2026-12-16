@@ -1,0 +1,24 @@
+/* The camera panel viewer: a window of its own (the site's top bar out of sight), a slim bar on top and the
+   tiles sharing the rest, four to a row; the selected tile outlined in the accent, a tile's state on its edge.
+   Tokens only. */
+.kit.panel-view .topbar{display:none}
+.kit.panel-view{height:100vh;overflow:hidden}
+.kit .panel-view-main{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;gap:6px;padding:6px;box-sizing:border-box}
+.kit .view-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-width:0}
+.kit .view-bar .view-title{margin-right:4px;overflow-wrap:anywhere}
+.kit .view-bar .field{display:flex;align-items:center;gap:6px}
+.kit .view-bar .level input{width:9rem}
+.kit .view-bar output{min-width:6.5em;font-variant-numeric:tabular-nums}
+.kit .view-bar .spacer{flex:1 1 auto}
+.kit .panel-view-main .tiles{display:grid;gap:6px;min-height:0} /* columns and rows: the template's, from the count */
+.kit .panel-view-main .tile{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0;border:1px solid var(--rule);background:var(--surface);cursor:pointer;outline:none}
+.kit .panel-view-main .tile:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+.kit .panel-view-main .tile.selected{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.kit .panel-view-main .tile[data-state="degraded"]{border-left:3px solid var(--warn)}
+.kit .panel-view-main .tile[data-state="failed"]{border-left:3px solid var(--crit)}
+.kit .panel-view-main .tile>header{display:flex;align-items:center;gap:6px;padding:2px 6px;min-width:0}
+.kit .panel-view-main .tile .label{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kit .panel-view-main .tile .chip{margin-left:auto;max-width:65%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kit .panel-view-main .tile .frame{position:relative;min-height:0;background:var(--surface-2)}
+.kit .panel-view-main .tile canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.kit .panel-view-main .tile>footer{padding:0 6px;font-size:.8em;min-height:1.2em;overflow:hidden;white-space:nowrap}
