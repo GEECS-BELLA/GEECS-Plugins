@@ -491,3 +491,81 @@ def test_the_fast_loop_equals_the_centred_formulation_bit_for_bit(options):
     assert np.array_equal(
         got.trace, np.abs(shg_frog.to_frequency(got.field[None, :] * gates)) ** 2
     )
+
+
+def test_time_reversal_keeps_the_trace_and_negates_the_spectral_phase():
+    field, _ = synth.pulse(128, 4.0, 30.0, phi2=300.0, phi3=4000.0)
+    other = shg_frog.time_reversed(field)
+    assert np.allclose(shg_frog.shg_trace(other), shg_frog.shg_trace(field), atol=1e-12)
+    assert shg_frog.phase_overlap(
+        field, 4.0, (300.0, 4000.0), floor=0.05
+    ) == pytest.approx(1.0, abs=1e-6)
+    assert shg_frog.phase_overlap(
+        other, 4.0, (300.0, 4000.0), floor=0.05
+    ) == pytest.approx(-1.0, abs=1e-6)
+    # a pure arrival time or absolute phase carries no direction
+    shifted = np.roll(field, 7) * np.exp(1j * 0.4)
+    assert shg_frog.phase_overlap(
+        shifted, 4.0, (300.0, 4000.0), floor=0.05
+    ) == pytest.approx(1.0, abs=1e-6)
+
+
+def _retrieved_gdd_sign(phi2, **reference):
+    n, bin_delay = 64, 4
+    dt = bin_delay * CALIBRATION["delay_fs_per_pixel"]
+    field, _ = synth.pulse(n, dt, 30.0, phi2=phi2, phi3=500.0)
+    recipe = Analysis(
+        steps=(FrogGridSpec(n=n, bin_delay=bin_delay, **CALIBRATION),),
+        measure=FrogPtychoSpec(iterations=60, **reference),
+    )
+    result = analyze(Frame.from_array(_camera(field, dt)), recipe)
+    phase = result.extras["spectral_phase"]
+    lam = phase.axes[0].values
+    omega = 2e-6 * np.pi * shg_frog.C_LIGHT / lam
+    lit = result.extras["spectral_intensity"].data > 0.05
+    gdd = 2.0 * np.polyfit(omega[lit], np.asarray(phase.data)[lit], 2)[0]
+    return np.sign(gdd), result.scalars["direction_overlap"]
+
+
+@pytest.mark.parametrize("phi2", [600.0, -600.0])
+def test_without_a_reference_every_shot_takes_positive_gdd(phi2):
+    """The convention: consistent, whichever way the retrieval landed."""
+    sign, overlap = _retrieved_gdd_sign(phi2)
+    assert sign == 1.0 and overlap > 0.5
+
+
+@pytest.mark.parametrize("phi2", [600.0, -600.0])
+def test_a_reference_puts_the_shot_on_its_own_branch(phi2):
+    sign, overlap = _retrieved_gdd_sign(
+        phi2, reference_gdd_fs2=-1.0 if phi2 < 0 else 1.0
+    )
+    assert sign == np.sign(phi2) and overlap > 0.5
+
+
+def test_the_reference_drifts_with_the_stage_reading():
+    spec = FrogPtychoSpec(
+        reference_tod_fs3=2000.0, reference_fod_fs4=1e5, stage_column="stage",
+        stage0_mm=5.8, gdd_fs2_per_mm=5000.0, tod_fs3_per_mm=-11000.0,
+    )  # fmt: skip
+    assert spec.reference(5.9) == pytest.approx((500.0, 900.0, 1e5))
+    assert spec.reference(None) == (0.0, 2000.0, 1e5)
+    assert FrogPtychoSpec().reference(None) == (1.0, 0.0, 0.0)  # the convention
+    with pytest.raises(ValueError, match="gdd_fs2_per_mm"):
+        FrogPtychoSpec(stage_column="stage")
+
+
+def test_the_compressor_rates_match_the_closed_form_gdd():
+    _, model = synth.compressor_scan([5.0], stage0=5.0, coeffs=(0.0,), n=256, dt_fs=2.0)
+    gdd_rate, tod_rate = model.stage_rates()
+    pair = synth.PAIR
+    closed = (
+        -(
+            pair.gdd_s2(pair.separation_m + model.dl_per_mm * 1e-3)
+            - pair.gdd_s2(pair.separation_m)
+        )
+        * 1e30
+    )
+    # shortening the pair by one mm of reading makes its GDD less negative
+    assert gdd_rate == pytest.approx(closed, rel=0.02) and gdd_rate > 0
+    # the grating pair's TOD/GDD ratio has the opposite sign
+    assert tod_rate < 0

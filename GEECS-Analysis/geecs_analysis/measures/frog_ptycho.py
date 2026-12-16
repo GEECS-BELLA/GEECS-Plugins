@@ -15,15 +15,22 @@ The frame is the **measured** trace on the grid, not the retrieved one, so
 a bin average averages measurements (what a compressor-scan fit needs);
 the per-shot figure (layout ``frog_ptycho``) draws it beside the retrieved
 trace and the pulse. SHG-FROG cannot tell the direction of time from one
-trace, so the lineouts carry one of two equally good branches; every
-scalar here is the same on either.
+trace, so each shot is put on the branch whose spectral phase agrees
+with a **reference** (the ``reference_*`` fields: the phase a compressor
+scan's ``frog_compressor`` summary reports, drifting with a recorded stage
+reading at the compressor's own rates), or with no reference on the
+branch of positive GDD — a convention that keeps shots consistent with
+each other, not a measurement. ``direction_overlap`` says how decisive the
+choice was; near zero (a nearly compressed pulse against a GDD-only
+reference) the branch is a guess. Every other scalar is the same on
+either branch.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, Literal, Mapping, Optional
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from geecs_analysis.registry import AnalysisTable, MeasureSpec, measure
 
@@ -55,6 +62,13 @@ ANALYSIS_TABLES = (
     ),
 )
 
+#: The branch is judged over the spectrum at or above this fraction of its
+#: peak: where the phase is trusted (the per-shot figure shades below it).
+DIRECTION_FLOOR = 0.05
+
+#: The spec field naming the recorded stage column read per shot.
+STAGE_COLUMN = "stage_column"
+
 #: The scalar keys: the ``frog`` measure's five, then this measure's own.
 SCALARS = (
     "temporal_fwhm",
@@ -65,6 +79,7 @@ SCALARS = (
     "centre_wavelength",
     "delay_asymmetry",
     "edge_fraction",
+    "direction_overlap",
 )
 
 
@@ -92,6 +107,11 @@ class FrogPtychoSpec(MeasureSpec):
         "edge_fraction": (
             "Share of the retrieved pulse energy in the outer tenth of the time "
             "window; above about 0.01 the pulse wraps and the retrieval is suspect"
+        ),
+        "direction_overlap": (
+            "How decisively the reference picked the branch of the time "
+            "ambiguity, 0 to 1: the correlation of the retrieved spectral phase "
+            "with the reference over the trusted band; near 0 the direction is a guess"
         ),
     }
     iterations: int = Field(
@@ -126,10 +146,105 @@ class FrogPtychoSpec(MeasureSpec):
             "spectrum to it."
         ),
     )
+    reference_gdd_fs2: float = Field(
+        0.0,
+        description=(
+            "Reference spectral phase, second order about the grid's carrier, fs^2: "
+            "each shot takes the branch of the time ambiguity whose phase agrees "
+            "with the reference. With every reference field 0 the convention is "
+            "positive GDD (consistent shot to shot, not a measurement)."
+        ),
+    )
+    reference_tod_fs3: float = Field(
+        0.0,
+        description=(
+            "Reference third order, fs^3: a compressor scan's phi_3 (the "
+            "frog_compressor summary's JSON)."
+        ),
+    )
+    reference_fod_fs4: float = Field(
+        0.0,
+        description="Reference fourth order, fs^4: a compressor scan's phi_4.",
+    )
+    stage_column: Optional[str] = Field(
+        None,
+        description=(
+            "Recorded column of the compressor stage reading, mm; set, the "
+            "reference drifts from its values at stage0_mm at the per-mm rates "
+            "below, read per shot (a scan of the compressor stays on one branch)."
+        ),
+    )
+    stage0_mm: float = Field(
+        0.0,
+        description="Stage reading where the reference holds as written (the scan's stage0_mm).",
+    )
+    gdd_fs2_per_mm: float = Field(
+        0.0,
+        description=(
+            "Compressor GDD per mm of stage reading, fs^2/mm (the frog_compressor "
+            "summary's gdd_fs2_per_mm)."
+        ),
+    )
+    tod_fs3_per_mm: float = Field(
+        0.0,
+        description="Compressor TOD per mm of stage reading, fs^3/mm (tod_fs3_per_mm).",
+    )
+
+    @model_validator(mode="after")
+    def _drift_needs_a_rate(self) -> "FrogPtychoSpec":
+        """A stage column with no rate would drift nothing; refuse it."""
+        if self.stage_column is not None and self.gdd_fs2_per_mm == 0.0:
+            raise ValueError(
+                "stage_column needs gdd_fs2_per_mm, the compressor's GDD per mm "
+                "of stage (the frog_compressor summary reports it)"
+            )
+        return self
+
+    def reference(self, stage_mm: Optional[float]) -> tuple[float, float, float]:
+        """The reference phase's orders 2..4 at a stage reading (fs^2, fs^3, fs^4).
+
+        With no stage column, or no reading for the shot, the values as
+        written; with every one 0, the positive-GDD convention ``(1, 0, 0)``.
+        """
+        travel = 0.0 if stage_mm is None else stage_mm - self.stage0_mm
+        orders = (
+            self.reference_gdd_fs2 + self.gdd_fs2_per_mm * travel,
+            self.reference_tod_fs3 + self.tod_fs3_per_mm * travel,
+            self.reference_fod_fs4,
+        )
+        return orders if any(orders) else (1.0, 0.0, 0.0)
 
     def emitted_scalars(self) -> frozenset[str]:
-        """Every retrieval emits the same eight scalars."""
+        """Every retrieval emits the same nine scalars."""
         return frozenset(SCALARS)
+
+
+def _on_reference_branch(field, dt: float, frame: Frame, spec: FrogPtychoSpec):
+    """The field on the branch of the time ambiguity its reference agrees with.
+
+    Returns the field (time-reversed when the overlap is negative), the
+    overlap before that choice, and the notes (a stage column the shot
+    lacks: the reference is then taken at ``stage0_mm``).
+    """
+    from geecs_analysis.algorithms import shg_frog
+
+    stage = None
+    notes: list[str] = []
+    if spec.stage_column is not None:
+        recorded = frame.shot.scalars if frame.shot is not None else {}
+        if spec.stage_column in recorded:
+            stage = float(recorded[spec.stage_column])
+        else:
+            notes.append(
+                f"no {spec.stage_column} reading for this shot: the reference "
+                "is taken at stage0"
+            )
+    overlap = shg_frog.phase_overlap(
+        field, dt, spec.reference(stage), floor=DIRECTION_FLOOR
+    )
+    if overlap < 0:
+        field = shg_frog.time_reversed(field)
+    return field, overlap, notes
 
 
 @measure(
@@ -138,6 +253,7 @@ class FrogPtychoSpec(MeasureSpec):
     tables=("spectrum",),
     sidecar="retrieved_lineouts",
     analysis_tables=ANALYSIS_TABLES,
+    shot_scalars=(STAGE_COLUMN,),
 )
 def frog_ptycho(
     frame: Frame, spec: FrogPtychoSpec, *, spectrum: Optional[Table] = None
@@ -167,9 +283,13 @@ def frog_ptycho(
         noise_floor=spec.noise_floor,
     )
 
+    field, overlap, notes_direction = _on_reference_branch(
+        result.field, dt, frame, spec
+    )
+
     # Put the pulse's peak at the window's centre and its phase to zero
     # there: arrival time and absolute phase are not physics.
-    field = np.roll(result.field, n // 2 - int(np.argmax(np.abs(result.field))))
+    field = np.roll(field, n // 2 - int(np.argmax(np.abs(field))))
     field = field * np.exp(-1j * np.angle(field[n // 2]))
     time = shg_frog.time_grid(n, dt)
     temporal_intensity = np.abs(field) ** 2
@@ -198,8 +318,9 @@ def frog_ptycho(
         "centre_wavelength": shg_frog.centre_wavelength_nm(field, dt, carrier),
         "delay_asymmetry": shg_frog.delay_asymmetry(measured)[0],
         "edge_fraction": shg_frog.edge_fraction(field),
+        "direction_overlap": abs(overlap),
     }
-    notes = tuple(
+    notes = tuple(notes_direction) + tuple(
         f"{key} is undefined for this retrieval"
         for key, value in scalars.items()
         if not np.isfinite(value)

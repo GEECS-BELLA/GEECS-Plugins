@@ -19,7 +19,12 @@ The numbers are scan-level results beside the figure: ``stage0_mm``, the
 input phase ``phi_<k>_fs<k>``, the rms and worst per-position FROG error,
 ``dl_per_mm`` and the number of positions; the notes give the error and the
 compressor's GDD relative to ``stage0`` at each position, whose sign is the
-time direction a single trace cannot give.
+time direction a single trace cannot give. ``gdd_fs2_per_mm`` and
+``tod_fs3_per_mm`` are the compressor's rates per mm of reading: with
+``stage0_mm`` and ``phi_3`` / ``phi_4`` they are a ``frog_ptycho`` recipe's
+time-direction reference (``stage0_mm``, ``reference_tod_fs3``,
+``reference_fod_fs4``, the rates, and the stage column), which puts every
+later shot — scanned or at fixed compression — on the branch this scan chose.
 """
 
 from __future__ import annotations
@@ -152,6 +157,9 @@ def frog_compressor(
         "dl_per_mm": fit.dl_per_mm,
         "positions": float(len(set(stage))),
     }
+    # What a frog_ptycho recipe's time-direction reference needs: stage0,
+    # the input phase below, and the compressor's rates per mm of reading.
+    scalars["gdd_fs2_per_mm"], scalars["tod_fs3_per_mm"] = model.stage_rates()
     for order, value in enumerate(fit.coeffs, start=3):
         scalars[f"phi_{order}_fs{order}"] = float(value)
     notes = [

@@ -48,7 +48,26 @@ CALIBRATION = {
 DT = BIN_DELAY * CALIBRATION["delay_fs_per_pixel"]
 
 
-def document(*, compressor: bool = True) -> AnalysisRecipe:
+def direction_reference() -> dict:
+    """The measure's reference from the scan's own model: stage0, input phase, rates."""
+    model = synth.compressor_scan(
+        [STAGE0], stage0=STAGE0, coeffs=COEFFS, n=N, dt_fs=DT
+    )[1]
+    gdd_rate, tod_rate = model.stage_rates()
+    return {
+        "reference_tod_fs3": COEFFS[0], "reference_fod_fs4": COEFFS[1],
+        "stage_column": STAGE_COLUMN, "stage0_mm": STAGE0,
+        "gdd_fs2_per_mm": gdd_rate, "tod_fs3_per_mm": tod_rate,
+    }  # fmt: skip
+
+
+def document(
+    *,
+    compressor: bool = True,
+    direction: bool = False,
+    iterations: int = 30,
+    constrained: bool = True,
+) -> AnalysisRecipe:
     summaries = [{"kind": "average"}]
     if compressor:
         summaries.append(
@@ -73,8 +92,9 @@ def document(*, compressor: bool = True) -> AnalysisRecipe:
             ],
             "measure": {
                 "kind": "frog_ptycho",
-                "iterations": 30,
-                "spectrum": "spectrum",
+                "iterations": iterations,
+                "spectrum": "spectrum" if constrained else None,
+                **(direction_reference() if direction else {}),
             },
             "scan": {"save": True},
             "summaries": summaries,
@@ -213,3 +233,56 @@ def test_without_the_summary_the_table_still_reaches_the_measure(
     scan = run(monkeypatch, tmp_path, document(compressor=False))
     rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
     assert rows["FROG_centre_wavelength"].between(800, 815).all()
+
+
+def test_a_compressor_scan_puts_every_shot_on_the_true_branch(
+    tmp_path, monkeypatch, configs
+):
+    """GDD changes sign through stage0; the drifting reference follows it shot by shot."""
+    scan = run(
+        monkeypatch,
+        tmp_path,
+        document(direction=True, iterations=150, constrained=False),
+    )
+    stage = [p for p in POSITIONS for _ in range(2)]
+    model = synth.compressor_scan(stage, stage0=STAGE0, coeffs=COEFFS, n=N, dt_fs=DT)[1]
+    carrier = float(synth.shg_frog.angular_frequency(synth.CARRIER_NM))
+    rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
+    assert np.all(rows["FROG_direction_overlap"] > 0.5)
+    for shot, x in enumerate(stage, start=1):
+        table = pd.read_csv(shot_table_path(scan / "FROG" / f"Scan001_FROG_{shot:03d}.npy", shot, "retrieved_lineouts"), sep="\t")  # fmt: skip
+        omega = (
+            2e-6 * np.pi * synth.shg_frog.C_LIGHT / table["wavelength_nm"].to_numpy()
+            - carrier
+        )
+        lit = table["spectral_intensity"].to_numpy() > 0.05
+        truth = model.phase(x, STAGE0, COEFFS)
+        order = np.argsort(model.grid)
+        expected = np.interp(omega[lit], model.grid[order], truth[order])
+        got = table["spectral_phase"].to_numpy()[lit]
+        w = table["spectral_intensity"].to_numpy()[lit]
+
+        x = omega[lit]
+        a, b = (
+            v - np.polyval(np.polyfit(x, v, 1, w=np.sqrt(w)), x)
+            for v in (got, expected)
+        )
+        assert (
+            np.sum(w * a * b) / np.sqrt(np.sum(w * a * a) * np.sum(w * b * b)) > 0.8
+        ), shot
+
+
+def test_the_compressor_summary_reports_the_reference_rates(
+    tmp_path, monkeypatch, configs
+):
+    scan = run(monkeypatch, tmp_path, document())
+    analysis = scan.parent.parent / "analysis" / "Scan001" / "FROG"
+    scalars = json.loads(
+        next(analysis.rglob("*summary_frog_compressor*.json")).read_text()
+    )["scalars"]
+    gdd_rate, tod_rate = (
+        direction_reference()["gdd_fs2_per_mm"],
+        direction_reference()["tod_fs3_per_mm"],
+    )
+    assert scalars["gdd_fs2_per_mm"] == pytest.approx(gdd_rate, rel=1e-6)
+    assert scalars["tod_fs3_per_mm"] == pytest.approx(tod_rate, rel=1e-6)

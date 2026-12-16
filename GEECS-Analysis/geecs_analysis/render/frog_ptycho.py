@@ -23,6 +23,8 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import TYPE_CHECKING
 
+from geecs_analysis.measures.frog_ptycho import DIRECTION_FLOOR
+
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
@@ -34,8 +36,9 @@ if TYPE_CHECKING:
 DEFAULT_CMAP = "viridis"
 #: A phase is drawn (dotted) where its intensity is at least this fraction of the peak.
 PHASE_FLOOR = 1e-3
-#: A phase is drawn solid, and the axis unshaded, where its intensity is at least this fraction.
-TRUST_FLOOR = 0.05
+#: A phase is drawn solid, and the axis unshaded, where its intensity is at
+#: least this fraction: the band the measure judges the time direction over.
+TRUST_FLOOR = DIRECTION_FLOOR
 #: The zoom keeps rows and columns whose marginal reaches this fraction of its peak.
 ZOOM_FLOOR = 1e-3
 #: The extras the retrieval panels need.
@@ -60,7 +63,8 @@ def _numbers(result: Measurement) -> str:
             f"G {show('frog_error', '', 4)}   asym {show('delay_asymmetry', '', 4)}",
             f"centre {show('centre_wavelength', ' nm', 1)}   "
             f"spectral FWHM {show('spectral_fwhm', ' nm', 1)}",
-            f"edge {show('edge_fraction', '', 3)}",
+            f"edge {show('edge_fraction', '', 3)}   "
+            f"direction {show('direction_overlap', '', 2)}",
         ]
     )
 

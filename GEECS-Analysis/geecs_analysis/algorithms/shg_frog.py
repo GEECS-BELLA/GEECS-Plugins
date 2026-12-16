@@ -26,6 +26,7 @@ same trace, grid and seed is that study's retrieval.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -450,6 +451,69 @@ def centre_wavelength_nm(field: object, dt_fs: float, carrier: float) -> float:
     return float(np.sum(spectrum * lam) / np.sum(spectrum))
 
 
+def time_reversed(field: object) -> NDArray[np.complex128]:
+    """``conj(E(-t))`` on the centred grid: the other branch of the SHG-FROG ambiguity.
+
+    Its trace is the same sample for sample; its spectral phase is the
+    negative, every order. Sample ``n/2 + k`` takes ``n/2 - k``; the first
+    sample, whose mirror is off the grid, maps to itself (the grid is
+    periodic).
+    """
+    field = np.asarray(field)
+    n = field.shape[-1]
+    return np.conj(field[..., (n - np.arange(n)) % n])
+
+
+def phase_overlap(
+    field: object,
+    dt_fs: float,
+    reference: object,
+    *,
+    floor: float,
+) -> float:
+    """How well a field's spectral phase agrees with a reference, from -1 to 1.
+
+    ``reference`` holds Taylor coefficients about the grid's carrier, from
+    the second order up (fs^2, fs^3, ...). Over the samples whose spectral
+    intensity is at least ``floor`` of its peak, both phases lose their
+    intensity-weighted constant and linear parts (the absolute phase and
+    the arrival time, not physics; the field's peak is moved to the
+    window's centre before its phase is unwrapped), and the result is their weighted
+    correlation: the sign says which branch of the time ambiguity the field
+    is on (:func:`time_reversed` flips it), the size how decisively. NaN
+    when fewer than four samples are lit or either phase is flat there.
+    """
+    field = np.asarray(field)
+    # Centre the peak first: an arrival time far from the window's centre is
+    # a steep linear phase, sampled too coarsely to unwrap.
+    field = np.roll(field, field.size // 2 - int(np.argmax(np.abs(field))))
+    spectral = to_frequency(field)
+    weight = np.abs(spectral) ** 2
+    lit = weight >= floor * float(weight.max())
+    if lit.sum() < 4:
+        return float("nan")
+    x = frequency_grid(weight.size, dt_fs)[lit]
+    w = weight[lit]
+    # unwrap across the lit band only, where the phase is defined
+    measured = np.unwrap(np.angle(spectral[lit]))
+    modelled = sum(
+        c * x ** (order + 2) / math.factorial(order + 2)
+        for order, c in enumerate(np.asarray(reference, dtype=float))
+    )
+    root = np.sqrt(w)
+
+    def detrended(values: NDArray[np.float64]) -> NDArray[np.float64]:
+        coeffs = np.polyfit(x, values, 1, w=root)
+        return values - np.polyval(coeffs, x)
+
+    a = detrended(measured)
+    b = detrended(np.asarray(modelled, dtype=float) + 0.0 * x)
+    norm = float(np.sqrt(np.sum(w * a * a) * np.sum(w * b * b)))
+    if norm == 0.0:
+        return float("nan")
+    return float(np.sum(w * a * b) / norm)
+
+
 __all__ = [
     "C_LIGHT",
     "Retrieval",
@@ -462,11 +526,13 @@ __all__ = [
     "frog_error",
     "fwhm",
     "peak_power_per_joule",
+    "phase_overlap",
     "retrieve",
     "shg_trace",
     "spectrum_on_grid",
     "temporal_fwhm",
     "time_grid",
+    "time_reversed",
     "to_frequency",
     "to_time",
 ]
