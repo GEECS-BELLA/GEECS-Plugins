@@ -14,17 +14,18 @@
   A sensor without LIFT serves no `lift_` role and the page draws none of it. The container is
   `#camera data-compact`: the camera page's compact rail (camera.css), and none of its scripts.
 #}{% extends "device.html" %}{% import "_panel.html" as P %}
-{% set relay = settings.frame_relays.get(camera.name) if camera else none %}
+{% set relay = settings.frame_relays.get(camera.name) if camera and camera.name else none %}
 {% set lift = "lift_phase_map" in specs %}
 {% set VIEWS = (("phase_map", "Processed phase"), ("raw_phase_map", "Raw phase"), ("intensity_map", "Intensity"), ("slopes_x_map", "Slopes x"), ("slopes_y_map", "Slopes y")) %}
 {% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css"><link rel="stylesheet" href="{{ root }}/static/haso.css">{% endblock %}
-{% block header_tools %}{% if camera %}<a class="btn sm ghost" href="{{ root }}/device/camera/{{ camera.name | urlencode }}">Camera page: {{ camera.name }}</a>{% endif %}{% endblock %}
+{% block header_tools %}{% if camera and camera.name %}<a class="btn sm ghost" href="{{ root }}/device/camera/{{ camera.name | urlencode }}">Camera page: {{ camera.name }}</a>{% endif %}{% endblock %}
 {% block kind_component %}
-<div class="camera haso" id="camera" data-compact data-map-url="{{ root }}/api/devices/{{ name | urlencode }}/map"{% if camera %} data-camera="{{ camera.name }}"{% endif %}{% if relay %} data-relay-url="{{ relay }}" data-relay-source="{{ camera.name }}"{% endif %}>
+<div class="camera haso" id="camera" data-compact data-map-url="{{ root }}/api/devices/{{ name | urlencode }}/map"{% if camera and camera.name %} data-camera="{{ camera.name }}"{% endif %}{% if relay %} data-relay-url="{{ relay }}" data-relay-source="{{ camera.name }}"{% endif %}>
   <aside class="rail panel-rail">
     {% if camera %}<div class="of-camera" data-of="camera">
-    {% if camera.group.problem %}<div class="state" data-state="stale"><div class="t">Acquisition not drawn</div><div class="m">{{ camera.name }}: {{ camera.group.problem }}</div></div>
+    {% if camera.group.problem %}<div class="state" data-state="stale"><div class="t">Acquisition not drawn</div><div class="m">{% if camera.name %}{{ camera.name }}: {% endif %}{{ camera.group.problem }}</div></div>
     {% else %}{% call(title) P.rail(camera.group.panel, camera.group.specs, prefix="k", fold=true) %}<div class="hint dim">The camera's own. This changes what scans save, so it is refused while a scan holds the camera.</div>{% endcall %}{% endif %}
+    <div class="out" id="camera-out" data-state="unknown" role="status"></div>
     </div>{% endif %}
     <p class="shared dim">The settings below are shared: they change for everyone on this page and stay when you leave it. They never change how a scan is analysed.</p>
     {% call(title) P.rail(panel, specs, fold=true, hues={"LIFT": 2, "Pupil": 3, "Remove from the phase": 4, "Background and reference": 5}) %}
@@ -43,7 +44,7 @@
     <div class="row view-pick" id="views" role="group" aria-label="View">
       <div class="seg">
         {% for view, word in VIEWS if view in specs %}<button type="button" data-view="{{ view }}" data-units="{{ specs[view].units or '' }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ word }}</button>
-        {% endfor %}{% if camera %}<button type="button" data-view="spots" data-units="counts" aria-pressed="false">Raw spots</button>{% endif %}
+        {% endfor %}{% if camera and camera.name %}<button type="button" data-view="spots" data-units="counts" aria-pressed="false">Raw spots</button>{% endif %}
       </div>
       {% if lift %}<div class="seg" id="sources" role="group" aria-label="Which map">
         <button type="button" data-source="live" aria-pressed="true">Live</button>

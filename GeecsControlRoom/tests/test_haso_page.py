@@ -19,6 +19,7 @@ ROWS = (
   haso: {{family: live_wavefront, prefix: "bench:haso:", camera: U_Haso}}
   plain: {{family: live_wavefront, prefix: "bench:plain:", camera: U_Haso, omit: [{LIFT}]}}
   alone: {{family: live_wavefront, prefix: "bench:alone:"}}
+  wrong: {{family: live_wavefront, prefix: "bench:wrong:", camera: plain}}
   lost: {{family: live_wavefront, prefix: "bench:lost:", camera: Nowhere}}
 """
 )
@@ -78,7 +79,16 @@ async def test_a_wavefront_whose_row_names_no_camera_draws_without_one(haso) -> 
 async def test_a_camera_the_module_does_not_serve_is_said_and_the_rest_draws(haso) -> None:  # fmt: skip
     r = await haso.client.get("/device/haso/lost")
     assert r.status_code == 200 and "Acquisition not drawn" in r.text
-    assert "Nowhere is not on the module" in r.text and 'data-view="phase_map"' in r.text  # fmt: skip
+    assert (
+        "Nowhere is not a camera in this experiment" in r.text
+        and "data-camera" not in r.text
+    )
+    assert 'data-view="phase_map"' in r.text  # fmt: skip
+
+
+async def test_a_row_naming_another_kind_of_device_draws_none_of_its_controls(haso) -> None:  # fmt: skip
+    text = (await haso.client.get("/device/haso/wrong")).text
+    assert "plain is not a camera in this experiment" in text and "data-camera" not in text  # fmt: skip
 
 
 async def test_the_cameras_controls_are_refused_while_a_scan_holds_it_and_the_wavefronts_are_not(haso) -> None:  # fmt: skip

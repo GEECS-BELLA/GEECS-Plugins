@@ -10,19 +10,22 @@ as JSON, has none of them.
 
 - **200**: float32 little-endian, gzip framed, row 0 first, NaN where a
   point has no value; headers ``X-Map-Columns``, ``X-Map-Rows``,
-  ``X-Map-Shot`` = the id of the frame the map is of, and ``ETag``.
+  ``X-Map-Shot`` = the id of the frame the map is of, ``X-Map-Revision`` =
+  the revision of the settings it was computed with, and ``ETag``.
 - **304** on an ``If-None-Match`` naming the held ``ETag``.
 - **404** when ``of`` is no map of the family's or the module names none of
   its roles; **503** with words when the IOC is silent or the map does not
   fill its grid.
 
-A map is known by its frame's id and the time its analysis took: the IOC
-posts both after the maps, and LIFT asked twice about one frame, under new
-settings, changes the second alone. Reads: one in flight per device and map,
-held ``MAP_HOLD_S`` and shared by every viewer. Those two scalars first;
-unmoved, the held map is served. Else the map and its grid, then the two
-again; moved meanwhile, the map is read once more and carries the second
-pair. No write ever leaves this module.
+A map is known by its frame's id, its settings' revision and the time its
+analysis took: the IOC posts the three after the maps, and LIFT asked twice
+about one frame, under new settings, leaves the first as it was. Reads: one in
+flight per device and map, held ``MAP_HOLD_S`` and shared by every viewer.
+Those three scalars first; unmoved, the held map is served. Else the map and
+its grid, then the three again; moved meanwhile, the map is read once more and
+carries the second three. A map read in the moment between its post and its
+id's is served under the id before it, until the next read puts that right.
+No write ever leaves this module.
 """
 
 from __future__ import annotations
@@ -55,23 +58,25 @@ LIFT = "lift_"
 
 @dataclass(frozen=True)
 class MapPvs:
-    """The PVs one map is read at: the array, its grid, its frame's id and the time its analysis took."""
+    """The PVs one map is read at: the array, its grid, its frame's id, its settings' revision and the time its analysis took."""
 
     values: str
     columns: str
     rows: str
     shot: str
+    revision: str
     took: str
 
 
 @dataclass(frozen=True)
 class WavefrontMap:
-    """One map as served: the gzip body, its grid, its frame's id and its tag."""
+    """One map as served: the gzip body, its grid, its frame's id, its settings' revision and its tag."""
 
     body: bytes
     columns: int
     rows: int
     shot: int
+    revision: int
     tag: str
 
 
@@ -86,7 +91,7 @@ def map_pvs(roles: dict[str, dict[str, Any]], of: str, name: str) -> MapPvs:
     group = LIFT if of.startswith(LIFT) else ""
     if of.removeprefix(LIFT) not in MAP_ROLES:
         raise Unavailable(404, f"{of!r} is no wavefront map: they are {', '.join(MAP_ROLES)}, each also {LIFT}…")  # fmt: skip
-    wanted = [of, *(group + r for r in ("map_x", "map_y", "unique_id", "analysis_time"))]  # fmt: skip
+    wanted = [of, *(group + r for r in ("map_x", "map_y", "unique_id", "revision", "analysis_time"))]  # fmt: skip
     missing = [r for r in wanted if r not in roles]
     if missing:
         raise Unavailable(404, f"the module names no {', '.join(missing)} role{'s' * (len(missing) > 1)} for {name}")  # fmt: skip
@@ -109,11 +114,11 @@ class Maps:
             source = self._sources[pvs] = Shared(lambda: self._read(pvs), MAP_HOLD_S, self._clock)  # fmt: skip
         return await source.get()
 
-    async def _identity(self, pvs: MapPvs) -> tuple[int, str]:
-        """The frame's id, and the tag that names this map of it."""
+    async def _identity(self, pvs: MapPvs) -> tuple[int, int, str]:
+        """The frame's id, its settings' revision, and the tag that names this map of it."""
         try:
-            shot, took = await asyncio.gather(self._ca.scalar(pvs.shot), self._ca.scalar(pvs.took))  # fmt: skip
-            return int(shot), f"{int(shot)}-{took:.3f}"
+            shot, revision, took = await asyncio.gather(*(self._ca.scalar(pv) for pv in (pvs.shot, pvs.revision, pvs.took)))  # fmt: skip
+            return int(shot), int(revision), f"{int(shot)}-{int(revision)}-{took:.3f}"
         except Exception as exc:  # any CA failure: said, never a 500
             raise Unavailable(503, f"the map's frame could not be read: {exc}") from exc  # fmt: skip
 
@@ -125,20 +130,20 @@ class Maps:
             raise Unavailable(503, f"the map could not be read: {exc}") from exc  # fmt: skip
 
     async def _read(self, pvs: MapPvs) -> WavefrontMap:
-        shot, tag = await self._identity(pvs)
+        known = await self._identity(pvs)
         held = self._held.get(pvs)
-        if held is not None and held.tag == tag:
-            return held  # the same map: two scalar reads, no array
+        if held is not None and held.tag == known[2]:
+            return held  # the same map: three scalar reads, no array
         values, columns, rows = await self._values(pvs)
         after = await self._identity(pvs)
-        # a frame landed mid-read: read once more, and named by the second pair
-        if after != (shot, tag):
-            shot, tag = after
+        # a frame landed mid-read: read once more, and named by the second three
+        if after != known:
+            known = after
             values, columns, rows = await self._values(pvs)
         if columns < 1 or rows < 1 or values.size != columns * rows:
             raise Unavailable(503, f"shape disagrees: {values.size} values for {columns} × {rows} points")  # fmt: skip
         body = await asyncio.to_thread(gzip_frame, values.astype("<f4", copy=False))
-        read = self._held[pvs] = WavefrontMap(body, columns, rows, shot, tag)
+        read = self._held[pvs] = WavefrontMap(body, columns, rows, *known)
         return read
 
 
@@ -156,7 +161,7 @@ def router(maps: Maps) -> APIRouter:
         headers = {"Cache-Control": "no-store", "ETag": etag}
         if etag_matches(request.headers.get("if-none-match"), etag):
             return Response(status_code=304, headers=headers)
-        headers |= {"Content-Encoding": "gzip", "X-Map-Columns": str(m.columns), "X-Map-Rows": str(m.rows), "X-Map-Shot": str(m.shot)}  # fmt: skip
+        headers |= {"Content-Encoding": "gzip", "X-Map-Columns": str(m.columns), "X-Map-Rows": str(m.rows), "X-Map-Shot": str(m.shot), "X-Map-Revision": str(m.revision)}  # fmt: skip
         return Response(m.body, media_type="application/octet-stream", headers=headers)  # fmt: skip
 
     return r

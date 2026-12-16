@@ -18,7 +18,8 @@
   const KIT = JSON.parse($("kit-state").textContent);
   // TIMEOUT_MS is past the route's own waits on the IOC, so a silent IOC is the route's words. HOLD_MS: a dropped
   // box stays where it was put until the records read it, at most this long.
-  const POLL_MS = 1000, TIMEOUT_MS = 10000, HOLD_MS = 2000, GRAB_PX = 9, EDGE_PX = 6, CLICK_PX = 4;
+  // START_MS: a Compute accepted and not started by then (no frame yet) is no longer waited for.
+  const POLL_MS = 1000, TIMEOUT_MS = 10000, HOLD_MS = 2000, START_MS = 5000, GRAB_PX = 9, EDGE_PX = 6, CLICK_PX = 4;
   const cam = box.dataset.camera ? P.other(box.dataset.camera) : null;
   const of = (page, role) => { const f = page.frame(role); return f && f.connected !== false ? f.value : undefined; };
   const value = (role) => of(P, role);
@@ -27,8 +28,16 @@
 
   // ---- the controls: one rail over both devices
   const isCamera = (el) => !!cam && !!el.closest('[data-of="camera"]');
-  const W = window.GeecsDeviceWrites.make(P, refresh, () => { held = null; draw(); });
-  const camW = cam && window.GeecsDeviceWrites.make(cam, refresh);
+  const writes = window.GeecsDeviceWrites.make(P, refresh, () => { held = null; draw(); });
+  // an accepted Compute is this viewer's: LIFT is shown here when it is done
+  const W = { ...writes, write: async (pairs, ...rest) => {
+    const ok = await writes.write(pairs, ...rest);
+    if (ok === true && pairs.some(([r]) => r === "lift_compute")) wantLift = performance.now() + START_MS;
+    return ok;
+  } };
+  // the camera's outcomes have their own line: two devices answer independently
+  const camWrites = cam && window.GeecsDeviceWrites.make(cam, refresh);
+  const camW = cam && { ...camWrites, write: (pairs, confirmed, opts) => camWrites.write(pairs, confirmed, { ...opts, out: $("camera-out") }) };
   const rail = window.GeecsDeviceRail.make({ ...P, for: (el) => (isCamera(el) ? cam : P), on() {} }, box, { for: (el) => (isCamera(el) ? camW : W) });
   const can = (role) => C.control(P.view(), P.entry(role), W.busy()).enabled;
 
@@ -129,16 +138,18 @@
     $("map-title").textContent = `${b.textContent.trim()}, ${units()}`;
     const lift = source === "lift" && !spotsShown();
     let text = "";
-    if (got && spotsShown()) text = got.step > 1 ? `brightest of each ${got.step} × ${got.step} pixels` : `${got.nx} × ${got.ny} pixels`;
+    const aged = got && spotsShown() ? C.relayFrameAge(got, performance.now()) : null, agedWords = C.frameAgeWords(aged);
+    if (got && spotsShown()) text = `frame ${got.number}, ${aged.toFixed(1)} s old, ` + (got.step > 1 ? `brightest of each ${got.step} × ${got.step} pixels` : `${got.nx} × ${got.ny} pixels`);
     else if (got) {
       text = `${lift ? "LIFT, " : ""}shot ${got.shot}, ${got.nx} × ${got.ny}`;
-      if (value(lift ? "lift_unique_id" : "unique_id") === got.shot) text += R.settingsWord(value(lift ? "lift_revision" : "revision"), value("settings_revision"));
+      text += R.settingsWord(got.revision, value("settings_revision"));
       const rms = value(lift ? "lift_rms" : "rms"), pv = value(lift ? "lift_pv" : "pv");
-      if (lift && value("lift_unique_id") === got.shot && typeof rms === "number" && typeof pv === "number") text += `, RMS ${R.num(rms, 3)}, peak to valley ${R.num(pv, 3)} um`;
+      if (lift && value("lift_unique_id") === got.shot && value("lift_revision") === got.revision && typeof rms === "number" && typeof pv === "number") text += `, RMS ${R.num(rms, 3)}, peak to valley ${R.num(pv, 3)} um`;
     }
     $("map-of").textContent = text;
     const [who, page, counter] = spotsShown() ? ["camera", cam, "image_counter"] : lift ? ["LIFT", P, null] : ["analysis", P, "analysed"];
     const word = counter ? (page.entry(counter) ? page.word(counter) : "unknown") : (label(P, "lift_state") || "unknown").toString().toLowerCase();
+    if (agedWords) { chip.textContent = agedWords; chip.dataset.state = "degraded"; return; } // the relay's frame, whatever the camera counts
     chip.textContent = `${who} ${word}`;
     chip.dataset.state = counter ? KIT[word] || "unknown" : { idle: "ok", computing: "running", failed: "failed" }[word] || "unknown";
   }
@@ -221,7 +232,7 @@
         if (!r.ok) throw new Error(((await r.json().catch(() => ({}))).detail) || `answered ${r.status}`);
         const got = R.decode(await r.arrayBuffer(), r.headers.get("X-Map-Columns"), r.headers.get("X-Map-Rows"));
         if (!got.ok) throw new Error(got.why);
-        return { ...got, tag: r.headers.get("ETag"), shot: Number(r.headers.get("X-Map-Shot")) };
+        return { ...got, tag: r.headers.get("ETag"), shot: Number(r.headers.get("X-Map-Shot")), revision: Number(r.headers.get("X-Map-Revision")) };
       });
     } catch (e) {
       error = e.message === "timed out" ? "the Control Room did not answer in time" : e instanceof TypeError ? "the Control Room did not answer" : e.message;
@@ -235,6 +246,7 @@
   function schedule() { // a view shown, or the tab back: nothing held is shown until the IOC is asked again
     clearInterval(timer); timer = null;
     gen++; confirmed = null; why = null;
+    if (document.hidden) spots = null;
     if (updateRelay) updateRelay();
     if (spotsShown() || document.hidden) return;
     timer = setInterval(read, POLL_MS);
@@ -245,7 +257,7 @@
   let updateRelay = null;
   if (box.dataset.relayUrl && window.GeecsFrameRelayClient) {
     updateRelay = window.GeecsFrameRelayClient.deviceView(box, "HASO page", () => (spotsShown() ? (fullIn.checked ? "full" : "overview") : null), (f) => {
-      spots = { values: f.data, nx: f.width, ny: f.height, full: f.full, sw: f.sw, sh: f.sh, step: f.step, number: f.number };
+      spots = { values: f.data, nx: f.width, ny: f.height, full: f.full, sw: f.sw, sh: f.sh, step: f.step, number: f.number, age: f.age, receivedAt: f.receivedAt };
       spotsWhy = null;
       if (spotsShown()) picture();
     }, (reason, status) => {
@@ -267,7 +279,7 @@
     picture();
   }
   for (const b of views) b.addEventListener("click", () => show(b.dataset.view, source));
-  for (const b of sources) b.addEventListener("click", () => { wantLift = false; show(view, b.dataset.source); });
+  for (const b of sources) b.addEventListener("click", () => { wantLift = null; show(view, b.dataset.source); });
   holdIn.addEventListener("change", picture);
   $("map-fit").addEventListener("click", () => { fit(); draw(); });
   document.addEventListener("visibilitychange", () => { schedule(); picture(); });
@@ -286,7 +298,7 @@
     if (ev.button !== 0 || !size() || viewport.classList.contains("blank")) return;
     const [x, y] = local(ev), handle = handleAt(x, y);
     viewport.setPointerCapture(ev.pointerId);
-    drag = { x, y, ox: zoom.ox, oy: zoom.oy, handle, box: handle && pupil(), from: V.toImage(zoom, x, y), moved: false };
+    drag = { x, y, ox: zoom.ox, oy: zoom.oy, handle, box: handle && pupil(), edges: handle && R.dragged(handle, records()), from: V.toImage(zoom, x, y), moved: false };
   });
   viewport.addEventListener("pointermove", (ev) => {
     const [x, y] = local(ev);
@@ -310,7 +322,7 @@
       if (size() && R.inside(p, size())) { at[spotsShown() ? "spots" : "map"] = p; draw(); plotLines(current()); }
       return;
     }
-    if (d.handle) writeBox(held.box);
+    if (d.handle) writeBox(R.dropped(held.box, d.edges, records()));
   }
   function writeBox(after) { // against the records, not the box as drawn: a pair typed the wrong way round is put right
     const pairs = R.boxWrites(records(), after);
@@ -346,19 +358,17 @@
   $("remove-none").addEventListener("click", () => W.write(removes.filter((r) => value(r) === 1).map((r) => [r, 0])));
 
   // ---- LIFT: its line, its choice; a viewer who asked for one is shown it when it is done
-  let wantLift = false, computing = null, lastLift = null;
-  const compute = box.querySelector('button[data-role="lift_compute"]');
-  if (compute) compute.addEventListener("click", () => { wantLift = true; });
+  let wantLift = null, run = { state: null, made: null, since: null, done: false };
   function lift() {
     if (!sources.length) return;
     const state = label(P, "lift_state"), now = performance.now();
-    if (state === "Computing") computing = computing ?? now; else computing = null;
-    $("lift-line").textContent = R.liftLine(state, computing === null ? 0 : (now - computing) / 1000, value("lift_analysis_time"), value("lift_error"));
+    run = R.liftStep(run, state, R.liftMade(value("lift_unique_id"), value("lift_revision"), value("lift_analysis_time")), now);
+    $("lift-line").textContent = R.liftLine(state, run.since === null ? 0 : (now - run.since) / 1000, value("lift_analysis_time"), value("lift_error"));
     const text = R.liftLabel(value("lift_valid"), value("lift_unique_id"), state), b = sources.find((x) => x.dataset.source === "lift");
     if (b.textContent !== text) b.textContent = text;
-    const done = lastLift === "Computing" && state !== "Computing";
-    lastLift = state;
-    if (done && wantLift) { wantLift = false; show(spotsShown() ? views[0].dataset.view : view, "lift"); }
+    if (wantLift === null) return;
+    if (run.done) { wantLift = null; show(spotsShown() ? views[0].dataset.view : view, "lift"); }
+    else if (state !== "Computing" && now > wantLift) wantLift = null;
   }
 
   // ---- the words, on every change of a value or a verdict (once a frame) and once a second for what ages

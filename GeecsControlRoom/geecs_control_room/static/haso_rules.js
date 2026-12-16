@@ -68,6 +68,17 @@
       top: edge("n", d.miny, box.top), bottom: edge("s", d.miny + d.sizey, box.bottom),
     };
   }
+  // The edges a drag may write: those its handle holds, all four for the whole box, and the other of a pair the
+  // records have the wrong way round. No other: the settings are shared, and another viewer may have moved one since.
+  const PAIRS = [["left", "right"], ["top", "bottom"]];
+  function dragged(handle, records) {
+    if (handle === "move") return EDGES.slice();
+    const held = EDGES.filter((e) => handle.includes({ left: "w", right: "e", top: "n", bottom: "s" }[e]));
+    for (const [lo, hi] of PAIRS) if ((held.includes(lo) || held.includes(hi)) && records[lo] > records[hi]) held.push(lo, hi);
+    return EDGES.filter((e) => held.includes(e));
+  }
+  // The box a drag leaves: its own edges where they were dropped, the others where the records have them now.
+  const dropped = (box, edges, records) => ({ ...box, ...Object.fromEntries(EDGES.filter((e) => !edges.includes(e) && finite(records[e])).map((e) => [e, records[e]])) });
   // What a box change writes: the edges that moved, each its own record.
   const boxWrites = (before, after) => EDGES.filter((e) => after[e] !== before[e]).map((e) => [`pupil_${e}`, after[e]]);
   const wholeSensor = ([w, h]) => ({ left: 0, right: w, top: 0, bottom: h });
@@ -90,7 +101,7 @@
     } else if (wave.connected === 0 && !camGone) {
       say("failed", "The wavefront analysis gets no frames", wave.stream || "Its stream from the camera is down.");
     } else if (wave.frames === "stale" && !camGone) {
-      if (cam && cam.frames === "live") say("failed", "The wavefront analysis is not running", "The camera sends frames and none is analysed. The numbers are the last frame's.");
+      if (cam && cam.frames === "live") say("failed", "No frame is being analysed", "The camera sends frames and the wavefront analysis answers with none: it is starting, or stuck. The numbers are the last frame's.");
       else if (cam && cam.acquire === 0) say("degraded", "The camera is stopped", "Press Start under Acquisition. The map and the numbers are the last frame's.");
       else say("degraded", "No new frame", "Nothing comes from the camera: it may be waiting for its trigger. The map and the numbers are the last frame's.");
     } else if (wave.frames === "live") {
@@ -132,6 +143,16 @@
     return error || (last ? `The last took ${last}.` : "Finer than the live map, and slower: several seconds a shot.");
   }
 
+  // LIFT's progress from its records: `made` names the last result (its shot, its settings and its time), null while
+  // unread. A result ends a run whether or not the Idle between two runs was seen: kept recomputing, it lasts a
+  // millisecond. An unread state ends nothing. → {state, made, since: when the run under way began, done}.
+  function liftStep(was, state, made, now) {
+    if (state !== "Idle" && state !== "Computing" && state !== "Failed") return { ...was, done: false };
+    const done = (was.state === "Computing" && state !== "Computing") || (was.made !== null && made !== null && made !== was.made);
+    return { state, made: made === null ? was.made : made, since: state !== "Computing" ? null : done || was.since === null ? now : was.since, done };
+  }
+  const liftMade = (shot, revision, took) => (finite(shot) ? `${shot}:${revision}:${took}` : null);
+
   // Beside a map computed before the last change of a setting: LIFT's can be many seconds old.
   const settingsWord = (made, now) => (finite(made) && finite(now) && made !== now ? ", with earlier settings" : "");
 
@@ -143,7 +164,7 @@
     return `${at}: ${value === null ? none : `${num(value)} ${units}`}`;
   }
 
-  Object.assign(rules, { num, SPOTS, EDGES, roleOf, rangedAs, decode, linesAt, inside, boxOf, dragBox, boxWrites, wholeSensor, notices, noWavefront, noLift, liftLabel, liftLine, settingsWord, gradient, pointText });
+  Object.assign(rules, { num, SPOTS, EDGES, roleOf, rangedAs, decode, linesAt, inside, boxOf, dragBox, dragged, dropped, boxWrites, wholeSensor, notices, noWavefront, noLift, liftLabel, liftLine, liftStep, liftMade, settingsWord, gradient, pointText });
 })(
   typeof module === "object" ? module.exports : (window.GeecsHasoRules = {}),
   typeof module === "object" ? require("./camera_rules.js") : window.GeecsCameraRules,

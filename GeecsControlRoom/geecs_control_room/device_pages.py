@@ -478,6 +478,20 @@ def loop_extras(settings: Settings, kind: str, name: str, body: Optional[dict[st
     return {"frame": loop_frame(panel, native, entry, list(body.get("axes") or [])), "analysis": loop_analysis(panel, entry)}  # fmt: skip
 
 
+def camera_problem(panel: PanelDevices, native: NativeDevices, name: str) -> Optional[str]:  # fmt: skip
+    """Why *name*, which a panel row gives as its camera, is none: no registry camera, or a panel row of another family; ``None`` when it is one."""
+    named = native.devices.get(name)
+    family = load_families().get(named.family_template) if named else None
+    # catalogue's join rule: the family is the native entry's, and a panel row of another family makes it no kind's
+    also = panel.devices.get(name)
+    is_camera = (
+        bool(family)
+        and _WORD.get(family.kind) == "camera"
+        and (also is None or also.family == named.family_template)
+    )
+    return None if is_camera else f"{name} is not a camera in this experiment's device files"  # fmt: skip
+
+
 def loop_frame(panel: PanelDevices, native: NativeDevices, entry: PanelDevice, axes: list[str]) -> Optional[dict[str, Any]]:  # fmt: skip
     """A loop page's frame: the camera its panel row names and the two axes that are the frame's x and y; ``None`` for a row naming no camera or a loop of one axis. A named device that is no registry camera is a ``problem`` the page says, and it asks for no frame.
 
@@ -487,16 +501,8 @@ def loop_frame(panel: PanelDevices, native: NativeDevices, entry: PanelDevice, a
     """
     if not entry.camera or len(axes) < 2:
         return None
-    named = native.devices.get(entry.camera)
-    family = load_families().get(named.family_template) if named else None
-    # catalogue's join rule: the family is the native entry's, and a panel row of another family makes it no kind's
-    also = panel.devices.get(entry.camera)
-    is_camera = (
-        bool(family)
-        and _WORD.get(family.kind) == "camera"
-        and (also is None or also.family == named.family_template)
-    )
-    problem = None if is_camera else f"{entry.camera} is not a camera in this experiment's device files: no frame is asked for"  # fmt: skip
+    why = camera_problem(panel, native, entry.camera)
+    problem = why and f"{why}: no frame is asked for"
     return {"camera": entry.camera, "x": axes[0], "y": axes[1], "problem": problem}
 
 
@@ -524,7 +530,7 @@ CAMERA_GROUP = "Acquisition"
 
 
 async def haso_extras(settings: Settings, module: ModuleClient, kind: str, name: str, body: Optional[dict[str, Any]]) -> dict[str, Any]:  # fmt: skip
-    """What a HASO's page draws of the sensor's camera, the device its panel row names: ``camera`` (``name``, and ``group``, the camera's Acquisition group and readings as its own page draws them, or why not); ``None`` for any other kind, an unresolved device, or a row naming none.
+    """What a HASO's page draws of the sensor's camera, the device its panel row names: ``camera`` (``name``, and ``group``, the camera's Acquisition group and readings as its own page draws them, or why not, with no ``name`` when nothing of it may be drawn); ``None`` for any other kind, an unresolved device, or a row naming none.
 
     The camera is read as a screen's group widget is (:func:`embedded`: one
     module read, a problem in words, never a 500), so its controls, their
@@ -534,12 +540,14 @@ async def haso_extras(settings: Settings, module: ModuleClient, kind: str, name:
     if kind != "haso" or not body:
         return none
     try:
-        panel, _ = registry(settings.experiment_dir)
+        panel, native = registry(settings.experiment_dir)
     except (ValidationError, yaml.YAMLError, OSError):
-        return none
+        return {"camera": {"name": None, "group": {"problem": "the device files do not load, so the sensor's camera is not known"}}}  # fmt: skip
     entry = panel.devices.get(name)
     if entry is None or not entry.camera:
         return none
+    if problem := camera_problem(panel, native, entry.camera):
+        return {"camera": {"name": None, "group": {"problem": problem}}}
     key = (entry.camera, None, CAMERA_GROUP)
     return {"camera": {"name": entry.camera, "group": (await embedded(module, [key]))[key]}}  # fmt: skip
 

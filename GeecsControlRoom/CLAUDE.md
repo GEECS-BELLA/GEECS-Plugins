@@ -544,11 +544,13 @@ device its panel row's `camera` names.
   camera page's rule, and a notice says a scan holds the sensor.
 - **A map is asked alone, and sent only when it changed.** `/map?of=<role>`
   (`maps.py`), once a second while that map shows and the tab is visible,
-  `If-None-Match` the one held. Its tag is the frame's id **and** the
-  analysis's time: LIFT asked twice about one frame, under new settings,
-  moves the second alone. The shot in the header is the response's
-  (`X-Map-Shot`), never Hare's, so a map is never labelled with the next
-  frame. `/arrays` has none of the maps (`read: never`): ten of them as JSON
+  `If-None-Match` the one held. Its tag is the frame's id, its settings'
+  revision **and** the analysis's time: LIFT asked twice about one frame,
+  under new settings, leaves the first as it was. The shot and the settings a
+  map is labelled with are its response's (`X-Map-Shot`, `X-Map-Revision`),
+  never Hare's, which may be a frame ahead; "with earlier settings" and
+  LIFT's numbers are judged by them. A read between a map's post and its id's
+  carries the id before, until the next one a second later. `/arrays` has none of the maps (`read: never`): ten of them as JSON
   a second is tens of megabytes.
 - **Never a wrong picture.** After a change of view, of Live / LIFT or a
   hidden tab, a map held is shown only once the IOC has been asked again; a
@@ -561,16 +563,21 @@ device its panel row's `camera` names.
   share one zoom, live and LIFT alike, since both cover the sensor.
 - **The pupil's box** is the four edge records, drawn while the pupil is on.
   A drag of an edge, a corner or (unzoomed) the box is the viewer's until
-  release, then one list of the edges that moved, in hundredths of a
+  release, then one list of the edges it holds that moved (another viewer may
+  have moved the others meanwhile: they are not written), in hundredths of a
   millimetre and never past `width` / `height`; a cancelled gesture writes
   nothing; a refusal puts the box back. It is **not drawn on the raw
   spots**: the maps' grid does not span the camera's whole frame, and no
   record says where it starts.
 - **The raw spots** are the camera host relay's frames (the overview, or
-  full resolution when ticked), leased only while they show.
+  full resolution when ticked), leased only while they show, with the
+  relay frame's number and age beside them: an old one is "held frame",
+  whatever the camera counts.
 - **LIFT**: its state, how long this one has run beside how long the last
-  took, and its choice named by the shot of its map. The viewer who pressed
-  Compute is shown it when it is done; nobody else's view moves. A device
+  took, and its choice named by the shot of its map. The viewer whose
+  Compute was accepted is shown it when it is done; nobody else's view moves.
+  A new result ends a run (`liftStep`): kept recomputing, the Idle between
+  two lasts a millisecond and is not seen. A device
   that omits the `lift_` roles has none of it, in markup or script.
 - **The notices** (`haso_rules.notices`) put the verdicts and the IOCs' own
   records into words: they decide no state of their own, say the light only

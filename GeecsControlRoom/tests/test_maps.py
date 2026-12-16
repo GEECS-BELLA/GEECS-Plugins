@@ -25,8 +25,8 @@ def sensor(lift: bool = True) -> Env:
     env = Env([{"role": r.name, "pv": P + r.suffix, "read": r.read_mode, "type": r.type} for r in family.roles if lift or not r.name.startswith(LIFT)])  # fmt: skip
     live = np.array([0.5, np.nan, -0.25, 0.0, 1.5, -2.0], np.float32)
     env.ca.floats_by = {P + "PhaseMap_RBV": live, P + "Lift:PhaseMap_RBV": np.arange(24, dtype=np.float32)}  # fmt: skip
-    env.ca.scalars = {P + "MapX_RBV": 3, P + "MapY_RBV": 2, P + "UniqueId_RBV": 41, P + "AnalysisTime_RBV": 12.5,
-                      P + "Lift:MapX_RBV": 6, P + "Lift:MapY_RBV": 4, P + "Lift:UniqueId_RBV": 40, P + "Lift:AnalysisTime_RBV": 6100.0}  # fmt: skip
+    env.ca.scalars = {P + "MapX_RBV": 3, P + "MapY_RBV": 2, P + "UniqueId_RBV": 41, P + "AnalysisTime_RBV": 12.5, P + "Revision_RBV": 3,
+                      P + "Lift:MapX_RBV": 6, P + "Lift:MapY_RBV": 4, P + "Lift:UniqueId_RBV": 40, P + "Lift:AnalysisTime_RBV": 6100.0, P + "Lift:Revision_RBV": 2}  # fmt: skip
     env.maps = Maps(env.images, clock=lambda: env.clock[0])
     return env
 
@@ -54,15 +54,15 @@ async def test_a_map_is_its_floats_gzip_framed_with_its_grid_and_its_shot() -> N
             sent = b"".join([chunk async for chunk in r.aiter_raw()])
         lift = await c.get(URL, params={"of": "lift_phase_map"})
     assert r.status_code == 200 and r.headers["content-encoding"] == "gzip"
-    assert [r.headers[f"x-map-{h}"] for h in ("columns", "rows", "shot")] == ["3", "2", "41"]  # fmt: skip
+    assert [r.headers[f"x-map-{h}"] for h in ("columns", "rows", "shot", "revision")] == ["3", "2", "41", "3"]  # fmt: skip
     assert r.headers["cache-control"] == "no-store"
     np.testing.assert_array_equal(np.frombuffer(gzip.decompress(sent), "<f4"), env.ca.floats_by[P + "PhaseMap_RBV"])  # fmt: skip
-    assert [lift.headers[f"x-map-{h}"] for h in ("columns", "rows", "shot")] == ["6", "4", "40"]  # fmt: skip
+    assert [lift.headers[f"x-map-{h}"] for h in ("columns", "rows", "shot", "revision")] == ["6", "4", "40", "2"]  # fmt: skip
     # one array an ask: a LIFT map is never read because a live one is shown
     assert arrays(env) == [(P + "PhaseMap_RBV",), (P + "Lift:PhaseMap_RBV",)]
 
 
-async def test_an_unchanged_map_costs_two_scalars_and_a_304() -> None:
+async def test_an_unchanged_map_costs_three_scalars_and_a_304() -> None:
     env = sensor()
     of = {"of": "lift_phase_map"}
     async with client(env) as c:
@@ -71,13 +71,18 @@ async def test_an_unchanged_map_costs_two_scalars_and_a_304() -> None:
         env.clock[0] += STEP
         same = await c.get(URL, params=of, headers={"If-None-Match": tag})
         assert (same.status_code, same.content) == (304, b"")
-        assert sorted(env.ca.calls) == [("scalar", P + "Lift:AnalysisTime_RBV"), ("scalar", P + "Lift:UniqueId_RBV")]  # fmt: skip
+        assert sorted(env.ca.calls) == [("scalar", P + f"Lift:{r}_RBV") for r in ("AnalysisTime", "Revision", "UniqueId")]  # fmt: skip
         # LIFT asked again about the same shot, under other settings: its time alone moved, and it is another map
         env.ca.scalars[P + "Lift:AnalysisTime_RBV"] = 6234.0
         env.clock[0] += STEP
         again = await c.get(URL, params=of, headers={"If-None-Match": tag})
+        # and settings alone, at the same time to the millisecond
+        env.ca.scalars[P + "Lift:Revision_RBV"] = 3
+        env.clock[0] += STEP
+        reset = await c.get(URL, params=of, headers={"If-None-Match": again.headers["etag"]})  # fmt: skip
     assert again.status_code == 200 and again.headers["etag"] != tag
     assert again.headers["x-map-shot"] == "40"
+    assert reset.status_code == 200 and reset.headers["x-map-revision"] == "3"
 
 
 async def test_a_frame_landing_mid_read_is_read_again_and_named_by_the_second() -> None:
