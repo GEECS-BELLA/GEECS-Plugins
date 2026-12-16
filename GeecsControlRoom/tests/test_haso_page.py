@@ -9,7 +9,7 @@ import pytest
 from geecs_canopy.testing import PANELS, POLICY, live, write_documents
 from geecs_schemas import load_families
 
-from tests.test_module_contract import put, room  # noqa: F401 - the fixture
+from tests.test_module_contract import put
 
 REGISTRY = "schema_version: 1\ndevices:\n  U_Haso: {kind: aravis_camera, trigger_source: line1, template: haso_camera}\n"  # fmt: skip
 LIFT = ", ".join(n for n in load_families()["live_wavefront"].role_names() if n.startswith("lift_"))  # fmt: skip
@@ -27,7 +27,7 @@ GRANTS = POLICY + "  - {operators: [ann], families: [haso_camera, live_wavefront
 
 
 @pytest.fixture
-def haso(room, tmp_path: Path):  # noqa: F811
+def haso(room, tmp_path: Path):
     write_documents(tmp_path, registry=REGISTRY, panels=ROWS, policy=GRANTS)
     return room
 
