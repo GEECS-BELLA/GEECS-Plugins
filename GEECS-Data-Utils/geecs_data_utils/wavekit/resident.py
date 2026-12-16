@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 from geecs_data_utils.process_group import kill_group
-from geecs_data_utils.wavekit.engine import HasoWaveKit, WaveKitError
+from geecs_data_utils.wavekit.engine import HasoWaveKit, HasoWaveKitResult, WaveKitError
 
 logger = logging.getLogger(__name__)
 
@@ -33,12 +33,14 @@ class ResidentWaveKit(HasoWaveKit):
 
     A frame that fails leaves it running. One that times out, or ends it, is
     that frame's :class:`WaveKitError`, and the next frame starts another.
-    One frame at a time: a second caller waits. :meth:`close` ends it.
+    One frame at a time, its reference included: a second caller waits.
+    :meth:`close` waits for nobody and ends it.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        self._turn = threading.Lock()
+        #: Held for a whole computation, and again by each of its worker jobs.
+        self._turn = threading.RLock()
         self._process: Optional[subprocess.Popen] = None
         self._answers: queue.Queue = queue.Queue()
         self._said: deque[str] = deque(maxlen=20)
@@ -70,6 +72,11 @@ class ResidentWaveKit(HasoWaveKit):
         if sensor_config not in self._sensor_files:
             self._sensor_files[sensor_config] = super().sensor_file(sensor_config)
         return self._sensor_files[sensor_config]
+
+    def compute(self, *args, **kwargs) -> HasoWaveKitResult:
+        """The engine's own, one caller at a time: another's reference would delete this one's."""
+        with self._turn:
+            return super().compute(*args, **kwargs)
 
     def _reference_slopes(self, pixels, params: dict) -> Path:
         """The reference's slopes; only the newest are kept, for a process that runs for weeks."""

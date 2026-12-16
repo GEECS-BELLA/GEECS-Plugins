@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -96,6 +98,40 @@ def test_a_frame_that_hangs_is_killed_and_its_late_answer_never_read(make):
         engine.compute(frame(888), sensor_config=SENSOR)
     assert process_gone(pid)
     assert engine.compute(frame(6), sensor_config=SENSOR).raw_phase[0, 0] == 6
+
+
+def test_two_callers_with_their_own_references_do_not_delete_each_others(
+    make, monkeypatch
+):
+    """The first is held between its reference and its frame while the second runs."""
+    engine = make()
+    engine.compute(frame(1), sensor_config=SENSOR)
+    prepared, second_done = threading.Event(), threading.Event()
+    slopes = ResidentWaveKit._reference_slopes
+
+    def held(self, pixels, params):
+        path = slopes(self, pixels, params)
+        if not prepared.is_set():
+            prepared.set()
+            second_done.wait(2)
+        return path
+
+    monkeypatch.setattr(ResidentWaveKit, "_reference_slopes", held)
+
+    def call(shot, reference):
+        return engine.compute(
+            frame(shot), sensor_config=SENSOR, reference=frame(reference)
+        )
+
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(call, 10, 3)
+        assert prepared.wait(10)
+        second = pool.submit(call, 20, 4)
+        second.add_done_callback(lambda _: second_done.set())
+        results = [first.result(30), second.result(30)]
+    alone = [call(10, 3), call(20, 4)]
+    for got, want in zip(results, alone):
+        np.testing.assert_array_equal(got.processed_phase, want.processed_phase)
 
 
 def test_another_sensors_frames_are_refused(make):
