@@ -79,8 +79,8 @@
   }
   // The box a drag leaves: its own edges where they were dropped, the others where the records have them now.
   const dropped = (box, edges, records) => ({ ...box, ...Object.fromEntries(EDGES.filter((e) => !edges.includes(e) && finite(records[e])).map((e) => [e, records[e]])) });
-  // What a box change writes: the edges that moved, each its own record.
-  const boxWrites = (before, after) => EDGES.filter((e) => after[e] !== before[e]).map((e) => [`pupil_${e}`, after[e]]);
+  // What a box change writes: of the edges it may write, those that moved, each its own record.
+  const boxWrites = (before, after, edges = EDGES) => edges.filter((e) => after[e] !== before[e]).map((e) => [`pupil_${e}`, after[e]]);
   const wholeSensor = ([w, h]) => ({ left: 0, right: w, top: 0, bottom: h });
 
   // ---- what the page says

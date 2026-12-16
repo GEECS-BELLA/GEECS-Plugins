@@ -193,6 +193,11 @@ const state = () => ({ pane: $("map-none").hidden ? null : $("map-none-title").t
   press([8, 4], [6.5, 4], "pointerup", () => { values.pupil_left = 3; changed(); }); await flush(); out.shared = puts.splice(0);
   values.pupil_right = 6.5; changed();
   await page.cams.write([["exposure", 0.1]]); await page.mine.write([["pupil_left", 1]]); out.own = [puts.splice(0).map((p) => p[0]), outs.slice(-2).map((o) => o && o === $("camera-out"))];
+  // the records unread at the release: still only the edge held; then a refusal puts the box back
+  clock += 3000; changed(); const kept = { ...values };
+  press([6.5, 4], [6, 4], "pointerup", () => { for (const e of ["left", "right", "top", "bottom"]) values[`pupil_${e}`] = undefined; changed(); }); await flush(); out.unread = puts.splice(0);
+  Object.assign(values, kept); clock += 3000; changed();
+  accept = false; press([6.5, 4], [5, 4]); await flush(); puts.splice(0); accept = true; changed(); press([6.5, 4], [6, 4]); await flush(); out.putBack = puts.splice(0); // dragged again from where the records have it
   clock += 3000; writable = false; changed(); press([6.5, 4], [5, 4]); await flush(); out.readOnly = puts.splice(0); writable = true; $("map-fit").fire("click"); changed();
   // ---- a frame with no wavefront is words, never the last map
   answers.push(map('"b"', 6, [NaN, NaN, NaN, NaN])); await tick(); out.blank = state();
@@ -212,7 +217,7 @@ const state = () => ({ pane: $("map-none").hidden ? null : $("map-none-title").t
   out.others = [lift({ lift_state: 1 }), lift({ lift_state: 0, lift_unique_id: 11 })];
   await computeLift(false); out.refused = [lift({ lift_state: 1 }), lift({ lift_state: 0, lift_unique_id: 12 })];
   await computeLift(true); clock += 6000; changed(); out.neverBegan = [lift({ lift_state: 1 }), lift({ lift_state: 0, lift_unique_id: 13 })];
-  await computeLift(true); out.mine = [lift({ lift_state: 1 }), lift({ lift_state: undefined }), lift({ lift_state: 1 }), lift({ lift_state: 0, lift_unique_id: 14 })];
+  await computeLift(true); out.mine = [lift({ lift_state: 1 }), (clock += 6000, lift({ lift_state: undefined })), lift({ lift_state: 1 }), lift({ lift_state: 0, lift_unique_id: 14 })];
   sources[0].fire("click");
   // kept recomputing: the Idle between two runs is never seen, a new result ends one
   lift({ lift_state: 1 }); await computeLift(true); clock += 6000; changed(); const before = $("lift-line").textContent;
@@ -262,6 +267,7 @@ def test_the_box_is_written_once_on_release_and_never_while_dragged(page) -> Non
     ]  # both, the right way round
     # the settings are shared: an edge another viewer moved during the drag is theirs
     assert page["shared"] == [["haso", [["pupil_right", 6.5]]]]
+    assert page["unread"] == page["putBack"] == [["haso", [["pupil_right", 6]]]]
     assert page["readOnly"] == []  # an operator who may not write it cannot drag it
     assert page["cancelled"] == []  # a gesture the browser took away writes nothing
     assert page["click"]["puts"] == [] and page["click"]["point"].startswith("4.00, 4.00 mm")  # fmt: skip

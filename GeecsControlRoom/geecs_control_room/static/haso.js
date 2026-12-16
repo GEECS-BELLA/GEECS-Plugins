@@ -322,10 +322,10 @@
       if (size() && R.inside(p, size())) { at[spotsShown() ? "spots" : "map"] = p; draw(); plotLines(current()); }
       return;
     }
-    if (d.handle) writeBox(R.dropped(held.box, d.edges, records()));
+    if (d.handle) writeBox(R.dropped(held.box, d.edges, records()), d.edges);
   }
-  function writeBox(after) { // against the records, not the box as drawn: a pair typed the wrong way round is put right
-    const pairs = R.boxWrites(records(), after);
+  function writeBox(after, edges = R.EDGES) { // against the records, not the box as drawn: a pair typed the wrong way round is put right
+    const pairs = R.boxWrites(records(), after, edges);
     if (!pairs.length) { held = null; draw(); return; }
     held = { box: after, dragging: true }; // shown as sent until every edge is answered, then until it reads back
     W.write(pairs).then((ok) => { held = ok === true ? { box: after, until: performance.now() + HOLD_MS } : null; refresh(); setTimeout(refresh, HOLD_MS + 20); });
@@ -368,7 +368,7 @@
     if (b.textContent !== text) b.textContent = text;
     if (wantLift === null) return;
     if (run.done) { wantLift = null; show(spotsShown() ? views[0].dataset.view : view, "lift"); }
-    else if (state !== "Computing" && now > wantLift) wantLift = null;
+    else if (run.state !== "Computing" && now > wantLift) wantLift = null;
   }
 
   // ---- the words, on every change of a value or a verdict (once a frame) and once a second for what ages
