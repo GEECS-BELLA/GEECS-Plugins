@@ -28,7 +28,7 @@ from geecs_live_analysis.wavefront.service import Grab, Store, compute
 
 log = logging.getLogger("geecs_live_analysis.wavefront")
 
-#: Past the worker's own timeout, how long a frame may still take: two of its starts.
+#: Past its two worker jobs' timeouts, how long a frame may still take: the kills, a save.
 STUCK_MARGIN_S = 30.0
 
 
@@ -120,12 +120,12 @@ class Host:
     def live_once(self, frame: RawFrame) -> None:
         """One live frame: the grabs first, so a background is the light as it came."""
         self._newest = frame
-        self._feed(frame)
         with self._timed("live"):
+            self._feed(frame)
             result = compute(
                 frame, self.store.held(), self.config, self.engine, lift=False
             )
-        self.records.post(result, self.slot.received, self.slot.dropped)
+            self.records.post(result, self.slot.received, self.slot.dropped)
         if self._follow:
             self.ask_lift()
 
@@ -155,12 +155,12 @@ class Host:
         with self._asking:
             self._asking.wait_for(lambda: self._asked is not None)
             frame, self._asked = self._asked, None
-        self.records.lift_state.set(1)
         with self._timed("LIFT"):
+            self.records.lift_state.set(1)
             result = compute(
                 frame, self.store.held(), self.config, self.lift_engine, lift=True
             )
-        self.records.post_lift(result)
+            self.records.post_lift(result)
 
     @contextlib.contextmanager
     def _timed(self, what: str):
@@ -171,13 +171,14 @@ class Host:
             del self._since[what]
 
     def stuck(self, now: float) -> str | None:
-        """Which computation has outlived every limit of its own, if one has.
+        """Which frame has outlived every limit of its own, if one has.
 
-        The worker's timeout covers the SDK and its start. Past it by this much,
+        The worker's timeout covers the SDK and its start, and a frame may ask it
+        twice: a new reference, then itself. Past both by this much,
         the wait is in this process, on something with no limit (a hung
         share): the records would hold their last values for ever.
         """
-        limit = self.config.wavekit.timeout_s + STUCK_MARGIN_S
+        limit = 2 * self.config.wavekit.timeout_s + STUCK_MARGIN_S
         return next((w for w, t in dict(self._since).items() if now - t > limit), None)
 
     def _watch(self) -> None:

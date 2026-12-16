@@ -273,8 +273,9 @@ def reason(exc: Exception) -> str:
 
 def _sdk_words(line: str) -> str:
     """The last sentence quoted in WaveKit's nested exceptions, else the line as it is."""
-    said = re.findall(r"""b['"](.*?)['"]\)""", line)
-    return said[-1].split("\\n")[-1] if said else line
+    said = re.findall(r"""\bb['"](.*?)['"]\)""", line)
+    parts = [p.strip() for p in said[-1].split("\\n") if p.strip()] if said else []
+    return parts[-1] if parts else line
 
 
 def compute(
