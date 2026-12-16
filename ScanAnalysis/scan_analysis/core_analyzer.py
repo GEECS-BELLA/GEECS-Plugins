@@ -29,7 +29,9 @@ from scan_analysis.core_sink import (
     AnalysisImageStack,
     ShotStore,
     analysis_image_folder,
+    analysis_table_folder,
     write_analysis_image,
+    write_analysis_table,
     save_products,
     shot_store_path,
     write_shot_table,
@@ -288,6 +290,41 @@ class CoreScanAnalyzer(ScanAnalyzer):
             self._write_siblings(prepared, outcome, definition.sibling_outputs)
         if definition.analysis_images:
             self._write_analysis_images(prepared, outcome)
+        if definition.analysis_tables:
+            self._write_analysis_tables(prepared, outcome, definition.analysis_tables)
+
+    def _write_analysis_tables(self, prepared: PreparedScan, outcome, tables) -> None:
+        """Write one shot's analysis tables under the analysis folder.
+
+        Only for a saving per-shot run and a unit of one loaded shot, as the
+        analysis images. A failure is logged and counted; the run goes on
+        with its scalars.
+        """
+        if (
+            not self.spec.save
+            or prepared.average_before_analysis
+            or len(outcome.loaded_shots) != 1
+        ):
+            return
+        shot = outcome.loaded_shots[0]
+        scan_folder = Path(self.scan_directory)
+        for table in tables:
+            try:
+                write_analysis_table(
+                    outcome.measurement,
+                    table,
+                    analysis_table_folder(self.spec, scan_folder, table),
+                    shot,
+                    prepared.file_numbers,
+                )
+            except (OSError, ValueError) as exc:
+                self.outcome.product_write_failures += 1
+                logger.warning(
+                    "Shot %s: analysis table %s not written: %s",
+                    shot,
+                    table.suffix,
+                    exc,
+                )
 
     def _close_image_stacks(self, *, keep: bool) -> None:
         """Finish the run's analysis-image stacks; a failure costs the stack, never the run."""

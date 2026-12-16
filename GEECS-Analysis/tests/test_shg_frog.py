@@ -290,16 +290,26 @@ def measured():
     return result, field, dt
 
 
+def dt_of(frame) -> float:
+    return float(np.diff(frame.axes[0].values)[0])
+
+
 def test_the_measure_emits_its_declared_scalars_and_lineouts(measured):
     result, _, _ = measured
     assert set(result.scalars) == set(SCALARS) == FrogPtychoSpec().emitted_scalars()
     assert set(result.extras) == {
         "temporal_intensity",
         "temporal_phase",
+        "power_tw_per_j",
         "spectral_intensity",
         "spectral_phase",
     }
     assert result.extras["temporal_intensity"].axes[0].unit == "fs"
+    # TW/J against time: integrates to 1 J (1e3 TW fs), peaks at the scalar
+    power = result.extras["power_tw_per_j"]
+    assert power.unit == "TW/J"
+    assert np.sum(power.data) * dt_of(power) == pytest.approx(1e3, rel=1e-9)
+    assert power.data.max() == pytest.approx(result.scalars["tw_per_joule"], rel=1e-12)
     assert result.extras["spectral_intensity"].axes[0].unit == "nm"
     assert np.all(np.diff(result.extras["spectral_intensity"].axes[0].values) > 0)
     assert result.layout == LAYOUT
@@ -339,6 +349,23 @@ def test_the_layout_draws_a_shot_and_an_average(measured):
     assert len(fig.axes) == 6  # four panels and two phase twins
     averaged = replace(result, extras={})
     assert len(single(averaged, FigureSpec()).axes) == 1
+
+
+def test_a_grid_of_frog_traces_is_not_drawn_at_equal_aspect(measured):
+    """fs against rad/fs: an equal aspect would draw each panel as a line."""
+    from dataclasses import replace
+
+    from geecs_analysis.render import image_grid
+
+    result, _, _ = measured
+    averaged = replace(result, extras={}, layout=None)
+    fig = image_grid([averaged, averaged], style=FigureSpec())
+    assert all(ax.get_aspect() == "auto" for ax in fig.axes[:2])
+    same_units = replace(
+        averaged,
+        frame=Frame.from_array(np.ones((4, 6))),  # px against px keeps its geometry
+    )
+    assert image_grid([same_units], style=FigureSpec()).axes[0].get_aspect() == 1.0
 
 
 def test_delays_outside_the_camera_are_zero_not_the_edge_row():

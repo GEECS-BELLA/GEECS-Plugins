@@ -49,6 +49,7 @@ from geecs_data_utils.io.scan_stack import (
 from geecs_data_utils.scan_info import analysis_folder_for, parse_scan_folder_name
 from geecs_analysis.registry import (
     AnalysisImage,
+    AnalysisTable,
     SiblingOutput,
     SummaryOutput,
     summary_definition,
@@ -629,6 +630,76 @@ def write_analysis_image(
     folder.mkdir(parents=True, exist_ok=True)
     path = _destination(folder, f"Scan{scan:03d}_{folder.name}_{number:03d}.png")
     write_png16(path, data)
+    return path
+
+
+def analysis_table_folder(
+    spec: ScanRecipe, scan_folder: Path, table: AnalysisTable
+) -> Path:
+    """Where a recipe's analysis table goes: ``analysis/ScanNNN/<output name><suffix>`` (not created)."""
+    output = _component(spec.output_name or spec.device, "Output name")
+    root = analysis_folder_for(Path(scan_folder), validate=True)
+    return _destination(
+        root, _component(f"{output}{table.suffix}", "Analysis table folder")
+    )
+
+
+def _header_name(label: str, unit: str) -> str:
+    """A table column's header: ``label_unit``, spaces as underscores (the analysis-output style)."""
+    name = (label or "value").replace(" ", "_").replace("\t", "_")
+    return f"{name}_{unit}" if unit else name
+
+
+def write_analysis_table(
+    measurement,
+    table: AnalysisTable,
+    folder: Path,
+    shot: int,
+    file_numbers: Mapping[int, int] | None = None,
+) -> Path:
+    """Write one shot's analysis table as ``<folder>/Scan{NNN}_<folder>_<shot:03d>.txt``.
+
+    A header line, then tab-separated rows: the columns' shared axis, then
+    each column (``undefined_below`` applied). ``folder`` is
+    :func:`analysis_table_folder`'s; it is created under the scan's
+    analysis folder (never under ``scans/``).
+    """
+    scan = parse_scan_folder_name(folder.parent.name)
+    if scan is None:
+        raise ValueError(f"{folder} is not under an analysis/ScanNNN folder")
+    frames = []
+    for key in table.columns:
+        frame = measurement.extras.get(key)
+        if frame is None or frame.data.ndim != 1:
+            raise ValueError(f"{table.suffix}: the measurement has no 1D {key!r} extra")
+        frames.append(frame)
+    axis = frames[0].axes[0]
+    if any(not np.array_equal(f.axes[0].values, axis.values) for f in frames[1:]):
+        raise ValueError(f"{table.suffix}: the table's columns do not share one axis")
+    columns = {
+        key: np.asarray(f.data, dtype=float) for key, f in zip(table.columns, frames)
+    }
+    for column, reference, fraction in table.undefined_below:
+        ref = measurement.extras.get(reference)
+        if ref is None or ref.data.shape != columns[column].shape:
+            raise ValueError(
+                f"{table.suffix}: no {reference!r} extra beside {column!r}"
+            )
+        level = np.asarray(ref.data, dtype=float)
+        floor = (
+            fraction * float(np.nanmax(level)) if np.isfinite(level).any() else np.inf
+        )
+        columns[column] = np.where(level >= floor, columns[column], np.nan)
+    header = [_header_name(axis.label, axis.unit)] + [
+        _header_name(key, frame.unit) for key, frame in zip(table.columns, frames)
+    ]
+    data = np.column_stack([np.asarray(axis.values, dtype=float), *columns.values()])
+    number = _file_number(shot, file_numbers)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = _destination(folder, f"Scan{scan:03d}_{folder.name}_{number:03d}.txt")
+    np.savetxt(
+        path, data, delimiter="\t", header="\t".join(header), comments="", fmt="%.8e"
+    )
     return path
 
 

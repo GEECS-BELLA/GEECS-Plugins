@@ -7,8 +7,10 @@ Four panels from what the ``frog_ptycho`` measure returns:
 - the retrieved trace, the spectrogram of the retrieved field rebuilt from
   the temporal lineouts, on the same scale;
 - the temporal intensity and phase, and the spectral intensity and phase
-  against wavelength, each phase drawn only where its intensity is above
-  :data:`PHASE_FLOOR` of the peak;
+  against wavelength: each phase solid where its intensity is at least
+  :data:`TRUST_FLOOR` of the peak, dotted down to :data:`PHASE_FLOOR`,
+  and the axis shaded where the intensity is below :data:`TRUST_FLOOR`,
+  so the range over which a phase means something is on the figure;
 - a text box with the scalars.
 
 A bin average keeps no extras (``engine.average``), so it is drawn as the
@@ -30,8 +32,10 @@ if TYPE_CHECKING:
 
 #: The traces' colour map unless the recipe's ``figure.imshow`` names one.
 DEFAULT_CMAP = "viridis"
-#: A phase is drawn where its intensity is at least this fraction of the peak.
-PHASE_FLOOR = 0.01
+#: A phase is drawn (dotted) where its intensity is at least this fraction of the peak.
+PHASE_FLOOR = 1e-3
+#: A phase is drawn solid, and the axis unshaded, where its intensity is at least this fraction.
+TRUST_FLOOR = 0.05
 #: The zoom keeps rows and columns whose marginal reaches this fraction of its peak.
 ZOOM_FLOOR = 1e-3
 #: The extras the retrieval panels need.
@@ -110,13 +114,28 @@ def _draw_lineout(ax: Axes, intensity, phase, xlabel: str) -> None:
     ax.plot(x, y, color="black", linewidth=1)
     ax.set_ylabel("intensity (norm.)")
     ax.set_xlabel(xlabel)
-    lit = np.flatnonzero(y >= PHASE_FLOOR * max(float(y.max()), 1e-300))
+    peak = max(float(y.max()), 1e-300)
+    lit = np.flatnonzero(y >= 0.01 * peak)
     if lit.size:
         span = x[lit[-1]] - x[lit[0]]
         ax.set_xlim(x[lit[0]] - 0.25 * span, x[lit[-1]] + 0.25 * span)
+    trusted = y >= TRUST_FLOOR * peak
+    # Shade where the intensity is too low for its phase to mean anything.
+    ax.fill_between(
+        x, 0, 1, where=~trusted, transform=ax.get_xaxis_transform(),
+        color="0.85", linewidth=0, zorder=0,
+    )  # fmt: skip
     twin = ax.twinx()
-    shown = np.where(y >= PHASE_FLOOR * max(float(y.max()), 1e-300), phase.data, np.nan)
-    twin.plot(x, shown, color="tab:red", linewidth=1)
+    values = np.asarray(phase.data, dtype=float)
+    faint = np.where((y >= PHASE_FLOOR * peak) & ~trusted, values, np.nan)
+    solid = np.where(trusted, values, np.nan)
+    twin.plot(x, faint, color="tab:red", linewidth=0.8, linestyle=":", alpha=0.7)
+    twin.plot(x, solid, color="tab:red", linewidth=1.2)
+    finite = solid[np.isfinite(solid)]
+    if finite.size:
+        low, high = float(finite.min()), float(finite.max())
+        pad = max(0.5 * (high - low), 1.0)
+        twin.set_ylim(low - pad, high + pad)
     twin.set_ylabel("phase (rad)", color="tab:red")
 
 

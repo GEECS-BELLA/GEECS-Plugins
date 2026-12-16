@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal, Mapping, Optional
 
 from pydantic import Field
 
-from geecs_analysis.registry import MeasureSpec, measure
+from geecs_analysis.registry import AnalysisTable, MeasureSpec, measure
 
 if TYPE_CHECKING:
     from geecs_data_utils.frames import Frame
@@ -33,6 +33,26 @@ if TYPE_CHECKING:
 
 #: The per-shot figure's layout name (``render.layouts.LAYOUTS``).
 LAYOUT = "frog_ptycho"
+
+#: A phase is undefined where there is no light: the tables write it NaN
+#: below this fraction of its intensity's peak (the figure shows less).
+PHASE_DEFINED = 1e-3
+
+#: The per-shot tables under ``analysis/ScanNNN/<output><suffix>/``: the
+#: spectrum against wavelength and the pulse against time, each with its
+#: phase, for the Data Portal's rows and a line recipe's waterfall or band.
+ANALYSIS_TABLES = (
+    AnalysisTable(
+        "-spectrum",
+        ("spectral_intensity", "spectral_phase"),
+        undefined_below=(("spectral_phase", "spectral_intensity", PHASE_DEFINED),),
+    ),
+    AnalysisTable(
+        "-temporal",
+        ("power_tw_per_j", "temporal_phase"),
+        undefined_below=(("temporal_phase", "temporal_intensity", PHASE_DEFINED),),
+    ),
+)
 
 #: The scalar keys: the ``frog`` measure's five, then this measure's own.
 SCALARS = (
@@ -111,7 +131,13 @@ class FrogPtychoSpec(MeasureSpec):
         return frozenset(SCALARS)
 
 
-@measure(FrogPtychoSpec, ndim={2}, tables=("spectrum",), sidecar="retrieved_lineouts")
+@measure(
+    FrogPtychoSpec,
+    ndim={2},
+    tables=("spectrum",),
+    sidecar="retrieved_lineouts",
+    analysis_tables=ANALYSIS_TABLES,
+)
 def frog_ptycho(
     frame: Frame, spec: FrogPtychoSpec, *, spectrum: Optional[Table] = None
 ) -> Measurement:
@@ -148,6 +174,9 @@ def frog_ptycho(
     temporal_intensity = np.abs(field) ** 2
     temporal_intensity = temporal_intensity / temporal_intensity.max()
     temporal_phase = np.unwrap(np.angle(field))
+    power = np.abs(field) ** 2
+    # Power per joule of pulse energy, TW/J: 1e3 |E|^2 / sum|E|^2 dt (fs).
+    power_tw_per_j = 1e3 * power / max(float(power.sum()) * dt, 1e-300)
 
     spectral = shg_frog.to_frequency(field)
     omega = carrier + shg_frog.frequency_grid(n, dt)
@@ -194,16 +223,20 @@ def frog_ptycho(
     time_axis = Axis(time, label="time", unit="fs")
     wave_axis = Axis(wavelength, label="wavelength", unit="nm")
 
-    def lineout(values: object, axis: Axis) -> Frame:
+    def lineout(values: object, axis: Axis, unit: str = "") -> Frame:
         return Frame.from_array(
-            np.asarray(values, dtype=np.float64), axes=(axis,), shot=frame.shot
+            np.asarray(values, dtype=np.float64),
+            axes=(axis,),
+            shot=frame.shot,
+            unit=unit,
         )
 
     extras = {
         "temporal_intensity": lineout(temporal_intensity, time_axis),
-        "temporal_phase": lineout(temporal_phase, time_axis),
+        "temporal_phase": lineout(temporal_phase, time_axis, "rad"),
+        "power_tw_per_j": lineout(power_tw_per_j, time_axis, "TW/J"),
         "spectral_intensity": lineout(spectral_intensity, wave_axis),
-        "spectral_phase": lineout(spectral_phase, wave_axis),
+        "spectral_phase": lineout(spectral_phase, wave_axis, "rad"),
     }
     return Measurement(
         scalars=scalars,

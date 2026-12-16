@@ -27,6 +27,7 @@ from geecs_schemas.analysis import AnalysisRecipe
 import scan_analysis.base as base
 from scan_analysis.core_analyzer import CoreScanAnalyzer
 from scan_analysis.core_sink import shot_table_path
+from geecs_data_utils.io.shot_traces import read_text_table, trace_device
 
 _HELPER = Path(__file__).parents[2] / "GEECS-Analysis" / "tests" / "synthetic_frog.py"
 _spec = importlib.util.spec_from_file_location("synthetic_frog", _HELPER)
@@ -151,6 +152,30 @@ def test_every_shot_is_retrieved_and_the_compressor_is_fitted(
     assert np.ptp(fwhm[0::2]) > 2.0
     lineouts = pd.read_csv(shot_table_path(scan / "FROG" / "Scan001_FROG_001.npy", 1, "retrieved_lineouts"), sep="\t")  # fmt: skip
     assert {"temporal_intensity", "spectral_phase"} <= set(lineouts.columns)
+
+    # The per-shot tables under analysis/, as the portal's reader sees them.
+    day = scan.parent.parent
+    for folder, columns in (
+        (
+            "FROG-spectrum",
+            ("wavelength_nm", "spectral_intensity", "spectral_phase_rad"),
+        ),
+        ("FROG-temporal", ("time_fs", "power_tw_per_j_TW/J", "temporal_phase_rad")),
+    ):
+        device = trace_device(scan, f"analysis:{folder}")
+        assert device.kind and device.channels == columns[1:]
+        files = sorted((day / "analysis" / "Scan001" / folder).glob("*.txt"))
+        assert [f.name for f in files] == [
+            f"Scan001_{folder}_{k:03d}.txt" for k in range(1, 7)
+        ]
+        names, values = read_text_table(files[0])
+        assert names == columns and values.shape == (N, 3)
+        # the phase is blank where there is no light, the intensity never
+        assert np.isnan(values[:, 2]).any() and np.isfinite(values[:, 1]).all()
+    names, values = read_text_table(files[0])
+    # TW/J integrates over fs to 1 J = 1e3 TW fs; its peak is the scalar
+    assert np.trapezoid(values[:, 1], values[:, 0]) == pytest.approx(1e3, rel=1e-3)
+    assert values[:, 1].max() == pytest.approx(rows["FROG_tw_per_joule"][0], rel=1e-9)
 
     analysis = scan.parent.parent / "analysis" / "Scan001" / "FROG"
     sidecar = json.loads(
