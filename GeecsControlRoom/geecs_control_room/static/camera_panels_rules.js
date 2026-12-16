@@ -1,8 +1,9 @@
 /* The camera panels page's rules, apart from the page: a panel's draft and the document saved from it,
  * what keeps it from saving, choosing and ordering its cameras, and its tiles' arrangement.
  *
- * A draft is {name, title, cameras: [{camera, label}]}; the document is GEECS-Schemas' CameraPanel
- * (schema_version 1, the title, each camera with its label only when it has one). The page
+ * A draft is {name, title, cameras: [{camera, label, display?}]}; the document is GEECS-Schemas' CameraPanel
+ * (schema_version 1, the title, each camera with its label only when it has one, and the display the viewer
+ * saved for its tile carried through untouched: this page never sets it, and never drops it). The page
  * (camera_panels.js) draws and saves; nothing here touches the DOM.
  *
  * window.GeecsCameraPanelRules in a page, module.exports under node (tests/test_camera_panels_js.py).
@@ -16,7 +17,7 @@
 
   // A stored document as a draft named `name` (a label it lacks is "").
   function draftOf(name, doc) {
-    return { name, title: doc.title || "", cameras: (doc.cameras || []).map((t) => ({ camera: t.camera, label: t.label || "" })) };
+    return { name, title: doc.title || "", cameras: (doc.cameras || []).map((t) => ({ camera: t.camera, label: t.label || "", ...(t.display ? { display: t.display } : {}) })) };
   }
 
   // The document a draft saves: a blank label is left out (the tile then reads the camera's name).
@@ -24,7 +25,7 @@
     return {
       schema_version: 1,
       title: draft.title.trim(),
-      cameras: draft.cameras.map((t) => (t.label.trim() ? { camera: t.camera, label: t.label.trim() } : { camera: t.camera })),
+      cameras: draft.cameras.map((t) => ({ camera: t.camera, ...(t.label.trim() ? { label: t.label.trim() } : {}), ...(t.display ? { display: t.display } : {}) })),
     };
   }
 

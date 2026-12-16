@@ -1225,7 +1225,9 @@ cameras:
   - {camera: UC_Amp2_IR_input, label: Amp 2 input}
   - {camera: UC_Amp3_IR_input, label: Amp 3 input}
   - {camera: UC_Amp4_IR_input}                   # no label: the tile reads the name
-  - {camera: UC_Amp4_IR_output, label: Amp 4 output}
+  - camera: UC_Amp4_IR_output
+    label: Amp 4 output
+    display: {colormap: inferno, scale: log, black: 40, white: 1800}   # how the panel opens it; saved from the viewer
 ```
 
 ### CameraTile
@@ -1236,6 +1238,18 @@ One camera of the panel, by its registry name.
 |---|---|---|---|---|
 | `camera` | `str` | yes | — | The camera's GEECS name, as in the experiment's device files. |
 | `label` | `str (optional)` | no | None | What its tile reads. Absent: the camera's name. |
+| `display` | `TileDisplay (optional)` | no | None | How the panel opens its tile. Absent: as each browser last showed the camera. |
+
+### TileDisplay
+
+How the panel opens a camera's tile: its colour map, scale and levels. Nothing here reaches the camera.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `colormap` | `str (optional)` | no | None | The colour map, by the viewers' name for it (grey, viridis, inferno, ...). Absent, or one the viewer does not know: grey. |
+| `scale` | `'linear' \| 'sqrt' \| 'log'` | no | 'linear' | How values are bent between the levels. |
+| `black` | `int (optional)` | no | None | The black level, in counts. Only beside a white level; absent there: 0. |
+| `white` | `int (optional)` | no | None | The white level, in counts. Absent: both levels from each frame (auto). |
 
 ## `plot_settings`
 

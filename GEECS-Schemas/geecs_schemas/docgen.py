@@ -360,7 +360,9 @@ cameras:
   - {camera: UC_Amp2_IR_input, label: Amp 2 input}
   - {camera: UC_Amp3_IR_input, label: Amp 3 input}
   - {camera: UC_Amp4_IR_input}                   # no label: the tile reads the name
-  - {camera: UC_Amp4_IR_output, label: Amp 4 output}
+  - camera: UC_Amp4_IR_output
+    label: Amp 4 output
+    display: {colormap: inferno, scale: log, black: 40, white: 1800}   # how the panel opens it; saved from the viewer
 """,
     "plot_settings": """\
 schema_version: 1

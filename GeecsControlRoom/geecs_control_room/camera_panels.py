@@ -108,6 +108,10 @@ def panel_tiles(
                 "label": tile.label or tile.camera,
                 "relay": url,
                 "problem": why,
+                # how the panel opens the tile (None: as each browser last showed the camera)
+                "display": tile.display.model_dump(mode="json", exclude_none=True)
+                if tile.display
+                else None,
             }
         )
     return panel, tiles, panel_version(found)
@@ -147,6 +151,9 @@ def router(settings: Settings) -> APIRouter:
                 "bin": OVERVIEW_BIN,
                 "version": version,
                 "tiles": tiles,
+                # the configurator, for Save to panel (empty: not configured, nothing saved from the viewer)
+                "api": settings.links.get("config_editor", "").rstrip("/"),
+                "experiment": settings.experiment,
             },
             "rows": -(-len(tiles) // CAMERA_PANEL_COLUMNS),
             "columns": min(len(tiles), CAMERA_PANEL_COLUMNS),
@@ -170,6 +177,16 @@ def router(settings: Settings) -> APIRouter:
                 404, f"no camera panel {name!r} in {settings.experiment}"
             )
         found = _panel_entry(path, settings.configs_root.resolve())
-        return {"version": panel_version(found), "problem": found.get("problem")}
+        # the panel itself too: a window that saved a tile's display recognises its own save
+        panel = (
+            None
+            if "problem" in found
+            else {"title": found["title"], "cameras": found["cameras"]}
+        )
+        return {
+            "version": panel_version(found),
+            "problem": found.get("problem"),
+            "panel": panel,
+        }
 
     return r

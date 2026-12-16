@@ -19,9 +19,11 @@
   const MAPS = V.PALETTES.map((p) => p.id);
   const sel = { camera: $("selected"), cmap: $("cmap"), scale: $("scale"), low: $("low"), lowOut: $("low-out"),
     level: $("level"), levelOut: $("level-out"), auto: $("auto"), enlarge: $("enlarge"), mark: $("mark"), unmark: $("unmark"),
-    snapshot: $("snapshot"), snapshotAll: $("snapshot-all"), crosshairs: $("crosshair-list") };
+    snapshot: $("snapshot"), snapshotAll: $("snapshot-all"), crosshairs: $("crosshair-list"), panelDisplay: $("panel-display"),
+    saveDisplay: $("save-display"), saveStatus: $("save-status") };
   const tilesBox = $("tiles");
   let hare = null, selected = 0, open = true, enlarged = null;
+  let CFG = null, call = null, canSave = false, saving = false;  // the configurator, once it answers; a save under way (Save to panel)
   const RAIL_KEY = "geecs-control-room:camera-panel:rail", VERSION_POLL_MS = 15000;
   const token = (name) => (typeof getComputedStyle === "function" ? getComputedStyle(document.body).getPropertyValue(name).trim() : "");
 
@@ -43,7 +45,13 @@
     const canvas = el.querySelector("canvas"), chip = el.querySelector(".chip"), frameBox = el.querySelector(".frame");
     const ageEl = el.querySelector("footer .age"), readoutEl = el.querySelector("footer .readout");
     const viewer = V.create(canvas);
-    const t = { spec, el, canvas, index, display: R.storedDisplay(load(R.displayKey(spec.camera)), MAPS),
+    // the display: a tile the panel saves one for opens with it, this browser's changes kept for this panel apart
+    // (Panel's takes it back); any other tile, as this browser last showed the camera, in every panel
+    const saved = R.panelDisplay(spec.display, MAPS), cameraOwn = R.storedDisplay(load(R.displayKey(spec.camera)), MAPS);
+    const key = saved ? R.panelDisplayKey(C.name, spec.camera) : R.displayKey(spec.camera), own = saved ? load(key) : null;
+    // the crosshairs hidden are always the camera's own (per camera, never tied to a panel's saved display)
+    const t = { spec, el, canvas, index, saved, displayKey: key,
+      display: !saved ? cameraOwn : { ...(own ? R.storedDisplay(own, MAPS) : saved), hide: cameraOwn.hide },
       mark: R.storedReference(load(R.referenceKey(spec.camera))), raw: null, error: "", note: "", fullRefused: false,
       transform: null, xh: {}, oriented: null, geometry: null, auto: null, levels: null, full: null, lut: null, lutKey: "",
       hist: null, view: null, zoom: null, beam: null, beamAt: -Infinity, resuming: false };
@@ -349,6 +357,11 @@
     sel.enlarge.disabled = enlarged === null && !showable;  // ‹ Grid is always there to go back
     sel.unmark.disabled = !t.mark;
     sel.snapshotAll.disabled = enlarged !== null;  // the other tiles are out of sight, so not drawn
+    // the panel's display: taken back when this browser's differs; saved from here once the configurator answers
+    sel.panelDisplay.hidden = !t.saved;
+    sel.panelDisplay.disabled = !t.saved || R.sameShown(t.display, t.saved);
+    sel.saveDisplay.hidden = !canSave;
+    sel.saveDisplay.disabled = !canSave || !showable || saving || (!!t.saved && R.sameShown(t.display, t.saved));
     if (live && t.levels) {
       const { black: lo, white: hi } = t.levels;
       sel.low.max = String(t.full - 1); sel.low.value = String(lo); sel.lowOut.value = `${lo} counts`;
@@ -358,9 +371,84 @@
   function changeDisplay(next) {
     const t = tiles[selected];
     t.display = { ...t.display, ...next };
-    save(R.displayKey(t.spec.camera), JSON.stringify(t.display));
+    storeDisplay(t, Object.keys(next).some((k) => k !== "hide"), "hide" in next);
     t.recolour(); t.paint(); drawControls();
   }
+  // A tile's display kept: the crosshairs hidden under the camera's own key; on a tile the panel saves a display
+  // for, what it draws (map, scale, levels) under the panel's key: each only when it changed (`shown`, `hidden`), so
+  // hiding a crosshair never pins this browser to the panel's display as it was, nor a map choice reach the camera's.
+  function storeDisplay(t, shown, hidden) {
+    if (!t.saved) { save(t.displayKey, JSON.stringify(t.display)); return; }
+    if (hidden) {
+      const camera = R.storedDisplay(load(R.displayKey(t.spec.camera)), MAPS);
+      save(R.displayKey(t.spec.camera), JSON.stringify({ ...camera, hide: t.display.hide }));
+    }
+    if (shown) save(t.displayKey, JSON.stringify({ ...t.display, hide: [] }));
+  }
+  // Panel's: the display the panel saves for the tile, this browser's own for this panel forgotten
+  sel.panelDisplay.addEventListener("click", () => {
+    const t = tiles[selected];
+    if (!t.saved) return;
+    save(t.displayKey, null);
+    t.display = { ...t.saved, hide: t.display.hide };
+    t.recolour(); t.paint(); drawControls();
+  });
+
+  // ---- Save to panel: the selected camera's display written into the saved panel, through the configurator's
+  // own save flow (embed.js, as the camera panels page saves), from the Operator named on the bar
+  const query = "?experiment=" + encodeURIComponent(C.experiment || "");
+  const say = (words, state) => {
+    const p = document.createElement("p"); p.className = "state-line"; p.dataset.state = state; p.textContent = words;
+    sel.saveStatus.replaceChildren(p);
+  };
+  function connect() {
+    if (!C.api) return;
+    const s = document.createElement("script"); s.src = `${C.api}/static/embed.js`;
+    const gaveUp = setTimeout(() => { s.onload = s.onerror = null; }, 8000);  // no configurator: no Save to panel, nothing else lost
+    s.onerror = () => clearTimeout(gaveUp);
+    s.onload = () => {
+      clearTimeout(gaveUp);
+      if (!window.GeecsConfigurator) return;
+      CFG = window.GeecsConfigurator; call = CFG.caller(C.api);
+      call("GET", "/api/kinds").then((r) => { if (r.status === 200) { canSave = true; drawControls(); } }).catch(() => {});
+    };
+    document.head.append(s);
+  }
+  // saveFlow disables its button while it asks and enables it on every answer (a commit, a 409, a refusal, an
+  // error): this stand-in for it keeps the bar's button in step through every redraw
+  const flowButton = { get disabled() { return saving; }, set disabled(busy) { saving = !!busy; drawControls(); } };
+  sel.saveDisplay.addEventListener("click", async () => {
+    const t = tiles[selected], camera = t.spec.camera, doc = R.displayDocument(t.display);
+    const id = `${C.name}.yaml`, operator = $("operator");
+    saving = true; drawControls(); sel.saveStatus.replaceChildren();
+    const done = () => { saving = false; drawControls(); };
+    try {
+      const r = await call("GET", `/api/documents/camera_panel/${encodeURIComponent(id)}${query}`);
+      if (r.status !== 200 || !r.body.valid) { say(`The configurator did not open this panel (${r.status}): nothing was saved.`, "failed"); done(); return; }
+      if (r.body.read_only) { say("This panel is another box's, or the configurator is read-only: nothing was saved.", "degraded"); done(); return; }
+      const current = r.body.document, at = (current.cameras || []).findIndex((c) => c.camera === camera);
+      if (at < 0) { say(`${t.spec.label} is no longer in the saved panel: reload the window.`, "degraded"); done(); return; }
+      const next = { ...current, cameras: current.cameras.map((c, i) => (i === at ? { ...c, display: doc } : c)) };
+      const etag = r.body.etag;
+      done();  // the flow's own from here: flowButton follows it
+      // a 409 is the flow's banner; pressing again opens the panel as it now is and saves onto that
+      CFG.saveFlow({ call, kind: "camera_panel", query: () => query, etag: () => etag, docId: () => id,
+        operator: () => { const name = operator.value.trim(); if (name && window.GeecsOperator) window.GeecsOperator.set(name); return name; },
+        noOperator: () => operator.focus(), status: sel.saveStatus, button: flowButton, dryRun: () => "none", create: () => false,
+        form: () => ({ value: () => next, invalid: () => [], setErrors: (errs) => say(errs.map((e) => e.message || String(e)).join("; "), "failed") }),
+        value: () => next,
+        saved: (b) => {
+          if (b.outcome === "proposed") return;  // a proposal: the panel on main is as it was
+          // the panel now opens the tile as saved; this browser's own display for this panel is forgotten, unless
+          // it was changed while the save ran (then it is kept, and differs)
+          t.spec.display = doc; t.saved = R.panelDisplay(doc, MAPS);
+          t.displayKey = R.panelDisplayKey(C.name, camera);
+          if (R.sameShown(t.display, t.saved)) save(t.displayKey, null); else storeDisplay(t, true, false);
+          drawControls();
+        },
+      })(false);
+    } catch (e) { say(`The configurator did not answer: ${e.message || e}`, "failed"); done(); }
+  });
   // the selected camera's crosshairs, each shown or hidden here (its own Use is the camera's, never changed)
   function drawCrosshairList() {
     const t = tiles[selected];
@@ -455,6 +543,8 @@
       if (r.status === 404) said = "This panel was deleted on the camera panels page.";
       else {
         const v = await r.json();
+        // a change that is this window's own save (the panel as drawn, displays and all): taken as the version
+        if (!v.problem && v.version !== C.version && R.panelIsDrawn(v.panel, C.title, tiles.map((t) => t.spec))) C.version = v.version;
         said = v.problem ? `This panel no longer loads: ${v.problem}.` : v.version !== C.version ? "This panel was changed on the camera panels page." : "";
       }
       $("changed").hidden = !said;
@@ -474,4 +564,5 @@
   select(0);
   tiles.forEach((t) => t.status());
   update();
+  connect();
 })();

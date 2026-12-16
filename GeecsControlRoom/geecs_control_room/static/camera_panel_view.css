@@ -15,6 +15,8 @@
 .kit .view-bar .crosshairs .menu{position:absolute;z-index:3;top:100%;left:0;min-width:10rem;padding:6px 8px;display:flex;flex-direction:column;gap:4px;background:var(--surface);border:1px solid var(--rule)}
 .kit .panel-view-main .view-body{flex:1 1 auto;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;min-height:0}
 .kit .panel-view-main .changed{margin:0;display:flex;align-items:center;gap:8px}
+.kit .panel-view-main .save-status:empty{display:none}
+.kit .panel-view-main .save-status>*{margin:0}
 .kit .panel-view-main .controls-rail{display:flex;flex-direction:column;gap:4px;min-height:0;align-self:stretch} /* not the kit's .rail: the column's full height */
 .kit .panel-view-main .rail-toggle{writing-mode:vertical-rl;padding:8px 2px}
 .kit .panel-view-main .controls-rail[data-open="true"]{width:min(340px,40vw)}

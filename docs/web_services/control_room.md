@@ -337,6 +337,19 @@ switched off on the camera says so and isn't drawn. All of these are yours
 alone: they are remembered for that camera in this browser, in every panel
 that shows it, and nothing is written to the camera.
 
+**A panel's saved display.** **Save to panel** stores the selected camera's
+colour map, scale and levels in the panel itself (levels only when Auto is
+off), through the configurator and as the Operator named on the bar, exactly
+as a save on the camera panels page. From then on the panel opens that camera
+that way, for everyone. Changes you make to it in that panel are kept for that
+panel in this browser; **Panel's** takes the saved display back (the
+crosshairs you hide stay yours for the camera). If someone else saved the
+panel since you opened it, the save says so: press **Save to panel** again to
+save onto the panel as it now is. A camera the
+panel saves no display for keeps working as above. Save to panel shows only
+when this Control Room has a configurator it can reach. The camera panels
+page keeps a saved display when you change the panel's cameras or labels.
+
 **Enlarge** (or **Enter**, or a double-click on a tile) shows the selected
 camera alone at its full resolution, at 2 frames a second; the other tiles
 ask nothing meanwhile. Scroll to zoom where the pointer is, and drag to move
