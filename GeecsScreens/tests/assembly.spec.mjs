@@ -10,6 +10,10 @@ test('overview validation identifies offline assemblies and malformed manifests'
   expect(parseOverview(overview).assemblies.has('pair')).toBe(true);
   expect(() => parseOverview(null)).toThrow(/overview title and elements/);
   expect(() => parseOverview({ ...overview, elements: {} })).toThrow(/overview title and elements/);
+  for (const element of [{ label: 'Marker', camera: 'Bench' },
+    { ...overview.elements[0], camera: true }, { ...overview.elements[0], camera: '' }]) {
+    expect(() => parseOverview({ ...overview, elements: [element] })).toThrow(/camera name or false/);
+  }
   overview.elements[0].screen = 'other';
   expect(() => parseOverview(overview)).toThrow(/Station:.*one sibling assembly/);
 });
@@ -52,6 +56,19 @@ test('an overview resolves ordered, reusable screens with isolated fixture selec
     await page.getByRole('button', { name: 'Single' }).click();
     await expect(page.getByRole('heading', { name: 'Single instrument' })).toBeVisible();
     await expect(pickers).toHaveCount(1);
+
+    const signal = data.panels.pair.components[0].screen;
+    signal.root.children.push({ id: 'image', type: 'geecs-frame-viewer', props: { camera: 'BenchCamera' },
+      geometry: { x: 0, y: 0, width: 240, height: 160 } });
+    await save('signal.screen.json', signal);
+    const bench = { title: 'Bench', initial: 'pair', elements: [
+      { label: 'Pair', assembly: 'pair' }, { label: 'Single', assembly: 'single', camera: 'BenchCamera' },
+    ] };
+    await save('bench.overview.json', bench);
+    await expect(loadOverview(path)).rejects.toThrow(/second viewer/);
+    bench.elements[0].camera = false;
+    await save('bench.overview.json', bench);
+    await expect(loadOverview(path)).resolves.toHaveProperty('panels.pair');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

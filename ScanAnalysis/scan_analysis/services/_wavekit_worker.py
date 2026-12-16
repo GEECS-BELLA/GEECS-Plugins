@@ -31,7 +31,7 @@ never follow a differently processed image in the same engine.
         "zonal_prefs": [100, 500, 1e-6],
         "mask": [top, bottom, left, right] or null,      # numpy slice bounds on the slopes grid
         "filters": [tilt_x, tilt_y, curvature, astig_0, astig_45, others],
-        "task": "shot",                                  # or "reference"; absent = "shot"
+        "task": "shot",                                  # or "reference", or "identify" (serials only); absent = "shot"
         "reference_slopes": "/tmp/.../reference.has",    # shot task: slopes to subtract, or null
         "save_slopes": "/tmp/.../reference.has"          # reference task: where the .has goes
     }
@@ -77,6 +77,22 @@ def _write_result(workdir, payload):
         json.dump(payload, f)
 
 
+def _require_fit(mask, rows, cols, lift):
+    """Stop on a mask meant for the other grid.
+
+    With LIFT an oversized mask is clipped, as it always was; without it a
+    mask past the grid is a LIFT one, whose clipped rest is the wrong region.
+    """
+    top, bottom, left, right = (int(v) for v in mask)
+    clipped = bottom > rows or right > cols
+    if top >= rows or left >= cols or (clipped and not lift):
+        sys.exit(
+            "the mask does not fit the %d x %d (rows x columns) slopes grid: its "
+            "bounds are in sub-apertures, and lift changes their number (four "
+            "times as many each way with it on a LIFT 680)" % (rows, cols)
+        )
+
+
 def main():  # noqa: PLR0915
     """Compute one shot's wavefront from the work directory's inputs."""
     if len(sys.argv) != 2:
@@ -119,6 +135,17 @@ def main():  # noqa: PLR0915
             },
         )
         sys.exit(EXIT_SERIAL_MISMATCH)
+
+    if params.get("task") == "identify":
+        _write_result(
+            workdir,
+            {
+                "image_serial": image_serial,
+                "config_serial": config_serial,
+                "timings": timings,
+            },
+        )
+        return
 
     engine = wkpy.HasoEngine(config_file_path=config)
     wavelength = float(params["wavelength_nm"])
@@ -173,6 +200,7 @@ def main():  # noqa: PLR0915
         buffer = np.asarray(pupil.get_data(), dtype=bool)
         buffer.fill(False)
         rows, cols = buffer.shape
+        _require_fit(mask, rows, cols, params.get("lift", True))
         buffer[max(0, top) : min(rows, bottom), max(0, left) : min(cols, right)] = True
         pupil.set_data(datas=buffer)
         processed = post.apply_pupil(processed, pupil)

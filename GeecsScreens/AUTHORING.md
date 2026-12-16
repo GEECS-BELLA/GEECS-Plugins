@@ -267,3 +267,15 @@ jq --slurpfile map "$GEECS_CONTROL_ROOM_FRAME_RELAYS" '.frameRelays = $map[0]' \
 
 Regenerate the staged config when the site changes the map. A bundle without
 image widgets can omit this key.
+
+### Optional overview camera
+
+Set an overview element's `camera` to its camera device name. Selecting that
+element follows its camera. The operator can pin a camera while navigating,
+close the viewer, or reopen it. Omit the field on ordinary tuning panels.
+Set `"camera": false` on a panel with its own viewers to hide the extra viewer
+and remember the pin for the next panel. An overview with no cameras keeps
+its original layout. Live cameras resolve through the staged relay map. The
+viewer displays raw sensor orientation. With a viewer open, panels fit their
+declared canvas widths, leaving the remaining space for the frame. Narrow
+windows stack the controls and image vertically.

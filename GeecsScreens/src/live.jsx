@@ -1,3 +1,4 @@
+import { PanelCanvas } from './PanelCanvas.jsx';
 import { SelectableScreen } from './SelectableScreen.jsx';
 import React, { useEffect, useReducer, useState } from 'react';
 import { PVServiceProvider } from '@slaclab/canopy-react';
@@ -26,7 +27,7 @@ export function LiveScreen({ config, document, commandLocks, operator }) {
   const state = session.snapshot(operator);
   return (
     <>
-      <div className="canvas">
+      <PanelCanvas screen={state.screen}>
         <ScreenContext.Provider
           value={{ ...state, frameRelays: config.frameRelays, send: (target, value) => session.send(target, value, operator) }}
         >
@@ -34,7 +35,7 @@ export function LiveScreen({ config, document, commandLocks, operator }) {
             <SelectableScreen screen={state.screen} />
           </PVServiceProvider>
         </ScreenContext.Provider>
-      </div>
+      </PanelCanvas>
       <footer role="status">
         {!state.online
           ? 'Module unavailable'

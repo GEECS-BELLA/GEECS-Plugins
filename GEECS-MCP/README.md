@@ -1,9 +1,10 @@
 # GEECS-MCP
 
-> **Development paused until the foundational work is complete
-> (2026-12-13).** The code and these docs stay, but nothing is being
-> added, and it is not rolled out as the agents' entry point to the machine
-> in the meantime.
+> **Maintenance only until the foundational work is complete**
+> (paused 2026-12-13, maintenance from 2026-12-15). Nothing new is being
+> added, but it is kept working: htu-assistant's agent reaches the scanner,
+> portal and logbook through it, and its contract tests gate merges, so a
+> change that breaks a tool fixes the tool in the same PR.
 
 The GEECS facility MCP server — the entry point for an AI agent's writes
 to the machine where it is deployed (one server, bound to the main

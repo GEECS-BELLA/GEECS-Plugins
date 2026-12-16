@@ -32,7 +32,8 @@
     },
     {
       "label": "Motion",
-      "screen": "axis-motion"
+      "screen": "axis-motion",
+      "camera": "BenchScreen"
     },
     {
       "label": "Drawing",
@@ -40,7 +41,13 @@
     },
     {
       "label": "Channels",
-      "screen": "channel-availability"
+      "screen": "channel-availability",
+      "camera": false
+    },
+    {
+      "label": "Profile",
+      "screen": "dense-setpoints",
+      "camera": "BenchProfile"
     }
   ]
 }

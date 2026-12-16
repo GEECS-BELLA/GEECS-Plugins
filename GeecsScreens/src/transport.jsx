@@ -43,7 +43,7 @@ function Panel({ config, name, operator, assembly = false }) {
 
 function Transport({ config, overview, assemblies }) {
   const [operator, setOperator] = useState('');
-  return <Overview overview={overview} mode={config.experiment}
+  return <Overview overview={overview} mode={config.experiment} frameRelays={config.frameRelays}
     headerAction={<OperatorField {...{ operator, setOperator }} />}
     renderPanel={name => <Panel key={name} assembly={assemblies.has(name)} {...{ config, name, operator }} />} />;
 }

@@ -816,7 +816,8 @@ device missed (stamp absent, `valid` false) maps no file.
 ## HASO `.himg` capture stacks (0.46.0)
 
 The HASO wavefront sensor saves natively (one `.himg` per shot, ~24.6 MB
-of 8-bit values in 16-bit words) and no file plugin writes a stack for it.
+of 8-bit values in 16-bit words) and, from LabVIEW, no file plugin writes a stack for it (an EPICS IOC's does, with one
+header for the file: `stack_header` reads either, and the jobs below refuse it).
 `io.himg_stack.convert_himg_folder(device_dir, rows=)` writes the same
 `<device>/<device>.h5` the PVA file plugin would have — `/entry/data/data`
 `(N, H, W)` uint16 one frame per chunk, gzip + shuffle (~5.8x), the stamp

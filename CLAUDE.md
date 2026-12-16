@@ -30,7 +30,7 @@ tooling. Python packages use **Poetry**. The GeecsScreens frontend uses pnpm.
 - **Platform.** `deploy/` (units, `site.env`), Canopy as host,
   GeecsArchiver (history), GEECS-Interlocks (software interlocks; reports
   verdicts, never acts).
-- **Paused.** GEECS-MCP (§ "Known debt").
+- **Maintenance only.** GEECS-MCP (§ "Known debt").
 
 ## Repository Map
 
@@ -65,7 +65,7 @@ Runbook column is the runbook index, with `docs/platform/site_profile.md`
 | `GeecsControlRoom/` | control | The experiment's home, launcher and device pages over Canopy (`geecs-control-room`, :8700), and the YAML screen renderer; new control screens go to GeecsScreens |
 | `GeecsArchiver/` | platform | The EPICS Archiver Appliance's deploy recipe and `geecs-archiver`, which derives the archive set (GEECS DB + native-device registry) and reconciles the appliance |
 | `GEECS-Interlocks/` | platform | Software interlock server (`geecs-interlocks serve`): reports SAFE / WARNING to Master Control and the shot gate, never acts on devices; fail-safe; a web page with Arm and Reload (site-set port) |
-| `GEECS-MCP/` | paused | **Paused** until the foundational work is complete. MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook (`mcp-is-a-client`); contract tests still run |
+| `GEECS-MCP/` | maintenance | **Maintenance only**: no new features until the foundational work is complete, but kept working. MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook (`mcp-is-a-client`); its contract tests gate merges |
 | `LogMaker4GoogleDocs/` | legacy | Google Docs/Drive log uploader, being replaced by `GeecsLogbook/`; don't extend |
 
 The native EPICS IOCs GEECS drives directly — their instances, the
@@ -412,8 +412,8 @@ GEECS-MCP            →  (NO runtime intra-repo edge — the
                         are DEV-ONLY path deps: the contract
                         tests mount their FastAPI apps in process, so a
                         route change there fails the MCP leg in the same
-                        PR.  Never imports engine internals; paused, and
-                        gates no merge (§ "Known debt")
+                        PR.  Never imports engine internals; maintenance
+                        only, and its leg gates like any other (§ "Known debt")
 GeecsScanner         →  GeecsBluesky (qs-client + ca extras — the queue
                         client, expand_preset, the preflight, the configs
                         resolver, plan_names), GEECS-Schemas (Preset,
@@ -687,10 +687,13 @@ revisit. Speculative cleanup is not.
   Analysis no longer depends on this package; LiveWatch and its Google Doc
   lookup helpers have been retired.
 
-- **GEECS-MCP is paused** until the foundational work is complete. Keep
-  its contract tests green (they still run, and never gate a merge),
-  don't extend it, and don't delete it without the owner: its docs stay,
-  marked paused.
+- **GEECS-MCP is in maintenance** until the foundational work is
+  complete: no new tools or features, but it stays working, because
+  htu-assistant's agent reaches the scanner, portal and logbook through it.
+  Its contract tests gate a merge like any other leg: a PR that changes a
+  scanner, portal or logbook route or a preset field the MCP uses updates
+  the MCP (or says why it cannot) in the same PR. Don't delete it without
+  the owner.
 
 If you find yourself adding to this list, consider whether you're capturing
 real institutional knowledge or accumulating procrastination. Both are

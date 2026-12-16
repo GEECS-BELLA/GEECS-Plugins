@@ -7,6 +7,9 @@ Windows box is out of the analysis path (WaveView stays for live viewing).
 
 ## The path
 
+A sensor an EPICS IOC serves writes the capture stack itself, header included: its
+scans enter at `U_HasoLift.h5` below, with nothing to convert or compact.
+
 ```
 LabVIEW device  ──.himg per shot──▶  scans/ScanNNN/U_HasoLift/
                                           │
@@ -74,7 +77,8 @@ scan: {priority: 10, save: true}
 summaries: [{kind: image_grid}, {kind: average}]   # the display figures
 ```
 
-`mask` unset keeps the sensor's own pupil. The filter defaults are the
+`lift` (default true) chooses the grid: 680 × 504 with it on a LIFT 680, 170 × 126
+without, where the same mask has bounds a quarter as large. `mask` unset keeps the sensor's own pupil. The filter defaults are the
 legacy analyzer's (tilt, curvature and both astigmatisms removed, the
 rest kept). `save: false` keeps the two scalars and writes no store.
 
@@ -235,13 +239,40 @@ the services box, and 12 peaked near 30 GB.
 ## Adding a sensor
 
 1. Copy its `.dat` (and `.lift` for a LIFT model) into
-   `WaveKit/configs/` and add a row to the share README's registry.
-2. Write a recipe naming the `.dat` in `sensor_config`; the engine
+   `WaveKit/configs/` and add a row to the share README's registry: the
+   HASO's serial, its camera's serial, its files.
+2. For a sensor an EPICS IOC serves, put its header in the IOC's HDF5 layout
+   (`geecs-epics/docs/devices/haso.md`, "Which sensor took a frame"), from a
+   `.himg` **that camera** recorded.
+3. Write a recipe naming the `.dat` in `sensor_config`; the engine
    refuses an image whose embedded serial is not the file's, so a wrong
    pairing fails loudly (the worker reports both serials).
-3. Convert one scan, run the recipe, and — if a Windows result exists —
+4. Convert one scan (a LabVIEW one), run the recipe, and — if a Windows result exists —
    add a `reference/<set>/` with `reference.json` so the doctor keeps the
    pairing honest.
+
+## Which sensor took a frame
+
+The group has several HASOs, and a frame analysed with another sensor's
+calibration gives a plausible, wrong wavefront. So the frame decides, never the
+device's name or the recipe:
+
+| Stack | Its sensor is known from |
+|---|---|
+| converted from `.himg` files | the files' own headers, kept in the stack |
+| written by the sensor's IOC | the one header its IOC writes into every file: `header_base64` in `/entry/instrument/himg` |
+
+Either header carries the HASO's serial, encrypted, and the SDK refuses a recipe
+whose `sensor_config` is for another one. That leaves one link made by hand: the
+header in an IOC's layout must come from a `.himg` its own camera took. A stack
+with no header is refused.
+
+A `from_scan` input (a reference, a dark background) reaches WaveKit as pixels
+under the analysed scan's header, so its own scan's header is checked first,
+once a run. **A `file` input names no sensor and is not checked**: use
+`from_scan`.
+
+An IOC's stack needs no `HasoLift_stack` run: it is already the capture stack.
 
 ## Compaction: deleting the `.himg` files once the stack holds them
 

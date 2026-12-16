@@ -44,6 +44,7 @@ above it, beside it, or in its absence.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
 import logging
@@ -56,7 +57,12 @@ from typing import TYPE_CHECKING, Callable, Optional, Sequence
 import h5py
 import numpy as np
 
-from geecs_data_utils.io.himg import HimgFormatError, himg_bytes, parse_himg
+from geecs_data_utils.io.himg import (
+    HimgFormatError,
+    himg_bytes,
+    parse_himg,
+    parse_himg_header,
+)
 from geecs_data_utils.io.scan_stack import (
     ATTRIBUTES_GROUP,
     FRAMES_DATASET,
@@ -131,6 +137,15 @@ STAMP_VARIABLE = "himg"
 HIMG_GROUP = "/entry/instrument/himg"
 #: ``(N, L)`` uint8: each file's header bytes (``header_length`` attribute = L).
 HEADER_DATASET = f"{HIMG_GROUP}/header"
+#: The sensor's header in a stack its IOC wrote: base64 text, an attribute of the
+#: group (geecs-epics: each HASO instance's ``hdf5_layout.xml``).
+HEADER_ATTRIBUTE = "header_base64"
+#: What every ``.himg`` job says of a stack the converter did not write.
+FOREIGN_STACK = (
+    "was not written by the .himg converter (most likely by the sensor's IOC), or "
+    "cannot be read: it may be the only copy of its frames, and no .himg job "
+    "converts over it, compacts it or restores from it"
+)
 #: ``(N,)`` str: each source file's name.
 SOURCE_NAME_DATASET = f"{HIMG_GROUP}/source_name"
 #: ``(N,)`` 64-char ASCII: the SHA-256 of each source file as read.
@@ -486,7 +501,8 @@ def write_himg_stack(  # noqa: C901, PLR0912, PLR0915
     device : str, optional
         The device name in the stamp attribute; the folder name by default.
     overwrite : bool
-        Replace an existing stack (atomically, at the final rename).
+        Replace an existing stack (atomically, at the final rename): only one
+        this converter wrote, every source of which is still on disk.
     compression_level : int
         gzip level for the frames.
     progress : callable, optional
@@ -496,7 +512,8 @@ def write_himg_stack(  # noqa: C901, PLR0912, PLR0915
     ------
     HimgStackError
         The folder is missing, a file is not a ``.himg``, or the frames
-        disagree in shape or header length (two sensors in one folder).
+        disagree in shape or header length (two sensors in one folder), or the
+        stack already there is not this converter's, *overwrite* or not.
     HimgStackExists
         A stack is already there and *overwrite* is false.
     NoHimgFiles
@@ -511,8 +528,12 @@ def write_himg_stack(  # noqa: C901, PLR0912, PLR0915
     stack = stack_path_for(device_dir)
     if stack.exists() and not overwrite:
         raise HimgStackExists(stack)
+    if stack.exists() and not is_himg_stack(stack):
+        # Only the converter's own stack can be rebuilt from .himg files. Any
+        # other holds frames that exist nowhere else.
+        raise HimgStackError(f"{stack} {FOREIGN_STACK}; nothing was touched")
     part = part_path_for(device_dir)
-    if overwrite and stack.exists() and is_himg_stack(stack):
+    if overwrite and stack.exists():
         # A compacted folder: the stack is the ONLY copy of frames whose
         # .himg files were deleted. Rebuilding it from the files on disk
         # would silently drop them — refuse, and name the way back.
@@ -618,8 +639,35 @@ def write_himg_stack(  # noqa: C901, PLR0912, PLR0915
     )
 
 
+def _file_header(stack_path: Path, f: "h5py.File") -> bytes:
+    """The one header an IOC wrote for the whole file, checked whole."""
+    group = f.get(HIMG_GROUP)
+    text = None if group is None else group.attrs.get(HEADER_ATTRIBUTE)
+    if text is None:
+        raise HimgStackError(
+            f"{stack_path}: not a .himg stack, and no sensor header in it (neither "
+            f"{HEADER_DATASET} nor {HIMG_GROUP}'s {HEADER_ATTRIBUTE}): the frames "
+            "do not say which HASO took them"
+        )
+    try:
+        header = base64.b64decode(text, validate=True)
+        whole = parse_himg_header(header).header_length == len(header)
+    except ValueError as exc:  # binascii.Error and HimgFormatError are both one
+        raise HimgStackError(f"{stack_path}: damaged sensor header: {exc}") from exc
+    if not whole:
+        raise HimgStackError(f"{stack_path}: damaged sensor header: cut short")
+    return header
+
+
 def stack_header(stack_path: Path, index: int = 0) -> bytes:
-    """One source file's header bytes from a ``.himg`` stack's provenance group.
+    """The sensor's ``.himg`` header bytes, from the stack that holds its frames.
+
+    A stack converted from ``.himg`` files holds one per frame
+    (:data:`HEADER_DATASET`). One the sensor's IOC wrote holds one for the
+    whole file, base64 text in :data:`HEADER_ATTRIBUTE` of
+    :data:`HIMG_GROUP`, and *index* is ignored. Never from anywhere else: the
+    header names the sensor, and is what lets WaveKit refuse a calibration
+    that is another sensor's.
 
     Any header of a sensor lets WaveKit read that sensor's pixels (the
     per-shot header differs only in its timestamp), so the ``haso`` measure's
@@ -629,15 +677,13 @@ def stack_header(stack_path: Path, index: int = 0) -> bytes:
     Raises
     ------
     HimgStackError
-        The file is not a stack this module wrote (no header dataset), or
-        *index* is out of range.
+        The stack holds no header, one that is damaged, or *index* is out
+        of range.
     """
     stack_path = Path(stack_path)
     with open_stack(stack_path) as f:
         if HEADER_DATASET not in f:
-            raise HimgStackError(
-                f"{stack_path}: not a .himg stack (no {HEADER_DATASET})"
-            )
+            return _file_header(stack_path, f)
         headers = f[HEADER_DATASET]
         if not 0 <= index < headers.shape[0]:
             raise HimgStackError(
@@ -674,7 +720,9 @@ def verify_himg_stack(  # noqa: C901
     with open_stack(stack_path) as f:
         for dataset in (FRAMES_DATASET, HEADER_DATASET, SOURCE_SHA256_DATASET):
             if dataset not in f:
-                raise HimgStackError(f"{stack_path}: not a .himg stack (no {dataset})")
+                raise HimgStackError(
+                    f"{stack_path}: not a .himg stack (no {dataset}): it {FOREIGN_STACK}"
+                )
         frames = f[FRAMES_DATASET]
         headers = f[HEADER_DATASET]
         names = [str(n) for n in f[SOURCE_NAME_DATASET].asstr()[:]]

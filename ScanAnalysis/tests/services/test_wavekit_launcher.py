@@ -365,3 +365,46 @@ def test_a_timeout_kills_the_launchers_whole_process_tree(tree, tmp_path):
         )
     grandchild = int(pidfile.read_text())
     assert _gone(grandchild), f"grandchild {grandchild} outlived the timeout"
+
+
+@pytest.mark.parametrize(
+    ("stderr", "says"),
+    [("Spot tracker failed, tilts out of range", True), ("cannot open file", False)],
+)
+def test_a_spot_failure_reports_the_frames_light(tree, monkeypatch, stderr, says):
+    def fail(workdir, cmd, kwargs):
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=stderr)
+
+    monkeypatch.setattr(wavekit, "_run_process_group", fake_worker(fail)[1])
+    frame = np.full(pixels().shape, 10, dtype=np.uint16)
+    frame[0, :2] = 255, 250  # a background subtracted from a saturated spot
+    with pytest.raises(WaveKitError) as caught:
+        engine(tree).compute(frame, sensor_config=SENSOR)
+    assert stderr in str(caught.value)
+    share = f"{100 * 2 / frame.size:.1f} % of the pixels are within 5 %"
+    assert (f"255 counts and {share}" in str(caught.value)) is says
+
+
+def test_another_scans_sensor_is_checked_under_its_own_header(tree, monkeypatch):
+    seen, sent = [], {}
+
+    def worker(workdir, cmd, kwargs):
+        sent["himg"] = (workdir / "input.himg").read_bytes()
+        sent["task"] = json.loads((workdir / "params.json").read_text())["task"]
+        if mismatch:
+            (workdir / "result.json").write_text(json.dumps({"error": "serial 4980"}))
+            return subprocess.CompletedProcess(cmd, 3, stdout="", stderr="")
+        return good_worker(workdir, cmd, kwargs)
+
+    seen, fake = fake_worker(worker)
+    monkeypatch.setattr(wavekit, "_run_process_group", fake)
+    service = engine(tree)
+    service.check_sensor(header(), SENSOR, source="Scan014")
+    assert not seen, "this engine's own header needs no worker"
+    other = header()[:-1] + b"\x7f"
+    mismatch = False
+    service.check_sensor(other, SENSOR, source="Scan014")
+    assert sent["himg"].startswith(other) and sent["task"] == "identify"
+    mismatch = True
+    with pytest.raises(WaveKitSensorMismatch, match="Scan014: serial 4980"):
+        service.check_sensor(other, SENSOR, source="Scan014")
