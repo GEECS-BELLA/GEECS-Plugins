@@ -440,18 +440,30 @@ class TestStackHeader:
         with pytest.raises(HimgStackError, match="damaged sensor header"):
             stack_header(self._iocs_stack(tmp_path, text))
 
-    def test_no_himg_job_touches_an_iocs_stack(self, tmp_path):
-        """It is the only copy of its frames, whatever else lies in the folder."""
+    @pytest.mark.parametrize("kind", ["header", "no header", "unreadable"])
+    def test_no_himg_job_touches_a_stack_it_did_not_write(self, tmp_path, kind):
+        """An IOC's stack is the only copy of its frames, whatever else the folder holds.
+
+        One written before its IOC gave files a header looks like no one's:
+        not knowing a stack is a reason to leave it alone.
+        """
         device_dir, _ = native_folder(tmp_path)
         stack = self._iocs_stack(device_dir, base64.b64encode(_header(0)).decode())
         stack = stack.rename(device_dir / f"{device_dir.name}.h5")
+        if kind == "no header":
+            with h5py.File(stack, "r+") as f:
+                del f["/entry/instrument/himg"]
+        elif kind == "unreadable":
+            stack.write_bytes(stack.read_bytes()[:100])
         before = stack.read_bytes()
         for job in (
             lambda: convert_himg_folder(device_dir, overwrite=True),
             lambda: compact_himg_folder(device_dir),
             lambda: restore_himg_folder(device_dir),
-            lambda: verify_himg_stack(stack),
         ):
             with pytest.raises(HimgStackError, match="only copy of its frames"):
                 job()
+        with pytest.raises((HimgStackError, OSError)):
+            verify_himg_stack(stack)
         assert stack.read_bytes() == before
+        assert not list(device_dir.glob("*.part"))
