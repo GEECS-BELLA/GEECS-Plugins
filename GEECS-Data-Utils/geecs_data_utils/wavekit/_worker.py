@@ -7,7 +7,8 @@ on Windows or under Wine on Linux. This file must therefore stay Python
 
 Usage::
 
-    python.exe _wavekit_worker.py <workdir>
+    python.exe _worker.py <workdir>
+    python.exe _worker.py --serve      # many jobs, the SDK and its engine kept between them
 
 ``<workdir>`` holds ``params.json`` and ``input.himg`` (a real ``.himg``:
 the SDK reads files, never memory); the worker writes ``output.npz`` and
@@ -15,9 +16,11 @@ the SDK reads files, never memory); the worker writes ``output.npz`` and
 raw slopes as an SDK ``.has`` file at ``save_slopes`` (and writes only
 ``result.json``); a later ``"shot"`` task naming that file as
 ``reference_slopes`` subtracts it from the shot's slopes before the mask
-and the filters — the SDK's own ``apply_substractor``, the legacy order. Each process makes a fresh engine: the SDK's spot
-tracker carries state between ``compute_slopes`` calls, so a shot must
-never follow a differently processed image in the same engine.
+and the filters — the SDK's own ``apply_substractor``, the legacy order. A scan's analysis makes a fresh engine per shot,
+because the SDK's spot tracker was seen to carry state from one
+``compute_slopes`` to the next. Under ``--serve`` the engine is kept: 60
+frames of two lights, with and without a background, a reference and a
+mask, in turn, matched a fresh engine's exactly (2026-12-16).
 
 ``params.json``::
 
@@ -47,6 +50,7 @@ import json
 import os
 import sys
 import time
+import traceback
 
 EXIT_USAGE = 2
 EXIT_SERIAL_MISMATCH = 3
@@ -93,12 +97,76 @@ def _require_fit(mask, rows, cols, lift):
         )
 
 
-def main():  # noqa: PLR0915
-    """Compute one shot's wavefront from the work directory's inputs."""
+def _engine(wkpy, config, params, engines):
+    """An engine for the job's settings: a new one, or the one ``engines`` keeps for them.
+
+    What an engine is built from is its key, so a kept one never serves a job
+    with other settings. ``engines`` is None for a process that does one job.
+    """
+    lift = bool(params.get("lift", True))
+    wavelength = float(params["wavelength_nm"])
+    x, y = (int(v) for v in params["start_subpupil"])
+    denoising = float(params.get("denoising_strength", 0.0))
+    key = (config, lift, wavelength, x, y, denoising)
+    if engines is not None and key in engines:
+        return engines[key]
+    engine = wkpy.HasoEngine(config_file_path=config)
+    if lift:
+        engine.set_lift_enabled(True, wavelength)
+        engine.set_lift_option(True, wavelength)
+    engine.set_preferences(wkpy.uint2D(x, y), denoising, False)
+    if engines is not None:
+        engines.clear()  # one at a time: each holds hundreds of MB with LIFT
+        engines[key] = engine
+    return engine
+
+
+def serve():
+    """Run jobs until standard input closes: one work directory a line, ``@@DONE <code>`` back.
+
+    The SDK stays loaded, and the engine is kept while the settings stay (a
+    start costs seconds). A job that fails drops the engine, so nothing it
+    left behind reaches the next. A job's messages go to ``stderr.txt`` in
+    its directory.
+    """
+    engines = {}
+    print("@@READY", flush=True)
+    for line in iter(sys.stdin.readline, ""):
+        workdir = line.rstrip("\r\n")
+        if not workdir:
+            continue
+        code = 0
+        with open(os.path.join(workdir, "stderr.txt"), "w") as log:
+            kept, sys.stderr = sys.stderr, log
+            try:
+                run_job(workdir, engines)
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else 1
+                if not isinstance(exc.code, int):
+                    print(exc.code, file=log)
+            except Exception:  # noqa: BLE001 - any failure is that job's
+                code = 1
+                traceback.print_exc()
+            finally:
+                sys.stderr = kept
+        if code:
+            engines.clear()
+        print("@@DONE %d" % code, flush=True)
+
+
+def main():
+    """One job and exit, or ``--serve``."""
     if len(sys.argv) != 2:
-        print("Usage: python.exe _wavekit_worker.py <workdir>", file=sys.stderr)
+        print("Usage: python.exe _worker.py <workdir> | --serve", file=sys.stderr)
         sys.exit(EXIT_USAGE)
-    workdir = sys.argv[1]
+    if sys.argv[1] == "--serve":
+        serve()
+    else:
+        run_job(sys.argv[1])
+
+
+def run_job(workdir, engines=None):  # noqa: PLR0915
+    """Compute one shot's wavefront from the work directory's inputs."""
     params = _load_params(workdir)
     timings = {}
     started = time.time()
@@ -106,7 +174,9 @@ def main():  # noqa: PLR0915
     def stamp(name):
         timings[name] = round(time.time() - started, 3)
 
-    sys.path.insert(0, _windows_path(params["sdk_path"]))
+    sdk = _windows_path(params["sdk_path"])
+    if sdk not in sys.path:
+        sys.path.insert(0, sdk)
     import numpy as np
 
     import wavekit_py as wkpy
@@ -147,15 +217,7 @@ def main():  # noqa: PLR0915
         )
         return
 
-    engine = wkpy.HasoEngine(config_file_path=config)
-    wavelength = float(params["wavelength_nm"])
-    if params.get("lift", True):
-        engine.set_lift_enabled(True, wavelength)
-        engine.set_lift_option(True, wavelength)
-    x, y = params["start_subpupil"]
-    engine.set_preferences(
-        wkpy.uint2D(int(x), int(y)), float(params.get("denoising_strength", 0.0)), False
-    )
+    engine = _engine(wkpy, config, params, engines)
     phase_set = wkpy.ComputePhaseSet(type_phase=wkpy.E_COMPUTEPHASESET.ZONAL)
     weak, most, residual = params["zonal_prefs"]
     phase_set.set_zonal_prefs(int(weak), int(most), float(residual))

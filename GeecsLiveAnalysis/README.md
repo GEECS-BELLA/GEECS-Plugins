@@ -85,3 +85,24 @@ service needs a restart policy.
 poetry install
 poetry run pytest
 ```
+
+## The live wavefront
+
+`geecs-live-wavefront <instance.yaml>` serves a HASO's wavefront live
+([WAVEFRONT_CONTRACT.md](WAVEFRONT_CONTRACT.md)), in an image of its own with Wine
+(`deploy/Dockerfile.wavefront`; WaveKit itself is mounted, never in it). An
+instance:
+
+```yaml
+schema_version: 1
+prefix: "experiment:haso_wavefront:"
+stream: "experiment:u_haso:PVA:OUTPUT"
+header_from: /camera/hdf5_layout.xml        # the sensor's IOC's layout: its header
+sensor_config: WFS_HASO4_LIFT_680_8244_gain_enabled.dat
+grid: {columns: 170, rows: 126, pitch_mm: 0.0813, lift_factor: 4}
+wavekit: {root: /mnt/share/software/WaveKit, threads: 2}
+```
+
+Run it with a tmpfs at `/work` (each frame passes through files) and a volume at
+`/state`. On an IOC host, held to three cores, a HASO4 LIFT 680 took 0.9 s a frame live
+and 24 s for LIFT beside it. No image is published yet.

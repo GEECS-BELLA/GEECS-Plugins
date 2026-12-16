@@ -3,7 +3,7 @@ r"""HASO WaveKit — the ``haso`` measure's engine, run out of process.
 The wavefront reconstruction is Imagine Optic's WaveKit 4.3, a licensed
 64-bit Windows SDK. This module is the host side the analysis core binds
 as the ``haso`` service: it hands one shot's pixels to
-``_wavekit_worker.py`` running in the SDK's own Windows Python — natively
+``_worker.py`` running in the SDK's own Windows Python — natively
 on Windows, or on Linux under 64-bit Wine, where the results are
 bit-identical to Windows (26_0310 Scan012, 2026-09-28) — and reads back
 the phases, intensity, slopes and pupil. The SDK reads a real ``.himg``
@@ -52,14 +52,14 @@ import numpy as np
 from geecs_data_utils.io.himg import himg_bytes, parse_himg_header
 from numpy.typing import NDArray
 
-from scan_analysis.services._subprocess import run_process_group as _run_process_group
+from geecs_data_utils.process_group import run_process_group as _run_process_group
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["HasoWaveKit", "HasoWaveKitResult", "WaveKitError", "WaveKitSensorMismatch"]
 
 #: The worker script, beside this file.
-_WORKER_SCRIPT = Path(__file__).parent / "_wavekit_worker.py"
+_WORKER_SCRIPT = Path(__file__).parent / "_worker.py"
 
 #: The worker's exit code for an image whose serial is not the config's.
 _EXIT_SERIAL_MISMATCH = 3
@@ -419,20 +419,8 @@ class HasoWaveKit:
         """
         (workdir / "input.himg").write_bytes(himg_bytes(header or self.header, frame))
         (workdir / "params.json").write_text(json.dumps(params))
-        cmd = [
-            *self.launcher,
-            str(self.python_path),
-            str(_WORKER_SCRIPT),
-            str(workdir),
-        ]
-        env = dict(os.environ)
-        if self.threads is not None:
-            env["MKL_NUM_THREADS"] = str(self.threads)
-        logger.debug("Running WaveKit worker: %s", " ".join(cmd))
         try:
-            run = _run_process_group(
-                cmd, capture_output=True, text=True, timeout=self.timeout, env=env
-            )
+            run = self._execute(workdir)
         except subprocess.TimeoutExpired as exc:
             raise WaveKitError(
                 f"WaveKit worker timed out after {self.timeout:.0f} s"
@@ -451,6 +439,22 @@ class HasoWaveKit:
         for line in run.stderr.strip().splitlines():
             logger.info("WaveKit worker: %s", line)
         return report
+
+    def _command(self, argument: str) -> tuple[list[str], dict]:
+        """The worker's command line with its one argument, and its environment."""
+        env = dict(os.environ)
+        if self.threads is not None:
+            env["MKL_NUM_THREADS"] = str(self.threads)
+        script = str(_WORKER_SCRIPT)
+        return [*self.launcher, str(self.python_path), script, argument], env
+
+    def _execute(self, workdir: Path) -> subprocess.CompletedProcess:
+        """Run the job in ``workdir`` in a process of its own; ``TimeoutExpired`` propagates."""
+        cmd, env = self._command(str(workdir))
+        logger.debug("Running WaveKit worker: %s", " ".join(cmd))
+        return _run_process_group(
+            cmd, capture_output=True, text=True, timeout=self.timeout, env=env
+        )
 
     @staticmethod
     def _read_output(path: Path, report: dict) -> HasoWaveKitResult:

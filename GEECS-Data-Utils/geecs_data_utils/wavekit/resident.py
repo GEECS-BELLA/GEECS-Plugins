@@ -1,0 +1,117 @@
+"""WaveKit kept running between frames: a live wavefront's engine.
+
+The same engine object to its caller as
+:class:`~geecs_data_utils.wavekit.engine.HasoWaveKit` (the ``haso``
+measure's service), and the same worker; only the process outlives the
+frame. A start costs seconds, a frame then half a second without LIFT.
+"""
+
+from __future__ import annotations
+
+import logging
+import queue
+import subprocess
+import threading
+import time
+from collections import deque
+from pathlib import Path
+from typing import Optional
+
+from geecs_data_utils.process_group import kill_group
+from geecs_data_utils.wavekit.engine import HasoWaveKit, WaveKitError
+
+logger = logging.getLogger(__name__)
+
+__all__ = ["ResidentWaveKit"]
+
+
+class ResidentWaveKit(HasoWaveKit):
+    """One worker process for many frames, started at the first and restarted if it dies.
+
+    A frame that fails leaves it running. One that times out, or ends it, is
+    that frame's :class:`WaveKitError`, and the next frame starts another.
+    One frame at a time: a second caller waits. :meth:`close` ends it.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._turn = threading.Lock()
+        self._process: Optional[subprocess.Popen] = None
+        self._answers: queue.Queue = queue.Queue()
+        self._said: deque[str] = deque(maxlen=20)
+
+    def __getstate__(self) -> dict:
+        """Refused: a running process cannot travel to a pool worker."""
+        raise TypeError(
+            "a ResidentWaveKit holds a running process and is not picklable"
+        )
+
+    def close(self) -> None:
+        """End the worker, if one runs."""
+        process, self._process = self._process, None
+        if process is not None:
+            kill_group(process)
+            process.wait()
+
+    def _execute(self, workdir: Path) -> subprocess.CompletedProcess:
+        with self._turn:
+            deadline = time.monotonic() + self.timeout
+            if self._process is None or self._process.poll() is not None:
+                self._start(deadline)
+            try:
+                self._process.stdin.write(f"{workdir}\n")
+                self._process.stdin.flush()
+            except OSError:
+                pass  # it is ending: the answer below says so
+            answer = self._answer(deadline)
+        log = workdir / "stderr.txt"
+        stderr = log.read_text(errors="replace") if log.is_file() else ""
+        code = int(answer.split()[1])
+        return subprocess.CompletedProcess([], code, stdout="", stderr=stderr)
+
+    def _start(self, deadline: float) -> None:
+        self.close()
+        cmd, env = self._command("--serve")
+        # Its own queue: a late line of the last process never answers for this one.
+        self._answers = queue.Queue()
+        self._said.clear()
+        self._process = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            env=env,
+            start_new_session=True,
+        )
+        threading.Thread(
+            target=self._listen, args=(self._process, self._answers), daemon=True
+        ).start()
+        self._answer(deadline)
+        logger.info("WaveKit worker started (pid %d)", self._process.pid)
+
+    def _listen(self, process: subprocess.Popen, answers: queue.Queue) -> None:
+        """Sort the worker's lines: answers to the caller, the SDK's chatter to the log."""
+        for line in process.stdout:
+            line = line.strip()
+            if line.startswith("@@"):
+                answers.put(line)
+            elif line:
+                self._said.append(line)
+        answers.put(None)
+
+    def _answer(self, deadline: float) -> str:
+        """The worker's next answer; its silence or its end stops it."""
+        try:
+            answer = self._answers.get(timeout=max(0.0, deadline - time.monotonic()))
+        except queue.Empty:
+            self.close()
+            raise subprocess.TimeoutExpired(
+                "the WaveKit worker", self.timeout
+            ) from None
+        if answer is None:
+            said = " / ".join(self._said)
+            self.close()
+            raise WaveKitError(f"the WaveKit worker ended: {said or 'it said nothing'}")
+        return answer

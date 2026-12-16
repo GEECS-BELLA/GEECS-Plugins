@@ -34,7 +34,7 @@ once) all compile and run v3 recipes through it. The user-facing page is
   a pooled run sends it to each worker once. ScanAnalysis builds services
   (`core_services`), a notebook passes one by hand. Two service measures:
   `frog` (Kane's FROG.dll via ScanAnalysis' `scan_analysis.services.frog_dll_retrieval.FrogDllRetrieval`) and `haso`
-  (Imagine Optic's WaveKit via ScanAnalysis' `scan_analysis.services.haso_wavekit.HasoWaveKit`; the measure
+  (Imagine Optic's WaveKit via GEECS-Data-Utils' `geecs_data_utils.wavekit.HasoWaveKit`; the measure
   rounds and clips the processed frame to the sensor's uint16 pixels and
   packages the processed phase as the frame, raw phase / intensity /
   slopes / pupil as extras, two pupil scalars).

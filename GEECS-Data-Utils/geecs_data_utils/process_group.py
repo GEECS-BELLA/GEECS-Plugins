@@ -15,7 +15,7 @@ import signal
 import subprocess
 from typing import Optional, Sequence
 
-__all__ = ["run_process_group"]
+__all__ = ["kill_group", "run_process_group"]
 
 
 def run_process_group(
@@ -44,16 +44,17 @@ def run_process_group(
         try:
             stdout, stderr = proc.communicate(timeout=timeout)
         except BaseException:
-            _kill_group(proc)
+            kill_group(proc)
             proc.wait()
             raise
     return subprocess.CompletedProcess(list(cmd), proc.returncode, stdout, stderr)
 
 
-def _kill_group(proc: subprocess.Popen) -> None:
+def kill_group(proc: subprocess.Popen) -> None:
     """Kill ``proc``'s process group (POSIX), else ``proc`` alone."""
     if os.name == "posix":
-        with contextlib.suppress(ProcessLookupError):
+        # PermissionError: what macOS answers for a group already ended and not yet reaped.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(proc.pid, signal.SIGKILL)
         return
     proc.kill()

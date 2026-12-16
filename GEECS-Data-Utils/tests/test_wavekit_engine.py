@@ -13,14 +13,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from scan_analysis.services import haso_wavekit as wavekit
-from scan_analysis.services.haso_wavekit import (
+from geecs_data_utils.wavekit import engine as wavekit
+from geecs_data_utils.wavekit import (
     HasoWaveKit,
     WaveKitError,
     WaveKitSensorMismatch,
 )
 
-from .test_subprocess_group import _gone
+from geecs_data_utils.testing import process_gone
 
 SENSOR = "WFS_HASO4_LIFT_680_8244_gain_enabled.dat"
 HEIGHT, WIDTH = 4, 6
@@ -357,7 +357,7 @@ def test_a_timeout_kills_the_launchers_whole_process_tree(tree, tmp_path):
             pixels(), sensor_config=SENSOR
         )
     grandchild = int(pidfile.read_text())
-    assert _gone(grandchild), f"grandchild {grandchild} outlived the timeout"
+    assert process_gone(grandchild), f"grandchild {grandchild} outlived the timeout"
 
 
 @pytest.mark.parametrize(

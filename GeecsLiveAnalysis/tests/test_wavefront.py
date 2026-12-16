@@ -1,0 +1,170 @@
+"""The live wavefront: settings, light, grabs and LIFT, on the real worker and a stand-in SDK."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from conftest import COLS, ROWS, ramp
+from geecs_data_utils.testing import fake_himg_header
+
+from geecs_live_analysis.analysis import RawFrame
+from geecs_live_analysis.wavefront.__main__ import Host
+from geecs_live_analysis.wavefront.config import load_wavefront_config, sensor_header
+from geecs_live_analysis.wavefront.service import Settings, Store, mask_of
+
+
+def raw(data: np.ndarray, uid: int = 1) -> RawFrame:
+    return RawFrame(data, uid, 1_700_000_000.0 + uid)
+
+
+class FakeRecords:
+    """What the host tells the records, kept."""
+
+    def __init__(self) -> None:
+        self.live, self.lifted, self.grabs = [], [], []
+        self.lift_state = self.lift_error = self
+
+    def set(self, value) -> None:
+        pass
+
+    def post(self, result, received, dropped) -> None:
+        self.live.append(result)
+
+    def post_lift(self, result) -> None:
+        self.lifted.append(result)
+
+    def show_grab(self, name, grabbing) -> None:
+        self.grabs.append((name, grabbing))
+
+
+@pytest.fixture
+def host(wavefront_path):
+    config = load_wavefront_config(wavefront_path)
+    host = Host(config, Store(config.state_dir))
+    host.records = FakeRecords()
+    yield host
+    host.engine.close()
+    host.lift_engine.close()
+
+
+def test_the_header_is_the_layouts(wavefront_path):
+    config = load_wavefront_config(wavefront_path)
+    assert sensor_header(config.header_from) == fake_himg_header(ROWS, COLS)
+    config.header_from.write_text("<hdf5_layout/>")
+    with pytest.raises(ValueError, match="no himg group"):
+        sensor_header(config.header_from)
+
+
+def test_one_pupil_in_mm_covers_the_same_light_on_both_grids(wavefront_path):
+    config = load_wavefront_config(wavefront_path)
+    s = Settings(pupil_on=True, left=1.0, right=3.0, top=0.5, bottom=2.0)
+    live, lift = (mask_of(s, config, on) for on in (False, True))
+    assert (live.left, live.right, live.top, live.bottom) == (2, 6, 1, 4)
+    assert (lift.left, lift.right, lift.top, lift.bottom) == (4, 12, 2, 8)
+    # put the wrong way round, off the sensor, or thinner than a microlens: still a pupil
+    odd = mask_of(
+        Settings(pupil_on=True, left=99, right=-5, top=2.9, bottom=2.95), config, False
+    )
+    assert (odd.left, odd.right, odd.top, odd.bottom) == (0, 8, 5, 6)
+    assert mask_of(Settings(), config, False) is None
+
+
+def test_a_frames_maps_and_numbers(host):
+    host.store.change(pupil_on=True, left=1.0, right=3.0, top=0.5, bottom=2.0)
+    host.live_once(raw(ramp()))
+    (result,) = host.records.live
+    assert result.error == "" and result.light == 0
+    phase = result.maps["processed"]
+    assert phase.shape == (ROWS, COLS) and np.isfinite(phase).sum() == 12
+    np.testing.assert_array_equal(result.maps["raw_phase"], ramp())
+    assert result.pv == np.ptp(ramp()[1:4, 2:6].astype(float))
+
+
+def test_light_is_reported_and_a_dark_frame_never_reaches_wavekit(host):
+    host.live_once(raw(np.full((ROWS, COLS), 5, np.uint8), 1))
+    assert host.engine._process is None
+    bright = ramp()
+    bright[0] = 255
+    host.live_once(raw(bright, 2))
+    dark, bright = host.records.live
+    assert (dark.light, dark.maps) == (2, {}) and "5 counts" in dark.error
+    assert bright.light == 1 and bright.maps, "too bright is a warning: WaveKit decides"
+
+
+def test_a_grab_is_the_mean_of_the_next_frames_and_survives_a_restart(
+    host, wavefront_path
+):
+    host.store.change(grab_frames=2)
+    host.grab("background")
+    for n, level in enumerate((20, 40), 1):
+        host.live_once(raw(np.full((ROWS, COLS), level, np.uint8), n))
+    assert host.records.grabs == [("background", True), ("background", False)]
+    host.store.change(background_on=True)
+    host.live_once(raw(ramp(), 3))
+    np.testing.assert_array_equal(
+        host.records.live[-1].maps["raw_phase"], ramp().astype(float) - 30
+    )
+    again = Store(load_wavefront_config(wavefront_path).state_dir)
+    assert again.settings.background_on and again.frames["background"][0, 0] == 30
+    assert "mean of 2" in again.taken["background"]
+    host.clear("background")
+    host.live_once(raw(ramp(), 4))
+    assert "none was grabbed" in host.records.live[-1].error
+
+
+def test_a_reference_leaves_the_raw_phase_alone(host):
+    host.store.change(grab_frames=1)
+    host.grab("reference")
+    host.live_once(raw(ramp(100), 1))
+    host.store.change(reference_on=True)
+    host.live_once(raw(ramp(110), 2))
+    result = host.records.live[-1]
+    np.testing.assert_array_equal(result.maps["processed"], np.full((ROWS, COLS), 10))
+    np.testing.assert_array_equal(result.maps["raw_phase"], ramp(110))
+
+
+def test_lift_is_the_frame_it_was_asked_about_on_its_own_process(host):
+    host.live_once(raw(ramp(100), 1))
+    host.ask_lift()
+    host.live_once(raw(ramp(120), 2))
+    host.lift_once()
+    (lifted,) = host.records.lifted
+    assert lifted.unique_id == 1 and lifted.maps["processed"].shape == (
+        2 * ROWS,
+        2 * COLS,
+    )
+    assert host.lift_engine._process.pid != host.engine._process.pid
+
+
+def test_follow_asks_again_with_the_newest_frame(host):
+    host.follow_lift(True)
+    host.live_once(raw(ramp(), 1))
+    host.lift_once()
+    assert not host._wanted.is_set()
+    host.live_once(raw(ramp(), 2))
+    host.lift_once()
+    assert [r.unique_id for r in host.records.lifted] == [1, 2]
+
+
+def test_a_frame_wavekit_refuses_is_that_frames_error(host):
+    bad = ramp().astype(np.uint16)
+    bad[0, 0] = 666
+    host.live_once(raw(bad, 1))
+    host.live_once(raw(ramp(), 2))
+    failed, good = host.records.live
+    assert "WaveKitError" in failed.error and not failed.maps
+    assert np.isnan(failed.rms) and good.maps
+
+
+def test_damaged_state_is_the_defaults_not_a_crash_loop(tmp_path):
+    (tmp_path / "settings.json").write_text("{")
+    (tmp_path / "background.npz").write_bytes(b"nonsense")
+    store = Store(tmp_path)
+    assert store.settings == Settings() and store.frames == {}
+
+
+def test_a_setting_the_model_refuses_changes_nothing(tmp_path):
+    store = Store(tmp_path)
+    with pytest.raises(ValueError):
+        store.change(grab_frames=0)
+    assert store.settings.grab_frames == 10 and Store(tmp_path).settings == Settings()

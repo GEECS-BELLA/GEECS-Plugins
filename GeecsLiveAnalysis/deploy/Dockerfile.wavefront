@@ -1,0 +1,48 @@
+# The live wavefront image: GeecsLiveAnalysis with a 64-bit Wine, for
+# geecs-live-wavefront. No vendor file is in it: WaveKit, its Windows Python and
+# the sensors' configurations are mounted from the data share at run time.
+#   docker build --platform linux/amd64 -f GeecsLiveAnalysis/deploy/Dockerfile.wavefront \
+#     --build-arg GEECS_BUILD_COMMIT=$(git rev-parse HEAD) -t geecs-live-wavefront .
+# Bookworm by name: its Wine (8.0) is the one the live engine was tried on, 60
+# frames equal to fresh starts (2026-12-16).
+FROM python:3.11-slim-bookworm
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 wine wine64 \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir "poetry>=2,<3" \
+    && useradd --create-home --uid 1000 analysis \
+    && install -d -o analysis -g analysis /state
+
+COPY GEECS-Schemas /src/GEECS-Schemas
+COPY GEECS-Data-Utils /src/GEECS-Data-Utils
+COPY GEECS-Analysis /src/GEECS-Analysis
+COPY GeecsLiveAnalysis /src/GeecsLiveAnalysis
+WORKDIR /src/GeecsLiveAnalysis
+RUN poetry config virtualenvs.create false \
+    && poetry install --only main --no-interaction --no-ansi \
+    && pip uninstall -y poetry
+
+ENV OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    NUMEXPR_NUM_THREADS=1 \
+    OPENCV_FOR_THREADS_NUM=1 \
+    WINEARCH=win64 \
+    WINEDEBUG=-all \
+    WINEPREFIX=/home/analysis/wine
+ARG GEECS_BUILD_COMMIT=""
+ENV GEECS_BUILD_COMMIT=${GEECS_BUILD_COMMIT}
+
+USER analysis
+# The prefix is made here, so a start does not wait for it. WaveKit unpacks each
+# sensor's slopes library into these two folders and fails without them.
+RUN wineboot --init; wineserver --wait; \
+    mkdir -p "$WINEPREFIX/drive_c/ProgramData/Imagine Optic/Core engine" \
+             "$WINEPREFIX/drive_c/users/Public/Application Data/Imagine Optic/Core engine" \
+    && wine --version
+# Its frames pass through files: a tmpfs at /work keeps them off the disk. The
+# SDK also writes a log in the current folder.
+ENV TMPDIR=/work
+WORKDIR /work
+ENTRYPOINT ["geecs-live-wavefront"]
+CMD ["/config/instance.yaml"]
