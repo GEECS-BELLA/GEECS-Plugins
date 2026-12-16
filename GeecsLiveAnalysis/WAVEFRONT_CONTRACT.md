@@ -7,7 +7,8 @@ Imagine Optic's WaveKit. `geecs_live_analysis/wavefront/ioc.py` builds it and
 
 **One frame, one wavefront.** Every per-frame record carries the frame's own
 stamp. A frame with no wavefront (dark, refused by WaveKit) posts NaN in every
-map and number, never the last one again, and says why in `LastError_RBV`. The
+map and number, never the last one again, and says why in `LastError_RBV`. Such a
+NaN raises no alarm: it is the answer, not a record in trouble. The
 newest frame wins: one that arrives while another is computed replaces the one
 waiting, counted in `Dropped_RBV`. A frame that takes longer than every
 limit (a hung data share) ends the IOC, which its container restarts: the
