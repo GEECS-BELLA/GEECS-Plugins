@@ -25,7 +25,7 @@ from geecs_data_utils.io.scan_stack import ShotRef, find_stack_file, read_sensor
 from geecs_data_utils.io.tables import read_table
 from geecs_data_utils.tables import Table
 
-from scan_analysis.core_services import services_for
+from scan_analysis.core_services import check_sources, services_for
 
 logger = logging.getLogger(__name__)
 
@@ -166,11 +166,30 @@ def prepare_recipe(
         )
     for request in recipe.tables:
         inputs[request.key] = load_table(request.path)
-    inputs.update(services_for(recipe.analysis.measure, data_dir=data_dir))
+    services_built = services_for(recipe.analysis.measure, data_dir=data_dir)
+    inputs.update(services_built)
+    _check_scan_sources(document, recipe, services_built, data_dir)
     return PreparedRecipe(
         recipe,
         bind_inputs(recipe.analysis.steps, inputs, measure=recipe.analysis.measure),
     )
+
+
+def _check_scan_sources(document, recipe, services_built, data_dir) -> None:
+    """Let the measure's service refuse the scans its bound frames came from."""
+    from scan_analysis.core_backgrounds import background_cache_path
+    from scan_analysis.core_recipe import scan_recipe
+
+    if not services_built or not recipe.scan_backgrounds:
+        return
+    # Every scan input has a data_dir by now (ScanContextRequired otherwise).
+    device = scan_recipe(document).device
+    (service,) = services_built.values()
+    folders = {
+        background_cache_path(request, Path(data_dir), device)[0]
+        for request in recipe.scan_backgrounds
+    }
+    check_sources(recipe.analysis.measure, service, sorted(folders))
 
 
 class SensorOriginUnknown(UnsupportedRecipe):

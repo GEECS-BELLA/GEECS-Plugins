@@ -217,7 +217,7 @@ class TestCompact:
 
         with h5py.File(stack_path_for(device_dir), "w") as f:
             f.create_dataset("/entry/data/data", data=np.zeros((3, HEIGHT, WIDTH)))
-        with pytest.raises(NoHimgStack, match="not a .himg stack"):
+        with pytest.raises(HimgStackError, match="only copy of its frames"):
             compact_himg_folder(device_dir)
         assert len(list_himg_files(device_dir)) == 3
 

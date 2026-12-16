@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import importlib
 import logging
 import struct
@@ -16,7 +17,7 @@ import pytest
 from geecs_data_utils import ScanPaths, ScanTag
 from geecs_data_utils.testing import make_scan_folder, write_sfile
 from geecs_data_utils.io.himg import write_himg
-from geecs_data_utils.io.himg_stack import convert_himg_folder
+from geecs_data_utils.io.himg_stack import HimgStackError, convert_himg_folder
 from geecs_data_utils.shot_files import StackMappingUnavailable
 from geecs_schemas.analysis import AnalysisRecipe
 
@@ -62,6 +63,10 @@ HELPER = textwrap.dedent(
             self.threads = None
             self.shared = []
             self.references = []
+            self.checked = []
+
+        def check_sensor(self, header, sensor_config, source):
+            self.checked.append((header, sensor_config, source))
 
         def share_cores(self, workers):
             self.shared.append(workers)
@@ -392,3 +397,74 @@ def test_a_context_free_preview_cannot_build_the_engine():
 
     with pytest.raises(LookupError, match="no scan folder"):
         core_services.services_for(HasoSpec(sensor_config=SENSOR))
+
+
+def _native_stack(scan: Path, header: bytes | None) -> None:
+    """The capture stack as the sensor's IOC writes it: uint8 frames, one header."""
+    stack = scan / DEVICE / f"{DEVICE}.h5"
+    group = "entry/instrument/NDAttributes"
+    seconds = np.array(STAMPS) - 2_082_844_800 - 631_152_000
+    with h5py.File(stack, "w") as f:
+        f["entry/data/data"] = np.stack(
+            [_pixels(s) for s in range(1, SHOTS + 1)]
+        ).astype(np.uint8)
+        f[f"{group}/NDArrayEpicsTSSec"] = seconds.astype(np.int64)
+        f[f"{group}/NDArrayEpicsTSnSec"] = np.zeros(SHOTS, dtype=np.int64)
+        f["entry"].attrs["finalized"] = 1
+        if header is not None:
+            himg = f.create_group("entry/instrument/himg")
+            himg.attrs["header_base64"] = np.bytes_(base64.b64encode(header))
+
+
+@pytest.mark.parametrize("header", [_header(), None])
+def test_an_iocs_stack_runs_without_a_conversion(
+    tmp_path, monkeypatch, helper, header, caplog
+):
+    """Every shot of the uint8 stack reaches the engine, under the file's own header.
+
+    Without one the frames do not say which sensor took them: no shot is analysed.
+    """
+    real = build_scan
+
+    def native(base_dir, *, convert):
+        scan = real(base_dir, convert=False)
+        for himg in (scan / DEVICE).glob("*.himg"):
+            himg.unlink()
+        _native_stack(scan, header)
+        return scan
+
+    monkeypatch.setitem(globals(), "build_scan", native)
+    if header is None:
+        with pytest.raises(HimgStackError, match="do not say which HASO"):
+            run(monkeypatch, tmp_path, recipe())
+        return
+    scan = run(monkeypatch, tmp_path, recipe())
+    rows = pd.read_csv(scan.parent.parent / "analysis" / "s12.txt", sep="\t")
+    assert rows[f"{DEVICE}_phase_rms"].notna().sum() == SHOTS
+    assert [e.header for e in helper.built] == [header]
+
+
+def test_a_reference_scans_own_sensor_is_checked(tmp_path, monkeypatch, helper):
+    """The reference is pixels when it reaches the engine: its scan's header is what names its sensor."""
+    doc = recipe(
+        inputs={"probe": {"from_scan": {"scan": 14, "statistic": "mean"}}},
+        measure={
+            "kind": "haso",
+            "sensor_config": SENSOR,
+            "mask": {"top": 1, "bottom": 3, "left": 0, "right": 4},
+            "reference": "probe",
+        },
+    )
+    other = _header()[:-1] + b"\x06"
+    real = build_scan
+
+    def with_probe(base_dir, *, convert):
+        scan = real(base_dir, convert=convert)
+        (scan.parent / "Scan014" / DEVICE).mkdir(parents=True)
+        _native_stack(scan.parent / "Scan014", other)
+        return scan
+
+    monkeypatch.setitem(globals(), "build_scan", with_probe)
+    run(monkeypatch, tmp_path, doc)
+    ((header, config, source),) = helper.built[0].checked
+    assert (header, config) == (other, SENSOR) and "Scan014" in source
