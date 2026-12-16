@@ -32,16 +32,6 @@
   const held = {};
   holdIn.checked = false; // a browser may restore the box on reload: the scale starts free
 
-  // The theme's colours for the two scales, read when drawn (a palette change redraws): two hues no palette makes
-  // red about a neutral for the wavefront, the neutral up to a third for the light.
-  function colours() {
-    const css = getComputedStyle(document.documentElement);
-    return {
-      below: css.getPropertyValue("--trace-6").trim(), neutral: css.getPropertyValue("--rule").trim(),
-      above: css.getPropertyValue("--trace-4").trim(), light: css.getPropertyValue("--trace-5").trim(),
-    };
-  }
-
   function say(state, title, detail) {
     none.hidden = !state;
     host.hidden = !!state; // no map: the plot is out of sight, never the last one left up
@@ -71,7 +61,7 @@
     say(null);
     const shown = R.range(view, grid.rows, holdIn.checked, held[view]);
     held[view] = shown;
-    const fig = R.figure({ view, rows: grid.rows, range: shown, axes: R.axes(grid.nx, grid.ny, g.pitch), label: m.label, units: m.units, colours: colours(), theme: G.layout(), format: G.axisFormat(m.units) });
+    const fig = R.figure({ view, rows: grid.rows, range: shown, axes: R.axes(grid.nx, grid.ny, g.pitch), label: m.label, units: m.units, scale: G.colourscale(view !== "intensity", G.mapColours()), theme: G.layout(), format: G.axisFormat(m.units) });
     // Another grid, pitch or kind of axis is a new plot, never an update of the last: beside an axis held to its
     // domain (the square cells), Plotly keeps the first range the axis was given and goes back to it.
     const plot = fig.layout.uirevision === drawnAxes ? "react" : "newPlot";

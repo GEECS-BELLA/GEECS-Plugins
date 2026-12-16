@@ -113,10 +113,14 @@ onto `plot.js`, `decimate` moving here from `trace_rules.js` if the camera
 needs it); the portal's figures are below.
 The first **heatmap** through the template is the Control Room's wavefront
 sensor page (its Wavefront and Intensity maps): the layout,
-config and the colour bar's faces are the template's, and its two colour
-scales are derived from the tokens in that page's `wavefront_maps_rules.js`
-(`colourscale`). A second heatmap moves that derivation into `plot.js`,
-never a copy.
+config and the colour bar's faces are the template's. **A map's colour
+scale is `plot.js`'s** (`mapColours()` reads the tokens, `colourscale(diverging,
+colours)` makes the stops: two hues about a neutral for a signed quantity,
+the neutral up to a third for one from zero), for that heatmap and for the
+HASO page's maps alike, never a copy. Those are drawn by `frame-viewer.js`
+(a 680 × 504 map: about 14 ms to raster and draw, against 210 to 260 ms as
+a Plotly heatmap), the scale painted into its table; their line plots are
+Plotly's, as every line plot.
 
 - **One vendored bundle**, `static/plotly-cartesian-<version>.min.js`
   (MIT, the version in the file name): the official `cartesian` dist bundle
