@@ -36,6 +36,7 @@ geecs_control_room/
   camera_panels.py  the camera panels page at /camera-panels (templates/camera_panels.html): the experiment's
                     panels from its configs checkout, its cameras (registry_cameras, each with whether a relay is mapped);
                     a panel's viewer at /camera-panels/{name} (templates/camera_panel_view.html): each tile's relay or why not
+                    and /camera-panels/{name}/version, the viewer's check that its panel has not changed
   device_pages.py   KINDS (kind word → family kind → template; `settables` the module's DB devices, family
                     kind None); `catalogue` the one registry join (every device with its kind word, None for
                     no page); `db_devices` the roster's DB devices; /device/{kind} the picker (the registry's
@@ -57,8 +58,8 @@ geecs_control_room/
   static/setups.js  the setups page's live half: one list, Apply (always asked once), the run step by step
   static/camera_panels_rules.js  a panel's draft and document, what keeps it from saving, the picker's cap, the order, the tiles
   static/camera_panels.js  the camera panels page's live half: the list, the picker, Save and Delete through the configurator's embed.js flows, Open
-  static/camera_panel_view_rules.js  a viewer tile's state and words, its remembered display, crosshair 1's place
-  static/camera_panel_view.js  the viewer's live half: a relay stream and GeecsFrameViewer canvas per tile, the bar for the selected camera
+  static/camera_panel_view_rules.js  a viewer tile's state and words, its remembered display and mark, the crosshairs' places, the beam's centre, the readout and snapshot words
+  static/camera_panel_view.js  the viewer's live half: a relay stream and GeecsFrameViewer canvas per tile, the bar for the selected camera, enlarge, the mark, snapshots, the panel's version check
   static/screen_rules.js, home_rules.js, directory_rules.js   the pages' rules, pure (verdict word,
                     misfit, value shown, bounds, outcome state; the home lists' words; the
                     directory's filter, row words and chip)
@@ -249,22 +250,47 @@ deploy/
   overview (`GeecsFrameRelayClient`, `OVERVIEW_BIN` 2 as the camera page and
   the wall; only while the window is shown, released on `pagehide`) drawn
   by the theme's `GeecsFrameViewer.create`, oriented by the camera's
-  `transform` role and crossed by crosshair 1's roles (Hare, the PVs from
-  the module's device entry, as the camera wall reads them). A tile's state
+  `transform` role and crossed by every crosshair the device serves
+  (`crosshairN_*` roles, `crosshairRole`; Hare, the PVs from the module's
+  device entry, as the camera wall reads them; Shape Rectangle a box). A tile's state
   is `camera_panel_view_rules.js`'s `tileState` (the camera page's held and
   clock-ahead thresholds; no relay mapped: unavailable; not a registry
   camera: failed, and its relay never asked); an orientation word
   `knownOrientation` does not know draws the frame as it comes and hides the
-  crosshair, as the camera page. Drawing is three steps, each redoing only
-  what its trigger changes (a frame or orientation re-orients; a map or
-  level rebuilds the cached colour table and the pixels; a resize or a
-  crosshair value only redraws), and a Hare diff that changes nothing
-  redraws nothing. The tiles are a radio group (arrows move the
-  selection); the bar selects a tile, links its camera page (the 16-bit
-  frame the wall's inspect gave) and holds the selected camera's colour map
-  and white level (auto: the frame's 99.9th percentile), per camera per
-  browser, never written. Unlike the wall, the crosshair trusts the relay's
-  sensor geometry as the camera page does (no width/height role check).
+  crosshairs, as the camera page. Drawing is three steps, each redoing only
+  what its trigger changes (a frame or orientation re-orients; a map, scale
+  or level rebuilds the cached colour table and the pixels; a resize, a
+  zoom, a crosshair value or the mark only redraws), and a Hare diff that
+  changes nothing redraws nothing. The tiles are a radio group (arrows move
+  the selection); the bar selects a tile, links its camera page and holds
+  the selected camera's display: colour map, scale, black and white levels
+  (auto: the frame's 0.1 % and 99.9 % points) and the crosshairs hidden,
+  per camera per browser (`storedDisplay`; one stored before black and
+  scale reads as linear, black 0), never written. Unlike the wall, the
+  crosshairs trust the relay's sensor geometry as the camera page does (no
+  width/height role check). Enlarged (Enter, a double-click, Esc back), a
+  tile asks `full` (2 Hz) and the others nothing (a hidden tile is not
+  drawn, so Snapshot all waits for the grid); a 403, 404 or 429 on the full
+  frame falls back to the overview, said in the footer, never a failed
+  tile; a tile that can't show is never enlarged (choosing one goes back to
+  the grid), and the released tiles say "resuming", not "held", until their
+  next overview. Its view is `zoomAt` on the wheel and a drag. The colour
+  table is the map's 256 steps per map and scale, the levels `setFrame`'s
+  low and high (auto levels moving with noise rebuild nothing); a frame's
+  levels are `frameLevels` over one reused histogram. The readout is
+  `sampleAt` in the drawn geometry. The mark (`referenceKey`, per camera
+  per browser, with the orientation it was taken at; set and drawn only at
+  a known orientation, that one) is Mark beam's `beamCentre` (the weighted
+  centre of the pixels at least half way from black to the peak, at most
+  once a second) or a shift-click; the footer gives the beam's offset. It is not a crosshair: nothing is written.
+  Snapshot composes the tile canvases (crosshairs and mark as drawn) with a
+  caption into a PNG download. The viewer carries its panel's `version`
+  (`panel_version`: a digest of the saved panel as the checkout has it, the
+  file alone: relay mappings and the registry are not in it) and checks
+  `/camera-panels/{name}/version` (that one file read) every 15 s while
+  shown: a change, a deletion (404) or a panel that no longer loads is said
+  under the bar (`role=status`), Reload only for a change (never reloaded
+  under the operator); a failed check leaves what is said.
   The rail (`controls-rail`, not the kit's `.rail`; collapsed until opened,
   C; remembered per browser) frames the selected camera's page in its
   controls-only mode, loaded only while open (closed, or on a tile with no

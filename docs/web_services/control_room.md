@@ -303,9 +303,9 @@ camera alignment panel below.
 
 **Open**, beside a saved panel, shows it in a window of its own, one window
 per panel. Each camera is a tile, four to a row, showing its live overview
-the right way round, with crosshair 1 over it. While a camera's orientation
-can't be read, its frame is drawn as it comes, the tile says **orientation
-unknown**, and the crosshair is hidden, as on the camera page. A tile's
+the right way round, with the camera's crosshairs over it. While a camera's
+orientation can't be read, its frame is drawn as it comes, the tile says
+**orientation unknown**, and the crosshairs are hidden, as on the camera page. A tile's
 corner says how it is:
 - **live:** frames are arriving;
 - **no frame yet** (amber): none has arrived since the window opened;
@@ -317,17 +317,54 @@ corner says how it is:
   removed. Every tile says why when the experiment's device files don't load.
 
 The window shows the panel as this Control Room's configs have it, which
-follows a save once the box's configs checkout has it. After changing a
-panel, open it again or reload the window.
+follows a save once the box's configs checkout has it. When the saved panel
+changes, the window says so under its bar, with **Reload** (it never reloads
+by itself); it also says when the panel is deleted or no longer loads. This
+covers the panel file only: a camera's relay mapping or the experiment's
+device files changing is not noticed until you reload.
 
 Click a tile, choose it in **Camera** on the bar at the top, or move with the
 arrow keys, to select it; the selected tile is outlined. **Camera page** opens
-the selected camera's page, for its full 16-bit frame and every control. The bar's **Colour map** and **White** change
-the selected camera's display, and **Auto** sets white from each frame. These
-are yours alone: they are remembered for that camera in this browser, in
-every panel that shows it, and nothing is written to the camera.
-**Configure** opens the camera panels page. Hiding or closing the window
-stops its frames.
+the selected camera's page, for every control. **Configure** opens the camera
+panels page. Hiding or closing the window stops its frames.
+
+**The selected camera's display.** **Colour map**, **Scale** (linear, square
+root or log), **Black** and **White** change how the selected camera is
+drawn; **Auto** sets both levels from each frame (its 0.1 % and 99.9 %
+points), and turning it off keeps the levels the frame was drawn at.
+**Crosshairs** lists the camera's crosshairs, each shown or hidden here; one
+switched off on the camera says so and isn't drawn. All of these are yours
+alone: they are remembered for that camera in this browser, in every panel
+that shows it, and nothing is written to the camera.
+
+**Enlarge** (or **Enter**, or a double-click on a tile) shows the selected
+camera alone at its full resolution, at 2 frames a second; the other tiles
+ask nothing meanwhile. Scroll to zoom where the pointer is, and drag to move
+the image. Selecting another camera enlarges that one. **‹ Grid** or **Esc**
+goes back. If the camera host refuses the full frame (the camera held to its
+overview, the full frame not served, or the host's frame budget taken), the
+tile stays on its overview and says why. Back in the grid, the other tiles
+say **resuming** until their next frame.
+
+Moving the pointer over a frame reads out the pixel under it in the tile's
+corner: its place in the camera's own geometry and its value (on an
+overview, the peak of its bin).
+
+**Mark beam** (or **M**) remembers where the beam is now: the centre of the
+pixels at least half way from black to the frame's peak. A shift-click marks
+the pixel under the pointer instead. The mark is drawn as a dashed ring over
+later frames, and the tile's footer says how far the beam is from it, in
+sensor pixels (for example **beam +3, −2 px from mark**). **Clear mark**
+forgets it. The mark is yours alone, kept for that camera in this browser; it
+is not a crosshair, and the camera's crosshairs are not changed. A mark needs
+the camera's orientation: until it is read, **Mark beam** is unavailable, and
+a mark is drawn only while the orientation is the one it was taken at (the
+footer says when it is hidden).
+
+**Snapshot** saves the selected tile as a PNG, crosshairs and mark included,
+with a caption: the camera, its frame number, the time, and the colour map,
+levels and scale. **Snapshot all** saves every tile as one picture, under the
+panel's title. The file goes wherever your browser saves downloads.
 
 **Controls ›** on the left edge (or **C**) opens the rail: the selected
 camera's controls, exactly as on its camera page (acquisition, the
