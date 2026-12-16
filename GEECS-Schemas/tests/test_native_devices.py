@@ -661,7 +661,7 @@ def test_no_aliases_stay_out_of_the_dump() -> None:
                 "trigger_source": "line0",
                 "aliases": {"x": "Cam"},
             },
-            "this kind has no scan axes",
+            "Extra inputs are not permitted",  # a kind with no scan axes has no such key
         ),
         (
             {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": " "}},

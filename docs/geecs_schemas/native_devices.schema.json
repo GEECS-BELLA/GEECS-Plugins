@@ -25,14 +25,6 @@
           "description": "The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
           "title": "Template"
         },
-        "aliases": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Operators' short names for the device's scan axes, by axis (an epics_motor's axis, a setpoint_device's settable): {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. A kind with no scan axes takes none. Older readers refuse the key: write it only once every reader has this schema.",
-          "title": "Aliases",
-          "type": "object"
-        },
         "trigger_source": {
           "description": "Where each frame comes from. 'line0' / 'line1': the camera's hardware input on that line (a Basler's opto-isolated input is Line1, a FLIR Blackfly's Line0), wired to a timing-system output gated by the trigger box; the line must be one of the camera's own TriggerSource choices. 'software': the scan worker presses the camera's software trigger at each shot (exposed when the worker says go, not when the laser fires).",
           "enum": [
@@ -75,14 +67,6 @@
           "description": "The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
           "title": "Template"
         },
-        "aliases": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Operators' short names for the device's scan axes, by axis (an epics_motor's axis, a setpoint_device's settable): {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. A kind with no scan axes takes none. Older readers refuse the key: write it only once every reader has this schema.",
-          "title": "Aliases",
-          "type": "object"
-        },
         "trigger_source": {
           "description": "Where each capture comes from. 'external': an edge at the device's trigger input (the scope contract's TriggerMode Normal, the spectrometer contract's External), wired to a timing-system output gated by the trigger box, as a camera's line is. 'free_run': the device captures on its own clock, answering no edge (the scope contract's Free run, the spectrometer's Internal, the simulator), so a capture is matched to a row by its stamp alone; the scan worker admits it in fly runs only (a strict run is trigger-gated). The worker builds the scope_contract template (a spectrometer_contract entry refuses its environment until built); readers on an older schema refuse the whole file.",
           "enum": [
@@ -124,14 +108,6 @@
           "description": "The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
           "title": "Template"
         },
-        "aliases": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Operators' short names for the device's scan axes, by axis (an epics_motor's axis, a setpoint_device's settable): {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. A kind with no scan axes takes none. Older readers refuse the key: write it only once every reader has this schema.",
-          "title": "Aliases",
-          "type": "object"
-        },
         "axes": {
           "description": "The axes, as the motor record names under the device's prefix (e.g. ['x', 'y', 'z'] for '<experiment>:<device>:x' \u2026). Each is a scan axis 'Device:axis'. The record owns the axis's limits, units and deadband.",
           "items": {
@@ -140,6 +116,14 @@
           "minItems": 1,
           "title": "Axes",
           "type": "array"
+        },
+        "aliases": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema.",
+          "title": "Aliases",
+          "type": "object"
         }
       },
       "required": [
@@ -164,14 +148,6 @@
           "pattern": "^[a-z][a-z0-9_]*$",
           "title": "Template",
           "type": "string"
-        },
-        "aliases": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Operators' short names for the device's scan axes, by axis (an epics_motor's axis, a setpoint_device's settable): {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. A kind with no scan axes takes none. Older readers refuse the key: write it only once every reader has this schema.",
-          "title": "Aliases",
-          "type": "object"
         },
         "readbacks": {
           "description": "The numeric readback records read into each row, by record name under the device's prefix (e.g. ['rawfield', 'field'] for '<experiment>:<device>:rawfield' \u2026). Each must be a numeric readback role of the family.",
@@ -215,14 +191,6 @@
           "description": "The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
           "title": "Template"
         },
-        "aliases": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Operators' short names for the device's scan axes, by axis (an epics_motor's axis, a setpoint_device's settable): {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. A kind with no scan axes takes none. Older readers refuse the key: write it only once every reader has this schema.",
-          "title": "Aliases",
-          "type": "object"
-        },
         "settables": {
           "additionalProperties": {
             "$ref": "#/$defs/SetpointSettable"
@@ -247,6 +215,14 @@
           },
           "title": "Status",
           "type": "array"
+        },
+        "aliases": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema.",
+          "title": "Aliases",
+          "type": "object"
         }
       },
       "required": [
@@ -294,14 +270,6 @@
           "default": null,
           "description": "The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema.",
           "title": "Template"
-        },
-        "aliases": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Operators' short names for the device's scan axes, by axis (an epics_motor's axis, a setpoint_device's settable): {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. A kind with no scan axes takes none. Older readers refuse the key: write it only once every reader has this schema.",
-          "title": "Aliases",
-          "type": "object"
         },
         "counter": {
           "default": "Counter1",
