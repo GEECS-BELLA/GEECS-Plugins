@@ -105,4 +105,5 @@ wavekit: {root: /mnt/share/software/WaveKit, threads: 2}
 
 Run it with a tmpfs of 400 MB at `/work` (each frame passes through files) and a volume at
 `/state`. On an IOC host, held to three cores, a HASO4 LIFT 680 took 0.9 s a frame live
-and 24 s for LIFT beside it. No image is published yet.
+and 24 s for LIFT beside it. A `geecs-live-analysis-v<version>` tag publishes
+this image beside the other, as `ghcr.io/geecs-bella/geecs-live-wavefront`.
