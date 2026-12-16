@@ -414,3 +414,14 @@ def test_a_context_free_preview_cannot_build_the_engine():
 
     with pytest.raises(LookupError, match="no scan folder"):
         core_services.services_for(HasoSpec(sensor_config=SENSOR))
+
+
+def test_a_missing_sensor_file_does_not_cost_the_record(tmp_path, monkeypatch, helper):
+    def missing(self, measure):
+        raise FileNotFoundError("no such sensor")
+
+    monkeypatch.setattr(helper.Engine, "files_read", missing)
+    scan = run(monkeypatch, tmp_path, recipe())
+    folder = scan.parent.parent / "analysis" / "Scan012"
+    record = json.loads((folder / "Scan012_U_HasoLift_recipe.json").read_text())
+    assert record["recipe"]["device"] == DEVICE and "engine_files" not in record

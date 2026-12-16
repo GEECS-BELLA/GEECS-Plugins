@@ -259,7 +259,7 @@ serial one at 0 ulp. Every run also counts what it did into a fresh
 `run_analysis` resets it to `None` first, so an early return leaves none):
 units attempted, succeeded and failed, shots that failed to load, NaN
 values, product writes that did not land (`SavedProducts.failed`, a per-shot
-table, sibling output or shot store), scalar writes that did not land (the
+table, sibling output, shot store or recipe record), scalar writes that did not land (the
 sidecar, a refused s-file merge) and fold errors. The rule a host applies
 lives beside the counts: `RunOutcome.verdict()` says `no_data` (no unit
 attempted), `failed` (none succeeded) or `done`, degraded when any of
@@ -639,19 +639,24 @@ passing no targets keeps the old-cell-wins merge.
 
 ## The recipe record
 
-Every recipe run and scalar-columns job that finds data writes
+Every recipe run and scalar-columns job that gets a result writes
 `analysis/ScanNNN/ScanNNN_<id>_recipe.json` beside its scalar sidecar
-(`recipe_record.py`, through `ScanAnalyzer.write_recipe_record`), before any
-other output: the whole recipe, the GEECS-Plugins commit (read at import, so
-a pull under a running service does not lend its commit to loaded code) and
-the configs tree's commit, which also fixes the calibration tables kept
-there. It describes everything that run writes, s-file columns and per-shot
-tables included; a rerun replaces it. A service whose engine reads a file
-no repository holds names it through `files_read(measure)` and the record
-keeps its name and sha256: WaveKit's sensor `.dat`, never copied because it
-is also the licence. Nothing reads the record back; outputs from before it
-have none. A failed write is logged and, on a recipe run, makes the run
-degraded.
+(`recipe_record.py`, through `ScanAnalyzer.write_recipe_record`): the whole
+recipe with its defaults written out, the GEECS-Plugins commit (read at
+import, so a pull under a running service does not lend its commit to loaded
+code) and the commit of the configs tree that relative `table:` paths resolve
+against. It describes everything that run writes, s-file columns and per-shot
+tables included. A recipe run writes it at its first successful unit, before
+any output; a scalar job once its columns are in the s-file. So a run that
+finds no data or fails outright leaves the record of the results still on
+disk. A rerun replaces it, and an output older than its `written` is an
+earlier run's. A service whose engine reads a file no repository holds names
+it through `files_read(measure)` and the record keeps its name and sha256:
+WaveKit's sensor `.dat`, never copied because it is also the licence. Not
+recorded: uncommitted edits in either checkout, and the contents of a
+background or table outside the configs tree. Nothing reads the record back;
+outputs from before it have none. A failed write is logged and, on a recipe
+run, makes the run degraded.
 
 ## Product output names are a consumed contract
 

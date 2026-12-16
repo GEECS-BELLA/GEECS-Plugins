@@ -1,8 +1,9 @@
 """What made an analysis run's outputs: the whole recipe and two commits, in one JSON.
 
 ``analysis/ScanNNN/ScanNNN_<analyzer id>_recipe.json``, beside the run's
-scalar table, replaced by every run. It describes everything the run writes
-(products, s-file columns, per-shot tables)::
+scalar table, replaced by every run that gets a result. It describes
+everything that run writes (products, s-file columns, per-shot tables); an
+output older than ``written`` is an earlier run's, left in place::
 
     {"analyzer": "U_HasoLift",
      "written": "2026-12-15T21:04:11+00:00",
@@ -11,8 +12,9 @@ scalar table, replaced by every run. It describes everything the run writes
      "recipe": {...},
      "engine_files": {"<sensor>.dat": "<sha256>"}}
 
-``recipe`` is the validated document as the run used it. A commit is
-``null`` where there is no git checkout to ask. ``engine_files`` is there
+``recipe`` is the validated document with its defaults written out; it loads
+and runs again as it is. A commit is ``null`` where there is no git checkout
+to ask, and does not show edits never committed. ``engine_files`` is there
 only for a measure whose engine reads files no repository holds (WaveKit's
 sensor ``.dat``, which is also the licence, so it is named and hashed, never
 copied).
@@ -30,7 +32,6 @@ from typing import Iterable, Optional
 
 from geecs_data_utils.config_roots import scan_analysis_config
 from geecs_schemas.analysis import AnalysisDocument
-from geecs_schemas.analysis.canonical import canonical_document
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +80,7 @@ def write_recipe_record(
         "written": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "code_commit": CODE_COMMIT,
         "configs_commit": git_commit(root) if root is not None else None,
-        "recipe": canonical_document(document),
+        "recipe": document.model_dump(mode="json"),
     }
     hashes = {
         file.name: hashlib.sha256(file.read_bytes()).hexdigest()

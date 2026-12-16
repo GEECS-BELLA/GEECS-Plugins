@@ -14,6 +14,7 @@ import pytest
 from geecs_data_utils import ScanPaths, ScanTag
 from geecs_data_utils.testing import make_scan_folder, write_sfile
 from geecs_schemas.analysis import AnalysisRecipe, ScalarJob
+from geecs_schemas.analysis.recipe import CameraInput
 
 from scan_analysis import base, recipe_record
 from scan_analysis.base import DataUnavailableWarning
@@ -73,16 +74,27 @@ def test_a_recipe_run_saves_its_whole_recipe_and_both_commits(scan, monkeypatch)
     record = json.loads(record_path(scan).read_text())
     assert record["analyzer"] == "Diag"
     assert (record["code_commit"], record["configs_commit"]) == ("c0de", "c0nf")
-    assert record["recipe"] == RECIPE
     assert "engine_files" not in record
-    # what was saved runs again as it is
-    AnalysisRecipe.model_validate(record["recipe"])
+    # what was saved runs again as it is, the defaults it ran with included
+    document = AnalysisRecipe.model_validate(RECIPE)
+    assert AnalysisRecipe.model_validate(record["recipe"]) == document
+    assert record["recipe"]["scan"]["save"] is document.scan.save
+
+
+def test_a_recipe_built_in_python_is_saved_loadable(scan):
+    """The input kind is a default here, never set: it must still be saved."""
+    document = AnalysisRecipe(
+        device="Camera", input=CameraInput(file_tail=".npy"), measure={"kind": "beam"}
+    )
+    run(document)
+    saved = json.loads(record_path(scan).read_text())["recipe"]
+    assert AnalysisRecipe.model_validate(saved).input == document.input
 
 
 def test_a_scalar_job_saves_its_formulas(scan):
     run(ScalarJob.model_validate(JOB))
     record = json.loads(record_path(scan).read_text())
-    assert record["recipe"]["columns"] == JOB["columns"]
+    assert ScalarJob.model_validate(record["recipe"]) == ScalarJob.model_validate(JOB)
 
 
 def test_a_rerun_replaces_the_record_and_a_run_without_data_keeps_it(scan):
@@ -90,10 +102,46 @@ def test_a_rerun_replaces_the_record_and_a_run_without_data_keeps_it(scan):
     changed = {**RECIPE, "steps": [{"step": "background_constant", "level": 9.0}]}
     run(AnalysisRecipe.model_validate(changed))
     kept = record_path(scan).read_text()
-    assert json.loads(kept)["recipe"]["steps"] == changed["steps"]
+    assert json.loads(kept)["recipe"]["steps"][0]["level"] == 9.0
     with pytest.raises(DataUnavailableWarning):
         run(AnalysisRecipe.model_validate({**RECIPE, "device": "Absent"}))
     assert record_path(scan).read_text() == kept
+
+
+def test_a_run_whose_every_shot_fails_keeps_the_record_of_what_is_on_disk(scan):
+    run(AnalysisRecipe.model_validate(RECIPE))
+    kept = record_path(scan).read_text()
+    for shot in (scan / "Camera").iterdir():
+        shot.write_bytes(b"unreadable")
+    changed = {**RECIPE, "steps": [{"step": "background_constant", "level": 9.0}]}
+    analyzer = run(AnalysisRecipe.model_validate(changed))
+    assert analyzer.outcome.units_succeeded == 0
+    assert record_path(scan).read_text() == kept
+
+
+def test_a_scalar_job_refused_by_the_sfile_keeps_the_record(scan, monkeypatch):
+    run(ScalarJob.model_validate(JOB))
+    kept = record_path(scan).read_text()
+    monkeypatch.setattr(base, "merge_sfile", lambda *args, **kwargs: None)
+    changed = {**JOB, "columns": [{**JOB["columns"][0], "expr": "a * 3"}]}
+    with pytest.raises(RuntimeError, match="nothing was changed"):
+        run(ScalarJob.model_validate(changed))
+    assert record_path(scan).read_text() == kept
+
+
+def test_the_record_comes_before_any_other_output(scan, monkeypatch):
+    analysis = scan.parent.parent / "analysis"
+    before = sorted(p for p in analysis.rglob("*") if p.is_file())
+    seen = []
+    real = base.write_recipe_record
+
+    def spy(*args):
+        seen.append(sorted(p for p in analysis.rglob("*") if p.is_file()))
+        return real(*args)
+
+    monkeypatch.setattr(base, "write_recipe_record", spy)
+    run(AnalysisRecipe.model_validate(RECIPE))
+    assert seen == [before]
 
 
 def test_a_record_that_cannot_be_written_costs_only_itself(scan):

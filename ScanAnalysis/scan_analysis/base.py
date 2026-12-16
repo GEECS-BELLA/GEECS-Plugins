@@ -95,7 +95,7 @@ class RunOutcome(BaseModel):
     #: Nonfinite scalar values the successful units produced.
     nan_values: int = 0
     #: Products not written: a figure that did not render, a per-shot table,
-    #: sibling output or shot store whose write failed.
+    #: sibling output, shot store or recipe record whose write failed.
     product_write_failures: int = 0
     #: Scalar writes that did not land: the sidecar or the s-file merge.
     scalar_write_failures: int = 0
@@ -502,10 +502,11 @@ class ScanAnalyzer:
     ) -> Optional[Path]:
         """Save the recipe and commits behind this run, beside the scalar sidecar.
 
-        Called once the run has data and before it writes anything, so
-        outputs are never newer than their record and a run that finds no
-        data leaves the last one's. A failure is logged and returns
-        ``None``: it never costs the run its results.
+        Called once the run has a result to write (a recipe run: at its first
+        success, before any output; a scalar job: once its columns are in the
+        s-file), so a run that fails outright leaves the record of the
+        results still on disk. A failure is logged and returns ``None``: it
+        never costs the run its results.
         """
         sidecar = self.scalar_sidecar_path()
         if sidecar is None:
