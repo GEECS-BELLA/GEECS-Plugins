@@ -841,8 +841,9 @@ a kit chip of its words then carry its state (`camera_rules.js`'s
 failed or a role in alarm, as the header shows them; degraded with no frame,
 a held frame or a clock ahead (`frameAgeWords`, whose `HELD_S` and
 `CLOCK_AHEAD_S` the camera wall shares), an unknown age, or a camera not ok;
-judged with the frame rate). Lineout clicks are ignored while the plots are
-hidden. The way back (H, Esc, or Show controls on the image panel, outside
+judged with the frame rate). The mode is view-only: lineout clicks
+are ignored, and the crosshairs and the analysis ROI are drawn but never
+dragged (a refusal could not be shown). The way back (H, Esc, or Show controls on the image panel, outside
 the image box so its clicks never reach the image) takes the focus back to
 Hide controls. A wavefront page's typed `?window=1` keeps its view picker
 (its Pop out button points at the camera route). The kit's

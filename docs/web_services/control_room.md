@@ -327,8 +327,9 @@ corner says why whenever it is not green: green while frames arrive from a
 live camera; amber with no frame yet, a frame held more than 3 s (the camera
 wall's threshold too), the camera's clock ahead, or the camera not live; red
 when the page has no frame, the camera is in error or a setting is in alarm.
-A click on the image does not move the lineout cursor while the controls are
-hidden. **H** or **Escape** brings the controls back, as does the **Show
+Nothing you do on the image writes to the camera while the controls are
+hidden: a click does not move the lineout cursor, and a drag on a crosshair or
+the ROI pans the image. **H** or **Escape** brings the controls back, as does the **Show
 controls** button in the image's corner while the pointer is over it. A
 pop-out always opens with its controls.
 
@@ -345,8 +346,8 @@ while a field, checkbox or list has focus: click the image first.
 | scroll on the image | image | zooms about the pointer (on the camera page, scrolling out after **1:1** returns to Fit) |
 | drag the image | image | pans (a press that moves less than 4 px is a click) |
 | double-click the image | image | fits the image to the window (as **Fit**) |
-| click the image | image, lineouts open | moves the lineout cursor (written to the camera) |
-| drag a crosshair's centre, or an edge or corner of the analysis ROI (while shown) | image | moves it; written to the camera when you let go |
+| click the image | image, lineouts open, controls not hidden | moves the lineout cursor (written to the camera) |
+| drag a crosshair's centre, or an edge or corner of the analysis ROI (while shown) | image, controls not hidden | moves it; written to the camera when you let go |
 
 The colour maps are every camera viewer's, opening on grey: the perceptual
 maps, GEECSplotter's LabVIEW tables (*enhance low*, *white–blue–yellow*) and

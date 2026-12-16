@@ -191,7 +191,7 @@
     }
   });
   function crosshairAt(cx, cy) {
-    if (!overlaysOn()) return null; // hidden overlays are never dragged
+    if (!overlaysOn() || imageOnlyNow()) return null; // hidden overlays are never dragged, and image-only is for looking
     for (const n of CROSSHAIRS) {
       const x = crosshair(n);
       if (!x.use || typeof x.x !== "number" || !can(`crosshair${n}_x`)) continue;
@@ -200,7 +200,7 @@
     }
     return null;
   }
-  const roiHandleAt = (cx, cy) => { const q = overlaysOn() && $("roi-show").checked && can("roi_minx") && roiRect(); return q ? R.roiHandle(q, cx, cy, GRAB_PX, EDGE_PX) : ""; };
+  const roiHandleAt = (cx, cy) => { const q = overlaysOn() && !imageOnlyNow() && $("roi-show").checked && can("roi_minx") && roiRect(); return q ? R.roiHandle(q, cx, cy, GRAB_PX, EDGE_PX) : ""; };
   const CURSORS = { n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize", nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize" };
 
   function grab(cx, cy) {
@@ -301,8 +301,10 @@
   // The pop-out's image-only mode: every control, reading and header out of sight, the image filling the window
   // (the layout changes, the resize observer refits). It lasts until the window closes: a pop-out always opens with
   // its controls. The image's edge then carries its state (camera_rules.js's imageEdge, judged with the frame rate).
+  // It is view-only: the overlays stay drawn, a press on one pans, and a drag under way when it starts writes nothing.
   function imageOnly(on) {
     if (!popout) return;
+    if (edit) { edit.cancel(); edit = null; }
     document.body.classList.toggle("image-only", on);
     sizedAt = null; view.moved = false;
     resize();
