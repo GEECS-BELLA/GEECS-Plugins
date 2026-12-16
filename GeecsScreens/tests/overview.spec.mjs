@@ -255,3 +255,46 @@ test('nominal nozzle and blade profiles agree with the reference clearance', asy
     + (faces.nozzle[1] - faces.blade[1]) * Math.cos(radians);
   expect(distance / 12).toBeCloseTo(1, 1);
 });
+
+test('camera follows, pins, closes and yields to a panel with its own viewer', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await page.goto('http://127.0.0.1:5419/#panel=axis-motion');
+  const camera = page.getByRole('complementary', { name: 'Screen viewer' });
+  const go = name => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+  await expect(camera.locator('canvas')).toBeVisible();
+  await go('Profile');
+  await expect(camera.getByLabel('BenchProfile intensity image')).toBeVisible();
+  await go('Motion');
+  await expect(camera.getByLabel('BenchScreen intensity image')).toBeVisible();
+  await camera.getByRole('button', { name: 'Pin camera' }).click();
+  await camera.getByLabel('Palette').selectOption('viridis');
+  const width = async () => (await camera.boundingBox()).width;
+  const compact = await width();
+  await go('Profile');
+  await expect(camera.getByLabel('BenchScreen intensity image')).toBeVisible();
+  await go('Drawing');
+  await expect(camera.getByLabel('BenchScreen intensity image')).toBeVisible();
+  await expect(camera.getByLabel('Palette')).toHaveValue('viridis');
+  expect(await width()).toBeLessThan(compact);
+  await page.setViewportSize({ width: 1150, height: 920 });
+  const canvas = page.getByRole('region', { name: 'Selected panel' }).locator('.canvas');
+  await expect.poll(() => canvas.evaluate(el => {
+    const content = el.firstElementChild;
+    const rendered = content.getBoundingClientRect().width;
+    return el.scrollWidth <= el.clientWidth + 1 && rendered < content.offsetWidth &&
+      Math.abs(rendered - el.clientWidth) <= 1;
+  })).toBe(true);
+  await go('Channels');
+  await expect(camera).toHaveCount(0);
+  await go('Motion');
+  await expect(camera.getByRole('button', { name: 'Unpin' })).toBeVisible();
+  await camera.getByRole('button', { name: 'Close viewer' }).click();
+  await go('Drawing');
+  await go('Motion');
+  await expect(camera).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open camera' }).click();
+  await expect(camera.getByRole('button', { name: 'Pin camera' })).toBeVisible();
+  await page.setViewportSize({ width: 700, height: 900 });
+  const panel = await page.getByRole('region', { name: 'Selected panel' }).boundingBox();
+  expect((await camera.boundingBox()).y).toBeGreaterThanOrEqual(panel.y + panel.height - 1);
+});

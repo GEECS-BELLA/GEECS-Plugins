@@ -30,6 +30,11 @@ opening its panel) and `<name>.assembly.json` files that group several
 screens into one panel. `pnpm check` validates them; the configs gate does
 not see them.
 
+An element with a `camera` name opens its screen camera alongside the controls.
+Use **Pin camera** to watch it while tuning another element. **Close** clears
+the pin and dismisses the viewer until you reopen it. A panel with
+`"camera": false` shows its own images and suspends the companion viewer.
+
 ## How it fits with Canopy and the Control Room
 
 - **Canopy** ([GeecsCanopy](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsCanopy/CLAUDE.md))

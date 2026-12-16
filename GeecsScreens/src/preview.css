@@ -61,3 +61,13 @@ footer { padding: .6rem 1.5rem; color: var(--slate); font-size: .875rem; }
 .frame-tools { flex-wrap: wrap; gap: 6px 10px; }
 .frame-inspect { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .frame-graph canvas { cursor: crosshair; touch-action: none; }
+
+.watch-tools { display: flex; justify-content: flex-end; gap: .6rem; flex-wrap: wrap; padding: .6rem; }
+.watch-layout { display: grid; grid-template-columns: fit-content(66%) minmax(0, 1fr); align-items: start; gap: 1rem; }
+.watch-layout > section { min-width: 0; }
+.watch-layout .panel-group { grid-template-columns: minmax(0, 1fr); }
+.watch-layout header { flex-wrap: wrap; }
+.watch-camera { min-width: 0; container-type: inline-size; }
+.watch-camera .frame-viewer { height: auto; }
+.watch-camera .frame-graph { flex: none; height: clamp(150px, 50cqw, 56vh); }
+@media (max-width: 900px) { .watch-layout { grid-template-columns: minmax(0, 1fr); } }

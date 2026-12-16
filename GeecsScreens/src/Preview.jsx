@@ -1,3 +1,4 @@
+import { PanelCanvas } from './PanelCanvas.jsx';
 import { SelectableScreen } from './SelectableScreen.jsx';
 import React, { useState } from 'react';
 import { DISCONNECTED_PV } from '@slaclab/canopy-client';
@@ -121,11 +122,11 @@ function Session({ screen, fixture, fixtures, index, selectFixture, embedded }) 
         {fixtures.map((item, i) => <option key={item.name} value={i}>{item.name}</option>)}
       </select></label>
     </header>
-    <div className="canvas"><PreviewError><ScreenContext.Provider value={context}>
+    <PanelCanvas screen={drawing}><PreviewError><ScreenContext.Provider value={context}>
       <PVServiceProvider service={pv}><FormulaSubscriberContext.Provider value={formulas}>
         <SelectableScreen screen={drawing} />
       </FormulaSubscriberContext.Provider></PVServiceProvider>
-    </ScreenContext.Provider></PreviewError></div>
+    </ScreenContext.Provider></PreviewError></PanelCanvas>
     <footer role="status">{event ? event.message + ' · ' + event.target + ' ← ' + event.value : 'Offline · Commands stay in this preview.'}
       {event && (event.code === 'unknown' ? ' · Read the device and the journal before repeating it.' :
         (fixture.echo?.[event.target] || fixture.responses?.[event.target]?.[event.value]) && event.code === 'accepted' ? ' · Simulated readback.' :

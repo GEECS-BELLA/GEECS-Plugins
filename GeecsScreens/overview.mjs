@@ -15,6 +15,10 @@ function overviewScreens(overview, namePattern) {
     const screen = assembly ?? element.screen;
     if (symbol !== undefined && typeof symbol !== 'string') throw new Error('Expected a text symbol for ' + label);
     if (group !== undefined && (!screen || typeof group !== 'string' || !group.trim())) throw new Error('Expected a group name and screen for ' + label);
+    if (element.camera !== undefined && (!screen || (element.camera !== false &&
+        (typeof element.camera !== 'string' || !liveName.test(element.camera))))) {
+      throw new Error(label + ': expected a camera name or false on a selectable element');
+    }
     if (screen === undefined) continue;
     if (typeof screen !== 'string' || !namePattern.test(screen) || screens.has(screen)) {
       throw new Error('Expected a unique sibling screen name: ' + screen);
