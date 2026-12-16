@@ -449,6 +449,8 @@ def test_a_wavefront_is_served_set_grabbed_and_lifted(camera, wavefront_ioc):
         np.testing.assert_array_equal(phase, data.ravel())
         assert (await caget(p + "MapX_RBV"), await caget(p + "MapY_RBV")) == (8, 6)
         assert await caget(p + "Valid_RBV") == 1
+        lift = await caget(p + "Lift:PhaseRms_RBV", format=FORMAT_TIME)
+        assert np.isnan(lift) and lift.severity == 0  # none asked for: no alarm
 
         await caput(p + "Pupil:Left", 1.0, wait=True)
         await caput(p + "Pupil:Right", 99.0, wait=True)  # clipped to the sensor
@@ -473,6 +475,9 @@ def test_a_wavefront_is_served_set_grabbed_and_lifted(camera, wavefront_ioc):
         await frame(13, np.full((6, 8), 4, np.uint8))  # dark: NaN, never the last map
         assert await caget(p + "Light_RBV") == 2 and await caget(p + "Valid_RBV") == 0
         assert np.isnan(await caget(p + "PhaseMap_RBV")).all()
+        for number in ("PhaseRms_RBV", "PhasePv_RBV", "AnalysisTime_RBV"):
+            none = await caget(p + number, format=FORMAT_TIME)
+            assert np.isnan(none) and none.severity == 0, number  # no alarm
         error = await caget(p + "LastError_RBV", datatype=DBR_CHAR_STR)
         assert error.startswith("dark")
         purge_channel_caches()

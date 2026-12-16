@@ -18,6 +18,11 @@ from geecs_live_analysis.wavefront.service import LIGHT, MAPS, Store, Wavefront
 
 log = logging.getLogger(__name__)
 
+#: A per-frame number that is NaN on a frame with no wavefront. EPICS calls an
+#: ``ai`` of NaN undefined, an INVALID alarm: here it is the answer, so no alarm.
+#: Otherwise a dark sensor, or a LIFT nobody asked for, reads as a device in trouble.
+NUMBER = {**FRAME, "UDFS": "NO_ALARM"}
+
 #: Each map's record, under the live prefix and under ``Lift:``.
 MAP_RECORDS = {
     "processed": ("PhaseMap_RBV", "um"),
@@ -57,17 +62,17 @@ class Group:
         """Create the records (before ``iocInit``)."""
         p = self.prefix
         self.rms = builder.aIn(
-            f"{p}PhaseRms_RBV", initial_value=math.nan, EGU="um", PREC=4, **FRAME
+            f"{p}PhaseRms_RBV", initial_value=math.nan, EGU="um", PREC=4, **NUMBER
         )
         self.pv = builder.aIn(
-            f"{p}PhasePv_RBV", initial_value=math.nan, EGU="um", PREC=4, **FRAME
+            f"{p}PhasePv_RBV", initial_value=math.nan, EGU="um", PREC=4, **NUMBER
         )
         self.unique_id = builder.longIn(f"{p}UniqueId_RBV", initial_value=0, **FRAME)
         self.valid = builder.boolIn(
             f"{p}Valid_RBV", "None", "Valid", initial_value=0, TSE=-2
         )
         self.time = builder.aIn(
-            f"{p}AnalysisTime_RBV", initial_value=math.nan, EGU="ms", PREC=0, **FRAME
+            f"{p}AnalysisTime_RBV", initial_value=math.nan, EGU="ms", PREC=0, **NUMBER
         )
         self.x = builder.longIn(f"{p}MapX_RBV", initial_value=self.columns)
         self.y = builder.longIn(f"{p}MapY_RBV", initial_value=self.rows)
