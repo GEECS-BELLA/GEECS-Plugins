@@ -352,10 +352,25 @@ def test_a_loops_camera_needs_two_axes_and_another_device(row: dict, why: str) -
         _loops(**row)
 
 
-def test_only_a_feedback_loop_names_a_camera() -> None:
+def test_only_a_feedback_loop_or_a_live_wavefront_names_a_camera() -> None:
     d = doc()
     d["devices"]["U_Tiny"]["camera"] = "Cam1"
-    _refused(d, "only a feedback loop names a camera")
+    _refused(d, "only a feedback loop or a live wavefront names a camera")
+
+
+def test_a_live_wavefront_names_its_sensors_camera_and_never_itself() -> None:
+    """A HASO is two IOCs: the wavefront's panel entry names the camera, which needs no axes as a loop's does."""
+
+    def wave(**row: object) -> PanelDevices:
+        entry = {"family": "live_wavefront", "prefix": "bench:haso:", **row}
+        return PanelDevices.model_validate({"devices": {"haso": entry}}, context={"families": load_families()})  # fmt: skip
+
+    assert wave().devices["haso"].camera is None
+    assert wave(camera="U_Haso").devices["haso"].camera == "U_Haso"
+    with pytest.raises(ValidationError, match="a live wavefront is not its own camera"):
+        wave(camera="haso")
+    with pytest.raises(ValidationError, match="only a feedback loop names an analysis"):
+        wave(analysis="an")
 
 
 # ---- a feedback loop's analysis: the live analysis its page shows beside it

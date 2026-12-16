@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "template": "haso_camera",
+  "kind": "aravis_camera",
+  "description": "The camera of an Imagine Optic HASO wavefront sensor (geecs-epics' families/wavefront/haso.iocsh): an areaDetector camera whose IOC runs cam1, STAT0 (the raw maximum), PVA (the raw frame at PVA:OUTPUT, the relay's source) and HDF1 with the run lock and FullScale, and none of the display chain (no STAT, ROI1, PROC1, TRANS1, OVER1, MJPG1). The records it shares with ad_camera_chain are that family's, role for role, but the crop, which is read only here: the reconstruction places every microlens by its pixel, so the IOC pins Imagine Optic's crop and no page offers another; the wavefront is another device's (live_wavefront), under a prefix of its own.",
+  "roles": [
+    {"name": "state", "suffix": "cam1:DetectorState_RBV", "type": "enum", "label": "detector"},
+    {"name": "rate", "suffix": "cam1:ArrayRate_RBV", "type": "readback", "label": "frame rate", "units": "Hz"},
+    {"name": "exposure", "suffix": "cam1:AcquireTime_RBV", "type": "setpoint", "label": "exposure", "writable": true, "write": "cam1:AcquireTime", "units": "s", "limits": [0, 60], "locked": true, "archive": true, "autosaved": true},
+    {"name": "period", "suffix": "cam1:AcquirePeriod_RBV", "type": "setpoint", "label": "acquire period", "writable": true, "write": "cam1:AcquirePeriod", "units": "s", "limits": [0, 3600], "locked": true, "archive": true, "autosaved": true},
+    {"name": "gain", "suffix": "cam1:Gain_RBV", "type": "setpoint", "label": "gain", "writable": true, "write": "cam1:Gain", "limits": [0, 100], "locked": true, "archive": true},
+    {"name": "trigger_mode", "suffix": "cam1:TriggerMode_RBV", "type": "enum", "label": "trigger mode", "writable": true, "write": "cam1:TriggerMode", "choices": ["Off", "On"], "locked": true, "archive": true},
+    {"name": "trigger_delay", "suffix": "cam1:TriggerDelay_RBV", "type": "setpoint", "label": "trigger delay", "writable": true, "write": "cam1:TriggerDelay", "units": "us", "limits": [0, 500000], "locked": true, "archive": true},
+    {"name": "trigger_source", "suffix": "cam1:TriggerSource_RBV", "type": "enum", "label": "trigger source", "archive": true},
+    {"name": "acquire", "suffix": "cam1:Acquire_RBV", "type": "enum", "label": "acquire", "writable": true, "write": "cam1:Acquire", "settled_by": "acquire", "integer": true, "limits": [0, 1], "locked": true, "archive": true},
+    {"name": "pixel_format", "suffix": "cam1:PixelFormat_RBV", "type": "enum", "label": "pixel format", "archive": true},
+    {"name": "raw_max", "suffix": "STAT0:MaxValue_RBV", "type": "readback", "label": "raw max", "fresh_by": "stat0_counter", "computed_by": "raw_compute_statistics"},
+    {"name": "full_scale", "suffix": "FullScale", "type": "readback", "label": "full scale", "level": "expert", "read": "once"},
+    {"name": "raw_compute_statistics", "suffix": "STAT0:ComputeStatistics", "type": "bit", "label": "raw statistics computed", "level": "expert"},
+    {"name": "cam1_counter", "suffix": "cam1:ArrayCounter_RBV", "type": "counter", "label": "camera frames", "level": "expert"},
+    {"name": "stat0_counter", "suffix": "STAT0:ArrayCounter_RBV", "type": "counter", "label": "raw statistics frames", "level": "expert"},
+    {"name": "image_counter", "suffix": "PVA:ArrayCounter_RBV", "type": "counter", "label": "image frames", "level": "expert"},
+    {"name": "width", "suffix": "PVA:ArraySize0_RBV", "type": "readback", "label": "image width", "units": "px"},
+    {"name": "height", "suffix": "PVA:ArraySize1_RBV", "type": "readback", "label": "image height", "units": "px"},
+    {"name": "capture", "suffix": "HDF1:Capture_RBV", "type": "enum", "label": "file capture"},
+    {"name": "lock", "suffix": "RUN:Lock", "type": "enum", "label": "run lock", "archive": true},
+    {"name": "owner", "suffix": "RUN:Owner", "type": "readback", "label": "run lock owner", "text": "string"},
+    {"name": "min_x", "suffix": "cam1:MinX_RBV", "type": "readback", "label": "camera ROI x", "level": "expert", "units": "px", "archive": true},
+    {"name": "min_y", "suffix": "cam1:MinY_RBV", "type": "readback", "label": "camera ROI y", "level": "expert", "units": "px", "archive": true},
+    {"name": "size_x", "suffix": "cam1:SizeX_RBV", "type": "readback", "label": "camera ROI width", "level": "expert", "units": "px", "archive": true},
+    {"name": "size_y", "suffix": "cam1:SizeY_RBV", "type": "readback", "label": "camera ROI height", "level": "expert", "units": "px", "archive": true},
+    {"name": "max_x", "suffix": "cam1:MaxSizeX_RBV", "type": "readback", "label": "sensor width", "units": "px", "level": "expert"},
+    {"name": "max_y", "suffix": "cam1:MaxSizeY_RBV", "type": "readback", "label": "sensor height", "units": "px", "level": "expert"}
+  ],
+  "panel": {
+    "rail": [
+      {"title": "Acquisition", "roles": ["acquire", "exposure", "period", "gain", "trigger_mode", "trigger_delay"]}
+    ],
+    "readings": ["state", "rate", "raw_max", "pixel_format", "trigger_source", "capture", "lock", "owner"],
+    "buttons": {"acquire": ["Stop", "Start"]}
+  }
+}
