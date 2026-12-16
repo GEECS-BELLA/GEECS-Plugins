@@ -249,7 +249,8 @@ second confirmation layer is added.
   `fields` limits what is drawn and the rest is saved as stored; the save
   is the page's (dry run, etag, 409/422). Pinned under node against
   this app's own answers (`tests/test_embed_js.py`). Hosts: the scanner's
-  preset mini; the portal's Analysis tab (its `preview` a promise of the
+  preset mini; the Control Room's camera panels page (its own picker, saving through `saveFlow` and
+  `deleteFlow` with a form of its own: no drawer); the portal's Analysis tab (its `preview` a promise of the
   unsaved recipe drawn on the scan, its `toolbar` the shot and the name; a
   page off the kit gets the drawer in a `.kit` wrapper of its own). What
   the drawer shows answers the draft in it: the latest Preview's picture is
