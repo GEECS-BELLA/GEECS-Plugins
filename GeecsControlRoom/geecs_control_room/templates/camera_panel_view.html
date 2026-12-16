@@ -1,9 +1,12 @@
 {#
   A camera panel's viewer, opened in a window of its own from the camera panels page: the panel's cameras as
-  tiles, four to a row, each its relay's overview with its label, its state in words and crosshair 1. The
-  bar on top selects a camera (a tile click, or the arrow keys, select it too), links its camera page (its
-  full 16-bit frame and every control) and holds its display: its colour map and white level, remembered
-  per camera in this browser, never written to the camera. The rail on the left (collapsed until opened, C)
+  tiles, four to a row, each its relay's overview with its label, its state in words, its crosshairs and
+  the reference mark, if one is set. The bar on top selects a camera (a tile click, or the arrow keys,
+  select it too), enlarges it (Enter or a double-click: its full frame, zoomed with the wheel and moved by
+  dragging; Esc back), links its camera page and holds its display: colour map, scale, black and white
+  levels and the crosshairs shown, remembered per camera in this browser, never written to the camera.
+  Mark beam (M) remembers where the beam is, in this browser only; Snapshot saves the selected tile, or
+  every tile, as a picture. The rail on the left (collapsed until opened, C)
   is the selected camera's page in its controls-only mode (`?rail=1`): its writes are that page's, from the
   operator named in the bar.
   camera_panel_view.js draws it from the config below.
@@ -16,14 +19,23 @@
   <header class="view-bar">
     <strong class="view-title">{{ panel.title }}</strong>
     <label class="field">Camera <select id="selected" aria-label="The selected camera"></select></label>
+    <button class="btn sm ghost" type="button" id="enlarge" title="the selected camera alone, its full frame: the wheel zooms, a drag moves it (Enter or a double-click on a tile; Esc back)" aria-keyshortcuts="Enter Escape">Enlarge</button>
     <label class="field">Colour map <select id="cmap"></select></label>
+    <label class="field">Scale <select id="scale"><option value="linear">linear</option><option value="sqrt">square root</option><option value="log">log</option></select></label>
+    <label class="field level">Black <input type="range" id="low" min="0" max="65534" aria-describedby="low-out"> <output id="low-out" class="mono"></output></label>
     <label class="field level">White <input type="range" id="level" min="1" max="65535" aria-describedby="level-out"> <output id="level-out" class="mono"></output></label>
-    <label class="field auto" title="the white level from each frame (its 99.9th percentile)"><input type="checkbox" id="auto"> Auto</label>
+    <label class="field auto" title="both levels from each frame (its 0.1 % and 99.9 % points)"><input type="checkbox" id="auto"> Auto</label>
+    <details class="field crosshairs" id="crosshairs"><summary title="the selected camera's crosshairs to show here (its own settings are not changed)">Crosshairs</summary><div class="menu" id="crosshair-list"></div></details>
+    <button class="btn sm ghost" type="button" id="mark" title="remember where the beam is now, drawn as a mark over later frames (M; shift-click the image for a point of your own). In this browser only: the camera's crosshairs are not changed" aria-keyshortcuts="M">Mark beam</button>
+    <button class="btn sm ghost" type="button" id="unmark" title="forget the selected camera's mark">Clear mark</button>
+    <button class="btn sm ghost" type="button" id="snapshot" title="save the selected tile as a picture, with what it shows and when">Snapshot</button>
+    <button class="btn sm ghost" type="button" id="snapshot-all" title="save every tile as one picture">Snapshot all</button>
     <label class="field operator" title="who the rail's writes are from: the name every page of the site shares">Operator <input id="operator" autocomplete="name" placeholder="your name" size="12"></label>
     <a class="btn sm ghost" id="camera-page" href="#" target="_blank" rel="noopener" title="The selected camera's page: its full 16-bit frame and every control">Camera page</a>
     <span class="spacer"></span>
     <a class="btn sm ghost" href="{{ root }}/camera-panels" target="_blank" rel="noopener" title="Change this panel's cameras on the camera panels page">Configure</a>
   </header>
+  <p class="state-line changed" data-state="degraded" id="changed" role="status" hidden><span id="changed-text"></span> <button class="btn sm" type="button" id="reload">Reload</button></p>
   <div class="view-body" id="view-body">
   <aside class="controls-rail" id="rail" aria-label="The selected camera's controls">
     <button class="btn sm rail-toggle" type="button" id="rail-toggle" aria-expanded="false" aria-controls="rail-wrap" title="the selected camera's controls, as on its camera page (C)" aria-keyshortcuts="C">Controls ›</button>
@@ -37,7 +49,7 @@
     <article class="tile" data-index="{{ loop.index0 }}" tabindex="-1" role="radio" aria-checked="false" aria-label="{{ tile.label }}" aria-describedby="tile-state-{{ loop.index0 }}">
       <header><span class="label">{{ tile.label }}</span><span class="chip" data-state="unknown" id="tile-state-{{ loop.index0 }}"></span></header>
       <div class="frame"><canvas aria-label="{{ tile.label }} camera image"></canvas></div>
-      <footer class="mono dim"></footer>
+      <footer class="mono dim"><span class="age"></span><span class="readout"></span></footer>
     </article>
     {% endfor %}
   </div>

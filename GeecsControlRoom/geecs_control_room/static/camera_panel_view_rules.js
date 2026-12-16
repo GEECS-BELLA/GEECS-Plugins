@@ -1,10 +1,14 @@
 /* The camera panel viewer's rules, apart from the page: each tile's state and words, its remembered display
- * (colour map and white level, per camera and per browser), and crosshair 1 in view coordinates.
+ * (colour map, black and white levels, scale and the crosshairs hidden, per camera and per browser), the
+ * crosshairs in view coordinates, the beam's centre and the reference mark, and the words a tile shows.
  *
  * A tile's state is the kit's: ok (frames arriving, fresh), degraded (no frame yet, a held frame, the source's
  * clock ahead) or failed (the relay refused or is unreachable, or the camera is no camera of the experiment);
  * a camera with no relay mapped is unknown ("unavailable"), as the #1592 ruling has live camera widgets say it.
  * The held and clock-ahead thresholds are the camera page's (camera_rules.js's frameAgeWords).
+ *
+ * Coordinates: a crosshair, the mark and the readout are in the drawn frame's geometry, the camera's sensor
+ * after its orientation (TRANS1's, as the camera page draws its crosshairs), in whole sensor pixels.
  *
  * window.GeecsCameraPanelViewRules in a page, module.exports under node (tests/test_camera_panel_view_js.py).
  */
@@ -24,31 +28,127 @@
   }
 
   // A camera's display in this browser, the same in every panel that shows it.
+  const SCALES = ["linear", "sqrt", "log"];
   const displayKey = (camera) => `geecs-control-room:camera-panel:${camera}:display`;
+  const whole = (v, min) => (Number.isInteger(v) && v >= min ? v : null);
   function storedDisplay(text, maps) {
     let d = {};
     try { d = text ? JSON.parse(text) : {}; } catch (_) { d = {}; }
+    if (!d || typeof d !== "object") d = {};
     const cmap = typeof d.cmap === "string" && maps.includes(d.cmap) ? d.cmap : null;
-    const level = Number.isInteger(d.level) && d.level > 0 ? d.level : null;
-    return { cmap, level };  // null: the default map, and the white level from each frame (auto)
+    const level = whole(d.level, 1), black = level === null ? null : whole(d.black, 0);
+    const scale = SCALES.includes(d.scale) ? d.scale : "linear";
+    const hide = Array.isArray(d.hide) ? [...new Set(d.hide.filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b) : [];
+    // null map: the default; null level: both levels from each frame (auto); a black level only beside a white one
+    return { cmap, level, black, scale, hide };
   }
 
-  // The white level a frame is drawn at: the remembered one (within the frame's full scale), else the frame's own
-  // (its 99.9th percentile, as the camera page's auto levels).
-  function levelFor(display, frameLevel, full) {
-    return display.level ? Math.min(display.level, full) : frameLevel;
+  // The black and white levels a frame is drawn at: the remembered ones (within the frame's full scale, white
+  // above black), else the frame's own (its 0.1 % and 99.9 % points, as the camera page's auto levels).
+  function levelsFor(display, frameLevels, full) {
+    return display.level ? CR.levels(display.black || 0, Math.min(display.level, full), full) : frameLevels;
   }
 
-  // Crosshair 1 in view coordinates: its centre at the pixel's middle, its half-spans at least 8 CSS pixels;
-  // null when it is off, not finite, or outside the image (iw × ih, the transformed sensor's size).
-  function crosshair(v, view, iw, ih) {
+  // A crosshair's role: its number and field, or null for any other role.
+  function crosshairRole(role) {
+    const m = /^crosshair([1-9]\d*)_(use|x|y|sx|sy|r|g|b|name|shape)$/.exec(role || "");
+    return m ? { n: Number(m[1]), key: m[2] } : null;
+  }
+
+  // A crosshair in view coordinates: its centre at the pixel's middle, its half-spans at least 8 CSS pixels;
+  // null when it is off, its place not finite, or outside the image (iw × ih, the transformed sensor's size).
+  // As the camera page: a span not read is 0 (the 8 px least), a colour not read null (the page's accent).
+  // `box`: its record's Shape is Rectangle (drawn as the box its spans make); `name`: its label, else its number.
+  function crosshair(v, view, iw, ih, n = 1, box = false) {
     if (![1, true].includes(v.use)) return null;
-    const nums = [v.x, v.y, v.sx, v.sy, v.r, v.g, v.b];
-    if (!nums.every(Number.isFinite) || !(iw > 0 && ih > 0)) return null;
+    if (![v.x, v.y].every(Number.isFinite) || !(iw > 0 && ih > 0)) return null;
     if (v.x < 0 || v.y < 0 || v.x >= iw || v.y >= ih) return null;
     const [cx, cy] = [(v.x + 0.5) * view.scale + view.ox, (v.y + 0.5) * view.scale + view.oy];
-    return { cx, cy, halfX: Math.max(8, (v.sx / 2) * view.scale), halfY: Math.max(8, (v.sy / 2) * view.scale), colour: CR.crosshairColour(v.r, v.g, v.b) };
+    const span = (s) => (Number.isFinite(s) ? Math.max(8, (s / 2) * view.scale) : 8);
+    const name = typeof v.name === "string" && v.name.trim() ? v.name.trim() : String(n);
+    const colour = [v.r, v.g, v.b].every(Number.isFinite) ? CR.crosshairColour(v.r, v.g, v.b) : null;
+    return { n, name, box: !!box, cx, cy, halfX: span(v.sx), halfY: span(v.sy), colour };
   }
 
-  Object.assign(out, { tileState, displayKey, storedDisplay, levelFor, crosshair });
+  // A frame's own levels, its 0.1 % and 99.9 % points as the camera page's auto levels (GeecsFrameViewer's
+  // autoLevels), counted into `hist` (a reused Uint32Array of at least full + 1) so a frame allocates nothing.
+  function frameLevels(data, full, hist) {
+    hist.fill(0, 0, full + 1);
+    for (let i = 0; i < data.length; i++) { const v = data[i]; hist[v > full ? full : v]++; }
+    const n = data.length;
+    let acc = 0, black = 0, white = full;
+    for (let v = 0; v <= full; v++) { acc += hist[v]; if (acc > n * 0.001) { black = v; break; } }
+    acc = 0;
+    for (let v = 0; v <= full; v++) { acc += hist[v]; if (acc >= n * 0.999) { white = v; break; } }
+    return CR.levels(black, white, full);
+  }
+
+  // The beam's centre in the drawn frame's sensor pixels: the weighted centre of the pixels at or above half way
+  // from black to the frame's peak, each weighed by its height above black; null when nothing rises above black.
+  // A binned overview's (geometry: its step and partial-edge padding) bins count at their middle sensor pixel.
+  function beamCentre(data, width, height, black, geometry, iw, ih) {
+    let peak = -Infinity;
+    for (let i = 0; i < data.length; i++) if (data[i] > peak) peak = data[i];
+    if (!(peak > black)) return null;
+    const half = black + (peak - black) / 2;
+    let sw = 0, sx = 0, sy = 0;
+    for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i++) {
+      const v = data[i];
+      if (v >= half) { const w = v - black; sw += w; sx += w * x; sy += w * y; }
+    }
+    let x = sx / sw, y = sy / sw;
+    if (geometry) {
+      const s = geometry.step;
+      x = x * s - geometry.left + (s - 1) / 2; y = y * s - geometry.top + (s - 1) / 2;
+    }
+    const w = iw || width, h = ih || height;
+    return { x: Math.round(Math.min(w - 1, Math.max(0, x))), y: Math.round(Math.min(h - 1, Math.max(0, y))) };
+  }
+
+  // A camera's reference mark in this browser: where the beam was, in the orientation it was marked at (drawn
+  // only while the frame is drawn at the same one). Never a camera setting: its crosshairs are not touched.
+  const referenceKey = (camera) => `geecs-control-room:camera-panel:${camera}:mark`;
+  function storedReference(text) {
+    let d = null;
+    try { d = text ? JSON.parse(text) : null; } catch (_) { d = null; }
+    if (!d || !Number.isInteger(d.x) || !Number.isInteger(d.y) || d.x < 0 || d.y < 0 || typeof d.orientation !== "string") return null;
+    return { x: d.x, y: d.y, orientation: d.orientation };
+  }
+
+  // The beam against the mark, in sensor pixels: "beam +3, −2 px from mark"; "" without both.
+  function offsetWords(beam, mark) {
+    if (!beam || !mark) return "";
+    const signed = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
+    return `beam ${signed(beam.x - mark.x)}, ${signed(beam.y - mark.y)} px from mark`;
+  }
+
+  // The pixel under the cursor: "x 12 y 40 · 812" (a binned overview's value is its bin's peak).
+  function readoutWords(hit, binned) {
+    if (!hit) return "";
+    return `x ${hit.x} y ${hit.y} · ${binned ? "bin peak " : ""}${hit.value}`;
+  }
+
+  // A local time as "2026-12-16 14:03:22" (`sep` between its hours, minutes and seconds); a Date, or its parts
+  // [year, month 1-12, day, hours, minutes, seconds].
+  function stamp(date, sep = ":") {
+    const [y, mo, d, h, mi, s] = Array.isArray(date) ? date : [date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()];
+    const p = (v) => String(v).padStart(2, "0");
+    return `${y}-${p(mo)}-${p(d)} ${[h, mi, s].map(p).join(sep)}`;
+  }
+
+  // A snapshot's file name: what it shows and when, safe in any file system ("UC_A 2026-12-16 14-03-22.png").
+  function snapshotName(what, date) {
+    const when = stamp(date, "-");
+    const safe = String(what).replace(/[^\w .-]+/g, "_").trim() || "camera";
+    return `${safe} ${when}.png`;
+  }
+
+  // The caption a snapshot carries: the camera, its frame, when, and how it was drawn.
+  function snapshotCaption({ label, camera, number, date, cmap, low, high, scale }) {
+    const when = stamp(date);
+    const name = label && label !== camera ? `${label} (${camera})` : camera;
+    return [name, number != null ? `frame ${number}` : "no frame", when, `${cmap} ${low}–${high} ${scale}`].join(" · ");
+  }
+
+  Object.assign(out, { tileState, SCALES, displayKey, storedDisplay, levelsFor, crosshairRole, crosshair, frameLevels, beamCentre, referenceKey, storedReference, offsetWords, readoutWords, stamp, snapshotName, snapshotCaption });
 })(typeof module === "object" && module.exports ? module.exports : (window.GeecsCameraPanelViewRules = {}));

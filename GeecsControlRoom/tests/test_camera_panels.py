@@ -178,3 +178,29 @@ def test_a_registry_that_does_not_load_is_every_tiles_reason(settings: Settings,
         and t["problem"].startswith("the experiment's device files do not load")
         for t in tiles
     )
+
+
+def test_the_viewer_carries_its_panels_version_and_the_version_follows_a_save(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
+    """The viewer's check that its panel is still the one it drew: the same version until the file changes."""
+    folder = settings.experiment_dir / "camera_panels"
+    folder.mkdir(parents=True)
+    path = folder / "amps.yaml"
+    path.write_text("title: Amps\ncameras:\n  - {camera: UC_Amp2}\n")
+    with TestClient(create_app(settings, module)) as c:
+        drawn = _view(c.get("/camera-panels/amps").text)["version"]
+        assert c.get("/camera-panels/amps/version").json() == {
+            "version": drawn,
+            "problem": None,
+        }
+        path.write_text("title: Amps\ncameras:\n  - {camera: UC_Amp2, label: Amp 2}\n")
+        changed = c.get("/camera-panels/amps/version").json()
+        assert changed["version"] != drawn and changed["problem"] is None
+        path.write_text(
+            "title: Amps\ncameras: []\n"
+        )  # no longer loads: said, not a 422 (the window keeps what it drew)
+        assert c.get("/camera-panels/amps/version").json()["problem"]
+        assert (
+            c.get("/camera-panels/Amps/version").status_code == 404
+        )  # as the page: the name exactly
+        path.unlink()
+        assert c.get("/camera-panels/amps/version").status_code == 404

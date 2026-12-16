@@ -6,7 +6,9 @@ from typing import Any
 
 import pytest
 
-from tests._node import call_all, needs_node
+import json
+
+from tests._node import call_all, needs_node, run
 
 R = "camera_panel_view_rules.js"
 URL = "https://relay.test/frame/UC_A"
@@ -32,28 +34,61 @@ def test_a_tiles_state_and_words(inputs: dict[str, Any], state: str, why: str) -
 @needs_node
 def test_a_cameras_display_is_remembered_and_a_bad_one_falls_back() -> None:
     maps = ["grey", "inferno"]
+    blank = {"cmap": None, "level": None, "black": None, "scale": "linear", "hide": []}
     got = call_all(R, [
         ("displayKey", ["UC_A"]),
-        ("storedDisplay", ['{"cmap": "inferno", "level": 800}', maps]),
-        ("storedDisplay", ['{"cmap": "nope", "level": -3}', maps]),
-        ("storedDisplay", ["not json", maps]),
-        ("storedDisplay", [None, maps]),
-        ("levelFor", [{"level": 800}, 300, 4095]), ("levelFor", [{"level": 9000}, 300, 4095]), ("levelFor", [{"level": None}, 300, 4095]),
+        ("storedDisplay", ['{"cmap": "inferno", "level": 800, "black": 40, "scale": "log", "hide": [3, 1, 3, -1, "x"]}', maps]),
+        ("storedDisplay", ['{"cmap": "inferno", "level": 800}', maps]),  # a display remembered before black and scale
+        ("storedDisplay", ['{"cmap": "nope", "level": -3, "black": 40, "scale": "cube", "hide": 2}', maps]),
+        ("storedDisplay", ["not json", maps]), ("storedDisplay", ["[1]", maps]), ("storedDisplay", [None, maps]),
     ])  # fmt: skip
     assert got[0] == "geecs-control-room:camera-panel:UC_A:display"
-    assert (
-        got[1:5]
-        == [{"cmap": "inferno", "level": 800}] + [{"cmap": None, "level": None}] * 3
-    )
-    assert got[5:] == [
-        800,
-        4095,
-        300,
-    ]  # remembered, held to the full scale; else the frame's own
+    assert got[1] == {
+        "cmap": "inferno",
+        "level": 800,
+        "black": 40,
+        "scale": "log",
+        "hide": [1, 3],
+    }
+    assert got[2] == {**blank, "cmap": "inferno", "level": 800}
+    assert got[3:] == [blank] * 4  # a black level only beside a white one
 
 
 @needs_node
-def test_crosshair_one_sits_at_its_pixels_middle_and_is_never_smaller_than_eight_pixels() -> (
+def test_the_levels_are_the_remembered_ones_held_to_the_full_scale_else_the_frames() -> (
+    None
+):
+    auto = {"black": 12, "white": 300}
+    got = call_all(R, [
+        ("levelsFor", [{"level": 800, "black": 40}, auto, 4095]),
+        ("levelsFor", [{"level": 9000, "black": None}, auto, 4095]),
+        ("levelsFor", [{"level": 30, "black": 40}, auto, 4095]),
+        ("levelsFor", [{"level": None, "black": None}, auto, 4095]),
+    ])  # fmt: skip
+    assert got == [
+        {"black": 40, "white": 800},
+        {"black": 0, "white": 4095},
+        {"black": 40, "white": 41},
+        auto,
+    ]
+
+
+@needs_node
+def test_a_crosshairs_role_is_its_number_and_field() -> None:
+    got = call_all(R, [("crosshairRole", [r]) for r in ("crosshair1_x", "crosshair12_shape", "crosshair2_name", "crosshair0_x", "crosshair1_colour", "transform", None)])  # fmt: skip
+    assert got == [
+        {"n": 1, "key": "x"},
+        {"n": 12, "key": "shape"},
+        {"n": 2, "key": "name"},
+        None,
+        None,
+        None,
+        None,
+    ]
+
+
+@needs_node
+def test_a_crosshair_sits_at_its_pixels_middle_and_is_never_smaller_than_eight_pixels() -> (
     None
 ):
     view = {"scale": 0.5, "ox": 10, "oy": 20}
@@ -61,12 +96,99 @@ def test_crosshair_one_sits_at_its_pixels_middle_and_is_never_smaller_than_eight
     got = call_all(R, [
         ("crosshair", [on, view, 400, 300]), ("crosshair", [{**on, "use": 0}, view, 400, 300]),
         ("crosshair", [{**on, "x": 400}, view, 400, 300]), ("crosshair", [{**on, "r": None}, view, 400, 300]),
+        ("crosshair", [{**on, "name": " Laser "}, view, 400, 300, 3, True]),
     ])  # fmt: skip
     assert got[0] == {
+        "n": 1,
+        "name": "1",
+        "box": False,
         "cx": 60.25,
         "cy": 40.25,
         "halfX": 8,
         "halfY": 50,
         "colour": "#ff0000",
     }
-    assert got[1:] == [None, None, None]  # off, outside the image, a value not live
+    assert got[1:3] == [None, None]  # off, outside the image
+    assert (
+        got[3]["colour"] is None
+    )  # a colour not read: the page's accent, as on the camera page
+    assert (got[4]["n"], got[4]["name"], got[4]["box"]) == (3, "Laser", True)
+
+
+@needs_node
+def test_the_beams_centre_is_the_weighted_middle_of_its_upper_half() -> None:
+    # a 5 x 3 frame, the beam at x 3, y 1, its right neighbour half as bright; a lone dim pixel left out
+    full = [0, 0, 0, 0, 0, 0, 30, 0, 100, 50, 0, 0, 0, 0, 0]
+    got = call_all(R, [
+        ("beamCentre", [full, 5, 3, 0, None, 5, 3]),
+        ("beamCentre", [[5] * 15, 5, 3, 10, None, 5, 3]),  # nothing above black
+        # a binned overview: bins of 2, the bin at column 1, row 0 of a 6 x 4 sensor
+        ("beamCentre", [[0, 900, 0, 0, 0, 0], 3, 2, 0, {"step": 2, "left": 0, "top": 0, "width": 6, "height": 4}, 6, 4]),
+    ])  # fmt: skip
+    assert got[0] == {"x": 3, "y": 1}  # (3 * 100 + 4 * 50) / 150 = 3.33
+    assert got[1] is None
+    assert got[2] == {
+        "x": 3,
+        "y": 1,
+    }  # the bin's sensor pixels 2-3 and 0-1: its middle (2.5, 0.5), rounded
+
+
+@needs_node
+def test_the_mark_is_remembered_with_its_orientation_and_measures_the_beam() -> None:
+    got = call_all(R, [
+        ("referenceKey", ["UC_A"]),
+        ("storedReference", ['{"x": 10, "y": 4, "orientation": "Rot90"}']),
+        ("storedReference", ['{"x": 10.5, "y": 4, "orientation": "Rot90"}']), ("storedReference", ['{"x": 10, "y": 4}']),
+        ("storedReference", ["nope"]), ("storedReference", [None]),
+        ("offsetWords", [{"x": 13, "y": 2}, {"x": 10, "y": 4}]), ("offsetWords", [{"x": 10, "y": 4}, {"x": 10, "y": 4}]),
+        ("offsetWords", [None, {"x": 10, "y": 4}]),
+    ])  # fmt: skip
+    assert got[0] == "geecs-control-room:camera-panel:UC_A:mark"
+    assert got[1] == {"x": 10, "y": 4, "orientation": "Rot90"}
+    assert got[2:6] == [None] * 4
+    assert got[6:] == ["beam +3, −2 px from mark", "beam 0, 0 px from mark", ""]
+
+
+@needs_node
+def test_the_readout_and_a_snapshots_name_and_caption() -> None:
+    when = [2026, 12, 16, 9, 3, 7]
+    got = call_all(R, [
+        ("readoutWords", [{"x": 12, "y": 40, "value": 812}, True]), ("readoutWords", [{"x": 1, "y": 2, "value": 3}, False]),
+        ("readoutWords", [None, True]),
+        ("snapshotName", ["UC_A", when]), ("snapshotName", ["Amp chain / north?", when]),
+        ("snapshotCaption", [{"label": "Amp 2", "camera": "UC_Amp2", "number": "7", "date": when, "cmap": "grey", "low": 0, "high": 812, "scale": "log"}]),
+        ("snapshotCaption", [{"label": "UC_A", "camera": "UC_A", "number": None, "date": when, "cmap": "grey", "low": 0, "high": 0, "scale": "linear"}]),
+    ])  # fmt: skip
+    assert got[:3] == ["x 12 y 40 · bin peak 812", "x 1 y 2 · 3", ""]
+    assert got[3:5] == [
+        "UC_A 2026-12-16 09-03-07.png",
+        "Amp chain _ north_ 2026-12-16 09-03-07.png",
+    ]
+    assert got[5] == "Amp 2 (UC_Amp2) · frame 7 · 2026-12-16 09:03:07 · grey 0–812 log"
+    assert got[6] == "UC_A · no frame · 2026-12-16 09:03:07 · grey 0–0 linear"
+
+
+@needs_node
+def test_a_crosshair_needs_only_its_place_and_a_frames_levels_match_the_viewers() -> (
+    None
+):
+    view = {"scale": 1, "ox": 0, "oy": 0}
+    data = list(range(1000)) + [4095]
+    got = call_all(R, [
+        ("crosshair", [{"use": 1, "x": 5, "y": 5}, view, 10, 10]), ("crosshair", [{"use": 1, "x": None, "y": 5}, view, 10, 10]),
+        ("frameLevels", [data, 4095, [0] * 4096]),
+    ])  # fmt: skip
+    assert (got[0]["halfX"], got[0]["halfY"], got[0]["colour"]) == (8, 8, None)
+    assert got[1] is None
+    assert got[2] == {
+        "black": 1,
+        "white": 999,
+    }  # the 0.1 % and 99.9 % points of 1001 values
+    # the same as the theme's own auto levels (GeecsFrameViewer.autoLevels over its histogram)
+    theirs = run(
+        R,
+        "const V = globalThis.GeecsFrameViewer, d = "
+        + json.dumps(data)
+        + "; console.log(JSON.stringify(V.autoLevels(V.histogram(d, 4095), 4095)));",
+    )
+    assert theirs == got[2]

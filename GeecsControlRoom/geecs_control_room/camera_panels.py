@@ -16,6 +16,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import hashlib
+import json
+from pathlib import Path
+
 import yaml
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -36,20 +40,22 @@ def saved_panels(settings: Settings) -> list[dict[str, Any]]:
     """The experiment's panels by name, in name order: each one's title and cameras, or the reason it does not load."""
     folder = settings.experiment_dir / CAMERA_PANELS_FOLDER
     root = settings.configs_root.resolve()
-    out = []
-    for path in sorted(folder.glob("*.yaml")) if folder.is_dir() else []:
-        try:
-            if not path.resolve().is_relative_to(
-                root
-            ):  # as a screen file: never one outside the configs repo
-                raise ValueError("outside the configs repository")
-            panel = CameraPanel.from_path(path)
-        except (OSError, ValueError, yaml.YAMLError) as exc:  # ValidationError included
-            why = exc.errors()[0]["msg"] if isinstance(exc, ValidationError) and exc.errors() else str(exc).splitlines()[0]  # fmt: skip
-            out.append({"name": path.stem, "problem": why})
-            continue
-        out.append({"name": path.stem, **panel.model_dump(mode="json")})
-    return out
+    paths = sorted(folder.glob("*.yaml")) if folder.is_dir() else []
+    return [_panel_entry(path, root) for path in paths]
+
+
+def _panel_entry(path: Path, root: Path) -> dict[str, Any]:
+    """One panel file as the list has it: its name and what it says, or its name and why it does not load."""
+    try:
+        if not path.resolve().is_relative_to(
+            root
+        ):  # as a screen file: never one outside the configs repo
+            raise ValueError("outside the configs repository")
+        panel = CameraPanel.from_path(path)
+    except (OSError, ValueError, yaml.YAMLError) as exc:  # ValidationError included
+        why = exc.errors()[0]["msg"] if isinstance(exc, ValidationError) and exc.errors() else str(exc).splitlines()[0]  # fmt: skip
+        return {"name": path.stem, "problem": why}
+    return {"name": path.stem, **panel.model_dump(mode="json")}
 
 
 def cameras(settings: Settings) -> tuple[list[dict[str, Any]], str | None]:
@@ -66,10 +72,16 @@ def cameras(settings: Settings) -> tuple[list[dict[str, Any]], str | None]:
 OVERVIEW_BIN = 2
 
 
+def panel_version(found: dict[str, Any]) -> str:
+    """A saved panel's version as this Control Room's checkout has it: a digest of what it says, so the viewer sees a change."""
+    text = json.dumps(found, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
 def panel_tiles(
     settings: Settings, name: str
-) -> tuple[CameraPanel, list[dict[str, Any]]]:
-    """One saved panel and its tiles in order: each camera's label, its relay URL (``""``: none mapped) and why it cannot show, if it cannot.
+) -> tuple[CameraPanel, list[dict[str, Any]], str]:
+    """One saved panel, its tiles in order and its version: each tile's camera label, relay URL (``""``: none mapped) and why it cannot show, if it cannot.
 
     A name that is no saved panel is 404; a panel that does not load (or sits
     outside the configs repository) is 422 with why.
@@ -98,7 +110,7 @@ def panel_tiles(
                 "problem": why,
             }
         )
-    return panel, tiles
+    return panel, tiles, panel_version(found)
 
 
 def router(settings: Settings) -> APIRouter:
@@ -126,13 +138,14 @@ def router(settings: Settings) -> APIRouter:
 
     @r.get("/camera-panels/{name}", response_class=HTMLResponse)
     async def camera_panel_view(request: Request, name: str) -> HTMLResponse:
-        panel, tiles = panel_tiles(settings, name)
+        panel, tiles, version = panel_tiles(settings, name)
         context = {
             "panel": panel,
             "view": {
                 "name": name,
                 "title": panel.title,
                 "bin": OVERVIEW_BIN,
+                "version": version,
                 "tiles": tiles,
             },
             "rows": -(-len(tiles) // CAMERA_PANEL_COLUMNS),
@@ -141,5 +154,22 @@ def router(settings: Settings) -> APIRouter:
         return request.app.state.templates.TemplateResponse(
             request, "camera_panel_view.html", context
         )
+
+    @r.get("/camera-panels/{name}/version")
+    async def camera_panel_version(name: str) -> dict[str, Any]:
+        # the viewer's check that its panel is still the one it drew: 404 once it is gone; a panel that no longer
+        # loads says why (its window keeps what it drew, and says so)
+        # only this panel's file, read every 15 s by each open window (the list's own reading of it)
+        folder = settings.experiment_dir / CAMERA_PANELS_FOLDER
+        path = folder / f"{name}.yaml"
+        # the name exactly as a file of the folder has it (a case-insensitive disk would find "Amps" for amps.yaml)
+        if path.parent != folder or path.name not in {
+            f.name for f in folder.glob("*.yaml")
+        }:
+            raise HTTPException(
+                404, f"no camera panel {name!r} in {settings.experiment}"
+            )
+        found = _panel_entry(path, settings.configs_root.resolve())
+        return {"version": panel_version(found), "problem": found.get("problem")}
 
     return r
