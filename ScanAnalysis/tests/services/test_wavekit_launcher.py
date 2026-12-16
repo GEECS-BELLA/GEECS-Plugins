@@ -338,6 +338,13 @@ def test_the_worker_script_is_python_38(tmp_path):
     assert "from scan_analysis" not in source and "geecs_" not in source
 
 
+def test_the_engine_names_the_sensor_file_a_recipe_reads(tree):
+    read = engine(tree).files_read(types.SimpleNamespace(sensor_config=SENSOR))
+    assert read == (tree[2] / SENSOR,)
+    with pytest.raises(FileNotFoundError):
+        engine(tree).files_read(types.SimpleNamespace(sensor_config="other.dat"))
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="process groups are POSIX")
 def test_a_timeout_kills_the_launchers_whole_process_tree(tree, tmp_path):
     """Wine 9 starts the interpreter as a child of the launcher (start.exe /exec).
@@ -358,10 +365,3 @@ def test_a_timeout_kills_the_launchers_whole_process_tree(tree, tmp_path):
         )
     grandchild = int(pidfile.read_text())
     assert _gone(grandchild), f"grandchild {grandchild} outlived the timeout"
-
-
-def test_the_engine_names_the_sensor_file_a_recipe_reads(tree):
-    read = engine(tree).files_read(types.SimpleNamespace(sensor_config=SENSOR))
-    assert read == (tree[2] / SENSOR,)
-    with pytest.raises(FileNotFoundError):
-        engine(tree).files_read(types.SimpleNamespace(sensor_config="other.dat"))

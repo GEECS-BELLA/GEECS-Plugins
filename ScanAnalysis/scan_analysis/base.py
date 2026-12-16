@@ -31,7 +31,7 @@ from geecs_data_utils.scalar_files import (
     write_scalar_sidecar,
 )
 
-from scan_analysis.recipe_record import RECORD_SUFFIX, write_recipe_record
+from scan_analysis.recipe_record import RunRecord
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +95,7 @@ class RunOutcome(BaseModel):
     #: Nonfinite scalar values the successful units produced.
     nan_values: int = 0
     #: Products not written: a figure that did not render, a per-shot table,
-    #: sibling output, shot store or recipe record whose write failed.
+    #: sibling output, shot store or run record whose write failed.
     product_write_failures: int = 0
     #: Scalar writes that did not land: the sidecar or the s-file merge.
     scalar_write_failures: int = 0
@@ -497,28 +497,18 @@ class ScanAnalyzer:
         logger.info("Wrote scalar sidecar to %s", sidecar_path)
         return sidecar_path
 
-    def write_recipe_record(
-        self, document: "AnalysisDocument", engine_files: Iterable[Path] = ()
-    ) -> Optional[Path]:
-        """Save the recipe and commits behind this run, beside the scalar sidecar.
+    def new_run_record(self, document: "AnalysisDocument", **details) -> RunRecord:
+        """Make the record of the run in hand (:class:`RunRecord`), not yet on disk.
 
-        Called once the run has a result to write (a recipe run: at its first
-        success; a scalar job: once its columns are computed) and before any
-        output, so a run that fails outright leaves the record of the
-        results still on disk. A failure is logged and returns ``None``: it
-        never costs the run its results.
+        Named as the scalar sidecar is; ``details`` are the record's own
+        keyword arguments.
         """
-        sidecar = self.scalar_sidecar_path()
-        if sidecar is None:
-            return None
-        path = sidecar.with_name(sidecar.stem + RECORD_SUFFIX)
-        analyzer_id = getattr(self, "id", None) or self.device_name
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            return write_recipe_record(path, analyzer_id, document, engine_files)
-        except OSError as exc:
-            logger.warning("Recipe record %s not written: %s", path.name, exc)
-            return None
+        analyzer_id = (
+            getattr(self, "id", None)
+            or getattr(self, "_output_name", None)
+            or self.device_name
+        )
+        return RunRecord(Path(self.scan_path), analyzer_id, document, **details)
 
     def generate_limited_shotnumber_labels(self, max_labels: int = 20) -> np.ndarray:
         """Generate evenly spaced shot-number labels with an upper bound on count.

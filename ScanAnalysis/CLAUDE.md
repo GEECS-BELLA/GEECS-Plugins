@@ -23,7 +23,7 @@ scan_analysis/
   core_sink.py                     # legacy-named HDF5/PNG product writes under analysis/ScanNNN (+ parse_output_filename, their inverse); draw_product / draw_summary; per-shot sidecar tables beside the raw file; sibling outputs (magspec -interp/-interpSpec) beside the device folder; ShotStore (a measure's per-scan HDF5 of every shot's frame + extras)
   core_preview.py                  # the portal's previews of an unsaved recipe through the run's own calls (frame; a summary's layout over a few shots)
   core_analyzer.py                 # CoreScanAnalyzer: the one analysis route behind the ScanAnalyzer contract
-  recipe_record.py                 # what made a run's outputs: the whole recipe + the code and configs commits, one JSON per run
+  recipe_record.py                 # RunRecord: the history of what ran, one JSON per run (recipe, commits, outcome, shots and files written)
   route_compare.py                 # snapshot + compare two analysis trees (one equality rule); goldens on disk
   task_queue.py                    # Task claiming, heartbeat, YAML status system (run_task: one task)
   worker/                          # the analysis worker's job runner: jobs.py (Worker, a job = a group over a
@@ -259,7 +259,7 @@ serial one at 0 ulp. Every run also counts what it did into a fresh
 `run_analysis` resets it to `None` first, so an early return leaves none):
 units attempted, succeeded and failed, shots that failed to load, NaN
 values, product writes that did not land (`SavedProducts.failed`, a per-shot
-table, sibling output, shot store or recipe record), scalar writes that did not land (the
+table, sibling output, shot store or run record), scalar writes that did not land (the
 sidecar, a refused s-file merge) and fold errors. The rule a host applies
 lives beside the counts: `RunOutcome.verdict()` says `no_data` (no unit
 attempted), `failed` (none succeeded) or `done`, degraded when any of
@@ -637,27 +637,38 @@ its declared column names as the targets too: it computes every shot, so a
 value now NaN (a condition now unknown) replaces the old cell. A caller
 passing no targets keeps the old-cell-wins merge.
 
-## The recipe record
+## The run records
 
-Every recipe run and scalar-columns job that gets a result writes
-`analysis/ScanNNN/ScanNNN_<id>_recipe.json` beside its scalar sidecar
-(`recipe_record.py`, through `ScanAnalyzer.write_recipe_record`): the whole
-recipe with its defaults written out, the GEECS-Plugins commit (read at
-import, so a pull under a running service does not lend its commit to loaded
-code) and the commit of the configs tree that relative `table:` paths resolve
-against. It describes everything that run writes, s-file columns and per-shot
-tables included. It is written before any output: at a recipe run's first
-successful unit, or once a scalar job's columns are computed. So a run that
-finds no data or fails outright leaves the record of the results still on
-disk (a scalar job whose s-file merge is then refused has a new record and
-sidecar, and an old s-file until the rerun its error asks for). A rerun replaces it, and an output older than its `written` is an
-earlier run's. A service whose engine reads a file no repository holds names
-it through `files_read(measure)` and the record keeps its name and sha256:
-WaveKit's sensor `.dat`, never copied because it is also the licence. Not
-recorded: uncommitted edits in either checkout, and the contents of a
-background or table outside the configs tree. Nothing reads the record back;
-outputs from before it have none. A failed write is logged and, on a recipe
-run, makes the run degraded.
+Every recipe run and scalar-columns job that changes anything writes its own
+`analysis/ScanNNN/ScanNNN_<id>_recipe_<run id>.json` beside the scalar
+sidecar (`recipe_record.py`, whose docstring is the format). It is a history
+of what ran: results stay overwritable, records are only ever added. No run
+touches another's file and there is no "latest" pointer, since the names sort
+by start time.
+
+- **Contents**: the recipe as validated and its steps and measure as compiled
+  (registry defaults included), the GEECS-Plugins commit (read at import, so
+  a pull under a running service does not lend its commit to loaded code),
+  the configs tree's commit, the outcome, the shots written and blanked, the
+  columns, whether the s-file merge landed, and the output files. An engine
+  that reads a file no repository holds names it through
+  `files_read(measure)`: WaveKit's sensor `.dat`, recorded by name and sha256,
+  never copied because it is also the licence.
+- **What made a value**: the newest record, of any analyzer, with `sfile`
+  `written`, that column, and that shot written or blanked. Never file times:
+  every analyzer rewrites the s-file.
+- **Lifecycle**: on disk as `in_progress` before the run's first change, then
+  replaced whole (temporary file, rename) by its own later versions: before
+  and after the scalars, and at the end. A run that changes nothing leaves
+  none; one whose every unit failed after loading blanks cells, so it does.
+  A save that fails leaves the last version that landed; if that was the
+  final one, a recipe run is degraded.
+- **Not covered**: records from overlapping runs of one recipe are ordered by
+  start, not by who wrote last. A write that failed partway may leave a file
+  no record lists. The cached scan background is an input, not an output.
+  Uncommitted edits in either checkout do not show, inputs outside the
+  configs tree are known by path, and a run's environment (numpy, WaveKit,
+  Wine) is not recorded. Nothing reads the records back yet.
 
 ## Product output names are a consumed contract
 

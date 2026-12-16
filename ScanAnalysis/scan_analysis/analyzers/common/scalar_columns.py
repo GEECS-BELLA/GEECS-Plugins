@@ -53,6 +53,7 @@ from geecs_schemas.analysis.scalar import ScalarColumn, scalar_whitelist
 from geecs_schemas.restricted_expr import compile_expression
 
 from scan_analysis.base import DataUnavailableWarning, ScanAnalyzer
+from scan_analysis.recipe_record import RunRecord
 
 logger = logging.getLogger(__name__)
 
@@ -283,19 +284,15 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
             )
         updates = self.compute(self.auxiliary_data)
         names = [c.name for c in self.job.columns]
-        self.write_recipe_record(self.job)
-        # The sidecar first, like a recipe's scalars: it survives a
-        # regenerated s-file.
-        self.write_scalar_sidecar(updates)
-        # The job owns exactly its declared columns on every shot it
-        # computed: a value now NaN (an unknown condition) replaces the old
-        # cell, so the s-file says what the sidecar and the message say.
-        if self._merge_auxiliary_data(updates, key=KEY, targets=names) is None:
-            raise RuntimeError(
-                f"could not write {self.auxiliary_file_path} (locked or unreadable); "
-                "nothing was changed — run again"
-            )
-        self._write_labels()
+        record = self.new_run_record(self.job)
+        record.content["shots_written"] = [int(n) for n in updates[KEY]]
+        record.save(sfile="writing", columns=names)
+        try:
+            self._write(updates, names, record)
+        except BaseException as exc:
+            record.finish("failed", message=f"{type(exc).__name__}: {exc}")
+            raise
+        record.finish("done")
         counts = {
             name: int(np.isfinite(updates[name].to_numpy(dtype=float)).sum())
             for name in names
@@ -309,6 +306,26 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
             else "the s-file"
         )
         return [f"wrote {len(names)} column(s) to {target}: {detail}"]
+
+    def _write(
+        self, updates: pd.DataFrame, names: list[str], record: RunRecord
+    ) -> None:
+        """Write the sidecar, the s-file's columns and the labels."""
+        # The sidecar first, like a recipe's scalars: it survives a
+        # regenerated s-file.
+        record.wrote(self.write_scalar_sidecar(updates))
+        # The job owns exactly its declared columns on every shot it
+        # computed: a value now NaN (an unknown condition) replaces the old
+        # cell, so the s-file says what the sidecar and the message say.
+        record.content["sfile"] = "failed"
+        merged = self._merge_auxiliary_data(updates, key=KEY, targets=names)
+        record.content["sfile"] = "refused" if merged is None else "written"
+        if merged is None:
+            raise RuntimeError(
+                f"could not write {self.auxiliary_file_path} (locked or unreadable); "
+                "nothing was changed — run again"
+            )
+        record.wrote(self._write_labels())
 
     def _write_labels(self) -> Optional[Path]:
         """The condition columns' labels, beside the sidecar, rewritten every run.

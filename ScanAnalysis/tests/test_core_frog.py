@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import textwrap
 from functools import partial
 from pathlib import Path
@@ -170,11 +171,13 @@ def test_scalars_persist_and_each_shot_gets_its_legacy_lineout_table(
         for p in (scan.parent.parent / "analysis").rglob("*")
         if p.is_file()
     )
-    assert written == [
-        "Scan001/Scan001_Camera.txt",
-        "Scan001/Scan001_Camera_recipe.json",
-        "s1.txt",
+    (record,) = [name for name in written if "_recipe_" in name]
+    assert written == ["Scan001/Scan001_Camera.txt", record, "s1.txt"]
+    # and the run's record lists the tables written beside the raw shots
+    outputs = json.loads((scan.parent.parent / "analysis" / record).read_text())[
+        "outputs"
     ]
+    assert sum(name.startswith("scans/Scan001/") for name in outputs) == SHOTS
 
 
 def test_a_pooled_frog_run_writes_what_the_serial_run_writes(

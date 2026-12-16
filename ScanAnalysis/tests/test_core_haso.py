@@ -358,21 +358,34 @@ def test_save_false_stores_nothing_but_keeps_the_scalars(tmp_path, monkeypatch, 
     rows = pd.read_csv(analysis / "s12.txt", sep="\t")
     assert f"{DEVICE}_phase_rms" in rows.columns
     written = sorted(p.name for p in analysis.rglob("*") if p.is_file())
-    assert written == [
-        "Scan012_U_HasoLift.txt",
-        "Scan012_U_HasoLift_recipe.json",
-        "s12.txt",
-    ]
+    record = record_of(scan)
+    assert written == ["Scan012_U_HasoLift.txt", record["_name"], "s12.txt"]
+
+
+def record_of(scan: Path) -> dict:
+    """The one run record of a scan, its file name under ``_name``."""
+    (path,) = (scan.parent.parent / "analysis" / "Scan012").glob("*_recipe_*.json")
+    return {**json.loads(path.read_text()), "_name": path.name}
 
 
 def test_the_record_names_and_hashes_the_sensor_file(tmp_path, monkeypatch, helper):
     """The ``.dat`` is in no repository, so the record identifies it; it is never copied."""
     scan = run(monkeypatch, tmp_path, recipe())
-    folder = scan.parent.parent / "analysis" / "Scan012"
-    record = json.loads((folder / "Scan012_U_HasoLift_recipe.json").read_text())
+    record = record_of(scan)
     assert record["recipe"]["measure"]["sensor_config"] == SENSOR
     assert record["engine_files"] == {SENSOR: hashlib.sha256(b"licence").hexdigest()}
-    assert not list(folder.rglob("*.dat"))
+    assert not list((scan.parent.parent / "analysis").rglob("*.dat"))
+    store = f"analysis/Scan012/{DEVICE}/Array2DScanAnalyzer/{DEVICE}_wavefront.h5"
+    assert store in record["outputs"]
+
+
+def test_a_missing_sensor_file_does_not_cost_the_record(tmp_path, monkeypatch, helper):
+    def missing(self, measure):
+        raise FileNotFoundError("no such sensor")
+
+    monkeypatch.setattr(helper.Engine, "files_read", missing)
+    record = record_of(run(monkeypatch, tmp_path, recipe()))
+    assert record["recipe"]["device"] == DEVICE and "engine_files" not in record
 
 
 def test_a_pooled_run_stores_what_the_serial_run_stores(
@@ -414,14 +427,3 @@ def test_a_context_free_preview_cannot_build_the_engine():
 
     with pytest.raises(LookupError, match="no scan folder"):
         core_services.services_for(HasoSpec(sensor_config=SENSOR))
-
-
-def test_a_missing_sensor_file_does_not_cost_the_record(tmp_path, monkeypatch, helper):
-    def missing(self, measure):
-        raise FileNotFoundError("no such sensor")
-
-    monkeypatch.setattr(helper.Engine, "files_read", missing)
-    scan = run(monkeypatch, tmp_path, recipe())
-    folder = scan.parent.parent / "analysis" / "Scan012"
-    record = json.loads((folder / "Scan012_U_HasoLift_recipe.json").read_text())
-    assert record["recipe"]["device"] == DEVICE and "engine_files" not in record
