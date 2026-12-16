@@ -832,7 +832,7 @@ the role tables out of sight, every fold but Acquisition closed; it writes
 under the shared operator name, `device_writes.js` following the main
 page's changes through the `storage` event; the zoom buttons never move
 its window, only the operator and its Fit window do: shown there alone, it
-uses one resize request to fit the image at its current zoom. The rail width and
+uses one resize request to fit the image at its current zoom; after 1:1, or Fit window from a zoomed or panned view, the image stays centred at that zoom as the window changes (camera.js's `sizedAt`), until a pan, a wheel zoom, Fit or Hide controls. The rail width and
 header height stay fixed. Full screen (F) expands the image alone. Hide
 controls (H; `image-only` on <body>, never remembered) leaves the image
 alone filling the window. The image's edge (a layer above the canvas) and

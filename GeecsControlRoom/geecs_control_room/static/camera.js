@@ -14,7 +14,7 @@
   if (!P || !box) return;
   const $ = (id) => document.getElementById(id);
   const value = (role) => { const f = P.frame(role); return f ? f.value : undefined; };
-  const HOLD_MS = 2000, GRAB_PX = 9, EDGE_PX = 6;
+  const HOLD_MS = 2000, GRAB_PX = 9, EDGE_PX = 6, CLICK_PX = 4; // CLICK_PX: a press that moves less is a click, not a pan
   const storeKey = `geecs-control-room:${P.name}:display`;
 
   const viewport = $("viewport"), canvas = $("image"), ctx = canvas.getContext("2d");
@@ -96,7 +96,8 @@
     if (nw !== iw || nh !== ih) {
       iw = nw; ih = nh;
       hug();
-      if (!view.moved) fit();
+      if (sizedAt !== null) centredAt(sizedAt); // a held zoom stays centred on the new size
+      else if (!view.moved) fit();
     }
   }
 
@@ -106,6 +107,9 @@
   // A sized box (`sizedAt`, a zoom: 1 at 1:1, else the zoom Fit window found) is the image's size at that zoom
   // plus the fit margin, whatever the window (class `native`): the image panel
   // then scrolls sideways and the page down, so every pixel can be seen at 100 %.
+  // In the pop-out the box is the window's, never sized: there `sizedAt` only holds the zoom, the image kept
+  // centred at it through every resize (Fit window's, the window's corner) and a new frame size, until a pan,
+  // a wheel zoom, Fit (or a double click) or Hide controls.
   let sizedAt = null;
   function hug() {
     if (popout || !(iw > 0 && ih > 0)) return;
@@ -229,6 +233,7 @@
     // on the main page zooming out of a sized box puts the box back under the window, fitted; in the pop-out the
     // image zooms inside it, and Fit window then sizes the box (and the window) to the zoom
     if (sizedAt !== null && !popout && factor < 1) { toFit(); return; }
+    if (popout) sizedAt = null; // the zoom is the operator's now, about the pointer
     zoomAt(cx, cy, factor);
   }, { passive: false });
   viewport.addEventListener("pointerdown", (ev) => {
@@ -243,12 +248,16 @@
     showCursor(cx, cy);
     if (edit) return edit.move(...toImage(cx, cy));
     if (!drag) { viewport.style.cursor = crosshairAt(cx, cy) ? "move" : CURSORS[roiHandleAt(cx, cy)] || ""; return; }
+    // a pan only once the press has moved CLICK_PX: a click's jitter moves nothing and keeps a fitted or held view
+    if (!drag.panned && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < CLICK_PX) return;
+    drag.panned = true;
     view = { ...view, ox: drag.ox + ev.clientX - drag.x, oy: drag.oy + ev.clientY - drag.y, moved: true };
+    if (popout) sizedAt = null; // panned: a resize keeps the image where it was put
     draw();
   });
   const endDrag = (ev) => {
     if (edit) { (R.gestureEnds(ev.type) === "commit" ? edit.end : edit.cancel)(); edit = null; } // a cancelled gesture writes nothing
-    if (drag && overlaysOn() && ev.type === "pointerup" && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < 4 && performance.now() - drag.t < 400) {
+    if (drag && overlaysOn() && ev.type === "pointerup" && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < CLICK_PX && performance.now() - drag.t < 400) {
       const [ix, iy] = toImage(drag.cx, drag.cy).map(Math.floor);
       clearTimeout(clickTimer);
       clickTimer = setTimeout(() => clicks.forEach((f) => f(ix, iy)), 500);
@@ -263,16 +272,20 @@
   // 1:1 shows the whole image at 100 %: the box grows to the image's size (`sizedAt` 1, hug), the page or the
   // panel scrolling where the window is smaller. Fit, a double click (or, on the main page, zooming out) puts the
   // box back under the window and fits the image. Neither touches the window, in the pop-out either: its size is
-  // the operator's (the window's corner) and its Fit window's, on request.
+  // the operator's (the window's corner) and its Fit window's, on request. There 1:1 holds the image at 100 %,
+  // centred, as the window changes (`sizedAt`), so Fit window's larger window shows all of it.
   const popout = document.body.classList.contains("popout");
   function centredAt(scale) { view = { scale, ox: (vw - iw * scale) / 2, oy: (vh - ih * scale) / 2, moved: true }; draw(); }
   function toOne() {
-    if (popout) { centredAt(1); return; }
+    if (popout) { sizedAt = 1; resize(); return; }
     sizedAt = 1; hug(); resize(); // each reads the box's new size at once (resize), so the zoom is never worked out on the old one
   }
   function toFit() { sizedAt = null; hug(); view.moved = false; resize(); }
   function fitWindow() {
     if (!popout || !iw || !ih) return;
+    // A zoomed or panned image is held at its zoom, centred now and in the new window; an untouched one stays
+    // fitted, so it still follows the window (its corner, full screen) afterwards.
+    if (view.moved) { sizedAt = view.scale; centredAt(sizedAt); }
     const delta = R.windowFor(R.nativeBox(iw * view.scale, ih * view.scale),
       [viewport.clientWidth, viewport.clientHeight], [window.outerWidth, window.outerHeight],
       [screen.availWidth, screen.availHeight]);
@@ -289,7 +302,7 @@
   function imageOnly(on) {
     if (!popout) return;
     document.body.classList.toggle("image-only", on);
-    view.moved = false;
+    sizedAt = null; view.moved = false;
     resize();
     ($(on ? "show-controls" : "image-only") || {}).focus?.(); // keyboard and screen readers follow the way back
   }

@@ -313,7 +313,9 @@ camera). It has no Operator box: it writes under the name on the main
 page. The zoom buttons never move the window: size it by its corner, or
 zoom the image with the scroll wheel (or 1:1) to the size you want and
 press **Fit window** to fit the window around the image at that zoom, up
-to the available screen size. Use **Full screen** or **F** to fill the
+to the available screen size. After **1:1**, or Fit window on an image
+you had zoomed or panned, it stays centred at that zoom as the window
+changes, until you pan, zoom, press **Fit** or hide the controls. Use **Full screen** or **F** to fill the
 monitor with the image. Escape returns to the camera page.
 
 **Hide controls** (or **H**) in a pop-out leaves only the image, filling the
