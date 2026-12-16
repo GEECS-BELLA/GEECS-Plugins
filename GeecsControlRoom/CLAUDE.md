@@ -33,6 +33,8 @@ geecs_control_room/
                     /api/actions, …/{plan}/run, …/runs/{id}[/stop])
   setups.py         the setups page at /setups (templates/setups.html): the configurator links
                     (the chosen setup's, the experiment's setups); the list and runs are the pass-throughs above
+  camera_panels.py  the camera panels page at /camera-panels (templates/camera_panels.html): the experiment's
+                    panels from its configs checkout, its cameras (registry_cameras, each with whether a relay is mapped)
   device_pages.py   KINDS (kind word → family kind → template; `settables` the module's DB devices, family
                     kind None); `catalogue` the one registry join (every device with its kind word, None for
                     no page); `db_devices` the roster's DB devices; /device/{kind} the picker (the registry's
@@ -52,6 +54,8 @@ geecs_control_room/
   static/setup_runs.js   one page's client of the module's setups: the library, a run sent once,
                     each run polled until it ends, a stop; screen.js's action buttons and setups.js draw from it
   static/setups.js  the setups page's live half: one list, Apply (always asked once), the run step by step
+  static/camera_panels_rules.js  a panel's draft and document, what keeps it from saving, the picker's cap, the order, the tiles
+  static/camera_panels.js  the camera panels page's live half: the list, the picker, Save and Delete through the configurator's embed.js flows
   static/screen_rules.js, home_rules.js, directory_rules.js   the pages' rules, pure (verdict word,
                     misfit, value shown, bounds, outcome state; the home lists' words; the
                     directory's filter, row words and chip)
@@ -217,6 +221,26 @@ deploy/
   setup. Its configurator links (the chosen
   setup, the experiment's setups where a new one starts) are absent when
   no editor is configured.
+- **Camera panels are the configs repo's; this page picks, the configurator saves.**
+  `/camera-panels` (linked from the home's launcher) lists the experiment's
+  `camera_panels/*.yaml` (GEECS-Schemas `CameraPanel`; one that does not
+  load is listed with why) and offers its cameras (`registry_cameras`, the
+  same join as `catalogue`, each marked by whether `FRAME_RELAYS` maps it).
+  It never writes: the browser loads `<config editor>/static/embed.js` and
+  saves through its `saveFlow` / `deleteFlow` (the operator the git author,
+  the etag a 409 on a moved base, the create for a new name; the
+  configurator's gate refuses a panel naming no camera of the experiment).
+  The page draws at once from the server's list and loads `embed.js`
+  after it (a configurator that is down never freezes it); saving is
+  offered only once the configurator answers `/api/kinds`. A saved panel
+  opens from its API for its etag and `read_only`; without it the page
+  shows the checkout's copy (a file outside the configs root is listed as
+  a problem) and saves nothing. A save's or delete's answer that arrives
+  after another panel was chosen updates the list only; a create that
+  meets a name another console took loads that panel, no longer new; the
+  gate's refusal (a 422's errors) shows in its own line. The deployment lists this page's origin in the configurator's
+  `GEECS_CONFIGURATOR_CORS_ORIGINS`. The viewer that shows a panel is
+  #1669's next slice.
 - **Dense, like the panel it replaces.** When no group spans columns,
   each column packs its groups top to bottom in row order (a LabVIEW
   panel's layout; grid row tracks would leave gaps under short groups);
@@ -1087,7 +1111,7 @@ The optional read-only camera wall uses the direct GeecsFrameRelay v0.2 binned o
 | `GEECS_CONTROL_ROOM_TITLE` | the page title (default "Control Room") |
 | `GEECS_CONTROL_ROOM_SCANNER_URL` | the scanner as this process reaches it (the strip); unset: "not configured" |
 | `GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL` | the scanner link as the browser reaches it; unset: the above |
-| `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL`, `_TRANSPORT_URL` | the launcher's links (browser URLs); unset: a disabled entry. The config editor's is the configurator's home: its launcher entry opens on this experiment, and the launcher's Edit layout and a screen's Edit screen open `home.yaml` and the screen's file there (`Settings.editor_url`: links only, never its API) |
+| `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL`, `_TRANSPORT_URL` | the launcher's links (browser URLs); unset: a disabled entry. The config editor's is the configurator's home: its launcher entry opens on this experiment, and the launcher's Edit layout and a screen's Edit screen open `home.yaml` and the screen's file there (`Settings.editor_url`: links only, never its API from this process; the camera panels page's browser loads its `embed.js` and saves through it, which runs on this origin and so is trusted as the setting is) |
 
 ## Testing
 

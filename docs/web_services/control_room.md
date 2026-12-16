@@ -270,6 +270,35 @@ starts. Both are missing when the deployment has no configurator configured.
 
 ![The setups page with a run on step 3 of 6](assets/control_room_22_setups_running.jpg)
 
+## Camera panels
+
+A camera panel is a named set of up to eight cameras that the Control Room
+shows together, four to a row. Each experiment keeps its own panels, so one
+experiment's panels never appear in another's.
+
+**Camera panels** on the home's launcher opens the configuration page.
+- **Choose a panel:** pick a saved panel from the list, or **New panel…**. A
+  new panel needs a name (its file's name: letters, digits, `_`, `.` and `-`)
+  and a title.
+- **Pick cameras:** tick them in **Cameras**, which lists the experiment's
+  cameras. A camera marked **no relay** has no frame relay mapped, so its tile
+  will show it as unavailable. Once eight are ticked, the rest are greyed out.
+- **Order and labels:** set the order with the arrows, and give a tile a label
+  if its camera's name isn't what you want it to read. The tiles under the
+  list show the arrangement.
+- **Save:** name yourself in the header first. A save is a commit to the
+  configs repository through the configurator, with you as its author, the
+  same as a save in the configurator itself. A panel that names a device that
+  isn't one of the experiment's cameras is refused.
+- **If someone else saved first:** if the panel changed since you opened it,
+  nothing is saved and your edit stays on the page.
+- **Delete…** asks you to type the panel's name, then removes the file. It
+  stays in git's history.
+
+When the deployment has no configurator configured, the page lists the
+panels but saves nothing, and says so. Panels are planned to replace the
+camera alignment panel below.
+
 ## The camera alignment panel
 
 When enabled, **Camera panel** on the home page opens the configured camera overviews at

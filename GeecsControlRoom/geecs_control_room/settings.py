@@ -63,7 +63,8 @@ class Settings:
 
         A link and nothing more (``GEECS_CONTROL_ROOM_CONFIG_EDITOR_URL``, the
         configurator's home as the browser reaches it): the configurator draws,
-        saves and commits; this process never reads its API.
+        saves and commits; this process never reads its API (the camera panels
+        page's browser does: it saves through the configurator's embed.js).
         """
         base = self.links.get("config_editor", "").rstrip("/")
         if not base:

@@ -25,6 +25,7 @@ from geecs_web_theme.web import (
 
 from geecs_control_room.http_pool import reclaiming_transport
 from geecs_control_room import (
+    camera_panels,
     camera_wall,
     device_pages,
     home,
@@ -87,6 +88,7 @@ def create_app(
     app.include_router(screens.router(settings, device_pages.embedded))
     app.include_router(screens.action_router())
     app.include_router(setups.router(settings))
+    app.include_router(camera_panels.router(settings))
     app.include_router(home.router(settings, scanner))
     app.include_router(home.preset_router(settings))
     app.include_router(images.router(camera))
