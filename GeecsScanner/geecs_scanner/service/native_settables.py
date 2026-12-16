@@ -16,7 +16,10 @@ a set tolerance (a ``readback`` and a ``tolerance_by``): for a
 by), for an ``epics_motor`` — a per-axis family — its one such role, under
 each axis.  So a supply's ``current`` is written at ``current:SP`` and read
 back at ``current``; a motor axis ``m1`` at ``m1.VAL`` and ``m1.RBV``.
-Cameras and witnesses have no axes.
+Cameras and witnesses have no axes.  An axis's alias is the registry
+entry's (``aliases``, by axis), the native counterpart of the GEECS DB's
+per-instance ``variable.alias``, so a native axis sorts alias-first beside
+the DB's.
 
 Units are the record's ``EGU``, else the set role's ``units``; limits the
 role's own ``limits`` where the family gives them, else the record's — both
@@ -67,6 +70,7 @@ class NativeAxis:
     setpoint_pv: str
     units: Optional[str] = None  #: the set role's own, when the family gives them
     limits: Optional[tuple[float, float]] = None
+    alias: str = ""  #: the registry entry's short name for the axis; ``""`` when none
 
 
 def _set_role(family: Any, record: Optional[str]) -> Any:
@@ -116,6 +120,7 @@ def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
                     role_pv(prefix, under, role, write=True),
                     role.units,
                     role.limits,
+                    entry.aliases.get(variable, ""),
                 )
             )
     return axes
@@ -254,7 +259,7 @@ class NativeSettables:
                     "settable": True,
                     "variabletype": "numeric",
                     "choices": None,
-                    "alias": "",
+                    "alias": axis.alias,
                     "units": units,
                     "min": low,
                     "max": high,

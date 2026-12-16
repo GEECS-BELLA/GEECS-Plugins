@@ -693,8 +693,8 @@ discriminated by `kind`; `NativeDevices.devices` is unchanged; docgen follows.
 | kind | options | binds as |
 |---|---|---|
 | `aravis_camera` (built) | `trigger_source` | `NativeCamera` |
-| `epics_motor` (built) | `axes` | `NativeMotor`: one stock `Motor` per axis |
-| `setpoint_device` (built) | `settables` (timeout; the tolerance is the IOC's record), `readbacks`, `status` | `NativeSetpointDevice`: one confirm-on-readback Movable per settable |
+| `epics_motor` (built) | `axes`, `aliases` (display names by axis) | `NativeMotor`: one stock `Motor` per axis |
+| `setpoint_device` (built) | `settables` (timeout; the tolerance is the IOC's record), `readbacks`, `status`, `aliases` (display names by settable) | `NativeSetpointDevice`: one confirm-on-readback Movable per settable |
 | `array_detector` (built for `scope_contract`; `spectrometer_contract` refuses at open) | `trigger_source` (`external`: the trigger input, box-gated; `free_run`: the device's own clock, fly runs only), `template` (`scope_contract` default, `spectrometer_contract`); `scalars` not built | `NativeArrayDetector`: the camera's path over the driver's `SCOPE1:` records |
 | `sensor` (built) | `readbacks` (each a numeric readback role of the family), `template` (required: the kind has no default family; `ls455` the first; a wavefront sensor's `wfs_contract` too, its results as row columns) | `NativeSensor`: a setpoint device with no settables — each readback a row column `<device>-<record>` (s-file `Device record`), the `.scalars` view, a telemetry candidate; no scan axis, no setup target, nothing written |
 | `witness` (built) | `counter` (default `Counter1`), `domain` (default `main`) | `Witness`: recorded, never waited on — its count, stamp and epoch in each strict row; one per domain (`EVENT_SCHEMA.md`) |
