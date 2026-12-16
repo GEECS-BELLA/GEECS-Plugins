@@ -209,8 +209,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
             # included, so a one-bin scan is labelled the same way).
             plan = replace(plan, position_label=self.scan_parameter or "")
         self.last_plan = plan
-        saved = save_products(plan, self.spec, scan_folder)
-        record.wrote(*saved.files)
+        saved = save_products(plan, self.spec, scan_folder, record.wrote)
         self.outcome.product_write_failures += len(saved.failed)
         for note in saved.notes:
             logger.warning("%s: %s", self.device_name, note)
@@ -481,18 +480,17 @@ class CoreScanAnalyzer(ScanAnalyzer):
             return
         shot = outcome.loaded_shots[0]
         try:
-            path = write_shot_table(
+            write_shot_table(
                 measurement,
                 prepared.source.references[shot],
                 shot,
                 name,
                 prepared.file_numbers,
+                record.wrote,
             )
         except (OSError, ValueError) as exc:
             self.outcome.product_write_failures += 1
             logger.warning("Shot %s: %s table not written: %s", shot, name, exc)
-        else:
-            record.wrote(path)
 
     def _write_siblings(
         self,
@@ -514,19 +512,18 @@ class CoreScanAnalyzer(ScanAnalyzer):
             return
         shot = outcome.loaded_shots[0]
         try:
-            paths = write_sibling_outputs(
+            write_sibling_outputs(
                 outcome.measurement,
                 outputs,
                 prepared.source.references[shot],
                 shot,
                 self.spec.output_name or self.spec.device,
                 prepared.file_numbers,
+                record.wrote,
             )
         except (OSError, ValueError) as exc:
             self.outcome.product_write_failures += 1
             logger.warning("Shot %s: sibling outputs not written: %s", shot, exc)
-        else:
-            record.wrote(*paths)
 
     def cleanup(self) -> None:
         """Release the loaded s-file and the display list after a run."""

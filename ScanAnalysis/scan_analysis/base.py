@@ -448,6 +448,14 @@ class ScanAnalyzer:
 
         return self._merge_auxiliary_data(updates, key=key, targets=targets)
 
+    def _output_id(self) -> Optional[str]:
+        """What names this analyzer's own files under ``analysis/ScanNNN/``."""
+        return (
+            getattr(self, "id", None)
+            or getattr(self, "_output_name", None)
+            or self.device_name
+        )
+
     def scalar_sidecar_path(self) -> Optional[Path]:
         """Return the per-analyzer generated-scalar sidecar path, if available."""
         scan_path = getattr(self, "scan_path", None)
@@ -462,11 +470,7 @@ class ScanAnalyzer:
             logger.warning("No scan name set; skipping scalar sidecar write.")
             return None
 
-        analyzer_name = (
-            getattr(self, "id", None)
-            or getattr(self, "_output_name", None)
-            or self.device_name
-        )
+        analyzer_name = self._output_id()
         if not analyzer_name:
             logger.warning("No analyzer id set; skipping scalar sidecar write.")
             return None
@@ -503,12 +507,7 @@ class ScanAnalyzer:
         Named as the scalar sidecar is; ``details`` are the record's own
         keyword arguments.
         """
-        analyzer_id = (
-            getattr(self, "id", None)
-            or getattr(self, "_output_name", None)
-            or self.device_name
-        )
-        return RunRecord(Path(self.scan_path), analyzer_id, document, **details)
+        return RunRecord(Path(self.scan_path), self._output_id(), document, **details)
 
     def generate_limited_shotnumber_labels(self, max_labels: int = 20) -> np.ndarray:
         """Generate evenly spaced shot-number labels with an upper bound on count.

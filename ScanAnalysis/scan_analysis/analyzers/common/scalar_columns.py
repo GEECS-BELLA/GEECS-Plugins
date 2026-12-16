@@ -285,8 +285,12 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
         updates = self.compute(self.auxiliary_data)
         names = [c.name for c in self.job.columns]
         record = self.new_run_record(self.job)
-        record.content["shots_written"] = [int(n) for n in updates[KEY]]
-        record.save(sfile="writing", columns=names)
+        record.content["shots_written"] = [
+            # a row with no shot number is dropped by the writes below
+            int(n)
+            for n in pd.to_numeric(updates[KEY], errors="coerce").dropna()
+        ]
+        record.save(columns=names)
         try:
             self._write(updates, names, record)
         except BaseException as exc:
@@ -317,6 +321,7 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
         # The job owns exactly its declared columns on every shot it
         # computed: a value now NaN (an unknown condition) replaces the old
         # cell, so the s-file says what the sidecar and the message say.
+        record.save(sfile="writing")
         record.content["sfile"] = "failed"
         merged = self._merge_auxiliary_data(updates, key=KEY, targets=names)
         record.content["sfile"] = "refused" if merged is None else "written"

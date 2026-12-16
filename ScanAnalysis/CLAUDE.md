@@ -643,8 +643,8 @@ Every recipe run and scalar-columns job that changes anything writes its own
 `analysis/ScanNNN/ScanNNN_<id>_recipe_<run id>.json` beside the scalar
 sidecar (`recipe_record.py`, whose docstring is the format). It is a history
 of what ran: results stay overwritable, records are only ever added. No run
-touches another's file and there is no "latest" pointer, since the names sort
-by start time.
+touches another's file and there is no "latest" pointer: one analyzer's names
+sort by start time.
 
 - **Contents**: the recipe as validated and its steps and measure as compiled
   (registry defaults included), the GEECS-Plugins commit (read at import, so
@@ -654,7 +654,7 @@ by start time.
   that reads a file no repository holds names it through
   `files_read(measure)`: WaveKit's sensor `.dat`, recorded by name and sha256,
   never copied because it is also the licence.
-- **What made a value**: the newest record, of any analyzer, with `sfile`
+- **What made a value**: the newest record (by `started`), of any analyzer, with `sfile`
   `written`, that column, and that shot written or blanked. Never file times:
   every analyzer rewrites the s-file.
 - **Lifecycle**: on disk as `in_progress` before the run's first change, then
@@ -663,9 +663,12 @@ by start time.
   none; one whose every unit failed after loading blanks cells, so it does.
   A save that fails leaves the last version that landed; if that was the
   final one, a recipe run is degraded.
-- **Not covered**: records from overlapping runs of one recipe are ordered by
-  start, not by who wrote last. A write that failed partway may leave a file
-  no record lists. The cached scan background is an input, not an output.
+- **Outputs**: the sinks name each file to the record as its write begins
+  (their `wrote` argument), so an error partway hides none.
+- **Not covered**: records from overlapping runs that write the same columns
+  or files are ordered by start, not by who wrote last. A run killed among
+  its units may have written per-shot files its record does not list. A
+  scalar job's removal of its old labels file is not listed. The cached scan background is an input, not an output.
   Uncommitted edits in either checkout do not show, inputs outside the
   configs tree are known by path, and a run's environment (numpy, WaveKit,
   Wine) is not recorded. Nothing reads the records back yet.

@@ -22,7 +22,7 @@ from geecs_schemas.analysis.recipe import CameraInput
 from geecs_analysis.engine import stream
 from geecs_analysis.registry import SiblingOutput
 
-from scan_analysis import base, core_analyzer, recipe_record
+from scan_analysis import base, core_analyzer, core_sink, recipe_record
 from scan_analysis.base import DataUnavailableWarning
 from scan_analysis.core_analyzer import CoreScanAnalyzer
 from scan_analysis.config.diagnostic_factory import create_scan_analyzer
@@ -236,6 +236,7 @@ def test_a_run_that_dies_midway_leaves_its_record(scan, monkeypatch, document):
         run(document)
     (at_death,) = seen
     assert (at_death["state"], at_death["sfile"]) == ("in_progress", "writing")
+    assert at_death["counts"] is None and at_death["degraded"] is None
     assert at_death["shots_written"] == [1, 2, 3] and at_death["columns"]
     # this one did get to its handler
     (after,) = records(scan)
@@ -266,6 +267,77 @@ def test_the_record_is_there_before_the_first_output(scan, monkeypatch):
     assert [o for o in records(scan)[0]["outputs"] if o.startswith("scans/")] == [
         f"scans/Scan012/Camera-x/Scan012_Camera_{n:03d}.png" for n in (1, 2, 3)
     ]
+
+
+def test_a_run_killed_among_its_figures_says_the_cells_changed(scan, monkeypatch):
+    seen = []
+
+    def killed(*args, **kwargs):
+        seen.extend(records(scan))
+        raise RuntimeError("stands for the kill")
+
+    monkeypatch.setattr(core_analyzer, "save_products", killed)
+    with pytest.raises(RuntimeError, match="stands for the kill"):
+        run(level(5.0))
+    assert (seen[0]["state"], seen[0]["sfile"]) == ("in_progress", "written")
+    assert set(seen[0]["columns"]) < set(table(scan).columns)
+
+
+def test_a_product_error_hides_no_file_the_run_rewrote(scan, monkeypatch):
+    summaries = [{"kind": "average"}]
+    run(recipe(summaries=summaries))
+    products = {o for o in records(scan)[0]["outputs"] if "ScanAnalyzer/" in o}
+    assert any(name.endswith(".h5") for name in products)
+
+    def full(fig, path):
+        raise OSError("no space left")
+
+    monkeypatch.setattr(core_sink, "_save_figure", full)
+    with pytest.raises(OSError, match="no space left"):
+        run(recipe(summaries=summaries))
+    failed = records(scan)[1]
+    assert (failed["state"], failed["sfile"]) == ("failed", "written")
+    listed = {o for o in failed["outputs"] if "ScanAnalyzer/" in o}
+    # the data file, rewritten whole, and the figure that was begun
+    assert {Path(name).suffix for name in listed} == {".h5", ".png"}
+
+
+def test_a_failed_second_sibling_does_not_hide_the_first(scan, monkeypatch):
+    original = core_analyzer.measure_definition
+    outputs = (
+        SiblingOutput("-x", "frame", "png16"),
+        SiblingOutput("-y", "absent", "tsv"),
+    )
+    monkeypatch.setattr(
+        core_analyzer,
+        "measure_definition",
+        lambda spec: replace(original(spec), sibling_outputs=outputs),
+    )
+    run(recipe(measure={"kind": "none"}, scan={"save": False}))
+    (record,) = records(scan)
+    assert record["degraded"] and len(record["outputs"]) == 3
+    assert all(name.startswith("scans/Scan012/Camera-x/") for name in record["outputs"])
+
+
+def test_a_scalar_job_still_drops_a_row_without_a_shot_number(scan):
+    sfile = scan.parent.parent / "analysis" / "s12.txt"
+    rows = table(scan)
+    rows.loc[3] = [np.nan, 1, 4.0]
+    rows.to_csv(sfile, sep="\t", index=False)
+    run(ScalarJob.model_validate(JOB))
+    assert records(scan)[0]["shots_written"] == [1, 2, 3]
+    assert table(scan)["twice"].iloc[:3].tolist() == [2.0, 4.0, 6.0]
+
+
+def test_a_scalar_job_whose_table_fails_never_reached_the_sfile(scan, monkeypatch):
+    def full(self, updates):
+        raise OSError("no space left")
+
+    monkeypatch.setattr(base.ScanAnalyzer, "write_scalar_sidecar", full)
+    with pytest.raises(OSError, match="no space left"):
+        run(ScalarJob.model_validate(JOB))
+    (record,) = records(scan)
+    assert (record["state"], record["sfile"]) == ("failed", None)
 
 
 def test_a_refused_merge_is_not_a_written_value(scan, monkeypatch):

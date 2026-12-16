@@ -4,15 +4,15 @@
 run's scalar table. A run writes only its own file and none is ever replaced
 by another run, while results stay overwritable: the records say which run
 last wrote a value, they do not keep the old value. The run id is the UTC
-start time to the microsecond plus six random hex digits, so names sort by
-time and the last name is the latest run::
+start time to the microsecond plus six random hex digits, so one analyzer's
+names sort by time and the last is its latest run::
 
     {"format": 1,
      "run": "20261216T031415.092653Z-3f9a1c",
      "analyzer": "U_HasoLift",
      "started": "2026-12-16T03:14:15.092653+00:00", "finished": "...",
      "state": "in_progress" | "done" | "failed",
-     "degraded": false, "message": null, "counts": {...},
+     "degraded": false | null, "message": null, "counts": {...} | null,
      "code_commit": "<GEECS-Plugins commit>",
      "configs_commit": "<analysis-configs commit>",
      "recipe": {...},
@@ -27,14 +27,22 @@ time and the last name is the latest run::
 **Which run made a shot's s-file value:** the newest record whose ``sfile``
 is ``written`` and which lists the column in ``columns`` and the shot in
 ``shots_written`` or ``shots_blanked`` (the value is then missing). Look
-across analyzers: two recipes may share an output name. **Which run made a
-file:** the newest record listing it in ``outputs`` (relative to the day's
-folder). File times answer neither: every analyzer rewrites the s-file.
+across analyzers (two recipes may share an output name), newest by
+``started``. **Which run made a file:** the newest record listing it in
+``outputs``, relative to the day's folder; a file is listed as its write
+begins. File times answer neither: every analyzer rewrites the s-file.
+
+``sfile`` is ``null`` before the merge, ``refused`` when it changed nothing
+(the lock was held, the file unreadable), ``failed`` when it raised, so the
+cells may or may not have changed. ``degraded`` and ``counts`` are a recipe
+run's own verdict and counts, ``null`` where there is none: a run in
+progress, a scalar-columns job, ``degraded`` also when the run raised.
 
 The file is there before the run's first change, as ``in_progress``, and is
 replaced by its own later versions. One still ``in_progress`` with nothing
-running belongs to a run that died; with ``sfile`` ``writing`` it may or may
-not have changed the cells it lists.
+running belongs to a run that died. Its shots and outputs are only as far as
+the last save, so the run may have written more per-shot files than it
+lists; with ``sfile`` ``writing`` its cells may or may not have changed.
 
 ``recipe`` is the validated document and runs again as it is; ``resolved``
 is what its steps and measure were compiled to, registry defaults included
@@ -115,8 +123,8 @@ def _hashes(files: Iterable[Path]) -> dict[str, str]:
 class RunRecord:
     """One run's record: filled as the run goes, saved from its first change on.
 
-    Built once the run's inputs are loaded, so the configs commit is the one
-    they were read under. Nothing is written until :meth:`start` (or the
+    Built just after the run's inputs are loaded, so the configs commit is the
+    one they were read under unless a pull landed in between. Nothing is written until :meth:`start` (or the
     first :meth:`save`), which a run calls before its first change. A save
     that fails is logged and leaves the last version that landed: it never
     costs the run its results. :attr:`save_failed` is whether the last save
@@ -164,6 +172,9 @@ class RunRecord:
             "started": now.isoformat(timespec="microseconds"),
             "finished": None,
             "state": "in_progress",
+            "degraded": None,
+            "message": None,
+            "counts": None,
             "code_commit": CODE_COMMIT,
             "configs_commit": git_commit(root) if root is not None else None,
             "recipe": document.model_dump(mode="json"),
@@ -187,7 +198,7 @@ class RunRecord:
             self.save()
 
     def wrote(self, *paths: Optional[Path]) -> None:
-        """Add output files (``None``, a write that did not land, is skipped)."""
+        """Add output files; ``None`` (nothing was written) is skipped."""
         for path in paths:
             if path is None:
                 continue
