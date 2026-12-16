@@ -34,7 +34,7 @@ const ids = { viewport: el(), camera: el({ dataset: { relayUrl: "https://relay.t
 const observers = [];
 const size = (w, h) => { vw = w; vh = h; observers.forEach((f) => f()); };
 let drawn = null, clock = 0;
-const served = { transform: "None" }, writes = [], classes = new Set(["popout"]);
+const served = { transform: "None" }, writes = [], classes = new Set(["popout"]), timers = [];
 const page = { console, performance: { now: () => clock }, localStorage: { getItem: () => null, setItem() {} }, devicePixelRatio: 1,
   screen: { availWidth: 4000, availHeight: 4000 }, outerWidth: 500, outerHeight: 400, resizeBy: (dx, dy) => size(vw + dx, vh + dy),
   document: { hidden: false, fullscreenElement: null, body: el({ classList: { add() {}, remove() {}, toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) } }),
@@ -42,7 +42,7 @@ const page = { console, performance: { now: () => clock }, localStorage: { getIt
     querySelectorAll: (q) => (q.includes("data-crosshair") ? [el({ dataset: { crosshair: "1" } })] : []), addEventListener() {} },
   addEventListener() {}, ResizeObserver: class { constructor(f) { this.f = f; } observe() { observers.push(this.f); } },
   getComputedStyle: () => ({ getPropertyValue: () => "", maxHeight: "600px" }),
-  requestAnimationFrame() {}, setInterval() {}, setTimeout() {}, clearTimeout() {},
+  requestAnimationFrame() {}, setInterval() {}, setTimeout: (f) => timers.push(f), clearTimeout: (id) => { delete timers[id - 1]; },
   GeecsCameraRules: require(path.join(dir, "camera_rules.js")), GeecsScreenRules: {},
   GeecsFrameViewer: { ...globalThis.GeecsFrameViewer, create: () => ({ draw: (view) => { drawn = { ...view }; }, setFrame() {} }) },
   GeecsDevicePage: { name: "cam1", frame: (r) => (r in served ? { value: served[r] } : undefined), meta: () => ({}), entry: (r) => (r in served ? { writable: true } : undefined), view: () => ({ ok: true, roles: {} }), word: () => "unknown", on() {} },
@@ -103,6 +103,14 @@ for (const [name, where] of Object.entries(on)) {
   out[name].hidden = drag();
   click("show-controls"); out[name].back = drag();
 }
+// a click is told half a second late (a double click ruled out first): `told` counts those that reach the page
+let told = 0;
+page.GeecsCameraView.clicks.push(() => { told += 1; });
+const tell = () => { told = 0; timers.splice(0).forEach((f) => f()); return told; };
+tell();
+press(5, 5); release(5, 5); out.click = tell();
+click("image-only"); press(5, 5); release(5, 5); click("show-controls"); out.hiddenClick = tell();  // made while hidden
+click("image-only"); press(5, 5); click("show-controls"); release(5, 5); out.hiddenPress = tell();  // pressed while hidden
 console.log(JSON.stringify(out));
 """
 
@@ -152,3 +160,7 @@ def test_hidden_controls_leave_nothing_to_drag() -> None:
         assert got["shown"]["panned"] == 0 and got["shown"]["cursor"]
         assert got["midway"]["roles"] == []
         assert got["hidden"] == {"roles": [], "cursor": "", "panned": 20}
+    assert page["click"] == 1  # with the controls, a click reaches the lineouts
+    assert (
+        page["hiddenClick"] == page["hiddenPress"] == 0
+    )  # never late, once they are back

@@ -301,10 +301,12 @@
   // The pop-out's image-only mode: every control, reading and header out of sight, the image filling the window
   // (the layout changes, the resize observer refits). It lasts until the window closes: a pop-out always opens with
   // its controls. The image's edge then carries its state (camera_rules.js's imageEdge, judged with the frame rate).
-  // It is view-only: the overlays stay drawn, a press on one pans, and a drag under way when it starts writes nothing.
+  // It is view-only: the overlays stay drawn, a press on one pans, and a drag or a click under way when the
+  // mode changes, either way, is dropped (a click is told 500 ms late, so one made while hidden would write after).
   function imageOnly(on) {
     if (!popout) return;
     if (edit) { edit.cancel(); edit = null; }
+    clearTimeout(clickTimer); drag = null; viewport.classList.remove("panning");
     document.body.classList.toggle("image-only", on);
     sizedAt = null; view.moved = false;
     resize();
