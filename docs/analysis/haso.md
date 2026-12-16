@@ -242,7 +242,7 @@ the services box, and 12 peaked near 30 GB.
    `WaveKit/configs/` and add a row to the share README's registry: the
    HASO's serial, its camera's serial, its files.
 2. For a sensor an EPICS IOC serves, put its header in the IOC's HDF5 layout
-   (geecs-epics `docs/devices/haso.md`, "Which sensor took a frame"), from a
+   (`geecs-epics/docs/devices/haso.md`, "Which sensor took a frame"), from a
    `.himg` **that camera** recorded.
 3. Write a recipe naming the `.dat` in `sensor_config`; the engine
    refuses an image whose embedded serial is not the file's, so a wrong
