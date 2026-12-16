@@ -1,0 +1,42 @@
+{#
+  A camera panel's viewer, opened in a window of its own from the camera panels page: the panel's cameras as
+  tiles, four to a row, each its relay's overview with its label, its state in words and crosshair 1. The
+  bar on top selects a camera (a tile click, or the arrow keys, select it too), links its camera page (its
+  full 16-bit frame and every control) and holds its display: its colour map and white level, remembered
+  per camera in this browser, never written to the camera.
+  camera_panel_view.js draws it from the config below.
+#}{% extends "base.html" %}
+{% block title %}{{ panel.title }}{% endblock %}
+{% block body_class %} panel-view{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ root }}/static/camera_panel_view.css">{% endblock %}
+{% block body %}
+<main class="panel-view-main">
+  <header class="view-bar">
+    <strong class="view-title">{{ panel.title }}</strong>
+    <label class="field">Camera <select id="selected" aria-label="The selected camera"></select></label>
+    <label class="field">Colour map <select id="cmap"></select></label>
+    <label class="field level">White <input type="range" id="level" min="1" max="65535" aria-describedby="level-out"> <output id="level-out" class="mono"></output></label>
+    <label class="field auto" title="the white level from each frame (its 99.9th percentile)"><input type="checkbox" id="auto"> Auto</label>
+    <a class="btn sm ghost" id="camera-page" href="#" target="_blank" rel="noopener" title="The selected camera's page: its full 16-bit frame and every control">Camera page</a>
+    <span class="spacer"></span>
+    <a class="btn sm ghost" href="{{ root }}/camera-panels" target="_blank" rel="noopener" title="Change this panel's cameras on the camera panels page">Configure</a>
+  </header>
+  <div class="tiles" id="tiles" role="radiogroup" aria-label="The panel's cameras" style="grid-template-columns:repeat({{ columns }},minmax(0,1fr));grid-template-rows:repeat({{ rows }},minmax(0,1fr))">
+    {% for tile in view.tiles %}
+    <article class="tile" data-index="{{ loop.index0 }}" tabindex="-1" role="radio" aria-checked="false" aria-label="{{ tile.label }}" aria-describedby="tile-state-{{ loop.index0 }}">
+      <header><span class="label">{{ tile.label }}</span><span class="chip" data-state="unknown" id="tile-state-{{ loop.index0 }}"></span></header>
+      <div class="frame"><canvas aria-label="{{ tile.label }} camera image"></canvas></div>
+      <footer class="mono dim"></footer>
+    </article>
+    {% endfor %}
+  </div>
+</main>
+<script type="application/json" id="panel-view-config">{{ view | tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ root }}/theme/frame-viewer.js" defer></script>
+<script src="{{ root }}/static/camera_rules.js" defer></script>
+<script src="{{ root }}/theme/frame_relay_client.js" defer></script>
+<script src="{{ root }}/static/camera_panel_view_rules.js" defer></script>
+<script src="{{ root }}/static/camera_panel_view.js" defer></script>
+{% endblock %}

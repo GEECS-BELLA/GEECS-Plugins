@@ -26,6 +26,7 @@
       <div class="row">
         <button class="btn primary" type="button" id="save" disabled aria-describedby="why-not">Save</button>
         <button class="btn" type="button" id="delete" hidden>Delete…</button>
+        <button class="btn" type="button" id="open" disabled title="this panel in a window of its own, as it was last saved">Open</button>
         <span class="dim" id="why-not" aria-live="polite"></span>
       </div>
       {% if not config.api %}<p class="state-line" data-state="degraded">No configurator is configured for this Control Room, so panels can be looked at here but not saved.</p>{% endif %}

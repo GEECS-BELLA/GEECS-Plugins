@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import Any
 
 import yaml
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from geecs_schemas import (
     CAMERA_PANEL_COLUMNS,
@@ -62,6 +62,45 @@ def cameras(settings: Settings) -> tuple[list[dict[str, Any]], str | None]:
     return [{"name": n, "relay": n in settings.frame_relays} for n in names], None
 
 
+#: The binning the viewer asks of each camera's relay overview (the camera wall's and the camera page's).
+OVERVIEW_BIN = 2
+
+
+def panel_tiles(
+    settings: Settings, name: str
+) -> tuple[CameraPanel, list[dict[str, Any]]]:
+    """One saved panel and its tiles in order: each camera's label, its relay URL (``""``: none mapped) and why it cannot show, if it cannot.
+
+    A name that is no saved panel is 404; a panel that does not load (or sits
+    outside the configs repository) is 422 with why.
+    """
+    found = next((p for p in saved_panels(settings) if p["name"] == name), None)
+    if found is None:
+        raise HTTPException(404, f"no camera panel {name!r} in {settings.experiment}")
+    if "problem" in found:
+        raise HTTPException(
+            422, f"camera panel {name!r} does not load: {found['problem']}"
+        )
+    panel = CameraPanel.model_validate({k: v for k, v in found.items() if k != "name"})
+    known, problem = cameras(settings)
+    registered = {c["name"] for c in known}
+    tiles = []
+    for tile in panel.cameras:
+        why = problem or (
+            None if tile.camera in registered else "not a camera of this experiment"
+        )
+        url = settings.frame_relays.get(tile.camera, "") if why is None else ""
+        tiles.append(
+            {
+                "camera": tile.camera,
+                "label": tile.label or tile.camera,
+                "relay": url,
+                "problem": why,
+            }
+        )
+    return panel, tiles
+
+
 def router(settings: Settings) -> APIRouter:
     """The camera panels page."""
     r = APIRouter()
@@ -83,6 +122,24 @@ def router(settings: Settings) -> APIRouter:
         }
         return request.app.state.templates.TemplateResponse(
             request, "camera_panels.html", context
+        )
+
+    @r.get("/camera-panels/{name}", response_class=HTMLResponse)
+    async def camera_panel_view(request: Request, name: str) -> HTMLResponse:
+        panel, tiles = panel_tiles(settings, name)
+        context = {
+            "panel": panel,
+            "view": {
+                "name": name,
+                "title": panel.title,
+                "bin": OVERVIEW_BIN,
+                "tiles": tiles,
+            },
+            "rows": -(-len(tiles) // CAMERA_PANEL_COLUMNS),
+            "columns": min(len(tiles), CAMERA_PANEL_COLUMNS),
+        }
+        return request.app.state.templates.TemplateResponse(
+            request, "camera_panel_view.html", context
         )
 
     return r

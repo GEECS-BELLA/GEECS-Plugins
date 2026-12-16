@@ -20,6 +20,7 @@
   const C = JSON.parse(document.getElementById("camera-panels-config").textContent);
   const $ = (id) => document.getElementById(id);
   const NEW = "", EMBED_MS = 8000;
+  const root = document.body.dataset.root || "";
   const panelSel = $("panel"), nameIn = $("name"), titleIn = $("title"), saveBtn = $("save"), deleteBtn = $("delete");
   const operator = $("operator"), result = $("result"), errorsOut = $("errors");
   const query = "?experiment=" + encodeURIComponent(C.experiment);
@@ -140,12 +141,20 @@
     nameIn.value = draft.name; nameIn.disabled = !writable;
     titleIn.value = draft.title; titleIn.disabled = !writable;
     deleteBtn.hidden = isNew || !writable;
+    // Open shows the panel as saved: a new panel, or one that does not load, has nothing to show yet
+    const stored = saved.get(draft.name);
+    $("open").disabled = isNew || !stored || !!stored.problem;
     drawCameras(); drawChosen(); drawTiles(); drawWhyNot();
   }
 
   nameIn.addEventListener("input", () => { draft.name = nameIn.value.trim(); drawWhyNot(); });
   titleIn.addEventListener("input", () => { draft.title = titleIn.value; drawWhyNot(); });
   panelSel.addEventListener("change", () => open(panelSel.value));
+  // the viewer, one window per panel (a second Open brings that window back), sized for two rows of four
+  $("open").addEventListener("click", () => {
+    const w = window.open(`${root}/camera-panels/${encodeURIComponent(draft.name)}`, `camera-panel-${draft.name}`, "popup,width=1400,height=820");
+    if (w) w.focus();
+  });
 
   // ---- Save and Delete: the configurator's flows, wired once embed.js has loaded and the configurator answers
   function wire() {

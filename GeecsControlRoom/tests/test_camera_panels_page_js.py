@@ -54,12 +54,12 @@ const stand_in = {
 };
 const page = { console, JSON, Promise, setTimeout, clearTimeout, CSS: { escape: (s) => s },
   GeecsOperator: { get: () => "Tester", set() {} }, GeecsCameraPanelRules: require(process.argv[1].replace("camera_panels.js", "camera_panels_rules.js")),
-  document: { activeElement: null, getElementById: byId, createElement: el, querySelector: () => null, head: { append(s) { scripts.push(s); } } } };
+  document: { activeElement: null, body: { dataset: { root: "" } }, getElementById: byId, createElement: el, querySelector: () => null, head: { append(s) { scripts.push(s); } } } };
 page.window = page;
 const ctx = vm.createContext(page);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
-const view = () => ({ panel: byId("panel").value, title: byId("title").value, nameShown: !byId("name-field").hidden, saveOff: byId("save").disabled,
+const view = () => ({ panel: byId("panel").value, title: byId("title").value, nameShown: !byId("name-field").hidden, saveOff: byId("save").disabled, openOff: byId("open").disabled,
   errors: byId("errors").textContent, options: byId("panel").children.map((o) => o.textContent) });
 (async () => {
   const out = { before: view() };                       // embed.js not loaded yet: nothing may be saved
@@ -174,3 +174,9 @@ def test_two_saves_in_flight_each_answer_is_its_own_presss() -> None:
         page["after_other"]["sent"]["etag"] == "etag-other-2"
     )  # other's own answer, not amps'
     assert "Other, renamed (other)" in page["after_other"]["options"]
+
+
+@needs_node
+def test_open_is_offered_for_a_saved_panel_only() -> None:
+    page = _run([["look", "saved"], ["choose", ""], ["look", "new"]])
+    assert page["saved"]["openOff"] is False and page["new"]["openOff"] is True
