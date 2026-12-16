@@ -58,6 +58,12 @@ carries the mechanics.
    block, `deploy/site.env.example`, or an `analyzers/<Experiment>/`
    package, flag it in the PR body with where the value should live
    (`site.env` or `config.ini`). Instruction, not a hook.
+   Also an **agent-surface check**: if the diff renames, removes or
+   changes the meaning of a scanner, portal, plotter or logbook route, a
+   preset field or a native device's PVs, say in the PR body what an
+   agent loses (GEECS-MCP's tools; htu-assistant's skills, which a daily
+   check compares against the live services) and fix GEECS-MCP in the
+   same PR. A changed *meaning* is the case no test catches.
 3. **Version + CHANGELOG: bump only if this PR is the one being
    deployed or tagged; otherwise none** (root CLAUDE.md § "Release &
    Versioning"). A release PR runs `poetry version patch|minor` in each

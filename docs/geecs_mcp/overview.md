@@ -1,7 +1,8 @@
 # GEECS MCP Server — overview
 
-!!! note "Paused"
-    Development paused until the foundational work is complete.
+!!! note "Maintenance only"
+    No new features until the foundational work is complete, but kept
+    working: its contract tests gate merges.
 
 **GEECS-MCP** is the GEECS server for AI agents: the entry point for
 every write OSPREY's htu-assistant makes to the machine, and the reads a

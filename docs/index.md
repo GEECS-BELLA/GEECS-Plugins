@@ -107,7 +107,7 @@ flowchart TB
 | Applications | GEECS-DataPortal, GeecsLogbook, GeecsConfigurator, GEECS-Interlocks | [Data Portal](web_services/data_portal.md) · [Logbook](web_services/logbook.md) · [Configurator](web_services/configurator.md) · [Interlocks](web_services/interlocks.md) |
 | Control views | GeecsCanopy, GeecsScreens, GeecsControlRoom | [Control screens](web_services/screens.md) · [Control Room](web_services/control_room.md) · [Authoring](geecs_canopy/authoring.md) |
 | Platform | deployment, GeecsArchiver, the site profile | [Fleet map](platform/fleet_map.md) · [Site profile](platform/site_profile.md) |
-| Agents | GEECS-MCP (paused), skills | [MCP server](geecs_mcp/overview.md) · [Skills](skills/overview.md) |
+| Agents | GEECS-MCP (maintenance), skills | [MCP server](geecs_mcp/overview.md) · [Skills](skills/overview.md) |
 
 The [data-flow map](sites/data_flow/index.html) draws the whole picture on
 one page.
