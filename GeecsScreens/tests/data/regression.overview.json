@@ -43,6 +43,11 @@
       "label": "Channels",
       "screen": "channel-availability",
       "camera": false
+    },
+    {
+      "label": "Profile",
+      "screen": "dense-setpoints",
+      "camera": "BenchProfile"
     }
   ]
 }

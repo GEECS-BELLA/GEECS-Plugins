@@ -52,6 +52,22 @@ export async function loadOverview(path, watch = () => {}) {
     for (const id of components) children.push({ id, ...await panel(id) });
     panels[name] = { title, components: children };
   }
+  const cameras = new Set(overview.elements.map(e => e.camera).filter(Boolean));
+  function hasCompanionCamera(node) {
+    return (node.type === 'geecs-frame-viewer' && cameras.has(node.props.camera)) ||
+      node.children?.some(hasCompanionCamera);
+  }
+  if (cameras.size) {
+    for (const element of overview.elements.filter(e => e.screen && e.camera !== false)) {
+      const visible = element.group ? overview.elements.filter(e => e.group === element.group) : [element];
+      for (const member of visible) {
+        const panel = panels[member.screen];
+        if ((panel.components ?? [panel]).some(p => hasCompanionCamera(p.screen.root))) {
+          throw new Error(element.label + ': set camera to false to avoid opening a second viewer for the same camera');
+        }
+      }
+    }
+  }
   return { overview, panels };
 }
 
