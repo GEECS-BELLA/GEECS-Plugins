@@ -1,0 +1,58 @@
+/* The HASO page (device_haso.html): the notices, the view choice, the map with its colour bar, the lines through
+   the chosen point. The rail and the readings are the camera page's compact ones (camera.css), the grid every
+   device page's (device.css). Tokens only (GeecsWebTheme's guard). */
+.kit .device[data-kind="haso"]{max-width:none}
+/* the camera's groups sit in the rail's own flow; whose they are is the wrapper's alone to say */
+.kit .haso .of-camera{display:contents}
+.kit .haso .shared{font-size:12px;margin:0;max-width:42ch;flex:0 1 auto}
+@media (max-width:900px){.kit .haso .shared{flex:1 1 100%;max-width:none}}
+.kit .haso .panel-rail .hint:empty{display:none}
+.kit .haso .panel-rail .group>.row+.row{margin-top:8px}
+.kit .haso .panel-rail .group>.hint{margin-top:6px}
+.kit .haso .readings{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}
+/* a row a switch in LIFT's and the pupil's groups (their labels are sentences), and text readings full width */
+.kit #camera.haso[data-compact] .panel-rail :is([data-title="LIFT"],[data-title="Background and reference"]) .field{width:calc(50% - 4px)}
+.kit #camera.haso[data-compact] .panel-rail .field:has(>label>input[data-role="lift_follow"]),
+.kit #camera.haso[data-compact] .panel-rail .field:has(>label>input[data-role="pupil_enable"]),
+.kit #camera.haso[data-compact] .panel-rail .field:has(>input[data-role="grab_frames"]){width:100%}
+.kit #camera.haso[data-compact] .panel-rail .field:has(>[data-ro$="_taken"]){width:100%}
+/* a switch and its words on one line */
+.kit .haso .panel-rail .field>label:has(>input[type="checkbox"]){display:flex;align-items:center;gap:6px;min-height:1.6em}
+.kit .haso .panel-rail details.group.fold{padding:0 8px 8px}
+/* the last write's outcome stays in sight, at the window's foot: the rail is longer than the window, and a drag is on the map */
+.kit .haso #write-out:not(:empty){position:fixed;left:16px;bottom:12px;z-index:2;max-width:min(64ch,calc(100vw - 32px));padding:8px 12px;background:var(--surface);border:1px solid var(--rule);border-radius:var(--r)}
+.kit .device[data-kind="haso"]{padding-bottom:56px}
+.kit .haso .panel-rail .ro{font-size:12px;overflow-wrap:anywhere}
+/* Notices: what is wrong and what to do, above the numbers. A dot and words; the wash is its state's. */
+.kit .haso .notices{display:flex;flex-direction:column;gap:6px}
+.kit .haso .notices:empty{display:none}
+.kit .haso .notice{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:2px 8px;padding:8px 12px;border-radius:var(--r);background:var(--surface-2)}
+.kit .haso .notice>span:last-child{grid-column:2;max-width:80ch}
+.kit .haso .notice>span:last-child:empty{display:none}
+.kit .haso .notice[data-state="failed"]{background:var(--crit-soft)}
+.kit .haso .notice[data-state="failed"] b{color:var(--crit)}
+.kit .haso .notice[data-state="degraded"]{background:var(--warn-soft)}
+.kit .haso .notice[data-state="degraded"] b{color:var(--warn)}
+.kit .haso .view-pick{gap:8px 16px}
+.kit .haso .view-pick .seg{flex-wrap:wrap}
+.kit .haso .view-pick .seg[hidden]{display:none}
+.kit .haso .panel.map header .hold{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+.kit .haso .panel.map header .hold[hidden]{display:none}
+/* what the map is of has a line of its own, always there: its words come and go and the map stays where it is */
+.kit .haso .panel.map header .mono{order:1;flex:1 0 100%;line-height:22px;min-height:22px}
+@media (max-width:900px){.kit .haso .panel.map header .mono{min-height:44px}}
+@media (max-width:480px){.kit .haso .panel.map header .mono{min-height:66px}}
+.kit .haso .panel.map header .chip{margin-left:auto}
+/* The map and its bar side by side; a pane with words covers both, so a state never moves the page. */
+.kit .haso .stage{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 72px;background:var(--surface-2)}
+.kit .haso .stage .viewport{border-radius:0;height:min(62vh,calc(100vh - 300px))}
+.kit .haso .stage .viewport.blank{cursor:default}
+.kit .haso .colour-bar{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:6px;padding:12px 6px;font-size:11px;text-align:center;color:var(--slate)}
+.kit .haso .colour-bar[hidden]{display:none}
+.kit .haso .colour-bar i{display:block;width:16px;height:100%;margin:0 auto;border-radius:2px}
+.kit .haso .stage>.state{position:absolute;inset:0;border:0;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.kit .haso .stage>.state[hidden]{display:none}
+.kit .haso .stage>.state .m{max-width:64ch}
+.kit .haso .lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--gap)}
+.kit .haso .line-plot{width:100%;height:180px}
+.kit .haso .alarms-line{color:var(--crit);font-size:11.5px}

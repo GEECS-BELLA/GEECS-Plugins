@@ -130,7 +130,7 @@ the experiment's registry knows (`native_devices.yaml` and
 the module serves, not a chosen few: the launcher above is the curated
 layer, the directory is the complete one. Devices are grouped by the page
 that draws them (camera, trace, motor, supply, sensor, live analysis, loop,
-wavefront, settables); each
+wavefront, haso, settables); each
 group's heading opens that kind's picker, and each device's name opens its
 page. A row gives the device's family, the module's word for it (the same
 words as the lists above), the IOC that serves it, and that IOC's
@@ -502,6 +502,46 @@ A map is read about once a second while it is on screen, and not at all
 while the tab is hidden or the spot field is showing. While a map is on
 screen the page stops asking for camera frames; they start again when you
 choose **Spot field**. Nothing in these views writes to the sensor.
+
+## The HASO page
+
+An Imagine Optic HASO has a page of its own under **haso** in the device
+directory (`/device/haso/<name>`). It opens on the **processed phase**, live.
+
+![The HASO page in the light theme, on a simulated sensor: the settings on the left, the numbers, the processed phase with the pupil's box, and the two lines through the chosen point](assets/control_room_50_haso_light.png)
+
+- **View** picks what the map shows: the processed phase (after the
+  reference, the pupil and what is removed), the raw phase, the intensity,
+  the slopes in x and y, or the camera's **raw spots**.
+- **Live / LIFT**: LIFT is finer (680 × 504 points against 170 × 126) and
+  takes several seconds. Press **Compute LIFT**; the page counts the seconds
+  and shows it when it is done, and the live map goes on meanwhile. The
+  choice says which shot it is of. **Keep recomputing** goes on to the
+  newest shot each time. A map computed before the last change of a setting
+  says "with earlier settings". A sensor without LIFT has none of this.
+- **Pupil**: tick *use only this area*, then type its four edges in
+  millimetres (Enter writes) or drag the box, its edges or its corners on
+  the map. Nothing is written until you let go.
+- **Remove from the phase**: tilts, curvature, astigmatisms.
+- **Background and reference**: *Grab* averages the next frames (*frames per
+  grab*), *use* applies it, *Clear* forgets it; its state and when it was
+  taken are beside it.
+- **Click the map** to choose the point the two lines below run through. Scroll
+  to zoom, drag to pan when zoomed, double-click for the whole sensor.
+  **Hold scale** keeps the colours as they are.
+
+The settings are **shared**: they change for everyone on the page, and stay
+when you leave it. They never change how a scan is analysed. **Acquisition**
+(exposure, gain, trigger) is the camera's own and does change what a scan
+saves, so it is refused while a scan holds the camera, and the page says so.
+
+When something is wrong a notice says what, above the numbers: too bright (with
+the percent saturated), no light, no wavefront on this frame (with the
+analysis's own reason), the analysis not running while the camera is, the
+camera stopped or not answering. A frame with no wavefront is said in the map's
+place; the last map is never left up as if it were this one.
+
+![The same page in the dark theme, too much light on the sensor](assets/control_room_51_haso_bright_dark.png)
 
 ## The trace page
 

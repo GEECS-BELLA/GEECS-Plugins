@@ -83,6 +83,11 @@ geecs_control_room/
                     (device_rail.js) from the family's `panel`, the plot (Plotly through the theme's plot.js: one trace per
                     channel, decimated to the plot's width, linear/log, the viewer's window = Plotly's x
                     range, and average); the rules reuse camera_rules.js's
+  maps.py           a live wavefront's map (/api/devices/{name}/map?of=<role>: one array, float32 LE gzip framed, its
+                    grid and shot in headers, held while its frame's id and analysis time are the same, ETag/304;
+                    § "The HASO page" below), over CA through Images' cache
+  static/haso.js, haso_rules.js, haso.css   the HASO page (device_haso.html): a live wavefront and its sensor's
+                    camera, two devices under one rail; the maps on the theme's frame viewer, the pupil's box, LIFT
   samples.py        a live analysis's sample (/api/devices/{name}/sample: role `sample` (`Sample_RBV`) with its
                     stamp, named by role `sample_layout`, and role `stream` with the roster device it comes from
                     (`source_of`: the longest roster `prefix` beginning it), JSON, held SAMPLE_HOLD_S, shared;
@@ -518,6 +523,71 @@ byte, and a camera's page never loads any of it and renders as it did
   lineouts section, the route's JSON through the rules, `camera_controls.js`
   without `#plots`, and `camera.js` over the theme's `deviceView` releasing
   the lease under a map, in `test_wavefront_maps.py`.
+
+## The HASO page
+
+`/device/haso/<name>` (`device_haso.html`, family kind `live_wavefront`): an
+Imagine Optic HASO, with LIFT or without. **One sensor, two IOCs, two
+prefixes**: the page's device is the live wavefront
+(`GeecsLiveAnalysis/WAVEFRONT_CONTRACT.md`), and the sensor's camera is the
+device its panel row's `camera` names.
+
+- **The camera is another device of the page, never a second identity.**
+  `GeecsDevicePage.other` reads it on the page's socket; its Acquisition
+  group and readings are its own family's panel, read when the page is drawn
+  as a screen's group widget is (`embedded`: a camera the module does not
+  give is a pane with words, and the rest draws); every element of it sits
+  under `data-of="camera"`. One `device_rail.js` serves both devices by its
+  `for(el)` (a screen's way), and each writes through its own
+  `device_writes.js`: the run lock, the bounds and the outcome words are the
+  module's, as on every page. A run-locked control is drawn enabled, the
+  camera page's rule, and a notice says a scan holds the sensor.
+- **A map is asked alone, and sent only when it changed.** `/map?of=<role>`
+  (`maps.py`), once a second while that map shows and the tab is visible,
+  `If-None-Match` the one held. Its tag is the frame's id, its settings'
+  revision **and** the analysis's time: LIFT asked twice about one frame,
+  under new settings, leaves the first as it was. The shot and the settings a
+  map is labelled with are its response's (`X-Map-Shot`, `X-Map-Revision`),
+  never Hare's, which may be a frame ahead; "with earlier settings" and
+  LIFT's numbers are judged by them. A read between a map's post and its id's
+  carries the id before, until the next one a second later. `/arrays` has none of the maps (`read: never`): ten of them as JSON
+  a second is tens of megabytes.
+- **Never a wrong picture.** After a change of view, of Live / LIFT or a
+  hidden tab, a map held is shown only once the IOC has been asked again; a
+  map with no value in any cell is the pane's words (the light, else the
+  IOC's `LastError_RBV`), a refusal the route's. While the analysis is stopped the last map
+  stays with the module's `stale` beside it and a notice above.
+- **Drawn in millimetres by `frame-viewer.js`**, the scale `plot.js`'s, the
+  range and Hold `wavefront_maps_rules.js`'s (signed about zero, the light
+  from zero); the lines through the chosen point are Plotly's. The maps
+  share one zoom, live and LIFT alike, since both cover the sensor.
+- **The pupil's box** is the four edge records, drawn while the pupil is on.
+  A drag of an edge, a corner or (unzoomed) the box is the viewer's until
+  release, then one list of the edges it holds that moved (another viewer may
+  have moved the others meanwhile: they are not written), in hundredths of a
+  millimetre and never past `width` / `height`; a cancelled gesture writes
+  nothing; a refusal puts the box back. It is **not drawn on the raw
+  spots**: the maps' grid does not span the camera's whole frame, and no
+  record says where it starts.
+- **The raw spots** are the camera host relay's frames (the overview, or
+  full resolution when ticked), leased only while they show, with the
+  relay frame's number and age beside them: an old one is "held frame",
+  whatever the camera counts.
+- **LIFT**: its state, how long this one has run beside how long the last
+  took, and its choice named by the shot of its map. The viewer whose
+  Compute was accepted is shown it when it is done; nobody else's view moves.
+  A new result ends a run (`liftStep`): kept recomputing, the Idle between
+  two lasts a millisecond and is not seen. A device
+  that omits the `lift_` roles has none of it, in markup or script.
+- **The notices** (`haso_rules.notices`) put the verdicts and the IOCs' own
+  records into words: they decide no state of their own, say the light only
+  of an analysis that is live, and claim nothing while a verdict is
+  `unknown`.
+- **Shared, and no recipe's.** The wavefront's settings are the IOC's, so
+  every viewer's; the page says so. Nothing here reads or writes a recipe.
+- **Rules with rows**: `test_haso_rules_js.py` (and `haso.js` itself over a
+  fake page: the box written once on release, the tag, the pane, the lease),
+  `test_maps.py`, `test_haso_page.py` (over GeecsCanopy's own module).
 
 ## The raw frame
 

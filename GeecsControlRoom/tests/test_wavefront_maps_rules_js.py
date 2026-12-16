@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from geecs_web_theme import static_dir
+
 from geecs_control_room.images import CA_TIMEOUT_S
 from tests._node import call_all, needs_node, run
 
@@ -16,7 +18,9 @@ ROWS_W = [[0.5, None, -0.25], [0.0, 1.5, -2.0]]
 ROWS_L = [[10.0, 0.0, 30.0], [40.0, None, 60.0]]
 NO_FIT = [[None, None, None], [None, None, None]]
 DARK = [[0.0, 0.0, 0.0], [0.0, None, 0.0]]
-COLOURS = {"below": "<below>", "neutral": "<neutral>", "above": "<above>", "light": "<light>"}  # fmt: skip
+# the theme's two scales (plot.js's colourscale; GeecsWebTheme/tests/test_plot_js.py)
+DIVERGING = [[0, "<below>"], [0.5, "<neutral>"], [1, "<above>"]]
+SEQUENTIAL = [[0, "<neutral>"], [1, "<light>"]]
 THEME = {"xaxis": {"tickfont": {"color": "<muted>"}, "title": {"font": {"color": "<title>"}}, "tickcolor": "<rule>"}}  # fmt: skip
 PLAIN = {"exponentformat": "none", "hoverformat": ".5~g"}
 READ = {"nx": 3, "ny": 2, "pitch": 150}
@@ -77,9 +81,6 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ("axes: mm from the centre, y down the rows", "axes", [4, 3, 150], {"x": [-0.225, -0.075, 0.075, 0.225], "y": [-0.15, 0, 0.15], "step": 0.15, "units": "mm", "xTitle": "x (mm)", "yTitle": "y (mm)"}),
     ("axes: no pitch, the lenslet index", "axes", [2, 2, None], {"x": [0, 1], "y": [0, 1], "step": 1, "units": "", "xTitle": "lenslet column", "yTitle": "lenslet row"}),
     ("axes: a pitch of zero is no pitch", "axes", [2, 1, 0], {"x": [0, 1], "y": [0], "step": 1, "units": "", "xTitle": "lenslet column", "yTitle": "lenslet row"}),
-    # the colour scales, from the theme's colours
-    ("scale: the wavefront diverges about a neutral middle", "colourscale", ["wavefront", COLOURS], [[0, "<below>"], [0.5, "<neutral>"], [1, "<above>"]]),
-    ("scale: the light runs from the neutral to one hue", "colourscale", ["intensity", COLOURS], [[0, "<neutral>"], [1, "<light>"]]),
     ("view: a map the page offers", "viewOf", ["intensity", ["wavefront", "intensity"]], "intensity"),
     ("view: one it does not offer is the spot field", "viewOf", ["intensity", ["wavefront"]], "spots"),
 ]  # fmt: skip
@@ -100,7 +101,8 @@ def test_the_heatmap_plotly_is_given() -> None:
     column = {"x": [0], "y": [-0.15, 0, 0.15], "step": 0.15, "units": "mm", "xTitle": "x (mm)", "yTitle": "y (mm)"}  # fmt: skip
     single = {"x": [0], "y": [0], "step": 1, "units": "", "xTitle": "lenslet column", "yTitle": "lenslet row"}  # fmt: skip
     assert call_all("wavefront_maps_rules.js", [("axes", [3, 2, 150]), ("axes", [3, 2, None]), ("axes", [1, 3, 150]), ("axes", [1, 1, None])]) == [axes_mm, axes_index, column, single]  # fmt: skip
-    shared = {"colours": COLOURS, "theme": THEME, "format": PLAIN}
+    shared = {"scale": DIVERGING, "theme": THEME, "format": PLAIN}
+    light_scale = {"scale": SEQUENTIAL}
     wave, light, narrow, lone = call_all(
         "wavefront_maps_rules.js",
         [
@@ -122,6 +124,7 @@ def test_the_heatmap_plotly_is_given() -> None:
                 "figure",
                 [
                     shared
+                    | light_scale
                     | {
                         "view": "intensity",
                         "rows": ROWS_L,
@@ -150,6 +153,7 @@ def test_the_heatmap_plotly_is_given() -> None:
                 "figure",
                 [
                     shared
+                    | light_scale
                     | {
                         "view": "intensity",
                         "rows": [[5.0]],
@@ -171,7 +175,7 @@ def test_the_heatmap_plotly_is_given() -> None:
     # the range is the page's (data or held), never Plotly's own
     assert (w["zmin"], w["zmax"], w["zauto"]) == (-2, 2, False)
     assert (i["zmin"], i["zmax"], i["zauto"]) == (0, 60, False)
-    assert w["colorscale"][1] == [0.5, "<neutral>"] and len(i["colorscale"]) == 2
+    assert w["colorscale"] == DIVERGING and i["colorscale"] == SEQUENTIAL
     # the colour bar: the array's label and units, in the theme's faces
     assert w["colorbar"]["title"]["text"] == "wavefront map (um)"
     assert i["colorbar"]["title"]["text"] == "intensity map (counts)"
@@ -216,7 +220,7 @@ def test_the_heatmap_plotly_is_given() -> None:
 # and the request's deadline are the harness's, the rules wavefront_maps_rules.js's own.
 _PAGE = r"""
 const vm = require("vm"), fs = require("fs"), path = require("path");
-const dir = path.dirname(process.argv[1]);
+const dir = path.dirname(process.argv[1]), theme = require(path.join(fs.readFileSync(0, "utf8").trim(), "plot.js")); // the theme's static folder, on stdin
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 // the request's deadline (camera_rules.js's `within`) is the harness's to fire: each one armed, and for how long
 const deadlines = [];
@@ -250,7 +254,8 @@ const window = {
   GeecsWavefrontMapRules: require(process.argv[1].replace("wavefront_maps.js", "wavefront_maps_rules.js")),
   GeecsCameraRules: require(path.join(dir, "camera_rules.js")),
   GeecsDevicePage: { frame: (role) => (role in values ? { value: values[role] } : undefined), entry: () => ({}), word: () => word, on: (f) => { onPage = f; } },
-  GeecsPlot: { layout: (o) => ({ theme: true, ...o }), config: () => ({}), axisFormat: () => ({ exponentformat: "none", hoverformat: ".5~g" }) },
+  GeecsPlot: { layout: (o) => ({ theme: true, ...o }), config: () => ({}), axisFormat: () => ({ exponentformat: "none", hoverformat: ".5~g" }),
+    colourscale: theme.colourscale, mapColours: () => theme.mapTokens((name) => ` <${name}> `) },
   Plotly, addEventListener: listen("window"), ResizeObserver: class { constructor(f) { observers.push(f); } observe() {} },
 };
 const document = { getElementById: (id) => ids[id] || null, hidden: false, addEventListener: listen("document"),
@@ -380,7 +385,7 @@ const W = [0.5, null, -0.25, 0, 1.5, -2], L = [10, 0, 30, 40, null, 60], NONE = 
 
 @needs_node
 def test_the_maps_are_asked_for_only_while_shown_and_never_drawn_wrong() -> None:
-    page = run("wavefront_maps.js", _PAGE)
+    page = run("wavefront_maps.js", _PAGE, str(static_dir()))
     # as the page opens: the spot field, no request, no timer, the frames not paused, Hold unticked whatever the browser restored
     assert page["opened"] == page["opened"] | {"asked": 0, "timers": [], "paused": None, "spots": True, "panel": False, "pressed": "true,false,false"}  # fmt: skip
     assert page["holdAtLoad"] is False

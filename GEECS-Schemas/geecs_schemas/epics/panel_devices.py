@@ -133,11 +133,13 @@ class PanelDevice(SchemaModel):
     camera: Optional[DeviceName] = Field(
         None,
         description=(
-            "A feedback loop's alone: the GEECS name of the camera whose raw "
-            "frame its page draws, with the loop's measured position and "
-            "target on it (the loop's first two axes are the frame's x and y, "
-            "in raw pixels). For a loop whose sensor is a live analysis of "
-            "that camera. Absent: the page draws no frame."
+            "A feedback loop's or a live wavefront's alone: the GEECS name of "
+            "the camera its page shows. On a loop, the camera whose raw frame "
+            "is drawn with the loop's measured position and target on it (the "
+            "loop's first two axes are the frame's x and y, in raw pixels), "
+            "for a loop whose sensor is a live analysis of that camera. On a "
+            "live wavefront, the sensor's own camera: its raw spots and its "
+            "acquisition controls. Absent: the page draws neither."
         ),
     )
     analysis: Optional[DeviceName] = Field(
@@ -187,21 +189,22 @@ class PanelDevice(SchemaModel):
         ]
 
     def _check_camera(self, name: str, family: FamilyFile) -> None:
-        """Refuse a ``camera`` on anything but a feedback loop of two axes or more, and a loop naming itself."""
+        """Refuse a ``camera`` on anything but a live wavefront or a feedback loop of two axes or more, and a device naming itself."""
         if self.camera is None:
             return
-        if family.kind != "feedback_loop":
+        if family.kind not in ("feedback_loop", "live_wavefront"):
             raise ValueError(
-                f"device {name!r}: only a feedback loop names a camera "
-                f"(family {family.template!r} is a {family.kind})"
+                f"device {name!r}: only a feedback loop or a live wavefront "
+                f"names a camera (family {family.template!r} is a {family.kind})"
             )
-        if len(self.axes or ()) < 2:
+        if family.kind == "feedback_loop" and len(self.axes or ()) < 2:
             raise ValueError(
                 f"device {name!r}: a camera's frame needs two axes (its x and "
                 "y), in that order"
             )
         if self.camera == name:
-            raise ValueError(f"device {name!r}: a loop is not its own camera")
+            what = "loop" if family.kind == "feedback_loop" else "live wavefront"
+            raise ValueError(f"device {name!r}: a {what} is not its own camera")
 
     def _check_analysis(self, name: str, family: FamilyFile) -> None:
         """Refuse an ``analysis`` on anything but a feedback loop, and a loop naming itself."""

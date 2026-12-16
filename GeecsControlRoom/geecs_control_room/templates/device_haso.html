@@ -1,0 +1,77 @@
+{#
+  The HASO page (GeecsControlRoom/CLAUDE.md § "The HASO page"): one sensor served by two IOCs under two
+  prefixes, drawn on one page. The page's own device is the live wavefront (family kind `live_wavefront`:
+  its maps, its numbers, the light, the settings every viewer shares, LIFT); the sensor's camera is the
+  device its panel row's `camera` names, read as another device of the page (GeecsDevicePage.other) and
+  written through the same module, its Acquisition group and readings drawn from its own family's panel.
+  Everything of the camera's sits under `data-of="camera"`; the rest is the page's device's.
+  The viewer opens on the processed phase. A map is one array, live or LIFT's, from this server's
+  /api/devices/<name>/map, asked once a second only while it shows and sent only when it changed, drawn by
+  the theme's frame viewer in millimetres with the pupil's box on it; the raw spots are the camera host
+  relay's frames. The lines through the chosen point are Plotly's. The rail is _panel.html's, filled and
+  written by device_rail.js; the page's own tools (the whole sensor, remove nothing) and a drag of the box
+  write the same roles through the same module route. The page computes nothing the IOC serves.
+  A sensor without LIFT serves no `lift_` role and the page draws none of it. The container is
+  `#camera data-compact`: the camera page's compact rail (camera.css), and none of its scripts.
+#}{% extends "device.html" %}{% import "_panel.html" as P %}
+{% set relay = settings.frame_relays.get(camera.name) if camera and camera.name else none %}
+{% set lift = "lift_phase_map" in specs %}
+{% set VIEWS = (("phase_map", "Processed phase"), ("raw_phase_map", "Raw phase"), ("intensity_map", "Intensity"), ("slopes_x_map", "Slopes x"), ("slopes_y_map", "Slopes y")) %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css"><link rel="stylesheet" href="{{ root }}/static/haso.css">{% endblock %}
+{% block header_tools %}{% if camera and camera.name %}<a class="btn sm ghost" href="{{ root }}/device/camera/{{ camera.name | urlencode }}">Camera page: {{ camera.name }}</a>{% endif %}{% endblock %}
+{% block kind_component %}
+<div class="camera haso" id="camera" data-compact data-map-url="{{ root }}/api/devices/{{ name | urlencode }}/map"{% if camera and camera.name %} data-camera="{{ camera.name }}"{% endif %}{% if relay %} data-relay-url="{{ relay }}" data-relay-source="{{ camera.name }}"{% endif %}>
+  <aside class="rail panel-rail">
+    {% if camera %}<div class="of-camera" data-of="camera">
+    {% if camera.group.problem %}<div class="state" data-state="stale"><div class="t">Acquisition not drawn</div><div class="m">{% if camera.name %}{{ camera.name }}: {% endif %}{{ camera.group.problem }}</div></div>
+    {% else %}{% call(title) P.rail(camera.group.panel, camera.group.specs, prefix="k", fold=true) %}<div class="hint dim">The camera's own. This changes what scans save, so it is refused while a scan holds the camera.</div>{% endcall %}{% endif %}
+    <div class="out" id="camera-out" data-state="unknown" role="status"></div>
+    </div>{% endif %}
+    <p class="shared dim">The settings below are shared: they change for everyone on this page and stay when you leave it. They never change how a scan is analysed.</p>
+    {% call(title) P.rail(panel, specs, fold=true, hues={"LIFT": 2, "Pupil": 3, "Remove from the phase": 4, "Background and reference": 5}) %}
+    {% if title == "LIFT" %}<div class="hint dim" id="lift-line" role="status"></div>
+    {% elif title == "Pupil" %}<div class="row"><button class="btn sm" type="button" id="pupil-whole" disabled>Whole sensor</button></div><div class="hint dim">Or drag the box, or its edges, on the map.</div>
+    {% elif title == "Remove from the phase" %}<div class="row"><button class="btn sm" type="button" id="remove-none" disabled>Remove nothing</button></div>
+    {% elif title == "Background and reference" %}<div class="hint dim">A grab averages this sensor's next frames. The background comes off the pixels; the reference's slopes come off the frame's.</div>{% endif %}
+    {% endcall %}
+    <div class="out" id="write-out" data-state="unknown" role="status"></div>
+  </aside>
+
+  <div class="pane">
+    <div class="notices" id="notices" role="status"></div>
+    {{ P.readings(panel, specs) }}
+    <div class="alarms"></div>
+    <div class="row view-pick" id="views" role="group" aria-label="View">
+      <div class="seg">
+        {% for view, word in VIEWS if view in specs %}<button type="button" data-view="{{ view }}" data-units="{{ specs[view].units or '' }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ word }}</button>
+        {% endfor %}{% if camera and camera.name %}<button type="button" data-view="spots" data-units="counts" aria-pressed="false">Raw spots</button>{% endif %}
+      </div>
+      {% if lift %}<div class="seg" id="sources" role="group" aria-label="Which map">
+        <button type="button" data-source="live" aria-pressed="true">Live</button>
+        <button type="button" data-source="lift" aria-pressed="false">LIFT, none yet</button>
+      </div>{% endif %}
+    </div>
+    <article class="panel map">
+      <header>
+        <span class="eyebrow" id="map-title">map</span>
+        <span class="mono dim" id="map-of"></span>
+        <label class="dim hold" title="Keep the colour range as it is now, instead of rescaling it to every new map"><input type="checkbox" id="map-hold" autocomplete="off"> Hold scale</label>
+        {% if relay %}<label class="dim hold" id="spots-full-label" title="Every pixel of the sensor, at most 2 frames/s" hidden><input type="checkbox" id="spots-full" autocomplete="off"> Full resolution</label>{% endif %}
+        <button class="btn sm ghost" type="button" id="map-fit" title="the whole sensor (or double-click the map)">Fit</button>
+        <span class="chip" id="map-state" data-state="unknown">analysis unknown</span>
+      </header>
+      <div class="stage">
+        <div class="viewport" id="viewport"><canvas id="map-canvas" role="img" aria-label="values over the sensor"></canvas><span class="mono cursor-read" id="map-point"></span></div>
+        <div class="colour-bar mono" id="bar" aria-hidden="true"><span id="bar-hi"></span><i id="bar-ramp"></i><span id="bar-lo"></span></div>
+        <div class="state" data-state="loading" id="map-none" role="status"><div class="t" id="map-none-title">Reading the map</div><div class="m" id="map-none-text"></div></div>
+      </div>
+    </article>
+    <div class="lines">
+      <article class="panel plot-panel"><header><span class="eyebrow">Across, through the point</span></header><div class="line-plot" id="line-across" role="img" aria-label="the values across the sensor at the chosen point"></div></article>
+      <article class="panel plot-panel"><header><span class="eyebrow">Down, through the point</span></header><div class="line-plot" id="line-down" role="img" aria-label="the values down the sensor at the chosen point"></div></article>
+    </div>
+    {% if camera and camera.group.panel %}<details class="disc" data-of="camera"><summary>The camera's readings</summary><div class="dbody">{{ P.readings(camera.group.panel, camera.group.specs) }}<div class="alarms-camera alarms-line" id="camera-alarms"></div></div></details>{% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}{{ super() }}{% if device %}<script src="{{ root }}/theme/plotly-cartesian-3.1.1.min.js" defer></script><script src="{{ root }}/theme/plot.js" defer></script>{% if relay %}<script src="{{ root }}/theme/frame_relay_client.js" defer></script>{% endif %}<script src="{{ root }}/static/wavefront_maps_rules.js" defer></script><script src="{{ root }}/static/haso_rules.js" defer></script><script src="{{ root }}/static/haso.js" defer></script>{% endif %}{% endblock %}
