@@ -71,6 +71,8 @@ KINDS = {
     # a Shack-Hartmann sensor: the camera page (a family with an image and none of the camera chain) and its
     # own views of the image, the wavefront and the lenslets' light
     "wavefront": Kind("wavefront_sensor", "device_wavefront.html"),
+    # a HASO: its live wavefront (maps, settings, LIFT) with the sensor's camera, another device, on the same page
+    "haso": Kind("live_wavefront", "device_haso.html"),
     DB_KIND: Kind(None, "device.html"),
 }
 #: The templates that draw the settables body (the rail, the readings, the trends): the rest fill the pane themselves.
@@ -517,6 +519,31 @@ def loop_analysis(panel: PanelDevices, entry: PanelDevice) -> Optional[dict[str,
     return {"name": entry.analysis, "readings": readings, "steps": "steps" in roles, "sample": "sample" in roles}  # fmt: skip
 
 
+#: The camera's rail group a HASO's page draws (its family's panel: exposure, gain, the trigger).
+CAMERA_GROUP = "Acquisition"
+
+
+async def haso_extras(settings: Settings, module: ModuleClient, kind: str, name: str, body: Optional[dict[str, Any]]) -> dict[str, Any]:  # fmt: skip
+    """What a HASO's page draws of the sensor's camera, the device its panel row names: ``camera`` (``name``, and ``group``, the camera's Acquisition group and readings as its own page draws them, or why not); ``None`` for any other kind, an unresolved device, or a row naming none.
+
+    The camera is read as a screen's group widget is (:func:`embedded`: one
+    module read, a problem in words, never a 500), so its controls, their
+    run lock and its readings are the camera page's own.
+    """
+    none = {"camera": None}
+    if kind != "haso" or not body:
+        return none
+    try:
+        panel, _ = registry(settings.experiment_dir)
+    except (ValidationError, yaml.YAMLError, OSError):
+        return none
+    entry = panel.devices.get(name)
+    if entry is None or not entry.camera:
+        return none
+    key = (entry.camera, None, CAMERA_GROUP)
+    return {"camera": {"name": entry.camera, "group": (await embedded(module, [key]))[key]}}  # fmt: skip
+
+
 def router(settings: Settings) -> APIRouter:
     """The picker, its roster read, and the device page."""
     r = APIRouter()
@@ -563,7 +590,10 @@ def router(settings: Settings) -> APIRouter:
             return no_kind(request, kind)
         rows, problem = await rows_of(settings, request.app.state.module, kind)
         view = {"kind": kind, "name": name, "rows": rows, "problem": problem}
-        status, context = await resolve(request.app.state.module, kind, name)
-        return page(request, status, **view, **context, **loop_extras(settings, kind, name, context.get("device")))  # fmt: skip
+        module = request.app.state.module
+        status, context = await resolve(module, kind, name)
+        body = context.get("device")
+        extras = loop_extras(settings, kind, name, body) | await haso_extras(settings, module, kind, name, body)  # fmt: skip
+        return page(request, status, **view, **context, **extras)
 
     return r
