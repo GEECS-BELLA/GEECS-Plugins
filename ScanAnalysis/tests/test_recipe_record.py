@@ -119,17 +119,12 @@ def test_a_run_whose_every_shot_fails_keeps_the_record_of_what_is_on_disk(scan):
     assert record_path(scan).read_text() == kept
 
 
-def test_a_scalar_job_refused_by_the_sfile_keeps_the_record(scan, monkeypatch):
-    run(ScalarJob.model_validate(JOB))
-    kept = record_path(scan).read_text()
-    monkeypatch.setattr(base, "merge_sfile", lambda *args, **kwargs: None)
-    changed = {**JOB, "columns": [{**JOB["columns"][0], "expr": "a * 3"}]}
-    with pytest.raises(RuntimeError, match="nothing was changed"):
-        run(ScalarJob.model_validate(changed))
-    assert record_path(scan).read_text() == kept
-
-
-def test_the_record_comes_before_any_other_output(scan, monkeypatch):
+@pytest.mark.parametrize(
+    "document",
+    [AnalysisRecipe.model_validate(RECIPE), ScalarJob.model_validate(JOB)],
+    ids=["recipe", "scalar job"],
+)
+def test_the_record_comes_before_any_other_output(scan, monkeypatch, document):
     analysis = scan.parent.parent / "analysis"
     before = sorted(p for p in analysis.rglob("*") if p.is_file())
     seen = []
@@ -140,7 +135,7 @@ def test_the_record_comes_before_any_other_output(scan, monkeypatch):
         return real(*args)
 
     monkeypatch.setattr(base, "write_recipe_record", spy)
-    run(AnalysisRecipe.model_validate(RECIPE))
+    run(document)
     assert seen == [before]
 
 

@@ -283,6 +283,7 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
             )
         updates = self.compute(self.auxiliary_data)
         names = [c.name for c in self.job.columns]
+        self.write_recipe_record(self.job)
         # The sidecar first, like a recipe's scalars: it survives a
         # regenerated s-file.
         self.write_scalar_sidecar(updates)
@@ -294,7 +295,6 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
                 f"could not write {self.auxiliary_file_path} (locked or unreadable); "
                 "nothing was changed — run again"
             )
-        self.write_recipe_record(self.job)
         self._write_labels()
         counts = {
             name: int(np.isfinite(updates[name].to_numpy(dtype=float)).sum())

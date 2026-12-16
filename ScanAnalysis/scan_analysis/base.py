@@ -503,8 +503,8 @@ class ScanAnalyzer:
         """Save the recipe and commits behind this run, beside the scalar sidecar.
 
         Called once the run has a result to write (a recipe run: at its first
-        success, before any output; a scalar job: once its columns are in the
-        s-file), so a run that fails outright leaves the record of the
+        success; a scalar job: once its columns are computed) and before any
+        output, so a run that fails outright leaves the record of the
         results still on disk. A failure is logged and returns ``None``: it
         never costs the run its results.
         """

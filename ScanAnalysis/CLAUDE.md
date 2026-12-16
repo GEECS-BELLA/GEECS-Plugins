@@ -646,10 +646,11 @@ recipe with its defaults written out, the GEECS-Plugins commit (read at
 import, so a pull under a running service does not lend its commit to loaded
 code) and the commit of the configs tree that relative `table:` paths resolve
 against. It describes everything that run writes, s-file columns and per-shot
-tables included. A recipe run writes it at its first successful unit, before
-any output; a scalar job once its columns are in the s-file. So a run that
+tables included. It is written before any output: at a recipe run's first
+successful unit, or once a scalar job's columns are computed. So a run that
 finds no data or fails outright leaves the record of the results still on
-disk. A rerun replaces it, and an output older than its `written` is an
+disk (a scalar job whose s-file merge is then refused has a new record and
+sidecar, and an old s-file until the rerun its error asks for). A rerun replaces it, and an output older than its `written` is an
 earlier run's. A service whose engine reads a file no repository holds names
 it through `files_read(measure)` and the record keeps its name and sha256:
 WaveKit's sensor `.dat`, never copied because it is also the licence. Not
