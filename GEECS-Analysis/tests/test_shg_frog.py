@@ -569,3 +569,19 @@ def test_the_compressor_rates_match_the_closed_form_gdd():
     assert gdd_rate == pytest.approx(closed, rel=0.02) and gdd_rate > 0
     # the grating pair's TOD/GDD ratio has the opposite sign
     assert tod_rate < 0
+
+
+def test_the_overlap_judges_the_main_lobe_past_a_dip_or_a_spike():
+    """A gap would join lobes across 2 pi; a tall narrow spike is not the pulse."""
+    n, dt = 256, 4.0
+    omega = shg_frog.frequency_grid(n, dt)
+    phase = 0.5 * 1500.0 * omega**2
+    for extra in (
+        0.8 * np.exp(-0.5 * ((omega - 0.06) / 0.008) ** 2),  # a second lobe
+        1.0 * np.exp(-0.5 * ((omega - 0.08) / 0.002) ** 2),
+    ):  # a spike
+        amplitude = 0.8 * np.exp(-0.5 * ((omega + 0.02) / 0.012) ** 2) + extra
+        field = shg_frog.to_time(amplitude * np.exp(1j * phase))
+        assert shg_frog.phase_overlap(
+            field, dt, (1500.0,), floor=0.05
+        ) == pytest.approx(1.0, abs=1e-6)

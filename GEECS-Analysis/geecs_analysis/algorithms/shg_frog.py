@@ -475,8 +475,8 @@ def phase_overlap(
 
     ``reference`` holds Taylor coefficients about the grid's carrier, from
     the second order up (fs^2, fs^3, ...). Over the contiguous run of
-    samples around the spectral peak whose intensity is at least ``floor``
-    of it (a lobe beyond a dip is left out: no unwrap can join it), both
+    samples at or above ``floor`` of the spectral peak that holds the most
+    energy (a lobe beyond a dip is left out: no unwrap can join it), both
     phases lose their
     intensity-weighted constant and linear parts (the absolute phase and
     the arrival time, not physics; the field's peak is moved to the
@@ -491,17 +491,15 @@ def phase_overlap(
     field = np.roll(field, field.size // 2 - int(np.argmax(np.abs(field))))
     spectral = to_frequency(field)
     weight = np.abs(spectral) ** 2
-    # The contiguous run around the peak: a dip below the floor would join
-    # two lobes across an unknown number of 2 pi in the unwrap.
-    above = weight >= floor * float(weight.max())
-    peak = int(np.argmax(weight))
-    low, high = peak, peak
-    while low > 0 and above[low - 1]:
-        low -= 1
-    while high < weight.size - 1 and above[high + 1]:
-        high += 1
-    lit = np.zeros_like(above)
-    lit[low : high + 1] = True
+    # The contiguous lit run holding the most energy: a dip below the floor
+    # would join two lobes across an unknown number of 2 pi in the unwrap,
+    # and a narrow spike, however tall, is not the pulse.
+    above = (weight >= floor * float(weight.max())).astype(np.int8)
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], above, [0]))))
+    runs = list(zip(edges[::2], edges[1::2]))
+    low, high = max(runs, key=lambda run: float(weight[run[0] : run[1]].sum()))
+    lit = np.zeros(weight.size, dtype=bool)
+    lit[low:high] = True
     if lit.sum() < 4:
         return float("nan")
     x = frequency_grid(weight.size, dt_fs)[lit]
