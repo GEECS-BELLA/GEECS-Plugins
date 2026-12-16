@@ -132,8 +132,8 @@ the one place a role's record is named and `role_places` the one list of
 through them, never joining prefix, axis and suffix themselves. A shared
 role links only to shared roles, takes no axis in a binding, a put or a
 step, and a rail group or a trend is all shared or all per-axis. A family's
-`kind` is a registry kind or one of four kinds no registry entry has, each
-with a page kind of its own: `live_analysis`, `live_wavefront` (below), `wavefront_sensor` (a
+`kind` is a registry kind or one of five kinds no registry entry has, each
+with a page kind of its own: `live_analysis`, `live_wavefront` and `live_frog` (below), `wavefront_sensor` (a
 Shack-Hartmann sensor: an image as a camera serves one, none of the camera
 chain) and `feedback_loop`. A `sensor` entry may still name a
 `wavefront_sensor` family (`Sensor.FAMILY_KINDS`): its results become a
@@ -157,7 +157,13 @@ counter or judged by one, since LIFT runs only when asked; a sensor without
 LIFT omits every `lift_` role in its panel row. `test_family_file.py` pins
 both, the contract's records included.
 
-Of the four family kinds that are no registry kind, `live_analysis`
+**A GRENOUILLE is three devices.** Its cameras are two ordinary camera entries;
+its pulse is `live_frog`, a panel device alone, whose row's `camera` names the
+trace's camera and `beam_camera` the beam's. It is a `live_analysis` instance whose
+measure is `frog_quick`, so the roles both serve are the same roles, and since
+every such instance computes the same numbers they are roles too.
+
+Of the five family kinds that are no registry kind, `live_analysis`
 (`live_analysis.json`, a GeecsLiveAnalysis soft IOC, a `panel_devices.yaml`
 device only) is the one whose family describes no instance's values. Its
 family names the records every instance serves (`PV_CONTRACT.md`'s health,

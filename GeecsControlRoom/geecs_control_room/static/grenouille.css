@@ -1,0 +1,37 @@
+/* The GRENOUILLE page (device_grenouille.html): the notices, the camera's picture beside the pulse, the two traces,
+   the last shots. The rail and the readings are the camera page's compact ones (camera.css), the grid every device
+   page's (device.css). Tokens only (GeecsWebTheme's guard). */
+.kit .device[data-kind="grenouille"]{max-width:none}
+/* the cameras' groups sit in the rail's own flow; whose they are is the wrapper's alone to say */
+.kit .grenouille .of-camera{display:contents}
+.kit .grenouille .panel-rail .hint{font-size:12px;margin:0;max-width:42ch}
+.kit .grenouille .readings{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
+.kit .grenouille .readings .live[data-role="pulse_width"] .v{color:var(--accent);font-size:1.35em}
+.kit .grenouille .notices{display:flex;flex-direction:column;gap:6px}
+.kit .grenouille .notices:empty{display:none}
+.kit .grenouille .notice{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:2px 8px;padding:8px 12px;border-radius:var(--r);background:var(--surface-2)}
+.kit .grenouille .notice>span:last-child{grid-column:2;max-width:80ch}
+.kit .grenouille .notice>span:last-child:empty{display:none}
+.kit .grenouille .notice[data-state="failed"]{background:var(--crit-soft)}
+.kit .grenouille .notice[data-state="failed"] b{color:var(--crit)}
+.kit .grenouille .notice[data-state="degraded"]{background:var(--warn-soft)}
+.kit .grenouille .notice[data-state="degraded"] b{color:var(--warn)}
+.kit .grenouille .halves{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:var(--gap);align-items:start}
+.kit .grenouille .half{display:grid;gap:var(--gap);min-width:0;position:relative}
+.kit .grenouille .half>*{min-width:0}
+.kit .grenouille .half>p{margin:0;font-size:12px;max-width:70ch}
+.kit .grenouille .picture header .mono{margin-left:auto}
+/* the cameras' own shape, so nothing moves when a frame comes or goes */
+.kit #camera.grenouille .viewport.hug{aspect-ratio:4/3;max-height:none;border-radius:0;cursor:default}
+.kit .grenouille .viewport canvas{object-fit:contain}
+.kit .grenouille .viewport>.state{position:absolute;inset:0;border:0;border-radius:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.kit .grenouille .state[hidden]{display:none}
+.kit .grenouille .traces{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+.kit .grenouille .traces figure{margin:0;min-width:0}
+.kit .grenouille .traces figcaption{font-size:12px;color:var(--muted);padding:0 12px 8px}
+.kit .grenouille .trace-plot{width:100%;height:210px}
+.kit .grenouille .pulse-plot{width:100%;height:250px}
+.kit .grenouille .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--gap)}
+.kit .grenouille .shots figure{margin:0;min-width:0}
+.kit .grenouille .shots figcaption{font-size:12px;color:var(--muted);padding:6px 12px 0}
+.kit .grenouille .shot-plot{width:100%;height:110px}

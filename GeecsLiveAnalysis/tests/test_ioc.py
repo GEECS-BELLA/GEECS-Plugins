@@ -8,6 +8,7 @@ address is 127.0.0.1 with automatic address lists off.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import socket
@@ -17,7 +18,7 @@ import time
 
 import numpy as np
 import pytest
-from conftest import ramp, spot
+from conftest import frog_trace, ramp, spot
 from p4p.nt import NTNDArray
 from p4p.server import Server
 from p4p.server.thread import SharedPV
@@ -357,6 +358,7 @@ CONTRACT = {
     "UniqueId_RBV": "longin",
     "Flags_RBV": "longin",
     "AnalysisTime_RBV": "ai",
+    "Note_RBV": "waveform",
     "Received_RBV": "longin",
     "Dropped_RBV": "longin",
     "Analysed_RBV": "longin",
@@ -419,6 +421,39 @@ def test_the_records_are_the_contract(instance_path, tmp_path):
         assert fields["TSE"] == "-2", name
         if records[name][0] != "waveform":
             assert fields["MDEL"] == "-1", name
+
+
+def test_a_pulses_curves_are_served_with_their_frames_stamp(
+    frog_path, camera, monkeypatch
+):
+    from aioca import DBR_CHAR_STR, FORMAT_TIME, caget, purge_channel_caches
+
+    pv, _ = camera
+    prefix = "test:testfrog_pulse:"
+
+    async def run():
+        await wait_for(prefix + "Analysed_RBV", lambda v: v > 0)
+        pv.post(ntndarray(np.zeros((576, 768), np.uint8), 51, STAMP - 1))
+        await wait_for(prefix + "UniqueId_RBV", lambda v: v == 51)
+        why = await caget(prefix + "Note_RBV", datatype=DBR_CHAR_STR)
+        pv.post(ntndarray(frog_trace(), 52, STAMP))
+        await wait_for(prefix + "UniqueId_RBV", lambda v: v == 52)
+        curves = await caget(prefix + "Curves_RBV", format=FORMAT_TIME)
+        layout = await caget(prefix + "CurvesLayout_RBV", datatype=DBR_CHAR_STR)
+        note = await caget(prefix + "Note_RBV", datatype=DBR_CHAR_STR)
+        purge_channel_caches()
+        return why, curves, layout, note
+
+    for _ in run_ioc(frog_path, camera, monkeypatch):
+        why, curves, layout, note = asyncio.run(run())
+    config = load_config(frog_path)
+    expected = Analyzer(config, read_recipe(config.recipe)).analyze(
+        RawFrame(frog_trace(), 52, STAMP)
+    )
+    assert why and note == ""  # a dark frame says so, the next clears it
+    assert curves.timestamp == pytest.approx(STAMP, abs=1e-6)
+    np.testing.assert_allclose(curves, expected.curves)
+    assert [c["name"] for c in json.loads(layout)][0] == "temporal_intensity"
 
 
 # ---- the live wavefront's program (geecs-live-wavefront), on the stand-in WaveKit

@@ -168,6 +168,7 @@ def test_the_home_pickers_carry_their_kind(settings: Settings, folder: Path) -> 
         "loop",
         "wavefront",
         "haso",
+        "grenouille",
         "settables",
     }
 

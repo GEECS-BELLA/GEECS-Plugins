@@ -73,6 +73,8 @@ KINDS = {
     "wavefront": Kind("wavefront_sensor", "device_wavefront.html"),
     # a HASO: its live wavefront (maps, settings, LIFT) with the sensor's camera, another device, on the same page
     "haso": Kind("live_wavefront", "device_haso.html"),
+    # a GRENOUILLE: its pulse retrieved live, with its two cameras, other devices, on the same page
+    "grenouille": Kind("live_frog", "device_grenouille.html"),
     DB_KIND: Kind(None, "device.html"),
 }
 #: The templates that draw the settables body (the rail, the readings, the trends): the rest fill the pane themselves.
@@ -546,10 +548,35 @@ async def haso_extras(settings: Settings, module: ModuleClient, kind: str, name:
     entry = panel.devices.get(name)
     if entry is None or not entry.camera:
         return none
-    if problem := camera_problem(panel, native, entry.camera):
-        return {"camera": {"name": None, "group": {"problem": problem}}}
-    key = (entry.camera, None, CAMERA_GROUP)
-    return {"camera": {"name": entry.camera, "group": (await embedded(module, [key]))[key]}}  # fmt: skip
+    return {"camera": (await drawn_cameras(module, panel, native, [entry.camera]))[0]}
+
+
+async def drawn_cameras(module: ModuleClient, panel: PanelDevices, native: NativeDevices, names: list[str]) -> list[dict[str, Any]]:  # fmt: skip
+    """Each camera a panel row names as another device's page draws it: ``name`` and ``group`` (its Acquisition group and readings, or why not; no ``name`` when nothing of it may be drawn)."""
+    why = {name: camera_problem(panel, native, name) for name in names}
+    groups = await embedded(module, [(n, None, CAMERA_GROUP) for n in names if not why[n]])  # fmt: skip
+    return [
+        {"name": None, "group": {"problem": why[n]}}
+        if why[n]
+        else {"name": n, "group": groups[(n, None, CAMERA_GROUP)]}
+        for n in names
+    ]
+
+
+async def grenouille_extras(settings: Settings, module: ModuleClient, kind: str, name: str, body: Optional[dict[str, Any]]) -> dict[str, Any]:  # fmt: skip
+    """What a GRENOUILLE's page draws of its two cameras, the devices its panel row names: ``cameras``, each :func:`drawn_cameras`' with its ``view`` (``temporal``, the trace's; ``spatial``, the beam's) and ``word``; none for any other kind, an unresolved device, or a row naming none."""
+    if kind != "grenouille" or not body:
+        return {"cameras": []}
+    try:
+        panel, native = registry(settings.experiment_dir)
+    except (ValidationError, yaml.YAMLError, OSError):
+        problem = "the device files do not load, so its cameras are not known"
+        return {"cameras": [{"view": "temporal", "word": "Temporal", "name": None, "group": {"problem": problem}}]}  # fmt: skip
+    entry = panel.devices.get(name)
+    named = [("temporal", "Temporal", entry.camera), ("spatial", "Spatial", entry.beam_camera)] if entry else []  # fmt: skip
+    named = [n for n in named if n[2]]
+    drawn = await drawn_cameras(module, panel, native, [n[2] for n in named])
+    return {"cameras": [{"view": v, "word": w, **d} for (v, w, _), d in zip(named, drawn)]}  # fmt: skip
 
 
 def router(settings: Settings) -> APIRouter:
@@ -601,7 +628,7 @@ def router(settings: Settings) -> APIRouter:
         module = request.app.state.module
         status, context = await resolve(module, kind, name)
         body = context.get("device")
-        extras = loop_extras(settings, kind, name, body) | await haso_extras(settings, module, kind, name, body)  # fmt: skip
+        extras = loop_extras(settings, kind, name, body) | await haso_extras(settings, module, kind, name, body) | await grenouille_extras(settings, module, kind, name, body)  # fmt: skip
         return page(request, status, **view, **context, **extras)
 
     return r

@@ -259,6 +259,7 @@ def test_the_installed_families_load_by_template() -> None:
         "fw102c",
         "haso_camera",
         "live_analysis",
+        "live_frog",
         "live_wavefront",
         "loop_contract",
         "ls455",
@@ -418,6 +419,25 @@ _WAVEFRONT = {
     "PhaseRms_RBV", "PhasePv_RBV", "Valid_RBV", "UniqueId_RBV", "AnalysisTime_RBV", "MapX_RBV", "MapY_RBV",
     "Revision_RBV",
 }  # fmt: skip
+
+
+def test_the_live_frog_family_is_a_live_analysis_with_its_pulse() -> None:
+    """GeecsLiveAnalysis/PV_CONTRACT.md for the frog_quick measure: its numbers, its curves, and no write."""
+    families = load_families()
+    frog, plain = families["live_frog"], families["live_analysis"]
+    assert frog.kind == "live_frog" and frog.kind not in _registry_kinds()
+    by_name = {r.name: r for r in frog.roles}
+    for role in plain.roles:  # what both serve is one definition
+        if role.name in by_name:
+            assert by_name[role.name] == role
+    numbers = {r.suffix.removesuffix("_RBV") for r in frog.roles if r.fresh_by == "analysed"}  # fmt: skip
+    assert numbers == {
+        "pulse_width_rms", "main_peak_fwhm", "tw_per_joule", "spectral_fwhm", "center_wavelength", "frog_error",
+        "RawMax", "SaturatedPixels", "UniqueId", "AnalysisTime", "Flags",
+    }  # fmt: skip
+    # one frame's curves in one array, read by the page alone
+    assert [r.name for r in frog.roles if r.read_mode == "on_request"] == ["curves"]
+    assert not [r for r in frog.roles if r.writable or r.archive]
 
 
 def test_the_live_wavefront_family_is_the_contracts_records() -> None:

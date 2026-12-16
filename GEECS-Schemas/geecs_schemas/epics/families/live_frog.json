@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "template": "live_frog",
+  "kind": "live_frog",
+  "description": "A GRENOUILLE's pulse, retrieved live: a GeecsLiveAnalysis soft IOC (GeecsLiveAnalysis/PV_CONTRACT.md) whose recipe's measure is frog_quick, under the analysis's own prefix. Its numbers are roles here, since every such instance computes the same ones; its curves are one array of one frame, explained by CurvesLayout_RBV. Its panel entry's `camera` names the camera of the trace and `beam_camera` the camera of the beam. Read only. Nothing archived from this file: the archive policy's native includes keep a live analysis's records.",
+  "roles": [
+    {"name": "connected", "suffix": "Connected_RBV", "type": "enum", "label": "stream"},
+    {"name": "stream_status", "suffix": "StreamStatus_RBV", "type": "readback", "label": "stream's last event", "text": "char_array"},
+    {"name": "received", "suffix": "Received_RBV", "type": "counter", "label": "frames received"},
+    {"name": "analysed", "suffix": "Analysed_RBV", "type": "counter", "label": "frames analysed"},
+    {"name": "dropped", "suffix": "Dropped_RBV", "type": "readback", "label": "frames dropped"},
+    {"name": "analysis_time", "suffix": "AnalysisTime_RBV", "type": "readback", "label": "analysis time", "units": "ms", "fresh_by": "analysed"},
+    {"name": "flags", "suffix": "Flags_RBV", "type": "readback", "label": "last frame's flags", "fresh_by": "analysed"},
+    {"name": "last_error", "suffix": "LastError_RBV", "type": "readback", "label": "last error", "text": "char_array"},
+    {"name": "pulse_width", "suffix": "pulse_width_rms_RBV", "type": "readback", "label": "pulse width, rms", "units": "fs", "fresh_by": "analysed"},
+    {"name": "main_peak", "suffix": "main_peak_fwhm_RBV", "type": "readback", "label": "main peak", "units": "fs", "fresh_by": "analysed"},
+    {"name": "peak_power", "suffix": "tw_per_joule_RBV", "type": "readback", "label": "peak power", "units": "TW/J", "fresh_by": "analysed"},
+    {"name": "bandwidth", "suffix": "spectral_fwhm_RBV", "type": "readback", "label": "bandwidth", "units": "nm", "fresh_by": "analysed"},
+    {"name": "center_wavelength", "suffix": "center_wavelength_RBV", "type": "readback", "label": "centre", "units": "nm", "fresh_by": "analysed"},
+    {"name": "frog_error", "suffix": "frog_error_RBV", "type": "readback", "label": "FROG error", "fresh_by": "analysed"},
+    {"name": "raw_max", "suffix": "RawMax_RBV", "type": "readback", "label": "brightest pixel", "units": "counts", "fresh_by": "analysed"},
+    {"name": "saturated_pixels", "suffix": "SaturatedPixels_RBV", "type": "readback", "label": "saturated pixels", "fresh_by": "analysed"},
+    {"name": "unique_id", "suffix": "UniqueId_RBV", "type": "readback", "label": "shot id", "fresh_by": "analysed"},
+    {"name": "note", "suffix": "Note_RBV", "type": "readback", "label": "why no pulse", "text": "char_array"},
+    {"name": "curves", "suffix": "Curves_RBV", "type": "array", "label": "curves", "read": "on_request"},
+    {"name": "curves_layout", "suffix": "CurvesLayout_RBV", "type": "readback", "label": "curves layout", "text": "char_array", "level": "expert"},
+    {"name": "recipe", "suffix": "Recipe_RBV", "type": "readback", "label": "recipe", "text": "char_array"},
+    {"name": "core", "suffix": "Core_RBV", "type": "readback", "label": "analysis core", "text": "char_array"},
+    {"name": "applied", "suffix": "Applied_RBV", "type": "readback", "label": "applied", "text": "char_array"},
+    {"name": "stream", "suffix": "Stream_RBV", "type": "readback", "label": "source stream", "text": "char_array"},
+    {"name": "sample_layout", "suffix": "SampleLayout_RBV", "type": "readback", "label": "sample layout", "text": "char_array", "level": "expert"},
+    {"name": "sample", "suffix": "Sample_RBV", "type": "array", "label": "sample", "read": "never"}
+  ],
+  "panel": {
+    "readings": ["pulse_width", "main_peak", "peak_power", "bandwidth", "center_wavelength", "frog_error", "raw_max", "analysis_time"]
+  }
+}

@@ -28,6 +28,7 @@ is posted for it, and `StreamStatus_RBV` says why.
 | `SaturatedPixels_RBV` | longin | raw pixels at or above the instance's `saturation` level (0 when no level is set). A scope: the measured channel's samples at or above the level, in volts; one-sided, so a negative pulse clipped at the range's bottom is not counted |
 | `UniqueId_RBV` | longin | the frame's id (the NTNDArray's `uniqueId`, areaDetector's `UniqueId`) |
 | `Flags_RBV` | longin | the frame's flags, the same word as the sample's element 1 |
+| `Note_RBV` | long string | what the measure says of the last frame (`frog_quick`: why there is no pulse); empty when nothing |
 | `AnalysisTime_RBV` | ai, ms | the analysis's own time for the frame: the recipe and the host values. It excludes the wait for the frame and the post |
 | `Sample_RBV` | waveform DOUBLE | **what a loop reads**: one frame's values, posted after the records above (see below) |
 
@@ -73,6 +74,21 @@ meant to saturate). The bit values match the wavefront sensor's
 (`FitFailed` 1, `LowPower` 2, `Saturated` 4), but its masks do not
 apply here: a no-beam mask of 3, the WFS's and the loop engine's
 default, would read a failed analysis as no beam.
+
+## The curves
+
+Only on a recipe whose measure has any (`frog_quick`: a pulse, its spectrum and the
+two traces).
+
+| Record | Type | What |
+|---|---|---|
+| `Curves_RBV` | waveform DOUBLE | **one frame's curves in one array**, so no reader puts one frame's phase on another's intensity. Posted before the sample, with the frame's stamp |
+| `CurvesLayout_RBV` | long string | JSON, fixed from the start: `[{"name", "unit", "shape", "axes": [[label, unit], …]}, …]` |
+
+Element 0 of `Curves_RBV` is the frame's `UniqueId`. Then each curve of the layout in
+order: its values (a trace row by row), then the points of each of its axes, one per
+element of `shape`. NaN is no value: a phase where there is no light, a whole curve on
+a frame with no result, the end of a line shorter than its shape.
 
 ## Counters and identity
 

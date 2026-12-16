@@ -15,6 +15,7 @@ import re
 import threading
 from importlib.metadata import version
 
+from geecs_live_analysis import curves
 from geecs_live_analysis.analysis import (
     STEPS_BYTES,
     Analyzer,
@@ -111,6 +112,20 @@ class Records:
             FTVL="DOUBLE",
             TSE=-2,
         )
+        self.curves = None
+        if analyzer.curves:  # a measure with no curves has no such records
+            self.curves = builder.WaveformIn(
+                "Curves_RBV",
+                initial_value=curves.pack(analyzer.curves, 0, {}),
+                FTVL="DOUBLE",
+                TSE=-2,
+            )
+            builder.longStringIn(
+                "CurvesLayout_RBV",
+                initial_value=curves.layout(analyzer.curves),
+                length=STEPS_BYTES,
+            )
+        self.note = builder.longStringIn("Note_RBV", initial_value="", length=TEXT)
         self.unique_id = builder.longIn("UniqueId_RBV", initial_value=0, **FRAME)
         self.flags = builder.longIn("Flags_RBV", initial_value=0, **FRAME)
         self.analysis_time = builder.aIn(
@@ -292,6 +307,9 @@ class Records:
             self.host["saturated_pixels"].set(
                 int(result.host["saturated_pixels"]), timestamp=stamp
             )
+            if self.curves is not None:
+                self.curves.set(result.curves, timestamp=stamp)
+            self.note.set(fit_text(result.note))
             # the steps' revision before the sample: a sample is never ahead of it
             self._show(result.revision, result.applied)
             self.unique_id.set(result.unique_id, timestamp=stamp)

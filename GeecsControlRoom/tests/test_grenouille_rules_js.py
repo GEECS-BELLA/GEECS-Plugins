@@ -1,0 +1,192 @@
+"""grenouille_rules.js under node, each row one rule of the GRENOUILLE page; then the real grenouille.js over a fake page (skipped without node)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from geecs_web_theme import static_dir
+
+from tests._node import call_all, needs_node, run
+
+LINE = {"name": "a", "unit": "", "shape": [2], "axes": [["time", "fs"]]}
+MAP = {"name": "m", "unit": "", "shape": [2, 3], "axes": [["frequency", "1/fs"], ["delay", "fs"]]}  # fmt: skip
+LAYOUT = json.dumps([LINE, MAP])
+ARRAY = [7, 0.5, None, -1, 1, *range(6), 0.75, 0.8, -10, 0, 10]
+CAM = {"view": "temporal", "word": "Temporal", "answers": "live", "frames": "live", "acquire": 1, "lock": "Free", "owner": ""}  # fmt: skip
+BEAM = {**CAM, "view": "spatial", "word": "Spatial"}
+PULSE = {"answers": "live", "connected": 1, "stream": "", "frames": "live", "error": "", "note": "", "saturated": 0}  # fmt: skip
+
+
+@needs_node
+def test_the_array_is_read_by_the_iocs_own_layout() -> None:
+    got, short, none, unread = call_all(
+        "grenouille_rules.js",
+        [
+            ("unpack", [LAYOUT, ARRAY]),
+            ("unpack", [LAYOUT, ARRAY[:-1]]),
+            ("unpack", ["", ARRAY]),
+            ("unpack", [LAYOUT, None]),
+        ],  # fmt: skip
+    )
+    assert got["shot"] == 7
+    assert got["curves"]["a"]["values"] == [0.5, None] and got["curves"]["a"]["axes"] == [[-1, 1]]  # fmt: skip
+    assert got["curves"]["m"]["values"] == list(range(6)) and got["curves"]["m"]["axes"] == [[0.75, 0.8], [-10, 0, 10]]  # fmt: skip
+    # an array the layout does not explain to its last value is nothing to draw
+    assert short is none is unread is None
+
+
+@needs_node
+def test_what_is_drawn() -> None:
+    curve = {"values": list(range(6)), "shape": [2, 3], "axes": [[0.75, 0.8], [-10, 0, 10]]}  # fmt: skip
+    line = {"values": [0, 1], "axes": [[-1, 1]]}
+    traced, pulse, wide, flat, blank, held = call_all(
+        "grenouille_rules.js",
+        [
+            ("traceMap", [curve]),
+            ("pulseTraces", [{"temporal_intensity": line, "temporal_phase": {**line, "values": [None, 2]}}, "temporal"]),
+            ("span", [[0, 10, 20, 30, 40], [0.001, 0.5, 1, 0.5, None]]),
+            ("span", [[0, 10], [0, 1]]),
+            ("blank", [{"values": [None, None]}]),
+            ("blank", [{"values": [None, 0]}]),
+        ],
+    )  # fmt: skip
+    # as the camera sees it: a row per delay, a column per wavelength (nm, from 1/fs)
+    assert traced["y"] == [-10, 0, 10] and traced["z"] == [[0, 3], [1, 4], [2, 5]]
+    assert traced["x"] == pytest.approx([399.72, 374.74], abs=0.01)
+    assert [t["name"] for t in pulse] == ["intensity", "phase, rad"]
+    assert pulse[1]["y"] == [None, 2] and pulse[1]["yaxis"] == "y2" and not pulse[1]["connectgaps"]  # fmt: skip
+    assert wide == [7, 33] and flat is None
+    assert (blank, held) == (True, False)
+
+
+#: What the page says in each state: the notices' titles, in order.
+STATES: list[tuple[str, list[dict], dict, list[str]]] = [
+    ("all well", [CAM, BEAM], PULSE, []),
+    ("no cameras named", [], PULSE, []),
+    ("no pulse", [CAM], {**PULSE, "note": "no trace"}, ["No pulse in this frame"]),
+    ("the analysis raised", [CAM], {**PULSE, "error": "ValueError", "note": "no trace"}, ["The last frame could not be analysed"]),
+    ("too bright", [CAM], {**PULSE, "saturated": 12}, ["Too bright: 12 pixels at full scale"]),
+    ("a stale frame's light is not said", [CAM], {**PULSE, "frames": "stale", "saturated": 12}, ["No frame is being analysed"]),
+    ("the camera stopped", [{**CAM, "acquire": 0, "frames": "stale"}], {**PULSE, "frames": "stale"}, ["The temporal camera is stopped"]),
+    ("no trigger", [{**CAM, "frames": "stale"}], {**PULSE, "frames": "stale"}, ["No new frame"]),
+    ("the stream down", [CAM], {**PULSE, "connected": 0}, ["The pulse retrieval gets no frames"]),
+    ("the retrieval stopped", [CAM], {**PULSE, "answers": "unreachable"}, ["The pulse retrieval is not running"]),
+    ("the trace's camera gone says it once", [{**CAM, "answers": "unreachable"}], {**PULSE, "connected": 0, "frames": "stale"}, ["The temporal camera is not answering"]),
+    ("the beam's camera gone", [CAM, {**BEAM, "answers": "not answering"}], PULSE, ["The spatial camera is not answering"]),
+    ("a scan on one", [CAM, {**BEAM, "lock": "Locked", "owner": "box:1"}], PULSE, ["A scan is using the spatial camera"]),
+    ("nothing claimed while unknown", [{**CAM, "answers": "unknown", "frames": "unknown"}], {**PULSE, "answers": "unknown", "frames": "unknown", "connected": None}, []),
+]  # fmt: skip
+
+
+@needs_node
+def test_the_notices() -> None:
+    got = call_all("grenouille_rules.js", [("notices", [{"cams": cams, "pulse": pulse}]) for _, cams, pulse, _ in STATES])  # fmt: skip
+    for (name, _, _, want), answer in zip(STATES, got):
+        assert [n["title"] for n in answer] == want, name
+
+
+# The real grenouille.js in a VM over a fake page: fetch, the relay and the records are the harness's, the rules the real ones.
+_PAGE = r"""
+const vm = require("vm"), fs = require("fs"), path = require("path");
+const dir = path.dirname(process.argv[1]), [theme, layout] = JSON.parse(fs.readFileSync(0, "utf8"));
+const flush = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
+const anything = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : anything()), apply: () => anything() });
+function el(props = {}) {
+  const on = {};
+  return Object.assign({ dataset: {}, style: {}, hidden: false, textContent: "", attrs: {}, kids: [], setAttribute(k, v) { this.attrs[k] = v; },
+    addEventListener(t, f) { (on[t] = on[t] || []).push(f); }, fire(t) { (on[t] || []).forEach((f) => f({})); }, append(...k) { this.kids.push(...k); }, replaceChildren(...k) { this.kids = k; },
+    querySelectorAll: () => [], closest: () => null, getContext: () => anything(), getBoundingClientRect: () => ({ width: 768, height: 576 }) }, props);
+}
+const panels = {}, plot = (id) => el({ closest: () => (panels[id] = panels[id] || el()) });
+const own = ["temporal", "spatial"].map((v) => el({ dataset: { of: v, camera: `U_${v}` } }));
+const views = ["temporal", "spatial"].map((v) => el({ dataset: { view: v, camera: `U_${v}`, relayUrl: `https://relay.test/frame/U_${v}` } }));
+const box = el({ dataset: { arraysUrl: "/arrays", sampleUrl: "/sample" }, querySelectorAll: () => own });
+const ids = { camera: box, views: el({ querySelectorAll: () => views }) };
+for (const id of ["plot-time", "plot-spectrum", "plot-measured", "plot-retrieved"]) ids[id] = plot(id);
+const $ = (id) => ids[id] || (ids[id] = el());
+const values = { connected: 1, flags: 0, note: "", last_error: "an old one", saturated_pixels: 0 }, asked = [], drawn = [], relays = {}, puts = [], timers = [], listeners = {};
+let changed = null, curves = null, broken = null;
+const dev = (name, v) => ({ name, frame: (r) => (r in v ? { value: v[r], connected: true } : undefined), meta: () => ({}), word: () => "live", view: () => ({ ok: true }) });
+const page = { console, TypeError, Number, JSON, Promise, performance: { now: () => 0 }, devicePixelRatio: 1, addEventListener() {},
+  document: { hidden: false, getElementById: $, createElement: () => el(), addEventListener: (t, f) => { listeners[t] = f; } },
+  ResizeObserver: class { constructor(f) { this.f = f; } observe() { this.f(); } }, requestAnimationFrame: (f) => f(), setInterval: (f) => timers.push(f),
+  GeecsCameraRules: { ...require(path.join(dir, "camera_rules.js")), within: (_, f) => f() }, GeecsLiveAnalysisRules: require(path.join(dir, "live_analysis_rules.js")), GeecsGrenouilleRules: require(path.join(dir, "grenouille_rules.js")), GeecsDeviceRules: {},
+  GeecsFrameViewer: { ...globalThis.GeecsFrameViewer, create: () => ({ setFrame() {}, draw() {} }) },
+  GeecsPlot: { ...require(path.join(theme, "plot.js")), mapColours: () => ({}), layout: (o) => o, config: (o) => o, watch() {} }, Plotly: { react: (h, data) => drawn.push(data[0].type) },
+  GeecsDevicePage: { ...dev("frog", values), on: (f) => { changed = f; }, other: (n) => dev(n, { lock: 0 }) },
+  GeecsDeviceWrites: { make: (p) => ({ write: async (pairs, c, o) => { puts.push([p.name, o && o.out ? Object.keys(ids).find((k) => ids[k] === o.out) : null]); } }) },
+  GeecsDeviceRail: { make: (p, b, w) => { page.route = (el) => [p.for(el).name, w.for(el)]; return { fill() {} }; } },
+  GeecsFrameRelayClient: { deviceView: (b, who, form, frame, status) => { const r = relays[b.dataset.view] = { frame, status, form: form() }; return () => { r.form = form(); }; } },
+  fetch: async (url) => { asked.push(url); if (broken) return { ok: false, status: 503, json: async () => ({ detail: broken }) };
+    return { ok: true, json: async () => (url === "/arrays" ? { arrays: { curves } } : { names: ["UniqueId", "Flags", "pulse_width_rms"], values: [curves[0], 0, 100], stamp: curves[0] }) }; } };
+page.window = page;
+const size = layout.reduce((n, c) => n + c.shape.reduce((a, b) => a * b, 1) + c.shape.reduce((a, b) => a + b, 0), 1);
+const shot = (id, v) => { curves = Array(size).fill(v); curves[0] = id; };
+const tick = async () => { timers.forEach((f) => f()); await flush(); };
+const state = () => ({ pane: $("pulse-none").hidden ? null : $("pulse-none-title").textContent, plots: !panels["plot-time"].hidden, of: $("pulse-of").textContent, asked: asked.splice(0), drawn: drawn.splice(0).length });
+(async () => {
+  const out = {};
+  shot(5, 0.5);
+  vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), vm.createContext(page));
+  await flush(); out.opening = state();
+  values.curves_layout = JSON.stringify(layout); values.unique_id = 5; await tick(); out.first = state();
+  await tick(); out.same = state();
+  values.unique_id = 6; shot(6, null); values.note = "no trace"; await tick(); out.dark = state(); out.darkWords = $("pulse-none-text").textContent;
+  values.note = ""; values.unique_id = 7; changed(); out.kept = [$("pulse-none-title").textContent, $("pulse-none-text").textContent]; // the next frame's records are here, its curves not yet
+  shot(7, 0.5); await tick(); out.light = state();
+  broken = "the arrays could not be read: silent"; values.unique_id = 8; await tick(); out.silent = state(); out.silentWhy = $("pulse-none-text").textContent; broken = null; shot(8, 0.5); await tick(); out.back = state();
+  // the cameras: one lease, the shown one's; each control its own device's, with its own outcome line
+  out.forms = [relays.temporal.form, relays.spatial.form]; views[1].fire("click"); out.switched = [relays.temporal.form, relays.spatial.form, $("picture-none-title").textContent];
+  const frame = { data: new Uint16Array(4), width: 2, height: 2, full: 255, sw: 4, sh: 4, step: 2, number: "77", age: 0.2, receivedAt: 0 };
+  relays.temporal.frame(frame); out.other = $("picture-none").hidden; relays.spatial.frame(frame); out.shown = [$("picture-none").hidden, $("picture-of").textContent];
+  relays.spatial.status("the relay is gone", 502); out.relay = [$("picture-none").hidden, $("picture-none-text").textContent];
+  for (const c of own) { const [name, w] = page.route(el({ closest: () => c })); await w.write([["gain", 1]]); out[c.dataset.of] = [name, puts.pop()]; }
+  page.document.hidden = true; listeners.visibilitychange(); values.unique_id = 9; asked.splice(0); await tick(); out.hidden = asked.length;
+  console.log(JSON.stringify(out));
+})();
+"""
+
+
+@pytest.fixture(scope="module")
+def page() -> dict[str, Any]:
+    line, square = [8], [4, 4]
+    layout = [{"name": n, "unit": "", "shape": line, "axes": [["x", "fs"]]} for n in ("temporal_intensity", "temporal_phase", "spectral_intensity", "spectral_phase")]  # fmt: skip
+    layout += [{"name": n, "unit": "", "shape": square, "axes": [["frequency", "1/fs"], ["delay", "fs"]]} for n in ("measured_trace", "retrieved_trace")]  # fmt: skip
+    return run("grenouille.js", _PAGE, json.dumps([str(static_dir()), layout]))
+
+
+@needs_node
+def test_the_curves_are_asked_once_a_shot_and_not_before_their_layout_is_read(page) -> None:  # fmt: skip
+    opening = page["opening"]
+    assert opening["pane"] == "Waiting for a pulse" and opening["asked"] == []
+    first = page["first"]
+    assert first["asked"] == ["/arrays", "/sample"] and first["pane"] is None
+    assert first["plots"] and first["of"] == "shot 5" and first["drawn"] == 7
+    assert page["same"]["asked"] == [] and page["same"]["drawn"] == 0
+    assert page["hidden"] == 0
+
+
+@needs_node
+def test_a_shot_with_no_pulse_says_why_and_never_shows_the_last_one(page) -> None:
+    assert page["dark"]["pane"] == "No pulse in this frame" and not page["dark"]["plots"]  # fmt: skip
+    assert page["darkWords"] == "no trace"
+    # its words stay with it until the next shot's curves are here
+    assert page["kept"] == ["No pulse in this frame", "no trace"]
+    assert page["light"]["pane"] is None and page["light"]["of"] == "shot 7"
+    assert page["silent"]["pane"] == "The pulse could not be read" and "silent" in page["silentWhy"]  # fmt: skip
+    assert page["back"]["pane"] is None
+
+
+@needs_node
+def test_one_camera_is_leased_and_each_writes_for_itself(page) -> None:
+    assert page["forms"] == ["overview", None]
+    assert page["switched"] == [None, "overview", "Waiting for a frame"]
+    assert (
+        page["other"] is False
+    )  # the other camera's late frame is not shown as this one's
+    assert page["shown"] == [True, "frame 77, 0.2 s old"]
+    assert page["relay"] == [False, "the relay is gone"]
+    assert page["temporal"] == ["U_temporal", ["U_temporal", "temporal-out"]]
+    assert page["spatial"] == ["U_spatial", ["U_spatial", "spatial-out"]]

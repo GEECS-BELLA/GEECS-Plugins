@@ -26,6 +26,7 @@ from typing import Mapping
 
 import numpy as np
 from geecs_analysis.engine.compiled import CompiledRecipe, analyze_compiled
+from geecs_analysis.measurement import NONFINITE
 from geecs_analysis.pipeline import shot_scalar_columns
 from geecs_analysis.recipe import compile_document
 from geecs_analysis.registry import measure_definition
@@ -33,6 +34,7 @@ from geecs_data_utils.frames import ShotMeta
 from geecs_data_utils.io.scope_stack import channel_name, scope_capture
 from geecs_schemas.analysis import load_analysis_document
 
+from geecs_live_analysis import curves
 from geecs_live_analysis.config import HOST_VALUES, InstanceConfig, RecipeFile
 
 log = logging.getLogger(__name__)
@@ -87,6 +89,10 @@ class Result:
     #: posted before the sample, so a sample is never ahead of its revision.
     revision: int = 0
     applied: str = ""
+    #: What the measure says of this frame (a trace too weak to retrieve); empty when nothing.
+    note: str = ""
+    #: The frame's curves as one array (:mod:`geecs_live_analysis.curves`); None when the measure has none.
+    curves: np.ndarray | None = None
 
 
 def compile_live(recipe: RecipeFile) -> CompiledRecipe:
@@ -198,6 +204,8 @@ class Analyzer:
             raise LiveRecipeError(
                 f"{recipe.path.name}: the measure declares no scalars"
             )
+        #: The curves served beside the scalars: the measure's own, none for most.
+        self.curves = dict(self.recipe.analysis.measure.emitted_curves())
         known = set(self.keys) | set(HOST_VALUES)
         names = list(config.sample.elements)
         if config.no_beam is not None:
@@ -330,8 +338,9 @@ class Analyzer:
             self._busy = None
 
     def _analyze(self, frame, start, recipe, edited, revision, applied) -> Result:
-        error = ""
+        error = note = ""
         host = None
+        lines = curves.pack(self.curves, frame.unique_id, {}) if self.curves else None
         try:
             # A capture the builder refuses is that frame's failure, as an
             # exception in the core is.
@@ -346,6 +355,12 @@ class Analyzer:
                 key: _as_float(measurement.scalars.get(key, math.nan))
                 for key in self.keys
             }
+            if self.curves:
+                lines = curves.pack(self.curves, frame.unique_id, measurement.extras)
+            # a NaN says it itself: the measure's own words alone
+            note = "; ".join(
+                n for n in measurement.notes if not n.startswith(NONFINITE)
+            )
         except Exception as exc:  # one bad frame must not stop the IOC
             scalars = dict.fromkeys(self.keys, math.nan)
             error = f"{type(exc).__name__}: {exc}"
@@ -388,6 +403,8 @@ class Analyzer:
             error,
             revision,
             applied,
+            note,
+            lines,
         )
 
     def _input(self, frame: RawFrame) -> np.ndarray:

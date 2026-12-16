@@ -1,0 +1,146 @@
+"""The quick FROG retrieval on camera frames drawn from known pulses."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from geecs_analysis.algorithms import shg_frog as shg
+from geecs_analysis.measures.frog_quick import SCALARS, FrogQuickSpec
+from geecs_analysis.run import analyze
+from geecs_analysis.specs import Analysis
+from geecs_data_utils.frames import Frame
+
+DELT, DELLAM = 0.9, -0.08
+
+
+def gaussian(fwhm: float, chirp: float = 0.0, at: float = 0.0):
+    """E(t) of an intensity `fwhm` (fs), `chirp` in rad/fs^2."""
+    return lambda t: np.exp(
+        -2 * np.log(2) * ((t - at) / fwhm) ** 2 + 1j * chirp * (t - at) ** 2
+    )
+
+
+def frame_of(
+    field,
+    delt=DELT,
+    dellam=DELLAM,
+    lam0=400.0,
+    peak=180.0,
+    noise=0.5,
+    offset=3.0,
+    shape=(576, 768),
+) -> Frame:
+    """The camera frame a field makes: its SHG trace by direct transform at every pixel, with noise."""
+    t = np.arange(-400, 400, 2.0)
+    delays = (
+        np.arange(shape[0]) - shape[0] / 2 + 7.3
+    ) * delt  # delay zero off the middle row
+    wavelength = lam0 + (np.arange(shape[1]) - (shape[1] - 1) / 2) * dellam
+    nu = shg.C / wavelength - shg.C / 400.0  # the pulses' second harmonic is at 400 nm
+    gate = np.array([field(t - d) for d in delays])
+    trace = (
+        np.abs((field(t) * gate) @ np.exp(-2j * np.pi * np.outer(t, nu))) ** 2
+        / wavelength**2
+    )
+    image = (
+        trace / trace.max() * peak
+        + offset
+        + np.random.default_rng(3).normal(0, noise, shape)
+    )
+    return Frame.from_array(np.clip(np.round(image), 0, 255))
+
+
+def run(frame: Frame, **spec):
+    values = {"delt": DELT, "dellam": DELLAM, **spec}
+    return analyze(frame, Analysis(steps=[], measure=FrogQuickSpec(**values)))
+
+
+@pytest.mark.parametrize("size", [64, 128])
+@pytest.mark.parametrize(
+    "fwhm,chirp", [(35.0, 0.0), (60.0, 0.0), (60.0, 6e-4), (110.0, 1.5e-4)]
+)
+def test_a_known_pulse_comes_back(size, fwhm, chirp):
+    result = run(frame_of(gaussian(fwhm, chirp)), N=size)
+    assert set(result.scalars) == set(SCALARS) and not result.notes
+    assert result.scalars["pulse_width_rms"] == pytest.approx(fwhm, rel=0.08)
+    assert result.scalars["main_peak_fwhm"] == pytest.approx(fwhm, rel=0.08)
+    # a Gaussian: peak power = 0.94 E / FWHM
+    assert result.scalars["tw_per_joule"] == pytest.approx(939.4 / fwhm, rel=0.08)
+    bandwidth = (
+        0.4413
+        / fwhm
+        * np.sqrt(1 + (chirp * fwhm**2 / (2 * np.log(2))) ** 2)
+        * 800**2
+        / shg.C
+    )
+    assert result.scalars["spectral_fwhm"] == pytest.approx(bandwidth, rel=0.12)
+    assert result.scalars["center_wavelength"] == pytest.approx(800, abs=1.0)
+    assert result.scalars["frog_error"] < 0.01
+
+
+def test_the_calibration_scales_the_answer():
+    frame = frame_of(gaussian(50.0))
+    wide = run(frame, delt=2 * DELT).scalars["pulse_width_rms"]
+    # the delay axis alone is doubled, so the trace is no transform-limited pulse's: wider, not twice
+    assert wide > 1.4 * run(frame).scalars["pulse_width_rms"]
+
+
+def test_the_wavelength_axis_and_its_direction():
+    right = frame_of(gaussian(50.0), lam0=402.0)  # the trace off the middle column
+    assert run(right, lam0=402.0).scalars["center_wavelength"] == pytest.approx(
+        800, abs=1.0
+    )
+    assert run(right, lam0=402.0, dellam=-DELLAM).scalars[
+        "center_wavelength"
+    ] == pytest.approx(808, abs=1.0)
+
+
+def test_the_second_pulse_is_drawn_late_and_counts_in_the_rms_only():
+    main, second = (
+        gaussian(40.0),
+        gaussian(40.0, at=-90.0),
+    )  # before it, where no SHG trace can tell
+    result = run(frame_of(lambda t: main(t) + 0.45 * second(t)), N=128)
+    intensity = result.extras["temporal_intensity"]
+    time = intensity.axes[0].values
+    assert time[np.argmax(intensity.data)] == 0
+    assert intensity.data[time > 50].sum() > 5 * intensity.data[time < -50].sum()
+    assert result.scalars["pulse_width_rms"] > 1.2 * result.scalars["main_peak_fwhm"]
+
+
+@pytest.mark.parametrize("peak", [0.0, 2.0, 6.0])
+def test_no_trace_is_nan_never_a_pulse(peak):
+    result = run(frame_of(gaussian(35.0), peak=peak, noise=1.0))
+    assert all(np.isnan(v) for v in result.scalars.values()) and set(
+        result.scalars
+    ) == set(SCALARS)
+    assert "no trace" in result.notes[0]
+
+
+def test_a_hot_pixel_is_no_trace():
+    data = np.zeros((576, 768))
+    data[300, 400] = 80
+    assert "no trace" in run(Frame.from_array(data)).notes[0]
+
+
+def test_one_frame_one_answer():
+    frame = frame_of(gaussian(45.0, 4e-4))
+    assert run(frame).scalars == run(frame).scalars
+
+
+def test_phase_is_shown_only_where_there_is_light():
+    extras = run(frame_of(gaussian(60.0, 6e-4)), N=128).extras
+    for part in ("temporal", "spectral"):
+        lit = extras[f"{part}_intensity"].data >= 0.05
+        assert np.isfinite(extras[f"{part}_phase"].data[lit]).all()
+        assert np.isnan(extras[f"{part}_phase"].data).any()
+    t = extras["temporal_phase"].axes[0].values
+    lit = np.abs(t) <= 50
+    curve = np.polyfit(t[lit], extras["temporal_phase"].data[lit], 2)[0]
+    assert abs(curve) == pytest.approx(6e-4, rel=0.15)  # its sign goes with time's
+
+
+def test_too_fine_a_step_is_refused():
+    with pytest.raises(ValueError, match="too fine"):
+        run(frame_of(gaussian(50.0)), delay_step=0.5)

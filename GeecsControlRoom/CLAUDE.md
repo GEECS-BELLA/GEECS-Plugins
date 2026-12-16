@@ -88,6 +88,8 @@ geecs_control_room/
                     § "The HASO page" below), over CA through Images' cache
   static/haso.js, haso_rules.js, haso.css   the HASO page (device_haso.html): a live wavefront and its sensor's
                     camera, two devices under one rail; the maps on the theme's frame viewer, the pupil's box, LIFT
+  static/grenouille.js, grenouille_rules.js, grenouille.css   the GRENOUILLE page (device_grenouille.html): a pulse
+                    retrieved live and its two cameras, three devices under one rail; § "The GRENOUILLE page" below
   samples.py        a live analysis's sample (/api/devices/{name}/sample: role `sample` (`Sample_RBV`) with its
                     stamp, named by role `sample_layout`, and role `stream` with the roster device it comes from
                     (`source_of`: the longest roster `prefix` beginning it), JSON, held SAMPLE_HOLD_S, shared;
@@ -588,6 +590,33 @@ device its panel row's `camera` names.
 - **Rules with rows**: `test_haso_rules_js.py` (and `haso.js` itself over a
   fake page: the box written once on release, the tag, the pane, the lease),
   `test_maps.py`, `test_haso_page.py` (over GeecsCanopy's own module).
+
+## The GRENOUILLE page
+
+`/device/grenouille/<name>` (`device_grenouille.html`, family kind `live_frog`):
+one instrument of three devices, any number of them with no code. The page's
+device is the pulse, a GeecsLiveAnalysis instance on the trace's camera whose
+recipe measures `frog_quick`, read only; its two cameras are the devices its
+panel row's `camera` (the trace, "Temporal") and `beam_camera` (the beam,
+"Spatial") name, drawn and written as the HASO's one camera is (above), each
+with its own outcome line.
+
+- **One array, one shot.** The pulse, the spectrum and both traces are one
+  record (`Curves_RBV`, role `curves`, through `/arrays`), read by the IOC's own
+  `CurvesLayout_RBV` and by nothing else: an array the layout does not explain to
+  its last value is drawn nowhere. It is asked when the shot id changed, never
+  twice for one. It is some 8700 values: `/arrays` is enough at 1 Hz.
+- **A frame with no pulse has no plot**: the pane says the measure's own reason
+  (`Note_RBV`), kept with that shot until the next one's curves are here.
+- **The last shots are the sample's values** this page has seen
+  (`live_analysis_rules.js`' `record`), never Hare's, which may be a frame ahead.
+- **One relay lease**: the camera that shows. Its frame is the overview, whole;
+  zoom, crosshairs and levels are the camera's own page, linked in the header.
+- **It leads with the rms width** and judges nothing: the FROG error is a number
+  beside the two traces, and a pulse with two peaks can come back wrong at a
+  low one. The page says an SHG FROG cannot tell the direction of time.
+- **Rules with rows**: `test_grenouille_rules_js.py` (and `grenouille.js` itself
+  over a fake page), `test_grenouille_page.py` (over GeecsCanopy's own module).
 
 ## The raw frame
 
