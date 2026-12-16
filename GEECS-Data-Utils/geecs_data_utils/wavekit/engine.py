@@ -46,7 +46,7 @@ import tempfile
 import weakref
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 import numpy as np
 from geecs_data_utils.io.himg import himg_bytes, parse_himg_header
@@ -244,6 +244,10 @@ class HasoWaveKit:
                 f"sensor configuration {sensor_config!r} not found in {self.configs_path}"
             )
         return path
+
+    def files_read(self, measure: Any) -> tuple[Path, ...]:
+        """The sensor configuration a ``haso`` measure's results depend on (the recipe record)."""
+        return (self.sensor_file(measure.sensor_config),)
 
     def compute(
         self,

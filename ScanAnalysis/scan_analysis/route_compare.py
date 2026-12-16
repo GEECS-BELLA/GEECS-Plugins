@@ -39,6 +39,8 @@ import numpy as np
 import pandas as pd
 from geecs_data_utils.io.images import read_imaq_png_image
 
+from scan_analysis.recipe_record import is_record
+
 #: Noscan averages carry this marker in their file name; see ``compare_snapshots``.
 AVERAGE_MARKER = "_average_processed"
 
@@ -51,11 +53,12 @@ def snapshot_analysis_tree(analysis: Path) -> dict[str, tuple]:
     """Decode every file under an ``analysis/`` folder, keyed by relative path.
 
     Entries are ``("h5", dataset, array, dtype)``, ``("table", DataFrame)`` for
-    ``.txt`` files, or ``("file", size)`` for anything else.
+    ``.txt`` files, or ``("file", size)`` for anything else. A run's record
+    is not an output to compare (it holds the time and the commits).
     """
     files: dict[str, tuple] = {}
     for path in sorted(Path(analysis).rglob("*")):
-        if not path.is_file():
+        if not path.is_file() or is_record(path):
             continue
         name = path.relative_to(analysis).as_posix()
         if path.suffix == ".h5":
