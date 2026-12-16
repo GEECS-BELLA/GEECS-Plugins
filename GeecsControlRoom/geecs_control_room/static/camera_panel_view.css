@@ -10,6 +10,13 @@
 .kit .view-bar .level input{width:9rem}
 .kit .view-bar output{min-width:6.5em;font-variant-numeric:tabular-nums}
 .kit .view-bar .spacer{flex:1 1 auto}
+.kit .panel-view-main .view-body{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;min-height:0}
+.kit .panel-view-main .controls-rail{display:flex;flex-direction:column;gap:4px;min-height:0;align-self:stretch} /* not the kit's .rail: the column's full height */
+.kit .panel-view-main .rail-toggle{writing-mode:vertical-rl;padding:8px 2px}
+.kit .panel-view-main .controls-rail[data-open="true"]{width:min(340px,40vw)}
+.kit .panel-view-main .controls-rail[data-open="true"] .rail-toggle{writing-mode:horizontal-tb;padding:2px 8px;align-self:flex-start}
+.kit .panel-view-main .rail-wrap{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+.kit .panel-view-main .rail-wrap iframe{flex:1 1 auto;width:100%;border:1px solid var(--rule);background:var(--surface)}
 .kit .panel-view-main .tiles{display:grid;gap:6px;min-height:0} /* columns and rows: the template's, from the count */
 .kit .panel-view-main .tile{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0;border:1px solid var(--rule);background:var(--surface);cursor:pointer;outline:none}
 .kit .panel-view-main .tile:focus-visible{box-shadow:0 0 0 2px var(--accent)}

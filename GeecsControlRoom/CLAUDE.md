@@ -264,7 +264,22 @@ deploy/
   frame the wall's inspect gave) and holds the selected camera's colour map
   and white level (auto: the frame's 99.9th percentile), per camera per
   browser, never written. Unlike the wall, the crosshair trusts the relay's
-  sensor geometry as the camera page does (no width/height role check). A
+  sensor geometry as the camera page does (no width/height role check).
+  The rail (`controls-rail`, not the kit's `.rail`; collapsed until opened,
+  C; remembered per browser) frames the selected camera's page in its
+  controls-only mode, loaded only while open (closed, or on a tile with no
+  controls, the frame is `about:blank`: a hidden frame still runs).
+  `/device/camera/<name>?rail=1` is a compact page of its own (`rail-only`
+  on <body>, never `popout`, so image-only, Fit window and 1:1 sizing never
+  act; `camera_rail.css` sets out its layout) with no relay (no frame asked,
+  no relay client), no lineouts (nothing polls the arrays route) and
+  `<base target="_blank">` (its links never open the full page in the
+  rail); its controls and writes are the page's own. The bar's Operator is
+  the shared name its `device_writes.js` follows through the `storage`
+  event (an unnamed write there says to name yourself on the panel's bar),
+  and the bar follows a name set in another tab. This is
+  the feature's one edit to a camera page file (`device_camera.html`'s
+  `rail` switch); `camera.js` and `camera.css` are untouched (#1592). A
   name that is no saved panel is 404, one that does not load 422. The rail
   for the selected camera is #1669's slice 4; when the shared viewer
   (#1592) lands, the tiles' drawing moves onto it with the wall's.

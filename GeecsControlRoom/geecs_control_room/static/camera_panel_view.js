@@ -17,6 +17,7 @@
   const ROLES = ["transform", ...["use", "x", "y", "sx", "sy", "r", "g", "b"].map((k) => "crosshair1_" + k)];
   const selectSel = $("selected"), cmapSel = $("cmap"), levelIn = $("level"), levelOut = $("level-out"), autoBox = $("auto");
   let hare = null, selected = 0, open = true;
+  const RAIL_KEY = "geecs-control-room:camera-panel:rail";
 
   function stored(camera) {
     let text = null;
@@ -138,8 +139,41 @@
     const spec = tiles[i].spec, page = $("camera-page");
     page.hidden = !!spec.problem;
     page.href = `${root}/device/camera/${encodeURIComponent(spec.camera)}`;
-    drawControls();
+    drawControls(); drawRail();
   }
+
+  // ---- the rail: the selected camera's page in its controls-only mode, framed; loaded only while it is open
+  let railOpen = false;
+  try { railOpen = localStorage.getItem(RAIL_KEY) === "1"; } catch (_) { /* this page only */ }
+  function drawRail() {
+    const rail = $("rail"), toggle = $("rail-toggle"), frame = $("rail-frame"), none = $("rail-none");
+    rail.dataset.open = String(railOpen);
+    $("rail-wrap").hidden = !railOpen;
+    toggle.setAttribute("aria-expanded", String(railOpen));
+    toggle.textContent = railOpen ? "‹ Controls" : "Controls ›";
+    const spec = railOpen && tiles[selected] ? tiles[selected].spec : null;
+    none.hidden = !(spec && spec.problem); frame.hidden = !spec || !!spec.problem;
+    if (spec && spec.problem) none.textContent = `${spec.label}: ${spec.problem}, so it has no controls here.`;
+    // a hidden frame still runs: closed, or on a tile with no controls, the page is unloaded (about:blank)
+    const src = spec && !spec.problem ? `${root}/device/camera/${encodeURIComponent(spec.camera)}?rail=1` : "about:blank";
+    if (frame.getAttribute("src") !== src) frame.setAttribute("src", src);
+  }
+  function toggleRail() {
+    railOpen = !railOpen;
+    try { localStorage.setItem(RAIL_KEY, railOpen ? "1" : "0"); } catch (_) { /* this page only */ }
+    drawRail();
+  }
+  $("rail-toggle").addEventListener("click", toggleRail);
+  document.addEventListener("keydown", (e) => {
+    const typing = e.target instanceof Element && e.target.closest("input,select,textarea,[contenteditable=true]");
+    if (!typing && !e.repeat && !e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === "c") toggleRail();
+  });
+  // the operator the rail's writes are from: the name every page shares (its page follows the storage event)
+  const operator = $("operator");
+  operator.value = window.GeecsOperator ? window.GeecsOperator.get() : "";
+  operator.addEventListener("change", () => window.GeecsOperator && window.GeecsOperator.set(operator.value.trim()));
+  // a name set in another tab: shown here too (the rail's page follows it the same way), unless being typed
+  window.addEventListener("storage", () => { if (document.activeElement !== operator && window.GeecsOperator) operator.value = window.GeecsOperator.get(); });
   function drawControls() {
     const t = tiles[selected];
     if (!t) return;
