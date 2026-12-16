@@ -173,6 +173,12 @@ def main():  # noqa: PLR0915
         buffer = np.asarray(pupil.get_data(), dtype=bool)
         buffer.fill(False)
         rows, cols = buffer.shape
+        if top >= rows or left >= cols:
+            sys.exit(
+                "the mask starts outside the %d x %d (rows x columns) slopes grid: "
+                "its bounds are in sub-apertures, and lift changes their number "
+                "(four times as many each way with it on a LIFT 680)" % (rows, cols)
+            )
         buffer[max(0, top) : min(rows, bottom), max(0, left) : min(cols, right)] = True
         pupil.set_data(datas=buffer)
         processed = post.apply_pupil(processed, pupil)

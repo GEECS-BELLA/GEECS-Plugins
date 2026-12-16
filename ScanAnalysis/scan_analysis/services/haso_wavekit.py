@@ -81,6 +81,23 @@ class WaveKitSensorMismatch(WaveKitError):
     """The image's embedded serial is not the named sensor configuration's."""
 
 
+def _light(frame: NDArray, stderr: str) -> str:
+    """What the frame's light says about a spot-tracker failure, else nothing.
+
+    The SDK blames tilts or "bad acquisition conditions" for a frame with too
+    much light or too little, so the message gives the two numbers that tell.
+    """
+    if "spot" not in stderr.lower():
+        return ""
+    top = int(frame.max())
+    at_top = 100.0 * float((frame == top).mean())
+    return (
+        f" The frame's brightest pixel is {top} counts and {at_top:.1f} % of the "
+        "pixels are at it: several percent at one value is a saturated frame, a "
+        "few counts is a dark one; WaveKit finds no spots in either."
+    )
+
+
 @dataclass
 class HasoWaveKitResult:
     """One shot's wavefront products on the sub-aperture grid.
@@ -378,7 +395,8 @@ class HasoWaveKit:
             raise WaveKitSensorMismatch(self._refused)
         if run.returncode != 0:
             raise WaveKitError(
-                f"WaveKit worker failed (return code {run.returncode}).\n"
+                f"WaveKit worker failed (return code {run.returncode})."
+                f"{_light(frame, run.stderr)}\n"
                 f"stdout: {run.stdout}\nstderr: {run.stderr}"
             )
         for line in run.stderr.strip().splitlines():

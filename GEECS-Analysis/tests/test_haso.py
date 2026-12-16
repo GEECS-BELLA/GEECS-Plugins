@@ -151,6 +151,7 @@ def test_measure_calls_the_bound_engine_and_packages_its_result():
         "wavelength_nm": 532.0,
         "start_subpupil": (87, 64),
         "zonal_prefs": (100, 500, 1e-6),
+        "lift": True,
         "reference": None,
     }
     expected = fake_result(data, (1, 5, 2, 7))

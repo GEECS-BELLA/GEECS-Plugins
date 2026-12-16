@@ -9,7 +9,7 @@ process or learns whether the program runs natively or under Wine.
 
 A factory takes the run's device data directory (``None`` for a context-free
 preview): the WaveKit engine needs one ``.himg`` header of the sensor, which
-it takes from that scan's capture stack. A service travels to every pool
+it takes from that scan's capture stack, whoever wrote it. A service travels to every pool
 worker once (pickled with the prepared inputs), so what is built here must
 pickle; both services are a few paths, a command prefix and a header.
 """

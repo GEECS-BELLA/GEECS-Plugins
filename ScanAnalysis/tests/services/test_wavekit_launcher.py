@@ -358,3 +358,21 @@ def test_a_timeout_kills_the_launchers_whole_process_tree(tree, tmp_path):
         )
     grandchild = int(pidfile.read_text())
     assert _gone(grandchild), f"grandchild {grandchild} outlived the timeout"
+
+
+@pytest.mark.parametrize(
+    ("stderr", "says"),
+    [("Spot tracker failed, tilts out of range", True), ("cannot open file", False)],
+)
+def test_a_spot_failure_reports_the_frames_light(tree, monkeypatch, stderr, says):
+    def fail(workdir, cmd, kwargs):
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=stderr)
+
+    monkeypatch.setattr(wavekit, "_run_process_group", fake_worker(fail)[1])
+    frame = pixels()
+    frame[:] = 10
+    frame[0, 0] = 255
+    with pytest.raises(WaveKitError) as caught:
+        engine(tree).compute(frame, sensor_config=SENSOR)
+    assert stderr in str(caught.value)
+    assert ("brightest pixel is 255 counts" in str(caught.value)) is says

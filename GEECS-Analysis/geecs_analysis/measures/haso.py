@@ -142,11 +142,21 @@ class HasoSpec(MeasureSpec):
             "host's wavekit_configs_path."
         ),
     )
+    lift: bool = Field(
+        True,
+        description=(
+            "LIFT reconstruction: more points (680 x 504 in place of 170 x 126 "
+            "on a LIFT 680) for seconds more a shot. Off: the standard grid, "
+            "one point per microlens, the only one of a sensor without LIFT."
+        ),
+    )
     mask: Optional[HasoMask] = Field(
         None,
         description=(
-            "Rectangular pupil on the sub-aperture grid; unset keeps the "
-            "sensor's own pupil."
+            "Rectangular pupil on the sub-aperture grid, which lift changes: "
+            "on a LIFT 680 the same pupil's bounds are a quarter as large "
+            "without it. Unset "
+            "keeps the sensor's own pupil."
         ),
     )
     filters: HasoFilters = Field(
@@ -263,6 +273,7 @@ def haso(
         sensor_config=spec.sensor_config,
         mask=None if mask is None else (mask.top, mask.bottom, mask.left, mask.right),
         filters=spec.filters.flags(),
+        lift=spec.lift,
         wavelength_nm=spec.wavelength_nm,
         start_subpupil=tuple(spec.start_subpupil),
         zonal_prefs=tuple(spec.zonal_prefs),
