@@ -1,9 +1,8 @@
 """The logbook domain over the logbook's and the portal's HTTP APIs.
 
 One verb, ``post_logbook_entry`` (DESIGN.md §4.6): the entry is created
-on the logbook's own ``POST /api/entries`` as an ``agent_analysis``
-**draft** in the scans book (the logbook refuses a non-note entry born
-``kept``: a person keeps it), and each figure is a reference to a portal
+on the logbook's own ``POST /api/entries`` as a kept ``agent_analysis``
+entry in the scans book (its kind marks it as an agent's), and each figure is a reference to a portal
 artifact that the **portal** fetches off the share and attaches through
 its ``POST /api/run/{uid}/logbook`` send — the upload, re-read and
 append live there once.  No image bytes pass through this server, and
@@ -16,7 +15,7 @@ reference refuses the whole call with nothing written.  Once the entry
 exists the call is a success whatever happens to the figures: each one's
 outcome is reported on its own, and the ``entry_id`` is never lost to a
 failed attachment — posting again would make a second entry.  The sends
-ask the portal for ``entry_required``: a draft that has gone (or a portal
+ask the portal for ``entry_required``: an entry that has gone (or a portal
 pointed at another logbook) is a refused figure, never a stand-in note.
 """
 
@@ -32,7 +31,7 @@ from geecs_mcp.server import mcp
 #: The book an agent writes to (DESIGN.md §1) and what its entries are.
 BOOK = "scans"
 ENTRY_KIND = "agent_analysis"
-ENTRY_STATUS = "draft"
+ENTRY_STATUS = "kept"
 
 
 def _figure_refs(figures: Any, day: str) -> list[dict[str, Any]]:
@@ -172,7 +171,7 @@ async def _post_logbook_entry(
         extra["note"] = (
             f"the entry exists — do not post it again; {failed} of "
             f"{len(attachments)} figure(s) were not attached (see attachments). "
-            "Tell the operator: the draft can be completed on the logbook page."
+            "Tell the operator: the entry can be completed on the logbook page."
         )
     return errors.make_ok(
         entry_id=entry_id,

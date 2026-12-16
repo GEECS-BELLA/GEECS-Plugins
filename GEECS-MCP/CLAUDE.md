@@ -129,11 +129,11 @@ tests/
   entry exists the result is ok whatever the figures do — each one's
   outcome is a row in `attachments`, `complete: false` says some failed,
   and the `entry_id` is never lost (a retry would be a second entry).
-  Its sends ask the portal for `entry_required`, so a draft that has
+  Its sends ask the portal for `entry_required`, so an entry that has
   gone — or a portal pointed at another logbook — is a refused figure,
-  never a stand-in `note` born `kept`.
-  The entry is an `agent_analysis` **draft**: the logbook refuses a
-  non-note kind born `kept`, and no verb here keeps one.
+  never a stand-in `note`.
+  The entry is a kept `agent_analysis` entry (Sam, 2026-12-16: no
+  drafts step); its kind marks it as an agent's.
 - The wait verbs' timeouts are **results** (`finished: false`), never
   errors.  The budget is the MCP client's, not the scan's (the OSPREY
   team's answer, 2026-10-18): Claude Code backgrounds an interactive
@@ -167,7 +167,7 @@ tests/
 | `get_scan_analysis`, `get_scan_figure`, `get_analysis_artifact`, `get_scan_scalars`, `list_analyzers`, `list_analysis_groups`, `wait_for_analysis` | R | portal |
 | `submit_preset`, `move`, `resume_scan`, `clear_queue` | W | scanner |
 | `run_analysis` | W | portal (`POST /api/run/{uid}/analysis`: one document on one scan, one job per scan at a time) |
-| `post_logbook_entry` | W | logbook (`POST /api/entries`, a draft in the scans book) + portal (`POST /api/run/{uid}/logbook` per figure, by artifact path — no image bytes pass through here) |
+| `post_logbook_entry` | W | logbook (`POST /api/entries`, a kept entry in the scans book) + portal (`POST /api/run/{uid}/logbook` per figure, by artifact path — no image bytes pass through here) |
 | `stop_scan`, `pause_scan` | S | scanner |
 
 Retired by the rebuild: `get_scan_result` (→ the two numeric reads),

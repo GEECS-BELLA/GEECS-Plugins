@@ -44,16 +44,17 @@ class TestCreate:
         assert on.anchor == "scan-0003"
         assert day.is_day_level and day.anchor == "day"
 
-    def test_an_agent_entry_is_born_a_draft(self, store: NotesStore) -> None:
-        """Only a person keeps an agent's output; the store refuses otherwise."""
+    def test_an_agent_entry_is_kept_unless_it_asks_for_a_draft(
+        self, store: NotesStore
+    ) -> None:
+        """An agent's entry is posted like a person's; its kind still says who wrote it."""
         for kind in ("agent_analysis", "agent_draft"):
-            with pytest.raises(ValueError, match="draft"):
-                store.create(day=DAY, scan=1, author="osprey", body_md="x", kind=kind)
-            e = store.create(
+            e = store.create(day=DAY, scan=1, author="osprey", body_md="x", kind=kind)
+            assert e.status == "kept" and e.kind == kind
+            draft = store.create(
                 day=DAY, scan=1, author="osprey", body_md="x", kind=kind, status="draft"
             )
-            assert e.status == "draft"
-        # A human's note is kept on arrival, as before.
+            assert draft.status == "draft"
         assert store.create(day=DAY, scan=1, author="a", body_md="x").status == "kept"
 
     def test_updated_at_starts_at_creation(self, store: NotesStore) -> None:
