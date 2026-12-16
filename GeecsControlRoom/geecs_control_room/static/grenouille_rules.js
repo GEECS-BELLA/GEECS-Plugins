@@ -69,19 +69,19 @@
       else say("degraded", "No new frame", "The temporal camera may be waiting for its trigger. The pulse is the last frame's.");
     } else if (pulse.frames === "live") {
       if (pulse.error) say("failed", "The last frame could not be analysed", pulse.error);
-      else if (pulse.note) say("degraded", "No pulse in this frame", pulse.note);
-      if (pulse.saturated > 0) say("degraded", `Too bright: ${pulse.saturated} pixel${pulse.saturated === 1 ? "" : "s"} at full scale`, "The trace is cut off at the top, so the pulse is wrong. Shorten the temporal camera's exposure.");
+      else if (pulse.note) say("degraded", pulse.found ? "Look twice at this pulse" : "No pulse in this frame", pulse.note);
+      if (pulse.saturated > 0) say("degraded", "Too bright: pixels at full scale", "The trace is cut off at the top, so the pulse is wrong. Shorten the temporal camera's exposure.");
     }
     for (const c of cams) if (c.lock && c.lock !== "Free") say("running", `A scan is using the ${c.word.toLowerCase()} camera`, `${c.owner ? `${c.owner} holds it. ` : ""}Its settings are refused until the scan ends.`);
     return out;
   }
 
-  // The pane in the pulse's place: why there is none.
-  function noPulse(pulse, why) {
+  // The pane in the pulse's place: why there is none. `shot` is the frame read, null before the first.
+  function noPulse(shot, said, why) {
     if (why) return { state: "error", title: "The pulse could not be read", text: why };
-    if (pulse.error) return { state: "error", title: "No pulse", text: pulse.error };
-    if (pulse.note) return { state: "empty", title: "No pulse in this frame", text: pulse.note };
-    return { state: "loading", title: "Waiting for a pulse", text: "" };
+    if (shot === null) return { state: "loading", title: "Waiting for a pulse", text: "" };
+    if (said.error) return { state: "error", title: "No pulse in this frame", text: said.error };
+    return { state: "empty", title: "No pulse in this frame", text: said.note || "" };
   }
 
   Object.assign(rules, { TRENDS, unpack, blank, span, pulseTraces, traceMap, notices, noPulse });

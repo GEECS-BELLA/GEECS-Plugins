@@ -118,6 +118,26 @@ def test_no_trace_is_nan_never_a_pulse(peak):
     assert "no trace" in result.notes[0]
 
 
+def test_a_trace_cut_off_or_too_long_is_said_however_well_it_fits():
+    whole = frame_of(gaussian(80.0))
+    assert not run(whole).notes
+    cut = run(Frame.from_array(np.vstack([whole.data[250:], np.full((250, 768), 3.0)])))
+    # it fits itself, and reads short
+    assert cut.scalars["pulse_width_rms"] < 70 and cut.scalars["frog_error"] < 0.05
+    assert cut.notes == (
+        "do not trust this pulse: the trace is cut off at the frame's edge",
+    )
+    long = run(frame_of(gaussian(200.0)))
+    assert long.scalars["pulse_width_rms"] < 185
+    assert "larger than the retrieval's grid" in long.notes[0]
+
+
+def test_a_background_that_is_no_pulse_is_said():
+    slope = np.round(np.indices((576, 768))[1] * 40 / 768)
+    result = run(Frame.from_array(slope))
+    assert result.scalars["frog_error"] > 0.05 and "does not fit" in result.notes[0]
+
+
 def test_a_hot_pixel_is_no_trace():
     data = np.zeros((576, 768))
     data[300, 400] = 80

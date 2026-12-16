@@ -309,11 +309,11 @@ class Records:
             )
             if self.curves is not None:
                 self.curves.set(result.curves, timestamp=stamp)
-            self.note.set(fit_text(result.note))
             # the steps' revision before the sample: a sample is never ahead of it
             self._show(result.revision, result.applied)
             self.unique_id.set(result.unique_id, timestamp=stamp)
             self.flags.set(result.flags, timestamp=stamp)
+            self.note.set(fit_text(result.note))
             self.analysis_time.set(result.elapsed_ms, timestamp=stamp)
             # Last of the per-frame records: a client that monitors the
             # sample sees the frame's other records already posted.

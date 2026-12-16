@@ -23,6 +23,11 @@ C = 299.792458
 #: and adds nothing to the rms width.
 FLOOR = 0.02
 
+#: A trace brighter than this fraction of its peak at the frame's edge is cut off there.
+CUT = 0.1
+#: More than this fraction of the light outside the grid, and the pulse is too long for it.
+SPILT = 0.03
+
 
 class NoTrace(ValueError):
     """The frame holds no trace to retrieve from."""
@@ -36,6 +41,9 @@ class Trace:
     delay: np.ndarray  # fs
     frequency: np.ndarray  # 1/fs, about `centre`
     centre: float  # the second harmonic's, 1/fs
+    doubts: tuple[
+        str, ...
+    ] = ()  # why a pulse retrieved from it is wrong, however well it fits
 
 
 @dataclass(frozen=True)
@@ -64,6 +72,9 @@ def grid_trace(
     chirped pulse would read 8 % short. Delay zero is the trace's own centre, and the two halves are
     averaged, since an SHG trace is symmetric in delay. Light is summed into
     the bins, so going from wavelength to frequency keeps the energy.
+
+    A trace cut off at the frame's edge, or longer than the grid, still fits
+    itself well and reads too short: ``doubts`` says so.
 
     Raises
     ------
@@ -96,6 +107,10 @@ def grid_trace(
     )  # three of the mean's own deviations
     if not a.sum() > 0:
         raise NoTrace("no trace: nothing above the background")
+    edge = max(smooth[[0, 1, -2, -1]].max(), smooth[:, [0, 1, -2, -1]].max()) - level
+    doubts = []
+    if edge > CUT * (smooth.max() - level):
+        doubts.append("the trace is cut off at the frame's edge")
     rows, columns = a.shape
     centre_row = a.sum(1) @ np.arange(rows) / a.sum()
     delay = (np.arange(size) - size // 2) * step
@@ -129,13 +144,15 @@ def grid_trace(
         )
     edges = np.append(wavelength - pixel / 2, wavelength[-1] + pixel / 2)
     values = summed(binned, edges, C / nu[::-1])[::-1]
+    if values.sum() < (1 - SPILT) * a.sum():
+        doubts.append("the trace is larger than the retrieval's grid")
     mirror = (size // 2 * 2 - np.arange(size)) % size
     values = np.clip(
         (values + values[:, mirror]) / 2, 0, None
     )  # a lone pixel may be below the level
     if not values.max() > 0:
         raise NoTrace("no trace inside the retrieval's grid")
-    return Trace(values / values.max(), delay, frequency, centre)
+    return Trace(values / values.max(), delay, frequency, centre, tuple(doubts))
 
 
 def retrieve(

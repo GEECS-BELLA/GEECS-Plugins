@@ -565,8 +565,9 @@ cameras and the pulse, retrieved from every trace as it arrives.
 
 It is a **quick look**: the scan's analysis is the record. A FROG of this kind cannot
 tell a pulse from the same pulse reversed in time. A frame with no trace shows no
-pulse and says why; a trace cut off at full scale gets a warning, since its pulse is
-wrong. Each camera's settings are its own and change what a scan saves, so they are
+pulse and says why. A trace cut off at full scale or at the picture's edge, one longer
+than the retrieval can hold (a pulse of about 200 fs), and a retrieval that does not fit
+its trace each get a warning, since the pulse is then wrong however good it looks. Each camera's settings are its own and change what a scan saves, so they are
 refused while a scan holds that camera.
 
 ## The trace page

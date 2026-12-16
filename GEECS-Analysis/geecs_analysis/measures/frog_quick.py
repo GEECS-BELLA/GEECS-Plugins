@@ -26,18 +26,27 @@ SCALARS = (
     "frog_error",
 )
 
+#: A retrieval whose error is above this does not look like its trace.
+POOR_FIT = 0.05
+
 #: The delay step a grid size takes by itself, fs.
 STEPS = {64: 7.0, 128: 4.0}
 
 
 class FrogQuickSpec(MeasureSpec):
-    """The trace's calibration and how hard to look; a frame always gives the same answer."""
+    """The trace's calibration and how hard to look; a frame always gives the same answer.
+
+    The frame's background is taken to be flat. A recipe on a camera whose is not (a
+    gradient of stray light) subtracts it in a step: left in, it widens the pulse.
+    The trace's centre is within about 15 nm of ``lam0``.
+    """
 
     kind: Literal["frog_quick"] = "frog_quick"
     scalar_docs: ClassVar[Mapping[str, str]] = {
         "pulse_width_rms": (
             "Pulse width from the rms of the retrieved intensity, in fs, scaled so "
-            "that a Gaussian's is its FWHM: every sub-pulse counts by its energy"
+            "that a Gaussian's is its FWHM (about 3 % less, its faint wings left out): "
+            "every sub-pulse counts by its energy"
         ),
         "main_peak_fwhm": "FWHM of the retrieved pulse's highest peak alone, in fs",
         "tw_per_joule": (
@@ -137,6 +146,11 @@ def frog_quick(frame: Frame, spec: FrogQuickSpec) -> Measurement:
         "center_wavelength": float(wavelength @ weight / weight.sum()),
         "frog_error": pulse.error,
     }
+    doubts = list(trace.doubts)
+    if pulse.error > POOR_FIT:
+        doubts.append(
+            f"the retrieval does not fit its trace (FROG error {pulse.error:.2g})"
+        )
     time = Axis(trace.delay, label="time", unit="fs")
     wave = Axis(wavelength, label="wavelength", unit="nm")
     axes = (
@@ -151,6 +165,7 @@ def frog_quick(frame: Frame, spec: FrogQuickSpec) -> Measurement:
     return Measurement(
         scalars=scalars,
         frame=retrieved,
+        notes=("do not trust this pulse: " + "; ".join(doubts),) if doubts else (),
         extras={
             "temporal_intensity": lineout(intensity, time),
             "temporal_phase": lineout(phase, time),

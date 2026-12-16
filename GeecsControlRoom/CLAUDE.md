@@ -604,15 +604,17 @@ with its own outcome line.
 - **One array, one shot.** The pulse, the spectrum and both traces are one
   record (`Curves_RBV`, role `curves`, through `/arrays`), read by the IOC's own
   `CurvesLayout_RBV` and by nothing else: an array the layout does not explain to
-  its last value is drawn nowhere. It is asked when the shot id changed, never
-  twice for one. It is some 8700 values: `/arrays` is enough at 1 Hz.
+  its last value is drawn nowhere. It is asked when the analysis has a new frame
+  (its id and the count of frames analysed: an id comes again after a restart). It is some 8700 values: `/arrays` is enough at 1 Hz.
 - **A frame with no pulse has no plot**: the pane says the measure's own reason
-  (`Note_RBV`), kept with that shot until the next one's curves are here.
+  (`Note_RBV`, a record with no shot: the first words seen since that frame was
+  read), kept with it until the next one's curves are here. The same record on a
+  frame with a pulse is the measure's doubt, a notice above the numbers.
 - **The last shots are the sample's values** this page has seen
   (`live_analysis_rules.js`' `record`), never Hare's, which may be a frame ahead.
 - **One relay lease**: the camera that shows. Its frame is the overview, whole;
   zoom, crosshairs and levels are the camera's own page, linked in the header.
-- **It leads with the rms width** and judges nothing: the FROG error is a number
+- **It leads with the rms width** and judges nothing itself (the measure's doubts are its own): the FROG error is a number
   beside the two traces, and a pulse with two peaks can come back wrong at a
   low one. The page says an SHG FROG cannot tell the direction of time.
 - **Rules with rows**: `test_grenouille_rules_js.py` (and `grenouille.js` itself

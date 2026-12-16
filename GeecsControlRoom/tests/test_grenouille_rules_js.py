@@ -16,7 +16,7 @@ LAYOUT = json.dumps([LINE, MAP])
 ARRAY = [7, 0.5, None, -1, 1, *range(6), 0.75, 0.8, -10, 0, 10]
 CAM = {"view": "temporal", "word": "Temporal", "answers": "live", "frames": "live", "acquire": 1, "lock": "Free", "owner": ""}  # fmt: skip
 BEAM = {**CAM, "view": "spatial", "word": "Spatial"}
-PULSE = {"answers": "live", "connected": 1, "stream": "", "frames": "live", "error": "", "note": "", "saturated": 0}  # fmt: skip
+PULSE = {"answers": "live", "connected": 1, "stream": "", "frames": "live", "error": "", "note": "", "found": True, "saturated": 0}  # fmt: skip
 
 
 @needs_node
@@ -65,9 +65,10 @@ def test_what_is_drawn() -> None:
 STATES: list[tuple[str, list[dict], dict, list[str]]] = [
     ("all well", [CAM, BEAM], PULSE, []),
     ("no cameras named", [], PULSE, []),
-    ("no pulse", [CAM], {**PULSE, "note": "no trace"}, ["No pulse in this frame"]),
+    ("no pulse", [CAM], {**PULSE, "found": False, "note": "no trace"}, ["No pulse in this frame"]),
+    ("a pulse the measure doubts", [CAM], {**PULSE, "note": "do not trust this pulse: cut off"}, ["Look twice at this pulse"]),
     ("the analysis raised", [CAM], {**PULSE, "error": "ValueError", "note": "no trace"}, ["The last frame could not be analysed"]),
-    ("too bright", [CAM], {**PULSE, "saturated": 12}, ["Too bright: 12 pixels at full scale"]),
+    ("too bright", [CAM], {**PULSE, "saturated": 12}, ["Too bright: pixels at full scale"]),
     ("a stale frame's light is not said", [CAM], {**PULSE, "frames": "stale", "saturated": 12}, ["No frame is being analysed"]),
     ("the camera stopped", [{**CAM, "acquire": 0, "frames": "stale"}], {**PULSE, "frames": "stale"}, ["The temporal camera is stopped"]),
     ("no trigger", [{**CAM, "frames": "stale"}], {**PULSE, "frames": "stale"}, ["No new frame"]),
@@ -107,7 +108,7 @@ const ids = { camera: box, views: el({ querySelectorAll: () => views }) };
 for (const id of ["plot-time", "plot-spectrum", "plot-measured", "plot-retrieved"]) ids[id] = plot(id);
 const $ = (id) => ids[id] || (ids[id] = el());
 const values = { connected: 1, flags: 0, note: "", last_error: "an old one", saturated_pixels: 0 }, asked = [], drawn = [], relays = {}, puts = [], timers = [], listeners = {};
-let changed = null, curves = null, broken = null;
+let changed = null, curves = null, broken = null, noSample = false;
 const dev = (name, v) => ({ name, frame: (r) => (r in v ? { value: v[r], connected: true } : undefined), meta: () => ({}), word: () => "live", view: () => ({ ok: true }) });
 const page = { console, TypeError, Number, JSON, Promise, performance: { now: () => 0 }, devicePixelRatio: 1, addEventListener() {},
   document: { hidden: false, getElementById: $, createElement: () => el(), addEventListener: (t, f) => { listeners[t] = f; } },
@@ -119,8 +120,8 @@ const page = { console, TypeError, Number, JSON, Promise, performance: { now: ()
   GeecsDeviceWrites: { make: (p) => ({ write: async (pairs, c, o) => { puts.push([p.name, o && o.out ? Object.keys(ids).find((k) => ids[k] === o.out) : null]); } }) },
   GeecsDeviceRail: { make: (p, b, w) => { page.route = (el) => [p.for(el).name, w.for(el)]; return { fill() {} }; } },
   GeecsFrameRelayClient: { deviceView: (b, who, form, frame, status) => { const r = relays[b.dataset.view] = { frame, status, form: form() }; return () => { r.form = form(); }; } },
-  fetch: async (url) => { asked.push(url); if (broken) return { ok: false, status: 503, json: async () => ({ detail: broken }) };
-    return { ok: true, json: async () => (url === "/arrays" ? { arrays: { curves } } : { names: ["UniqueId", "Flags", "pulse_width_rms"], values: [curves[0], 0, 100], stamp: curves[0] }) }; } };
+  fetch: async (url) => { asked.push(url); if (broken || (noSample && url === "/sample")) return { ok: false, status: 503, json: async () => ({ detail: broken }) };
+    return { ok: true, json: async () => (url === "/arrays" ? { arrays: { curves } } : { names: ["UniqueId", "Flags", "pulse_width_rms", "main_peak_fwhm"], values: [curves[0], 0, 100, 60], stamp: curves[0] }) }; } };
 page.window = page;
 const size = layout.reduce((n, c) => n + c.shape.reduce((a, b) => a * b, 1) + c.shape.reduce((a, b) => a + b, 0), 1);
 const shot = (id, v) => { curves = Array(size).fill(v); curves[0] = id; };
@@ -134,8 +135,16 @@ const state = () => ({ pane: $("pulse-none").hidden ? null : $("pulse-none-title
   values.curves_layout = JSON.stringify(layout); values.unique_id = 5; await tick(); out.first = state();
   await tick(); out.same = state();
   values.unique_id = 6; shot(6, null); values.note = "no trace"; await tick(); out.dark = state(); out.darkWords = $("pulse-none-text").textContent;
-  values.note = ""; values.unique_id = 7; changed(); out.kept = [$("pulse-none-title").textContent, $("pulse-none-text").textContent]; // the next frame's records are here, its curves not yet
+  values.note = ""; changed(); values.unique_id = 7; changed(); out.kept = [$("pulse-none-title").textContent, $("pulse-none-text").textContent]; // the next frame's records are here, its curves not yet
   shot(7, 0.5); await tick(); out.light = state();
+  // a camera faster than the page: the records are two frames on, every frame dark
+  values.unique_id = 12; shot(10, null); values.note = "no trace"; await tick(); out.behind = [$("pulse-none-title").textContent, $("pulse-none-text").textContent];
+  // the next frame cleared the note before it was seen: still no pulse, never "waiting"
+  values.unique_id = 13; shot(13, null); values.note = ""; await tick(); out.unsaid = state();
+  // the same id again, another frame
+  values.unique_id = 14; values.analysed = 1; shot(14, 0.5); await tick(); state(); values.analysed = 2; await tick(); out.again = state().asked;
+  noSample = true; values.unique_id = 15; shot(15, 0.5); await tick(); out.noSample = state(); noSample = false;
+  out.captions = $("shots").kids.map((f) => f.kids[0].textContent);
   broken = "the arrays could not be read: silent"; values.unique_id = 8; await tick(); out.silent = state(); out.silentWhy = $("pulse-none-text").textContent; broken = null; shot(8, 0.5); await tick(); out.back = state();
   // the cameras: one lease, the shown one's; each control its own device's, with its own outcome line
   out.forms = [relays.temporal.form, relays.spatial.form]; views[1].fire("click"); out.switched = [relays.temporal.form, relays.spatial.form, $("picture-none-title").textContent];
@@ -162,8 +171,8 @@ def test_the_curves_are_asked_once_a_shot_and_not_before_their_layout_is_read(pa
     opening = page["opening"]
     assert opening["pane"] == "Waiting for a pulse" and opening["asked"] == []
     first = page["first"]
-    assert first["asked"] == ["/arrays", "/sample"] and first["pane"] is None
-    assert first["plots"] and first["of"] == "shot 5" and first["drawn"] == 7
+    assert first["asked"] == ["/sample", "/arrays"] and first["pane"] is None
+    assert first["plots"] and first["of"] == "shot 5" and first["drawn"] == 6
     assert page["same"]["asked"] == [] and page["same"]["drawn"] == 0
     assert page["hidden"] == 0
 
@@ -174,9 +183,19 @@ def test_a_shot_with_no_pulse_says_why_and_never_shows_the_last_one(page) -> Non
     assert page["darkWords"] == "no trace"
     # its words stay with it until the next shot's curves are here
     assert page["kept"] == ["No pulse in this frame", "no trace"]
+    assert page["behind"] == ["No pulse in this frame", "no trace"]
+    assert page["unsaid"]["pane"] == "No pulse in this frame" and not page["unsaid"]["plots"]  # fmt: skip
     assert page["light"]["pane"] is None and page["light"]["of"] == "shot 7"
     assert page["silent"]["pane"] == "The pulse could not be read" and "silent" in page["silentWhy"]  # fmt: skip
     assert page["back"]["pane"] is None
+
+
+@needs_node
+def test_a_repeated_shot_id_is_read_again_and_a_missing_sample_hides_no_pulse(page) -> None:  # fmt: skip
+    assert page["again"] == ["/sample", "/arrays"]
+    assert page["noSample"]["pane"] is None and page["noSample"]["of"] == "shot 15"
+    # a trend the instance's sample does not carry says so
+    assert page["captions"] == ["Pulse width, rms, fs", "Main peak, fs", "Bandwidth, nm: not in this analysis's sample"]  # fmt: skip
 
 
 @needs_node

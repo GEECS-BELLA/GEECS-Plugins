@@ -28,7 +28,7 @@ is posted for it, and `StreamStatus_RBV` says why.
 | `SaturatedPixels_RBV` | longin | raw pixels at or above the instance's `saturation` level (0 when no level is set). A scope: the measured channel's samples at or above the level, in volts; one-sided, so a negative pulse clipped at the range's bottom is not counted |
 | `UniqueId_RBV` | longin | the frame's id (the NTNDArray's `uniqueId`, areaDetector's `UniqueId`) |
 | `Flags_RBV` | longin | the frame's flags, the same word as the sample's element 1 |
-| `Note_RBV` | long string | what the measure says of the last frame (`frog_quick`: why there is no pulse); empty when nothing |
+| `Note_RBV` | long string | what the measure says of the last frame (`frog_quick`: why there is no pulse, or why not to trust it); empty when nothing. It carries no shot: the next frame's may follow at once |
 | `AnalysisTime_RBV` | ai, ms | the analysis's own time for the frame: the recipe and the host values. It excludes the wait for the frame and the post |
 | `Sample_RBV` | waveform DOUBLE | **what a loop reads**: one frame's values, posted after the records above (see below) |
 

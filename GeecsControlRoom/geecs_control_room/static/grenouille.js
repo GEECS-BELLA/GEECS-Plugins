@@ -2,7 +2,7 @@
 // the pulse retrieved live (window.GeecsDevicePage); its two cameras are other devices of the page
 // (GeecsDevicePage.other, on the same socket). One rail for both: device_rail.js asks this script whose control an
 // element is (its `data-of` ancestor), and each camera writes through its own device_writes.js.
-// The curves are asked of /arrays when the analysis's shot changed, at most once a second, one request in flight,
+// The curves are asked of /arrays when the analysis has a new frame, at most once a second, one request in flight,
 // and only while the tab is visible: one array of one frame, so a phase is never drawn on another shot's
 // intensity. The last shots are the sample's values (/sample), asked with them. The picture is the camera host
 // relay's overview, leased for the camera that shows alone. The rules are grenouille_rules.js's.
@@ -89,9 +89,9 @@
   }).observe(viewport);
 
   // ---- the pulse: the curves of one frame, through the theme's template
-  let pulse = null, why = null, reading = false, kept = null;
+  let pulse = null, why = null, reading = false, kept = null, asked = null;
   const failed = () => { const flags = value("flags"); return typeof flags === "number" && flags & 1 ? value("last_error") || "The analysis gave no reason." : ""; };
-  const state = () => ({ answers: P.word("connected"), connected: value("connected"), stream: value("stream_status"), frames: P.word("analysed"), error: failed(), note: value("note") || "", saturated: value("saturated_pixels") });
+  const state = () => ({ answers: P.word("connected"), connected: value("connected"), stream: value("stream_status"), frames: P.word("analysed"), error: failed(), note: value("note") || "", found: typeof value("pulse_width") === "number", saturated: value("saturated_pixels") });
   function react(host, data, layout) {
     try { // a drawing fault never stops the page
       window.Plotly.react(host, data, G.layout(layout), G.config({ displayModeBar: false }));
@@ -116,9 +116,11 @@
     const none = why || !pulse || R.blank(pulse.curves.temporal_intensity);
     for (const id of ["plot-time", "plot-spectrum", "plot-measured", "plot-retrieved"]) $(id).closest(".plot-panel").hidden = !!none;
     if (none) {
-      // the records' words are the newest frame's: taken while that is the frame shown, then kept with it
-      if (pulse && value("unique_id") === pulse.shot) pulse.said = state();
-      const w = R.noPulse((pulse && pulse.said) || { note: "", error: "" }, why);
+      // the reason is a record of its own, and the next frame may have cleared or changed it: the first words seen
+      // since this frame was read are kept with it, and none at all is still "no pulse"
+      const now = state();
+      if (pulse && !pulse.said && (now.note || now.error)) pulse.said = now;
+      const w = R.noPulse(pulse ? pulse.shot : null, (pulse && pulse.said) || now, why);
       pane("pulse-none", w.state, w.title, w.text);
       return;
     }
@@ -138,11 +140,15 @@
     host.className = "shot-plot"; host.setAttribute("role", "img"); host.setAttribute("aria-label", `${words} of the last shots, ${unit}`);
     f.append(c, host);
     $("shots").append(f);
-    return { name, host };
+    return { name, host, caption: c, words: c.textContent };
   });
   function trend() {
     if (!kept || !G || !window.Plotly) return;
-    for (const { name, host } of shots) react(host, [L.trendTrace(kept.points[name] || [], name)], { uirevision: "shots", showlegend: false, margin: { l: 44, r: 8, t: 4, b: 28 }, xaxis: { type: "date", nticks: 3, tickformat: "%H:%M:%S", tickangle: 0 }, yaxis: { title: { text: "" }, nticks: 4 } });
+    for (const { name, host, caption, words } of shots) {
+      const served = name in kept.points;
+      caption.textContent = served ? words : `${words}: not in this analysis's sample`;
+      if (served) react(host, [L.trendTrace(kept.points[name] || [], name)], { uirevision: "shots", showlegend: false, margin: { l: 44, r: 8, t: 4, b: 28 }, xaxis: { type: "date", nticks: 3, tickformat: "%H:%M:%S", tickangle: 0 }, yaxis: { title: { text: "" }, nticks: 4 } });
+    }
   }
 
   async function ask(url) {
@@ -153,17 +159,18 @@
     });
   }
   async function read() {
-    const shot = value("unique_id"), layout = value("curves_layout");
-    if (!layout || reading || document.hidden || (pulse && !why && pulse.shot === shot)) return;
+    // an id may come again (a camera restarted): the count of frames analysed tells the two apart
+    const layout = value("curves_layout"), frame = `${value("unique_id")} ${value("analysed")}`;
+    if (!layout || reading || document.hidden || (!why && asked === frame)) return;
     reading = true;
+    const sample = ask(box.dataset.sampleUrl).catch(() => null); // the last shots' alone: without it the pulse is drawn all the same
     try {
-      const [curves, sample] = await Promise.all([ask(box.dataset.arraysUrl), ask(box.dataset.sampleUrl)]);
-      const got = R.unpack(layout, (curves.arrays || {}).curves);
+      const curves = await ask(box.dataset.arraysUrl), got = R.unpack(layout, (curves.arrays || {}).curves);
       if (!got) throw new Error("the curves came without the layout that explains them");
-      pulse = got; why = null;
-      const before = kept;
-      if (L.isSample(sample)) kept = L.record(kept, sample, Date.now());
+      pulse = got; why = null; asked = frame;
       draw();
+      const values = await sample, before = kept;
+      if (values && L.isSample(values)) kept = L.record(kept, values, Date.now());
       if (kept !== before) trend();
     } catch (e) {
       why = e.message === "timed out" ? "the Control Room did not answer in time" : e instanceof TypeError ? "the Control Room did not answer" : e.message;
