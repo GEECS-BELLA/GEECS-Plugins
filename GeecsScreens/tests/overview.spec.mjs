@@ -276,6 +276,14 @@ test('camera follows, pins, closes and yields to a panel with its own viewer', a
   await expect(camera.getByLabel('BenchScreen intensity image')).toBeVisible();
   await expect(camera.getByLabel('Palette')).toHaveValue('viridis');
   expect(await width()).toBeLessThan(compact);
+  await page.setViewportSize({ width: 1150, height: 920 });
+  const canvas = page.getByRole('region', { name: 'Selected panel' }).locator('.canvas');
+  await expect.poll(() => canvas.evaluate(el => {
+    const content = el.firstElementChild;
+    const rendered = content.getBoundingClientRect().width;
+    return el.scrollWidth <= el.clientWidth + 1 && rendered < content.offsetWidth &&
+      Math.abs(rendered - el.clientWidth) <= 1;
+  })).toBe(true);
   await go('Channels');
   await expect(camera).toHaveCount(0);
   await go('Motion');
