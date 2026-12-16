@@ -169,6 +169,29 @@ def test_native_rows_sort_with_the_db_rows() -> None:
     assert names == ["U_Hexapod:xpos", "U_Hexapod:zpos", "U_S1H:current", "U_Velmex:m1"]
 
 
+def test_a_registry_alias_lists_its_axis_first_with_the_dbs() -> None:
+    """The registry's aliases are the DB's per-instance alias for a native axis: alias-first, beside the name."""
+    doc = {
+        "schema_version": 1,
+        "devices": {
+            "U_S1H": {"kind": "setpoint_device", "settables": {"current": {}}},
+            "U_Velmex": {
+                "kind": "epics_motor",
+                "axes": ["m1"],
+                "aliases": {"m1": "Jet_X (mm)"},
+            },
+        },
+    }
+    db = {"U_Hexapod": [_db_row("xpos", alias="Hexapod X"), _db_row("zpos")]}
+    items = _source(_Reader(_IOC), _Resolver(doc), db_rows=db).settables().items
+    assert [(s.name, s.alias) for s in items] == [
+        ("U_Hexapod:xpos", "Hexapod X"),
+        ("U_Velmex:m1", "Jet_X (mm)"),
+        ("U_Hexapod:zpos", ""),
+        ("U_S1H:current", ""),
+    ]
+
+
 def test_a_device_in_both_lists_once_from_the_registry_and_says_so() -> None:
     db = {"u_s1h": [_db_row("Current", units="amps")], "U_Other": [_db_row("x")]}
     out = _source(_Reader(_IOC), db_rows=db).settables()

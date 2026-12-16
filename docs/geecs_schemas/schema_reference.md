@@ -744,6 +744,7 @@ A positioner: one device, one EPICS motor record per axis.
 | `kind` | `'epics_motor'` | yes | — | Device kind: 'epics_motor' (EPICS motor records, one per axis). |
 | `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `axes` | `list[str]` | yes | — | The axes, as the motor record names under the device's prefix (e.g. ['x', 'y', 'z'] for '<experiment>:<device>:x' …). Each is a scan axis 'Device:axis'. The record owns the axis's limits, units and deadband. |
+| `aliases` | `dict[str, str]` | no | empty | Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. |
 
 ### SetpointDevice
 
@@ -756,6 +757,7 @@ A setpoint device: a supply's plain records (``NATIVE_DEVICES.md`` §8).
 | `settables` | `dict[str, SetpointSettable]` | yes | — | The settables, by readback record name under the device's prefix (e.g. {'current': {timeout: 10}} for '<experiment>:<device>:current', written at the family's setpoint role for it, 'current:SP', and confirmed within the IOC's set tolerance, 'current:TOL'). Each must be a readback the family writes through a setpoint role with a 'tolerance_by'. Each is a scan axis 'Device:record' and a setup's set target. |
 | `readbacks` | `list[str]` | no | empty | Further numeric readback records, read into each row beside the settables' own (e.g. ['voltage']). |
 | `status` | `list[str]` | no | empty | Status bits, two-state records that read 1 when tripped (e.g. ['fault', 'interlock']): a set is refused while one reads 1 and fails if one rises while it waits. |
+| `aliases` | `dict[str, str]` | no | empty | Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. |
 
 ### SetpointSettable
 

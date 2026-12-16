@@ -602,3 +602,98 @@ def test_a_gaussmeter_is_no_setpoint_device() -> None:
     entry = {"kind": "setpoint_device", "template": "ls455", "settables": {"rawfield": {}}}  # fmt: skip
     with pytest.raises(ValidationError, match="'ls455' is a 'sensor' family"):
         NativeDevices.model_validate({"devices": {"U_Probe": entry}})
+
+
+def test_aliases_name_scan_axes_and_round_trip() -> None:
+    """A motor's axis and a setpoint device's settable take an operator's short name."""
+    doc = {
+        "schema_version": 1,
+        "devices": {
+            "U_ESP_JetXYZ": {
+                "kind": "epics_motor",
+                "axes": ["m1", "m2", "m3"],
+                "aliases": {"m1": "Jet_X (mm)", "m3": "Jet_Z (mm)"},
+            },
+            "U_Box": {
+                "kind": "setpoint_device",
+                "template": "delay_generator",
+                "settables": {"C:Delay_RBV": {"timeout": 10.0}},
+                "readbacks": [],
+                "status": [],
+                "aliases": {"C:Delay_RBV": "gaia lamp timing"},
+            },
+        },
+    }
+    registry = NativeDevices.model_validate(doc)
+    assert registry.devices["U_ESP_JetXYZ"].aliases == {
+        "m1": "Jet_X (mm)",
+        "m3": "Jet_Z (mm)",
+    }
+    assert registry.devices["U_ESP_JetXYZ"].scan_axes == ("m1", "m2", "m3")
+    assert registry.devices["U_Box"].scan_axes == ("C:Delay_RBV",)
+    assert registry.model_dump(mode="json") == doc
+
+
+def test_no_aliases_stay_out_of_the_dump() -> None:
+    # The deployed worker refuses unknown keys: an entry without aliases dumps as written.
+    doc = {
+        "schema_version": 1,
+        "devices": {
+            "U_Stage": {"kind": "epics_motor", "axes": ["x"]},
+            "U_Named": {"kind": "epics_motor", "axes": ["x"], "aliases": {}},
+        },
+    }
+    dumped = NativeDevices.model_validate(doc).model_dump(mode="json")
+    assert dumped["devices"]["U_Stage"] == {"kind": "epics_motor", "axes": ["x"]}
+    assert dumped["devices"]["U_Named"] == {"kind": "epics_motor", "axes": ["x"]}
+
+
+@pytest.mark.parametrize(
+    "entry, why",
+    [
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m2": "Jet_Y"}},
+            r"aliases name no scan axis of this device: \['m2'\] \(axes: m1\)",
+        ),
+        (
+            {
+                "kind": "aravis_camera",
+                "trigger_source": "line0",
+                "aliases": {"x": "Cam"},
+            },
+            "Extra inputs are not permitted",  # a kind with no scan axes has no such key
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": " "}},
+            "blank or padded",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet_X "}},
+            "blank or padded",
+        ),
+    ],
+)
+def test_a_bad_alias_is_refused(entry, why) -> None:
+    with pytest.raises(ValidationError, match=why):
+        NativeDevices.model_validate({"devices": {"U_Dev": entry}})
+
+
+def test_one_alias_names_one_axis_across_the_registry() -> None:
+    doc = {
+        "devices": {
+            "U_A": {
+                "kind": "epics_motor",
+                "axes": ["m1"],
+                "aliases": {"m1": "TargetIn"},
+            },
+            "U_B": {
+                "kind": "epics_motor",
+                "axes": ["m2"],
+                "aliases": {"m2": "targetin"},
+            },
+        }
+    }
+    with pytest.raises(
+        ValidationError, match="'targetin' names both U_A:m1 and U_B:m2"
+    ):
+        NativeDevices.model_validate(doc)
