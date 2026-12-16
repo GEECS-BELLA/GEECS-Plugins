@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Callable, Iterable, Optional, Union, NamedTupl
 
 if TYPE_CHECKING:
     from geecs_data_utils import ScanTag
+    from geecs_schemas.analysis import AnalysisDocument
 from pathlib import Path
 import logging
 import pandas as pd
@@ -29,6 +30,8 @@ from geecs_data_utils.scalar_files import (
     prepare_updates,
     write_scalar_sidecar,
 )
+
+from scan_analysis.recipe_record import RunRecord
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +95,7 @@ class RunOutcome(BaseModel):
     #: Nonfinite scalar values the successful units produced.
     nan_values: int = 0
     #: Products not written: a figure that did not render, a per-shot table,
-    #: sibling output or shot store whose write failed.
+    #: sibling output, shot store or run record whose write failed.
     product_write_failures: int = 0
     #: Scalar writes that did not land: the sidecar or the s-file merge.
     scalar_write_failures: int = 0
@@ -445,6 +448,14 @@ class ScanAnalyzer:
 
         return self._merge_auxiliary_data(updates, key=key, targets=targets)
 
+    def _output_id(self) -> Optional[str]:
+        """What names this analyzer's own files under ``analysis/ScanNNN/``."""
+        return (
+            getattr(self, "id", None)
+            or getattr(self, "_output_name", None)
+            or self.device_name
+        )
+
     def scalar_sidecar_path(self) -> Optional[Path]:
         """Return the per-analyzer generated-scalar sidecar path, if available."""
         scan_path = getattr(self, "scan_path", None)
@@ -459,11 +470,7 @@ class ScanAnalyzer:
             logger.warning("No scan name set; skipping scalar sidecar write.")
             return None
 
-        analyzer_name = (
-            getattr(self, "id", None)
-            or getattr(self, "_output_name", None)
-            or self.device_name
-        )
+        analyzer_name = self._output_id()
         if not analyzer_name:
             logger.warning("No analyzer id set; skipping scalar sidecar write.")
             return None
@@ -493,6 +500,14 @@ class ScanAnalyzer:
         write_scalar_sidecar(sidecar_path, updates)
         logger.info("Wrote scalar sidecar to %s", sidecar_path)
         return sidecar_path
+
+    def new_run_record(self, document: "AnalysisDocument", **details) -> RunRecord:
+        """Make the record of the run in hand (:class:`RunRecord`), not yet on disk.
+
+        Named as the scalar sidecar is; ``details`` are the record's own
+        keyword arguments.
+        """
+        return RunRecord(Path(self.scan_path), self._output_id(), document, **details)
 
     def generate_limited_shotnumber_labels(self, max_labels: int = 20) -> np.ndarray:
         """Generate evenly spaced shot-number labels with an upper bound on count.

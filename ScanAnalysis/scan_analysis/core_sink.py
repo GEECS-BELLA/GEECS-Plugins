@@ -25,7 +25,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
+from typing import Callable, Mapping
 
 import h5py
 import numpy as np
@@ -310,6 +310,10 @@ def summary_scalars_document(
     return json.dumps(document, indent=2, allow_nan=False) + "\n"
 
 
+def _unlisted(path: Path) -> None:
+    """Take a written file's name from a caller that keeps no list."""
+
+
 def _save_figure(fig, path: Path) -> None:
     try:
         fig.savefig(path, bbox_inches="tight")
@@ -318,7 +322,10 @@ def _save_figure(fig, path: Path) -> None:
 
 
 def save_products(  # noqa: C901, PLR0912, PLR0915
-    plan: ProductPlan, spec: ScanRecipe, scan_folder: Path
+    plan: ProductPlan,
+    spec: ScanRecipe,
+    scan_folder: Path,
+    wrote: Callable[[Path], None] = _unlisted,
 ) -> SavedProducts:
     """Write the HDF5/PNG products; disabled saves perform no writes.
 
@@ -335,7 +342,8 @@ def save_products(  # noqa: C901, PLR0912, PLR0915
     not a display file), and its notes join the returned notes. The logical device names files;
     output_name selects the analyzer directory. HDF5 retains the legacy
     dataset name, dtype and gzip level. Rendering errors omit only their
-    figure and are returned as notes; data/write errors propagate. Scalar
+    figure and are returned as notes; data/write errors propagate, so
+    ``wrote`` is told each file as its write begins. Scalar
     persistence is independent of this sink and of ``save``.
     """
     if not spec.save or not (plan.singles or plan.summary or plan.shots):
@@ -355,6 +363,7 @@ def save_products(  # noqa: C901, PLR0912, PLR0915
         data = (
             frame.as_trace().astype(spec.recipe.storage_dtype) if line else frame.data
         )
+        wrote(data_path)
         with h5py.File(data_path, "w") as handle:
             handle.create_dataset(
                 "data" if line else "image",
@@ -379,6 +388,7 @@ def save_products(  # noqa: C901, PLR0912, PLR0915
             notes.append(failed[-1])
             continue
         path = _destination(target, f"{stem}_visual.png")
+        wrote(path)
         _save_figure(fig, path)
         files.append(path)
     for options in spec.summaries:
@@ -409,12 +419,14 @@ def save_products(  # noqa: C901, PLR0912, PLR0915
             continue
         stem = f"{device}_{definition.filename}"
         path = _destination(target, f"{stem}.png")
+        wrote(path)
         _save_figure(output.figure, path)
         files.append(path)
         if not (line and definition.consumes == "average"):
             display.append(path)
         if output.scalars:
             sidecar = _destination(target, f"{stem}.json")
+            wrote(sidecar)
             sidecar.write_text(
                 summary_scalars_document(options.kind, plan.position_label, output)
             )
@@ -483,6 +495,7 @@ def write_sibling_outputs(
     shot: int,
     output_name: str,
     file_numbers: Mapping[int, int] | None = None,
+    wrote: Callable[[Path], None] = _unlisted,
 ) -> list[Path]:
     """Write one shot's sibling outputs; return the files written.
 
@@ -522,6 +535,7 @@ def write_sibling_outputs(
             image = np.clip(frame.data * output.scale, 0, 65535).astype(np.uint16)
             directory.mkdir(exist_ok=True)
             path = directory / f"{stem}.png"
+            wrote(path)
             write_png16(path, image)
         else:
             if frame.data.ndim != 1:
@@ -529,6 +543,7 @@ def write_sibling_outputs(
             axis = frame.axes[0]
             directory.mkdir(exist_ok=True)
             path = directory / f"{stem}.tsv"
+            wrote(path)
             np.savetxt(
                 str(path),
                 np.column_stack([axis.values, frame.data]),
@@ -546,6 +561,7 @@ def write_shot_table(
     shot: int,
     name: str,
     file_numbers: Mapping[int, int] | None = None,
+    wrote: Callable[[Path], None] = _unlisted,
 ) -> Path:
     """Write a measurement's extras as one tab-separated table beside the shot.
 
@@ -584,5 +600,6 @@ def write_shot_table(
             for key, values in columns.items()
         }
     )
+    wrote(path)
     table.to_csv(path, sep="\t", index=False)
     return path
