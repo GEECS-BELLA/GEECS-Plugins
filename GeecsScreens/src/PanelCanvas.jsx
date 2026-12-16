@@ -17,7 +17,7 @@ export function PanelCanvas({ screen, children }) {
     return () => observer.disconnect();
   }, [fit, width]);
   return <div className="canvas" ref={canvas}
-    style={fit ? { width, maxWidth: '100%', '--panel-scale': scale } : undefined}>
-    {children}
+    style={fit ? { width, maxWidth: '100%' } : undefined}>
+    <div style={{ width, zoom: fit ? scale : undefined }}>{children}</div>
   </div>;
 }
