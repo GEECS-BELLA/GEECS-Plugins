@@ -337,7 +337,8 @@ class CoreScanAnalyzer(ScanAnalyzer):
             # run's values, resolved from the in-memory rows.
             self.outcome.scalar_write_failures += 1
             record.content.update(sfile="failed", columns=known)
-            record.wrote(self.write_scalar_sidecar(rows))
+            record.wrote(self.scalar_sidecar_path())
+            self.write_scalar_sidecar(rows)
             raise
         if merged is None:
             # A refused merge (the lock held past its timeout, an unreadable
@@ -350,10 +351,9 @@ class CoreScanAnalyzer(ScanAnalyzer):
                 columns=["Shotnumber", *(c for c in targets if c in merged.columns)]
             )
             record.content.update(sfile="written", columns=list(rows.columns[1:]))
-        sidecar = self.write_scalar_sidecar(rows)
-        if sidecar is None:
+        record.wrote(self.scalar_sidecar_path())
+        if self.write_scalar_sidecar(rows) is None:
             self.outcome.scalar_write_failures += 1
-        record.wrote(sidecar)
         # Figures can take minutes to draw: say now that the cells changed.
         record.save()
 

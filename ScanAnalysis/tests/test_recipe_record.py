@@ -338,6 +338,7 @@ def test_a_scalar_job_whose_table_fails_never_reached_the_sfile(scan, monkeypatc
         run(ScalarJob.model_validate(JOB))
     (record,) = records(scan)
     assert (record["state"], record["sfile"]) == ("failed", None)
+    assert record["outputs"] == ["analysis/Scan012/Scan012_Diag.txt"]  # begun
 
 
 def test_a_refused_merge_is_not_a_written_value(scan, monkeypatch):

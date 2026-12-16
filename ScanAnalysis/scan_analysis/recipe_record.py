@@ -12,7 +12,7 @@ names sort by time and the last is its latest run::
      "analyzer": "U_HasoLift",
      "started": "2026-12-16T03:14:15.092653+00:00", "finished": "...",
      "state": "in_progress" | "done" | "failed",
-     "degraded": false | null, "message": null, "counts": {...} | null,
+     "degraded": true | false | null, "message": null, "counts": {...} | null,
      "code_commit": "<GEECS-Plugins commit>",
      "configs_commit": "<analysis-configs commit>",
      "recipe": {...},
@@ -30,7 +30,8 @@ is ``written`` and which lists the column in ``columns`` and the shot in
 across analyzers (two recipes may share an output name), newest by
 ``started``. **Which run made a file:** the newest record listing it in
 ``outputs``, relative to the day's folder; a file is listed as its write
-begins. File times answer neither: every analyzer rewrites the s-file.
+begins, so in a run that failed or is degraded a listed file may be partial
+or unchanged. File times answer neither: every analyzer rewrites the s-file.
 
 ``sfile`` is ``null`` before the merge, ``refused`` when it changed nothing
 (the lock was held, the file unreadable), ``failed`` when it raised, so the

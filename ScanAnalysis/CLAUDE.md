@@ -664,12 +664,14 @@ sort by start time.
   A save that fails leaves the last version that landed; if that was the
   final one, a recipe run is degraded.
 - **Outputs**: the sinks name each file to the record as its write begins
-  (their `wrote` argument), so an error partway hides none.
+  (their `wrote` argument), so an error partway hides none; in
+  a failed or degraded run a listed file may be partial or unchanged.
 - **Not covered**: records from overlapping runs that write the same columns
   or files are ordered by start, not by who wrote last. A run killed among
   its units may have written per-shot files its record does not list. A
   scalar job's removal of its old labels file is not listed. The cached scan background is an input, not an output.
-  Uncommitted edits in either checkout do not show, inputs outside the
+  A HASO sensor's `.lift`
+  file is not recorded, only its `.dat`. Uncommitted edits in either checkout do not show, inputs outside the
   configs tree are known by path, and a run's environment (numpy, WaveKit,
   Wine) is not recorded. Nothing reads the records back yet.
 

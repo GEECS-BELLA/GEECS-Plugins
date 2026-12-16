@@ -317,7 +317,8 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
         """Write the sidecar, the s-file's columns and the labels."""
         # The sidecar first, like a recipe's scalars: it survives a
         # regenerated s-file.
-        record.wrote(self.write_scalar_sidecar(updates))
+        record.wrote(self.scalar_sidecar_path())
+        self.write_scalar_sidecar(updates)
         # The job owns exactly its declared columns on every shot it
         # computed: a value now NaN (an unknown condition) replaces the old
         # cell, so the s-file says what the sidecar and the message say.
