@@ -5,6 +5,22 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to semantic versioning.
 
 
+## [0.4.0] - 2026-12-16
+
+### Added
+
+- `geecs-live-wavefront <instance.yaml>`: a HASO's wavefront on every frame its camera streams, and with LIFT on request, served as maps and numbers (`WAVEFRONT_CONTRACT.md`). WaveKit is kept running between frames; the pupil, what is removed, a background and a reference are settings kept over a restart (#1666).
+- A second image, `geecs-live-wavefront`, published by the same tag: the program and Wine, no vendor file. WaveKit is read from the path the instance names (#1666).
+
+### Changed
+
+- The image's GEECS-Analysis and GEECS-Schemas are this tag's: a recipe may opt in to sensor coordinates (`sensor_offset`, #1624).
+
+### Deploy
+
+- An existing live analysis instance need not move: nothing it runs was fixed here. One that does moves by its compose file's image line (the version and the publishing run's digest) and a restart of that container.
+- A wavefront instance names the WaveKit directory, its sensor's configuration and a file with its sensor's header; the README's Deploy section has the rest.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added
