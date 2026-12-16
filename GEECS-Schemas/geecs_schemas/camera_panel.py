@@ -90,8 +90,13 @@ def registry_cameras(native: NativeDevices, panel: PanelDevices) -> frozenset[st
     out = set()
     for name in {*native.devices, *panel.devices}:
         entry, row = native.devices.get(name), panel.devices.get(name)
-        template = entry.family_template if entry else row.family
-        if entry and row and row.family != template:
+        if entry is not None:
+            template = entry.family_template
+            if row is not None and row.family != template:
+                continue
+        elif row is not None:
+            template = row.family
+        else:  # pragma: no cover - every name is one file's
             continue
         family = families.get(template)
         if family and family.kind == CAMERA_FAMILY_KIND:
