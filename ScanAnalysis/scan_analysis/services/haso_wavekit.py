@@ -46,13 +46,16 @@ import tempfile
 import weakref
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import TYPE_CHECKING, Optional, Sequence
 
 import numpy as np
 from geecs_data_utils.io.himg import himg_bytes
 from numpy.typing import NDArray
 
 from scan_analysis.services._subprocess import run_process_group as _run_process_group
+
+if TYPE_CHECKING:
+    from geecs_analysis.measures.haso import HasoSpec
 
 logger = logging.getLogger(__name__)
 
@@ -221,6 +224,10 @@ class HasoWaveKit:
                 f"sensor configuration {sensor_config!r} not found in {self.configs_path}"
             )
         return path
+
+    def files_read(self, measure: HasoSpec) -> tuple[Path, ...]:
+        """The sensor configuration a recipe's results depend on (the recipe record)."""
+        return (self.sensor_file(measure.sensor_config),)
 
     def compute(
         self,

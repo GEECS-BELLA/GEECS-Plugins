@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Callable, Iterable, Optional, Union, NamedTupl
 
 if TYPE_CHECKING:
     from geecs_data_utils import ScanTag
+    from geecs_schemas.analysis import AnalysisDocument
 from pathlib import Path
 import logging
 import pandas as pd
@@ -29,6 +30,8 @@ from geecs_data_utils.scalar_files import (
     prepare_updates,
     write_scalar_sidecar,
 )
+
+from scan_analysis.recipe_record import RECORD_SUFFIX, write_recipe_record
 
 logger = logging.getLogger(__name__)
 
@@ -493,6 +496,28 @@ class ScanAnalyzer:
         write_scalar_sidecar(sidecar_path, updates)
         logger.info("Wrote scalar sidecar to %s", sidecar_path)
         return sidecar_path
+
+    def write_recipe_record(
+        self, document: "AnalysisDocument", engine_files: Iterable[Path] = ()
+    ) -> Optional[Path]:
+        """Save the recipe and commits behind this run, beside the scalar sidecar.
+
+        Called once the run has data and before it writes anything, so
+        outputs are never newer than their record and a run that finds no
+        data leaves the last one's. A failure is logged and returns
+        ``None``: it never costs the run its results.
+        """
+        sidecar = self.scalar_sidecar_path()
+        if sidecar is None:
+            return None
+        path = sidecar.with_name(sidecar.stem + RECORD_SUFFIX)
+        analyzer_id = getattr(self, "id", None) or self.device_name
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            return write_recipe_record(path, analyzer_id, document, engine_files)
+        except OSError as exc:
+            logger.warning("Recipe record %s not written: %s", path.name, exc)
+            return None
 
     def generate_limited_shotnumber_labels(self, max_labels: int = 20) -> np.ndarray:
         """Generate evenly spaced shot-number labels with an upper bound on count.

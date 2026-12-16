@@ -148,6 +148,8 @@ class CoreScanAnalyzer(ScanAnalyzer):
                 "No data files mapped for %s; nothing to analyze.", self.device_name
             )
             return []
+        if self.write_recipe_record(document, prepared.engine_files()) is None:
+            self.outcome.product_write_failures += 1
         # One legacy knob: the waterfall's ``sort_key`` both requests the
         # per-shot waterfall and names the s-file column; the column resolves
         # against the rows refreshed by the s-file merge below, as the wrapper

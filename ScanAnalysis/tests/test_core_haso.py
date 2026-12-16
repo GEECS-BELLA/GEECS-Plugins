@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib
+import json
 import logging
 import struct
 import textwrap
@@ -38,6 +40,8 @@ STAMPS = [3952000000.0 + n for n in range(1, SHOTS + 1)]  # LabVIEW s
 HELPER = textwrap.dedent(
     '''
     """A picklable stand-in for HasoWaveKit."""
+    from pathlib import Path
+
     import numpy as np
 
 
@@ -62,6 +66,9 @@ HELPER = textwrap.dedent(
             self.threads = None
             self.shared = []
             self.references = []
+
+        def files_read(self, measure):
+            return (Path(__file__).with_name(measure.sensor_config),)
 
         def share_cores(self, workers):
             self.shared.append(workers)
@@ -139,6 +146,7 @@ def build_scan(base_dir: Path, *, convert: bool = True) -> Path:
 @pytest.fixture
 def helper(tmp_path, monkeypatch):
     (tmp_path / "haso_host_helper.py").write_text(HELPER)
+    (tmp_path / SENSOR).write_bytes(b"licence")
     monkeypatch.syspath_prepend(str(tmp_path))
     importlib.invalidate_caches()
     module = importlib.import_module("haso_host_helper")
@@ -350,7 +358,21 @@ def test_save_false_stores_nothing_but_keeps_the_scalars(tmp_path, monkeypatch, 
     rows = pd.read_csv(analysis / "s12.txt", sep="\t")
     assert f"{DEVICE}_phase_rms" in rows.columns
     written = sorted(p.name for p in analysis.rglob("*") if p.is_file())
-    assert written == ["Scan012_U_HasoLift.txt", "s12.txt"]
+    assert written == [
+        "Scan012_U_HasoLift.txt",
+        "Scan012_U_HasoLift_recipe.json",
+        "s12.txt",
+    ]
+
+
+def test_the_record_names_and_hashes_the_sensor_file(tmp_path, monkeypatch, helper):
+    """The ``.dat`` is in no repository, so the record identifies it; it is never copied."""
+    scan = run(monkeypatch, tmp_path, recipe())
+    folder = scan.parent.parent / "analysis" / "Scan012"
+    record = json.loads((folder / "Scan012_U_HasoLift_recipe.json").read_text())
+    assert record["recipe"]["measure"]["sensor_config"] == SENSOR
+    assert record["engine_files"] == {SENSOR: hashlib.sha256(b"licence").hexdigest()}
+    assert not list(folder.rglob("*.dat"))
 
 
 def test_a_pooled_run_stores_what_the_serial_run_stores(

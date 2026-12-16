@@ -283,6 +283,7 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
             )
         updates = self.compute(self.auxiliary_data)
         names = [c.name for c in self.job.columns]
+        self.write_recipe_record(self.job)
         # The sidecar first, like a recipe's scalars: it survives a
         # regenerated s-file.
         self.write_scalar_sidecar(updates)

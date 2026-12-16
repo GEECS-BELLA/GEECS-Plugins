@@ -170,7 +170,11 @@ def test_scalars_persist_and_each_shot_gets_its_legacy_lineout_table(
         for p in (scan.parent.parent / "analysis").rglob("*")
         if p.is_file()
     )
-    assert written == ["Scan001/Scan001_Camera.txt", "s1.txt"]
+    assert written == [
+        "Scan001/Scan001_Camera.txt",
+        "Scan001/Scan001_Camera_recipe.json",
+        "s1.txt",
+    ]
 
 
 def test_a_pooled_frog_run_writes_what_the_serial_run_writes(

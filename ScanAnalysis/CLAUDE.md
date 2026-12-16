@@ -23,6 +23,7 @@ scan_analysis/
   core_sink.py                     # legacy-named HDF5/PNG product writes under analysis/ScanNNN (+ parse_output_filename, their inverse); draw_product / draw_summary; per-shot sidecar tables beside the raw file; sibling outputs (magspec -interp/-interpSpec) beside the device folder; ShotStore (a measure's per-scan HDF5 of every shot's frame + extras)
   core_preview.py                  # the portal's previews of an unsaved recipe through the run's own calls (frame; a summary's layout over a few shots)
   core_analyzer.py                 # CoreScanAnalyzer: the one analysis route behind the ScanAnalyzer contract
+  recipe_record.py                 # what made a run's outputs: the whole recipe + the code and configs commits, one JSON per run
   route_compare.py                 # snapshot + compare two analysis trees (one equality rule); goldens on disk
   task_queue.py                    # Task claiming, heartbeat, YAML status system (run_task: one task)
   worker/                          # the analysis worker's job runner: jobs.py (Worker, a job = a group over a
@@ -635,6 +636,22 @@ columns under the same output name survive. The scalar-columns job passes
 its declared column names as the targets too: it computes every shot, so a
 value now NaN (a condition now unknown) replaces the old cell. A caller
 passing no targets keeps the old-cell-wins merge.
+
+## The recipe record
+
+Every recipe run and scalar-columns job that finds data writes
+`analysis/ScanNNN/ScanNNN_<id>_recipe.json` beside its scalar sidecar
+(`recipe_record.py`, through `ScanAnalyzer.write_recipe_record`), before any
+other output: the whole recipe, the GEECS-Plugins commit (read at import, so
+a pull under a running service does not lend its commit to loaded code) and
+the configs tree's commit, which also fixes the calibration tables kept
+there. It describes everything that run writes, s-file columns and per-shot
+tables included; a rerun replaces it. A service whose engine reads a file
+no repository holds names it through `files_read(measure)` and the record
+keeps its name and sha256: WaveKit's sensor `.dat`, never copied because it
+is also the licence. Nothing reads the record back; outputs from before it
+have none. A failed write is logged and, on a recipe run, makes the run
+degraded.
 
 ## Product output names are a consumed contract
 
