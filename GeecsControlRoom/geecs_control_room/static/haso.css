@@ -20,7 +20,7 @@
 .kit .haso .panel-rail .field>label:has(>input[type="checkbox"]){display:flex;align-items:center;gap:6px;min-height:1.6em}
 .kit .haso .panel-rail details.group.fold{padding:0 8px 8px}
 /* the last write's outcome stays in sight at the foot of the window: the rail is longer than it, and a drag is on the map */
-.kit .haso .panel-rail>#write-out:not(:empty){position:sticky;bottom:0;z-index:1;padding:8px;background:var(--surface);border-top:1px solid var(--line)}
+.kit .haso .panel-rail>#write-out:not(:empty){position:sticky;bottom:0;z-index:1;padding:8px;background:var(--surface);border-top:1px solid var(--rule)}
 .kit .haso .panel-rail .ro{font-size:12px;overflow-wrap:anywhere}
 /* Notices: what is wrong and what to do, above the numbers. A dot and words; the wash is its state's. */
 .kit .haso .notices{display:flex;flex-direction:column;gap:6px}
