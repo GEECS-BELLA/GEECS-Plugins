@@ -316,9 +316,9 @@ def test_every_palette_defines_every_token() -> None:
     for selector, tokens in sorted(blocks.items()):
         missing = expected - tokens
         assert not missing, f"{selector} is missing {sorted(missing)}"
-    assert (
-        _DENSITY_TOKENS <= blocks[":root"]
-    ), "theme.css :root must declare the spacing scale"
+    assert _DENSITY_TOKENS <= blocks[":root"], (
+        "theme.css :root must declare the spacing scale"
+    )
 
 
 def test_every_referenced_token_is_defined() -> None:
@@ -400,9 +400,9 @@ def test_python_boot_script_and_css_agree_on_themes() -> None:
     blocks = defined_tokens(_THEME_CSS.read_text())
     for name in THEMES:
         assert f':root[data-theme="{name}"]' in blocks, f"{name} has no CSS block"
-        assert (
-            f':root[data-theme="{name}"][data-mode="dark"]' in blocks
-        ), f"{name} has no dark block"
+        assert f':root[data-theme="{name}"][data-mode="dark"]' in blocks, (
+            f"{name} has no dark block"
+        )
 
 
 def test_python_boot_script_and_kit_agree_on_densities() -> None:
@@ -422,9 +422,9 @@ def test_python_boot_script_and_kit_agree_on_densities() -> None:
             continue
         selector = f':root[data-density="{name}"]'
         assert selector in blocks, f"{name} has no kit block"
-        assert (
-            blocks[selector] == _DENSITY_TOKENS
-        ), f"{selector} defines {sorted(blocks[selector])}, expected {sorted(_DENSITY_TOKENS)}"
+        assert blocks[selector] == _DENSITY_TOKENS, (
+            f"{selector} defines {sorted(blocks[selector])}, expected {sorted(_DENSITY_TOKENS)}"
+        )
 
 
 def test_status_vocabulary_is_pinned_to_the_kit() -> None:
@@ -438,9 +438,9 @@ def test_status_vocabulary_is_pinned_to_the_kit() -> None:
     kit = _KIT_CSS.read_text()
     for component in ("chip", "dot"):
         styled = attribute_selector_values(kit, "data-state", on_class=component)
-        assert styled == set(
-            STATES
-        ), f".{component} styles {sorted(styled)}; STATES names {sorted(STATES)}"
+        assert styled == set(STATES), (
+            f".{component} styles {sorted(styled)}; STATES names {sorted(STATES)}"
+        )
 
 
 def test_pane_states_are_pinned_to_the_kit() -> None:
@@ -459,13 +459,13 @@ def test_pane_states_are_pinned_to_the_kit() -> None:
     assert not unknown, f"kit.css styles pane states {sorted(unknown)}"
     page = _KIT_HTML.read_text()
     stray = unknown_data_states(page, {**STATES, **PANE_STATES})
-    assert (
-        not stray
-    ), f"kit.html uses {sorted(set(stray))}, neither a status nor a pane state"
+    assert not stray, (
+        f"kit.html uses {sorted(set(stray))}, neither a status nor a pane state"
+    )
     ages = set(re.findall(r'data-age=["\']([^"\']*)["\']', page))
-    assert ages <= {
-        "stale"
-    }, f"kit.html uses data-age={sorted(ages)}; the only value is 'stale'"
+    assert ages <= {"stale"}, (
+        f"kit.html uses data-age={sorted(ages)}; the only value is 'stale'"
+    )
 
 
 # --------------------------------------------------------------- the kit
