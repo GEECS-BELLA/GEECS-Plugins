@@ -288,9 +288,8 @@ the FFT's own sample order (the shifts and the gate's roll are
 permutations, the rest element-wise), so it equals the centred
 formulation bit for bit — `test_the_fast_loop_equals_the_centred_formulation_bit_for_bit`
 keeps that formulation as its oracle; a speed-up that changes the
-arithmetic is a numeric change and needs its own argument. Fewer sweeps
-is one: 150 left the G error unchanged but shortened the pulse ~0.4 fs on
-average on real LB shots, 100 let a shot stall.
+arithmetic (fewer sweeps among them) is a numeric change and needs its
+own argument.
 
 The `frog_compressor` summary (`algorithms.grating_compressor`) fits a
 compressor scan's bin panels together: the measured spectrum (its table)
