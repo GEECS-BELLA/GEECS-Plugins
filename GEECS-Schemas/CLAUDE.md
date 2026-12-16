@@ -235,6 +235,23 @@ transport, config_editor). A link is a word; its URL is a deployment setting, ne
 the file. Whether a screen file exists or a family is installed is the
 page's check (a disabled entry with the reason), not the model's.
 
+## Camera panels
+
+`camera_panel.py`: `CameraPanel`, a named set of 1 to 8 cameras the Control
+Room shows together (`<experiment>/camera_panels/<name>.yaml`, operator
+tier): a title and the cameras in order, each by registry name with an
+optional tile label, each once. The viewer lays them out from the count,
+`CAMERA_PANEL_COLUMNS` (4) to a row. A panel names cameras, never relay
+URLs: a camera's frames come from its configured relay, and one without a
+relay is shown unavailable. Whether a name is a camera of the experiment is
+`registry_cameras` (the device catalogue's join: a device of the
+`aravis_camera` family kind in either registry file, the native entry's
+family first, a device the two files give different families none; a
+wavefront sensor is its own kind, not a camera), which the configurator's
+gate asks on a save and on a registry change, not the model: a camera is
+registered before a panel names it. Panels replace the Control Room's
+JSON-configured camera wall (#1669).
+
 ## Plot settings
 
 `plot_settings.py`: `PlotterSettings`, a named settings set of the Data

@@ -1200,6 +1200,43 @@ A device-page entry: a picker over the roster's devices of these families.
 | `title` | `str` | yes | — | What the entry reads, e.g. 'Cameras'. |
 | `families` | `list[str]` | yes | — | Family file names whose devices the picker lists. |
 
+## `camera_panel`
+
+Tier: `operator` · File: `scanner_configs/experiments/<experiment>/camera_panels/<name>.yaml`
+
+### CameraPanel
+
+A named set of cameras, shown together in the Control Room's camera panel viewer.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `schema_version` | `1` | no | 1 | Format version. Leave at 1. |
+| `title` | `str` | yes | — | The panel's heading and its window's title. |
+| `cameras` | `list[CameraTile]` | yes | — | The cameras, in order: left to right, 4 to a row, at most 8. |
+
+Example:
+
+```yaml
+schema_version: 1
+# <experiment>/camera_panels/<name>.yaml: cameras the Control Room shows together, by name.
+# Up to 8, four to a row; each camera's frames come from its relay, never a URL here.
+title: Amplifier chain
+cameras:
+  - {camera: UC_Amp2_IR_input, label: Amp 2 input}
+  - {camera: UC_Amp3_IR_input, label: Amp 3 input}
+  - {camera: UC_Amp4_IR_input}                   # no label: the tile reads the name
+  - {camera: UC_Amp4_IR_output, label: Amp 4 output}
+```
+
+### CameraTile
+
+One camera of the panel, by its registry name.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `camera` | `str` | yes | — | The camera's GEECS name, as in the experiment's device files. |
+| `label` | `str (optional)` | no | None | What its tile reads. Absent: the camera's name. |
+
 ## `plot_settings`
 
 Tier: `operator` · File: `scanner_configs/experiments/<experiment>/plot_settings/<name>.yaml`

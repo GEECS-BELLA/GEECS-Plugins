@@ -30,6 +30,7 @@ geecs_configurator/
   validation.py  # the gate's rule (also the configs repo's CI): problems,
                  #   stem twins, referrers, deletable
   screen_ir_validation.py  # selects experiment screens for registry and binding checks
+  camera_panel_validation.py  # every camera a panel names is one of its experiment's cameras
   ownership.py   # what this box owns (experiments, analysis folders)
   blank.py       # a new document's draft and where it may go
   form_hints.py  # the layout hints an analysis kind's served schema carries
@@ -107,7 +108,9 @@ second confirmation layer is added.
 - **Nothing is applied that did not validate.** Every fast-forward of the
   live checkout passes the gate (`service.CommitPath.accept`): the
   documents changed since the live commit must validate. Changing either
-  device registry also rechecks the experiment’s operator Screen IR files. A changed
+  device registry also rechecks the experiment’s operator Screen IR files and its
+  camera panels (each camera a panel names must be a camera of that experiment:
+  `registry_cameras`, `camera_panel_validation.py`). A changed
   document of the analyzers tree must not share its stem with another file
   there (a run loads it by stem, across every facility folder; a save of
   such a document is refused before any commit, `validation.stem_twins`, so a

@@ -83,6 +83,15 @@ from geecs_schemas.screens import (
     Widget,
     resolve as resolve_screen,
 )
+from geecs_schemas.camera_panel import (
+    CAMERA_FAMILY_KIND,
+    CAMERA_PANEL_COLUMNS,
+    CAMERA_PANEL_MAX,
+    CAMERA_PANELS_FOLDER,
+    CameraPanel,
+    CameraTile,
+    registry_cameras,
+)
 from geecs_schemas.home_layout import (
     HOME_LAYOUT_FILENAME,
     Area,
@@ -310,6 +319,14 @@ __all__ = [
     "HomeLink",
     "HOME_LAYOUT_FILENAME",
     "resolve_screen",
+    # camera_panel (the Control Room's camera panels: <experiment>/camera_panels/<name>.yaml)
+    "CameraPanel",
+    "CameraTile",
+    "CAMERA_PANELS_FOLDER",
+    "CAMERA_PANEL_MAX",
+    "CAMERA_PANEL_COLUMNS",
+    "CAMERA_FAMILY_KIND",
+    "registry_cameras",
     # plot_settings (the Data Portal plotter's named sets: <experiment>/plot_settings/<name>.yaml)
     "PlotterSettings",
     "ImageCamera",
@@ -412,6 +429,7 @@ SCHEMA_REGISTRY: dict[str, type[VersionedSchemaModel]] = {
     "journal_entry": JournalEntry,
     "screen": Screen,
     "home_layout": HomeLayout,
+    "camera_panel": CameraPanel,
     "plot_settings": PlotterSettings,
     "analysis_recipe": AnalysisRecipe,
     "analysis_group": AnalysisGroup,

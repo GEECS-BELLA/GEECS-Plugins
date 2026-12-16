@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CameraTile": {
+      "additionalProperties": false,
+      "description": "One camera of the panel, by its registry name.",
+      "properties": {
+        "camera": {
+          "description": "The camera's GEECS name, as in the experiment's device files.",
+          "title": "Camera",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What its tile reads. Absent: the camera's name.",
+          "title": "Label"
+        }
+      },
+      "required": [
+        "camera"
+      ],
+      "title": "CameraTile",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A named set of cameras, shown together in the Control Room's camera panel viewer.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "description": "Format version. Leave at 1.",
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "title": {
+      "description": "The panel's heading and its window's title.",
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "cameras": {
+      "description": "The cameras, in order: left to right, 4 to a row, at most 8.",
+      "items": {
+        "$ref": "#/$defs/CameraTile"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "title": "Cameras",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "cameras"
+  ],
+  "tier": "operator",
+  "title": "CameraPanel",
+  "type": "object"
+}
