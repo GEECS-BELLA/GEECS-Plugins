@@ -39,6 +39,7 @@ function tileEl(i) {
 const tiles = C.tiles.map((_, i) => tileEl(i));
 ids["panel-view-config"] = el({ textContent: JSON.stringify(C) });
 const byId = (id) => ids[id] || (ids[id] = el());
+byId("rail-none").hidden = true; byId("rail-wrap").hidden = true;  // as the template draws them
 const real = globalThis.GeecsFrameViewer;
 const page = { console, JSON, Promise, Map, Uint16Array, AbortSignal, setTimeout, clearTimeout, setInterval() {}, performance,
   devicePixelRatio: 1, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
@@ -70,6 +71,9 @@ const look = (cam) => ({ ...counts[cam], strokes: strokes[cam], footer: tiles[C.
     else if (what === "status") { /* the 1 s status timer, once */ }
     else if (what === "pagehide") (winOn.pagehide || []).forEach((f) => f());
     else if (what === "auto") { byId("auto").checked = args[0]; byId("auto").fire("change"); }
+    else if (what === "rail") byId("rail-toggle").fire("click");
+    else if (what === "pick") tiles[args[0]].fire("click");
+    else if (what === "railLook") out[args[0]] = { open: byId("rail").dataset.open, src: byId("rail-frame").attrs.src || null, note: byId("rail-none").hidden ? null : byId("rail-none").textContent, toggle: byId("rail-toggle").textContent };
     else if (what === "look") out[args[0]] = { ...look(args[1]), forms: JSON.parse(JSON.stringify(forms)), stored: store.get(`geecs-control-room:camera-panel:${args[1]}:display`) || null, levelOut: byId("level-out").value };
     await flush();
   }
@@ -147,3 +151,35 @@ def test_auto_off_keeps_the_level_the_frame_was_drawn_at_remembered_for_the_came
     level = int(page["auto"]["levelOut"].split()[0])
     assert page["auto"]["stored"] is None
     assert json.loads(page["manual"]["stored"]) == {"cmap": None, "level": level}
+
+
+@needs_node
+def test_the_rail_frames_the_selected_cameras_controls_only_while_open() -> None:
+    page = _run([
+        ["railLook", "closed"], ["rail"], ["railLook", "open"], ["pick", 1], ["railLook", "second"],
+        ["pick", 3], ["railLook", "not_a_camera"], ["rail"], ["pick", 0], ["railLook", "closed_again"],
+    ])  # fmt: skip
+    closed = {
+        "open": "false",
+        "src": "about:blank",
+        "note": None,
+        "toggle": "Controls ›",
+    }
+    assert page["closed"] == closed  # nothing loaded while closed
+    assert page["open"] == {
+        "open": "true",
+        "src": "/device/camera/UC_A?rail=1",
+        "note": None,
+        "toggle": "‹ Controls",
+    }
+    assert (
+        page["second"]["src"] == "/device/camera/UC_B?rail=1"
+    )  # the selected camera's
+    assert (
+        page["not_a_camera"]["note"]
+        == "D: not a camera of this experiment, so it has no controls here."
+    )
+    assert (
+        page["not_a_camera"]["src"] == "about:blank"
+    )  # the previous camera's page unloaded, not left running hidden
+    assert page["closed_again"] == closed  # closed: unloaded

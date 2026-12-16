@@ -130,6 +130,7 @@ _SURFACES = [
     "GeecsControlRoom/geecs_control_room/static/camera_panel_view.css",
     "GeecsControlRoom/geecs_control_room/static/camera_panel_view.js",
     "GeecsControlRoom/geecs_control_room/static/camera_panel_view_rules.js",
+    "GeecsControlRoom/geecs_control_room/static/camera_rail.css",
     "GeecsControlRoom/geecs_control_room/templates/screen.html",
     "GeecsControlRoom/geecs_control_room/static/screen.css",
     "GeecsControlRoom/geecs_control_room/static/screen.js",

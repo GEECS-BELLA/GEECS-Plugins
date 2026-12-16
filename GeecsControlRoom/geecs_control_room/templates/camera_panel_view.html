@@ -3,7 +3,9 @@
   tiles, four to a row, each its relay's overview with its label, its state in words and crosshair 1. The
   bar on top selects a camera (a tile click, or the arrow keys, select it too), links its camera page (its
   full 16-bit frame and every control) and holds its display: its colour map and white level, remembered
-  per camera in this browser, never written to the camera.
+  per camera in this browser, never written to the camera. The rail on the left (collapsed until opened, C)
+  is the selected camera's page in its controls-only mode (`?rail=1`): its writes are that page's, from the
+  operator named in the bar.
   camera_panel_view.js draws it from the config below.
 #}{% extends "base.html" %}
 {% block title %}{{ panel.title }}{% endblock %}
@@ -17,10 +19,19 @@
     <label class="field">Colour map <select id="cmap"></select></label>
     <label class="field level">White <input type="range" id="level" min="1" max="65535" aria-describedby="level-out"> <output id="level-out" class="mono"></output></label>
     <label class="field auto" title="the white level from each frame (its 99.9th percentile)"><input type="checkbox" id="auto"> Auto</label>
+    <label class="field operator" title="who the rail's writes are from: the name every page of the site shares">Operator <input id="operator" autocomplete="name" placeholder="your name" size="12"></label>
     <a class="btn sm ghost" id="camera-page" href="#" target="_blank" rel="noopener" title="The selected camera's page: its full 16-bit frame and every control">Camera page</a>
     <span class="spacer"></span>
     <a class="btn sm ghost" href="{{ root }}/camera-panels" target="_blank" rel="noopener" title="Change this panel's cameras on the camera panels page">Configure</a>
   </header>
+  <div class="view-body" id="view-body">
+  <aside class="controls-rail" id="rail" aria-label="The selected camera's controls">
+    <button class="btn sm rail-toggle" type="button" id="rail-toggle" aria-expanded="false" aria-controls="rail-wrap" title="the selected camera's controls, as on its camera page (C)" aria-keyshortcuts="C">Controls ›</button>
+    <div class="rail-wrap" id="rail-wrap" hidden>
+      <p class="state-line" data-state="degraded" id="rail-none" hidden></p>
+      <iframe id="rail-frame" title="The selected camera's controls"></iframe>
+    </div>
+  </aside>
   <div class="tiles" id="tiles" role="radiogroup" aria-label="The panel's cameras" style="grid-template-columns:repeat({{ columns }},minmax(0,1fr));grid-template-rows:repeat({{ rows }},minmax(0,1fr))">
     {% for tile in view.tiles %}
     <article class="tile" data-index="{{ loop.index0 }}" tabindex="-1" role="radio" aria-checked="false" aria-label="{{ tile.label }}" aria-describedby="tile-state-{{ loop.index0 }}">
@@ -29,6 +40,7 @@
       <footer class="mono dim"></footer>
     </article>
     {% endfor %}
+  </div>
   </div>
 </main>
 <script type="application/json" id="panel-view-config">{{ view | tojson }}</script>

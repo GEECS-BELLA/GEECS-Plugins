@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -581,3 +582,38 @@ def test_every_camera_page_key_is_named_on_its_control(
     )  # and in the user doc's table
     readout = re.search(r'id="zoom-level" title="([^"]*)"', html)
     assert readout and all(w in readout[1] for w in ("scroll", "drag", "double-click"))
+
+
+def test_the_camera_page_as_a_rail_asks_no_frame_and_draws_its_controls_alone(settings: Settings, folder: Path) -> None:  # fmt: skip
+    """``?rail=1`` (#1669, framed in a camera panel's viewer): a compact page of its own (not the pop-out: no image-only or window sizing), no relay and no lineouts, its links a new tab; the default page is unchanged."""
+    s = replace(settings, frame_relays={"Cam1": "https://relay.test/frame/Cam1"})
+    with _room(s) as c:
+        page, rail = (
+            c.get("/device/camera/Cam1").text,
+            c.get("/device/camera/Cam1?rail=1").text,
+        )
+    assert '<body class="kit rail-only"' in rail and '<body class="kit"' in page
+    assert "/static/camera_rail.css" in rail and "/static/camera_rail.css" not in page
+    assert (
+        '<base target="_blank">' in rail and "<base" not in page
+    )  # a link never opens the full page in the rail
+    # no frame asked: neither the relay's address nor its client, and the image shows nothing
+    assert (
+        'data-relay-url="https://relay.test/frame/Cam1"' in page
+        and "data-relay-url" not in rail
+    )
+    assert (
+        "/theme/frame_relay_client.js" in page
+        and "/theme/frame_relay_client.js" not in rail
+    )
+    assert (
+        'id="plots"' in page and 'id="plots"' not in rail
+    )  # no lineouts: nothing polls the arrays route
+    # the controls are the page's own: the same rail and writes
+    for kept in (
+        'id="camera" data-compact',
+        '<details class="group fold',
+        "/static/camera.js",
+        "/static/camera_controls.js",
+    ):
+        assert kept in rail, kept

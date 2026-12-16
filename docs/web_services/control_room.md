@@ -329,6 +329,17 @@ every panel that shows it, and nothing is written to the camera.
 **Configure** opens the camera panels page. Hiding or closing the window
 stops its frames.
 
+**Controls ›** on the left edge (or **C**) opens the rail: the selected
+camera's controls, exactly as on its camera page (acquisition, the
+analysis ROI, crosshairs and the camera ROI), with the same checks, hazard
+confirms and set/now. Selecting another camera brings its controls; **‹
+Controls** closes the rail, and the window remembers whether it was open.
+Closing the rail unloads it. Writes from the rail move the real camera, as
+from its camera page: name yourself in **Operator** on the bar first (the
+name every page of the site shares), and clear any change with the
+operators. Links in the rail open in a new tab. A tile that is not a
+camera of the experiment has no controls.
+
 ## The camera alignment panel
 
 When enabled, **Camera panel** on the home page opens the configured camera overviews at
