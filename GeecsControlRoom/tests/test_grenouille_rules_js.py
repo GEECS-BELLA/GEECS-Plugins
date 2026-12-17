@@ -116,7 +116,7 @@ const page = { console, TypeError, Number, JSON, Promise, performance: { now: ()
   document: { hidden: false, activeElement: null, getElementById: $, createElement: () => el(), addEventListener: (t, f) => { listeners[t] = f; } },
   ResizeObserver: class { constructor(f) { this.f = f; } observe() { this.f(); } }, requestAnimationFrame: (f) => f(), setInterval: (f) => timers.push(f),
   GeecsCameraRules: { ...require(path.join(dir, "camera_rules.js")), within: (_, f) => f() }, GeecsLiveAnalysisRules: require(path.join(dir, "live_analysis_rules.js")), GeecsGrenouilleRules: require(path.join(dir, "grenouille_rules.js")), GeecsDeviceRules: {},
-  GeecsFrameViewer: { ...globalThis.GeecsFrameViewer, create: () => ({ setFrame: (f, table, low, high) => painted.push([low, high, table.slice(3 * 128, 3 * 128 + 3)]), draw() {} }) },
+  GeecsFrameViewer: { ...globalThis.GeecsFrameViewer, create: () => ({ setFrame: (f, table) => painted.push(table), draw() {} }) },
   GeecsPlot: { ...require(path.join(theme, "plot.js")), mapColours: () => ({}), layout: (o) => o, config: (o) => o, watch() {} }, Plotly: { react: (h, data) => drawn.push(data[0].type) },
   GeecsDevicePage: { ...dev("frog", values), on: (f) => { changed = f; }, other: (n) => dev(n, { lock: 0 }) },
   GeecsDeviceWrites: { make: (p) => ({ write: async (pairs, c, o) => { puts.push([p.name, o && o.out ? Object.keys(ids).find((k) => ids[k] === o.out) : null]); } }) },
@@ -158,18 +158,22 @@ const state = () => ({ pane: $("pulse-none").hidden ? null : $("pulse-none-title
   relays.temporal.frame(frame); out.other = $("picture-none").hidden; relays.spatial.frame(frame); out.shown = [$("picture-none").hidden, $("picture-of").textContent];
   relays.spatial.status("the relay is gone", 502); out.relay = [$("picture-none").hidden, $("picture-none-text").textContent];
   // how the picture is drawn: levels found in each frame until held, kept for each camera
-  const look = () => [painted.pop(), $("level-lo").value, $("level-hi").value, $("auto-live").checked], set = (id, k, v) => { $(id)[k] = v; $(id).fire("change"); };
-  const lit = (top, n) => ({ ...frame, data: Uint16Array.from([10, 10, 10, top]), number: n });
+  // what was drawn: the last count still black and the first one white, by the colour table (grey)
+  const at = (t, v) => t.slice(3 * v, 3 * v + 3).join(), drawnAt = () => { const t = painted.pop(), n = t.length / 3; let lo = 0, hi = n - 1; while (at(t, lo + 1) === at(t, 0)) lo++; while (at(t, hi - 1) === at(t, n - 1)) hi--; return [lo, hi, n - 1, at(t, 50)]; };
+  const look = () => ({ drawn: drawnAt(), typed: [$("level-lo").value, $("level-hi").value], auto: $("auto-live").checked }), set = (id, k, v) => { $(id)[k] = v; $(id).fire("change"); };
+  const lit = (top, n, full = 255) => ({ ...frame, full, data: Uint16Array.from([10, 10, 10, top]), number: n }), show = (...a) => { relays.spatial.frame(lit(...a)); return look(); };
+  const hand = (id) => { page.document.activeElement = id && $(id); };
   out.noFrame = [$("level-lo").disabled, $("level-hi").disabled];
-  relays.spatial.frame(lit(90, "78")); out.auto = look(); relays.spatial.frame(lit(60, "79")); out.follows = look();
-  page.document.activeElement = $("level-hi"); $("level-hi").value = "4"; relays.spatial.frame(lit(70, "80")); out.typing = look(); page.document.activeElement = null;
-  set("auto-live", "checked", true); set("scale", "value", "log"); out.log = look();
-  set("cmap", "value", "viridis"); out.map = look();
-  set("auto-live", "checked", false); relays.spatial.frame(lit(200, "81")); out.heldLevels = look();
-  set("level-hi", "value", "40"); out.typed = look();
-  set("level-hi", "value", "3"); out.crossed = look();
-  views[0].fire("click"); out.otherCamera = [$("cmap").value, $("scale").value, $("auto-live").checked]; views[1].fire("click"); out.backAgain = [$("cmap").value, $("scale").value, $("auto-live").checked];
-  relays.spatial.frame(lit(200, "82")); out.remembered = look(); out.keys = Object.keys(store);
+  set("auto-live", "checked", false); out.early = show(90, "78"); // held before any frame: the first one's levels
+  set("auto-live", "checked", true); out.auto = look(); out.follows = show(60, "79");
+  hand("level-hi"); $("level-hi").value = "4"; out.typing = show(70, "80"); set("auto-live", "checked", false); out.unticked = look(); // a field in hand is not what was drawn
+  $("level-hi").value = "15"; out.typingHeld = show(200, "81"); set("level-hi", "value", "40"); out.typed = look();
+  set("level-hi", "value", "3"); out.crossed = look(); painted.splice(0); set("level-hi", "value", "x"); out.noNumber = [$("level-hi").value, painted.length]; hand(null);
+  set("scale", "value", "log"); out.log = look(); set("cmap", "value", "viridis"); out.map = at(painted.pop(), 11);
+  const now = () => [$("cmap").value, $("scale").value, $("auto-live").checked], turn = () => { views[0].fire("click"); const other = now(); views[1].fire("click"); return [other, now()]; };
+  out.turn = turn(); out.keys = Object.keys(store);
+  page.localStorage.getItem = page.localStorage.setItem = () => { throw new Error("blocked"); }; set("scale", "value", "sqrt"); out.blocked = turn(); set("cmap", "value", "grey"); set("scale", "value", "log"); painted.splice(0);
+  set("auto-live", "checked", true); out.deep = show(4095, "82", 4095);
   out.written = puts.length;
   for (const c of own) { const [name, w] = page.route(el({ closest: () => c })); await w.write([["gain", 1]]); out[c.dataset.of] = [name, puts.pop()]; }
   page.document.hidden = true; listeners.visibilitychange(); values.unique_id = 9; asked.splice(0); await tick(); out.hidden = asked.length;
@@ -239,19 +243,23 @@ def test_one_camera_is_leased_and_each_writes_for_itself(page) -> None:
 @needs_node
 def test_how_the_picture_is_drawn_is_this_browsers_and_kept_for_each_camera(page) -> None:  # fmt: skip
     assert page["noFrame"] == [True, True]
+    assert page["early"]["drawn"][:3] == [10, 90, 255] and not page["early"]["auto"]
     # every frame's own levels until they are held
-    (low, high, grey), *inputs = page["auto"]
-    assert [low, high, *inputs] == [10, 90, 10, 90, True] and grey == [128, 128, 128]
-    assert page["follows"][0][:2] == [10, 60]
-    assert page["typing"][0][:2] == [10, 70] and page["typing"][2] == "4"
-    assert page["log"][0][2][0] > 200  # half of the range, lifted
-    assert len(set(page["map"][0][2])) == 3
-    # held: a brighter frame changes nothing; a level typed holds them too, white always above black
-    assert page["heldLevels"][0][:2] == [10, 70] and page["heldLevels"][3] is False
-    assert page["typed"][0][:2] == [10, 40]
-    assert page["crossed"][0][:2] == [10, 11] and page["crossed"][2] == 11
-    assert page["otherCamera"] == ["grey", "linear", True]
-    assert page["backAgain"] == ["viridis", "log", False]
-    assert page["remembered"][0][:2] == [10, 11]
+    assert page["auto"] == {"drawn": [10, 90, 255, "128,128,128"], "typed": [10, 90], "auto": True}  # fmt: skip
+    assert page["follows"]["drawn"][:2] == [10, 60]
+    # a level being typed is never written over, and only its own change takes it
+    assert page["typing"]["drawn"][:2] == [10, 70] and page["typing"]["typed"] == [10, "4"]  # fmt: skip
+    assert page["unticked"]["drawn"][:2] == [10, 70]
+    assert page["typingHeld"]["drawn"][:2] == [10, 70] and page["typingHeld"]["typed"][1] == "15"  # fmt: skip
+    assert page["typed"]["drawn"][:2] == [10, 40] and page["typed"]["typed"] == [10, 40]
+    assert page["crossed"]["drawn"][:2] == [10, 11] and page["crossed"]["typed"] == [10, 11]  # fmt: skip
+    assert page["noNumber"] == [11, 0]
+    assert page["log"]["drawn"][:2] == [10, 11] and len(set(page["map"].split(","))) == 3  # fmt: skip
+    assert page["turn"] == [["grey", "linear", True], ["viridis", "log", False]]
     assert page["keys"] == ["geecs-control-room:U_spatial:grenouille"]
+    # a browser that stores nothing: this page's own memory
+    assert page["blocked"] == [["grey", "linear", True], ["viridis", "sqrt", False]]
+    # a 12-bit frame on the log scale: a colour a count, so faint counts differ
+    assert page["deep"]["drawn"][:3] == [10, 4095, 4095]
+    assert int(page["deep"]["drawn"][3].split(",")[0]) > 60
     assert page["written"] == 0  # nothing of it reaches a device
