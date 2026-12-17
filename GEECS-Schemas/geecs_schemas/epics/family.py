@@ -51,20 +51,22 @@ Level = Literal["operator", "expert"]
 ReadMode = Literal["monitor", "on_request", "once", "never"]
 
 #: The kind a family serves: ``geecs_schemas.epics``' registry kinds, and
-#: four kinds no registry device has, each with a page kind of its own and a
+#: five kinds no registry device has, each with a page kind of its own and a
 #: ``panel_devices.yaml`` device (no registry kind of its own): ``live_analysis``, a
 #: GeecsLiveAnalysis soft IOC, whose family names the records every instance
 #: serves, never its outputs (the IOC names those itself, in
 #: ``SampleLayout_RBV``); ``live_wavefront``, a HASO's wavefront computed live
 #: (its maps, its settings, LIFT), another device than the sensor's camera;
-#: ``feedback_loop``, a feedback loop; and
+#: ``live_frog``, a GRENOUILLE's pulse retrieved live, another device than its two
+#: cameras; ``feedback_loop``, a feedback loop; and
 #: ``wavefront_sensor``, a Shack-Hartmann sensor, which serves an image as a
 #: camera does but has none of the camera chain (no ``cam1`` records, no run
 #: lock), so nothing keyed by ``aravis_camera`` reaches it; its results may
 #: still be a registry ``sensor``'s readbacks, recorded in every scan row.
 FamilyKind = Literal[
     "aravis_camera", "epics_motor", "setpoint_device", "array_detector", "sensor",
-    "witness", "live_analysis", "live_wavefront", "feedback_loop",
+    "witness", "live_analysis", "live_wavefront", "live_frog",
+    "feedback_loop",
     "wavefront_sensor",
 ]  # fmt: skip
 
@@ -570,7 +572,7 @@ class FamilyFile(VersionedSchemaModel):
     kind: FamilyKind = Field(
         description=(
             "The native-device kind whose devices instantiate the template; "
-            "'live_analysis', 'live_wavefront', 'feedback_loop' and "
+            "'live_analysis', 'live_wavefront', 'live_frog', 'feedback_loop' and "
             "'wavefront_sensor' are kinds of a panel device only."
         )
     )

@@ -130,7 +130,7 @@ the experiment's registry knows (`native_devices.yaml` and
 the module serves, not a chosen few: the launcher above is the curated
 layer, the directory is the complete one. Devices are grouped by the page
 that draws them (camera, trace, motor, supply, sensor, live analysis, loop,
-wavefront, haso, settables); each
+wavefront, haso, grenouille, settables); each
 group's heading opens that kind's picker, and each device's name opens its
 page. A row gives the device's family, the module's word for it (the same
 words as the lists above), the IOC that serves it, and that IOC's
@@ -542,6 +542,33 @@ camera stopped or not answering. A frame with no wavefront is said in the map's
 place; the last map is never left up as if it were this one.
 
 ![The same page in the dark theme, too much light on the sensor](assets/control_room_51_haso_bright_dark.png)
+
+## The GRENOUILLE page
+
+A GRENOUILLE (a FROG that measures a laser pulse in one shot) has a page of its own
+under **grenouille** in the device directory (`/device/grenouille/<name>`): its two
+cameras and the pulse, retrieved from every trace as it arrives.
+
+![The GRENOUILLE page: the two cameras' settings on the left, the numbers on top, the trace and the two small maps in the middle, the pulse in time, its spectrum and the last shots on the right](assets/control_room_52_grenouille.png)
+
+- **The numbers**: the **pulse width** from the rms of the pulse, scaled so that a
+  Gaussian's is its FWHM, so every part of the pulse counts; the width of the **main
+  peak** alone; the **peak power** for each joule of pulse energy; the bandwidth and
+  the centre wavelength; the **FROG error**, how far the retrieved trace is from the
+  measured one.
+- **Temporal / Spatial** picks the camera in the picture: the trace, or the beam.
+- **Does the retrieval fit?** puts the measured and the retrieved trace side by side.
+  When they look different, do not trust the pulse.
+- **Pulse in time** and **Spectrum**: the intensity (filled) and the phase (dashed). The
+  phase is drawn only where there is light.
+- **Last shots**: this page's own history, from when you opened it.
+
+It is a **quick look**: the scan's analysis is the record. A FROG of this kind cannot
+tell a pulse from the same pulse reversed in time. A frame with no trace shows no
+pulse and says why. A trace cut off at full scale or at the picture's edge, one longer
+than the retrieval can hold (a pulse of about 180 to 200 fs, by the calibration), and a retrieval that does not fit
+its trace each get a warning, since the pulse is then wrong however good it looks. Each camera's settings are its own and change what a scan saves, so they are
+refused while a scan holds that camera.
 
 ## The trace page
 
