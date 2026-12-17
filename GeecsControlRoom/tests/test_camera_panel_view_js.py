@@ -250,3 +250,55 @@ def test_a_saved_panel_is_known_for_the_one_drawn() -> None:
     }
     got = call_all(R, [("panelIsDrawn", [p, "Amps", tiles]) for p in (panel, moved, relabelled, redisplayed, None)] + [("panelIsDrawn", [panel, "Other", tiles])])  # fmt: skip
     assert got == [True, False, False, False, False, False]
+
+
+@needs_node
+def test_the_grid_is_as_large_as_fits_with_no_tile_taller_than_its_image() -> None:
+    base = {"columns": 4, "rowFixed": 36, "gap": 6, "margin": 2}
+    got = call_all(R, [
+        # wide images in a tall space: the width decides, the rows only as tall as the images
+        ("gridLayout", [{**base, "aspects": [0.25] * 4, "availW": 1200, "availH": 700}]),
+        # tall images: the height decides, the columns narrower than the width allows
+        ("gridLayout", [{**base, "aspects": [3, 3, 3, 3], "availW": 1200, "availH": 700}]),
+        # six tiles, two rows, each row as tall as its tallest; an unknown shape taken as the known ones' middle
+        ("gridLayout", [{**base, "aspects": [0.5, 1, None, 0.5, 0.5, 0.5], "availW": 1200, "availH": 700}]),
+        # a tile's borders narrow its frame
+        ("gridLayout", [{**base, "aspects": [0.25] * 4, "availW": 1200, "availH": 700, "border": 4}]),
+        # an extreme shape never passes the space (no least width to overflow it)
+        ("gridLayout", [{**base, "aspects": [50], "columns": 1, "availW": 1200, "availH": 700}]),
+    ])  # fmt: skip
+    wide, tall, two, bordered, extreme = got
+    assert (wide["w"], wide["heights"], wide["height"]) == (
+        295,
+        [112],
+        112,
+    )  # 36 + 291 × 0.25 + 4, rounded down
+    assert (
+        tall["w"] == 224 and tall["heights"] == [700] and tall["width"] == 4 * 224 + 18
+    )  # (700 - 40) / 3 + 4
+    assert (
+        len(two["heights"]) == 2
+        and two["heights"][0] > two["heights"][1]
+        and two["height"] <= 700
+    )
+    assert bordered["heights"] == [111]  # 36 + (295 - 4 - 4) × 0.25 + 4, rounded down
+    assert extreme["height"] <= 700 and extreme["width"] <= 1200
+
+
+@needs_node
+def test_a_shared_change_keeps_each_cameras_share_of_its_full_scale() -> None:
+    got = call_all(R, [
+        ("sharedDisplay", [{"cmap": "inferno", "scale": "log"}, 4095, 65535]),
+        ("sharedDisplay", [{"level": 2000, "black": 100}, 4095, 65535]),
+        ("sharedDisplay", [{"level": None, "black": None}, 4095, None]),  # auto: shared, full scale or not
+        ("sharedDisplay", [{"level": 2000, "black": 100}, 4095, None]),  # no frame yet: levels left out
+        ("sharedDisplay", [{"hide": [1]}, 4095, 4095]),  # the crosshairs hidden never shared
+        ("sharedDisplay", [{"level": 4095, "black": 4094}, 4095, 255]),  # held inside the full scale, white above black
+    ])  # fmt: skip
+    assert got[0] == {"cmap": "inferno", "scale": "log"}
+    assert got[1] == {
+        "black": round(100 / 4095 * 65535),
+        "level": round(2000 / 4095 * 65535),
+    }
+    assert got[2] == {"level": None, "black": None} and got[3] == {} and got[4] == {}
+    assert got[5] == {"black": 254, "level": 255}

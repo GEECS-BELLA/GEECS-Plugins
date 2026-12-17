@@ -20,11 +20,28 @@
   const sel = { camera: $("selected"), cmap: $("cmap"), scale: $("scale"), low: $("low"), lowOut: $("low-out"),
     level: $("level"), levelOut: $("level-out"), auto: $("auto"), enlarge: $("enlarge"), mark: $("mark"), unmark: $("unmark"),
     snapshot: $("snapshot"), snapshotAll: $("snapshot-all"), crosshairs: $("crosshair-list"), panelDisplay: $("panel-display"),
-    saveDisplay: $("save-display"), saveStatus: $("save-status") };
+    saveDisplay: $("save-display"), saveStatus: $("save-status"), fitWindow: $("fit-window"), all: $("all-cameras"),
+    barHide: $("bar-hide"), barShow: $("bar-show") };
   const tilesBox = $("tiles");
   let hare = null, selected = 0, open = true, enlarged = null;
   let CFG = null, call = null, canSave = false, saving = false;  // the configurator, once it answers; a save under way (Save to panel)
-  const RAIL_KEY = "geecs-control-room:camera-panel:rail", VERSION_POLL_MS = 15000;
+  // the layout (gridLayout's) and Fit window: done once by itself, never after the operator sized the window
+  let grid = null, layoutQueued = false, fitted = false, touched = false, secondPending = false, secondPass = false, ownResizeAt = -Infinity;
+  // target: the size the last fit asked for, until it is seen; tries: the asks again since; refit: a fit queued for the
+  // next layout; shape: the layout's inputs
+  let target = null, tries = 0, refit = false, shape = null;
+  const RAIL_KEY = "geecs-control-room:camera-panel:rail", BAR_KEY = "geecs-control-room:camera-panel:bar-hidden", VERSION_POLL_MS = 15000;
+  // the grid's tiles hug their images: a 2 px border around each (the enlarged tile keeps the viewer's 16 px, to zoom in)
+  // a tile's side borders: 1 px each, the left 3 px on a degraded or failed tile (camera_panel_view.css)
+  const popup = (window.name || "").startsWith("camera-panel-");  // a panel's own window (Open names it): one it may size
+  // OPENING_MS: a new window resizes itself as it opens (the browser placing it, its bar settling); none of that is
+  // the operator sizing it, so none of it stops the fit it opens with
+  // SETTLE_MS: no fit of its own before the new window has been placed; CHECK_MS, FIT_TRIES: a fit checked after it,
+  // and asked again if the browser ignored or undid it (the window still being placed), a few times at most
+  const TILE_MARGIN = 2, TILE_BORDER = 4, GAP = 6, AUTO_FIT_MS = 3000, OPENING_MS = 3000, openedAt = performance.now();
+  const SETTLE_MS = 500, CHECK_MS = 700, FIT_TRIES = 3;
+  // a fit's change of less than SLACK px is none: the layout's rounding never creeps the window smaller press by press
+  const SLACK = 6;
   const token = (name) => (typeof getComputedStyle === "function" ? getComputedStyle(document.body).getPropertyValue(name).trim() : "");
 
   function load(key) {
@@ -54,11 +71,12 @@
       display: !saved ? cameraOwn : { ...(own ? R.storedDisplay(own, MAPS) : saved), hide: cameraOwn.hide },
       mark: R.storedReference(load(R.referenceKey(spec.camera))), raw: null, error: "", note: "", fullRefused: false,
       transform: null, xh: {}, oriented: null, geometry: null, auto: null, levels: null, full: null, lut: null, lutKey: "",
-      hist: null, view: null, zoom: null, beam: null, beamAt: -Infinity, resuming: false };
+      hist: null, view: null, zoom: null, beam: null, beamAt: -Infinity, resuming: false, shape: null };
     const known = () => V.knownOrientation(t.transform);
     const drawnAs = () => (known() ? t.transform : "None");  // an unknown orientation: drawn as it comes (as the camera page)
     const size = () => (t.geometry ? [t.geometry.width, t.geometry.height] : t.oriented ? [t.oriented.width, t.oriented.height] : [0, 0]);
     // the mark only at a known orientation, the one it was taken at (an unread one is no orientation at all)
+    const aspect = () => { const [iw, ih] = size(); return iw > 0 && ih > 0 ? ih / iw : null; };
     const markShown = () => (t.mark && known() && t.mark.orientation === t.transform ? t.mark : null);
     const ownLevels = (data) => {
       if (!t.hist || t.hist.length < t.full + 1) t.hist = new Uint32Array(t.full + 1);
@@ -71,6 +89,17 @@
       t.geometry = f.step > 1 ? V.overviewGeometry(drawnAs(), f.sw, f.sh, f.step) : null;
       t.oriented = V.transformFrame(drawnAs(), f.data, f.width, f.height) || f;
       t.full = f.full;
+      if (t.pendingLevels) {  // levels shared under All cameras before this camera's full scale was known: now
+        const { level, black } = t.pendingLevels; t.pendingLevels = null;
+        const b = Math.min(t.full - 1, Math.round(black * t.full));
+        t.display = { ...t.display, black: b, level: Math.max(b + 1, Math.min(t.full, Math.round(level * t.full))) };
+        storeDisplay(t, true, false);
+      }
+      const shape = aspect();
+      if (shape !== t.shape) {  // a first frame, a new size or a turn: the tiles laid out again, and the window to them
+        t.shape = shape; relayout();
+        if (fitted && !touched) requestRefit();  // while the viewer sizes the window (the operator hasn't taken it over)
+      }
       t.auto = t.display.level ? null : ownLevels(t.oriented.data);
       findBeam(false);
       recolour();
@@ -106,7 +135,7 @@
       const o = t.oriented;
       if (!o) return;
       const [iw, ih] = size();
-      const view = t.zoom || V.fit(box.width, box.height, iw, ih);
+      const view = t.zoom || (enlarged === index ? V.fit(box.width, box.height, iw, ih) : tightFit(box.width, box.height, iw, ih));
       t.view = view;
       viewer.draw(view, iw, ih, t.geometry, dpr);
       const ctx = canvas.getContext("2d");
@@ -219,6 +248,7 @@
     t.update = () => stream && stream(form());
     t.leaveEnlarged = () => { t.zoom = null; if (t.fullRefused) { t.fullRefused = false; t.note = ""; } };
     t.showable = !!spec.relay && !spec.problem;
+    t.size = size;
     t.known = known;
     Object.assign(t, { recolour, status, paint, markBeam, setMark });
     new ResizeObserver(paint).observe(frameBox);
@@ -245,6 +275,12 @@
     ctx.lineWidth = 3.5; ctx.strokeStyle = token("--paper"); shape();
     ctx.lineWidth = 1.5; ctx.strokeStyle = token("--accent"); shape();
     ctx.restore();
+  }
+
+  // a grid tile's view: the image as large as its frame allows, TILE_MARGIN from its edge, centred
+  function tightFit(bw, bh, iw, ih) {
+    const scale = V.fitScale(bw, bh, iw, ih, TILE_MARGIN);
+    return { scale, ox: (bw - iw * scale) / 2, oy: (bh - ih * scale) / 2, moved: false };
   }
 
   // The camera's orientation and crosshairs, as their roles' PVs stream over Hare (the module's device entry names them).
@@ -297,12 +333,15 @@
     if (i !== null && !tiles[i].showable) i = null;  // a tile with no frame is never enlarged: the grid
     if (enlarged === i) return;
     if (enlarged !== null) tiles[enlarged].leaveEnlarged();
+    // changed while out of sight: recoloured once shown (the grid again, or this one enlarged)
+    tiles.forEach((t, k) => { if (t.stale && (i === null || k === i)) { t.stale = false; t.recolour(); } });
     if (i === null) tiles.forEach((t, k) => { if (k !== enlarged && t.raw) { t.resuming = true; t.status(); } });  // released ones resume
     enlarged = i;
     if (i === null) delete tilesBox.dataset.enlarged; else tilesBox.dataset.enlarged = String(i);
     tiles.forEach((t, k) => t.el.classList.toggle("enlarged", k === i));
     sel.enlarge.textContent = i === null ? "Enlarge" : "‹ Grid";
-    update(); drawControls();
+    update(); drawControls(); relayout();
+    if (i === null) requestRefit();  // back to the grid: the window to it (the operator's own move, so even a sized window)
   }
   sel.enlarge.addEventListener("click", () => setEnlarged(enlarged === null ? selected : null));
 
@@ -320,19 +359,47 @@
     // a hidden frame still runs: closed, or on a tile with no controls, the page is unloaded (about:blank)
     const src = spec && !spec.problem ? `${root}/device/camera/${encodeURIComponent(spec.camera)}?rail=1` : "about:blank";
     if (frame.getAttribute("src") !== src) frame.setAttribute("src", src);
+    relayout();  // the rail opened or closed: the tiles' space changed (the view body's did not)
   }
   function toggleRail() {
     railOpen = !railOpen;
     save(RAIL_KEY, railOpen ? "1" : "0");
     drawRail();
+    requestRefit();  // the tiles' width changed: the window to the height they now need
   }
   $("rail-toggle").addEventListener("click", toggleRail);
+
+  // ---- the bar: hidden (H, or its ▴) for the images' sake, remembered; ▾ atop the rail column brings it back. The
+  // tiles take the space and the window fits again: the operator asked for it, so a window they sized fits too
+  // (only the fits the viewer makes by itself leave a window the operator sized alone).
+  let barHidden = load(BAR_KEY) === "1";
+  function drawBar() {
+    document.body.classList.toggle("bar-hidden", barHidden);
+    $("view-bar").hidden = barHidden;
+    sel.barShow.hidden = !barHidden;
+    sel.barHide.setAttribute("aria-expanded", String(!barHidden));
+    sel.barShow.setAttribute("aria-expanded", String(!barHidden));
+  }
+  function toggleBar() {
+    barHidden = !barHidden;
+    save(BAR_KEY, barHidden ? "1" : "0");
+    const had = document.activeElement, bar = $("view-bar");
+    const inBar = had === sel.barHide || (had && typeof bar.contains === "function" && bar.contains(had));
+    drawBar();
+    if (inBar || had === sel.barShow) (barHidden ? sel.barShow : sel.barHide).focus();  // the way back, never focus lost
+    relayout();
+    requestRefit();  // hidden, the window loses the bar's height; shown, a fit at this width grows it back
+  }
+  sel.barHide.addEventListener("click", toggleBar);
+  sel.barShow.addEventListener("click", toggleBar);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && enlarged !== null) { setEnlarged(null); return; }  // from a slider, a select or a crosshair too
     const typing = e.target instanceof Element && e.target.closest("input,select,textarea,[contenteditable=true]");
     if (typing || e.repeat || e.altKey || e.metaKey || e.ctrlKey) return;
     const key = e.key.toLowerCase();
     if (key === "c") toggleRail();
+    else if (key === "h") toggleBar();
+    else if (key === "f" && popup) fitWindow();  // a panel in a tab has no Fit window
     else if (key === "m") tiles[selected].markBeam();
   });
   // the operator the rail's writes are from: the name every page shares (its page follows the storage event)
@@ -348,6 +415,9 @@
     if (!t) return;
     const live = !!t.raw, showable = !!t.spec.relay && !t.spec.problem;
     sel.cmap.value = t.display.cmap || V.DEFAULT_PALETTE;
+    // the lists are narrow on the bar: their whole words on hover
+    sel.camera.title = t.spec.label;
+    sel.cmap.title = (V.PALETTES.find((x) => x.id === sel.cmap.value) || {}).label || sel.cmap.value;
     sel.scale.value = t.display.scale;
     sel.auto.checked = !t.display.level;
     sel.level.disabled = sel.low.disabled = !live || sel.auto.checked;
@@ -358,10 +428,15 @@
     sel.unmark.disabled = !t.mark;
     sel.snapshotAll.disabled = enlarged !== null;  // the other tiles are out of sight, so not drawn
     // the panel's display: taken back when this browser's differs; saved from here once the configurator answers
-    sel.panelDisplay.hidden = !t.saved;
-    sel.panelDisplay.disabled = !t.saved || R.sameShown(t.display, t.saved);
+    const ticked = sel.all.checked, differs = (u) => !!u.saved && !R.sameShown(u.display, u.saved);
+    sel.all.disabled = !showable && !ticked;  // a camera with no frame has no display to give the others
+    sel.panelDisplay.hidden = ticked ? !tiles.some((u) => u.saved) : !t.saved;
+    sel.panelDisplay.disabled = ticked ? !tiles.some(differs) : !differs(t);
     sel.saveDisplay.hidden = !canSave;
-    sel.saveDisplay.disabled = !canSave || !showable || saving || (!!t.saved && R.sameShown(t.display, t.saved));
+    // nothing to save: every camera it would save already opens the way it is shown
+    const unsaved = (u) => u.showable && !(u.saved && R.sameShown(u.display, u.saved));
+    sel.saveDisplay.disabled = !canSave || saving || (ticked ? !tiles.some(unsaved) : !unsaved(t));
+    sel.saveDisplay.textContent = sel.all.checked ? "Save all to panel" : "Save to panel";
     if (live && t.levels) {
       const { black: lo, white: hi } = t.levels;
       sel.low.max = String(t.full - 1); sel.low.value = String(lo); sel.lowOut.value = `${lo} counts`;
@@ -372,8 +447,44 @@
     const t = tiles[selected];
     t.display = { ...t.display, ...next };
     storeDisplay(t, Object.keys(next).some((k) => k !== "hide"), "hide" in next);
-    t.recolour(); t.paint(); drawControls();
+    t.recolour(); t.paint();
+    if (sel.all.checked) share(t, next);
+    drawControls();
   }
+  // All cameras: a change to the selected camera's map, scale or levels made to every other camera too (levels as
+  // the same share of each one's full scale), kept as each one's own, so a change made to one camera afterwards,
+  // with the tick off, is that camera's. The crosshairs hidden stay each camera's.
+  // A slider's run of input events is shared once a frame, not per event (each share recolours every camera);
+  // a camera out of sight while one is enlarged is recoloured when it is shown again.
+  let pendingShare = null;
+  function share(from, change) {
+    const { hide, ...shown } = change;
+    if (!Object.keys(shown).length) return;
+    if (pendingShare && pendingShare.from === from) { Object.assign(pendingShare.change, shown); return; }
+    pendingShare = { from, change: { ...shown } };
+    (window.requestAnimationFrame || setTimeout)(() => {
+      const { from: source, change: all } = pendingShare; pendingShare = null;
+      for (const t of tiles) {
+        if (t === source || !t.showable) continue;
+        const next = R.sharedDisplay(all, source.full, t.full);
+        if ("level" in all) t.pendingLevels = null;  // any later levels (Auto, or others) replace ones still waiting
+        // a camera with no full scale yet takes the levels as shares of it, once its first frame says what it is
+        if (all.level && !("level" in next) && source.full > 0) t.pendingLevels = { level: all.level / source.full, black: (all.black || 0) / source.full };
+        if (!Object.keys(next).length) continue;
+        t.display = { ...t.display, ...next };
+        storeDisplay(t, true, false);
+        if (enlarged !== null && t.index !== enlarged) t.stale = true; else { t.recolour(); t.paint(); }
+      }
+      drawControls();
+    });
+  }
+  // ticked: every camera takes the selected one's display at once
+  sel.all.addEventListener("change", () => {
+    if (!sel.all.checked) { drawControls(); return; }
+    const d = tiles[selected].display;
+    share(tiles[selected], { cmap: d.cmap, scale: d.scale, level: d.level, black: d.black });
+    drawControls();
+  });
   // A tile's display kept: the crosshairs hidden under the camera's own key; on a tile the panel saves a display
   // for, what it draws (map, scale, levels) under the panel's key: each only when it changed (`shown`, `hidden`), so
   // hiding a crosshair never pins this browser to the panel's display as it was, nor a map choice reach the camera's.
@@ -386,12 +497,16 @@
     if (shown) save(t.displayKey, JSON.stringify({ ...t.display, hide: [] }));
   }
   // Panel's: the display the panel saves for the tile, this browser's own for this panel forgotten
+  // (under All cameras, every camera the panel saves a display for)
   sel.panelDisplay.addEventListener("click", () => {
-    const t = tiles[selected];
-    if (!t.saved) return;
-    save(t.displayKey, null);
-    t.display = { ...t.saved, hide: t.display.hide };
-    t.recolour(); t.paint(); drawControls();
+    for (const t of sel.all.checked ? tiles : [tiles[selected]]) {
+      if (!t.saved) continue;
+      t.pendingLevels = null;  // the panel's display, not levels shared before this camera's first frame
+      save(t.displayKey, null);
+      t.display = { ...t.saved, hide: t.display.hide };
+      t.recolour(); t.paint();
+    }
+    drawControls();
   });
 
   // ---- Save to panel: the selected camera's display written into the saved panel, through the configurator's
@@ -418,7 +533,9 @@
   // error): this stand-in for it keeps the bar's button in step through every redraw
   const flowButton = { get disabled() { return saving; }, set disabled(busy) { saving = !!busy; drawControls(); } };
   sel.saveDisplay.addEventListener("click", async () => {
-    const t = tiles[selected], camera = t.spec.camera, doc = R.displayDocument(t.display);
+    // the selected camera's display; under All cameras, every camera's that can show
+    const chosen = sel.all.checked ? tiles.filter((u) => u.showable) : [tiles[selected]];
+    const docs = new Map(chosen.map((u) => [u.spec.camera, R.displayDocument(u.display)]));
     const id = `${C.name}.yaml`, operator = $("operator");
     saving = true; drawControls(); sel.saveStatus.replaceChildren();
     const done = () => { saving = false; drawControls(); };
@@ -426,9 +543,10 @@
       const r = await call("GET", `/api/documents/camera_panel/${encodeURIComponent(id)}${query}`);
       if (r.status !== 200 || !r.body.valid) { say(`The configurator did not open this panel (${r.status}): nothing was saved.`, "failed"); done(); return; }
       if (r.body.read_only) { say("This panel is another box's, or the configurator is read-only: nothing was saved.", "degraded"); done(); return; }
-      const current = r.body.document, at = (current.cameras || []).findIndex((c) => c.camera === camera);
-      if (at < 0) { say(`${t.spec.label} is no longer in the saved panel: reload the window.`, "degraded"); done(); return; }
-      const next = { ...current, cameras: current.cameras.map((c, i) => (i === at ? { ...c, display: doc } : c)) };
+      const current = r.body.document, named = new Set((current.cameras || []).map((c) => c.camera));
+      const gone = chosen.filter((u) => !named.has(u.spec.camera));
+      if (gone.length) { say(`${gone.map((u) => u.spec.label).join(", ")} no longer in the saved panel: reload the window.`, "degraded"); done(); return; }
+      const next = { ...current, cameras: current.cameras.map((c) => (docs.has(c.camera) ? { ...c, display: docs.get(c.camera) } : c)) };
       const etag = r.body.etag;
       done();  // the flow's own from here: flowButton follows it
       // a 409 is the flow's banner; pressing again opens the panel as it now is and saves onto that
@@ -441,9 +559,12 @@
           if (b.outcome === "proposed") return;  // a proposal: the panel on main is as it was
           // the panel now opens the tile as saved; this browser's own display for this panel is forgotten, unless
           // it was changed while the save ran (then it is kept, and differs)
-          t.spec.display = doc; t.saved = R.panelDisplay(doc, MAPS);
-          t.displayKey = R.panelDisplayKey(C.name, camera);
-          if (R.sameShown(t.display, t.saved)) save(t.displayKey, null); else storeDisplay(t, true, false);
+          for (const u of chosen) {
+            const doc = docs.get(u.spec.camera);
+            u.spec.display = doc; u.saved = R.panelDisplay(doc, MAPS);
+            u.displayKey = R.panelDisplayKey(C.name, u.spec.camera);
+            if (R.sameShown(u.display, u.saved)) save(u.displayKey, null); else storeDisplay(u, true, false);
+          }
           drawControls();
         },
       })(false);
@@ -476,7 +597,15 @@
   sel.scale.addEventListener("change", () => changeDisplay({ scale: sel.scale.value }));
   sel.auto.addEventListener("change", () => {
     const l = tiles[selected].levels;  // Auto off keeps the levels the frame was drawn at
-    changeDisplay(sel.auto.checked || !l ? { level: null, black: null } : { level: l.white, black: l.black });
+    if (sel.auto.checked || !l || !sel.all.checked) { changeDisplay(sel.auto.checked || !l ? { level: null, black: null } : { level: l.white, black: l.black }); return; }
+    // under All cameras, each camera keeps the levels its own frame was drawn at (not the selected one's, scaled)
+    for (const t of tiles) {
+      if (!t.showable || !t.levels) continue;
+      t.display = { ...t.display, level: t.levels.white, black: t.levels.black };
+      storeDisplay(t, true, false);
+      t.recolour(); t.paint();
+    }
+    drawControls();
   });
   sel.low.addEventListener("input", () => changeDisplay({ black: Number(sel.low.value), level: tiles[selected].levels.white }));
   sel.level.addEventListener("input", () => changeDisplay({ level: Number(sel.level.value), black: tiles[selected].levels.black }));
@@ -554,6 +683,97 @@
   }
   $("reload").addEventListener("click", () => window.location.reload());
 
+  // ---- the layout: each column one width, each row as tall as its tallest image needs, the whole as large as the
+  // window allows with nothing cut (camera_panel_view_rules.js's gridLayout); the window then fits it (Fit window, F)
+  function relayout() {
+    if (layoutQueued) return;
+    layoutQueued = true;
+    (window.requestAnimationFrame || setTimeout)(() => { layoutQueued = false; layout(); });
+  }
+  function space() {
+    const body = $("view-body"), rail = $("rail");
+    return [body.clientWidth - rail.offsetWidth - GAP, body.clientHeight];
+  }
+  function layout() {
+    if (enlarged !== null) {  // one tile, the whole space: the template's own (and no refit saved for later)
+      tilesBox.style.width = ""; tilesBox.style.gridTemplateRows = ""; tilesBox.style.gridTemplateColumns = ""; grid = null; refit = false; return;
+    }
+    if (!tiles.length) return;
+    const [availW, availH] = space(), head = tiles[0].el.querySelector("header"), foot = tiles[0].el.querySelector("footer");
+    if (!head || !foot) return;
+    const rowFixed = head.offsetHeight + foot.offsetHeight + 2;  // a tile's header, footer and border
+    if (!(availW > 0 && availH > 0 && Number.isFinite(rowFixed))) return;
+    const columns = Math.min(tiles.length, C.columns || 4);
+    shape = { aspects: tiles.map((t) => t.shape), columns, rowFixed, gap: GAP, margin: TILE_MARGIN, border: TILE_BORDER };
+    grid = R.gridLayout({ ...shape, availW, availH });
+    tilesBox.style.width = `${grid.width}px`;
+    tilesBox.style.gridTemplateColumns = `repeat(${columns}, ${grid.w}px)`;
+    tilesBox.style.gridTemplateRows = grid.heights.map((h) => `${h}px`).join(" ");
+    if (refit) { refit = false; if (popup) { tries = 0; fitWindow(); } }  // a change that reshapes the grid: the window to it
+    else if (secondPass) { secondPass = false; fitWindow(false); }  // our own resize landed, and a narrower bar may rewrap: once more
+    else if (!fitted && !touched && tiles.every((t) => !t.showable || t.shape)) autoFit();
+  }
+  // Fit window: the window just holds the tiles (or the enlarged image), as the camera pop-out's; within the screen
+  // A fit queued for the next layout (the one the change that asks for it brings): leaving Enlarge, the rail or
+  // the bar opened or closed (the operator's own moves, so a window they sized fits too), an image's new shape
+  // (only while the viewer sizes the window). In a panel's own window only.
+  function requestRefit() { if (popup) refit = true; }
+  function fitWindow(again = true) {
+    let box, inner;
+    if (enlarged !== null) {
+      const t = tiles[enlarged], [iw, ih] = t.size(), frame = t.el.querySelector(".frame").getBoundingClientRect();
+      if (!(iw > 0 && ih > 0)) return;
+      t.zoom = null;  // the image fitted, and the window to it
+      const scale = V.fitScale(frame.width, frame.height, iw, ih);
+      box = [iw * scale + 2 * V.FIT_MARGIN, ih * scale + 2 * V.FIT_MARGIN]; inner = [frame.width, frame.height];
+    } else {
+      if (!grid || !shape) return;
+      inner = space();
+      // the window keeps its width and takes the height its images need there, growing as well as shrinking, up to
+      // the screen's: only images too tall for the screen narrow it. So the bar never rewraps under a fit (a
+      // narrower window wraps it, which takes height, which narrows the next fit: the window squeezed press by press)
+      const room = screen.availHeight - (window.outerHeight - inner[1]);
+      const atWidth = R.gridLayout({ ...shape, availW: inner[0], availH: Math.max(1, room) });
+      box = [atWidth.width, atWidth.height];
+    }
+    const outer = [window.outerWidth, window.outerHeight];
+    const delta = CR.windowFor(box, inner, outer, [screen.availWidth, screen.availHeight]).map((d) => (Math.abs(d) < SLACK ? 0 : d));
+    if (!delta[0] && !delta[1]) return;
+    fitted = true; ownResizeAt = performance.now(); secondPending = again && enlarged === null;
+    // a size, not a step: asked twice before the first lands (a quick second F), it is the same size
+    target = [outer[0] + delta[0], outer[1] + delta[1]];
+    window.resizeTo(...target);
+    setTimeout(checkFit, CHECK_MS);
+  }
+  // the fit seen to land; a browser that ignored or undid it (still placing the window) asked again, a few times
+  function checkFit() {
+    if (!target || touched) { target = null; return; }
+    const landed = Math.abs(window.outerWidth - target[0]) <= 2 && Math.abs(window.outerHeight - target[1]) <= 2;
+    if (landed || tries >= FIT_TRIES) { target = null; return; }
+    tries++; fitWindow(false);
+  }
+  // once, when every camera's image size is known (or after AUTO_FIT_MS), in a panel's own window only, and never
+  // after the operator has sized it themselves
+  // (the grid only: an enlarged camera is the operator's to size, and leaving it lays the grid out, and fits, again)
+  function autoFit() {
+    if (fitted || touched || enlarged !== null || !popup) return;
+    const wait = openedAt + SETTLE_MS - performance.now();
+    if (wait > 0) { setTimeout(autoFit, wait); return; }  // the window still being placed: once it is
+    fitWindow();
+  }
+  setTimeout(autoFit, AUTO_FIT_MS);
+  window.addEventListener("resize", () => {
+    const now = performance.now(), opening = now - openedAt < OPENING_MS;
+    if (!opening && now - ownResizeAt > 1000) { touched = true; secondPending = false; target = null; }  // the operator's: never fought
+    else if (secondPending) { secondPending = false; secondPass = true; }  // ours landed: the second pass on its layout
+    // still opening, the browser resized it after our fit (placing it): fitted again, a few times at most
+    else if (opening && fitted && now - ownResizeAt > 1000 && tries < FIT_TRIES) { tries++; secondPass = true; }
+    relayout();
+  });
+  new ResizeObserver(relayout).observe($("view-body"));
+  sel.fitWindow.addEventListener("click", () => { tries = 0; fitWindow(); });
+  sel.fitWindow.hidden = !popup;  // a panel in a tab: a page cannot size its tab's window
+
   // ---- frames only while the window is shown; released when it closes
   function update() { tiles.forEach((t) => t.update()); }
   document.addEventListener("visibilitychange", () => { update(); checkVersion(); });
@@ -561,6 +781,7 @@
   window.addEventListener("pageshow", () => { open = true; update(); });
   setInterval(() => tiles.forEach((t) => t.status()), 1000);
   setInterval(checkVersion, VERSION_POLL_MS);
+  drawBar();
   select(0);
   tiles.forEach((t) => t.status());
   update();
