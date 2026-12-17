@@ -75,8 +75,30 @@
       else if (pulse.note) say("degraded", pulse.found ? "Look twice at this pulse" : "No pulse in this frame", pulse.note);
       if (pulse.saturated > 0) say("degraded", "Too bright: pixels at full scale", "The trace is cut off at the top, so the pulse is wrong. Shorten the temporal camera's exposure.");
     }
+    if (pulse.edited && !gone(pulse.answers)) say("degraded", "The retrieval runs with changed settings", "Its numbers are not the saved recipe's. The Retrieval box says which, and goes back to the recipe or saves them to it.");
     for (const c of cams) if (c.lock && c.lock !== "Free") say("running", `A scan is using the ${c.word.toLowerCase()} camera`, `${c.owner ? `${c.owner} holds it. ` : ""}Its settings are refused until the scan ends.`);
     return out;
+  }
+
+  // The retrieval's numbers that differ from its recipe, {name: number}; null when none, or unread.
+  function edits(text) {
+    let e;
+    try { e = JSON.parse(text || "null"); } catch (_) { return null; }
+    return e && typeof e === "object" && !Array.isArray(e) && Object.keys(e).length && Object.values(e).every(finite) ? e : null;
+  }
+  // The recipe's own names, as the box labels them.
+  const WORDS = { delt: "delay per pixel", dellam: "wavelength per pixel", lam0: "trace centre" };
+  // What is said under them: what differs, then why the last change was refused.
+  function editWords(text, refused, connected) {
+    if (gone(connected) || typeof text !== "string") return ""; // unread: nothing is claimed
+    const e = edits(text);
+    const now = e ? `Not the recipe's: ${Object.entries(e).map(([k, v]) => `${WORDS[k] || k.replace(/_/g, " ")} ${v}`).join(", ")}.` : "As the recipe.";
+    return refused ? `${now} Refused: ${refused}` : now;
+  }
+  // The recipe's document by its name: "<file>.yaml@<hash>" is its stem, which no two recipes share.
+  function recipeStem(identity) {
+    const m = /^(.+)\.ya?ml@[0-9a-f]+$/i.exec(String(identity || ""));
+    return m && m[1];
   }
 
   // The pane in the pulse's place: why there is none. `shot` is the frame read, null before the first.
@@ -87,5 +109,5 @@
     return { state: "empty", title: "No pulse in this frame", text: said.note || "" };
   }
 
-  Object.assign(rules, { TRENDS, unpack, frameName, blank, span, pulseTraces, traceMap, notices, noPulse });
+  Object.assign(rules, { TRENDS, unpack, frameName, blank, span, pulseTraces, traceMap, notices, edits, editWords, recipeStem, noPulse });
 })(typeof module === "object" ? module.exports : (window.GeecsGrenouilleRules = {}));

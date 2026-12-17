@@ -1,7 +1,8 @@
 {#
   The GRENOUILLE page (GeecsControlRoom/CLAUDE.md § "The GRENOUILLE page"): one instrument of three devices.
-  The page's own device is the pulse retrieved live (family kind `live_frog`: a GeecsLiveAnalysis IOC, read
-  only); its two cameras are the devices its panel row's `camera` (the trace: Temporal) and `beam_camera`
+  The page's own device is the pulse retrieved live (family kind `live_frog`: a GeecsLiveAnalysis IOC, whose
+  retrieval's numbers are the Retrieval group, saved to its recipe through the configurator's embedded editor);
+  its two cameras are the devices its panel row's `camera` (the trace: Temporal) and `beam_camera`
   (Spatial) name, read as other devices of the page (GeecsDevicePage.other) and written through the same
   module, each camera's Acquisition group drawn from its own family's panel under `data-of="<view>"`.
   The picture is one camera's relay frame, leased only while it shows. The curves are one array of one frame
@@ -12,15 +13,21 @@
 {% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css"><link rel="stylesheet" href="{{ root }}/static/grenouille.css">{% endblock %}
 {% block header_tools %}{% for c in cameras if c.name %}<a class="btn sm ghost" href="{{ root }}/device/camera/{{ c.name | urlencode }}">Camera page: {{ c.name }}</a>{% endfor %}{% endblock %}
 {% block kind_component %}
-<div class="camera grenouille" id="camera" data-compact data-arrays-url="{{ root }}/api/devices/{{ name | urlencode }}/arrays" data-sample-url="{{ root }}/api/devices/{{ name | urlencode }}/sample">
-  {% if cameras %}<aside class="rail panel-rail">
-    {% for c in cameras %}<div class="of-camera" data-of="{{ c.view }}"{% if c.name %} data-camera="{{ c.name }}"{% endif %}>
+<div class="camera grenouille" id="camera" data-compact data-arrays-url="{{ root }}/api/devices/{{ name | urlencode }}/arrays" data-sample-url="{{ root }}/api/devices/{{ name | urlencode }}/sample"{% if settings.editor_api %} data-editor="{{ settings.editor_api }}" data-form="{{ root }}/theme/form.js"{% endif %}>
+  <aside class="rail panel-rail">
+    {% if cameras %}{% for c in cameras %}<div class="of-camera" data-of="{{ c.view }}"{% if c.name %} data-camera="{{ c.name }}"{% endif %}>
     {% if c.group.problem %}<div class="state" data-state="stale"><div class="t">{{ c.word }} camera not drawn</div><div class="m">{% if c.name %}{{ c.name }}: {% endif %}{{ c.group.problem }}</div></div>
     {% else %}{{ P.rail(c.group.panel, c.group.specs, prefix=c.view, title=c.word ~ " camera", fold=true) }}{% endif %}
     <div class="out" id="{{ c.view }}-out" data-state="unknown" role="status"></div>
     </div>{% endfor %}
-    <p class="hint dim">These are the cameras' own settings. They change what scans save, so they are refused while a scan holds the camera.</p>
-  </aside>{% endif %}
+    <p class="hint dim">These are the cameras' own settings. They change what scans save, so they are refused while a scan holds the camera.</p>{% endif %}
+    {% call(title) P.rail(panel, specs, prefix="pulse", fold=true, open=false, hues={"Retrieval": 4}) %}
+    {% if settings.editor_api %}<div class="row"><button class="btn sm" type="button" id="save-recipe" disabled>Save to the recipe…</button></div>{% endif %}
+    <div class="hint dim" id="retrieval-line" role="status"></div>
+    <div class="hint dim">Shared: one retrieval runs, so a change is everyone's, and the archive's. It lasts until the program restarts, unless it is saved. A target error or a max time of 0 is no limit. A scan's own analysis does not use these.</div>
+    {% endcall %}
+    <div class="out" id="pulse-out" data-state="unknown" role="status"></div>
+  </aside>
 
   <div class="pane">
     <div class="notices" id="notices" role="status"></div>

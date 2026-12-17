@@ -164,6 +164,12 @@ const hold = { url: null, until: null };
   wrap.children[1].setAttribute("data-open", "false");
   let_go(); await settle();
   out.drawsClosed = [previews.length - drawnClosed, walk(wrap, (n) => n.attrs["data-path"] === "description").length > 0];
+  // a host's values filled in: in the form and said, the rest of the field kept, nothing sent
+  const asked = seen.length, G2 = require(process.argv[2]), key = C.api + "/api/documents/setup/low_power.yaml?experiment=Bench", was = C.answers["GET " + key];
+  C.answers["GET " + key] = [200, Object.assign({}, was[1], { document: Object.assign({}, was[1].document, { measure: { kind: "m", delt: 0.85 } }) })];
+  hold.url = null;
+  const handle = G2.open(Object.assign({}, opts, { id: "low_power.yaml", fields: null, preview: null, edits: { measure: { delt: 0.97, starts: 2 } } })); await settle();
+  out.filled = [(wrap.textContent.match(/Filled in, not saved yet: [^!]*?2\./) || [])[0], seen.slice(asked).filter((s) => s[0] !== "GET").length, G2.filled({ measure: { kind: "m", delt: 0.97 }, name: "n" }, { measure: { delt: 0.97 } })];
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -296,3 +302,10 @@ def test_the_configurators_page_saves_through_the_embeds_one_flow() -> None:
     assert "GeecsConfigurator.saveFlow(" in page and '"PUT"' not in page and "/api/dry-run/" not in page  # fmt: skip
     home = (static / "templates" / "home.html").read_text()
     assert home.index("/static/embed.js") < home.index("/static/configurator.js")
+
+
+def test_a_hosts_values_are_filled_in_said_and_not_sent(ran: dict) -> None:
+    said, sent, same = ran["filled"]
+    assert said == "Filled in, not saved yet: measure.delt 0.85 → 0.97; measure.starts (not set) → 2."  # fmt: skip
+    assert sent == 0
+    assert same == {"document": {"measure": {"kind": "m", "delt": 0.97}, "name": "n"}, "said": []}  # fmt: skip

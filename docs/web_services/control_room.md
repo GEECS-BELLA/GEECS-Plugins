@@ -566,6 +566,14 @@ cameras and the pulse, retrieved from every trace as it arrives.
 - **Pulse in time** and **Spectrum**: the intensity (filled) and the phase (dashed). The
   phase is drawn only where there is light.
 - **Last shots**: this page's own history, from when you opened it.
+- **Retrieval** (on the left, closed until you open it): how hard the retrieval looks
+  (iterations per guess, starting guesses, a target FROG error to stop at, the max time
+  per shot; 0 is no limit) and the calibration (delay and wavelength per pixel, the
+  trace's centre). One retrieval runs, so a change is **everyone's**, and the archived
+  numbers' too; the page says so while it lasts. **Back to the recipe** undoes it, and
+  so does a restart of the program. **Save to the recipe…** opens the recipe with your
+  numbers filled in; nothing is written until you press Save there. A scan's own
+  analysis does not use these.
 
 It is a **quick look**: the scan's analysis is the record. A FROG of this kind cannot
 tell a pulse from the same pulse reversed in time. A frame with no trace shows no

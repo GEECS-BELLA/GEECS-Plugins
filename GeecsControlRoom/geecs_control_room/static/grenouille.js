@@ -23,7 +23,7 @@
     const view = el.dataset.of, page = P.other(el.dataset.camera), writes = window.GeecsDeviceWrites.make(page, refresh);
     return { view, word: view === "temporal" ? "Temporal" : "Spatial", page, writes: { ...writes, write: (pairs, confirmed, opts) => writes.write(pairs, confirmed, { ...opts, out: $(`${view}-out`) }) } };
   });
-  const ownWrites = window.GeecsDeviceWrites.make(P, refresh); // the pulse has no control: the rail needs one for its readings
+  const own = window.GeecsDeviceWrites.make(P, refresh), ownWrites = { ...own, write: (pairs, confirmed, opts) => own.write(pairs, confirmed, { ...opts, out: $("pulse-out") }) }; // the retrieval's settings
   const whose = (el) => { const own = el.closest("[data-of]"); return own && cams.find((c) => c.view === own.dataset.of); };
   const rail = window.GeecsDeviceRail.make({ ...P, for: (el) => { const c = whose(el); return c ? c.page : P; }, on() {} }, box, { for: (el) => { const c = whose(el); return c ? c.writes : ownWrites; } });
 
@@ -136,7 +136,7 @@
   // ---- the pulse: the curves of one frame, through the theme's template
   let pulse = null, why = null, reading = false, kept = null;
   const failed = () => { const flags = value("flags"); return typeof flags === "number" && flags & 1 ? value("last_error") || "The analysis gave no reason." : ""; };
-  const state = () => ({ answers: P.word("connected"), connected: value("connected"), stream: value("stream_status"), frames: P.word("analysed"), error: failed(), note: value("note") || "", found: typeof value("pulse_width") === "number", saturated: value("saturated_pixels") });
+  const state = () => ({ answers: P.word("connected"), connected: value("connected"), stream: value("stream_status"), frames: P.word("analysed"), error: failed(), note: value("note") || "", edited: value("edited") === 1, found: typeof value("pulse_width") === "number", saturated: value("saturated_pixels") });
   function react(host, data, layout) {
     try { // a drawing fault never stops the page
       window.Plotly.react(host, data, G.layout(layout), G.config({ displayModeBar: false }));
@@ -177,6 +177,29 @@
     map("measured_trace", $("plot-measured"));
     map("retrieved_trace", $("plot-retrieved"));
   }
+
+  // ---- the retrieval's settings: what differs from the recipe, and saving it there. The save is the configurator's own
+  // editor (<configurator>/static/embed.js, its check, its diff, its commit by the operator), opened on the recipe the
+  // analysis names with the numbers running filled in; nothing is written until its Save.
+  const save = $("save-recipe");
+  let editor = null;
+  const script = (src) => new Promise((done, fail) => { const s = document.createElement("script"); s.src = src; s.onload = done; s.onerror = () => fail(new Error(`${src} did not load`)); document.head.append(s); });
+  function retrieval() {
+    const edits = R.edits(value("measure_edits")), line = $("retrieval-line"), text = R.editWords(value("measure_edits"), value("settings_error"), P.word("connected"));
+    if (line && line.textContent !== text) line.textContent = text;
+    if (save) save.disabled = !edits || !R.recipeStem(value("recipe"));
+  }
+  if (save) save.addEventListener("click", async () => {
+    const edits = R.edits(value("measure_edits")), id = R.recipeStem(value("recipe")), out = $("pulse-out");
+    if (!edits || !id) return;
+    try {
+      if (!window.GeecsForm) await script(box.dataset.form);
+      editor = editor || script(`${box.dataset.editor}/static/embed.js`).catch((e) => { editor = null; throw e; });
+      await editor;
+      window.GeecsConfigurator.open({ api: box.dataset.editor, kind: "analysis_recipe", experiment: "", id, fields: ["measure"], edits: { measure: edits }, operator: () => $("operator").value,
+        onSaved: (a) => { if (a.outcome === "committed") { out.dataset.state = "ok"; out.textContent = "Saved to the recipe. The program reads it when it next starts; until then it runs these numbers as an edit."; } } });
+    } catch (e) { out.dataset.state = "error"; out.textContent = `The recipe's editor did not open: ${e.message}`; }
+  });
 
   // ---- the last shots: the sample's own values, each frame once
   const shots = R.TRENDS.map(([name, words, unit]) => {
@@ -246,6 +269,7 @@
   function update() {
     queued = false;
     rail.fill();
+    retrieval();
     notices();
     words();
     if (!$("pulse-none").hidden) draw(); // its words follow the records

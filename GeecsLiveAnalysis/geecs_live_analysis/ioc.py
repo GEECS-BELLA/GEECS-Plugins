@@ -13,6 +13,7 @@ import math
 import os
 import re
 import threading
+from functools import partial
 from importlib.metadata import version
 
 from geecs_live_analysis import curves
@@ -31,6 +32,8 @@ log = logging.getLogger(__name__)
 #: client sees each frame's stamp.
 FRAME = dict(TSE=-2, MDEL=-1)
 TEXT = 256
+#: The digits a measure's number shows: a calibration step is 0.0788 nm a pixel.
+MEASURE_PREC = 4
 #: The image's build commit, set by its Dockerfile; unset outside the image.
 BUILD_COMMIT_VAR = "GEECS_BUILD_COMMIT"
 
@@ -172,6 +175,7 @@ class Records:
         self.revert = builder.Action(
             "Revert", on_update=self._revert_put, blocking=True
         )
+        self._measure_records(builder)
         self.edited = builder.boolIn("Edited_RBV", "File", "Edited", initial_value=0)
         self.revision = builder.longIn("Revision_RBV", initial_value=0)
         self.applied = builder.longStringIn(
@@ -194,6 +198,31 @@ class Records:
             0,
             analyzer.applied,
         )  # the revision and identity the records show
+
+    def _measure_records(self, builder) -> None:
+        """The measure's numbers the instance lets a client change, each served as the steps are."""
+        self.measure = {}
+        self.measure_rbv = {}
+        for name, value in self.analyzer.measure.items():
+            whole = isinstance(value, int)
+            out, back = (builder.longOut, builder.longIn) if whole else (builder.aOut, builder.aIn)  # fmt: skip
+            digits = {} if whole else {"PREC": MEASURE_PREC}
+            self.measure[name] = out(
+                f"Measure:{name}",
+                initial_value=value,
+                validate=partial(self._measure_valid, name),
+                on_update=partial(self._measure_put, name),
+                always_update=True,
+                blocking=True,
+                **digits,
+            )
+            self.measure_rbv[name] = back(
+                f"Measure:{name}_RBV", initial_value=value, **digits
+            )
+        self.measure_edits = builder.longStringIn(
+            "MeasureEdits_RBV", initial_value="", length=STEPS_BYTES
+        )
+        self._own_measure: set[str] = set()  # the IOC's own writes, to be let through
 
     # ------------------------------------------------------------------ settings
     def _steps_valid(self, record, text: str) -> bool:
@@ -240,6 +269,41 @@ class Records:
             self.settings_error.set("")
         self._show_settings()
 
+    def _measure_valid(self, name: str, record, value) -> bool:
+        """Whether a put of a measure's number is taken; as :meth:`_steps_valid`, it never raises."""
+        if name in self._own_measure or value == self.analyzer.measure[name]:
+            return True
+        try:
+            self.analyzer.check_measure(name, value)
+        except LiveRecipeError as exc:
+            self._refuse(str(exc))
+            return False
+        except Exception as exc:  # anything else from the check is a refusal too
+            log.exception("a put of %s was refused for an exception of the check's", name)  # fmt: skip
+            self._refuse(f"{name}: refused ({type(exc).__name__}: {exc})")
+            return False
+        return True
+
+    def _measure_put(self, name: str, value) -> None:
+        """A number that validated: it is used from the next frame on.
+
+        Checked again here, with whatever was taken since: two numbers put
+        at once are both taken.
+        """
+        if name in self._own_measure:
+            self._own_measure.discard(name)
+            return
+        refused = False
+        try:
+            self.analyzer.apply_measure(name, value)
+        except Exception as exc:  # never out of a record's handler
+            log.exception("%s validated and was not taken", name)
+            self._refuse(f"{name}: refused ({type(exc).__name__}: {exc})")
+            refused = True
+        else:
+            self.settings_error.set("")
+        self._show_settings(rewrite=refused)
+
     def _revert_put(self, value) -> None:
         if value:
             self.analyzer.revert()
@@ -255,8 +319,8 @@ class Records:
         if not self.analyzer.revert_if(revision):
             return False
         self._refuse(
-            f"reverted to the file's steps: one frame took longer than {limit:g} s "
-            "with the steps put"
+            f"reverted to the file's recipe: one frame took longer than {limit:g} s "
+            "with the edit put"
         )
         self._show_settings(rewrite=True)
         return True
@@ -266,6 +330,15 @@ class Records:
         with self._lock:  # one look at the analyzer, shown whole
             self._show(analyzer.revision, analyzer.applied)
             self.steps_rbv.set(fit_text(analyzer.steps, STEPS_BYTES))
+            self.measure_edits.set(analyzer.measure_edits)
+            measure = dict(analyzer.measure)
+            for name, value in measure.items():
+                self.measure_rbv[name].set(value)
+        if rewrite:
+            for name, value in measure.items():
+                if self.measure[name].get() != value:
+                    self._own_measure.add(name)
+                    self.measure[name].set(value)
         # After a revert the setting shows the file's steps again, posted to
         # its monitors: the record is processed with the IOC's own text,
         # which the handlers above let through. (After a put it keeps the

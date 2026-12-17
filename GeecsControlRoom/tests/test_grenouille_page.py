@@ -26,6 +26,7 @@ GRANTS = POLICY + "  - {operators: [ann], families: [ad_camera_chain]}\n"
 @pytest.fixture
 def frog(room, tmp_path: Path):
     write_documents(tmp_path, registry=REGISTRY, panels=ROWS, policy=GRANTS)
+    room.root = tmp_path
     return room
 
 
@@ -97,9 +98,29 @@ async def test_each_cameras_settings_are_refused_by_its_own_run_lock(frog) -> No
     assert (await put(frog, "U_Beam", role="exposure", value=0.001))[0] == 200
 
 
-async def test_the_pulse_is_read_only_and_its_curves_are_one_array(frog) -> None:
+SETTINGS = ["iterations", "starts", "target_error", "max_time", "delay_per_pixel", "wavelength_per_pixel", "trace_center", "revert"]  # fmt: skip
+
+
+async def test_the_retrievals_settings_are_the_pulses_own_in_a_closed_box(frog) -> None:
+    for name in ("frog", "alone"):  # with its cameras or without
+        text = (await frog.client.get(f"/device/grenouille/{name}")).text
+        group = re.search(r'<details class="group fold"[^>]*data-title="Retrieval"[^>]*>.*?</details>', text, re.S)[0]  # fmt: skip
+        assert not re.search(r"^<details[^>]* open", group)
+        assert list(dict.fromkeys(re.findall(r'data-role="(\w+)"', group))) == SETTINGS
+        assert (
+            "save-recipe" not in text and "data-editor" not in text
+        )  # no configurator here
     roles = {r["role"]: r for r in (await frog.client.get("/api/devices/frog")).json()["roles"]}  # fmt: skip
-    assert not [r for r in roles.values() if r["writePv"]]
+    assert {n for n, r in roles.items() if r["writePv"]} == set(SETTINGS)
+    policy = POLICY + "  - {operators: [ann], families: [live_frog]}\n"
+    write_documents(frog.root, registry=REGISTRY, panels=ROWS, policy=policy)
+    assert (await put(frog, "frog", role="iterations", value=5000))[0] == 422
+    status, body = await put(frog, "frog", role="iterations", value=30)
+    assert status == 200, body
+
+
+async def test_the_pulses_curves_are_one_array(frog) -> None:
+    roles = {r["role"]: r for r in (await frog.client.get("/api/devices/frog")).json()["roles"]}  # fmt: skip
     frog.ca.arrays = _curves(roles["curves"]["pv"])
     got = (await frog.client.get("/api/devices/frog/arrays")).json()
     assert got["arrays"] == {"curves": [7.0, 31.0, None, 1.0]}  # a NaN is a gap

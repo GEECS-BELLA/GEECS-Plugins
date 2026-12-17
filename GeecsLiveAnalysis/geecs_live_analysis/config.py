@@ -79,12 +79,20 @@ class InstanceConfig(BaseModel):
             "(a put to `Steps`). False: every such put is refused."
         ),
     )
+    live_measure: tuple[str, ...] = Field(
+        (),
+        description=(
+            "The measure's numbers that may be changed while the analysis runs, by "
+            "the recipe's own names: each is served as `Measure:<name>`. None of "
+            "them may change which values or curves the analysis serves."
+        ),
+    )
     live_steps_timeout_s: float = Field(
         10.0,
         gt=0,
         description=(
-            "With steps put live, the longest one frame's analysis may take "
-            "before the analysis goes back to the file's steps."
+            "With steps or a measure's number put live, the longest one frame's "
+            "analysis may take before the analysis goes back to the file's recipe."
         ),
     )
     prec: int = Field(3, ge=0, le=12, description="PREC of the scalar records.")
