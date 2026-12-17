@@ -83,7 +83,13 @@ compile and run v3 recipes through it.
   16-bit PNG per shot (`Scan{NNN}_<folder>_<shot>.png`, the analysis-output
   naming) for per-shot files, one capture stack with the source frames'
   stamps for a stack (not yet read by `analysis_outputs`) — only when the recipe saves and never for averaged
-  bins (`aperture_beam`'s `-recon`). A measure
+  bins (`aperture_beam`'s `-recon`). Per-shot tables go the same road:
+  `analysis_tables=(AnalysisTable(suffix, columns, undefined_below=...),
+  ...)`, one `Scan{NNN}_<folder>_<shot>.txt` per shot (a header, the
+  columns' shared axis, then the 1D extras; a phase written NaN where its
+  intensity is below a fraction of its peak), which the portal draws as a
+  trace row and a line recipe reads as `analysis:<folder>` — `frog_ptycho`'s
+  `-spectrum` and `-temporal` (TW/J). A measure
   whose coordinates may move from shot to shot declares `per_shot_axes=True`
   (magspec: the field moves the clipped energy grid): `RunningAverage` then
   folds differing camera axes index-wise — the legacy average's `nanmean`
@@ -281,7 +287,25 @@ G error, the best sweep, TW/J, centre wavelength, the delay asymmetry (a
 floor no single pulse fits below: a per-delay gain or a tilt) and the edge
 fraction (energy in the outer tenth of the window: above ~1 % the pulse
 wraps and the G error cannot tell). Every one is blind to the time-direction
-ambiguity; the lineouts (`retrieved_lineouts` sidecar) are one branch of it.
+ambiguity (`E(t)` and `conj(E(-t))` give the same trace; every order of the
+spectral phase flips). The lineouts (`retrieved_lineouts` sidecar, and the
+`-spectrum` / `-temporal` analysis tables: spectrum and phase against
+wavelength, power in TW/J and phase against time) are put on the branch
+whose spectral phase correlates positively with a **reference**
+(`shg_frog.phase_overlap`, over the contiguous run at ≥ 5 % of the
+spectral peak that holds the most energy, constant and linear parts removed): `reference_gdd/tod/fod`, drifting with
+a recorded `stage_column` at `gdd_fs2_per_mm` / `tod_fs3_per_mm` from
+`stage0_mm` — the numbers a compressor scan's `frog_compressor` summary
+reports. That is the BELLA study's rule; on its 2025-04-14 Scan009 it put
+all 170 shots on the joint fit's branch (GDD a line through stage0, where
+the free retrievals zig-zagged), the linear drift agreeing with the exact
+grating model shot for shot. With no reference the branch is positive GDD:
+consistent from shot to shot, not a measurement. `direction_overlap` (0–1)
+says how decisive the choice was; within a few µm of stage0, where the
+reference is nearly flat, it falls toward 0 and the direction is a guess.
+A `frog_spectral_phase` recipe over a referenced sidecar wants
+`sign_reference_order: null`: its default canonicalisation (fitted GDD
+positive) is a second branch rule and would undo the reference.
 No service and no vendor library: it runs anywhere, ~8 s a shot at
 n = 512 and 300 sweeps, so a scan wants `scan.workers`. The loop works in
 the FFT's own sample order (the shifts and the gate's roll are
@@ -300,6 +324,9 @@ fit, which reproduces its Scan009 numbers at its 810 nm carrier. The pair
 geometry is the recipe's (no facility defaults in code), and the phase is
 evaluated about the trace grid's own carrier (the study used the design
 wavelength while its grid was centred on 807.5 nm; 1.6 µm of stage0). It
+reports `gdd_fs2_per_mm` / `tod_fs3_per_mm` (`ScanModel.stage_rates`,
+the pair's phase change per mm of reading about the grid's carrier) for
+`frog_ptycho`'s direction reference. It
 declines (a `RenderError`, so a skipped figure with a note) a noscan, a scan
 of another variable, too few positions or traces off a FROG grid, so a
 recipe can carry it whatever it runs on; the per-position GDD from
@@ -425,6 +452,9 @@ pyplot and no file writes. Sources/runners own grouping, interpolation and
 averaging. Waterfall requires matching trace grids and units; positions are
 explicit coordinates, not inferred indices. Uniform images use imshow,
 nonuniform rectilinear images use pcolormesh with midpoint cell edges;
+an image whose two axes have different units is drawn at `aspect: auto`
+unless the figure says otherwise (an equal aspect between fs and rad/fs
+draws a FROG trace as a line);
 nonmonotonic/duplicate image axes are refused. Both retain original samples.
 A measurement that names a `layout` (`Measurement.layout`, data, kept
 by the bin and noscan averages and through pickling) is drawn by that

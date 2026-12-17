@@ -290,16 +290,26 @@ def measured():
     return result, field, dt
 
 
+def dt_of(frame) -> float:
+    return float(np.diff(frame.axes[0].values)[0])
+
+
 def test_the_measure_emits_its_declared_scalars_and_lineouts(measured):
     result, _, _ = measured
     assert set(result.scalars) == set(SCALARS) == FrogPtychoSpec().emitted_scalars()
     assert set(result.extras) == {
         "temporal_intensity",
         "temporal_phase",
+        "power_tw_per_j",
         "spectral_intensity",
         "spectral_phase",
     }
     assert result.extras["temporal_intensity"].axes[0].unit == "fs"
+    # TW/J against time: integrates to 1 J (1e3 TW fs), peaks at the scalar
+    power = result.extras["power_tw_per_j"]
+    assert power.unit == "TW/J"
+    assert np.sum(power.data) * dt_of(power) == pytest.approx(1e3, rel=1e-9)
+    assert power.data.max() == pytest.approx(result.scalars["tw_per_joule"], rel=1e-12)
     assert result.extras["spectral_intensity"].axes[0].unit == "nm"
     assert np.all(np.diff(result.extras["spectral_intensity"].axes[0].values) > 0)
     assert result.layout == LAYOUT
@@ -339,6 +349,23 @@ def test_the_layout_draws_a_shot_and_an_average(measured):
     assert len(fig.axes) == 6  # four panels and two phase twins
     averaged = replace(result, extras={})
     assert len(single(averaged, FigureSpec()).axes) == 1
+
+
+def test_a_grid_of_frog_traces_is_not_drawn_at_equal_aspect(measured):
+    """fs against rad/fs: an equal aspect would draw each panel as a line."""
+    from dataclasses import replace
+
+    from geecs_analysis.render import image_grid
+
+    result, _, _ = measured
+    averaged = replace(result, extras={}, layout=None)
+    fig = image_grid([averaged, averaged], style=FigureSpec())
+    assert all(ax.get_aspect() == "auto" for ax in fig.axes[:2])
+    same_units = replace(
+        averaged,
+        frame=Frame.from_array(np.ones((4, 6))),  # px against px keeps its geometry
+    )
+    assert image_grid([same_units], style=FigureSpec()).axes[0].get_aspect() == 1.0
 
 
 def test_delays_outside_the_camera_are_zero_not_the_edge_row():
@@ -464,3 +491,97 @@ def test_the_fast_loop_equals_the_centred_formulation_bit_for_bit(options):
     assert np.array_equal(
         got.trace, np.abs(shg_frog.to_frequency(got.field[None, :] * gates)) ** 2
     )
+
+
+def test_time_reversal_keeps_the_trace_and_negates_the_spectral_phase():
+    field, _ = synth.pulse(128, 4.0, 30.0, phi2=300.0, phi3=4000.0)
+    other = shg_frog.time_reversed(field)
+    assert np.allclose(shg_frog.shg_trace(other), shg_frog.shg_trace(field), atol=1e-12)
+    assert shg_frog.phase_overlap(
+        field, 4.0, (300.0, 4000.0), floor=0.05
+    ) == pytest.approx(1.0, abs=1e-6)
+    assert shg_frog.phase_overlap(
+        other, 4.0, (300.0, 4000.0), floor=0.05
+    ) == pytest.approx(-1.0, abs=1e-6)
+    # a pure arrival time or absolute phase carries no direction
+    shifted = np.roll(field, 7) * np.exp(1j * 0.4)
+    assert shg_frog.phase_overlap(
+        shifted, 4.0, (300.0, 4000.0), floor=0.05
+    ) == pytest.approx(1.0, abs=1e-6)
+
+
+def _retrieved_gdd_sign(phi2, **reference):
+    n, bin_delay = 64, 4
+    dt = bin_delay * CALIBRATION["delay_fs_per_pixel"]
+    field, _ = synth.pulse(n, dt, 30.0, phi2=phi2, phi3=500.0)
+    recipe = Analysis(
+        steps=(FrogGridSpec(n=n, bin_delay=bin_delay, **CALIBRATION),),
+        measure=FrogPtychoSpec(iterations=60, **reference),
+    )
+    result = analyze(Frame.from_array(_camera(field, dt)), recipe)
+    phase = result.extras["spectral_phase"]
+    lam = phase.axes[0].values
+    omega = 2e-6 * np.pi * shg_frog.C_LIGHT / lam
+    lit = result.extras["spectral_intensity"].data > 0.05
+    gdd = 2.0 * np.polyfit(omega[lit], np.asarray(phase.data)[lit], 2)[0]
+    return np.sign(gdd), result.scalars["direction_overlap"]
+
+
+@pytest.mark.parametrize("phi2", [600.0, -600.0])
+def test_without_a_reference_every_shot_takes_positive_gdd(phi2):
+    """The convention: consistent, whichever way the retrieval landed."""
+    sign, overlap = _retrieved_gdd_sign(phi2)
+    assert sign == 1.0 and overlap > 0.5
+
+
+@pytest.mark.parametrize("phi2", [600.0, -600.0])
+def test_a_reference_puts_the_shot_on_its_own_branch(phi2):
+    sign, overlap = _retrieved_gdd_sign(
+        phi2, reference_gdd_fs2=-1.0 if phi2 < 0 else 1.0
+    )
+    assert sign == np.sign(phi2) and overlap > 0.5
+
+
+def test_the_reference_drifts_with_the_stage_reading():
+    spec = FrogPtychoSpec(
+        reference_tod_fs3=2000.0, reference_fod_fs4=1e5, stage_column="stage",
+        stage0_mm=5.8, gdd_fs2_per_mm=5000.0, tod_fs3_per_mm=-11000.0,
+    )  # fmt: skip
+    assert spec.reference(5.9) == pytest.approx((500.0, 900.0, 1e5))
+    assert spec.reference(None) == (0.0, 2000.0, 1e5)
+    assert FrogPtychoSpec().reference(None) == (1.0, 0.0, 0.0)  # the convention
+    with pytest.raises(ValueError, match="gdd_fs2_per_mm"):
+        FrogPtychoSpec(stage_column="stage")
+
+
+def test_the_compressor_rates_match_the_closed_form_gdd():
+    _, model = synth.compressor_scan([5.0], stage0=5.0, coeffs=(0.0,), n=256, dt_fs=2.0)
+    gdd_rate, tod_rate = model.stage_rates()
+    pair = synth.PAIR
+    closed = (
+        -(
+            pair.gdd_s2(pair.separation_m + model.dl_per_mm * 1e-3)
+            - pair.gdd_s2(pair.separation_m)
+        )
+        * 1e30
+    )
+    # shortening the pair by one mm of reading makes its GDD less negative
+    assert gdd_rate == pytest.approx(closed, rel=0.02) and gdd_rate > 0
+    # the grating pair's TOD/GDD ratio has the opposite sign
+    assert tod_rate < 0
+
+
+def test_the_overlap_judges_the_main_lobe_past_a_dip_or_a_spike():
+    """A gap would join lobes across 2 pi; a tall narrow spike is not the pulse."""
+    n, dt = 256, 4.0
+    omega = shg_frog.frequency_grid(n, dt)
+    phase = 0.5 * 1500.0 * omega**2
+    for extra in (
+        0.8 * np.exp(-0.5 * ((omega - 0.06) / 0.008) ** 2),  # a second lobe
+        1.0 * np.exp(-0.5 * ((omega - 0.08) / 0.002) ** 2),
+    ):  # a spike
+        amplitude = 0.8 * np.exp(-0.5 * ((omega + 0.02) / 0.012) ** 2) + extra
+        field = shg_frog.to_time(amplitude * np.exp(1j * phase))
+        assert shg_frog.phase_overlap(
+            field, dt, (1500.0,), floor=0.05
+        ) == pytest.approx(1.0, abs=1e-6)

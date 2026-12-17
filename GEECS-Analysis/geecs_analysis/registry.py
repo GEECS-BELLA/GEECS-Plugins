@@ -158,6 +158,52 @@ class AnalysisImage:
 
 
 @dataclass(frozen=True)
+class AnalysisTable:
+    """One per-shot table a scan host writes under the scan's analysis folder.
+
+    ``analysis/ScanNNN/<output name><suffix>/Scan{NNN}_<folder>_<shot>.txt``:
+    a header line, then tab-separated columns — the shared axis of the
+    ``columns`` extras, then each of them — the analysis-output tables the
+    Data Portal draws as a trace row and a line recipe reads through an
+    ``analysis:<folder>`` input. ``columns`` are 1D extras on one axis.
+    ``undefined_below`` holds ``(column, reference, fraction)`` triples: the
+    column is written NaN where the ``reference`` extra is below ``fraction``
+    of its peak (a phase where there is no light); the extras stay whole.
+    """
+
+    suffix: str
+    columns: tuple[str, ...]
+    undefined_below: tuple[tuple[str, str, float], ...] = ()
+
+    def __post_init__(self) -> None:
+        """Refuse a suffix that is not part of one folder name, and an empty column list."""
+        if (
+            not self.suffix
+            or self.suffix in {".", ".."}
+            or "/" in self.suffix
+            or "\\" in self.suffix
+        ):
+            raise ValueError("An analysis table's suffix is part of one folder name")
+        if (
+            not self.columns
+            or not all(self.columns)
+            or len(set(self.columns)) != len(self.columns)
+        ):
+            raise ValueError("An analysis table's columns are distinct extras' keys")
+        for rule in self.undefined_below:
+            if (
+                len(rule) != 3
+                or rule[0] not in self.columns
+                or not rule[1]
+                or not 0 < rule[2] < 1
+            ):
+                raise ValueError(
+                    "An analysis table's undefined_below rule is (one of its columns, "
+                    "an extra's key, a fraction between 0 and 1)"
+                )
+
+
+@dataclass(frozen=True)
 class MeasureDefinition:
     """A measurement spec, function and supported dimensions.
 
@@ -208,6 +254,10 @@ class MeasureDefinition:
     the scan's analysis folder, in the raw data's format
     (:class:`AnalysisImage`; the ``aperture_beam`` reconstruction).
 
+    ``analysis_tables`` are the per-shot tables a scan host writes under the
+    scan's analysis folder (:class:`AnalysisTable`; the ``frog_ptycho``
+    spectrum and pulse).
+
     ``per_shot_axes`` says the measured frame's coordinates may differ from
     shot to shot (the ``magspec`` energy grid, which a per-shot field
     moves): a summary average folds them index-wise instead of refusing
@@ -233,6 +283,7 @@ class MeasureDefinition:
     per_shot_axes: bool = False
     default: bool = False
     analysis_images: tuple[AnalysisImage, ...] = ()
+    analysis_tables: tuple[AnalysisTable, ...] = ()
 
 
 _MEASURES: dict[type[MeasureSpec], MeasureDefinition] = {}
@@ -295,6 +346,7 @@ def measure(
     per_shot_axes: bool = False,
     default: bool = False,
     analysis_images: tuple[AnalysisImage, ...] = (),
+    analysis_tables: tuple[AnalysisTable, ...] = (),
 ) -> Callable[[Callable[..., Measurement]], Callable[..., Measurement]]:
     """Register a builtin measure before constructing the spec union.
 
@@ -306,6 +358,7 @@ def measure(
     the spec fields naming recorded columns read per shot;
     ``sibling_outputs`` the per-shot files written beside the raw folder;
     ``analysis_images`` the per-shot images written under the analysis folder;
+    ``analysis_tables`` the per-shot tables written there;
     ``per_shot_axes`` that the frame's coordinates may move shot to shot;
     ``default`` that a new recipe of these frames starts with it (one per
     frame dimensionality, :func:`default_measure`); see
@@ -336,6 +389,11 @@ def measure(
     analysis_images = _distinct_outputs(
         analysis_images, AnalysisImage, "analysis images"
     )
+    analysis_tables = _distinct_outputs(
+        analysis_tables, AnalysisTable, "analysis tables"
+    )
+    if {t.suffix for t in analysis_tables} & {i.suffix for i in analysis_images}:
+        raise ValueError("A measure's analysis images and tables have distinct folders")
 
     def register(function: Callable[..., Measurement]):
         if spec in _MEASURES:
@@ -357,6 +415,7 @@ def measure(
             per_shot_axes,
             default,
             analysis_images,
+            analysis_tables,
         )
         return function
 

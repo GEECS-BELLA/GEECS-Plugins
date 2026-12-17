@@ -159,6 +159,27 @@ class ScanModel:
         )
         return phase
 
+    def stage_rates(self) -> tuple[float, float]:
+        """The compressor's GDD and TOD per mm of stage reading, fs^2/mm and fs^3/mm.
+
+        Taylor coefficients about the carrier of the pair's phase change for
+        one mm of reading either side of the nominal separation (a central
+        difference; the pair is linear in separation to well under a percent
+        over a scan), fitted where the amplitude is at least 1 % of its
+        peak (faint wings may reach where the grating has no real order). A
+        reference for the ``frog_ptycho`` measure's time direction drifts at
+        these rates.
+        """
+        band = self.amplitude >= 0.01 * float(self.amplitude.max())
+        x = self.grid[band]
+        omega = 2.0 * np.pi * C_LIGHT / (self.carrier_nm * 1e-9) + x * 1e15
+        step = (-1.0 if self.shortens else 1.0) * self.dl_per_mm * 0.5e-3
+        change = self.pair.spectral_phase(
+            omega, self.pair.separation_m + step
+        ) - self.pair.spectral_phase(omega, self.pair.separation_m - step)
+        coeffs = np.polyfit(x, change, 4)
+        return float(2.0 * coeffs[-3]), float(6.0 * coeffs[-4])
+
     def field(
         self, stage_mm: float, stage0_mm: float, coeffs: Sequence[float]
     ) -> NDArray[np.complex128]:

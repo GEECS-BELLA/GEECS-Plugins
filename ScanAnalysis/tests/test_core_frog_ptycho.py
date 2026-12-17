@@ -27,6 +27,7 @@ from geecs_schemas.analysis import AnalysisRecipe
 import scan_analysis.base as base
 from scan_analysis.core_analyzer import CoreScanAnalyzer
 from scan_analysis.core_sink import shot_table_path
+from geecs_data_utils.io.shot_traces import column_name, read_text_table, trace_device
 
 _HELPER = Path(__file__).parents[2] / "GEECS-Analysis" / "tests" / "synthetic_frog.py"
 _spec = importlib.util.spec_from_file_location("synthetic_frog", _HELPER)
@@ -47,7 +48,26 @@ CALIBRATION = {
 DT = BIN_DELAY * CALIBRATION["delay_fs_per_pixel"]
 
 
-def document(*, compressor: bool = True) -> AnalysisRecipe:
+def direction_reference() -> dict:
+    """The measure's reference from the scan's own model: stage0, input phase, rates."""
+    model = synth.compressor_scan(
+        [STAGE0], stage0=STAGE0, coeffs=COEFFS, n=N, dt_fs=DT
+    )[1]
+    gdd_rate, tod_rate = model.stage_rates()
+    return {
+        "reference_tod_fs3": COEFFS[0], "reference_fod_fs4": COEFFS[1],
+        "stage_column": STAGE_COLUMN, "stage0_mm": STAGE0,
+        "gdd_fs2_per_mm": gdd_rate, "tod_fs3_per_mm": tod_rate,
+    }  # fmt: skip
+
+
+def document(
+    *,
+    compressor: bool = True,
+    direction: bool = False,
+    iterations: int = 30,
+    constrained: bool = True,
+) -> AnalysisRecipe:
     summaries = [{"kind": "average"}]
     if compressor:
         summaries.append(
@@ -72,8 +92,9 @@ def document(*, compressor: bool = True) -> AnalysisRecipe:
             ],
             "measure": {
                 "kind": "frog_ptycho",
-                "iterations": 30,
-                "spectrum": "spectrum",
+                "iterations": iterations,
+                "spectrum": "spectrum" if constrained else None,
+                **(direction_reference() if direction else {}),
             },
             "scan": {"save": True},
             "summaries": summaries,
@@ -150,7 +171,40 @@ def test_every_shot_is_retrieved_and_the_compressor_is_fitted(
     assert np.allclose(fwhm[0::2], fwhm[1::2], rtol=0.02)
     assert np.ptp(fwhm[0::2]) > 2.0
     lineouts = pd.read_csv(shot_table_path(scan / "FROG" / "Scan001_FROG_001.npy", 1, "retrieved_lineouts"), sep="\t")  # fmt: skip
-    assert {"temporal_intensity", "spectral_phase"} <= set(lineouts.columns)
+    # the legacy layout, which frog_spectral_phase recipes read by position
+    assert list(lineouts.columns) == [
+        "time_fs", "temporal_intensity", "temporal_phase", "wavelength_nm",
+        "spectral_intensity", "spectral_phase", "power_tw_per_j",
+    ]  # fmt: skip
+
+    # The per-shot tables under analysis/, as the portal's reader sees them.
+    day = scan.parent.parent
+    for folder, columns in (
+        (
+            "FROG-spectrum",
+            ("wavelength [nm]", "spectral_intensity [norm.]", "spectral_phase [rad]"),
+        ),
+        (
+            "FROG-temporal",
+            ("time [fs]", "power_tw_per_j [TW/J]", "temporal_phase [rad]"),
+        ),
+    ):
+        device = trace_device(scan, f"analysis:{folder}")
+        assert device.kind and device.channels == columns[1:]
+        files = sorted((day / "analysis" / "Scan001" / folder).glob("*.txt"))
+        assert [f.name for f in files] == [
+            f"Scan001_{folder}_{k:03d}.txt" for k in range(1, 7)
+        ]
+        names, values = read_text_table(files[0])
+        assert names == columns and values.shape == (N, 3)
+        # read back as the portal labels them
+        assert column_name(names[1]) == tuple(columns[1][:-1].split(" [", 1))
+        # the phase is blank where there is no light, the intensity never
+        assert np.isnan(values[:, 2]).any() and np.isfinite(values[:, 1]).all()
+    names, values = read_text_table(files[0])
+    # TW/J integrates over fs to 1 J = 1e3 TW fs; its peak is the scalar
+    assert np.trapezoid(values[:, 1], values[:, 0]) == pytest.approx(1e3, rel=1e-3)
+    assert values[:, 1].max() == pytest.approx(rows["FROG_tw_per_joule"][0], rel=1e-9)
 
     analysis = scan.parent.parent / "analysis" / "Scan001" / "FROG"
     sidecar = json.loads(
@@ -179,3 +233,56 @@ def test_without_the_summary_the_table_still_reaches_the_measure(
     scan = run(monkeypatch, tmp_path, document(compressor=False))
     rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
     assert rows["FROG_centre_wavelength"].between(800, 815).all()
+
+
+def test_a_compressor_scan_puts_every_shot_on_the_true_branch(
+    tmp_path, monkeypatch, configs
+):
+    """GDD changes sign through stage0; the drifting reference follows it shot by shot."""
+    scan = run(
+        monkeypatch,
+        tmp_path,
+        document(direction=True, iterations=150, constrained=False),
+    )
+    stage = [p for p in POSITIONS for _ in range(2)]
+    model = synth.compressor_scan(stage, stage0=STAGE0, coeffs=COEFFS, n=N, dt_fs=DT)[1]
+    carrier = float(synth.shg_frog.angular_frequency(synth.CARRIER_NM))
+    rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
+    assert np.all(rows["FROG_direction_overlap"] > 0.5)
+    for shot, x in enumerate(stage, start=1):
+        table = pd.read_csv(shot_table_path(scan / "FROG" / f"Scan001_FROG_{shot:03d}.npy", shot, "retrieved_lineouts"), sep="\t")  # fmt: skip
+        omega = (
+            2e-6 * np.pi * synth.shg_frog.C_LIGHT / table["wavelength_nm"].to_numpy()
+            - carrier
+        )
+        lit = table["spectral_intensity"].to_numpy() > 0.05
+        truth = model.phase(x, STAGE0, COEFFS)
+        order = np.argsort(model.grid)
+        expected = np.interp(omega[lit], model.grid[order], truth[order])
+        got = table["spectral_phase"].to_numpy()[lit]
+        w = table["spectral_intensity"].to_numpy()[lit]
+
+        x = omega[lit]
+        a, b = (
+            v - np.polyval(np.polyfit(x, v, 1, w=np.sqrt(w)), x)
+            for v in (got, expected)
+        )
+        assert (
+            np.sum(w * a * b) / np.sqrt(np.sum(w * a * a) * np.sum(w * b * b)) > 0.8
+        ), shot
+
+
+def test_the_compressor_summary_reports_the_reference_rates(
+    tmp_path, monkeypatch, configs
+):
+    scan = run(monkeypatch, tmp_path, document())
+    analysis = scan.parent.parent / "analysis" / "Scan001" / "FROG"
+    scalars = json.loads(
+        next(analysis.rglob("*summary_frog_compressor*.json")).read_text()
+    )["scalars"]
+    gdd_rate, tod_rate = (
+        direction_reference()["gdd_fs2_per_mm"],
+        direction_reference()["tod_fs3_per_mm"],
+    )
+    assert scalars["gdd_fs2_per_mm"] == pytest.approx(gdd_rate, rel=1e-6)
+    assert scalars["tod_fs3_per_mm"] == pytest.approx(tod_rate, rel=1e-6)
