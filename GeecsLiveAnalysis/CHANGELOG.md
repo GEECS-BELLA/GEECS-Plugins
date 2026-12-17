@@ -5,6 +5,23 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to semantic versioning.
 
 
+## [0.5.0] - 2026-12-16
+
+### Added
+
+- `Curves_RBV` and `CurvesLayout_RBV`, on a recipe whose measure declares curves: one frame's curves in one array, which names its own frame by its id and the count of frames analysed (#1679).
+- `Note_RBV`, on every instance: what the measure says of the last frame, as why there is no result or why not to trust one (#1679).
+- The image's GEECS-Analysis has `frog_quick`, a FROG retrieval of a GRENOUILLE's trace in numpy, for the Control Room's GRENOUILLE page (#1679).
+
+### Changed
+
+- The image's GEECS-Analysis and GEECS-Schemas are this tag's: the `haso_camera`, `live_wavefront` and `live_frog` families, and a native device's scan-axis aliases (#1668).
+
+### Deploy
+
+- An existing live analysis instance need not move: nothing it runs was fixed here. The wavefront's image is rebuilt by the same tag with no change of its own.
+- A GRENOUILLE's instance sets `saturation` and puts `pulse_width_rms`, `main_peak_fwhm` and `spectral_fwhm` in `sample.elements`, for the page's warning and its last shots. Its `live_frog` row in `panel_devices.yaml` comes last, after every reader of that file has the family.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
