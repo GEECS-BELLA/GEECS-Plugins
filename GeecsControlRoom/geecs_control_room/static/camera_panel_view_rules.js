@@ -70,6 +70,42 @@
     return panel.cameras.every((c, i) => c.camera === tiles[i].camera && (c.label || c.camera) === tiles[i].label && norm(c.display) === norm(tiles[i].display));
   }
 
+  // A display change made on one camera, for another under All cameras: the map and scale as they are; levels as the
+  // same share of each camera's full scale (a 12-bit and a 16-bit camera equally bright), auto as auto; levels
+  // left out for a camera whose full scale isn't known yet (no frame). The crosshairs hidden are never shared.
+  function sharedDisplay(change, fromFull, toFull) {
+    const out = {};
+    if ("cmap" in change) out.cmap = change.cmap;
+    if ("scale" in change) out.scale = change.scale;
+    if ("level" in change) {
+      if (!change.level) Object.assign(out, { level: null, black: null });
+      else if (fromFull > 0 && toFull > 0) {
+        const black = Math.min(toFull - 1, Math.round(((change.black || 0) / fromFull) * toFull));
+        Object.assign(out, { black, level: Math.max(black + 1, Math.min(toFull, Math.round((change.level / fromFull) * toFull))) });
+      }
+    }
+    return out;
+  }
+
+  // The tiles laid out for their images: every column one width, each row as tall as its tallest image there, the
+  // whole as large as fits the space (availW × availH) with no image cut and no tile taller than its image needs.
+  // `aspects`: each tile's image height over width, in order (null: not known yet, taken as the known ones' middle,
+  // else 3:4); `rowFixed`: a tile's header, footer and border; `border`: a tile's side borders (its frame is that
+  // much narrower than its column); `margin`: the frame's border around its image. Heights round down, so the
+  // whole never passes the space. Returns the column width, each row's height, and the size the tiles take.
+  function gridLayout({ aspects, columns, rowFixed, gap, margin, availW, availH, border = 0 }) {
+    const known = aspects.filter((a) => Number.isFinite(a) && a > 0).sort((a, b) => a - b);
+    const typical = known.length ? known[Math.floor(known.length / 2)] : 0.75;
+    const shape = aspects.map((a) => (Number.isFinite(a) && a > 0 ? a : typical));
+    const rows = Math.ceil(shape.length / columns), tallest = [];
+    for (let r = 0; r < rows; r++) tallest.push(Math.max(...shape.slice(r * columns, (r + 1) * columns)));
+    const byWidth = (availW - (columns - 1) * gap) / columns;
+    const byHeight = (availH - (rows - 1) * gap - rows * (rowFixed + 2 * margin)) / tallest.reduce((a, b) => a + b, 0) + 2 * margin + border;
+    const w = Math.max(1, Math.floor(Math.min(byWidth, byHeight)));
+    const heights = tallest.map((a) => Math.floor(rowFixed + Math.max(0, w - border - 2 * margin) * a + 2 * margin));
+    return { w, heights, width: columns * w + (columns - 1) * gap, height: heights.reduce((a, b) => a + b, 0) + (rows - 1) * gap };
+  }
+
   // The black and white levels a frame is drawn at: the remembered ones (within the frame's full scale, white
   // above black), else the frame's own (its 0.1 % and 99.9 % points, as the camera page's auto levels).
   function levelsFor(display, frameLevels, full) {
@@ -177,5 +213,5 @@
     return [name, number != null ? `frame ${number}` : "no frame", when, `${cmap} ${low}–${high} ${scale}`].join(" · ");
   }
 
-  Object.assign(out, { tileState, SCALES, displayKey, storedDisplay, panelDisplay, displayDocument, sameShown, panelDisplayKey, panelIsDrawn, levelsFor, crosshairRole, crosshair, frameLevels, beamCentre, referenceKey, storedReference, offsetWords, readoutWords, stamp, snapshotName, snapshotCaption });
+  Object.assign(out, { tileState, SCALES, displayKey, storedDisplay, panelDisplay, displayDocument, sameShown, panelDisplayKey, panelIsDrawn, sharedDisplay, gridLayout, levelsFor, crosshairRole, crosshair, frameLevels, beamCentre, referenceKey, storedReference, offsetWords, readoutWords, stamp, snapshotName, snapshotCaption });
 })(typeof module === "object" && module.exports ? module.exports : (window.GeecsCameraPanelViewRules = {}));

@@ -302,7 +302,20 @@ camera alignment panel below.
 ### The panel viewer
 
 **Open**, beside a saved panel, shows it in a window of its own, one window
-per panel. Each camera is a tile, four to a row, showing its live overview
+per panel. The tiles are as large as the window allows with nothing cut, and
+each row is only as tall as its images need (a camera with no image yet takes
+the others' shape). The window fits itself as it opens: once every camera's
+image has arrived, or after 3 s, it shrinks to just hold them. It fits again
+by itself whenever the layout changes: back from **Enlarge** to the grid,
+the rail opened or closed, the bar hidden or shown, and a camera's image
+changing shape (that last one only until you size the window yourself).
+**Fit window** (or **F**) fits it on demand, for instance after you resize the
+window, or to the enlarged camera's image. A fit keeps the window's width and
+gives it the height the images need at that width, taller or shorter, up to
+the screen's height; only images too tall for the screen make it narrower.
+Pressing it again changes nothing more. A panel opened in a
+browser tab rather than its own window has no Fit window: a page can't size
+its tab. Each camera is a tile, four to a row, showing its live overview
 the right way round, with the camera's crosshairs over it. While a camera's
 orientation can't be read, its frame is drawn as it comes, the tile says
 **orientation unknown**, and the crosshairs are hidden, as on the camera page. A tile's
@@ -336,6 +349,27 @@ points), and turning it off keeps the levels the frame was drawn at.
 switched off on the camera says so and isn't drawn. All of these are yours
 alone: they are remembered for that camera in this browser, in every panel
 that shows it, and nothing is written to the camera.
+
+**All cameras.** Ticking **All cameras** gives every camera the selected
+camera's colour map, scale and levels at once, and while it stays ticked,
+every change you make to them is made to all the cameras. Levels carry over
+as the same share of each camera's full scale, so a 12-bit and a 16-bit camera
+look equally bright; **Auto** is Auto for all, and turning Auto off keeps each
+camera at the levels its own frame was drawn at. A camera with no frame yet
+takes the levels when its first frame arrives. Each camera keeps the result
+as its own: untick it, change one camera, and that change is that camera's
+alone. Like any display change, it is remembered for each camera in this
+browser, so it shows in other panels with that camera too. Hidden crosshairs
+stay each camera's. While it's ticked, **Panel's** takes back every camera's
+saved display, and **Save to panel** reads **Save all to panel** and saves
+every camera's display into the panel. The tick itself starts off each time
+the window opens.
+
+**Hiding the bar.** **▴** at the end of the bar, or **H**, hides the bar to
+give the images its space; **▾** at the top of the left edge, or **H** again,
+brings it back. The window remembers which, and fits itself to the images
+each time, even after you have resized it yourself: hidden, it loses the bar's
+height; shown, it grows back to hold it, so the images keep their size.
 
 **A panel's saved display.** **Save to panel** stores the selected camera's
 colour map, scale and levels in the panel itself (levels only when Auto is

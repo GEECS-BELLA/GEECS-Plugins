@@ -246,7 +246,26 @@ deploy/
   `GEECS_CONFIGURATOR_CORS_ORIGINS`.
 - **The panel viewer reads; it never writes.** `/camera-panels/{name}`
   (the page's Open, a window per panel, `popup`) draws the saved panel's
-  tiles, `CAMERA_PANEL_COLUMNS` to a row: each camera's `FRAME_RELAYS`
+  tiles, `CAMERA_PANEL_COLUMNS` to a row, laid out for their images
+  (`gridLayout`: one column width, each row as tall as its tallest image
+  needs, the whole as large as the space allows with nothing cut; a 2 px
+  frame margin, not the viewer's 16, except enlarged; heights round down
+  and a tile's borders are allowed for, so nothing is cut; re-laid out on a
+  frame's new shape, a resize, the rail and leaving enlarge); Fit window
+  (F; only in a panel's own window, named `camera-panel-*`; once by itself
+  as it opens, when every showable camera's size is known or after 3 s,
+  never enlarged, never after the operator resized it; the window's own
+  resizes in its first 3 s, the browser placing it, are not the operator's;
+  no fit of its own in its first 0.5 s; every fit checked 0.7 s later and
+  asked again, at most 3 times, when the browser dropped or undid it) sizes the window to `windowFor`'s
+  target with `resizeTo` (a size, so a quick second press is the same),
+  within the screen, and once more when that resize lands. A fit keeps the
+  window's width and takes the height the grid needs at that width
+  (`gridLayout` with the screen's height as the room), growing or
+  shrinking: only images too tall for the screen narrow it, so the bar
+  never rewraps under a fit (a narrower window wrapped the bar, which took
+  height, which narrowed the next fit: the window squeezed press by
+  press). Changes under 6 px are none (`SLACK`), so rounding never creeps. Each camera's `FRAME_RELAYS`
   overview (`GeecsFrameRelayClient`, `OVERVIEW_BIN` 2 as the camera page and
   the wall; only while the window is shown, released on `pagehide`) drawn
   by the theme's `GeecsFrameViewer.create`, oriented by the camera's
@@ -306,7 +325,27 @@ deploy/
   outcome leaves the button stuck), and a 409 is the flow's banner: pressing
   again saves onto the panel as it now is. The panels
   page's `draftOf` / `documentOf` carry a camera's `display` through
-  untouched.
+  untouched. All cameras (a tick, not remembered): ticking it gives every
+  showable camera the selected one's map, scale and levels, and while
+  ticked each such change is made to all (`sharedDisplay`: levels as the
+  same share of each full scale, none for a camera without one yet, the
+  crosshairs hidden never), each kept as that camera's own display, so a
+  later change to one, unticked, is its own; Save to panel then saves
+  every showable camera's display (Panel's, every saved one). Shares run
+  once a frame (a slider's input events), a camera out of sight while one
+  is enlarged recolours when shown, a camera with no full scale yet keeps
+  the levels as shares (`pendingLevels`) for its first frame, and Auto off
+  keeps each camera's own frame levels. The bar hides (▴ or H; ▾ atop the
+  rail column brings it back; focus follows; remembered per browser,
+  `BAR_KEY`), the grid laid out again and the window fitted again on that
+  layout, a window the operator sized included (they asked for it; only
+  the viewer's own fits leave such a window alone): hidden, fitted to the
+  tiles; shown, a fit at that width grows it back. `requestRefit` queues a
+  fit for the next layout after every change that reshapes the grid:
+  leaving Enlarge, the rail or the bar opened or closed (the operator's
+  own moves, so a window they sized fits too), and an image's new shape
+  (only while the viewer sizes the window, `fitted && !touched`). A refit
+  queued while enlarged is dropped.
   The rail (`controls-rail`, not the kit's `.rail`; collapsed until opened,
   C; remembered per browser) frames the selected camera's page in its
   controls-only mode, loaded only while open (closed, or on a tile with no

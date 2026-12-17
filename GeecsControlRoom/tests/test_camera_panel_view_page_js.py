@@ -39,7 +39,7 @@ const context = (cam) => new Proxy({}, { get: (o, k) => (k === "stroke" ? () => 
 function tileEl(i) {
   const cam = C.tiles[i].camera; counts[cam] = { setFrame: 0, draw: 0 }; strokes[cam] = 0; rects[cam] = 0;
   const ctx = context(cam);
-  const parts = { canvas: el({ cam, getContext: () => ctx }), ".chip": el(), "footer .age": el(), "footer .readout": el(),
+  const parts = { canvas: el({ cam, getContext: () => ctx }), ".chip": el(), "footer .age": el(), "footer .readout": el(), header: el({ offsetHeight: 20 }), footer: el({ offsetHeight: 14 }),
     ".frame": el({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 300 }) }) };
   return el({ dataset: { index: String(i) }, querySelector: (s) => parts[s], parts, focus() { focused.push([i, byId("tiles").dataset.enlarged ?? null]); } });
 }
@@ -47,10 +47,13 @@ const tiles = C.tiles.map((_, i) => tileEl(i));
 ids["panel-view-config"] = el({ textContent: JSON.stringify(C) });
 const byId = (id) => ids[id] || (ids[id] = el());
 byId("rail-none").hidden = true; byId("rail-wrap").hidden = true;  // as the template draws them
+// the space the tiles have follows the window, as a real one reflows: its bar and chrome take 164 × 120 (1200 × 700 at 1400 × 820)
+Object.defineProperties(byId("view-body"), { clientWidth: { get: () => page.outerWidth - 164 }, clientHeight: { get: () => page.outerHeight - 120 } });
+byId("rail").offsetWidth = 30;
 const real = globalThis.GeecsFrameViewer;
 const make = (tag) => tag === "canvas" ? el({ getContext: () => context(null), toBlob: (f) => f("png") })
   : tag === "a" ? el({ click() { downloads.push(this.download); } }) : el();
-const scripts = [], flows = [];
+const scripts = [], flows = [], resized = [];
 // the configurator: embed.js's caller and saveFlow, recording what is asked and saved
 const configurator = { caller: () => async (method, path) => (path === "/api/kinds" ? { status: 200, body: {} }
     : { status: 200, body: { valid: true, read_only: false, etag: "e1", document: { schema_version: 1, title: "Amps", cameras: C.tiles.map((t) => ({ camera: t.camera, ...(t.display ? { display: t.display } : {}) })) } } }),
@@ -60,8 +63,11 @@ const configurator = { caller: () => async (method, path) => (path === "/api/kin
     o.button.disabled = true; flows.push({ id: o.docId(), etag: o.etag(), value: o.value(), busy: o.button.disabled }); o.button.disabled = false;
     if (page.flowAnswer !== "refuse") o.saved({ outcome: "committed", etag: "e2" }, o.value());
   } };
-const page = { console, JSON, Promise, Map, Set, Uint16Array, AbortSignal, setTimeout, clearTimeout, setInterval: (f) => intervals.push(f), performance,
-  Element: class {}, Date, URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} }, version: "v1",
+const timers = [];  // a page's long timers (the 4 s auto-fit), held for a test to run
+const page = { console, JSON, Promise, Map, Set, Uint16Array, AbortSignal, setTimeout: (f, ms) => (ms >= 4000 ? timers.push(f) : setTimeout(f, ms)), clearTimeout, setInterval: (f) => intervals.push(f), performance,
+  Element: class {}, Date, requestAnimationFrame: (f) => setImmediate(f), name: "camera-panel-amps", outerWidth: 1400, outerHeight: 820, screen: { availWidth: 1920, availHeight: 1080 },
+  // a window that takes the size asked (page.ignoreResize: one still being placed, that drops it)
+  resizeTo: (w, h) => { resized.push([w - 1400, h - 820]); if (!page.ignoreResize) { page.outerWidth = w; page.outerHeight = h; } }, URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} }, version: "v1",
   devicePixelRatio: 1, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
   ResizeObserver: class { constructor(f) { resizers.push(f); } observe() {} },
   GeecsFrameViewer: { ...real, create: (canvas) => ({ setFrame() { counts[canvas.cam].setFrame++; }, draw() { counts[canvas.cam].draw++; } }) },
@@ -75,7 +81,7 @@ const page = { console, JSON, Promise, Map, Set, Uint16Array, AbortSignal, setTi
     const roles = ["transform", ...[1, 2].flatMap((n) => fields.map((f) => `crosshair${n}_${f}`))];
     return { ok: true, json: async () => ({ roles: roles.map((role) => ({ role, pv: `${cam}:${role}`, choices: role.endsWith("_shape") ? ["Cross", "Rectangle"] : undefined })) }) }; },
   addEventListener: (t, f) => { (winOn[t] = winOn[t] || []).push(f); },
-  document: { hidden: false, body: { dataset: { root: "" } }, head: { append: (s) => scripts.push(s) }, getElementById: byId, createElement: make,
+  document: { hidden: false, body: { dataset: { root: "" }, classList: { toggle() {} } }, head: { append: (s) => scripts.push(s) }, getElementById: byId, createElement: make,
     querySelectorAll: (s) => (s === "#tiles .tile" ? tiles : []), addEventListener: (t, f) => { (docOn[t] = docOn[t] || []).push(f); } } };
 page.window = page;
 const ctx = vm.createContext(page);
@@ -91,6 +97,8 @@ const look = (cam) => ({ ...counts[cam], strokes: strokes[cam], rects: rects[cam
   const out = { streams: Object.keys(forms).sort(), formsAtStart: JSON.parse(JSON.stringify(forms)) };
   for (const [what, ...args] of steps) {
     if (what === "frame") page.deliver[args[0]](frame());
+    else if (what === "wideFrame") page.deliver[args[0]]({ ...frame(), data: new Uint16Array(16).fill(500), width: 8, height: 2, sw: 8, sh: 2 });
+    else if (what === "frame16") page.deliver[args[0]]({ ...frame(), data: frame().data.map((v) => v * 16), full: 65535 });
     else if (what === "role") watchers[`${args[0]}:${args[1]}`](null, live(args[2]), { enumChoices: [] });
     else if (what === "refuse") statuses[args[0]](args[2], args[1]);
     else if (what === "key") (docOn.keydown || []).forEach((f) => f({ key: args[0], target: null, preventDefault() {} }));
@@ -104,6 +112,13 @@ const look = (cam) => ({ ...counts[cam], strokes: strokes[cam], rects: rects[cam
     else if (what === "configurator") { page.GeecsConfigurator = configurator; scripts.forEach((s) => s.onload && s.onload()); }
     else if (what === "panelAnswer") page.panel = args[0];
     else if (what === "flowAnswer") page.flowAnswer = args[0];
+    else if (what === "eval") eval(args[0]);
+    else if (what === "winResize") (winOn.resize || []).forEach((f) => f());
+    else if (what === "wait") await new Promise((r) => setTimeout(r, args[0]));
+    else if (what === "ignoreResize") page.ignoreResize = args[0];
+    else if (what === "tick") { byId("all-cameras").checked = args[0]; byId("all-cameras").fire("change"); }
+    else if (what === "barLook") out[args[0]] = { bar: byId("view-bar").hidden, show: byId("bar-show").hidden, stored: store.get("geecs-control-room:camera-panel:bar-hidden") ?? null };
+    else if (what === "layout") { await new Promise((r) => setTimeout(r, 5)); out[args[0]] = { width: byId("tiles").style.width || "", columns: byId("tiles").style.gridTemplateColumns || "", rows: byId("tiles").style.gridTemplateRows || "", resized: [...resized] }; }
     else if (what === "saves") out[args[0]] = flows.map((f) => JSON.parse(JSON.stringify(f)));
     else if (what === "buttons") out[args[0]] = { panel: byId("panel-display").hidden ? "hidden" : byId("panel-display").disabled ? "off" : "on",
       save: byId("save-display").hidden ? "hidden" : byId("save-display").disabled ? "off" : "on", cmap: byId("cmap").value, scale: byId("scale").value, levelOut: byId("level-out").value };
@@ -542,3 +557,249 @@ def test_hiding_a_crosshair_on_a_tile_with_a_saved_display_is_the_cameras_never_
     assert json.loads(page["camera_after"])["hide"] == [
         1
     ]  # Panel's takes the display back, not the crosshairs
+
+
+@needs_node
+def test_the_tiles_hug_their_images_and_the_window_fits_them_once_every_image_is_known() -> (
+    None
+):
+    # four tiles in one row, 1200 × 700 to fill; A and B 4 × 3 frames (3:4), C and D never show (the middle shape)
+    page = _run([["layout", "before"], ["frame", "UC_A"], ["wait", 600], ["layout", "one"], ["frame", "UC_B"], ["wait", 600], ["layout", "both"], ["key", "f"], ["layout", "pressed"]])  # fmt: skip
+    assert (
+        page["before"]["rows"] == "255px"
+    )  # no image known yet: every tile the typical 3:4
+    both = page["both"]
+    # columns (1200 - 3 × 6) / 4 = 295 px; the row 20 + 14 + 2 + (295 - 4 - 4) × 0.75 + 4 = 255 px, rounded down
+    assert (both["width"], both["columns"], both["rows"]) == (
+        "1198px",
+        "repeat(4, 295px)",
+        "255px",
+    )
+    # every showable camera's size known: the window fitted to them once by itself, 445 px shorter (the 2 px of rounding left be)
+    assert both["resized"] == [[0, -445]]
+    assert page["one"]["resized"] == []  # not while one is still to come
+
+
+@needs_node
+def test_the_rail_lays_the_tiles_out_again() -> None:
+    page = _run([
+        ["frame", "UC_A"], ["frame", "UC_B"], ["layout", "closed"],
+        ["eval", "byId('rail').offsetWidth = 340"], ["rail"], ["layout", "open"],
+    ])  # fmt: skip
+    assert page["closed"]["columns"] == "repeat(4, 295px)"
+    assert page["open"]["columns"] == "repeat(4, 218px)"  # (1236 - 340 - 6 - 18) / 4
+
+
+@needs_node
+def test_an_enlarged_camera_is_never_fitted_by_itself() -> None:
+    page = _run([["tileKey", 0, "Enter"], ["frame", "UC_A"], ["frame", "UC_B"], ["eval", "timers.forEach((f) => f())"], ["layout", "enlarged"]])  # fmt: skip
+    assert page["enlarged"]["resized"] == []
+
+
+@needs_node
+def test_the_window_fits_as_it_opens_though_it_resized_itself_meanwhile() -> None:
+    # a new window's own resizes while it opens (the browser placing it) are not the operator sizing it
+    page = _run(
+        [
+            ["winResize"],
+            ["frame", "UC_A"],
+            ["winResize"],
+            ["frame", "UC_B"],
+            ["wait", 600],
+            ["layout", "opened"],
+        ]
+    )
+    assert page["opened"]["resized"] == [[0, -445]]
+
+
+@needs_node
+def test_a_fit_the_browser_drops_while_placing_the_window_is_asked_again_a_few_times() -> (
+    None
+):
+    # frames at once, before the window is placed: no fit until it settles; a fit dropped is asked again, three times at most
+    page = _run([["ignoreResize", True], ["frame", "UC_A"], ["frame", "UC_B"], ["layout", "early"], ["wait", 3200], ["layout", "dropped"]])  # fmt: skip
+    assert page["early"]["resized"] == []  # not while the window is still being placed
+    assert (
+        page["dropped"]["resized"] == [[0, -445]] * 4
+    )  # the fit, then three asks again, then left be
+    taken = _run(
+        [["frame", "UC_A"], ["frame", "UC_B"], ["wait", 1500], ["layout", "taken"]]
+    )
+    assert taken["taken"]["resized"] == [[0, -445]]  # seen to land: asked once
+
+
+_A_OWN = "geecs-control-room:camera-panel:UC_A:display"
+
+
+@needs_node
+def test_all_cameras_makes_every_change_to_every_camera_and_a_later_change_to_one_is_its_own() -> (
+    None
+):
+    page = _run([
+        ["frame", "UC_A"], ["frame16", "UC_B"], ["choose", "cmap", "viridis"], ["stored", "a_alone", _PANEL_KEY],
+        ["tick", True], ["stored", "b_ticked", _PANEL_KEY],
+        ["auto", False], ["choose", "level", "2000", "input"], ["stored", "b_levels", _PANEL_KEY],
+        ["tick", False], ["pick", 1], ["choose", "cmap", "grey"], ["stored", "b_own", _PANEL_KEY], ["stored", "a_kept", _A_OWN],
+    ])  # fmt: skip
+    assert page["a_alone"] is None  # unticked: the selected camera alone
+    ticked = json.loads(page["b_ticked"])
+    assert (ticked["cmap"], ticked["scale"], ticked["level"]) == (
+        "viridis",
+        "linear",
+        None,
+    )  # B took A's display, auto too
+    levels = json.loads(page["b_levels"])
+    assert levels["level"] == round(
+        2000 / 4095 * 65535
+    )  # the same share of B's 16-bit scale as of A's 12-bit one
+    assert (
+        json.loads(page["b_own"])["cmap"] == "grey"
+        and json.loads(page["a_kept"])["cmap"] == "viridis"
+    )
+
+
+@needs_node
+def test_under_all_cameras_save_to_panel_saves_every_cameras_display() -> None:
+    page = _run([["frame", "UC_A"], ["frame", "UC_B"], ["configurator"], ["tick", True], ["choose", "cmap", "magma"], ["press", "save-display"], ["saves", "saves"]])  # fmt: skip
+    (flow,) = page["saves"]
+    shown = [c.get("display", {}).get("colormap") for c in flow["value"]["cameras"]]
+    assert shown == [
+        "magma",
+        "magma",
+        None,
+        None,
+    ]  # the two that show; C (no relay) and D (no camera) left as they were
+
+
+@needs_node
+def test_the_bar_hides_and_comes_back_remembered() -> None:
+    page = _run(
+        [
+            ["barLook", "shown"],
+            ["press", "bar-hide"],
+            ["barLook", "hidden"],
+            ["key", "h"],
+            ["barLook", "back"],
+        ]
+    )
+    assert page["shown"] == {"bar": False, "show": True, "stored": None}
+    assert page["hidden"] == {"bar": True, "show": False, "stored": "1"}
+    assert page["back"] == {"bar": False, "show": True, "stored": "0"}
+
+
+@needs_node
+def test_showing_the_bar_again_grows_the_window_back_to_the_grid_it_had() -> None:
+    # fitted at 1200 × 700 (the grid 1198 × 255); hidden; then shown with only 200 px left for the tiles: the window
+    # grows to give the grid back its 255 px, rather than keeping the smaller grid
+    page = _run([
+        ["frame", "UC_A"], ["frame", "UC_B"], ["wait", 600], ["press", "bar-hide"], ["layout", "hidden"],
+        ["eval", "page.outerHeight = 320"], ["press", "bar-show"], ["layout", "shown"],
+    ])  # fmt: skip
+    assert page["shown"]["resized"][-1] == [
+        0,
+        320 + 55 - 820,
+    ]  # 255 - 200: the grid's own height back
+
+
+@needs_node
+def test_auto_off_under_all_cameras_keeps_each_cameras_own_levels() -> None:
+    page = _run(
+        [
+            ["frame", "UC_A"],
+            ["frame16", "UC_B"],
+            ["tick", True],
+            ["auto", False],
+            ["stored", "b", _PANEL_KEY],
+        ]
+    )
+    assert (
+        json.loads(page["b"])["level"] == 65520
+    )  # B's own frame's 99.9 % point, not A's 4095 scaled to 65535
+
+
+@needs_node
+def test_a_camera_whose_first_frame_comes_after_a_shared_change_takes_it_then() -> None:
+    page = _run([
+        ["frame", "UC_A"], ["auto", False], ["choose", "level", "2000", "input"], ["tick", True], ["stored", "before", _PANEL_KEY],
+        ["frame16", "UC_B"], ["stored", "after", _PANEL_KEY],
+    ])  # fmt: skip
+    assert json.loads(page["after"])["level"] == round(2000 / 4095 * 65535)
+
+
+@needs_node
+def test_levels_waiting_for_a_cameras_first_frame_give_way_to_a_later_change() -> None:
+    page = _run([
+        ["frame", "UC_A"], ["auto", False], ["choose", "level", "2000", "input"], ["tick", True],
+        ["auto", True], ["frame16", "UC_B"], ["stored", "after", _PANEL_KEY],
+    ])  # fmt: skip
+    assert (
+        json.loads(page["after"])["level"] is None
+    )  # Auto, not the levels shared before B's first frame
+
+
+@needs_node
+def test_hiding_the_bar_fits_a_window_the_operator_sized_too() -> None:
+    # past the opening, the operator makes the window taller (780 px for the tiles); hiding the bar fits it again
+    page = _run([
+        ["frame", "UC_A"], ["frame", "UC_B"], ["wait", 3200],
+        ["eval", "page.outerHeight = 900"], ["winResize"], ["layout", "sized"],
+        ["press", "bar-hide"], ["layout", "hidden"],
+    ])  # fmt: skip
+    before, after = page["sized"]["resized"], page["hidden"]["resized"]
+    assert len(after) == len(before) + 1
+    assert (
+        after[-1][1] == 900 - (780 - 255) - 820
+    )  # the 525 px the tiles didn't need, gone
+
+
+@needs_node
+def test_fit_pressed_again_and_again_leaves_the_window_as_the_first_press_did() -> None:
+    page = _run([["frame", "UC_A"], ["frame", "UC_B"], ["wait", 600], ["layout", "fitted"], ["key", "f"], ["key", "f"], ["key", "f"], ["layout", "pressed"]])  # fmt: skip
+    assert (
+        page["pressed"]["resized"] == page["fitted"]["resized"] == [[0, -445]]
+    )  # nothing more: never squeezed
+
+
+@needs_node
+def test_fit_grows_the_height_its_images_need_rather_than_narrowing_the_window() -> (
+    None
+):
+    # a window too short for its images at this width (200 px for the tiles): Fit gives it height, not less width
+    page = _run([
+        ["frame", "UC_A"], ["frame", "UC_B"], ["wait", 3200],
+        ["eval", "page.outerHeight = 320"], ["winResize"], ["key", "f"], ["layout", "pressed"],
+    ])  # fmt: skip
+    assert page["pressed"]["resized"][-1] == [
+        0,
+        320 + 55 - 820,
+    ]  # 55 px taller, as wide: the images at full width
+
+
+@needs_node
+def test_back_from_enlarge_the_window_fits_the_grid_even_one_the_operator_sized() -> (
+    None
+):
+    page = _run([
+        ["frame", "UC_A"], ["frame", "UC_B"], ["wait", 3200], ["eval", "page.outerHeight = 900"], ["winResize"],
+        ["tileKey", 0, "Enter"], ["layout", "enlarged"], ["key", "Escape"], ["layout", "grid"],
+    ])  # fmt: skip
+    assert len(page["grid"]["resized"]) == len(page["enlarged"]["resized"]) + 1
+    assert page["grid"]["resized"][-1] == [
+        0,
+        900 - (780 - 255) - 820,
+    ]  # the grid's 255 px, not the 780 the operator gave
+
+
+@needs_node
+def test_the_rail_opened_the_window_takes_the_height_the_narrower_tiles_need() -> None:
+    page = _run([["frame", "UC_A"], ["frame", "UC_B"], ["wait", 600], ["eval", "byId('rail').offsetWidth = 340"], ["rail"], ["layout", "open"]])  # fmt: skip
+    # columns (1236 - 340 - 6 - 18) / 4 = 218 px; rows 36 + (218 - 8) × 0.75 + 4 = 197 px: 58 px shorter than 255
+    assert page["open"]["resized"][-1] == [0, -445 - 58]
+
+
+@needs_node
+def test_a_cameras_new_shape_refits_the_window_the_viewer_sized() -> None:
+    page = _run([["frame", "UC_A"], ["frame", "UC_B"], ["wait", 600], ["wideFrame", "UC_A"], ["wideFrame", "UC_B"], ["layout", "wide"]])  # fmt: skip
+    assert (
+        len(page["wide"]["resized"]) >= 2 and page["wide"]["resized"][-1][1] < -445
+    )  # 4:1 images: a shorter window
