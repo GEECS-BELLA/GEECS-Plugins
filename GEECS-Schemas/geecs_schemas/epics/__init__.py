@@ -425,10 +425,12 @@ def _not_open_loop(family: FamilyFile, record: str) -> Optional[str]:
     """Why *family* refuses *record* as an open-loop settable; ``None`` if it may be one.
 
     An open-loop settable is a record a setpoint role writes with no
-    readback and no set-tolerance record: nothing measures the write.  A
-    record the family reads back (directly, or as the readback of a setpoint
-    role) could be confirmed, so it is refused here, never trusted.
+    readback and no set-tolerance record (:meth:`FamilyFile.open_loop_role`):
+    nothing measures the write.  A record the family reads back in any way
+    could be confirmed, so it is refused here, never trusted.
     """
+    if family.open_loop_role(record) is not None:
+        return None
     confirming = family.setpoint_role_for(record)
     if confirming is not None:
         return (
@@ -447,13 +449,11 @@ def _not_open_loop(family: FamilyFile, record: str) -> Optional[str]:
             f"settable {record!r} (confirm: none): family {family.template!r} {what}, "
             "not a writable setpoint"
         )
-    if role.readback is not None or role.tolerance_by is not None:
-        return (
-            f"settable {record!r} (confirm: none): family {family.template!r}'s setpoint "
-            f"role {role.name!r} has a readback, so a set on it can be confirmed: name "
-            "the readback record and drop confirm: none"
-        )
-    return None
+    return (
+        f"settable {record!r} (confirm: none): family {family.template!r}'s setpoint "
+        f"role {role.name!r} has a readback, so a set on it can be confirmed: name "
+        "the readback record and drop confirm: none"
+    )
 
 
 class SetpointDevice(_NativeEntry):
@@ -543,10 +543,11 @@ class SetpointDevice(_NativeEntry):
     def _check_against(self, family: FamilyFile) -> None:
         """Refuse a settable the family gives no set tolerance, a record it knows as something else, a status bit it lacks.
 
-        A settable must be a readback the family writes through a setpoint
-        role with a ``tolerance_by`` (the IOC's set-tolerance record): the
-        scan worker confirms a set within that record's value and has no
-        other.  A family lists every bit its template has but may omit a
+        A confirmed settable must be a readback the family writes through a
+        setpoint role with a ``tolerance_by`` (the IOC's set-tolerance
+        record): the scan worker confirms a set within that record's value
+        and has no other.  An open-loop one (``confirm: none``) must be a
+        setpoint record the family reads back in no way.  A family lists every bit its template has but may omit a
         readback (the Easy-Driver's ``temperature``): a readback the family
         does not name is the template's own business.
         """
@@ -591,14 +592,6 @@ class SetpointDevice(_NativeEntry):
             record: self._family_record(family, record)[0] for record in self.settables
         }
 
-    def open_loop_settles(self) -> dict[str, float]:
-        """Each open-loop settable (``confirm: none``) → its settle time in seconds."""
-        return {
-            record: spec.settle
-            for record, spec in self.settables.items()
-            if spec.open_loop and spec.settle is not None
-        }
-
     def tolerance_records(self, family: FamilyFile) -> dict[str, str]:
         """Each settable's set-tolerance record: its setpoint role's ``tolerance_by`` role's suffix.
 
@@ -621,8 +614,8 @@ class SetpointDevice(_NativeEntry):
             refusal = _not_open_loop(family, record)
             if refusal is not None:
                 raise ValueError(refusal)
-            role = next(r for r in family.roles if r.suffix == record)
-            return role.write_suffix, ""  # type: ignore[return-value]
+            role = family.open_loop_role(record)
+            return role.write_suffix, ""  # type: ignore[union-attr,return-value]
         refusal = _no_set_tolerance(family, record)
         if refusal is not None:
             raise ValueError(refusal)

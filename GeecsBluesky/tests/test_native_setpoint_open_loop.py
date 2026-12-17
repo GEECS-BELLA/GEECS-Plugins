@@ -223,3 +223,26 @@ def test_the_liveness_gate_judges_the_device_by_its_record(RE) -> None:
     set_mock_value(jet.ao2.readback_severity, "INVALID")
     with pytest.raises(GeecsDeviceDownError, match="U_HP_Daq"):
         RE(liveness_gate(object(), [jet]))
+
+
+def test_a_relative_sweep_of_an_open_loop_axis_is_refused_before_anything_moves(
+    RE,
+) -> None:
+    """Its baseline would be the record (0 after an IOC restart), and the reset would write it."""
+    from geecs_bluesky.exceptions import GeecsConfigurationError
+
+    jet, cam, col, plans = _bound(RE)
+    with pytest.raises(GeecsConfigurationError, match="cannot be swept relative"):
+        RE(
+            plans["sweep"](
+                [cam], sweep=payload("U_HP_Daq.ao2", -0.5, 0.5, 3, relative=True)
+            )
+        )
+    assert col.docs["start"] == []  # nothing claimed
+    get_mock_put(jet.ao2.setpoint).assert_not_called()
+
+
+def test_an_open_loop_settable_does_not_honour_a_catalog_motor_opt_in(RE) -> None:
+    """A ``kind: motor`` opt-in asks for readback confirmation; an open-loop axis has none."""
+    ns, _ = _jet(RE)
+    assert "u_hp_daq:ao2" not in ns._bound_motors

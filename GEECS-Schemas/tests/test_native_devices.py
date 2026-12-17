@@ -745,7 +745,9 @@ def test_an_open_loop_settable_writes_its_own_record_and_has_no_tolerance() -> N
     assert jet.settables["Ao2"].open_loop
     assert jet.setpoint_records(family) == {"Ao2": "Ao2"}
     assert jet.tolerance_records(family) == {}
-    assert jet.open_loop_settles() == {"Ao2": 1.0}
+    assert family.open_loop_role("Ao2").name == "ao2"
+    assert family.open_loop_role("Ai1") is None  # a readback
+    assert load_families()["easydriver"].open_loop_role("current:SP") is None
     assert jet.scan_axes == ("Ao2",)
     assert registry.model_dump(mode="json") == doc
 
@@ -754,7 +756,6 @@ def test_a_confirmed_settable_is_the_default_and_has_no_settle() -> None:
     supply = NativeDevices.model_validate({"devices": {"U": SUPPLY}}).devices["U"]
     assert supply.settables["current"].confirm == "readback"
     assert not supply.settables["current"].open_loop
-    assert supply.open_loop_settles() == {}
 
 
 def test_a_record_nothing_reads_back_names_the_open_loop_way_when_refused() -> None:

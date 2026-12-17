@@ -633,6 +633,27 @@ class FamilyFile(VersionedSchemaModel):
                 return role
         return None
 
+    def open_loop_role(self, record: str) -> Optional[Role]:
+        """The setpoint role writing *record* that nothing reads back; ``None`` otherwise.
+
+        An open-loop settable's role (a DAQ's analog output): a writable
+        setpoint whose suffix is *record*, with no ``readback`` and no
+        ``tolerance_by``, and no setpoint role reading *record* back.  The
+        one rule the registry's ``confirm: none`` and its readers share.
+        """
+        if self.setpoint_role_for(record) is not None:
+            return None
+        role = next((r for r in self.roles if r.suffix == record), None)
+        if (
+            role is None
+            or role.type != "setpoint"
+            or role.write_suffix is None
+            or role.readback is not None
+            or role.tolerance_by is not None
+        ):
+            return None
+        return role
+
     def tolerance_for(self, readback: str) -> Optional[str]:
         """The record holding the set tolerance of a write to *readback*; ``None`` if no role says.
 

@@ -485,10 +485,17 @@ the family reads back in any way (a supply's `current`, a delay
 generator's `Delay_RBV`), so a missing `:TOL` is still a refusal, never a
 quiet downgrade. The tolerance gate skips it; the run records it in
 `unconfirmed_sets` (`EVENT_SCHEMA.md`); its liveness is the written
-record's `.SEVR`. Wiring a readback (the controller's pressure monitor
-into a free `Ai`) makes it a confirmed settable on that record, through
-the family, with no change here. A trigger profile's write to such a
-record is still refused (`native_trigger`: no `tolerance_by`).
+record's `.SEVR`. **The column is the record, not the hardware**: the
+niusb `ao` has no autosave and `PINI NO`, so after an IOC restart it reads
+0 until written while the unit keeps its output. A relative sweep of an
+open-loop axis is therefore refused at bind (its baseline and its reset
+would be that 0), and a run that only records the device carries the
+record's value with no `unconfirmed_sets` entry. Confirming `Ao2` on a
+wired readback (the controller's pressure monitor into a free `Ai`) needs
+an IOC and family change first: a readback and a set-tolerance record in
+the AO's units, which the shared `niusb_621x` template does not have. A
+trigger profile's write to an open-loop record is still refused
+(`native_trigger`: no `tolerance_by`).
 
 The CAEN ELS Easy-Driver (`eztest1`, StreamDevice over its Lantronix
 bridge) is the template for every scalar device with a readback and a
