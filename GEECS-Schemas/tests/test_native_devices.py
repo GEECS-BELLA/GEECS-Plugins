@@ -724,3 +724,90 @@ def test_one_alias_names_one_axis_across_the_registry() -> None:
         ValidationError, match="'targetin' names both U_A:m1 and U_B:m2"
     ):
         NativeDevices.model_validate(doc)
+
+
+# ----------------------------------------------------------------- open loop
+JET = {
+    "kind": "setpoint_device",
+    "template": "niusb_621x",
+    "settables": {"Ao2": {"timeout": 10.0, "confirm": "none", "settle": 1.0}},
+    "readbacks": [],
+    "status": [],
+}
+
+
+def test_an_open_loop_settable_writes_its_own_record_and_has_no_tolerance() -> None:
+    """A DAQ's analog output nothing reads back: the put, then the settle."""
+    doc = {"schema_version": 1, "devices": {"U_HP_Daq": JET}}
+    registry = NativeDevices.model_validate(doc)
+    jet = registry.devices["U_HP_Daq"]
+    family = load_families()["niusb_621x"]
+    assert jet.settables["Ao2"].open_loop
+    assert jet.setpoint_records(family) == {"Ao2": "Ao2"}
+    assert jet.tolerance_records(family) == {}
+    assert jet.open_loop_settles() == {"Ao2": 1.0}
+    assert jet.scan_axes == ("Ao2",)
+    assert registry.model_dump(mode="json") == doc
+
+
+def test_a_confirmed_settable_is_the_default_and_has_no_settle() -> None:
+    supply = NativeDevices.model_validate({"devices": {"U": SUPPLY}}).devices["U"]
+    assert supply.settables["current"].confirm == "readback"
+    assert not supply.settables["current"].open_loop
+    assert supply.open_loop_settles() == {}
+
+
+def test_a_record_nothing_reads_back_names_the_open_loop_way_when_refused() -> None:
+    entry = {**JET, "settables": {"Ao2": {}}}
+    with pytest.raises(ValidationError, match="declare it open loop, confirm: none"):
+        NativeDevices.model_validate({"devices": {"U": entry}})
+
+
+@pytest.mark.parametrize(
+    "entry, why",
+    [
+        # anything that can be confirmed is confirmed, never trusted
+        (
+            {**SUPPLY, "settables": {"current": {"confirm": "none", "settle": 1}}},
+            "reads it back for setpoint role 'current_sp'",
+        ),
+        (
+            {
+                "kind": "setpoint_device",
+                "template": "delay_generator",
+                "settables": {"A:Delay_RBV": {"confirm": "none", "settle": 1}},
+            },
+            "so a set on it can be confirmed",
+        ),
+        # only a writable setpoint record
+        (
+            {**JET, "settables": {"Ai1": {"confirm": "none", "settle": 1}}},
+            "readback role 'ai1', not a writable setpoint",
+        ),
+        (
+            {**JET, "settables": {"Bo1": {"confirm": "none", "settle": 1}}},
+            "bit role 'bo1', not a writable setpoint",
+        ),
+        (
+            {**JET, "settables": {"Ao9": {"confirm": "none", "settle": 1}}},
+            "names no such record",
+        ),
+        # the settle goes with open loop, and only there
+        ({**JET, "settables": {"Ao2": {"confirm": "none"}}}, "names its settle time"),
+        (
+            {**SUPPLY, "settables": {"current": {"settle": 1}}},
+            "settle is for an open-loop settable",
+        ),
+        (
+            {**JET, "settables": {"Ao2": {"confirm": "none", "settle": -1}}},
+            "greater than or equal to 0",
+        ),
+        (
+            {**JET, "settables": {"Ao2": {"confirm": "maybe", "settle": 1}}},
+            "'readback' or 'none'",
+        ),
+    ],
+)
+def test_a_bad_open_loop_settable_is_refused(entry, why) -> None:
+    with pytest.raises(ValidationError, match=why):
+        NativeDevices.model_validate({"devices": {"U": entry}})

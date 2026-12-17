@@ -104,6 +104,17 @@ def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
         prefix = native_device_prefix(experiment, device)
         for under, variable, record in places:
             role = _set_role(family, record) if family is not None else None
+            readback = None if role is None else family.role(role.readback)
+            if (
+                role is None
+                and family is not None
+                and isinstance(entry, SetpointDevice)
+                and entry.settables[variable].open_loop
+            ):
+                # Open loop: the settable is the setpoint record itself, which
+                # no role reads back; its "readback" is the record written.
+                role = next((r for r in family.roles if r.suffix == record), None)
+                readback = role
             if role is None:  # the registry validated against the same families
                 logger.warning(
                     "native settables: %s:%s: family %r gives no set role; not listed",
@@ -116,7 +127,7 @@ def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
                 NativeAxis(
                     device,
                     variable,
-                    role_pv(prefix, under, family.role(role.readback)),
+                    role_pv(prefix, under, readback),
                     role_pv(prefix, under, role, write=True),
                     role.units,
                     role.limits,

@@ -472,6 +472,24 @@ negative) is **no tolerance**, never zero.
   long a scan waits for the readback is the client's patience, not a
   device fact.
 
+**Open loop** (2026-12-17: the gas jet's pressure, `U_HP_Daq`'s `Ao2`, an NI
+USB-6211 analog output nothing reads back). A settable the registry marks
+`confirm: none` with a `settle` in seconds is set without confirmation:
+the checks a put allows (a finite value, `DRVL`/`DRVH` before the put —
+`limits.db` would clamp 12 V to 10 —, the status bits, the record not
+INVALID before the write, after it and after the settle), then the
+settle, and done. It is named by the record it writes, which is also its
+row column: the value commanded, never a reading. Allowed only where
+nothing could confirm it: the schema refuses `confirm: none` on a record
+the family reads back in any way (a supply's `current`, a delay
+generator's `Delay_RBV`), so a missing `:TOL` is still a refusal, never a
+quiet downgrade. The tolerance gate skips it; the run records it in
+`unconfirmed_sets` (`EVENT_SCHEMA.md`); its liveness is the written
+record's `.SEVR`. Wiring a readback (the controller's pressure monitor
+into a free `Ai`) makes it a confirmed settable on that record, through
+the family, with no change here. A trigger profile's write to such a
+record is still refused (`native_trigger`: no `tolerance_by`).
+
 The CAEN ELS Easy-Driver (`eztest1`, StreamDevice over its Lantronix
 bridge) is the template for every scalar device with a readback and a
 request. Its records already spell the gateway contract — readback
