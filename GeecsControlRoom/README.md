@@ -77,12 +77,13 @@ Restart the Control Room after editing it. Check an enabled page's browser
 network requests for the configured relay URL. An omitted or misspelled
 camera name displays “image unavailable”.
 
-To enable the four-camera alignment panel, set `GEECS_CONTROL_ROOM_CAMERA_WALL`
-in the unit’s environment to a readable [JSON layout](scripts/camera_wall/wall.example.json).
-Give each tile its camera host’s HTTPS frame URL, trust the relay CA on operator
-workstations, and allow the Control Room origin on each relay. Restart the Control
-Room and open `/camera-wall`. The host serves the page and metadata. The browser
-reads binned overviews and full-resolution inspection frames directly from the relays.
+Camera panels (`/camera-panels`) show up to eight cameras from the same
+`GEECS_CONTROL_ROOM_FRAME_RELAYS` map, saved per experiment in the configs
+repository. They replaced the four-camera wall: `GEECS_CONTROL_ROOM_CAMERA_WALL`
+is no longer read (the Control Room logs a warning while it is set), and
+`/camera-wall` redirects to `/camera-panels`. To move a box over, save the
+cameras of its old layout as a panel (each must be a registry camera with an
+entry in `GEECS_CONTROL_ROOM_FRAME_RELAYS`), then unset the variable.
 
 CA addressing is `site.env`'s `EPICS_CA_*`.
 

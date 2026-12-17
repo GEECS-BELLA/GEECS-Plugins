@@ -37,6 +37,7 @@ geecs_control_room/
                     panels from its configs checkout, its cameras (registry_cameras, each with whether a relay is mapped);
                     a panel's viewer at /camera-panels/{name} (templates/camera_panel_view.html): each tile's relay or why not
                     and /camera-panels/{name}/version, the viewer's check that its panel has not changed
+                    /camera-wall, the retired four-camera wall's address, redirects (302) to /camera-panels
   device_pages.py   KINDS (kind word → family kind → template; `settables` the module's DB devices, family
                     kind None); `catalogue` the one registry join (every device with its kind word, None for
                     no page); `db_devices` the roster's DB devices; /device/{kind} the picker (the registry's
@@ -131,7 +132,7 @@ deploy/
   services: Hare's WebSocket for live values, the module's routes for
   verdicts and writes, Vole's buffer for a trend's past (read key, § "The
   trends"). Never import `geecs_canopy`, GeecsBluesky, the
-  portal or the logbook (import contract `control-room-edges`). The camera wall, camera device page and loop image pane read pixels directly from the camera host’s relay (#1592 rule 3; § "The raw frame"). A camera’s plot arrays, a trace and a live analysis sample are read over Channel Access by this
+  portal or the logbook (import contract `control-room-edges`). The camera device page, camera panel viewer and loop image pane read pixels directly from the camera host’s relay (#1592 rule 3; § "The raw frame"). A camera’s plot arrays, a trace and a live analysis sample are read over Channel Access by this
   server (`images.py`, `traces.py`, `samples.py`, aioca), **read only**, at the PVs the module's device route
   names (never derived here); CA addressing is the standard `EPICS_CA_*`
   environment from `site.env`, never `config.ini` or GEECS-Core. Off the
@@ -226,6 +227,10 @@ deploy/
   setup, the experiment's setups where a new one starts) are absent when
   no editor is configured.
 - **Camera panels are the configs repo's; this page picks, the configurator saves.**
+  They replaced the JSON-configured camera wall (#1669): `/camera-wall`
+  redirects here (302, its query dropped, so a rollback is not cached), and `Settings.from_env` logs a warning, never an error,
+  while `GEECS_CONTROL_ROOM_CAMERA_WALL` is still set in a unit's
+  environment (a box's leftover setting must not stop the Control Room).
   `/camera-panels` (linked from the home's launcher) lists the experiment's
   `camera_panels/*.yaml` (GEECS-Schemas `CameraPanel`; one that does not
   load is listed with why) and offers its cameras (`registry_cameras`, the
@@ -266,12 +271,12 @@ deploy/
   never rewraps under a fit (a narrower window wrapped the bar, which took
   height, which narrowed the next fit: the window squeezed press by
   press). Changes under 6 px are none (`SLACK`), so rounding never creeps. Each camera's `FRAME_RELAYS`
-  overview (`GeecsFrameRelayClient`, `OVERVIEW_BIN` 2 as the camera page and
-  the wall; only while the window is shown, released on `pagehide`) drawn
+  overview (`GeecsFrameRelayClient`, `OVERVIEW_BIN` 2 as the camera
+  page; only while the window is shown, released on `pagehide`) drawn
   by the theme's `GeecsFrameViewer.create`, oriented by the camera's
   `transform` role and crossed by every crosshair the device serves
   (`crosshairN_*` roles, `crosshairRole`; Hare, the PVs from the module's
-  device entry, as the camera wall reads them; Shape Rectangle a box). A tile's state
+  device entry, as the camera page reads them; Shape Rectangle a box). A tile's state
   is `camera_panel_view_rules.js`'s `tileState` (the camera page's held and
   clock-ahead thresholds; no relay mapped: unavailable; not a registry
   camera: failed, and its relay never asked); an orientation word
@@ -285,7 +290,7 @@ deploy/
   the selected camera's display: colour map, scale, black and white levels
   (auto: the frame's 0.1 % and 99.9 % points) and the crosshairs hidden,
   per camera per browser (`storedDisplay`; one stored before black and
-  scale reads as linear, black 0), never written. Unlike the wall, the
+  scale reads as linear, black 0), never written. The
   crosshairs trust the relay's sensor geometry as the camera page does (no
   width/height role check). Enlarged (Enter, a double-click, Esc back), a
   tile asks `full` (2 Hz) and the others nothing (a hidden tile is not
@@ -363,7 +368,7 @@ deploy/
   `rail` switch); `camera.js` and `camera.css` are untouched (#1592). A
   name that is no saved panel is 404, one that does not load 422. The rail
   for the selected camera is #1669's slice 4; when the shared viewer
-  (#1592) lands, the tiles' drawing moves onto it with the wall's.
+  (#1592) lands, the tiles' drawing moves onto it.
 - **Dense, like the panel it replaces.** When no group spans columns,
   each column packs its groups top to bottom in row order (a LabVIEW
   panel's layout; grid row tracks would leave gaps under short groups);
@@ -423,7 +428,7 @@ deploy/
   said. "Raw" means exactly that, and the page says so. Mono frames only.
   A Blackfly's embedded pixels (FlyCapture `FRAME_INFO`) are the camera's
   to turn off, never masked in the page. Full Raw requests up to 2 Hz from the host. The overview requests up to
-  1 Hz. The camera wall requests binned relay overviews. See
+  1 Hz. The camera panel viewer requests binned relay overviews. See
   § "The raw frame" below.
 - **The GEECS device name is the one identity key.** A binding names a
   device and a family role (and an axis), never a PV a second time; a bare
@@ -987,7 +992,7 @@ a kit chip of its words then carry its state (`camera_rules.js`'s
 `imageEdge`, `{state, why}`: failed on the page's no-frame panel, the camera
 failed or a role in alarm, as the header shows them; degraded with no frame,
 a held frame or a clock ahead (`frameAgeWords`, whose `HELD_S` and
-`CLOCK_AHEAD_S` the camera wall shares), an unknown age, or a camera not ok;
+`CLOCK_AHEAD_S` the camera panel viewer shares), an unknown age, or a camera not ok;
 judged with the frame rate). The mode is view-only: lineout clicks
 are ignored, and the crosshairs and the analysis ROI are drawn but never
 dragged (a refusal could not be shown). The way back (H, Esc, or Show controls on the image panel, outside
@@ -1219,12 +1224,9 @@ security.
 
 ## Settings
 
-The optional read-only camera wall uses the direct GeecsFrameRelay v0.2 binned overviews and on-demand full frames in [the camera wall bench](scripts/camera_wall/README.md). Pixels travel directly from camera host to browser.
-
 | Key | Meaning |
 |---|---|
 | `GEECS_CONTROL_ROOM_FRAME_RELAYS` | JSON file mapping a camera to its relay's browser-facing frame URL (§ "The raw frame"); unset: camera and loop image panes show “image unavailable” |
-| `GEECS_CONTROL_ROOM_CAMERA_WALL` | JSON layout path for the optional `/camera-wall` launcher entry |
 | `GEECS_CONTROL_ROOM_EXPERIMENT` | the experiment (unset: `GEECS_EXPERIMENT`) |
 | `GEECS_CONTROL_ROOM_CONFIGS_ROOT` | the configs repo root (unset: `GEECS_CONFIGS_ROOT`) |
 | `GEECS_CONTROL_ROOM_CANOPY_URL` | Canopy as this process reaches it |

@@ -10,13 +10,13 @@ the colour maps they offer, and where each is defined.
 |---|---|---|---|
 | Camera page | Control Room, `/device/camera/<name>` ([Control Room](control_room.md#the-camera-page)) | the shared list, chosen per camera and remembered in this browser | black and white levels, linear / square root / log, auto levels; remembered per camera and per mode (overview, Raw) |
 | Camera pop-out | the camera page's **Pop out** | the same as the camera page | the same as the camera page |
-| Camera wall | Control Room's alignment panel ([Control Room](control_room.md#the-camera-alignment-panel)) | the shared list, one choice for the whole wall, remembered in this browser | a white level per camera; linear |
+| Camera panel viewer | Control Room, a saved panel's **Open** ([Control Room](control_room.md#the-panel-viewer)) | the shared list, chosen per camera (or for **All cameras**) and remembered in this browser; a panel may save its own | black and white levels, linear / square root / log, auto levels; per camera, remembered or saved with the panel |
 | Frame panels | GeecsScreens screens ([Operator screens](screens.md)) | the shared list, one choice per panel | black and white levels and an intensity scale per panel |
 | Image plotter | Data Portal ([Data Portal](data_portal.md)) | the shared list and more (below), per image | percentile limits; z scale per tile, shared or fixed |
 
 ## The colour maps
 
-Every browser viewer (the camera page and pop-out, the camera wall, the frame
+Every browser viewer (the camera page and pop-out, the camera panel viewer, the frame
 panels) offers these, in this order, and opens on the first, **grey**, until
 you pick another:
 

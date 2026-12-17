@@ -296,8 +296,33 @@ experiment's panels never appear in another's.
   stays in git's history.
 
 When the deployment has no configurator configured, the page lists the
-panels but saves nothing, and says so. Panels are planned to replace the
-camera alignment panel below.
+panels but saves nothing, and says so.
+
+Panels replaced the four-camera alignment panel, and its old address,
+`/camera-wall`, opens this page. What changed from it:
+- **Cameras:** a panel shows registry cameras of the experiment, each from
+  its frame relay as the camera page has it. A relay address that is not a
+  registered, mapped camera can't be shown.
+- **Brightness:** the wall drew every camera from 0 to its full scale until
+  you moved its slider, so a weaker beam looked weaker. A panel starts on
+  **Auto**, which sets the levels from each frame, so a weaker beam can look
+  as bright as before. For a fixed scale, turn **Auto** off and set
+  **White** (tick **All cameras** to do it for every camera), and
+  **Save to panel** to open it that way for everyone.
+- **Full frame:** selecting a tile on the wall showed its 16-bit frame in
+  place, at an address of its own. In a panel, **Enlarge** (a double-click)
+  shows it, at the same levels with **Auto** off (Auto sets them anew from
+  the full frame), and has no address to link to.
+- **Colour map:** the wall had one for every tile. In a panel each camera has
+  its own; tick **All cameras** to change them together.
+- **Look and binning:** the wall was always dark, and its layout could set
+  each tile's binning. A panel follows the site's theme, and every overview
+  is binned by 2.
+- **Offline tiles:** there are none. A camera with no relay says
+  **unavailable**.
+- **Moving over:** save the old layout's cameras as a panel here, then have
+  `GEECS_CONTROL_ROOM_CAMERA_WALL` removed from the box's settings. Until
+  then the Control Room starts as before and logs that it is no longer read.
 
 ### The panel viewer
 
@@ -423,16 +448,6 @@ from its camera page: name yourself in **Operator** on the bar first (the
 name every page of the site shares), and clear any change with the
 operators. Links in the rail open in a new tab. A tile that is not a
 camera of the experiment has no controls.
-
-## The camera alignment panel
-
-When enabled, **Camera panel** on the home page opens the configured camera overviews at
-`/camera-wall`. Lower a tile’s **White level** to bring out a weak beam. Each
-camera keeps its own level while the panel is open. Selecting a camera opens
-its full 16-bit frame at the same level. Select **Camera panel** to return to the overviews. A held-frame
-label shows the age of the last exposure. Each tile reads directly from
-its camera host. A tile marked **Offline** reserves a position without requesting images.
-It stays offline until its layout entry is enabled. Hiding the panel releases its streams.
 
 ## The camera page
 
