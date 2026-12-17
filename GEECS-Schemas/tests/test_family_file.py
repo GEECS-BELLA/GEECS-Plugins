@@ -422,7 +422,7 @@ _WAVEFRONT = {
 
 
 def test_the_live_frog_family_is_a_live_analysis_with_its_pulse() -> None:
-    """GeecsLiveAnalysis/PV_CONTRACT.md for the frog_quick measure: its numbers, its curves, and no write."""
+    """GeecsLiveAnalysis/PV_CONTRACT.md for the frog_quick measure: its numbers, its curves, and its retrieval's settings."""
     families = load_families()
     frog, plain = families["live_frog"], families["live_analysis"]
     assert frog.kind == "live_frog" and frog.kind not in _registry_kinds()
@@ -437,7 +437,12 @@ def test_the_live_frog_family_is_a_live_analysis_with_its_pulse() -> None:
     }  # fmt: skip
     # one frame's curves in one array, read by the page alone
     assert [r.name for r in frog.roles if r.read_mode == "on_request"] == ["curves"]
-    assert not [r for r in frog.roles if r.writable or r.archive]
+    assert not [r for r in frog.roles if r.archive]
+    # written: the numbers its instance names in `live_measure`, each with the one running, and the way back
+    settings = {r.suffix: by_name[r.readback].suffix for r in frog.roles if r.type == "setpoint"}  # fmt: skip
+    names = {"iterations", "starts", "target_error", "max_time", "delt", "dellam", "lam0"}  # fmt: skip
+    assert settings == {f"Measure:{n}": f"Measure:{n}_RBV" for n in names}
+    assert {r.suffix for r in frog.roles if r.writable} == {*settings, "Revert"}
 
 
 def test_the_live_wavefront_family_is_the_contracts_records() -> None:

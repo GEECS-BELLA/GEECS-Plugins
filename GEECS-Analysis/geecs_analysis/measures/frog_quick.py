@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar, Literal, Mapping
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from geecs_analysis.registry import Curve, MeasureSpec, measure
 
@@ -34,7 +34,9 @@ STEPS = {64: 7.0, 128: 4.0}
 
 
 class FrogQuickSpec(MeasureSpec):
-    """The trace's calibration and how hard to look; a frame always gives the same answer.
+    """The trace's calibration and how hard to look.
+
+    A frame always gives the same answer, unless ``max_time`` cuts its retrieval short.
 
     The frame's background is taken to be flat. A recipe on a camera whose is not (a
     gradient of stray light) subtracts it in a step: left in, it widens the pulse.
@@ -78,6 +80,21 @@ class FrogQuickSpec(MeasureSpec):
     starts: int = Field(
         4, ge=1, le=20, description="Starting guesses; the lowest error is kept."
     )
+    target_error: float = Field(
+        0.0,
+        ge=0,
+        lt=1,
+        description="Stop looking at the first FROG error this low (0: every iteration of every start).",
+    )
+    max_time: float = Field(
+        0.0,
+        ge=0,
+        le=60,
+        description=(
+            "Longest the retrieval of one frame looks, in s, then its best so far "
+            "(0: no limit). A frame cut short may give another answer when run again."
+        ),
+    )
     min_peak: float = Field(
         3.5,
         ge=0,
@@ -89,6 +106,13 @@ class FrogQuickSpec(MeasureSpec):
             "widths, and empty frames stood at 2."
         ),
     )
+
+    @field_validator("dellam")
+    @classmethod
+    def _some_dispersion(cls, dellam: float) -> float:
+        if dellam == 0:
+            raise ValueError("a wavelength step of 0 is no calibration")
+        return dellam
 
     def emitted_scalars(self) -> frozenset[str]:
         """Every frame emits the same scalars."""
@@ -118,8 +142,6 @@ def frog_quick(frame: Frame, spec: FrogQuickSpec) -> Measurement:
     from geecs_analysis.measurement import Measurement
     from geecs_data_utils.frames import Axis, Frame
 
-    if spec.dellam == 0:
-        raise ValueError("frog_quick: dellam is 0")
     try:
         trace = shg.grid_trace(
             frame.data,
@@ -136,7 +158,13 @@ def frog_quick(frame: Frame, spec: FrogQuickSpec) -> Measurement:
             frame=frame,
             notes=(str(reason),),
         )
-    pulse = shg.retrieve(trace.values, spec.iterations, spec.starts)
+    pulse = shg.retrieve(
+        trace.values,
+        spec.iterations,
+        spec.starts,
+        target_error=spec.target_error,
+        max_time=spec.max_time,
+    )
     intensity, phase = shg.temporal(pulse)
     wavelength, spectrum, spectral_phase = shg.spectral(pulse, trace)
     step = trace.delay[1] - trace.delay[0]

@@ -596,7 +596,7 @@ device its panel row's `camera` names.
 `/device/grenouille/<name>` (`device_grenouille.html`, family kind `live_frog`):
 one instrument of three devices, any number of them with no code. The page's
 device is the pulse, a GeecsLiveAnalysis instance on the trace's camera whose
-recipe measures `frog_quick`, read only; its two cameras are the devices its
+recipe measures `frog_quick`; its two cameras are the devices its
 panel row's `camera` (the trace, "Temporal") and `beam_camera` (the beam,
 "Spatial") name, drawn and written as the HASO's one camera is (above), each
 with its own outcome line.
@@ -611,6 +611,18 @@ with its own outcome line.
   (`Note_RBV`, a record with no shot: the first words seen since that frame was
   read), kept with it until the next one's curves are here. The same record on a
   frame with a pulse is the measure's doubt, a notice above the numbers.
+- **The Retrieval box** (closed until asked) is the pulse's own rail group: the
+  numbers of `frog_quick` its instance lets change while it runs (`live_measure`;
+  `GeecsLiveAnalysis/PV_CONTRACT.md`, "Settings"), written through the module's
+  route as any setpoint. One retrieval runs, so an edit is every viewer's and the
+  archive's, and a notice stands while the IOC's `Edited_RBV` does. It does not
+  outlive the program: **Save** opens the configurator's embedded editor on the
+  recipe `Recipe_RBV` names, with `MeasureEdits_RBV` filled in (`embed.js`'s
+  `edits`), so the check, the diff, the author and the commit are the
+  configurator's and this page writes no file. Absent with no
+  `GEECS_CONTROL_ROOM_CONFIG_EDITOR_URL`; that URL's service must list this
+  page's origin in its CORS origins. The program reads the saved recipe at its
+  next start.
 - **The last shots are the sample's values** this page has seen
   (`live_analysis_rules.js`' `record`), never Hare's, which may be a frame ahead.
 - **One relay lease**: the camera that shows. Its frame is the overview, whole;

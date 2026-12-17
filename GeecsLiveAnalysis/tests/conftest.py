@@ -108,6 +108,18 @@ def frog_path(tmp_path: Path) -> Path:
     return path
 
 
+#: What a GRENOUILLE's instance lets its page change.
+LIVE_MEASURE = ["iterations", "starts", "target_error", "max_time", "delt", "dellam", "lam0"]  # fmt: skip
+
+
+@pytest.fixture
+def live_frog_path(frog_path: Path) -> Path:
+    """The GRENOUILLE's instance, its retrieval's numbers changed while it runs."""
+    path = frog_path.with_name("live-frog.yaml")
+    path.write_text(yaml.safe_dump({**yaml.safe_load(frog_path.read_text()), "live_measure": LIVE_MEASURE}))  # fmt: skip
+    return path
+
+
 #: The stand-in HASO: 6 x 8 microlenses.
 ROWS, COLS = 6, 8
 
