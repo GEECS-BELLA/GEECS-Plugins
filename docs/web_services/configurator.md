@@ -2,7 +2,7 @@
 
 The configurator edits the configuration files in the configs repository.
 That covers trigger profiles, presets, scan variables, setups, the Control
-Room's YAML screens, the analysis recipes and the rest: every kind GEECS reads
+Room's YAML screens and camera panels, the analysis recipes and the rest: every kind GEECS reads
 from it is drawn as a form from its schema. Canopy operator screens
 (`.screen.json`) are edited as files and checked by the same gate. It is a service of its own (port 8800 in the reference
 deployment).

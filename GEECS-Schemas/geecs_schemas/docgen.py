@@ -351,6 +351,17 @@ device_pages:
     families: [ad_camera_chain]             # the picker lists the roster's devices of these
 links: [scanner, portal, logbook, config_editor]
 """,
+    "camera_panel": """\
+schema_version: 1
+# <experiment>/camera_panels/<name>.yaml: cameras the Control Room shows together, by name.
+# Up to 8, four to a row; each camera's frames come from its relay, never a URL here.
+title: Amplifier chain
+cameras:
+  - {camera: UC_Amp2_IR_input, label: Amp 2 input}
+  - {camera: UC_Amp3_IR_input, label: Amp 3 input}
+  - {camera: UC_Amp4_IR_input}                   # no label: the tile reads the name
+  - {camera: UC_Amp4_IR_output, label: Amp 4 output}
+""",
     "plot_settings": """\
 schema_version: 1
 # <experiment>/plot_settings/<name>.yaml: a set of the portal's Plot and Images pages.
