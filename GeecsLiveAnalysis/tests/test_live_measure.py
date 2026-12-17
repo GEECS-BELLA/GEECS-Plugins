@@ -133,6 +133,9 @@ def test_a_revert_during_a_numbers_check_stays_reverted(live_frog_path, monkeypa
     assert live.measure == {**live.file_measure, "delt": 0.6}
     assert live.recipe.analysis.measure.starts == 4 and not live.recipe.analysis.steps
     assert live.steps == live.file_steps
+    # the identity served is of what runs: the file's steps and the one number
+    text = live.file_steps + '\n{"delt":0.6}'
+    assert live.applied == f"{live.recipe_file.identity}+{hashlib.sha256(text.encode()).hexdigest()[:12]}"  # fmt: skip
 
 
 def test_a_clients_put_during_a_revert_is_never_swallowed(live_frog_path):
