@@ -614,7 +614,11 @@ with its own outcome line.
 - **The last shots are the sample's values** this page has seen
   (`live_analysis_rules.js`' `record`), never Hare's, which may be a frame ahead.
 - **One relay lease**: the camera that shows. Its frame is the overview, whole;
-  zoom, crosshairs and levels are the camera's own page, linked in the header.
+  zoom and crosshairs are the camera's own page, linked in the header.
+- **How the picture is drawn is the browser's alone**: the colour map, the scale and
+  the levels (found in every frame, the default, or held) are kept for each camera
+  apart from what its own page keeps, and reach no device. The two small traces
+  stay at 0 to 1 in the theme's colours, so they compare.
 - **It leads with the rms width** and judges nothing itself (the measure's doubts are its own): the FROG error is a number
   beside the two traces, and a pulse with two peaks can come back wrong at a
   low one. The page says an SHG FROG cannot tell the direction of time.

@@ -29,9 +29,37 @@
 
   // ---- the picture: the chosen camera's newest frame, whole
   const buttons = $("views") ? [...$("views").querySelectorAll("[data-view]")] : [];
-  const canvas = $("picture"), viewport = $("viewport"), viewer = V.create(canvas), GREY = C.lut(V.DEFAULT_PALETTE, "linear", 0, 255, 255);
+  const canvas = $("picture"), viewport = $("viewport"), viewer = V.create(canvas);
   const pictures = {}, leases = [];
   let view = buttons.length ? buttons[0].dataset.view : null, vw = 0, vh = 0;
+  // How it is drawn, this browser's alone and kept for each camera apart from that camera's own page: the colour map,
+  // the scale, and levels found in every frame (the default) or held, as fractions of the full scale.
+  const cmap = $("cmap"), scaling = $("scale"), auto = $("auto-live"), black = $("level-lo"), white = $("level-hi"), OVERVIEW = "overview";
+  let display = {}, full = null, shown = null; // the drawn frame's full scale and levels, null while none is drawn
+  const looks = {}; // by camera: what this page has when the browser stores nothing
+  const displayKey = () => `geecs-control-room:${buttons.find((x) => x.dataset.view === view).dataset.camera}:grenouille`;
+  function recall() {
+    if (!cmap) return;
+    try { display = JSON.parse(localStorage.getItem(displayKey())) || looks[view] || {}; } catch (_) { display = looks[view] || {}; }
+    V.paletteOptions(cmap, display.cmap);
+    scaling.value = ["linear", "sqrt", "log"].includes(display.scale) ? display.scale : "linear";
+    auto.checked = display.auto !== false;
+  }
+  function keep(levels) { // levels: {black, white} to hold from now on, null for the next frame's own
+    display = looks[view] = { cmap: cmap.value, scale: scaling.value, auto: auto.checked, levels: levels ? C.storeLevels(display, OVERVIEW, levels.black, levels.white, full) : levels === null ? undefined : display.levels };
+    try { localStorage.setItem(displayKey(), JSON.stringify(display)); } catch (_) { /* this page's alone */ }
+  }
+  function levelsOf(f) {
+    const found = () => C.autoLevels(C.histogram(f.data, f.full), f.full);
+    if (auto.checked) return found();
+    if (!display.levels) keep(found()); // held before any frame had come: the first one's
+    return C.storedLevels(display, OVERVIEW, f.full);
+  }
+  function showLevels() {
+    black.max = full - 1; white.max = full;
+    black.disabled = white.disabled = false;
+    for (const [el, v] of [[black, shown.black], [white, shown.white]]) if (document.activeElement !== el) el.value = v; // never under a hand that types
+  }
   function pane(id, state, title, text) {
     $(id).hidden = !state;
     if (!state) return;
@@ -44,13 +72,18 @@
     if (!b.dataset.relayUrl) return blank("error", "Image unavailable", `No frame relay is configured for ${b.dataset.camera}.`);
     if (got.why) return blank("error", "No frame", got.why);
     if (!got.frame) return blank("loading", "Waiting for a frame", "");
-    const f = got.frame, auto = C.autoLevels(C.histogram(f.data, f.full), f.full), scale = Math.min(vw / f.sw, vh / f.sh);
+    const f = got.frame, scale = Math.min(vw / f.sw, vh / f.sh);
     pane("picture-none", null);
-    viewer.setFrame({ width: f.width, height: f.height, data: f.data, full: auto.white }, GREY, auto.black, auto.white);
+    full = f.full;
+    shown = levelsOf(f);
+    showLevels();
+    viewer.setFrame({ width: f.width, height: f.height, data: f.data, full }, C.lut(cmap.value, scaling.value, shown.black, shown.white, full)); // a colour a count: log keeps the faint ones apart
     viewer.draw({ scale, ox: (vw - f.sw * scale) / 2, oy: (vh - f.sh * scale) / 2 }, f.sw, f.sh, f.step > 1 ? C.overviewGeometry("None", f.sw, f.sh, f.step) : null);
     words();
   }
   function blank(state, title, text) {
+    full = shown = null;
+    if (cmap) black.disabled = white.disabled = true; // levels are counts of a frame's full scale
     canvas.getContext("2d").setTransform(1, 0, 0, 1, 0, 0);
     canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
     pane("picture-none", state, title, text);
@@ -78,7 +111,19 @@
       delete pictures[view]; // nothing from before it was chosen
       for (const x of buttons) x.setAttribute("aria-pressed", String(x === b));
       leases.forEach((update) => update());
+      recall();
       picture();
+    });
+  }
+  recall();
+  if (cmap) {
+    for (const el of [cmap, scaling]) el.addEventListener("change", () => { keep(); picture(); });
+    auto.addEventListener("change", () => { keep(auto.checked ? undefined : shown); picture(); }); // turned off, the levels drawn stay
+    for (const [el, name] of [[black, "black"], [white, "white"]]) el.addEventListener("change", () => {
+      if (!shown) return;
+      const n = C.whole(el.value);
+      if (n !== null) { auto.checked = false; keep({ ...shown, [name]: n }); picture(); }
+      el.value = shown[name]; // as applied; what is no number changes nothing
     });
   }
   new ResizeObserver(() => {

@@ -557,6 +557,10 @@ cameras and the pulse, retrieved from every trace as it arrives.
   the centre wavelength; the **FROG error**, how far the retrieved trace is from the
   measured one.
 - **Temporal / Spatial** picks the camera in the picture: the trace, or the beam.
+- **Above the picture**: the colour map, the scale (**log** shows a trace's faint wings)
+  and **Auto levels**, which fits black and white to every frame. Turn it off, or type a
+  level, to hold them and compare one shot's brightness with the next. This browser
+  remembers them for each camera; they change nothing for anyone else or in a scan.
 - **Does the retrieval fit?** puts the measured and the retrieved trace side by side.
   When they look different, do not trust the pulse.
 - **Pulse in time** and **Spectrum**: the intensity (filled) and the phase (dashed). The

@@ -72,7 +72,12 @@ async def test_a_row_naming_one_camera_or_none_draws_what_it_names(frog) -> None
     one = (await frog.client.get("/device/grenouille/one")).text
     assert _views(one) == ["temporal"] and "spatial" not in one
     alone = (await frog.client.get("/device/grenouille/alone")).text
-    assert _views(alone) == [] and "data-of" not in alone and 'id="plot-time"' in alone
+    assert (
+        _views(alone) == []
+        and "data-of" not in alone
+        and 'id="cmap"' not in alone
+        and 'id="plot-time"' in alone
+    )
 
 
 async def test_a_camera_the_files_do_not_know_is_said_and_the_rest_draws(frog) -> None:

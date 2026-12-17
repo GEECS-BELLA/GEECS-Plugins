@@ -21,6 +21,12 @@
 .kit .grenouille .half>*{min-width:0}
 .kit .grenouille .half>p{margin:0;font-size:12px;max-width:70ch}
 .kit .grenouille .picture header .mono{margin-left:auto}
+/* how the picture is drawn: this browser's alone, so it sits with the picture and not among the cameras' settings */
+.kit .grenouille .display{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 12px;font-size:12px;color:var(--muted)}
+.kit .grenouille .display :is(label,span){display:inline-flex;align-items:center;gap:6px}
+.kit .grenouille .display :is(select,input[type="number"]){font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:var(--r);padding:3px 6px}
+.kit .grenouille .display select{max-width:116px}
+.kit .grenouille .display input[type="number"]{width:58px}
 /* the cameras' own shape, so nothing moves when a frame comes or goes */
 .kit #camera.grenouille .viewport.hug{aspect-ratio:4/3;max-height:none;border-radius:0;cursor:default}
 .kit .grenouille .viewport canvas{object-fit:contain}
