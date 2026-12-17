@@ -754,18 +754,20 @@ A setpoint device: a supply's plain records (``NATIVE_DEVICES.md`` §8).
 |---|---|---|---|---|
 | `kind` | `'setpoint_device'` | yes | — | Device kind: 'setpoint_device' (a supply's plain records: setpoint, readback, status bits). |
 | `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
-| `settables` | `dict[str, SetpointSettable]` | yes | — | The settables, by readback record name under the device's prefix (e.g. {'current': {timeout: 10}} for '<experiment>:<device>:current', written at the family's setpoint role for it, 'current:SP', and confirmed within the IOC's set tolerance, 'current:TOL'). Each must be a readback the family writes through a setpoint role with a 'tolerance_by'. Each is a scan axis 'Device:record' and a setup's set target. |
+| `settables` | `dict[str, SetpointSettable]` | yes | — | The settables, by readback record name under the device's prefix (e.g. {'current': {timeout: 10}} for '<experiment>:<device>:current', written at the family's setpoint role for it, 'current:SP', and confirmed within the IOC's set tolerance, 'current:TOL'). Each must be a readback the family writes through a setpoint role with a 'tolerance_by', or, open loop (confirm: none), a setpoint record the family reads back in no way (e.g. {'Ao2': {confirm: none, settle: 1}}). Each is a scan axis 'Device:record' and a setup's set target. |
 | `readbacks` | `list[str]` | no | empty | Further numeric readback records, read into each row beside the settables' own (e.g. ['voltage']). |
 | `status` | `list[str]` | no | empty | Status bits, two-state records that read 1 when tripped (e.g. ['fault', 'interlock']): a set is refused while one reads 1 and fails if one rises while it waits. |
 | `aliases` | `dict[str, str]` | no | empty | Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. Spaces and punctuation are fine; at most 40 characters, none of them a control or invisible character (a tab, a newline, a non-breaking or zero-width space). |
 
 ### SetpointSettable
 
-One settable of a setpoint device: how long a scan waits for its readback.
+One settable of a setpoint device: how a scan knows a set arrived.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `timeout` | `float` | no | 10.0 | Seconds the scan worker waits for the readback to arrive within the IOC's set tolerance after the write, before the set fails: the client's patience, not a device fact. Size it for the slowest ramp plus the readback's scan period. The tolerance itself is the IOC's record (the family's tolerance_by role, e.g. current:TOL), never written here. |
+| `timeout` | `float` | no | 10.0 | Seconds the scan worker waits for the readback to arrive within the IOC's set tolerance after the write, before the set fails: the client's patience, not a device fact. Size it for the slowest ramp plus the readback's scan period. The tolerance itself is the IOC's record (the family's tolerance_by role, e.g. current:TOL), never written here. On an open-loop settable it bounds the put alone. |
+| `confirm` | `'readback' \| 'none'` | no | 'readback' | How a set is known to have arrived: 'readback' (the default: the readback within the IOC's set tolerance) or 'none' (open loop: the put, then 'settle' seconds). 'none' is allowed only on a record the family writes with no readback (a DAQ's analog output): a settable that has one is confirmed. |
+| `settle` | `float (optional)` | no | None | Open loop only, and required there: seconds the scan waits after an accepted write before going on, the time the driven hardware takes to follow (e.g. a pressure controller's ~1 s). 0 says no wait. |
 
 ### Sensor
 

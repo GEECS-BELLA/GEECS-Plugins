@@ -312,6 +312,16 @@ qserver/                    # the worker: launcher, startup profile, permissions
   readbacks) with the `.scalars` view and a telemetry candidate; the run's
   liveness gate judges it, as a detector, by its readbacks' `.SEVR`
   (INVALID or unreadable = down).  No `stop()`, no user offset yet.
+  **Open loop** (`confirm: none`, a record nothing reads back — the gas
+  jet's `U_HP_Daq.ao2`): the same pre-put refusals with no tolerance, the
+  put, the record not INVALID after it, then the registry's `settle`
+  seconds and done; its column is the record written (the value
+  commanded); the tolerance gate skips it and the run names it in
+  `unconfirmed_sets`; a relative sweep of one is refused at bind (its
+  baseline would be the record, which reads 0 after an IOC restart while
+  the output holds).  The schema allows it only where the family reads
+  the record back in no way (`FamilyFile.open_loop_role`), so a
+  confirmable settable is never trusted.
 - **`Witness`** (`devices/witness.py`) — the registry's `witness`: a
   hardware count of one trigger domain's edges (a counter input on the
   gated trigger output) and an epoch string that changes when the count

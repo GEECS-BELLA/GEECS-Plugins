@@ -16,6 +16,8 @@ a set tolerance (a ``readback`` and a ``tolerance_by``): for a
 by), for an ``epics_motor`` — a per-axis family — its one such role, under
 each axis.  So a supply's ``current`` is written at ``current:SP`` and read
 back at ``current``; a motor axis ``m1`` at ``m1.VAL`` and ``m1.RBV``.
+An open-loop settable (``confirm: none``) has no such role: its set role is
+:meth:`FamilyFile.open_loop_role`, read back at the record it writes.
 Cameras and witnesses have no axes.  An axis's alias is the registry
 entry's (``aliases``, by axis), the native counterpart of the GEECS DB's
 per-instance ``variable.alias``, so a native axis sorts alias-first beside
@@ -104,6 +106,16 @@ def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
         prefix = native_device_prefix(experiment, device)
         for under, variable, record in places:
             role = _set_role(family, record) if family is not None else None
+            readback = None if role is None else family.role(role.readback)
+            if (
+                role is None
+                and family is not None
+                and isinstance(entry, SetpointDevice)
+                and entry.settables[variable].open_loop
+            ):
+                # Open loop: the settable is the setpoint record itself, which
+                # no role reads back; its "readback" is the record written.
+                role = readback = family.open_loop_role(record)
             if role is None:  # the registry validated against the same families
                 logger.warning(
                     "native settables: %s:%s: family %r gives no set role; not listed",
@@ -116,7 +128,7 @@ def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
                 NativeAxis(
                     device,
                     variable,
-                    role_pv(prefix, under, family.role(role.readback)),
+                    role_pv(prefix, under, readback),
                     role_pv(prefix, under, role, write=True),
                     role.units,
                     role.limits,

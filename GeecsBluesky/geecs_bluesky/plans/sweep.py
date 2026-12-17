@@ -8,6 +8,7 @@ from bluesky.protocols import Movable, Readable
 from geecs_schemas import Sweep
 from geecs_schemas.sweep import AxisSweep
 
+from geecs_bluesky.devices.native_setpoint import NativeSetpoint
 from geecs_bluesky.exceptions import GeecsConfigurationError
 from geecs_bluesky.trajectory import axis_positions, sweep_to_cycler
 
@@ -72,6 +73,20 @@ def sweep_plan(namespace: Mapping[str, Any]) -> Callable:
         refs = payload.axis_references()
         motors = [resolve(ref.axis) for ref in refs]
         relative = [motor for motor, ref in zip(motors, refs) if ref.relative]
+        trusted = [
+            ref.axis
+            for motor, ref in zip(motors, refs)
+            if ref.relative and isinstance(motor, NativeSetpoint) and motor.open_loop
+        ]
+        if trusted:
+            # Its baseline would be the record, not the hardware: after an IOC
+            # restart the record reads 0 until written while the output holds,
+            # and the reset would then write that 0.
+            raise GeecsConfigurationError(
+                f"sweep: {', '.join(trusted)} is open loop (nothing reads it back), "
+                "so it cannot be swept relative: its baseline would be the record's "
+                "last write, not the hardware's output. Sweep it absolute"
+            )
         points = trajectory.by_key()
         spec = payload.trajectory
         grid = isinstance(spec, AxisSweep) and spec.combine == "product"

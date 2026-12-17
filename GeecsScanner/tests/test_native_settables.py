@@ -109,6 +109,27 @@ def test_a_family_with_another_setpoint_record_is_followed() -> None:
     assert axis.readback_pv == "exp:u_fps:current"
 
 
+def test_an_open_loop_settable_is_an_axis_reading_the_record_it_writes() -> None:
+    """The gas jet's Ao2: no role reads it back, so its readback is the value commanded."""
+    from geecs_bluesky.qs_client.presets import scan_variable_reference
+
+    doc = {
+        "schema_version": 1,
+        "devices": {
+            "U_HP_Daq": {
+                "kind": "setpoint_device",
+                "template": "niusb_621x",
+                "settables": {"Ao2": {"confirm": "none", "settle": 1.0}},
+            }
+        },
+    }
+    (axis,) = native_axes(NativeDevices.model_validate(doc), "Exp")
+    assert (axis.device, axis.variable) == ("U_HP_Daq", "Ao2")
+    assert axis.readback_pv == axis.setpoint_pv == "exp:u_hp_daq:Ao2"
+    assert axis.units == "V"
+    assert scan_variable_reference("U_HP_Daq:Ao2") == "U_HP_Daq.ao2"
+
+
 def test_native_rows_carry_the_setpoints_units_and_limits() -> None:
     reader = _Reader(_IOC)
     out = _source(reader).settables()
