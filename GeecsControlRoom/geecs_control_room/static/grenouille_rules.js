@@ -11,20 +11,23 @@
   // Below this share of its peak an intensity is not drawn: the plot opens on the pulse, not on the whole grid.
   const FOOT = 0.005;
 
-  // One frame's curves by name, {shot, curves: {name: {values, axes, unit, labels}}}; null when the layout is unread
+  // One frame's curves by name, {shot, count, curves: {name: {values, axes, unit, labels}}}; null when the layout is unread
   // or the array is not the one it explains. `values` is flat, rows first; a value the IOC has none for is null.
   function unpack(layout, array) {
     let entries;
     try { entries = JSON.parse(layout); } catch (_) { return null; }
     if (!Array.isArray(entries) || !Array.isArray(array)) return null;
     const curves = {};
-    let at = 1;
+    let at = 2; // the frame's id, and the count of frames analysed with it
     const take = (n) => { const part = array.slice(at, at + n); at += n; return part; };
     for (const { name, unit, shape, axes } of entries) {
       curves[name] = { values: take(shape.reduce((a, b) => a * b, 1)), axes: shape.map(take), unit, labels: axes, shape };
     }
-    return at === array.length && finite(array[0]) ? { shot: array[0], curves } : null;
+    return at === array.length && finite(array[0]) ? { shot: array[0], count: array[1], curves } : null;
   }
+
+  // A frame's name: its id comes again after a camera's restart, its id with the analysis's count does not.
+  const frameName = (shot, count) => `${shot} ${count}`;
 
   const blank = (curve) => !curve || !curve.values.some(finite);
 
@@ -84,5 +87,5 @@
     return { state: "empty", title: "No pulse in this frame", text: said.note || "" };
   }
 
-  Object.assign(rules, { TRENDS, unpack, blank, span, pulseTraces, traceMap, notices, noPulse });
+  Object.assign(rules, { TRENDS, unpack, frameName, blank, span, pulseTraces, traceMap, notices, noPulse });
 })(typeof module === "object" ? module.exports : (window.GeecsGrenouilleRules = {}));

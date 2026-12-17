@@ -89,7 +89,7 @@
   }).observe(viewport);
 
   // ---- the pulse: the curves of one frame, through the theme's template
-  let pulse = null, why = null, reading = false, kept = null, asked = null;
+  let pulse = null, why = null, reading = false, kept = null;
   const failed = () => { const flags = value("flags"); return typeof flags === "number" && flags & 1 ? value("last_error") || "The analysis gave no reason." : ""; };
   const state = () => ({ answers: P.word("connected"), connected: value("connected"), stream: value("stream_status"), frames: P.word("analysed"), error: failed(), note: value("note") || "", found: typeof value("pulse_width") === "number", saturated: value("saturated_pixels") });
   function react(host, data, layout) {
@@ -159,9 +159,9 @@
     });
   }
   async function read() {
-    // an id may come again (a camera restarted): the count of frames analysed tells the two apart
-    const layout = value("curves_layout"), shot = value("unique_id"), frame = `${shot} ${value("analysed")}`;
-    if (!layout || reading || document.hidden || (!why && asked === frame)) return;
+    // the arrays are shared and held a moment: until the one here names the newest frame itself, it is asked again
+    const layout = value("curves_layout"), newest = R.frameName(value("unique_id"), value("analysed"));
+    if (!layout || reading || document.hidden || (pulse && !why && R.frameName(pulse.shot, pulse.count) === newest)) return;
     reading = true;
     ask(box.dataset.sampleUrl).then((values) => {
       const before = kept;
@@ -172,7 +172,6 @@
       const curves = await ask(box.dataset.arraysUrl), got = R.unpack(layout, (curves.arrays || {}).curves);
       if (!got) throw new Error("the curves came without the layout that explains them");
       pulse = got; why = null;
-      if (got.shot === shot) asked = frame; // the arrays are shared and held a moment: an older shot's are asked again
       draw();
     } catch (e) {
       why = e.message === "timed out" ? "the Control Room did not answer in time" : e instanceof TypeError ? "the Control Room did not answer" : e.message;

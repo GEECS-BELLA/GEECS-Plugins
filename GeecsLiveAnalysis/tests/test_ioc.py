@@ -441,18 +441,26 @@ def test_a_pulses_curves_are_served_with_their_frames_stamp(
         curves = await caget(prefix + "Curves_RBV", format=FORMAT_TIME)
         layout = await caget(prefix + "CurvesLayout_RBV", datatype=DBR_CHAR_STR)
         note = await caget(prefix + "Note_RBV", datatype=DBR_CHAR_STR)
+        # the same id again (a camera restarted), another frame: the array says so itself
+        count = await caget(prefix + "Analysed_RBV")
+        pv.post(ntndarray(frog_trace(delay_fwhm=120.0), 52, STAMP + 1))
+        await wait_for(prefix + "Analysed_RBV", lambda v: v > count)
+        again = await caget(prefix + "Curves_RBV")
         purge_channel_caches()
-        return why, curves, layout, note
+        return why, curves, layout, note, count, again
 
     for _ in run_ioc(frog_path, camera, monkeypatch):
-        why, curves, layout, note = asyncio.run(run())
+        why, curves, layout, note, count, again = asyncio.run(run())
     config = load_config(frog_path)
     expected = Analyzer(config, read_recipe(config.recipe)).analyze(
         RawFrame(frog_trace(), 52, STAMP)
     )
     assert why and note == ""  # a dark frame says so, the next clears it
     assert curves.timestamp == pytest.approx(STAMP, abs=1e-6)
-    np.testing.assert_allclose(curves, expected.curves)
+    assert curves[0] == 52 and curves[1] == count
+    assert again[0] == 52 and again[1] == count + 1
+    assert not np.allclose(again[2:], curves[2:], equal_nan=True)
+    np.testing.assert_allclose(curves[2:], expected.curves[2:])
     assert [c["name"] for c in json.loads(layout)][0] == "temporal_intensity"
 
 

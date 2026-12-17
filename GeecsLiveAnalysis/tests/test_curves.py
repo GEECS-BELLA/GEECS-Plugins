@@ -18,7 +18,7 @@ from conftest import frog_trace
 
 def unpack(layout: str, values) -> tuple[int, dict]:
     """As a page reads it: the layout alone says where each curve is."""
-    at, found = 1, {}
+    at, found = curves.HEAD, {}
     for c in json.loads(layout):
         size = math.prod(c["shape"])
         data = np.reshape(values[at : at + size], c["shape"])
@@ -58,12 +58,12 @@ def test_a_frame_with_no_pulse_is_nan_and_says_why(frog_path):
     config = load_config(frog_path)
     analyzer = Analyzer(config, read_recipe(config.recipe))
     dark = analyzer.analyze(RawFrame(np.zeros((576, 768), np.uint8), 8, 101.0))
-    assert dark.curves[0] == 8 and np.isnan(dark.curves[1:]).all()
+    assert dark.curves[0] == 8 and np.isnan(dark.curves[curves.HEAD :]).all()
     assert dark.note.startswith("no trace") and "onfinite" not in dark.note
     assert dark.error == "" and not dark.flags & FLAG_NO_RESULT
     refused = analyzer.analyze(RawFrame(np.zeros((0, 0), np.uint8), 9, 102.0))
     assert refused.flags & FLAG_NO_RESULT and refused.error and refused.note == ""
-    assert refused.curves[0] == 9 and np.isnan(refused.curves[1:]).all()
+    assert refused.curves[0] == 9 and np.isnan(refused.curves[curves.HEAD :]).all()
 
 
 def test_a_short_line_is_padded_and_a_long_one_refused():
@@ -73,8 +73,8 @@ def test_a_short_line_is_padded_and_a_long_one_refused():
         return {"line": SimpleNamespace(data=np.ones(n), axes=(SimpleNamespace(values=np.arange(n)),))}  # fmt: skip
 
     short = curves.pack(declared, 5, extra(2))
-    assert len(short) == curves.length(declared) == 7
-    np.testing.assert_array_equal(short, [5, 1, 1, math.nan, 0, 1, math.nan])
+    assert len(short) == curves.length(declared) == 8
+    np.testing.assert_array_equal(short, [5, 0, 1, 1, math.nan, 0, 1, math.nan])
     with pytest.raises(ValueError, match="curve line"):
         curves.pack(declared, 5, extra(4))
 

@@ -109,9 +109,9 @@ def test_the_second_pulse_is_drawn_late_and_counts_in_the_rms_only():
     assert result.scalars["pulse_width_rms"] > 1.2 * result.scalars["main_peak_fwhm"]
 
 
-@pytest.mark.parametrize("peak", [0.0, 2.0, 6.0])
-def test_no_trace_is_nan_never_a_pulse(peak):
-    result = run(frame_of(gaussian(35.0), peak=peak, noise=1.0))
+@pytest.mark.parametrize("peak,noise", [(0.0, 0.3), (0.0, 1.0), (0.0, 4.0), (1.0, 1.0)])
+def test_no_trace_is_nan_never_a_pulse(peak, noise):
+    result = run(frame_of(gaussian(35.0), peak=peak, noise=noise, offset=12.0))
     assert all(np.isnan(v) for v in result.scalars.values()) and set(
         result.scalars
     ) == set(SCALARS)
@@ -138,16 +138,48 @@ def test_a_spot_at_the_edge_is_no_cut_off_trace():
     assert not run(Frame.from_array(data)).notes
 
 
-def test_a_background_that_is_no_pulse_is_said():
+def test_a_background_that_slopes_is_no_trace():
     slope = np.round(np.indices((576, 768))[1] * 40 / 768)
-    result = run(Frame.from_array(slope))
-    assert result.scalars["frog_error"] > 0.05 and "does not fit" in result.notes[0]
+    assert "no trace" in run(Frame.from_array(slope)).notes[0]
 
 
-def test_a_hot_pixel_is_no_trace():
+def test_a_retrieval_unlike_its_trace_is_said():
+    far = run(frame_of(gaussian(50.0), lam0=378.0), lam0=378.0)  # 22 nm off the middle
+    assert far.scalars["frog_error"] > 0.05 and "does not fit" in far.notes[0]
+
+
+@pytest.mark.parametrize("bright", [80, 150, 254, 4095])
+@pytest.mark.parametrize("noise", [0.0, 1.0])
+def test_a_hot_pixel_is_no_trace(bright, noise):
+    data = np.abs(np.random.default_rng(5).normal(0, noise, (576, 768))).round()
+    for at in ((300, 400), (120, 90), (301, 640)):
+        data[at] = bright
+    result = run(Frame.from_array(data))
+    assert "no trace" in result.notes[0]
+    assert all(np.isnan(v) for v in result.scalars.values())
+
+
+def test_a_few_bad_pixels_side_by_side_are_no_trace():
     data = np.zeros((576, 768))
-    data[300, 400] = 80
+    data[300, 400:402] = data[301, 400:402] = 254
     assert "no trace" in run(Frame.from_array(data)).notes[0]
+
+
+def test_hot_pixels_do_not_move_a_real_pulse():
+    clean = frame_of(gaussian(60.0))
+    data = clean.data.copy()
+    for at in ((40, 60), (288, 500), (500, 700)):
+        data[at] = 254
+    assert run(Frame.from_array(data)).scalars["pulse_width_rms"] == pytest.approx(
+        run(clean).scalars["pulse_width_rms"], rel=0.01
+    )
+
+
+@pytest.mark.parametrize("fwhm,peak", [(15.0, 180.0), (25.0, 30.0), (60.0, 5.0)])
+def test_a_short_or_a_faint_trace_is_still_a_pulse(fwhm, peak):
+    """What removes a lone pixel keeps the narrowest and the weakest real light."""
+    result = run(frame_of(gaussian(fwhm), peak=peak), N=128)
+    assert result.scalars["pulse_width_rms"] == pytest.approx(fwhm, rel=0.15)
 
 
 def test_one_frame_one_answer():

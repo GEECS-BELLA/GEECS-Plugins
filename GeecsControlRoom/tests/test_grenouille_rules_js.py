@@ -13,7 +13,7 @@ from tests._node import call_all, needs_node, run
 LINE = {"name": "a", "unit": "", "shape": [2], "axes": [["time", "fs"]]}
 MAP = {"name": "m", "unit": "", "shape": [2, 3], "axes": [["frequency", "1/fs"], ["delay", "fs"]]}  # fmt: skip
 LAYOUT = json.dumps([LINE, MAP])
-ARRAY = [7, 0.5, None, -1, 1, *range(6), 0.75, 0.8, -10, 0, 10]
+ARRAY = [7, 31, 0.5, None, -1, 1, *range(6), 0.75, 0.8, -10, 0, 10]
 CAM = {"view": "temporal", "word": "Temporal", "answers": "live", "frames": "live", "acquire": 1, "lock": "Free", "owner": ""}  # fmt: skip
 BEAM = {**CAM, "view": "spatial", "word": "Spatial"}
 PULSE = {"answers": "live", "connected": 1, "stream": "", "frames": "live", "error": "", "note": "", "found": True, "saturated": 0}  # fmt: skip
@@ -30,7 +30,7 @@ def test_the_array_is_read_by_the_iocs_own_layout() -> None:
             ("unpack", [LAYOUT, None]),
         ],  # fmt: skip
     )
-    assert got["shot"] == 7
+    assert (got["shot"], got["count"]) == (7, 31)
     assert got["curves"]["a"]["values"] == [0.5, None] and got["curves"]["a"]["axes"] == [[-1, 1]]  # fmt: skip
     assert got["curves"]["m"]["values"] == list(range(6)) and got["curves"]["m"]["axes"] == [[0.75, 0.8], [-10, 0, 10]]  # fmt: skip
     # an array the layout does not explain to its last value is nothing to draw
@@ -107,7 +107,7 @@ const box = el({ dataset: { arraysUrl: "/arrays", sampleUrl: "/sample" }, queryS
 const ids = { camera: box, views: el({ querySelectorAll: () => views }) };
 for (const id of ["plot-time", "plot-spectrum", "plot-measured", "plot-retrieved"]) ids[id] = plot(id);
 const $ = (id) => ids[id] || (ids[id] = el());
-const values = { connected: 1, flags: 0, note: "", last_error: "an old one", saturated_pixels: 0 }, asked = [], drawn = [], relays = {}, puts = [], timers = [], listeners = {};
+const values = { connected: 1, flags: 0, note: "", last_error: "an old one", saturated_pixels: 0, analysed: 1 }, asked = [], drawn = [], relays = {}, puts = [], timers = [], listeners = {};
 let changed = null, curves = null, broken = null, noSample = false;
 const dev = (name, v) => ({ name, frame: (r) => (r in v ? { value: v[r], connected: true } : undefined), meta: () => ({}), word: () => "live", view: () => ({ ok: true }) });
 const page = { console, TypeError, Number, JSON, Promise, performance: { now: () => 0 }, devicePixelRatio: 1, addEventListener() {},
@@ -123,8 +123,8 @@ const page = { console, TypeError, Number, JSON, Promise, performance: { now: ()
   fetch: async (url) => { asked.push(url); if (broken || (noSample && url === "/sample")) return { ok: false, status: 503, json: async () => ({ detail: broken }) };
     return { ok: true, json: async () => (url === "/arrays" ? { arrays: { curves } } : { names: ["UniqueId", "Flags", "pulse_width_rms", "main_peak_fwhm"], values: [curves[0], 0, 100, 60], stamp: curves[0] }) }; } };
 page.window = page;
-const size = layout.reduce((n, c) => n + c.shape.reduce((a, b) => a * b, 1) + c.shape.reduce((a, b) => a + b, 0), 1);
-const shot = (id, v) => { curves = Array(size).fill(v); curves[0] = id; };
+const size = layout.reduce((n, c) => n + c.shape.reduce((a, b) => a * b, 1) + c.shape.reduce((a, b) => a + b, 0), 2);
+const shot = (id, v, count = 1) => { curves = Array(size).fill(v); curves[0] = id; curves[1] = count; };
 const tick = async () => { timers.forEach((f) => f()); await flush(); };
 const state = () => ({ pane: $("pulse-none").hidden ? null : $("pulse-none-title").textContent, plots: !panels["plot-time"].hidden, of: $("pulse-of").textContent, asked: asked.splice(0), drawn: drawn.splice(0).length });
 (async () => {
@@ -142,7 +142,9 @@ const state = () => ({ pane: $("pulse-none").hidden ? null : $("pulse-none-title
   // the next frame cleared the note before it was seen: still no pulse, never "waiting"
   values.unique_id = 13; shot(13, null); values.note = ""; await tick(); out.unsaid = state();
   // the same id again, another frame
-  values.unique_id = 14; values.analysed = 1; shot(14, 0.5); await tick(); state(); values.analysed = 2; await tick(); out.again = state().asked;
+  values.unique_id = 14; shot(14, 0.5, 1); await tick(); state();
+  values.analysed = 2; await tick(); out.again = state(); // the held array is still the first frame's
+  shot(14, 0.8, 2); await tick(); out.againThen = state(); await tick(); out.againDone = state().asked; values.analysed = 1;
   // another viewer's read is still held: the last shot's array, asked again until it is this one's
   values.unique_id = 16; await tick(); out.held = state(); shot(16, 0.5); await tick(); out.heldThen = state(); await tick(); out.heldDone = state().asked;
   noSample = true; values.unique_id = 15; shot(15, 0.5); await tick(); out.noSample = state(); noSample = false;
@@ -194,7 +196,10 @@ def test_a_shot_with_no_pulse_says_why_and_never_shows_the_last_one(page) -> Non
 
 @needs_node
 def test_a_repeated_shot_id_is_read_again_and_a_missing_sample_hides_no_pulse(page) -> None:  # fmt: skip
-    assert page["again"] == ["/sample", "/arrays"]
+    # count 2 of the same id, while the array held is count 1's: asked until the array itself is count 2's
+    assert page["again"]["asked"] == ["/sample", "/arrays"]
+    assert page["againThen"]["asked"] == ["/sample", "/arrays"] and page["againThen"]["drawn"] >= 4  # fmt: skip
+    assert page["againDone"] == []
     assert page["held"]["of"] == "shot 14"
     assert page["heldThen"]["of"] == "shot 16" and page["heldDone"] == []
     assert page["noSample"]["pane"] is None and page["noSample"]["of"] == "shot 15"

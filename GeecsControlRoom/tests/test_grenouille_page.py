@@ -32,7 +32,7 @@ def frog(room, tmp_path: Path):
 def _curves(pv: str):
     async def arrays(pvs: list[str]) -> list[list[float]]:
         assert pvs == [pv]  # the sample has a route of its own
-        return [[7.0, float("nan"), 1.0]]
+        return [[7.0, 31.0, float("nan"), 1.0]]
 
     return arrays
 
@@ -97,6 +97,6 @@ async def test_the_pulse_is_read_only_and_its_curves_are_one_array(frog) -> None
     assert not [r for r in roles.values() if r["writePv"]]
     frog.ca.arrays = _curves(roles["curves"]["pv"])
     got = (await frog.client.get("/api/devices/frog/arrays")).json()
-    assert got["arrays"] == {"curves": [7.0, None, 1.0]}  # a NaN is a gap
+    assert got["arrays"] == {"curves": [7.0, 31.0, None, 1.0]}  # a NaN is a gap
     other = await frog.client.get("/device/camera/frog")
     assert other.status_code == 422 and "Open it as a grenouille" in other.text

@@ -15,12 +15,16 @@ from typing import Mapping
 import numpy as np
 from geecs_analysis.registry import Curve
 
+#: The elements before the first curve: the frame's id, and the count of frames analysed with it.
+HEAD = 2
+
 
 def layout(curves: Mapping[str, Curve]) -> str:
     """Where each curve is in the array: ``[{"name", "unit", "shape", "axes": [[label, unit], ...]}, ...]``.
 
-    Element 0 is the frame's ``UniqueId``; then each curve in order, its
-    values (rows first) and the points of each of its axes.
+    Elements 0 and 1 are the frame's ``UniqueId`` and the ``Analysed_RBV`` it was
+    posted with; then each curve in order, its values (rows first) and the points
+    of each of its axes.
     """
     return json.dumps(
         [
@@ -33,18 +37,18 @@ def layout(curves: Mapping[str, Curve]) -> str:
 
 def length(curves: Mapping[str, Curve]) -> int:
     """How many values the array holds."""
-    return 1 + sum(math.prod(c.shape) + sum(c.shape) for c in curves.values())
+    return HEAD + sum(math.prod(c.shape) + sum(c.shape) for c in curves.values())
 
 
 def pack(curves: Mapping[str, Curve], unique_id: int, extras: Mapping) -> np.ndarray:
-    """One frame's array; a curve the frame does not have, or the end of a short line, is NaN.
+    """One frame's array, its count left 0 for whoever posts it; a curve the frame does not have, or the end of a short line, is NaN.
 
     Raises
     ------
     ValueError
         When an extra does not fit the shape its measure declared.
     """
-    parts = [np.array([float(unique_id)])]
+    parts = [np.array([float(unique_id), 0.0])]
     for name, curve in curves.items():
         frame = extras.get(name)
         if frame is None:

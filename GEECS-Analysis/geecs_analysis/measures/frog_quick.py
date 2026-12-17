@@ -79,11 +79,14 @@ class FrogQuickSpec(MeasureSpec):
         4, ge=1, le=20, description="Starting guesses; the lowest error is kept."
     )
     min_peak: float = Field(
-        10.0,
+        3.5,
         ge=0,
         description=(
-            "Least height of the trace above the frame's border, in pixel units (3 x 3 "
-            "mean). Below it every value is NaN: a retrieval from noise looks like a pulse."
+            "Least height of the trace above the frame's border, in pixel units, over "
+            "most of some 3 x 3 pixels, so no bright pixel passes for one; more on a "
+            "noisy frame. Below it every value is NaN: a retrieval from noise looks "
+            "like a pulse. On an 8-bit camera saved traces of 4 counts gave FROG.dll's "
+            "widths, and empty frames stood at 2."
         ),
     )
 

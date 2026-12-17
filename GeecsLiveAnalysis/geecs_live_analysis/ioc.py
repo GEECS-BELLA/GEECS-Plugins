@@ -308,6 +308,9 @@ class Records:
                 int(result.host["saturated_pixels"]), timestamp=stamp
             )
             if self.curves is not None:
+                # An id may come again (a camera restarted), and a reader may hold an
+                # older array: the count says which frame of that id this is.
+                result.curves[1] = self.analysed
                 self.curves.set(result.curves, timestamp=stamp)
             # the steps' revision before the sample: a sample is never ahead of it
             self._show(result.revision, result.applied)

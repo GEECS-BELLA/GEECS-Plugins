@@ -15,6 +15,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.ndimage import median_filter
+
+from geecs_analysis.algorithms.hot_pixels import remove_hot_pixels
 
 #: The speed of light, nm/fs.
 C = 299.792458
@@ -55,6 +58,58 @@ class Pulse:
     error: float
 
 
+def trace_light(
+    image: np.ndarray, min_peak: float = 0.0
+) -> tuple[np.ndarray, list[str]]:
+    """The trace's own light, zero everywhere else, and what is doubtful about it.
+
+    Raises
+    ------
+    NoTrace
+        Nothing above the background, or no spot of a few pixels `min_peak` above it.
+    """
+    a = np.asarray(image, dtype=float)
+    if a.ndim == 2 and np.isfinite(a).all():
+        a = remove_hot_pixels(
+            a
+        )  # a lone bright pixel, however bright, is no light of the trace's
+    if a.ndim != 2 or min(a.shape) < 41:
+        raise ValueError("a FROG trace is an image of at least 41 pixels a side")
+    border = np.concatenate(
+        [a[:20].ravel(), a[-20:].ravel(), a[:, :20].ravel(), a[:, -20:].ravel()]
+    )
+    level = border.mean()
+    # A 3 x 3 mean: what is left of the noise is not a trace.
+    padded = np.pad(a, 1, mode="edge")
+    smooth = (
+        sum(
+            padded[i : i + a.shape[0], j : j + a.shape[1]]
+            for i in range(3)
+            for j in range(3)
+        )
+        / 9
+    )
+    if not np.isfinite(smooth).all():
+        raise NoTrace("no trace: the frame has values that are no numbers")
+    # Light on most of some 3 x 3 pixels: a defect of a few, side by side, is not a trace.
+    height = median_filter(a, size=3).max() - level
+    # noise alone reaches about twice its own deviation over a whole frame of such medians
+    if height < max(min_peak, 3 * border.std(), 1e-12):
+        raise NoTrace(
+            f"no trace: its brightest spot is {height:.3g} above the background"
+        )
+    a = np.where(
+        smooth - level > border.std(), a - level, 0.0
+    )  # three of the mean's own deviations
+    if not a.sum() > 0:
+        raise NoTrace("no trace: nothing above the background")
+    rim = np.concatenate([smooth[[0, -1]].ravel(), smooth[:, [0, -1]].ravel()]) - level
+    doubts = []
+    if (rim > CUT * (smooth.max() - level)).sum() >= CUT_PIXELS:
+        doubts.append("the trace is cut off at the frame's edge")
+    return a, doubts
+
+
 def grid_trace(
     image: np.ndarray,
     delay_per_pixel: float,
@@ -66,7 +121,7 @@ def grid_trace(
 ) -> Trace:
     """Bin a frame ``[delay rows, wavelength columns]`` onto a ``size`` x ``size`` grid of `step` fs.
 
-    The background is the mean of the frame's border. A pixel counts where its
+    Lone bright pixels go first. The background is the mean of the frame's border. A pixel counts where its
     3 x 3 mean stands above the border's noise, and then with all its light:
     taking the noise off each pixel too would trim the trace's wings, and a
     chirped pulse would read 8 % short. Delay zero is the trace's own centre, and the two halves are
@@ -79,38 +134,9 @@ def grid_trace(
     Raises
     ------
     NoTrace
-        Nothing above the background, or no pixel `min_peak` above it.
+        Nothing above the background, or no spot of a few pixels `min_peak` above it.
     """
-    a = np.asarray(image, dtype=float)
-    if a.ndim != 2 or min(a.shape) < 41:
-        raise ValueError("a FROG trace is an image of at least 41 pixels a side")
-    border = np.concatenate(
-        [a[:20].ravel(), a[-20:].ravel(), a[:, :20].ravel(), a[:, -20:].ravel()]
-    )
-    level = border.mean()
-    # A 3 x 3 mean: one hot pixel is not a trace.
-    padded = np.pad(a, 1, mode="edge")
-    smooth = (
-        sum(
-            padded[i : i + a.shape[0], j : j + a.shape[1]]
-            for i in range(3)
-            for j in range(3)
-        )
-        / 9
-    )
-    if not np.isfinite(smooth).all() or smooth.max() - level < max(min_peak, 1e-12):
-        raise NoTrace(
-            f"no trace: its brightest spot is {smooth.max() - level:.3g} above the background"
-        )
-    a = np.where(
-        smooth - level > border.std(), a - level, 0.0
-    )  # three of the mean's own deviations
-    if not a.sum() > 0:
-        raise NoTrace("no trace: nothing above the background")
-    rim = np.concatenate([smooth[[0, -1]].ravel(), smooth[:, [0, -1]].ravel()]) - level
-    doubts = []
-    if (rim > CUT * (smooth.max() - level)).sum() >= CUT_PIXELS:
-        doubts.append("the trace is cut off at the frame's edge")
+    a, doubts = trace_light(image, min_peak)
     rows, columns = a.shape
     centre_row = a.sum(1) @ np.arange(rows) / a.sum()
     delay = (np.arange(size) - size // 2) * step

@@ -604,8 +604,9 @@ with its own outcome line.
 - **One array, one shot.** The pulse, the spectrum and both traces are one
   record (`Curves_RBV`, role `curves`, through `/arrays`), read by the IOC's own
   `CurvesLayout_RBV` and by nothing else: an array the layout does not explain to
-  its last value is drawn nowhere. It is asked when the analysis has a new frame
-  (its id and the count of frames analysed: an id comes again after a restart). It is some 8700 values: `/arrays` is enough at 1 Hz.
+  its last value is drawn nowhere. It is asked until the one
+  held names the newest frame by its own first two elements, the shot id and the count
+  of frames analysed (an id comes again after a restart, and `/arrays` holds the last). It is some 8700 values: `/arrays` is enough at 1 Hz.
 - **A frame with no pulse has no plot**: the pane says the measure's own reason
   (`Note_RBV`, a record with no shot: the first words seen since that frame was
   read), kept with it until the next one's curves are here. The same record on a

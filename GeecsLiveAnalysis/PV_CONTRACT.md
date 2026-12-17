@@ -85,7 +85,9 @@ two traces).
 | `Curves_RBV` | waveform DOUBLE | **one frame's curves in one array**, so no reader puts one frame's phase on another's intensity. Posted before the sample, with the frame's stamp |
 | `CurvesLayout_RBV` | long string | JSON, fixed from the start: `[{"name", "unit", "shape", "axes": [[label, unit], …]}, …]` |
 
-Element 0 of `Curves_RBV` is the frame's `UniqueId`. Then each curve of the layout in
+Element 0 of `Curves_RBV` is the frame's `UniqueId`, element 1 the `Analysed_RBV` it
+was posted with: an id alone can come again (a camera restarted), the two together
+name one frame, so a reader that holds an array knows whether it is the newest. Then each curve of the layout in
 order: its values (a trace row by row), then the points of each of its axes, one per
 element of `shape`. NaN is no value: a phase where there is no light, a whole curve on
 a frame with no result, the end of a line shorter than its shape.
