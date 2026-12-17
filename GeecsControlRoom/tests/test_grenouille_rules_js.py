@@ -107,14 +107,16 @@ const box = el({ dataset: { arraysUrl: "/arrays", sampleUrl: "/sample" }, queryS
 const ids = { camera: box, views: el({ querySelectorAll: () => views }) };
 for (const id of ["plot-time", "plot-spectrum", "plot-measured", "plot-retrieved"]) ids[id] = plot(id);
 const $ = (id) => ids[id] || (ids[id] = el());
+const painted = [], store = {};
 const values = { connected: 1, flags: 0, note: "", last_error: "an old one", saturated_pixels: 0, analysed: 1 }, asked = [], drawn = [], relays = {}, puts = [], timers = [], listeners = {};
 let changed = null, curves = null, broken = null, noSample = false;
 const dev = (name, v) => ({ name, frame: (r) => (r in v ? { value: v[r], connected: true } : undefined), meta: () => ({}), word: () => "live", view: () => ({ ok: true }) });
 const page = { console, TypeError, Number, JSON, Promise, performance: { now: () => 0 }, devicePixelRatio: 1, addEventListener() {},
-  document: { hidden: false, getElementById: $, createElement: () => el(), addEventListener: (t, f) => { listeners[t] = f; } },
+  localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
+  document: { hidden: false, activeElement: null, getElementById: $, createElement: () => el(), addEventListener: (t, f) => { listeners[t] = f; } },
   ResizeObserver: class { constructor(f) { this.f = f; } observe() { this.f(); } }, requestAnimationFrame: (f) => f(), setInterval: (f) => timers.push(f),
   GeecsCameraRules: { ...require(path.join(dir, "camera_rules.js")), within: (_, f) => f() }, GeecsLiveAnalysisRules: require(path.join(dir, "live_analysis_rules.js")), GeecsGrenouilleRules: require(path.join(dir, "grenouille_rules.js")), GeecsDeviceRules: {},
-  GeecsFrameViewer: { ...globalThis.GeecsFrameViewer, create: () => ({ setFrame() {}, draw() {} }) },
+  GeecsFrameViewer: { ...globalThis.GeecsFrameViewer, create: () => ({ setFrame: (f, table, low, high) => painted.push([low, high, table.slice(3 * 128, 3 * 128 + 3)]), draw() {} }) },
   GeecsPlot: { ...require(path.join(theme, "plot.js")), mapColours: () => ({}), layout: (o) => o, config: (o) => o, watch() {} }, Plotly: { react: (h, data) => drawn.push(data[0].type) },
   GeecsDevicePage: { ...dev("frog", values), on: (f) => { changed = f; }, other: (n) => dev(n, { lock: 0 }) },
   GeecsDeviceWrites: { make: (p) => ({ write: async (pairs, c, o) => { puts.push([p.name, o && o.out ? Object.keys(ids).find((k) => ids[k] === o.out) : null]); } }) },
@@ -155,6 +157,20 @@ const state = () => ({ pane: $("pulse-none").hidden ? null : $("pulse-none-title
   const frame = { data: new Uint16Array(4), width: 2, height: 2, full: 255, sw: 4, sh: 4, step: 2, number: "77", age: 0.2, receivedAt: 0 };
   relays.temporal.frame(frame); out.other = $("picture-none").hidden; relays.spatial.frame(frame); out.shown = [$("picture-none").hidden, $("picture-of").textContent];
   relays.spatial.status("the relay is gone", 502); out.relay = [$("picture-none").hidden, $("picture-none-text").textContent];
+  // how the picture is drawn: levels found in each frame until held, kept for each camera
+  const look = () => [painted.pop(), $("level-lo").value, $("level-hi").value, $("auto-live").checked], set = (id, k, v) => { $(id)[k] = v; $(id).fire("change"); };
+  const lit = (top, n) => ({ ...frame, data: Uint16Array.from([10, 10, 10, top]), number: n });
+  out.noFrame = [$("level-lo").disabled, $("level-hi").disabled];
+  relays.spatial.frame(lit(90, "78")); out.auto = look(); relays.spatial.frame(lit(60, "79")); out.follows = look();
+  page.document.activeElement = $("level-hi"); $("level-hi").value = "4"; relays.spatial.frame(lit(70, "80")); out.typing = look(); page.document.activeElement = null;
+  set("auto-live", "checked", true); set("scale", "value", "log"); out.log = look();
+  set("cmap", "value", "viridis"); out.map = look();
+  set("auto-live", "checked", false); relays.spatial.frame(lit(200, "81")); out.heldLevels = look();
+  set("level-hi", "value", "40"); out.typed = look();
+  set("level-hi", "value", "3"); out.crossed = look();
+  views[0].fire("click"); out.otherCamera = [$("cmap").value, $("scale").value, $("auto-live").checked]; views[1].fire("click"); out.backAgain = [$("cmap").value, $("scale").value, $("auto-live").checked];
+  relays.spatial.frame(lit(200, "82")); out.remembered = look(); out.keys = Object.keys(store);
+  out.written = puts.length;
   for (const c of own) { const [name, w] = page.route(el({ closest: () => c })); await w.write([["gain", 1]]); out[c.dataset.of] = [name, puts.pop()]; }
   page.document.hidden = true; listeners.visibilitychange(); values.unique_id = 9; asked.splice(0); await tick(); out.hidden = asked.length;
   console.log(JSON.stringify(out));
@@ -218,3 +234,24 @@ def test_one_camera_is_leased_and_each_writes_for_itself(page) -> None:
     assert page["relay"] == [False, "the relay is gone"]
     assert page["temporal"] == ["U_temporal", ["U_temporal", "temporal-out"]]
     assert page["spatial"] == ["U_spatial", ["U_spatial", "spatial-out"]]
+
+
+@needs_node
+def test_how_the_picture_is_drawn_is_this_browsers_and_kept_for_each_camera(page) -> None:  # fmt: skip
+    assert page["noFrame"] == [True, True]
+    # every frame's own levels until they are held
+    (low, high, grey), *inputs = page["auto"]
+    assert [low, high, *inputs] == [10, 90, 10, 90, True] and grey == [128, 128, 128]
+    assert page["follows"][0][:2] == [10, 60]
+    assert page["typing"][0][:2] == [10, 70] and page["typing"][2] == "4"
+    assert page["log"][0][2][0] > 200  # half of the range, lifted
+    assert len(set(page["map"][0][2])) == 3
+    # held: a brighter frame changes nothing; a level typed holds them too, white always above black
+    assert page["heldLevels"][0][:2] == [10, 70] and page["heldLevels"][3] is False
+    assert page["typed"][0][:2] == [10, 40]
+    assert page["crossed"][0][:2] == [10, 11] and page["crossed"][2] == 11
+    assert page["otherCamera"] == ["grey", "linear", True]
+    assert page["backAgain"] == ["viridis", "log", False]
+    assert page["remembered"][0][:2] == [10, 11]
+    assert page["keys"] == ["geecs-control-room:U_spatial:grenouille"]
+    assert page["written"] == 0  # nothing of it reaches a device

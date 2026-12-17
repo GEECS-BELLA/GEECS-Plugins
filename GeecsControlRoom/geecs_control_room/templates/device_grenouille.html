@@ -33,6 +33,13 @@
             {% if cameras %}<div class="seg" id="views" role="group" aria-label="Camera">{% for c in cameras %}<button type="button" data-view="{{ c.view }}"{% if c.name %} data-camera="{{ c.name }}"{% if settings.frame_relays.get(c.name) %} data-relay-url="{{ settings.frame_relays.get(c.name) }}" data-relay-source="{{ c.name }}"{% endif %}{% endif %} aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ c.word }}</button>{% endfor %}</div>{% else %}<span class="eyebrow">camera</span>{% endif %}
             <span class="mono dim" id="picture-of"></span>
           </header>
+          {% if cameras %}<div class="display" role="group" aria-label="How the picture is drawn, in this browser alone">
+            <label>Colour map <select id="cmap"></select></label>
+            <label>Scale <select id="scale"><option value="linear">linear</option><option value="sqrt">square root</option><option value="log">log</option></select></label>
+            <label><input type="checkbox" id="auto-live" checked> Auto levels</label>
+            <span><label>Black <input id="level-lo" type="number" min="0" value="0" disabled></label>
+            <label>White <input id="level-hi" type="number" min="1" value="255" disabled></label></span>
+          </div>{% endif %}
           <div class="viewport hug" id="viewport"><canvas id="picture" role="img" aria-label="the camera's newest frame"></canvas>
             <div class="state" data-state="loading" id="picture-none" role="status"><div class="t" id="picture-none-title">Waiting for a frame</div><div class="m" id="picture-none-text"></div></div></div>
         </article>
