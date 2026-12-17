@@ -1,4 +1,4 @@
-"""Exercise the wall adapter with the relay's published header vocabulary under Node."""
+"""Exercise the frame relay client with the relay's published header vocabulary under Node."""
 
 import json
 import runpy

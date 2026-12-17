@@ -253,7 +253,7 @@ registered before a panel names it. A camera's optional `display`
 (`TileDisplay`: colour map by the viewers' name, unvalidated here as
 `PlotSettings`' cmap; scale; a white level, a black level only beside it and
 below it) is how the panel opens its tile, saved from the viewer; it never
-reaches the camera. Panels replace the Control Room's
+reaches the camera. Panels replaced the Control Room's
 JSON-configured camera wall (#1669).
 
 ## Plot settings

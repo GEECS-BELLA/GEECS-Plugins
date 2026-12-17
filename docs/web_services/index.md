@@ -38,7 +38,7 @@ that machine, a one-time step your site's runbook describes (at the
 GEECS-BELLA sites, the facility repo geecs-epics' workstation runbook,
 `runbooks/workstation.md` in its docs). The same
 authority signs each camera host's frame relay, which the page of a
-camera configured with a relay, and the camera wall, fetch frames from
+camera configured with a relay, and the camera panel viewer, fetch frames from
 directly. A frame request cannot
 be clicked through a warning, so on a machine that does not trust it the
 pages load but **the camera images stay blank**. Trusting it once covers
