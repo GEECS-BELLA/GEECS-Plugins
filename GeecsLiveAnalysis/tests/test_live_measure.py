@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import yaml
 from conftest import LIVE_MEASURE, frog_trace
 
+from geecs_live_analysis import analysis
 from geecs_live_analysis.analysis import (
     FLAG_EDITED,
     Analyzer,
@@ -16,6 +18,7 @@ from geecs_live_analysis.analysis import (
     RawFrame,
 )
 from geecs_live_analysis.config import load_config, read_recipe
+from geecs_live_analysis.ioc import Records
 
 
 def analyzer_of(path, **changes) -> Analyzer:
@@ -108,3 +111,49 @@ def test_a_slow_edit_is_reverted_whole(live_frog_path):
     assert live.measure == live.file_measure and live.revision == 2
     assert not live.revert_if(2)
     assert np.isfinite(live.analyze(FRAME).scalars["frog_error"])
+
+
+@pytest.mark.parametrize("live_steps", [False, True])
+def test_a_revert_during_a_numbers_check_stays_reverted(live_frog_path, monkeypatch, live_steps):  # fmt: skip
+    live = analyzer_of(live_frog_path, live_steps=live_steps)
+    live.apply_measure("starts", 20)
+    if live_steps:
+        live.apply_steps('[{"step": "clip_below", "level": 2}]')
+    compiling, once = analysis._compile, []
+
+    def slow(document, name):
+        compiled = compiling(document, name)
+        if not once:
+            once.append(live.revert_if(live.revision))  # the watchdog, meanwhile
+        return compiled
+
+    monkeypatch.setattr(analysis, "_compile", slow)
+    live.apply_measure("delt", 0.6)
+    assert once == [True]
+    assert live.measure == {**live.file_measure, "delt": 0.6}
+    assert live.recipe.analysis.measure.starts == 4 and not live.recipe.analysis.steps
+    assert live.steps == live.file_steps
+
+
+def test_a_clients_put_during_a_revert_is_never_swallowed(live_frog_path):
+    """The IOC's own write of a revert is known by its value, not by its record."""
+    records = object.__new__(Records)
+    records.analyzer = live = analyzer_of(live_frog_path)
+    shown, errors = {}, []
+    records.measure = {n: SimpleNamespace(get=lambda n=n: shown[n], set=lambda v, n=n: shown.update({n: v})) for n in live.measure}  # fmt: skip
+    records.settings_error = SimpleNamespace(set=errors.append)
+    records._show_settings = lambda rewrite=False: None
+    records._own_measure = {}
+    live.apply_measure("delt", 0.6)
+    shown.update(live.measure)
+    live.revert()
+    records._rewrite_measure("delt")  # the IOC's write is on its way ...
+    assert shown["delt"] == 0.85
+    records._measure_put("delt", 0.7)  # ... and a client's is handled first
+    assert live.measure["delt"] == 0.7 and errors == [""]
+    records._measure_put("delt", 0.85)  # the IOC's own: the record follows what runs
+    assert live.measure["delt"] == 0.7 and shown["delt"] == 0.7
+    records._measure_put("delt", 0.7)
+    assert records._own_measure == {} and errors == [""]
+    records._measure_put("delt", 0.7)  # what already runs explains no refusal away
+    assert errors == [""]

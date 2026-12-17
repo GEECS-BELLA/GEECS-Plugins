@@ -180,23 +180,24 @@
 
   // ---- the retrieval's settings: what differs from the recipe, and saving it there. The save is the configurator's own
   // editor (<configurator>/static/embed.js, its check, its diff, its commit by the operator), opened on the recipe the
-  // analysis names with the numbers running filled in; nothing is written until its Save.
+  // analysis names with the numbers running filled in (the stored recipe
+  // may have changed since the program read it); nothing is written until its Save.
   const save = $("save-recipe");
   let editor = null;
   const script = (src) => new Promise((done, fail) => { const s = document.createElement("script"); s.src = src; s.onload = done; s.onerror = () => fail(new Error(`${src} did not load`)); document.head.append(s); });
   function retrieval() {
     const edits = R.edits(value("measure_edits")), line = $("retrieval-line"), text = R.editWords(value("measure_edits"), value("settings_error"), P.word("connected"));
     if (line && line.textContent !== text) line.textContent = text;
-    if (save) save.disabled = !edits || !R.recipeStem(value("recipe"));
+    if (save) save.disabled = !edits || !R.running(value) || !R.recipeStem(value("recipe"));
   }
   if (save) save.addEventListener("click", async () => {
-    const edits = R.edits(value("measure_edits")), id = R.recipeStem(value("recipe")), out = $("pulse-out");
-    if (!edits || !id) return;
+    const edits = R.edits(value("measure_edits")), running = R.running(value), id = R.recipeStem(value("recipe")), out = $("pulse-out");
+    if (!edits || !running || !id) return;
     try {
       if (!window.GeecsForm) await script(box.dataset.form);
       editor = editor || script(`${box.dataset.editor}/static/embed.js`).catch((e) => { editor = null; throw e; });
       await editor;
-      window.GeecsConfigurator.open({ api: box.dataset.editor, kind: "analysis_recipe", experiment: "", id, fields: ["measure"], edits: { measure: edits }, operator: () => $("operator").value,
+      window.GeecsConfigurator.open({ api: box.dataset.editor, kind: "analysis_recipe", experiment: "", id, fields: ["measure"], edits: { measure: edits }, running: { measure: running }, operator: () => $("operator").value,
         onSaved: (a) => { if (a.outcome === "committed") { out.dataset.state = "ok"; out.textContent = "Saved to the recipe. The program reads it when it next starts; until then it runs these numbers as an edit."; } } });
     } catch (e) { out.dataset.state = "error"; out.textContent = `The recipe's editor did not open: ${e.message}`; }
   });

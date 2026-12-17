@@ -24,7 +24,7 @@
     {% call(title) P.rail(panel, specs, prefix="pulse", fold=true, open=false, hues={"Retrieval": 4}) %}
     {% if settings.editor_api %}<div class="row"><button class="btn sm" type="button" id="save-recipe" disabled>Save to the recipe…</button></div>{% endif %}
     <div class="hint dim" id="retrieval-line" role="status"></div>
-    <div class="hint dim">Shared: one retrieval runs, so a change is everyone's, and the archive's. It lasts until the program restarts, unless it is saved. A target error or a max time of 0 is no limit. A scan's own analysis does not use these.</div>
+    <div class="hint dim">Shared: one retrieval runs, so a change is everyone's, and the archive's. It lasts until the program restarts, unless it is saved; a shot that takes more than 10 s undoes every change. A target error or a max time of 0 is no limit. A scan's own analysis does not use these.</div>
     {% endcall %}
     <div class="out" id="pulse-out" data-state="unknown" role="status"></div>
   </aside>

@@ -101,7 +101,7 @@ console.log(JSON.stringify({ e, none: ["", undefined, "{}", "[1]", "{", '{"a":"x
 """
     out = run("grenouille_rules.js", script)
     assert out["e"] == {"delt": 0.9666, "iterations": 30} and out["none"] == [None] * 6
-    assert out["words"] == ["Not the recipe's: delay per pixel 0.9666, iterations 30.", "As the recipe.", "As the recipe. Refused: iterations: too many", "", ""]  # fmt: skip
+    assert out["words"] == ["Not the recipe's: delay per pixel 0.9666, iterations 30.", "As the recipe the program started with.", "As the recipe the program started with. Refused: iterations: too many", "", ""]  # fmt: skip
     assert out["stems"] == ["U_FROG_Temporal_quick", "a.b", None, None, None]
 
 
@@ -195,8 +195,8 @@ const state = () => ({ pane: $("pulse-none").hidden ? null : $("pulse-none-title
   // the retrieval's settings: the pulse's own writes and line; Save opens the recipe's editor with what differs
   { const [name, w] = page.route(el({ closest: () => null })); await w.write([["iterations", 30]]); out.retrieval = [name, puts.pop()]; }
   const opened = []; page.GeecsForm = {}; page.document.head = { append: (s) => { out.script = s.src; page.GeecsConfigurator = { open: (o) => opened.push(o) }; s.onload(); } };
-  box.dataset.editor = "/config"; $("operator").value = "ann"; values.recipe = "U_Quick.yaml@0123456789ab"; changed(); out.save = [$("save-recipe").disabled];
-  values.measure_edits = '{"delt":0.9666}'; values.edited = 1; changed(); out.save.push($("save-recipe").disabled, $("retrieval-line").textContent);
+  box.dataset.editor = "/config"; $("operator").value = "ann"; values.recipe = "U_Quick.yaml@0123456789ab"; Object.assign(values, { iterations_taken: 60, starts_taken: 4, target_error_taken: 0, max_time_taken: 0, delay_per_pixel_taken: 0.9666, wavelength_per_pixel_taken: -0.085 }); changed(); out.save = [$("save-recipe").disabled];
+  values.measure_edits = '{"delt":0.9666}'; values.edited = 1; changed(); out.save.push($("save-recipe").disabled); values.trace_center_taken = 400; changed(); out.save.push($("save-recipe").disabled, $("retrieval-line").textContent);
   $("save-recipe").fire("click"); await flush(); { const { onSaved, operator, ...rest } = opened[0]; out.open = [rest, operator()]; onSaved({ outcome: "proposed" }); out.proposed = $("pulse-out").textContent; onSaved({ outcome: "committed" }); out.committed = $("pulse-out").textContent; }
   for (const c of own) { const [name, w] = page.route(el({ closest: () => c })); await w.write([["gain", 1]]); out[c.dataset.of] = [name, puts.pop()]; }
   page.document.hidden = true; listeners.visibilitychange(); values.unique_id = 9; asked.splice(0); await tick(); out.hidden = asked.length;
@@ -292,9 +292,14 @@ def test_how_the_picture_is_drawn_is_this_browsers_and_kept_for_each_camera(page
 @needs_node
 def test_the_retrievals_settings_are_the_pulses_and_save_opens_its_recipe(page) -> None:
     assert page["retrieval"] == ["frog", ["frog", "pulse-out"]]
-    assert page["save"] == [True, False, "Not the recipe's: delay per pixel 0.9666."]
+    assert page["save"] == [
+        True,
+        True,
+        False,
+        "Not the recipe's: delay per pixel 0.9666.",
+    ]
     assert page["script"] == "/config/static/embed.js"
     opened, operator = page["open"]
-    assert opened == {"api": "/config", "kind": "analysis_recipe", "experiment": "", "id": "U_Quick", "fields": ["measure"], "edits": {"measure": {"delt": 0.9666}}}  # fmt: skip
+    assert opened == {"api": "/config", "kind": "analysis_recipe", "experiment": "", "id": "U_Quick", "fields": ["measure"], "edits": {"measure": {"delt": 0.9666}}, "running": {"measure": {"iterations": 60, "starts": 4, "target_error": 0, "max_time": 0, "delt": 0.9666, "dellam": -0.085, "lam0": 400}}}  # fmt: skip
     assert operator == "ann"
     assert page["proposed"] == "" and "when it next starts" in page["committed"]

@@ -263,11 +263,14 @@ class Analyzer:
             )
         return value
 
+    def _running(self) -> tuple[int, str, dict[str, int | float]]:
+        """The revision, steps and measure's numbers running, at one moment."""
+        with self._swap:
+            return self.revision, self.steps, dict(self.measure)
+
     def _document(self, steps: list | None, measure: dict[str, int | float]) -> dict:
-        """The file's recipe with an edit in it; *steps* None: the ones running."""
+        """The file's recipe with an edit in it; *steps* None: the file's own."""
         document = {**self.recipe_file.document}
-        if steps is None and self.steps != self.file_steps:
-            steps = json.loads(self.steps)
         if steps is not None:
             document["steps"] = steps
         changed = {k: v for k, v in measure.items() if v != self.file_measure[k]}
@@ -275,33 +278,43 @@ class Analyzer:
             document["measure"] = {**document["measure"], **changed}
         return document
 
-    def check_measure(
-        self, name: str, value: int | float
-    ) -> tuple[dict[str, int | float], CompiledRecipe]:
-        """The measure's numbers with *name* put to *value*, and the recipe compiled with them.
+    def check_measure(self, name: str, value: int | float) -> None:
+        """Refuse a number a client may not put (:class:`LiveRecipeError`).
 
-        Refused (:class:`LiveRecipeError`): no finite number, what the
-        measure itself refuses (its own limits), and a change of what the
-        analysis serves.
+        No finite number, what the measure itself refuses (its own limits),
+        and a change of what the analysis serves.
         """
+        _, steps, measure = self._running()
+        self._with_number(steps, measure, name, value)
+
+    def _with_number(
+        self, steps: str, measure: dict[str, int | float], name: str, value: int | float
+    ) -> tuple[dict[str, int | float], CompiledRecipe]:
+        """The measure's numbers with *name* put to *value*, and that recipe compiled with *steps*."""
         if not math.isfinite(value):
             raise LiveRecipeError(f"{name}: not a number")
         compiled = _compile(
-            self._document(None, {**self.measure, name: value}),
+            self._document(
+                None if steps == self.file_steps else json.loads(steps),
+                {**measure, name: value},
+            ),
             f"{self.recipe_file.path.name} with {name} put to {value:g}",
         )
-        measure = compiled.analysis.measure
+        spec = compiled.analysis.measure
         if (
-            set(measure.emitted_scalars()) != set(self.keys)
-            or dict(measure.emitted_curves()) != self.curves
+            set(spec.emitted_scalars()) != set(self.keys)
+            or dict(spec.emitted_curves()) != self.curves
         ):
             raise LiveRecipeError(f"{name}: {value:g} changes what this instance serves")  # fmt: skip
-        return {k: getattr(measure, k) for k in self.measure}, compiled
+        return {k: getattr(spec, k) for k in measure}, compiled
 
     def apply_measure(self, name: str, value: int | float) -> None:
         """Run with the number put from the next frame on; a refusal changes nothing."""
-        measure, compiled = self.check_measure(name, value)
-        self._take(self.steps, measure, compiled)
+        while True:  # again when another change, a revert among them, came between
+            revision, steps, running = self._running()
+            measure, compiled = self._with_number(steps, running, name, value)
+            if self._take(steps, measure, compiled, revision):
+                return
 
     def check_steps(self, text: str) -> tuple[str, CompiledRecipe]:
         """Steps as put: their canonical text and the recipe compiled with them.
@@ -339,10 +352,13 @@ class Analyzer:
 
     def take(self, steps: str, compiled: CompiledRecipe) -> None:
         """Run steps already checked (:meth:`check_steps`'s answer) from the next frame on."""
-        if compiled.analysis.measure != self.recipe.analysis.measure:
-            # a number of the measure was taken between the check and now
-            steps, compiled = self.check_steps(steps)
-        self._take(steps, self.measure, compiled)
+        while True:  # again when another change, a revert among them, came between
+            revision, _, measure = self._running()
+            spec = compiled.analysis.measure
+            if {k: getattr(spec, k) for k in measure} != measure:
+                steps, compiled = self.check_steps(steps)
+            elif self._take(steps, measure, compiled, revision):
+                return
 
     def overdue(self, now: float, limit: float) -> int | None:
         """The revision of an edit a frame has run with for longer than *limit*, or None.
@@ -383,14 +399,22 @@ class Analyzer:
             return True
 
     def _take(
-        self, steps: str, measure: dict[str, int | float], compiled: CompiledRecipe
-    ) -> None:
+        self,
+        steps: str,
+        measure: dict[str, int | float],
+        compiled: CompiledRecipe,
+        since: int | None = None,
+    ) -> bool:
+        """Run this recipe; False, and nothing done, if it was compiled from an older revision than now (*since*)."""
         # Between frames: a frame is analysed, and flagged, with one recipe.
         with self._swap:
+            if since is not None and since != self.revision:
+                return False
             if steps == self.steps and measure == self.measure:
-                return
+                return True
             self.recipe, self.steps, self.measure = compiled, steps, dict(measure)
             self.revision += 1
+            return True
 
     @property
     def sample_names(self) -> tuple[str, ...]:

@@ -167,9 +167,14 @@ const hold = { url: null, until: null };
   // a host's values filled in: in the form and said, the rest of the field kept, nothing sent
   const asked = seen.length, G2 = require(process.argv[2]), key = C.api + "/api/documents/setup/low_power.yaml?experiment=Bench", was = C.answers["GET " + key];
   C.answers["GET " + key] = [200, Object.assign({}, was[1], { document: Object.assign({}, was[1].document, { measure: { kind: "m", delt: 0.85 } }) })];
-  hold.url = null;
-  const handle = G2.open(Object.assign({}, opts, { id: "low_power.yaml", fields: null, preview: null, edits: { measure: { delt: 0.97, starts: 2 } } })); await settle();
-  out.filled = [(wrap.textContent.match(/Filled in, not saved yet: [^!]*?2\./) || [])[0], seen.slice(asked).filter((s) => s[0] !== "GET").length, G2.filled({ measure: { kind: "m", delt: 0.97 }, name: "n" }, { measure: { delt: 0.97 } })];
+  hold.url = null; kinds = kinds.map((k) => Object.assign({}, k, { dry_run: "none" }));
+  G2.open(Object.assign({}, opts, { id: "low_power.yaml", fields: null, preview: null, edits: { measure: { delt: 0.97, starts: 2 } } })); await settle();
+  out.filled = [(wrap.textContent.match(/Filled in, not saved yet: [^!]*?2\./) || [])[0], seen.slice(asked).filter((s) => s[0] !== "GET").length, G2.filled({ measure: { kind: "m", delt: 0.97 }, name: "n" }, { measure: { delt: 0.97 } }),
+    G2.filled({ measure: { delt: 0.97 } }, { measure: { iterations: 30 } }, { measure: { delt: 0.85, iterations: 30, starts: 4 } })];
+  who = "Ada"; button(wrap, "Save").on.click(); await settle();
+  const put = seen.slice(asked).filter((s) => s[0] === "PUT")[0], reads = () => seen.filter((s) => s[0] === "GET" && s[1] === key).length, read = reads();
+  G2.open(Object.assign({}, opts, { id: "low_power.yaml", fields: null, preview: null, edits: { measure: { delt: 0.97, starts: 2 } } }));
+  out.filledSaved = [put[2].document.measure, wrap.textContent.includes("Filled in"), (await settle(), reads() - read)];
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -305,7 +310,11 @@ def test_the_configurators_page_saves_through_the_embeds_one_flow() -> None:
 
 
 def test_a_hosts_values_are_filled_in_said_and_not_sent(ran: dict) -> None:
-    said, sent, same = ran["filled"]
+    said, sent, same, moved = ran["filled"]
     assert said == "Filled in, not saved yet: measure.delt 0.85 → 0.97; measure.starts (not set) → 2."  # fmt: skip
     assert sent == 0
     assert same == {"document": {"measure": {"kind": "m", "delt": 0.97}, "name": "n"}, "said": []}  # fmt: skip
+    # the document moved since the host read it: what the host runs wins, and no default is written
+    assert moved == {"document": {"measure": {"delt": 0.85, "iterations": 30}}, "said": ["measure.delt 0.97 → 0.85", "measure.iterations (not set) → 30"]}  # fmt: skip
+    # saved: not said any more, and the same opening reads the document again
+    assert ran["filledSaved"] == [{"kind": "m", "delt": 0.97, "starts": 2}, False, 1]

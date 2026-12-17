@@ -222,7 +222,8 @@ class Records:
         self.measure_edits = builder.longStringIn(
             "MeasureEdits_RBV", initial_value="", length=STEPS_BYTES
         )
-        self._own_measure: set[str] = set()  # the IOC's own writes, to be let through
+        #: The IOC's own writes of a setting (a revert), each let through by its value.
+        self._own_measure: dict[str, int | float] = {}
 
     # ------------------------------------------------------------------ settings
     def _steps_valid(self, record, text: str) -> bool:
@@ -271,7 +272,7 @@ class Records:
 
     def _measure_valid(self, name: str, record, value) -> bool:
         """Whether a put of a measure's number is taken; as :meth:`_steps_valid`, it never raises."""
-        if name in self._own_measure or value == self.analyzer.measure[name]:
+        if value in (self._own_measure.get(name), self.analyzer.measure[name]):
             return True
         try:
             self.analyzer.check_measure(name, value)
@@ -290,9 +291,11 @@ class Records:
         Checked again here, with whatever was taken since: two numbers put
         at once are both taken.
         """
-        if name in self._own_measure:
-            self._own_measure.discard(name)
+        if self._own_measure.get(name) == value:
+            del self._own_measure[name]
+            self._rewrite_measure(name)  # a client's put may have been taken since
             return
+        before = self.analyzer.revision
         refused = False
         try:
             self.analyzer.apply_measure(name, value)
@@ -301,8 +304,18 @@ class Records:
             self._refuse(f"{name}: refused ({type(exc).__name__}: {exc})")
             refused = True
         else:
-            self.settings_error.set("")
+            if (
+                self.analyzer.revision != before
+            ):  # what already ran explains no refusal away
+                self.settings_error.set("")
         self._show_settings(rewrite=refused)
+
+    def _rewrite_measure(self, name: str) -> None:
+        """Show the number running in its setting, after the IOC itself changed it."""
+        value = self.analyzer.measure[name]
+        if self.measure[name].get() != value:
+            self._own_measure[name] = value
+            self.measure[name].set(value)
 
     def _revert_put(self, value) -> None:
         if value:
@@ -335,10 +348,8 @@ class Records:
             for name, value in measure.items():
                 self.measure_rbv[name].set(value)
         if rewrite:
-            for name, value in measure.items():
-                if self.measure[name].get() != value:
-                    self._own_measure.add(name)
-                    self.measure[name].set(value)
+            for name in measure:
+                self._rewrite_measure(name)
         # After a revert the setting shows the file's steps again, posted to
         # its monitors: the record is processed with the IOC's own text,
         # which the handlers above let through. (After a put it keeps the

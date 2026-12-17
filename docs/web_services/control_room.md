@@ -571,7 +571,7 @@ cameras and the pulse, retrieved from every trace as it arrives.
   per shot; 0 is no limit) and the calibration (delay and wavelength per pixel, the
   trace's centre). One retrieval runs, so a change is **everyone's**, and the archived
   numbers' too; the page says so while it lasts. **Back to the recipe** undoes it, and
-  so does a restart of the program. **Save to the recipe…** opens the recipe with your
+  so does a restart of the program, or one shot that takes more than 10 s. **Save to the recipe…** opens the recipe with your
   numbers filled in; nothing is written until you press Save there. A scan's own
   analysis does not use these.
 
