@@ -520,7 +520,7 @@
             if (b.outcome === "committed") stored = doc;
             if (filledIn && b.outcome === "committed") {  // saved: said no more, and opened again it is read again
               if (filledIn.parentNode) filledIn.parentNode.removeChild(filledIn);
-              self.key = null;
+              if (!edited_since(doc)) self.key = null;
             }
             // ("nothing to do" on a create: main already holds these bytes, so the file is there too)
             var created = isNew && b.outcome !== "proposed", later = edited_since(doc);

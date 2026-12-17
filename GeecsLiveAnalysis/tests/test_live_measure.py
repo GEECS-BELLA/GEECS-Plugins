@@ -157,3 +157,11 @@ def test_a_clients_put_during_a_revert_is_never_swallowed(live_frog_path):
     assert records._own_measure == {} and errors == [""]
     records._measure_put("delt", 0.7)  # what already runs explains no refusal away
     assert errors == [""]
+    # a client's put over the IOC's own write, before that was processed: nothing is left to swallow a later one
+    live.revert()
+    records._rewrite_measure("delt")
+    shown["delt"] = 0.9
+    records._measure_put("delt", 0.9)
+    assert records._own_measure == {} and live.measure["delt"] == 0.9
+    records._measure_put("delt", 0.85)
+    assert live.measure["delt"] == 0.85

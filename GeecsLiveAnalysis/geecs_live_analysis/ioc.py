@@ -295,6 +295,9 @@ class Records:
             del self._own_measure[name]
             self._rewrite_measure(name)  # a client's put may have been taken since
             return
+        if self.measure[name].get() == value:
+            # this put came over the IOC's own write, which is never processed now
+            self._own_measure.pop(name, None)
         before = self.analyzer.revision
         refused = False
         try:
