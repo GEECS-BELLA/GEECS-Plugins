@@ -128,9 +128,8 @@ EntryPayload = Annotated[
     Field(discriminator="kind"),
 ]
 
-#: Who wrote an entry, and how much a reader should trust it. An agent's
-#: draft is not a reviewed observation, and a system that lets an agent
-#: read its own unreviewed output back as fact will cite its own guesses.
+#: Who wrote an entry: a person's note or an agent's output. A reader
+#: (and an agent reading back) tells an agent's entry by its kind.
 EntryKind = Literal["note", "agent_analysis", "agent_draft"]
 
 #: Which book an entry belongs to. The **scans** book is the curated
@@ -140,11 +139,10 @@ EntryKind = Literal["note", "agent_analysis", "agent_draft"]
 #: page they write from, never the timestamp.
 Book = Literal["scans", "ops"]
 
-#: ``draft`` renders with a "nobody has reviewed this" banner. Only a human
-#: promotes a draft to ``kept``; an agent cannot promote its own. The store
-#: enforces the birth half of that rule — an ``agent_*`` entry cannot be
-#: *created* as ``kept`` — rather than this model, because a promoted agent
-#: entry is a valid stored state and must read back.
+#: ``draft`` renders with a "nobody has reviewed this" banner until a
+#: person keeps it. Any entry, a person's or an agent's, may be created
+#: ``kept`` (agent entries are, by default, since 2026-12-16); a writer that
+#: wants review first asks for ``draft``.
 EntryStatus = Literal["kept", "draft"]
 
 #: The named sections at the top of a scans-book day, under its Day intro:
@@ -185,7 +183,7 @@ class LogEntry(VersionedSchemaModel):
     kind : EntryKind
         Human note, agent analysis, or agent draft.
     status : EntryStatus
-        ``draft`` until a human keeps it.
+        ``kept``, or ``draft`` until a person keeps it.
     tags : list of str
         Words the author marked with ``#`` in the body (``#laser``),
         parsed at save and kept here so a month can be filtered without

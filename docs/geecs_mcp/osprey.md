@@ -21,7 +21,7 @@ The integration splits along the
   the GEECS device limits) and OSPREY's own permission gating.
 - **GEECS-semantic operations — this MCP server.** Scans from presets,
   single moves through the scanner, analysis on the portal, numbers,
-  figures, logbook drafts: anything that needs the GEECS vocabulary goes
+  figures, logbook entries: anything that needs the GEECS vocabulary goes
   through the server's verbs, and through the same services an operator
   uses. The raw `:SP` path stays a simple bounded knob — it bypasses the
   scanner's preflight and the GEECS client-side hardening (put-failure
@@ -94,8 +94,8 @@ With the server connected, the assistant can carry conversations like:
 - *"Run the standard analysis on it. What's the centroid?"* —
   `run_analysis`, `wait_for_analysis`, then `get_analysis_artifact` or
   `get_scan_scalars` for the numbers and `get_scan_figure` for the plot.
-- *"Write it up in the logbook."* — `post_logbook_entry`: a draft on the
-  scan's card, with the figures attached, for a person to keep.
+- *"Write it up in the logbook."* — `post_logbook_entry`: an entry on the
+  scan's card, kept at once and marked as an agent's, with the figures attached.
 - *"Stop the scan."* — `stop_scan`, gracefully, always available.
 
 Each step is an auditable tool call with its own gate, against the same
