@@ -18,9 +18,9 @@ tables (that pulse) are read when the scan has them, else its
 ``-spectrum`` ones. The measured FROG's ``-spectrum`` tables are read:
 the pulse as retrieved, which never carries a transfer table, so a
 measured recipe already applying an older table still gives the whole
-difference. The table is applied to the retrieved pulse after any window,
-so the measured recipe should carry no window of its own (its optics are
-what the table holds). An existing ``--out`` is refused unless
+difference. The table holds the measured FROG's own optics, so its
+recipe carries no window (the spec refuses a window with a transfer
+table). An existing ``--out`` is refused unless
 ``--replace`` is given. The summary printed says which tables were read, how
 many shots there were, how many needed the measured FROG's other branch,
 and the shot-to-shot spread of the difference (rad, intensity-weighted).

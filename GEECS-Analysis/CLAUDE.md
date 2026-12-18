@@ -344,9 +344,8 @@ taken as right, so the table inherits its time direction. ScanAnalysis'
 `tools/frog_transfer.py` is the file edge: the wanted FROG's
 `-spectrum-corrected` tables when written (its window removed), the
 measured FROG's `-spectrum` ones (as retrieved, so an older table it
-applies never leaves a residual; the table is applied after any window,
-so the measured recipe carries none, and the spec refuses a window with
-a transfer table; corrected tables that are older than, or for other
+applies never leaves a residual; the table holds that FROG's own
+optics, so the spec refuses a window with a transfer table; corrected tables that are older than, or for other
 shots than, the retrieved ones are refused as an earlier run's
 leftovers); it refuses an existing `--out`
 unless told `--replace`. A window's phase is 0 wherever the Sellmeier

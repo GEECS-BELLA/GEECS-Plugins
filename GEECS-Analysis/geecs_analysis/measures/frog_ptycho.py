@@ -55,12 +55,10 @@ LAYOUT = "frog_ptycho"
 #: below this fraction of its intensity's peak (the figure shows less).
 PHASE_DEFINED = 1e-3
 
-#: The per-shot tables under ``analysis/ScanNNN/<output><suffix>/``: the
-#: spectrum against wavelength and the pulse against time, each with its
-#: phase, for the Data Portal's rows and a line recipe's waterfall or band.
 #: The suffix of the corrected pulse's scalars and extras (and so of its
-#: tables' column labels), and of its tables' folders.
+#: tables' column labels).
 CORRECTED_SUFFIX = "_corrected"
+#: The suffix of the corrected pulse's table folders.
 CORRECTED_FOLDER = "-corrected"
 
 
@@ -88,6 +86,9 @@ def _tables(suffix: str, folder: str, optional: bool) -> tuple[AnalysisTable, ..
     )
 
 
+#: The per-shot tables under ``analysis/ScanNNN/<output><suffix>/``: the
+#: spectrum against wavelength and the pulse against time, each with its
+#: phase, for the Data Portal's rows and a line recipe's waterfall or band.
 #: The as-retrieved pulse's two tables, then the corrected pulse's (written
 #: only when the recipe corrects: a window or a transfer table).
 ANALYSIS_TABLES = _tables("", "", False) + _tables(
@@ -264,9 +265,10 @@ class FrogPtychoSpec(MeasureSpec):
         description=(
             "Input key of a transfer table (columns wavelength_nm, phase_rad and, "
             "optionally, amplitude_ratio): the static difference between this "
-            "FROG's pulse and the one wanted (the in-vacuum pulse), added to the "
-            "corrected pulse after the branch and any window. The frog_transfer tool makes "
-            "it from a scan both FROGs recorded."
+            "FROG's pulse and the one wanted (the in-vacuum pulse), added after "
+            "the branch to make the corrected pulse. It holds this FROG's own "
+            "optics, so it takes no window. The frog_transfer tool makes it from "
+            "a scan both FROGs recorded."
         ),
     )
     transfer_spectrum: bool = Field(
