@@ -11,12 +11,17 @@ leakage FROG's::
         --wanted FROG-HPD-1-Temporal --measured FROG-LB-1-Temporal \\
         --out ~/configs/.../calibrations/PW/frog_lb_to_vacuum.tsv
 
-The wanted FROG's recipe should already remove its own optics (its
+The wanted FROG's recipe should remove its own optics (its
 ``window_material``) and, ideally, take its branch from a compressor
-scan: the table inherits its time direction. The measured FROG's recipe
-must run **without** a ``transfer`` input for that scan: its tables would
-already carry the old table, and the new one would be only the residual.
-An existing ``--out`` is refused unless ``--replace`` is given. The summary printed says how
+scan: the table inherits its time direction. Its ``-spectrum-corrected``
+tables (that pulse) are read when the scan has them, else its
+``-spectrum`` ones. The measured FROG's ``-spectrum`` tables are read:
+the pulse as retrieved, which never carries a transfer table, so a
+measured recipe already applying an older table still gives the whole
+difference. The table holds the measured FROG's own optics, so its
+recipe carries no window (the spec refuses a window with a transfer
+table). An existing ``--out`` is refused unless
+``--replace`` is given. The summary printed says which tables were read, how
 many shots there were, how many needed the measured FROG's other branch,
 and the shot-to-shot spread of the difference (rad, intensity-weighted).
 
@@ -35,12 +40,13 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from geecs_analysis.algorithms.frog_transfer import FLOOR, Spectrum, Transfer, transfer
+from geecs_analysis.measures.frog_ptycho import CORRECTED_FOLDER, CORRECTED_SUFFIX
 
 _SHOT = re.compile(r"_(\d+)\.txt$")
 
 
 def read_spectra(folder: Path) -> dict[int, Spectrum]:
-    """Every shot's ``-spectrum`` table in one analysis folder, by shot number."""
+    """Every shot's ``-spectrum`` (or ``-spectrum-corrected``) table in one analysis folder, by shot number."""
     from geecs_data_utils.io.tables import read_table
 
     spectra = {}
@@ -48,9 +54,13 @@ def read_spectra(folder: Path) -> dict[int, Spectrum]:
         match = _SHOT.search(path.name)
         if match is None:
             continue
-        # columns by label (each headed "label [unit]"), never by position
+        # columns by label (each headed "label [unit]"; a corrected table's
+        # labels end in _corrected), never by position
         table = read_table(path)
-        by_label = {name.split(" [")[0]: name for name in table.columns}
+        by_label = {
+            name.split(" [")[0].removesuffix(CORRECTED_SUFFIX): name
+            for name in table.columns
+        }
         spectra[int(match.group(1))] = Spectrum(
             *(
                 table.floats(by_label[label])
@@ -62,24 +72,59 @@ def read_spectra(folder: Path) -> dict[int, Spectrum]:
     return spectra
 
 
+def wanted_folder(analysis: Path, wanted: str) -> Path:
+    """The wanted FROG's tables: its corrected pulse's when written, else its retrieved pulse's.
+
+    A run writes a shot's corrected table after its retrieved one, and a
+    run without a correction writes none, so corrected tables older than
+    the retrieved ones (or for other shots) are a correcting run's
+    leftovers under a later one that did not correct: refused, not read.
+    """
+    plain = analysis / f"{wanted}-spectrum"
+    corrected = analysis / f"{wanted}-spectrum{CORRECTED_FOLDER}"
+    if not corrected.is_dir():
+        return plain
+
+    def by_shot(folder: Path) -> dict[int, float]:
+        stamps = {}
+        for path in folder.glob("*.txt"):
+            match = _SHOT.search(path.name)
+            if match is not None:
+                stamps[int(match.group(1))] = path.stat().st_mtime
+        return stamps
+
+    fresh, kept = by_shot(plain), by_shot(corrected)
+    if fresh and (set(fresh) != set(kept) or any(kept[s] < fresh[s] for s in fresh)):
+        raise ValueError(
+            f"{corrected.name} does not match {plain.name} (other shots, or older "
+            f"files): a correcting run's leftovers under a later run without a "
+            f"correction. Rerun {wanted} with its window, or move {corrected.name} aside."
+        )
+    return corrected
+
+
 def transfer_for_scan(
     scan_folder: Path | str, wanted: str, measured: str, *, floor: float = FLOOR
-) -> Transfer:
-    """The transfer table between two FROG outputs of one scan.
+) -> tuple[Transfer, Path, Path]:
+    """The transfer table between two FROG outputs of one scan, and the two folders read.
 
-    ``wanted`` and ``measured`` are the recipes' output names (the folders
-    ``<name>-spectrum`` under the scan's analysis folder); ``scan_folder``
-    is ``.../scans/ScanNNN``.
+    ``wanted`` and ``measured`` are the recipes' output names; the wanted
+    FROG's tables are :func:`wanted_folder`'s, the measured FROG's its
+    ``<name>-spectrum`` (as retrieved). ``scan_folder`` is
+    ``.../scans/ScanNNN``.
     """
     from geecs_data_utils.scan_info import analysis_folder_for
 
     analysis = analysis_folder_for(Path(scan_folder))
-    a = read_spectra(analysis / f"{wanted}-spectrum")
-    b = read_spectra(analysis / f"{measured}-spectrum")
+    folders = (wanted_folder(analysis, wanted), analysis / f"{measured}-spectrum")
+    a, b = (read_spectra(folder) for folder in folders)
     shots = sorted(set(a) & set(b))
     if not shots:
         raise ValueError(f"no shot has tables from both {wanted} and {measured}")
-    return transfer([a[s] for s in shots], [b[s] for s in shots], floor=floor)
+    return (
+        transfer([a[s] for s in shots], [b[s] for s in shots], floor=floor),
+        *folders,
+    )
 
 
 def write_table(result: Transfer, path: Path) -> None:
@@ -96,10 +141,7 @@ def _output(path: str, replace: bool) -> Path:
     if not out.parent.is_dir():
         raise SystemExit(f"{out.parent} does not exist; this tool creates no folders")
     if out.exists() and not replace:
-        raise SystemExit(
-            f"{out} exists; pass --replace to overwrite it (and check the measured "
-            "recipe ran without that table, or the new one is only a residual)"
-        )
+        raise SystemExit(f"{out} exists; pass --replace to overwrite it")
     return out
 
 
@@ -122,7 +164,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
     out = _output(args.out, args.replace)
-    result = transfer_for_scan(
+    result, wanted_tables, measured_tables = transfer_for_scan(
         args.scan_folder, args.wanted, args.measured, floor=args.floor
     )
     write_table(result, out)
@@ -135,6 +177,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 float(result.wavelength_nm[0]),
                 float(result.wavelength_nm[-1]),
             ],
+            "wanted_tables": wanted_tables.name,
+            "measured_tables": measured_tables.name,
             "table": str(out),
         },
         sys.stdout,

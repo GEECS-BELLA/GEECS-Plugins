@@ -169,11 +169,20 @@ class AnalysisTable:
     ``undefined_below`` holds ``(column, reference, fraction)`` triples: the
     column is written NaN where the ``reference`` extra is below ``fraction``
     of its peak (a phase where there is no light); the extras stay whole.
+    An ``optional`` table is written only for a measurement that carries
+    its columns (``frog_ptycho``'s corrected pulse, present only when the
+    recipe corrects); a measurement with none of them skips it, one with
+    some is an error like any other.
     """
 
     suffix: str
     columns: tuple[str, ...]
     undefined_below: tuple[tuple[str, str, float], ...] = ()
+    optional: bool = False
+
+    def absent_from(self, extras: object) -> bool:
+        """Whether an optional table has none of its columns in ``extras`` (skip it)."""
+        return self.optional and not any(key in extras for key in self.columns)
 
     def __post_init__(self) -> None:
         """Refuse a suffix that is not part of one folder name, and an empty column list."""
