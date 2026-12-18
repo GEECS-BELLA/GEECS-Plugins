@@ -89,7 +89,8 @@ compile and run v3 recipes through it.
   columns' shared axis, then the 1D extras; a phase written NaN where its
   intensity is below a fraction of its peak), which the portal draws as a
   trace row and a line recipe reads as `analysis:<folder>` — `frog_ptycho`'s
-  `-spectrum` and `-temporal` (TW/J). A measure
+  `-spectrum` and `-temporal` (TW/J), and their `-corrected` twins, which
+  are `optional` (written only for a measurement carrying their columns). A measure
   whose coordinates may move from shot to shot declares `per_shot_axes=True`
   (magspec: the field moves the clipped energy grid): `RunningAverage` then
   folds differing camera axes index-wise — the legacy average's `nanmean`
@@ -344,7 +345,10 @@ taken as right, so the table inherits its time direction. ScanAnalysis'
 `-spectrum-corrected` tables when written (its window removed), the
 measured FROG's `-spectrum` ones (as retrieved, so an older table it
 applies never leaves a residual; the table is applied after any window,
-so the measured recipe carries none); it refuses an existing `--out`
+so the measured recipe carries none, and the spec refuses a window with
+a transfer table; corrected tables that are older than, or for other
+shots than, the retrieved ones are refused as an earlier run's
+leftovers); it refuses an existing `--out`
 unless told `--replace`. A window's phase is 0 wherever the Sellmeier
 index is not real (the FROG grid reaches the mid-infrared pole).
 No service and no vendor library: it runs anywhere, ~8 s a shot at

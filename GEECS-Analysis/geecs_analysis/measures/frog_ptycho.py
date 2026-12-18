@@ -58,8 +58,10 @@ PHASE_DEFINED = 1e-3
 #: The per-shot tables under ``analysis/ScanNNN/<output><suffix>/``: the
 #: spectrum against wavelength and the pulse against time, each with its
 #: phase, for the Data Portal's rows and a line recipe's waterfall or band.
-#: The suffix of the corrected pulse's scalars, extras and tables.
+#: The suffix of the corrected pulse's scalars and extras (and so of its
+#: tables' column labels), and of its tables' folders.
 CORRECTED_SUFFIX = "_corrected"
+CORRECTED_FOLDER = "-corrected"
 
 
 def _tables(suffix: str, folder: str, optional: bool) -> tuple[AnalysisTable, ...]:
@@ -88,7 +90,9 @@ def _tables(suffix: str, folder: str, optional: bool) -> tuple[AnalysisTable, ..
 
 #: The as-retrieved pulse's two tables, then the corrected pulse's (written
 #: only when the recipe corrects: a window or a transfer table).
-ANALYSIS_TABLES = _tables("", "", False) + _tables(CORRECTED_SUFFIX, "-corrected", True)
+ANALYSIS_TABLES = _tables("", "", False) + _tables(
+    CORRECTED_SUFFIX, CORRECTED_FOLDER, True
+)
 
 #: The branch is judged over the spectrum at or above this fraction of its
 #: peak: where the phase is trusted (the per-shot figure shades below it).
@@ -282,6 +286,14 @@ class FrogPtychoSpec(MeasureSpec):
             )
         if self.transfer_spectrum and self.transfer is None:
             raise ValueError("transfer_spectrum needs a transfer table")
+        if self.window_material is not None and self.transfer is not None:
+            # The frog_transfer tool makes a table from this FROG's pulse as
+            # retrieved, so the table already holds the window: removing it
+            # as well would take it off twice.
+            raise ValueError(
+                "a window and a transfer table do not go together: the table, "
+                "made from this FROG's pulse as retrieved, already holds the window"
+            )
         return self
 
     @model_validator(mode="after")
@@ -367,7 +379,7 @@ def _corrected(
     spec: FrogPtychoSpec,
     transfer: Optional[Table],
 ) -> NDArray[np.complex128]:
-    """The field with the window removed and the transfer table applied.
+    """The field with the window removed or the transfer table applied (never both).
 
     Both act on the spectrum in the spectral phase's convention: the window
     added ``+n omega L / c`` (constant and linear parts aside), so it is

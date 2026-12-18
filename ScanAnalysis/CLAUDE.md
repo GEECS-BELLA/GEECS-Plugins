@@ -36,7 +36,8 @@ scan_analysis/
   tools/
     spectral_interferometry.py     # one-file command: read a spectrum (data-utils' reader), run the core's
                                    #   spectral interferometry, print JSON / save the figure where told (never beside the data)
-    frog_transfer.py               # one-file command: two FROG recipes' -spectrum tables of one scan → the transfer
+    frog_transfer.py               # one-file command: two FROG recipes' tables of one scan (the wanted FROG's
+                                   #   -spectrum-corrected when written, the measured FROG's -spectrum) → the transfer
                                    #   table a frog_ptycho recipe's `transfer` input reads, written where told
   analyzers/
     common/

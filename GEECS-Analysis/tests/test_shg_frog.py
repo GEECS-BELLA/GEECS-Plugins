@@ -689,6 +689,10 @@ def test_a_transfer_table_adds_its_phase_and_optionally_its_spectrum():
         FrogPtychoSpec(transfer_spectrum=True)
     with pytest.raises(ValueError, match="go together"):
         FrogPtychoSpec(window_material="MgF2_o")
+    with pytest.raises(ValueError, match="already holds the window"):
+        FrogPtychoSpec(
+            window_material="MgF2_o", window_thickness_mm=12.7, transfer="xfer"
+        )
 
 
 def test_the_flag_says_whether_a_reference_picked_the_branch():

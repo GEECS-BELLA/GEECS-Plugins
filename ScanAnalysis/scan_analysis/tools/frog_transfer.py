@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from geecs_analysis.algorithms.frog_transfer import FLOOR, Spectrum, Transfer, transfer
+from geecs_analysis.measures.frog_ptycho import CORRECTED_FOLDER, CORRECTED_SUFFIX
 
 _SHOT = re.compile(r"_(\d+)\.txt$")
 
@@ -57,7 +58,7 @@ def read_spectra(folder: Path) -> dict[int, Spectrum]:
         # labels end in _corrected), never by position
         table = read_table(path)
         by_label = {
-            name.split(" [")[0].removesuffix("_corrected"): name
+            name.split(" [")[0].removesuffix(CORRECTED_SUFFIX): name
             for name in table.columns
         }
         spectra[int(match.group(1))] = Spectrum(
@@ -72,9 +73,34 @@ def read_spectra(folder: Path) -> dict[int, Spectrum]:
 
 
 def wanted_folder(analysis: Path, wanted: str) -> Path:
-    """The wanted FROG's tables: its corrected pulse's when written, else its retrieved pulse's."""
-    corrected = analysis / f"{wanted}-spectrum-corrected"
-    return corrected if corrected.is_dir() else analysis / f"{wanted}-spectrum"
+    """The wanted FROG's tables: its corrected pulse's when written, else its retrieved pulse's.
+
+    A run writes a shot's corrected table after its retrieved one, and a
+    run without a correction writes none, so corrected tables older than
+    the retrieved ones (or for other shots) are a correcting run's
+    leftovers under a later one that did not correct: refused, not read.
+    """
+    plain = analysis / f"{wanted}-spectrum"
+    corrected = analysis / f"{wanted}-spectrum{CORRECTED_FOLDER}"
+    if not corrected.is_dir():
+        return plain
+
+    def by_shot(folder: Path) -> dict[int, float]:
+        stamps = {}
+        for path in folder.glob("*.txt"):
+            match = _SHOT.search(path.name)
+            if match is not None:
+                stamps[int(match.group(1))] = path.stat().st_mtime
+        return stamps
+
+    fresh, kept = by_shot(plain), by_shot(corrected)
+    if fresh and (set(fresh) != set(kept) or any(kept[s] < fresh[s] for s in fresh)):
+        raise ValueError(
+            f"{corrected.name} does not match {plain.name} (other shots, or older "
+            f"files): a correcting run's leftovers under a later run without a "
+            f"correction. Rerun {wanted} with its window, or move {corrected.name} aside."
+        )
+    return corrected
 
 
 def transfer_for_scan(

@@ -116,3 +116,21 @@ def test_the_tool_refuses_to_overwrite_a_table(tmp_path):
             [str(tmp_path), "--wanted", "A", "--measured", "B", "--out", str(out)]
         )
     assert out.read_text() == "old\n"
+
+
+def test_stale_corrected_tables_are_refused(tmp_path):
+    """Corrected tables older than the retrieved ones are leftovers of an earlier run."""
+    import os
+
+    lam = np.linspace(760.0, 850.0, 50)
+    intensity = np.exp(-(((lam - 805.0) / 18.0) ** 2))
+    analysis = tmp_path / "26_0101" / "analysis" / "Scan001"
+    scan = tmp_path / "26_0101" / "scans" / "Scan001"
+    scan.mkdir(parents=True)
+    _write_tables(analysis / "A-spectrum-corrected", [0 * lam] * 3, lam, intensity)
+    _write_tables(analysis / "A-spectrum", [0 * lam] * 3, lam, intensity)
+    _write_tables(analysis / "B-spectrum", [0 * lam] * 3, lam, intensity)
+    for path in (analysis / "A-spectrum-corrected").glob("*.txt"):
+        os.utime(path, (1.0, 1.0))  # written long before the retrieved ones
+    with pytest.raises(ValueError, match="leftovers"):
+        frog_transfer.transfer_for_scan(scan, "A", "B")
