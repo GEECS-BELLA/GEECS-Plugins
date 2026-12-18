@@ -36,6 +36,8 @@ scan_analysis/
   tools/
     spectral_interferometry.py     # one-file command: read a spectrum (data-utils' reader), run the core's
                                    #   spectral interferometry, print JSON / save the figure where told (never beside the data)
+    frog_transfer.py               # one-file command: two FROG recipes' -spectrum tables of one scan → the transfer
+                                   #   table a frog_ptycho recipe's `transfer` input reads, written where told
   analyzers/
     common/
       scalar_columns.py                # the scalar-columns job (ScalarJob): formulas over s-file columns, merged back into the s-file
