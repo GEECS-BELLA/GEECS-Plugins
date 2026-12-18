@@ -13,7 +13,10 @@ leakage FROG's::
 
 The wanted FROG's recipe should already remove its own optics (its
 ``window_material``) and, ideally, take its branch from a compressor
-scan: the table inherits its time direction. The summary printed says how
+scan: the table inherits its time direction. The measured FROG's recipe
+must run **without** a ``transfer`` input for that scan: its tables would
+already carry the old table, and the new one would be only the residual.
+An existing ``--out`` is refused unless ``--replace`` is given. The summary printed says how
 many shots there were, how many needed the measured FROG's other branch,
 and the shot-to-shot spread of the difference (rad, intensity-weighted).
 
@@ -31,8 +34,6 @@ import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
-import numpy as np
-
 from geecs_analysis.algorithms.frog_transfer import FLOOR, Spectrum, Transfer, transfer
 
 _SHOT = re.compile(r"_(\d+)\.txt$")
@@ -40,13 +41,22 @@ _SHOT = re.compile(r"_(\d+)\.txt$")
 
 def read_spectra(folder: Path) -> dict[int, Spectrum]:
     """Every shot's ``-spectrum`` table in one analysis folder, by shot number."""
+    from geecs_data_utils.io.tables import read_table
+
     spectra = {}
     for path in sorted(folder.glob("*.txt")):
         match = _SHOT.search(path.name)
         if match is None:
             continue
-        data = np.loadtxt(path, skiprows=1, ndmin=2)
-        spectra[int(match.group(1))] = Spectrum(data[:, 0], data[:, 1], data[:, 2])
+        # columns by label (each headed "label [unit]"), never by position
+        table = read_table(path)
+        by_label = {name.split(" [")[0]: name for name in table.columns}
+        spectra[int(match.group(1))] = Spectrum(
+            *(
+                table.floats(by_label[label])
+                for label in ("wavelength", "spectral_intensity", "spectral_phase")
+            )
+        )
     if not spectra:
         raise FileNotFoundError(f"no -spectrum tables in {folder}")
     return spectra
@@ -61,8 +71,9 @@ def transfer_for_scan(
     ``<name>-spectrum`` under the scan's analysis folder); ``scan_folder``
     is ``.../scans/ScanNNN``.
     """
-    scan_folder = Path(scan_folder)
-    analysis = scan_folder.parent.parent / "analysis" / scan_folder.name
+    from geecs_data_utils.scan_info import analysis_folder_for
+
+    analysis = analysis_folder_for(Path(scan_folder))
     a = read_spectra(analysis / f"{wanted}-spectrum")
     b = read_spectra(analysis / f"{measured}-spectrum")
     shots = sorted(set(a) & set(b))
@@ -79,11 +90,16 @@ def write_table(result: Transfer, path: Path) -> None:
             out.write("\t".join(f"{value:.6g}" for value in row) + "\n")
 
 
-def _output(path: str) -> Path:
+def _output(path: str, replace: bool) -> Path:
     """An output path whose folder already exists; never create one."""
     out = Path(path).expanduser()
     if not out.parent.is_dir():
         raise SystemExit(f"{out.parent} does not exist; this tool creates no folders")
+    if out.exists() and not replace:
+        raise SystemExit(
+            f"{out} exists; pass --replace to overwrite it (and check the measured "
+            "recipe ran without that table, or the new one is only a residual)"
+        )
     return out
 
 
@@ -101,8 +117,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--floor", type=float, default=FLOOR, help="band floor (fraction of peak)"
     )
+    parser.add_argument(
+        "--replace", action="store_true", help="overwrite an existing --out"
+    )
     args = parser.parse_args(argv)
-    out = _output(args.out)
+    out = _output(args.out, args.replace)
     result = transfer_for_scan(
         args.scan_folder, args.wanted, args.measured, floor=args.floor
     )

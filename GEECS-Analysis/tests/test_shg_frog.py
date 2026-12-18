@@ -303,7 +303,9 @@ def test_the_measure_emits_its_declared_scalars_and_lineouts(measured):
         "power_tw_per_j",
         "spectral_intensity",
         "spectral_phase",
+        "retrieved_trace",
     }
+    assert result.extras["retrieved_trace"].data.shape == (64, 64)
     assert result.extras["temporal_intensity"].axes[0].unit == "fs"
     # TW/J against time: integrates to 1 J (1e3 TW fs), peaks at the scalar
     power = result.extras["power_tw_per_j"]
@@ -694,7 +696,7 @@ def test_the_flag_says_whether_a_reference_picked_the_branch():
 
 
 def test_the_temporal_outputs_are_in_physical_time():
-    """Positive TOD (the grating model's convention) trails its satellites."""
+    """Positive TOD (the grating model's convention) puts its satellites after the peak."""
     n, dt = 512, 2.0
     omega = shg_frog.frequency_grid(n, dt)
     time = shg_frog.time_grid(n, dt)
@@ -766,3 +768,68 @@ def test_the_transfer_refuses_unpaired_or_disjoint_spectra():
         transfer([near], [])
     with pytest.raises(ValueError):
         transfer([near], [far])
+
+
+def test_a_window_on_a_fine_delay_grid_gives_no_nan():
+    """The grid's far edge reaches the Sellmeier pole; the phase there is 0, not NaN."""
+    from geecs_analysis.algorithms import dispersion
+
+    n, dt, carrier = 256, 1.40, 2e-6 * np.pi * shg_frog.C_LIGHT / 807.5
+    omega = carrier + shg_frog.frequency_grid(n, dt)
+    for material in dispersion.SELLMEIER:
+        assert np.all(
+            np.isfinite(dispersion.window_phase(material, 12.7, omega, carrier))
+        )
+    calibration = {**CALIBRATION, "delay_fs_per_pixel": 1.40}
+    field, _ = synth.pulse(64, 1.40, 30.0, phi2=300.0)
+    recipe = Analysis(
+        steps=(FrogGridSpec(n=64, bin_delay=1, **calibration),),
+        measure=FrogPtychoSpec(
+            iterations=40, window_material="fused_silica", window_thickness_mm=5.0
+        ),
+    )
+    result = analyze(Frame.from_array(_camera(field, 1.40, **calibration)), recipe)
+    for key in ("temporal_fwhm", "tw_per_joule", "spectral_fwhm", "edge_fraction"):
+        assert np.isfinite(result.scalars[key]), key
+
+
+def test_the_retrieved_trace_is_the_retrieval_not_the_corrected_pulse():
+    _, plain = _retrieved_gdd(600.0, reference_gdd_fs2=1.0)
+    _, windowed = _retrieved_gdd(
+        600.0,
+        reference_gdd_fs2=1.0,
+        window_material="fused_silica",
+        window_thickness_mm=10.0,
+    )
+    a = plain.extras["retrieved_trace"].data
+    b = windowed.extras["retrieved_trace"].data
+    assert np.max(np.abs(a - b)) < 1e-12  # same retrieval, the window aside
+    assert shg_frog.frog_error(plain.frame.data, a) < 0.02
+
+
+def test_every_window_material_the_spec_names_has_an_index():
+    from typing import get_args
+
+    from geecs_analysis.algorithms.dispersion import SELLMEIER
+    from geecs_analysis.measures.frog_ptycho import WindowMaterial
+
+    assert set(get_args(WindowMaterial)) == set(SELLMEIER)
+
+
+def test_undefined_phase_samples_do_not_bias_the_transfer():
+    from geecs_analysis.algorithms.frog_transfer import Spectrum, transfer
+
+    rng = np.random.default_rng(5)
+    wanted, measured, lam, x, static = _paired_shots(rng, shots=20)
+    for i in range(6):  # their phase undefined below 785 nm, inside the band
+        p = measured[i].phase.copy()
+        p[lam < 785.0] = np.nan
+        measured[i] = Spectrum(lam, measured[i].intensity, p)
+    result = transfer(wanted, measured)
+    truth = np.interp(result.wavelength_nm, lam, static)
+    omega = 2e-6 * np.pi * shg_frog.C_LIGHT / result.wavelength_nm
+    a = np.vstack([np.ones_like(omega), omega]).T
+    truth = truth - a @ np.linalg.lstsq(a, truth, rcond=None)[0]
+    phase = result.phase_rad - a @ np.linalg.lstsq(a, result.phase_rad, rcond=None)[0]
+    assert np.max(np.abs(phase - truth)) < 0.02
+    assert result.flipped == 0

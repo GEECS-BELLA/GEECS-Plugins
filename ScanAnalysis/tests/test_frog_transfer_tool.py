@@ -71,3 +71,13 @@ def test_the_tool_creates_no_folder(tmp_path):
             ]
         )
     assert not (tmp_path / "no").exists()
+
+
+def test_the_tool_refuses_to_overwrite_a_table(tmp_path):
+    out = tmp_path / "t.tsv"
+    out.write_text("old\n")
+    with pytest.raises(SystemExit, match="--replace"):
+        frog_transfer.main(
+            [str(tmp_path), "--wanted", "A", "--measured", "B", "--out", str(out)]
+        )
+    assert out.read_text() == "old\n"

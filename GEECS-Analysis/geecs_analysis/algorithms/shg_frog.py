@@ -67,7 +67,7 @@ def physical_time(field: object) -> NDArray[np.complex128]:
     ``+omega * path / c`` (glass positive GDD, a grating pair negative),
     while :func:`to_time` synthesises with ``exp(+i omega t)``. With one
     spectrum, the physical pulse ``∫ S(w) exp(-i w t) dw`` is that field at
-    ``-t``: positive TOD trails its satellites, and a positive-GDD pulse
+    ``-t``: positive TOD puts its satellites after the main peak, and a positive-GDD pulse
     sweeps red to blue. Only the temporal outputs need it; every scalar and
     the spectrum are the same either way.
     """

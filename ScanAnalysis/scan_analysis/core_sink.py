@@ -818,8 +818,9 @@ def write_shot_table(
     is the legacy ``*_retrieved_lineouts.tsv`` layout exactly (``time_fs``,
     ``temporal_intensity``, ``temporal_phase``, ``wavelength_nm``,
     ``spectral_intensity``, ``spectral_phase``), with any later extra on one
-    of those axes after them (``power_tw_per_j``). The shot's directory must
-    already exist; nothing is created but the file.
+    of those axes after them (``power_tw_per_j``). Extras that are not
+    traces (``retrieved_trace``, an image) are left out. The shot's
+    directory must already exist; nothing is created but the file.
     """
     path = shot_table_path(reference, shot, name, file_numbers)
     if not path.parent.is_dir():
@@ -827,7 +828,7 @@ def write_shot_table(
     columns: dict[str, np.ndarray] = {}
     for key, frame in measurement.extras.items():
         if frame.data.ndim != 1:
-            raise ValueError(f"Extra {key} is not a trace; it cannot be a column")
+            continue  # an image extra (the FROG's retrieved trace) is no column
         axis = frame.axes[0]
         axis_name = f"{axis.label}_{axis.unit}" if axis.label else f"{key}_x"
         if axis_name not in columns:
@@ -837,6 +838,8 @@ def write_shot_table(
         if key in columns:
             raise ValueError(f"Extra {key} collides with an axis column")
         columns[key] = frame.data
+    if not columns:
+        raise ValueError("The measurement has no trace extras to tabulate")
     length = max(len(values) for values in columns.values())
     table = pd.DataFrame(
         {

@@ -85,7 +85,10 @@ def window_phase(
 
     The group delay at the carrier is a central difference of
     :func:`material_phase` (the phase is smooth there, so the step's error
-    is far below a femtosecond).
+    is far below a femtosecond). A FROG's frequency grid reaches far past
+    the spectrum, into the mid-infrared where a Sellmeier fit has its pole
+    and no real index: there the phase is 0, since no light is there to
+    carry it, and one NaN would spoil the whole field.
     """
     omega = np.asarray(omega_rad_per_fs, dtype=float)
     h = 1e-4 * omega0
@@ -93,9 +96,13 @@ def window_phase(
         material, thickness_mm, np.array([omega0 - h, omega0, omega0 + h])
     )
     delay = (at[2] - at[0]) / (2.0 * h)
-    return (
-        material_phase(material, thickness_mm, omega) - at[1] - delay * (omega - omega0)
-    )
+    with np.errstate(invalid="ignore"):
+        phase = (
+            material_phase(material, thickness_mm, omega)
+            - at[1]
+            - delay * (omega - omega0)
+        )
+    return np.where(np.isfinite(phase), phase, 0.0)
 
 
 def gdd_fs2(material: str, thickness_mm: float, wavelength_nm: float) -> float:

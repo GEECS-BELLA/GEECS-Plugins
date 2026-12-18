@@ -401,6 +401,11 @@ def frog_ptycho(
     field, overlap, notes_direction = _on_reference_branch(
         result.field, dt, frame, spec
     )
+    # The retrieved trace the figure sets beside the measured one: of the
+    # field as retrieved, before any correction (a window's GDD would make
+    # the two disagree for no fault of the retrieval). Either branch gives it.
+    retrieved_trace = shg_frog.shg_trace(field)
+    retrieved_trace = retrieved_trace / max(float(retrieved_trace.max()), 1e-300)
     field = _corrected(field, dt, carrier, spec, transfer)
 
     # Put the pulse's peak at the window's centre and its phase to zero
@@ -480,6 +485,8 @@ def frog_ptycho(
         # Last, so the sidecar's first six columns keep the legacy layout
         # the frog_spectral_phase recipes read by position.
         "power_tw_per_j": lineout(power_tw_per_j, time_axis, "TW/J"),
+        # 2D, so the sidecar and the tables (1D columns) never carry it.
+        "retrieved_trace": trace.replace(data=retrieved_trace),
     }
     return Measurement(
         scalars=scalars,

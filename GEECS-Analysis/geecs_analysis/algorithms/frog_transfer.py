@@ -82,23 +82,34 @@ def _branch_signs(
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Per shot the measured phase's sign agreeing best with the median difference.
 
-    Returns the signs and the detrended differences taken with them.
+    Returns the signs and the detrended differences taken with them, NaN
+    where either shot's phase is undefined (so every statistic over shots
+    skips those samples, never counts them as zero).
     """
 
-    def difference(sign: float, i: int) -> NDArray[np.float64]:
+    def difference(
+        sign: float, i: int, consensus: NDArray[np.float64]
+    ) -> NDArray[np.float64]:
+        # Constant and linear parts taken off against the consensus over the
+        # shot's own samples, so a shot defined on part of the band lines up
+        # with the others instead of carrying its own linear fit's offset.
         pa, ok = phases_a[i]
-        return _detrended(pa - sign * phases_b[i], omega, weight * ok)
+        raw = pa - sign * phases_b[i]
+        offset = (raw - consensus) - _detrended(raw - consensus, omega, weight * ok)
+        return np.where(ok, raw - offset, np.nan)
 
     signs = np.ones(len(phases_a))
-    for _ in range(3):
-        median = np.median([difference(s, i) for i, s in enumerate(signs)], axis=0)
+    consensus = np.zeros_like(omega)
+    for _ in range(4):
+        diffs = [difference(s, i, consensus) for i, s in enumerate(signs)]
+        consensus = np.nan_to_num(np.nanmedian(diffs, axis=0))
         for i in range(len(signs)):
             misfit = [
-                np.sum(weight * phases_a[i][1] * (difference(s, i) - median) ** 2)
+                np.nansum(weight * (difference(s, i, consensus) - consensus) ** 2)
                 for s in (1.0, -1.0)
             ]
             signs[i] = 1.0 if misfit[0] <= misfit[1] else -1.0
-    return signs, np.array([difference(s, i) for i, s in enumerate(signs)])
+    return signs, np.array([difference(s, i, consensus) for i, s in enumerate(signs)])
 
 
 def transfer(
@@ -174,8 +185,13 @@ def transfer(
         raise ValueError("no shot has a phase over the band from both FROGs")
 
     signs, diffs = _branch_signs(phases_a, phases_b, omega, weight)
-    phase = _detrended(np.mean(diffs, axis=0), omega, weight)
-    spread = np.std(diffs, axis=0)
+    counted = np.isfinite(diffs).sum(axis=0)
+    if np.any(counted == 0):
+        raise ValueError(
+            "a wavelength of the band has no shot with both phases defined"
+        )
+    phase = _detrended(np.nanmean(diffs, axis=0), omega, weight)
+    spread = np.nanstd(diffs, axis=0)
     rms = float(np.sqrt(np.sum(weight * spread**2) / np.sum(weight)))
     order = np.argsort(lam)
     return Transfer(
