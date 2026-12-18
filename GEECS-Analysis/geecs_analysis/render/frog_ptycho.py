@@ -144,8 +144,16 @@ def _draw_lineout(ax: Axes, intensity, phase, xlabel: str) -> None:
 
 
 def _retrieved_trace(result: Measurement):
-    """The spectrogram of the field the temporal lineouts describe, peak-normalised."""
+    """The retrieval's own trace, peak-normalised: the measure's extra, else rebuilt.
+
+    The extra is the trace of the field as retrieved, before a window or a
+    transfer table changed it; a measurement without it (written before
+    the extra existed) is rebuilt from the temporal lineouts.
+    """
     import numpy as np
+
+    if "retrieved_trace" in result.extras:
+        return np.asarray(result.extras["retrieved_trace"].data)
 
     from geecs_analysis.algorithms import shg_frog
 

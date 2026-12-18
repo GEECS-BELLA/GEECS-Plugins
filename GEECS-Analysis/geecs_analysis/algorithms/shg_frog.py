@@ -60,6 +60,22 @@ def to_frequency(field: object) -> NDArray[np.complex128]:
     )
 
 
+def physical_time(field: object) -> NDArray[np.complex128]:
+    """The field in physical time: sample ``t`` takes the field's ``-t``.
+
+    The spectral phase here is in the grating model's convention,
+    ``+omega * path / c`` (glass positive GDD, a grating pair negative),
+    while :func:`to_time` synthesises with ``exp(+i omega t)``. With one
+    spectrum, the physical pulse ``∫ S(w) exp(-i w t) dw`` is that field at
+    ``-t``: positive TOD puts its satellites after the main peak, and a positive-GDD pulse
+    sweeps red to blue. Only the temporal outputs need it; every scalar and
+    the spectrum are the same either way.
+    """
+    field = np.asarray(field)
+    n = field.shape[-1]
+    return field[..., (2 * (n // 2) - np.arange(n)) % n]
+
+
 def to_time(spectral: object) -> NDArray[np.complex128]:
     """Centred inverse transform, frequency to time."""
     return np.fft.fftshift(

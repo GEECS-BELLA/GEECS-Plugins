@@ -82,7 +82,11 @@ SCALARS = (
     "delay_asymmetry",
     "edge_fraction",
     "direction_overlap",
+    "direction_referenced",
 )
+
+#: Window materials the measure can remove (``algorithms.dispersion``).
+WindowMaterial = Literal["MgF2_o", "MgF2_e", "fused_silica", "sapphire_o", "BK7"]
 
 
 class FrogPtychoSpec(MeasureSpec):
@@ -114,6 +118,11 @@ class FrogPtychoSpec(MeasureSpec):
             "How decisively the reference picked the branch of the time "
             "ambiguity, 0 to 1: the correlation of the retrieved spectral phase "
             "with the reference over the trusted band; near 0 the direction is a guess"
+        ),
+        "direction_referenced": (
+            "1 when the branch was picked against a reference phase (a compressor "
+            "scan's numbers in the recipe), 0 when by the positive-GDD convention: "
+            "then the sign of every phase order is a convention, not a measurement"
         ),
     }
     iterations: int = Field(
@@ -192,6 +201,47 @@ class FrogPtychoSpec(MeasureSpec):
         description="Compressor TOD per mm of stage reading, fs^3/mm (tod_fs3_per_mm).",
     )
 
+    window_material: Optional[WindowMaterial] = Field(
+        None,
+        description=(
+            "Material of a window between the pulse and the FROG, removed from "
+            "the retrieved pulse after the branch is chosen: the tables, the "
+            "figure and the scalars then describe the pulse before the window. "
+            "MgF2_o is a c-cut MgF2 window."
+        ),
+    )
+    window_thickness_mm: float = Field(
+        0.0, ge=0, description="Thickness of that window, mm."
+    )
+    transfer: Optional[str] = Field(
+        None,
+        description=(
+            "Input key of a transfer table (columns wavelength_nm, phase_rad and, "
+            "optionally, amplitude_ratio): the static difference between this "
+            "FROG's pulse and the one wanted (the in-vacuum pulse), added to each "
+            "shot after the branch and any window. The frog_transfer tool makes "
+            "it from a scan both FROGs recorded."
+        ),
+    )
+    transfer_spectrum: bool = Field(
+        False,
+        description=(
+            "Also multiply the spectral amplitude by the table's amplitude_ratio, "
+            "so the pulse takes the wanted spectrum's shape, not this FROG's."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _window_has_both(self) -> "FrogPtychoSpec":
+        """A window needs both its material and a thickness."""
+        if (self.window_material is None) != (self.window_thickness_mm == 0.0):
+            raise ValueError(
+                "window_material and window_thickness_mm go together: set both, or neither"
+            )
+        if self.transfer_spectrum and self.transfer is None:
+            raise ValueError("transfer_spectrum needs a transfer table")
+        return self
+
     @model_validator(mode="after")
     def _drift_needs_a_rate(self) -> "FrogPtychoSpec":
         """A stage column with no rate would drift nothing; refuse it."""
@@ -201,6 +251,16 @@ class FrogPtychoSpec(MeasureSpec):
                 "of stage (the frog_compressor summary reports it)"
             )
         return self
+
+    @property
+    def referenced(self) -> bool:
+        """Whether a reference phase is set (else the positive-GDD convention)."""
+        return (
+            any(
+                (self.reference_gdd_fs2, self.reference_tod_fs3, self.reference_fod_fs4)
+            )
+            or self.stage_column is not None
+        )
 
     def reference(self, stage_mm: Optional[float]) -> tuple[float, float, float]:
         """The reference phase's orders 2..4 at a stage reading (fs^2, fs^3, fs^4).
@@ -217,7 +277,7 @@ class FrogPtychoSpec(MeasureSpec):
         return orders if any(orders) else (1.0, 0.0, 0.0)
 
     def emitted_scalars(self) -> frozenset[str]:
-        """Every retrieval emits the same nine scalars."""
+        """Every retrieval emits the same ten scalars."""
         return frozenset(SCALARS)
 
 
@@ -251,16 +311,67 @@ def _on_reference_branch(
     return field, overlap, notes
 
 
+def _corrected(
+    field: NDArray[np.complex128],
+    dt: float,
+    carrier: float,
+    spec: FrogPtychoSpec,
+    transfer: Optional[Table],
+) -> NDArray[np.complex128]:
+    """The field with the window removed and the transfer table applied.
+
+    Both act on the spectrum in the spectral phase's convention: the window
+    added ``+n omega L / c`` (constant and linear parts aside), so it is
+    taken off; the table holds wanted minus measured, so it is added. Off
+    the table's wavelengths its first and last rows hold.
+    """
+    import numpy as np
+
+    from geecs_analysis.algorithms import dispersion, shg_frog
+
+    if spec.window_material is None and transfer is None:
+        return field
+    omega = carrier + shg_frog.frequency_grid(len(field), dt)
+    spectral = shg_frog.to_frequency(field)
+    if spec.window_material is not None:
+        spectral = spectral * np.exp(
+            -1j
+            * dispersion.window_phase(
+                spec.window_material, spec.window_thickness_mm, omega, carrier
+            )
+        )
+    if transfer is not None:
+        wavelength = 2.0 * np.pi * shg_frog.C_LIGHT * 1e-6 / omega
+        rows = transfer.floats("wavelength_nm")
+        order = np.argsort(rows)
+        rows = rows[order]
+        phase = np.interp(wavelength, rows, transfer.floats("phase_rad")[order])
+        spectral = spectral * np.exp(1j * phase)
+        if spec.transfer_spectrum:
+            if "amplitude_ratio" not in transfer.columns:
+                raise ValueError(
+                    "transfer_spectrum: the transfer table has no amplitude_ratio column"
+                )
+            spectral = spectral * np.interp(
+                wavelength, rows, transfer.floats("amplitude_ratio")[order]
+            )
+    return shg_frog.to_time(spectral)
+
+
 @measure(
     FrogPtychoSpec,
     ndim={2},
-    tables=("spectrum",),
+    tables=("spectrum", "transfer"),
     sidecar="retrieved_lineouts",
     analysis_tables=ANALYSIS_TABLES,
     shot_scalars=(STAGE_COLUMN,),
 )
 def frog_ptycho(
-    frame: Frame, spec: FrogPtychoSpec, *, spectrum: Optional[Table] = None
+    frame: Frame,
+    spec: FrogPtychoSpec,
+    *,
+    spectrum: Optional[Table] = None,
+    transfer: Optional[Table] = None,
 ) -> Measurement:
     """Retrieve the pulse; return the measured trace with the retrieval's scalars and lineouts."""
     import numpy as np
@@ -290,16 +401,24 @@ def frog_ptycho(
     field, overlap, notes_direction = _on_reference_branch(
         result.field, dt, frame, spec
     )
+    # The retrieved trace the figure sets beside the measured one: of the
+    # field as retrieved, before any correction (a window's GDD would make
+    # the two disagree for no fault of the retrieval). Either branch gives it.
+    retrieved_trace = shg_frog.shg_trace(field)
+    retrieved_trace = retrieved_trace / max(float(retrieved_trace.max()), 1e-300)
+    field = _corrected(field, dt, carrier, spec, transfer)
 
     # Put the pulse's peak at the window's centre and its phase to zero
     # there: arrival time and absolute phase are not physics.
     field = np.roll(field, n // 2 - int(np.argmax(np.abs(field))))
     field = field * np.exp(-1j * np.angle(field[n // 2]))
     time = shg_frog.time_grid(n, dt)
-    temporal_intensity = np.abs(field) ** 2
+    # The temporal outputs are in physical time: the field run backwards.
+    physical = shg_frog.physical_time(field)
+    temporal_intensity = np.abs(physical) ** 2
     temporal_intensity = temporal_intensity / temporal_intensity.max()
-    temporal_phase = np.unwrap(np.angle(field))
-    power = np.abs(field) ** 2
+    temporal_phase = np.unwrap(np.angle(physical))
+    power = np.abs(physical) ** 2
     # Power per joule of pulse energy, TW/J: 1e3 |E|^2 / sum|E|^2 dt (fs).
     power_tw_per_j = 1e3 * power / max(float(power.sum()) * dt, 1e-300)
 
@@ -323,6 +442,7 @@ def frog_ptycho(
         "delay_asymmetry": shg_frog.delay_asymmetry(measured)[0],
         "edge_fraction": shg_frog.edge_fraction(field),
         "direction_overlap": abs(overlap),
+        "direction_referenced": float(spec.referenced),
     }
     notes = tuple(notes_direction) + tuple(
         f"{key} is undefined for this retrieval"
@@ -365,6 +485,8 @@ def frog_ptycho(
         # Last, so the sidecar's first six columns keep the legacy layout
         # the frog_spectral_phase recipes read by position.
         "power_tw_per_j": lineout(power_tw_per_j, time_axis, "TW/J"),
+        # 2D, so the sidecar and the tables (1D columns) never carry it.
+        "retrieved_trace": trace.replace(data=retrieved_trace),
     }
     return Measurement(
         scalars=scalars,

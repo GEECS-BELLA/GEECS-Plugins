@@ -303,7 +303,9 @@ def test_the_measure_emits_its_declared_scalars_and_lineouts(measured):
         "power_tw_per_j",
         "spectral_intensity",
         "spectral_phase",
+        "retrieved_trace",
     }
+    assert result.extras["retrieved_trace"].data.shape == (64, 64)
     assert result.extras["temporal_intensity"].axes[0].unit == "fs"
     # TW/J against time: integrates to 1 J (1e3 TW fs), peaks at the scalar
     power = result.extras["power_tw_per_j"]
@@ -585,3 +587,249 @@ def test_the_overlap_judges_the_main_lobe_past_a_dip_or_a_spike():
         assert shg_frog.phase_overlap(
             field, dt, (1500.0,), floor=0.05
         ) == pytest.approx(1.0, abs=1e-6)
+
+
+# ------------------------------------------- the pulse before the FROG's optics
+
+
+def _retrieved_gdd(phi2, inputs=None, **options):
+    """Retrieve a synthetic shot; the fitted GDD of its spectral table, fs²."""
+    n, bin_delay = 64, 4
+    dt = bin_delay * CALIBRATION["delay_fs_per_pixel"]
+    field, _ = synth.pulse(n, dt, 30.0, phi2=phi2)
+    recipe = Analysis(
+        steps=(FrogGridSpec(n=n, bin_delay=bin_delay, **CALIBRATION),),
+        measure=FrogPtychoSpec(iterations=80, **options),
+    )
+    result = analyze(Frame.from_array(_camera(field, dt)), recipe, inputs=inputs or {})
+    phase = result.extras["spectral_phase"]
+    omega = 2e-6 * np.pi * shg_frog.C_LIGHT / phase.axes[0].values
+    lit = result.extras["spectral_intensity"].data > 0.05
+    return 2.0 * np.polyfit(omega[lit], np.asarray(phase.data)[lit], 2)[0], result
+
+
+def test_the_sellmeier_indices_give_the_published_dispersion():
+    from geecs_analysis.algorithms import dispersion
+
+    assert float(dispersion.refractive_index("fused_silica", 0.8)) == pytest.approx(
+        1.45332, abs=1e-5
+    )
+    assert dispersion.gdd_fs2("fused_silica", 1.0, 800.0) == pytest.approx(
+        36.16, abs=0.05
+    )
+    assert dispersion.gdd_fs2("BK7", 1.0, 800.0) == pytest.approx(44.65, abs=0.05)
+    assert dispersion.gdd_fs2("MgF2_o", 1.0, 800.0) == pytest.approx(19.8, abs=0.1)
+    with pytest.raises(ValueError, match="unknown material"):
+        dispersion.refractive_index("unobtainium", 0.8)
+
+
+def test_the_window_phase_keeps_only_second_and_higher_orders():
+    from geecs_analysis.algorithms import dispersion
+
+    omega0 = 2.0 * np.pi * 0.299792458e3 / 805.0
+    omega = omega0 + np.linspace(-0.1, 0.1, 201)
+    phase = dispersion.window_phase("MgF2_o", 12.7, omega, omega0)
+    fit = np.polyfit(omega - omega0, phase, 4)
+    assert abs(fit[-1]) < 1e-6 and abs(fit[-2]) < 1e-3  # no constant, no delay
+    assert 2.0 * fit[-3] == pytest.approx(
+        dispersion.gdd_fs2("MgF2_o", 12.7, 805.0), rel=1e-3
+    )
+
+
+def test_removing_a_window_takes_its_gdd_off_the_pulse():
+    """At the FROG the pulse carries the window's GDD; the measure reports it without."""
+    from geecs_analysis.algorithms import dispersion
+
+    window = dispersion.gdd_fs2("fused_silica", 10.0, 807.5)  # ~362 fs²
+    at_frog, _ = _retrieved_gdd(600.0, reference_gdd_fs2=1.0)
+    before, _ = _retrieved_gdd(
+        600.0,
+        reference_gdd_fs2=1.0,
+        window_material="fused_silica",
+        window_thickness_mm=10.0,
+    )
+    assert at_frog == pytest.approx(600.0, rel=0.1)
+    assert before == pytest.approx(at_frog - window, abs=15.0)
+
+
+def test_a_transfer_table_adds_its_phase_and_optionally_its_spectrum():
+    from geecs_data_utils.tables import Table
+
+    lam = np.linspace(700.0, 920.0, 221)
+    omega = 2e-6 * np.pi * shg_frog.C_LIGHT / lam
+    omega0 = 2e-6 * np.pi * shg_frog.C_LIGHT / 807.5
+    extra = 0.5 * 200.0 * (omega - omega0) ** 2  # +200 fs² wanted minus measured
+    ratio = np.exp(-(((lam - 790.0) / 15.0) ** 2))
+    table = Table(
+        columns=("wavelength_nm", "phase_rad", "amplitude_ratio"),
+        rows=[(f"{a}", f"{b}", f"{c}") for a, b, c in zip(lam, extra, ratio)],
+    )
+    plain, _ = _retrieved_gdd(600.0, reference_gdd_fs2=1.0)
+    shifted, result = _retrieved_gdd(
+        600.0, {"xfer": table}, reference_gdd_fs2=1.0, transfer="xfer"
+    )
+    assert shifted == pytest.approx(plain + 200.0, abs=15.0)
+    _, shaped = _retrieved_gdd(
+        600.0,
+        {"xfer": table},
+        reference_gdd_fs2=1.0,
+        transfer="xfer",
+        transfer_spectrum=True,
+    )
+    # the spectrum takes the ratio's shape: its centre moves toward 790 nm
+    assert (
+        shaped.scalars["centre_wavelength"] < result.scalars["centre_wavelength"] - 5.0
+    )
+    with pytest.raises(ValueError, match="transfer_spectrum needs"):
+        FrogPtychoSpec(transfer_spectrum=True)
+    with pytest.raises(ValueError, match="go together"):
+        FrogPtychoSpec(window_material="MgF2_o")
+
+
+def test_the_flag_says_whether_a_reference_picked_the_branch():
+    assert FrogPtychoSpec().referenced is False
+    assert FrogPtychoSpec(reference_tod_fs3=-2600.0).referenced is True
+    _, convention = _retrieved_gdd(600.0)
+    _, referenced = _retrieved_gdd(600.0, reference_gdd_fs2=1.0)
+    assert convention.scalars["direction_referenced"] == 0.0
+    assert referenced.scalars["direction_referenced"] == 1.0
+
+
+def test_the_temporal_outputs_are_in_physical_time():
+    """Positive TOD (the grating model's convention) puts its satellites after the peak."""
+    n, dt = 512, 2.0
+    omega = shg_frog.frequency_grid(n, dt)
+    time = shg_frog.time_grid(n, dt)
+    spectral = np.exp(-((omega / 0.04) ** 2)) * np.exp(1j * 3e5 / 6.0 * omega**3)
+    power = np.abs(shg_frog.physical_time(shg_frog.to_time(spectral))) ** 2
+    peak = time[np.argmax(power)]
+    assert np.sum((time - peak) * power) / np.sum(power) > 5.0
+    assert shg_frog.physical_time(time.astype(complex)).real[1:] == pytest.approx(
+        -time[1:]
+    )
+
+
+def _paired_shots(rng, flip=(), shots=40):
+    """Two FROGs' spectra: a common shot-to-shot phase, a static difference, noise."""
+    from geecs_analysis.algorithms.frog_transfer import Spectrum
+
+    lam = np.linspace(760.0, 850.0, 300)
+    x = 2e-6 * np.pi * shg_frog.C_LIGHT / lam - 2e-6 * np.pi * shg_frog.C_LIGHT / 805.0
+    static = 0.5 * 150.0 * x**2 + 3000.0 / 6.0 * x**3
+    intensity = np.exp(-(((lam - 805.0) / 18.0) ** 2))
+    wanted, measured = [], []
+    for i in range(shots):
+        common = 0.5 * rng.normal(0, 60) * x**2 + rng.normal(0, 800) / 6.0 * x**3
+        b = (
+            common
+            + rng.normal(0, 0.01, lam.size)
+            + rng.normal()
+            + rng.normal() * x * 50
+        )
+        a = (
+            common
+            + static
+            + rng.normal(0, 0.01, lam.size)
+            + rng.normal()
+            + rng.normal() * x * 50
+        )
+        measured.append(Spectrum(lam, intensity, -b if i in flip else b))
+        wanted.append(Spectrum(lam, intensity, a))
+    return wanted, measured, lam, x, static
+
+
+def test_the_transfer_recovers_the_static_difference_and_the_flipped_shots():
+    from geecs_analysis.algorithms.frog_transfer import transfer
+
+    wanted, measured, lam, x, static = _paired_shots(
+        np.random.default_rng(3), flip=(4, 17)
+    )
+    result = transfer(wanted, measured)
+    assert result.shots == 40 and result.flipped == 2
+    truth = np.interp(result.wavelength_nm, lam, static)
+    omega = 2e-6 * np.pi * shg_frog.C_LIGHT / result.wavelength_nm
+    a = np.vstack([np.ones_like(omega), omega]).T
+    truth = (
+        truth - a @ np.linalg.lstsq(a, truth, rcond=None)[0]
+    )  # its linear part is not physics
+    phase = result.phase_rad - a @ np.linalg.lstsq(a, result.phase_rad, rcond=None)[0]
+    assert np.max(np.abs(phase - truth)) < 0.02
+    assert result.rms_rad < 0.03
+    assert np.allclose(result.amplitude_ratio, 1.0, atol=1e-6)
+
+
+def test_the_transfer_refuses_unpaired_or_disjoint_spectra():
+    from geecs_analysis.algorithms.frog_transfer import Spectrum, transfer
+
+    lam = np.linspace(700, 720, 50)
+    near = Spectrum(lam, np.ones(50), np.zeros(50))
+    far = Spectrum(lam + 200, np.ones(50), np.zeros(50))
+    with pytest.raises(ValueError, match="same, nonzero"):
+        transfer([near], [])
+    with pytest.raises(ValueError):
+        transfer([near], [far])
+
+
+def test_a_window_on_a_fine_delay_grid_gives_no_nan():
+    """The grid's far edge reaches the Sellmeier pole; the phase there is 0, not NaN."""
+    from geecs_analysis.algorithms import dispersion
+
+    n, dt, carrier = 256, 1.40, 2e-6 * np.pi * shg_frog.C_LIGHT / 807.5
+    omega = carrier + shg_frog.frequency_grid(n, dt)
+    for material in dispersion.SELLMEIER:
+        assert np.all(
+            np.isfinite(dispersion.window_phase(material, 12.7, omega, carrier))
+        )
+    calibration = {**CALIBRATION, "delay_fs_per_pixel": 1.40}
+    field, _ = synth.pulse(64, 1.40, 30.0, phi2=300.0)
+    recipe = Analysis(
+        steps=(FrogGridSpec(n=64, bin_delay=1, **calibration),),
+        measure=FrogPtychoSpec(
+            iterations=40, window_material="fused_silica", window_thickness_mm=5.0
+        ),
+    )
+    result = analyze(Frame.from_array(_camera(field, 1.40, **calibration)), recipe)
+    for key in ("temporal_fwhm", "tw_per_joule", "spectral_fwhm", "edge_fraction"):
+        assert np.isfinite(result.scalars[key]), key
+
+
+def test_the_retrieved_trace_is_the_retrieval_not_the_corrected_pulse():
+    _, plain = _retrieved_gdd(600.0, reference_gdd_fs2=1.0)
+    _, windowed = _retrieved_gdd(
+        600.0,
+        reference_gdd_fs2=1.0,
+        window_material="fused_silica",
+        window_thickness_mm=10.0,
+    )
+    a = plain.extras["retrieved_trace"].data
+    b = windowed.extras["retrieved_trace"].data
+    assert np.max(np.abs(a - b)) < 1e-12  # same retrieval, the window aside
+    assert shg_frog.frog_error(plain.frame.data, a) < 0.02
+
+
+def test_every_window_material_the_spec_names_has_an_index():
+    from typing import get_args
+
+    from geecs_analysis.algorithms.dispersion import SELLMEIER
+    from geecs_analysis.measures.frog_ptycho import WindowMaterial
+
+    assert set(get_args(WindowMaterial)) == set(SELLMEIER)
+
+
+def test_undefined_phase_samples_do_not_bias_the_transfer():
+    from geecs_analysis.algorithms.frog_transfer import Spectrum, transfer
+
+    rng = np.random.default_rng(5)
+    wanted, measured, lam, x, static = _paired_shots(rng, shots=20)
+    for i in range(6):  # their phase undefined below 785 nm, inside the band
+        p = measured[i].phase.copy()
+        p[lam < 785.0] = np.nan
+        measured[i] = Spectrum(lam, measured[i].intensity, p)
+    result = transfer(wanted, measured)
+    truth = np.interp(result.wavelength_nm, lam, static)
+    omega = 2e-6 * np.pi * shg_frog.C_LIGHT / result.wavelength_nm
+    a = np.vstack([np.ones_like(omega), omega]).T
+    truth = truth - a @ np.linalg.lstsq(a, truth, rcond=None)[0]
+    phase = result.phase_rad - a @ np.linalg.lstsq(a, result.phase_rad, rcond=None)[0]
+    assert np.max(np.abs(phase - truth)) < 0.02
+    assert result.flipped == 0
