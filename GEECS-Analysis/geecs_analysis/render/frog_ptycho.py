@@ -13,6 +13,11 @@ Four panels from what the ``frog_ptycho`` measure returns:
   so the range over which a phase means something is on the figure;
 - a text box with the scalars.
 
+When the recipe corrects the pulse (a window, a transfer table), the
+corrected pulse is drawn over the retrieved one in the lineout panels,
+dashed in blue, and its numbers join the text box; the retrieved trace
+stays the retrieval's own, so it still checks against the measured one.
+
 A bin average keeps no extras (``engine.average``), so it is drawn as the
 measured trace and the numbers alone. Both traces are zoomed onto the
 lit part of the grid.
@@ -23,7 +28,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import TYPE_CHECKING
 
-from geecs_analysis.measures.frog_ptycho import DIRECTION_FLOOR
+from geecs_analysis.measures.frog_ptycho import CORRECTED_SUFFIX, DIRECTION_FLOOR
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -41,6 +46,8 @@ PHASE_FLOOR = 1e-3
 TRUST_FLOOR = DIRECTION_FLOOR
 #: The zoom keeps rows and columns whose marginal reaches this fraction of its peak.
 ZOOM_FLOOR = 1e-3
+#: The corrected pulse's colour (the retrieved one is black, its phase red).
+CORRECTED_COLOUR = "tab:blue"
 #: The extras the retrieval panels need.
 LINEOUTS = (
     "temporal_intensity",
@@ -57,8 +64,16 @@ def _numbers(result: Measurement) -> str:
         value = s.get(key, float("nan"))
         return "n/a" if value != value else f"{value:.{digits}f}{unit}"
 
+    lines = []
+    if f"temporal_fwhm{CORRECTED_SUFFIX}" in s:
+        c = CORRECTED_SUFFIX
+        lines = [
+            f"corrected: FWHM {show('temporal_fwhm' + c, ' fs', 1)}   "
+            f"{show('tw_per_joule' + c, ' TW/J', 2)}",
+        ]
     return "\n".join(
-        [
+        lines
+        + [
             f"FWHM {show('temporal_fwhm', ' fs', 1)}   {show('tw_per_joule', ' TW/J', 2)}",
             f"G {show('frog_error', '', 4)}   asym {show('delay_asymmetry', '', 4)}",
             f"centre {show('centre_wavelength', ' nm', 1)}   "
@@ -110,7 +125,8 @@ def _draw_trace(ax: Axes, data: object, result: Measurement, style: FigureSpec, 
     ax.set_title(title, fontsize="small")
 
 
-def _draw_lineout(ax: Axes, intensity, phase, xlabel: str) -> None:
+def _draw_lineout(ax: Axes, intensity, phase, xlabel: str, corrected=None) -> None:
+    """One pulse's intensity and phase; ``corrected`` an (intensity, phase) pair drawn over it."""
     import numpy as np
 
     x = intensity.axes[0].values
@@ -135,6 +151,26 @@ def _draw_lineout(ax: Axes, intensity, phase, xlabel: str) -> None:
     solid = np.where(trusted, values, np.nan)
     twin.plot(x, faint, color="tab:red", linewidth=0.8, linestyle=":", alpha=0.7)
     twin.plot(x, solid, color="tab:red", linewidth=1.2)
+    if corrected is not None:
+        c_y = np.asarray(corrected[0].data, dtype=float)
+        c_peak = max(float(c_y.max()), 1e-300)
+        ax.plot(x, c_y, color=CORRECTED_COLOUR, linewidth=1, linestyle="--")
+        c_solid = np.where(
+            c_y >= TRUST_FLOOR * c_peak,
+            np.asarray(corrected[1].data, dtype=float),
+            np.nan,
+        )
+        twin.plot(x, c_solid, color=CORRECTED_COLOUR, linewidth=1.2, linestyle="--")
+        solid = np.concatenate([solid, c_solid])
+        ax.legend(
+            handles=[
+                ax.lines[0],
+                ax.lines[-1],
+            ],
+            labels=["as retrieved", "corrected"],
+            fontsize="x-small",
+            loc="upper right",
+        )
     finite = solid[np.isfinite(solid)]
     if finite.size:
         low, high = float(finite.min()), float(finite.max())
@@ -190,18 +226,21 @@ def figure(result: Measurement, style: FigureSpec) -> Figure:
         (measured_ax, retrieved_ax), (time_ax, spectrum_ax) = fig.subplots(2, 2)
         _draw_trace(measured_ax, result.frame.data, result, style, "measured")
         _draw_trace(retrieved_ax, _retrieved_trace(result), result, style, "retrieved")
-        _draw_lineout(
-            time_ax,
-            result.extras["temporal_intensity"],
-            result.extras["temporal_phase"],
-            "time (fs)",
-        )
-        _draw_lineout(
-            spectrum_ax,
-            result.extras["spectral_intensity"],
-            result.extras["spectral_phase"],
-            "wavelength (nm)",
-        )
+        for ax, kind, xlabel in (
+            (time_ax, "temporal", "time (fs)"),
+            (spectrum_ax, "spectral", "wavelength (nm)"),
+        ):
+            keys = (f"{kind}_intensity", f"{kind}_phase")
+            corrected = tuple(
+                result.extras.get(f"{key}{CORRECTED_SUFFIX}") for key in keys
+            )
+            _draw_lineout(
+                ax,
+                result.extras[keys[0]],
+                result.extras[keys[1]],
+                xlabel,
+                corrected if all(c is not None for c in corrected) else None,
+            )
         text_ax = retrieved_ax
     text_ax.text(
         0.02,

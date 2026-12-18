@@ -593,7 +593,10 @@ def test_the_overlap_judges_the_main_lobe_past_a_dip_or_a_spike():
 
 
 def _retrieved_gdd(phi2, inputs=None, **options):
-    """Retrieve a synthetic shot; the fitted GDD of its spectral table, fs²."""
+    """Retrieve a synthetic shot; the fitted GDD of its spectral lineout, fs².
+
+    The corrected pulse's when the recipe corrects, else the retrieved one's.
+    """
     n, bin_delay = 64, 4
     dt = bin_delay * CALIBRATION["delay_fs_per_pixel"]
     field, _ = synth.pulse(n, dt, 30.0, phi2=phi2)
@@ -602,9 +605,10 @@ def _retrieved_gdd(phi2, inputs=None, **options):
         measure=FrogPtychoSpec(iterations=80, **options),
     )
     result = analyze(Frame.from_array(_camera(field, dt)), recipe, inputs=inputs or {})
-    phase = result.extras["spectral_phase"]
+    suffix = "_corrected" if recipe.measure.corrects else ""
+    phase = result.extras[f"spectral_phase{suffix}"]
     omega = 2e-6 * np.pi * shg_frog.C_LIGHT / phase.axes[0].values
-    lit = result.extras["spectral_intensity"].data > 0.05
+    lit = result.extras[f"spectral_intensity{suffix}"].data > 0.05
     return 2.0 * np.polyfit(omega[lit], np.asarray(phase.data)[lit], 2)[0], result
 
 
@@ -678,7 +682,8 @@ def test_a_transfer_table_adds_its_phase_and_optionally_its_spectrum():
     )
     # the spectrum takes the ratio's shape: its centre moves toward 790 nm
     assert (
-        shaped.scalars["centre_wavelength"] < result.scalars["centre_wavelength"] - 5.0
+        shaped.scalars["centre_wavelength_corrected"]
+        < result.scalars["centre_wavelength_corrected"] - 5.0
     )
     with pytest.raises(ValueError, match="transfer_spectrum needs"):
         FrogPtychoSpec(transfer_spectrum=True)
@@ -790,7 +795,7 @@ def test_a_window_on_a_fine_delay_grid_gives_no_nan():
     )
     result = analyze(Frame.from_array(_camera(field, 1.40, **calibration)), recipe)
     for key in ("temporal_fwhm", "tw_per_joule", "spectral_fwhm", "edge_fraction"):
-        assert np.isfinite(result.scalars[key]), key
+        assert np.isfinite(result.scalars[f"{key}_corrected"]), key
 
 
 def test_the_retrieved_trace_is_the_retrieval_not_the_corrected_pulse():
@@ -805,6 +810,34 @@ def test_the_retrieved_trace_is_the_retrieval_not_the_corrected_pulse():
     b = windowed.extras["retrieved_trace"].data
     assert np.max(np.abs(a - b)) < 1e-12  # same retrieval, the window aside
     assert shg_frog.frog_error(plain.frame.data, a) < 0.02
+
+
+def test_a_correction_adds_the_corrected_pulse_beside_the_retrieved_one():
+    """The plain outputs stay the retrieval; the corrected pulse has its own keys."""
+    from geecs_analysis.measures.frog_ptycho import CORRECTED, SCALARS
+
+    _, plain = _retrieved_gdd(600.0, reference_gdd_fs2=1.0)
+    _, windowed = _retrieved_gdd(
+        600.0,
+        reference_gdd_fs2=1.0,
+        window_material="fused_silica",
+        window_thickness_mm=10.0,
+    )
+    corrected = {f"{key}_corrected" for key in CORRECTED}
+    assert set(plain.scalars) == set(SCALARS)
+    assert set(windowed.scalars) == set(SCALARS) | corrected
+    spec = FrogPtychoSpec(window_material="MgF2_o", window_thickness_mm=12.7)
+    assert spec.emitted_scalars() == set(windowed.scalars)
+    assert FrogPtychoSpec().emitted_scalars() == set(plain.scalars)
+    for key in SCALARS:  # the retrieval is untouched by the window
+        assert windowed.scalars[key] == plain.scalars[key], key
+    for key in plain.extras:
+        np.testing.assert_array_equal(windowed.extras[key].data, plain.extras[key].data)
+    assert set(windowed.extras) - set(plain.extras) == {
+        f"{key}_corrected" for key in plain.extras if key != "retrieved_trace"
+    }
+    # the window's GDD shortens a positively chirped pulse
+    assert windowed.scalars["temporal_fwhm_corrected"] < plain.scalars["temporal_fwhm"]
 
 
 def test_every_window_material_the_spec_names_has_an_index():

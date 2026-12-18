@@ -21,15 +21,20 @@ MEASURES = [item.spec for item in measure_definitions()]
 
 
 def _option_variants(spec):
-    """The spec at its defaults, plus once per boolean option switched on.
+    """The spec at its defaults, plus once per boolean option switched on
+    and once per optional input key set (``frog_ptycho``'s ``transfer``).
 
     ``model_construct`` skips validation so a spec with a required field
     (haso's ``sensor_config``) still lists its keys.
     """
+    from typing import Optional
+
     yield spec.model_construct()
     for name, field in spec.model_fields.items():
         if field.annotation is bool:
             yield spec.model_construct(**{name: True})
+        elif field.annotation == Optional[str]:
+            yield spec.model_construct(**{name: "key"})
 
 
 @pytest.mark.parametrize("spec", MEASURES, ids=lambda s: s.__name__)

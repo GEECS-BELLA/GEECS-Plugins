@@ -67,6 +67,7 @@ def document(
     direction: bool = False,
     iterations: int = 30,
     constrained: bool = True,
+    window: bool = False,
 ) -> AnalysisRecipe:
     summaries = [{"kind": "average"}]
     if compressor:
@@ -95,6 +96,11 @@ def document(
                 "iterations": iterations,
                 "spectrum": "spectrum" if constrained else None,
                 **(direction_reference() if direction else {}),
+                **(
+                    {"window_material": "MgF2_o", "window_thickness_mm": 12.7}
+                    if window
+                    else {}
+                ),
             },
             "scan": {"save": True},
             "summaries": summaries,
@@ -214,6 +220,42 @@ def test_every_shot_is_retrieved_and_the_compressor_is_fitted(
     assert sidecar["scalars"]["phi_3_fs3"] == pytest.approx(COEFFS[0], rel=0.2)
     assert sidecar["scalars"]["positions"] == 3
     assert next(analysis.rglob("*summary_frog_compressor*.png")).stat().st_size > 0
+
+
+def test_a_window_writes_the_corrected_pulse_beside_the_retrieved_one(
+    tmp_path, monkeypatch, configs
+):
+    """The plain columns and tables stay the retrieval; the corrected pulse is added."""
+    plain_scan = run(monkeypatch, tmp_path / "plain", document(compressor=False))
+    scan = run(
+        monkeypatch, tmp_path / "window", document(compressor=False, window=True)
+    )
+    plain = pd.read_csv(plain_scan.parent.parent / "analysis" / "s1.txt", sep="\t")
+    rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
+    for key in ("temporal_fwhm", "tw_per_joule", "spectral_fwhm", "edge_fraction"):
+        np.testing.assert_array_equal(rows[f"FROG_{key}"], plain[f"FROG_{key}"])
+        assert rows[f"FROG_{key}_corrected"].notna().all(), key
+    assert not any(c.endswith("_corrected") for c in plain.columns)
+    lineouts = pd.read_csv(shot_table_path(scan / "FROG" / "Scan001_FROG_001.npy", 1, "retrieved_lineouts"), sep="\t")  # fmt: skip
+    assert list(lineouts.columns)[:7] == [
+        "time_fs", "temporal_intensity", "temporal_phase", "wavelength_nm",
+        "spectral_intensity", "spectral_phase", "power_tw_per_j",
+    ]  # fmt: skip
+    assert "spectral_phase_corrected" in lineouts.columns
+    analysis = scan.parent.parent / "analysis" / "Scan001"
+    for folder in ("FROG-spectrum", "FROG-temporal"):
+        assert len(list((analysis / f"{folder}-corrected").glob("*.txt"))) == 6
+        assert not (
+            plain_scan.parent.parent / "analysis" / "Scan001" / f"{folder}-corrected"
+        ).exists()
+    names, _ = read_text_table(
+        sorted((analysis / "FROG-spectrum-corrected").glob("*.txt"))[0]
+    )
+    assert names == (
+        "wavelength [nm]",
+        "spectral_intensity_corrected [norm.]",
+        "spectral_phase_corrected [rad]",
+    )
 
 
 def test_a_noscan_skips_the_fit_and_still_retrieves_every_shot(

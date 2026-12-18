@@ -315,14 +315,23 @@ The spectral phase is in the grating model's convention (`+omega·path/c`:
 glass positive GDD, a grating pair negative), while the FFT synthesises
 time with `exp(+i omega t)`, so the temporal outputs are the field run
 backwards (`shg_frog.physical_time`: positive TOD puts its satellites
-after the main peak). After the branch, two corrections act on the spectrum: a
+after the main peak). After the branch, two corrections may act on the spectrum: a
 window between the pulse and the FROG is removed (`window_material`,
 `window_thickness_mm`; `algorithms.dispersion`'s Sellmeier fits, the
 window's constant and linear phase dropped, since its group delay alone
 would wrap the grid), and a **transfer table** (a `transfer` table input:
 `wavelength_nm`, `phase_rad`, optional `amplitude_ratio` with
 `transfer_spectrum`) adds the static difference to another FROG's pulse
-— a leakage FROG's shots read as the in-vacuum pulse. The figure's
+— a leakage FROG's shots read as the in-vacuum pulse. A correction never
+replaces the retrieved pulse: the plain scalars, lineouts, sidecar
+columns and `-spectrum` / `-temporal` tables are always the pulse as
+retrieved, so a column keeps its meaning when a correction is switched
+on, and a correcting recipe (`FrogPtychoSpec.corrects`) adds the
+corrected pulse beside them — the `CORRECTED` scalars and every lineout
+with a `_corrected` suffix, the `-spectrum-corrected` /
+`-temporal-corrected` tables (`AnalysisTable(optional=True)`: skipped by
+the host when the measurement has none of their columns), and dashed
+blue curves over the retrieved ones in the figure. The figure's
 retrieved trace is the `retrieved_trace` extra (2D, so never in the
 sidecar or the tables): the trace of the field as retrieved, before any
 correction, so it still checks the retrieval against the measured trace.
@@ -331,9 +340,11 @@ recorded (wanted − measured, each shot's constant and linear parts
 removed, the measured FROG's branch per shot the one agreeing with the
 median difference, the count reported); the wanted FROG's branch is
 taken as right, so the table inherits its time direction. ScanAnalysis'
-`tools/frog_transfer.py` is the file edge; the measured recipe must run
-without its `transfer` for the scan a table is made from (else the new
-table is only a residual), and the tool refuses an existing `--out`
+`tools/frog_transfer.py` is the file edge: the wanted FROG's
+`-spectrum-corrected` tables when written (its window removed), the
+measured FROG's `-spectrum` ones (as retrieved, so an older table it
+applies never leaves a residual; the table is applied after any window,
+so the measured recipe carries none); it refuses an existing `--out`
 unless told `--replace`. A window's phase is 0 wherever the Sellmeier
 index is not real (the FROG grid reaches the mid-infrared pole).
 No service and no vendor library: it runs anywhere, ~8 s a shot at

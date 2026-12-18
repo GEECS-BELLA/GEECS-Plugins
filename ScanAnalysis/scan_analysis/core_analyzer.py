@@ -309,6 +309,8 @@ class CoreScanAnalyzer(ScanAnalyzer):
         shot = outcome.loaded_shots[0]
         scan_folder = Path(self.scan_directory)
         for table in tables:
+            if table.absent_from(outcome.measurement.extras):
+                continue
             try:
                 write_analysis_table(
                     outcome.measurement,

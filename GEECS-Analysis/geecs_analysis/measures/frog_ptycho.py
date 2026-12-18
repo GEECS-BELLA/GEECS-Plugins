@@ -24,6 +24,13 @@ each other, not a measurement. ``direction_overlap`` says how decisive the
 choice was; near zero (a nearly compressed pulse against a GDD-only
 reference) the branch is a guess. Every other scalar is the same on
 either branch.
+
+A window between the pulse and the FROG, or a transfer table to another
+FROG's pulse, gives a second pulse, the **corrected** one. Both are kept:
+the plain scalars, extras and tables are the pulse as retrieved, always;
+the corrected pulse adds its own beside them (:data:`CORRECTED`, the
+``_corrected`` keys and the ``-corrected`` tables), so a column never
+changes meaning when a correction is switched on.
 """
 
 from __future__ import annotations
@@ -51,18 +58,37 @@ PHASE_DEFINED = 1e-3
 #: The per-shot tables under ``analysis/ScanNNN/<output><suffix>/``: the
 #: spectrum against wavelength and the pulse against time, each with its
 #: phase, for the Data Portal's rows and a line recipe's waterfall or band.
-ANALYSIS_TABLES = (
-    AnalysisTable(
-        "-spectrum",
-        ("spectral_intensity", "spectral_phase"),
-        undefined_below=(("spectral_phase", "spectral_intensity", PHASE_DEFINED),),
-    ),
-    AnalysisTable(
-        "-temporal",
-        ("power_tw_per_j", "temporal_phase"),
-        undefined_below=(("temporal_phase", "temporal_intensity", PHASE_DEFINED),),
-    ),
-)
+#: The suffix of the corrected pulse's scalars, extras and tables.
+CORRECTED_SUFFIX = "_corrected"
+
+
+def _tables(suffix: str, folder: str, optional: bool) -> tuple[AnalysisTable, ...]:
+    def key(name: str) -> str:
+        return f"{name}{suffix}"
+
+    return (
+        AnalysisTable(
+            f"-spectrum{folder}",
+            (key("spectral_intensity"), key("spectral_phase")),
+            undefined_below=(
+                (key("spectral_phase"), key("spectral_intensity"), PHASE_DEFINED),
+            ),
+            optional=optional,
+        ),
+        AnalysisTable(
+            f"-temporal{folder}",
+            (key("power_tw_per_j"), key("temporal_phase")),
+            undefined_below=(
+                (key("temporal_phase"), key("temporal_intensity"), PHASE_DEFINED),
+            ),
+            optional=optional,
+        ),
+    )
+
+
+#: The as-retrieved pulse's two tables, then the corrected pulse's (written
+#: only when the recipe corrects: a window or a transfer table).
+ANALYSIS_TABLES = _tables("", "", False) + _tables(CORRECTED_SUFFIX, "-corrected", True)
 
 #: The branch is judged over the spectrum at or above this fraction of its
 #: peak: where the phase is trusted (the per-shot figure shades below it).
@@ -83,6 +109,17 @@ SCALARS = (
     "edge_fraction",
     "direction_overlap",
     "direction_referenced",
+)
+
+#: The scalars that describe the pulse itself, and so have a corrected
+#: twin (``<key>_corrected``) when the recipe corrects; the rest describe
+#: the retrieval and the trace, which no correction touches.
+CORRECTED = (
+    "temporal_fwhm",
+    "spectral_fwhm",
+    "tw_per_joule",
+    "centre_wavelength",
+    "edge_fraction",
 )
 
 #: Window materials the measure can remove (``algorithms.dispersion``).
@@ -124,6 +161,10 @@ class FrogPtychoSpec(MeasureSpec):
             "scan's numbers in the recipe), 0 when by the positive-GDD convention: "
             "then the sign of every phase order is a convention, not a measurement"
         ),
+        **{
+            f"{key}{CORRECTED_SUFFIX}": "The same of the corrected pulse (window removed, transfer table applied); only when the recipe corrects"
+            for key in CORRECTED
+        },
     }
     iterations: int = Field(
         300,
@@ -205,9 +246,10 @@ class FrogPtychoSpec(MeasureSpec):
         None,
         description=(
             "Material of a window between the pulse and the FROG, removed from "
-            "the retrieved pulse after the branch is chosen: the tables, the "
-            "figure and the scalars then describe the pulse before the window. "
-            "MgF2_o is a c-cut MgF2 window."
+            "the retrieved pulse after the branch is chosen: the corrected "
+            "pulse's scalars, lineouts and -corrected tables describe the pulse "
+            "before the window, beside the pulse as retrieved. MgF2_o is a "
+            "c-cut MgF2 window."
         ),
     )
     window_thickness_mm: float = Field(
@@ -218,8 +260,8 @@ class FrogPtychoSpec(MeasureSpec):
         description=(
             "Input key of a transfer table (columns wavelength_nm, phase_rad and, "
             "optionally, amplitude_ratio): the static difference between this "
-            "FROG's pulse and the one wanted (the in-vacuum pulse), added to each "
-            "shot after the branch and any window. The frog_transfer tool makes "
+            "FROG's pulse and the one wanted (the in-vacuum pulse), added to the "
+            "corrected pulse after the branch and any window. The frog_transfer tool makes "
             "it from a scan both FROGs recorded."
         ),
     )
@@ -253,6 +295,11 @@ class FrogPtychoSpec(MeasureSpec):
         return self
 
     @property
+    def corrects(self) -> bool:
+        """Whether the recipe corrects the pulse (a window or a transfer table)."""
+        return self.window_material is not None or self.transfer is not None
+
+    @property
     def referenced(self) -> bool:
         """Whether a reference phase is set (else the positive-GDD convention)."""
         return (
@@ -277,8 +324,10 @@ class FrogPtychoSpec(MeasureSpec):
         return orders if any(orders) else (1.0, 0.0, 0.0)
 
     def emitted_scalars(self) -> frozenset[str]:
-        """Every retrieval emits the same ten scalars."""
-        return frozenset(SCALARS)
+        """The ten scalars, and the corrected pulse's five when the recipe corrects."""
+        if not self.corrects:
+            return frozenset(SCALARS)
+        return frozenset(SCALARS) | {f"{key}{CORRECTED_SUFFIX}" for key in CORRECTED}
 
 
 def _on_reference_branch(
@@ -358,6 +407,58 @@ def _corrected(
     return shg_frog.to_time(spectral)
 
 
+def _pulse(
+    field: NDArray[np.complex128], dt: float, carrier: float
+) -> tuple[dict[str, tuple[NDArray[np.float64], str, str]], dict[str, float]]:
+    """One pulse's lineouts and the scalars that describe it (:data:`CORRECTED`).
+
+    The lineouts are ``key -> (values, axis, unit)``, the axis ``"time"``
+    or ``"wavelength"``; with the wavelengths and times. The peak goes to
+    the window's centre and the phase there to zero (arrival time and
+    absolute phase are not physics); the temporal outputs are in physical
+    time, the field run backwards.
+    """
+    import numpy as np
+
+    from geecs_analysis.algorithms import shg_frog
+
+    n = len(field)
+    field = np.roll(field, n // 2 - int(np.argmax(np.abs(field))))
+    field = field * np.exp(-1j * np.angle(field[n // 2]))
+    physical = shg_frog.physical_time(field)
+    power = np.abs(physical) ** 2
+    temporal_intensity = power / power.max()
+    temporal_phase = np.unwrap(np.angle(physical))
+    # Power per joule of pulse energy, TW/J: 1e3 |E|^2 / sum|E|^2 dt (fs).
+    power_tw_per_j = 1e3 * power / max(float(power.sum()) * dt, 1e-300)
+
+    spectral = shg_frog.to_frequency(field)
+    omega = carrier + shg_frog.frequency_grid(n, dt)
+    wavelength = 2.0 * np.pi * shg_frog.C_LIGHT * 1e-6 / omega
+    order = np.argsort(wavelength)
+    spectral_intensity = (np.abs(spectral) ** 2)[order]
+    spectral_intensity = spectral_intensity / spectral_intensity.max()
+    spectral_phase = np.unwrap(np.angle(spectral))[order]
+    spectral_phase = spectral_phase - spectral_phase[int(np.argmax(spectral_intensity))]
+    lineouts = {
+        "temporal_intensity": (temporal_intensity, "time", "norm."),
+        "temporal_phase": (temporal_phase, "time", "rad"),
+        "spectral_intensity": (spectral_intensity, "wavelength", "norm."),
+        "spectral_phase": (spectral_phase, "wavelength", "rad"),
+        # Last, so the sidecar's first six columns keep the legacy layout
+        # the frog_spectral_phase recipes read by position.
+        "power_tw_per_j": (power_tw_per_j, "time", "TW/J"),
+    }
+    scalars = {
+        "temporal_fwhm": shg_frog.temporal_fwhm(field, dt),
+        "spectral_fwhm": shg_frog.fwhm(wavelength[order], spectral_intensity),
+        "tw_per_joule": shg_frog.peak_power_per_joule(field, dt),
+        "centre_wavelength": shg_frog.centre_wavelength_nm(field, dt, carrier),
+        "edge_fraction": shg_frog.edge_fraction(field),
+    }
+    return lineouts, scalars
+
+
 @measure(
     FrogPtychoSpec,
     ndim={2},
@@ -402,48 +503,35 @@ def frog_ptycho(
         result.field, dt, frame, spec
     )
     # The retrieved trace the figure sets beside the measured one: of the
-    # field as retrieved, before any correction (a window's GDD would make
-    # the two disagree for no fault of the retrieval). Either branch gives it.
+    # field as retrieved (a window's GDD would make the two disagree for no
+    # fault of the retrieval). Either branch gives it.
     retrieved_trace = shg_frog.shg_trace(field)
     retrieved_trace = retrieved_trace / max(float(retrieved_trace.max()), 1e-300)
-    field = _corrected(field, dt, carrier, spec, transfer)
+    lineouts, pulse_scalars = _pulse(field, dt, carrier)
+    pulses = [("", lineouts, pulse_scalars)]
+    if spec.corrects:
+        corrected_lineouts, corrected_scalars = _pulse(
+            _corrected(field, dt, carrier, spec, transfer), dt, carrier
+        )
+        pulses.append((CORRECTED_SUFFIX, corrected_lineouts, corrected_scalars))
 
-    # Put the pulse's peak at the window's centre and its phase to zero
-    # there: arrival time and absolute phase are not physics.
-    field = np.roll(field, n // 2 - int(np.argmax(np.abs(field))))
-    field = field * np.exp(-1j * np.angle(field[n // 2]))
     time = shg_frog.time_grid(n, dt)
-    # The temporal outputs are in physical time: the field run backwards.
-    physical = shg_frog.physical_time(field)
-    temporal_intensity = np.abs(physical) ** 2
-    temporal_intensity = temporal_intensity / temporal_intensity.max()
-    temporal_phase = np.unwrap(np.angle(physical))
-    power = np.abs(physical) ** 2
-    # Power per joule of pulse energy, TW/J: 1e3 |E|^2 / sum|E|^2 dt (fs).
-    power_tw_per_j = 1e3 * power / max(float(power.sum()) * dt, 1e-300)
-
-    spectral = shg_frog.to_frequency(field)
     omega = carrier + shg_frog.frequency_grid(n, dt)
-    wavelength = 2.0 * np.pi * shg_frog.C_LIGHT * 1e-6 / omega
-    order = np.argsort(wavelength)
-    spectral_intensity = (np.abs(spectral) ** 2)[order]
-    spectral_intensity = spectral_intensity / spectral_intensity.max()
-    spectral_phase = np.unwrap(np.angle(spectral))[order]
-    spectral_phase = spectral_phase - spectral_phase[int(np.argmax(spectral_intensity))]
-    wavelength = wavelength[order]
-
+    wavelength = np.sort(2.0 * np.pi * shg_frog.C_LIGHT * 1e-6 / omega)
     scalars = {
-        "temporal_fwhm": shg_frog.temporal_fwhm(field, dt),
-        "spectral_fwhm": shg_frog.fwhm(wavelength, spectral_intensity),
+        "temporal_fwhm": pulse_scalars["temporal_fwhm"],
+        "spectral_fwhm": pulse_scalars["spectral_fwhm"],
         "frog_error": result.error,
         "frog_iterations": float(result.iteration),
-        "tw_per_joule": shg_frog.peak_power_per_joule(field, dt),
-        "centre_wavelength": shg_frog.centre_wavelength_nm(field, dt, carrier),
+        "tw_per_joule": pulse_scalars["tw_per_joule"],
+        "centre_wavelength": pulse_scalars["centre_wavelength"],
         "delay_asymmetry": shg_frog.delay_asymmetry(measured)[0],
-        "edge_fraction": shg_frog.edge_fraction(field),
+        "edge_fraction": pulse_scalars["edge_fraction"],
         "direction_overlap": abs(overlap),
         "direction_referenced": float(spec.referenced),
     }
+    for suffix, _, values in pulses[1:]:
+        scalars.update({f"{key}{suffix}": values[key] for key in CORRECTED})
     notes = tuple(notes_direction) + tuple(
         f"{key} is undefined for this retrieval"
         for key, value in scalars.items()
@@ -477,17 +565,14 @@ def frog_ptycho(
             unit=unit,
         )
 
+    axes = {"time": time_axis, "wavelength": wave_axis}
     extras = {
-        "temporal_intensity": lineout(temporal_intensity, time_axis, "norm."),
-        "temporal_phase": lineout(temporal_phase, time_axis, "rad"),
-        "spectral_intensity": lineout(spectral_intensity, wave_axis, "norm."),
-        "spectral_phase": lineout(spectral_phase, wave_axis, "rad"),
-        # Last, so the sidecar's first six columns keep the legacy layout
-        # the frog_spectral_phase recipes read by position.
-        "power_tw_per_j": lineout(power_tw_per_j, time_axis, "TW/J"),
-        # 2D, so the sidecar and the tables (1D columns) never carry it.
-        "retrieved_trace": trace.replace(data=retrieved_trace),
+        f"{key}{suffix}": lineout(values, axes[axis], unit)
+        for suffix, pulse, _ in pulses
+        for key, (values, axis, unit) in pulse.items()
     }
+    # 2D, so the sidecar and the tables (1D columns) never carry it.
+    extras["retrieved_trace"] = trace.replace(data=retrieved_trace)
     return Measurement(
         scalars=scalars,
         frame=trace,
