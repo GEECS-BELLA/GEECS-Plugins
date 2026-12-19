@@ -161,7 +161,8 @@ both, the contract's records included.
 its pulse is `live_frog`, a panel device alone, whose row's `camera` names the
 trace's camera and `beam_camera` the beam's. It is a `live_analysis` instance whose
 measure is `frog_quick`, so the roles both serve are the same roles, and since
-every such instance computes the same numbers they are roles too.
+every such instance computes the same numbers they are roles too, and so are the
+numbers of its measure that its page changes (`Measure:<name>`, its `live_measure`).
 
 Of the five family kinds that are no registry kind, `live_analysis`
 (`live_analysis.json`, a GeecsLiveAnalysis soft IOC, a `panel_devices.yaml`

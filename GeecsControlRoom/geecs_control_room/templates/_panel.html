@@ -19,7 +19,7 @@
   enables it on the module's word and writes it through device_writes.js.
   `skip` names roles a page draws itself (the camera's crosshairs): left off
   the rail, and a group with nothing else left out. `fold` draws each group
-  as the kit's `details.fold` (open; its heading the summary, its title in
+  as the kit's `details.fold` (open, unless `open` is false; its heading the summary, its title in
   `data-title`), so a page can close the groups it is not using; `hues` the kit's numbered tint of a group, by title.
   Called with a `call` block, the rail puts the caller's markup for a group
   (given the group's title) at the group's end: a page's own tools for it.
@@ -58,9 +58,9 @@
   </div></div>
 {%- endmacro %}
 
-{% macro rail(panel, specs, axis=none, prefix="c", title=none, skip=(), fold=false, hues={"Acquisition": 1, "Analysis ROI": 2}) -%}
+{% macro rail(panel, specs, axis=none, prefix="c", title=none, skip=(), fold=false, hues={"Acquisition": 1, "Analysis ROI": 2}, open=true) -%}
 {% for group in panel.rail %}{% set g = loop.index %}{% if group.roles | reject("in", skip) | list %}{% set heading = title if title and loop.first else group.title %}
-{% if fold %}<details class="group fold{% if group.layout == 'grid' %} grid-cells{% endif %}" data-roles="{{ group.roles | tojson | forceescape }}" data-title="{{ group.title }}" {% if group.title in hues %}data-hue="{{ hues[group.title] }}"{% endif %} open>
+{% if fold %}<details class="group fold{% if group.layout == 'grid' %} grid-cells{% endif %}" data-roles="{{ group.roles | tojson | forceescape }}" data-title="{{ group.title }}" {% if group.title in hues %}data-hue="{{ hues[group.title] }}"{% endif %}{% if open %} open{% endif %}>
   <summary><h4>{{ heading }}</h4></summary>{% else %}<section class="group{% if group.layout == 'grid' %} grid-cells{% endif %}" data-roles="{{ group.roles | tojson | forceescape }}">
   <h4>{{ heading }}</h4>{% endif %}
   <div class="row">{% for r in group.roles if r not in panel.inside %}{% set id = prefix ~ "-" ~ (axis ~ "-" if axis else "") ~ g ~ "-" ~ loop.index %}

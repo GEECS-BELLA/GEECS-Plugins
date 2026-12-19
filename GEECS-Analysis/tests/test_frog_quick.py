@@ -202,3 +202,23 @@ def test_phase_is_shown_only_where_there_is_light():
 def test_too_fine_a_step_is_refused():
     with pytest.raises(ValueError, match="too fine"):
         run(frame_of(gaussian(50.0)), delay_step=0.5)
+
+
+def test_a_target_error_stops_the_search_at_the_first_fit_this_good():
+    frame = frame_of(gaussian(90))
+    best = run(frame, iterations=200).scalars["frog_error"]
+    enough = run(frame, iterations=200, target_error=0.02).scalars
+    assert best < enough["frog_error"] <= 0.02
+    assert enough["pulse_width_rms"] == pytest.approx(87, rel=0.15)
+
+
+def test_a_time_limit_keeps_the_best_so_far():
+    import time
+
+    frame = frame_of(gaussian(90))
+    began = time.perf_counter()
+    cut = run(frame, iterations=1000, starts=20, max_time=0.05)
+    assert time.perf_counter() - began < 5  # 20000 iterations are far longer
+    assert np.isfinite(cut.scalars["pulse_width_rms"])
+    # the shortest limit is still one iteration, so always a pulse
+    assert np.isfinite(run(frame, max_time=1e-9).scalars["frog_error"])

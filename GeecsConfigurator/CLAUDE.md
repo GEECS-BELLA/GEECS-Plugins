@@ -243,7 +243,8 @@ second confirmation layer is added.
   `/theme/kit.js` and `/theme/form.js` and this script from the
   configurator, never the package, and its origin goes in `CORS_ORIGINS`.
   The operator is the host's, asked on every save, stored nowhere here;
-  `fields` limits what is drawn and the rest is saved as stored; the save
+  `fields` limits what is drawn and the rest is saved as stored; `edits`
+  fills a host's values in, listed and unsaved (the GRENOUILLE page's); the save
   is the page's (dry run, etag, 409/422). Pinned under node against
   this app's own answers (`tests/test_embed_js.py`). Hosts: the scanner's
   preset mini; the portal's Analysis tab (its `preview` a promise of the

@@ -22,9 +22,9 @@
     {"name": "sample", "suffix": "Sample_RBV", "type": "array", "label": "sample", "read": "never"},
 
     {"name": "steps", "suffix": "Steps_RBV", "type": "readback", "label": "steps running", "text": "char_array", "level": "expert"},
-    {"name": "edited", "suffix": "Edited_RBV", "type": "enum", "label": "steps"},
-    {"name": "revision", "suffix": "Revision_RBV", "type": "readback", "label": "steps revision", "level": "expert"},
-    {"name": "refused", "suffix": "Refused_RBV", "type": "readback", "label": "steps refused", "level": "expert"},
+    {"name": "edited", "suffix": "Edited_RBV", "type": "enum", "label": "recipe"},
+    {"name": "revision", "suffix": "Revision_RBV", "type": "readback", "label": "recipe revision", "level": "expert"},
+    {"name": "refused", "suffix": "Refused_RBV", "type": "readback", "label": "changes refused", "level": "expert"},
     {"name": "settings_error", "suffix": "SettingsError_RBV", "type": "readback", "label": "settings error", "text": "char_array", "level": "expert"}
   ],
   "panel": {

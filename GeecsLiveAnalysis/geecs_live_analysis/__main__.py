@@ -51,7 +51,7 @@ def _watch(analyzer: Analyzer, records, limit: float, period: float = 1.0) -> No
             # said once: the slow frame stays in flight after its steps are reverted
             if revision is not None and records.timed_out(limit, revision):
                 log.error(
-                    "a frame took longer than %g s with steps put live: reverted",
+                    "a frame took longer than %g s with an edit put live: reverted",
                     limit,
                 )
         except Exception:  # the watch outlives one bad look
@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     source.open()
     threading.Thread(target=_work, args=(analyzer, slot, records), daemon=True).start()
-    if config.live_steps:
+    if config.live_steps or config.live_measure:
         threading.Thread(
             target=_watch,
             args=(analyzer, records, config.live_steps_timeout_s),

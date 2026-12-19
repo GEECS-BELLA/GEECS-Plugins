@@ -3,7 +3,8 @@
 Principal-component generalised projections (Kane, IEEE JQE 35, 421 (1999)):
 the trace fixes the magnitude of the signal field, the outer product of one
 pulse with itself its form, and the two are imposed in turn. From a few seeded
-starts the lowest error is kept, so a frame always gives the same answer.
+starts the lowest error is kept, so a frame always gives the same answer
+(unless a time limit cuts it short).
 
 What the method cannot tell, whatever the program: the direction of time
 (``E(t)`` and ``conj(E(-t))`` have one trace; :func:`orient` draws the longer
@@ -12,6 +13,7 @@ side late), and, between well separated pulses, their relative phase and height.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 
 import numpy as np
@@ -182,9 +184,20 @@ def grid_trace(
 
 
 def retrieve(
-    trace: np.ndarray, iterations: int = 60, starts: int = 4, seed: int = 0
+    trace: np.ndarray,
+    iterations: int = 60,
+    starts: int = 4,
+    seed: int = 0,
+    target_error: float = 0.0,
+    max_time: float = 0.0,
 ) -> Pulse:
-    """The pulse whose trace is nearest `trace` (``[frequency, delay]``, centred, peak 1)."""
+    """The pulse whose trace is nearest `trace` (``[frequency, delay]``, centred, peak 1).
+
+    It stops at the first error of `target_error` or less, and once `max_time`
+    seconds have passed (0: no limit), with the best so far: never before one
+    iteration. Only a time limit makes the same trace give different answers.
+    """
+    began = time.perf_counter()
     size = len(trace)
     target = np.fft.ifftshift(trace)
     magnitude = np.sqrt(target)
@@ -205,6 +218,10 @@ def retrieve(
             error = float(np.sqrt(((target - made) ** 2).mean()))
             if best is None or error < best[0]:
                 best = (error, field, made)
+            if best[0] <= target_error or (
+                max_time and time.perf_counter() - began >= max_time
+            ):
+                return _pulse(best)
             signal = np.fft.ifft(
                 magnitude * spectrum / np.maximum(size_now, 1e-12), axis=0
             )
@@ -217,6 +234,10 @@ def retrieve(
             field = product @ vector
             field = field / np.abs(field).max()
     assert best is not None
+    return _pulse(best)
+
+
+def _pulse(best: tuple[float, np.ndarray, np.ndarray]) -> Pulse:
     return Pulse(orient(best[1]), np.fft.fftshift(best[2]), best[0])
 
 
