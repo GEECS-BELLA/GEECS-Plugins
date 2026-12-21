@@ -1,6 +1,6 @@
 /* The camera panel viewer's rules, apart from the page: each tile's state and words, its remembered display
  * (colour map, black and white levels, scale and the crosshairs hidden, per camera and per browser), the
- * crosshairs in view coordinates, the beam's centre and the reference mark, and the words a tile shows.
+ * crosshairs in view coordinates, the reference mark, and the words a tile shows.
  *
  * A tile's state is the kit's: ok (frames arriving, fresh), degraded (no frame yet, a held frame, the source's
  * clock ahead) or failed (the relay refused or is unreachable, or the camera is no camera of the experiment);
@@ -146,29 +146,7 @@
     return CR.levels(black, white, full);
   }
 
-  // The beam's centre in the drawn frame's sensor pixels: the weighted centre of the pixels at or above half way
-  // from black to the frame's peak, each weighed by its height above black; null when nothing rises above black.
-  // A binned overview's (geometry: its step and partial-edge padding) bins count at their middle sensor pixel.
-  function beamCentre(data, width, height, black, geometry, iw, ih) {
-    let peak = -Infinity;
-    for (let i = 0; i < data.length; i++) if (data[i] > peak) peak = data[i];
-    if (!(peak > black)) return null;
-    const half = black + (peak - black) / 2;
-    let sw = 0, sx = 0, sy = 0;
-    for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i++) {
-      const v = data[i];
-      if (v >= half) { const w = v - black; sw += w; sx += w * x; sy += w * y; }
-    }
-    let x = sx / sw, y = sy / sw;
-    if (geometry) {
-      const s = geometry.step;
-      x = x * s - geometry.left + (s - 1) / 2; y = y * s - geometry.top + (s - 1) / 2;
-    }
-    const w = iw || width, h = ih || height;
-    return { x: Math.round(Math.min(w - 1, Math.max(0, x))), y: Math.round(Math.min(h - 1, Math.max(0, y))) };
-  }
-
-  // A camera's reference mark in this browser: where the beam was, in the orientation it was marked at (drawn
+  // A camera's reference mark in this browser: a point the operator shift-clicked, in the orientation it was marked at (drawn
   // only while the frame is drawn at the same one). Never a camera setting: its crosshairs are not touched.
   const referenceKey = (camera) => `geecs-control-room:camera-panel:${camera}:mark`;
   function storedReference(text) {
@@ -176,13 +154,6 @@
     try { d = text ? JSON.parse(text) : null; } catch (_) { d = null; }
     if (!d || !Number.isInteger(d.x) || !Number.isInteger(d.y) || d.x < 0 || d.y < 0 || typeof d.orientation !== "string") return null;
     return { x: d.x, y: d.y, orientation: d.orientation };
-  }
-
-  // The beam against the mark, in sensor pixels: "beam +3, −2 px from mark"; "" without both.
-  function offsetWords(beam, mark) {
-    if (!beam || !mark) return "";
-    const signed = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
-    return `beam ${signed(beam.x - mark.x)}, ${signed(beam.y - mark.y)} px from mark`;
   }
 
   // The pixel under the cursor: "x 12 y 40 · 812" (a binned overview's value is its bin's peak).
@@ -213,5 +184,5 @@
     return [name, number != null ? `frame ${number}` : "no frame", when, `${cmap} ${low}–${high} ${scale}`].join(" · ");
   }
 
-  Object.assign(out, { tileState, SCALES, displayKey, storedDisplay, panelDisplay, displayDocument, sameShown, panelDisplayKey, panelIsDrawn, sharedDisplay, gridLayout, levelsFor, crosshairRole, crosshair, frameLevels, beamCentre, referenceKey, storedReference, offsetWords, readoutWords, stamp, snapshotName, snapshotCaption });
+  Object.assign(out, { tileState, SCALES, displayKey, storedDisplay, panelDisplay, displayDocument, sameShown, panelDisplayKey, panelIsDrawn, sharedDisplay, gridLayout, levelsFor, crosshairRole, crosshair, frameLevels, referenceKey, storedReference, readoutWords, stamp, snapshotName, snapshotCaption });
 })(typeof module === "object" && module.exports ? module.exports : (window.GeecsCameraPanelViewRules = {}));

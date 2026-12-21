@@ -59,7 +59,7 @@ geecs_control_room/
   static/setups.js  the setups page's live half: one list, Apply (always asked once), the run step by step
   static/camera_panels_rules.js  a panel's draft and document, what keeps it from saving, the picker's cap, the order, the tiles
   static/camera_panels.js  the camera panels page's live half: the list, the picker, Save and Delete through the configurator's embed.js flows, Open
-  static/camera_panel_view_rules.js  a viewer tile's state and words, its remembered display and mark, the crosshairs' places, the beam's centre, the readout and snapshot words
+  static/camera_panel_view_rules.js  a viewer tile's state and words, its remembered display and mark, the crosshairs' places, the readout and snapshot words
   static/camera_panel_view.js  the viewer's live half: a relay stream and GeecsFrameViewer canvas per tile, the bar for the selected camera, enlarge, the mark, snapshots, the panel's version check
   static/screen_rules.js, home_rules.js, directory_rules.js   the pages' rules, pure (verdict word,
                     misfit, value shown, bounds, outcome state; the home lists' words; the
@@ -304,9 +304,10 @@ deploy/
   levels are `frameLevels` over one reused histogram. The readout is
   `sampleAt` in the drawn geometry. The mark (`referenceKey`, per camera
   per browser, with the orientation it was taken at; set and drawn only at
-  a known orientation, that one) is Mark beam's `beamCentre` (the weighted
-  centre of the pixels at least half way from black to the peak, at most
-  once a second) or a shift-click; the footer gives the beam's offset. It is not a crosshair: nothing is written.
+  a known orientation, that one) is a shift-click alone. The viewer never
+  finds the beam or reports an offset from the mark: a centroid over a live
+  frame is pulled to a hot pixel or reports noise as a beam, and beam
+  finding is the analysis's (GEECS-Analysis). It is not a crosshair: nothing is written.
   Snapshot composes the tile canvases (crosshairs and mark as drawn) with a
   caption into a PNG download. The viewer carries its panel's `version`
   (`panel_version`: a digest of the saved panel as the checkout has it, the
