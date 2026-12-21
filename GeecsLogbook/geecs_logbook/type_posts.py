@@ -203,13 +203,16 @@ class TypePoster:
 
     def _ask(self, day: str, scan: int, post: Post) -> None:
         """One POST; sets the post's state from the answer."""
+        # taken before the call: a slow portal submits its job before the
+        # timeout this side waits out
+        sent = time.time()
         status, body = self._call(
             "POST",
             f"/api/scan/{day}/{scan}/type-plots",
             {"scan_type": post.stem, "author": post.author},
         )
         job = body.get("job") if isinstance(body, dict) else None
-        post.unanswered_at = time.time() - CLOCK_SLACK_S if status == 0 else None
+        post.unanswered_at = sent - CLOCK_SLACK_S if status == 0 else None
         if status == 202:
             post.state, post.detail = POSTING, ""
         elif (

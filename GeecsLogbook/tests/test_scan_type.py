@@ -230,6 +230,26 @@ class TestPoster:
         poster.tick()
         assert poster.posts_for(DAY)[1].state == state
 
+    def test_a_slow_portals_job_is_this_posts(self, monkeypatch) -> None:
+        # the portal submits its job 20 s in; this side gives up at 30 s
+        clock = [1_000_000.0]
+        monkeypatch.setattr(type_posts.time, "time", lambda: clock[0])
+        portal = Portal()
+        portal.post_status = 0
+        portal.post_body = {"detail": "the portal did not answer: timed out"}
+        real_call = portal.__call__
+
+        def slow(method, path, body):
+            if method == "POST":
+                portal.jobs["ebeam"] = {"state": "done", "submitted": clock[0] + 20}
+                clock[0] += 30
+            return real_call(method, path, body)
+
+        poster = TypePoster(slow, tick_s=0)
+        poster.request(DAY, 1, "ebeam", "Ada")
+        poster.tick()
+        assert poster.posts_for(DAY)[1].state == type_posts.POSTED
+
     def test_no_answer_never_takes_an_earlier_posts_record(self) -> None:
         portal = Portal()
         portal.jobs["ebeam"] = {"state": "done", "submitted": time.time() - 3600}
