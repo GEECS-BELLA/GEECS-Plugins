@@ -307,12 +307,22 @@
     toggle.setAttribute("aria-expanded", String(railOpen));
     toggle.textContent = railOpen ? "‹ Controls" : "Controls ›";
     const spec = railOpen && tiles[selected] ? tiles[selected].spec : null;
-    none.hidden = !(spec && spec.problem); frame.hidden = !spec || !!spec.problem;
-    if (spec && spec.problem) none.textContent = `${spec.label}: ${spec.problem}, so it has no controls here.`;
     // a hidden frame still runs: closed, or on a tile with no controls, the page is unloaded (about:blank)
     const src = spec && !spec.problem ? `${root}/device/camera/${encodeURIComponent(spec.camera)}?rail=1` : "about:blank";
-    if (frame.getAttribute("src") !== src) frame.setAttribute("src", src);
+    if (frame.getAttribute("src") !== src) {
+      // another camera's page: hidden until it has loaded, so the previous camera's controls are never there to
+      // click while the selection already shows this one (a write to the camera the operator just left)
+      railLoading = src !== "about:blank";
+      frame.setAttribute("src", src);
+    }
+    const loading = !!spec && !spec.problem && railLoading;
+    none.hidden = !(spec && (spec.problem || loading)); frame.hidden = !spec || !!spec.problem || loading;
+    if (spec && spec.problem) none.textContent = `${spec.label}: ${spec.problem}, so it has no controls here.`;
+    else if (loading) none.textContent = `Loading ${spec.label}'s controls…`;
   }
+  let railLoading = false;
+  // the page asked last has loaded (setting src again drops a page still loading, so its load never comes)
+  $("rail-frame").addEventListener("load", () => { if (railLoading) { railLoading = false; drawRail(); } });
   function toggleRail() {
     railOpen = !railOpen;
     save(RAIL_KEY, railOpen ? "1" : "0");
