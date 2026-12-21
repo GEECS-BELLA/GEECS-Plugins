@@ -450,7 +450,15 @@ set, so a head's `post` always works. A post's
 progress is on the page but in no entry, so `TypePoster.mark` is part of
 the day's stamp: the live merge redraws the head as a post moves.
 Without `--portal-url`, no picker, no verbs; a typed tag still shows the
-type. Pinned by `tests/test_scan_type.py` (a fake portal) and, against
+type.
+
+A scan the web scanner ran with a type chosen carries it in its ScanInfo
+(`[Scan Type]`, `ScanSummary.stamped_type`): that is the scan's type,
+shown as claimed by "the scanner", until a kept note claims another
+(`claimed_type(notes, stamped)`). The scanner lists the types through
+`GET /api/scan-types` and, when a typed run ends successfully, asks for
+the post through `type-plots`, the head's own verb, which posts whichever
+type counts then. Pinned by `tests/test_scan_type.py` (a fake portal) and, against
 the portal's own app with this one mounted, the portal's
 `tests/test_type_plots.py::TestFromTheLogbook`.
 

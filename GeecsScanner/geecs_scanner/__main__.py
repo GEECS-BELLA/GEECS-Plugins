@@ -27,6 +27,7 @@ def build_service(
     configurator_url: str = "",
     configurator_browser_url: str = "",
     interlocks_url: str = "",
+    logbook_url: str = "",
 ):
     """Assemble the service for real or demo mode."""
     from geecs_scanner.service import StreamCache, ScannerService
@@ -74,6 +75,7 @@ def build_service(
 
     from geecs_scanner.service.interlocks import HttpInterlockServer
     from geecs_scanner.service.preset_saver import ConfiguratorPresets
+    from geecs_scanner.service.scan_types import LogbookScanTypes
     from geecs_scanner.service.scan_log_list import (
         FILE_NAME,
         FileListStore,
@@ -98,6 +100,11 @@ def build_service(
         else None,
         interlocks=HttpInterlockServer(interlocks_url) if interlocks_url else None,
         environment_stamp_path=stamp_path(),
+        scan_types=LogbookScanTypes(
+            logbook_url, experiment=experiment, identity=identity
+        )
+        if logbook_url
+        else None,
     )
 
 
@@ -149,6 +156,13 @@ def main() -> None:
         "switches its configuration; empty hides the choice",
     )
     parser.add_argument(
+        "--logbook-url",
+        default="",
+        help="the logbook as this process reaches it (a site value, e.g. "
+        "http://127.0.0.1:8400): the form's scan types come from it, and a typed "
+        "scan's plots are posted through it when the scan ends; empty hides the choice",
+    )
+    parser.add_argument(
         "--demo",
         action="store_true",
         help="serve over an in-memory manager that runs scans by itself; contacts nothing",
@@ -177,6 +191,7 @@ def main() -> None:
         configurator_url=args.configurator_url,
         configurator_browser_url=args.configurator_browser_url,
         interlocks_url=args.interlocks_url,
+        logbook_url=args.logbook_url,
     )
     app = create_app(service, root_path=args.root_path)
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level.lower())

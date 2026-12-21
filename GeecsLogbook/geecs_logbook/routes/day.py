@@ -102,7 +102,7 @@ def register(router: APIRouter, ctx: Context) -> None:
             and (c := conclusion(r.entry for r in rs)) is not None
         }
         # Each scan's type (scan_type.py) and how its plots' post went.
-        types, type_heads = _type_heads(ctx, when, entries)
+        types, type_heads = _type_heads(ctx, when, entries, summary.scans)
         # The other book's count is the cross-link: "3 ops notes today →".
         ops_count = len(ctx.store.for_day(day, book="ops")) if ctx.store else 0
         # Where an empty Calibrations section can be copied from: the last
@@ -214,25 +214,28 @@ class DayStamp(BaseModel):
 
 
 def _type_heads(
-    ctx: Context, when: date, entries: dict[str, list[RenderedEntry]]
+    ctx: Context,
+    when: date,
+    entries: dict[str, list[RenderedEntry]],
+    scans: list,
 ) -> tuple[dict[str, str], dict]:
     """The portal's types and each typed scan's head row, by anchor.
 
-    Empty without a portal's poster, except that a typed tag still shows
-    its type (titled by its stem).
+    A scan is typed by a note or, without one, by the type the scanner
+    stamped in its ScanInfo. Empty of types without a portal's poster; a
+    claimed type still shows (titled by its stem).
     """
     poster = ctx.type_poster
     types = poster.types() if poster else {}
     posts = poster.posts_for(when.isoformat()) if poster else {}
     heads = {}
-    for anchor, rs in entries.items():
-        if not anchor.startswith("scan-"):
-            continue
-        notes = [r.entry for r in rs]
-        claim = claimed_type(notes)
+    for scan in scans:
+        anchor = f"scan-{scan.number:04d}"
+        notes = [r.entry for r in entries.get(anchor, [])]
+        claim = claimed_type(notes, scan.stamped_type)
         if claim is not None:
             heads[anchor] = type_head(
-                claim, types.get(claim.stem), posts.get(int(anchor[5:])), notes
+                claim, types.get(claim.stem), posts.get(scan.number), notes
             )
     return types, heads
 

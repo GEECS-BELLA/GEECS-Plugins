@@ -366,6 +366,9 @@ GeecsScanner         →  GeecsBluesky (qs-client + ca extras — the queue
                         peer CLIENT of the queueserver, same standing as
                         the console it replaced; never imports the portal,
                         the logbook, GEECS-MCP, or engine internals
+                        (the logbook is reached over HTTP alone,
+                        --logbook-url: the scan types and the post of a
+                        typed scan's plots when it ends)
                         (scan execution is remote: the scanner submits to
                         GeecsBluesky's queueserver worker through
                         geecs_bluesky.qs_client — the `qs-client` extra;

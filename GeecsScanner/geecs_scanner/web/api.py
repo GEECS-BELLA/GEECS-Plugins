@@ -23,6 +23,7 @@ from geecs_scanner.service.models import (
     ConfigListOut,
     HealthOut,
     InterlocksOut,
+    ScanTypesOut,
     InterlocksSwitchIn,
     ItemOut,
     LoggedVariablesOut,
@@ -170,6 +171,12 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
         """The shot gate of the profile the form submits under (empty: the default); for the chip."""
         response.headers.update(_NO_CACHE)
         return service.shot_gate(trigger_profile or None)
+
+    @router.get("/api/scan-types", response_model=ScanTypesOut)
+    def scan_types(response: Response) -> ScanTypesOut:
+        """The scan types for the form's choice (read from the logbook)."""
+        response.headers.update(_NO_CACHE)
+        return service.scan_types()
 
     @router.get("/api/interlocks", response_model=InterlocksOut)
     def interlocks(response: Response) -> InterlocksOut:

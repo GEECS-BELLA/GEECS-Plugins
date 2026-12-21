@@ -321,6 +321,32 @@ def test_a_scan_log_list_is_one_json_key_and_scan_info_still_parses(tmp_path):
     assert "[Scan Log]" not in plain
 
 
+@pytest.mark.parametrize(
+    ("value", "section"),
+    [
+        ("electron-beams", "electron-beams"),
+        (None, None),
+        ("Bad Name", None),  # not a type's name: no section, never a broken ini
+        ("x\n[Scan Info]", None),
+        ("ebeam-", None),  # the schema's rule: never ends in - or _
+        (7, None),
+    ],
+)
+def test_a_scan_type_is_its_own_section(tmp_path, value, section):
+    from configparser import ConfigParser
+
+    geecs = {} if value is None else {"scan_type": value}
+    path = tmp_path / "ScanInfoScan003.ini"
+    path.write_text("".join(scan_info_lines({"plan_name": "count", "geecs": geecs})))
+    assert read_scan_info(path)["Plan"] == "count"
+    parser = ConfigParser(interpolation=None)
+    parser.read(path)
+    if section is None:
+        assert not parser.has_section("Scan Type")
+    else:
+        assert parser["Scan Type"]["Name"] == section
+
+
 def test_scan_info_is_replaced_atomically_and_stays_readable(tmp_path):
     folder = tmp_path / "Scan004"
     folder.mkdir()

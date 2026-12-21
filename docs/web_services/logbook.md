@@ -62,8 +62,11 @@ those facts, so they can never disagree with the data.
   the tag into any note on the scan sets the type too; then press
   **post** in the header. The newest type note counts; to change the
   type, choose another. This is how a Master Control scan gets its plots,
-  since it never passes through the web scanner. The picker appears only
-  when the logbook is connected to a portal.
+  since it never passes through the web scanner. A scan started from the
+  web scanner with a **scan type** chosen already has its type (shown as
+  claimed by "the scanner") and posts its plots by itself when it
+  finishes; a type note written here still overrides it. The picker
+  appears only when the logbook is connected to a portal.
 - The page keeps itself up to date: other people's notes, edits and new
   scans appear within about ten seconds without a reload. New ones arrive
   folded and marked **new**; the top bar counts them (**2 new ↓** jumps to

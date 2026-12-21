@@ -60,6 +60,7 @@ from geecs_data_utils.scan_info import (
     parse_scan_folder_name,
     read_scan_info_sections,
     scan_log_variables,
+    scan_type_name,
     scan_start_time,
 )
 from geecs_data_utils.scan_paths import experiment_dir_present
@@ -474,6 +475,7 @@ def _summarize(
         has_scan_info=bool(info),
         folder_name=Path(folder).name,
         scan_log_variables=scan_log_variables(sections),
+        stamped_type=scan_type_name(sections),
     )
 
 

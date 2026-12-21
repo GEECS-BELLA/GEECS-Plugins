@@ -29,6 +29,7 @@ def test_full_preset_round_trips():
         "trigger_profile": "HTU-Normal",
         "native_image_save": False,
         "background_telemetry": True,
+        "scan_type": "emq1-focus",
         "devices": [
             {"device": "UC_ALineEBeam3", "save_images": True, "required": True},
             {"device": "U_BCaveICT", "save_images": False, "required": True},
@@ -109,3 +110,20 @@ def test_plan_arguments_are_plain_json():
         }
     )
     assert preset.plan.args[1] == [0, 0.5, 1.0]
+
+
+@pytest.mark.parametrize(
+    ("value", "kept"),
+    [("electron-beams-standard", "electron-beams-standard"), ("", None), (None, None)],
+)
+def test_a_scan_type_is_a_types_name_or_none(value, kept):
+    assert Preset.model_validate({"name": "p", "scan_type": value}).scan_type == kept
+
+
+@pytest.mark.parametrize("value", ["Electron Beams", "type-x", "x" * 28, "1st"])
+def test_a_scan_type_that_cannot_be_a_tag_is_refused(value):
+    if value == "type-x":  # a legal stem; its tag is type-type-x
+        assert Preset.model_validate({"name": "p", "scan_type": value}).scan_type
+        return
+    with pytest.raises(ValueError, match="scan type's name"):
+        Preset.model_validate({"name": "p", "scan_type": value})

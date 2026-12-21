@@ -80,6 +80,27 @@ class InterlocksOut(BaseModel):
     detail: str = ""
 
 
+class ScanTypeOut(BaseModel):
+    """One scan type the form offers: its file stem and what operators read."""
+
+    id: str
+    title: str
+
+
+class ScanTypesOut(BaseModel):
+    """The scan types for the form's choice (``GET /api/scan-types``), read from the logbook.
+
+    ``enabled`` false when no logbook is configured (the choice hidden).
+    ``state``: ``ok`` read, ``unknown`` the logbook posts no types,
+    ``failed`` it did not answer (the last list read kept, ``detail`` why).
+    """
+
+    enabled: bool = False
+    types: list[ScanTypeOut] = Field(default_factory=list)
+    state: str = Field(default="unknown", description="A kit status word")
+    detail: str = ""
+
+
 class InterlocksSwitchIn(BaseModel):
     """Run a saved interlock configuration now (``POST /api/interlocks``)."""
 
