@@ -489,7 +489,9 @@ record's `.SEVR`. **The column is the record, not the hardware**: the
 niusb `ao` has no autosave and `PINI NO`, so after an IOC restart it reads
 0 until written while the unit keeps its output. A relative sweep of an
 open-loop axis is therefore refused at bind (its baseline and its reset
-would be that 0), and a run that only records the device carries the
+would be that 0), an `optimize` that finds no best leaves it at its last
+command rather than restoring that start (`on_finish: best`; a best found
+is moved to as for any variable), and a run that only records the device carries the
 record's value with no `unconfirmed_sets` entry. Confirming `Ao2` on a
 wired readback (the controller's pressure monitor into a free `Ai`) needs
 an IOC and family change first: a readback and a set-tolerance record in

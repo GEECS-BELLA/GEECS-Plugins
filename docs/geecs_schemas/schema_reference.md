@@ -93,7 +93,7 @@ Run defaults; queue-item arguments may override the iteration and shot budgets.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `on_finish` | `'best' \| 'hold'` | no | 'best' | Move to the best feasible observation, or hold; no best restores initial positions. Relative pseudos always restore on unstage. |
+| `on_finish` | `'best' \| 'hold'` | no | 'best' | Move to the best feasible observation, or hold; no best restores initial positions, except an open-loop settable, left at its last command. Relative pseudos always restore on unstage. |
 | `seed_dumps` | `list[str]` | no | empty | Previous xopt_dump.yaml files; relative paths resolve beside this config. |
 | `shots_per_step` | `int` | no | 5 | Successful strict acquisitions per iteration. |
 | `max_iterations` | `int (optional)` | no | None | Iteration limit; required here or in the submitted plan arguments. |

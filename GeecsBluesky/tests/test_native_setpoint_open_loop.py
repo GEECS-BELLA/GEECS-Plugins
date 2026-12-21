@@ -246,3 +246,57 @@ def test_an_open_loop_settable_does_not_honour_a_catalog_motor_opt_in(RE) -> Non
     """A ``kind: motor`` opt-in asks for readback confirmation; an open-loop axis has none."""
     ns, _ = _jet(RE)
     assert "u_hp_daq:ao2" not in ns._bound_motors
+
+
+# -------------------------------------------------------------- the optimizer
+def _optimize(RE, tmp_path, *, min_shots: int):
+    """``optimize`` over the jet, its record its own measurement, the start read 0."""
+    from types import SimpleNamespace
+
+    from geecs_schemas import OptimizerConfig
+
+    from geecs_bluesky.plans.claim_scan import claim_scan_preprocessor
+
+    box = FakeBox()
+    sc = ShotControl(WRITES, experiment="TestExp", name="htu_test", setter_factory=box)
+    connect_mock(RE, sc)
+    profiles = TriggerProfiles({"HTU-Test": sc}, default="HTU-Test")
+    ns, jet = _jet(RE)
+    cfg = OptimizerConfig(
+        vocs={
+            "variables": {"U_HP_Daq:Ao2": [1, 3]},
+            "objectives": {"score": "MINIMIZE"},
+        },
+        measurements={"ao2": {"signal": "U_HP_Daq:Ao2", "min_shots": min_shots}},
+        derived={"score": "ao2**2"},
+        generator={"name": "random"},
+        run={"max_iterations": 1, "shots_per_step": 2},
+    )
+    resolver = SimpleNamespace(
+        resolve_optimizer_config=lambda name: cfg,
+        scan_variable_catalog=lambda: SimpleNamespace(variables={}),
+        optimizer_config_path=lambda name: tmp_path / "optimizer.yaml",
+    )
+    plan = bind_plans(profiles, resolver=resolver, settables=ns)["optimize"]
+    tag = SimpleNamespace(number=1, year=2026, month=1, day=1, experiment="TestExp")
+    RE.preprocessors.append(
+        lambda p: claim_scan_preprocessor(
+            p, experiment="TestExp", claim=lambda ex: (tag, str(tmp_path))
+        )
+    )
+    RE(plan([jet], optimizer_config="test"))
+    return [c.args[0] for c in get_mock_put(jet.ao2.setpoint).call_args_list]
+
+
+def test_an_optimize_with_no_best_leaves_the_output_at_its_last_command(
+    RE, tmp_path, caplog
+) -> None:
+    """Its start is the record, which reads 0 after an IOC restart while the output holds."""
+    puts = _optimize(RE, tmp_path, min_shots=3)  # two shots a bin: never a valid one
+    assert len(puts) == 1 and 1.0 <= puts[0] <= 3.0  # the proposal, no restore to 0
+    assert "left at its last command" in caplog.text
+
+
+def test_an_optimize_with_a_best_moves_the_output_there(RE, tmp_path) -> None:
+    puts = _optimize(RE, tmp_path, min_shots=1)
+    assert len(puts) == 2 and puts[1] == pytest.approx(puts[0])

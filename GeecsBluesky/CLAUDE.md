@@ -319,7 +319,8 @@ qserver/                    # the worker: launcher, startup profile, permissions
   commanded); the tolerance gate skips it and the run names it in
   `unconfirmed_sets`; a relative sweep of one is refused at bind (its
   baseline would be the record, which reads 0 after an IOC restart while
-  the output holds).  The schema allows it only where the family reads
+  the output holds), and an `optimize` with no best leaves it at its last
+  command instead of restoring that start.  The schema allows it only where the family reads
   the record back in no way (`FamilyFile.open_loop_role`), so a
   confirmable settable is never trusted.
 - **`Witness`** (`devices/witness.py`) — the registry's `witness`: a
