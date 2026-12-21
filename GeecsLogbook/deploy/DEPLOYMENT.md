@@ -186,6 +186,24 @@ front door that serves this logbook on its own path, add
 the portal links there while its plot send keeps dialling
 `--logbook-url`). Without the flag the portal shows no link.
 
+## Scan types and the portal
+
+With `--portal-url http://<host>:8200` (in `GEECS_LOGBOOK_EXTRA_ARGS`;
+the portal's own bind address, dialled server to server, never a
+front-door path, which is refused at start) each scan card gets a
+**+ type** picker. The types listed are the portal's
+(`GET /api/scan-types`, read again every minute, the last list kept while
+the portal does not answer); choosing one writes the type note and asks
+the portal to post the type's plots
+(`POST /api/scan/{day}/{n}/type-plots`), which the portal writes into
+the scan's draft through this logbook's ordinary entry routes. A post the
+scan still recording refuses is asked again every ten seconds, for up to
+two hours; how each post went is kept in this process only, so a restart
+forgets it and the card's **post** button asks again. The portal needs
+its own `--logbook-url` pointing back here, and analysis runs on. Without
+`--portal-url` there is no picker and a typed `#type-*` tag shows the
+type alone.
+
 ## Type buttons (seed templates)
 
 Every composer's type buttons are seed templates: `*.md` files in

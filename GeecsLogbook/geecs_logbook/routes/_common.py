@@ -32,6 +32,7 @@ from geecs_logbook.render import render_markdown, summarize
 from geecs_logbook.scan_reader import read_day
 from geecs_logbook.seed_templates import PageSeeds, SeedTemplates
 from geecs_logbook.store import NotesStore
+from geecs_logbook.type_posts import TypePoster
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,10 @@ class Context:
     seeds : SeedTemplates
         The type buttons — seed templates read from the configs checkout.
         Empty when no directory was given.
+    type_poster : TypePoster, optional
+        The portal's scan types and each scan's last post
+        (:mod:`geecs_logbook.type_posts`). ``None`` without ``--portal-url``:
+        no type picker, no type verbs.
     """
 
     experiment: str
@@ -111,6 +116,7 @@ class Context:
     attachments: Optional[AttachmentStore]
     templates: Jinja2Templates
     seeds: SeedTemplates
+    type_poster: Optional[TypePoster] = None
     _last_sync: dict = field(default_factory=lambda: {"at": 0.0})
     _share_stamps: dict = field(default_factory=dict)
     _share_locks: dict = field(default_factory=dict)

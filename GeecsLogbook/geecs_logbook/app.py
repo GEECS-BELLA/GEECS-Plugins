@@ -22,6 +22,8 @@ The routes live in :mod:`geecs_logbook.routes`, one module per concern:
 - ``routes.entries`` — the write verbs. Only with a store.
 - ``routes.attachments`` — uploads, stored on the host and served from
   there. Only with a store.
+- ``routes.scan_types`` — a scan's type, and the portal's post of its
+  plots. Only with a store and ``portal_url``.
 
 Every write goes to the store first and the share second — see
 :mod:`geecs_logbook.mirror` for why that order. The mirror writes a tree
@@ -46,10 +48,18 @@ from geecs_web_theme.web import (
 from geecs_logbook.attachments import AttachmentStore
 from geecs_logbook.mirror import ATTACHMENTS_DIR
 from geecs_logbook.models import KIT_STATE
-from geecs_logbook.routes import attachments, day, entries, month, sections
+from geecs_logbook.routes import (
+    attachments,
+    day,
+    entries,
+    month,
+    scan_types,
+    sections,
+)
 from geecs_logbook.routes._common import STATIC_DIR, TEMPLATES_DIR, Context, initials
 from geecs_logbook.seed_templates import SeedTemplates
 from geecs_logbook.store import NotesStore
+from geecs_logbook.type_posts import Call, TypePoster, urllib_call
 
 
 def _version() -> str:
@@ -69,6 +79,8 @@ def create_app(
     notes_db: Optional[Union[Path, str]] = None,
     templates_dir: Optional[Union[Path, str]] = None,
     root_path: str = "",
+    portal_url: str = "",
+    portal_call: Optional[Call] = None,
 ) -> FastAPI:
     """Build the logbook application.
 
@@ -97,6 +109,16 @@ def create_app(
         answer either way). A prefix-stripping proxy must send
         ``X-Forwarded-Prefix`` instead,
         which overrides this per request.
+    portal_url : str, optional
+        The Data Portal's absolute base URL, dialled server to server: the
+        scan types it offers and the post of a type's plots
+        (:mod:`geecs_logbook.type_posts`). With a store it adds the scan
+        card's type picker; without it there is none. A path is refused
+        (it names the browser's front door, not a host this process can
+        dial).
+    portal_call : Call, optional
+        How to reach the portal instead of ``portal_url`` (tests: the
+        portal's app in process).
 
     Returns
     -------
@@ -137,6 +159,15 @@ def create_app(
         # ``attachments/<id>/<file>`` is true on the host and on the share.
         blobs = AttachmentStore(Path(notes_db).parent / ATTACHMENTS_DIR)
 
+    poster: Optional[TypePoster] = None
+    if portal_call is None and portal_url:
+        if not portal_url.startswith(("http://", "https://")):
+            raise ValueError(
+                f"portal_url must be absolute (http://host:port), not {portal_url!r}"
+            )
+        portal_call = urllib_call(portal_url)
+    if store is not None and portal_call is not None:
+        poster = TypePoster(portal_call)
     ctx = Context(
         experiment=experiment,
         base_directory=base_directory,
@@ -144,6 +175,7 @@ def create_app(
         attachments=blobs,
         templates=templates,
         seeds=SeedTemplates(Path(templates_dir) if templates_dir else None),
+        type_poster=poster,
     )
     router = APIRouter()
     day.register(router, ctx)
@@ -152,6 +184,10 @@ def create_app(
         entries.register(router, ctx)
         attachments.register(router, ctx)
         sections.register(router, ctx)
+    if poster is not None:
+        scan_types.register(router, ctx)
+    # the posts' follower, for a test to tick (None without a portal)
+    app.state.type_poster = poster
     app.include_router(router)
 
     @app.get("/health")

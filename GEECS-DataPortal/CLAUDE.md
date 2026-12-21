@@ -196,6 +196,16 @@ extending this package.
   path. Pinned by `tests/test_type_plots.py::TestPlotSets` (a
   fake renderer) and `tests/plotter/test_render.py` (a real Chromium over
   the plotter served by uvicorn; skips without Playwright or its browser).
+  The **logbook's verbs** (its scan card's type picker, GeecsLogbook's
+  `type_posts`, which knows a scan by day and number, never by uid):
+  `GET /api/scan-types` (the experiment's types, scan-free, not gated on
+  analysis runs), and `GET`/`POST /api/scan/{day}/{n}/type-plots`, which
+  resolve the day's single run of that number, check that its folder IS
+  that day and number (a run listed under one day whose folder is another
+  day's is a 404, never posted) and hand it to the uid routes above, so
+  the two never differ. Pinned by `tests/test_type_plots.py::TestByScan`
+  and `TestFromTheLogbook` (the logbook's app calling this one in process,
+  and this one posting back into it).
 - **Batch analysis is the worker's, never the portal's** (the author,
   2026-11-04). The day page's **Analyze this day…** drawer (only with
   `--analysis-worker-url`, for the portal's own experiment) runs an

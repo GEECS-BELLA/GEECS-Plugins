@@ -47,6 +47,15 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--portal-url",
+        default="",
+        help=(
+            "the Data Portal's absolute base URL (http://host:8200), dialled "
+            "server to server: adds the scan card's type picker, which posts "
+            "a scan type's plots through the portal. Omitted = no picker"
+        ),
+    )
+    parser.add_argument(
         "--root-path",
         default="",
         help=(
@@ -97,6 +106,7 @@ def main() -> None:
         notes_db=notes_db,
         templates_dir=Path(args.templates_dir) if args.templates_dir else None,
         root_path=args.root_path,
+        portal_url=args.portal_url,
     )
     logging.getLogger(__name__).info(
         "logbook for %s on :%d (%s; templates %s)",

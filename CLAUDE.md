@@ -307,7 +307,10 @@ GeecsLogbook         →  GEECS-Data-Utils (ScanPaths only — it reads scan
                         factory) — its own service (geecs-logbook, :8400),
                         a peer VIEW LAYER of GEECS-DataPortal. Never
                         imports the portal, ScanAnalysis, or anything
-                        Bluesky
+                        Bluesky; it reaches the portal over HTTP alone
+                        (--portal-url: the scan card's type picker asks
+                        it to post a scan type's plots), and the portal's
+                        tests mount both apps for that contract
 GeecsControlRoom     →  GEECS-Schemas (the screen document, the family
                         files, PanelDevices), GeecsWebTheme (web extra) —
                         an HTTP and WebSocket client of Canopy (Hare) and

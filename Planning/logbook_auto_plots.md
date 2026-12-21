@@ -182,10 +182,18 @@ Who calls the route (server to server, HTTP only, no import edges):
    draws one scan from a set without saving and exposes the export functions;
    the job renders each set and posts it, with its settings frozen, into the same
    draft. Deploy note: install Chromium on the box. Review: adversarial.
-3. **Logbook picker + chip.** The "+ type" picker on the scan card (the list comes
-   from `scan_types/` in the configs checkout, the same root as
-   `logbook_templates/`), the `#type-*` note, the chip that works out which type
-   counts, `--portal-url`, and the server-side call with a retry button. Master
+3. **Logbook picker + chip.** *Built.* As built: the list comes from the
+   portal (`GET /api/scan-types`), not the configs checkout, so the logbook
+   offers exactly what the portal can post and reads no `scan_type` file
+   itself; the portal takes a scan by day and number
+   (`/api/scan/{day}/{n}/type-plots`, the folder checked against both).
+   The logbook writes the `#type-*` note first, then asks; a scan still
+   recording waits in the logbook's memory (asked again every 10 s, up to
+   2 h), not the portal's, and a restart forgets it (the card's **post**
+   asks again). The head row shows the type and the post's state, moved by
+   the day stamp. As designed: the "+ type" picker on the scan card, the
+   `#type-*` note, the chip that works out which type counts,
+   `--portal-url`, and the server-side call with a retry button. Master
    Control scans are fully covered from here.
 4. **Scanner stamp.** The scanner form's select and the optional `Preset` default
    → `md["geecs"]["scan_type"]`; GeecsBluesky's `[Scan Type]` section, with
