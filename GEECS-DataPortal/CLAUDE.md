@@ -200,10 +200,12 @@ extending this package.
   `type_posts`, which knows a scan by day and number, never by uid):
   `GET /api/scan-types` (the experiment's types, scan-free, not gated on
   analysis runs), and `GET`/`POST /api/scan/{day}/{n}/type-plots`, which
-  resolve the day's single run of that number, check that its folder IS
-  that day and number (a run listed under one day whose folder is another
-  day's is a 404, never posted) and hand it to the uid routes above, so
-  the two never differ. Pinned by `tests/test_type_plots.py::TestByScan`
+  take the runs of that number listed under that day and the next (a run
+  is listed by its start time, which for a scan claimed before midnight
+  is the next day), keep those whose folder IS that day and number (a
+  neighbour's run neither posts nor blocks; two that both resolve is a
+  404) and hand the one to the uid routes above, so the two never
+  differ. Pinned by `tests/test_type_plots.py::TestByScan`
   and `TestFromTheLogbook` (the logbook's app calling this one in process,
   and this one posting back into it).
 - **Batch analysis is the worker's, never the portal's** (the author,
