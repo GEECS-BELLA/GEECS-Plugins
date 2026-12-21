@@ -125,8 +125,10 @@ def register(router: APIRouter, ctx: Context) -> None:
                 "entries": entries,
                 "conclusions": conclusions,
                 "type_heads": type_heads,
-                # The picker's choices: only where a portal can post them.
+                # The picker's choices, and whether this page can ask for a
+                # post at all (a portal is set; the list may still be empty)
                 "scan_types": types if ctx.writable and not snapshot else {},
+                "can_post": ctx.type_poster is not None and not snapshot,
                 "entry_count": sum(len(v) for v in entries.values()),
                 "ops_count": ops_count,
                 "copy_from": copy_from,

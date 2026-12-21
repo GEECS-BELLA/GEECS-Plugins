@@ -31,6 +31,8 @@ from geecs_logbook.tags import parse_tags
 from geecs_logbook.type_posts import Post, TypePoster
 
 DAY = "2026-09-11"
+#: The portal's draft heading (GEECS-DataPortal ``type_plots.draft_body``).
+DRAFT = "**Title** — this scan type's standard plots (`{stem}`), requested by Ada.\n\n![a](x.png)"
 T0 = datetime(2026, 9, 11, 10, tzinfo=timezone.utc)
 
 
@@ -111,9 +113,14 @@ class TestHead:
     claim = claimed_type([entry("#type-ebeam")])
 
     def test_without_a_post_here_the_draft_says_posted(self) -> None:
-        draft = entry("plots", 9, status="draft", author=POSTER_AUTHOR)
+        draft = entry(DRAFT.format(stem="ebeam"), 9, status="draft", author=POSTER_AUTHOR)  # fmt: skip
         h = type_head(self.claim, "Electron beams standard", None, [draft])
         assert (h.state, h.word, h.draft_id) == ("ok", "posted", draft.entry_id)
+
+    def test_a_draft_of_the_scans_earlier_type_is_not_this_ones(self) -> None:
+        earlier = entry(DRAFT.format(stem="focus"), 9, status="draft", author=POSTER_AUTHOR)  # fmt: skip
+        h = type_head(self.claim, "E", None, [earlier])
+        assert (h.word, h.draft_id) == ("not posted", None)
         assert type_head(self.claim, None, None, []).word == "not posted"
         assert type_head(self.claim, None, None, []).title == "ebeam"
 
@@ -180,7 +187,6 @@ class TestPoster:
         ("status", "body", "words"),
         [
             (404, {"detail": "no single scan 1 on 2026-09-11"}, "no single scan 1"),
-            (0, {"detail": "the portal did not answer: refused"}, "did not answer"),
             (500, "boom", "refused it (500)"),
         ],
     )
@@ -189,6 +195,39 @@ class TestPoster:
         portal.post_status, portal.post_body = status, body
         post = TypePoster(portal, tick_s=0).request(DAY, 1, "ebeam", "Ada")
         assert post.state == type_posts.FAILED and words in post.detail
+
+    def test_this_types_own_run_is_followed_never_posted_twice(self) -> None:
+        portal = Portal()
+        portal.post_status = 409
+        portal.post_body = {"detail": "busy", "job": {"analyzer_id": "type:ebeam", "state": "running"}}  # fmt: skip
+        portal.jobs["ebeam"] = {"state": "running"}
+        poster = TypePoster(portal, tick_s=0)
+        assert poster.request(DAY, 1, "ebeam", "Ada").state == type_posts.POSTING
+        portal.jobs["ebeam"] = {"state": "done"}
+        poster.tick()
+        assert poster.posts_for(DAY)[1].state == type_posts.POSTED
+        assert len(portal.posts()) == 1
+
+    def test_another_analysis_running_waits(self) -> None:
+        portal = Portal()
+        portal.post_status = 409
+        portal.post_body = {"detail": "busy", "job": {"analyzer_id": "UC_Crop"}}
+        post = TypePoster(portal, tick_s=0).request(DAY, 1, "ebeam", "Ada")
+        assert post.state == type_posts.WAITING and "analysis" in post.detail
+
+    @pytest.mark.parametrize(
+        ("started", "state"), [(True, type_posts.POSTED), (False, type_posts.FAILED)]
+    )
+    def test_no_answer_is_followed_not_failed(self, started, state) -> None:
+        portal = Portal()
+        portal.post_status = 0
+        portal.post_body = {"detail": "the portal did not answer: timed out"}
+        poster = TypePoster(portal, tick_s=0)
+        assert poster.request(DAY, 1, "ebeam", "Ada").state == type_posts.POSTING
+        if started:  # it had started the job after all
+            portal.jobs["ebeam"] = {"state": "done"}
+        poster.tick()
+        assert poster.posts_for(DAY)[1].state == state
 
     def test_a_job_the_portal_lost_fails(self) -> None:
         portal = Portal()
@@ -201,6 +240,7 @@ class TestPoster:
     def test_the_type_list_is_kept_when_the_portal_is_down(self, monkeypatch) -> None:
         portal = Portal()
         poster = TypePoster(portal, tick_s=0)
+        poster._read_types()  # the first read runs in the background; here, now
         assert poster.types() == {"ebeam": "Electron beams standard", "focus": "Focus scan"}  # fmt: skip
         portal.types = None
         poster._read_types()  # the background re-read, run here
@@ -225,14 +265,14 @@ def portal() -> Portal:
 @pytest.fixture
 def client(share: Path, tmp_path: Path, portal: Portal) -> TestClient:
     """A writable logbook over the shared fixture day, with a fake portal."""
-    return TestClient(
-        create_app(
-            "Undulator",
-            base_directory=share,
-            notes_db=tmp_path / "n.db",
-            portal_call=portal,
-        )
+    app = create_app(
+        "Undulator",
+        base_directory=share,
+        notes_db=tmp_path / "n.db",
+        portal_call=portal,
     )
+    app.state.type_poster._read_types()  # the first read, now rather than in the background
+    return TestClient(app)
 
 
 def head(html: str, scan: str) -> str:
@@ -296,6 +336,15 @@ class TestRoutes:
         )
         assert '<option value="ebeam">Electron beams standard</option>' in html
         assert "scantype.js" in html
+
+    def test_a_head_can_post_when_the_list_has_not_come(self, share, tmp_path, portal) -> None:  # fmt: skip
+        portal.types = None  # the portal does not answer: no list, no picker
+        client = TestClient(create_app("Undulator", base_directory=share, notes_db=tmp_path / "n.db", portal_call=portal))  # fmt: skip
+        body = {"day": DAY, "author": "Bo", "scan": 1, "body_md": "#type-focus"}
+        client.post("/api/entries", json=body).raise_for_status()
+        html = client.get(f"/day/{DAY}").text
+        assert "data-type-choose" not in html
+        assert "scantype.js" in html and 'data-type-post="1"' in head(html, "Scan001")
 
     def test_the_stamp_moves_when_a_post_does(self, client: TestClient, portal: Portal) -> None:  # fmt: skip
         client.post(f"/api/day/{DAY}/scans/1/type", json={"scan_type": "ebeam", "author": "Ada"})  # fmt: skip

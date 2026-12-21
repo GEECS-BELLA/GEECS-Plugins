@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional
 
@@ -434,33 +434,37 @@ def scan_types_list(portal: PortalState = Depends(get_state)) -> JSONResponse:
 def _scan_uid(portal: PortalState, day: str, number: int) -> str:
     """The uid of this experiment's scan *number* on *day*, or 404.
 
-    The uid is checked against the folder it resolves to (the folder's day
-    and number are the scan's identity, as the logbook's are), so a run
-    listed under one day whose folder is another's is never posted.
+    The scan is named by its folder's day and number (the logbook's), and a
+    run is listed by its start document's day, which for a scan claimed just
+    before midnight is the next one. So both days' runs of that number are
+    candidates, and only those whose folder IS *day* and *number* count: a
+    neighbour's run never posts, nor blocks this one. Two that both resolve
+    here is a real double claim, refused.
     """
     try:
         when = date.fromisoformat(day)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=f"bad day {day!r}") from exc
-    runs, error = portal.list_day(portal.default_experiment, when, "")
-    if error:
-        raise HTTPException(status_code=503, detail=f"day listing failed: {error}")
-    uids = [run.uid for run in runs if run.scan_number == number]
+    seen: dict[str, None] = {}
+    for listed_day in (when, when + timedelta(days=1)):
+        runs, error = portal.list_day(portal.default_experiment, listed_day, "")
+        if error and listed_day == when:
+            raise HTTPException(status_code=503, detail=f"day listing failed: {error}")
+        seen.update((run.uid, None) for run in runs if run.scan_number == number)
+    want = (when.year, when.month, when.day, number)
+    uids = []
+    for uid in seen:
+        try:
+            _, _, _, tag = portal.analysis_context(uid, day)
+        except HTTPException:
+            continue
+        if (tag.year, tag.month, tag.day, tag.number) == want:
+            uids.append(uid)
     if len(uids) != 1:
         raise HTTPException(
             status_code=404,
             detail=f"no single scan {number} on {day}"
             + (f" ({len(uids)} runs claim it)" if uids else ""),
-        )
-    _, _, _, tag = portal.analysis_context(uids[0], day)
-    if (tag.year, tag.month, tag.day, tag.number) != (
-        when.year,
-        when.month,
-        when.day,
-        number,
-    ):
-        raise HTTPException(
-            status_code=404, detail=f"scan {number} on {day} resolves to another folder"
         )
     return uids[0]
 

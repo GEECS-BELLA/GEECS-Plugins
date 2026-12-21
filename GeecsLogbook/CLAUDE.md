@@ -437,9 +437,16 @@ import edge either way. The picker's route (`routes/scan_types.py`)
 writes the note **first**, then asks: the claim is the person's and
 stays whatever the portal answers. A scan still recording (the portal's
 409) waits, asked again each `TICK_S` up to `WAIT_S`; an accepted post
-is followed through the portal's job until it ends. Each scan's last
+is followed through the portal's job until it ends, and so is a 409 whose
+running job is **this type's** (followed, never posted a second time when
+it ends) and a POST that got no answer (the portal may have started it:
+the next look at its jobs says which). Each scan's last
 post is **in memory**, lost on a restart: the head then falls back to
-whether a `type-plots` draft exists, and `post` asks again. A post's
+whether a `type-plots` draft naming this type's stem in its heading
+exists (a draft of the scan's earlier type does not count), and `post`
+asks again. The type list is read in the background, never at start, so
+a page may have no picker yet; `scantype.js` loads wherever a portal is
+set, so a head's `post` always works. A post's
 progress is on the page but in no entry, so `TypePoster.mark` is part of
 the day's stamp: the live merge redraws the head as a post moves.
 Without `--portal-url`, no picker, no verbs; a typed tag still shows the

@@ -138,12 +138,21 @@ def type_head(
 
     *post* is this process's last post on the scan (``type_posts.Post``),
     counted only when it posted this type; *entries* are the scan's notes,
-    where the portal's draft is found. Without a post of this type here
-    (a restart, a typed tag), the draft's presence says whether it was
-    posted.
+    where the portal's draft is found: the newest ``type-plots`` entry
+    whose heading line names this type's stem. Without a post of this type
+    here (a restart, a typed tag), that draft's presence says whether it
+    was posted.
     """
+    # the portal's draft names its type's stem in its heading line
+    # ("**Title** — this scan type's standard plots (`stem`), …"): a draft of
+    # another type (the scan's earlier one) is not this type's plots
+    named = f"(`{claim.stem}`)"
     drafts = sorted(
-        (e for e in entries if e.author == POSTER_AUTHOR),
+        (
+            e
+            for e in entries
+            if e.author == POSTER_AUTHOR and named in e.body_md.split("\n", 1)[0]
+        ),
         key=lambda e: e.created_at,
     )
     draft_id = drafts[-1].entry_id if drafts else None

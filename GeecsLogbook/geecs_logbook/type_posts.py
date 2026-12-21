@@ -39,6 +39,8 @@ WAIT_S = 2 * 3600.0
 TICK_S = 10.0
 #: How old the type list may get before a page asks for it again.
 TYPES_TTL_S = 60.0
+#: How soon a page asks again after the portal did not answer.
+TYPES_RETRY_S = 10.0
 
 #: A post's states. ``waiting`` and ``posting`` are live; the rest are final.
 WAITING, POSTING, POSTED, NOTHING, FAILED = (
@@ -51,7 +53,7 @@ WAITING, POSTING, POSTED, NOTHING, FAILED = (
 LIVE = (WAITING, POSTING)
 
 
-def urllib_call(base_url: str, timeout: float = 10.0) -> Call:
+def urllib_call(base_url: str, timeout: float = 30.0) -> Call:
     """A :data:`Call` over the standard library, against ``base_url``."""
     base = base_url.rstrip("/")
 
@@ -140,7 +142,7 @@ class TypePoster:
         self._types_reading = False
         self._wake = threading.Event()
         self._thread: Optional[threading.Thread] = None
-        self._read_types()
+        self.types()  # the first read, in the background: a portal that hangs never holds the start
 
     # ---------------------------------------------------------- the type list
 
@@ -162,6 +164,8 @@ class TypePoster:
                     "scan types: the portal answered %s; keeping the last list",
                     status,
                 )
+                # ask again soon, not a whole TTL later
+                self._types_at -= TYPES_TTL_S - TYPES_RETRY_S
 
     def types(self) -> dict[str, str]:
         """Every type the portal offers, stem to title; re-read in the background when stale."""
@@ -196,19 +200,29 @@ class TypePoster:
             f"/api/scan/{day}/{scan}/type-plots",
             {"scan_type": post.stem, "author": post.author},
         )
+        job = body.get("job") if isinstance(body, dict) else None
         if status == 202:
             post.state, post.detail = POSTING, ""
+        elif (
+            status == 409
+            and isinstance(job, dict)
+            and job.get("analyzer_id") == f"type:{post.stem}"
+        ):
+            # this very type is already being posted: follow that job, never
+            # post it a second time once it ends
+            post.state, post.detail = POSTING, ""
         elif status == 409:
-            # still recording, or another run on the scan: either way, later
-            busy = isinstance(body, dict) and "job" in body
+            # still recording, or another analysis on the scan: either way, later
             post.state = WAITING
             post.detail = (
                 "waits for the analysis running on this scan"
-                if busy
+                if job is not None
                 else "waits for the scan to finish"
             )
         elif status == 0:
-            post.state, post.detail = FAILED, _detail(body, "the portal did not answer")
+            # no answer is not "not started": the portal may have accepted it
+            # and been slow to say so. Follow; the next look says which.
+            post.state, post.detail = POSTING, ""
         else:
             post.state = FAILED
             post.detail = _detail(body, f"the portal refused it ({status})")

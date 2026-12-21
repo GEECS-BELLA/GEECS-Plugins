@@ -10,6 +10,7 @@ the optional ``contract`` group; ``geecs_portal`` never imports the logbook.
 from __future__ import annotations
 
 import base64
+import dataclasses
 import importlib.util
 import time
 from pathlib import Path
@@ -165,13 +166,19 @@ class Pages:
         )
 
 
-def _portal(scan_folder, configs, logbook=None, *, types=True, pages=None):
+def _portal(scan_folder, configs, logbook=None, *, types=True, pages=None, also=None):
     pytest.importorskip("scan_analysis")  # the summary classification is ScanAnalysis'
     tree, types_dir = configs
     catalog = FakeCatalog()
     detail = _detail(2)
     detail.start_doc["scan_folder"] = str(scan_folder)
     catalog.details[UID] = detail
+    for uid, folder in (also or {}).items():  # more runs: uid → its scan folder
+        other = _detail(2)
+        other.start_doc["scan_folder"] = str(folder)
+        catalog.details[uid] = dataclasses.replace(
+            other, summary=dataclasses.replace(other.summary, uid=uid)
+        )
     analyses = Analyses(analysis_folder_for(scan_folder))
     app = create_app(
         catalog,
@@ -333,6 +340,22 @@ class TestByScan:
         jobs = portal.get(f"/api/scan/{DAY}/2/type-plots").json()["jobs"]
         assert jobs["energy"]["artifacts"] == job["artifacts"]
         assert len(_drafts(logbook)) == 1
+
+    def test_a_neighbours_run_of_the_same_number_neither_posts_nor_blocks(
+        self, scan_folder, configs, tmp_path
+    ):
+        # the day before's Scan002, claimed before midnight, listed under today
+        before = tmp_path / "Undulator" / "Y2026" / "07-Jul" / "26_0712" / "scans" / "Scan002"  # fmt: skip
+        (before / "cam").mkdir(parents=True)
+        write_closed(before)
+        portal, _ = _portal(scan_folder, configs, also={"uid-before": before})
+        body = {"scan_type": "energy", "author": "Ada"}
+        assert portal.post(f"/api/scan/{DAY}/2/type-plots", json=body).status_code == 202  # fmt: skip
+        _wait(portal)
+        res = portal.get("/api/scan/2026-07-12/2/type-plots")
+        assert res.status_code == 200, res.text
+        jobs = res.json()["jobs"]
+        assert jobs == {}  # the day before's scan resolved to its own run
 
     @pytest.mark.parametrize(
         ("day", "number", "status"),
