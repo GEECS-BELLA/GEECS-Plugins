@@ -426,6 +426,7 @@ def test_a_failed_version_check_keeps_what_was_said() -> None:
     )
 
 
+@needs_node
 def test_the_rail_hides_the_last_cameras_controls_until_the_next_cameras_page_loads() -> (
     None
 ):
