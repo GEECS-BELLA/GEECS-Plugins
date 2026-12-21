@@ -300,3 +300,17 @@ def test_an_optimize_with_no_best_leaves_the_output_at_its_last_command(
 def test_an_optimize_with_a_best_moves_the_output_there(RE, tmp_path) -> None:
     puts = _optimize(RE, tmp_path, min_shots=1)
     assert len(puts) == 2 and puts[1] == pytest.approx(puts[0])
+
+
+def test_with_no_best_only_the_open_loop_settable_is_held(RE) -> None:
+    """A confirmed native settable reads its hardware, so its start is still restored."""
+    from geecs_bluesky.plans.optimize import _finish_moves
+    from tests.test_native_setpoint import _supply
+
+    current = _supply(RE).current
+    _, jet = _jet(RE)
+    movables = {"U_VS1H:current": current, "U_HP_Daq:Ao2": jet.ao2}
+    start = {"U_VS1H:current": 1.5, "U_HP_Daq:Ao2": 0.0}
+    assert _finish_moves(movables, None, start) == [current, 1.5]
+    best = {"U_VS1H:current": 2.0, "U_HP_Daq:Ao2": 4.0}
+    assert _finish_moves(movables, best, start) == [current, 2.0, jet.ao2, 4.0]
