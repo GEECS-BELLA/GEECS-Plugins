@@ -20,13 +20,22 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any, Generic, Protocol, TypeVar
+from dataclasses import dataclass
+from typing import Any, Generic, Optional, Protocol, TypeVar
 
 from geecs_scanner.service.models import SettableOut, SettablesOut
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class KnownSettables:
+    """The settables a scan variable may name, casefolded ``Device:Variable``, and the native devices among them."""
+
+    names: frozenset[str]
+    native_devices: frozenset[str]
 
 
 class SettablesSource(Protocol):
@@ -100,6 +109,29 @@ class DbSettables:
             db=db,
         )
         self.native = native
+
+    def known(self) -> Optional[KnownSettables]:
+        """What a scan variable may name: the listed settables and the native devices.
+
+        ``None`` when either source cannot be read (a DB read failed, an
+        unreadable registry): a verdict is never drawn from half a list.
+        Reads no CA (the native axes come from the registry alone).
+        """
+        db_rows, detail = self._read.get()
+        if db_rows is None or detail:
+            return None
+        native: list[tuple[str, str]] = []
+        if self.native is not None:
+            try:
+                native = self.native.names()
+            except Exception:  # noqa: BLE001 — an unreadable registry is no verdict
+                return None
+        names = {item.name.casefold() for item in build_settables(dict(db_rows))}
+        names.update(f"{d}:{v}".casefold() for d, v in native)
+        return KnownSettables(
+            names=frozenset(names),
+            native_devices=frozenset(d.casefold() for d, _ in native),
+        )
 
     def settables(self) -> SettablesOut:
         """The DB's rows (cached; a failed read reported, not cached) beside the registry's, one order.

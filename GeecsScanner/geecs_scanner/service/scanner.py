@@ -114,6 +114,30 @@ def _default_preflight() -> PreflightFn:
     return run_submit_preflight
 
 
+def _unscannable(spec: Any, target: Optional[str], known: Any) -> Optional[str]:
+    """Why a catalog entry cannot be scanned against *known*, or ``None``."""
+    if target is not None:
+        if target.casefold() in known.names:
+            return None
+        return (
+            f"{target} is not a settable this experiment lists "
+            "(renamed, or its device moved to a native IOC?)"
+        )
+    components = [str(t.target) for t in getattr(spec, "targets", [])]
+    native = [
+        c for c in components if c.partition(":")[0].casefold() in known.native_devices
+    ]
+    if native:
+        return (
+            f"a pseudo over a native device ({', '.join(native)}) "
+            "is not built by the worker yet"
+        )
+    missing = [c for c in components if c.casefold() not in known.names]
+    if missing:
+        return f"no settable {', '.join(missing)} in this experiment"
+    return None
+
+
 class ScannerService:
     """The verbs, over one client, one resolver and one stream cache.
 
@@ -451,20 +475,43 @@ class ScannerService:
 
         A pseudo entry has no single ``target`` (the worker binds it as a
         noun of its own, GEECS-Plugins#879); the picker shows its kind.
+        An entry naming a settable the experiment does not list (a variable
+        renamed, or left on its LabVIEW name when its device moved to a
+        native IOC) is not scannable, with the reason; so is a pseudo over a
+        native device, which the worker does not build yet.  When the list
+        cannot be read, no entry is judged.
         """
         catalog = self._catalog()
+        known = self._known_settables()
         out: list[ScanVariableOut] = []
         for name, spec in sorted(catalog.items()):
             kind = str(getattr(spec, "kind", "?"))
             pseudo = kind == "pseudo"
+            target = None if pseudo else str(getattr(spec, "target", "") or "")
+            reason = None if known is None else _unscannable(spec, target, known)
             out.append(
                 ScanVariableOut(
                     name=name,
                     kind=kind,
-                    target=None if pseudo else str(getattr(spec, "target", "") or ""),
+                    target=target,
+                    scannable=reason is None,
+                    reason=reason,
                 )
             )
         return out
+
+    def _known_settables(self) -> Any:
+        """The settables source's :class:`KnownSettables`, or ``None`` (no list, or none to tell)."""
+        known = getattr(self._settables_source(), "known", None)
+        if known is None:
+            return None
+        try:
+            return known()
+        except Exception:  # noqa: BLE001 — the picker lists, it never fails on this
+            logger.warning(
+                "scan variables: the settables list is unreadable", exc_info=True
+            )
+            return None
 
     def preset(self, name: str) -> dict[str, Any]:
         """One preset document, as JSON."""

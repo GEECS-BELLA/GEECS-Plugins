@@ -325,3 +325,80 @@ def test_the_readback_follows_a_registry_change_without_a_list_request() -> None
     assert asyncio.run(native.readback_pv("U_Velmex", "m2")) == "exp:u_velmex:m2.RBV"
     resolver.error = OSError("share blip")  # a failed read keeps the last good map
     assert asyncio.run(native.readback_pv("U_Velmex", "m2")) == "exp:u_velmex:m2.RBV"
+
+
+# ------------------------------------------------- scan variables, judged
+_CATALOG = {
+    "variables": {
+        "Slit": {"target": "U_S2V:Current", "kind": "motor"},  # a DB settable
+        "Stage": {"target": "U_Velmex:m1", "kind": "setpoint"},  # a native axis
+        "Stale stage": {"target": "U_Velmex:Position.Ch1", "kind": "motor"},
+        "Bump": {
+            "kind": "pseudo",
+            "mode": "absolute",
+            "targets": [{"target": "U_S2V:Current", "forward": "composite_var"}],
+        },
+        "Native bump": {
+            "kind": "pseudo",
+            "mode": "absolute",
+            "targets": [{"target": "U_Velmex:m1", "forward": "composite_var"}],
+        },
+    }
+}
+
+
+def _judged(*, db=None, resolver=None, ctrl=None) -> dict:
+    from geecs_schemas import ScanVariables
+
+    from geecs_scanner.service import ScannerService
+    from geecs_scanner.service.demo import DemoQueueClient, DemoResolver
+    from geecs_scanner.service.streams import StreamCache
+
+    class _Catalog(DemoResolver):
+        def scan_variable_catalog(self):
+            return ScanVariables.model_validate(_CATALOG)
+
+    streams = StreamCache()
+    reader = ctrl if ctrl is not None else _Reader(_IOC)
+    native = NativeSettables(resolver or _Resolver(), "Exp", read_ctrl=reader)
+    rows = {"U_S2V": [_db_row("Current")]}
+    service = ScannerService(
+        DemoQueueClient(streams, period=0),
+        _Catalog(),
+        experiment="Exp",
+        identity="test",
+        streams=streams,
+        settables=DbSettables("Exp", db=db or _Db(rows), native=native),
+    )
+    return {v.name: v for v in service.scan_variables()}
+
+
+def test_a_catalog_entry_naming_no_listed_settable_is_not_scannable() -> None:
+    """The LabVIEW name left behind when a device moved native: the worker refuses it."""
+    rows = _judged()
+    assert rows["Slit"].scannable and rows["Stage"].scannable and rows["Bump"].scannable
+    stale = rows["Stale stage"]
+    assert not stale.scannable and "U_Velmex:Position.Ch1" in stale.reason
+    native_bump = rows["Native bump"]
+    assert not native_bump.scannable and "native device" in native_bump.reason
+
+
+def test_the_judgement_reads_no_ca() -> None:
+    reader = _Reader(_IOC)
+    _judged(ctrl=reader)
+    assert reader.asked == []
+
+
+@pytest.mark.parametrize("broken", ["db", "registry"])
+def test_an_unreadable_list_judges_nothing(broken) -> None:
+    """Half a list would call a good entry stale: every entry stays scannable."""
+
+    class _DownDb:
+        def get_experiment_device_variables(self, experiment):
+            raise RuntimeError("DB unreachable")
+
+    if broken == "db":
+        rows = _judged(db=_DownDb())
+    else:
+        rows = _judged(resolver=_Resolver(error=ValueError("bad registry")))
+    assert all(v.scannable and v.reason is None for v in rows.values())
