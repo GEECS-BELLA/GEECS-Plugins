@@ -242,10 +242,6 @@ class NativeSettables:
             }
         return axes
 
-    def names(self) -> list[tuple[str, str]]:
-        """Every axis as ``(device, variable)``, from the registry alone (no CA read; raises on an unreadable one)."""
-        return [(a.device, a.variable) for a in self._axes()]
-
     def rows(self) -> tuple[dict[str, list[dict[str, Any]]], str]:
         """``({device: [row, ...]}, detail)`` in the DB's row shape; an unreadable registry is ``({}, why)``."""
         try:

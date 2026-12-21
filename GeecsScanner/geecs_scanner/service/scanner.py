@@ -114,30 +114,6 @@ def _default_preflight() -> PreflightFn:
     return run_submit_preflight
 
 
-def _unscannable(spec: Any, target: Optional[str], known: Any) -> Optional[str]:
-    """Why a catalog entry cannot be scanned against *known*, or ``None``."""
-    if target is not None:
-        if target.casefold() in known.names:
-            return None
-        return (
-            f"{target} is not a settable this experiment lists "
-            "(renamed, or its device moved to a native IOC?)"
-        )
-    components = [str(t.target) for t in getattr(spec, "targets", [])]
-    native = [
-        c for c in components if c.partition(":")[0].casefold() in known.native_devices
-    ]
-    if native:
-        return (
-            f"a pseudo over a native device ({', '.join(native)}) "
-            "is not built by the worker yet"
-        )
-    missing = [c for c in components if c.casefold() not in known.names]
-    if missing:
-        return f"no settable {', '.join(missing)} in this experiment"
-    return None
-
-
 class ScannerService:
     """The verbs, over one client, one resolver and one stream cache.
 
@@ -475,20 +451,40 @@ class ScannerService:
 
         A pseudo entry has no single ``target`` (the worker binds it as a
         noun of its own, GEECS-Plugins#879); the picker shows its kind.
-        An entry naming a settable the experiment does not list (a variable
+        An entry the worker's device tree lacks is not scannable, with the
+        reason: the reference the submit would send
+        (:func:`~geecs_bluesky.qs_client.presets.scan_variable_reference`)
+        checked against ``allowed_device_names()``, the list the preflight
+        refuses by ("the worker does not know these devices") — a target
         renamed, or left on its LabVIEW name when its device moved to a
-        native IOC) is not scannable, with the reason; so is a pseudo over a
-        native device, which the worker does not build yet.  When the list
-        cannot be read, no entry is judged.
+        native IOC, or a pseudo the worker did not bind.  When the tree
+        cannot be read (no manager, the environment closed) nothing is
+        judged.
         """
+        from geecs_bluesky.qs_client.presets import scan_variable_reference
+
         catalog = self._catalog()
-        known = self._known_settables()
+        tree = self._worker_tree()
         out: list[ScanVariableOut] = []
         for name, spec in sorted(catalog.items()):
             kind = str(getattr(spec, "kind", "?"))
             pseudo = kind == "pseudo"
             target = None if pseudo else str(getattr(spec, "target", "") or "")
-            reason = None if known is None else _unscannable(spec, target, known)
+            reason = None
+            if tree is not None:
+                try:
+                    reference = scan_variable_reference(name, catalog)
+                except Exception as exc:  # noqa: BLE001 — the submit refuses it the same way
+                    reason = f"its target cannot be named: {exc}"
+                else:
+                    if reference not in tree:
+                        reason = (
+                            f"the worker did not bind {reference} (see its log at "
+                            "environment open: a component it cannot drive?)"
+                            if pseudo
+                            else f"the worker does not know {reference}, its target "
+                            f"{target} (renamed, or its device moved to a native IOC?)"
+                        )
             out.append(
                 ScanVariableOut(
                     name=name,
@@ -500,18 +496,17 @@ class ScannerService:
             )
         return out
 
-    def _known_settables(self) -> Any:
-        """The settables source's :class:`KnownSettables`, or ``None`` (no list, or none to tell)."""
-        known = getattr(self._settables_source(), "known", None)
-        if known is None:
-            return None
+    def _worker_tree(self) -> Optional[frozenset[str]]:
+        """The worker's device tree, or ``None`` when there is none to read (the listing never fails on it)."""
         try:
-            return known()
-        except Exception:  # noqa: BLE001 — the picker lists, it never fails on this
+            with self._lock:
+                names = frozenset(self.client.allowed_device_names())
+        except Exception:  # noqa: BLE001
             logger.warning(
-                "scan variables: the settables list is unreadable", exc_info=True
+                "scan variables: the worker's device tree is unreadable", exc_info=True
             )
             return None
+        return names or None
 
     def preset(self, name: str) -> dict[str, Any]:
         """One preset document, as JSON."""
