@@ -316,3 +316,77 @@ def test_concurrent_computations_each_publish_a_whole_cache(tmp_path):
     folder = scan.parent.parent / "analysis" / "Scan001" / DEVICE
     assert [p.name for p in folder.iterdir()] == [f"{DEVICE}_background_avg.npy"]
     np.testing.assert_array_equal(np.load(next(folder.iterdir())), results[0])
+
+
+# ------------------------------------------------------ a typed dark scan
+
+
+def stamp(scan_folder: Path, scan_type: str) -> None:
+    """Write (or append) the ScanInfo ``[Scan Type]`` the web scanner stamps."""
+    ini = scan_folder / f"ScanInfo{scan_folder.name}.ini"
+    with ini.open("a") as handle:
+        handle.write(f'\n[Scan Type]\nName = "{scan_type}"\n')
+
+
+def typed_document(fallback=None) -> AnalysisRecipe:
+    doc = document(scan_type="background").model_dump()
+    if fallback is not None:
+        doc["inputs"]["camera_background"]["fallback_level"] = fallback
+    return AnalysisRecipe.model_validate(doc)
+
+
+def test_the_latest_earlier_scan_of_the_type_is_found(tmp_path):
+    from scan_analysis.core_backgrounds import latest_scan_of_type
+
+    day = tmp_path / "scans"
+    for number, kind in (
+        (1, "background"),
+        (2, "focal"),
+        (3, "background"),
+        (5, None),
+        (6, "background"),
+    ):
+        folder = day / f"Scan{number:03d}"
+        folder.mkdir(parents=True)
+        if kind:
+            stamp(folder, kind)
+    (day / "Scan004").mkdir()  # no ScanInfo: skipped
+    assert latest_scan_of_type(day / "Scan005", "background") == 3
+    assert latest_scan_of_type(day / "Scan002", "background") == 1
+    assert latest_scan_of_type(day / "Scan001", "background") is None
+    assert latest_scan_of_type(day / "Scan005", "focal") == 2
+    assert latest_scan_of_type(day / "Scan005", "other") is None
+    assert not (day / "Scan007").exists()
+
+
+def test_a_typed_dark_scan_is_the_numbered_one(tmp_path, monkeypatch):
+    """Scan 1 stamped background gives the same tree as naming scan 1."""
+    numbered = outputs(run(monkeypatch, tmp_path / "numbered", document(scan=1)))
+    base_dir = tmp_path / "typed"
+    scan = build_day(base_dir)
+    stamp(scan.parent / "Scan001", "background")
+    monkeypatch.setattr(base, "ScanPaths", partial(ScanPaths, base_directory=base_dir))
+    analyzer = CoreScanAnalyzer(typed_document(), id="Diag", priority=1)
+    try:
+        analyzer.run_analysis(tag(2))
+    finally:
+        analyzer.cleanup()
+    typed = outputs(scan)
+    assert sorted(typed) == sorted(numbered)
+    assert compare_snapshots(numbered, typed, average_ulps=0, rtol=0) == []
+
+
+def test_no_typed_dark_scan_takes_the_fallback_or_fails(tmp_path, monkeypatch, caplog):
+    scan = build_day(tmp_path)  # scan 1 carries no type
+    monkeypatch.setattr(base, "ScanPaths", partial(ScanPaths, base_directory=tmp_path))
+    analyzer = CoreScanAnalyzer(typed_document(), id="Diag", priority=1)
+    with pytest.raises(FileNotFoundError, match="'background' scan before Scan002"):
+        analyzer.run_analysis(tag(2))
+    analyzer.cleanup()
+    analyzer = CoreScanAnalyzer(typed_document(fallback=0), id="Diag", priority=1)
+    try:
+        analyzer.run_analysis(tag(2))
+    finally:
+        analyzer.cleanup()
+    assert "No 'background' scan before Scan002" in caplog.text
+    assert not any((scan.parent.parent / "analysis").rglob("*background*.npy"))

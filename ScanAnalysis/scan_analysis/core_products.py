@@ -141,6 +141,11 @@ def prepare_average(
     )
 
 
+#: The most frame bytes a camera run keeps for its ``shots`` summaries; past
+#: it none are kept (a partial set would draw a wrong spread).
+KEEP_SHOTS_BYTES = 256 * 1024 * 1024
+
+
 class ProductCollector:
     """Fold successful outcomes into the scan's products as the run streams them.
 
@@ -157,8 +162,10 @@ class ProductCollector:
     once a trace is longer than the figure can show), never the whole
     recording. With ``keep_shots`` (a recipe with a kind consuming
     ``"shots"``) a line run also keeps every shot's trace the same way,
-    with its bin; a camera run, or one averaging frames before analysis,
-    keeps none. :meth:`plan` then chooses the products
+    with its bin; a camera run keeps every shot's measurement as the
+    measure returned it (a measure that crops, as ``focal_spot`` does, keeps
+    it small) up to :data:`KEEP_SHOTS_BYTES` of frames, past which it keeps
+    none and says so; a run averaging frames before analysis keeps none. :meth:`plan` then chooses the products
     exactly as the old sequence planner did (see :func:`plan_products`).
     """
 
@@ -188,8 +195,10 @@ class ProductCollector:
         self._bin_of: dict[int, int] = {}
         self._bins: dict[int, RunningAverage] = {}
         self._raw_bins: dict[int, Measurement] = {}
-        self.keep_shots = keep_shots and self.line and not average_before_analysis
+        self.keep_shots = keep_shots and not average_before_analysis
         self._shots: dict[int, Measurement] = {}
+        self._kept_bytes = 0
+        self._shots_note: str | None = None
         if self.unbinned:
             self._whole = RunningAverage(recipe, mode="noscan")
         if (
@@ -220,8 +229,8 @@ class ProductCollector:
             self._whole.add(measurement)
             if self.line:
                 self._units[key] = self._shown(key, measurement)
-                if self.keep_shots:
-                    self._shots[key] = self._units[key]
+            if self.keep_shots:
+                self._keep_shot(key, measurement)
         elif self.average_before_analysis:
             self._raw_bins[key] = measurement
         else:
@@ -229,11 +238,34 @@ class ProductCollector:
             if bin_key is None:
                 return
             if self.keep_shots:
-                self._shots[key] = self._shown(key, measurement)
+                self._keep_shot(key, measurement)
             running = self._bins.get(bin_key)
             if running is None:
                 running = self._bins[bin_key] = RunningAverage(self.recipe, mode="bin")
             running.add(measurement)
+
+    def _keep_shot(self, key: int, measurement: Measurement) -> None:
+        """Keep a shot for the ``shots`` summaries: a line's display trace, a camera's measurement."""
+        if not self.line:
+            self._keep(key, measurement)
+        elif key in self._units:
+            self._shots[key] = self._units[key]
+        else:
+            self._shots[key] = self._shown(key, measurement)
+
+    def _keep(self, key: int, measurement: Measurement) -> None:
+        """Keep a camera shot for the ``shots`` summaries, within the byte budget."""
+        if self._shots_note is not None:
+            return
+        self._kept_bytes += measurement.frame.data.nbytes
+        if self._kept_bytes > KEEP_SHOTS_BYTES:
+            self._shots.clear()
+            self._shots_note = (
+                f"Per-shot summaries: the shots' frames exceed {KEEP_SHOTS_BYTES // 2**20} MiB; "
+                "none kept (crop in the measure to keep them)"
+            )
+            return
+        self._shots[key] = measurement
 
     def _shown(self, key: int, measurement: Measurement) -> Measurement:
         """A unit's trace as a summary draws it; its recorded length noted."""
@@ -254,7 +286,7 @@ class ProductCollector:
         parameter column the shots cannot be grouped, so none are kept.
         """
         if not self._shots:
-            return (), []
+            return (), [self._shots_note] if self._shots_note else []
         if self.noscan:
             groups = {None: sorted(self._shots)}
         elif (
@@ -270,7 +302,7 @@ class ProductCollector:
                 groups.setdefault(float(values.mean()), []).extend(keys)
         shots, notes = [], []
         for position, keys in groups.items():
-            lengths = {self._lengths[key] for key in keys}
+            lengths = {self._lengths[key] for key in keys} if self.line else set()
             if len(lengths) > 1 and max(lengths) > MAX_COLUMNS:
                 where = (
                     "the scan"

@@ -71,7 +71,12 @@ is frames × one strip. Pinned bit for bit against the legacy whole-stack
 aggregation. It is cached in the analysis tree of the scan it comes from
 (`analysis/ScanNNN/<device>/<device>_background_{avg|median|pNN}.npy` — a
 dark scan's mean is the legacy wrapper's own file); a missing source scan
-raises, never creates. `compute_scan_backgrounds=False` (every preview)
+raises, never creates. A `from_scan` naming a `scan_type` instead of a number
+is resolved first (`core_inputs`, `core_backgrounds.latest_scan_of_type`): the
+latest scan of the day before the analyzed one whose ScanInfo `[Scan Type]`
+names that type — the web scanner's stamp; a type claimed only by a logbook
+note is not seen — then computed as that numbered scan; none found applies
+the input's `fallback_level` as a constant with a warning, else raises. `compute_scan_backgrounds=False` (every preview)
 only reads that cache and refuses otherwise (`ScanContextRequired`, an
 `UnsupportedRecipe`): a per-request view never reads a whole scan or writes.
 A measure that names a service (`frog`: the FROG.dll retrieval; `haso`:
@@ -206,7 +211,11 @@ kind that consumes `shots` (the `band`) also keeps every shot's display
 trace with its bin (`ProductPlan.shots`, the bin's position, or `None` on
 a noscan; a sorted waterfall's unbinned scan still groups them by bin; a
 bin whose recordings differ in length with any one reduced is left out
-with a note) — a raw-bin run has no shots and keeps none. A camera frame is
+with a note) — a raw-bin run has no shots and keeps none. A camera recipe
+with such a kind (`focal_scan`) keeps every shot's measurement as the
+measure returned it, up to `KEEP_SHOTS_BYTES` (256 MiB) of frames, past
+which it keeps none and says so — a measure that crops its frame
+(`focal_spot`) keeps that small. Otherwise a camera frame is
 folded and dropped, so a camera scan holds one running frame per product
 however long it is (memory target: bins × one frame or trace + the
 waterfall's display rows + the in-flight window; `test_core_streaming.py`
@@ -227,7 +236,7 @@ symlinks that escape it, and never creates `scans/ScanNNN/`. File names keep
 the legacy shapes (`{device}_{id}_processed.h5`, `_processed_visual.png`,
 `_averaged_image_grid.png`, `_summary_waterfall.png`, `_summary_band.png`) so `parse_output_filename`
 and MCP's display-file contract are unchanged. A summary kind that computes
-scan-level numbers (`scalar_fit`, `frog_compressor`) also gets `<stem>.json` beside its PNG
+scan-level numbers (`scalar_fit`, `frog_compressor`, `focal_scan`) also gets `<stem>.json` beside its PNG
 (nonfinite as `null`; never a display file; classified `summary` by the
 `_summary_` marker). HDF5 retains the legacy dataset
 name, storage dtype and gzip level. `scan.save: false` writes nothing. A
@@ -433,7 +442,7 @@ AnalysisRecipe                    # One YAML per diagnostic (schema_version 3)
   scan: RecipeRuntime             # priority (100 default; lower runs first),
                                   #   average_frames_first, save, workers
   figure: FigureStyle             # the per-frame draw
-  summaries: [Summary]            # image_grid | waterfall | average | band | scalar_fit | frog_compressor
+  summaries: [Summary]            # image_grid | waterfall | average | band | scalar_fit | frog_compressor | focal_scan
 
 AnalysisGroup                     # One YAML per group under groups/
   analyzers: List[AnalyzerRef]    # bare stems or {ref, enabled, priority}

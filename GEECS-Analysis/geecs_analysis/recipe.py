@@ -255,6 +255,8 @@ def _camera_recipe(
                 binding.from_scan.scan,
                 binding.from_scan.statistic,
                 binding.from_scan.percentile,
+                binding.from_scan.scan_type,
+                binding.fallback_level,
             )
             for key, binding in recipe.inputs.items()
             if binding.from_scan is not None

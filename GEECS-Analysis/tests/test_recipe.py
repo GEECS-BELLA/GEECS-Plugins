@@ -212,6 +212,7 @@ def test_recipe_schema_binds_the_registry_vocabulary():
         "beam",
         "discharge_delay",
         "downramp_phase",
+        "focal_spot",
         "frog",
         "frog_ptycho",
         "frog_spectral_phase",
