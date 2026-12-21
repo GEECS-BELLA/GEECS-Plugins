@@ -5,6 +5,17 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to semantic versioning.
 
 
+## [0.6.0] - 2026-12-21
+
+### Added
+
+- `live_measure` in an instance's file: the measure's numbers that may be changed while it runs, each served as `Measure:<name>` (the change) and `Measure:<name>_RBV` (what runs), with `MeasureEdits_RBV` naming those that differ from the recipe. A change takes effect on the next frame, is reverted by `Revert` or by the watchdog like a step edit, and never reaches the recipe; saving it is the configurator's (#1686).
+- The image's GEECS-Analysis has `frog_quick`'s `target_error` and `max_time` (0: no limit); a `dellam` of 0 is refused when the recipe is read (#1686).
+
+### Deploy
+
+- A GRENOUILLE's instance lists `live_measure: [iterations, starts, target_error, max_time, delt, dellam, lam0]` for the page's Retrieval box, and the `live_frog` family is in the operator policy's grant. Another instance need not move: without `live_measure` it serves what it served. The wavefront's image is rebuilt by the same tag with no change of its own.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added
