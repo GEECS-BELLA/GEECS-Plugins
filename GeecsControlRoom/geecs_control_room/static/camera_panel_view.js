@@ -6,8 +6,10 @@
  * while the window is shown and released when it closes. An enlarged tile asks its full frame (2 Hz) instead and
  * the others ask nothing; a relay that refuses the full frame leaves it on its overview, saying so.
  * Orientation and crosshairs: the camera's roles over Hare (as the camera page reads them), their PVs from the
- * module's device entry. A tile's state and words, its remembered display and mark, the crosshairs' places and
- * the beam's centre are camera_panel_view_rules.js's. Nothing here writes to a camera: the display, the
+ * module's device entry. A tile's state and words, its remembered display and mark and the crosshairs' places
+ * are camera_panel_view_rules.js's. The mark is a point the operator shift-clicks; the viewer never looks for
+ * the beam itself (a centroid over a live frame is fooled by a hot pixel or noise: beam finding is analysis's).
+ * Nothing here writes to a camera: the display, the
  * crosshairs hidden and the mark are this browser's alone.
  */
 (function () {
@@ -18,7 +20,7 @@
   const root = document.body.dataset.root || "";
   const MAPS = V.PALETTES.map((p) => p.id);
   const sel = { camera: $("selected"), cmap: $("cmap"), scale: $("scale"), low: $("low"), lowOut: $("low-out"),
-    level: $("level"), levelOut: $("level-out"), auto: $("auto"), enlarge: $("enlarge"), mark: $("mark"), unmark: $("unmark"),
+    level: $("level"), levelOut: $("level-out"), auto: $("auto"), enlarge: $("enlarge"), unmark: $("unmark"),
     snapshot: $("snapshot"), snapshotAll: $("snapshot-all"), crosshairs: $("crosshair-list"), panelDisplay: $("panel-display"),
     saveDisplay: $("save-display"), saveStatus: $("save-status") };
   const tilesBox = $("tiles");
@@ -39,8 +41,7 @@
   // the frame (and takes its own levels while auto); a colour map, scale or level change repaints the pixels
   // through the map's 256-step table (rebuilt only for a new map or scale: the levels are setFrame's low and high,
   // so a frame's own levels moving with its noise rebuild nothing); a resize, a zoom, a crosshair or the mark only
-  // redraws them at the tile's size. The frame's levels count into one reused histogram, and the beam's centre is
-  // looked for at most once a second.
+  // redraws them at the tile's size. The frame's levels count into one reused histogram.
   function tile(spec, el, index) {
     const canvas = el.querySelector("canvas"), chip = el.querySelector(".chip"), frameBox = el.querySelector(".frame");
     const ageEl = el.querySelector("footer .age"), readoutEl = el.querySelector("footer .readout");
@@ -54,7 +55,7 @@
       display: !saved ? cameraOwn : { ...(own ? R.storedDisplay(own, MAPS) : saved), hide: cameraOwn.hide },
       mark: R.storedReference(load(R.referenceKey(spec.camera))), raw: null, error: "", note: "", fullRefused: false,
       transform: null, xh: {}, oriented: null, geometry: null, auto: null, levels: null, full: null, lut: null, lutKey: "",
-      hist: null, view: null, zoom: null, beam: null, beamAt: -Infinity, resuming: false };
+      hist: null, view: null, zoom: null, resuming: false };
     const known = () => V.knownOrientation(t.transform);
     const drawnAs = () => (known() ? t.transform : "None");  // an unknown orientation: drawn as it comes (as the camera page)
     const size = () => (t.geometry ? [t.geometry.width, t.geometry.height] : t.oriented ? [t.oriented.width, t.oriented.height] : [0, 0]);
@@ -72,19 +73,7 @@
       t.oriented = V.transformFrame(drawnAs(), f.data, f.width, f.height) || f;
       t.full = f.full;
       t.auto = t.display.level ? null : ownLevels(t.oriented.data);
-      findBeam(false);
       recolour();
-    }
-
-    // the beam's centre, looked for only while a mark is drawn to measure it against, at most once a second
-    // (`now`: at once, as when the mark is set)
-    function findBeam(now) {
-      const o = t.oriented, [iw, ih] = size();
-      if (!o || !markShown()) { t.beam = null; return; }
-      if (!now && performance.now() - t.beamAt < 1000) return;
-      t.beamAt = performance.now();
-      const black = R.levelsFor(t.display, t.auto || { black: 0, white: t.full }, t.full).black;
-      t.beam = R.beamCentre(o.data, o.width, o.height, black, t.geometry, iw, ih);
     }
 
     function recolour() {
@@ -132,8 +121,7 @@
       if (chip.textContent !== (s.why || "live")) chip.textContent = s.why || "live";
       const words = t.raw ? [`frame ${t.raw.number} · ${age.toFixed(1)} s`] : [];
       if (t.raw && !known()) words.push("orientation unknown");
-      if (t.raw && markShown()) words.push(R.offsetWords(t.beam, t.mark) || "no beam to measure");
-      else if (t.raw && t.mark) words.push(known() ? `mark hidden: taken at ${t.mark.orientation}` : "mark hidden until the orientation is read");
+      if (t.raw && t.mark && !markShown()) words.push(known() ? `mark hidden: taken at ${t.mark.orientation}` : "mark hidden until the orientation is read");
       if (t.note) words.push(t.note);
       ageEl.textContent = words.join(" · ");
     }
@@ -182,17 +170,8 @@
     function setMark(mark) {
       t.mark = mark;
       save(R.referenceKey(spec.camera), mark ? JSON.stringify(mark) : null);
-      findBeam(true); paint(); status();
+      paint(); status();
       if (index === selected) drawControls();
-    }
-    function markBeam() {
-      const o = t.oriented;
-      if (!o || !t.levels || !known()) return;
-      const [iw, ih] = size(), beam = R.beamCentre(o.data, o.width, o.height, t.levels.black, t.geometry, iw, ih);
-      if (beam) { setMark({ ...beam, orientation: drawnAs() }); return; }
-      const said = "no beam to mark: nothing rises above the levels' low end";
-      t.note = said; status();
-      setTimeout(() => { if (t.note === said) { t.note = ""; status(); } }, 4000);  // never another note's
     }
 
     // the form this tile asks: its overview in the grid; enlarged, its full frame (the overview if refused)
@@ -212,15 +191,15 @@
           status();
         }, "Camera panel");
       watchRoles(t, (role) => {
-        // a new orientation: re-oriented, and the beam looked for at once (a mark back in view gives its offset)
-        if (role === "transform") { t.beamAt = -Infinity; prepare(); status(); } else { paint(); if (index === selected) drawCrosshairList(); }
+        // a new orientation: re-oriented (a mark taken at it drawn again)
+        if (role === "transform") { prepare(); status(); } else { paint(); if (index === selected) drawCrosshairList(); }
       });
     }
     t.update = () => stream && stream(form());
     t.leaveEnlarged = () => { t.zoom = null; if (t.fullRefused) { t.fullRefused = false; t.note = ""; } };
     t.showable = !!spec.relay && !spec.problem;
     t.known = known;
-    Object.assign(t, { recolour, status, paint, markBeam, setMark });
+    Object.assign(t, { recolour, status, paint, setMark });
     new ResizeObserver(paint).observe(frameBox);
     el.addEventListener("dblclick", (e) => {
       if (e.shiftKey) return;  // a shift-click's mark, not an enlarge
@@ -315,12 +294,22 @@
     toggle.setAttribute("aria-expanded", String(railOpen));
     toggle.textContent = railOpen ? "‹ Controls" : "Controls ›";
     const spec = railOpen && tiles[selected] ? tiles[selected].spec : null;
-    none.hidden = !(spec && spec.problem); frame.hidden = !spec || !!spec.problem;
-    if (spec && spec.problem) none.textContent = `${spec.label}: ${spec.problem}, so it has no controls here.`;
     // a hidden frame still runs: closed, or on a tile with no controls, the page is unloaded (about:blank)
     const src = spec && !spec.problem ? `${root}/device/camera/${encodeURIComponent(spec.camera)}?rail=1` : "about:blank";
-    if (frame.getAttribute("src") !== src) frame.setAttribute("src", src);
+    if (frame.getAttribute("src") !== src) {
+      // another camera's page: hidden until it has loaded, so the previous camera's controls are never there to
+      // click while the selection already shows this one (a write to the camera the operator just left)
+      railLoading = src !== "about:blank";
+      frame.setAttribute("src", src);
+    }
+    const loading = !!spec && !spec.problem && railLoading;
+    none.hidden = !(spec && (spec.problem || loading)); frame.hidden = !spec || !!spec.problem || loading;
+    if (spec && spec.problem) none.textContent = `${spec.label}: ${spec.problem}, so it has no controls here.`;
+    else if (loading) none.textContent = `Loading ${spec.label}'s controls…`;
   }
+  let railLoading = false;
+  // the page asked last has loaded (setting src again drops a page still loading, so its load never comes)
+  $("rail-frame").addEventListener("load", () => { if (railLoading) { railLoading = false; drawRail(); } });
   function toggleRail() {
     railOpen = !railOpen;
     save(RAIL_KEY, railOpen ? "1" : "0");
@@ -333,7 +322,6 @@
     if (typing || e.repeat || e.altKey || e.metaKey || e.ctrlKey) return;
     const key = e.key.toLowerCase();
     if (key === "c") toggleRail();
-    else if (key === "m") tiles[selected].markBeam();
   });
   // the operator the rail's writes are from: the name every page shares (its page follows the storage event)
   const operator = $("operator");
@@ -352,7 +340,6 @@
     sel.auto.checked = !t.display.level;
     sel.level.disabled = sel.low.disabled = !live || sel.auto.checked;
     sel.auto.disabled = !live;
-    sel.mark.disabled = !live || !t.known();  // a mark needs the orientation it is taken at
     sel.cmap.disabled = sel.scale.disabled = sel.snapshot.disabled = !showable;
     sel.enlarge.disabled = enlarged === null && !showable;  // ‹ Grid is always there to go back
     sel.unmark.disabled = !t.mark;
@@ -480,7 +467,6 @@
   });
   sel.low.addEventListener("input", () => changeDisplay({ black: Number(sel.low.value), level: tiles[selected].levels.white }));
   sel.level.addEventListener("input", () => changeDisplay({ level: Number(sel.level.value), black: tiles[selected].levels.black }));
-  sel.mark.addEventListener("click", () => tiles[selected].markBeam());
   sel.unmark.addEventListener("click", () => tiles[selected].setMark(null));
   tiles.forEach((t, i) => {
     t.el.addEventListener("click", () => select(i));

@@ -7,7 +7,7 @@
   levels and the crosshairs shown, remembered per camera in this browser, never written to the camera. A
   panel may save a camera's display (Save to panel, through the configurator): it then opens that way, this
   browser's changes kept for this panel until Panel's takes the saved one back.
-  Mark beam (M) remembers where the beam is, in this browser only; Snapshot saves the selected tile, or
+  A shift-click sets a reference mark, in this browser only; Snapshot saves the selected tile, or
   every tile, as a picture. The rail on the left (collapsed until opened, C)
   is the selected camera's page in its controls-only mode (`?rail=1`): its writes are that page's, from the
   operator named in the bar.
@@ -30,8 +30,7 @@
     <details class="field crosshairs" id="crosshairs"><summary title="the selected camera's crosshairs to show here (its own settings are not changed)">Crosshairs</summary><div class="menu" id="crosshair-list"></div></details>
     <button class="btn sm ghost" type="button" id="panel-display" hidden title="take back the display this panel saves for the camera (your changes here are kept for this panel in this browser until then)">Panel's</button>
     <button class="btn sm ghost" type="button" id="save-display" hidden title="save the selected camera's colour map, scale and levels into this panel, through the configurator, from the Operator named here: the panel then opens it this way for everyone">Save to panel</button>
-    <button class="btn sm ghost" type="button" id="mark" title="remember where the beam is now, drawn as a mark over later frames (M; shift-click the image for a point of your own). In this browser only: the camera's crosshairs are not changed" aria-keyshortcuts="M">Mark beam</button>
-    <button class="btn sm ghost" type="button" id="unmark" title="forget the selected camera's mark">Clear mark</button>
+    <button class="btn sm ghost" type="button" id="unmark" title="forget the selected camera's mark (shift-click the image to set one: in this browser only, the camera's crosshairs are not changed)">Clear mark</button>
     <button class="btn sm ghost" type="button" id="snapshot" title="save the selected tile as a picture, with what it shows and when">Snapshot</button>
     <button class="btn sm ghost" type="button" id="snapshot-all" title="save every tile as one picture">Snapshot all</button>
     <label class="field operator" title="who the rail's writes are from: the name every page of the site shares">Operator <input id="operator" autocomplete="name" placeholder="your name" size="12"></label>

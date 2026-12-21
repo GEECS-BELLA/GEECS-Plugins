@@ -5,7 +5,7 @@ goes; the crosshairs drawn only at an orientation the viewer knows (an unknown w
 and says so, as the camera page), each hideable here; a resize redraws without recolouring, and a Hare diff
 that changes nothing redraws nothing; Auto off keeps the levels the frame was drawn at, remembered for the
 camera; an enlarged tile asks its full frame and the others nothing, back to its overview if refused; the
-readout, the mark (beam or shift-click) and its offset; a snapshot's download; a changed panel said.
+readout, the mark (a shift-click; the viewer never looks for the beam); a snapshot's download; a changed panel said.
 """
 
 from __future__ import annotations
@@ -120,7 +120,8 @@ const look = (cam) => ({ ...counts[cam], strokes: strokes[cam], rects: rects[cam
     else if (what === "auto") { byId("auto").checked = args[0]; byId("auto").fire("change"); }
     else if (what === "rail") byId("rail-toggle").fire("click");
     else if (what === "pick") tiles[args[0]].fire("click");
-    else if (what === "railLook") out[args[0]] = { open: byId("rail").dataset.open, src: byId("rail-frame").attrs.src || null, note: byId("rail-none").hidden ? null : byId("rail-none").textContent, toggle: byId("rail-toggle").textContent };
+    else if (what === "railLoaded") byId("rail-frame").fire("load");
+    else if (what === "railLook") out[args[0]] = { open: byId("rail").dataset.open, src: byId("rail-frame").attrs.src || null, note: byId("rail-none").hidden ? null : byId("rail-none").textContent, toggle: byId("rail-toggle").textContent, shown: !byId("rail-frame").hidden };
     else if (what === "look") out[args[0]] = { ...look(args[1]), forms: JSON.parse(JSON.stringify(forms)), stored: store.get(`geecs-control-room:camera-panel:${args[1]}:display`) || null,
       mark: store.get(`geecs-control-room:camera-panel:${args[1]}:mark`) || null, levelOut: byId("level-out").value, lowOut: byId("low-out").value };
     await flush();
@@ -211,7 +212,7 @@ def test_auto_off_keeps_the_level_the_frame_was_drawn_at_remembered_for_the_came
 @needs_node
 def test_the_rail_frames_the_selected_cameras_controls_only_while_open() -> None:
     page = _run([
-        ["railLook", "closed"], ["rail"], ["railLook", "open"], ["pick", 1], ["railLook", "second"],
+        ["railLook", "closed"], ["rail"], ["railLoaded"], ["railLook", "open"], ["pick", 1], ["railLook", "second"],
         ["pick", 3], ["railLook", "not_a_camera"], ["rail"], ["pick", 0], ["railLook", "closed_again"],
     ])  # fmt: skip
     closed = {
@@ -219,6 +220,7 @@ def test_the_rail_frames_the_selected_cameras_controls_only_while_open() -> None
         "src": "about:blank",
         "note": None,
         "toggle": "Controls ›",
+        "shown": False,
     }
     assert page["closed"] == closed  # nothing loaded while closed
     assert page["open"] == {
@@ -226,6 +228,7 @@ def test_the_rail_frames_the_selected_cameras_controls_only_while_open() -> None
         "src": "/device/camera/UC_A?rail=1",
         "note": None,
         "toggle": "‹ Controls",
+        "shown": True,
     }
     assert (
         page["second"]["src"] == "/device/camera/UC_B?rail=1"
@@ -298,30 +301,26 @@ def test_every_crosshair_is_drawn_and_one_hidden_here_is_remembered_never_writte
 
 
 @needs_node
-def test_the_readout_the_mark_and_the_beams_offset_from_it() -> None:
+def test_the_readout_and_a_mark_the_operator_sets() -> None:
     # the frame fits 400 x 300 at 89.33 px a pixel from (21.33, 16): (155, 60) is pixel x 1, y 0
     page = _run([
         ["frame", "UC_A"], ["role", "UC_A", "transform", "None"], ["move", 0, 155, 60], ["look", "read", "UC_A"],
-        ["key", "m"], ["look", "marked", "UC_A"],
+        ["key", "m"], ["look", "no_beam_mark", "UC_A"],
         ["shiftClick", 0, 155, 60], ["look", "clicked", "UC_A"],
         ["press", "unmark"], ["look", "cleared", "UC_A"],
     ])  # fmt: skip
     assert page["read"]["readout"] == "x 1 y 0 · 100"
-    assert json.loads(page["marked"]["mark"]) == {
-        "x": 3,
-        "y": 2,
-        "orientation": "None",
-    }  # the frame's peak
-    assert page["marked"]["footer"].endswith("beam 0, 0 px from mark")
+    # no mark of the viewer's own: a centroid over a live frame lands on a hot pixel or on noise
+    assert page["no_beam_mark"]["mark"] is None
     assert json.loads(page["clicked"]["mark"]) == {
         "x": 1,
         "y": 0,
         "orientation": "None",
     }
-    assert page["clicked"]["footer"].endswith("beam +2, +2 px from mark")
     assert (
-        page["cleared"]["mark"] is None and "from mark" not in page["cleared"]["footer"]
-    )
+        "beam" not in page["clicked"]["footer"]
+    )  # no offset claimed: the mark is drawn, the operator judges
+    assert page["cleared"]["mark"] is None
 
 
 @needs_node
@@ -542,3 +541,29 @@ def test_hiding_a_crosshair_on_a_tile_with_a_saved_display_is_the_cameras_never_
     assert json.loads(page["camera_after"])["hide"] == [
         1
     ]  # Panel's takes the display back, not the crosshairs
+
+
+@needs_node
+def test_the_rail_hides_the_last_cameras_controls_until_the_next_cameras_page_loads() -> (
+    None
+):
+    # selecting another camera must never leave the previous camera's controls clickable under the new selection
+    page = _run([
+        ["rail"], ["railLook", "loading_first"], ["railLoaded"], ["railLook", "first"],
+        ["pick", 1], ["railLook", "loading_second"], ["pick", 0], ["pick", 1], ["railLook", "still_loading"],
+        ["railLoaded"], ["railLook", "second"],
+    ])  # fmt: skip
+    assert page["loading_first"]["shown"] is False
+    assert page["loading_first"]["note"] == "Loading A's controls…"
+    assert page["first"]["shown"] is True and page["first"]["note"] is None
+    assert page["loading_second"] == {
+        "open": "true",
+        "src": "/device/camera/UC_B?rail=1",
+        "note": "Loading B's controls…",
+        "toggle": "‹ Controls",
+        "shown": False,
+    }
+    assert (
+        page["still_loading"]["shown"] is False
+    )  # quick picks: hidden until the page asked last loads
+    assert page["second"]["shown"] is True and page["second"]["note"] is None

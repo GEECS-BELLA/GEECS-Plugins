@@ -116,37 +116,16 @@ def test_a_crosshair_sits_at_its_pixels_middle_and_is_never_smaller_than_eight_p
 
 
 @needs_node
-def test_the_beams_centre_is_the_weighted_middle_of_its_upper_half() -> None:
-    # a 5 x 3 frame, the beam at x 3, y 1, its right neighbour half as bright; a lone dim pixel left out
-    full = [0, 0, 0, 0, 0, 0, 30, 0, 100, 50, 0, 0, 0, 0, 0]
-    got = call_all(R, [
-        ("beamCentre", [full, 5, 3, 0, None, 5, 3]),
-        ("beamCentre", [[5] * 15, 5, 3, 10, None, 5, 3]),  # nothing above black
-        # a binned overview: bins of 2, the bin at column 1, row 0 of a 6 x 4 sensor
-        ("beamCentre", [[0, 900, 0, 0, 0, 0], 3, 2, 0, {"step": 2, "left": 0, "top": 0, "width": 6, "height": 4}, 6, 4]),
-    ])  # fmt: skip
-    assert got[0] == {"x": 3, "y": 1}  # (3 * 100 + 4 * 50) / 150 = 3.33
-    assert got[1] is None
-    assert got[2] == {
-        "x": 3,
-        "y": 1,
-    }  # the bin's sensor pixels 2-3 and 0-1: its middle (2.5, 0.5), rounded
-
-
-@needs_node
-def test_the_mark_is_remembered_with_its_orientation_and_measures_the_beam() -> None:
+def test_the_mark_is_remembered_with_its_orientation() -> None:
     got = call_all(R, [
         ("referenceKey", ["UC_A"]),
         ("storedReference", ['{"x": 10, "y": 4, "orientation": "Rot90"}']),
         ("storedReference", ['{"x": 10.5, "y": 4, "orientation": "Rot90"}']), ("storedReference", ['{"x": 10, "y": 4}']),
         ("storedReference", ["nope"]), ("storedReference", [None]),
-        ("offsetWords", [{"x": 13, "y": 2}, {"x": 10, "y": 4}]), ("offsetWords", [{"x": 10, "y": 4}, {"x": 10, "y": 4}]),
-        ("offsetWords", [None, {"x": 10, "y": 4}]),
     ])  # fmt: skip
     assert got[0] == "geecs-control-room:camera-panel:UC_A:mark"
     assert got[1] == {"x": 10, "y": 4, "orientation": "Rot90"}
     assert got[2:6] == [None] * 4
-    assert got[6:] == ["beam +3, −2 px from mark", "beam 0, 0 px from mark", ""]
 
 
 @needs_node
