@@ -73,7 +73,8 @@ const look = (cam) => ({ ...counts[cam], strokes: strokes[cam], footer: tiles[C.
     else if (what === "auto") { byId("auto").checked = args[0]; byId("auto").fire("change"); }
     else if (what === "rail") byId("rail-toggle").fire("click");
     else if (what === "pick") tiles[args[0]].fire("click");
-    else if (what === "railLook") out[args[0]] = { open: byId("rail").dataset.open, src: byId("rail-frame").attrs.src || null, note: byId("rail-none").hidden ? null : byId("rail-none").textContent, toggle: byId("rail-toggle").textContent };
+    else if (what === "railLoaded") byId("rail-frame").fire("load");
+    else if (what === "railLook") out[args[0]] = { open: byId("rail").dataset.open, src: byId("rail-frame").attrs.src || null, note: byId("rail-none").hidden ? null : byId("rail-none").textContent, toggle: byId("rail-toggle").textContent, shown: !byId("rail-frame").hidden };
     else if (what === "look") out[args[0]] = { ...look(args[1]), forms: JSON.parse(JSON.stringify(forms)), stored: store.get(`geecs-control-room:camera-panel:${args[1]}:display`) || null, levelOut: byId("level-out").value };
     await flush();
   }
@@ -156,7 +157,7 @@ def test_auto_off_keeps_the_level_the_frame_was_drawn_at_remembered_for_the_came
 @needs_node
 def test_the_rail_frames_the_selected_cameras_controls_only_while_open() -> None:
     page = _run([
-        ["railLook", "closed"], ["rail"], ["railLook", "open"], ["pick", 1], ["railLook", "second"],
+        ["railLook", "closed"], ["rail"], ["railLoaded"], ["railLook", "open"], ["pick", 1], ["railLook", "second"],
         ["pick", 3], ["railLook", "not_a_camera"], ["rail"], ["pick", 0], ["railLook", "closed_again"],
     ])  # fmt: skip
     closed = {
@@ -164,6 +165,7 @@ def test_the_rail_frames_the_selected_cameras_controls_only_while_open() -> None
         "src": "about:blank",
         "note": None,
         "toggle": "Controls ›",
+        "shown": False,
     }
     assert page["closed"] == closed  # nothing loaded while closed
     assert page["open"] == {
@@ -171,6 +173,7 @@ def test_the_rail_frames_the_selected_cameras_controls_only_while_open() -> None
         "src": "/device/camera/UC_A?rail=1",
         "note": None,
         "toggle": "‹ Controls",
+        "shown": True,
     }
     assert (
         page["second"]["src"] == "/device/camera/UC_B?rail=1"
@@ -183,3 +186,29 @@ def test_the_rail_frames_the_selected_cameras_controls_only_while_open() -> None
         page["not_a_camera"]["src"] == "about:blank"
     )  # the previous camera's page unloaded, not left running hidden
     assert page["closed_again"] == closed  # closed: unloaded
+
+
+@needs_node
+def test_the_rail_hides_the_last_cameras_controls_until_the_next_cameras_page_loads() -> (
+    None
+):
+    # selecting another camera must never leave the previous camera's controls clickable under the new selection
+    page = _run([
+        ["rail"], ["railLook", "loading_first"], ["railLoaded"], ["railLook", "first"],
+        ["pick", 1], ["railLook", "loading_second"], ["pick", 0], ["pick", 1], ["railLook", "still_loading"],
+        ["railLoaded"], ["railLook", "second"],
+    ])  # fmt: skip
+    assert page["loading_first"]["shown"] is False
+    assert page["loading_first"]["note"] == "Loading A's controls…"
+    assert page["first"]["shown"] is True and page["first"]["note"] is None
+    assert page["loading_second"] == {
+        "open": "true",
+        "src": "/device/camera/UC_B?rail=1",
+        "note": "Loading B's controls…",
+        "toggle": "‹ Controls",
+        "shown": False,
+    }
+    assert (
+        page["still_loading"]["shown"] is False
+    )  # quick picks: hidden until the page asked last loads
+    assert page["second"]["shown"] is True and page["second"]["note"] is None
