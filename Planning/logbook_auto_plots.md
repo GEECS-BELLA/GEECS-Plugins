@@ -195,7 +195,14 @@ Who calls the route (server to server, HTTP only, no import edges):
    `#type-*` note, the chip that works out which type counts,
    `--portal-url`, and the server-side call with a retry button. Master
    Control scans are fully covered from here.
-4. **Scanner stamp.** The scanner form's select and the optional `Preset` default
+4. **Scanner stamp.** *Built.* As built: the scanner asks the **logbook**,
+   not the portal (`POST /api/day/{day}/scans/{n}/type-plots`, the card's own
+   verb, `--logbook-url`), so the card shows the post and the logbook's
+   waiting and following do the rest; the form's list is the logbook's
+   `GET /api/scan-types`, and a logbook whose `/health` names another
+   experiment is refused. A stop with `exit_status` success posts (a Stop
+   is a success in Bluesky); abort and fail post nothing. The stamp is the
+   type until a kept note claims another. As designed: the scanner form's select and the optional `Preset` default
    → `md["geecs"]["scan_type"]`; GeecsBluesky's `[Scan Type]` section, with
    `EVENT_SCHEMA.md` updated if the start document's metadata contract is written
    down there; Data-Utils' reader; the logbook chip falls back to the stamp; the

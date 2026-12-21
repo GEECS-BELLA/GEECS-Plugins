@@ -183,6 +183,36 @@
     else hint.textContent = "interlock server unreachable";
     hint.title = i.detail || "";
   }
+  /* The scan type: the logbook's types (GET /api/scan-types). The choice is
+   * written into the preset the form posts (Preset.scan_type); the worker
+   * records it and the scanner asks the logbook to post its plots when the
+   * scan ends. A preset's type that is no longer offered stays selectable. */
+  function renderScanTypes(t) {
+    var field = $("scan-type-field"), sel = $("scan-type"), hint = $("scan-type-hint");
+    field.hidden = !(t && t.enabled);
+    if (field.hidden) return;
+    var keep = sel.value;
+    var names = [""].concat((t.types || []).map(function (x) { return x.id; }));
+    // a preset's type no longer offered is an option of its own (setSelect's "not in the
+    // catalog"): left out of the comparison, so a focus never rebuilds an open dropdown
+    var have = Array.prototype.filter.call(sel.options, function (o) { return !o.dataset.stale; })
+      .map(function (o) { return o.value; });
+    if (have.join("\n") !== names.join("\n")) {
+      sel.textContent = "";
+      sel.appendChild(option("", "none"));
+      (t.types || []).forEach(function (x) { sel.appendChild(option(x.id, x.title)); });
+      if (keep) setSelect("scan-type", keep);
+    }
+    hint.textContent = t.state === K.ok ? "plots posted to the logbook" : t.state === K.failed ? "logbook unreachable" : "no scan types";
+    hint.title = t.detail || "";
+  }
+  function refreshScanTypes() {
+    return api("/api/scan-types").then(renderScanTypes, function (e) {
+      $("scan-type-hint").textContent = "scan types: " + e.message;
+    });
+  }
+  $("scan-type").addEventListener("focus", refreshScanTypes);
+
   function refreshInterlocks() {
     return api("/api/interlocks").then(renderInterlocks, function (e) {
       $("interlocks-hint").textContent = "interlocks: " + e.message;
@@ -378,6 +408,7 @@
   pollGate();
   setInterval(tickGate, GATE_POLL_MS);
   refreshInterlocks();
+  refreshScanTypes();
 
   /* ------------------------------------------------------------- queue */
 
@@ -691,7 +722,7 @@
   // embedded editor, with this page's operator; the configurator commits it as theirs. The form here is not
   // reloaded: a save says to load the preset again.
   var CONFIGURATOR = (document.body.dataset.configurator || "").replace(/\/$/, "");
-  var PRESET_FIELDS = ["description", "trigger_profile", "native_image_save", "background_telemetry", "devices"];
+  var PRESET_FIELDS = ["description", "trigger_profile", "native_image_save", "background_telemetry", "scan_type", "devices"];
   if ($("btn-edit-preset")) $("btn-edit-preset").addEventListener("click", function () {
     if (!S.loadedName) return;
     if (!window.GeecsConfigurator) { showError("The configurator's editor did not load from " + CONFIGURATOR + "."); return; }
@@ -742,6 +773,7 @@
     setSelect("trig", trigger || ""); $("desc").value = doc.description || "";
     // The run-level LabVIEW-files switch (#738): unset = the experiment default.
     $("native-save").value = doc.native_image_save === true ? "true" : doc.native_image_save === false ? "false" : "";
+    if (doc.scan_type) setSelect("scan-type", doc.scan_type); else $("scan-type").value = "";
     var body = $("devs"); body.textContent = "";
     (doc.devices || []).forEach(function (d) { body.appendChild(deviceRow(d.device, d.save_images !== false, d.required !== false)); });
     noDevicesNote();
@@ -785,7 +817,9 @@
   function setSelect(id, value) {
     var sel = $(id);
     if (![].some.call(sel.options, function (o) { return o.value === String(value); })) {
-      sel.appendChild(option(String(value), String(value) + " · not in the catalog"));
+      var stale = option(String(value), String(value) + " · not in the catalog");
+      stale.dataset.stale = "1";
+      sel.appendChild(stale);
     }
     sel.value = String(value);
   }
@@ -915,6 +949,7 @@
     else delete kwargs.shot_period;
     return {name: S.presetName || "adhoc", description: $("desc").value.trim(), trigger_profile: $("trig").value || null,
       native_image_save: nativeSave === "" ? null : nativeSave === "true",
+      scan_type: $("scan-type").value || null,
       devices: tableDevices(), plan: {name: name, args: [], kwargs: kwargs}};
   }
 

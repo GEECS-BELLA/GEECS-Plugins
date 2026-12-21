@@ -15,7 +15,7 @@ own, and they disagreed (#1061 rows 3.6/3.7/3.8):
 - :func:`read_scan_info_file` — the raw ``[Scan Info]`` parse;
   :func:`read_scan_info_sections` — every section from the same one
   parse; :func:`scan_log_variables` — the ``[Scan Log]`` list the web
-  scanner stamps;
+  scanner stamps; :func:`scan_type_name` — the ``[Scan Type]`` it stamps;
   :class:`ScanInfoRecord` — the same facts typed (finite floats only);
   :func:`is_noscan` — "no variable was stepped".
 - :func:`classify_end_info` / :func:`end_info_reason` — the scan's outcome
@@ -42,6 +42,11 @@ from pydantic import BaseModel, ConfigDict
 from geecs_data_utils.scan_log_loader import first_log_timestamp
 
 logger = logging.getLogger(__name__)
+
+#: A scan type's name as the ini may carry it: GEECS-Schemas' ``SCAN_TYPE_STEM``,
+#: copied (this package does not depend on GEECS-Schemas;
+#: ``tests/test_scan_log_readers.py`` pins the two equal).
+_SCAN_TYPE_NAME = re.compile(r"^[a-z](?:[a-z0-9_-]{0,25}[a-z0-9])?$")
 
 #: A scan folder's name.  Lenient on padding (``Scan7`` is scan 7); a
 #: ``ScanData…`` file or a ``Scan007_old`` folder is not a scan folder.
@@ -198,6 +203,20 @@ def scan_log_variables(sections: dict[str, dict[str, str]]) -> list[str]:
     if not isinstance(names, list):
         return []
     return [str(n) for n in names if isinstance(n, str) and n]
+
+
+def scan_type_name(sections: dict[str, dict[str, str]]) -> Optional[str]:
+    """The scan type the scan was submitted with: the ini's ``[Scan Type]`` ``Name``.
+
+    The stem of the type's file in the configs repository, as the worker
+    recorded it from the web scanner's submission. ``None`` when the
+    section is absent (a Master Control scan, one submitted without a type,
+    any scan before the feature) or the value is not a type's name.
+    """
+    raw = sections.get("Scan Type", {}).get("Name", "").strip().strip('"')
+    if not raw or not _SCAN_TYPE_NAME.match(raw):
+        return None
+    return raw
 
 
 def finite_float(raw: Optional[str]) -> Optional[float]:

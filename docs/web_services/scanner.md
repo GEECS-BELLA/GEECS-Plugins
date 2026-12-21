@@ -267,7 +267,14 @@ opens this page.
 ![New scan with the background_dark preset loaded: Count mode, one required camera, 50 shots](assets/scanner_02_new_scan_preset.png)
 
 1. Pick a preset in **New scan**, or compose a scan and pick a trigger
-   profile.
+   profile. Optionally pick a **scan type** (a preset may carry one):
+   it is recorded in the scan's ScanInfo, and when the scan finishes
+   (or is stopped with **Stop**; not when aborted or failed) the scanner
+   asks the logbook to post the type's standard plots into a draft on
+   the scan's entry. The logbook card shows how the post goes. The
+   choice appears only when the scanner is connected to its
+   experiment's logbook; without one, a preset's type is still recorded,
+   and the logbook card's **post** posts it.
 2. Press **Start**. With **confirm title** ticked beside it (the default,
    remembered per browser) Start first asks for the scan title, prefilled
    from the description; then the page runs the pre-submit **preflight**.

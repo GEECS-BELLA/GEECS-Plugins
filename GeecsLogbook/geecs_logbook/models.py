@@ -119,6 +119,9 @@ class ScanSummary(BaseModel):
         The web scanner's scan-log list as the scan recorded it (the ini's
         ``[Scan Log]`` section): ``Device:Variable`` names. Empty for a
         scan without one.
+    stamped_type : str or None
+        The scan type the scan was submitted with (the ini's
+        ``[Scan Type]``): the default type, until a note claims another.
     start_values : dict or None
         Each listed variable's value at the first shot, as the s-file
         spells it — ``None`` for a listed name the s-file has no column
@@ -156,6 +159,7 @@ class ScanSummary(BaseModel):
     has_scan_info: bool = False
     folder_name: str = ""
     scan_log_variables: list[str] = Field(default_factory=list)
+    stamped_type: Optional[str] = None
     start_values: Optional[dict[str, Optional[str]]] = None
     values_state: ValuesState = "ok"
     sfile: Optional[str] = None

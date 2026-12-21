@@ -11,6 +11,12 @@ was is a person's claim.
 The picker writes the note (:func:`note_body`) and then asks the portal to
 post the type's plots (:mod:`geecs_logbook.type_posts`); a typed tag sets
 the type the same way, and is posted by the card's "post" button.
+
+A scan the web scanner ran may carry the type it was submitted with in its
+ScanInfo (``[Scan Type]``, the scan's ``stamped_type``). That is the type
+until a person claims another in a note: the person's claim wins, the
+stamp is the default. The scanner asks for its post when the run ends
+(``POST .../type-plots``, the card's own verb).
 """
 
 from __future__ import annotations
@@ -38,13 +44,22 @@ class TypeClaim:
     created_at : datetime
         When.
     entry_id : str
-        The note that claims it.
+        The note that claims it; empty for the scanner's stamp.
     """
 
     stem: str
     author: str
-    created_at: datetime
+    created_at: Optional[datetime]
     entry_id: str
+
+    @property
+    def stamped(self) -> bool:
+        """Whether the claim is the scanner's stamp rather than a note."""
+        return not self.entry_id
+
+
+#: Who a stamped type is shown as claimed by.
+STAMP_AUTHOR = "the scanner"
 
 
 def type_tag(stem: str) -> str:
@@ -60,13 +75,23 @@ def _stem(entry: LogEntry) -> Optional[str]:
     return None
 
 
-def claimed_type(entries: Iterable[LogEntry]) -> Optional[TypeClaim]:
-    """The newest kept note on one scan that claims a type, or None."""
+def claimed_type(
+    entries: Iterable[LogEntry], stamped: Optional[str] = None
+) -> Optional[TypeClaim]:
+    """The newest kept note on one scan that claims a type, else the scanner's stamp, or None.
+
+    *stamped* is the type the scan was submitted with (its ScanInfo's
+    ``[Scan Type]``, ``ScanSummary.stamped_type``).
+    """
     found = sorted(
         (e for e in entries if e.status != "draft" and _stem(e) is not None),
         key=lambda e: e.created_at,
     )
     if not found:
+        if stamped:
+            return TypeClaim(
+                stem=stamped, author=STAMP_AUTHOR, created_at=None, entry_id=""
+            )
         return None
     e = found[-1]
     return TypeClaim(

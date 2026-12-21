@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from geecs_data_utils.data.sfile import (
     column_alias,
     header_for_variable,
@@ -15,6 +17,7 @@ from geecs_data_utils.scan_info import (
     read_scan_info_file,
     read_scan_info_sections,
     scan_log_variables,
+    scan_type_name,
 )
 
 INI = """[Scan Info]
@@ -87,3 +90,27 @@ def test_a_column_alias_is_the_text_after_the_separator() -> None:
     )
     assert column_alias("U_S1H Current") is None
     assert column_alias("U_S1H Current Alias:") is None  # an empty alias is none
+
+
+@pytest.mark.parametrize(
+    ("section", "name"),
+    [
+        ("[Scan Type]\nName = electron-beams\n", "electron-beams"),
+        ('[Scan Type]\nName = "focus"\n', "focus"),
+        ("[Scan Type]\nName = Not A Stem\n", None),
+        ("[Scan Type]\nName = ebeam-\n", None),
+        ("[Scan Type]\n", None),
+        ("", None),
+    ],
+)
+def test_the_scan_type_stamp(tmp_path: Path, section: str, name) -> None:
+    path = tmp_path / "ScanInfoScan003.ini"
+    path.write_text(INI + "\n" + section)
+    assert scan_type_name(read_scan_info_sections(path)) == name
+
+
+def test_the_scan_type_rule_is_the_schemas() -> None:
+    schema = pytest.importorskip("geecs_schemas.scan_type")
+    from geecs_data_utils import scan_info
+
+    assert scan_info._SCAN_TYPE_NAME.pattern == schema.SCAN_TYPE_STEM.pattern

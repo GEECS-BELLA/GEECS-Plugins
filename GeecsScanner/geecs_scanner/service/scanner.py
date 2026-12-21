@@ -57,6 +57,7 @@ from geecs_scanner.service.models import (
     ConsoleLine,
     HealthOut,
     InterlocksOut,
+    ScanTypesOut,
     InterlocksSwitchIn,
     ItemOut,
     MoveIn,
@@ -199,6 +200,7 @@ class ScannerService:
         shot_gates: Any = None,
         interlocks: Any = None,
         environment_stamp_path: Optional[Path] = None,
+        scan_types: Any = None,
     ) -> None:
         self.client = client
         self.resolver = resolver
@@ -235,6 +237,13 @@ class ScannerService:
             interlocks = NoInterlockServer()
         #: The interlock server the form's choice switches (:mod:`.interlocks`).
         self._interlocks = interlocks
+        if scan_types is None:
+            from geecs_scanner.service.scan_types import NoScanTypes
+
+            scan_types = NoScanTypes()
+        #: The form's scan types and the post of a typed run that ended (:mod:`.scan_types`).
+        self._scan_types = scan_types
+        self.streams.add_run_end_listener(scan_types.on_run_end)
         self._stamp_path = environment_stamp_path
         self._lock = threading.Lock()
         #: Set while :meth:`reopen_environment` closes and reopens the environment.
@@ -353,6 +362,10 @@ class ScannerService:
         if spec is None:
             return disabled(f"trigger profile {name!r} names no shot gate")
         return self._shot_gates.status(spec, name)
+
+    def scan_types(self) -> ScanTypesOut:
+        """The scan types the form offers, from the logbook (never raises; no lock, no manager call)."""
+        return self._scan_types.types()
 
     def interlocks(self) -> InterlocksOut:
         """The interlock server's running and saved configurations, for the form's choice (never raises).

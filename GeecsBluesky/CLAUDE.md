@@ -981,7 +981,8 @@ never creating it, each best-effort — a failure is logged, never raised
 into the RunEngine: `ScanInfoCallback` (the legacy `[Scan Info]` keys
 downstream parses, `ScanEndInfo` filled at the stop, a `[Scan Log]`
 section — one key, a JSON list — naming the web scanner's scan-log list
-when the submission carried one; both writes replace the file atomically,
+when the submission carried one, and a `[Scan Type]` section (`Name =`
+the type's stem) when `md["geecs"]["scan_type"]` names one; both writes replace the file atomically,
 because the logbook and the portal parse it mid-run), `SFileCallback`
 (`ScanDataScanNNN.txt` + `analysis/sNNN.txt` from the run's own per-shot
 rows joined to its stacks, for any exit status with rows — no Tiled round

@@ -34,6 +34,8 @@ geecs_scanner/
                   the apply's questions and the item's md
     scanlog.py    read the run's scan.log from the folder the start document names
     preset_saver.py "Save as preset": a PUT to the configurator (stdlib HTTP), which commits it
+    scan_types.py the form's scan types and the post of a typed run's plots at its end, both
+                  through the logbook (stdlib HTTP, --logbook-url); a daemon thread posts
     interlocks.py the interlock server's configurations (stdlib HTTP): listed for the form,
                   switched on the operator's pick (--interlocks-url); DemoInterlocks is its double
     scan_log_list.py the shared scan-log list (state-dir JSON, optimistic save) + the picker's logged variables
@@ -66,7 +68,7 @@ geecs_scanner/
   static/trajectory-view.js draws returned coordinates only
   static/scanner.css       page-only classes; never re-skins a kit class
   __main__.py     geecs-scanner: --experiment | --demo, --port 8300, --root-path, --portal-url,
-                  --configurator-url, --interlocks-url
+                  --configurator-url, --interlocks-url, --logbook-url
 deploy/           the unit template + DEPLOYMENT.md
 ```
 
@@ -321,6 +323,28 @@ deploy/           the unit template + DEPLOYMENT.md
   The switch is not persistent: a restart of the interlock
   server returns it to its configured file. Whether shots wait for the
   interlocks stays the trigger profile's `shot_gate` (the chip above).
+
+- **A scan type is recorded at submit and posted at the end, by the
+  logbook.** With `--logbook-url` (a site value) the Every scan block
+  offers the logbook's scan types (`GET /api/scan-types`, read from the
+  logbook's own route, a minute's cache, the last list kept when it does
+  not answer); the choice is `Preset.scan_type`, so a preset carries a
+  default and "Save as preset" keeps it, and `expand_preset` copies it to
+  `md["geecs"]["scan_type"]` (the worker writes `[Scan Type]`). The
+  stream cache hands each run's start and stop to
+  `service/scan_types.py`; a run with a type and `exit_status` success
+  (a Stop included) is queued for one `POST
+  /api/day/{day}/scans/{n}/type-plots` to the logbook on a daemon thread
+  (never the stream thread), by the run's operator, retried twice. The
+  logbook must serve this scanner's experiment (its `/health`), else no
+  types and no post: an instance's scanner reads the site's shared flags.
+  The logbook decides the type (a kept note outranks the stamp), waits
+  for the scan to settle and shows the post on the card. Every run the
+  stream carries posts, whoever queued it (GEECS-MCP's too); a run whose
+  start this process never saw posts nothing (the card's `post` covers it).
+  Without a logbook the choice is hidden, but a preset that names a type
+  still submits it (the preset is the record): the scan is stamped, the
+  logbook shows the type, and its card's `post` posts it.
 
 ## Testing
 

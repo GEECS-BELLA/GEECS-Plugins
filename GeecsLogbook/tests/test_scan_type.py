@@ -104,6 +104,15 @@ class TestClaim:
         c = claimed_type([entry("#type-ebeam", 1), entry("#type-focus", 5, status="draft")])  # fmt: skip
         assert c is not None and c.stem == "ebeam"
 
+    def test_the_scanners_stamp_is_the_type_until_a_note_claims_one(self) -> None:
+        c = claimed_type([entry("plain")], "ebeam")
+        assert c is not None and (c.stem, c.stamped) == ("ebeam", True)
+        c = claimed_type([entry("#type-focus", 1, author="Bo")], "ebeam")
+        assert c is not None and (c.stem, c.author, c.stamped) == ("focus", "Bo", False)
+        # a draft claims nothing: the stamp stands
+        assert claimed_type([entry("#type-focus", 1, status="draft")], "ebeam").stem == "ebeam"  # fmt: skip
+        assert claimed_type([], None) is None
+
     def test_the_note_is_one_line_carrying_the_tag(self) -> None:
         body = note_body("ebeam", "Electron beams standard")
         assert body == "Scan type: Electron beams standard #type-ebeam"
@@ -317,6 +326,12 @@ def head(html: str, scan: str) -> str:
     return m.group(1)
 
 
+def stamp(share: Path, n: int, stem: str) -> None:
+    """Give scan *n* the ``[Scan Type]`` the worker writes for a typed submission."""
+    ini = next(share.glob(f"Undulator/Y2026/09-Sep/26_0911/scans/Scan{n:03d}/ScanInfoScan{n:03d}.ini"))  # fmt: skip
+    ini.write_text(ini.read_text() + f"\n[Scan Type]\nName = {stem}\n")
+
+
 def notes(client: TestClient) -> list[dict]:
     return client.get(f"/api/day/{DAY}/entries").json()
 
@@ -380,6 +395,37 @@ class TestRoutes:
         html = client.get(f"/day/{DAY}").text
         assert "data-type-choose" not in html
         assert "scantype.js" in html and 'data-type-post="1"' in head(html, "Scan001")
+
+    def test_the_types_are_listed_for_the_scanner(self, client: TestClient) -> None:
+        assert client.get("/api/scan-types").json() == {
+            "types": [
+                {"id": "ebeam", "title": "Electron beams standard"},
+                {"id": "focus", "title": "Focus scan"},
+            ]
+        }
+
+    def test_a_stamped_scan_shows_its_type_with_no_note(self, share, client) -> None:  # fmt: skip
+        stamp(share, 1, "ebeam")
+        h = head(client.get(f"/day/{DAY}").text, "Scan001")
+        assert 'class="type-title">Electron beams standard<' in h
+        assert 'title="the scanner"' in h and 'data-type-post="1"' in h
+        assert "type-title" not in head(client.get(f"/day/{DAY}").text, "Scan006")
+
+    def test_the_scanners_post_posts_the_stamp(self, share, client, portal) -> None:  # fmt: skip
+        stamp(share, 1, "ebeam")
+        res = client.post(f"/api/day/{DAY}/scans/1/type-plots", json={"author": "Ada"})
+        assert res.status_code == 202, res.text
+        assert res.json()["post"]["stem"] == "ebeam"
+        assert portal.posts()[-1][1]["scan_type"] == "ebeam"
+        assert notes(client) == []  # the stamp is the claim: no note written
+
+    def test_a_persons_note_outranks_the_stamp(self, share, client, portal) -> None:  # fmt: skip
+        stamp(share, 1, "ebeam")
+        body = {"day": DAY, "author": "Bo", "scan": 1, "body_md": "#type-focus"}
+        client.post("/api/entries", json=body).raise_for_status()
+        res = client.post(f"/api/day/{DAY}/scans/1/type-plots", json={"author": "scanner"})  # fmt: skip
+        assert res.json()["post"]["stem"] == "focus"
+        assert 'class="type-title">Focus scan<' in head(client.get(f"/day/{DAY}").text, "Scan001")  # fmt: skip
 
     def test_the_stamp_moves_when_a_post_does(self, client: TestClient, portal: Portal) -> None:  # fmt: skip
         client.post(f"/api/day/{DAY}/scans/1/type", json={"scan_type": "ebeam", "author": "Ada"})  # fmt: skip
