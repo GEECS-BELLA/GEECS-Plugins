@@ -10,6 +10,7 @@ the optional ``contract`` group; ``geecs_portal`` never imports the logbook.
 from __future__ import annotations
 
 import base64
+import dataclasses
 import importlib.util
 import time
 from pathlib import Path
@@ -165,13 +166,19 @@ class Pages:
         )
 
 
-def _portal(scan_folder, configs, logbook=None, *, types=True, pages=None):
+def _portal(scan_folder, configs, logbook=None, *, types=True, pages=None, also=None):
     pytest.importorskip("scan_analysis")  # the summary classification is ScanAnalysis'
     tree, types_dir = configs
     catalog = FakeCatalog()
     detail = _detail(2)
     detail.start_doc["scan_folder"] = str(scan_folder)
     catalog.details[UID] = detail
+    for uid, folder in (also or {}).items():  # more runs: uid → its scan folder
+        other = _detail(2)
+        other.start_doc["scan_folder"] = str(folder)
+        catalog.details[uid] = dataclasses.replace(
+            other, summary=dataclasses.replace(other.summary, uid=uid)
+        )
     analyses = Analyses(analysis_folder_for(scan_folder))
     app = create_app(
         catalog,
@@ -306,6 +313,123 @@ class TestLadder:
         refused = _post(portal)
         assert refused.status_code == 409 and "recording" in refused.json()["detail"]
         assert analyses.runs == []
+
+
+class TestByScan:
+    """The logbook's verbs: the same job, named by the folder's day and number."""
+
+    def test_the_types_are_listed_scan_free(self, scan_folder, configs):
+        portal, _ = _portal(scan_folder, configs)
+        listed = portal.get("/api/scan-types").json()["types"]
+        assert [t["id"] for t in listed] == ["empty", "energy", "mixed", "plotted"]
+        assert listed[1] == {"id": "energy", "title": "Energy scan", "description": ""}
+
+    def test_no_types_configured_is_404(self, scan_folder, configs):
+        portal, _ = _portal(scan_folder, configs, types=False)
+        assert portal.get("/api/scan-types").status_code == 404
+
+    def test_a_post_by_day_and_number_is_the_uid_routes_job(
+        self, scan_folder, configs, logbook
+    ):
+        portal, analyses = _portal(scan_folder, configs, logbook)
+        body = {"scan_type": "energy", "author": "Ada"}
+        started = portal.post(f"/api/scan/{DAY}/2/type-plots", json=body)
+        assert started.status_code == 202, started.text
+        job = _wait(portal)
+        assert job["state"] == "done", job
+        jobs = portal.get(f"/api/scan/{DAY}/2/type-plots").json()["jobs"]
+        assert jobs["energy"]["artifacts"] == job["artifacts"]
+        assert len(_drafts(logbook)) == 1
+
+    def test_a_neighbours_run_of_the_same_number_neither_posts_nor_blocks(
+        self, scan_folder, configs, tmp_path
+    ):
+        # the day before's Scan002, claimed before midnight, listed under today
+        before = tmp_path / "Undulator" / "Y2026" / "07-Jul" / "26_0712" / "scans" / "Scan002"  # fmt: skip
+        (before / "cam").mkdir(parents=True)
+        write_closed(before)
+        portal, _ = _portal(scan_folder, configs, also={"uid-before": before})
+        body = {"scan_type": "energy", "author": "Ada"}
+        assert portal.post(f"/api/scan/{DAY}/2/type-plots", json=body).status_code == 202  # fmt: skip
+        _wait(portal)
+        res = portal.get("/api/scan/2026-07-12/2/type-plots")
+        assert res.status_code == 200, res.text
+        jobs = res.json()["jobs"]
+        assert jobs == {}  # the day before's scan resolved to its own run
+
+    @pytest.mark.parametrize(
+        ("day", "number", "status"),
+        [
+            (DAY, 7, 404),  # no run of that number
+            ("2026-07-12", 2, 404),  # the run's folder is another day's
+            ("13 July", 2, 422),
+        ],
+    )
+    def test_a_scan_that_does_not_resolve_to_its_own_folder_is_refused(
+        self, scan_folder, configs, day, number, status
+    ):
+        portal, analyses = _portal(scan_folder, configs)
+        body = {"scan_type": "energy", "author": "Ada"}
+        assert portal.post(f"/api/scan/{day}/{number}/type-plots", json=body).status_code == status  # fmt: skip
+        assert portal.get(f"/api/scan/{day}/{number}/type-plots").status_code == status  # fmt: skip
+        assert analyses.runs == []
+
+
+class TestFromTheLogbook:
+    """The logbook's picker against this portal, both apps in process.
+
+    The logbook dials the portal through its ``portal_call`` (here this
+    portal's own TestClient), and the portal posts back into the logbook
+    through its ``logbook_client``: the whole round of slice 3, real routes
+    on both sides.
+    """
+
+    def test_choosing_a_type_in_the_logbook_posts_its_plots(
+        self, scan_folder, configs, tmp_path
+    ):
+        if importlib.util.find_spec("geecs_logbook") is None:
+            pytest.skip("the contract group is not installed: poetry install --with dev,contract")  # fmt: skip
+        from geecs_logbook.app import create_app as create_logbook
+
+        held: dict = {}
+
+        def call(method, path, body):
+            if "portal" not in held:
+                return 0, {"detail": "not up yet"}
+            res = held["portal"].request(method, path, json=body)
+            return res.status_code, res.json()
+
+        logbook = TestClient(
+            create_logbook(
+                "Undulator",
+                base_directory=tmp_path,
+                notes_db=tmp_path / "notes.sqlite",
+                portal_call=call,
+            ),
+            base_url=URL,
+        )
+        portal, analyses = _portal(scan_folder, configs, logbook)
+        held["portal"] = portal
+        poster = logbook.app.state.type_poster
+        poster._read_types()
+        assert poster.types()["energy"] == "Energy scan"
+
+        chosen = logbook.post(
+            f"/api/day/{DAY}/scans/2/type",
+            json={"scan_type": "energy", "author": "Ada"},
+        )
+        assert chosen.status_code == 201, chosen.text
+        assert chosen.json()["post"]["state"] == "posting"
+        job = _wait(portal)
+        assert job["state"] == "done", job
+        poster.tick()
+        assert poster.posts_for(DAY)[2].state == "posted"
+        (draft,) = _drafts(logbook)
+        notes = [e for e in logbook.get(f"/api/day/{DAY}/entries").json() if e["author"] == "Ada"]  # fmt: skip
+        assert [n["tags"] for n in notes] == [["type-energy"]]
+        head = logbook.get(f"/day/{DAY}").text
+        assert f'{draft["entry_id"]}">plots</a>' in head
+        assert analyses.runs == ["UC_Crop", "UC_Spec"]
 
 
 # ------------------------------------------------- against the logbook app

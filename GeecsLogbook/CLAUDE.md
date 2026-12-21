@@ -416,6 +416,44 @@ nothing new: the head is an unkeyed child of the scan block, replaced when
 it differs, and the scan's fold state is kept. Pinned by
 `tests/test_conclusion.py` and `test_live_js.py`'s scan-head case.
 
+## Scan types
+
+A scan's **type** (which standard plots it gets: GEECS-Schemas'
+`scan_type` kind, read by the portal) is claimed the way a conclusion is:
+an ordinary kept note on the scan carrying `#type-<stem>`
+(`scan_type.py`), the newest one counting, a draft never. The type row
+in the scan's head shows the claim and how the post of its plots went;
+its `plots` link and `post` button act without toggling the scan
+(`static/scantype.js`, delegated, so a head the live merge replaced
+still works).
+
+The work is the **portal's**: with `--portal-url` (absolute; a path is
+refused) `type_posts.TypePoster` reads the portal's types
+(`/api/scan-types`, in the background when a minute old, the last good
+list kept) and asks it to post (`/api/scan/{day}/{n}/type-plots`); the
+portal runs the recipes, draws the plot sets and writes the draft back
+through this service's public entry routes, as its plot send does. No
+import edge either way. The picker's route (`routes/scan_types.py`)
+writes the note **first**, then asks: the claim is the person's and
+stays whatever the portal answers. A scan still recording (the portal's
+409) waits, asked again each `TICK_S` up to `WAIT_S`; an accepted post
+is followed through the portal's job until it ends, and so is a 409 whose
+running job is **this type's** (followed, never posted a second time when
+it ends) and a POST that got no answer (the portal may have started it:
+the next look at its jobs says which). Each scan's last
+post is **in memory**, lost on a restart: the head then falls back to
+whether a `type-plots` draft naming this type's stem in its heading
+exists (a draft of the scan's earlier type does not count), and `post`
+asks again. The type list is read in the background, never at start, so
+a page may have no picker yet; `scantype.js` loads wherever a portal is
+set, so a head's `post` always works. A post's
+progress is on the page but in no entry, so `TypePoster.mark` is part of
+the day's stamp: the live merge redraws the head as a post moves.
+Without `--portal-url`, no picker, no verbs; a typed tag still shows the
+type. Pinned by `tests/test_scan_type.py` (a fake portal) and, against
+the portal's own app with this one mounted, the portal's
+`tests/test_type_plots.py::TestFromTheLogbook`.
+
 ## Images
 
 A note's image is drawn at most 430px wide, and a run of consecutive

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional
 
@@ -397,3 +398,101 @@ def _run(portal: PortalState, recipe: str, config_dir: Path, tag: ScanTag) -> st
     finally:
         analysis_runs.release_memory()
     return "" if result is not None else "its analysis found no data"
+
+
+# --- The same verbs by day and scan number: the logbook's side --------------
+#
+# The logbook knows a scan by its day and number, never by a run uid, so its
+# type picker (GeecsLogbook's ``type_posts``) asks these. Each resolves the
+# day's run of that number and hands it to the uid routes above, so the two
+# never differ in what they post.
+
+
+@router.get("/api/scan-types")
+def scan_types_list(portal: PortalState = Depends(get_state)) -> JSONResponse:
+    """The experiment's scan types, scan-free: what a picker offers.
+
+    Not gated on the analysis feature: a list of names runs nothing. A
+    portal without ``--configs-root`` is a 404, as the uid route's.
+    """
+    types = _types(portal)
+    return JSONResponse(
+        {
+            "types": [
+                {
+                    "id": stem,
+                    "title": scan_type.title(stem),
+                    "description": scan_type.description or "",
+                }
+                for stem, scan_type in types.items()
+            ]
+        },
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+def _scan_uid(portal: PortalState, day: str, number: int) -> str:
+    """The uid of this experiment's scan *number* on *day*, or 404.
+
+    The scan is named by its folder's day and number (the logbook's), and a
+    run is listed by its start document's day, which for a scan claimed just
+    before midnight is the next one. So both days' runs of that number are
+    candidates, and only those whose folder IS *day* and *number* count: a
+    neighbour's run never posts, nor blocks this one. Two that both resolve
+    here is a real double claim, refused.
+    """
+    try:
+        when = date.fromisoformat(day)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"bad day {day!r}") from exc
+    seen: dict[str, None] = {}
+    for listed_day in (when, when + timedelta(days=1)):
+        runs, error = portal.list_day(portal.default_experiment, listed_day, "")
+        if error and listed_day == when:
+            raise HTTPException(status_code=503, detail=f"day listing failed: {error}")
+        seen.update((run.uid, None) for run in runs if run.scan_number == number)
+    want = (when.year, when.month, when.day, number)
+    uids = []
+    for uid in seen:
+        try:
+            _, _, _, tag = portal.analysis_context(uid, day)
+        except HTTPException:
+            continue
+        if (tag.year, tag.month, tag.day, tag.number) == want:
+            uids.append(uid)
+    if len(uids) != 1:
+        raise HTTPException(
+            status_code=404,
+            detail=f"no single scan {number} on {day}"
+            + (f" ({len(uids)} runs claim it)" if uids else ""),
+        )
+    return uids[0]
+
+
+@router.get("/api/scan/{day}/{number}/type-plots")
+def scan_type_plots_jobs(
+    day: str, number: int, portal: PortalState = Depends(get_state)
+) -> JSONResponse:
+    """The scan's type-plot jobs, by type: the logbook reads how its post went."""
+    portal.analysis_available()
+    uid = _scan_uid(portal, day, number)
+    jobs = {
+        key[len(JOB_PREFIX) :]: job.to_json()
+        for key, job in portal.runner.jobs_for(uid).items()
+        if key.startswith(JOB_PREFIX)
+    }
+    return JSONResponse({"jobs": jobs}, headers={"Cache-Control": "no-cache"})
+
+
+@router.post("/api/scan/{day}/{number}/type-plots", status_code=202)
+def scan_type_plots_start(
+    day: str,
+    number: int,
+    payload: TypePlotsRequest,
+    portal: PortalState = Depends(get_state),
+) -> JSONResponse:
+    """:func:`type_plots_start` for the scan *number* on *day*: the same ladder, the same job."""
+    portal.analysis_available()
+    return type_plots_start(
+        _scan_uid(portal, day, number), payload, day=day, portal=portal
+    )

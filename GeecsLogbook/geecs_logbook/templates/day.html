@@ -66,7 +66,8 @@
         leave it alone. Every other note on the page is drawn shut. #}
     {% for r in es %}{{ shared.entry_article(r, writable, seeds, permalink=permalink, open=after is not none) }}{% endfor %}
     {% if writable %}
-    {{ shared.insert_row(anchor, what, conclude=scan is not none) }}
+    {{ shared.insert_row(anchor, what, conclude=scan is not none,
+                         scan=scan, scan_types=scan_types) }}
     {% call shared.compose_host(anchor) %}
       {{ shared.composer(seeds, scan=scan, after=after, anchor=anchor, section=section) }}
     {% endcall %}
@@ -129,6 +130,21 @@
       {% elif writable %}
       <span class="scanconclusion none"><span class="concl-label">Conclusion</span>
         <span class="concl-text">none yet</span></span>
+      {% endif %}
+      {# The scan's type: the newest kept #type-* note on it (scan_type.py)
+         and how the portal's post of its plots went (type_posts.py). Its
+         link and button act without toggling the scan (scantype.js). #}
+      {% set t = type_heads.get('scan-%04d' % s.number) %}
+      {% if t %}
+      <span class="scantype" title="{{ t.author }}">
+        <span class="concl-label">Type</span>
+        <span class="type-title">{{ t.title }}</span>
+        <span class="chip" data-state="{{ t.state }}">{{ t.word }}</span>
+        {%- if t.detail %}<span class="type-detail">{{ t.detail }}</span>{% endif -%}
+        {%- if t.draft_id and permalink %}<a class="type-link" href="{{ permalink }}{{ t.draft_id }}">plots</a>{% endif -%}
+        {%- if can_post and not t.live %}<button class="type-post" type="button"
+            data-type-post="{{ s.number }}">{{ 'post again' if t.draft_id else 'post' }}</button>{% endif -%}
+      </span>
       {% endif %}
     </summary>
 
@@ -472,6 +488,7 @@ document.addEventListener("click", ev => {
    the service is loaded into it. #}
 {% if not snapshot %}<script src="{{ root }}/static/editor.js" defer></script>{% endif %}
 <script src="{{ root }}/static/zoom.js" defer></script>
+{% if can_post %}<script src="{{ root }}/static/scantype.js" defer></script>{% endif %}
 <script src="{{ root }}/theme/kit.js" defer></script>
 {# fold.js before nav.js: a permalink's reveal runs after the restore. #}
 <script src="{{ root }}/static/fold.js" defer></script>

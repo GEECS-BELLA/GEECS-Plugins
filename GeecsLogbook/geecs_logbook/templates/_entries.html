@@ -164,7 +164,7 @@
 
 {# The day page's positional affordance. `what` names it: "+ note",
    "+ interscan operation"; `conclude` adds a scan's "+ conclusion". #}
-{% macro insert_row(anchor, what='note', conclude=false) %}
+{% macro insert_row(anchor, what='note', conclude=false, scan=none, scan_types={}) %}
   <div class="insert" data-insert="{{ anchor }}">
     <div class="insert-rule"></div>
     <button class="insert-btn" type="button" data-open-composer="{{ anchor }}">+ {{ what }}</button>
@@ -172,6 +172,17 @@
         the same composer, opened with the tag already in it. #}
     {% if conclude %}<button class="insert-btn" type="button" data-open-composer="{{ anchor }}"
             data-compose-tag="conclusion">+ conclusion</button>{% endif %}
+    {#- A scan's type (scan_type.py): a kept note claiming it, then the
+        portal posts its plots. Only where a portal offers types. #}
+    {% if scan is not none and scan_types %}<details class="typepick">
+      <summary class="insert-btn">+ type</summary>
+      <form class="typeform" data-type-choose="{{ scan }}">
+        <select name="scan_type" aria-label="Scan type" required>
+          {% for stem, title in scan_types | dictsort(by='value') %}<option value="{{ stem }}">{{ title }}</option>{% endfor %}
+        </select>
+        <button class="insert-btn" type="submit">Set type and post plots</button>
+      </form>
+    </details>{% endif %}
     <div class="insert-rule"></div>
   </div>
 {% endmacro %}

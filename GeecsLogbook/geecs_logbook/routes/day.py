@@ -26,6 +26,7 @@ from geecs_schemas.log_entry import Book, LogEntry
 from geecs_web_theme.web import root_of
 
 from geecs_logbook.conclusion import conclusion
+from geecs_logbook.scan_type import claimed_type, type_head
 from geecs_logbook.lookup import DayLookup, day_lookup
 from geecs_logbook.models import DaySummary
 from geecs_logbook.routes.attachments import ATTACHMENT_TYPES
@@ -100,6 +101,8 @@ def register(router: APIRouter, ctx: Context) -> None:
             if anchor.startswith("scan-")
             and (c := conclusion(r.entry for r in rs)) is not None
         }
+        # Each scan's type (scan_type.py) and how its plots' post went.
+        types, type_heads = _type_heads(ctx, when, entries)
         # The other book's count is the cross-link: "3 ops notes today →".
         ops_count = len(ctx.store.for_day(day, book="ops")) if ctx.store else 0
         # Where an empty Calibrations section can be copied from: the last
@@ -121,6 +124,11 @@ def register(router: APIRouter, ctx: Context) -> None:
                 "next_day": when + timedelta(days=1),
                 "entries": entries,
                 "conclusions": conclusions,
+                "type_heads": type_heads,
+                # The picker's choices, and whether this page can ask for a
+                # post at all (a portal is set; the list may still be empty)
+                "scan_types": types if ctx.writable and not snapshot else {},
+                "can_post": ctx.type_poster is not None and not snapshot,
                 "entry_count": sum(len(v) for v in entries.values()),
                 "ops_count": ops_count,
                 "copy_from": copy_from,
@@ -205,6 +213,30 @@ class DayStamp(BaseModel):
     entries: int
 
 
+def _type_heads(
+    ctx: Context, when: date, entries: dict[str, list[RenderedEntry]]
+) -> tuple[dict[str, str], dict]:
+    """The portal's types and each typed scan's head row, by anchor.
+
+    Empty without a portal's poster, except that a typed tag still shows
+    its type (titled by its stem).
+    """
+    poster = ctx.type_poster
+    types = poster.types() if poster else {}
+    posts = poster.posts_for(when.isoformat()) if poster else {}
+    heads = {}
+    for anchor, rs in entries.items():
+        if not anchor.startswith("scan-"):
+            continue
+        notes = [r.entry for r in rs]
+        claim = claimed_type(notes)
+        if claim is not None:
+            heads[anchor] = type_head(
+                claim, types.get(claim.stem), posts.get(int(anchor[5:])), notes
+            )
+    return types, heads
+
+
 def _entry_mark(ctx: Context, when: date) -> tuple[tuple, Optional[str]]:
     """The entries half of a day's stamp: the store's day mark and the Calibrations copy source.
 
@@ -215,7 +247,11 @@ def _entry_mark(ctx: Context, when: date) -> tuple[tuple, Optional[str]]:
     if ctx.store is None:
         return (0, 0, 0, None), None
     key = when.isoformat()
-    return ctx.store.day_mark(key), ctx.store.latest_section_day("calibrations", key)
+    mark = ctx.store.day_mark(key)
+    if ctx.type_poster is not None:
+        # a post's progress is on the page but in no entry: it moves the stamp too
+        mark = (*mark, ctx.type_poster.mark(key))
+    return mark, ctx.store.latest_section_day("calibrations", key)
 
 
 def _combine(share: str, entries: tuple[tuple, Optional[str]]) -> str:

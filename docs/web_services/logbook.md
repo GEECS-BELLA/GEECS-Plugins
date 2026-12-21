@@ -48,6 +48,22 @@ those facts, so they can never disagree with the data.
   the newest one and counts the rest (**+1 more**). To withdraw a
   conclusion, edit the tag out or delete the note. An agent's draft is not
   shown until someone keeps it.
+- A scan's **Type** says what kind of scan it was, and so which standard
+  plots it gets. Press **+ type** under a scan, choose a type (they are
+  the experiment's scan types, written in the Configurator), and press
+  **Set type and post plots**. That writes a note on the scan in your
+  name, `Scan type: Electron beams standard #type-electron-beams-standard`,
+  and asks the Data Portal to post the type's plots into one draft entry
+  on the scan. The header then shows the type and how the post is going:
+  **waiting** while the scan is still recording (it posts once the scan
+  finishes, for up to two hours), **posting**, **posted** with a
+  **plots** link to the draft, or **not posted** with the reason. Press
+  **post again** to redo it, for example after a recipe is fixed. Typing
+  the tag into any note on the scan sets the type too; then press
+  **post** in the header. The newest type note counts; to change the
+  type, choose another. This is how a Master Control scan gets its plots,
+  since it never passes through the web scanner. The picker appears only
+  when the logbook is connected to a portal.
 - The page keeps itself up to date: other people's notes, edits and new
   scans appear within about ten seconds without a reload. New ones arrive
   folded and marked **new**; the top bar counts them (**2 new ↓** jumps to
