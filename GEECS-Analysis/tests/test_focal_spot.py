@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import math
 
 import numpy as np
@@ -16,10 +17,11 @@ from geecs_analysis.algorithms.focal_spot import (
 )
 from geecs_analysis.measurement import Measurement
 from geecs_analysis.measures.focal_spot import FocalSpotSpec, focal_spot
-import geecs_analysis.summaries  # noqa: F401  (registers the kinds)
 from geecs_analysis.registry import summary_definition, summary_output
 from geecs_analysis.render import RenderError
 from geecs_analysis.render.specs import FigureSpec
+
+importlib.import_module("geecs_analysis.summaries")  # registers the kinds
 
 SHAPE = (600, 700)
 
