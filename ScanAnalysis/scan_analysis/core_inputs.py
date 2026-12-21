@@ -97,11 +97,16 @@ class ScanContextRequired(UnsupportedRecipe):
 
 
 def _typed_scan_backgrounds(
-    recipe: CompiledRecipe, data_dir: Path | None, fallbacks: dict[str, float]
+    recipe: CompiledRecipe,
+    device: str,
+    data_dir: Path | None,
+    fallbacks: dict[str, float],
 ) -> list[ScanBackground]:
     """The recipe's scan backgrounds with each ``scan_type`` resolved to its scan.
 
-    A type with no earlier scan of the day puts its ``fallback_level`` in
+    A type's scan must hold frames in ``<device>/`` (the folder the
+    background is computed from); a type with no such earlier scan of the
+    day puts its ``fallback_level`` in
     ``fallbacks`` (and is dropped), or raises ``FileNotFoundError`` without one.
     """
     from scan_analysis.core_backgrounds import latest_scan_of_type
@@ -117,7 +122,7 @@ def _typed_scan_backgrounds(
                 "scan (no scan folder given)"
             )
         scan_folder = Path(data_dir).parent
-        number = latest_scan_of_type(scan_folder, request.scan_type)
+        number = latest_scan_of_type(scan_folder, request.scan_type, device)
         if number is not None:
             logger.info(
                 "Background %r: Scan%03d, the latest %r scan before this one",
@@ -128,16 +133,19 @@ def _typed_scan_backgrounds(
             resolved.append(replace(request, scan_number=number))
         elif request.fallback_level is not None:
             logger.warning(
-                "No %r scan before %s; subtracting constant_level=%s instead",
+                "No %r scan with %s frames before %s; subtracting "
+                "constant_level=%s instead",
                 request.scan_type,
+                device,
                 scan_folder.name,
                 request.fallback_level,
             )
             fallbacks[request.key] = request.fallback_level
         else:
             raise FileNotFoundError(
-                f"No {request.scan_type!r} scan before {scan_folder.name} "
-                "on its day (a scan's type is its ScanInfo [Scan Type])"
+                f"No {request.scan_type!r} scan with {device} frames before "
+                f"{scan_folder.name} on its day (a scan's type is its ScanInfo "
+                "[Scan Type])"
             )
     return resolved
 
@@ -205,7 +213,15 @@ def prepare_recipe(
             fallbacks[request.key] = request.fallback_level
         else:
             inputs[request.key] = Frame.from_array(background)
-    scan_backgrounds = _typed_scan_backgrounds(recipe, data_dir, fallbacks)
+    from scan_analysis.core_recipe import scan_recipe
+
+    scan_backgrounds = (
+        _typed_scan_backgrounds(
+            recipe, scan_recipe(document).device, data_dir, fallbacks
+        )
+        if any(r.scan_type for r in recipe.scan_backgrounds)
+        else list(recipe.scan_backgrounds)
+    )
     if fallbacks:
         steps = tuple(
             BackgroundConstantSpec(level=fallbacks[spec.source])

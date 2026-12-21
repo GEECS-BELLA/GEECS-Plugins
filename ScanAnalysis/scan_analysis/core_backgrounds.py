@@ -162,15 +162,20 @@ def _cache_name(device: str, request: ScanBackground) -> str:
     return f"{device}_background_{tag}.npy"
 
 
-def latest_scan_of_type(scan_folder: Path, scan_type: str) -> Optional[int]:
+def latest_scan_of_type(
+    scan_folder: Path, scan_type: str, device: Optional[str] = None
+) -> Optional[int]:
     """The latest scan of *scan_folder*'s day before it stamped with *scan_type*.
 
     A scan's type is its ScanInfo's ``[Scan Type]`` (what the web scanner
     stamped at submission; ``scan_type_name``): a scan whose type was
     claimed only in the logbook is not seen here. Only numbers below the
     analyzed scan's count, newest first, so a later background never
-    applies to an earlier scan. ``None`` when there is none; nothing is
-    created and a scan without a ScanInfo is skipped.
+    applies to an earlier scan. With *device*, a scan of the type without a
+    non-empty ``<device>/`` folder is passed over (a dark scan whose save
+    set lacked the camera, or one aborted before a frame) for an earlier
+    one. ``None`` when there is none; nothing is created and a scan without
+    a ScanInfo is skipped.
     """
     scan_folder = Path(scan_folder)
     current = parse_scan_folder_name(scan_folder.name)
@@ -192,9 +197,26 @@ def latest_scan_of_type(scan_folder: Path, scan_type: str) -> Optional[int]:
     for number in earlier:
         name = scan_folder_name(number)
         ini = scan_folder.parent / name / f"ScanInfo{name}.ini"
-        if scan_type_name(read_scan_info_sections(ini)) == scan_type:
-            return number
+        if scan_type_name(read_scan_info_sections(ini)) != scan_type:
+            continue
+        if device is not None and not _has_entries(scan_folder.parent / name / device):
+            logger.info(
+                "%s is a %r scan without %s frames; looking earlier",
+                name,
+                scan_type,
+                device,
+            )
+            continue
+        return number
     return None
+
+
+def _has_entries(folder: Path) -> bool:
+    """Whether *folder* is a directory holding anything (read only)."""
+    try:
+        return folder.is_dir() and any(folder.iterdir())
+    except OSError:
+        return False
 
 
 def background_cache_path(

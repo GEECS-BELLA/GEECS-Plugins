@@ -356,7 +356,14 @@ def test_the_latest_earlier_scan_of_the_type_is_found(tmp_path):
     assert latest_scan_of_type(day / "Scan001", "background") is None
     assert latest_scan_of_type(day / "Scan005", "focal") == 2
     assert latest_scan_of_type(day / "Scan005", "other") is None
+    # With a device: a typed scan without its frames is passed over.
+    (day / "Scan001" / "Cam").mkdir()
+    (day / "Scan001" / "Cam" / "frame.png").write_bytes(b"")
+    (day / "Scan003" / "Cam").mkdir()  # empty: aborted before a frame
+    assert latest_scan_of_type(day / "Scan005", "background", "Cam") == 1
+    assert latest_scan_of_type(day / "Scan005", "background", "Other") is None
     assert not (day / "Scan007").exists()
+    assert not (day / "Scan002" / "Cam").exists()
 
 
 def test_a_typed_dark_scan_is_the_numbered_one(tmp_path, monkeypatch):
@@ -380,7 +387,9 @@ def test_no_typed_dark_scan_takes_the_fallback_or_fails(tmp_path, monkeypatch, c
     scan = build_day(tmp_path)  # scan 1 carries no type
     monkeypatch.setattr(base, "ScanPaths", partial(ScanPaths, base_directory=tmp_path))
     analyzer = CoreScanAnalyzer(typed_document(), id="Diag", priority=1)
-    with pytest.raises(FileNotFoundError, match="'background' scan before Scan002"):
+    with pytest.raises(
+        FileNotFoundError, match="'background' scan with .* frames before Scan002"
+    ):
         analyzer.run_analysis(tag(2))
     analyzer.cleanup()
     analyzer = CoreScanAnalyzer(typed_document(fallback=0), id="Diag", priority=1)
@@ -388,5 +397,5 @@ def test_no_typed_dark_scan_takes_the_fallback_or_fails(tmp_path, monkeypatch, c
         analyzer.run_analysis(tag(2))
     finally:
         analyzer.cleanup()
-    assert "No 'background' scan before Scan002" in caplog.text
+    assert "frames before Scan002; subtracting" in caplog.text
     assert not any((scan.parent.parent / "analysis").rglob("*background*.npy"))

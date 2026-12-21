@@ -179,3 +179,24 @@ def test_missing_width_keys_are_noted():
     results, at = focal_shots()
     out = draw(results, at, widths="full_2sigma")
     assert any("full_2sigma_x: in no shot" in note for note in out.notes)
+
+
+def test_a_peak_no_shot_has_is_declined_not_raised():
+    """A typo'd or foreign ``peak`` key is a RenderError (a skipped figure)."""
+    results, positions = focal_shots()
+    options = FocalScanSummary(kind="focal_scan", peak="no_such_key")
+    layout = summary_definition(options).function
+    with pytest.raises(RenderError, match="no shot has a finite value"):
+        layout(results, positions, "z", options, FigureSpec())
+
+
+def test_a_flat_integer_background_floors_the_noise():
+    """A zero MAD far from the spot uses one count, with a note, not R* = edge."""
+    image = np.zeros((201, 201))
+    rows, cols = np.indices(image.shape)
+    image += np.round(
+        200 * np.exp(-((rows - 100) ** 2 + (cols - 100) ** 2) / (2 * 4**2))
+    )
+    result = measure_focal_spot(image)
+    assert any("below 1 count" in note for note in result.notes)
+    assert result.floor_radius < 60

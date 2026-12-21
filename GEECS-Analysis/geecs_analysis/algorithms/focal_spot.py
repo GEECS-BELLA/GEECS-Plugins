@@ -59,6 +59,8 @@ from dataclasses import dataclass
 import numpy as np
 
 #: 1.4826 × MAD is the standard deviation of normally distributed noise.
+from geecs_analysis.algorithms.hot_pixels import NOISE_FLOOR
+
 MAD_TO_SIGMA = 1.4826
 
 #: The fewest pixels the pedestal and the noise are taken from; with fewer
@@ -174,6 +176,14 @@ def _pedestal(
         )
     values = data[far]
     noise = MAD_TO_SIGMA * np.median(np.abs(values - np.median(values)))
+    if not noise >= NOISE_FLOOR:
+        # More than half the far pixels on one value (an integer frame with
+        # no dark subtracted): a zero MAD would put R* at the frame's edge.
+        notes.append(
+            f"the noise beyond the spot is below {NOISE_FLOOR:g} count "
+            f"(MAD {noise:.3g}); {NOISE_FLOOR:g} is used"
+        )
+        noise = NOISE_FLOOR
     return float(values.mean()), float(noise)
 
 

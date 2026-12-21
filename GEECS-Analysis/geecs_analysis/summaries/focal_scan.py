@@ -135,6 +135,32 @@ class _Focus:
     targets: tuple[float, float, float]
 
 
+def _checked_bins(
+    results: Sequence[Measurement],
+    positions: Sequence[float | None],
+    options: FocalScanSummary,
+    notes: list[str],
+) -> tuple[np.ndarray, np.ndarray, list[float], dict[float, list[int]]]:
+    """``_bins``, declining (``RenderError``) a scan the summary cannot draw."""
+    import numpy as np
+
+    if not results or len(results) != len(positions):
+        raise RenderError("A focal scan requires one position per shot")
+    x, peak, order, groups = _bins(results, positions, options.peak)
+    if len(order) < 2:
+        raise RenderError(
+            "A focal scan needs at least two positions; this scan has fewer"
+        )
+    missing = sum(options.peak not in r.scalars for r in results)
+    if missing:
+        notes.append(f"{options.peak}: missing from {missing} of {len(results)} shots")
+    if not np.isfinite(peak[np.isfinite(x)]).any():
+        raise RenderError(
+            f"A focal scan needs {options.peak!r}; no shot has a finite value"
+        )
+    return x, peak, order, groups
+
+
 def _locate(
     x: np.ndarray,
     peak: np.ndarray,
@@ -167,7 +193,8 @@ def _locate(
     else:
         notes.append(f"{options.fit} fit: {fit.error}; the brightest bin is the focus")
         means = np.array([_stats(peak[groups[p]])[0] for p in order])
-        smooth = np.interp(grid, order, means)
+        keep = np.isfinite(means)
+        smooth = np.interp(grid, np.asarray(order)[keep], means[keep])
         top = int(np.nanargmax(smooth))
         centre, centre_err = float(grid[top]), float("nan")
         curve = None
@@ -288,20 +315,14 @@ def focal_scan(
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
 
-    if not results or len(results) != len(positions):
-        raise RenderError("A focal scan requires one position per shot")
-    shots = _bins(results, positions, options.peak)
-    x, peak, order, groups = shots
-    if len(order) < 2:
-        raise RenderError(
-            "A focal scan needs at least two positions; this scan has fewer"
-        )
     notes: list[str] = []
-    missing = sum(options.peak not in r.scalars for r in results)
-    if missing:
-        notes.append(f"{options.peak}: missing from {missing} of {len(results)} shots")
+    shots = _checked_bins(results, positions, options, notes)
+    x, peak, order, groups = shots
     scalars = {key: float("nan") for key in SCALARS}
-    focus = _locate(x, peak, order, groups, options, scalars, notes)
+    try:
+        focus = _locate(x, peak, order, groups, options, scalars, notes)
+    except Exception as exc:
+        raise RenderError(f"focal scan: the focus could not be located: {exc}") from exc
     if np.isfinite(focus.centre_err):
         heading = f"peak = {focus.centre:.4g} ± {focus.centre_err:.2g}"
     else:

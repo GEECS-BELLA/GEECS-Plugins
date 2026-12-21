@@ -462,7 +462,13 @@ principal axes: `core_2sigma_*` over the median-filtered pixels above
 agrees with the GEECS camera's own `2ndmomW0` on the HPD focal scans —
 and `full_2sigma_*` over every pixel within R*, the halo-inclusive width
 (on HPD data about twice the core); `core_fraction` is the core's share
-of the energy. A whole-frame second moment, or ISO 11146's iteration,
+of the energy. `x45`/`y45` are the x/y widths of the image rotated +45°
+(`scipy.ndimage.rotate(image, 45)`, counterclockwise as displayed),
+pinned by a test; the `beam` measure's ported `x_45`/`y_45` (diagonal-index
+projections, in their own units) name the perpendicular directions, so
+the two are never compared column for column. The noise is floored at
+`hot_pixels.NOISE_FLOOR` (a zero MAD on an undarkened integer frame).
+A whole-frame second moment, or ISO 11146's iteration,
 measures the background or does not converge with a halo present: neither
 is offered. The processed frame is a square of 2·`crop` + 1 pixels on the
 spot (axes as offsets in µm with `pixel_size_um`), so a scan keeps every
