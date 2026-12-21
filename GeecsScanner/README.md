@@ -55,7 +55,7 @@ without a worker.
 | `GET /api/progress` | the latest-run picture (also on the event stream) |
 | `GET /api/configs/{kind}` | `presets`, `trigger_profiles`, `scan_variables`, `actions`, `optimizer_configs` |
 | `GET /api/configs/presets/{name}` | one preset document |
-| `GET /api/scan-variables` | the catalog with `kind`, `scannable` and the `reason` when not (a target the experiment does not list) |
+| `GET /api/scan-variables` | the catalog with `kind`, `scannable` and the `reason` when not (a reference the worker's device tree lacks) |
 | `GET /api/devices` | every device reference the manager resolves |
 | `POST /api/preflight` | validate + pre-check a preset; submits nothing |
 | `POST /api/submit` | `{preset, acknowledged[], operator, clear_pending, append}` → the queued item (`append`: behind a started queue only) |

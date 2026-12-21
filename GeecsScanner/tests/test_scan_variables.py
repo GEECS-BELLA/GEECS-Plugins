@@ -37,7 +37,7 @@ class _Catalog(DemoResolver):
         return ScanVariables.model_validate(_CATALOG)
 
 
-def _listing(tree) -> dict:
+def _listing(tree, *, reopening: bool = False) -> dict:
     streams = StreamCache()
 
     class _Client(DemoQueueClient):
@@ -53,6 +53,8 @@ def _listing(tree) -> dict:
         identity="test",
         streams=streams,
     )
+    if reopening:
+        service._reopening.set()
     return {v.name: v for v in service.scan_variables()}
 
 
@@ -73,4 +75,10 @@ def test_an_entry_the_worker_does_not_know_is_not_scannable() -> None:
 def test_no_tree_judges_nothing(tree) -> None:
     """A closed environment or no manager: every entry stays as listed."""
     rows = _listing(tree)
+    assert all(v.scannable and v.reason is None for v in rows.values())
+
+
+def test_mid_reopen_judges_nothing() -> None:
+    """The tree is the old environment's until the reopen ends: no verdict from it."""
+    rows = _listing(_TREE, reopening=True)
     assert all(v.scannable and v.reason is None for v in rows.values())

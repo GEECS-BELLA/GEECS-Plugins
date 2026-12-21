@@ -472,19 +472,17 @@ class ScannerService:
             target = None if pseudo else str(getattr(spec, "target", "") or "")
             reason = None
             if tree is not None:
-                try:
-                    reference = scan_variable_reference(name, catalog)
-                except Exception as exc:  # noqa: BLE001 — the submit refuses it the same way
-                    reason = f"its target cannot be named: {exc}"
-                else:
-                    if reference not in tree:
-                        reason = (
-                            f"the worker did not bind {reference} (see its log at "
-                            "environment open: a component it cannot drive?)"
-                            if pseudo
-                            else f"the worker does not know {reference}, its target "
-                            f"{target} (renamed, or its device moved to a native IOC?)"
-                        )
+                reference = scan_variable_reference(name, catalog)
+                if reference not in tree:
+                    reason = (
+                        f"the worker did not bind {reference} (see its log at "
+                        "environment open: a component it cannot drive, or "
+                        "the catalog changed since its last reopen?)"
+                        if pseudo
+                        else f"the worker does not know {reference}, its target "
+                        f"{target} (renamed, its device moved to a native IOC, or the "
+                        "catalog changed since the worker's last reopen?)"
+                    )
             out.append(
                 ScanVariableOut(
                     name=name,
@@ -498,13 +496,15 @@ class ScannerService:
 
     def _worker_tree(self) -> Optional[frozenset[str]]:
         """The worker's device tree, or ``None`` when there is none to read (the listing never fails on it)."""
+        # No lock, as devices(): a reopen or a submit holds it for seconds,
+        # and a page load must not wait on them.  Mid-reopen the tree is
+        # the old environment's (or none): no verdict.
+        if self._reopening.is_set():
+            return None
         try:
-            with self._lock:
-                names = frozenset(self.client.allowed_device_names())
-        except Exception:  # noqa: BLE001
-            logger.warning(
-                "scan variables: the worker's device tree is unreadable", exc_info=True
-            )
+            names = frozenset(self.devices())
+        except ScannerError as exc:
+            logger.warning("scan variables: no verdict, %s", exc)
             return None
         return names or None
 
