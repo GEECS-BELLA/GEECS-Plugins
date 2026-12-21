@@ -5,7 +5,7 @@ goes; the crosshairs drawn only at an orientation the viewer knows (an unknown w
 and says so, as the camera page), each hideable here; a resize redraws without recolouring, and a Hare diff
 that changes nothing redraws nothing; Auto off keeps the levels the frame was drawn at, remembered for the
 camera; an enlarged tile asks its full frame and the others nothing, back to its overview if refused; the
-readout, the mark (beam or shift-click) and its offset; a snapshot's download; a changed panel said.
+readout, the mark (a shift-click; the viewer never looks for the beam); a snapshot's download; a changed panel said.
 """
 
 from __future__ import annotations
@@ -284,30 +284,26 @@ def test_every_crosshair_is_drawn_and_one_hidden_here_is_remembered_never_writte
 
 
 @needs_node
-def test_the_readout_the_mark_and_the_beams_offset_from_it() -> None:
+def test_the_readout_and_a_mark_the_operator_sets() -> None:
     # the frame fits 400 x 300 at 89.33 px a pixel from (21.33, 16): (155, 60) is pixel x 1, y 0
     page = _run([
         ["frame", "UC_A"], ["role", "UC_A", "transform", "None"], ["move", 0, 155, 60], ["look", "read", "UC_A"],
-        ["key", "m"], ["look", "marked", "UC_A"],
+        ["key", "m"], ["look", "no_beam_mark", "UC_A"],
         ["shiftClick", 0, 155, 60], ["look", "clicked", "UC_A"],
         ["press", "unmark"], ["look", "cleared", "UC_A"],
     ])  # fmt: skip
     assert page["read"]["readout"] == "x 1 y 0 · 100"
-    assert json.loads(page["marked"]["mark"]) == {
-        "x": 3,
-        "y": 2,
-        "orientation": "None",
-    }  # the frame's peak
-    assert page["marked"]["footer"].endswith("beam 0, 0 px from mark")
+    # no mark of the viewer's own: a centroid over a live frame lands on a hot pixel or on noise
+    assert page["no_beam_mark"]["mark"] is None
     assert json.loads(page["clicked"]["mark"]) == {
         "x": 1,
         "y": 0,
         "orientation": "None",
     }
-    assert page["clicked"]["footer"].endswith("beam +2, +2 px from mark")
     assert (
-        page["cleared"]["mark"] is None and "from mark" not in page["cleared"]["footer"]
-    )
+        "beam" not in page["clicked"]["footer"]
+    )  # no offset claimed: the mark is drawn, the operator judges
+    assert page["cleared"]["mark"] is None
 
 
 @needs_node

@@ -350,16 +350,16 @@ Moving the pointer over a frame reads out the pixel under it in the tile's
 corner: its place in the camera's own geometry and its value (on an
 overview, the peak of its bin).
 
-**Mark beam** (or **M**) remembers where the beam is now: the centre of the
-pixels at least half way from black to the frame's peak. A shift-click marks
-the pixel under the pointer instead. The mark is drawn as a dashed ring over
-later frames, and the tile's footer says how far the beam is from it, in
-sensor pixels (for example **beam +3, −2 px from mark**). **Clear mark**
-forgets it. The mark is yours alone, kept for that camera in this browser; it
-is not a crosshair, and the camera's crosshairs are not changed. A mark needs
-the camera's orientation: until it is read, **Mark beam** is unavailable, and
-a mark is drawn only while the orientation is the one it was taken at (the
-footer says when it is hidden).
+A shift-click on a frame sets a reference mark on the pixel under the
+pointer, for example where the beam sits when it is aligned. The mark is
+drawn as a dashed ring over later frames, so you can see by eye whether the
+beam has moved from it. The viewer does not look for the beam or report an
+offset itself: a centre computed over a live frame is easily pulled by a hot
+pixel or by noise. **Clear mark** forgets it. The mark is yours alone, kept
+for that camera in this browser; it is not a crosshair, and the camera's
+crosshairs are not changed. A mark needs the camera's orientation: until it
+is read, a shift-click sets none, and a mark is drawn only while the
+orientation is the one it was taken at (the footer says when it is hidden).
 
 **Snapshot** saves the selected tile as a PNG, crosshairs and mark included,
 with a caption: the camera, its frame number, the time, and the colour map,

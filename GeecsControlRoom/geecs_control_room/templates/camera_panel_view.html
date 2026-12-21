@@ -5,7 +5,7 @@
   select it too), enlarges it (Enter or a double-click: its full frame, zoomed with the wheel and moved by
   dragging; Esc back), links its camera page and holds its display: colour map, scale, black and white
   levels and the crosshairs shown, remembered per camera in this browser, never written to the camera.
-  Mark beam (M) remembers where the beam is, in this browser only; Snapshot saves the selected tile, or
+  A shift-click sets a reference mark, in this browser only; Snapshot saves the selected tile, or
   every tile, as a picture. The rail on the left (collapsed until opened, C)
   is the selected camera's page in its controls-only mode (`?rail=1`): its writes are that page's, from the
   operator named in the bar.
@@ -26,8 +26,7 @@
     <label class="field level">White <input type="range" id="level" min="1" max="65535" aria-describedby="level-out"> <output id="level-out" class="mono"></output></label>
     <label class="field auto" title="both levels from each frame (its 0.1 % and 99.9 % points)"><input type="checkbox" id="auto"> Auto</label>
     <details class="field crosshairs" id="crosshairs"><summary title="the selected camera's crosshairs to show here (its own settings are not changed)">Crosshairs</summary><div class="menu" id="crosshair-list"></div></details>
-    <button class="btn sm ghost" type="button" id="mark" title="remember where the beam is now, drawn as a mark over later frames (M; shift-click the image for a point of your own). In this browser only: the camera's crosshairs are not changed" aria-keyshortcuts="M">Mark beam</button>
-    <button class="btn sm ghost" type="button" id="unmark" title="forget the selected camera's mark">Clear mark</button>
+    <button class="btn sm ghost" type="button" id="unmark" title="forget the selected camera's mark (shift-click the image to set one: in this browser only, the camera's crosshairs are not changed)">Clear mark</button>
     <button class="btn sm ghost" type="button" id="snapshot" title="save the selected tile as a picture, with what it shows and when">Snapshot</button>
     <button class="btn sm ghost" type="button" id="snapshot-all" title="save every tile as one picture">Snapshot all</button>
     <label class="field operator" title="who the rail's writes are from: the name every page of the site shares">Operator <input id="operator" autocomplete="name" placeholder="your name" size="12"></label>
