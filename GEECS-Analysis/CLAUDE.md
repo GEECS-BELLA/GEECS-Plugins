@@ -447,6 +447,43 @@ is applied. Its per-shot figure is the
 `slit_edges.<polarity>` layout. The jaw steps are pinned against the 26_1202 study on
 committed frames (`tests/data/chicane_slit/`).
 
+The `focal_spot` measure (`algorithms.focal_spot`, new): a small laser
+focus on a large, noisy camera, on a dark-subtracted frame (a recipe's
+`background_frame` from a `from_scan` mean). The residual pedestal and the
+noise (1.4826 × MAD) come from pixels beyond `pedestal_radius` of the
+smoothed peak; the noise-floor radius R* is where the windowed azimuthal
+mean falls below `floor_sigmas` standard errors, so the integration area
+follows the spot's size with no hand-set ROI. Encircled energy is reported
+relative to R* (`ee_r50`, `ee_r865`) with `ee_beyond`, the growth from R*
+to `ee_check` × R*: the flatness check, a few percent when the background
+is right. Two second moments, both 2σ along x, y, the diagonals and the
+principal axes: `core_2sigma_*` over the median-filtered pixels above
+`core_sigmas` × the noise within R* — the focus-sensitive width, which
+agrees with the GEECS camera's own `2ndmomW0` on the HPD focal scans —
+and `full_2sigma_*` over every pixel within R*, the halo-inclusive width
+(on HPD data about twice the core); `core_fraction` is the core's share
+of the energy. `x45`/`y45` are the x/y widths of the image rotated +45°
+(`scipy.ndimage.rotate(image, 45)`, counterclockwise as displayed),
+pinned by a test; the `beam` measure's ported `x_45`/`y_45` (diagonal-index
+projections, in their own units) name the perpendicular directions, so
+the two are never compared column for column. The noise is never taken
+below `hot_pixels.NOISE_FLOOR` (one count; a zero MAD on an undarkened
+integer frame would put R* at the frame's edge).
+A whole-frame second moment, or ISO 11146's iteration,
+measures the background or does not converge with a halo present: neither
+is offered. The processed frame is a square of 2·`crop` + 1 pixels on the
+spot (axes as offsets in µm with `pixel_size_um`), so a scan keeps every
+shot's frame cheaply.
+
+The `focal_scan` summary (`shots`): the peak against the position with
+every shot, bin means ± std and a `fit_curve` (super-Gaussian default)
+whose centre is the focus; the bin-averaged spot at the focus and where
+the fitted curve falls to `level` on each side (the scan's end with a note
+when it does not reach); the `widths` prefix's x/y and x45/y45 against the
+position beside the peak. It returns `focus_position(_stderr)`,
+`focus_peak` and `level_{low,high}_position` as scan scalars, and declines
+a scan of one position.
+
 ## Array-level numerics for viewers (curve fits, image clean-ups)
 
 Two things here are called on plain arrays by the Data Portal's plot

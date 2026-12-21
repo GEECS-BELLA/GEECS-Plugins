@@ -134,5 +134,6 @@ def test_sink_resolves_every_kind_in_a_fresh_process():
     )
     assert out.stdout.strip() == (
         "['average_processed_visual', 'averaged_image_grid', 'summary_band', "
-        "'summary_frog_compressor', 'summary_scalar_fit', 'summary_waterfall']"
+        "'summary_focal_scan', 'summary_frog_compressor', 'summary_scalar_fit', "
+        "'summary_waterfall']"
     )

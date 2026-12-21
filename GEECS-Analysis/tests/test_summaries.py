@@ -10,6 +10,7 @@ from geecs_schemas.analysis import (
     AverageSummary,
     BandSummary,
     ImageGridSummary,
+    FocalScanSummary,
     FrogCompressorSummary,
     ScalarFitSummary,
     WaterfallSummary,
@@ -32,7 +33,7 @@ def trace(y):
     )
 
 
-def test_registry_lists_the_six_kinds_with_their_contracts():
+def test_registry_lists_the_seven_kinds_with_their_contracts():
     definitions = {d.spec: d for d in summary_definitions()}
     assert set(definitions) == {
         ImageGridSummary,
@@ -41,7 +42,11 @@ def test_registry_lists_the_six_kinds_with_their_contracts():
         BandSummary,
         ScalarFitSummary,
         FrogCompressorSummary,
+        FocalScanSummary,
     }
+    assert definitions[FocalScanSummary].consumes == "shots"
+    assert definitions[FocalScanSummary].filename == "summary_focal_scan"
+    assert definitions[FocalScanSummary].ndim == {2}
     assert definitions[FrogCompressorSummary].consumes == "panels"
     assert definitions[FrogCompressorSummary].filename == "summary_frog_compressor"
     assert definitions[FrogCompressorSummary].ndim == {2}

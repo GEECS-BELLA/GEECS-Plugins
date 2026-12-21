@@ -37,6 +37,7 @@ from geecs_schemas._base import (
     declared_schema_version,
 )
 from geecs_schemas.analysis.processing_1d import Data1DLoading, Data1DType
+from geecs_schemas.scan_type import SCAN_TYPE_STEM
 
 CURRENT_RECIPE_VERSION = 3
 
@@ -206,9 +207,12 @@ class ScanStatistic(SchemaModel):
     """A frame computed from a scan's own frames of this device, before the run.
 
     ``scan`` unset means the scan being analyzed; a number means that scan of
-    the same day (a dark scan).  The statistic is taken per pixel across every
-    frame, exactly (no subsampling); the scan host caches the result in the
-    analysis tree beside that scan's other outputs.
+    the same day (a dark scan).  ``scan_type`` instead names a scan type: the
+    latest scan of the same day before the analyzed one whose ScanInfo carries
+    that type (``[Scan Type]``, stamped by the web scanner when the scan was
+    submitted with it), found by the scan host.  The statistic is taken per
+    pixel across every frame, exactly (no subsampling); the scan host caches
+    the result in the analysis tree beside that scan's other outputs.
     """
 
     scan: Optional[int] = Field(
@@ -217,6 +221,14 @@ class ScanStatistic(SchemaModel):
         description=(
             "Scan number of the same day to take the frames from; unset takes "
             "them from the scan being analyzed."
+        ),
+    )
+    scan_type: Optional[str] = Field(
+        None,
+        description=(
+            "Take the frames from the latest earlier scan of the same day "
+            "stamped with this scan type (its file's stem, e.g. 'background'), "
+            "instead of a fixed scan number."
         ),
     )
     statistic: Literal["mean", "median", "percentile"] = Field(
@@ -228,6 +240,18 @@ class ScanStatistic(SchemaModel):
         le=100,
         description="The percentile (0-100) when statistic is 'percentile'.",
     )
+
+    @model_validator(mode="after")
+    def _one_source_scan(self) -> "ScanStatistic":
+        """A scan number or a scan type, not both; a type is a type's stem."""
+        if self.scan is not None and self.scan_type is not None:
+            raise ValueError("from_scan takes a scan number or a scan_type, not both")
+        if self.scan_type is not None and not SCAN_TYPE_STEM.match(self.scan_type):
+            raise ValueError(
+                f"scan_type {self.scan_type!r} is not a scan type's name "
+                "(lowercase letters, digits, '-' and '_', at most 27 characters)"
+            )
+        return self
 
     @model_validator(mode="after")
     def _percentile_goes_with_its_statistic(self) -> "ScanStatistic":
@@ -269,8 +293,9 @@ class FrameInput(SchemaModel):
     fallback_level: Optional[float] = Field(
         None,
         description=(
-            "When the file cannot be read, subtract this constant instead of "
-            "the frame and warn; unset makes a failed read an error. Files only."
+            "When the file cannot be read, or no scan of a from_scan's "
+            "scan_type is found, subtract this constant instead of the frame "
+            "and warn; unset makes either an error."
         ),
     )
     table: Optional[str] = Field(
@@ -289,9 +314,11 @@ class FrameInput(SchemaModel):
         sources = [s for s in (self.path, self.from_scan, self.table) if s is not None]
         if len(sources) != 1:
             raise ValueError("an input needs exactly one of path, from_scan or table")
-        if self.path is None and self.fallback_level is not None:
+        typed = self.from_scan is not None and self.from_scan.scan_type is not None
+        if self.path is None and not typed and self.fallback_level is not None:
             raise ValueError(
-                "fallback_level applies to a path, not to from_scan or table"
+                "fallback_level applies to a path or a from_scan with a "
+                "scan_type, not to another from_scan or a table"
             )
         return self
 
@@ -617,6 +644,46 @@ class FrogCompressorSummary(_SummaryBase):
     )
 
 
+class FocalScanSummary(_SummaryBase):
+    """A focal scan: the peak against the position with a fit, the spot at the peak and at half of it, the widths.
+
+    Reads a ``focal_spot`` measure's scalars (the keys are options) from
+    every shot: the peak's points and bin means ± their standard deviation
+    with the fitted curve and its centre; the bin-averaged spot at the
+    fitted peak and where the fit falls to ``level`` of it on each side
+    (the scan's end, with a note, when it does not reach that far); the two
+    widths against the position, along x/y and along the diagonals.
+    """
+
+    frame_ndim: ClassVar[frozenset[int]] = frozenset({2})
+
+    kind: Literal["focal_scan"] = Field(
+        "focal_scan",
+        description="Peak versus position with a fit, the spots at peak and half peak, the widths.",
+    )
+    peak: str = Field(
+        "peak_counts",
+        description="Scalar key of the peak signal that locates the focus.",
+    )
+    fit: Literal["supergaussian", "gaussian"] = Field(
+        "supergaussian", description="Curve fitted to the peak against the position."
+    )
+    level: float = Field(
+        0.5,
+        gt=0,
+        lt=1,
+        description="The side images are where the fitted peak falls to this fraction of its maximum.",
+    )
+    widths: str = Field(
+        "core_2sigma",
+        description=(
+            "Prefix of the width scalars to plot: '<prefix>_x', '_y', '_x45' "
+            "and '_y45' (core_2sigma, or full_2sigma for the halo-inclusive widths)."
+        ),
+    )
+    width_unit: str = Field("µm", description="Unit of the widths, for the axis label.")
+
+
 Summary = Annotated[
     Union[
         ImageGridSummary,
@@ -625,6 +692,7 @@ Summary = Annotated[
         BandSummary,
         ScalarFitSummary,
         FrogCompressorSummary,
+        FocalScanSummary,
     ],
     Field(discriminator="kind"),
 ]
@@ -637,6 +705,7 @@ SUMMARY_KINDS: Dict[str, type[_SummaryBase]] = {
     "band": BandSummary,
     "scalar_fit": ScalarFitSummary,
     "frog_compressor": FrogCompressorSummary,
+    "focal_scan": FocalScanSummary,
 }
 
 
@@ -946,6 +1015,7 @@ __all__ = [
     "SUMMARY_KINDS",
     "AnalysisRecipe",
     "AverageSummary",
+    "FocalScanSummary",
     "CameraInput",
     "FigureStyle",
     "FrameInput",

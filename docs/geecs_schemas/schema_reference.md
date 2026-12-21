@@ -1406,7 +1406,7 @@ One device's analysis: input, ordered steps, a measure, the draw, the summaries.
 | `measure` | `MeasureRef` | no | MeasureRef(kind='none') | What is measured on each processed frame. |
 | `scan` | `RecipeRuntime` | no | RecipeRuntime(priority=100, average_frames_first=False, save=True, workers=1) | How the recipe runs over a scan. |
 | `figure` | `FigureStyle` | no | FigureStyle(imshow={}, pcolormesh={}, plot={}, colorbar={}, axes={}, fig={}, overlays={}) | The per-frame draw, reused by every summary kind. |
-| `summaries` | `list[ImageGridSummary \| WaterfallSummary \| AverageSummary \| BandSummary \| ScalarFitSummary \| FrogCompressorSummary]` | no | empty | Scan-level figures, each a frozen kind with its own options; an empty list draws no summary. |
+| `summaries` | `list[ImageGridSummary \| WaterfallSummary \| AverageSummary \| BandSummary \| ScalarFitSummary \| FrogCompressorSummary \| FocalScanSummary]` | no | empty | Scan-level figures, each a frozen kind with its own options; an empty list draws no summary. |
 
 Example:
 
@@ -1484,7 +1484,7 @@ An input the source layer loads (or computes) before the run and binds by name.
 |---|---|---|---|---|
 | `path` | `str (optional)` | no | None | File to load ('{scan_dir}' stands for the device's data directory under the scan). |
 | `from_scan` | `ScanStatistic (optional)` | no | None | Compute the frame from a scan's frames (a dark scan's mean, or this scan's median/percentile) instead of loading a file. |
-| `fallback_level` | `float (optional)` | no | None | When the file cannot be read, subtract this constant instead of the frame and warn; unset makes a failed read an error. Files only. |
+| `fallback_level` | `float (optional)` | no | None | When the file cannot be read, or no scan of a from_scan's scan_type is found, subtract this constant instead of the frame and warn; unset makes either an error. |
 | `table` | `str (optional)` | no | None | Tab-delimited table to read (a calibration survey), relative to the analysis-configs root or absolute; bound for a measure that names it as a table input, never as a frame. |
 
 ### ScanStatistic
@@ -1494,6 +1494,7 @@ A frame computed from a scan's own frames of this device, before the run.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `scan` | `int (optional)` | no | None | Scan number of the same day to take the frames from; unset takes them from the scan being analyzed. |
+| `scan_type` | `str (optional)` | no | None | Take the frames from the latest earlier scan of the same day stamped with this scan type (its file's stem, e.g. 'background'), instead of a fixed scan number. |
 | `statistic` | `'mean' \| 'median' \| 'percentile'` | no | 'mean' | Per-pixel statistic across the scan's frames. |
 | `percentile` | `float (optional)` | no | None | The percentile (0-100) when statistic is 'percentile'. |
 
@@ -1617,6 +1618,19 @@ A compressor scan's SHG-FROG traces fitted together with one model.
 | `stage_shortens_separation` | `bool` | no | True | Whether a larger stage reading shortens the grating separation. |
 | `max_order` | `int` | no | 4 | Highest order of the shared input phase left free (from the third); higher orders lower the error but move the stage reading. |
 | `min_positions` | `int` | no | 3 | Fewest distinct stage positions with a trace before the fit runs. |
+
+### FocalScanSummary
+
+A focal scan: the peak against the position with a fit, the spot at the peak and at half of it, the widths.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `kind` | `'focal_scan'` | no | 'focal_scan' | Peak versus position with a fit, the spots at peak and half peak, the widths. |
+| `peak` | `str` | no | 'peak_counts' | Scalar key of the peak signal that locates the focus. |
+| `fit` | `'supergaussian' \| 'gaussian'` | no | 'supergaussian' | Curve fitted to the peak against the position. |
+| `level` | `float` | no | 0.5 | The side images are where the fitted peak falls to this fraction of its maximum. |
+| `widths` | `str` | no | 'core_2sigma' | Prefix of the width scalars to plot: '<prefix>_x', '_y', '_x45' and '_y45' (core_2sigma, or full_2sigma for the halo-inclusive widths). |
+| `width_unit` | `str` | no | 'µm' | Unit of the widths, for the axis label. |
 
 ## `analysis_group`
 

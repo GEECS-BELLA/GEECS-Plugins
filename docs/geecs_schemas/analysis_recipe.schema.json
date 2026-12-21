@@ -315,6 +315,57 @@
       "title": "FigureStyle",
       "type": "object"
     },
+    "FocalScanSummary": {
+      "additionalProperties": false,
+      "description": "A focal scan: the peak against the position with a fit, the spot at the peak and at half of it, the widths.\n\nReads a ``focal_spot`` measure's scalars (the keys are options) from\nevery shot: the peak's points and bin means \u00b1 their standard deviation\nwith the fitted curve and its centre; the bin-averaged spot at the\nfitted peak and where the fit falls to ``level`` of it on each side\n(the scan's end, with a note, when it does not reach that far); the two\nwidths against the position, along x/y and along the diagonals.",
+      "properties": {
+        "kind": {
+          "const": "focal_scan",
+          "default": "focal_scan",
+          "description": "Peak versus position with a fit, the spots at peak and half peak, the widths.",
+          "title": "Kind",
+          "type": "string"
+        },
+        "peak": {
+          "default": "peak_counts",
+          "description": "Scalar key of the peak signal that locates the focus.",
+          "title": "Peak",
+          "type": "string"
+        },
+        "fit": {
+          "default": "supergaussian",
+          "description": "Curve fitted to the peak against the position.",
+          "enum": [
+            "supergaussian",
+            "gaussian"
+          ],
+          "title": "Fit",
+          "type": "string"
+        },
+        "level": {
+          "default": 0.5,
+          "description": "The side images are where the fitted peak falls to this fraction of its maximum.",
+          "exclusiveMaximum": 1,
+          "exclusiveMinimum": 0,
+          "title": "Level",
+          "type": "number"
+        },
+        "widths": {
+          "default": "core_2sigma",
+          "description": "Prefix of the width scalars to plot: '<prefix>_x', '_y', '_x45' and '_y45' (core_2sigma, or full_2sigma for the halo-inclusive widths).",
+          "title": "Widths",
+          "type": "string"
+        },
+        "width_unit": {
+          "default": "\u00b5m",
+          "description": "Unit of the widths, for the axis label.",
+          "title": "Width Unit",
+          "type": "string"
+        }
+      },
+      "title": "FocalScanSummary",
+      "type": "object"
+    },
     "FrameInput": {
       "additionalProperties": false,
       "description": "An input the source layer loads (or computes) before the run and binds by name.\n\nSteps refer to it by the key it is stored under (``background_frame``'s\n``source``), a measure by the key its spec names.  The analysis core\nnever opens a file or reads a scan; the scan host does: a ``path``\n(``{scan_dir}`` resolved to the device's data directory), a ``from_scan``\nstatistic over a scan's frames, or a ``table`` \u2014 a tab-delimited text\ntable (a spectrometer's calibration survey) for a measure that declares\na table input.  Exactly one of the three is set.",
@@ -355,7 +406,7 @@
             }
           ],
           "default": null,
-          "description": "When the file cannot be read, subtract this constant instead of the frame and warn; unset makes a failed read an error. Files only.",
+          "description": "When the file cannot be read, or no scan of a from_scan's scan_type is found, subtract this constant instead of the frame and warn; unset makes either an error.",
           "title": "Fallback Level"
         },
         "table": {
@@ -735,7 +786,7 @@
     },
     "ScanStatistic": {
       "additionalProperties": false,
-      "description": "A frame computed from a scan's own frames of this device, before the run.\n\n``scan`` unset means the scan being analyzed; a number means that scan of\nthe same day (a dark scan).  The statistic is taken per pixel across every\nframe, exactly (no subsampling); the scan host caches the result in the\nanalysis tree beside that scan's other outputs.",
+      "description": "A frame computed from a scan's own frames of this device, before the run.\n\n``scan`` unset means the scan being analyzed; a number means that scan of\nthe same day (a dark scan).  ``scan_type`` instead names a scan type: the\nlatest scan of the same day before the analyzed one whose ScanInfo carries\nthat type (``[Scan Type]``, stamped by the web scanner when the scan was\nsubmitted with it), found by the scan host.  The statistic is taken per\npixel across every frame, exactly (no subsampling); the scan host caches\nthe result in the analysis tree beside that scan's other outputs.",
       "properties": {
         "scan": {
           "anyOf": [
@@ -750,6 +801,19 @@
           "default": null,
           "description": "Scan number of the same day to take the frames from; unset takes them from the scan being analyzed.",
           "title": "Scan"
+        },
+        "scan_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Take the frames from the latest earlier scan of the same day stamped with this scan type (its file's stem, e.g. 'background'), instead of a fixed scan number.",
+          "title": "Scan Type"
         },
         "statistic": {
           "default": "mean",
@@ -1042,6 +1106,7 @@
           "mapping": {
             "average": "#/$defs/AverageSummary",
             "band": "#/$defs/BandSummary",
+            "focal_scan": "#/$defs/FocalScanSummary",
             "frog_compressor": "#/$defs/FrogCompressorSummary",
             "image_grid": "#/$defs/ImageGridSummary",
             "scalar_fit": "#/$defs/ScalarFitSummary",
@@ -1067,6 +1132,9 @@
           },
           {
             "$ref": "#/$defs/FrogCompressorSummary"
+          },
+          {
+            "$ref": "#/$defs/FocalScanSummary"
           }
         ]
       },

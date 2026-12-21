@@ -13,7 +13,11 @@ from types import MappingProxyType
 from typing import Mapping
 
 import numpy as np
-from geecs_analysis.engine.compiled import UnsupportedRecipe, CompiledRecipe
+from geecs_analysis.engine.compiled import (
+    CompiledRecipe,
+    ScanBackground,
+    UnsupportedRecipe,
+)
 from geecs_analysis.pipeline import bind_inputs
 from geecs_analysis.registry import measure_definition
 from geecs_analysis.recipe import AnalysisDocument, compile_document
@@ -92,6 +96,60 @@ class ScanContextRequired(UnsupportedRecipe):
     """
 
 
+def _typed_scan_backgrounds(
+    recipe: CompiledRecipe,
+    device: str,
+    data_dir: Path | None,
+    fallbacks: dict[str, float],
+) -> list[ScanBackground]:
+    """The recipe's scan backgrounds with each ``scan_type`` resolved to its scan.
+
+    A type's scan must hold frames in ``<device>/`` (the folder the
+    background is computed from); a type with no such earlier scan of the
+    day puts its ``fallback_level`` in
+    ``fallbacks`` (and is dropped), or raises ``FileNotFoundError`` without one.
+    """
+    from scan_analysis.core_backgrounds import latest_scan_of_type
+
+    resolved = []
+    for request in recipe.scan_backgrounds:
+        if request.scan_type is None:
+            resolved.append(request)
+            continue
+        if data_dir is None:
+            raise ScanContextRequired(
+                f"A {request.scan_type!r} scan background needs the analyzed "
+                "scan (no scan folder given)"
+            )
+        scan_folder = Path(data_dir).parent
+        number = latest_scan_of_type(scan_folder, request.scan_type, device)
+        if number is not None:
+            logger.info(
+                "Background %r: Scan%03d, the latest %r scan before this one",
+                request.key,
+                number,
+                request.scan_type,
+            )
+            resolved.append(replace(request, scan_number=number))
+        elif request.fallback_level is not None:
+            logger.warning(
+                "No %r scan with %s frames before %s; subtracting "
+                "constant_level=%s instead",
+                request.scan_type,
+                device,
+                scan_folder.name,
+                request.fallback_level,
+            )
+            fallbacks[request.key] = request.fallback_level
+        else:
+            raise FileNotFoundError(
+                f"No {request.scan_type!r} scan with {device} frames before "
+                f"{scan_folder.name} on its day (a scan's type is its ScanInfo "
+                "[Scan Type])"
+            )
+    return resolved
+
+
 def prepare_recipe(
     document: AnalysisDocument,
     *,
@@ -155,6 +213,15 @@ def prepare_recipe(
             fallbacks[request.key] = request.fallback_level
         else:
             inputs[request.key] = Frame.from_array(background)
+    from scan_analysis.core_recipe import scan_recipe
+
+    scan_backgrounds = (
+        _typed_scan_backgrounds(
+            recipe, scan_recipe(document).device, data_dir, fallbacks
+        )
+        if any(r.scan_type for r in recipe.scan_backgrounds)
+        else list(recipe.scan_backgrounds)
+    )
     if fallbacks:
         steps = tuple(
             BackgroundConstantSpec(level=fallbacks[spec.source])
@@ -165,7 +232,7 @@ def prepare_recipe(
         recipe = replace(
             recipe, analysis=recipe.analysis.model_copy(update={"steps": steps})
         )
-    for request in recipe.scan_backgrounds:
+    for request in scan_backgrounds:
         inputs[request.key] = Frame.from_array(
             _scan_background(document, request, data_dir, compute_scan_backgrounds)
         )
