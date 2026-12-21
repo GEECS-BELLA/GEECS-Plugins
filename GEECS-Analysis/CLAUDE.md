@@ -466,8 +466,9 @@ of the energy. `x45`/`y45` are the x/y widths of the image rotated +45°
 (`scipy.ndimage.rotate(image, 45)`, counterclockwise as displayed),
 pinned by a test; the `beam` measure's ported `x_45`/`y_45` (diagonal-index
 projections, in their own units) name the perpendicular directions, so
-the two are never compared column for column. The noise is floored at
-`hot_pixels.NOISE_FLOOR` (a zero MAD on an undarkened integer frame).
+the two are never compared column for column. The noise is never taken
+below `hot_pixels.NOISE_FLOOR` (one count; a zero MAD on an undarkened
+integer frame would put R* at the frame's edge).
 A whole-frame second moment, or ISO 11146's iteration,
 measures the background or does not converge with a halo present: neither
 is offered. The processed frame is a square of 2·`crop` + 1 pixels on the
