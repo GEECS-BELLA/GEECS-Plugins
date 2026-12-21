@@ -11,6 +11,7 @@ this app with the portal's own app as the call).
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -225,9 +226,23 @@ class TestPoster:
         poster = TypePoster(portal, tick_s=0)
         assert poster.request(DAY, 1, "ebeam", "Ada").state == type_posts.POSTING
         if started:  # it had started the job after all
-            portal.jobs["ebeam"] = {"state": "done"}
+            portal.jobs["ebeam"] = {"state": "done", "submitted": time.time()}
         poster.tick()
         assert poster.posts_for(DAY)[1].state == state
+
+    def test_no_answer_never_takes_an_earlier_posts_record(self) -> None:
+        portal = Portal()
+        portal.jobs["ebeam"] = {"state": "done", "submitted": time.time() - 3600}
+        portal.post_status = 0
+        portal.post_body = {"detail": "the portal did not answer: timed out"}
+        poster = TypePoster(portal, tick_s=0)
+        poster.request(DAY, 1, "ebeam", "Ada")
+        poster.tick()
+        post = poster.posts_for(DAY)[1]
+        assert (post.state, post.detail) == (
+            type_posts.FAILED,
+            "the portal did not answer",
+        )
 
     def test_a_job_the_portal_lost_fails(self) -> None:
         portal = Portal()

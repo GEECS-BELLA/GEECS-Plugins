@@ -39,6 +39,9 @@ WAIT_S = 2 * 3600.0
 TICK_S = 10.0
 #: How old the type list may get before a page asks for it again.
 TYPES_TTL_S = 60.0
+#: How far the portal's clock may lag this one's (the two share a host, as
+#: a rule): a job submitted this long before an unanswered POST is not its.
+CLOCK_SLACK_S = 5.0
 #: How soon a page asks again after the portal did not answer.
 TYPES_RETRY_S = 10.0
 
@@ -106,6 +109,10 @@ class Post:
         Why, in words: the portal's, or what went wrong reaching it.
     asked_at : float
         ``time.monotonic()`` when it was asked, for :data:`WAIT_S`.
+    unanswered_at : float or None
+        Wall-clock time of a POST that got no answer, else ``None``. The
+        portal may have started it or not; only a job it submitted since
+        then is this post's, never an earlier post's record of the type.
     """
 
     stem: str
@@ -113,6 +120,7 @@ class Post:
     state: str
     detail: str = ""
     asked_at: float = field(default_factory=time.monotonic)
+    unanswered_at: Optional[float] = None
 
     @property
     def live(self) -> bool:
@@ -201,6 +209,7 @@ class TypePoster:
             {"scan_type": post.stem, "author": post.author},
         )
         job = body.get("job") if isinstance(body, dict) else None
+        post.unanswered_at = time.time() - CLOCK_SLACK_S if status == 0 else None
         if status == 202:
             post.state, post.detail = POSTING, ""
         elif (
@@ -235,6 +244,13 @@ class TypePoster:
             post.detail = _detail(body, f"the portal answered {status}")
             return
         job = body.get("jobs", {}).get(post.stem)
+        if post.unanswered_at is not None and (
+            job is None or (job.get("submitted") or 0) < post.unanswered_at
+        ):
+            # the unanswered POST started nothing: what is there is an
+            # earlier post's record, not this one's
+            post.state, post.detail = FAILED, "the portal did not answer"
+            return
         if job is None:
             post.state, post.detail = FAILED, "the portal has no such post (restarted?)"
             return
