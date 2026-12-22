@@ -534,8 +534,9 @@ class TestDraft:
         assert again == person_id
         assert logbook.get(f"/api/entries/{agent_id}").json()["kind"] == "agent_draft"
 
+    @pytest.mark.parametrize("again", ["agent, admin supervision (Ada)", "Ada"])
     def test_an_agents_draft_a_person_kept_is_theirs(
-        self, scan_folder, configs, logbook
+        self, scan_folder, configs, logbook, again
     ):
         portal, _ = _portal(scan_folder, configs, logbook)
         agent = "agent, admin supervision (Ada)"
@@ -543,7 +544,7 @@ class TestDraft:
         draft_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
         logbook.post(f"/api/entries/{draft_id}/status", json={"status": "kept"}).raise_for_status()  # fmt: skip
         before = logbook.get(f"/api/entries/{draft_id}").json()
-        _post(portal, author=agent)
+        _post(portal, author=again)
         fresh_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
         assert fresh_id != draft_id
         assert (

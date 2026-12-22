@@ -284,7 +284,7 @@ def _untouched(entry: dict, agent: bool) -> bool:
 
     No person has edited it (``edited_by`` none or :data:`EDITOR`), and it
     is what this requester would create: an unkept agent draft for an
-    agent, anything else for a person. So an agent's request never fills a
+    agent, a note for a person. So an agent's request never fills a
     person's note, a person's never stays in an agent's draft, and a draft
     someone kept is theirs.
     """
@@ -293,7 +293,7 @@ def _untouched(entry: dict, agent: bool) -> bool:
     is_agent_draft = (
         entry.get("kind") == "agent_draft" and entry.get("status") == "draft"
     )
-    return is_agent_draft == agent
+    return is_agent_draft if agent else entry.get("kind") == "note"
 
 
 def post_figures(
