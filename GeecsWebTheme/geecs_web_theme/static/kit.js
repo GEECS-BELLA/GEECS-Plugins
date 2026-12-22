@@ -3,8 +3,8 @@
  * Load deferred, beside theme.js. Everything here is additive: with this
  * file absent the page still renders correctly, <details> still opens, and
  * the density stamped by theme-boot.js still applies — only the drawer,
- * the dialog helper, the density control, the drawer picker and the toast
- * go missing.
+ * the dialog helper, the density control, the drawer picker, the toast and
+ * the switcher's placement go missing.
  *
  *   <div data-density-picker></div>   the spacing control, built here
  *   GeecsKit.drawer(el)               rung 2 — open/close with Esc, scrim,
@@ -18,6 +18,9 @@
  *   <button class="combo" popovertarget="p">  a one-line picker: placed
  *                                     under its button, its filter box
  *                                     focused, opened by typing into it
+ *   {{ surface_menu() }}              the top bar's page switcher (rendered
+ *                                     by geecs_web_theme.web): placed under
+ *                                     its button, this page's entry marked
  *
  * Why a drawer needs script at all, when rungs 0 and 3 do not: the browser
  * gives us <details> and <dialog> outright, but there is no element for "a
@@ -401,6 +404,17 @@
   // focuses its filter box ([data-combo-filter]) or its list as it opens,
   // and opens it when the button is typed into: the key starts the filter,
   // the down arrow goes to the list.
+  // Put an open popover under its button (above it, near the window's
+  // foot), never wider than the window.
+  function placeUnder(button, pop) {
+    var r = button.getBoundingClientRect();
+    pop.style.position = "fixed";
+    pop.style.left = Math.max(4, Math.min(r.left, window.innerWidth - pop.offsetWidth - 4)) + "px";
+    var below = r.bottom + 4;
+    pop.style.top = (below + pop.offsetHeight > window.innerHeight
+      ? Math.max(4, r.top - pop.offsetHeight - 4) : below) + "px";
+  }
+
   function wireCombos() {
     var buttons = document.querySelectorAll(".combo[popovertarget]");
     Array.prototype.forEach.call(buttons, function (button) {
@@ -408,13 +422,8 @@
       if (!pop || !pop.showPopover) return;
       pop.addEventListener("toggle", function (e) {
         if (e.newState !== "open") return;
-        var r = button.getBoundingClientRect();
-        pop.style.position = "fixed";
-        pop.style.minWidth = r.width + "px";
-        pop.style.left = Math.max(4, Math.min(r.left, window.innerWidth - pop.offsetWidth - 4)) + "px";
-        var below = r.bottom + 4;
-        pop.style.top = (below + pop.offsetHeight > window.innerHeight
-          ? Math.max(4, r.top - pop.offsetHeight - 4) : below) + "px";
+        pop.style.minWidth = button.getBoundingClientRect().width + "px";
+        placeUnder(button, pop);
         if (!pop.contains(document.activeElement)) {
           var first = pop.querySelector("[data-combo-filter]") || pop.querySelector("select,input,button");
           if (first) first.focus();
@@ -440,6 +449,41 @@
     });
   }
 
+  /* ---- the top bar's page switcher (.surfaces and its [popover]) ---- */
+
+  // The entry whose address holds this page (same origin, its path a
+  // whole-segment prefix of ours; the longest wins) is marked
+  // aria-current="page". Every entry still opens in a new tab or window.
+  function currentSurface(links, here) {
+    var best = null, bestLen = -1;
+    Array.prototype.forEach.call(links, function (a) {
+      var u;
+      try { u = new URL(a.href, here.href); } catch (e) { return; }
+      if (u.origin !== here.origin) return;
+      var base = u.pathname.replace(/\/+$/, "");
+      var path = here.pathname;
+      var inside = base === "" || path === base || path.indexOf(base + "/") === 0;
+      if (inside && base.length > bestLen) { best = a; bestLen = base.length; }
+    });
+    return best;
+  }
+
+  function wireSurfaces() {
+    var button = document.querySelector(".surfaces[popovertarget]");
+    var pop = button && document.getElementById(button.getAttribute("popovertarget"));
+    if (!pop) return;
+    var here = currentSurface(pop.querySelectorAll("a[href]"), window.location);
+    if (here) here.setAttribute("aria-current", "page");
+    if (!pop.showPopover) return;
+    pop.addEventListener("toggle", function (e) {
+      if (e.newState === "open") placeUnder(button, pop);
+    });
+    // Opening a page closes the list, so the one left behind is tidy.
+    pop.addEventListener("click", function (e) {
+      if (e.target.closest("a")) pop.hidePopover();
+    });
+  }
+
   // A drawer the server rendered open (a refused form inside it, say)
   // is taken over as if opened here, so Close, Esc and the scrim work.
   function adoptOpenDrawer() {
@@ -451,6 +495,7 @@
     buildDensityPickers();
     wire();
     wireCombos();
+    wireSurfaces();
     adoptOpenDrawer();
   }
 
@@ -466,6 +511,7 @@
     confirm: confirmDialog,
     closeDrawer: closeDrawer,
     picker: picker,
-    toast: toast
+    toast: toast,
+    currentSurface: currentSurface
   };
 })();

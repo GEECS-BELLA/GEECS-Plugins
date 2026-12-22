@@ -288,6 +288,7 @@
     {% else %}
     <span class="brand">Plotter{% if experiment %} <span class="sub">{{ experiment }}</span>{% endif %}</span>
     {% endif %}
+    {{ surface_menu() }}
     <div data-density-picker></div>
     <div data-theme-picker></div>
   </div>

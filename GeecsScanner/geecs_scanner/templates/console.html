@@ -28,6 +28,7 @@
 <header class="topbar">
   <div class="topbar-in">
     <span class="brand">GEECS Scanner <span class="exp">{{ experiment }}</span> <span class="sub">v{{ version }}</span></span>
+    {{ surface_menu() }}
     <div class="health" aria-label="Service health">
       <span class="chip" data-state="unknown" id="chip-manager" title="RE Manager: not polled yet">manager</span>
       <span class="chip" data-state="unknown" id="chip-docs" title="Document stream: not heard yet">doc stream</span>
