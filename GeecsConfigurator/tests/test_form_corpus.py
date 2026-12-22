@@ -233,8 +233,8 @@ def test_every_pydantic_error_is_drawn_unless_it_names_an_undrawn_variant() -> N
     for kind, raw in BROKEN.items():
         errs, at = _drawn_at(kind, raw)
         missing = [".".join(map(str, e["loc"])) for e in errs if e["msg"] not in at]
-        # dropped only when the measurement's drawn variant has errors of its own
-        undrawn = (".SignalMeasurement.", ".DiagnosticMeasurement.")
+        # the undrawn variant's errors are dropped while the drawn one has its own
+        undrawn = (".DiagnosticMeasurement.",)
         assert [m for m in missing if not any(u in m for u in undrawn)] == [], kind
         total += len(errs)
     assert total >= 10
