@@ -191,7 +191,11 @@ the portal links there while its plot send keeps dialling
 With `--portal-url http://<host>:8200` (in `GEECS_LOGBOOK_EXTRA_ARGS`;
 the portal's own bind address, dialled server to server, never a
 front-door path, which is refused at start) each scan card gets a
-**+ type** picker. The types listed are the portal's
+**+ type** picker. The portal must serve this logbook's experiment: a
+portal that serves another, or names none, offers no types here and is
+asked for nothing, so an experiment instance's env file overrides the key
+(`deploy/experiments.env.example`), and the portal is deployed before the
+logbook. The types listed are the portal's
 (`GET /api/scan-types`, read again every minute, the last list kept while
 the portal does not answer); choosing one writes the type note and asks
 the portal to post the type's plots

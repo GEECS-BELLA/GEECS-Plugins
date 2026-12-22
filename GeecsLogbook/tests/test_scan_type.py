@@ -65,6 +65,7 @@ class Portal:
     """A fake portal: the type list, and each scan's jobs as the test sets them."""
 
     def __init__(self) -> None:
+        self.experiment: Optional[str] = "Undulator"
         self.types: Optional[list[dict]] = [
             {"id": "ebeam", "title": "Electron beams standard"},
             {"id": "focus", "title": "Focus scan"},
@@ -79,7 +80,8 @@ class Portal:
         if path == "/api/scan-types":
             if self.types is None:
                 return 0, {"detail": "the portal did not answer: refused"}
-            return 200, {"types": self.types}
+            named = {} if self.experiment is None else {"experiment": self.experiment}
+            return 200, named | {"types": self.types}
         if method == "POST":
             if self.post_status == 202:
                 self.jobs[body["scan_type"]] = {"state": "running"}
@@ -177,9 +179,9 @@ class TestHead:
 class TestPoster:
     def test_an_accepted_post_is_followed_to_its_end(self) -> None:
         portal = Portal()
-        poster = TypePoster(portal, tick_s=0)
+        poster = TypePoster(portal, "Undulator", tick_s=0)
         assert poster.request(DAY, 1, "ebeam", "Ada").state == type_posts.POSTING
-        assert portal.posts() == [(f"/api/scan/{DAY}/1/type-plots", {"scan_type": "ebeam", "author": "Ada"})]  # fmt: skip
+        assert portal.posts() == [(f"/api/scan/{DAY}/1/type-plots", {"scan_type": "ebeam", "author": "Ada", "experiment": "Undulator"})]  # fmt: skip
         poster.tick()
         assert poster.posts_for(DAY)[1].state == type_posts.POSTING
         portal.jobs["ebeam"] = {"state": "done", "error": "1 set not posted"}
@@ -190,7 +192,7 @@ class TestPoster:
     def test_a_scan_still_recording_waits_and_is_asked_again(self) -> None:
         portal = Portal()
         portal.post_status, portal.post_body = 409, {"detail": "still recording"}
-        poster = TypePoster(portal, tick_s=0)
+        poster = TypePoster(portal, "Undulator", tick_s=0)
         post = poster.request(DAY, 1, "ebeam", "Ada")
         assert (post.state, post.detail) == (type_posts.WAITING, "waits for the scan to finish")  # fmt: skip
         poster.tick()
@@ -202,7 +204,7 @@ class TestPoster:
     def test_a_wait_ends(self, monkeypatch) -> None:
         portal = Portal()
         portal.post_status = 409
-        poster = TypePoster(portal, tick_s=0)
+        poster = TypePoster(portal, "Undulator", tick_s=0)
         poster.request(DAY, 1, "ebeam", "Ada")
         monkeypatch.setattr(type_posts, "WAIT_S", -1.0)
         poster.tick()
@@ -218,7 +220,7 @@ class TestPoster:
     def test_a_refusal_fails_in_the_portals_words(self, status, body, words) -> None:
         portal = Portal()
         portal.post_status, portal.post_body = status, body
-        post = TypePoster(portal, tick_s=0).request(DAY, 1, "ebeam", "Ada")
+        post = TypePoster(portal, "Undulator", tick_s=0).request(DAY, 1, "ebeam", "Ada")
         assert post.state == type_posts.FAILED and words in post.detail
 
     def test_this_types_own_run_is_followed_never_posted_twice(self) -> None:
@@ -226,7 +228,7 @@ class TestPoster:
         portal.post_status = 409
         portal.post_body = {"detail": "busy", "job": {"analyzer_id": "type:ebeam", "state": "running"}}  # fmt: skip
         portal.jobs["ebeam"] = {"state": "running"}
-        poster = TypePoster(portal, tick_s=0)
+        poster = TypePoster(portal, "Undulator", tick_s=0)
         assert poster.request(DAY, 1, "ebeam", "Ada").state == type_posts.POSTING
         portal.jobs["ebeam"] = {"state": "done"}
         poster.tick()
@@ -237,7 +239,7 @@ class TestPoster:
         portal = Portal()
         portal.post_status = 409
         portal.post_body = {"detail": "busy", "job": {"analyzer_id": "UC_Crop"}}
-        post = TypePoster(portal, tick_s=0).request(DAY, 1, "ebeam", "Ada")
+        post = TypePoster(portal, "Undulator", tick_s=0).request(DAY, 1, "ebeam", "Ada")
         assert post.state == type_posts.WAITING and "analysis" in post.detail
 
     @pytest.mark.parametrize(
@@ -247,7 +249,7 @@ class TestPoster:
         portal = Portal()
         portal.post_status = 0
         portal.post_body = {"detail": "the portal did not answer: timed out"}
-        poster = TypePoster(portal, tick_s=0)
+        poster = TypePoster(portal, "Undulator", tick_s=0)
         assert poster.request(DAY, 1, "ebeam", "Ada").state == type_posts.POSTING
         if started:  # it had started the job after all
             portal.jobs["ebeam"] = {"state": "done", "submitted": time.time()}
@@ -269,7 +271,7 @@ class TestPoster:
                 clock[0] += 30
             return real_call(method, path, body)
 
-        poster = TypePoster(slow, tick_s=0)
+        poster = TypePoster(slow, "Undulator", tick_s=0)
         poster.request(DAY, 1, "ebeam", "Ada")
         poster.tick()
         assert poster.posts_for(DAY)[1].state == type_posts.POSTED
@@ -279,7 +281,7 @@ class TestPoster:
         portal.jobs["ebeam"] = {"state": "done", "submitted": time.time() - 3600}
         portal.post_status = 0
         portal.post_body = {"detail": "the portal did not answer: timed out"}
-        poster = TypePoster(portal, tick_s=0)
+        poster = TypePoster(portal, "Undulator", tick_s=0)
         poster.request(DAY, 1, "ebeam", "Ada")
         poster.tick()
         post = poster.posts_for(DAY)[1]
@@ -290,7 +292,7 @@ class TestPoster:
 
     def test_a_job_the_portal_lost_fails(self) -> None:
         portal = Portal()
-        poster = TypePoster(portal, tick_s=0)
+        poster = TypePoster(portal, "Undulator", tick_s=0)
         poster.request(DAY, 1, "ebeam", "Ada")
         portal.jobs.clear()
         poster.tick()
@@ -298,7 +300,7 @@ class TestPoster:
 
     def test_the_type_list_is_kept_when_the_portal_is_down(self, monkeypatch) -> None:
         portal = Portal()
-        poster = TypePoster(portal, tick_s=0)
+        poster = TypePoster(portal, "Undulator", tick_s=0)
         poster._read_types()  # the first read runs in the background; here, now
         assert poster.types() == {"ebeam": "Electron beams standard", "focus": "Focus scan"}  # fmt: skip
         portal.types = None
@@ -307,7 +309,7 @@ class TestPoster:
 
     def test_the_mark_moves_with_a_post(self) -> None:
         portal = Portal()
-        poster = TypePoster(portal, tick_s=0)
+        poster = TypePoster(portal, "Undulator", tick_s=0)
         before = poster.mark(DAY)
         poster.request(DAY, 1, "ebeam", "Ada")
         assert poster.mark(DAY) != before and poster.mark("2026-09-12") == ""
@@ -448,6 +450,43 @@ class TestRoutes:
         portal.jobs["ebeam"] = {"state": "failed", "error": "boom"}
         _poster(client).tick()
         assert client.get(f"/api/day/{DAY}/stamp").json()["stamp"] != before
+
+
+class TestAnotherExperimentsPortal:
+    """A portal serving another experiment offers no types and is asked nothing."""
+
+    @pytest.mark.parametrize("served", ["PulsedWire", None])
+    def test_no_types_and_no_post(self, share, client, portal, served) -> None:
+        stamp(share, 1, "ebeam")
+        portal.experiment = served  # None: a portal that names no experiment
+        poster = _poster(client)
+        poster._read_types()
+        assert client.get("/api/scan-types").json() == {"types": []}
+        assert "data-type-choose" not in client.get(f"/day/{DAY}").text
+        res = client.post(f"/api/day/{DAY}/scans/1/type-plots", json={"author": "Ada"})
+        post = res.json()["post"]
+        assert post["state"] == type_posts.FAILED and portal.posts() == []
+        assert repr(served or "") in post["detail"] and "'Undulator'" in post["detail"]
+        assert "its own experiment's portal" in post["detail"]
+        portal.experiment = "Undulator"  # put right: the next ask goes through
+        res = client.post(f"/api/day/{DAY}/scans/1/type-plots", json={"author": "Ada"})
+        assert res.json()["post"]["state"] == type_posts.POSTING
+
+    def test_every_request_names_the_experiment(self, share, client, portal) -> None:
+        stamp(share, 1, "ebeam")
+        client.post(f"/api/day/{DAY}/scans/1/type-plots", json={"author": "Ada"})
+        _poster(client).tick()
+        assert portal.posts()[-1][1]["experiment"] == "Undulator"
+        assert portal.calls[-1][1].endswith("/1/type-plots?experiment=Undulator")
+
+    def test_the_portals_own_refusal_fails_never_waits(self, share, client, portal) -> None:  # fmt: skip
+        # the portal changed experiment since its types were read
+        stamp(share, 1, "ebeam")
+        portal.post_status = 409
+        portal.post_body = {"detail": "serves 'PulsedWire'", "experiment": "PulsedWire"}
+        res = client.post(f"/api/day/{DAY}/scans/1/type-plots", json={"author": "Ada"})
+        post = res.json()["post"]
+        assert (post["state"], post["detail"]) == (type_posts.FAILED, "serves 'PulsedWire'")  # fmt: skip
 
 
 def _poster(client: TestClient) -> TypePoster:

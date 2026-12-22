@@ -49,6 +49,13 @@ class TypePlotsRequest(BaseModel):
     redo: bool = False
 
 
+class ScanTypePlotsRequest(TypePlotsRequest):
+    """The logbook's ask: a scan by day and number, so of a named experiment."""
+
+    #: The asker's experiment; empty (a logbook that names none) is served.
+    experiment: str = Field(default="", max_length=120)
+
+
 def _types(portal: PortalState) -> dict:
     if portal.scan_types_dir is None:
         raise HTTPException(
@@ -410,7 +417,7 @@ def _run(portal: PortalState, recipe: str, config_dir: Path, tag: ScanTag) -> st
 
 @router.get("/api/scan-types")
 def scan_types_list(portal: PortalState = Depends(get_state)) -> JSONResponse:
-    """The experiment's scan types, scan-free: what a picker offers.
+    """The experiment's scan types, scan-free, and which experiment: what a picker offers.
 
     Not gated on the analysis feature: a list of names runs nothing. A
     portal without ``--configs-root`` is a 404, as the uid route's.
@@ -418,6 +425,7 @@ def scan_types_list(portal: PortalState = Depends(get_state)) -> JSONResponse:
     types = _types(portal)
     return JSONResponse(
         {
+            "experiment": portal.default_experiment,
             "types": [
                 {
                     "id": stem,
@@ -425,9 +433,29 @@ def scan_types_list(portal: PortalState = Depends(get_state)) -> JSONResponse:
                     "description": scan_type.description or "",
                 }
                 for stem, scan_type in types.items()
-            ]
+            ],
         },
         headers={"Cache-Control": "no-cache"},
+    )
+
+
+def _refusal(portal: PortalState, experiment: str) -> Optional[JSONResponse]:
+    """The 409 for a request naming another experiment than this portal's, or None.
+
+    A day and number name a scan only within an experiment. The body's
+    ``experiment`` (the one served) tells this refusal from a scan that is
+    busy, which the asker retries.
+    """
+    served = portal.default_experiment
+    if not experiment or experiment == served:
+        return None
+    return JSONResponse(
+        {
+            "detail": f"this portal serves experiment {served!r}, not "
+            f"{experiment!r}: ask that experiment's own portal",
+            "experiment": served,
+        },
+        status_code=409,
     )
 
 
@@ -471,9 +499,14 @@ def _scan_uid(portal: PortalState, day: str, number: int) -> str:
 
 @router.get("/api/scan/{day}/{number}/type-plots")
 def scan_type_plots_jobs(
-    day: str, number: int, portal: PortalState = Depends(get_state)
+    day: str,
+    number: int,
+    experiment: str = "",
+    portal: PortalState = Depends(get_state),
 ) -> JSONResponse:
     """The scan's type-plot jobs, by type: the logbook reads how its post went."""
+    if (refused := _refusal(portal, experiment)) is not None:
+        return refused
     portal.analysis_available()
     uid = _scan_uid(portal, day, number)
     jobs = {
@@ -488,10 +521,12 @@ def scan_type_plots_jobs(
 def scan_type_plots_start(
     day: str,
     number: int,
-    payload: TypePlotsRequest,
+    payload: ScanTypePlotsRequest,
     portal: PortalState = Depends(get_state),
 ) -> JSONResponse:
     """:func:`type_plots_start` for the scan *number* on *day*: the same ladder, the same job."""
+    if (refused := _refusal(portal, payload.experiment)) is not None:
+        return refused
     portal.analysis_available()
     return type_plots_start(
         _scan_uid(portal, day, number), payload, day=day, portal=portal

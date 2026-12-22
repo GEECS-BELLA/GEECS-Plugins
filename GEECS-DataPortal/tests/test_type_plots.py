@@ -374,6 +374,38 @@ class TestByScan:
         assert portal.get(f"/api/scan/{day}/{number}/type-plots").status_code == status  # fmt: skip
         assert analyses.runs == []
 
+    def test_the_types_name_their_experiment(self, scan_folder, configs):
+        portal, _ = _portal(scan_folder, configs)
+        assert portal.get("/api/scan-types").json()["experiment"] == "Undulator"
+
+    def test_a_request_naming_another_experiment_is_refused(
+        self, scan_folder, configs, logbook
+    ):
+        portal, analyses = _portal(scan_folder, configs, logbook)
+        path = f"/api/scan/{DAY}/2/type-plots"
+        body = {"scan_type": "energy", "author": "Ada", "experiment": "PulsedWire"}
+        for res in (
+            portal.post(path, json=body),
+            portal.get(path, params={"experiment": "PulsedWire"}),
+        ):
+            assert res.status_code == 409, res.text
+            assert res.json()["experiment"] == "Undulator"
+            assert "'Undulator'" in res.json()["detail"]
+            assert "'PulsedWire'" in res.json()["detail"]
+        assert portal.get(path).json()["jobs"] == {}  # nothing queued
+        assert analyses.runs == [] and _posts(logbook) == []
+
+    @pytest.mark.parametrize("named", [{}, {"experiment": "Undulator"}])
+    def test_its_own_experiment_or_none_is_served(
+        self, scan_folder, configs, logbook, named
+    ):
+        portal, _ = _portal(scan_folder, configs, logbook)
+        path = f"/api/scan/{DAY}/2/type-plots"
+        body = {"scan_type": "energy", "author": "Ada"} | named
+        assert portal.post(path, json=body).status_code == 202
+        assert _wait(portal)["state"] == "done"
+        assert "energy" in portal.get(path, params=named).json()["jobs"]
+
 
 class TestFromTheLogbook:
     """The logbook's picker against this portal, both apps in process.
@@ -383,6 +415,37 @@ class TestFromTheLogbook:
     through its ``logbook_client``: the whole round of slice 3, real routes
     on both sides.
     """
+
+    def test_another_experiments_logbook_is_offered_and_posted_nothing(
+        self, scan_folder, configs, tmp_path, logbook
+    ):
+        if importlib.util.find_spec("geecs_logbook") is None:
+            pytest.skip("the contract group is not installed: poetry install --with dev,contract")  # fmt: skip
+        from geecs_logbook.app import create_app as create_logbook
+
+        portal, analyses = _portal(scan_folder, configs, logbook)
+
+        def call(method, path, body):
+            res = portal.request(method, path, json=body)
+            return res.status_code, res.json()
+
+        other = create_logbook(
+            "PulsedWire",
+            base_directory=tmp_path,
+            notes_db=tmp_path / "other.sqlite",
+            portal_call=call,
+        )
+        poster = other.state.type_poster
+        poster._read_types()
+        assert poster.types() == {}
+        post = poster.request(DAY, 2, "energy", "Ada")
+        assert post.state == "failed"
+        assert "'Undulator'" in post.detail and "'PulsedWire'" in post.detail
+        # and the portal's own lock, were the logbook's check passed
+        poster._matched = True
+        poster._ask(DAY, 2, post)
+        assert post.state == "failed" and "'PulsedWire'" in post.detail
+        assert analyses.runs == [] and _posts(logbook) == []
 
     def test_choosing_a_type_in_the_logbook_posts_its_plots(
         self, scan_folder, configs, tmp_path

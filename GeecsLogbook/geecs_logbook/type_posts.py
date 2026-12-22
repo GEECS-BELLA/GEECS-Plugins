@@ -6,6 +6,12 @@ posts the figures into the scan's one note here, signed by whoever asked — ove
 ``--portal-url``. This module is an ordinary HTTP client of it: no import
 edge, the same standing as the portal's own sends into this logbook.
 
+The portal must serve this logbook's experiment (its type list says which):
+a scan number on another experiment's portal is another scan. A portal of
+another experiment, or one that names none, offers no types here and is
+asked for nothing, and every request names the experiment, so the portal
+refuses one that is not its own.
+
 What it keeps is **in memory and per process**: the portal's type list
 (re-read in the background when stale, the last good list kept when the
 portal does not answer, so a page never waits on it) and one :class:`Post`
@@ -23,6 +29,7 @@ import logging
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
@@ -135,13 +142,17 @@ class TypePoster:
     ----------
     call : Call
         How to reach the portal (:func:`urllib_call` in production).
+    experiment : str
+        This logbook's experiment, which the portal must serve.
     tick_s : float
         Seconds between looks at live posts; ``0`` starts no thread (tests
         call :meth:`tick`).
     """
 
-    def __init__(self, call: Call, *, tick_s: float = TICK_S) -> None:
+    def __init__(self, call: Call, experiment: str, *, tick_s: float = TICK_S) -> None:
         self._call = call
+        self._experiment = experiment
+        self._matched = False  # the portal has said it serves this experiment
         self._tick_s = tick_s
         self._lock = threading.Lock()
         self._posts: dict[tuple[str, int], Post] = {}
@@ -154,15 +165,32 @@ class TypePoster:
 
     # ---------------------------------------------------------- the type list
 
-    def _read_types(self) -> None:
+    def _mismatch(self, body: dict) -> str:
+        """Why the portal answering *body* is not this experiment's, or ``""``."""
+        served = str(body.get("experiment") or "")
+        if served == self._experiment:
+            return ""
+        return (
+            f"the portal serves experiment {served!r}, not {self._experiment!r}: "
+            "set this logbook's --portal-url to its own experiment's portal, "
+            "or leave it out"
+        )
+
+    def _read_types(self) -> str:
+        """Read the type list; ``""``, or why this portal cannot be asked for a post."""
         status, body = self._call("GET", "/api/scan-types", None)
+        why = _detail(body, f"the portal answered {status}")
         with self._lock:
             self._types_at = time.monotonic()
             self._types_reading = False
             if status == 200 and isinstance(body, dict):
+                why = self._mismatch(body)
+                self._matched = not why
+                if why:
+                    logger.warning("scan types: %s", why)
                 self._types = {
                     str(t["id"]): str(t.get("title") or t["id"])
-                    for t in body.get("types", [])
+                    for t in ([] if why else body.get("types", []))
                     if isinstance(t, dict) and t.get("id")
                 }
             elif status == 404:  # the portal offers no types
@@ -174,6 +202,7 @@ class TypePoster:
                 )
                 # ask again soon, not a whole TTL later
                 self._types_at -= TYPES_TTL_S - TYPES_RETRY_S
+        return why
 
     def types(self) -> dict[str, str]:
         """Every type the portal offers, stem to title; re-read in the background when stale."""
@@ -202,14 +231,22 @@ class TypePoster:
         return post
 
     def _ask(self, day: str, scan: int, post: Post) -> None:
-        """One POST; sets the post's state from the answer."""
+        """One POST, once the portal is known to be this experiment's; sets the post's state."""
+        why = "" if self._matched else self._read_types()
+        if why:
+            post.state, post.detail = FAILED, why
+            return
         # taken before the call: a slow portal submits its job before the
         # timeout this side waits out
         sent = time.time()
         status, body = self._call(
             "POST",
             f"/api/scan/{day}/{scan}/type-plots",
-            {"scan_type": post.stem, "author": post.author},
+            {
+                "scan_type": post.stem,
+                "author": post.author,
+                "experiment": self._experiment,
+            },
         )
         job = body.get("job") if isinstance(body, dict) else None
         post.unanswered_at = sent - CLOCK_SLACK_S if status == 0 else None
@@ -223,7 +260,8 @@ class TypePoster:
             # this very type is already being posted: follow that job, never
             # post it a second time once it ends
             post.state, post.detail = POSTING, ""
-        elif status == 409:
+        elif status == 409 and not (isinstance(body, dict) and body.get("experiment")):
+            # (a 409 naming an experiment is the portal's refusal of ours: final)
             # still recording, or another analysis on the scan: either way, later
             post.state = WAITING
             post.detail = (
@@ -241,7 +279,10 @@ class TypePoster:
 
     def _follow(self, day: str, scan: int, post: Post) -> None:
         """One GET of the scan's jobs; sets the post's state from its job."""
-        status, body = self._call("GET", f"/api/scan/{day}/{scan}/type-plots", None)
+        named = urllib.parse.urlencode({"experiment": self._experiment})
+        status, body = self._call(
+            "GET", f"/api/scan/{day}/{scan}/type-plots?{named}", None
+        )
         if status != 200 or not isinstance(body, dict):
             post.state = FAILED
             post.detail = _detail(body, f"the portal answered {status}")

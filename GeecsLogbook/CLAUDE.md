@@ -433,7 +433,10 @@ refused) `type_posts.TypePoster` reads the portal's types
 list kept) and asks it to post (`/api/scan/{day}/{n}/type-plots`); the
 portal runs the recipes, draws the plot sets and writes the note back
 through this service's public entry routes, as its plot send does. No
-import edge either way. The picker's route (`routes/scan_types.py`)
+import edge either way. Every type-plots request names this logbook's
+experiment, and a portal serving another experiment (or naming none in
+`/api/scan-types`) offers no types here and is asked for nothing. The
+picker's route (`routes/scan_types.py`)
 writes the note **first**, then asks: the claim is the person's and
 stays whatever the portal answers. A scan still recording (the portal's
 409) waits, asked again each `TICK_S` up to `WAIT_S`; an accepted post

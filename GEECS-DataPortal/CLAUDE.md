@@ -223,7 +223,9 @@ extending this package.
   is the next day), keep those whose folder IS that day and number (a
   neighbour's run neither posts nor blocks; two that both resolve is a
   404) and hand the one to the uid routes above, so the two never
-  differ. Pinned by `tests/test_type_plots.py::TestByScan`
+  differ. A type-plots request names its experiment, and the portal refuses
+  another experiment's than its own (409, `experiment` in the body; one
+  naming none is served). Pinned by `tests/test_type_plots.py::TestByScan`
   and `TestFromTheLogbook` (the logbook's app calling this one in process,
   and this one posting back into it).
 - **Batch analysis is the worker's, never the portal's** (the author,
