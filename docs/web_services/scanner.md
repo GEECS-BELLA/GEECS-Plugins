@@ -249,6 +249,19 @@ opens this page.
   not reopening and the queue is idle — the panel's chip says `idle`, or
   why a move is held (a plan running, items waiting, the environment
   closed or reopening).
+  **Refresh devices…** makes a newly added device appear without a
+  restart by hand: the scan worker reopens and reads the devices again,
+  and every open scanner page updates its lists, keeping the form as it
+  is. For a device or variable new in the GEECS database leave **Also
+  restart the CA gateway** ticked: until the gateway restarts, the device
+  is listed but cannot be read or scanned. That restart needs your name in
+  the **operator** field. Everything that reads through
+  the gateway loses its readings for some seconds. An EPICS device
+  (`native_devices.yaml`) needs no gateway restart, and saving it in the
+  configurator already reopens the worker. The button is disabled, saying
+  why, while a scan runs, is paused or waits. It restarts only this
+  experiment's gateway, and it cannot add an IOC host's address to the
+  service's settings or install new code.
 - **Setups** — the experiment's setups (named device states): pick one,
   preview every step (nested setups inlined, hazard steps marked), **Arm**,
   then **Apply**. The scanner then asks you to confirm the setup's writes

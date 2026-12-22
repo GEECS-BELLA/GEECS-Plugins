@@ -92,7 +92,7 @@ CONSUMERS: dict[str, list[Consumer]] = {
         _c(
             "CA gateway",
             "at startup",
-            "gateway restart: pending, the maintainer's, never during a scan",
+            "gateway restart: pending, by the scanner's Refresh devices or the maintainer, never during a scan",
         )  # fmt: skip
     ],
     "archive_policy": [_c("archiver", "when onboard runs", ONBOARD)],

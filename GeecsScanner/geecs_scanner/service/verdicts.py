@@ -38,8 +38,8 @@ def reopening_refusal() -> ScannerError:
     """The refusal of every verb that queues while the environment reopens."""
     return ScannerError(
         "policy_refusal",
-        "the worker environment is reopening to read a committed configuration "
-        "change; try again in a minute",
+        "the worker environment is reopening (a committed configuration change, "
+        "or a device refresh); try again in a minute",
         reopening=True,
     )
 
@@ -118,6 +118,15 @@ def reopen_refusal(snap: Any) -> Optional[ScannerError]:
     """
     if not snap.connected:
         return _unreachable(snap)
+    if snap.re_state not in (
+        None,
+        "idle",
+    ):  # before the environment's own state, which then reads executing_plan
+        return ScannerError(
+            "policy_refusal",
+            f"a reopen is idle-only: a plan is {snap.re_state}",
+            re_state=snap.re_state,
+        )
     if not snap.worker_exists or snap.worker_environment_state != "idle":
         return ScannerError(
             "policy_refusal",
@@ -125,11 +134,11 @@ def reopen_refusal(snap: Any) -> Optional[ScannerError]:
             f"{snap.worker_environment_state or 'closed'} — the readiness unit opens a closed one",
             worker_environment_state=snap.worker_environment_state,
         )
-    if snap.re_state not in (None, "idle") or snap.manager_state != "idle":
+    if snap.manager_state != "idle":
         return ScannerError(
             "policy_refusal",
-            f"a reopen is idle-only: a plan is {snap.re_state or snap.manager_state}",
-            re_state=snap.re_state,
+            f"a reopen is idle-only: the manager is {snap.manager_state}",
+            manager_state=snap.manager_state,
         )
     if snap.items_in_queue:
         return ScannerError(

@@ -1110,7 +1110,9 @@ kwargs={"trigger_profile": "HTU-NoGas"})`) or a saved preset
 `Device:Variable` / catalog names into `U_S1H.current`, a sweep's
 trajectory payload, the provenance `md`).  `environment_close` /
 `environment_open` each wait until the manager settles (an open that
-falls back to closed is a failure naming the startup profile) and carry no
+falls back to closed is a failure naming the startup profile; one that
+comes up ends with the manager's lists loaded from the worker's on-disk
+copy, never the previous environment's devices) and carry no
 idle check of their own: the caller decides when a reopen is safe (the
 scanner's reopen route, idle and empty, under its lock); `queue_start`
 starts what waits.  `run_trigger_profile_preflight` is the worker's checks

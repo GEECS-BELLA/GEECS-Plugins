@@ -93,6 +93,9 @@ _RESTORE_STATES = _SETTLING_STATES
 #: the 2 s status-poll transport budget.
 RESTORE_TIMEOUT_S = 10.0
 
+#: How often :func:`restore_lists` asks before it gives up (a busy host can miss one budget).
+RESTORE_ATTEMPTS = 3
+
 #: ``request(method, params) -> (msg, err_msg)``: the manager transport.
 Request = Callable[[str, dict[str, Any] | None], tuple[dict[str, Any] | None, str]]
 
@@ -125,6 +128,24 @@ def _call(request: Request, method: str, params: dict[str, Any] | None = None) -
     if not msg.get("success", True):
         raise NotReady(f"manager refused {method!r}: {msg.get('msg') or msg}")
     return msg
+
+
+def restore_lists(request: Request) -> dict:
+    """Load the manager's plan and device lists from the worker's on-disk copy; raises :class:`NotReady`.
+
+    The worker writes the file before it reads idle, so after an open it is
+    always the new environment's, whatever became of the manager's own
+    download.  Asked up to :data:`RESTORE_ATTEMPTS` times.
+    """
+    attempt = 1
+    while True:
+        try:
+            return _call(request, "permissions_reload", {"restore_plans_devices": True})
+        except NotReady:
+            if attempt >= RESTORE_ATTEMPTS:
+                raise
+        attempt += 1
+        time.sleep(POLL_S)
 
 
 def _wait_for_manager(request: Request, deadline: float) -> dict:
@@ -319,9 +340,7 @@ def ensure_ready(
                 "GEECS-Plugins#838)" % verdict.state
             )
             try:
-                reply = _call(
-                    request, "permissions_reload", {"restore_plans_devices": True}
-                )
+                reply = restore_lists(request)
             except NotReady as exc:
                 raise NotReady(
                     f"{verdict.detail} (user_group={user_group!r}); "

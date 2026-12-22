@@ -307,8 +307,10 @@
         <header>
           <span class="eyebrow" id="d-h">devices · move</span>
           <span class="chip" data-state="unknown" id="mv-chip">idle only</span>
+          <button class="btn sm ghost" type="button" data-dialog-open="dlg-refresh-devices" id="btn-refresh-devices" disabled>Refresh devices…</button>
         </header>
         <div class="body">
+          <p class="dim note" id="refresh-note" role="status"></p>
           <div class="live" id="mv-live" hidden><span class="k" id="mv-k">—</span><span class="v" id="mv-rb">—</span><span class="age" id="mv-age"></span></div>
           <div class="fields">
             <div class="field"><label for="mv-var">variable</label><input id="mv-var" list="mv-variables" placeholder="Choose or type Device:Variable" autocomplete="off"><datalist id="mv-variables"></datalist><span class="hint" id="mv-hint"></span></div>
@@ -491,6 +493,17 @@
     <p>The interlock server stops running <strong id="dlg-interlocks-from">—</strong> and runs the new configuration now, for every reader, Master Control included. It reads unsafe until the new interlocks settle.</p>
     <p class="dim">Refused while a scan runs or waits. Lasts until the interlock server restarts.</p>
     <div class="row end"><button class="btn" type="button" data-dialog-close autofocus>Keep it</button><button class="btn primary" type="button" id="do-interlocks">Switch</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlg-refresh-devices" aria-labelledby="dlg-refresh-devices-title">
+  <div class="body">
+    <h4 id="dlg-refresh-devices-title">Refresh the devices?</h4>
+    <p>The scan worker reopens and reads the devices and configurations as they are now; every open scanner page then updates its lists. No scan can start meanwhile, usually under a minute.</p>
+    <label class="note"><input id="refresh-gateway" type="checkbox" checked> Also restart the CA gateway</label>
+    <p class="dim">Needed for a device or variable new in the GEECS database, not for an EPICS device. Everything that reads through the gateway, the archiver and displays included, loses its readings for some seconds.</p>
+    <p class="dim">Refused while a scan runs or waits.</p>
+    <div class="row end"><button class="btn" type="button" data-dialog-close autofocus>Not now</button><button class="btn primary" type="button" id="do-refresh-devices">Refresh</button></div>
   </div>
 </dialog>
 

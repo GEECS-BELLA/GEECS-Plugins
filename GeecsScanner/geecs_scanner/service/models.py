@@ -148,13 +148,25 @@ class StatusOut(BaseModel):
         default=None,
         description="Why an idle-only item (a move, a setup, a calibration, Set to best) is refused now, in one shared sentence (each verb's refusal names that verb); null when allowed",
     )
+    reopen_blocker: Optional[str] = Field(
+        default=None,
+        description="Why POST /api/environment/reopen (the page's Refresh devices) is refused now, as the verb words it; null when allowed",
+    )
+    reopens: int = Field(
+        default=0,
+        description="Reopens begun since this process started; a page reads its device lists again once it moves and reopening is false",
+    )
 
 
 class ReopenIn(BaseModel):
     """The body of ``POST /api/environment/reopen``: who asks, and why (logged)."""
 
-    operator: str = ""
+    operator: Optional[str] = None
     reason: str = ""
+    restart_gateway: bool = Field(
+        default=False,
+        description="Restart the experiment's CA gateway while the environment is closed, so it serves the GEECS DB's devices as they are now; needs the operator",
+    )
 
 
 class ReopenOut(BaseModel):
@@ -165,6 +177,10 @@ class ReopenOut(BaseModel):
     queue_started: bool = Field(
         default=False,
         description="Items waited after the open, so the queue was started",
+    )
+    gateway_restarted: Optional[bool] = Field(
+        default=None,
+        description="Whether the CA gateway came back restarted (message says why not); null when not asked",
     )
     seconds: float = 0.0
 

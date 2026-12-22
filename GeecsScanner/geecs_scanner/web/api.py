@@ -196,7 +196,7 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
 
     @router.post("/api/environment/reopen", response_model=ReopenOut)
     def reopen_environment(body: ReopenIn | None = None) -> ReopenOut:
-        """Close and reopen the worker environment (it re-reads its configs); idle and empty only."""
+        """Close and reopen the worker environment (it re-reads its configs and devices), restarting the CA gateway between when asked; idle and empty only."""
         return service.reopen_environment(body or ReopenIn())
 
     @router.get("/api/scan-variables", response_model=list[ScanVariableOut])

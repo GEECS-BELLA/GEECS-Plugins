@@ -4,10 +4,10 @@ The filter and the order live in GEECS-Core (:func:`geecs_core.db.numeric_settab
 one list for every picker); this module only fetches the rows from the DB
 and wraps them as the API's model.
 
-The DB roster is read once per process and kept: devices and their
-settables change with a DB edit, and the CA gateway that serves them is
-restarted for that anyway (its roster is startup-only), so the scanner
-follows the same rule rather than polling the DB behind every page load.
+The DB roster is read once and kept until the worker environment reopens
+(``ScannerService.reopen_environment`` calls each source's ``forget``):
+the worker reads the same roster at environment open, so the lists follow
+the worker's rather than polling the DB behind every page load.
 A failed read is not cached — the next request tries again.
 
 A device served by its own EPICS IOC is not in the DB: its axes come from
@@ -48,7 +48,7 @@ def build_settables(
 
 
 class CachedDbRead(Generic[T]):
-    """One GEECS DB read, kept after the first success; a failure is reported, not kept.
+    """One GEECS DB read, kept after the first success until :meth:`forget`; a failure is reported, not kept.
 
     Shared by every DB-backed list the page shows (the settables, the
     scan-log picker), so the caching and failure rule exist once.
@@ -59,12 +59,13 @@ class CachedDbRead(Generic[T]):
         self._what = what
         self._db = db  # the GeecsDb class; tests inject a double
         self._cache: T | None = None
+        self._stale = False
         self._lock = threading.Lock()
 
     def get(self) -> tuple[T | None, str]:
-        """``(value, "")`` — or ``(None, why)`` when the DB did not answer."""
+        """``(value, "")``, or why the DB did not answer beside the value kept from before (``None``: none)."""
         with self._lock:
-            if self._cache is not None:
+            if self._cache is not None and not self._stale:
                 return self._cache, ""
             try:
                 db = self._db
@@ -75,13 +76,19 @@ class CachedDbRead(Generic[T]):
                 value = self._read(db)
             except Exception as exc:  # noqa: BLE001 — the DB is a remote service; say so, retry next time
                 logger.warning("%s unavailable from the GEECS DB: %s", self._what, exc)
-                return None, f"GEECS DB: {exc}"
-            self._cache = value
+                kept = "; showing the list read before" if self._cache is not None else ""  # fmt: skip
+                return self._cache, f"GEECS DB: {exc}{kept}"
+            self._cache, self._stale = value, False
             return value, ""
+
+    def forget(self) -> None:
+        """Read the DB again on the next request; what is kept stands until a read succeeds."""
+        with self._lock:
+            self._stale = True
 
 
 class DbSettables:
-    """The experiment's numeric settables: the GEECS DB's (read once and kept) and the native registry's.
+    """The experiment's numeric settables: the GEECS DB's (kept until :meth:`forget`) and the native registry's.
 
     Parameters
     ----------
@@ -100,6 +107,10 @@ class DbSettables:
             db=db,
         )
         self.native = native
+
+    def forget(self) -> None:
+        """Read the DB again on the next request (the registry always is)."""
+        self._read.forget()
 
     def settables(self) -> SettablesOut:
         """The DB's rows (cached; a failed read reported, not cached) beside the registry's, one order.
@@ -133,7 +144,7 @@ class DbSettables:
 
 
 class DbDeviceTypes:
-    """Each enabled device of the experiment and its device type, from the GEECS DB, read once and kept."""
+    """Each enabled device of the experiment and its device type, from the GEECS DB, kept until :meth:`forget`."""
 
     def __init__(self, experiment: str, *, db: Any = None) -> None:
         self._read = CachedDbRead(
@@ -142,7 +153,11 @@ class DbDeviceTypes:
             db=db,
         )
 
+    def forget(self) -> None:
+        """Read the DB again on the next request."""
+        self._read.forget()
+
     def by_device(self) -> dict[str, str] | None:
-        """``{device: devicetype}``, or ``None`` when the DB did not answer (not cached)."""
+        """``{device: devicetype}``, or ``None`` when the DB has never answered (not cached)."""
         types, _detail = self._read.get()
         return types

@@ -201,6 +201,7 @@ class ScannerService:
         interlocks: Any = None,
         environment_stamp_path: Optional[Path] = None,
         scan_types: Any = None,
+        gateway: Any = None,
     ) -> None:
         self.client = client
         self.resolver = resolver
@@ -244,6 +245,8 @@ class ScannerService:
         #: The form's scan types and the post of a typed run that ended (:mod:`.scan_types`).
         self._scan_types = scan_types
         self.streams.add_run_end_listener(scan_types.on_run_end)
+        #: The CA gateway a reopen may restart (:mod:`.gateway`); built on first use.
+        self._gateway = gateway
         self._stamp_path = environment_stamp_path
         self._lock = threading.Lock()
         #: Set while :meth:`reopen_environment` closes and reopens the environment.
@@ -446,6 +449,8 @@ class ScannerService:
             idle_blocker=verdicts.message(
                 guard or verdicts.idle_refusal(snap, verdicts.IDLE_ONLY_ITEMS)
             ),  # fmt: skip
+            reopen_blocker=verdicts.message(guard or verdicts.reopen_refusal(snap)),
+            reopens=self._reopen_generation,
         )
 
     def trajectory(
@@ -1180,11 +1185,18 @@ class ScannerService:
         return self._reopening.is_set()
 
     def reopen_environment(self, body: ReopenIn) -> ReopenOut:
-        """Close and reopen the worker environment, so it re-reads its configs; idle and empty only.
+        """Close and reopen the worker environment, so it re-reads its configs and devices; idle and empty only.
 
         The worker reads trigger profiles, the scan-variable catalogue, the
-        native-device registry and the shot offsets at environment open, and
-        a reopen is the only reload (the configurator's apply). Under the one
+        native-device registry, the shot offsets and the GEECS DB's roster at
+        environment open, and a reopen is the only reload (the configurator's
+        apply, the page's Refresh devices). The lists this service keeps from
+        the DB are dropped with it. With ``restart_gateway`` the CA gateway
+        restarts **between the close and the open**: with no environment no
+        client can start a plan, so its CA dropout never lands on a scan. A
+        gateway that does not come back is reported (``gateway_restarted``),
+        and the environment opens all the same; it needs the operator's name
+        and is refused while or after another reopen ran meanwhile. Under the one
         lock, so no verb of this service lands between the check and the
         open: refused (``policy_refusal``) unless the manager answers, the
         environment exists and is idle, nothing runs **and nothing waits**
@@ -1206,7 +1218,13 @@ class ScannerService:
         """
         import time
 
+        if body.restart_gateway and not (body.operator or "").strip():
+            raise ScannerError("invalid_request", "restarting the CA gateway needs the operator's name (every reader of it is affected)")  # fmt: skip
+        # A plain reopen waits its turn; a second gateway restart would be one more dropout for every reader.
+        generation = self._reopen_guard() if body.restart_gateway else None
         with self._lock:
+            if generation is not None:
+                self._check_generation(generation)
             refusal = verdicts.reopen_refusal(self.client.status())
             if refusal is not None:
                 raise refusal
@@ -1216,15 +1234,21 @@ class ScannerService:
                 body.reason or "no reason given",
             )
             start = time.monotonic()
+            gateway_ok: Optional[bool] = None
+            gateway_said = ""
             self._reopen_generation += 1
             self._reopening.set()
             try:
                 ok, message = self.client.environment_close()
                 if not ok:
                     raise ScannerError("policy_refusal", f"the environment did not close, so nothing changed (another client may have started a plan): {message}")  # fmt: skip
+                if body.restart_gateway:
+                    gateway_ok, gateway_said = self._restart_gateway()
                 ok, message = self.client.environment_open()
                 if not ok:
-                    raise ScannerError("manager_unreachable", f"the environment did not come up ready: {message} (it may still be opening; one left closed is the readiness unit's to reopen)")  # fmt: skip
+                    if gateway_said:
+                        message = f"{message}; {gateway_said}"
+                    raise ScannerError("manager_unreachable", f"the environment did not come up ready: {message} (one still opening may yet come up; one left closed is the readiness unit's to reopen)")  # fmt: skip
                 after = self.client.status()
                 started = False
                 if after.items_in_queue:
@@ -1232,13 +1256,32 @@ class ScannerService:
                     if not started:
                         logger.warning("queue start after the reopen refused: %s", why)
             finally:
+                self._forget_device_lists()  # before the flag clears: pages read the lists again on it
                 self._reopening.clear()
+        message = "the worker environment reopened: it reads the configs repo as committed"  # fmt: skip
         return ReopenOut(
             ok=True,
-            message="the worker environment reopened: it reads the configs repo as committed",
+            message=f"{message}; {gateway_said}" if gateway_said else message,
             queue_started=started,
+            gateway_restarted=gateway_ok,
             seconds=round(time.monotonic() - start, 1),
         )
+
+    def _restart_gateway(self) -> tuple[bool, str]:
+        if self._gateway is None:
+            from geecs_scanner.service.gateway import CaGateway
+
+            self._gateway = CaGateway(self.experiment)
+        ok, said = self._gateway.restart()
+        logger.log(logging.INFO if ok else logging.WARNING, "reopen: %s", said)
+        return ok, said
+
+    def _forget_device_lists(self) -> None:
+        """Have the lists kept from the GEECS DB read again; an injected source without ``forget`` keeps none."""
+        for source in (self._settables, self._logged_variables, self._device_types):
+            forget = getattr(source, "forget", None)
+            if forget is not None:
+                forget()
 
     # --------------------------------------------------------------- verbs
 

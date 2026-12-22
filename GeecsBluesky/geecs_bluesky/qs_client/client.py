@@ -1017,13 +1017,23 @@ class ZmqQueueClient:
         restored once from the worker's copy on disk (GEECS-Plugins#838). An
         environment that reads up with an empty plan list would refuse every
         submission.
+
+        Then the lists are loaded from that copy whatever the rule found: a
+        manager that had an environment before keeps its old lists until its
+        download lands (for good when it times out), and the old plan list
+        already satisfies the rule, so a device added since would be missing.
         """
         from geecs_bluesky.qs_client import ready
 
         try:
-            ready.ensure_ready(ready.zmq_request(self._config.control_addr), timeout_s=timeout, log=logger.info)  # fmt: skip
+            request = ready.zmq_request(self._config.control_addr)
+            ready.ensure_ready(request, timeout_s=timeout, log=logger.info)
         except ready.NotReady as exc:
             return False, str(exc)
+        try:
+            ready.restore_lists(request)
+        except ready.NotReady as exc:
+            return False, f"the environment is open, but its plan and device lists could not be loaded, so they may be the previous ones: {exc}"  # fmt: skip
         return True, "environment open: ready"
 
     def queue_start(self) -> tuple[bool, str]:
