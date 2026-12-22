@@ -143,7 +143,9 @@ tests/
   `clients.call` bounds each request's whole answer, since httpx's read
   timeout only bounds the gap between chunks), a wait polls for at most 90 s (a move 60 s), and
   `stop_scan` waits 100 s for the scanner then answers `landed: false`
-  (`clients.ServiceTimeout`: sent, unanswered).  Progress notifications
+  (`clients.ServiceTimeout`: sent, unanswered); `submit_preset` likewise
+  waits 55 s for the submit (the scanner may reopen the worker first), then
+  answers `confirmed: false` with no `item_uid`.  Progress notifications
   (`waits.heartbeat` per poll, `waits.keepalive` around the scanner
   verbs) reset only the client's idle timer.  `test_waits.py` pins the
   arithmetic.

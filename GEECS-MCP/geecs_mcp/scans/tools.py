@@ -51,6 +51,9 @@ MOVE_MAX_WAIT_S = 60.0
 #: waits at most this long (under the client's 2-minute auto-background,
 #: waits.CALL_BUDGET_S) and then answers that the stop has not landed yet.
 STOP_READ_TIMEOUT_S = 100.0
+#: A submit may reopen the worker first (usually well under a minute); with
+#: the preset fetch and preflight before it, the most waits.CALL_BUDGET_S holds.
+SUBMIT_READ_TIMEOUT_S = 55.0
 #: How deep into the manager's history the wait verbs look.
 HISTORY_DEPTH = 50
 #: The scanner reads the running item, the waiting items and the history
@@ -407,17 +410,38 @@ async def _submit_preset(
 
     # 3. submit — the scanner reruns preflight; a new question lands as a 409
     #    we return exactly like step 2 (the guard maps the kind and extras)
-    out = await clients.call(
-        "scanner",
-        "POST",
-        "/api/submit",
-        json={"preset": preset, "acknowledged": acknowledged, "operator": identity},
-    )
+    body = {"preset": preset, "acknowledged": acknowledged, "operator": identity}
+    try:
+        out = await keepalive(
+            lambda: clients.call(
+                "scanner",
+                "POST",
+                "/api/submit",
+                json=body,
+                read_timeout_s=SUBMIT_READ_TIMEOUT_S,
+            ),
+            message="waiting for the scanner's /api/submit",
+        )
+    except ServiceTimeout as exc:
+        # Sent, not yet answered: an outage here would invite a second submit.
+        return errors.make_ok(
+            confirmed=False,
+            message=(
+                "submit SENT but not confirmed: the scan may still be queued (the "
+                "scanner may be reopening the worker first). Do not submit again "
+                "until scan_status is no longer `reopening` and scan_history shows "
+                "the scan neither running, waiting nor finished; the scanner queues "
+                "it some seconds after a reopen ends, so check more than once "
+                f"({exc.message})"
+            ),
+            summary=report.get("summary", ""),
+        )
     return errors.make_ok(
         item_uid=out.get("item_uid"),
         submitted_as=out.get("submitted_as"),
         operator=identity,
         message=out.get("message", ""),
+        reopened=out.get("reopened"),
         planned_shots=out.get("planned_shots", report.get("planned_shots")),
         summary=out.get("summary") or report.get("summary", ""),
         plan=report.get("plan"),
@@ -453,6 +477,11 @@ async def submit_preset(
     acknowledges on its own.  Success returns ``item_uid``, the handle
     ``wait_for_scan`` takes; the scan number exists only once the worker
     claims it.  Refused while anything is already queued (``pending_items``).
+    A submit can take up to about a minute when the worker reloads its
+    configs first (``reopened`` then says why).  ``confirmed: false``, with
+    no ``item_uid``, means sent but not confirmed: the scan may still be
+    queued, so check ``scan_status`` and ``scan_history`` before submitting
+    again, never retry blindly.
     """
     return await guard.run_async(
         _submit_preset, name, list(acknowledged or []), operator, preset

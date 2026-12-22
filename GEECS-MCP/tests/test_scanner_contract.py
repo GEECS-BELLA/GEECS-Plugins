@@ -595,6 +595,69 @@ async def test_a_stop_the_scanner_has_not_confirmed_is_reported_not_landed(
     assert "scan_status" in out["message"]
 
 
+async def test_a_submit_the_scanner_has_not_confirmed_may_still_be_queued(
+    wired, monkeypatch
+) -> None:
+    """Past the submit's read budget the request is in: said so, once, never an outage."""
+    real = clients.call
+    submits = []
+
+    async def unanswered(service, method, path, **kwargs):
+        if path != "/api/submit":
+            assert kwargs.get("read_timeout_s") is None  # the normal budget
+            return await real(service, method, path, **kwargs)
+        submits.append(kwargs.get("read_timeout_s"))
+        raise clients.ServiceTimeout(service, "http://scanner", "no answer")
+
+    monkeypatch.setattr(clients, "call", unanswered)
+    out = await _submit()
+    assert out["ok"] is True, out
+    assert out["confirmed"] is False
+    assert "item_uid" not in out
+    assert "may still be queued" in out["message"]
+    assert "scan_status" in out["message"] and "scan_history" in out["message"]
+    assert submits == [tools.SUBMIT_READ_TIMEOUT_S]
+
+
+async def test_a_preflight_timeout_is_still_an_outage_and_submits_nothing(
+    wired, monkeypatch
+) -> None:
+    real = clients.call
+    paths = []
+
+    async def no_preflight(service, method, path, **kwargs):
+        paths.append(path)
+        if path == "/api/preflight":
+            raise clients.ServiceTimeout(service, "http://scanner", "no answer")
+        return await real(service, method, path, **kwargs)
+
+    monkeypatch.setattr(clients, "call", no_preflight)
+    out = await _submit()
+    assert out["error_kind"] == "service_unreachable"
+    assert "/api/submit" not in paths
+
+
+async def test_a_submit_that_reopens_the_worker_first_succeeds_and_says_so(
+    scanner, wired, monkeypatch
+) -> None:
+    """A 40 s answer is inside the submit's budget; the scanner's `reopened` comes along."""
+    reopened = "the worker reopened its environment first (38 s)"
+    monkeypatch.setattr(scanner[0], "_reopen_if_stale", lambda *_: reopened)
+    real = clients.call
+
+    async def slow_submit(service, method, path, **kwargs):
+        budget = kwargs.get("read_timeout_s") or clients.READ_TIMEOUT_S
+        if path == "/api/submit" and budget < 40.0:
+            raise clients.ServiceTimeout(service, "http://scanner", "no answer")
+        return await real(service, method, path, **kwargs)
+
+    monkeypatch.setattr(clients, "call", slow_submit)
+    out = await _submit()
+    assert out["ok"] is True, out
+    assert out["item_uid"]
+    assert out["reopened"] == reopened
+
+
 async def test_an_accepted_move_keeps_its_handle_when_the_scanner_stops_answering(
     stepping, monkeypatch
 ) -> None:
