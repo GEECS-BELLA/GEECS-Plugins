@@ -256,7 +256,7 @@ class TestTypes:
         paragraphs = body.strip().split("\n\n")
         assert paragraphs[0].startswith("**Energy \\*scan\\***")
         assert "#" not in paragraphs[0]  # the type is a person's tag, never the post's
-        assert "[edited plots](entry/abc123)" in paragraphs[1]
+        assert "[earlier plots](entry/abc123)" in paragraphs[1]
         assert paragraphs[2] == "Not posted:\n- UC_Missing: not loadable"
         assert paragraphs[3:] == [
             "![UC_Crop · a.png](attachments/e/a.png)",
@@ -507,7 +507,7 @@ class TestDraft:
         assert fresh_id != mine_id
         assert logbook.get(f"/api/entries/{mine_id}").json()["body_md"] == edited
         fresh = logbook.get(f"/api/entries/{fresh_id}").json()
-        assert f"[edited plots](entry/{mine_id})" in fresh["body_md"]
+        assert f"[earlier plots](entry/{mine_id})" in fresh["body_md"]
         assert fresh["status"] == "kept" and fresh["kind"] == "note"
 
     def test_an_agents_request_posts_a_draft(self, scan_folder, configs, logbook):
@@ -517,6 +517,39 @@ class TestDraft:
         _wait(portal)
         (post,) = _posts(logbook)
         assert (post["author"], post["kind"], post["status"]) == (agent, "agent_draft", "draft")  # fmt: skip
+
+    def test_an_agent_never_fills_a_persons_note_nor_a_person_an_agents_draft(
+        self, scan_folder, configs, logbook
+    ):
+        portal, _ = _portal(scan_folder, configs, logbook)
+        agent = "agent, admin supervision (Ada)"
+        _post(portal)
+        person_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        _post(portal, author=agent)
+        agent_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        assert agent_id != person_id
+        assert logbook.get(f"/api/entries/{person_id}").json()["kind"] == "note"
+        _post(portal)
+        again = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        assert again == person_id
+        assert logbook.get(f"/api/entries/{agent_id}").json()["kind"] == "agent_draft"
+
+    def test_an_agents_draft_a_person_kept_is_theirs(
+        self, scan_folder, configs, logbook
+    ):
+        portal, _ = _portal(scan_folder, configs, logbook)
+        agent = "agent, admin supervision (Ada)"
+        _post(portal, author=agent)
+        draft_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        logbook.post(f"/api/entries/{draft_id}/status", json={"status": "kept"}).raise_for_status()  # fmt: skip
+        before = logbook.get(f"/api/entries/{draft_id}").json()
+        _post(portal, author=agent)
+        fresh_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        assert fresh_id != draft_id
+        assert (
+            logbook.get(f"/api/entries/{draft_id}").json()["version"]
+            == before["version"]
+        )
 
     def test_the_posts_text_claims_no_tag(self):
         body = type_plots.note_body(

@@ -224,7 +224,9 @@ def note_body(
         f"(`{stem}`), requested by {_text(operator)}."
     ]
     if kept_id:
-        lines.append(f"An earlier set was edited: [edited plots](entry/{kept_id}).")
+        lines.append(
+            f"An earlier post is kept as it is: [earlier plots](entry/{kept_id})."
+        )
     if notes:
         lines.append("Not posted:\n" + "\n".join(f"- {_text(n)}" for n in notes))
     lines += [image_markdown(caption, link) for caption, link in links]
@@ -277,9 +279,21 @@ def is_posted(entry: dict) -> bool:
     return isinstance(payload, dict) and payload.get("analyzer") == MARKER
 
 
-def _untouched(entry: dict) -> bool:
-    """A note only this poster has written: never edited, or last edited by it."""
-    return entry.get("edited_by") in (None, EDITOR)
+def _untouched(entry: dict, agent: bool) -> bool:
+    """Whether the poster may rewrite *entry* for a requester who is (not) an *agent*.
+
+    No person has edited it (``edited_by`` none or :data:`EDITOR`), and it
+    is what this requester would create: an unkept agent draft for an
+    agent, anything else for a person. So an agent's request never fills a
+    person's note, a person's never stays in an agent's draft, and a draft
+    someone kept is theirs.
+    """
+    if entry.get("edited_by") not in (None, EDITOR):
+        return False
+    is_agent_draft = (
+        entry.get("kind") == "agent_draft" and entry.get("status") == "draft"
+    )
+    return is_agent_draft == agent
 
 
 def post_figures(
@@ -352,9 +366,10 @@ def _post(
     notes: list[str],
 ) -> PostResult:
     mine = _own_entries(http, base, day, scan)
-    edited = [e for e in mine if not _untouched(e)]
+    agent = posts_as_agent(operator)
+    edited = [e for e in mine if not _untouched(e, agent)]
     kept_id = str(edited[-1]["entry_id"]) if edited else None
-    mine_untouched = [e for e in mine if _untouched(e)]
+    mine_untouched = [e for e in mine if _untouched(e, agent)]
 
     def body(uploaded: Uploaded) -> str:
         return note_body(
@@ -374,7 +389,7 @@ def _post(
         entry_id = _create(http, base, day, scan, operator, body(Uploaded()))
         action = "created"
     links = _upload(http, base, entry_id, figures, day=day, scan=scan)
-    if not _write(http, base, entry_id, body(links)):
+    if not _write(http, base, entry_id, body(links), agent):
         # Someone saved the note between our read and our write: it is
         # theirs now. Post the figures into a fresh note rather than
         # replace their text (one more upload each; their words kept).
@@ -384,7 +399,7 @@ def _post(
         entry_id = _create(http, base, day, scan, operator, body(Uploaded()))
         action = "created"
         links = _upload(http, base, entry_id, figures, day=day, scan=scan)
-        if not _write(http, base, entry_id, body(links)):
+        if not _write(http, base, entry_id, body(links), agent):
             raise LogbookRefused(
                 409, "the new note was edited before its figures landed"
             )
@@ -455,7 +470,9 @@ def _create(
     return str(_field(created, "entry_id"))
 
 
-def _write(http: httpx.Client, base: str, entry_id: str, body: str) -> bool:
+def _write(
+    http: httpx.Client, base: str, entry_id: str, body: str, agent: bool
+) -> bool:
     """Replace the note's body; ``False`` when a person has made it theirs meanwhile.
 
     The current version is read after the uploads (each one moved it), and
@@ -464,7 +481,7 @@ def _write(http: httpx.Client, base: str, entry_id: str, body: str) -> bool:
     """
     for _ in (1, 2):
         current = _checked(http.get(f"{base}/api/entries/{entry_id}"))
-        if not _untouched(current):
+        if not _untouched(current, agent):
             return False
         patch = http.patch(
             f"{base}/api/entries/{entry_id}",

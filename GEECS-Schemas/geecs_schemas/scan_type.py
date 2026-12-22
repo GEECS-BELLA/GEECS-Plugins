@@ -49,9 +49,10 @@ POSTED_PLOTS_EDITOR = "type-plots"
 def posts_as_agent(author: str) -> bool:
     """Whether a post signed *author* must go in as an agent's draft.
 
-    An agent's identity starts with ``agent`` (GEECS-MCP's ``agent, admin
-    supervision (<operator>)``); its entries are born drafts for a person to
-    keep, so its type plots are too.
+    The rule is GEECS-MCP's identity prefix: an agent's name starts with
+    ``agent`` (``agent, admin supervision (<operator>)``), so a person whose
+    name starts so is taken for one. An agent's entries are born drafts for
+    a person to keep, so its type plots are too.
     """
     return author.strip().lower().startswith("agent")
 

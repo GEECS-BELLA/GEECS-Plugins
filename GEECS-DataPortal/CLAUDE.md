@@ -173,7 +173,9 @@ extending this package.
   are left as they are. A request signed by an agent (a name starting
   `agent`, `geecs_schemas.scan_type.posts_as_agent`: GEECS-MCP's identity,
   on a scan it queued) still posts an `agent_draft`, as every agent entry is
-  born a draft for a person to keep. The marker and the editor name are
+  born a draft for a person to keep; only a post of the requester's own
+  kind is rewritten (an unkept agent draft for an agent, anything else for
+  a person), so neither fills the other's and a kept draft is a person's. The marker and the editor name are
   GEECS-Schemas' (`POSTED_PLOTS_ANALYZER`, `POSTED_PLOTS_EDITOR`), the one
   copy both services import. The editor name is not reserved: a person who
   edits under the name `type-plots` is taken for the poster. Every would-be
