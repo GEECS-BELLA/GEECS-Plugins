@@ -1291,7 +1291,8 @@ on the big view (with `--logbook-url`) posts the rows as shown as one
 picture, each under its row's name and all under the scan and the
 bin or shot (`GeecsExport.stacked` in `strip_export.js`, the grid
 export's white ground), through the same send drawer and route as the
-grid's. A bin has no processing (the author's choice:
+grid's; it is refused while a row is still loading, and a row without a
+picture is a "no image" band under its name. A bin has no processing (the author's choice:
 it always matches its tile). The shot filters apply here too (the
 author, 2026-11-03, reversing the strip-shows-every-shot rule): the
 rail shows the same Shot filters group, and a strip keeps only the

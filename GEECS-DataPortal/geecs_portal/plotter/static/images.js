@@ -41,6 +41,7 @@
       image: $(`big-image${sfx}`), plot: $(`big-trace${sfx}`), note: $(`big-note${sfx}`),
       processing: $(`big-processing${sfx}`), box: $(`big-processing-box${sfx}`),
       figure: null,  // the trace figure drawn, re-themed on a theme change
+      loading: null,  // the draw under way, until its picture has arrived or failed
     };
   }).filter((row) => row.tiles.length && row.image);
   const note = $("big-note");
@@ -108,17 +109,22 @@
   }
   function picture(row, i) {
     const tile = row.tiles[i];
+    // Nothing of the bin shown before is kept to be sent under this one's name.
+    const turn = row.loading = tile ? {} : null;
+    row.figure = null;
     row.image.hidden = row.trace || !tile;
     row.plot.hidden = !row.trace || !tile;
     if (!tile) { row.note.textContent = "This row has no tile here."; return; }
-    if (row.trace) { trace(row, i); return; }
+    if (row.trace) { trace(row, i, turn); return; }
     const thumb = tile.querySelector("img");
     const processed = single && portal && row.processing && row.processing.value;
     // The tile's picture, drawn with a colour bar beside it.
     // (without the tile's slim bar: the big view draws its own, with axes)
     const own = (thumb.getAttribute("src") || "").replace(/&cbar=true/, "");
     const src = processed ? shotUrl(row, tile) : own && `${own}&bar=true`;
+    row.image.alt = `${row.device} ${tile.dataset.caption}`;
     if (!src) {
+      row.image.removeAttribute("src");
       // A shared z scale: the strip's levels are still being read; the
       // tile's picture arriving redraws this (the observer below).
       row.note.textContent = "Waiting for the strip's levels…";
@@ -127,8 +133,9 @@
     row.note.textContent = processed
       ? `${row.processing.value}, previewed: the whole frame on its own levels.`
       : mode === "bins" ? "The bin's average, as its tile draws it." : "";
-    row.image.alt = `${row.device} ${tile.dataset.caption}`;
-    row.image.onerror = async () => { if (current === i) row.note.textContent = await why(src); };
+    const done = () => { if (row.loading === turn) row.loading = null; };
+    row.image.onload = done;
+    row.image.onerror = async () => { done(); if (current === i) row.note.textContent = await why(src); };
     row.image.src = src;
   }
   function drawFigure(row, figure) {
@@ -136,7 +143,7 @@
     const fig = tools.themed(JSON.parse(JSON.stringify(figure)));
     Plotly.react(row.plot, fig.data, fig.layout, tools.config());
   }
-  function trace(row, i) {
+  function trace(row, i, turn) {
     // The tile's own URL (its rows, channel and filters), as a figure.
     const own = row.tiles[i].querySelector("img").dataset.tile || "";
     const url = own.replace("/api/images/tile.png?", "/api/images/trace?");
@@ -145,8 +152,8 @@
     fetch(url)
       .then((r) => r.json().then((body) => ({ r, body })))
       .then(({ r, body }) => {
-        if (current !== i) return;
-        if (!r.ok) { row.figure = null; Plotly.purge(row.plot); row.note.textContent = String(body.detail || r.statusText); return; }
+        if (row.loading !== turn) return;
+        if (!r.ok) { Plotly.purge(row.plot); row.note.textContent = String(body.detail || r.statusText); return; }
         const how = body.note
           ? `The bin's mean: ${body.note}. Drag to zoom, double-click to reset.`
           : "The bin's mean, sample by sample: drag to zoom, double-click to reset.";
@@ -154,7 +161,11 @@
         row.note.textContent = lacks + (mode === "bins" && body.shots > 1 ? how : "Drag to zoom, double-click to reset.");
         drawFigure(row, body.figure);
       })
-      .catch((error) => { row.note.textContent = String(error); });
+      .catch((error) => {
+        if (row.loading !== turn) return;
+        row.figure = null; Plotly.purge(row.plot); row.note.textContent = String(error);
+      })
+      .finally(() => { if (row.loading === turn) row.loading = null; });
   }
   function show(i) {
     current = Math.max(0, Math.min(total() - 1, i));
@@ -208,14 +219,20 @@
   }
   // The rows as one picture, drawn by strip_export.js (GeecsExport.stacked,
   // the grid export's white ground), each named as the page names it.
+  // Refused while a row is loading, or when the view is stepped meanwhile.
   async function render() {
-    const parts = [];
+    const at = current, name = title(), parts = [];
+    const settled = () => {
+      if (current !== at || rows.some((row) => row.loading)) throw new Error("a row's picture is still being read, send again in a moment");
+    };
+    settled();
     for (const row of rows) {
       const image = await rowPicture(row);
       const label = $(`big-row${row.sfx}`)?.querySelector("figcaption");
-      if (image) parts.push({ name: (label && label.textContent) || row.device, image });
+      parts.push({ name: (label && label.textContent) || row.device, image });
     }
-    return window.GeecsExport.stacked(parts, title());
+    settled();
+    return window.GeecsExport.stacked(parts, name);
   }
   // The scan and the bin or shot, as the caption names it.
   const title = () => [d.provenance, caption.textContent].filter(Boolean).join("  ·  ");
