@@ -16,10 +16,12 @@ from geecs_analysis.algorithms.focal_spot import (
     second_moments,
 )
 from geecs_analysis.measurement import Measurement
+from geecs_analysis.measures.beam import BeamSpec, beam
 from geecs_analysis.measures.focal_spot import FocalSpotSpec, focal_spot
 from geecs_analysis.registry import summary_definition, summary_output
 from geecs_analysis.render import RenderError
 from geecs_analysis.render.specs import FigureSpec
+from geecs_analysis.steps.roi import RoiSpec, roi
 
 importlib.import_module("geecs_analysis.summaries")  # registers the kinds
 
@@ -122,6 +124,29 @@ def test_the_measure_scales_lengths_and_crops_the_frame():
     assert result.frame.data.shape == (41, 41)
     assert result.frame.axes[1].unit == "µm"
     assert result.frame.axes[1].values[0] == -80.0
+
+
+def test_the_centroid_is_the_cameras_whatever_the_roi():
+    """An ``roi`` moves neither x0/y0 nor the processed frame's own axes."""
+    spec = FocalSpotSpec(crop=20)
+    full = Frame.from_array(spot(noise=0))
+    cropped = roi(full, RoiSpec(bounds=((100, 450), (150, 500))))
+    whole, part = focal_spot(full, spec), focal_spot(cropped, spec)
+    centre = beam(cropped, BeamSpec()).scalars
+    for key, true, com in (("x0", 320.3, "x_CoM"), ("y0", 280.6, "y_CoM")):
+        assert whole.scalars[key] == pytest.approx(true, abs=0.05)
+        assert part.scalars[key] == pytest.approx(whole.scalars[key], abs=0.01)
+        assert part.scalars[key] == pytest.approx(centre[com], abs=0.05)
+    np.testing.assert_allclose(part.frame.data, whole.frame.data, atol=0.01)
+    for a, b in zip(part.frame.axes, whole.frame.axes, strict=True):
+        np.testing.assert_array_equal(a.values, b.values)
+
+
+def test_without_an_roi_the_centroid_is_the_pixel_index():
+    image = spot()
+    scalars = focal_spot(Frame.from_array(image), FocalSpotSpec()).scalars
+    result = measure_focal_spot(image)
+    assert (scalars["x0"], scalars["y0"]) == (result.x0, result.y0)
 
 
 # ------------------------------------------------------------- the summary

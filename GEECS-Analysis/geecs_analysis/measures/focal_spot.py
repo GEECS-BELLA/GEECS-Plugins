@@ -38,8 +38,8 @@ _AXES = {
 }
 SCALAR_DOCS: dict[str, str] = {
     "peak_counts": "Peak of the frame smoothed by `smoothing` px, above the residual pedestal, in counts",
-    "x0": "Core centroid, column, in camera pixels",
-    "y0": "Core centroid, row, in camera pixels",
+    "x0": "Core centroid, column, in the frame's own coordinates (the camera's pixels unless calibrated; an roi step keeps them)",
+    "y0": "Core centroid, row, in the frame's own coordinates (the camera's pixels unless calibrated; an roi step keeps them)",
     "pedestal": "Residual pedestal subtracted (the mean of the pixels beyond pedestal_radius), in counts",
     "noise": "Pixel noise, 1.4826 × the MAD of the pixels beyond pedestal_radius, in counts",
     "floor_radius": f"Noise-floor radius R*: where the azimuthal mean meets floor_sigmas standard errors, {_LENGTH}",
@@ -131,6 +131,7 @@ def focal_spot(frame: Frame, spec: FocalSpotSpec) -> Measurement:
     import numpy as np
     from geecs_data_utils.frames import Axis, Frame
 
+    from geecs_analysis.algorithms.axis_coordinates import coordinate_at
     from geecs_analysis.algorithms.focal_spot import (
         FocalSpotSettings,
         centred_crop,
@@ -153,10 +154,11 @@ def focal_spot(frame: Frame, spec: FocalSpotSpec) -> Measurement:
         ),
     )
     nan = math.nan
+    yaxis, xaxis = frame.axes
     scalars: dict[str, float] = {
         "peak_counts": spot.peak,
-        "x0": spot.x0,
-        "y0": spot.y0,
+        "x0": coordinate_at(xaxis.values, spot.x0),
+        "y0": coordinate_at(yaxis.values, spot.y0),
         "pedestal": spot.pedestal,
         "noise": spot.noise,
         "floor_radius": spot.floor_radius,

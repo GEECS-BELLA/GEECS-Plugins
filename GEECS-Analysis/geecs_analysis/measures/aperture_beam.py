@@ -122,21 +122,6 @@ class ApertureBeamSpec(MeasureSpec):
         return frozenset(SCALAR_DOCS)
 
 
-def _coordinate(axis, index: float) -> float:
-    """A fractional sample index mapped onto an axis' coordinates (extrapolated linearly)."""
-    import numpy as np
-
-    values = np.asarray(axis.values, dtype=float)
-    n = len(values)
-    if n < 2:
-        return float(values[0]) if n else float("nan")
-    if 0 <= index <= n - 1:
-        return float(np.interp(index, np.arange(n), values))
-    end = 0 if index < 0 else n - 1
-    step = values[1] - values[0] if index < 0 else values[-1] - values[-2]
-    return float(values[end] + (index - end) * step)
-
-
 def _positions(model, filtered, fit, spec, xaxis, yaxis, notes) -> dict[str, float]:
     """The beam's offset from the hole centre in the spec (fitted and core), and whether to trust it.
 
@@ -145,6 +130,8 @@ def _positions(model, filtered, fit, spec, xaxis, yaxis, notes) -> dict[str, flo
     untrusted position leaves both offsets NaN.
     """
     import numpy as np
+
+    from geecs_analysis.algorithms.axis_coordinates import coordinate_at
 
     rho = float(model.rho(np.float64(fit.x0), np.float64(fit.y0)))
     if not (np.isfinite(fit.r2) and fit.r2 >= spec.position_min_r2) or not (
@@ -155,17 +142,20 @@ def _positions(model, filtered, fit, spec, xaxis, yaxis, notes) -> dict[str, flo
             f"centre at {rho:.2f} of the hole's radius"
         )
         return {"beam_trusted": 0.0}
-    hx, hy = _coordinate(xaxis, spec.hole_x), _coordinate(yaxis, spec.hole_y)
+    hx, hy = (
+        coordinate_at(xaxis.values, spec.hole_x),
+        coordinate_at(yaxis.values, spec.hole_y),
+    )
     out = {
         "beam_trusted": 1.0,
         "beam_outside_hole": float(rho >= 1),
-        "beam_dx_from_aperture": _coordinate(xaxis, fit.x0) - hx,
-        "beam_dy_from_aperture": _coordinate(yaxis, fit.y0) - hy,
+        "beam_dx_from_aperture": coordinate_at(xaxis.values, fit.x0) - hx,
+        "beam_dy_from_aperture": coordinate_at(yaxis.values, fit.y0) - hy,
     }
     cx, cy = model.core_centroid(filtered, fit.background)
     if np.isfinite(cx) and np.isfinite(cy):
-        out["core_dx_from_aperture"] = _coordinate(xaxis, cx) - hx
-        out["core_dy_from_aperture"] = _coordinate(yaxis, cy) - hy
+        out["core_dx_from_aperture"] = coordinate_at(xaxis.values, cx) - hx
+        out["core_dy_from_aperture"] = coordinate_at(yaxis.values, cy) - hy
     return out
 
 
@@ -181,6 +171,7 @@ def aperture_beam(frame: Frame, spec: ApertureBeamSpec) -> Measurement:
     import numpy as np
 
     from geecs_data_utils.frames import Frame
+    from geecs_analysis.algorithms.axis_coordinates import coordinate_at
     from geecs_analysis.algorithms.aperture_beam import Aperture, ApertureModel
     from geecs_analysis.measurement import Marker, Measurement, Segment
 
@@ -200,7 +191,10 @@ def aperture_beam(frame: Frame, spec: ApertureBeamSpec) -> Measurement:
     theta = np.linspace(0, 2 * np.pi, 37)
     hx = spec.hole_x + spec.hole_rx * np.cos(theta)
     hy = spec.hole_y + spec.hole_ry * np.sin(theta)
-    points = [(_coordinate(xaxis, x), _coordinate(yaxis, y)) for x, y in zip(hx, hy)]
+    points = [
+        (coordinate_at(xaxis.values, x), coordinate_at(yaxis.values, y))
+        for x, y in zip(hx, hy)
+    ]
     overlays = [Segment(f"hole_{k:02d}", *points[k], *points[k + 1]) for k in range(36)]
     nan = float("nan")
     scalars = dict.fromkeys(SCALAR_DOCS, nan)
@@ -237,8 +231,8 @@ def aperture_beam(frame: Frame, spec: ApertureBeamSpec) -> Measurement:
     signal = np.clip(reconstruction - fit.background, 0, None)
     total = float(signal.sum())
     yy, xx = np.indices(image.shape)
-    x0 = _coordinate(xaxis, fit.x0)
-    y0 = _coordinate(yaxis, fit.y0)
+    x0 = coordinate_at(xaxis.values, fit.x0)
+    y0 = coordinate_at(yaxis.values, fit.y0)
     scalars.update(
         beam_amplitude=fit.amplitude,
         beam_x0=x0,
@@ -254,8 +248,8 @@ def aperture_beam(frame: Frame, spec: ApertureBeamSpec) -> Measurement:
     if total > 0:
         scalars.update(
             inside_fraction=float(signal[model.inside].sum() / total),
-            x_CoM=_coordinate(xaxis, float((xx * signal).sum() / total)),
-            y_CoM=_coordinate(yaxis, float((yy * signal).sum() / total)),
+            x_CoM=coordinate_at(xaxis.values, float((xx * signal).sum() / total)),
+            y_CoM=coordinate_at(yaxis.values, float((yy * signal).sum() / total)),
         )
     if np.isfinite(x0) and np.isfinite(y0):
         overlays.append(Marker("beam", x0, y0))
