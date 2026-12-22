@@ -215,7 +215,16 @@ tolerance only while it is connected, not INVALID and above zero. A `setpoint_de
 writes through a setpoint role with a `tolerance_by`: the registry holds no
 tolerance of its own (`SetpointSettable` keeps the scan's `timeout`), so an
 entry the family gives none is refused when it loads, and a settable that
-still gives a `tolerance` of its own is refused as an unknown field.
+still gives a `tolerance` of its own is refused as an unknown field. The
+one way past it is **open loop** (`confirm: none` + `settle` seconds): a
+setpoint record the family reads back in no way (no `readback`, no
+`tolerance_by`, and no setpoint role reading it), named by itself; any
+record that could be confirmed is refused as open loop. A confirmed
+settable serializes without `confirm`/`settle`, so a re-saved registry
+stays readable by a reader that predates them; a registry that uses
+`confirm: none` waits until every reader of `native_devices.yaml` (the
+worker, Canopy's image, the archiver, the Control Room, the configurator)
+runs this schema.
 
 ## Screens
 

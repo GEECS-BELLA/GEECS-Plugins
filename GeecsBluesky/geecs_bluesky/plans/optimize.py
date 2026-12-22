@@ -27,6 +27,7 @@ from bluesky.protocols import Movable, Readable
 from bluesky.utils import Msg
 from geecs_bluesky.devices.ca._view import owner_of
 from geecs_bluesky.devices.native import refuse_native_detectors
+from geecs_bluesky.devices.native_setpoint import NativeSetpoint
 from geecs_bluesky.native_scope import NOT_OPTIMIZE
 from geecs_bluesky.exceptions import GeecsConfigurationError
 from geecs_bluesky.optimization.events import (
@@ -275,6 +276,41 @@ def _measured(
                 name,
             )
     return out
+
+
+def _finish_moves(
+    movables: Mapping[str, Any],
+    best: Mapping[str, float] | None,
+    initial: Mapping[str, float],
+) -> list[Any]:
+    """``on_finish: best``'s moves: to the best point, else back to the start.
+
+    With no best, an open-loop settable keeps its last command: its start is
+    the record, which an IOC restart can leave reading 0 while the hardware
+    holds its output.
+    """
+    held = (
+        []
+        if best
+        else [
+            name
+            for name, obj in movables.items()
+            if isinstance(obj, NativeSetpoint) and obj.open_loop
+        ]
+    )
+    if held:
+        logger.warning(
+            "optimize: no best point; open loop %s left at its last command, "
+            "not restored to the unconfirmed start",
+            ", ".join(held),
+        )
+    target = best or initial
+    return [
+        item
+        for name, obj in movables.items()
+        if name not in held
+        for item in (obj, target[name])
+    ]
 
 
 def _on_thread(pool, function, *args):
@@ -632,12 +668,7 @@ def optimize_plan(  # noqa: C901, PLR0915
                 yield from bps.trigger_and_read([record], name="optimization")
                 yield Msg("rewindable", None, True)
             if cfg.run.on_finish == "best":
-                target = driver.best or initial
-                moves = [
-                    item
-                    for name, obj in movables.items()
-                    for item in (obj, target[name])
-                ]
+                moves = _finish_moves(movables, driver.best, initial)
                 if moves:
                     yield from bps.mv(*moves)
 

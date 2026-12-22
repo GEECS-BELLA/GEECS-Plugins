@@ -64,7 +64,7 @@
       "properties": {
         "on_finish": {
           "default": "best",
-          "description": "Move to the best feasible observation, or hold; no best restores initial positions.",
+          "description": "Move to the best feasible observation, or hold; no best restores initial positions, except an open-loop settable, left at its last command.",
           "enum": [
             "best",
             "hold"

@@ -707,7 +707,10 @@ class GeecsNamespace:
             attrs[attr.lower()] = attr
         for record in settables:
             # Confirmed on its readback: a catalog ``kind: motor`` opt-in is
-            # redundant, never unhonoured.
+            # redundant, never unhonoured.  An open-loop one confirms nothing,
+            # so such an opt-in on it is not honoured (and warned as one).
+            if isinstance(entry, SetpointDevice) and entry.settables[record].open_loop:
+                continue
             self._bound_motors.add(f"{device}:{record}".lower())
         return dev, attrs
 

@@ -212,7 +212,7 @@ class OptimizationRun(SchemaModel):
 
     on_finish: Literal["best", "hold"] = Field(
         default="best",
-        description="Move to the best feasible observation, or hold; no best restores initial positions.",
+        description="Move to the best feasible observation, or hold; no best restores initial positions, except an open-loop settable, left at its last command.",
     )
     seed_dumps: list[str] = Field(
         default_factory=list,
