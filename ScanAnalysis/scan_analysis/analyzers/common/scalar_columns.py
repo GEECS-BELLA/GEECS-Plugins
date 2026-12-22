@@ -11,9 +11,11 @@ the same write a recipe's scalars take, sidecar included.
 Refusals, each before anything is written:
 
 - a column ``name`` that is one of the scanner's own columns
-  (``scans/ScanNNN/ScanDataScanNNN.txt``): a job never overwrites raw
+  (``scans/ScanNNN/ScanDataScanNNN.txt``), or one without its alias
+  suffix: a job never overwrites raw
   data — re-running replaces only the job's own earlier columns;
-- an input column the s-file lacks: the whole job is ``no_data``, its
+- an input column the s-file lacks, with or without its alias suffix
+  (``sfile_column``): the whole job is ``no_data``, its
   message naming the missing column and the closest names the s-file
   does have.
 
@@ -47,6 +49,7 @@ from typing import Callable, Mapping, Optional, Union
 
 import numpy as np
 import pandas as pd
+from geecs_data_utils.data.sfile import plain_column, sfile_column
 from geecs_data_utils.scan_conditions import labels_path, write_condition_labels
 from geecs_schemas.analysis import ScalarJob
 from geecs_schemas.analysis.scalar import ScalarColumn, scalar_whitelist
@@ -244,7 +247,7 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
             f"{column.name!r} needs {source!r}{_close_names(source, available)}"
             for place, column in enumerate(self.job.columns)
             for source in column.inputs.values()
-            if source not in table.columns
+            if sfile_column(source, available) is None
             and source not in {c.name for c in self.job.columns[:place]}
         ]
         if missing:
@@ -259,7 +262,7 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
                     values[symbol] = made[source]
                 else:
                     values[symbol] = pd.to_numeric(
-                        table[source], errors="coerce"
+                        table[sfile_column(source, available)], errors="coerce"
                     ).to_numpy(dtype=float)
             with np.errstate(all="ignore"):
                 result = np.asarray(compiled(values), dtype=float)
@@ -276,7 +279,9 @@ class ScalarColumnsAnalyzer(ScanAnalyzer):
 
     def _run_analysis_core(self) -> Optional[list[Union[Path, str]]]:
         """Refuse raw-column names, compute, then merge into the s-file."""
-        clashes = sorted({c.name for c in self.job.columns} & self._raw_columns())
+        raw = self._raw_columns()
+        raw |= {plain_column(name) for name in raw}
+        clashes = sorted({c.name for c in self.job.columns} & raw)
         if clashes:
             raise ValueError(
                 "these names are the scanner's own columns and are never "

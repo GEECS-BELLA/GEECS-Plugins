@@ -41,10 +41,13 @@ from geecs_schemas.analysis.recipe import (
     RecipeInput,
     RecipeRuntime,
     ScalarFitSummary,
+    FocalScanSummary,
+    FrogCompressorSummary,
     StepRef,
     Summary,
     WaterfallSummary,
     is_analysis_output,
+    sfile_scalar_column,
 )
 from geecs_schemas._base import declared_schema_version
 
@@ -59,6 +62,7 @@ __all__ = [
     "HimgJobRuntime",
     "AnalysisGroup",
     "AnalysisRecipe",
+    "sfile_scalar_column",
     "AverageSummary",
     "BandSummary",
     "AnalyzerRef",
@@ -80,6 +84,8 @@ __all__ = [
     "ScalarJob",
     "ScalarJobRuntime",
     "ScalarFitSummary",
+    "FocalScanSummary",
+    "FrogCompressorSummary",
     "StepRef",
     "Summary",
     "WaterfallSummary",

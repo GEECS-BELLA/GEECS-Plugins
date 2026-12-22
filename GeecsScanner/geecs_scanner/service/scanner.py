@@ -56,6 +56,9 @@ from geecs_scanner.service.models import (
     ConfigListOut,
     ConsoleLine,
     HealthOut,
+    InterlocksOut,
+    ScanTypesOut,
+    InterlocksSwitchIn,
     ItemOut,
     MoveIn,
     OptimizationOut,
@@ -160,6 +163,16 @@ class ScannerService:
         (:mod:`~geecs_scanner.service.shot_gate`); default: one set for the
         process, started only when a profile names a gate.  The worker
         enforces the gate; this only shows it.
+    interlocks : InterlockServer, optional
+        The interlock server whose configuration the form's choice switches
+        (:mod:`~geecs_scanner.service.interlocks`); default: none
+        configured, the choice hidden.
+    environment_stamp_path : Path, optional
+        The worker's environment stamp (:mod:`geecs_bluesky.environment_stamp`:
+        what it loaded at environment open), on this host. With it a submit
+        reopens the environment first when the scan's configs changed since
+        and nothing runs or waits, and the preflight judges
+        ``worker_configs``; default: none, the check skipped.
     """
 
     def __init__(
@@ -182,6 +195,10 @@ class ScannerService:
         logged_variables: Any = None,
         presets: Any = None,
         shot_gates: Any = None,
+        interlocks: Any = None,
+        environment_stamp_path: Optional[Path] = None,
+        scan_types: Any = None,
+        gateway: Any = None,
     ) -> None:
         self.client = client
         self.resolver = resolver
@@ -211,6 +228,22 @@ class ScannerService:
             presets = NoConfigurator()
         #: Where "Save as preset" goes (the configurator; :mod:`.preset_saver`).
         self._presets = presets
+        if interlocks is None:
+            from geecs_scanner.service.interlocks import NoInterlockServer
+
+            interlocks = NoInterlockServer()
+        #: The interlock server the form's choice switches (:mod:`.interlocks`).
+        self._interlocks = interlocks
+        if scan_types is None:
+            from geecs_scanner.service.scan_types import NoScanTypes
+
+            scan_types = NoScanTypes()
+        #: The form's scan types and the post of a typed run that ended (:mod:`.scan_types`).
+        self._scan_types = scan_types
+        self.streams.add_run_end_listener(scan_types.on_run_end)
+        #: The CA gateway a reopen may restart (:mod:`.gateway`); built on first use.
+        self._gateway = gateway
+        self._stamp_path = environment_stamp_path
         self._lock = threading.Lock()
         #: Set while :meth:`reopen_environment` closes and reopens the environment.
         self._reopening = threading.Event()
@@ -329,6 +362,58 @@ class ScannerService:
             return disabled(f"trigger profile {name!r} names no shot gate")
         return self._shot_gates.status(spec, name)
 
+    def scan_types(self) -> ScanTypesOut:
+        """The scan types the form offers, from the logbook (never raises; no lock, no manager call)."""
+        return self._scan_types.types()
+
+    def interlocks(self) -> InterlocksOut:
+        """The interlock server's running and saved configurations, for the form's choice (never raises).
+
+        No lock, no manager call: one request to the interlock server. A
+        server that does not answer is ``failed`` with the reason.
+        """
+        if not self._interlocks.enabled:
+            return InterlocksOut(enabled=False, detail="no interlock server is configured for this scanner")  # fmt: skip
+        try:
+            configs = self._interlocks.configs()
+        except ScannerError as exc:
+            return InterlocksOut(enabled=True, state="failed", detail=exc.message)
+        running = f"running: {configs.running}" if configs.running else "running: nothing loaded"  # fmt: skip
+        return InterlocksOut(
+            enabled=True,
+            running=configs.running,
+            saved=configs.saved,
+            state="ok",
+            detail=running,
+        )
+
+    def switch_interlocks(self, body: InterlocksSwitchIn) -> InterlocksOut:
+        """Run *body.configuration* on the interlock server now; what it then runs.
+
+        The operator's act from the form's choice (picked, then confirmed).
+        The server's listing is read before the lock, so no HTTP round trip
+        holds Stop or Pause behind it while a scan runs; the idle check and
+        the switch then run under the one lock, so no scan is queued while
+        the switch is decided. The same name as the running one switches nothing; a
+        different one needs the operator and an idle manager with nothing
+        waiting (a switch would otherwise change the interlocks of a scan
+        that runs or waits). Refused or unreachable: raises, and the server
+        keeps what it ran.
+        """
+        if not self._interlocks.enabled:
+            raise ScannerError("invalid_request", "no interlock server is configured for this scanner")  # fmt: skip
+        name = body.configuration.strip()
+        if not name:
+            raise ScannerError("invalid_request", "name the interlock configuration to run")  # fmt: skip
+        current = self._interlocks.configs()
+        if current.running != name:
+            operator = (body.operator or "").strip() or None
+            if not operator:
+                raise ScannerError("invalid_request", f"switching the interlocks to {name!r} needs the operator's name")  # fmt: skip
+            with self._lock:
+                self._switch_interlocks(name, operator, current.running)
+        return self.interlocks()
+
     def status(self) -> StatusOut:
         """One manager poll plus the readiness verdict (never raises)."""
         snap = self.client.status()
@@ -360,6 +445,8 @@ class ScannerService:
             idle_blocker=verdicts.message(
                 guard or verdicts.idle_refusal(snap, verdicts.IDLE_ONLY_ITEMS)
             ),  # fmt: skip
+            reopen_blocker=verdicts.message(guard or verdicts.reopen_refusal(snap)),
+            reopens=self._reopen_generation,
         )
 
     def trajectory(
@@ -542,7 +629,10 @@ class ScannerService:
         preset = self._validate_preset(preset_doc)
         self._refuse_while_reopening()
         catalog = self._catalog()
+        stamp = self._worker_stamp()
+        reopens = bool(self._stale_inputs(preset, stamp)) and self._can_reopen()
         report = self._run_preflight(preset, catalog)
+        self._check_worker_configs(report, preset, stamp, reopens_first=reopens)
         out = _preflight_out(report)
         if report.refusal is None:
             item = self._expand(preset, catalog)
@@ -560,11 +650,24 @@ class ScannerService:
         return out
 
     def submit(self, body: SubmitIn) -> SubmitOut:
-        """Preflight, require every question acknowledged, stamp, queue."""
+        """Preflight, require every question acknowledged, stamp (with the running interlocks), queue."""
+        if (body.interlocks or "").strip().lower() not in ("", "none"):
+            raise ScannerError(
+                "invalid_request",
+                f"this page asked to switch the interlocks to {body.interlocks!r} at submit, which the scanner "
+                "no longer does: reload the page, pick the configuration in the interlocks choice "
+                "(it switches the server at once), then Start",
+            )
         preset = self._validate_preset(body.preset)
+        self._refuse_while_reopening()
+        stamp = self._worker_stamp()
+        reopened = self._reopen_if_stale(preset, stamp, body.operator)
+        if reopened is not None:
+            stamp = self._worker_stamp()  # the open wrote its own
         generation = self._reopen_guard()
         catalog = self._catalog()
         report = self._run_preflight(preset, catalog)
+        self._check_worker_configs(report, preset, stamp)
         if report.refusal is not None:
             raise ScannerError("invalid_request", report.refusal)
         pending = [q for q in report.questions if q.check not in set(body.acknowledged)]
@@ -591,6 +694,13 @@ class ScannerService:
         scan_log_variables = self._scan_log().for_submission()
         if scan_log_variables:
             md["geecs"]["scan_log_variables"] = scan_log_variables
+        # Read outside the lock: an HTTP round trip must never hold Stop or
+        # Pause behind it. A switch needs an idle, empty queue, so the only
+        # race is a switch landing between this read and the add of a scan
+        # submitted while idle; that scan's record then names the old one.
+        running = self._running_interlocks()
+        if running is not None:
+            md["geecs"]["interlocks"] = {"configuration": running}
         with self._lock:
             self._check_generation(generation)  # a reopen ran while this preflight did
             result = self.client.submit_preset(
@@ -605,8 +715,10 @@ class ScannerService:
             if result.pending_items:
                 raise ScannerError(
                     "policy_refusal",
-                    result.message
-                    or "the queue holds items; clear them or retry with clear_pending",
+                    (
+                        result.message
+                        or "the queue holds items; clear them or retry with clear_pending"
+                    ),
                     pending_items=[
                         _row(i, "queued", "queued").model_dump()
                         for i in result.pending_items
@@ -625,6 +737,81 @@ class ScannerService:
             submitted_as=self.identity,
             planned_shots=summary.planned_shots,
             summary=summary.text,
+            reopened=reopened,
+        )
+
+    # ------------------------------------------- the worker's loaded configs
+
+    def _worker_stamp(self) -> Any:
+        """What the worker loaded at its last environment open, or ``None`` (no stamp configured or readable, or another experiment's)."""
+        if self._stamp_path is None:
+            return None
+        from geecs_bluesky.environment_stamp import read_stamp
+
+        stamp = read_stamp(self._stamp_path)
+        if stamp is not None and stamp.experiment != self.experiment:
+            logger.warning("environment stamp %s is %s's, not %s's: not judged", self._stamp_path, stamp.experiment, self.experiment)  # fmt: skip
+            return None
+        return stamp
+
+    def _stale_inputs(self, preset: Any, stamp: Any) -> list[str]:
+        """The scan's configs that changed since the open (``[]`` without a stamp, or when the disk does not read)."""
+        if stamp is None:
+            return []
+        from geecs_bluesky.environment_stamp import changes
+
+        try:
+            current = self.resolver.environment_inputs()
+        except (OSError, RuntimeError) as exc:  # the preflight's check says why
+            logger.warning("configs on disk not digested: %s", exc)
+            return []
+        return changes(stamp, current, getattr(preset, "trigger_profile", None))
+
+    def _can_reopen(self) -> bool:
+        """Whether a reopen would be allowed now (no reopen running, the manager idle, nothing waits)."""
+        if self.reopening:
+            return False
+        return verdicts.reopen_refusal(self.client.status()) is None
+
+    def _reopen_if_stale(self, preset: Any, stamp: Any, operator: Optional[str]) -> Optional[str]:  # fmt: skip
+        """Reopen the environment when this scan's configs changed since it opened and nothing runs or waits; what was reopened, or ``None``.
+
+        The worker reads its trigger profiles and the other open-time inputs
+        only at environment open, so a scan queued on a stale environment
+        runs an edited profile as it was loaded and refuses a new one. A
+        reopen refused because something started meanwhile is no reopen:
+        the preflight then judges the stale configs (``worker_configs``).
+        """
+        stale = self._stale_inputs(preset, stamp)
+        if not stale or not self._can_reopen():
+            return None
+        changed = ", ".join(stale)
+        try:
+            out = self.reopen_environment(
+                ReopenIn(
+                    operator=operator or "",
+                    reason=f"before a submit: changed since the environment opened at {stamp.opened_hhmm}: {changed}",
+                )
+            )
+        except ScannerError as exc:
+            if exc.kind != "policy_refusal":
+                raise
+            logger.info("no reopen before the submit: %s", exc.message)
+            return None
+        return f"the worker reopened its environment first ({out.seconds:g} s), because {changed} changed since it opened at {stamp.opened_hhmm}"  # fmt: skip
+
+    def _check_worker_configs(self, report: Any, preset: Any, stamp: Any, *, reopens_first: bool = False) -> None:  # fmt: skip
+        """Add the ``worker_configs`` check to a report the rest of the preflight did not refuse."""
+        if report.refusal is not None or self._stamp_path is None:
+            return
+        from geecs_bluesky.qs_client import check_worker_configs
+
+        check_worker_configs(
+            report,
+            preset,
+            stamp,
+            self.resolver.environment_inputs,
+            reopens_first=reopens_first,
         )
 
     # ---------------------------------------------------- idle-only items
@@ -933,11 +1120,19 @@ class ScannerService:
         return self._reopening.is_set()
 
     def reopen_environment(self, body: ReopenIn) -> ReopenOut:
-        """Close and reopen the worker environment, so it re-reads its configs; idle and empty only.
+        """Close and reopen the worker environment, so it re-reads its configs and devices; idle and empty only.
 
         The worker reads trigger profiles, the scan-variable catalogue, the
-        native-device registry and the shot offsets at environment open, and
-        a reopen is the only reload (the configurator's apply). Under the one
+        native-device registry, the panel devices, the shot offsets and the
+        GEECS DB's roster at
+        environment open, and a reopen is the only reload (the configurator's
+        apply, the page's Refresh devices). The lists this service keeps from
+        the DB are dropped with it. With ``restart_gateway`` the CA gateway
+        restarts **between the close and the open**: with no environment no
+        client can start a plan, so its CA dropout never lands on a scan. A
+        gateway that does not come back is reported (``gateway_restarted``),
+        and the environment opens all the same; it needs the operator's name
+        and is refused while or after another reopen ran meanwhile. Under the one
         lock, so no verb of this service lands between the check and the
         open: refused (``policy_refusal``) unless the manager answers, the
         environment exists and is idle, nothing runs **and nothing waits**
@@ -959,7 +1154,13 @@ class ScannerService:
         """
         import time
 
+        if body.restart_gateway and not (body.operator or "").strip():
+            raise ScannerError("invalid_request", "restarting the CA gateway needs the operator's name (every reader of it is affected)")  # fmt: skip
+        # A plain reopen waits its turn; a second gateway restart would be one more dropout for every reader.
+        generation = self._reopen_guard() if body.restart_gateway else None
         with self._lock:
+            if generation is not None:
+                self._check_generation(generation)
             refusal = verdicts.reopen_refusal(self.client.status())
             if refusal is not None:
                 raise refusal
@@ -969,15 +1170,21 @@ class ScannerService:
                 body.reason or "no reason given",
             )
             start = time.monotonic()
+            gateway_ok: Optional[bool] = None
+            gateway_said = ""
             self._reopen_generation += 1
             self._reopening.set()
             try:
                 ok, message = self.client.environment_close()
                 if not ok:
                     raise ScannerError("policy_refusal", f"the environment did not close, so nothing changed (another client may have started a plan): {message}")  # fmt: skip
+                if body.restart_gateway:
+                    gateway_ok, gateway_said = self._restart_gateway()
                 ok, message = self.client.environment_open()
                 if not ok:
-                    raise ScannerError("manager_unreachable", f"the environment did not come up ready: {message} (it may still be opening; one left closed is the readiness unit's to reopen)")  # fmt: skip
+                    if gateway_said:
+                        message = f"{message}; {gateway_said}"
+                    raise ScannerError("manager_unreachable", f"the environment did not come up ready: {message} (one still opening may yet come up; one left closed is the readiness unit's to reopen)")  # fmt: skip
                 after = self.client.status()
                 started = False
                 if after.items_in_queue:
@@ -985,13 +1192,32 @@ class ScannerService:
                     if not started:
                         logger.warning("queue start after the reopen refused: %s", why)
             finally:
+                self._forget_device_lists()  # before the flag clears: pages read the lists again on it
                 self._reopening.clear()
+        message = "the worker environment reopened: it reads the configs repo as committed"  # fmt: skip
         return ReopenOut(
             ok=True,
-            message="the worker environment reopened: it reads the configs repo as committed",
+            message=f"{message}; {gateway_said}" if gateway_said else message,
             queue_started=started,
+            gateway_restarted=gateway_ok,
             seconds=round(time.monotonic() - start, 1),
         )
+
+    def _restart_gateway(self) -> tuple[bool, str]:
+        if self._gateway is None:
+            from geecs_scanner.service.gateway import CaGateway
+
+            self._gateway = CaGateway(self.experiment)
+        ok, said = self._gateway.restart()
+        logger.log(logging.INFO if ok else logging.WARNING, "reopen: %s", said)
+        return ok, said
+
+    def _forget_device_lists(self) -> None:
+        """Have the lists kept from the GEECS DB read again; an injected source without ``forget`` keeps none."""
+        for source in (self._settables, self._logged_variables):
+            forget = getattr(source, "forget", None)
+            if forget is not None:
+                forget()
 
     # --------------------------------------------------------------- verbs
 
@@ -1195,6 +1421,41 @@ class ScannerService:
             plan=name,
             summary=summary.text,
         )
+
+    def _switch_interlocks(
+        self, name: str, operator: str, running: Optional[str]
+    ) -> None:
+        """Under the lock: refuse unless idle (the manager's answer only), then run *name* (see :meth:`switch_interlocks`)."""
+        refusal = verdicts.idle_refusal(self.client.status(), "switching the interlocks")  # fmt: skip
+        if refusal is not None and refusal.kind == "policy_refusal":
+            raise ScannerError(
+                "policy_refusal",
+                f"not switching the interlocks from {running or 'nothing'!r} to {name!r}: "
+                f"that would change the interlocks of a scan that is running or waiting in the queue "
+                f"({refusal.message}); switch once the queue is empty",
+                **refusal.extra,
+            )
+        if refusal is not None:
+            raise refusal
+        message = self._interlocks.switch(name, operator=operator)
+        logger.info("interlocks switched to %r by %s: %s", name, operator, message)
+
+    def _running_interlocks(self) -> Optional[str]:
+        """What the interlock server runs, for the submit's record; ``None`` without a server or an answer.
+
+        A record, never a gate: an unreachable server is logged and the
+        scan is queued without the key (shots are gated by the trigger
+        profile's shot gate, not by this).
+        """
+        if not self._interlocks.enabled:
+            return None
+        try:
+            return self._interlocks.configs().running
+        except ScannerError as exc:
+            logger.warning(
+                "submit: the running interlocks not recorded: %s", exc.message
+            )
+            return None
 
     def _require_idle(self, what: str) -> None:
         """Refuse *what* unless the manager answers, nothing runs and nothing waits."""

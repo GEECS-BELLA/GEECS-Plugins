@@ -26,6 +26,8 @@ def build_service(
     portal_url: str = "",
     configurator_url: str = "",
     configurator_browser_url: str = "",
+    interlocks_url: str = "",
+    logbook_url: str = "",
     control_room_browser_url: str = "",
 ):
     """Assemble the service for real or demo mode."""
@@ -34,6 +36,8 @@ def build_service(
     streams = StreamCache()
     if demo:
         from geecs_scanner.service.demo import (
+            DemoInterlocks,
+            DemoGateway,
             DemoQueueClient,
             DemoReadback,
             DemoResolver,
@@ -64,11 +68,16 @@ def build_service(
             ),
             logged_variables=DemoLoggedVariables(),
             presets=DemoPresets(resolver),
+            interlocks=DemoInterlocks(),
+            gateway=DemoGateway(),
         )
     from geecs_bluesky.config_resolver import ConfigsRepoResolver
+    from geecs_bluesky.environment_stamp import stamp_path
     from geecs_bluesky.qs_client import make_queue_client
 
+    from geecs_scanner.service.interlocks import HttpInterlockServer
     from geecs_scanner.service.preset_saver import ConfiguratorPresets
+    from geecs_scanner.service.scan_types import LogbookScanTypes
     from geecs_scanner.service.scan_log_list import (
         FILE_NAME,
         FileListStore,
@@ -91,6 +100,13 @@ def build_service(
         scan_log_list=ScanLogList(FileListStore(default_state_dir() / FILE_NAME)),
         presets=ConfiguratorPresets(configurator_url, experiment)
         if configurator_url
+        else None,
+        interlocks=HttpInterlockServer(interlocks_url) if interlocks_url else None,
+        environment_stamp_path=stamp_path(),
+        scan_types=LogbookScanTypes(
+            logbook_url, experiment=experiment, identity=identity
+        )
+        if logbook_url
         else None,
     )
 
@@ -136,6 +152,20 @@ def main() -> None:
         "scanner's origin in GEECS_CONFIGURATOR_CORS_ORIGINS); empty hides it",
     )
     parser.add_argument(
+        "--interlocks-url",
+        default="",
+        help="the GEECS-Interlocks server as this process reaches it (a site value, "
+        "e.g. http://127.0.0.1:8600): the form's interlocks choice shows and "
+        "switches its configuration; empty hides the choice",
+    )
+    parser.add_argument(
+        "--logbook-url",
+        default="",
+        help="the logbook as this process reaches it (a site value, e.g. "
+        "http://127.0.0.1:8400): the form's scan types come from it, and a typed "
+        "scan's plots are posted through it when the scan ends; empty hides the choice",
+    )
+    parser.add_argument(
         "--control-room-browser-url",
         default="",
         help="the Control Room as the browser reaches it (a site value): the rail's "
@@ -169,6 +199,8 @@ def main() -> None:
         portal_url=args.portal_url,
         configurator_url=args.configurator_url,
         configurator_browser_url=args.configurator_browser_url,
+        interlocks_url=args.interlocks_url,
+        logbook_url=args.logbook_url,
         control_room_browser_url=args.control_room_browser_url,
     )
     app = create_app(service, root_path=args.root_path)

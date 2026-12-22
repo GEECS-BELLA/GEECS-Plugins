@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 from dataclasses import replace
@@ -10,11 +11,13 @@ from typing import Optional, Union
 
 import pandas as pd
 from geecs_analysis.registry import (
+    AnalysisImage,
     MeasureDefinition,
     SiblingOutput,
     measure_definition,
     summary_definition,
 )
+from geecs_data_utils.io.scan_stack import ShotRef
 from geecs_data_utils.shot_files import StackMappingUnavailable
 from geecs_schemas.analysis import WaterfallSummary
 
@@ -23,7 +26,12 @@ from scan_analysis.core_products import ProductCollector, ProductPlan
 from scan_analysis.core_recipe import AnalysisDocument, ScanRecipe, scan_recipe
 from scan_analysis.core_scan import PreparedScan, prepare_scan
 from scan_analysis.core_sink import (
+    AnalysisImageStack,
     ShotStore,
+    analysis_image_folder,
+    analysis_table_folder,
+    write_analysis_image,
+    write_analysis_table,
     save_products,
     shot_store_path,
     write_shot_table,
@@ -209,7 +217,13 @@ class CoreScanAnalyzer(ScanAnalyzer):
             # included, so a one-bin scan is labelled the same way).
             plan = replace(plan, position_label=self.scan_parameter or "")
         self.last_plan = plan
-        saved = save_products(plan, self.spec, scan_folder, record.wrote)
+        saved = save_products(
+            plan,
+            self.spec,
+            scan_folder,
+            record.wrote,
+            tables=prepared.prepared.tables,
+        )
         self.outcome.product_write_failures += len(saved.failed)
         for note in saved.notes:
             logger.warning("%s: %s", self.device_name, note)
@@ -253,6 +267,14 @@ class CoreScanAnalyzer(ScanAnalyzer):
                     self.spec, Path(self.scan_directory), definition.shot_store
                 )
             )
+        images: dict[AnalysisImage, AnalysisImageStack | None] | None = None
+        if (
+            definition.analysis_images
+            and self.spec.save
+            and not prepared.average_before_analysis
+        ):
+            images = dict.fromkeys(definition.analysis_images)
+        self._image_stacks = images
         try:
             fold_error = self._stream(
                 prepared, collector, workers, pending, definition, store, record
@@ -260,6 +282,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
         except BaseException:
             if store is not None:
                 self._discard_store(store)
+            self._close_image_stacks(record, keep=False)
             raise
         # Every unit is in; what is left (the store, the scalar merge, the
         # products) is writing, which a long camera scan spends a while on —
@@ -284,9 +307,136 @@ class CoreScanAnalyzer(ScanAnalyzer):
                     logger.info(
                         "%s: %d shots stored in %s", self.device_name, store.count, kept
                     )
+        self._close_image_stacks(record, keep=True)
         self._persist_scalars(prepared, pending, record)
         if fold_error is not None:
             raise fold_error
+
+    def _write_shot_files(
+        self,
+        prepared: PreparedScan,
+        outcome,
+        definition: MeasureDefinition,
+        record: RunRecord,
+    ) -> None:
+        """Write one unit's per-shot files: the sidecar, the sibling outputs, the analysis images."""
+        if definition.sidecar is not None:
+            self._write_sidecar(prepared, outcome, definition.sidecar, record)
+        if definition.sibling_outputs:
+            self._write_siblings(prepared, outcome, definition.sibling_outputs, record)
+        if definition.analysis_images:
+            self._write_analysis_images(prepared, outcome, record)
+        if definition.analysis_tables:
+            self._write_analysis_tables(
+                prepared, outcome, definition.analysis_tables, record
+            )
+
+    def _write_analysis_tables(
+        self, prepared: PreparedScan, outcome, tables, record: RunRecord
+    ) -> None:
+        """Write one shot's analysis tables under the analysis folder.
+
+        Only for a saving per-shot run and a unit of one loaded shot, as the
+        analysis images. A failure is logged and counted; the run goes on
+        with its scalars.
+        """
+        if (
+            not self.spec.save
+            or prepared.average_before_analysis
+            or len(outcome.loaded_shots) != 1
+        ):
+            return
+        shot = outcome.loaded_shots[0]
+        scan_folder = Path(self.scan_directory)
+        for table in tables:
+            if table.absent_from(outcome.measurement.extras):
+                continue
+            try:
+                write_analysis_table(
+                    outcome.measurement,
+                    table,
+                    analysis_table_folder(self.spec, scan_folder, table),
+                    shot,
+                    prepared.file_numbers,
+                    record.wrote,
+                )
+            except (OSError, ValueError) as exc:
+                self.outcome.product_write_failures += 1
+                logger.warning(
+                    "Shot %s: analysis table %s not written: %s",
+                    shot,
+                    table.suffix,
+                    exc,
+                )
+
+    def _close_image_stacks(self, record: RunRecord, *, keep: bool) -> None:
+        """Finish the run's analysis-image stacks; a failure costs the stack, never the run."""
+        images, self._image_stacks = getattr(self, "_image_stacks", None), None
+        for stack in (images or {}).values():
+            if stack is None:
+                continue
+            try:
+                kept = stack.close(keep=keep)
+            except OSError as exc:
+                self.outcome.product_write_failures += 1
+                logger.warning(
+                    "%s: %s not kept (%s)", self.device_name, stack.path.name, exc
+                )
+            else:
+                record.wrote(kept)
+                if kept is not None:
+                    logger.info(
+                        "%s: %d images stacked in %s",
+                        self.device_name,
+                        stack.count,
+                        kept,
+                    )
+
+    def _write_analysis_images(
+        self, prepared: PreparedScan, outcome, record: RunRecord
+    ) -> None:
+        """Write one shot's analysis images under the analysis folder, in the raw data's format.
+
+        A per-shot file gets a PNG; a frame of a capture stack is appended to
+        the image's stack. A failure is logged and counted; the run goes on
+        with its scalars (a failed stack is discarded and not retried).
+        """
+        images = self._image_stacks
+        if not images or len(outcome.loaded_shots) != 1:
+            return
+        shot = outcome.loaded_shots[0]
+        reference = prepared.source.references[shot]
+        scan_folder = Path(self.scan_directory)
+        for image, stack in list(images.items()):
+            try:
+                if isinstance(reference, ShotRef):
+                    if stack is None:
+                        stack = AnalysisImageStack(
+                            analysis_image_folder(self.spec, scan_folder, image)
+                        )
+                        images[image] = stack
+                    stack.add(outcome.measurement, image, reference)
+                else:
+                    write_analysis_image(
+                        outcome.measurement,
+                        image,
+                        analysis_image_folder(self.spec, scan_folder, image),
+                        shot,
+                        prepared.file_numbers,
+                        record.wrote,
+                    )
+            except (OSError, ValueError) as exc:
+                self.outcome.product_write_failures += 1
+                logger.warning(
+                    "Shot %s: analysis image %s not written: %s",
+                    shot,
+                    image.suffix,
+                    exc,
+                )
+                if isinstance(stack, AnalysisImageStack):
+                    with contextlib.suppress(OSError):
+                        stack.close(keep=False)
+                    del images[image]
 
     def _persist_scalars(
         self, prepared: PreparedScan, pending: list[dict], record: RunRecord
@@ -416,12 +566,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
                 except ValueError as exc:
                     fold_error = exc
                     counts.fold_errors += 1
-            if definition.sidecar is not None:
-                self._write_sidecar(prepared, outcome, definition.sidecar, record)
-            if definition.sibling_outputs:
-                self._write_siblings(
-                    prepared, outcome, definition.sibling_outputs, record
-                )
+            self._write_shot_files(prepared, outcome, definition, record)
             if store is not None and len(outcome.loaded_shots) == 1:
                 store = self._store_shot(store, outcome.loaded_shots[0], outcome)
             pending.extend(prepared.scalar_records(outcome))

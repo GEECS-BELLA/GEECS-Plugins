@@ -47,6 +47,15 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--portal-url",
+        default="",
+        help=(
+            "the Data Portal's absolute base URL (http://host:8200), dialled "
+            "server to server: adds the scan card's type picker, which posts "
+            "a scan type's plots through the portal. Omitted = no picker"
+        ),
+    )
+    parser.add_argument(
         "--root-path",
         default="",
         help=(
@@ -56,6 +65,23 @@ def main() -> None:
             "A proxy that strips the prefix must send "
             "X-Forwarded-Prefix instead, which overrides this per request"
         ),
+    )
+    parser.add_argument(
+        "--snapshot-interval",
+        type=float,
+        default=0,
+        help=(
+            "seconds between snapshot ticks: each changed day is saved as one "
+            "self-contained day.html in its logbook/ folder on the share, "
+            "readable from the share alone (logbook/index.html lists them). "
+            "0 = off"
+        ),
+    )
+    parser.add_argument(
+        "--snapshot-backfill",
+        type=int,
+        default=0,
+        help="days before today the first snapshot tick also saves",
     )
     parser.add_argument("--log-level", default="INFO", help="Python logging level")
     args = parser.parse_args()
@@ -80,6 +106,7 @@ def main() -> None:
         notes_db=notes_db,
         templates_dir=Path(args.templates_dir) if args.templates_dir else None,
         root_path=args.root_path,
+        portal_url=args.portal_url,
     )
     logging.getLogger(__name__).info(
         "logbook for %s on :%d (%s; templates %s)",
@@ -88,6 +115,27 @@ def main() -> None:
         f"entries in {notes_db}" if notes_db else "read-only",
         args.templates_dir or "none",
     )
+    if args.snapshot_interval > 0:
+        from geecs_logbook import snapshot
+
+        # The thread reads this process over loopback like any client, so a
+        # snapshot is exactly the page the service draws.
+        snapshot.start(
+            snapshot.Snapshotter(
+                fetch=snapshot.urllib_fetch(
+                    snapshot.loopback_url(args.host, args.port)
+                ),
+                experiment=args.experiment,
+                root=args.root_path,
+                backfill_days=args.snapshot_backfill,
+            ),
+            args.snapshot_interval,
+        )
+        logging.getLogger(__name__).info(
+            "snapshots every %gs (backfill %d days)",
+            args.snapshot_interval,
+            args.snapshot_backfill,
+        )
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level.lower())
 
 

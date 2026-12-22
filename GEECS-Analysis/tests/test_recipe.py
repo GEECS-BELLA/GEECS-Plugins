@@ -208,10 +208,13 @@ def test_recipe_schema_binds_the_registry_vocabulary():
     assert "MeasureRef" not in schema["$defs"]
     measures = schema["properties"]["measure"]["discriminator"]["mapping"]
     assert set(measures) == {
+        "aperture_beam",
         "beam",
         "discharge_delay",
         "downramp_phase",
+        "focal_spot",
         "frog",
+        "frog_ptycho",
         "frog_quick",
         "frog_spectral_phase",
         "haso",

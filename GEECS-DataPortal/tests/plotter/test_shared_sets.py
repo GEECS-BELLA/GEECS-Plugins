@@ -225,3 +225,55 @@ def test_a_share_error_opening_a_shared_set_is_a_settings_problem(
     shared.save("team", PlotterSettings(y="a"), operator="ada", overwrite=False)
     assert shared.load("team").y == "a"  # just saved: answered without the share
     assert shared.exists("team")
+
+
+# -- leaving the page and coming back -----------------------------------------
+
+
+def test_a_scan_opened_from_the_day_list_reopens_the_set_last_shown() -> None:
+    """A URL with no set opens the set this browser last showed, not the viewer's own.
+
+    Opening a shared set copies nothing until a change, so a day-list link
+    (which names no set) answered with the viewer's own set would drop it.
+    """
+    from geecs_portal.plotter import app as plotter_app
+
+    static = Path(plotter_app.__file__).parent / "static" / "plotter.js"
+    day = Path(plotter_app.__file__).parents[1] / "templates" / "day.html"
+    script = static.read_text()
+    assert "box.value = openedSet() || known" in script
+    assert "rememberOpen(form.elements.set.value)" in script
+    assert "localStorage.removeItem(OPEN_KEY)" in script  # "Change" forgets it
+    page = day.read_text()
+    assert 'const OPEN_KEY = "geecs-portal:open-set"' in script
+    assert 'const OPEN_KEY = "geecs-portal:open-set"' in page
+    assert "set: opened() || name, owner: name" in page
+
+
+def test_plot_these_scans_under_a_shared_set_copies_it_into_the_viewers(
+    client: TestClient, settings_dir: Path
+) -> None:
+    post(client, "/save-as", scan=1, yf="gas", save_as="team", owner="ada")
+    post(client, scan=2, set="shared/team", owner="bo", scans="2026-10-02:1")
+    mine = SettingsStore(settings_dir).load("bo")
+    assert (mine.y_filter, mine.scan) == ("gas", 2)
+
+
+def test_keep_opens_another_sets_settings_on_the_scan_shown(
+    client: TestClient, settings_dir: Path
+) -> None:
+    """The sets list's "Keep this day and scan" overrides the set's own last scan."""
+    post(client, "/save-as", scan=1, yf="gas", save_as="team", owner="ada")
+    here = {"set": "shared/team", "here_day": "2026-10-02", "here_scan": "2"}
+    moved = client.get("/", params=here, follow_redirects=False)
+    assert "scan=1" in moved.headers["location"]  # the set's own scan
+    kept = client.get("/", params={**here, "keep": "true"}, follow_redirects=False)
+    assert kept.status_code == 303
+    assert "day=2026-10-02" in kept.headers["location"]
+    assert "scan=2" in kept.headers["location"]
+    page = client.get(kept.headers["location"]).text
+    assert "Scan002" in page and "data-keep-scan" in page
+    images = client.get(
+        "/images", params={**here, "keep": "true"}, follow_redirects=False
+    )
+    assert images.headers["location"].startswith("./images?")

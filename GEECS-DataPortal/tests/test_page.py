@@ -356,6 +356,40 @@ check(head.inserted && head.inserted[0] === "afterend"
     )
 
 
+def test_the_type_plots_panel_hides_without_a_logbook_and_links_its_draft(
+    tmp_path,
+) -> None:
+    """The Analysis tab's "post plots" panel: hidden when the portal cannot
+    post (no types, or no logbook it can reach); a finished post links the
+    draft on the logbook card, and the analyzers' rows are redrawn once, when
+    the post settles (its runs left files there)."""
+    _run_page_script(
+        tmp_path,
+        r"""
+const panel = { hidden: true, html: "", set innerHTML(h) { this.html = h; } };
+globalThis.__elements = { typePlots: panel, typesel: { value: "gone" } };
+const types = [{ id: "energy", title: "Energy scan", description: "", recipes: ["UC_Crop"] }];
+const body = (jobs, sendable = true) => ({ types, jobs, sendable, logbook: "http://lb.test" });
+renderTypePlots(body({}, false));
+check(panel.hidden === true, "no logbook to post to: the panel is hidden");
+renderTypePlots({ ...body({}), types: [] });
+check(panel.hidden === true, "no types: the panel is hidden");
+renderTypePlots(body({}));
+check(panel.hidden === false, "types and a logbook: the panel shows");
+check(panel.html.includes("Energy scan") && panel.html.includes("post plots"), panel.html);
+const running = { state: "running", artifacts: [], error: null, degraded: false };
+renderTypePlots(body({ energy: running }));
+check(panel.html.includes("posting…"), "a running post disables the button: " + panel.html);
+const done = { state: "done", artifacts: ["entry/abc123", "attachments/abc123/a.png"],
+               error: "UC_Missing: not a loadable analysis", degraded: true };
+renderTypePlots(body({ energy: done }));
+check(panel.html.includes('href="http://lb.test/entry/abc123"'), "the draft is linked: " + panel.html);
+check(panel.html.includes("posted · degraded"), "a partial post says so");
+check(panel.html.includes("UC_Missing"), "and names what was not posted");
+""",
+    )
+
+
 def test_the_day_page_plots_the_scans_it_shows(tmp_path) -> None:
     """ "Plot these scans" posts the shown rows into the viewer's set."""
     import json

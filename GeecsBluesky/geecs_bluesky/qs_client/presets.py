@@ -372,6 +372,10 @@ def expand_preset(  # noqa: C901, PLR0912, PLR0915
     run_md.setdefault("description", preset.description)
     geecs = dict(run_md.get("geecs") or {})
     geecs.setdefault("preset", preset.name)
+    if preset.scan_type:
+        # the worker writes it into ScanInfo's [Scan Type]; a client may
+        # name another in md (the page's own choice), never a second key
+        geecs.setdefault("scan_type", preset.scan_type)
     if left_out:
         geecs["devices_left_out"] = list(left_out)
     run_md["geecs"] = geecs

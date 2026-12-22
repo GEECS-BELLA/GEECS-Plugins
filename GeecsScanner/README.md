@@ -58,7 +58,9 @@ without a worker.
 | `GET /api/scan-variables` | the catalog with `kind`, `scannable` and the `reason` when not (a reference the worker's device tree lacks) |
 | `GET /api/devices` | every device reference the manager resolves |
 | `POST /api/preflight` | validate + pre-check a preset; submits nothing |
-| `POST /api/submit` | `{preset, acknowledged[], operator, clear_pending, append}` → the queued item (`append`: behind a started queue only) |
+| `POST /api/submit` | `{preset, acknowledged[], operator, clear_pending, append}` → the queued item (`append`: behind a started queue only); records the interlock configuration the server runs as `md.geecs.interlocks` |
+| `GET /api/interlocks` | The interlock server's running and saved configurations (`enabled` false without `--interlocks-url`; `failed` when it does not answer) |
+| `POST /api/interlocks` | `{configuration, operator}` → switch the interlock server now; idle-only (409 while a plan runs or anything waits), the operator required |
 | `POST /api/pause` · `/resume` · `/stop` · `/clear` | the verbs |
 | `POST /api/queue/start` | start a stopped queue: the waiting items run, front first |
 | `DELETE /api/queue/{uid}` | remove one waiting item (409 for the running one, 404 for an unknown uid) |
@@ -75,7 +77,7 @@ without a worker.
 | `POST /api/calibration/check` · `/measure` | `check_shot_sync` / `measure_shot_offsets` queue items over `{devices[], trigger_profile, tolerance_s | shots, write}`; idle-only |
 | `POST /api/configs/presets/{name}` | `{preset, overwrite, operator}` → `presets/<name>.yaml` committed to the configs repo's main by the configurator (`--configurator-url`) as the operator's; 409 `exists` without `overwrite`, 409 `conflict` when it changed meanwhile; refused with no configurator |
 | `POST /api/preflight/trigger-profile` | `{document, preset?}` → the worker's checks of an **unsaved** trigger profile (the configurator's dry run): the schema, the trigger-box adapter, its devices' liveness; with a preset, that preset's full preflight under the draft. Queues nothing |
-| `POST /api/environment/reopen` | `{operator, reason}` → close and reopen the worker environment so it re-reads trigger profiles, the scan-variable catalogue, the native-device registry and the shot offsets (the configurator's apply). Idle **and** empty only (409 otherwise, and while the environment is closed); held under the service lock; every verb that queues is refused with `reopening` meanwhile, and so is one begun before it that reaches the lock after; the queue is started after if items wait. `/api/status` says `reopening` meanwhile |
+| `POST /api/environment/reopen` | `{operator, reason, restart_gateway}` → close and reopen the worker environment so it re-reads the GEECS DB's devices, trigger profiles, the scan-variable catalogue, the native-device registry, the panel devices and the shot offsets (the configurator's apply, the page's Refresh devices); the lists kept from the DB are read again. `restart_gateway` (default false, needs `operator`) also restarts the experiment's CA gateway between the close and the open; `gateway_restarted` says whether it came back. Idle **and** empty only (409 otherwise, and while the environment is closed); held under the service lock; every verb that queues is refused with `reopening` meanwhile, and so is one begun before it that reaches the lock after; the queue is started after if items wait. `/api/status` says `reopening` meanwhile |
 | `GET /api/events?since=&once=` | the SSE stream: `status`, `progress`, `log`, `console` |
 
 The OpenAPI document at `/openapi.json` is the contract; this table is the

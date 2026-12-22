@@ -31,12 +31,16 @@ fetch base and asset URL goes through ``root`` so a mount prefix carries.
 
 from __future__ import annotations
 
+import os
 import re
+from html import escape
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Optional, Union
+from typing import Any, Callable, Iterable, Mapping, NamedTuple, Optional, Union
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
@@ -47,10 +51,14 @@ __all__ = [
     "FORWARDED_PREFIX_HEADER",
     "ForwardedPrefixMiddleware",
     "RevalidatingStaticFiles",
+    "SURFACES_ENV",
+    "Surface",
     "clean_prefix",
     "make_templates",
     "mount_theme",
     "root_of",
+    "surface_menu",
+    "surfaces_from_env",
 ]
 
 #: Requests carrying a proxy mount prefix — the Grafana/JupyterHub
@@ -208,7 +216,9 @@ def make_templates(
 
     ``root`` is :func:`root_of` for the rendering request, so a template
     writes ``{{ root }}/theme/kit.css`` and ``{{ root }}/api/…`` and the
-    page works at root and under any proxy mount. Pass a surface's own
+    page works at root and under any proxy mount. ``surface_menu`` is a
+    global too (:func:`surface_menu`), so every top bar writes
+    ``{{ surface_menu() }}`` after its brand. Pass a surface's own
     globals, filters and further context processors through; they are
     installed on the environment in that order.
 
@@ -235,8 +245,93 @@ def make_templates(
             *context_processors,
         ],
     )
+    templates.env.globals["surface_menu"] = surface_menu
     if globals:
         templates.env.globals.update(globals)
     if filters:
         templates.env.filters.update(filters)
     return templates
+
+
+#: The environment variable listing the web pages the top bar's switcher
+#: offers: ``Label=URL`` entries separated by ``;``, in menu order. It is
+#: a facility value, so it lives in ``site.env`` (every service unit loads
+#: it) or an experiment instance's own env file.
+SURFACES_ENV = "GEECS_SURFACES"
+
+
+class Surface(NamedTuple):
+    """One entry of the switcher: the label shown and the address opened."""
+
+    label: str
+    url: str
+
+
+def surfaces_from_env(environ: Optional[Mapping[str, str]] = None) -> list[Surface]:
+    """Read the switcher's entries from :data:`SURFACES_ENV`.
+
+    An entry is ``Label=URL``; entries are separated by ``;``, blank ones
+    skipped. An entry with no label, or whose URL is not an absolute
+    ``http``/``https`` address, is dropped rather than drawn: the menu
+    never offers a link that cannot be opened, and never a ``javascript:``
+    one.
+
+    Parameters
+    ----------
+    environ : mapping, optional
+        Where to read the variable; the process environment by default.
+
+    Returns
+    -------
+    list of Surface
+        The entries in the order written; empty when the variable is unset.
+    """
+    raw = (os.environ if environ is None else environ).get(SURFACES_ENV, "")
+    surfaces = []
+    for entry in raw.split(";"):
+        label, sep, url = entry.partition("=")
+        label, url = label.strip(), url.strip()
+        if not sep or not label:
+            continue
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            continue
+        surfaces.append(Surface(label, url))
+    return surfaces
+
+
+def surface_menu(environ: Optional[Mapping[str, str]] = None) -> Markup:
+    """Render the top bar's switcher: a small button opening the page list.
+
+    Every entry opens in a **new tab or window** (``target="_blank"``), never
+    in place: an operator keeps the page they are on and works in several at
+    once. The list is the platform's ``[popover]``, so it opens, and Esc or
+    a click outside closes it, with ``kit.js`` absent; ``kit.js`` places it
+    under its button and marks the entry for the page already open. With
+    no entries (the variable unset, as on a laptop running one surface)
+    it renders nothing.
+
+    Parameters
+    ----------
+    environ : mapping, optional
+        Where to read :data:`SURFACES_ENV`; the process environment by default.
+
+    Returns
+    -------
+    Markup
+        The button and its popover, or an empty string.
+    """
+    surfaces = surfaces_from_env(environ)
+    if not surfaces:
+        return Markup("")
+    links = "".join(
+        f'<a href="{escape(s.url)}" target="_blank" rel="noopener">{escape(s.label)}</a>'
+        for s in surfaces
+    )
+    return Markup(
+        '<button type="button" class="surfaces" popovertarget="geecs-surfaces"'
+        ' aria-label="Other GEECS pages" title="Open another GEECS page in a new window">'
+        '<span aria-hidden="true">\u25be</span></button>'
+        '<nav popover id="geecs-surfaces" class="surfaces-pop picklist"'
+        f' aria-label="GEECS pages">{links}</nav>'
+    )

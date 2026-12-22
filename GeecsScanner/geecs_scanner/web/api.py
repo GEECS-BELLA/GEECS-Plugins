@@ -22,6 +22,9 @@ from geecs_scanner.service.models import (
     CalibrationOut,
     ConfigListOut,
     HealthOut,
+    InterlocksOut,
+    ScanTypesOut,
+    InterlocksSwitchIn,
     ItemOut,
     LoggedVariablesOut,
     MoveIn,
@@ -166,6 +169,23 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
         response.headers.update(_NO_CACHE)
         return service.shot_gate(trigger_profile or None)
 
+    @router.get("/api/scan-types", response_model=ScanTypesOut)
+    def scan_types(response: Response) -> ScanTypesOut:
+        """The scan types for the form's choice (read from the logbook)."""
+        response.headers.update(_NO_CACHE)
+        return service.scan_types()
+
+    @router.get("/api/interlocks", response_model=InterlocksOut)
+    def interlocks(response: Response) -> InterlocksOut:
+        """The interlock server's running and saved configurations; for the form's choice."""
+        response.headers.update(_NO_CACHE)
+        return service.interlocks()
+
+    @router.post("/api/interlocks", response_model=InterlocksOut)
+    def switch_interlocks(body: InterlocksSwitchIn) -> InterlocksOut:
+        """Run a saved interlock configuration now (the operator's pick; refused unless idle)."""
+        return service.switch_interlocks(body)
+
     @router.post("/api/preflight/trigger-profile", response_model=PreflightOut)
     def preflight_trigger_profile(body: TriggerProfilePreflightIn) -> PreflightOut:
         """The worker's checks of an unsaved trigger profile (the configurator's dry run); queues nothing."""
@@ -173,7 +193,7 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
 
     @router.post("/api/environment/reopen", response_model=ReopenOut)
     def reopen_environment(body: ReopenIn | None = None) -> ReopenOut:
-        """Close and reopen the worker environment (it re-reads its configs); idle and empty only."""
+        """Close and reopen the worker environment (it re-reads its configs and devices), restarting the CA gateway between when asked; idle and empty only."""
         return service.reopen_environment(body or ReopenIn())
 
     @router.get("/api/scan-variables", response_model=list[ScanVariableOut])

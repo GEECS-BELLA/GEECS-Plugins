@@ -15,7 +15,7 @@ own, and they disagreed (#1061 rows 3.6/3.7/3.8):
 - :func:`read_scan_info_file` — the raw ``[Scan Info]`` parse;
   :func:`read_scan_info_sections` — every section from the same one
   parse; :func:`scan_log_variables` — the ``[Scan Log]`` list the web
-  scanner stamps;
+  scanner stamps; :func:`scan_type_name` — the ``[Scan Type]`` it stamps;
   :class:`ScanInfoRecord` — the same facts typed (finite floats only);
   :func:`is_noscan` — "no variable was stepped".
 - :func:`classify_end_info` / :func:`end_info_reason` — the scan's outcome
@@ -42,6 +42,11 @@ from pydantic import BaseModel, ConfigDict
 from geecs_data_utils.scan_log_loader import first_log_timestamp
 
 logger = logging.getLogger(__name__)
+
+#: A scan type's name as the ini may carry it: GEECS-Schemas' ``SCAN_TYPE_STEM``,
+#: copied (this package does not depend on GEECS-Schemas;
+#: ``tests/test_scan_log_readers.py`` pins the two equal).
+_SCAN_TYPE_NAME = re.compile(r"^[a-z](?:[a-z0-9_-]{0,25}[a-z0-9])?$")
 
 #: A scan folder's name.  Lenient on padding (``Scan7`` is scan 7); a
 #: ``ScanData…`` file or a ``Scan007_old`` folder is not a scan folder.
@@ -200,6 +205,20 @@ def scan_log_variables(sections: dict[str, dict[str, str]]) -> list[str]:
     return [str(n) for n in names if isinstance(n, str) and n]
 
 
+def scan_type_name(sections: dict[str, dict[str, str]]) -> Optional[str]:
+    """The scan type the scan was submitted with: the ini's ``[Scan Type]`` ``Name``.
+
+    The stem of the type's file in the configs repository, as the worker
+    recorded it from the web scanner's submission. ``None`` when the
+    section is absent (a Master Control scan, one submitted without a type,
+    any scan before the feature) or the value is not a type's name.
+    """
+    raw = sections.get("Scan Type", {}).get("Name", "").strip().strip('"')
+    if not raw or not _SCAN_TYPE_NAME.match(raw):
+        return None
+    return raw
+
+
 def finite_float(raw: Optional[str]) -> Optional[float]:
     """Parse a finite float from a ScanInfo or s-file value, else ``None``.
 
@@ -303,6 +322,25 @@ class ScanInfoRecord(BaseModel):
     def noscan(self) -> bool:
         """Whether no variable was stepped (:func:`is_noscan`)."""
         return is_noscan(self.parameter)
+
+    @property
+    def num_points(self) -> Optional[int]:
+        """The planned steps, ``|end - start| / step + 1``; ``None`` without a range.
+
+        A noscan with no range (``Step size = 0``) is one step: its
+        ``Shots per step`` is the whole count.
+        """
+        if self.start is None or self.end is None or not self.step_size:
+            return 1 if self.noscan else None
+        return int(round(abs(self.end - self.start) / abs(self.step_size))) + 1
+
+    @property
+    def planned_shots(self) -> Optional[int]:
+        """``num_points × shots_per_step`` — the plan, not what was recorded."""
+        points = self.num_points
+        if points is None or self.shots_per_step is None:
+            return None
+        return points * self.shots_per_step
 
 
 def classify_end_info(end_info: Optional[str], *, closed: bool) -> ScanEndStatus:

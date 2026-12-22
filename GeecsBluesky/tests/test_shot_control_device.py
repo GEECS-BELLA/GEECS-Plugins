@@ -120,16 +120,26 @@ def test_standing_state_is_configuration(
     assert _run(RE, lambda: shot_control.read()) == {}  # nothing per event
 
 
-def test_pause_is_a_no_op_in_strict_mode(
+def test_pause_writes_nothing_in_strict_mode_and_resume_re_arms(
     RE: RunEngine, shot_control: ShotControl
 ) -> None:
-    """ARMED: the plan simply stops firing; the box is left alone."""
+    """ARMED: the pause leaves the box alone; the resume drives ARMED again.
+
+    Scans 055/056 of 26_1203: during a long shot-gate pause the box's
+    trigger source became "External rising edges", and the first fire after
+    the resume was refused ("Trigger Source must be Single Shot").  The
+    resume takes the box back to the run's state whatever happened to it
+    while paused.
+    """
     RE(mv(shot_control, "ARMED"))
     n = len(Recorder.log)
     _run(RE, lambda: shot_control.pause())
-    _run(RE, lambda: shot_control.resume())
     assert len(Recorder.log) == n
+    _run(RE, lambda: shot_control.resume())
+    assert Recorder.log[n:] == [("DG", "Amplitude", "4.0"), ("DG", "Source", "single")]
     assert shot_control.standing_state == "ARMED"
+    _run(RE, lambda: shot_control.resume())  # idempotent: nothing more
+    assert len(Recorder.log) == n + 2
 
 
 def test_pause_stops_edges_in_scan(RE: RunEngine, shot_control: ShotControl) -> None:
@@ -193,7 +203,10 @@ def test_pause_from_standby_quiesces_too(
 
 
 def test_pause_without_off_logs_and_never_raises(RE: RunEngine, caplog) -> None:
-    """A profile with no OFF: the pause is logged, the box left alone, nothing raised."""
+    """A profile with no OFF: the pause is logged, writes nothing, never raises.
+
+    The resume still drives the standing state again.
+    """
     sc = ShotControl(
         ShotControlWrites(name="no_off", states={"SCAN": [("DG", "Source", "edges")]}),
         experiment="TestExp",
@@ -206,7 +219,7 @@ def test_pause_without_off_logs_and_never_raises(RE: RunEngine, caplog) -> None:
     with caplog.at_level("WARNING"):
         _run(RE, lambda: sc.pause())
         _run(RE, lambda: sc.resume())
-    assert len(Recorder.log) == n
+    assert Recorder.log[n:] == [("DG", "Source", "edges")]
     assert sc.standing_state == "SCAN"
     assert "defines no OFF" in caplog.text
 

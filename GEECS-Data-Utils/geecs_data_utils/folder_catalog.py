@@ -37,7 +37,12 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable, Optional
 
-from geecs_data_utils.data.sfile import sfile_column, sfile_head_for_scan
+from geecs_data_utils.data.sfile import (
+    sfile_candidates,
+    sfile_column,
+    sfile_head_for_scan,
+    sfile_row_count,
+)
 from geecs_data_utils.scan_info import (
     ScanInfoRecord,
     classify_end_info,
@@ -185,13 +190,8 @@ def folder_start_doc(
             start_doc["scan_start"], start_doc["scan_end"] = start, end
             if step:
                 start_doc["scan_step"] = step
-    if (
-        start is not None
-        and end is not None
-        and step
-        and info.shots_per_step is not None
-    ):
-        start_doc["num_points"] = int(round(abs(end - start) / abs(step))) + 1
+    if info.num_points is not None and info.shots_per_step is not None:
+        start_doc["num_points"] = info.num_points
         start_doc["shots_per_step"] = info.shots_per_step
     status = _EXIT_STATUS[classify_end_info(info.end_info, closed=closed)]
     stop_doc = {"exit_status": status} if status else {}
@@ -221,7 +221,10 @@ class FolderScanCatalog:
 
     A **finished** scan's documents are remembered (bounded LRU, keyed by
     its folder): nothing that feeds them changes once a scan has ended, so a
-    finished day lists from one directory read and no file opens.  The
+    finished day lists from one directory read, no file opens and at most
+    two stats per ended scan — its s-file candidates', for its shot count (``num_events``), which is
+    kept apart, keyed on that file's ``(mtime, size)``, because the s-file
+    can still be landing after the scan's end is written.  The
     share's pathology is file-operation count, and the portal re-lists the
     day on every scan page (the neighbour buttons).  An unfinished scan —
     no ``exit_status`` yet — is re-read on every call, so it flips to
@@ -238,6 +241,7 @@ class FolderScanCatalog:
         self._base_path = base_path
         self._lock = threading.Lock()
         self._finished: OrderedDict[str, tuple[dict, dict]] = OrderedDict()
+        self._counts: OrderedDict[tuple[str, int, int], int] = OrderedDict()
 
     def _documents(
         self, scan_dir: Path, experiment: str, day: date, number: int
@@ -256,7 +260,42 @@ class FolderScanCatalog:
                     while len(self._finished) > _FINISHED_CACHE_SIZE:
                         self._finished.popitem(last=False)
         # Copies: a consumer mutating its start_doc must not edit the cache.
-        return copy.deepcopy(hit)
+        start_doc, stop_doc = copy.deepcopy(hit)
+        if stop_doc.get("exit_status"):
+            stop_doc["num_events"] = {"primary": self._recorded(scan_dir)}
+        return start_doc, stop_doc
+
+    def _recorded(self, scan_dir: Path) -> int:
+        """An ended scan's shots: its s-file's rows, ``0`` with no s-file.
+
+        Kept out of the folder-keyed documents and keyed on the s-file's own
+        ``(mtime, size)``: neither writer publishes it atomically (the
+        scanner writes ``ScanDataScanNNN.txt`` in place before renaming the
+        analysis copy; Master Control unlinks, then copies), so a count read
+        mid-write must be replaced by the next listing's. At most two stats
+        (one per candidate) per ended scan per listing; the file is read once per version.
+        """
+        for path in sfile_candidates(scan_dir):
+            try:
+                info = path.stat()
+            except OSError:
+                continue
+            key = (str(path), info.st_mtime_ns, info.st_size)
+            with self._lock:
+                rows = self._counts.get(key)
+                if rows is not None:
+                    self._counts.move_to_end(key)
+                    return rows
+            try:
+                rows = sfile_row_count(path)
+            except OSError:
+                continue
+            with self._lock:
+                self._counts[key] = rows
+                while len(self._counts) > _FINISHED_CACHE_SIZE:
+                    self._counts.popitem(last=False)
+            return rows
+        return 0
 
     def _data_root(self) -> Optional[Path]:
         """The data root: the constructor's, else ``config.ini``'s.

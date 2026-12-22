@@ -218,3 +218,56 @@ def test_a_new_recipe_from_the_start_form_is_the_save_routes_create(committing: 
     r = committing.put("/api/documents/analysis_recipe/Ns/UC_New.yaml", json=body)
     assert r.status_code == 200 and r.json()["outcome"] == "committed", r.text
     assert "scan_analysis_configs/analyzers/Ns/UC_New.yaml" in git("ls-tree", "-r", "--name-only", "main", cwd=origin)  # fmt: skip
+
+
+_OPTIMIZER = (
+    _HARNESS.split("(async () => {")[0]
+    + r"""
+(async () => {
+  const out = {};
+  G.create({ api: C.api, kind: "optimizer_config", experiment: "Bench", operator: "Ada", onSaved: () => {} });
+  await settle();
+  const drawer = document.body.children[0];
+  out.asksFolder = !!byLabel(drawer, "the folder") && walk(drawer, (n) => n.tagName === "SPAN" && n.textContent === "folder").length > 0;
+  out.says = drawer.textContent.includes("in Bench");
+  byLabel(drawer, "the new document's name").value = "Focus";
+  button(drawer, "Open the draft")[0].on.click(); await settle();
+  out.blank = sent.filter((s) => s[1].indexOf("/api/blank/") >= 0).map((s) => s[1]);
+  out.title = walk(drawer, (n) => n.attrs.id === "geecs-configurator-title")[0].textContent;
+  button(drawer, "Save")[0].on.click(); await settle();
+  const confirm = button(drawer, "Save"); if (confirm.length > 1) confirm.slice(-1)[0].on.click(); await settle();
+  out.put = sent.filter((s) => s[0] === "PUT").map((s) => [s[1], s[2]]);
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+)
+
+
+def test_a_new_optimizer_config_needs_no_folder_and_is_created_in_its_experiment(committing: TestClient, origin: Path) -> None:  # fmt: skip
+    if not node_available():  # pragma: no cover - CI and dev machines have it
+        pytest.skip("node not available")
+    folders = "/api/folders/optimizer_config?experiment=Bench"
+    blank = "/api/blank/optimizer_config/Focus.yaml?experiment=Bench"
+    answers = {}
+    for path in (folders, "/api/schema/optimizer_config", "/api/kinds", blank):
+        r = committing.get(path)
+        assert r.status_code == 200, (path, r.text)
+        answers[f"GET {API}{path}"] = [200, r.json()]
+    draft = answers[f"GET {API}{blank}"][1]["document"]
+    dry = "/api/dry-run/optimizer_config?experiment=Bench&id=Focus.yaml"
+    answers[f"POST {API}{dry}"] = [200, committing.post(dry, json={"document": draft}).json()]  # fmt: skip
+    stdin = {"api": API, "answers": answers, "schema": {}}
+    done = subprocess.run(["node", "-e", _OPTIMIZER, str(static_dir() / "form.js"), str(_EMBED)], input=json.dumps(stdin), text=True, capture_output=True, timeout=30)  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    ran = json.loads(done.stdout)
+    assert (
+        ran["asksFolder"] is False and ran["says"] is True
+    )  # one place: Bench's own folder
+    assert ran["blank"] == [f"{API}{blank}"]
+    assert ran["title"] == "optimizer_config · Focus.yaml (new)"
+    [(url, body)] = ran["put"]
+    assert url == f"{API}/api/documents/optimizer_config/Focus.yaml?experiment=Bench"
+    assert (body["create"], body["document"]) == (True, draft)
+    r = committing.put("/api/documents/optimizer_config/Focus.yaml", params={"experiment": "Bench"}, json=body)  # fmt: skip
+    assert r.status_code == 200 and r.json()["outcome"] == "committed", r.text
+    assert "scanner_configs/experiments/Bench/optimizer_configs/Focus.yaml" in git("ls-tree", "-r", "--name-only", "main", cwd=origin)  # fmt: skip

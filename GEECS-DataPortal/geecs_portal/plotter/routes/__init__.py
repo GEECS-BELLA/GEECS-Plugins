@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qsl
@@ -13,6 +13,7 @@ from geecs_data_utils.folder_catalog import FolderScanCatalog
 from geecs_data_utils.tiled_catalog import RunDetail
 
 from geecs_portal.plotter import scans
+from geecs_portal.plotter.meanings import ColumnMeanings
 from geecs_portal.plotter.shared_sets import SetBook
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "templates"
@@ -31,6 +32,8 @@ class Context:
     #: Whether the plot can be sent to the scan's logbook entry (the portal
     #: has an absolute ``--logbook-url``; its route does the sending).
     logbook_send: bool = False
+    #: What each column means (the configs repo's descriptions and recipes).
+    meanings: ColumnMeanings = field(default_factory=lambda: ColumnMeanings(None, ""))
 
     def run(self, day: date, scan: int) -> RunDetail:
         """The scan, or a 404 naming what was looked for."""

@@ -1,0 +1,64 @@
+{#
+  What every column of the open scan means: its device name, its alias,
+  the meaning and where that was written (the experiment's
+  column_descriptions.yaml in the configs repo, or an analysis recipe).
+  Without a scan, every entry the file holds. Read only: the file is
+  edited in the configurator.
+#}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Columns{% if scan %} · Scan{{ '%03d' % scan }} {{ day }}{% endif %}</title>
+<script src="{{ root }}/theme/theme-boot.js"></script>
+<link rel="stylesheet" href="{{ root }}/theme/theme.css">
+<link rel="stylesheet" href="{{ root }}/theme/kit.css">
+<link rel="stylesheet" href="{{ portal_root }}/static/portal.css">
+<link rel="stylesheet" href="{{ root }}/static/plotter.css">
+</head>
+<body class="kit">
+<header class="topbar">
+  <div class="topbar-in">
+    {% if in_portal %}<a class="brand" href="{{ portal_root }}/">GEECS Data Portal <span class="sub">scan browser</span></a>
+    {% else %}<span class="brand">Plotter{% if experiment %} <span class="sub">{{ experiment }}</span>{% endif %}</span>{% endif %}
+    {{ surface_menu() }}
+    <div data-density-picker></div>
+    <div data-theme-picker></div>
+  </div>
+</header>
+<div class="shell solo">
+  <main class="panel colpage">
+    <div class="row">
+      <h1>What the columns mean{% if scan %} <span class="hint">· Scan{{ '%03d' % scan }}, {{ day }}</span>{% endif %}</h1>
+      <span class="spacer"></span>
+      {% if day and scan %}<a class="btn sm ghost" href="{{ root }}/?day={{ day }}&amp;scan={{ scan }}{% if set %}&amp;set={{ set | urlencode }}{% endif %}">&larr; back to the plot</a>{% endif %}
+    </div>
+    <p class="hint">From the experiment's <code>column_descriptions.yaml</code> in the configs repo (edit it in the configurator), else from the analysis recipe that writes the column.
+      {% if unread %}{{ unread[0] | upper }}{{ unread[1:] }}.{% endif %}</p>
+    {% if error %}<p class="err">{{ error }}</p>{% endif %}
+    {% set described = rows | selectattr("meaning") | list | length %}
+    <div class="row">
+      <input id="colfilter" type="search" placeholder="filter by name, alias or meaning" aria-label="Filter columns" autocomplete="off">
+      <label class="hint"><input type="checkbox" id="colundescribed"> only the {{ rows | length - described }} without a meaning</label>
+      <span class="hint" id="colcount">{{ rows | length }} columns, {{ described }} described</span>
+    </div>
+    <table class="coltable">
+      <thead><tr><th>Column</th><th>Alias</th><th>Meaning</th><th>From</th></tr></thead>
+      <tbody>
+      {% for r in rows %}{% set m = r.meaning %}
+        <tr{% if not m %} data-undescribed{% elif m.status != 'current' %} class="col-{{ m.status }}"{% endif %}>
+          <td class="mono">{{ r.name }}</td>
+          <td class="mono">{{ r.alias }}</td>
+          <td>{% if m %}{% if m.status != 'current' %}<b class="col-{{ m.status }}">{{ 'not used' if m.status == 'unused' else m.status }}:</b> {% endif %}{{ m.text }}{% else %}<span class="hint">no description yet</span>{% endif %}</td>
+          <td class="hint">{{ m.source if m else "" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </main>
+</div>
+<script src="{{ root }}/theme/theme.js" defer></script>
+<script src="{{ root }}/theme/kit.js" defer></script>
+<script src="{{ root }}/static/columns.js" defer></script>
+</body>
+</html>

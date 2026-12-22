@@ -20,6 +20,7 @@ from xopt.generators.bayesian.models.standard import StandardModelConstructor
 from xopt.generators.bayesian.turbo import OptimizeTurboController
 
 from .bax import make_multipoint_bax_alignment, make_multipoint_bax_alignment_l2
+from .peak_centre import PeakCentreGenerator
 
 # Explicitly defined generators dictionary
 PREDEFINED_GENERATORS: dict[str, Callable[[VOCS, Dict[str, Any]], Any]] = {
@@ -74,6 +75,9 @@ PREDEFINED_GENERATORS: dict[str, Callable[[VOCS, Dict[str, Any]], Any]] = {
     "multipoint_bax_alignment_simulated": lambda vocs, overrides: (
         make_multipoint_bax_alignment(vocs, overrides)
     ),
+    # A peak's fitted centre to a target error (sequential experimental
+    # design; the options are the generator's fields — peak_centre.py).
+    "peak_centre": lambda vocs, overrides: PeakCentreGenerator(vocs=vocs, **overrides),
     # Add more explicit named generators here if needed
 }
 
@@ -121,6 +125,8 @@ def build_generator_from_config(config: Dict[str, Any], vocs: VOCS):
     - "bayes_turbo_standard": EI within a TuRBO trust region
     - "bayes_turbo_ucb": UCB within a TuRBO trust region (configurable ``beta``)
     - "multipoint_bax_alignment": Multipoint BAX alignment with custom overrides
+    - "peak_centre": a peak's fitted centre to ``target_stderr``, stopping when
+      met (``peak_centre.PeakCentreGenerator``)
 
     The generator instances are created using lambda functions stored in
     the PREDEFINED_GENERATORS dictionary, allowing for easy extension

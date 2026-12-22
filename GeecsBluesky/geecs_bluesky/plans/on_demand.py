@@ -44,6 +44,7 @@ from geecs_bluesky.devices.native import (
     down_native_detectors,
 )
 from geecs_bluesky.devices.scan_mode import ANNOUNCE
+from geecs_bluesky.log_markers import AUTO_PAUSE_LOG_PREFIX
 from geecs_bluesky.shot_gate import ShotGate
 from geecs_bluesky.plans.shot_gate import (
     LapseClock,
@@ -539,7 +540,7 @@ class OnDemand:
         """A step's motors just moved (a hook: the strict slot keeps nothing across shots)."""
 
     def _pause(self, reason: str):
-        logger.error("pausing the run: %s", reason)
+        logger.error("%s: %s", AUTO_PAUSE_LOG_PREFIX, reason)
         yield from bps.pause()
 
     def _verdict(
@@ -824,7 +825,7 @@ def on_demand_per_step(
         motors = list(step.keys())
         yield from bps.move_per_step(step, pos_cache)
         run.restart()
-        bins.value += 1
+        bins.advance()
         for _ in range(shots_per_step):
             # A checkpoint per shot: a deferred pause lands between shots.
             yield from bps.checkpoint()
@@ -836,6 +837,8 @@ def on_demand_per_step(
         return (yield from name_failed_status(one_step(detectors, step, pos_cache)))
 
     per_step.__name__ = per_step.__qualname__ = "on_demand_per_step"
+    # A random-order sweep names each step's bin through it (BinCounter.assign).
+    per_step.bins = bins  # type: ignore[attr-defined]
     return per_step
 
 

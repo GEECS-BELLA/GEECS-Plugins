@@ -51,6 +51,7 @@ from geecs_bluesky.qs_client.submit_preflight import (
     PreflightQuestion,
     PreflightReport,
     build_submission_record,
+    check_worker_configs,
     run_submit_preflight,
     run_trigger_profile_preflight,
 )
@@ -75,6 +76,7 @@ __all__ = [
     "PreflightQuestion",
     "PreflightReport",
     "build_submission_record",
+    "check_worker_configs",
     "run_submit_preflight",
     "run_trigger_profile_preflight",
 ]

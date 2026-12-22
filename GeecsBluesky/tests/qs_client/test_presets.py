@@ -94,6 +94,18 @@ def test_expand_builds_the_stock_plan_item() -> None:
     }
 
 
+def test_a_presets_scan_type_rides_in_md_never_as_a_keyword() -> None:
+    assert "scan_type" not in expand_preset(_preset()).kwargs["md"]["geecs"]
+    item = expand_preset(_preset(scan_type="emq1-focus"))
+    assert item.kwargs["md"]["geecs"]["scan_type"] == "emq1-focus"
+    assert "scan_type" not in item.kwargs
+    # a client's own choice in md wins over the preset's default
+    picked = expand_preset(
+        _preset(scan_type="emq1-focus"), md={"geecs": {"scan_type": "other"}}
+    )
+    assert picked.kwargs["md"]["geecs"]["scan_type"] == "other"
+
+
 def test_native_image_save_rides_as_the_plans_keyword_only_when_set() -> None:
     """Unset defers to the experiment default the worker reads per run (#738)."""
     assert "native_image_save" not in expand_preset(_preset()).kwargs

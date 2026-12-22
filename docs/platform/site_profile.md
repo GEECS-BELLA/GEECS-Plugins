@@ -401,6 +401,7 @@ certificate and no call depends on the proxy.
 | `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL` | browser | `http://<host>:<port>` | `https://<name>/portal`, `/<experiment>/logbook`, `/config` |
 | `GEECS_CONTROL_ROOM_TRANSPORT_URL` (the launcher's **Transport** link) | browser | `http://<host>:8600/screens/transport.html` | `https://<name>/canopy/screens/transport.html` |
 | `GEECS_CONFIGURATOR_SCANNER_URL`, `_PORTAL_URL` | server | loopback | unchanged |
+| `GEECS_SURFACES` (the top bar's page menu, every surface) | browser | `Label=http://<host>:<port>` entries, `;`-separated | the same labels at `https://<name>/…` |
 | `GEECS_CONFIGURATOR_CORS_ORIGINS` | browser origins | the scanner's and the portal's `http://<host>:<port>` | unchanged: through the proxy the embedded editor is same-origin and needs no entry, and a scanner or portal still opened on its port loads the editor from the name cross-origin, so keep those port origins while the ports are used |
 | `GEECS_CANOPY_ROOT_PATH` | | empty | `/canopy` |
 | `FORWARDED_ALLOW_IPS` | | absent (uvicorn's `127.0.0.1`) | `127.0.0.1,<the address the proxy dials>` |
@@ -414,12 +415,14 @@ between scans, edit `site.env` (a dated backup first) and restart:
    its root path);
 2. the Control Room, whose browser URL for Canopy is now that route;
 3. the portal, each scanner (`geecs-scanner`, `geecs-scanner@<Instance>`)
-   and the configurator.
+   and the configurator;
+4. the logbooks and the interlocks pages (each `@<Instance>` too), for
+   `GEECS_SURFACES` alone: the proxy reaches them on loopback, which
+   uvicorn trusts already.
 
-The queueservers keep running. So do the logbooks: they take no URL keys,
-and the proxy reaches them on loopback, which uvicorn trusts already.
-Check that each surface's cross-links (the Control Room's launcher, a
-portal run page's "log ↗", the scanner's portal link) carry the name.
+The queueservers keep running. Check that each surface's cross-links (the
+Control Room's launcher, a portal run page's "log ↗", the scanner's portal
+link, the top bar's page menu) carry the name.
 
 **A new experiment** behind a front door: `deploy/experiment.sh up` prints
 its two routes. Add them to the proxy, and the instance's scanner inherits

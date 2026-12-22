@@ -358,12 +358,36 @@ body.kit{
   background:var(--surface-2);color:var(--ink);text-decoration:none;
 }
 .kit .picklist [aria-current="page"], .kit .picklist [aria-pressed="true"]{
+  background:var(--accent);color:var(--on-accent);font-weight:600;
+}
 /* A row's note (GeecsKit.picker: "in the table", "not logged", "in 6 of 7 scans"):
    quiet, right-aligned, still readable on the selected row. */
 .kit .picklist .sub{color:var(--muted);font-size:12px;margin-left:auto;padding-left:12px;text-align:right;white-space:nowrap}
 .kit .picklist [aria-pressed="true"] .sub{color:inherit;opacity:.85}
-  background:var(--accent);color:var(--on-accent);font-weight:600;
+
+/* The top bar's page switcher (geecs_web_theme.web.surface_menu): a small
+   chevron after the brand opening the list of GEECS pages, each opening in
+   a new tab or window, never in place. The brand keeps its own link home.
+   The list is a .picklist in the platform's [popover]; it hides itself
+   here because .picklist sets display and would beat the browser's rule. */
+.kit .topbar-in > .brand:has(+ .surfaces){margin-right:0}
+.kit .surfaces{
+  margin-right:auto;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  width:22px;height:22px;padding:0;
+  font:inherit;font-size:14px;line-height:1;
+  border:var(--bw) solid transparent;border-radius:var(--r);
+  background:transparent;color:var(--muted);cursor:pointer;
 }
+.kit .surfaces:hover, .kit .surfaces:focus-visible{
+  background:var(--surface-2);border-color:var(--rule);color:var(--ink);
+}
+.kit .surfaces-pop{
+  display:none;inset:auto;margin:0;padding:4px;min-width:12rem;
+  border:var(--bw) solid var(--rule);border-radius:var(--r);
+  background:var(--surface);color:var(--ink);box-shadow:var(--shadow);
+}
+.kit .surfaces-pop:popover-open{display:flex}
 
 /* A segmented choice: mode, density, per-shot vs binned. */
 .kit .seg{

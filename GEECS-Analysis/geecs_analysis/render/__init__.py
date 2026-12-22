@@ -112,6 +112,11 @@ def draw_frame(ax: Axes, frame: Frame, style: FigureSpec | None = None) -> None:
         raise RenderError("Image extent is derived from Frame coordinates")
     if uniform:
         kwargs = {"cmap": "plasma", "origin": "upper", **deepcopy(style.imshow)}
+        if x.unit != y.unit:
+            # One unit of delay is not one unit of frequency: an equal aspect
+            # between different units is no geometry, and can draw a panel
+            # as a line (a FROG grid's fs against rad/fs).
+            kwargs.setdefault("aspect", "auto")
         origin = kwargs.get("origin")
         extent = (
             (xe[0], xe[-1], ye[-1], ye[0])

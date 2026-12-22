@@ -794,7 +794,11 @@ def _assign_intervals(
     waits for row *k*+1.  With no evidence after a row already missed,
     nothing is guessed: rows *k* and *k*+1 are left empty and returned
     (*interval-ambiguous*), and their records stay extras.  The last row's
-    interval closes a period after its fire.  The plan also records each
+    interval stays open: no later fire can claim a record after it, and a
+    device's record may lag its fire by more than a period (a gated run's
+    fires are seconds apart, a delayed trigger lands a second or more after
+    the fire), so closing it a period after the fire lost that record and
+    only the last row's.  The plan also records each
     row's pre-fire baseline per required device (``<device>-baseline``):
     a record newer than baseline *k* is row *k*'s or later.  This join
     does not read it; a device the rows name the answering record of
@@ -805,8 +809,8 @@ def _assign_intervals(
     fires, n = clock.fires, clock.fires.size
 
     def end(k: int) -> float:
-        following = fires[k + 1] if k + 1 < n else np.nan
-        return following if np.isfinite(following) else fires[k] + clock.period
+        following = fires[k + 1] if k + 1 < n else np.inf
+        return following if not np.isnan(following) else fires[k] + clock.period
 
     ambiguous: set[int] = set()
     phase, missed = "", False  # where this run's records sit: "early" / "late"

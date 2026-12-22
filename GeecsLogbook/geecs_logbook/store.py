@@ -297,6 +297,26 @@ class NotesStore:
             rows = conn.execute(sql + " ORDER BY created_at, rowid", params).fetchall()
         return [_from_row(row) for row in rows]
 
+    def day_mark(self, day: str) -> tuple[int, int, int, Optional[str]]:
+        """Return what changes whenever any of one day's entries does, both books.
+
+        ``(rows, live, versions, latest)``: every row for the day,
+        tombstones included; the live ones; the sum of their versions; and
+        the latest ``updated_at``. A create adds a row, and an edit, a
+        status change or a delete bumps a version and ``updated_at`` — so
+        any change to the day moves the tuple, which is all the day page's
+        live check needs to compare. One indexed aggregate; no rows read.
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n,"
+                " SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END) AS live,"
+                " COALESCE(SUM(version), 0) AS v, MAX(updated_at) AS latest"
+                " FROM entries WHERE day = ?",
+                (day,),
+            ).fetchone()
+        return (int(row["n"]), int(row["live"] or 0), int(row["v"]), row["latest"])
+
     def latest_section_day(self, section: str, before: str) -> Optional[str]:
         """The latest day before ``before`` with a live kept entry in ``section``.
 

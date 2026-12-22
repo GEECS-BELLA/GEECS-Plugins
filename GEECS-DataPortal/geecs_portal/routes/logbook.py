@@ -17,6 +17,25 @@ from geecs_portal.state import PortalState, get_state
 router = APIRouter()
 
 
+class FitToLogbook(BaseModel):
+    """One fit's numbers as the Plot tab lists them under the plot."""
+
+    #: The table's heading: ``"Y Polynomial fit"`` (``· 11-03 S005`` in an overlay).
+    title: str = Field(min_length=1, max_length=200)
+    formula: str = Field("", max_length=200)
+    #: ``(name, "value ± error")`` per fitted number, as shown.
+    terms: list[tuple[str, str]] = Field(default_factory=list, max_length=20)
+    r2: Optional[float] = None
+    points: int = Field(0, ge=0)
+
+    @model_validator(mode="after")
+    def _short_terms(self) -> "FitToLogbook":
+        for name, text in self.terms:
+            if len(name) > 40 or len(text) > 80:
+                raise ValueError("a fit term is a short name and its value")
+        return self
+
+
 class PlotToLogbook(BaseModel):
     """One image on its way to the scan logbook, from one of two sources.
 
@@ -43,8 +62,11 @@ class PlotToLogbook(BaseModel):
     #: An analysis artifact's listing path (``UC_Crop/.../summary.png``);
     #: raster images only, the artifact route's inline set.
     path: str = Field("", max_length=1_000)
-    #: Alt text: what the plot shows.
+    #: Alt text: what the plot shows. Also names its fits and description.
     caption: str = Field("", max_length=300)
+    #: What the sender wrote about the plot: text in the entry, in its notes
+    #: list above the images. Empty writes none.
+    description: str = Field("", max_length=logbook_send.MAX_DESCRIPTION_CHARS)
     #: The portal URL that made it — the page state IS the analysis.
     source_url: str = Field("", max_length=4_000)
     #: Append to this entry when the page already made one for the scan.
@@ -64,6 +86,11 @@ class PlotToLogbook(BaseModel):
     settings: Optional[dict] = None
     #: The name that set had. Recorded with the settings, never read back.
     settings_name: str = Field("", max_length=64)
+    #: The plot's fit results (the Plot tab's tables under the plot),
+    #: written into the entry as text above the images.
+    fits: list[FitToLogbook] = Field(
+        default_factory=list, max_length=logbook_send.MAX_FIT_LINES
+    )
 
     @model_validator(mode="after")
     def _one_source(self) -> "PlotToLogbook":
@@ -182,6 +209,11 @@ def run_logbook_send(
             entry_required=payload.entry_required,
             settings=payload.settings,
             settings_name=payload.settings_name,
+            fits=tuple(
+                logbook_send.SentFit(f.title, f.formula, tuple(f.terms), f.r2, f.points)
+                for f in payload.fits
+            ),
+            description=payload.description,
         )
     except ValueError as exc:  # the image or the settings: too big, or empty
         raise HTTPException(status_code=400, detail=str(exc)) from exc

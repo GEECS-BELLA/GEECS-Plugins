@@ -29,6 +29,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Callable
 from typing import Any
@@ -46,6 +47,46 @@ DEFAULT_HOLD_PAUSE_S = 60.0
 #: Seconds without a frame before the connection counts as lost (10× the
 #: server's 0.1 s broadcast).
 HEARTBEAT_S = 1.0
+#: A not-safe reason whose failing checks stay the same is logged again at most this often (s).
+REASON_LOG_S = 30.0
+
+#: A free-standing number (never digits inside a name: ``stage2windmill``, ``UC_ALineEBeam3``).
+_NUMBER = re.compile(
+    r"(?<![\w.])[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?(?![\w.])|\b(?:nan|inf)\b",
+    re.IGNORECASE,
+)
+
+
+class ReasonLog:
+    """When a not-safe reason is worth a log line: a *shape* not logged in the last :data:`REASON_LOG_S`.
+
+    A server's reason carries live readings (``centroidx=1043.58 is 306.4
+    from …``) that change on nearly every frame (~10 a second), so logging
+    each new text fills the run's ``scan.log`` and the journal while a shot
+    holds. The *shape* is the reason with every free-standing number
+    blanked: it changes only when a check starts or stops failing. Each
+    shape is logged at most once per interval, with its current numbers, so
+    a reading hovering at its limit (two shapes alternating every frame)
+    costs two lines per interval, and a shape not seen within it is logged
+    at once. Safe frames change nothing.
+    """
+
+    def __init__(self, interval: float = REASON_LOG_S) -> None:
+        self.interval = interval
+        self._logged: dict[str, float] = {}  # shape → monotonic time it was last logged
+
+    def due(self, reason: str, now: float) -> bool:
+        """Whether *reason* (not safe, at monotonic *now*) should be logged; records it when so."""
+        shape = _NUMBER.sub("#", reason)
+        at = self._logged.get(shape)
+        if at is not None and now - at < self.interval:
+            return False
+        # Forget shapes past the interval, so a long hold keeps no history.
+        self._logged = {
+            s: t for s, t in self._logged.items() if now - t < self.interval
+        }
+        self._logged[shape] = now
+        return True
 
 
 class _Link:
@@ -134,12 +175,15 @@ class _Link:
                 continue
             logger.info("shot gate %s connected", self.address)
             logged_down = False
+            reasons = ReasonLog()
             self.report(GateMessage(False, "connected, waiting for a frame"), False)
             reason = "the shot gate reader stopped"
             try:
                 async for body in read_frames(reader):
                     message = self.parse(body)
-                    if not message.safe and message.reason != self.latest.reason:
+                    if not message.safe and reasons.due(
+                        message.reason, time.monotonic()
+                    ):
                         logger.info("shot gate: not safe — %s", message.reason)
                     self.report(message, True)
                 reason = "the shot gate closed the connection"
@@ -318,6 +362,30 @@ class ShotGate:
 #: last-fire mark belong to the physical server, shared by every profile
 #: that names it.
 _LINKS: dict[tuple[str, int], _Link] = {}
+
+
+async def stop_readers() -> None:
+    """Stop every gate reader of the process: the start of a run that holds for no gate.
+
+    A run's own reader is stopped when the run ends
+    (``plans.shot_gate.gated``), but a halt skips Bluesky's finalizers, so
+    one can outlive a halted run; an ungated run stops it before it claims
+    anything, and so never logs a gate. A reader on another loop (an
+    environment reopened) is cancelled there.
+    """
+    loop = asyncio.get_running_loop()
+    for link in list(_LINKS.values()):
+        task = link.task
+        if task is None:
+            continue
+        if task.get_loop() is loop:
+            await link.stop()
+        else:
+            link.task = None
+            with contextlib.suppress(
+                RuntimeError
+            ):  # a closed loop: its task died with it
+                task.get_loop().call_soon_threadsafe(task.cancel)
 
 
 def gate_for(spec: Any) -> ShotGate:

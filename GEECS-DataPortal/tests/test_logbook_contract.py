@@ -98,6 +98,15 @@ def test_a_plot_makes_an_entry_on_the_scan_with_its_settings(portal, logbook) ->
     assert logbook.get(f"/{out['link']}").content == _PNG
 
 
+def test_a_description_is_text_above_the_picture(portal, logbook) -> None:
+    sent = _send(portal, description="the peak moved")
+    assert sent.status_code == 201, sent.text
+    out = sent.json()
+    body = _entry(logbook, out["entry_id"])["body_md"]
+    assert "Notes on the plots:\n- charge — the peak moved" in body
+    assert body.index("the peak moved") < body.index(f"![charge]({out['link']})")
+
+
 def test_a_second_plot_joins_the_same_entry(portal, logbook) -> None:
     first = _send(portal).json()
     second = _send(portal, entry=first["entry_id"], caption="again")

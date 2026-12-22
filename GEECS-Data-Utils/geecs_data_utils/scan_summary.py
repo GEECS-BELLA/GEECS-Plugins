@@ -101,7 +101,7 @@ def summarize_scan(
     frame = read_sfile(path)
     labels = read_condition_labels(analysis_folder_for(Path(scan_folder)))
     return ScanSummary(
-        shots=len(frame),
+        shots=len(frame),  # data.sfile.sfile_row_count counts the same rows unparsed
         columns=frozenset(str(c) for c in frame.columns),
         conditions=tuple(scan_conditions(frame, labels)),
         labels={c: names for c, names in labels.items() if c in frame.columns},

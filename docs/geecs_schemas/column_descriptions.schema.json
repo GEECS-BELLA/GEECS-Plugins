@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ColumnDescription": {
+      "additionalProperties": false,
+      "description": "One column's meaning.",
+      "properties": {
+        "description": {
+          "description": "What the column means, for a person reading a plot: what is measured or computed, from what, and its units when the name does not carry them.",
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "status": {
+          "default": "current",
+          "description": "'current' (the default); 'outdated' when the column is still written but its value is no longer right (say why in the description); 'unused' when nothing meaningful is written to it.",
+          "enum": [
+            "current",
+            "outdated",
+            "unused"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "description"
+      ],
+      "title": "ColumnDescription",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "An experiment's data columns, each with what it means.",
+  "properties": {
+    "schema_version": {
+      "default": 1,
+      "description": "Format version of this config file. Leave at 1 \u2014 tools update this automatically when the file format changes.",
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "columns": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ColumnDescription"
+      },
+      "description": "The column's device name ('Device Variable', without Master Control's ' Alias:\u2026' suffix) or its alias alone \u2192 its meaning.",
+      "title": "Columns",
+      "type": "object"
+    }
+  },
+  "tier": "operator",
+  "title": "ColumnDescriptions",
+  "type": "object"
+}

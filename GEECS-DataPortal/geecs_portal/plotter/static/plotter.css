@@ -99,6 +99,9 @@
 .kit .bigview { margin-top: var(--pad); }
 .kit .bigbar { gap: 6px; align-items: center; flex-wrap: wrap; }
 .kit .big-image { display: block; max-width: 100%; height: auto; margin-top: 6px; background: var(--surface-2); }
+/* The big view's rows, stacked: each its row's name over its picture. */
+.kit .big-row { margin: 0 0 var(--pad); }
+.kit .big-name { font-weight: 600; margin-top: 6px; }
 /* One row: only the tiles spread over the scan show (plotter.js). */
 .kit .strip .tile[hidden] { display: none; }
 /* The way back to the day's list of scans, above the tabs. */
@@ -147,3 +150,13 @@
    an address or flags page selected whole on one click, to copy by hand. */
 .kit #clip-help ol { margin: 0; padding-left: 1.25rem; font-size: 13px; color: var(--slate); display: flex; flex-direction: column; gap: 6px; }
 .kit .clip-paste { user-select: all; word-break: break-all; color: var(--ink); }
+
+/* What a column means: a line under its picker; outdated and unused columns muted in the lists. */
+.kit .col-meaning { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.kit .picks option.col-outdated, .kit .picks option.col-unused { color: var(--muted); }
+.kit b.col-outdated, .kit b.col-unused { font-weight: 600; }
+.kit .colpage .coltable td { vertical-align: top; }
+.kit .colpage .coltable td.mono { overflow-wrap: anywhere; width: 22%; }
+.kit .colpage .coltable td:nth-child(3) { width: 46%; }
+.kit .colpage tr.col-outdated td, .kit .colpage tr.col-unused td { color: var(--muted); }
+.kit .colpage #colfilter { min-width: 22rem; }
