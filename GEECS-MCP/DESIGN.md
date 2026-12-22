@@ -386,6 +386,9 @@ kind to 504 but nothing raises it, and its stop budget expires as a 200
 
 HTTP budgets (httpx per client): connect 5 s; read 20 s, except
 `POST /api/stop` 100 s (then `landed: false`, §4.7) (the scanner blocks up to 120 s for the pause)
+and `POST /api/submit` 55 s (then `confirmed: false` and no `item_uid`: the scanner may be
+reopening the worker first and may still queue the scan, so the agent checks `scan_status`
+and `scan_history` before it submits again)
 and artifact fetches 60 s.
 
 ## 6. Identity
