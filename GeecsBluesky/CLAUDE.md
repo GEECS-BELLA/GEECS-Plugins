@@ -395,8 +395,8 @@ qserver/                    # the worker: launcher, startup profile, permissions
   Every CA signal carries an explicit `ca://` source (`devices/ca/_pv.py`;
   never rely on transport chosen by import order).
 - **No pseudo positioners.** Composite scan variables (`kind: pseudo`,
-  `CaPseudoPositioner`) were retired on 2026-12-22; their final state is
-  the tag `pseudo-final`. A lasting coupled coordinate is a soft record on
+  `CaPseudoPositioner`) were retired; their final state is the tag
+  `pseudo-final`. A lasting coupled coordinate is a soft record on
   an IOC (the R56 precedent); a one-off correlated scan is a sweep's
   correlated axes (the scanner's Together, X2X). Never re-create them here.
 
