@@ -54,7 +54,7 @@
   /* -------------------------------------------------------------- state */
 
   var S = {
-    status: null, statusAt: 0,
+    status: null, statusAt: 0, reopens: null, refreshing: false,
     progress: null, optimization: null, optimizer: null, optimizerRequest: 0,
     queue: null,
     presets: [], presetName: null, presetDoc: null, loadedName: null,
@@ -254,8 +254,8 @@
     if (!st) return;
     var running = st.re_state === "running" || st.re_state === "paused";
     if (st.reopening) {
-      // the configurator's apply: the worker re-reads the configs; a Start waits for it
-      setChip($("chip-manager"), K.running, "manager", "the worker environment is reopening (a committed configuration change)");
+      // the configurator's apply or Refresh devices: the worker re-reads its inputs; a Start waits for it
+      setChip($("chip-manager"), K.running, "manager", "the worker environment is reopening (a committed configuration change, or a device refresh)");
     } else if (!st.connected) {
       setChip($("chip-manager"), K.failed, "manager", st.detail || "not answering");
     } else if (st.readiness !== "ready") {
@@ -278,12 +278,26 @@
     $("btn-start-queue").disabled = !!startable;
     $("btn-start-queue").title = startable || "run the waiting items, front first";
     renderIdleGates();
+    var refreshable = S.refreshing ? "refreshing…" : verdict(st, "reopen_blocker");
+    $("btn-refresh-devices").disabled = !!refreshable;
+    $("btn-refresh-devices").title = refreshable || "read the devices again, after one was added";
+    followReopens(st);
     $("lv-manager").textContent = st.re_state || (st.connected ? "?" : "down");
     $("verb-note").textContent = st.re_state === "paused"
       ? "Paused. Resume continues at the next step."
       : "Pause takes effect after the current step.";
     if (!running) $("paused-reason").textContent = "";
     updateStartGate();
+  }
+
+  // Whoever asked for a reopen (this page, another, the configurator), its end
+  // is when the device lists may have changed. The count, not the flag's fall:
+  // a page whose stream was down for the whole reopen still sees it moved.
+  function followReopens(st) {
+    if (st.reopens === undefined) return;
+    if (st.reopening) { if (S.reopens === null) S.reopens = st.reopens - 1; return; } // opened mid-reopen: its end counts
+    if (S.reopens !== null && st.reopens !== S.reopens) loadDeviceLists();
+    S.reopens = st.reopens;
   }
 
   function renderDayLink() {
@@ -693,14 +707,27 @@
       res[7].names.forEach(function (n) { optimizers.appendChild(option(n, n)); });
       renderOptimizerAvailability(res[7]);
       S.settables = res[6].items || []; S.settablesNote = res[6].detail || "";
-      renderMoveVars(); renderDeviceList(); renderSetups(res[4].error || null); renderCalibration();
+      renderDeviceLists(); renderSetups(res[4].error || null); renderCalibration();
       renderPresetList();
-      composer.variables(S.variables.filter(function (v) { return v.scannable; }).concat(S.settables));
       var tr = $("trig"); tr.textContent = "";
       tr.appendChild(option("", "— none —"));
       S.triggers.forEach(function (n) { tr.appendChild(option(n, n)); });
       recalc();
     }).catch(function (e) { showError("Loading configs failed: " + e.message); });
+  }
+
+  function renderDeviceLists() {
+    renderMoveVars(); renderDeviceList();
+    composer.variables(S.variables.filter(function (v) { return v.scannable; }).concat(S.settables));
+  }
+  // The lists alone, read again after a reopen: the form being filled in
+  // stays as it is. A list that cannot be read keeps what the page had.
+  function loadDeviceLists() {
+    return Promise.all([api("/api/devices"), api("/api/settables"), api("/api/scan-variables")]).then(function (res) {
+      S.devices = res[0]; S.settables = res[1].items || []; S.settablesNote = res[1].detail || ""; S.variables = res[2];
+      renderDeviceLists();
+      document.dispatchEvent(new CustomEvent("scanner:devices-refreshed"));
+    }).catch(function (e) { showError("Reading the device lists again failed: " + e.message + " — reload the page"); });
   }
 
   // The picker is a verb, not the form's state: it reads "Load preset…" and
@@ -1221,6 +1248,20 @@
     var p = e.payload || {};
     showError(e.message + (p.items_in_queue ? " (" + p.items_in_queue + " waiting)" : ""));
   }
+
+  /* ---- devices · refresh */
+  $("do-refresh-devices").addEventListener("click", function () {
+    window.GeecsKit.confirm($("dlg-refresh-devices")).close();
+    S.refreshing = true; renderStatus();
+    $("refresh-note").textContent = "Refreshing the devices…";
+    post("/api/environment/reopen", { operator: operator(), reason: "Refresh devices", restart_gateway: $("refresh-gateway").checked })
+      .then(function (out) {
+        $("refresh-note").textContent = "Devices refreshed (" + Math.round(out.seconds) + " s).";
+        if (out.gateway_restarted === false) showError("Devices refreshed, but: " + out.message);
+      })
+      .catch(function (e) { $("refresh-note").textContent = ""; showError("Devices not refreshed: " + e.message); })
+      .then(function () { S.refreshing = false; renderStatus(); });
+  });
 
   /* ---- devices · move */
   // The list is every numeric settable of the experiment, aliased ones first

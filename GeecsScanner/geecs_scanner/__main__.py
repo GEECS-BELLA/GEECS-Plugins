@@ -37,6 +37,7 @@ def build_service(
         from geecs_scanner.service.demo import (
             DemoDeviceTypes,
             DemoInterlocks,
+            DemoGateway,
             DemoQueueClient,
             DemoReadback,
             DemoResolver,
@@ -68,6 +69,7 @@ def build_service(
             presets=DemoPresets(resolver),
             device_types=DemoDeviceTypes(),
             interlocks=DemoInterlocks(),
+            gateway=DemoGateway(),
         )
     from geecs_bluesky.config_resolver import ConfigsRepoResolver
     from geecs_bluesky.environment_stamp import stamp_path

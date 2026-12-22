@@ -251,7 +251,7 @@ def test_a_native_axis_expands_to_the_workers_binding() -> None:
 
 
 def test_the_ca_thread_reads_ctrl_in_one_batch_and_fails_open(monkeypatch) -> None:
-    from geecs_scanner.service.native_settables import _CaThread
+    from geecs_scanner.service.ca_thread import CaThread
 
     class _Nothing:
         ok = False
@@ -267,7 +267,7 @@ def test_the_ca_thread_reads_ctrl_in_one_batch_and_fails_open(monkeypatch) -> No
     mod = types.ModuleType("aioca")
     mod.caget, mod.FORMAT_CTRL = caget, "FORMAT_CTRL"
     monkeypatch.setitem(sys.modules, "aioca", mod)
-    reader = _CaThread()
+    reader = CaThread()
     out = reader.read_ctrl(["a.VAL", "b:SP"])
     assert out[0].units == "mm" and out[1] is None  # a silent PV is None
     assert seen["pvs"] == ["a.VAL", "b:SP"] and seen["format"] == "FORMAT_CTRL"

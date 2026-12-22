@@ -1045,6 +1045,17 @@ class DemoSettables:
         return SettablesOut(items=build_settables(rows), source="demo")
 
 
+class DemoGateway:
+    """A gateway that restarts at once; ``restarts`` counts them (tests read it)."""
+
+    restarts = 0
+
+    def restart(self) -> tuple[bool, str]:
+        """Counted, done."""
+        self.restarts += 1
+        return True, "the CA gateway restarted (0 s)"
+
+
 class DemoReadback:
     """The last value the fake manager moved a variable to (0 before any move), stamped now."""
 

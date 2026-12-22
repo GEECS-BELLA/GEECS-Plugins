@@ -39,7 +39,9 @@ geecs_scanner/
     interlocks.py the interlock server's configurations (stdlib HTTP): listed for the form,
                   switched on the operator's pick (--interlocks-url); DemoInterlocks is its double
     scan_log_list.py the shared scan-log list (state-dir JSON, optimistic save) + the picker's logged variables
-    settables.py  the movable panel's list: GEECS-Core's numeric_settables over GeecsDb rows (cached per process)
+    ca_thread.py  the one persistent CA loop for blocking code (the metadata read, the gateway restart)
+    gateway.py    the CA gateway's restart over its own command PV, for a reopen alone: the only PV write here
+    settables.py  the movable panel's list: GEECS-Core's numeric_settables over GeecsDb rows (kept until a reopen)
                   beside the native registry's rows, one order
     native_settables.py the native IOCs' scan axes (native_devices.yaml through the resolver, per request):
                   PVs from the family files' set roles, units/limits from one CTRL read of each
@@ -206,6 +208,18 @@ deploy/           the unit template + DEPLOYMENT.md
   reopen, never a scan on a preflight of the old configs), and the
   queue is started after the open if items wait. A failed open leaves the
   environment closed: `manager_unreachable`, the readiness unit's recovery.
+- **Refresh devices is the same reopen**, asked for by the page with
+  `restart_gateway`. The worker, the CA gateway and this service each read
+  the GEECS DB's roster once, so a new DB device needs all three; a native
+  EPICS device needs the reopen alone, which its configurator save asks
+  for. The gateway restarts between the close and the open (no environment,
+  so no client's plan can start and meet the CA dropout), its return judged
+  by its uptime (`gateway.is_new_process`), never by an answer alone; one
+  that does not return is reported (`gateway_restarted: false`) and the
+  environment opens all the same. Every reopen drops the lists kept from
+  the DB (`forget` on each source, before `reopening` clears), and every
+  open page reads its lists again when `StatusOut.reopens` moved
+  (`followReopens`), never the form. `reopen_blocker` gates the button.
 - **A submit reopens a stale environment first.** The worker writes an
   environment stamp at each open (`geecs_bluesky.environment_stamp`:
   the profiles and default it loaded, a digest of every open-time input
