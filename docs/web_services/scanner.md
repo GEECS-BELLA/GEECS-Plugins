@@ -254,7 +254,8 @@ opens this page.
   and every open scanner page updates its lists, keeping the form as it
   is. For a device or variable new in the GEECS database leave **Also
   restart the CA gateway** ticked: until the gateway restarts, the device
-  is listed but cannot be read or scanned. Everything that reads through
+  is listed but cannot be read or scanned. That restart needs your name in
+  the **operator** field. Everything that reads through
   the gateway loses its readings for some seconds. An EPICS device
   (`native_devices.yaml`) needs no gateway restart, and saving it in the
   configurator already reopens the worker. The button is disabled, saying

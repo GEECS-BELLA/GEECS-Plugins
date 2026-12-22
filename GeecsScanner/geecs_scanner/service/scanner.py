@@ -1195,7 +1195,8 @@ class ScannerService:
         restarts **between the close and the open**: with no environment no
         client can start a plan, so its CA dropout never lands on a scan. A
         gateway that does not come back is reported (``gateway_restarted``),
-        and the environment opens all the same. Under the one
+        and the environment opens all the same; it needs the operator's name
+        and is refused while or after another reopen ran meanwhile. Under the one
         lock, so no verb of this service lands between the check and the
         open: refused (``policy_refusal``) unless the manager answers, the
         environment exists and is idle, nothing runs **and nothing waits**
@@ -1217,7 +1218,13 @@ class ScannerService:
         """
         import time
 
+        if body.restart_gateway and not (body.operator or "").strip():
+            raise ScannerError("invalid_request", "restarting the CA gateway needs the operator's name (every reader of it is affected)")  # fmt: skip
+        # A plain reopen waits its turn; a second gateway restart would be one more dropout for every reader.
+        generation = self._reopen_guard() if body.restart_gateway else None
         with self._lock:
+            if generation is not None:
+                self._check_generation(generation)
             refusal = verdicts.reopen_refusal(self.client.status())
             if refusal is not None:
                 raise refusal
@@ -1270,7 +1277,7 @@ class ScannerService:
         return ok, said
 
     def _forget_device_lists(self) -> None:
-        """Drop the lists kept from the GEECS DB; an injected source without ``forget`` keeps none."""
+        """Have the lists kept from the GEECS DB read again; an injected source without ``forget`` keeps none."""
         for source in (self._settables, self._logged_variables, self._device_types):
             forget = getattr(source, "forget", None)
             if forget is not None:

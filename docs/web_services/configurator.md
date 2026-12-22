@@ -72,7 +72,9 @@ typed by name. The YAML of the recipe as edited is shown beside the form.
 
 **Whether it took effect** is on the **Log** page. A commit is not the same
 as applied: the worker reopens its environment when the queue is idle and
-empty, the archiver re-onboards, and a restart is handed to the maintainer.
+empty, the archiver re-onboards, and a gateway restart
+is left to a person: the scanner's **Refresh devices…** with its gateway box
+ticked, or the maintainer.
 Each row says which.
 
 ## New, copy and delete

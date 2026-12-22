@@ -51,7 +51,7 @@ def _logged(manager: DemoQueueClient, monkeypatch: pytest.MonkeyPatch) -> list[s
 def test_the_gateway_restarts_only_while_the_environment_is_closed(service: ScannerService, manager: DemoQueueClient, monkeypatch) -> None:  # fmt: skip
     calls = _logged(manager, monkeypatch)
     service._gateway = _Gateway(calls)
-    out = service.reopen_environment(ReopenIn(restart_gateway=True))
+    out = service.reopen_environment(ReopenIn(operator="t", restart_gateway=True))
     assert calls == ["close", "gateway", "open"]
     assert out.gateway_restarted is True and "gateway said so" in out.message
 
@@ -66,7 +66,7 @@ def test_a_plain_reopen_leaves_the_gateway_alone(service: ScannerService, manage
 def test_a_gateway_that_does_not_return_still_opens_the_environment(service: ScannerService, manager: DemoQueueClient, monkeypatch) -> None:  # fmt: skip
     calls = _logged(manager, monkeypatch)
     service._gateway = _Gateway(calls, ok=False)
-    out = service.reopen_environment(ReopenIn(restart_gateway=True))
+    out = service.reopen_environment(ReopenIn(operator="t", restart_gateway=True))
     assert calls == ["close", "gateway", "open"]
     assert out.ok and out.gateway_restarted is False and "gateway said so" in out.message  # fmt: skip
 
@@ -77,7 +77,7 @@ def test_a_close_refused_never_restarts_the_gateway(service: ScannerService, man
     service._gateway = _Gateway(calls)
     manager.environment_close = lambda **_: (False, "a plan runs")  # type: ignore[method-assign]
     with pytest.raises(ScannerError):
-        service.reopen_environment(ReopenIn(restart_gateway=True))
+        service.reopen_environment(ReopenIn(operator="t", restart_gateway=True))
     assert calls == [] and not service.reopening
 
 
@@ -89,7 +89,9 @@ def test_while_a_scan_runs_or_waits_nothing_is_touched_and_the_status_says_why(c
     for why in ("a plan is running", "wait in the queue"):
         blocker = client.get("/api/status").json()["reopen_blocker"]
         assert why in blocker
-        r = client.post("/api/environment/reopen", json={"restart_gateway": True})
+        r = client.post(
+            "/api/environment/reopen", json={"operator": "t", "restart_gateway": True}
+        )
         assert r.status_code == 409 and r.json()["error"]["message"] == blocker
         while client.get("/api/status").json()["re_state"] != "idle":
             manager.step()
@@ -97,12 +99,32 @@ def test_while_a_scan_runs_or_waits_nothing_is_touched_and_the_status_says_why(c
     assert demo.restarts == 0 and manager.reopens == 0
 
 
-def test_the_page_may_send_no_operator(client: TestClient, service: ScannerService) -> None:  # fmt: skip
+def test_no_operator_is_fine_for_a_reopen_but_not_for_the_gateway(client: TestClient, service: ScannerService, manager: DemoQueueClient) -> None:  # fmt: skip
     """An empty operator field is sent as null, as every verb takes it."""
     service._gateway = demo = DemoGateway()
-    r = client.post("/api/environment/reopen", json={"operator": None, "reason": "Refresh devices", "restart_gateway": True})  # fmt: skip
+    r = client.post("/api/environment/reopen", json={"operator": None, "restart_gateway": True})  # fmt: skip
+    assert r.status_code == 400 and "operator" in r.json()["error"]["message"]
+    assert demo.restarts == 0 and manager.reopens == 0
+    r = client.post("/api/environment/reopen", json={"operator": None})
     assert r.status_code == 200, r.text
-    assert demo.restarts == 1 and r.json()["gateway_restarted"] is True
+
+
+def test_two_refreshes_at_once_restart_the_gateway_once(service: ScannerService, manager: DemoQueueClient) -> None:  # fmt: skip
+    """The second waited on the lock for the first: it is refused, not a second dropout."""
+    service._gateway = demo = DemoGateway()
+    guard = service._reopen_guard
+
+    def another_first() -> int:
+        generation = guard()
+        service._reopen_guard = guard  # type: ignore[method-assign]
+        service.reopen_environment(ReopenIn(operator="a", restart_gateway=True))
+        return generation
+
+    service._reopen_guard = another_first  # type: ignore[method-assign]
+    with pytest.raises(ScannerError) as err:
+        service.reopen_environment(ReopenIn(operator="b", restart_gateway=True))
+    assert err.value.extra.get("reopening") is True
+    assert demo.restarts == 1 and manager.reopens == 1
 
 
 class _Db:
@@ -145,6 +167,20 @@ def test_every_list_kept_from_the_db_is_read_again_after_a_reopen(service: Scann
     service.reopen_environment(ReopenIn())
     assert lists() == [{"U_Old", "U_New"}] * 3
     assert service.status().reopens == before + 1
+
+
+def test_a_db_down_after_a_reopen_keeps_the_lists_that_were_good() -> None:
+    db = _Db()
+    source = DbSettables("Demo", db=db)
+    good = source.settables().items
+    source.forget()
+    read, db.get_experiment_device_variables = db.get_experiment_device_variables, None  # type: ignore[method-assign,assignment]
+    out = source.settables()
+    assert out.items == good and "GEECS DB" in out.detail and "read before" in out.detail  # fmt: skip
+    db.devices.append("U_New")
+    db.get_experiment_device_variables = read  # type: ignore[method-assign]
+    out = source.settables()  # tried again on the next request
+    assert len(out.items) == 2 and out.detail == ""
 
 
 # ------------------------------------------------------------ the CA restart

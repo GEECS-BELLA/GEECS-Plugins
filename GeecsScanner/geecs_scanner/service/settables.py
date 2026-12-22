@@ -48,7 +48,7 @@ def build_settables(
 
 
 class CachedDbRead(Generic[T]):
-    """One GEECS DB read, kept after the first success; a failure is reported, not kept.
+    """One GEECS DB read, kept after the first success until :meth:`forget`; a failure is reported, not kept.
 
     Shared by every DB-backed list the page shows (the settables, the
     scan-log picker), so the caching and failure rule exist once.
@@ -59,12 +59,13 @@ class CachedDbRead(Generic[T]):
         self._what = what
         self._db = db  # the GeecsDb class; tests inject a double
         self._cache: T | None = None
+        self._stale = False
         self._lock = threading.Lock()
 
     def get(self) -> tuple[T | None, str]:
-        """``(value, "")`` — or ``(None, why)`` when the DB did not answer."""
+        """``(value, "")``, or why the DB did not answer beside the value kept from before (``None``: none)."""
         with self._lock:
-            if self._cache is not None:
+            if self._cache is not None and not self._stale:
                 return self._cache, ""
             try:
                 db = self._db
@@ -75,14 +76,15 @@ class CachedDbRead(Generic[T]):
                 value = self._read(db)
             except Exception as exc:  # noqa: BLE001 — the DB is a remote service; say so, retry next time
                 logger.warning("%s unavailable from the GEECS DB: %s", self._what, exc)
-                return None, f"GEECS DB: {exc}"
-            self._cache = value
+                kept = "; showing the list read before" if self._cache is not None else ""  # fmt: skip
+                return self._cache, f"GEECS DB: {exc}{kept}"
+            self._cache, self._stale = value, False
             return value, ""
 
     def forget(self) -> None:
-        """Drop what is kept, so the next request reads the DB again."""
+        """Read the DB again on the next request; what is kept stands until a read succeeds."""
         with self._lock:
-            self._cache = None
+            self._stale = True
 
 
 class DbSettables:
@@ -156,6 +158,6 @@ class DbDeviceTypes:
         self._read.forget()
 
     def by_device(self) -> dict[str, str] | None:
-        """``{device: devicetype}``, or ``None`` when the DB did not answer (not cached)."""
+        """``{device: devicetype}``, or ``None`` when the DB has never answered (not cached)."""
         types, _detail = self._read.get()
         return types

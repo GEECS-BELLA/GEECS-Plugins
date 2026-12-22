@@ -278,6 +278,7 @@
     $("btn-start-queue").disabled = !!startable;
     $("btn-start-queue").title = startable || "run the waiting items, front first";
     renderIdleGates();
+    $("do-refresh-devices").disabled = !!verdict(st, "reopen_blocker");
     var refreshable = S.refreshing ? "refreshing…" : verdict(st, "reopen_blocker");
     $("btn-refresh-devices").disabled = !!refreshable;
     $("btn-refresh-devices").title = refreshable || "read the devices again, after one was added";
@@ -721,7 +722,8 @@
     composer.variables(S.variables.filter(function (v) { return v.scannable; }).concat(S.settables));
   }
   // The lists alone, read again after a reopen: the form being filled in
-  // stays as it is. A list that cannot be read keeps what the page had.
+  // stays as it is, a half-typed variable included. A list that cannot be
+  // read keeps what was there (here on an HTTP error, in the service on a DB one).
   function loadDeviceLists() {
     return Promise.all([api("/api/devices"), api("/api/settables"), api("/api/scan-variables")]).then(function (res) {
       S.devices = res[0]; S.settables = res[1].items || []; S.settablesNote = res[1].detail || ""; S.variables = res[2];
@@ -1304,7 +1306,6 @@
     input.placeholder = S.settables.length ? "Choose or type Device:Variable"
       : (S.settablesNote ? "settables unavailable" : "no numeric settables");
     var resolved = settableMatch(input.value);
-    if (input.value && !resolved) input.value = "";
     $("mv-hint").textContent = S.settablesNote || "";
     watchReadback(resolved ? resolved.name : "");
     renderIdleGates();

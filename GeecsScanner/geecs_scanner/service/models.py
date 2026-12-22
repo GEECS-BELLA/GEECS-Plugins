@@ -165,7 +165,7 @@ class ReopenIn(BaseModel):
     reason: str = ""
     restart_gateway: bool = Field(
         default=False,
-        description="Restart the experiment's CA gateway while the environment is closed, so it serves the GEECS DB's devices as they are now",
+        description="Restart the experiment's CA gateway while the environment is closed, so it serves the GEECS DB's devices as they are now; needs the operator",
     )
 
 

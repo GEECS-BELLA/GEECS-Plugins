@@ -164,7 +164,7 @@ deploy/           the unit template + DEPLOYMENT.md
   client, never acknowledged here): the setup's writes, and one hazard
   confirm per `set` the family files (as `panel_devices.yaml` amends them)
   or the operator policy's `hazards` name (`geecs_schemas.setup_hazards`;
-  a DB device's family is its device type, read once from the DB, and a
+  a DB device's family is its device type, kept from the DB until a reopen, and a
   device whose family cannot be told is asked about whenever a family rule
   names the role). Every check carries the setup's digest, so an
   acknowledgement never covers an edited setup, and the item's
@@ -214,10 +214,12 @@ deploy/           the unit template + DEPLOYMENT.md
   EPICS device needs the reopen alone, which its configurator save asks
   for. The gateway restarts between the close and the open (no environment,
   so no client's plan can start and meet the CA dropout), its return judged
-  by its uptime (`gateway.is_new_process`), never by an answer alone; one
+  by its uptime (`gateway.is_new_process`), never by an answer alone; it needs
+  the operator, and is refused when another reopen ran while it waited; one
   that does not return is reported (`gateway_restarted: false`) and the
   environment opens all the same. Every reopen drops the lists kept from
-  the DB (`forget` on each source, before `reopening` clears), and every
+  the DB (`forget` on each source, before `reopening` clears; the old list
+  stands while the DB does not answer), and every
   open page reads its lists again when `StatusOut.reopens` moved
   (`followReopens`), never the form. `reopen_blocker` gates the button.
 - **A submit reopens a stale environment first.** The worker writes an
@@ -260,7 +262,7 @@ deploy/           the unit template + DEPLOYMENT.md
   (409) with the current list. The list has its own lock, never the
   client's, and an unreadable list stamps nothing rather than refusing a
   scan. The picker (`/api/logged-variables`) lists every experiment
-  variable with its `get='yes'` flag, read once like the settables; the
+  variable with its `get='yes'` flag, kept like the settables; the
   page reads one readback per name when it loads or adds it, never polls.
   Not the configs repo: a list edited daily would keep that checkout
   dirty and, once committed, block `git pull` on the host.

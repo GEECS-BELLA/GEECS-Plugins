@@ -113,7 +113,30 @@ def test_a_plan_list_that_never_lands_is_restored_once_from_disk(transport):
     transport(manager)
     ok, message = _client(FakeManagerAPI()).environment_open()
     assert ok, message
-    assert manager.calls.count("permissions_reload") == 1
+    assert (
+        manager.calls.count("permissions_reload") == 2
+    )  # the rule's, then the open's own
+
+
+def test_an_open_never_keeps_the_previous_environments_devices(transport):
+    """The old plan list passes the rule at once while the manager still holds the old devices."""
+    from geecs_bluesky.plan_names import GEECS_PLAN_NAMES
+
+    manager = _Manager([_env(False), _env(True)], [list(GEECS_PLAN_NAMES)])
+    transport(manager)
+    ok, message = _client(FakeManagerAPI()).environment_open()
+    assert ok, message
+    assert manager.calls[-1] == "permissions_reload"  # after the environment is up
+
+
+def test_an_open_whose_lists_cannot_be_loaded_is_a_failure(transport):
+    from geecs_bluesky.plan_names import GEECS_PLAN_NAMES
+
+    transport(
+        _Manager([_env(True)], [list(GEECS_PLAN_NAMES)], restore=(None, "timeout"))
+    )
+    ok, message = _client(FakeManagerAPI()).environment_open()
+    assert not ok and "permissions_reload" in message
 
 
 def test_a_restore_that_times_out_is_a_failure_never_a_raise(transport):

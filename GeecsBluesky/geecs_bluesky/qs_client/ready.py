@@ -127,6 +127,16 @@ def _call(request: Request, method: str, params: dict[str, Any] | None = None) -
     return msg
 
 
+def restore_lists(request: Request) -> dict:
+    """Load the manager's plan and device lists from the worker's on-disk copy; raises :class:`NotReady`.
+
+    The worker writes the file before it reads idle, so after an open it is
+    always the new environment's, whatever became of the manager's own
+    download.
+    """
+    return _call(request, "permissions_reload", {"restore_plans_devices": True})
+
+
 def _wait_for_manager(request: Request, deadline: float) -> dict:
     """Poll ``status`` until the manager answers or the deadline passes."""
     last = ""
@@ -319,9 +329,7 @@ def ensure_ready(
                 "GEECS-Plugins#838)" % verdict.state
             )
             try:
-                reply = _call(
-                    request, "permissions_reload", {"restore_plans_devices": True}
-                )
+                reply = restore_lists(request)
             except NotReady as exc:
                 raise NotReady(
                     f"{verdict.detail} (user_group={user_group!r}); "
