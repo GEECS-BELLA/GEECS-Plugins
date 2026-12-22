@@ -112,3 +112,6 @@ ImageAnalysis/frog.dat
 
 # Per-clone, untracked Claude Code imports (CONTRIBUTING § Setup)
 CLAUDE.local.md
+
+# mkdocs-jupyter build cache
+.cache/

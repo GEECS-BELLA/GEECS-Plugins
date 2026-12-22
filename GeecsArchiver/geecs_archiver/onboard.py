@@ -67,6 +67,7 @@ def plan_onboarding(
     archived_pvs: Iterable[str],
     prefix: str,
     never_connected: Iterable[str] = (),
+    aliases: Mapping[str, str] | None = None,
 ) -> OnboardPlan:
     """Diff the desired set against the appliance's state.
 
@@ -89,6 +90,11 @@ def plan_onboarding(
         a wanted one stays pending, the appliance's to finish.  A name is
         wanted when it or its ``.VAL`` form is desired: the appliance may
         list a ``.VAL`` request under its base name.
+    aliases : mapping, optional
+        ``getAllAliases`` as ``{alias: source}``. The appliance archives an
+        IOC alias under its source record, so the source of a desired alias
+        is wanted: never paused or aborted, though the rule names only the
+        alias.
 
     Notes
     -----
@@ -99,6 +105,7 @@ def plan_onboarding(
     """
     status_by_pv = {s.pv: s for s in statuses}
     archived = set(archived_pvs)
+    wanted = _wanted_names(desired, aliases or {})
     plan = OnboardPlan()
     for pv in sorted(desired):
         sampling = desired[pv]
@@ -127,27 +134,41 @@ def plan_onboarding(
                 plan.unchanged.append(pv)
         else:
             plan.pending.append(pv)
-    _plan_strays(plan, desired, status_by_pv, archived, prefix)
+    _plan_strays(plan, wanted, status_by_pv, archived, prefix)
     plan.to_abort = sorted(
         pv
         for pv in set(never_connected) - archived
-        if pv.lower().startswith(prefix.lower())
-        and pv not in desired
-        and f"{pv}.VAL" not in desired  # a .VAL request listed under its base name
+        if pv.lower().startswith(prefix.lower()) and pv not in wanted
     )
     return plan
 
 
+def _wanted_names(desired: Iterable[str], aliases: Mapping[str, str]) -> frozenset[str]:
+    """Every name the appliance may keep a desired channel under.
+
+    The desired name itself; a ``.VAL`` request's base name (the appliance
+    lists ``m1.VAL`` as ``m1``); a desired alias's source record (an alias
+    is archived under its source).
+    """
+    names = set(desired)
+    names |= {pv.removesuffix(".VAL") for pv in desired}
+    for pv in desired:
+        source = aliases.get(pv) or aliases.get(pv.removesuffix(".VAL"))
+        if source:
+            names.add(source)
+    return frozenset(names)
+
+
 def _plan_strays(
     plan: OnboardPlan,
-    desired: Mapping[str, Sampling],
+    wanted: frozenset[str],
     status_by_pv: Mapping[str, PVStatus],
     archived: Iterable[str],
     prefix: str,
 ) -> None:
     """Pause what the rule no longer wants under *prefix*; count what is already paused."""
     for pv in sorted(archived):
-        if not pv.lower().startswith(prefix.lower()) or pv in desired:
+        if not pv.lower().startswith(prefix.lower()) or pv in wanted:
             continue
         status = status_by_pv.get(pv)
         if status is None or status.unknown:

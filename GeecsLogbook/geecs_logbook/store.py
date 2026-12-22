@@ -545,11 +545,8 @@ class NotesStore:
         ValueError
             If both ``scan`` and ``after`` are given — an entry is anchored
             to a scan, to the gap after one, or (neither) to the day; if an
-            ``ops`` entry carries an anchor at all; or if an agent's entry
-            arrives already ``kept``: only a human keeps an agent's draft,
-            and that has to hold at the API, not in the documentation; or
-            if a ``section`` is given for anything but a scans-book
-            day-level entry.
+            ``ops`` entry carries an anchor at all; or if a ``section`` is
+            given for anything but a scans-book day-level entry.
         SectionStartedError
             With ``require_empty_section``, when the section has an entry.
         """
@@ -561,10 +558,6 @@ class NotesStore:
             book != "scans" or scan is not None or after is not None
         ):
             raise ValueError("a section holds scans-book day-level entries only")
-        if kind != "note" and status == "kept":
-            raise ValueError(
-                f"a {kind} entry is created as a draft; a person keeps it afterwards"
-            )
 
         # The stamp is taken under the write lock, as every other writer
         # takes its own: taken before it, two concurrent creates could

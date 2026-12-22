@@ -88,3 +88,19 @@ def test_body_text_is_comfortably_above_the_bar() -> None:
     """Ink on paper should not be merely passing; prose lives there."""
     for palette, tokens in _palettes().items():
         assert contrast(tokens["--ink"], tokens["--paper"]) >= 10, palette
+
+
+@pytest.mark.parametrize("palette", sorted(_palettes()))
+@pytest.mark.parametrize("index", range(1, 6))
+def test_fold_heading_contrast(palette: str, index: int) -> None:
+    """Measure the actual heading ink on the tinted fold surface."""
+    tokens = _palettes()[palette]
+    hue = tokens[f"--hue-{index}"]
+
+    def mix(other: str, weight: float) -> str:
+        return "#" + "".join(
+            f"{round(weight * int(hue[i : i + 2], 16) + (1 - weight) * int(other[i : i + 2], 16)):02x}"
+            for i in (1, 3, 5)
+        )
+
+    assert contrast(mix(tokens["--ink"], 0.65), mix(tokens["--surface"], 0.07)) >= AA

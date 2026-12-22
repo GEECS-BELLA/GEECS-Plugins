@@ -1,12 +1,16 @@
 # Agentic Tooling
 
+!!! note "Maintenance only"
+    GEECS-MCP: no new features until the foundational work is complete,
+    but kept working; its contract tests gate merges.
+
 This section covers the places where AI agents meet GEECS. There are two
 distinct strands, with different audiences, and it helps to keep them
 separate in your head:
 
 **Agents operating the lab.** The [GEECS MCP Server](../geecs_mcp/overview.md)
-is a deployed lab service — the same standing as the gateway or the
-console — that gives an AI agent the closed loop as typed tools: queue a
+is a lab service — the same standing as the scanner or the Data Portal —
+that gives an AI agent the closed loop as typed tools: queue a
 scan from a saved preset, make a single move, wait for it, run the
 standard analysis, read the numbers and figures, post a draft to the
 logbook, and halt a run. It is a thin client of the web scanner, the Data

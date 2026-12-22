@@ -545,4 +545,3 @@ dependencies:
       - jupyter-server==1.24.0
       - pygeecsplotter==0.0.2
       - pypng==0.20220715.0
-prefix: C:\Users\loasis\AppData\Local\anaconda3\envs\geecs

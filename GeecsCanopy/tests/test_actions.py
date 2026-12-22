@@ -125,8 +125,91 @@ async def test_a_hazard_role_anywhere_needs_the_confirm_once(env):
     assert (refused.status_code, refused.json()["steps"]) == (428, [1, 2])
     listed = (await env.client.get("/v1/actions")).json()["plans"][0]
     assert [h["index"] for h in listed["hazardSteps"]] == [1, 2]
-    body = await ended(env, (await run(env, "twice", confirm=True)).json()["runId"])
+    started = await run(env, "twice", confirm=True, digest=listed["digest"])
+    body = await ended(env, started.json()["runId"])
     assert body["state"] == "done" and len(env.hare.puts) == 2
+
+
+def _hazard_on_ps1(env):
+    policy = yaml.safe_load((env.folder / "operator_policy.yaml").read_text())
+    policy["hazards"] = [{"devices": ["ps1"], "roles": ["current_sp"]}]
+    (env.folder / "operator_policy.yaml").write_text(yaml.safe_dump(policy))
+
+
+async def _listed(env, name):
+    return next(p for p in (await env.client.get("/v1/actions")).json()["plans"] if p["name"] == name)  # fmt: skip
+
+
+async def test_a_confirm_must_name_the_setup_it_confirms(env):
+    """A bare confirm would cover whatever the setup holds when it runs: refused, nothing written."""
+    _hazard_on_ps1(env)
+    library(env, one=[SET])
+    refused = await run(env, "one", confirm=True)
+    assert (refused.status_code, refused.json()["code"]) == (428, "confirm_unbound")
+    assert env.hare.puts == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "a hazard step added",  # the reviewer's reproduction on #1647
+        "a hazard value changed",
+        "a policy hazard added",
+        "a plain step added",
+    ],
+)
+async def test_a_setup_changed_since_it_was_shown_is_refused_before_any_write(
+    env, change
+):
+    """The digest covers the steps and the hazard steps as judged at the run: an older confirm never covers a newer setup."""
+    if change != "a policy hazard added":
+        _hazard_on_ps1(env)
+    library(env, park=[SET])
+    shown = await _listed(env, "park")
+    if change == "a hazard step added":
+        library(env, park=[SET, {**SET, "value": 4.0}])
+    elif change == "a hazard value changed":
+        library(env, park=[{**SET, "value": 4.0}])
+    elif change == "a plain step added":
+        library(env, park=[SET, {"do": "wait", "seconds": 0.01}])
+    else:
+        _hazard_on_ps1(env)
+    env.clock[0] += 3600  # past the module's reload of the setups and the policy
+    refused = await run(env, "park", confirm=True, digest=shown["digest"])
+    assert (refused.status_code, refused.json()["code"]) == (409, "setup_changed")
+    assert env.hare.puts == []
+    again = await _listed(env, "park")
+    assert again["digest"] != shown["digest"]
+    started = await run(env, "park", confirm=True, digest=again["digest"])
+    assert (await ended(env, started.json()["runId"]))["state"] == "done"
+
+
+async def test_a_step_that_turns_hazardous_mid_run_is_refused_at_its_put(env):
+    """The confirm covers the hazard steps the pre-check found; a step a policy change makes hazardous during a wait is not."""
+    _hazard_on_ps1(env)
+    env.hare.values[RB] = live(1.0)
+    move = {"do": "set", "device": "Mot1", "variable": "m1", "value": 2.0}
+    library(env, park=[SET, {"do": "wait", "seconds": 0.3}, move])
+    shown = await _listed(env, "park")
+    started = await run(env, "park", confirm=True, digest=shown["digest"])
+    assert started.status_code == 202, started.json()
+    policy = yaml.safe_load((env.folder / "operator_policy.yaml").read_text())
+    policy["hazards"].append({"devices": ["Mot1"], "roles": ["val"]})
+    (env.folder / "operator_policy.yaml").write_text(yaml.safe_dump(policy))
+    body = await ended(env, started.json()["runId"])
+    assert body["state"] == "failed" and body["steps"][2]["state"] == "failed"
+    assert body["steps"][2]["code"] == "confirm_required", body["steps"][2]
+    assert [p[0] for p in env.hare.puts] == [SP]
+
+
+async def test_a_setup_with_no_hazard_runs_with_its_digest_and_without_one(env):
+    library(env, park=[SET])
+    shown = await _listed(env, "park")
+    assert shown["hazardSteps"] == [] and shown["digest"]
+    first = await run(env, "park", digest=shown["digest"])
+    assert (await ended(env, first.json()["runId"]))["state"] == "done"
+    second = await run(env, "park")  # a screen button with no confirm, as before
+    assert (await ended(env, second.json()["runId"]))["state"] == "done"
 
 
 async def test_a_setup_that_does_not_validate_is_503(env):
@@ -294,3 +377,24 @@ def test_target_leaves_a_motor_readback_alone():
     )
     role, axis = target(_device(rbv, val, axes=("m1",)), _set("m1.rbv"))
     assert (role, axis) == (rbv, "m1")
+
+
+async def test_a_setup_names_a_loops_own_role_alone_and_an_axiss_with_its_axis(env):
+    """A per-axis family with shared roles: ``average`` (the loop's own) with no axis, ``y.gain`` and a bare ``x`` (its setpoint) on an axis; ``x.average`` and a bare ``gain`` name nothing."""
+    from geecs_canopy.testing import PANELS, POLICY, write_documents
+
+    write_documents(env.folder.parents[2], panels=PANELS + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y]}\n', policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"))  # fmt: skip
+    for record in ("bench:stab:Average", "bench:stab:y:Gain", "bench:stab:x:Setpoint"):
+        env.hare.meta[record] = {"controlLow": 0.0, "controlHigh": 1000.0}
+    good = [{"do": "set", "device": "stab", "variable": v, "value": x} for v, x in (("average", 8), ("y.gain", 0.5), ("x", 300.0))]  # fmt: skip
+    library(env, tune=good, wrong=[{"do": "set", "device": "stab", "variable": "x.average", "value": 8}], bare=[{"do": "set", "device": "stab", "variable": "gain", "value": 0.5}])  # fmt: skip
+    started = await run(env, "tune")
+    assert started.status_code == 202, started.json()
+    body = await ended(env, started.json()["runId"])
+    assert body["state"] == "done", body
+    assert [(s.get("role"), s.get("axis")) for s in body["steps"]] == [("average", None), ("gain", "y"), ("setpoint", "x")]  # fmt: skip
+    assert [p[0] for p in env.hare.puts] == ["bench:stab:Average", "bench:stab:y:Gain", "bench:stab:x:Setpoint"]  # fmt: skip
+    for name in ("wrong", "bare"):
+        refused = await run(env, name)
+        assert refused.status_code == 422 and "names no role of stab" in refused.json()["detail"], refused.json()  # fmt: skip
+    assert len(env.hare.puts) == 3

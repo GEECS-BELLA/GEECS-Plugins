@@ -6,7 +6,7 @@ import numpy as np
 from geecs_data_utils.tables import Table
 
 from geecs_analysis.algorithms import grating_compressor as gc
-from geecs_analysis.algorithms import shg_frog
+from geecs_analysis.algorithms import frog_ptycho
 
 #: A BELLA-like compressor (illustrative numbers, not a facility record).
 PAIR = gc.GratingPair(
@@ -21,13 +21,13 @@ CARRIER_NM = 807.5
 
 def pulse(n, dt_fs, fwhm_fs, phi2=0.0, phi3=0.0, split=0.0):
     """A Gaussian of known spectral phase, built in frequency; returns (field, spectrum)."""
-    omega = shg_frog.frequency_grid(n, dt_fs)
+    omega = frog_ptycho.frequency_grid(n, dt_fs)
     sigma = fwhm_fs / (2.0 * np.sqrt(2.0 * np.log(2.0)))
     amplitude = np.exp(-0.5 * ((omega - split) * sigma) ** 2)
     if split:
         amplitude = amplitude + 0.85 * np.exp(-0.5 * ((omega + split) * sigma) ** 2)
     phase = 0.5 * phi2 * omega**2 + phi3 * omega**3 / 6.0
-    return shg_frog.to_time(amplitude * np.exp(1j * phase)), amplitude**2
+    return frog_ptycho.to_time(amplitude * np.exp(1j * phase)), amplitude**2
 
 
 def spectrum_table(width_nm=36.0, centre_nm=CARRIER_NM, points=400) -> Table:
@@ -42,11 +42,11 @@ def spectrum_table(width_nm=36.0, centre_nm=CARRIER_NM, points=400) -> Table:
 
 def table_of(spectrum, n, dt_fs, centre_nm=CARRIER_NM) -> Table:
     """A pulse's own fundamental spectrum (``pulse``'s second value) as a table."""
-    omega = shg_frog.frequency_grid(n, dt_fs) + float(
-        shg_frog.angular_frequency(centre_nm)
+    omega = frog_ptycho.frequency_grid(n, dt_fs) + float(
+        frog_ptycho.angular_frequency(centre_nm)
     )
     keep = omega > 0
-    lam = 2e-6 * np.pi * shg_frog.C_LIGHT / omega[keep]
+    lam = 2e-6 * np.pi * frog_ptycho.C_LIGHT / omega[keep]
     order = np.argsort(lam)
     rows = zip(lam[order], np.asarray(spectrum)[keep][order])
     return Table(
@@ -73,14 +73,14 @@ def camera_frame(
     median the step removes).
     """
     n = np.asarray(field).size
-    trace = shg_frog.shg_trace(field)
-    delay = shg_frog.time_grid(n, dt_fs)
-    offset = shg_frog.frequency_grid(n, dt_fs)
+    trace = frog_ptycho.shg_trace(field)
+    delay = frog_ptycho.time_grid(n, dt_fs)
+    offset = frog_ptycho.frequency_grid(n, dt_fs)
     rows, cols = shape
     pixel_delay = (np.arange(rows) - centre_row) * delay_fs_per_pixel
     lam = sh_nm_per_pixel * np.arange(cols) + sh_nm_at_pixel0
-    pixel_offset = shg_frog.angular_frequency(lam) - 2 * float(
-        shg_frog.angular_frequency(lambda0_nm)
+    pixel_offset = frog_ptycho.angular_frequency(lam) - 2 * float(
+        frog_ptycho.angular_frequency(lambda0_nm)
     )
     across = np.array(
         [np.interp(pixel_offset, offset, row, left=0.0, right=0.0) for row in trace]
@@ -96,9 +96,9 @@ def camera_frame(
 
 def compressor_scan(stage, *, stage0, coeffs, n=64, dt_fs=8.0, table=None):
     """Traces of a compressor scan from the model itself: (traces, model)."""
-    carrier = float(shg_frog.angular_frequency(CARRIER_NM))
+    carrier = float(frog_ptycho.angular_frequency(CARRIER_NM))
     table = table or spectrum_table()
-    spectrum = shg_frog.spectrum_on_grid(
+    spectrum = frog_ptycho.spectrum_on_grid(
         table.floats("wavelength_nm"), table.floats("intensity"), n, dt_fs, carrier
     )
     model = gc.scan_model(
@@ -111,6 +111,6 @@ def compressor_scan(stage, *, stage0, coeffs, n=64, dt_fs=8.0, table=None):
     )
     traces = []
     for x in stage:
-        trace = shg_frog.shg_trace(model.field(x, stage0, coeffs))
+        trace = frog_ptycho.shg_trace(model.field(x, stage0, coeffs))
         traces.append(trace / trace.max())
     return np.array(traces), model

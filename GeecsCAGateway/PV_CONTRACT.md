@@ -1,8 +1,9 @@
 # GeecsCAGateway — PV Contract
 
 This is the **normative contract** between the gateway (PV producer) and every
-Channel Access client — GeecsBluesky's CA-backed ophyd-async devices, Phoebus
-displays, the planned Archiver Appliance, ad-hoc `caget`/`camonitor` use.
+Channel Access client — GeecsBluesky's CA-backed ophyd-async devices, the
+Archiver Appliance (GeecsArchiver), Canopy's transitional GEECS DB source,
+Phoebus and other displays, ad-hoc `caget`/`camonitor` use.
 Clients (including GeecsBluesky) *consume* this contract; the gateway owns it.
 If gateway behavior and this document disagree, one of them has a bug — fix it
 here or there, never by letting them drift silently.
@@ -674,7 +675,11 @@ refuse the value before ever putting.
 - Devices unreachable over TCP at startup are also non-fatal: the per-device
   supervisor retries with exponential backoff (0.5 s → 30 s cap by default),
   and the PVs sit at INVALID / `CONNECTED=Disconnected` until the device
-  appears. Down/up transitions are logged once per episode, not per attempt.
+  appears. Down/up transitions are logged once per episode, not per attempt,
+  and posted once: a failed retry re-writes no readback already INVALID/COMM,
+  no `CONNECTED` already in its state, and no unchanged
+  `cagateway:devices_connected` count (each such write was an archived
+  sample: a device left off posted every 30 s).
 - Once a device's backoff hits its ceiling, the supervisor re-queries the
   device's endpoint from the GEECS DB before further dials (0.20.0, pinned by
   `test_endpoint_re_resolve_heals_moved_device`) — a device app that
@@ -805,6 +810,7 @@ that branch and are part of this contract's target behavior.
 | Optional `ca_alarm_limits` table; curated scalar alarms attach only to served numeric readbacks | `test_geecs_db.py::test_get_ca_alarm_limits_returns_validated_rows`, `::test_get_ca_alarm_limits_missing_table_is_fail_open`; `test_config_from_db.py::test_alarm_limits_validate_order_and_presence`, `::test_from_geecs_experiment_attaches_numeric_alarm_limits` |
 | Value alarm severity/status on live readbacks; disconnect INVALID wins until next live frame | `test_gateway.py::test_value_alarm_limits_set_live_readback_severity`, `::test_invalid_liveness_overrides_value_alarm_until_live_frame` |
 | INVALID on drop, auto-recovery; CONNECTED MAJOR while down | `test_gateway.py::test_reconnect_and_validity`, `::test_set_connected_updates_pv_severity_and_count` |
+| A failed retry posts nothing new: INVALID, CONNECTED and the connected count on transition only | `test_pv_contract.py::test_repeated_disconnect_posts_the_transition_once`, `test_gateway.py::test_set_connected_posts_transitions_only` |
 | Per-device bind-failure tolerance; clean caput error afterward | `test_gateway.py::test_one_device_bind_failure_does_not_abort_startup`, `::test_setpoint_write_without_udp_client_raises_cleanly` |
 | UDP reply correlation, echo form, malformed/stale discard | `test_udp_reply_correlation.py` (whole module) |
 | TCP parse anchoring: commas/`>>` in values, prefix names, unsubscribed pairs | `test_transport.py::TestSubscriptionFrameParsing` (whole class) |

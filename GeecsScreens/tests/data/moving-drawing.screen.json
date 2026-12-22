@@ -1,0 +1,585 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "moving-drawing",
+  "metadata": {
+    "title": "Moving drawing",
+    "source": {
+      "type": "geecs-example"
+    },
+    "size": {
+      "width": 912,
+      "height": 817
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "canvas",
+    "type": "absolute-canvas",
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 912,
+      "height": 817
+    },
+    "props": {
+      "backgroundColor": "#0d1015"
+    },
+    "children": [
+      {
+        "id": "laserBeam",
+        "type": "geecs-illustration",
+        "geometry": {
+          "x": 40,
+          "y": 103,
+          "width": 510,
+          "height": 18
+        },
+        "props": {
+          "asset": "laser",
+          "label": "Laser present at jet",
+          "gate": "geecs://LaserStatus/present",
+          "offValue": 0,
+          "onValue": 1
+        }
+      },
+      {
+        "id": "jetAssembly",
+        "type": "absolute-canvas",
+        "geometry": {
+          "x": 32,
+          "y": 35,
+          "width": 552,
+          "height": 326
+        },
+        "props": {},
+        "rules": [
+          {
+            "id": "stageLeft",
+            "name": "stageLeft",
+            "formula": "stageLeft",
+            "targetProperty": "x",
+            "default": 32
+          },
+          {
+            "id": "stageTop",
+            "name": "stageTop",
+            "formula": "stageTop",
+            "targetProperty": "y",
+            "default": 35
+          }
+        ],
+        "children": [
+          {
+            "id": "gasPlume",
+            "type": "geecs-illustration",
+            "geometry": {
+              "x": 257,
+              "y": 76,
+              "width": 276,
+              "height": 283
+            },
+            "props": {
+              "asset": "plume",
+              "label": "Commanded gas plume",
+              "intensity": "geecs://PressureControl/readback",
+              "fullScale": 4,
+              "gate": "geecs://JetTrigger/readback",
+              "offValue": 0.5,
+              "onValue": 4
+            }
+          },
+          {
+            "id": "nozzle",
+            "type": "geecs-illustration",
+            "geometry": {
+              "x": 257,
+              "y": 76,
+              "width": 276,
+              "height": 283
+            },
+            "props": {
+              "asset": "nozzle",
+              "label": "Jet nozzle"
+            }
+          },
+          {
+            "id": "blade",
+            "type": "geecs-illustration",
+            "geometry": {
+              "x": 140.1114,
+              "y": 151.016,
+              "width": 218,
+              "height": 125
+            },
+            "props": {
+              "asset": "blade",
+              "label": "Jet blade"
+            },
+            "rules": [
+              {
+                "id": "bladex",
+                "name": "bladex",
+                "formula": "bladeLeft",
+                "targetProperty": "x",
+                "default": 140.1114
+              },
+              {
+                "id": "bladey",
+                "name": "bladey",
+                "formula": "bladeTop",
+                "targetProperty": "y",
+                "default": 151.016
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "PressureControlValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 24,
+          "y": 459,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://PressureControl/readback",
+          "label": "Pressure control voltage readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "PressureControlSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 24,
+          "y": 506,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://PressureControl/target",
+          "readback": "geecs://PressureControl/readback",
+          "label": "Pressure control voltage setpoint (V)"
+        }
+      },
+      {
+        "id": "ValveTimingValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 459,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://ValveTiming/readback",
+          "label": "Valve opening duration readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "ValveTimingSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 248,
+          "y": 506,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://ValveTiming/target",
+          "readback": "geecs://ValveTiming/readback",
+          "label": "Valve opening duration setpoint (s)"
+        }
+      },
+      {
+        "id": "JetTriggerValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 472,
+          "y": 459,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://JetTrigger/readback",
+          "label": "Trigger amplitude readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "JetXValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 24,
+          "y": 633,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://JetStage/rbv/m1",
+          "label": "Jet X readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "JetXSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 24,
+          "y": 680,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/val/m1",
+          "readback": "geecs://JetStage/rbv/m1",
+          "label": "Jet X setpoint (mm)"
+        }
+      },
+      {
+        "id": "JetYValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 633,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://JetStage/rbv/m2",
+          "label": "Jet Y readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "JetYSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 248,
+          "y": 680,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/val/m2",
+          "readback": "geecs://JetStage/rbv/m2",
+          "label": "Jet Y setpoint (mm)"
+        }
+      },
+      {
+        "id": "JetZValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 472,
+          "y": 633,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://JetStage/rbv/m3",
+          "label": "Jet Z readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "JetZSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 472,
+          "y": 680,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/val/m3",
+          "readback": "geecs://JetStage/rbv/m3",
+          "label": "Jet Z setpoint (mm)"
+        }
+      },
+      {
+        "id": "JetBladeValue",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 696,
+          "y": 633,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://BladeStage/rbv/m2",
+          "label": "Jet blade readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "JetBladeSet",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 696,
+          "y": 680,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://BladeStage/val/m2",
+          "readback": "geecs://BladeStage/rbv/m2",
+          "label": "Jet blade setpoint (mm)"
+        }
+      },
+      {
+        "id": "triggerOff",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 472,
+          "y": 506,
+          "width": 116,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetTrigger/target",
+          "readback": "geecs://JetTrigger/readback",
+          "label": "Off (0.5 V)",
+          "value": 0.5
+        }
+      },
+      {
+        "id": "triggerOn",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 593,
+          "y": 506,
+          "width": 116,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetTrigger/target",
+          "readback": "geecs://JetTrigger/readback",
+          "label": "On (4 V)",
+          "value": 4
+        }
+      },
+      {
+        "id": "JetXMotion",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 24,
+          "y": 654,
+          "width": 188,
+          "height": 22
+        },
+        "props": {
+          "pv": "geecs://JetStage/dmov/m1",
+          "label": "Jet X motion",
+          "fontSize": 14,
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
+        }
+      },
+      {
+        "id": "JetXStop",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 24,
+          "y": 738,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/stop/m1",
+          "label": "Stop jet x",
+          "value": 1,
+          "tone": "stop"
+        }
+      },
+      {
+        "id": "JetYMotion",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 654,
+          "width": 188,
+          "height": 22
+        },
+        "props": {
+          "pv": "geecs://JetStage/dmov/m2",
+          "label": "Jet Y motion",
+          "fontSize": 14,
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
+        }
+      },
+      {
+        "id": "JetYStop",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 248,
+          "y": 738,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/stop/m2",
+          "label": "Stop jet y",
+          "value": 1,
+          "tone": "stop"
+        }
+      },
+      {
+        "id": "JetZMotion",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 472,
+          "y": 654,
+          "width": 188,
+          "height": 22
+        },
+        "props": {
+          "pv": "geecs://JetStage/dmov/m3",
+          "label": "Jet Z motion",
+          "fontSize": 14,
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
+        }
+      },
+      {
+        "id": "JetZStop",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 472,
+          "y": 738,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://JetStage/stop/m3",
+          "label": "Stop jet z",
+          "value": 1,
+          "tone": "stop"
+        }
+      },
+      {
+        "id": "JetBladeMotion",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 696,
+          "y": 654,
+          "width": 188,
+          "height": 22
+        },
+        "props": {
+          "pv": "geecs://BladeStage/dmov/m2",
+          "label": "Jet blade motion",
+          "fontSize": 14,
+          "labels": {
+            "0": "Moving",
+            "1": "Done"
+          }
+        }
+      },
+      {
+        "id": "JetBladeStop",
+        "type": "geecs-command",
+        "geometry": {
+          "x": 696,
+          "y": 738,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://BladeStage/stop/m2",
+          "label": "Stop jet blade",
+          "value": 1,
+          "tone": "stop"
+        }
+      },
+      {
+        "id": "laserValue0",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 740,
+          "y": 306,
+          "width": 143,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://LaserStatus/present",
+          "label": "Beam at jet",
+          "fontSize": 16,
+          "foregroundColor": "#e8eff3",
+          "labels": {
+            "0": "Absent",
+            "1": "Present"
+          }
+        }
+      },
+      {
+        "id": "laserValue1",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 740,
+          "y": 335,
+          "width": 143,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://LaserStatus/energy_mode",
+          "label": "Laser mode",
+          "fontSize": 16,
+          "foregroundColor": "#e8eff3",
+          "labels": {
+            "0": "Low power",
+            "1": "40 mJ",
+            "2": "2.5 J"
+          }
+        }
+      }
+    ]
+  },
+  "formulas": [
+    {
+      "name": "stageLeft",
+      "expression": "32 + (-12 * (z - 12)) / (1 + abs(-12 * (z - 12)) / 90)",
+      "bindings": {
+        "z": "geecs://JetStage/rbv/m3"
+      }
+    },
+    {
+      "name": "stageTop",
+      "expression": "35 + (12 * (y + 7.9)) / (1 + abs(12 * (y + 7.9)) / 28)",
+      "bindings": {
+        "y": "geecs://JetStage/rbv/m2"
+      }
+    },
+    {
+      "name": "bladeLeft",
+      "expression": "140.1114 - 11.1262063 * (b + 18) / (1 + (abs(b + 18) - 1.5 + abs(abs(b + 18) - 1.5)) / 16)",
+      "bindings": {
+        "b": "geecs://BladeStage/rbv/m2"
+      }
+    },
+    {
+      "name": "bladeTop",
+      "expression": "151.016 + 4.4952791 * (b + 18) / (1 + (abs(b + 18) - 1.5 + abs(abs(b + 18) - 1.5)) / 16)",
+      "bindings": {
+        "b": "geecs://BladeStage/rbv/m2"
+      }
+    }
+  ]
+}

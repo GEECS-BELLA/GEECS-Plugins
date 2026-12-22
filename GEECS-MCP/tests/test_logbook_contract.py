@@ -60,13 +60,13 @@ async def _analysed() -> None:
 
 
 class TestEntry:
-    async def test_an_entry_is_an_agent_draft_in_the_scans_book(
+    async def test_an_entry_is_a_kept_agent_entry_in_the_scans_book(
         self, wired, logbook
     ) -> None:
         out = await post(body="PMQ3 crossing at -3.05 mm")
         assert out["ok"] is True, out
         assert out["url"] == f"http://logbook/entry/{out['entry_id']}"
-        assert out["kind"] == "agent_analysis" and out["status"] == "draft"
+        assert out["kind"] == "agent_analysis" and out["status"] == "kept"
         assert out["author"] == IDENTITY
         assert out["attachments"] == [] and out["complete"] is True
         (stored,) = await _entries(logbook)
@@ -119,7 +119,7 @@ class TestFigures:
         assert "entry_id" not in row  # appended to OUR entry, not a fresh one
         (stored,) = await _entries(logbook)
         assert stored["entry_id"] == out["entry_id"]
-        assert stored["kind"] == "agent_analysis" and stored["status"] == "draft"
+        assert stored["kind"] == "agent_analysis" and stored["status"] == "kept"
         assert len(stored["attachments"]) == 1
         assert row["link"] in stored["body_md"]
 

@@ -82,6 +82,8 @@ OWN_ENV_PKGS = (
     "GeecsCanopy",
     "GeecsConfigurator",
     "GeecsControlRoom",
+    "GeecsFrameRelay",
+    "GeecsLiveAnalysis",
     "GeecsLogbook",
     "GeecsPvaGateway",
     "GeecsScanner",
@@ -120,7 +122,9 @@ ROOT_TESTED_SUFFIXES = (".service",)
 # THEME_GUARDED_SUFFIXES below.
 
 # Documentation, planning and agent context: no suite can observe these.
-IGNORED_PREFIXES = ("docs/", "Planning/", ".claude/", "extras/")
+# GeecsScreens runs its browser suite in operator-screens.yml. Web assets
+# still select the Python theme guard before ignored prefixes are applied.
+IGNORED_PREFIXES = ("docs/", "Planning/", ".claude/", "extras/", "GeecsScreens/")
 IGNORED_SUFFIXES = (".md",)
 # .importlinter: no unit suite observes the import contracts; the
 # import-contracts pre-commit hook checks them on every PR regardless.
@@ -247,6 +251,11 @@ def classify(  # noqa: C901
             # through so the package leg is picked up too.
             if not path.endswith(ROOT_TESTED_SUFFIXES):
                 continue
+
+        # The Control Room adapter consumes the relay's HTTP contract across the network.
+        if path == "GeecsFrameRelay/geecs_frame_relay/contract.py":
+            legs.add("GeecsControlRoom")
+            reasons.append(f"{path}: browser frame contract — Control Room leg")
 
         if path.endswith(THEME_GUARDED_SUFFIXES) or path in THEME_GUARDED_FILES:
             legs.add("GeecsWebTheme")

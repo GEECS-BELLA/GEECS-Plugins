@@ -1,7 +1,7 @@
 """HomeLayout — the Control Room's launcher as a file: screens by area, device pages by family, named links.
 
 ``<experiment>/home.yaml`` in the configs repository, read by GeecsControlRoom's
-home page (``Planning/operator_surfaces.md`` §4). It names what the launcher
+home page. It names what the launcher
 offers and in what order, never where a service lives: the scanner, portal,
 logbook and config-editor URLs are the deployment's settings, so a link here
 is a word, not a URL. Whether a named screen file exists and a named family
@@ -22,7 +22,7 @@ from geecs_schemas.epics.family import TemplateName
 HOME_LAYOUT_FILENAME = "home.yaml"
 
 #: The services the launcher may link to; each URL is a deployment setting.
-HomeLink = Literal["scanner", "portal", "logbook", "config_editor"]
+HomeLink = Literal["scanner", "portal", "logbook", "config_editor", "transport"]
 
 #: A screen file's stem in the screens folder (the renderer's ``/screens/{name}``).
 ScreenName = Annotated[str, Field(pattern=r"^[\w-]+$")]

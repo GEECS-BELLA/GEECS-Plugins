@@ -93,7 +93,7 @@ Run defaults; queue-item arguments may override the iteration and shot budgets.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `on_finish` | `'best' \| 'hold'` | no | 'best' | Move to the best feasible observation, or hold; no best restores initial positions. Relative pseudos always restore on unstage. |
+| `on_finish` | `'best' \| 'hold'` | no | 'best' | Move to the best feasible observation, or hold; no best restores initial positions, except an open-loop settable, left at its last command. Relative pseudos always restore on unstage. |
 | `seed_dumps` | `list[str]` | no | empty | Previous xopt_dump.yaml files; relative paths resolve beside this config. |
 | `shots_per_step` | `int` | no | 5 | Successful strict acquisitions per iteration. |
 | `max_iterations` | `int (optional)` | no | None | Iteration limit; required here or in the submitted plan arguments. |
@@ -352,7 +352,7 @@ One device variable set during a state transition.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `device` | `str` | yes | — | The device to write to, e.g. 'U_DG645_ShotControl' or a gas-jet controller — any settable device can take part in a transition. |
-| `variable` | `str` | yes | — | Which variable on the device to set, e.g. 'Trigger.Source'. |
+| `variable` | `str` | yes | — | Which variable on the device to set, e.g. 'Trigger.Source'; on a device served by its own EPICS IOC (native_devices.yaml), one of its family's roles, e.g. 'trigger_source'. |
 | `value` | `str` | yes | — | The value to send, exactly as the device expects it — a number as text ('4.0'), a word ('on'), or a device option name ('External rising edges'). |
 
 ### ShotGateSpec
@@ -583,7 +583,7 @@ The experiment's archive-set exceptions and sampling defaults.
 |---|---|---|---|---|
 | `schema_version` | `int` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
 | `exclude` | `list[str]` | no | empty | *Tier: maintainer.* fnmatch globs over full lowercase PV names that the derived rule would include but this experiment does not archive. |
-| `include` | `list[str]` | no | empty | *Tier: maintainer.* Full PV names to archive beyond what the rule derives (e.g. a gateway diagnostic such as 'undulator:cagateway:uptime'). Listed PVs are never paused by onboarding; 'exclude' does not apply to them. |
+| `include` | `list[str]` | no | empty | *Tier: maintainer.* Full PV names to archive beyond what the rule derives: a gateway diagnostic such as 'undulator:cagateway:uptime', or a record of a native IOC no registry describes, such as a live analysis's 'undulator:bcaveict_charge:charge_pC_RBV'. Listed PVs are never paused by onboarding; 'exclude' does not apply to them. |
 | `include_setpoints` | `bool` | no | True | *Tier: maintainer.* Archive the ':SP' setpoint PV of every settable variable. They change only on puts and carry the operator's intent and the refused-write alarm history. |
 | `include_status` | `bool` | no | True | *Tier: maintainer.* Archive every device's 'connected' status PV (state changes only) and the gateway's own heartbeat and devices_connected. |
 | `include_derived` | `bool` | no | True | *Tier: maintainer.* Archive the gateway's derived channels declared in the experiment's gateway/derived_channels.yaml. |
@@ -682,7 +682,7 @@ The experiment's devices served by native EPICS IOCs, by GEECS device name.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `schema_version` | `1` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
-| `devices` | `dict[str, AravisCamera \| ArrayDetector \| EpicsMotor \| SetpointDevice \| Witness]` | no | empty | GEECS device name (e.g. 'UC_ExampleCam') → its kind and settings. The IOC serves it under the derived prefix '<experiment>:<device>:'; the device must not also be enabled in the GEECS DB. |
+| `devices` | `dict[str, AravisCamera \| ArrayDetector \| EpicsMotor \| SetpointDevice \| Sensor \| Witness]` | no | empty | GEECS device name (e.g. 'UC_ExampleCam') → its kind and settings. The IOC serves it under the derived prefix '<experiment>:<device>:'; the device must not also be enabled in the GEECS DB. |
 
 Example:
 
@@ -706,6 +706,9 @@ devices:
   U_ExampleSupply: {kind: setpoint_device,
                     settables: {current: {timeout: 10}},
                     readbacks: [voltage], status: [fault, interlock]}
+  # A sensor: a read-only device's readbacks, one row column each; nothing
+  # written (no scan axis). Each must be a numeric readback of its family.
+  U_ExampleProbe: {kind: sensor, template: ls455, readbacks: [rawfield, field]}
   # A witness: the hardware count of one trigger domain's edges (Counter1Counts),
   # recorded in every strict row; at most one per domain.
   U_ExampleWitness: {kind: witness, counter: Counter1, domain: main}
@@ -720,7 +723,7 @@ A GigE Vision camera behind ADAravis, writing HDF5 through its IOC's own file pl
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'aravis_camera'` | yes | — | Device kind: 'aravis_camera' (an areaDetector ADAravis camera). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `trigger_source` | `'line0' \| 'line1' \| 'software'` | yes | — | Where each frame comes from. 'line0' / 'line1': the camera's hardware input on that line (a Basler's opto-isolated input is Line1, a FLIR Blackfly's Line0), wired to a timing-system output gated by the trigger box; the line must be one of the camera's own TriggerSource choices. 'software': the scan worker presses the camera's software trigger at each shot (exposed when the worker says go, not when the laser fires). |
 
 ### ArrayDetector
@@ -730,7 +733,7 @@ A scope or spectrometer behind its contract's areaDetector chain (``NATIVE_DEVIC
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'array_detector'` | yes | — | Device kind: 'array_detector' (a scope or spectrometer behind its contract's areaDetector chain). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `trigger_source` | `'external' \| 'free_run'` | yes | — | Where each capture comes from. 'external': an edge at the device's trigger input (the scope contract's TriggerMode Normal, the spectrometer contract's External), wired to a timing-system output gated by the trigger box, as a camera's line is. 'free_run': the device captures on its own clock, answering no edge (the scope contract's Free run, the spectrometer's Internal, the simulator), so a capture is matched to a row by its stamp alone; the scan worker admits it in fly runs only (a strict run is trigger-gated). The worker builds the scope_contract template (a spectrometer_contract entry refuses its environment until built); readers on an older schema refuse the whole file. |
 
 ### EpicsMotor
@@ -740,8 +743,9 @@ A positioner: one device, one EPICS motor record per axis.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'epics_motor'` | yes | — | Device kind: 'epics_motor' (EPICS motor records, one per axis). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `axes` | `list[str]` | yes | — | The axes, as the motor record names under the device's prefix (e.g. ['x', 'y', 'z'] for '<experiment>:<device>:x' …). Each is a scan axis 'Device:axis'. The record owns the axis's limits, units and deadband. |
+| `aliases` | `dict[str, str]` | no | empty | Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. Spaces and punctuation are fine; at most 40 characters, none of them a control or invisible character (a tab, a newline, a non-breaking or zero-width space). |
 
 ### SetpointDevice
 
@@ -750,18 +754,31 @@ A setpoint device: a supply's plain records (``NATIVE_DEVICES.md`` §8).
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'setpoint_device'` | yes | — | Device kind: 'setpoint_device' (a supply's plain records: setpoint, readback, status bits). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
-| `settables` | `dict[str, SetpointSettable]` | yes | — | The settables, by readback record name under the device's prefix (e.g. {'current': {timeout: 10}} for '<experiment>:<device>:current', written at the family's setpoint role for it, 'current:SP', and confirmed within the IOC's set tolerance, 'current:TOL'). Each must be a readback the family writes through a setpoint role with a 'tolerance_by'. Each is a scan axis 'Device:record' and a setup's set target. |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `settables` | `dict[str, SetpointSettable]` | yes | — | The settables, by readback record name under the device's prefix (e.g. {'current': {timeout: 10}} for '<experiment>:<device>:current', written at the family's setpoint role for it, 'current:SP', and confirmed within the IOC's set tolerance, 'current:TOL'). Each must be a readback the family writes through a setpoint role with a 'tolerance_by', or, open loop (confirm: none), a setpoint record the family reads back in no way (e.g. {'Ao2': {confirm: none, settle: 1}}). Each is a scan axis 'Device:record' and a setup's set target. |
 | `readbacks` | `list[str]` | no | empty | Further numeric readback records, read into each row beside the settables' own (e.g. ['voltage']). |
 | `status` | `list[str]` | no | empty | Status bits, two-state records that read 1 when tripped (e.g. ['fault', 'interlock']): a set is refused while one reads 1 and fails if one rises while it waits. |
+| `aliases` | `dict[str, str]` | no | empty | Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. Spaces and punctuation are fine; at most 40 characters, none of them a control or invisible character (a tab, a newline, a non-breaking or zero-width space). |
 
 ### SetpointSettable
 
-One settable of a setpoint device: how long a scan waits for its readback.
+One settable of a setpoint device: how a scan knows a set arrived.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `timeout` | `float` | no | 10.0 | Seconds the scan worker waits for the readback to arrive within the IOC's set tolerance after the write, before the set fails: the client's patience, not a device fact. Size it for the slowest ramp plus the readback's scan period. The tolerance itself is the IOC's record (the family's tolerance_by role, e.g. current:TOL), never written here. |
+| `timeout` | `float` | no | 10.0 | Seconds the scan worker waits for the readback to arrive within the IOC's set tolerance after the write, before the set fails: the client's patience, not a device fact. Size it for the slowest ramp plus the readback's scan period. The tolerance itself is the IOC's record (the family's tolerance_by role, e.g. current:TOL), never written here. On an open-loop settable it bounds the put alone. |
+| `confirm` | `'readback' \| 'none'` | no | 'readback' | How a set is known to have arrived: 'readback' (the default: the readback within the IOC's set tolerance) or 'none' (open loop: the put, then 'settle' seconds). 'none' is allowed only on a record the family writes with no readback (a DAQ's analog output): a settable that has one is confirmed. |
+| `settle` | `float (optional)` | no | None | Open loop only, and required there: seconds the scan waits after an accepted write before going on, the time the driven hardware takes to follow (e.g. a pressure controller's ~1 s). 0 says no wait. |
+
+### Sensor
+
+A sensor: a read-only device's plain readbacks, recorded in every row (a gaussmeter's field).
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `kind` | `'sensor'` | yes | — | Device kind: 'sensor' (a read-only device's readbacks, one row column each; nothing written). |
+| `template` | `str` | yes | — | The family file the device instantiates, a sensor family (e.g. 'ls455') or a wavefront sensor's ('wfs_contract'). Required: the kind has no default family. A device also in panel_devices.yaml names the same family there. |
+| `readbacks` | `list[str]` | yes | — | The numeric readback records read into each row, by record name under the device's prefix (e.g. ['rawfield', 'field'] for '<experiment>:<device>:rawfield' …). Each must be a numeric readback role of the family. |
 
 ### Witness
 
@@ -770,7 +787,7 @@ A trigger domain's witness: a hardware count of its edges, the count's stamp, an
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `kind` | `'witness'` | yes | — | Device kind: 'witness' (a counter of a trigger domain's edges). |
-| `template` | `str (optional)` | no | None | The family file the device instantiates, one of its kind's; absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
+| `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `counter` | `str` | no | 'Counter1' | The counter record's name stem under the device's prefix: the count is '<counter>Counts'. It must be the family's count record. |
 | `domain` | `str` | no | 'main' | The trigger domain it counts (a plain word): the edges every synchronous device of that domain sees. One witness per domain; strict runs record the 'main' domain's. |
 
@@ -786,9 +803,9 @@ The records of one IOC record template, by role: what every device of the family
 |---|---|---|---|---|
 | `schema_version` | `1` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
 | `template` | `str` | yes | — | The record template's name (the file's stem), e.g. 'motor_record'. |
-| `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'witness'` | yes | — | The native-device kind whose devices instantiate the template. |
+| `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'sensor' \| 'witness' \| 'live_analysis' \| 'live_wavefront' \| 'live_frog' \| 'feedback_loop' \| 'wavefront_sensor'` | yes | — | The native-device kind whose devices instantiate the template; 'live_analysis', 'live_wavefront', 'live_frog', 'feedback_loop' and 'wavefront_sensor' are kinds of a panel device only. |
 | `description` | `str` | yes | — | One line: what the template is and where it comes from. |
-| `per_axis` | `bool` | no | False | The records repeat per axis (the motor record): every suffix is under '<prefix><axis>' for each axis the device names. |
+| `per_axis` | `bool` | no | False | The records repeat per axis (the motor record): every suffix is under '<prefix><axis>' for each axis the device names, but a role marked shared, which is the device's own, at the prefix. |
 | `roles` | `list[Role]` | yes | — | The template's records, by role, in the page's order. |
 | `actions` | `dict[str, FamilyAction]` | no | empty | The page's actions and the roles each writes; a device may permit a subset. When there are actions, every writable role belongs to one. Empty: every writable role is its own permission. |
 | `panel` | `Panel (optional)` | no | None | How the kind's device page lays the roles out (the rail's groups, the readings strip); absent: the page's own default. |
@@ -846,6 +863,7 @@ One record of the template, by what it does for a page.
 | `fault` | `bool` | no | False | A bit that reads 1 when tripped: any tripped fault makes the device 'failed'. |
 | `axis_of` | `list[str] (optional)` | no | None | On an array: the array role (or the list of them) this one is the x axis of, one value per sample of each of its channels (a scope's time axis beside its capture, a spectrometer's wavelengths beside its raw and its processed spectrum). A single name is read as a list of one. All are arrays; an array has one axis at most, and an axis is no array's trace. |
 | `channels_by` | `str (optional)` | no | None | On an array of several channels: the readback that counts them. The array is then [channels, samples], channels fastest (a scope's ARR capture, a disabled channel NaN). Absent: one channel. |
+| `shared` | `bool` | no | False | In a per-axis family: the device's one record, read at '<prefix><suffix>' and not under each axis (a loop's mode beside each axis's setpoint). It takes no axis in a binding, a put or a step. A shared role links only to shared roles. A per-axis role's fresh_by and computed_by may name a shared one (an axis's value judged by the device's one counter); its readback, settled_by and tolerance_by may not: a page reads those beside the control, on its axis. |
 | `read` | `'monitor' \| 'on_request' \| 'once' \| 'never' (optional)` | no | None | How the bridge reads it, when not the type's own: monitored (scalars), on request (arrays), once (the image's URL, or a constant record such as a camera's FullScale or a supply's set tolerance: read, never judged), never (a command's record, or an array the bridge never reads because a route of its own serves it: a camera's raw frame). |
 
 ### FamilyAction
@@ -949,6 +967,9 @@ One device's panel data: its family and what differs from it on this device.
 | `hazard` | `list[str]` | no | empty | Writable roles that need the hazard confirm on this device, beyond the family's own (one stage's move). |
 | `archive` | `list[str]` | no | empty | Roles the archiver takes on this device beyond the family's own. |
 | `no_archive` | `list[str]` | no | empty | Roles the family archives that the archiver leaves out on this device (a readback too noisy to keep); the page still shows them. |
+| `camera` | `str (optional)` | no | None | A feedback loop's, a live wavefront's or a live FROG's alone: the GEECS name of the camera its page shows. On a loop, the camera whose raw frame is drawn with the loop's measured position and target on it (the loop's first two axes are the frame's x and y, in raw pixels), for a loop whose sensor is a live analysis of that camera. On a live wavefront, the sensor's own camera: its raw spots and its acquisition controls. On a live FROG, the camera of the trace it reads. Absent: the page draws neither. |
+| `beam_camera` | `str (optional)` | no | None | A live FROG's alone: the GEECS name of the GRENOUILLE's other camera, which sees the beam. Absent: the page draws the trace's camera only. |
+| `analysis` | `str (optional)` | no | None | A feedback loop's alone: the GEECS name of the live analysis whose values the loop steers on, a device of this file whose family is a live analysis. The loop's page shows that analysis beside the loop (its health, its recipe, its values, the steps running), read only. Absent: the page shows no analysis. |
 | `ioc` | `str (optional)` | no | None | The IOC serving the device, as its host's compose file names it (IOC_NAME, e.g. 'adtest-cam1'): the archiver keeps that IOC's devIocStats heartbeat. Absent: no heartbeat for it. |
 
 ## `operator_policy`
@@ -1151,7 +1172,7 @@ The launcher: screens by area, device pages by family, the named links.
 | `schema_version` | `1` | no | 1 | Format version. Leave at 1. |
 | `areas` | `list[Area]` | no | [] | Screens grouped by area, in order. |
 | `device_pages` | `list[DevicePages]` | no | [] | Device-page entries, each with a device picker. |
-| `links` | `list['scanner' \| 'portal' \| 'logbook' \| 'config_editor']` | no | [] | Services to link to, in order; their URLs are settings. |
+| `links` | `list['scanner' \| 'portal' \| 'logbook' \| 'config_editor' \| 'transport']` | no | [] | Services to link to, in order; their URLs are settings. |
 
 Example:
 
@@ -1442,6 +1463,7 @@ Frames are camera images (2D).
 | `folder` | `str (optional)` | no | None | Data subfolder under scans/ScanNNN/ when it differs from the device (stitched or post-processed outputs in a sibling folder), or analysis:<folder> to read the per-shot files an earlier analysis wrote under analysis/ScanNNN/<folder>/ (analysis:<folder>/<series> when the folder holds several). |
 | `file_tail` | `str (optional)` | no | None | Filename suffix that identifies this device's files ('.png', '.txt', '_postprocessed.tsv'); unset uses the kind's default. |
 | `format` | `'per_shot_files' \| 'device_hdf5' (optional)` | no | None | 'device_hdf5' reads the per-device frame stack the PVA gateway's file plugin writes; a camera falls back to per-shot files when no stack can be mapped, a 'pva_stack' trace does not. |
+| `sensor_offset` | `bool` | no | False | Place each frame where its capture stack says it sits on the sensor (areaDetector's NDArrayDimOffset: the driver's MinX, MinY), so the frame's coordinates, an axis-unit roi and a measure's pixel coordinates are the sensor's whatever the camera's crop. Needs format device_hdf5 and a host that reads the scan's stack (a scan run, or a preview of a scan); any other host refuses the recipe. The origin is the selected frames': a stack's recorded offset (none recorded: 0, 0); per-shot files in a folder with no stack, (0, 0); per-shot files the run fell back to beside a stack are refused. The analysis allows only the steps that keep sensor coordinates (levels, clips, gaussian, median, object_filter, and roi and circular_mask in units: axis) and the measures that read the frame's coordinates (magspec_columns, none). Near the crop's edge a filter sees the edge, as on any crop. |
 
 ### LineInput
 
@@ -1461,6 +1483,7 @@ Frames are traces (1D): how one file is read and scaled.
 | `label` | `str` | no | '' | What the trace is (the y-axis label). |
 | `storage_dtype` | `'float32' \| 'float64'` | no | 'float32' | Precision of the stored processed trace; statistics are taken from the stored values, so this rounds them too. |
 | `siblings` | `list[str] (optional)` | no | None | Stitch: data folders of other devices whose same-shot traces are joined to this input's and sorted by x before processing (the segments of a multi-camera spectrometer). A shot missing from a sibling is stitched without it. |
+| `stitch_at` | `list[float] (optional)` | no | None | Stitch cuts in the files' own x (before x_scale), one per sibling, increasing: the input's trace and its siblings, in the order listed, are the segments from low x to high, and each keeps only its own window — the first x < stitch_at[0], the k-th stitch_at[k-1] <= x < stitch_at[k], the last x >= its cut — so where two cameras overlap only one is kept. Unset joins every sample of every segment. |
 
 ### Data1DLoading
 
@@ -1807,7 +1830,7 @@ book: scans                      # or ops: the operations log, day-level only
 scan: 12                         # omit both scan and after for a day-level entry
 author: S. Barber
 tags: [jet]                      # parsed from the body's #jet at save
-kind: note                       # agent_analysis / agent_draft are born as drafts
+kind: note                       # or agent_analysis / agent_draft: written by an agent
 status: kept
 template: scan_note
 body_md: |

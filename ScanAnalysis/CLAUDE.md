@@ -1,15 +1,18 @@
 # ScanAnalysis — Developer Context for Claude
 
-Post-scan analysis framework. Explicit portal and Python runs execute configurable
-image/1D analyzers. LiveWatch and Google Docs uploads are retired; the
-analysis worker's watch (below) analyses a day's new scans only once an
-operator starts one.
+Post-scan analysis framework: the post-scan runner of GEECS-Analysis' one
+recipe (`docs/analysis/core.md`; the other runners are the portal preview,
+GeecsLiveAnalysis and GeecsBluesky's optimizer). Explicit portal and Python
+runs execute recipes over completed scans. LiveWatch and Google Docs uploads
+are retired; the analysis worker's watch (below) analyses a day's new scans
+only once an operator starts one.
 
 ## Package Layout
 
 ```
 scan_analysis/
   base.py                          # ScanAnalyzer abstract base class (the contract CoreScanAnalyzer and the .himg jobs honour)
+  core_recipe.py                   # ScanRecipe: the one host-side view of a recipe (source, runner, planner, sink)
   core_inputs.py                   # core compilation + loaded file-background and table bindings + services
   core_services.py                 # the services a measure names (the FROG retriever, the WaveKit engine), built from config.ini + the scan's stack
   core_backgrounds.py              # scan backgrounds: exact strip-wise per-pixel statistics over a scan's frames, cached
@@ -20,6 +23,7 @@ scan_analysis/
   core_sink.py                     # legacy-named HDF5/PNG product writes under analysis/ScanNNN (+ parse_output_filename, their inverse); draw_product / draw_summary; per-shot sidecar tables beside the raw file; sibling outputs (magspec -interp/-interpSpec) beside the device folder; ShotStore (a measure's per-scan HDF5 of every shot's frame + extras); analysis images (a measure's per-shot images under analysis/ScanNNN/<output><suffix>/: a PNG per shot, or one stack for a stack source — which analysis_outputs does not read yet); analysis tables (a measure's per-shot text tables there, `Scan{NNN}_<folder>_<shot>.txt`, which it does read)
   core_preview.py                  # the portal's previews of an unsaved recipe through the run's own calls (frame; a summary's layout over a few shots)
   core_analyzer.py                 # CoreScanAnalyzer: the one analysis route behind the ScanAnalyzer contract
+  recipe_record.py                 # RunRecord: the history of what ran, one JSON per run (recipe, commits, outcome, shots and files written)
   route_compare.py                 # snapshot + compare two analysis trees (one equality rule); goldens on disk
   task_queue.py                    # Task claiming, heartbeat, YAML status system (run_task: one task)
   worker/                          # the analysis worker's job runner: jobs.py (Worker, a job = a group over a
@@ -32,7 +36,7 @@ scan_analysis/
                                    #   ResolvedDiagnosticConfig (the models: geecs_schemas.analysis)
   services/                        # the vendor launchers core_services builds (moved from the retired ImageAnalysis):
                                    #   frog_dll_retrieval.py + _frog_dll_worker.py (FrogDllRetrieval, Kane's 32-bit FROG.dll),
-                                   #   haso_wavekit.py + _wavekit_worker.py (HasoWaveKit, WaveKit), wavekit_doctor.py (geecs-wavekit-doctor)
+                                   #   wavekit_doctor.py (geecs-wavekit-doctor); the WaveKit engine itself is geecs_data_utils.wavekit, shared with the live wavefront
   tools/
     spectral_interferometry.py     # one-file command: read a spectrum (data-utils' reader), run the core's
                                    #   spectral interferometry, print JSON / save the figure where told (never beside the data)
@@ -122,7 +126,13 @@ the input folder's suffix, so its own timestamp column joins its own files
 (the legacy stitcher's filename swap finds nothing on native timestamp
 names) — and `load` returns the input's trace joined with each sibling's
 same-shot trace, sorted by x with the legacy sort. A shot or folder a
-sibling lacks is stitched without it, with a warning. The stitched TSVs
+sibling lacks is stitched without it, with a warning. With `input.stitch_at`
+(the document's `stitch_cuts`: one cut per sibling in the files' own x,
+before `x_scale`; the segments in authored
+order from low x to high) each segment keeps only its half-open window
+(`core_source.stitch_window`; a sample at a cut is the higher segment's)
+before the join, so an overlap is cut rather than interleaved; a missing
+segment leaves a gap and the others' windows as they were. The stitched TSVs
 the legacy analyzer wrote into the scan folder are dropped on this route
 (owner ruling 2026-09-27); the processed trace is saved under `analysis/`.
 A joined trace is unevenly spaced, so its `rms`/`fwhm` are measured over x
@@ -268,7 +278,7 @@ serial one at 0 ulp. Every run also counts what it did into a fresh
 `run_analysis` resets it to `None` first, so an early return leaves none):
 units attempted, succeeded and failed, shots that failed to load, NaN
 values, product writes that did not land (`SavedProducts.failed`, a per-shot
-table, sibling output or shot store), scalar writes that did not land (the
+table, sibling output, shot store or run record), scalar writes that did not land (the
 sidecar, a refused s-file merge) and fold errors. The rule a host applies
 lives beside the counts: `RunOutcome.verdict()` says `no_data` (no unit
 attempted), `failed` (none succeeded) or `done`, degraded when any of
@@ -433,7 +443,11 @@ AnalysisRecipe                    # One YAML per diagnostic (schema_version 3)
                                   #   ("device_hdf5" opts in to the capture
                                   #   frame stack; a camera falls back to
                                   #   per-shot files, a "pva_stack" line does
-                                  #   not and records no_data), a line's
+                                  #   not and records no_data), a camera's
+                                  #   sensor_offset (frames placed at the
+                                  #   stack's recorded crop offset, bound
+                                  #   by core_inputs.sensor_placed to the
+                                  #   frames the source selected), a line's
                                   #   loading / scales / units / siblings
   inputs: {name: FrameInput}      # frames/tables the host loads and binds:
                                   #   path | from_scan | table
@@ -642,6 +656,44 @@ its declared column names as the targets too: it computes every shot, so a
 value now NaN (a condition now unknown) replaces the old cell. A caller
 passing no targets keeps the old-cell-wins merge.
 
+## The run records
+
+Every recipe run and scalar-columns job that changes anything writes its own
+`analysis/ScanNNN/ScanNNN_<id>_recipe_<run id>.json` beside the scalar
+sidecar (`recipe_record.py`, whose docstring is the format). It is a history
+of what ran: results stay overwritable, records are only ever added. No run
+touches another's file and there is no "latest" pointer: one analyzer's names
+sort by start time.
+
+- **Contents**: the recipe as validated and its steps and measure as compiled
+  (registry defaults included), the GEECS-Plugins commit (read at import, so
+  a pull under a running service does not lend its commit to loaded code),
+  the configs tree's commit, the outcome, the shots written and blanked, the
+  columns, whether the s-file merge landed, and the output files. An engine
+  that reads a file no repository holds names it through
+  `files_read(measure)`: WaveKit's sensor `.dat`, recorded by name and sha256,
+  never copied because it is also the licence.
+- **What made a value**: the newest record (by `started`), of any analyzer, with `sfile`
+  `written`, that column, and that shot written or blanked. Never file times:
+  every analyzer rewrites the s-file.
+- **Lifecycle**: on disk as `in_progress` before the run's first change, then
+  replaced whole (temporary file, rename) by its own later versions: before
+  and after the scalars, and at the end. A run that changes nothing leaves
+  none; one whose every unit failed after loading blanks cells, so it does.
+  A save that fails leaves the last version that landed; if that was the
+  final one, a recipe run is degraded.
+- **Outputs**: the sinks name each file to the record as its write begins
+  (their `wrote` argument), so an error partway hides none; in
+  a failed or degraded run a listed file may be partial or unchanged.
+- **Not covered**: records from overlapping runs that write the same columns
+  or files are ordered by start, not by who wrote last. A run killed among
+  its units may have written per-shot files its record does not list. A
+  scalar job's removal of its old labels file is not listed. The cached scan background is an input, not an output.
+  A HASO sensor's `.lift`
+  file is not recorded, only its `.dat`. Uncommitted edits in either checkout do not show, inputs outside the
+  configs tree are known by path, and a run's environment (numpy, WaveKit,
+  Wine) is not recorded. Nothing reads the records back yet.
+
 ## Product output names are a consumed contract
 
 The sink's product names (`core_sink.save_products`: `{device}_{bin}_processed*`,
@@ -656,8 +708,8 @@ Change a name and its parser together;
 
 LiveWatchGUI, LiveTaskRunner and Google Docs uploads were removed in 1.26.0.
 The group loader and explicit task queue remain.
-Existing `gdoc_slot` and `upload_to_scanlog` fields validate but have no effect;
-a save keeps the authored values.
+A group's `upload_to_scanlog` field validates but has no effect; a save keeps
+the authored value.
 ScanAnalysis has no LogMaker, watchdog or Qt dependency.
 
 ## Key Design Decisions

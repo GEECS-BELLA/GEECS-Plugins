@@ -7,7 +7,10 @@ saying what it means fails here rather than landing undocumented.
 
 from __future__ import annotations
 
+from typing import Optional, get_args
+
 import pytest
+from pydantic import BaseModel
 
 import geecs_analysis.specs  # noqa: F401 -- registers the builtin steps and measures
 from geecs_analysis.recipe import RECIPE_REFERENCE_URL, recipe_schema
@@ -21,20 +24,24 @@ MEASURES = [item.spec for item in measure_definitions()]
 
 
 def _option_variants(spec):
-    """The spec at its defaults, plus once per boolean option switched on
-    and once per optional input key set (``frog_ptycho``'s ``transfer``).
+    """The spec at its defaults, plus once per boolean option switched on,
+    once per optional name set (magspec_columns' ``current_column``,
+    ``frog_ptycho``'s ``transfer``) and once per optional block of
+    parameters given (beam's ``expect``).
 
     ``model_construct`` skips validation so a spec with a required field
     (haso's ``sensor_config``) still lists its keys.
     """
-    from typing import Optional
-
     yield spec.model_construct()
     for name, field in spec.model_fields.items():
         if field.annotation is bool:
             yield spec.model_construct(**{name: True})
-        elif field.annotation == Optional[str]:
-            yield spec.model_construct(**{name: "key"})
+        elif field.annotation == Optional[str] and field.default is None:
+            yield spec.model_construct(**{name: "set"})
+        elif field.default is None:
+            for block in get_args(field.annotation):
+                if isinstance(block, type) and issubclass(block, BaseModel):
+                    yield spec.model_construct(**{name: block.model_construct()})
 
 
 @pytest.mark.parametrize("spec", MEASURES, ids=lambda s: s.__name__)

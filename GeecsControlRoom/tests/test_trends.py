@@ -26,13 +26,17 @@ _NS = 1_000_000_000
 
 
 def _device(family: str, omit: tuple[str, ...] = ()) -> dict[str, Any]:
-    """A device as the module's route serves it: every role of ``family`` under ``bench:x:``."""
+    """A device as the module's route serves it: every role of ``family`` under ``bench:x:``; a per-axis family (the loop) with one axis, ``z``, its shared roles with none."""
+    from geecs_schemas import role_pv, role_places
+
+    found = load_families()[family]
+    axes = ["z"] if found.per_axis else []
     roles = [
-        {"role": r.name, "axis": None, "label": r.label, "type": r.type, "pv": f"bench:x:{r.suffix}",
-         "writePv": f"bench:x:{r.write_suffix}" if r.writable else None, "read": r.read_mode}
-        for r in load_families()[family].roles if r.name not in omit
+        {"role": r.name, "axis": axis, "shared": r.shared, "label": r.label, "type": r.type, "pv": role_pv("bench:x:", axis, r),
+         "writePv": role_pv("bench:x:", axis, r, write=True) if r.writable else None, "read": r.read_mode}
+        for axis, r in role_places(list(found.roles), axes) if r.name not in omit
     ]  # fmt: skip
-    return {"name": "x", "family": family, "state": "live", "heartbeat": "live", "axes": [], "roles": roles}  # fmt: skip
+    return {"name": "x", "family": family, "state": "live", "heartbeat": "live", "axes": axes, "roles": roles}  # fmt: skip
 
 
 class Vole:
@@ -77,19 +81,28 @@ def _sample(t_ns: int, value: Any, severity: str = "NONE") -> dict:
 
 
 def test_a_family_with_trends_draws_a_host_per_trend_and_loads_plotly(settings: Settings) -> None:  # fmt: skip
-    html = _room(settings, _device("loop_contract"), Vole()).get("/device/supply/x").text  # fmt: skip
+    html = _room(settings, _device("loop_contract"), Vole()).get("/device/loop/x").text  # fmt: skip
     hosts = re.findall(r'<article class="panel plot-panel trend" data-trend="([^"]*)"><header><span class="eyebrow">([^<]*)<', html)  # fmt: skip
-    assert [title for _, title in hosts] == ["Value", "Actuator"]
+    assert [title for _, title in hosts] == [
+        "Value · z",
+        "Averaged error · z",
+        "Actuator · z",
+    ]  # a loop's page: a plot an axis
     lines = [json.loads(roles.replace("&#34;", '"')) for roles, _ in hosts]
-    assert [[r["role"] for r in t] for t in lines] == [["value_display", "setpoint_display"], ["actuator", "target"]]  # fmt: skip
-    assert lines[1][0] == {"role": "actuator", "label": "actuator", "units": "", "type": "readback"}  # fmt: skip
+    assert [[r["role"] for r in t] for t in lines] == [["value_display", "setpoint_display", "mean_display"], ["mean_error"], ["actuator", "target"]]  # fmt: skip
+    assert lines[2][0] == {"role": "actuator", "label": "actuator", "units": "", "type": "readback"}  # fmt: skip
     assert 'data-trends-url="/api/devices/x/trends"' in html
-    assert html.count('class="trend-plot"') == 2
+    assert html.count('class="trend-plot"') == 3
     # the viewer's window: the choices, the default pressed
     pressed = re.findall(r'data-window="(\d+)" aria-pressed="(\w+)">([^<]*)<', html)
-    assert pressed == [("10", "false", "10 s"), ("30", "false", "30 s"), ("120", "false", "2 min"), ("600", "true", "10 min"), ("3600", "false", "1 h")]  # fmt: skip
-    # under the readings, in the pane
-    assert html.index('class="grid tight readings"') < html.index('class="trends"')
+    assert pressed == [
+        ("10", "false", "10 s"),
+        ("30", "false", "30 s"),
+        ("120", "false", "2 min"),
+        ("600", "true", "10 min"),
+        ("3600", "false", "1 h"),
+    ]
+    assert 'data-trends-url="/api/devices/x/trends" data-axis="z"' in html
     for script in ("/theme/plot.js", "/static/trend_rules.js", "/static/trend.js"):
         assert f'src="{script}"' in html
     assert len(re.findall(r"/theme/plotly-cartesian-[0-9.]+\.min\.js", html)) == 1
@@ -104,7 +117,7 @@ def test_a_family_without_trends_draws_none_and_loads_no_plotly(settings: Settin
 
 def test_a_trend_is_drawn_with_the_roles_the_device_serves() -> None:
     family = load_families()["loop_contract"]
-    specs = {r.name: {"label": r.label, "units": "mm" if r.name == "target" else None, "type": r.type} for r in family.roles if r.name not in ("actuator", "value_display", "setpoint_display")}  # fmt: skip
+    specs = {r.name: {"label": r.label, "units": "mm" if r.name == "target" else None, "type": r.type} for r in family.roles if r.name not in ("actuator", "value_display", "setpoint_display", "mean_display", "mean_error")}  # fmt: skip
     # a device whose panel row omits roles (the module's route then lists none of them): their lines are left out, and a
     # trend with no role left is dropped. An engine that merely does not serve a record still lists the role, unreachable.
     assert drawn_trends(family, specs) == [{"title": "Actuator", "roles": [{"role": "target", "label": "last target", "units": "mm", "type": "readback"}]}]  # fmt: skip
@@ -130,25 +143,25 @@ def test_the_route_subscribes_each_trend_pv_and_serves_its_history(settings: Set
     now = 1_800_000_000 * _NS
     monkeypatch.setattr(trends.time, "time_ns", lambda: now)
     vole = Vole({
-        "bench:x:ValueDisplay_RBV": [_sample(now - 2 * _NS, 1.5), _sample(now - 3 * _NS, 1.25), _sample(now - _NS, None), {"value": 9}],
-        "bench:x:Actuator_RBV": [_sample(now - _NS, None, "INVALID"), _sample(now - 2 * _NS, True), _sample(now - 3 * _NS, "moving"), _sample(now - 4 * _NS, 7)],
+        "bench:x:z:ValueDisplay_RBV": [_sample(now - 2 * _NS, 1.5), _sample(now - 3 * _NS, 1.25), _sample(now - _NS, None), {"value": 9}],
+        "bench:x:z:Actuator_RBV": [_sample(now - _NS, None, "INVALID"), _sample(now - 2 * _NS, True), _sample(now - 3 * _NS, "moving"), _sample(now - 4 * _NS, 7)],
     })  # fmt: skip
-    r = _room(settings, _device("loop_contract"), vole).get("/api/devices/x/trends?seconds=120")  # fmt: skip
+    r = _room(settings, _device("loop_contract"), vole).get("/api/devices/x/trends?axis=z&seconds=120")  # fmt: skip
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     body = r.json()
     ms = now / 1e6
     assert (body["device"], body["to"], body["from"], body["now"]) == ("x", ms, ms - 120_000, ms)  # fmt: skip
-    assert set(body["roles"]) == {"value_display", "setpoint_display", "actuator", "target"}  # fmt: skip
+    assert set(body["roles"]) == {"value_display", "setpoint_display", "mean_display", "mean_error", "actuator", "target"}  # fmt: skip
     # oldest first, in milliseconds; an undefined record's null is a gap, and a sample without a time is dropped
-    assert body["roles"]["value_display"] == {"pv": "bench:x:ValueDisplay_RBV", "state": "history", "why": None, "samples": [[ms - 3000, 1.25], [ms - 2000, 1.5], [ms - 1000, None]]}  # fmt: skip
+    assert body["roles"]["value_display"] == {"pv": "bench:x:z:ValueDisplay_RBV", "state": "history", "why": None, "samples": [[ms - 3000, 1.25], [ms - 2000, 1.5], [ms - 1000, None]]}  # fmt: skip
     # an undefined record, a boolean and a word are no number: gaps, never zeros
     assert body["roles"]["actuator"]["samples"] == [[ms - 4000, 7.0], [ms - 3000, None], [ms - 2000, None], [ms - 1000, None]]  # fmt: skip
-    assert body["roles"]["target"] == {"pv": "bench:x:Target_RBV", "samples": [], "state": "starting", "why": "not buffered until now"}  # fmt: skip
+    assert body["roles"]["target"] == {"pv": "bench:x:z:Target_RBV", "samples": [], "state": "starting", "why": "not buffered until now"}  # fmt: skip
     # each PV subscribed, then read over the window, with the read key and nothing else
     posts = sorted(q.url.path for q in vole.asked if q.method == "POST")
-    assert posts == sorted(f"/vole/v1/pvs/subscribe/bench:x:{s}" for s in ("ValueDisplay_RBV", "SetpointDisplay_RBV", "Actuator_RBV", "Target_RBV"))  # fmt: skip
+    assert posts == sorted(f"/vole/v1/pvs/subscribe/bench:x:z:{s}" for s in ("ValueDisplay_RBV", "SetpointDisplay_RBV", "MeanDisplay_RBV", "MeanError_RBV", "Actuator_RBV", "Target_RBV"))  # fmt: skip
     gets = [q for q in vole.asked if q.method == "GET"]
-    assert len(gets) == 4 and {q.method for q in vole.asked} == {"GET", "POST"}
+    assert len(gets) == 6 and {q.method for q in vole.asked} == {"GET", "POST"}
     assert all(dict(q.url.params) == {"from": str(now - 120 * _NS), "to": str(now), "maxPoints": str(trends.MAX_POINTS)} for q in gets)  # fmt: skip
     assert all(q.headers["x-api-key"] == "read-key" and not q.content for q in vole.asked)  # fmt: skip
     for pv in {
@@ -174,9 +187,9 @@ def test_the_window_is_held_to_the_choices(settings: Settings, monkeypatch: pyte
     now = 1_800_000_000 * _NS
     monkeypatch.setattr(trends.time, "time_ns", lambda: now)
     room = _room(settings, _device("loop_contract"), Vole())
-    spans = {s: (b := room.get(f"/api/devices/x/trends?seconds={s}").json())["to"] - b["from"] for s in (0, 600, 10**9)}  # fmt: skip
+    spans = {s: (b := room.get(f"/api/devices/x/trends?axis=z&seconds={s}").json())["to"] - b["from"] for s in (0, 600, 10**9)}  # fmt: skip
     assert spans == {0: 1000, 600: 600_000, 10**9: max(WINDOWS_S) * 1000}
-    assert room.get("/api/devices/x/trends").json()["from"] == (now - DEFAULT_WINDOW_S * _NS) / 1e6  # fmt: skip
+    assert room.get("/api/devices/x/trends?axis=z").json()["from"] == (now - DEFAULT_WINDOW_S * _NS) / 1e6  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -188,23 +201,25 @@ def test_the_window_is_held_to_the_choices(settings: Settings, monkeypatch: pyte
     ],
 )  # fmt: skip
 def test_vole_silent_or_refusing_is_words_per_role_never_an_error(settings: Settings, vole: Vole, why: str) -> None:  # fmt: skip
-    r = _room(settings, _device("loop_contract"), vole).get("/api/devices/x/trends")
+    r = _room(settings, _device("loop_contract"), vole).get(
+        "/api/devices/x/trends?axis=z"
+    )
     assert r.status_code == 200
     roles = r.json()["roles"]
-    assert len(roles) == 4 and all(v["samples"] == [] and v["state"] == "failed" and v["why"].startswith(why) for v in roles.values())  # fmt: skip
+    assert len(roles) == 6 and all(v["samples"] == [] and v["state"] == "failed" and v["why"].startswith(why) for v in roles.values())  # fmt: skip
     # the history is asked whatever the subscribe said
-    assert sorted(q.method for q in vole.asked) == ["GET"] * 4 + ["POST"] * 4
+    assert sorted(q.method for q in vole.asked) == ["GET"] * 6 + ["POST"] * 6
 
 
 def test_a_refused_subscribe_never_hides_a_history_and_any_2xx_is_an_answer(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
     now = 1_800_000_000 * _NS
     monkeypatch.setattr(trends.time, "time_ns", lambda: now)
-    past = {"bench:x:Actuator_RBV": [_sample(now - _NS, 7)]}
-    refused = _room(settings, _device("loop_contract"), Vole(past, subscribe=403)).get("/api/devices/x/trends").json()["roles"]  # fmt: skip
+    past = {"bench:x:z:Actuator_RBV": [_sample(now - _NS, 7)]}
+    refused = _room(settings, _device("loop_contract"), Vole(past, subscribe=403)).get("/api/devices/x/trends?axis=z").json()["roles"]  # fmt: skip
     # another viewer's subscribe buffered it: its history is shown; the refusal is the words only where there is none
     assert (refused["actuator"]["state"], refused["actuator"]["why"], len(refused["actuator"]["samples"])) == ("history", None, 1)  # fmt: skip
     assert (refused["target"]["state"], refused["target"]["why"]) == ("failed", "Vole answered 403 to the subscribe")  # fmt: skip
-    accepted = _room(settings, _device("loop_contract"), Vole(past, subscribe=204)).get("/api/devices/x/trends").json()["roles"]  # fmt: skip
+    accepted = _room(settings, _device("loop_contract"), Vole(past, subscribe=204)).get("/api/devices/x/trends?axis=z").json()["roles"]  # fmt: skip
     assert (accepted["actuator"]["state"], accepted["target"]["state"]) == ("history", "starting")  # fmt: skip
 
 
@@ -218,7 +233,7 @@ def test_now_is_stamped_when_the_answer_is_built_after_voles_calls(settings: Set
         return (1_800_000_000 if len(calls) == 1 else 1_800_000_004) * _NS
 
     monkeypatch.setattr(trends.time, "time_ns", clock)
-    body = _room(settings, _device("loop_contract"), Vole()).get("/api/devices/x/trends").json()  # fmt: skip
+    body = _room(settings, _device("loop_contract"), Vole()).get("/api/devices/x/trends?axis=z").json()  # fmt: skip
     assert body["now"] - body["to"] == 4000
 
 
@@ -228,27 +243,35 @@ def test_an_answer_that_is_no_history_is_words(settings: Settings) -> None:
 
     module = ModuleClient("http://canopy.test", "k", transport=httpx.MockTransport(lambda q: httpx.Response(200, json=_device("loop_contract"))))  # fmt: skip
     vole = trends.VoleClient("http://canopy.test", "k", transport=httpx.MockTransport(odd))  # fmt: skip
-    r = TestClient(create_app(settings, module, vole=vole)).get("/api/devices/x/trends")
+    r = TestClient(create_app(settings, module, vole=vole)).get(
+        "/api/devices/x/trends?axis=z"
+    )
     assert {v["why"] for v in r.json()["roles"].values()} == {"Vole's answer carried no samples"}  # fmt: skip
 
 
 def test_only_the_roles_the_device_serves_are_asked(settings: Settings) -> None:
     vole = Vole()
     body = _device("loop_contract", omit=("actuator",))
-    r = _room(settings, body, vole).get("/api/devices/x/trends")
-    assert set(r.json()["roles"]) == {"value_display", "setpoint_display", "target"}
+    r = _room(settings, body, vole).get("/api/devices/x/trends?axis=z")
+    assert set(r.json()["roles"]) == {
+        "value_display",
+        "setpoint_display",
+        "mean_display",
+        "mean_error",
+        "target",
+    }
     assert not any("Actuator" in q.url.path for q in vole.asked)
 
 
 def test_a_device_without_trends_is_a_404_and_vole_is_never_asked(settings: Settings) -> None:  # fmt: skip
     vole = Vole()
-    r = _room(settings, _device("easydriver"), vole).get("/api/devices/x/trends")
+    r = _room(settings, _device("easydriver"), vole).get("/api/devices/x/trends?axis=z")
     assert r.status_code == 404 and r.json()["detail"] == "x serves no trend role"
     gateway = _device("loop_contract") | {
         "source": "gateway"
     }  # a DB device spelled like a family: no family file's trends
-    assert _room(settings, gateway, vole).get("/api/devices/x/trends").status_code == 404  # fmt: skip
-    off_roster = _room(settings, None, vole).get("/api/devices/x/trends")
+    assert _room(settings, gateway, vole).get("/api/devices/x/trends?axis=z").status_code == 404  # fmt: skip
+    off_roster = _room(settings, None, vole).get("/api/devices/x/trends?axis=z")
     assert off_roster.status_code == 404 and "not on the module's roster" in off_roster.json()["detail"]  # fmt: skip
     assert vole.asked == []
 
@@ -260,7 +283,7 @@ def test_a_silent_module_is_a_503(settings: Settings) -> None:
     module = ModuleClient("http://canopy.test", "k", transport=httpx.MockTransport(down))  # fmt: skip
     vole = Vole()
     client = trends.VoleClient("http://canopy.test", "k", transport=httpx.MockTransport(vole))  # fmt: skip
-    r = TestClient(create_app(settings, module, vole=client)).get("/api/devices/x/trends")  # fmt: skip
+    r = TestClient(create_app(settings, module, vole=client)).get("/api/devices/x/trends?axis=z")  # fmt: skip
     assert r.status_code == 503 and r.json()["code"] == "unavailable" and vole.asked == []  # fmt: skip
 
 
@@ -277,3 +300,23 @@ def test_a_per_axis_family_reads_the_axis_asked() -> None:
         assert (
             trends.trend_pvs(body, None) == {}
         )  # a per-axis role has no PV without its axis
+
+
+def test_a_shared_trend_is_the_devices_own_block_and_an_axiss_trend_its_panes(settings: Settings) -> None:  # fmt: skip
+    """A per-axis family with a trend of shared roles: asked with no axis (the device's block), never with an axis's; and the page loads the plot scripts for it alone."""
+    from geecs_schemas import FamilyFile
+
+    doc = load_families()["loop_contract"].model_dump(mode="json")
+    doc["panel"]["trends"] = [{"title": "Work", "roles": ["averages", "steps"]}]
+    family = FamilyFile.model_validate(doc)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("geecs_control_room.device_pages.load_families", lambda: {"loop_contract": family})  # fmt: skip
+        body = _device("loop_contract")
+        assert trends.trend_pvs(body, None) == {"averages": "bench:x:Averages_RBV", "steps": "bench:x:Steps_RBV"}  # fmt: skip
+        assert trends.trend_pvs(body, "z") == {}
+        html = _room(settings, body, Vole()).get("/device/loop/x").text
+    assert html.count('class="trend-plot"') == 1 and 'data-trends-url="/api/devices/x/trends">' in html  # fmt: skip
+    assert 'src="/static/trend.js"' in html
+    # the loop as it is: its trends are each axis's, so the device's own block asks for none
+    assert trends.trend_pvs(_device("loop_contract"), None) == {}
+    assert set(trends.trend_pvs(_device("loop_contract"), "z")) == {"value_display", "setpoint_display", "mean_display", "mean_error", "actuator", "target"}  # fmt: skip

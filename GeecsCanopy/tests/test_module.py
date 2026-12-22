@@ -7,9 +7,11 @@ import httpx
 import pytest
 from geecs_schemas import JournalEntry
 
-from geecs_canopy import canopy_surface
+from geecs_canopy import canopy_surface, pin
+from geecs_canopy.freshness import view
 from geecs_canopy.gates import PutRequest, put_role
 from geecs_canopy.hare import HareRefused
+from geecs_canopy.testing import POLICY as POLICY_TEXT
 from geecs_canopy.testing import live, make_env
 
 
@@ -90,6 +92,31 @@ async def test_a_computed_value_whose_flag_is_unavailable_is_unknown(env):
     assert (await roles(env, "Cam1"))[1][("cx", None)]["verdict"] == "unknown"
     env.hare.on_frame({cx: live(3.0, severity="MAJOR")})  # an alarm still outranks it
     assert (await roles(env, "Cam1"))[1][("cx", None)]["verdict"] == "error"
+
+
+async def test_alarm_label_evidence_requires_a_current_producer(env):
+    cx, flag = await pv(env, "Cam1", "cx"), await pv(env, "Cam1", "compute_centroid")
+    counter = await pv(env, "Cam1", "stat_counter")
+
+    device = (await env.module.devices())["Cam1"]
+
+    def position():
+        body = view(
+            device,
+            env.module.tracker,
+            env.module.settings.stale_after_s,
+            bindings_only=True,
+        )
+        return next(r for r in body["roles"] if r["role"] == "cx")
+
+    env.hare.on_frame({cx: live(3, severity="MAJOR"), flag: live(1), counter: live(1)})
+    assert "majorCurrent" not in position()
+    env.hare.on_frame({counter: live(2)})
+    assert position()["majorCurrent"]
+    env.hare.on_frame({flag: live(0)})
+    assert "majorCurrent" not in position()
+    env.hare.on_frame({flag: live(1), cx: live(3, severity="INVALID")})
+    assert "majorCurrent" not in position()
 
 
 async def test_disconnected_is_unreachable_and_a_fault_outranks_it(env):
@@ -246,6 +273,7 @@ async def test_a_move_outlasting_its_timeout_is_accepted_not_refused(env):
     assert unconnected["outcome"] == "refused"  # the timeout also covers connecting
     env.hare.values[await pv(env, "Mot1", "twf", "m1", write=True)] = live(1)
     body = (await put(env, "Mot1", role="twf", axis="m1", value=1)).json()
+    assert body["settled"] is False
     assert (body["outcome"], body["detail"][:10]) == ("accepted", "dispatched")
 
 
@@ -254,6 +282,49 @@ async def test_a_policy_that_is_not_yaml_denies_and_is_journaled(env):
     response = await put(env, "ps1", role="reset", value=1)
     assert (response.status_code, response.json()["code"]) == (403, "not_permitted")
     assert env.module.journal.last(1)[0].outcome == "denied"
+
+
+async def test_the_policy_is_parsed_once_while_its_text_is_unchanged(env, monkeypatch):
+    """Every device read asks for the hazards: reparsing on each one saturated the module (#1571)."""
+    from geecs_schemas import OperatorPolicy
+
+    parsed = []
+    real = OperatorPolicy.from_text.__func__
+    monkeypatch.setattr(OperatorPolicy, "from_text", classmethod(lambda cls, text, **kw: parsed.append(text) or real(cls, text, **kw)))  # fmt: skip
+    for _ in range(5):
+        assert (await env.client.get("/v1/devices/ps1")).status_code == 200
+    assert len(parsed) == 1
+    hazard = POLICY_TEXT + "hazards:\n  - {families: [easydriver], roles: [reset]}\n"
+    (env.folder / "operator_policy.yaml").write_text(hazard)
+    assert (await roles(env, "ps1"))[1][("reset", None)].get("confirm") == "hazard"
+    assert len(parsed) == 2
+
+
+async def test_a_caller_that_changes_its_policy_changes_no_one_elses(env):
+    """The kept parse is shared state behind a write gate: each call gets a copy."""
+    first = await env.module.policy()
+    first.grants.clear()
+    assert (await put(env, "ps1", role="reset", value=1)).status_code == 200
+
+
+async def test_a_policy_edited_between_two_puts_judges_the_second(env):
+    """The file is read on every call: a grant withdrawn on disk denies the very next put."""
+    first = await put(env, "ps1", role="reset", value=1)
+    assert first.status_code == 200, first.text
+    (env.folder / "operator_policy.yaml").write_text("grants: []\n")
+    second = await put(env, "ps1", role="reset", value=1)
+    assert (second.status_code, second.json()["code"]) == (403, "not_permitted")
+
+
+async def test_a_policy_that_stops_validating_is_never_kept(env):
+    """A good parse is not served once the text is bad: every put is denied until it validates again."""
+    assert (await put(env, "ps1", role="reset", value=1)).status_code == 200
+    (env.folder / "operator_policy.yaml").write_text("grants:\n\t- bad")
+    for _ in range(2):
+        response = await put(env, "ps1", role="reset", value=1)
+        assert (response.status_code, response.json()["code"]) == (403, "not_permitted")
+    (env.folder / "operator_policy.yaml").write_text(POLICY_TEXT)
+    assert (await put(env, "ps1", role="reset", value=1)).status_code == 200
 
 
 async def test_the_put_path_is_a_function_and_every_attempt_is_journaled(
@@ -310,12 +381,111 @@ def test_a_missing_canopy_name_refuses_to_start_naming_the_rollback():
         canopy_surface.SurfaceDrift, match=r"json:nope.*uvicorn canopy\.main:app"
     ):
         canopy_surface.self_test(
-            ["json:dumps", "json:nope"], {}, installed="0.0.2.dev211+g0a5ee23b6"
+            ["json:dumps", "json:nope"], {}, installed=f"g{pin.CANOPY_COMMIT}"
         )
 
 
 def test_a_pin_bump_without_reverifying_the_surface_refuses_to_start():
     with pytest.raises(canopy_surface.SurfaceDrift, match="verified at"):
         canopy_surface.self_test(
-            [], {}, image="ghcr.io/slaclab/canopy@sha256:0000", installed="g0a5ee23"
+            [],
+            {},
+            image="ghcr.io/slaclab/canopy@sha256:0000",
+            installed=f"g{pin.CANOPY_COMMIT}",
         )
+
+
+LOOP = '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y]}\n'
+
+
+def _with_a_loop(env) -> None:
+    """Add a two-axis loop (a per-axis family with shared roles) to the experiment's documents."""
+    from geecs_canopy.testing import PANELS, POLICY, write_documents
+
+    write_documents(env.folder.parents[2], panels=PANELS + LOOP, policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"))  # fmt: skip
+
+
+async def test_a_per_axis_familys_shared_role_is_served_once_with_no_axis(env):
+    _with_a_loop(env)
+    body, by_role = await roles(env, "stab")
+    assert body["axes"] == ["x", "y"]
+    mode, gain = by_role[("mode", None)], by_role[("gain", "y")]
+    assert (mode["pv"], mode["writePv"], mode["shared"]) == ("bench:stab:Mode", "bench:stab:Mode", True)  # fmt: skip
+    assert (gain["pv"], gain["writePv"], gain["shared"]) == ("bench:stab:y:Gain", "bench:stab:y:Gain", False)  # fmt: skip
+    served = [r["role"] for r in body["roles"]]
+    assert (served.count("state"), served.count("average"), served.count("setpoint")) == (1, 1, 2)  # fmt: skip
+    assert ("mode", "x") not in by_role and ("gain", None) not in by_role
+    # the device's own records first, then each axis's, as its page draws them
+    assert [r["axis"] for r in body["roles"]] == sorted((r["axis"] for r in body["roles"]), key=lambda a: (a is not None, a))  # fmt: skip
+    # each is subscribed once, where it is
+    d = (await env.module.devices())["stab"]
+    from geecs_canopy.freshness import watched_pvs
+
+    watched = watched_pvs(d)
+    assert watched.count("bench:stab:State_RBV") == 1 and "bench:stab:x:State_RBV" not in watched  # fmt: skip
+    assert {"bench:stab:x:Value_RBV", "bench:stab:y:Value_RBV"} <= set(watched)
+
+
+async def test_a_shared_role_is_written_with_no_axis_and_an_axis_role_with_its_axis(
+    env,
+):
+    _with_a_loop(env)
+    for record in (
+        "bench:stab:Average",
+        "bench:stab:y:Gain",
+    ):  # the engine's ceilings, as DRVL/DRVH
+        env.hare.meta[record] = {"controlLow": 0.0, "controlHigh": 100.0}
+    ok = await put(env, "stab", role="average", value=8)
+    assert ok.status_code == 200, ok.text
+    assert env.hare.puts[-1][0] == "bench:stab:Average"
+    named = await put(env, "stab", role="average", value=8, axis="x")
+    assert named.json()["code"] == "bad_request" and "takes no axis" in named.json()["detail"]  # fmt: skip
+    bare = await put(env, "stab", role="gain", value=0.5)
+    assert bare.json()["code"] == "bad_request" and "takes an axis of ['x', 'y']" in bare.json()["detail"]  # fmt: skip
+    assert len(env.hare.puts) == 1  # neither reached Hare
+    on_y = await put(env, "stab", role="gain", value=0.5, axis="y")
+    assert on_y.status_code == 200, on_y.text
+    assert env.hare.puts[-1][0] == "bench:stab:y:Gain"
+
+
+async def test_a_shared_role_is_listed_once_in_the_directory(env):
+    _with_a_loop(env)
+    from geecs_canopy.native import _listed
+
+    listed = _listed((await env.module.devices())["stab"])
+    names = [e.name for e in listed.elements]
+    assert names.count("stab:mode") == 1 and "stab:x:mode" not in names
+    assert {"stab:x:setpoint", "stab:y:setpoint"} <= set(names)
+    assert next(e for e in listed.elements if e.name == "stab:mode").pvs == ("bench:stab:Mode",)  # fmt: skip
+
+
+async def test_an_axiss_role_is_judged_by_the_devices_one_shared_counter(
+    env, monkeypatch
+):
+    """A per-axis role whose ``fresh_by`` names a shared counter is judged from the prefix's record: stale on every axis when the device's one counter stands still."""
+    import copy
+
+    from geecs_schemas import FamilyFile, load_families
+
+    doc = copy.deepcopy(load_families()["loop_contract"].model_dump(mode="json"))
+    next(r for r in doc["roles"] if r["name"] == "value")["fresh_by"] = "heartbeat"
+    families = dict(load_families()) | {"loop_contract": FamilyFile.model_validate(doc)}  # fmt: skip
+    monkeypatch.setattr(
+        env.module._source, "families", families
+    )  # the source reads its families once
+    _with_a_loop(env)
+    beat = await pv(env, "stab", "heartbeat")
+    vx, vy = await pv(env, "stab", "value", "x"), await pv(env, "stab", "value", "y")
+    assert beat == "bench:stab:Heartbeat_RBV" and vx == "bench:stab:x:Value_RBV"
+    env.hare.on_frame({beat: live(5), vx: live(1.0), vy: live(2.0)})
+    env.hare.on_frame(
+        {beat: live(6)}
+    )  # the engine's counter advances: every axis's value is fresh
+    by_role = (await roles(env, "stab"))[1]
+    assert by_role[("value", "x")]["verdict"] == by_role[("value", "y")]["verdict"] == "live"  # fmt: skip
+    env.clock[0] += 4
+    env.hare.on_frame(
+        {beat: live(6), vx: live(1.5), vy: live(2.5)}
+    )  # the values move, the engine's one counter does not
+    by_role = (await roles(env, "stab"))[1]
+    assert by_role[("value", "x")]["verdict"] == by_role[("value", "y")]["verdict"] == "stale"  # fmt: skip

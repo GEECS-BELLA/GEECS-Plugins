@@ -20,6 +20,10 @@
 // the enum's own words; a select is narrowed to `data-choices` (a family role's); a field the module serves as text
 // (a DB device's) takes text; the module's `tolerance` is the hint when the page was drawn with none. A screen's
 // group widget is a device's rail group and readings, judged and hidden by that device's own roles.
+// A compact box (`data-compact`: the camera page, issue 1589) shows no dot or word (camera.css keeps each word for a
+// screen reader): a field's label, or a reading's, is struck through while a value it shows wears a kit state
+// other than `ok`, the module's words in its tooltip (device_rules.js's deadField; never a timeout of the page's);
+// a setpoint's set and now stay out of sight until (`apart`) they have disagreed for half a second (heldApart).
 // window.GeecsDeviceRail.make(page, box, writes) → { fill }.
 (function () {
   "use strict";
@@ -35,6 +39,14 @@
     const value = (el, role, axis) => { const f = pg(el).frame(role, axis); return f ? f.value : undefined; };
     const known = (el) => { const v = pg(el).view(); return v && v.ok ? Object.values(v.roles).map((e) => e.role) : []; }; // the element's device's roles
     const controls = [...box.querySelectorAll(".field [data-role]")];
+    const compact = "compact" in box.dataset;
+    // a compact field: struck through on the words of the values it shows, [name, word] pairs
+    const strike = (host, lines) => {
+      if (!compact || !host) return;
+      const d = D.deadField(lines, KIT), label = host.querySelector(":scope > label, :scope > .k");
+      host.classList.toggle("dead", d.dead);
+      if (label) label.title = d.why;
+    };
     const say = (el, text) => { const out = opts(el).out || document.getElementById("write-out"); if (out) { out.dataset.state = "unknown"; out.textContent = text; } };
     const paint = (line, text, word) => {
       line.querySelector("b").textContent = text;
@@ -55,6 +67,7 @@
       if (src.set) paint(shown, C.fmt(sp.frame, sp.meta), sp.word);
       const mv = P.frame(rb, axis), mvMeta = P.meta(rb, axis);
       paint(now, C.fmt(mv, mvMeta), P.word(rb, axis));
+      strike(host, src.set ? [["set", sp.word], ["now", P.word(rb, axis)]] : [["now", P.word(rb, axis)]]);
       const by = el.dataset.tolBy;
       const hint = el.dataset.tol === undefined ? (e && typeof e.tolerance === "number" ? e.tolerance : undefined) : Number(el.dataset.tol);
       el.title = el.title || (S.bounds(P.meta(role, axis)) && `limits ${S.bounds(P.meta(role, axis))}`);
@@ -64,6 +77,16 @@
       if (D.disarms(m)) delete el.dataset.armed; // never on a silent module: a failed poll keeps the arming
       mark.hidden = m !== "differs";
       mark.title = m === "differs" ? `the measured value is more than ${tol} from the setpoint since the write settled` : "";
+      if (compact) quiet(el, host, D.disagree(sp.frame && sp.frame.value, mv && mv.value, tol, src.set));
+    }
+    // A compact field's set and now: out of sight until they have disagreed for D.HOLD_MS (one look again then,
+    // so the hold is the rule's and not the poll's).
+    function quiet(el, host, apart) {
+      const was = el.dataset.apartSince === undefined ? null : Number(el.dataset.apartSince);
+      const h = D.heldApart(was, apart, Date.now());
+      if (h.since === null) delete el.dataset.apartSince;
+      else if (was === null) { el.dataset.apartSince = String(h.since); setTimeout(fill, D.HOLD_MS + 20); }
+      host.classList.toggle("apart", h.show);
     }
     // After an accepted write of a setpoint (or its tweak's press): the mark is judged once it settles.
     function arm(el) {
@@ -83,6 +106,7 @@
           if (word && el.textContent !== word) el.textContent = word; // the record's own word for the state
         }
         if (el.tagName === "BUTTON") continue;
+        if (!el.closest(".field.setpoint")) strike(el.closest(".field"), [["", P.word(role, axis)]]); // a setpoint's: its set and now
         if (el.type === "checkbox") { el.checked = !!v; continue; }
         if (el.tagName === "SELECT") {
           const only = el.dataset.choices ? JSON.parse(el.dataset.choices) : null; // the PV's own choices, never a list of the page's
@@ -101,6 +125,7 @@
         const P = pg(el), role = el.dataset.ro, axis = axisOf(el), word = P.word(role, axis), ws = el.parentElement.querySelector(".ws");
         el.textContent = C.fmt(P.frame(role, axis), P.meta(role, axis));
         if (ws) { ws.querySelector(".dot").dataset.state = KIT[word] || "unknown"; ws.querySelector(".word").textContent = word; }
+        strike(el.closest(".field"), [["", word]]);
       }
       for (const el of box.querySelectorAll("[data-egu]")) el.textContent = D.units(el.dataset.type, "", pg(el).meta(el.dataset.egu, axisOf(el)));
       for (const g of box.querySelectorAll(".panel-rail .group[data-roles]")) { // a panel group: a page's own groups beside it carry none
@@ -113,9 +138,10 @@
         el.querySelector(".v").textContent = C.fmt(P.frame(role, axis), P.meta(role, axis));
         el.querySelector(".dot").dataset.state = KIT[word] || "unknown";
         el.querySelector(".word").textContent = word;
+        strike(el, [["", word]]);
       }
       const view = P.view();
-      for (const el of box.querySelectorAll(".alarms")) el.textContent = D.alarmed(view, paneAxis(el)).join(" · ");
+      for (const el of box.querySelectorAll(".alarms")) el.textContent = D.alarmed(view, paneAxis(el), "shared" in el.dataset).join(" · ");
     }
     for (const el of controls) {
       const write = (v) => wr(el).write([[el.dataset.role, v, axisOf(el)]], false, opts(el)).then(fill);

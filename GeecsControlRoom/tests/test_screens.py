@@ -47,6 +47,15 @@ def test_the_example_draws_every_widget_bound(client: TestClient, settings: Sett
     assert set(re.findall(r'data-tone="([^"]+)"', r.text)) == {"trace-1", "trace-2", "trace-3", "accent"}  # fmt: skip
 
 
+def test_yaml_route_rejects_a_link_outside_configs(
+    client: TestClient, settings: Settings
+) -> None:
+    folder = settings.experiment_dir / "screens"
+    folder.mkdir(parents=True)
+    (folder / "sim_bench.yaml").symlink_to(_EXAMPLE)
+    assert client.get("/screens/sim_bench").status_code == 404
+
+
 def test_the_words_are_the_vocabulary_and_wear_kit_states() -> None:
     words = {"live", "stale", "not answering", "unreachable", "off", "error", "unknown"}
     assert set(KIT_STATE) == words and set(KIT_STATE.values()) <= set(STATES)
@@ -353,3 +362,9 @@ def test_a_group_widgets_read_waits_past_the_polls_timeout() -> None:
 
     asyncio.run(embedded(Module(), [("U_PLC", None, "settings")]))
     assert asked == [EMBED_TIMEOUT_S] and EMBED_TIMEOUT_S > 2 * READ_TIMEOUT_S
+
+
+def test_yaml_screen_loads_the_shared_viewer_before_device_rules(client: TestClient, settings: Settings) -> None:  # fmt: skip
+    _screens(settings)
+    page = client.get("/screens/sim_bench").text
+    assert page.index("/theme/frame-viewer.js") < page.index("/static/camera_rules.js")

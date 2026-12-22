@@ -57,10 +57,6 @@ def test_idle_only_items_refuse_while_a_plan_runs_or_waits(
     _start_a_scan(client, preset_doc)
     for path, body in (
         ("/api/move", {"variable": "S1H current", "value": 0}),
-        (
-            "/api/setups/shutters_closed/apply",
-            {"operator": "ada", "acknowledged": ["*"]},
-        ),
         ("/api/calibration/check", {"devices": ["UC_ALineEBeam3", "U_ICT"]}),
         ("/api/calibration/measure", {"devices": ["UC_ALineEBeam3", "U_ICT"]}),
     ):

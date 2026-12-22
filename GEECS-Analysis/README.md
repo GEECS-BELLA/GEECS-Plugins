@@ -1,10 +1,13 @@
 # GEECS Analysis
 
-The analysis core: every recipe's steps, measure and figures run through it.
-This first slice provides pure, ordered processing for coordinate-aware 1D
-traces and 2D images. GeecsBluesky's optimizer uses this core directly. The portal
-uses it for supported processing/preview recipes, retaining legacy fallback for
-unported recipes. Explicit scan execution still uses ScanAnalysis.
+The analysis core: every recipe's steps, measure, figure and summaries run
+through it, as pure, ordered processing of coordinate-aware 1D traces and 2D
+images. One recipe, several runners: ScanAnalysis runs it post-scan (and,
+through GeecsAnalysisWorker, over a day's scans), the Data Portal previews it,
+GeecsLiveAnalysis runs it live on a device's stream and serves the results as
+PVs, and GeecsBluesky's optimizer runs it per shot. The overview is
+[`docs/analysis/core.md`](../docs/analysis/core.md); the rules are in
+[`CLAUDE.md`](CLAUDE.md).
 
 ```python
 from geecs_analysis.specs import Pipeline
@@ -35,6 +38,11 @@ Median and Gaussian filters use SciPy's reflect boundary mode on sample indices.
 Frames may contain NaN/Inf samples; each numerical operation retains its
 NumPy/SciPy semantics (for example, `zero_below` maps NaN to zero, as the
 legacy image threshold does). There is no general invalid-data cleanup.
+
+`object_filter` zeroes every pixel outside the connected objects (pixels at or
+above `threshold`, touching by a side or corner) whose equivalent diameter is
+within `diameter`; the `beam` measure's `expect` block reports whether the
+processed frame holds the expected beam (`beam_ok`).
 
 `circular_mask` uses a `(y, x)` center and local sample indices by default;
 `units: axis` uses physical coordinates. It preserves the image axes.
@@ -79,7 +87,7 @@ result = analyze(Frame.from_array(image), recipe)
 `recipe.measure.emitted_scalars()` discovers keys without numerical imports.
 Beam `enabled_stats` and `compute_slopes` preserve the legacy selection contract.
 
-Algorithms retain legacy conventions for this migration: line intensity is a
+Algorithms keep the legacy numerical conventions: line intensity is a
 sample sum (not quadrature); the centroid is computed in index space then
 interpolated to axis units. Widths are the legacy index-space widths times
 the sample spacing on an evenly spaced axis (bit for bit) and, since 0.26.0
@@ -170,7 +178,7 @@ legacy NaN/Inf propagation; masking is not an invalid-sample cleanup.
 interpolation, `prefilter=False`, and zero fill by default. Shape, axis grid,
 units and shot identity stay fixed. Angles refer to sample-index space, even
 on nonuniform axes; this is not a rotation of world-coordinate axes. Crops and
-duplicated transforms retain their configured order at the v2 boundary.
+duplicated transforms retain their configured order.
 
 ## Streaming execution units
 
@@ -188,5 +196,4 @@ propagation includes all bin rows even if some inputs failed. Sources may reuse
 read buffers; the runner snapshots each loaded array and releases raw inputs
 before yielding. Required frame bindings and shot identities are validated
 before reading. Member order controls the reduction, making it reproducible;
-the old concurrent loader's completion order was nondeterministic. No file or
-scan route is switched by this execution primitive alone.
+the old concurrent loader's completion order was nondeterministic.

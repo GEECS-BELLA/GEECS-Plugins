@@ -1,9 +1,10 @@
 # Configurator
 
 The configurator edits the configuration files in the configs repository.
-That covers trigger profiles, presets, scan variables, setups, screens, the
-analysis recipes and the rest: every kind GEECS reads from it is drawn as a
-form from its schema. It is a service of its own (port 8800 in the reference
+That covers trigger profiles, presets, scan variables, setups, the Control
+Room's YAML screens, the analysis recipes and the rest: every kind GEECS reads
+from it is drawn as a form from its schema. Canopy operator screens
+(`.screen.json`) are edited as files and checked by the same gate. It is a service of its own (port 8800 in the reference
 deployment).
 
 A save is a commit, under your name. You never edit a file on the share by
@@ -111,13 +112,14 @@ steps. On a setup's page:
   and drafts a setup from them. Nothing is written to a device.
 - **Diff against live** compares the setup as committed with the
   machine now.
-- **Apply…** queues the setup on the scanner as one item. You confirm the
-  scanner's questions (the hazards) first.
+- **Apply in the Control Room ↗** opens the Control Room's setups page on
+  this setup, where you apply it (and confirm its hazard steps). The link
+  shows when the site names the Control Room and this box owns the
+  experiment.
 
-![A setup diffed against the live readbacks](assets/configurator_02_setup.png)
+![A setup diffed against the live readbacks, and its Apply link to the Control Room](assets/configurator_02_setup.png)
 
-Apply waits while the form holds an unsaved edit: what is applied is the
-setup as committed.
+What is applied is the setup as committed: save an edit before you apply.
 
 ## From other pages
 

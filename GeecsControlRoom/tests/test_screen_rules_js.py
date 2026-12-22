@@ -96,6 +96,15 @@ ROWS: list[tuple[str, str, list[Any], Any]] = [
     ("run: a failed step's detail is the tooltip", "runDetail", [{"state": "failed", "steps": [{"state": "failed", "detail": "read 'off', expected 'on'"}]}], "read 'off', expected 'on'"),
     ("run: a stopped run wears degraded", "runState", [{"state": "stopped"}], "degraded"),
     ("run: running has not ended", "runEnded", [{"state": "running"}], False),
+    # a setup's hazard steps, a refusal's word, a step's word (the setups page and the screen's buttons)
+    ("setup: hazard steps as the confirm says them", "hazardLines", [{"hazardSteps": [{"index": 2, "device": "U_PLC", "role": "do2", "value": 1}]}], ["step 2: U_PLC · do2 ← 1"]),
+    ("setup: hazard steps the module could not read list nothing", "hazardLines", [{"hazardSteps": None}], []),
+    ("setup: ...and are unknown, never none", "hazardsUnknown", [{"hazardSteps": None}], True),
+    ("setup: an empty list is known none", "hazardsUnknown", [{"hazardSteps": []}], False),
+    ("setup: a grant or confirm refusal is denied", "refusalWord", [428], "denied"),
+    ("setup: another refusal is refused", "refusalWord", [400], "refused"),
+    ("step: a failed step names its code", "stepWord", [{"state": "failed", "code": "out_of_bounds"}], "failed · out_of_bounds"),
+    ("step: a step not reached yet is queued", "stepWord", [{}], "queued"),
     ("run: a run the module lost has ended, unknown", "runState", [{"state": "lost"}], "unknown"),
 ]  # fmt: skip
 

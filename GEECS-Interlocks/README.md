@@ -28,7 +28,10 @@ In a second terminal, see exactly what Master Control would receive:
 poetry run geecs-interlocks listen 127.0.0.1:5001
 ```
 
-and open the read-only page at `http://127.0.0.1:8600/`. The fake devices
+and open the page at `http://127.0.0.1:8600/` (the code's default port; a
+box that runs Canopy, whose port that is, uses 8650): the verdict, each
+interlock's checks, and the two operator actions, **Arm** and **Reload**,
+each named and confirmed. The fake devices
 are real GEECS device servers on localhost, read through `geecs_core`; the
 demo also sends the external signal's UDP packets itself and moves the
 windmill's settings now and then, so every state shows up within a couple
@@ -51,6 +54,14 @@ The verdict first, then one part per interlock: `SAFE | OK: <name>` or
 `geecs_interlocks/wire.py`). Master Control fires a shot on a new frame
 holding `SAFE`, so each frame holds exactly one keyword, its leading word.
 
-Ports and bind addresses (the stream, the web page, the external signals)
-come from `config.ini [interlocks]`; see `geecs_interlocks/config.py`. With
-none set, everything listens on `127.0.0.1` only.
+With a gate port set, the server also serves the shot gate the scan
+worker reads (`geecs_core.shot_gate`).
+
+Ports and bind addresses (the stream, the web page, the shot gate, the
+external signals) come from `config.ini [interlocks]`; see
+`geecs_interlocks/config.py`. With none set, everything listens on
+`127.0.0.1` only. A service host sets them in `site.env` instead:
+`DEPLOYMENT.md`. Not deployed yet; the fleet map
+(`docs/platform/fleet_map.md`) records when it is. The operator's guide is
+`docs/web_services/interlocks.md`; the rules for changing the code are
+`CLAUDE.md`.

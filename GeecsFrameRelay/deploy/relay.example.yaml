@@ -1,0 +1,87 @@
+# A camera host's frame relay (FRAME_CONTRACT.md). The values are examples
+# shaped like the reference deployment; each host's real file lives with its
+# instance in the private facility repo. Rule numbers: GEECS-Plugins #1592.
+relay:
+  bind: 0.0.0.0
+  port: 8890
+  # Browser origins allowed besides the relay's own page (CORS), each exactly
+  # as a browser sends it: scheme://host[:port], no path or trailing slash.
+  origins: []
+  # HTTPS: the host's certificate chain (leaf first) and its key, both PEM,
+  # absolute paths as the container sees them (e.g. /tls/cert.pem), read
+  # once at start: a renewed certificate takes a restart. Both or neither;
+  # neither serves plain HTTP (development only: a page served over HTTPS
+  # cannot fetch from it). The certificate must name the host as pages
+  # address it (an IP SAN for an address, a DNS SAN for a name).
+  tls_cert: null
+  tls_key: null
+  # The lab NIC and its negotiated speed (ethtool), recorded; the relay also
+  # reads the real speed at start and checks rule 7 against the lower. An
+  # unreadable speed refuses the start (serve --dev-assume-link off a host).
+  lab_nic: eno1
+  link_mbps: 1000
+  margin: 0.2
+  # Optional: at most this many streams on the whole host (rule 4).
+  host_stream_cap: null
+  # Frame bodies being written at once, host-wide (503 past it), and the
+  # deadline after which a body not yet written is aborted.
+  max_transfers: 8
+  write_deadline_s: 2
+  # How often every writer is checked against its reservation: new frames
+  # beyond its geometry, or above its rate by 10 %, hold the whole relay.
+  guard_period_s: 10
+  # Readers of this host's cameras outside the relay, by allowance (rule 7).
+  other_readers:
+    - name: ca-full-frame
+      mbps: 15
+      note: "a Channel Access reader of UC_Example_Camera's full frame at 1 Hz"
+
+# Every scan writer on this host, served or not: rule 7's scan reservation.
+writers:
+  UC_Example_Camera:
+    pv: "experiment:uc_example_camera:PVA:OUTPUT"   # rule 2: the raw PVA:OUTPUT
+    pva_server: "127.0.0.1:5517"     # the IOC's EPICS_PVAS_SERVER_PORT, on this host
+    max_width: 1288                  # the largest scan geometry permitted
+    max_height: 728
+    channels: 1                      # 1 or 3; a served camera is mono
+    bytes_per_pixel: 2               # 1, 2 or 4; a wider source is refused
+    acquisition_hz: 5                # the worst case a scan runs at
+    mjpeg_mbps_per_client: 4         # one MJPEG client, measured
+    mjpeg_clients: 2                 # an allowance: the IOC does not enforce it
+  UC_Example_Unserved:
+    pv: "experiment:uc_example_unserved:PVA:OUTPUT"
+    pva_server: "127.0.0.1:5518"
+    max_width: 1920
+    max_height: 1200
+    bytes_per_pixel: 2
+    acquisition_hz: 5
+  # A source nothing saves (a wavefront sensor's spot field): served like a
+  # camera, but no scan writes its frames, so rule 7 reserves nothing for it
+  # and it never holds the relay, at any rate. acquisition_hz is then only
+  # the cap on its display rate (rule 5).
+  U_Example_Sensor:
+    pv: "experiment:u_example_sensor:PVA:OUTPUT"
+    pva_server: "127.0.0.1:5519"
+    max_width: 1440
+    max_height: 1080
+    bytes_per_pixel: 1
+    acquisition_hz: 30
+    saved: false
+
+# The cameras the relay serves; each is one writer above (by name, `writer:`
+# or `pv:`), whose geometry, rate and bytes per pixel it serves under.
+cameras:
+  UC_Example_Camera:
+    full_scale: 4095
+    max_display_hz: 2                # rule 5: never above the writer's rate
+    stream_cap: 3                    # rule 4
+    forms: [overview, region, full]  # rule 6; none listed: overview only
+    min_bin: 2
+    bin_mode: peak
+  U_Example_Sensor:
+    full_scale: 255                  # an 8-bit sensor
+    max_display_hz: 1
+    stream_cap: 1
+    forms: [overview, full]
+    min_bin: 2
+    bin_mode: peak

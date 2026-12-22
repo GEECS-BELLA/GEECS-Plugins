@@ -29,10 +29,11 @@ geecs_configurator/
                  #   ServiceApplier (dry runs, applies, the settle pass)
   validation.py  # the gate's rule (also the configs repo's CI): problems,
                  #   stem twins, referrers, deletable
+  screen_ir_validation.py  # selects experiment screens for registry and binding checks
   ownership.py   # what this box owns (experiments, analysis folders)
   blank.py       # a new document's draft and where it may go
   form_hints.py  # the layout hints an analysis kind's served schema carries
-  setups.py      # the setups surface: capture, diff, apply (the scanner's)
+  setups.py      # the setups surface: capture and diff (the scanner's, read-only)
   github.py      # the App's tokens and the pull requests
   yaml_edit.py   # the format-keeping splice of a save into the stored text
   log.py         # the commit log and its four states
@@ -68,12 +69,14 @@ pull request, so the maintainer tier shows the compare link instead.
 ## Setups: two executors, one document
 
 A setup (`<experiment>/setups/<name>.yaml`, GEECS-Schemas' `Setup`) is
-applied two ways, both reading the same files. The **queue path** is the
-scanner's apply (`apply_setup` on the worker, one queue item, the hazard
-confirmations asked as preflight questions, **no grant check**, as moves
-and scans have none). The **Canopy module's executor** keeps its routes and
-its gates (the operator policy's grants and hazards, the camera run lock)
-for screen buttons and Squirrel's restore. Squirrel presets stay Canopy's:
+applied two ways, both reading the same files. The **Canopy module's
+executor** is the operators' (its gates: the operator policy's grants and
+hazards, the camera run lock): screen buttons, the Control Room's setups
+page (every setup in one list) and Squirrel's restore. The **queue path**,
+the worker's `apply_setup` plan, stays for a queue client that adds it
+directly; no web page queues one (the scanner's Setups panel and this
+page's Apply were removed: the worker resolves only devices it opens, so a
+setup writing a PLC coil or a filter wheel failed there). Squirrel presets stay Canopy's:
 setups do not use them. A setup `set` is the device's own completion; no
 second confirmation layer is added.
 
@@ -103,7 +106,8 @@ second confirmation layer is added.
   `DEPLOYMENT.md`. Pinned by `tests/test_facilities.py`.
 - **Nothing is applied that did not validate.** Every fast-forward of the
   live checkout passes the gate (`service.CommitPath.accept`): the
-  documents changed since the live commit must validate, and a changed
+  documents changed since the live commit must validate. Changing either
+  device registry also rechecks the experiment’s operator Screen IR files. A changed
   document of the analyzers tree must not share its stem with another file
   there (a run loads it by stem, across every facility folder; a save of
   such a document is refused before any commit, `validation.stem_twins`, so a
@@ -211,21 +215,21 @@ second confirmation layer is added.
   (the `configurator-edges` contract). Nothing in the repo imports it.
 - **One uvicorn worker** (the commit lock is per process). CORS
   answers only the origins in `GEECS_CONFIGURATOR_CORS_ORIGINS`.
-- **Setups on the surface are the scanner's** (`setups.py`, the page's
-  `static/setups.js`). Capture reads (`POST /api/setups/capture`: one
-  `GET /api/readback` per variable through the experiment's scanner, a
+- **Setups on the surface are the scanner's, and read-only** (`setups.py`,
+  the page's `static/setups.js`). Capture reads (`POST /api/setups/capture`:
+  one `GET /api/readback` per variable through the experiment's scanner, a
   reading the scanner flags `not_numeric` read again as a word; one that did
-  not answer stays unread) and answers a draft;
-  nothing is written to a device, and the draft is saved through the one
-  save route (`PUT` with `create`), so its author, tier and ownership are
-  the save's. The diff and the apply are relayed status and body as the
-  scanner answered; the apply's `acknowledged` goes on as the page sent it
-  and this service never answers a question; an experiment this box does
-  not own (`setups.applies_for`: a box naming its experiments applies only
-  those, commit path or not) is a 403 before the scanner is asked. The page applies the
-  setup as committed: Apply waits while the form holds an edit. Pinned by
-  `tests/test_setups_surface.py` (a recording fake scanner and the
-  scanner's demo app).
+  not answer stays unread) and answers a draft; nothing is written to a
+  device, and the draft is saved through the one save route (`PUT` with
+  `create`), so its author, tier and ownership are the save's. The diff is
+  relayed status and body as the scanner answered. Nothing here applies a
+  setup: with `GEECS_CONFIGURATOR_CONTROL_ROOM_URL` (one URL, the served
+  experiment's, or `Exp=url,...`: a Control Room serves one experiment) an
+  open setup links to its experiment's Control Room setups page
+  (`<url>/setups#<name>`, asking first over an unsaved edit), shown only for an
+  experiment that has one and this box owns (`setups.applies_for`: a box naming its
+  experiments links only those). Pinned by `tests/test_setups_surface.py`
+  (a recording fake scanner and the scanner's demo app).
 - **A save on the page asks the kind's dry run first** (`/api/dry-run`):
   a refusal stops it there; a check that ran with nothing to confirm (every
   outcome passed, no question, no output) saves on that one press, its line kept above the
@@ -239,7 +243,8 @@ second confirmation layer is added.
   `/theme/kit.js` and `/theme/form.js` and this script from the
   configurator, never the package, and its origin goes in `CORS_ORIGINS`.
   The operator is the host's, asked on every save, stored nowhere here;
-  `fields` limits what is drawn and the rest is saved as stored; the save
+  `fields` limits what is drawn and the rest is saved as stored; `edits`
+  fills a host's values in, listed and unsaved (the GRENOUILLE page's); the save
   is the page's (dry run, etag, 409/422). Pinned under node against
   this app's own answers (`tests/test_embed_js.py`). Hosts: the scanner's
   preset mini; the portal's Analysis tab (its `preview` a promise of the

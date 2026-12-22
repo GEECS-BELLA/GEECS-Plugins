@@ -191,12 +191,12 @@ def _retrieved_trace(result: Measurement):
     if "retrieved_trace" in result.extras:
         return np.asarray(result.extras["retrieved_trace"].data)
 
-    from geecs_analysis.algorithms import shg_frog
+    from geecs_analysis.algorithms import frog_ptycho
 
     field = np.sqrt(
         np.clip(result.extras["temporal_intensity"].data, 0.0, None)
     ) * np.exp(1j * np.asarray(result.extras["temporal_phase"].data))
-    trace = shg_frog.shg_trace(field)
+    trace = frog_ptycho.shg_trace(field)
     return trace / max(float(trace.max()), 1e-300)
 
 

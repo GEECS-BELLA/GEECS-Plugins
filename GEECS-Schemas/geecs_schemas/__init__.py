@@ -41,6 +41,7 @@ from geecs_schemas.epics import (
     EpicsMotor,
     NativeDevice,
     NativeDevices,
+    Sensor,
     SetpointDevice,
     SetpointSettable,
     Witness,
@@ -55,6 +56,8 @@ from geecs_schemas.epics.family import (
     Role,
     TweakHint,
     load_families,
+    role_pv,
+    role_places,
 )
 from geecs_schemas.epics.panel_devices import (
     PANEL_DEVICES_FILENAME,
@@ -277,6 +280,7 @@ __all__ = [
     "EpicsMotor",
     "SetpointDevice",
     "SetpointSettable",
+    "Sensor",
     "Witness",
     "DETECTOR_KINDS",
     "NATIVE_DEVICES_FILENAME",
@@ -290,6 +294,8 @@ __all__ = [
     "Role",
     "TweakHint",
     "load_families",
+    "role_pv",
+    "role_places",
     "REGISTRY_KIND_FAMILIES",
     "PanelDevices",
     "PanelDevice",

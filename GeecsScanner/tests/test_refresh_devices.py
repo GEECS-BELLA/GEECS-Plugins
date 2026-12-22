@@ -20,7 +20,7 @@ from geecs_scanner.service.demo import DemoGateway, DemoQueueClient
 from geecs_scanner.service.errors import ScannerError
 from geecs_scanner.service.models import ReopenIn
 from geecs_scanner.service.scan_log_list import DbLoggedVariables
-from geecs_scanner.service.settables import DbDeviceTypes, DbSettables
+from geecs_scanner.service.settables import DbSettables
 
 _PKG = Path(__file__).resolve().parents[1] / "geecs_scanner"
 
@@ -137,9 +137,6 @@ class _Db:
         row = {"name": "x", "settable": True, "variabletype": "numeric", "choices": None, "alias": "", "units": "", "min": None, "max": None}  # fmt: skip
         return {d: [row] for d in self.devices}
 
-    def get_experiment_device_types(self, _expt: str) -> dict:
-        return {d: "T" for d in self.devices}
-
     def get_all_experiment_variables(self, _expt: str) -> dict:
         return {d: ["x"] for d in self.devices}
 
@@ -151,21 +148,19 @@ def test_every_list_kept_from_the_db_is_read_again_after_a_reopen(service: Scann
     db = _Db()
     service._settables = DbSettables("Demo", db=db)
     service._logged_variables = DbLoggedVariables("Demo", db=db)
-    service._device_types = DbDeviceTypes("Demo", db=db)
 
     def lists() -> list[set[str]]:
         return [
             {i.name.split(":")[0] for i in service.settables().items},
             {i.name.split(":")[0] for i in service.logged_variables().items},
-            set(service._db_families() or {}),
         ]
 
-    assert lists() == [{"U_Old"}] * 3
+    assert lists() == [{"U_Old"}] * 2
     db.devices.append("U_New")
-    assert lists() == [{"U_Old"}] * 3  # kept
+    assert lists() == [{"U_Old"}] * 2  # kept
     before = service.status().reopens
     service.reopen_environment(ReopenIn())
-    assert lists() == [{"U_Old", "U_New"}] * 3
+    assert lists() == [{"U_Old", "U_New"}] * 2
     assert service.status().reopens == before + 1
 
 

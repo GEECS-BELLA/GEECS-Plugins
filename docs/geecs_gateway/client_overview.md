@@ -1,12 +1,20 @@
 # GEECS Gateway — client orientation
 
-The **GeecsCAGateway** is the scalar/control half of the GEECS access layer: a
-caproto Channel Access soft-IOC that mirrors GEECS devices as EPICS PVs, so any
-EPICS-ecosystem consumer — Phoebus displays, an Archiver Appliance,
-ophyd-async / Bluesky — can talk to GEECS the same way it talks to any IOC,
-without growing its own bespoke bridge. (Camera *images* are served separately,
-as pvAccess NTNDArray PVs in the same namespace — see
-[Camera images (PVA)](image_pvs.md).)
+The **GeecsCAGateway** is the scalar/control half of the GEECS access layer
+for devices still on LabVIEW: a caproto Channel Access soft-IOC that mirrors
+GEECS devices as EPICS PVs, so any EPICS consumer — the scan worker
+(ophyd-async), the Archiver Appliance, Canopy and the Control Room, or a
+plain `caget` — talks to GEECS the same way it talks to any IOC. (Camera
+*images* and device arrays are served separately, as pvAccess NTNDArray PVs in
+the same namespace — see [Camera images (PVA)](image_pvs.md).) The gateways are
+transitional: they serve LabVIEW devices until each moves to a native IOC.
+
+**Native EPICS devices.** A device migrated off LabVIEW runs on its own EPICS
+IOC and serves its own PVs in the same `<experiment>:<device>:…` namespace;
+clients reach it directly, never through the gateway. The registry of those
+devices is the configs repo's `native_devices.yaml` (`geecs_schemas.epics`);
+how the scan engine reads them is [Native EPICS devices](../acquisition/native_devices.md).
+Their instances and hosts live in the private geecs-epics repo.
 
 ```
 GEECS device  --TCP push stream-->  readback PV   (caget / camonitor)
@@ -17,14 +25,13 @@ This page is a client-facing orientation: enough to connect a display or a
 consumer and read the values correctly. It is **not** the normative contract.
 The authoritative, test-pinned detail lives in the package alongside the code:
 
-- **`GeecsCAGateway/PV_CONTRACT.md`** — the normative API contract (naming,
+- **[`GeecsCAGateway/PV_CONTRACT.md`](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsCAGateway/PV_CONTRACT.md)** — the normative API contract (naming,
   types, timestamps, alarms, collision and failure semantics; every claim
   pinned by a test).
-- **`GeecsCAGateway/DEPLOYMENT.md`** — launch/CLI, config resolution, and the
+- **[`GeecsCAGateway/DEPLOYMENT.md`](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsCAGateway/DEPLOYMENT.md)** — launch/CLI, config resolution, and the
   client-side addressing recipe (including Windows).
 
-These files stay in the package and are not published on this site; treat them
-as the source of truth if anything here and there ever disagree.
+Treat them as the source of truth if anything here and there ever disagree.
 
 ## PV naming
 
@@ -134,14 +141,23 @@ Derived PVs carry honest alarm states, distinct from raw readbacks:
 | Source device subscription dropped | `INVALID` / `COMM` |
 | Recovery after any failure | next successful computation writes `NO_ALARM` |
 
-The declaration shape is the `derived_channels` config kind — see the
+The gateway reads them from the configs repo's
+`<experiment>/gateway/derived_channels.yaml` when that file exists. The
+declaration shape is the `derived_channels` config kind — see the
 [Schema reference](../geecs_schemas/schema_reference.md) for its fields, and
 `GeecsCAGateway/PV_CONTRACT.md` §3 for the normative behavior.
+
+## When monitors stall
+
+The gateway watches its own monitor delivery and restarts itself when
+delivery has stood still for 30 s; the scanner's preflight refuses a scan
+while the gateway answers reads but delivers no monitors
+([GEECS Scanner](../web_services/scanner.md#running-a-scan)). The recovery
+steps are `DEPLOYMENT.md` § "Gets answer, no monitors".
 
 ## Reading more
 
 For anything load-bearing — the full type-mapping table, enum resolution rules,
 UDP/TCP failure semantics, and the complete alarm policy — read
-`GeecsCAGateway/PV_CONTRACT.md` in the source tree. For getting a client
-connected (addressing, environment, Windows), read
-`GeecsCAGateway/DEPLOYMENT.md`.
+`PV_CONTRACT.md`. For getting a client connected (addressing, environment,
+Windows), read `DEPLOYMENT.md` (both linked above).

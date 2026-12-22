@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
@@ -106,6 +107,10 @@ def _build() -> Any:
     register_canopy_error_handler(geecs_app)
     tag_module(geecs_app, "geecs")
     app.mount("/geecs", geecs_app)
+    if bundle := os.environ.get("GEECS_CANOPY_SCREENS_DIR"):
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/screens", StaticFiles(directory=bundle, html=True), name="screens")
     canopy_lifespan = app.router.lifespan_context
 
     @asynccontextmanager

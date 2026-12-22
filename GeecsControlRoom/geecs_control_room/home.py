@@ -43,17 +43,17 @@ from geecs_schemas import (
     PanelDevices,
     load_families,
 )
+from geecs_schemas.screens import screen_artifact
 from pydantic import ValidationError
 
 from urllib.parse import quote
 
 from geecs_control_room.device_pages import (
-    DB_KIND,
-    GATEWAY,
     KINDS,
     catalogue,
     db_devices,
     kind_of,
+    roster_kind,
     roster_of,
     roster_states,
     state_word,
@@ -66,7 +66,7 @@ from geecs_control_room.settings import Settings
 _WORDS = ("error", "not answering", "unreachable", "stale", "off", "unknown")
 #: Role names shown per word before "+N".
 _NAMED = 3
-_LINK_TITLES = {"scanner": "Scanner", "portal": "Data Portal", "logbook": "Logbook", "config_editor": "Config editor"}  # fmt: skip
+_LINK_TITLES = {"scanner": "Scanner", "portal": "Data Portal", "logbook": "Logbook", "transport": "Transport", "config_editor": "Config editor"}  # fmt: skip
 #: Each of the strip's two scanner reads, made at once: inside the page's 3 s timeout,
 #: yet longer than one of the queue client's 2 s manager round trips.
 SCANNER_TIMEOUT_S = 2.5
@@ -131,7 +131,7 @@ def sort_devices(
         roles = (detail or {}).get("roles", [])
         row = {"name": name, "family": device.get("family"), "state": state}
         # its device page: a DB device's is settables; None: a family no page draws
-        row["kind"] = DB_KIND if device.get("source") == GATEWAY else kind_of(device.get("family"))  # fmt: skip
+        row["kind"] = roster_kind(device)
         row |= {"kit": KIT_STATE.get(state, "unknown"), "ioc": iocs.get(name)}
         row["last"] = last.get(name)
         if state != "live":
@@ -378,16 +378,24 @@ class Entry:
         None  # a device page's kind word: its picks open /device/<kind>/<name>
     )
 
+    canopy: bool = False
+
 
 @dataclass
 class Launcher:
-    """The launcher as ``home.yaml`` makes it, or why it could not be read."""
+    """The home layout, including the operator tools grouped with a single area."""
 
     areas: list[tuple[str, list[Entry]]] = field(default_factory=list)
     device_pages: list[Entry] = field(default_factory=list)
     links: list[Entry] = field(default_factory=list)
+    area_tools: list[Entry] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     state: str = "ok"  # ok | empty (no file) | error (it does not validate)
+
+    @property
+    def single_area(self) -> bool:
+        """Whether the operator tools have one unambiguous area."""
+        return len(self.areas) == 1
 
 
 def launcher(settings: Settings) -> Launcher:
@@ -402,9 +410,18 @@ def launcher(settings: Settings) -> Launcher:
         return Launcher(problems=[str(exc)], state="error")
 
     def screen(name: str) -> Entry:
-        if (folder / SCREENS_DIRNAME / f"{name}.yaml").is_file():
+        path = screen_artifact(folder / SCREENS_DIRNAME, name, settings.configs_root)
+        if path is None:
+            return Entry(
+                name, reason=f"no {SCREENS_DIRNAME}/{name}.yaml or {name}.screen.json"
+            )
+        if path.suffix == ".yaml":
             return Entry(name, f"/screens/{name}")
-        return Entry(name, reason=f"no {SCREENS_DIRNAME}/{name}.yaml")
+        return Entry(
+            name,
+            f"{settings.browser_url}/screens/operator.html?screen={quote(name)}",
+            canopy=True,
+        )
 
     installed = load_families()
     pages = []
@@ -433,7 +450,17 @@ def launcher(settings: Settings) -> Launcher:
         ]  # fmt: skip
     ]
     areas = [(a.title, [screen(n) for n in a.screens]) for a in layout.areas]
-    return Launcher(areas, pages, links)
+    result = Launcher(areas, pages, links)
+    # For a single-area experiment the operator tools belong beside its screens.
+    # Keep these out of areas itself: that list also supplies preset screen scopes.
+    if result.single_area:
+        result.links = []
+        for word, entry in zip(layout.links, links):
+            if word == "transport":
+                result.area_tools.append(entry)
+            else:
+                result.links.append(entry)
+    return result
 
 
 def preset_router(settings: Settings) -> APIRouter:

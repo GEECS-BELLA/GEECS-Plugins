@@ -47,9 +47,14 @@ deploy/render_units.sh /etc/geecs/site.env ~/deploy-staging GeecsCanopy/deploy/g
 sudo install -m 0644 ~/deploy-staging/geecs-canopy.service /etc/systemd/system/ && sudo systemctl daemon-reload
 dc build                                   # the derived image, FROM pin.py's digest
 dc run --rm api alembic upgrade head       # creates Canopy's schema (postgres starts first)
-dc run --rm -T api python scripts/create_key.py "geecs-module" -r -w   # its Token line → GEECS_CANOPY_SQUIRREL_KEY in secrets.env
+dc run --rm -T api python scripts/create_key.py "geecs-module" -r -w -f '*'   # its Token line → GEECS_CANOPY_SQUIRREL_KEY in secrets.env
 sudo systemctl enable --now geecs-canopy
 until curl -sf http://127.0.0.1:<port>/health >/dev/null; do sleep 3; done   # the api starts once postgres and redis are healthy
+```
+
+Run the [Squirrel service key check](#squirrel-service-key-check) before initializing the registry.
+
+```bash
 dc exec -T api geecs-canopy squirrel-sync --check; dc exec -T api geecs-canopy squirrel-sync   # the drift (exit 1 on a first install), then Squirrel's PV registry (section 3a)
 ```
 
@@ -70,11 +75,41 @@ Every other key is minted into Postgres, printed once:
 dc exec -T api python scripts/create_key.py "<app>" -r        # add -w only for a service key
 ```
 
+For a reader that accesses Squirrel directly, add `-f <facility-slug>` for the
+facility it reads, or `-f '*'` for a whole-registry reader. An empty grant
+returns no PV or snapshot rows.
+
 **Rule: no operator or front-end key ever carries Canopy
 `write`.** A key's `write` is key-wide: it reaches Hare's `PUT` and
 Squirrel's restore directly, around every guard of the GEECS module. Write
 keys are service keys only (the module itself, an ops script), never on a
 page, never handed to a person. Revocation is not instant (keys are cached).
+
+GEECS takes snapshots of the whole registry. Mint its Squirrel service key
+with the facility grant `-f '*'`. Migration `aecc42bb60da` grants it to keys
+already present when that revision runs. Newly minted keys default to an empty
+facility grant list.
+
+### Squirrel service key check
+
+Check the running module's own service key.
+The command exits successfully only for unrestricted facility access.
+
+```bash
+dc exec -T api python - <<'PYTHON'
+import os
+import httpx
+
+url = os.environ['GEECS_CANOPY_SQUIRREL_URL'] + '/v1/facilities/access'
+response = httpx.get(url, headers={'X-API-Key': os.environ['GEECS_CANOPY_SQUIRREL_KEY']})
+response.raise_for_status()
+raise SystemExit(0 if response.json()['unrestricted'] is True else 1)
+PYTHON
+```
+
+If the key lacks that grant, rotate the module key using section 3's grant,
+update `secrets.env`, recreate the API container, verify the replacement,
+and deactivate the superseded key.
 
 ## 3a. The device module (`/geecs`)
 
@@ -90,12 +125,16 @@ as the directory joins them. With `GEECS_CANOPY_DB_URL` set, the DB-served
 |---|---|
 | `GET /geecs/v1/devices` | the roster, each device's family, source (`native`, `gateway`), axes and state; `sources.gateway` = the DB read's `{readAt, error}` |
 | `GET /geecs/v1/devices/{name}` | every role per axis: PVs, Hare's value, severity, a verdict (`live`, `stale`, `off`, `not answering`, `unreachable`, `error`, `unknown`; `not running` waits for a service-status source) |
-| `POST /geecs/v1/devices/{name}/put` | `{role, axis?, value, operator, confirm?}` through the gates (`geecs_canopy/gates.py`): policy 403, allow list 403, hazard 428, run lock 423, bounds 422, then Hare (its own status on refusal); an `attempted` journal row before Hare (503 `journal_unavailable`, nothing sent, when it cannot be written) and one outcome row per request |
+| `GET /geecs/v1/screens/{experiment}/documents/{name}` | Validated Screen IR with read addresses and command targets. |
+| `GET /geecs/v1/screens/{experiment}/state?device=…` | Batched device and role verdicts, plus `missingDevices` (requested names absent from the current roster) and `gatewayRosterUnavailable` (the gateway roster has yet to load or its last refresh failed). Repeat the device parameter for each requested name. |
+| `POST /geecs/v1/devices/{name}/put` | Optional `?experiment=` rejects a mismatch with 409. A dispatched command can return `settled: false` while its readback is pending. `{role, axis?, value, operator, confirm?}` through the gates (`geecs_canopy/gates.py`): policy 403, allow list 403, hazard 428, run lock 423, bounds 422, then Hare (its own status on refusal); an `attempted` journal row before Hare (503 `journal_unavailable`, nothing sent, when it cannot be written) and one outcome row per request |
 | `GET /geecs/v1/journal?entries=N` | the newest N `JournalEntry` rows (GEECS-Schemas), oldest first |
 | `GET /geecs/v1/presets` | Squirrel's snapshots as presets: `id, name, time, operator, scope, golden, pvCount` (the description's lines) |
-| `POST /geecs/v1/presets` | `{name, operator, scope: {devices, families, screen}}`: a Squirrel save of every registered PV (its job, awaited up to 60 s), the scope and `saved by <operator>` in the description, an `attempted` journal row before and one outcome row after (`device: squirrel, role: snapshot`) |
-| `GET /geecs/v1/presets/{id}/diff?devices=` | live against saved per row (`device, role, axis, saved, live, tolerance, word`): `same`/`differs` within the registry's tolerance, `unsaved` (unreachable at save time), `retired` (a PV no device has any more), `unread` (not connected now), `unsupported` (an array) + `counts`; default scope the snapshot's own — its devices, the roster's devices of its families, its screens' bindings read from `<experiment>/screens/<name>.yaml` (422 `bad_scope` when one cannot be read) — and every row for a snapshot with no scope; 422 `not_found` for a device not on the roster |
+| `POST /geecs/v1/presets` | `{name, operator, scope: {devices, families, screen}}`: a scope naming screens must resolve to at least one device across all scope entries (422 `bad_scope` otherwise). A Squirrel save of every registered PV (its job, awaited up to 60 s), the scope and `saved by <operator>` in the description, an `attempted` journal row before and one outcome row after (`device: squirrel, role: snapshot`) |
+| `GET /geecs/v1/presets/{id}/diff?devices=` | live against saved per row (`device, role, axis, saved, live, tolerance, word`): `same`/`differs` within the registry's tolerance, `unsaved` (unreachable at save time), `retired` (a PV no device has any more), `unread` (not connected now), `unsupported` (an array) + `counts`; default scope the snapshot's own — its devices, the roster's devices of its families, its screens' YAML device bindings or the devices with explicit command targets in Screen IR (422 `bad_scope` when one cannot be read) — and every row for a snapshot with no scope; 422 `not_found` for a device not on the roster |
 | `POST /geecs/v1/presets/{id}/golden` | `{operator, scope?}`: the one golden snapshot of that scope (default its own; the previous one loses the mark; a person's other description lines are kept); one journal row (`role: golden`) |
+| `GET /geecs/v1/actions` | every setup: `name, description, steps` (the count), `hazardSteps` (`null` while the devices cannot be read), `digest` (`null` likewise), `running`; or `problem` for a setup that cannot be walked |
+| `POST /geecs/v1/actions/{name}/run` | `{operator, confirm?, digest?}` → 202, a run. `digest` is the list's for the setup as the operator saw it: its steps (`setup_digest`) and its hazard steps as judged at the run (`actions.confirm_digest`). A `confirm` without one is 428 `confirm_unbound`; a digest that no longer matches is 409 `setup_changed`; both before any write. A hazard step with no `confirm` is 428 `confirm_required`, as before |
 | `POST /geecs/v1/presets/{id}/restore` | `{operator, confirm?, devices?}` → 202, a run (`runId`, followed at `/v1/actions/runs/{id}`): one `set` per differing row in scope, the rows that settle (a move, a DB set: `gates.settles`) last, every row through the gates — one row the gates would refuse refuses the whole run before any write (`devices` is the recourse); 409 `nothing_to_restore` says what the rows read; 422 `scope_required` for a snapshot with no scope and no `devices`; Squirrel's own restore is never called |
 
 Freshness is judged continuously: the module subscribes every monitored
@@ -202,7 +241,7 @@ DB is off (exit 2), and more than ten removals in one run need `--yes`
 after reading the `--check` output. It needs
 `GEECS_CANOPY_SQUIRREL_URL` (the compose file sets it to this api) and
 `GEECS_CANOPY_SQUIRREL_KEY` in `secrets.env`: a key minted
-`create_key.py "geecs-module" -r -w`, the one write key in the fleet, held
+`create_key.py "geecs-module" -r -w -f '*'`, the one write key in the fleet, held
 by the module's process alone (without both, the preset routes answer 503
 `squirrel_unconfigured`). A snapshot carries no tags of its own, so the
 module keeps who saved it, its scope and the golden mark as lines of its
@@ -277,9 +316,15 @@ dc build && sudo systemctl stop geecs-canopy && dc run --rm api alembic upgrade 
 sudo systemctl start geecs-canopy                   # then the backend check of section 2
 ```
 
-Rollback, rehearsed on the sim before the bump: with the **newer** image
-still built and the unit stopped, `dc run --rm api alembic downgrade <noted revision>` (every
-migration at `0a5ee23` has a real `downgrade()`), then check out the
+Before accepting the upgrade, run the [Squirrel service key check](#squirrel-service-key-check).
+
+Keep facility assignments and key provisioning frozen during normal upgrade
+acceptance. Rolling back to the old pin's head (`e2a7c1f5b6d3`) removes
+facility scope from both keys and Squirrel data.
+If assignments or keys have changed, reconcile those changes before rollback.
+
+For rollback, stop the unit and use the **newer** image to run
+`dc run --rm api alembic downgrade <noted revision>`. Then check out the
 previous pin, re-render, `dc build`, restart. If a downgrade fails, stop the
 unit and restore the dump (`pg_restore --clean -p 5433 -U canopy -d canopy`).
 The wrapper app is the api command, so its self-test failing takes Hare,
@@ -304,3 +349,49 @@ snapshots and the minted keys: state that exists nowhere else.
   `EPICS_CA_ADDR_LIST` naming each sim IOC as `host.docker.internal:<port>`
   (`EPICS_PVA_NAME_SERVERS` likewise). The exercise's runtime directory is
   that variant; it is a dev deviation, never a deployment.
+
+
+### Optional operator-screen bundle
+
+`GEECS_CANOPY_SCREENS_DIR` mounts the built GeecsScreens directory
+(`pnpm build`) at `/screens/` (`geecs_canopy/app.py`). **The recipe does
+not set it**: `deploy/compose.yaml.in` passes no such variable and mounts no
+bundle, `deploy/site.env.example` has no key, and `render_conf.sh`
+rewrites the rendered `compose.yaml`; only `GeecsScreens/sim/compose.yaml`
+sets it. To serve the bundle today, add a `compose.override.yaml` beside the
+rendered file in `/etc/geecs/canopy` (compose merges it at `up`) giving the
+`api` service the variable and a read-only bind mount of the bundle
+directory, then restart the unit. The existing front door strips `/canopy/` and forwards to Canopy, so the
+operator URL starts with `/canopy/screens/`. The Control Room owns the
+separate `/screens/{name}` URLs for YAML screens. Supply `config.json` beside
+`operator.html` with the browser base path, experiment and display read key
+as described in GeecsScreens/AUTHORING.md. For camera widgets, use its
+“Camera images” staging command to populate `frameRelays` from the canonical
+Control Room relay file. Refresh that field when the registered URLs change.
+Keep the generated config out of source control.
+For rollback, restore the previous bundle and its matching config, then
+open a representative experiment screen in the pinned viewer on the sim.
+
+
+### Rehearse mixed-format launcher changes
+
+Stage the viewer bundle and its matching config before adding an IR screen
+to the experiment home. Open the candidate IR URL directly and verify its
+readbacks with an empty operator field. Add the screen stem to the home,
+then open both a YAML screen and the IR screen through the launcher.
+A YAML file wins when both formats have the same stem. Use a distinct
+stem to offer both while a screen moves. Device-wide IR preset scopes include
+only devices with explicit command targets.
+
+To roll back, restore the previous home first. Restore the previous
+bundle and matching config together, and the previous service versions
+if changed. Open each restored home entry and check a readback again.
+Keep both revisions of the config checkout and bundle until this passes.
+
+For the live transport rail, install the site's `transport.overview.json` and
+each referenced `<name>.assembly.json` beside `transport.html` and `config.json`.
+Standalone and assembly child screen names resolve against the configured
+experiment. Open each standalone destination, group, and assembly. Check that
+every expected child opens and displays its readback before sharing the URL.
+On rollback, restore the previous overview and its matching assembly manifests
+with the previous bundle and config. Reopen the restored destinations.

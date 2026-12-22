@@ -72,7 +72,12 @@ if TYPE_CHECKING:
 Kind = Literal["readback", "setpoint", "status", "derived", "include"]
 #: Where a candidate came from: the DB pass (the gateway's PVs) or the
 #: registry pass (a native IOC's records, :mod:`geecs_archiver.native`).
-Source = Literal["db", "registry"]
+Source = Literal["db", "registry", "include"]
+
+
+class PolicyError(ValueError):
+    """The policy names a PV no server can answer, found only against the derived set."""
+
 
 #: The intrinsic per-device timestamps the gateways subscribe (GEECS-Core's ladder).
 TIMESTAMP_VARIABLES: frozenset[str] = frozenset(TIMESTAMP_LADDER)
@@ -264,14 +269,36 @@ def apply_policy(
     native: Iterable[ArchiveCandidate],
     policy: ArchivePolicy,
 ) -> list[ArchiveCandidate]:
-    """Where the passes meet: the ``exclude`` globs on both, the DB's record of a PV both derive, the ``include`` PVs."""
+    """Where the passes meet: the ``exclude`` globs on both, the DB's record of a PV both derive, the ``include`` PVs.
+
+    An ``include`` PV in the gateway's spelling (all lowercase) is the
+    gateway's (``source="db"``); one in a native record's case is its IOC's
+    (``source="include"``). A cased entry under a device the DB pass derived
+    is refused (:class:`PolicyError`): the gateway serves every name
+    lowercase, so ``undulator:u_s1h:Current`` would never connect. Without
+    the DB pass (``--no-db``) that check has nothing to compare with.
+    """
+    db = list(db)
+    gateway_devices = {_device_prefix(c.pv) for c in db}
     kept = {c.pv: c for c in db if not is_excluded(c.pv, policy)}
     for candidate in native:
         if not is_excluded(candidate.pv, policy):
             kept.setdefault(candidate.pv, candidate)
     for pv in policy.include:
-        kept.setdefault(pv, ArchiveCandidate(pv, "", "", "include", "unknown"))
+        gateway_spelled = pv.removesuffix(":SP") == pv.removesuffix(":SP").lower()
+        if not gateway_spelled and _device_prefix(pv) in gateway_devices:
+            raise PolicyError(
+                f"include entry {pv!r} is cased, but its device is the gateway's, "
+                f"which serves every name lowercase: write {pv.lower()!r}"
+            )
+        source: Source = "db" if gateway_spelled else "include"
+        kept.setdefault(pv, ArchiveCandidate(pv, "", "", "include", "unknown", source))
     return sorted(kept.values())
+
+
+def _device_prefix(pv: str) -> str:
+    """``<experiment>:<device>``, lowercase: the part of a PV both servers spell the same."""
+    return ":".join(pv.split(":")[:2]).lower()
 
 
 @dataclass(frozen=True)

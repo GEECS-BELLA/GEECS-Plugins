@@ -228,6 +228,44 @@ def test_values_are_two_numbers_on_a_toggle_or_flipper(widget: dict) -> None:
         screen(widget)
 
 
+def test_a_filter_wheels_select_binds_its_filter_by_name_not_its_number() -> None:
+    """A native FW102C on a screen: the select is the filter (an enum of the wheel's names), the number a setpoint."""
+    wheel = PanelDevices.model_validate({"devices": {"U_Wheel": {"family": "fw102c"}}})
+    s = screen(
+        {"kind": "select", "bind": {"device": "U_Wheel", "role": "filter"}},
+        {"kind": "setpoint", "bind": {"device": "U_Wheel", "role": "position_sp"}},
+    )  # fmt: skip
+    (row,) = resolve_screen(s, load_families(), wheel)
+    assert [(b.role.name, b.readback and b.readback.name) for b in row] == [("filter", None), ("position_sp", "position")]  # fmt: skip
+    with pytest.raises(ScreenError, match="position_sp is a setpoint"):
+        resolve_screen(screen({"kind": "select", "bind": {"device": "U_Wheel", "role": "position_sp"}}), load_families(), wheel)  # fmt: skip
+
+
+def test_a_native_plcs_toggle_binds_its_coil_role_not_the_geecs_variable() -> None:
+    """A native PLC on a screen: the toggle is the coil's role (read at do_ch5, written at do_ch5:SP); the DB's variable name is no role."""
+    plc = PanelDevices.model_validate({"devices": {"U_Plc": {"family": "plc_dio"}}})
+    s = screen(
+        {"kind": "toggle", "bind": {"device": "U_Plc", "role": "do5"}, "confirm": "Shutter the laser before switching."},
+        {"kind": "readout", "bind": {"device": "U_Plc", "role": "do9"}},
+        {"kind": "readout", "bind": {"device": "U_Plc", "role": "di3"}},
+    )  # fmt: skip
+    (row,) = resolve_screen(s, load_families(), plc)
+    assert [(b.role.suffix, b.role.write_suffix) for b in row] == [("do_ch5", "do_ch5:SP"), ("do_ch9", "do_ch9:SP"), ("di_ch3", None)]  # fmt: skip
+    with pytest.raises(ScreenError, match="U_Plc has no role 'DO.Ch5'"):
+        resolve_screen(screen({"kind": "toggle", "bind": {"device": "U_Plc", "role": "DO.Ch5"}}), load_families(), plc)  # fmt: skip
+    with pytest.raises(ScreenError, match="di3 is a bit, not for a toggle"):
+        resolve_screen(screen({"kind": "toggle", "bind": {"device": "U_Plc", "role": "di3"}}), load_families(), plc)  # fmt: skip
+
+
+def test_a_native_gaussmeters_readout_binds_its_field_role() -> None:
+    """A native Lake Shore 455 on a screen: a readout of the field's role; no control fits a read-only role."""
+    probe = PanelDevices.model_validate({"devices": {"U_Probe": {"family": "ls455"}}})
+    (row,) = resolve_screen(screen({"kind": "readout", "bind": {"device": "U_Probe", "role": "rawfield"}}), load_families(), probe)  # fmt: skip
+    assert [b.role.suffix for b in row] == ["rawfield"]
+    with pytest.raises(ScreenError, match="rawfield"):
+        resolve_screen(screen({"kind": "setpoint", "bind": {"device": "U_Probe", "role": "rawfield"}}), load_families(), probe)  # fmt: skip
+
+
 def test_a_deferred_valued_toggle_fits_a_setpoint_and_a_select_an_enum() -> None:
     s = screen(
         {"kind": "toggle", "bind": {"device": "U_Gaia", "role": "InternalShutterA"}, "values": VALUES},
@@ -358,3 +396,71 @@ def test_a_family_without_a_panel_offers_the_automatic_layout_alone() -> None:
 def test_only_a_group_binds_a_group_and_takes_nothing_of_a_controls(widget: dict, why: str) -> None:  # fmt: skip
     with pytest.raises(ValidationError, match=why):
         screen(widget)
+
+
+# ---- a per-axis family's shared roles (a loop's mode beside each axis's setpoint)
+LOOPS = PanelDevices.model_validate({"devices": {"stab": {"family": "loop_contract", "prefix": "bench:stab:", "axes": ["x", "y"]}}})  # fmt: skip
+
+
+def test_a_shared_role_is_bound_with_no_axis_and_an_axis_role_with_its_axis() -> None:
+    own = {"kind": "select", "bind": {"device": "stab", "role": "mode"}}
+    on_x = {"kind": "setpoint", "bind": {"device": "stab", "role": "gain", "axis": "x"}}
+    loop_group = {"kind": "group", "bind": {"device": "stab", "group": "Loop"}}
+    tuning = {"kind": "group", "bind": {"device": "stab", "group": "Tuning", "axis": "y"}}  # fmt: skip
+    (row,) = resolve_screen(screen(own, on_x, loop_group, tuning), load_families(), LOOPS, NativeDevices.model_validate({"devices": {}}))  # fmt: skip
+    assert [b.role and b.role.name for b in row] == ["mode", "gain", None, None]
+
+
+@pytest.mark.parametrize(
+    "bind, why",
+    [
+        ({"device": "stab", "role": "mode", "axis": "x"}, "mode is the device's own and takes no axis"),
+        ({"device": "stab", "role": "gain"}, r"takes an axis of \['x', 'y'\]"),
+        ({"device": "stab", "group": "Loop", "axis": "x"}, "Loop is the device's own and takes no axis"),
+        ({"device": "stab", "group": "Tuning"}, r"takes an axis of \['x', 'y'\]"),
+    ],
+)  # fmt: skip
+def test_a_shared_roles_axis_and_an_axis_roles_lack_of_one_are_refused(bind: dict, why: str) -> None:  # fmt: skip
+    kind = "group" if "group" in bind else ("select" if bind["role"] == "mode" else "setpoint")  # fmt: skip
+    with pytest.raises(ScreenError, match=why):
+        resolve_screen(screen({"kind": kind, "bind": bind}), load_families(), LOOPS, NativeDevices.model_validate({"devices": {}}))  # fmt: skip
+
+
+def test_ir_selector_requires_existing_top_level_detail():
+    from geecs_schemas.screen_ir import screen_bindings
+
+    geometry = {"x": 0, "y": 0, "width": 100, "height": 100}
+    select = {
+        "id": "select",
+        "type": "geecs-select",
+        "props": {"label": "Select", "shows": ["detail"]},
+        "geometry": geometry,
+    }
+    detail = {
+        "id": "detail",
+        "type": "text-label",
+        "geometry": geometry,
+        "props": {"text": "Detail"},
+    }
+    doc = {
+        "id": "example",
+        "kind": "screen",
+        "schemaVersion": "1.0",
+        "macros": [],
+        "metadata": {
+            "title": "Example",
+            "source": {"type": "example"},
+            "size": {"width": 100, "height": 100},
+        },
+        "root": {
+            "id": "canvas",
+            "type": "absolute-canvas",
+            "props": {},
+            "geometry": geometry,
+            "children": [select, detail],
+        },
+    }
+    assert screen_bindings(doc) == set()
+    select["props"]["shows"] = ["missing"]
+    with pytest.raises(ValueError, match="top-level"):
+        screen_bindings(doc)

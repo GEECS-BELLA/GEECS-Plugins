@@ -1,0 +1,55 @@
+{#
+  The setups page: one list of every setup the module holds (the experiment's
+  setups/), the chosen one's description, its step count and its hazard steps,
+  Apply (asked once, sent once with the header's operator) and the run as the
+  module reports it, step by step, with Stop while it runs. setups.js fills it
+  from setup_runs.js; the configurator links are the settings' (absent when no
+  editor is configured).
+#}{% extends "base.html" %}
+{% block title %}Setups{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ root }}/static/setups.css">{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumb"><span class="sep" aria-hidden="true">›</span><span aria-current="page">Setups</span></nav>{% endblock %}
+{% block header %}
+<label class="operator">Operator <input id="operator" autocomplete="name" placeholder="your name" size="14"></label>
+{% endblock %}
+{% block body %}
+<main class="setups" data-edit-template="{{ edit_template }}" data-name-slot="{{ name_slot }}">
+  <article class="panel">
+    <header><span class="eyebrow">Setup</span><span class="spacer"></span>
+      {% if library_url %}<a class="btn sm ghost" href="{{ library_url }}" target="_blank" rel="noopener" title="The experiment's setups in the configurator: open one, or start a new one">New or browse in the configurator</a>{% endif %}
+    </header>
+    <div class="body">
+      <div class="row">
+        <label class="field grow">Choose a setup
+          <select id="setup" disabled><option value="">reading the module's setups</option></select></label>
+        <button class="btn primary" type="button" id="apply" disabled>Apply</button>
+        <button class="btn" type="button" id="stop" hidden>Stop</button>
+        <a class="btn sm ghost" id="edit" href="#" target="_blank" rel="noopener" hidden title="Open this setup in the configurator">Edit</a>
+      </div>
+      <p id="about" class="dim"></p>
+      <p id="hazards" class="hazards" hidden></p>
+      <p id="problem" class="state-line" data-state="error" hidden></p>
+      <p class="ws"><span class="dot" data-state="unknown" aria-hidden="true"></span><span class="word" id="word">unknown</span> <span class="out" id="out" aria-live="polite"></span></p>
+    </div>
+  </article>
+  <article class="panel" id="run-panel" hidden>
+    <header><span class="eyebrow">Last run</span><span class="dim" id="run-who"></span></header>
+    <div class="tscroll"><table>
+      <thead><tr><th>Step</th><th>Do</th><th>Device</th><th>Role</th><th>State</th><th>Why</th></tr></thead>
+      <tbody id="steps"></tbody>
+    </table></div>
+  </article>
+</main>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <div class="body">
+    <h4 id="confirm-title">Apply?</h4>
+    <p id="confirm-what" class="mono"></p>
+    <p id="confirm-note"></p>
+    <div class="row end">
+      <button class="btn" type="button" value="cancel" autofocus>Cancel</button>
+      <button class="btn danger" type="button" value="write" id="confirm-go">Apply</button>
+    </div>
+  </div>
+</dialog>
+{% endblock %}
+{% block scripts %}{% for f in ("screen_rules", "poller", "setup_runs", "setups") %}<script src="{{ root }}/static/{{ f }}.js" defer></script>{% endfor %}{% endblock %}

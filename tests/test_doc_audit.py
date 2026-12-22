@@ -125,3 +125,74 @@ def test_narrative_rule_of_thumb(tmp_path: Path, doc: str, hits: list[str]) -> N
     _package(tmp_path, "Pkg", doc)
     findings = doc_audit.run(doc_audit.Repo(tmp_path), {"narrative"})
     assert [f.message.split(":")[0].strip("`") for f in findings] == hits
+
+
+# --- readme-packages and docs-coverage: the set, from README and the site -----
+
+
+@pytest.fixture
+def two_packages(tmp_path: Path, monkeypatch) -> Path:
+    """``Alpha`` and ``Beta``, each in the README and with a docs home in nav."""
+    _package(tmp_path, "Alpha", '"""A."""\n')
+    _package(tmp_path, "Beta", '"""B."""\n')
+    (tmp_path / "README.md").write_text(
+        "# Repo\n\n## Packages, by layer\n\n### One\n\n"
+        "| Package | Purpose |\n|---|---|\n| `Alpha/` | a |\n\n### Two\n\n"
+        "| Package | Purpose |\n|---|---|\n| `Beta/` | b |\n\n## Other\n"
+    )
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "alpha.md").write_text("# Alpha\n")
+    (tmp_path / "mkdocs.yml").write_text("site_name: x\nnav:\n  - Alpha: alpha.md\n")
+    monkeypatch.setattr(doc_audit, "DOCS_HOME", {"Alpha": "alpha.md", "Beta": None})
+    return tmp_path
+
+
+def _messages(root: Path, check: str) -> list[str]:
+    return [f.message for f in doc_audit.run(doc_audit.Repo(root), {check})]
+
+
+@pytest.mark.parametrize("check", ["readme-packages", "docs-coverage"])
+def test_set_checks_pass_on_a_complete_repo(two_packages: Path, check: str) -> None:
+    """Every package has a README row and a declared docs home in nav."""
+    assert _messages(two_packages, check) == []
+
+
+def test_readme_missing_and_stale_rows(two_packages: Path) -> None:
+    """A package with no row fails; a row naming no package fails."""
+    readme = two_packages / "README.md"
+    readme.write_text(readme.read_text().replace("`Beta/`", "`Gamma/`"))
+    assert set(_messages(two_packages, "readme-packages")) == {
+        "package `Beta/` has no row in the package tables",
+        "row `Gamma/` names no package on disk",
+    }
+
+
+def test_readme_rows_outside_the_packages_section_do_not_count(
+    two_packages: Path,
+) -> None:
+    """A row under another heading does not satisfy the package tables."""
+    readme = two_packages / "README.md"
+    readme.write_text(readme.read_text() + "| Package | x |\n|---|---|\n| `Beta/` |\n")
+    readme.write_text(readme.read_text().replace("| `Beta/` | b |", ""))
+    assert _messages(two_packages, "readme-packages") == [
+        "package `Beta/` has no row in the package tables"
+    ]
+
+
+def test_docs_coverage_missing_stale_and_unlisted(
+    two_packages: Path, monkeypatch
+) -> None:
+    """An undeclared package, a stale entry and a page not in nav all fail."""
+    monkeypatch.setattr(
+        doc_audit, "DOCS_HOME", {"Alpha": "gone.md", "Gamma": "alpha.md"}
+    )
+    assert set(_messages(two_packages, "docs-coverage")) == {
+        "package `Beta/` has no DOCS_HOME entry (a docs page, or None)",
+        "`Alpha/`'s docs home `gone.md` is not in nav",
+        "DOCS_HOME entry `Gamma` names no package on disk",
+    }
+
+
+def test_docs_home_covers_the_real_tree() -> None:
+    """Every package on disk declares a docs home, and each page is in nav."""
+    assert _messages(REPO_ROOT, "docs-coverage") == []

@@ -1,7 +1,7 @@
 """Screen — a control GUI as a file: titled groups of widgets, each a label and a binding.
 
 ``<experiment>/screens/<name>.yaml`` in the configs repository, drawn by
-GeecsControlRoom's one renderer (``Planning/operator_surfaces.md`` §3). A
+GeecsControlRoom's one renderer. A
 screen binds, groups and confirms; it never computes: there are no
 expressions, scripts or conditions here, and no colour but a kit token. A
 binding names a GEECS device and a role (and an axis), or a bare PV. On a
@@ -25,6 +25,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import ClassVar, Literal, Optional
 
 from pydantic import Field, model_validator
@@ -36,6 +37,22 @@ from geecs_schemas.epics.panel_devices import DeviceName, PanelDevices
 
 #: The screens' folder in the experiment's configs folder.
 SCREENS_DIRNAME = "screens"
+
+
+def screen_artifact(
+    folder: Path, name: str, root: Path, *, excluding: Path | None = None
+) -> Path | None:
+    """Find a launchable screen by stem, preferring existing YAML during coexistence."""
+    for suffix in (".yaml", ".screen.json"):
+        path = folder / (name + suffix)
+        if (
+            path != excluding
+            and path.resolve().is_relative_to(root.resolve())
+            and path.is_file()
+        ):
+            return path
+    return None
+
 
 #: The nine widgets: setpoint (with its readback), two-state toggle, flipper
 #: (a toggle with in/out indicators), latching button, a choice of an enum's
@@ -219,7 +236,7 @@ class ScreenError(ValueError):
         self.problems = problems
 
 
-def _device_roles(
+def device_roles(
     name: str,
     families: Mapping[str, FamilyFile],
     panel: PanelDevices,
@@ -238,6 +255,15 @@ def _device_roles(
     if family.per_axis and not axes:
         raise KeyError(f"{name}: the {template} family needs axes")
     return family, {r.name: r for r in roles}, tuple(axes)
+
+
+def axis_misfit(b: "Binding", axes: tuple[str, ...], shared: bool) -> Optional[str]:
+    """Why ``b``'s axis does not fit: a shared role (or a group of them) takes none, anything else one of the device's."""
+    if shared:
+        return f"{b.device}: {b.role or b.group} is the device's own and takes no axis" if b.axis else None  # fmt: skip
+    if (b.axis or None) not in (axes or (None,)):
+        return f"{b.device} takes an axis of {list(axes)}"
+    return None
 
 
 def _accepts(widget: Widget) -> frozenset[str]:
@@ -313,10 +339,10 @@ def _no_group(
 ) -> list[str]:
     """Why ``b`` names no group its device draws: no such device or axis, no rail group of that title, or none of its roles served (``omit``)."""
     try:
-        family, roles, axes = _device_roles(b.device or "", families, panel, native)
+        family, roles, axes = device_roles(b.device or "", families, panel, native)
     except KeyError as exc:
         return [exc.args[0]]
-    problems = [] if (b.axis or None) in (axes or (None,)) else [f"{b.device} takes an axis of {list(axes)}"]  # fmt: skip
+    problems: list[str] = []
     # a panel's title names every rail group so headed (a panel may repeat one): their roles together;
     # no panel at all (never an empty rail): the automatic layout, every writable role
     groups: dict[str, set[str]] = {
@@ -327,6 +353,10 @@ def _no_group(
         for g in family.panel.rail:
             groups.setdefault(g.title, set()).update(g.roles)
     drawn = [title for title, names in groups.items() if names & roles.keys()]
+    # a group of the device's own records (shared roles) is drawn once, with no axis
+    served = [roles[n] for n in groups.get(b.group or "", ()) if n in roles]
+    if why := axis_misfit(b, axes, bool(served) and all(r.shared for r in served)):
+        problems.append(why)
     if b.group not in drawn:
         why = "the device serves none of its roles" if b.group in groups else f"its groups are {drawn}"  # fmt: skip
         problems.append(f"{b.device} has no group {b.group!r}: {why}")
@@ -382,14 +412,14 @@ def resolve(
         if roleless(b):
             return None
         try:
-            _, roles, axes = _device_roles(b.device or "", families, panel, known)
+            _, roles, axes = device_roles(b.device or "", families, panel, known)
         except KeyError as exc:
             problems.append(f"{where}: {exc.args[0]}")
             return None
-        if (b.axis or None) not in (axes or (None,)):
-            problems.append(f"{where}: {b.device} takes an axis of {list(axes)}")
         if (role := roles.get(b.role or "")) is None:
             problems.append(f"{where}: {b.device} has no role {b.role!r}")
+        if why := axis_misfit(b, axes, bool(role and role.shared)):
+            problems.append(f"{where}: {why}")
         return role
 
     def bind(widget: Widget, where: str) -> Bound:

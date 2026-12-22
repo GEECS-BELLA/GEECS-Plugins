@@ -39,6 +39,7 @@ from scan_analysis.core_sink import (
 )
 from scan_analysis.core_source import OutputUnavailable, source_directory
 from scan_analysis.core_workers import effective_workers
+from scan_analysis.recipe_record import RunRecord
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +157,30 @@ class CoreScanAnalyzer(ScanAnalyzer):
                 "No data files mapped for %s; nothing to analyze.", self.device_name
             )
             return []
+        record = self.new_run_record(
+            document,
+            resolved=prepared.prepared.recipe.analysis.model_dump(mode="json"),
+            engine_files=prepared.engine_files(),
+            units=UNIT_PHASES[prepared.average_before_analysis],
+        )
+        try:
+            display = self._analyze(prepared, scan_folder, record)
+            record.finish(**self.outcome.report())
+        except BaseException as exc:
+            record.finish(
+                "failed",
+                message=f"{type(exc).__name__}: {exc}",
+                counts=self.outcome.model_dump(),
+            )
+            raise
+        finally:
+            self.outcome.product_write_failures += int(record.save_failed)
+        return display
+
+    def _analyze(
+        self, prepared: PreparedScan, scan_folder: Path, record: RunRecord
+    ) -> list[Union[Path, str]]:
+        """Run the units, then write the scalars and the products."""
         # One legacy knob: the waterfall's ``sort_key`` both requests the
         # per-shot waterfall and names the s-file column; the column resolves
         # against the rows refreshed by the s-file merge below, as the wrapper
@@ -174,7 +199,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
                 summary_definition(s).consumes == "shots" for s in self.spec.summaries
             ),
         )
-        self._execute(prepared, collector)
+        self._execute(prepared, collector, record)
         plan = collector.plan(
             self.auxiliary_data,
             parameter_column=None if self.noscan else self.find_scan_param_column()[0],
@@ -193,7 +218,11 @@ class CoreScanAnalyzer(ScanAnalyzer):
             plan = replace(plan, position_label=self.scan_parameter or "")
         self.last_plan = plan
         saved = save_products(
-            plan, self.spec, scan_folder, tables=prepared.prepared.tables
+            plan,
+            self.spec,
+            scan_folder,
+            record.wrote,
+            tables=prepared.prepared.tables,
         )
         self.outcome.product_write_failures += len(saved.failed)
         for note in saved.notes:
@@ -201,7 +230,9 @@ class CoreScanAnalyzer(ScanAnalyzer):
         self.display_contents = [str(path) for path in saved.display_files]
         return list(self.display_contents)
 
-    def _execute(self, prepared: PreparedScan, collector: ProductCollector) -> None:  # noqa: C901
+    def _execute(  # noqa: C901
+        self, prepared: PreparedScan, collector: ProductCollector, record: RunRecord
+    ) -> None:
         """Stream the units into the collector; log failures; persist scalars.
 
         Nothing per unit outlives its iteration but its scalar records and
@@ -246,12 +277,12 @@ class CoreScanAnalyzer(ScanAnalyzer):
         self._image_stacks = images
         try:
             fold_error = self._stream(
-                prepared, collector, workers, pending, definition, store
+                prepared, collector, workers, pending, definition, store, record
             )
         except BaseException:
             if store is not None:
                 self._discard_store(store)
-            self._close_image_stacks(keep=False)
+            self._close_image_stacks(record, keep=False)
             raise
         # Every unit is in; what is left (the store, the scalar merge, the
         # products) is writing, which a long camera scan spends a while on —
@@ -271,29 +302,38 @@ class CoreScanAnalyzer(ScanAnalyzer):
                     exc,
                 )
             else:
+                record.wrote(kept)
                 if kept is not None:
                     logger.info(
                         "%s: %d shots stored in %s", self.device_name, store.count, kept
                     )
-        self._close_image_stacks(keep=True)
-        self._persist_scalars(prepared, pending)
+        self._close_image_stacks(record, keep=True)
+        self._persist_scalars(prepared, pending, record)
         if fold_error is not None:
             raise fold_error
 
     def _write_shot_files(
-        self, prepared: PreparedScan, outcome, definition: MeasureDefinition
+        self,
+        prepared: PreparedScan,
+        outcome,
+        definition: MeasureDefinition,
+        record: RunRecord,
     ) -> None:
         """Write one unit's per-shot files: the sidecar, the sibling outputs, the analysis images."""
         if definition.sidecar is not None:
-            self._write_sidecar(prepared, outcome, definition.sidecar)
+            self._write_sidecar(prepared, outcome, definition.sidecar, record)
         if definition.sibling_outputs:
-            self._write_siblings(prepared, outcome, definition.sibling_outputs)
+            self._write_siblings(prepared, outcome, definition.sibling_outputs, record)
         if definition.analysis_images:
-            self._write_analysis_images(prepared, outcome)
+            self._write_analysis_images(prepared, outcome, record)
         if definition.analysis_tables:
-            self._write_analysis_tables(prepared, outcome, definition.analysis_tables)
+            self._write_analysis_tables(
+                prepared, outcome, definition.analysis_tables, record
+            )
 
-    def _write_analysis_tables(self, prepared: PreparedScan, outcome, tables) -> None:
+    def _write_analysis_tables(
+        self, prepared: PreparedScan, outcome, tables, record: RunRecord
+    ) -> None:
         """Write one shot's analysis tables under the analysis folder.
 
         Only for a saving per-shot run and a unit of one loaded shot, as the
@@ -318,6 +358,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
                     analysis_table_folder(self.spec, scan_folder, table),
                     shot,
                     prepared.file_numbers,
+                    record.wrote,
                 )
             except (OSError, ValueError) as exc:
                 self.outcome.product_write_failures += 1
@@ -328,7 +369,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
                     exc,
                 )
 
-    def _close_image_stacks(self, *, keep: bool) -> None:
+    def _close_image_stacks(self, record: RunRecord, *, keep: bool) -> None:
         """Finish the run's analysis-image stacks; a failure costs the stack, never the run."""
         images, self._image_stacks = getattr(self, "_image_stacks", None), None
         for stack in (images or {}).values():
@@ -342,6 +383,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
                     "%s: %s not kept (%s)", self.device_name, stack.path.name, exc
                 )
             else:
+                record.wrote(kept)
                 if kept is not None:
                     logger.info(
                         "%s: %d images stacked in %s",
@@ -350,7 +392,9 @@ class CoreScanAnalyzer(ScanAnalyzer):
                         kept,
                     )
 
-    def _write_analysis_images(self, prepared: PreparedScan, outcome) -> None:
+    def _write_analysis_images(
+        self, prepared: PreparedScan, outcome, record: RunRecord
+    ) -> None:
         """Write one shot's analysis images under the analysis folder, in the raw data's format.
 
         A per-shot file gets a PNG; a frame of a capture stack is appended to
@@ -379,6 +423,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
                         analysis_image_folder(self.spec, scan_folder, image),
                         shot,
                         prepared.file_numbers,
+                        record.wrote,
                     )
             except (OSError, ValueError) as exc:
                 self.outcome.product_write_failures += 1
@@ -393,7 +438,9 @@ class CoreScanAnalyzer(ScanAnalyzer):
                         stack.close(keep=False)
                     del images[image]
 
-    def _persist_scalars(self, prepared: PreparedScan, pending: list[dict]) -> None:
+    def _persist_scalars(
+        self, prepared: PreparedScan, pending: list[dict], record: RunRecord
+    ) -> None:
         """Write this run's rows to the s-file and the sidecar: the same rows in both.
 
         The run owns its declared columns (``declared_columns``, plus any it
@@ -416,6 +463,14 @@ class CoreScanAnalyzer(ScanAnalyzer):
         ]
         if not targets:
             return
+        # On disk before the cells change: a run that dies past here leaves
+        # the shots and columns it may have changed. A row with no values is
+        # a unit that failed after loading (``cleared_records``).
+        record.save(
+            sfile="writing",
+            columns=targets,
+            shots_blanked=[int(r["Shotnumber"]) for r in pending if len(r) == 1],
+        )
         # The legacy wrapper wrote its scalars into the in-memory rows
         # before persisting, so a waterfall sorted by one of this run's
         # own columns resolves even when the s-file merge is refused.
@@ -431,6 +486,8 @@ class CoreScanAnalyzer(ScanAnalyzer):
             # the sidecar, independent of the s-file, still keeps this
             # run's values, resolved from the in-memory rows.
             self.outcome.scalar_write_failures += 1
+            record.content.update(sfile="failed", columns=known)
+            record.wrote(self.scalar_sidecar_path())
             self.write_scalar_sidecar(rows)
             raise
         if merged is None:
@@ -438,12 +495,17 @@ class CoreScanAnalyzer(ScanAnalyzer):
             # s-file) is logged where it happens; counted here, so the run
             # cannot report a clean success.
             self.outcome.scalar_write_failures += 1
+            record.content.update(sfile="refused", columns=known)
         else:
             rows = updates.reindex(
                 columns=["Shotnumber", *(c for c in targets if c in merged.columns)]
             )
+            record.content.update(sfile="written", columns=list(rows.columns[1:]))
+        record.wrote(self.scalar_sidecar_path())
         if self.write_scalar_sidecar(rows) is None:
             self.outcome.scalar_write_failures += 1
+        # Figures can take minutes to draw: say now that the cells changed.
+        record.save()
 
     def _stream(
         self,
@@ -453,6 +515,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
         pending: list[dict],
         definition: MeasureDefinition,
         store: ShotStore | None,
+        record: RunRecord,
     ) -> ValueError | None:
         """The per-outcome loop: fold, persist per shot, queue the scalars.
 
@@ -487,6 +550,8 @@ class CoreScanAnalyzer(ScanAnalyzer):
                 pending.extend(prepared.cleared_records(outcome))
                 continue
             counts.units_succeeded += 1
+            record.start()
+            record.content["shots_written"].extend(map(int, outcome.group.shots))
             counts.nan_values += sum(
                 1 for v in outcome.measurement.scalars.values() if not math.isfinite(v)
             )
@@ -501,7 +566,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
                 except ValueError as exc:
                     fold_error = exc
                     counts.fold_errors += 1
-            self._write_shot_files(prepared, outcome, definition)
+            self._write_shot_files(prepared, outcome, definition, record)
             if store is not None and len(outcome.loaded_shots) == 1:
                 store = self._store_shot(store, outcome.loaded_shots[0], outcome)
             pending.extend(prepared.scalar_records(outcome))
@@ -545,7 +610,9 @@ class CoreScanAnalyzer(ScanAnalyzer):
             return None
         return store
 
-    def _write_sidecar(self, prepared: PreparedScan, outcome, name: str) -> None:
+    def _write_sidecar(
+        self, prepared: PreparedScan, outcome, name: str, record: RunRecord
+    ) -> None:
         """Write one shot's sidecar table beside its file, as the legacy analyzer did.
 
         Written whatever ``save`` says (the legacy analyzer wrote it on every
@@ -564,13 +631,18 @@ class CoreScanAnalyzer(ScanAnalyzer):
                 shot,
                 name,
                 prepared.file_numbers,
+                record.wrote,
             )
         except (OSError, ValueError) as exc:
             self.outcome.product_write_failures += 1
             logger.warning("Shot %s: %s table not written: %s", shot, name, exc)
 
     def _write_siblings(
-        self, prepared: PreparedScan, outcome, outputs: tuple[SiblingOutput, ...]
+        self,
+        prepared: PreparedScan,
+        outcome,
+        outputs: tuple[SiblingOutput, ...],
+        record: RunRecord,
     ) -> None:
         """Write one shot's sibling outputs beside the raw folder, as the legacy analyzer did.
 
@@ -592,6 +664,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
                 shot,
                 self.spec.output_name or self.spec.device,
                 prepared.file_numbers,
+                record.wrote,
             )
         except (OSError, ValueError) as exc:
             self.outcome.product_write_failures += 1

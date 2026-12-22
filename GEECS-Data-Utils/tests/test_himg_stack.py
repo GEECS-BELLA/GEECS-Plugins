@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import struct
 
@@ -12,6 +13,10 @@ import pytest
 
 from geecs_data_utils.himg_cli import main as himg_main
 from geecs_data_utils.io.himg import himg_bytes, parse_himg
+from geecs_data_utils.io.himg_compact import (
+    compact_himg_folder,
+    restore_himg_folder,
+)
 from geecs_data_utils.io.himg_stack import (
     HEADER_DATASET,
     SOURCE_NAME_DATASET,
@@ -28,6 +33,7 @@ from geecs_data_utils.io.himg_stack import (
     stack_path_for,
     stamp_attribute_name,
     verify_himg_stack,
+    is_himg_stack,
     stack_header,
     write_himg_stack,
 )
@@ -407,5 +413,57 @@ class TestStackHeader:
         stack = tmp_path / "Cam.h5"
         with h5py.File(stack, "w") as f:
             f.create_dataset(FRAMES_DATASET, data=np.zeros((1, 2, 2), dtype="u2"))
-        with pytest.raises(HimgStackError, match="no /entry/instrument/himg/header"):
+        with pytest.raises(HimgStackError, match="do not say which HASO"):
             stack_header(stack)
+
+    @staticmethod
+    def _iocs_stack(tmp_path, text):
+        stack = tmp_path / "U_Haso.h5"
+        with h5py.File(stack, "w") as f:
+            f.create_dataset(FRAMES_DATASET, data=np.zeros((2, 2, 2), dtype="u1"))
+            f.create_group("/entry/instrument/himg").attrs["header_base64"] = text
+        return stack
+
+    @pytest.mark.parametrize("kind", [bytes, str])
+    def test_an_iocs_stack_holds_one_header_for_the_file(self, tmp_path, kind):
+        text = base64.b64encode(_header(0))
+        stack = self._iocs_stack(
+            tmp_path, np.bytes_(text) if kind is bytes else text.decode()
+        )
+        assert stack_header(stack) == stack_header(stack, 1) == _header(0)
+        assert not is_himg_stack(stack), "it holds no source files to verify or compact"
+
+    @pytest.mark.parametrize("text", ["not base64!", "", None])
+    def test_a_damaged_header_is_refused(self, tmp_path, text):
+        if text is None:
+            text = base64.b64encode(_header(0)[:-1]).decode()
+        with pytest.raises(HimgStackError, match="damaged sensor header"):
+            stack_header(self._iocs_stack(tmp_path, text))
+
+    @pytest.mark.parametrize("kind", ["header", "no header", "unreadable"])
+    def test_no_himg_job_touches_a_stack_it_did_not_write(self, tmp_path, kind):
+        """An IOC's stack is the only copy of its frames, whatever else the folder holds.
+
+        One written before its IOC gave files a header looks like no one's:
+        not knowing a stack is a reason to leave it alone.
+        """
+        device_dir, _ = native_folder(tmp_path)
+        stack = self._iocs_stack(device_dir, base64.b64encode(_header(0)).decode())
+        stack = stack.rename(device_dir / f"{device_dir.name}.h5")
+        if kind == "no header":
+            with h5py.File(stack, "r+") as f:
+                del f["/entry/instrument/himg"]
+        elif kind == "unreadable":
+            stack.write_bytes(stack.read_bytes()[:100])
+        before = stack.read_bytes()
+        for job in (
+            lambda: convert_himg_folder(device_dir, overwrite=True),
+            lambda: compact_himg_folder(device_dir),
+            lambda: restore_himg_folder(device_dir),
+        ):
+            with pytest.raises(HimgStackError, match="only copy of its frames"):
+                job()
+        with pytest.raises((HimgStackError, OSError)):
+            verify_himg_stack(stack)
+        assert stack.read_bytes() == before
+        assert not list(device_dir.glob("*.part"))

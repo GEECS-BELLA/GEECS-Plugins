@@ -26,7 +26,6 @@ from geecs_canopy.testing import (
     PANELS,
     REGISTRY,
     POLICY,
-    FakeSquirrel,
     live,
     make_env,
     write_documents,
@@ -45,40 +44,6 @@ ROLE_FIELDS = {"role", "axis", "pv", "read", "writable", "verdict"}
 #: And the camera page's: a role's label and its run-lock flag.
 CAMERA_FIELDS = ROLE_FIELDS | {"label", "locked"}
 JOURNAL_FIELDS = {"device", "time", "outcome", "role", "axis", "value", "operator", "canopy_code"}  # fmt: skip
-
-
-class _Failing(httpx.AsyncBaseTransport):
-    """The module's transport, failing every request whose path ends in one of ``broken``."""
-
-    def __init__(self, inner: httpx.AsyncBaseTransport, broken: set[str]) -> None:
-        self.inner, self.broken = inner, broken
-
-    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
-        if any(request.url.path.endswith(b) for b in self.broken):
-            raise httpx.ConnectError("refused", request=request)
-        return await self.inner.handle_async_request(request)
-
-
-@pytest.fixture
-async def room(tmp_path: Path):
-    env = make_env(tmp_path, squirrel=FakeSquirrel())
-    canopy = FastAPI()
-    canopy.mount("/geecs", env.app)
-    broken: set[str] = set()
-    module = ModuleClient(
-        "http://canopy.test",
-        "read-key",
-        transport=_Failing(httpx.ASGITransport(app=canopy), broken),
-    )
-    settings = Settings(experiment=EXPERIMENT, configs_root=tmp_path, canopy_url="http://canopy.test", read_key="read-key")  # fmt: skip
-    ca = FakeCa()
-
-    async def fetch(url: str) -> bytes:
-        return b"\xff\xd8" + url.encode()
-
-    app = create_app(settings, module, camera=Images(ca, fetch))
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://room.test") as client:  # fmt: skip
-        yield SimpleNamespace(env=env, client=client, broken=broken, ca=ca)
 
 
 async def put(room, device: str, **body):
@@ -179,15 +144,22 @@ async def test_a_button_applies_a_setup_and_the_page_reads_its_run(room) -> None
         "name: park\ndescription: park it\nsteps:\n"
         "  - {do: set, device: ps1, variable: current_sp, value: 1.0}\n"
     )
+    # a setup the module cannot walk is listed with its problem (the setups page's "cannot run")
+    (folder / "setups" / "broken.yaml").write_text(
+        "name: broken\ndescription: applies a missing setup\nsteps:\n  - {do: apply, setup: nowhere}\n"
+    )
     (folder / "screens").mkdir()
     (folder / "screens" / "s.yaml").write_text(
         "title: S\ngroups:\n  - {title: G, at: [1, 1], widgets: [{kind: button, label: Park, bind: {action: park}}]}\n"  # fmt: skip
     )
     page = await room.client.get("/screens/s")
     assert page.status_code == 200 and 'data-action="park"' in page.text
-    listed = (await room.client.get("/api/actions")).json()["plans"]
-    assert {"name", "description", "hazardSteps", "running"} <= set(listed[0])
-    started = await room.client.post("/api/actions/park/run", json={"operator": "ann"})
+    listed = {p["name"]: p for p in (await room.client.get("/api/actions")).json()["plans"]}  # fmt: skip
+    # every field screen.js and the setups page (setups.js) read from a listed setup
+    assert {"name", "description", "steps", "hazardSteps", "digest", "running"} <= set(listed["park"])  # fmt: skip
+    assert listed["broken"]["problem"]
+    # the digest of the setup as shown travels through, and binds the run to it
+    started = await room.client.post("/api/actions/park/run", json={"operator": "ann", "digest": listed["park"]["digest"]})  # fmt: skip
     assert started.status_code == 202
     for _ in range(100):
         run = (
@@ -196,8 +168,9 @@ async def test_a_button_applies_a_setup_and_the_page_reads_its_run(room) -> None
         if run["state"] != "running":
             break
         await asyncio.sleep(0.01)
-    assert {"id", "plan", "state", "steps"} <= set(run) and run["state"] == "done"
-    assert {"index", "state", "journalId"} <= set(run["steps"][0])
+    assert {"id", "plan", "operator", "state", "steps"} <= set(run) and run["state"] == "done"  # fmt: skip
+    # the setups page lists each step: what it did, on which device and role
+    assert {"index", "do", "device", "role", "state", "journalId"} <= set(run["steps"][0])  # fmt: skip
 
 
 #: Every field home.js reads from a preset, a diff row and the diff's counts.
@@ -289,21 +262,22 @@ async def test_the_device_page_reads_its_fields_and_the_picker_its_states(room) 
     assert listing["roster"] is True and [(d["name"], d["state"]) for d in listing["devices"]] == [("Cam1", "unknown")]  # fmt: skip
 
 
-async def test_the_camera_page_reads_the_image_and_arrays_at_the_pvs_the_module_names(room) -> None:  # fmt: skip
+def assert_camera_relay_state(page: str, mapped: bool) -> None:
+    (toggle,) = re.findall(r'<input\b[^>]*\bid="raw-mode"[^>]*>', page)
+    (error,) = re.findall(r'<div\b[^>]*\bid="image-error"[^>]*>', page)
+    assert ("disabled" in toggle) is (not mapped)
+    assert ("hidden" in error) is mapped
+    assert ("image unavailable" in page) is (not mapped)
+    assert ("No frame relay is configured for Cam1." in page) is (not mapped)
+
+
+async def test_the_camera_page_serves_plot_arrays_and_retires_the_frame_routes(room) -> None:  # fmt: skip
     roles = {r["role"]: r for r in (await room.client.get("/api/devices/Cam1")).json()["roles"]}  # fmt: skip
     assert all(CAMERA_FIELDS <= set(r) for r in roles.values())
     assert roles["image"]["read"] == "once" and roles["exposure"]["locked"] is True
-    image = roles["image"]["pv"]
-    frame = await room.client.get("/api/devices/Cam1/frame.jpg")
-    counter = roles["image_counter"][
-        "pv"
-    ]  # the JPEG is held on MJPG1's counter, at the PV the module names
-    assert frame.status_code == 200 and room.ca.calls == [
-        ("scalar", counter),
-        ("text", image),
-        ("host", image),
-    ]
-    assert counter.endswith("MJPG1:ArrayCounter_RBV") and frame.headers["etag"]
+    for suffix in ("frame.jpg", "frame.raw"):
+        assert (await room.client.get(f"/api/devices/Cam1/{suffix}")).status_code == 404
+    assert room.ca.calls == []
     arrays = (await room.client.get("/api/devices/Cam1/arrays")).json()
     asked = {r: e["pv"] for r, e in roles.items() if e["read"] == "on_request" and e["type"] == "array"}  # fmt: skip
     assert arrays["pvs"] == asked and set(asked) == {"profile_x", "profile_y", "cursor_profile_x", "cursor_profile_y", "histogram"}  # fmt: skip
@@ -313,13 +287,9 @@ async def test_the_camera_page_reads_the_image_and_arrays_at_the_pvs_the_module_
     )
     assert {roles[r]["read"] for r in ("raw_width", "raw_height", "raw_counter")} == {"on_request"}  # fmt: skip
     assert all(roles[r]["verdict"] is None for r in ("raw_width", "raw_height", "raw_counter"))  # fmt: skip
-    raw = await room.client.get(
-        "/api/devices/Cam1/frame.raw"
-    )  # read at the PVs the module names
-    assert raw.status_code == 200 and ("frame", tuple(roles[r]["pv"] for r in ("raw_frame", "raw_width", "raw_height"))) in room.ca.calls  # fmt: skip
-    assert {("scalar", roles["raw_counter"]["pv"]), ("scalar", roles["full_scale"]["pv"])} <= set(room.ca.calls)  # fmt: skip
     page = await room.client.get("/device/camera/Cam1")
-    assert 'id="camera"' in page.text and "/api/devices/Cam1/frame.jpg" in page.text
+    assert_camera_relay_state(page.text, mapped=False)
+    assert "data-relay-url" not in page.text
     assert (
         'id="hazard-dialog"' in page.text
     )  # a policy-marked role is asked, then sent with confirm
@@ -522,7 +492,7 @@ def _db_devices() -> list:
 
 
 @pytest.fixture
-async def db_room(tmp_path: Path):
+async def db_room(tmp_path: Path, request):
     """The room over a module that also serves two DB devices (read before the first request)."""
     env = make_env(tmp_path, gateway=_db_devices)
     write_documents(tmp_path, registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"), policy=POLICY.replace("easydriver]", "easydriver, PLC Digital Output]"))  # fmt: skip
@@ -530,8 +500,8 @@ async def db_room(tmp_path: Path):
     canopy = FastAPI()
     canopy.mount("/geecs", env.app)
     module = ModuleClient("http://canopy.test", "read-key", transport=httpx.ASGITransport(app=canopy))  # fmt: skip
-    settings = Settings(experiment=EXPERIMENT, configs_root=tmp_path, canopy_url="http://canopy.test", read_key="read-key")  # fmt: skip
-    app = create_app(settings, module, camera=Images(FakeCa(), lambda url: b""))
+    settings = Settings(experiment=EXPERIMENT, configs_root=tmp_path, canopy_url="http://canopy.test", read_key="read-key", frame_relays=getattr(request, "param", {}))  # fmt: skip
+    app = create_app(settings, module, camera=Images(FakeCa()))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://room.test") as client:  # fmt: skip
         yield SimpleNamespace(env=env, client=client)
 
@@ -544,8 +514,8 @@ async def _meta(room, device: str, role: str, axis, meta: dict) -> None:
 
 
 def _groups(text: str) -> list[tuple[str, list[str]]]:
-    """Each rail group's heading and roles, in the page's order."""
-    found = re.findall(r'<section class="group([^"]*)" data-roles="([^"]*)">\s*<h4>([^<]*)</h4>', text)  # fmt: skip
+    """Each rail group's heading and roles, in the page's order (a section, or a fold: the camera's)."""
+    found = re.findall(r'<(?:section|details) class="group([^"]*)" data-roles="([^"]*)"[^>]*>\s*(?:<summary>)?<h4>([^<]*)</h4>', text)  # fmt: skip
     return [(title + (" (grid)" if "grid-cells" in cls else ""), json.loads(html.unescape(roles))) for cls, roles, title in found]  # fmt: skip
 
 
@@ -830,15 +800,29 @@ async def test_a_select_and_a_valued_toggle_draw_the_rails_controls_and_write_th
 async def test_the_camera_page_draws_its_familys_panel_with_the_rails_controls(
     room,
 ) -> None:
-    """The camera's rail and readings are the family's panel, drawn by the shared macros; its camera ROI stays its own, out of the rail's reach."""
+    """The camera's rail and readings are the family's panel, drawn by the shared macros; its camera ROI and its crosshairs (issue 1589: a group each) stay its own, the ROI out of the rail's reach."""
     page = (await room.client.get("/device/camera/Cam1")).text
     assert _groups(page) == [
-        ("Acquisition", ["acquire", "exposure", "period", "gain", "trigger_mode"]),
-        ("Crosshairs", ["crosshair1_use", "crosshair2_use", "crosshair1_x", "crosshair1_y", "crosshair2_x", "crosshair2_y"]),
+        ("Acquisition", ["acquire", "exposure", "period", "gain", "trigger_mode", "trigger_delay"]),
         ("Analysis ROI", ["roi_minx", "roi_miny", "roi_sizex", "roi_sizey"]),
     ]  # fmt: skip
+    for n in (
+        1,
+        2,
+    ):  # every crosshair the family serves: the rail's controls and the page's radii and colour
+        assert f"<h4>Crosshair {n}</h4>" in page and f'data-radius-role="crosshair{n}_sx"' in page and f'data-colour="{n}"' in page  # fmt: skip
+        assert (
+            f'data-role="crosshair{n}_shape"' in page
+            and f'data-role="crosshair{n}_name"' in page
+        )
+    # the analysis ROI's own tools sit inside its group, once
+    roi_box = re.search(
+        r'data-title="Analysis ROI" data-hue="2" open>(.*?)</details>', page, re.S
+    )
+    assert roi_box and 'id="roi-full"' in roi_box.group(1) and 'id="roi-show"' in roi_box.group(1) and page.count('id="roi-full"') == 1  # fmt: skip
     # a setting is the setpoint control; acquire the panel's Stop / Start pair
     assert re.search(r'<div class="field setpoint"><label for="[^"]+">exposure <small>s</small></label><input type="number" id="[^"]+" data-role="exposure"', page)  # fmt: skip
+    assert re.search(r'<label for="[^"]+">trigger delay <small>us</small></label><input type="number" id="[^"]+" data-role="trigger_delay"', page)  # fmt: skip
     assert re.findall(r'data-role="acquire" data-value="(\d)" data-pair aria-pressed="false" disabled>(\w+)<', page) == [("0", "Stop"), ("1", "Start")]  # fmt: skip
     # the readings strip is the panel's; the camera ROI's fields carry no data-role, so the rail never writes them
     assert re.findall(r'<div class="live" data-role="([^"]+)"', page)[:3] == ["state", "rate", "pixel_format"]  # fmt: skip
@@ -859,3 +843,232 @@ async def test_a_misnamed_setup_file_is_the_screens_422_never_a_500(room) -> Non
     )
     page = await room.client.get("/screens/s")
     assert page.status_code == 422 and "file stem" in page.text
+
+
+async def test_a_live_analysis_page_reads_its_sample_and_finds_its_source_by_the_rosters_prefix(room, tmp_path: Path) -> None:  # fmt: skip
+    """The live-analysis page over the module's own routes: a panel device of the family, its sample at the PV the module names, its stream's device by the roster's ``prefix``."""
+    write_documents(tmp_path, panels=PANELS + '  charge: {family: live_analysis, prefix: "bench:charge:"}\n')  # fmt: skip
+    page = await room.client.get("/device/live_analysis/charge")
+    assert page.status_code == 200 and 'data-sample-url="/api/devices/charge/sample"' in page.text  # fmt: skip
+    roles = {r["role"]: r for r in (await room.client.get("/api/devices/charge")).json()["roles"]}  # fmt: skip
+    assert (roles["sample"]["read"], roles["sample"]["verdict"]) == ("never", None)
+    room.ca.stamped_by = {roles["sample"]["pv"]: ([3.0, 2.0, 1.25], 1.7e9)}
+    room.ca.texts = {roles["sample_layout"]["pv"]: "unique_id,flags,charge_pC", roles["stream"]["pv"]: "bench:ps1:Pva1:Image"}  # fmt: skip
+    body = (await room.client.get("/api/devices/charge/sample")).json()
+    assert (body["names"][2], body["values"][2]) == ("charge_pC", 1.25)
+    assert body["source"] == {"name": "ps1", "kind": "supply"}
+
+
+async def test_a_loop_draws_its_own_records_once_and_a_pane_per_axis(db_room) -> None:
+    """A per-axis family with shared roles (``loop_contract``): the loop's own controls once, above the axis panes and with no axis; each axis's in its pane; and the module writes each where it lives."""
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y]}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    page = (await db_room.client.get("/device/loop/stab")).text
+    assert (
+        await db_room.client.get("/device/supply/stab")
+    ).status_code == 422  # a loop is no supply: its own kind
+    assert (
+        'id="loop-frame"' not in page and "loop_frame.js" not in page
+    )  # its row names no camera
+    # the loop's page: its own controls once and with no axis, an axis a column of the tables, no axis panes
+    assert 'class="body settables loop-page" id="settables"' in page and "data-axis-pane" not in page and "data-axis-pick" not in page  # fmt: skip
+    assert re.findall(r'role="tab" id="tab-\w+" data-tab="(\w+)" aria-controls="pane-\w+" aria-selected="(\w+)"', page) == [("operate", "true"), ("control", "false")]  # fmt: skip
+    assert re.findall(r'data-role="mode" data-value="(\d)" data-pair', page) == ["0", "1", "2"] and not re.findall(r'data-role="mode" data-axis', page)  # fmt: skip
+    assert len(re.findall(r'<input[^>]*data-role="average"', page)) == 1 and not re.findall(r'data-role="average" data-axis', page)  # fmt: skip
+    for role in ("use_current", "accept"):
+        assert len(re.findall(rf'<button[^>]*data-role="{role}" data-value="1"', page)) == 1  # fmt: skip
+    for role in ("mode_taken", "state", "reason", "reason_text", "averages", "steps", "owns", "off_since_boot"):  # fmt: skip
+        assert page.count(f'data-ro="{role}">') == 1, (
+            role
+        )  # the loop's own readings: once, no axis
+    for axis in ("x", "y"):
+        for role in ("setpoint", "gain", "deadband", "max_step", "limit_low", "limit_high"):  # fmt: skip
+            assert len(re.findall(rf'<input[^>]*data-role="{role}" data-axis="{axis}"', page)) == 1, (role, axis)  # fmt: skip
+        for role in ("value", "mean_error", "actuator", "step", "target", "resolution"):  # fmt: skip
+            assert page.count(f'data-ro="{role}" data-axis="{axis}"') == 1, (role, axis)
+        assert page.count(f'data-ro="error" data-axis="{axis}"') == 1  # the big number
+    assert (
+        page.count('<div class="alarms"></div>') == 1 and "data-shared" not in page
+    )  # one line: every role the module calls an error, an axis's too
+    # every reading carries the module's word beside it (device_rail.js paints the sibling .ws)
+    assert len(re.findall(r'data-ro="[a-z_]+"(?: data-axis="\w")?>—</span> <small[^>]*>[^<]*</small><span class="ws">', page)) == page.count("data-ro=")  # fmt: skip
+    assert page.index('data-pane="operate"') < page.index('data-role="setpoint"') < page.index('data-pane="control"') < page.index('data-role="gain"')  # fmt: skip
+    assert 'src="/static/loop_page.js"' in page
+    # the trends are each axis's (the loop names none of its own), asked with the axis
+    assert (
+        page.count('data-trends-url="/api/devices/stab/trends" data-axis="x"') == 1
+    )  # a section an axis: one read for its plots
+    # the folded role tables: the loop's own first, with no axis, then each axis's
+    assert re.findall(r'<span class="eyebrow">axis (\w+)</span>', page) == ["x", "y"]
+    assert 'data-role="heartbeat" data-type="counter"' in page
+    # a write of the loop's own names no axis, an axis's names it: the module puts each where it lives
+    await _meta(db_room, "stab", "mode", None, {"enumChoices": ["Off", "Shadow", "Closed"]})  # fmt: skip
+    status, answer = await put(db_room, "stab", role="mode", value=1)
+    assert status == 200 and answer["outcome"] == "accepted", json.dumps(answer)
+    assert db_room.env.hare.puts[-1][0] == "bench:stab:Mode"
+    await _meta(db_room, "stab", "gain", "y", {"controlLow": 0.0, "controlHigh": 1.0})
+    status, answer = await put(db_room, "stab", role="gain", axis="y", value=0.5)
+    assert status == 200 and answer["outcome"] == "accepted", json.dumps(answer)
+    assert db_room.env.hare.puts[-1][0] == "bench:stab:y:Gain"
+    status, answer = await put(db_room, "stab", role="mode", axis="x", value=1)
+    assert answer["code"] == "bad_request" and "takes no axis" in answer["detail"]
+
+
+@pytest.mark.parametrize(
+    ("db_room", "mapped"),
+    [({}, False), ({"Cam1": "https://relay.test/frame/Cam1"}, True)],
+    indirect=["db_room"],
+)
+async def test_a_loop_whose_row_names_a_camera_draws_that_cameras_raw_frame(
+    db_room,
+    mapped,
+) -> None:
+    """A mapped camera gets a frame pane. Without a relay the operator sees the reason and the left column holds the trends."""
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    page = (await db_room.client.get("/device/loop/stab")).text
+    if not mapped:
+        assert (
+            "image unavailable" in page
+            and "No frame relay is configured for Cam1." in page
+        )
+        assert "data-relay-url" not in page and "data-raw-url" not in page
+        assert 'id="loop-frame"' not in page and "loop_frame.js" not in page
+        assert (
+            page.index('class="loop-left"')
+            < page.index("Value · x")
+            < page.index('class="loop-right"')
+        )
+        return
+    assert (
+        page.index('class="loop-left"')
+        < page.index('id="loop-frame"')
+        < page.index('class="loop-right"')
+    )  # the picture on the left, the tabs on the right
+    # with a picture the trends are in the tabs: the first trend under Operate, the rest under Controller
+    assert page.index('data-pane="operate"') < page.index("Value · x") < page.index('data-pane="control"') < page.index("Averaged error · x") < page.index("Actuator · x")  # fmt: skip
+    assert '<span class="eyebrow">Cam1 · raw frame</span>' in page
+    for script in ("/static/camera_rules.js", "/static/loop_rules.js", "/static/loop_frame.js"):  # fmt: skip
+        assert f'src="{script}"' in page
+    assert page.index('src="/static/device.js"') < page.index(
+        'src="/static/loop_frame.js"'
+    )  # the page object first
+    assert "camera.js" not in page  # the camera page's own script is not this page's
+    # the loop's roles the marks read are served on both axes
+    roles = (await db_room.client.get("/api/devices/stab")).json()["roles"]
+    assert {(r["role"], r["axis"]) for r in roles} >= {("value", "x"), ("value", "y"), ("setpoint_applied", "x"), ("setpoint_applied", "y")}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "db_room", [{"Cam1": "https://relay.test/frame/Cam1"}], indirect=True
+)
+async def test_configured_relay_serves_camera_and_loop_display(db_room) -> None:
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    for route, renderer in [
+        ("camera/Cam1", "camera.js"),
+        ("loop/stab", "loop_frame.js"),
+    ]:
+        page = (await db_room.client.get("/device/" + route)).text
+        assert (
+            'data-relay-url="https://relay.test/frame/Cam1" data-relay-source="Cam1"'
+            in page
+        )
+        assert "data-raw-url" not in page
+        assert page.index("/theme/frame_relay_client.js") < page.index(
+            "/static/" + renderer
+        )
+        if route.startswith("camera"):
+            assert_camera_relay_state(page, mapped=True)
+
+
+@pytest.mark.parametrize(
+    "db_room", [{"Cam1": "https://relay.test/frame/Cam1"}], indirect=True
+)
+async def test_a_loop_whose_row_names_an_analysis_shows_it_in_a_measurement_tab(
+    db_room,
+) -> None:
+    """The loop page with an analysis: a third tab, read only, asking this server's sample route for the analysis (never the loop), its readings marked for the tab's own script (never the rail's), and no control of the analysis."""
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1, analysis: an}\n  an: {family: live_analysis, prefix: "bench:an:"}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    page = (await db_room.client.get("/device/loop/stab")).text
+    assert 'id="tab-measure" data-tab="measure" aria-controls="pane-measure"' in page
+    pane = page[page.index('id="pane-measure"') : page.index('id="write-out"')]
+    assert 'data-analysis="an" data-camera="Cam1" data-sample-url="/api/devices/an/sample"' in pane  # fmt: skip
+    assert (
+        'id="an-source" hidden' in pane
+    )  # said when the analysis's stream is another device's
+    assert 'href="/device/live_analysis/an"' in pane
+    for role in ("connected", "analysed", "dropped", "recipe", "core", "applied", "edited"):  # fmt: skip
+        assert f'data-an="{role}"' in pane
+    # the rail fills `data-ro` and writes `data-role` from the loop: the analysis's tab carries neither
+    assert "data-ro=" not in pane and "data-role=" not in pane and "<input" not in pane and "<button" not in pane  # fmt: skip
+    assert 'id="an-steps"' in pane and 'id="loop-frame-crop" hidden' in page
+    for script in ("/static/loop_rules.js", "/static/live_analysis_rules.js", "/static/loop_measure.js"):  # fmt: skip
+        assert page.count(f'src="{script}"') == 1
+    assert page.index('src="/static/loop_page.js"') < page.index('src="/static/loop_measure.js"')  # fmt: skip
+    # a loop naming none has two tabs and none of this
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y]}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    page = (await db_room.client.get("/device/loop/stab")).text
+    assert "pane-measure" not in page and "loop_measure.js" not in page and "live_analysis_rules.js" not in page  # fmt: skip
+
+
+async def test_a_loop_whose_camera_is_no_camera_says_so_and_asks_for_no_frame(
+    db_room,
+) -> None:
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: NoSuchCam}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    page = (await db_room.client.get("/device/loop/stab")).text
+    assert "NoSuchCam is not a camera" in page and "frame.raw" not in page and "loop_frame.js" not in page  # fmt: skip
+    assert (
+        page.count('data-role="mode" data-value="0"') == 1
+        and 'data-pane="operate"' in page
+    )  # the controls are drawn all the same
+
+
+@pytest.mark.parametrize("role", ["mode", "accept", "use_current", "average", "error", "value", "reason_text", "state"])  # fmt: skip
+async def test_a_loop_that_omits_a_role_draws_the_rest(db_room, role: str) -> None:
+    """A role the device lacks (the row's ``omit``) is not drawn, and the page is drawn all the same: never a 500."""
+    write_documents(
+        db_room.env.folder.parents[2],
+        registry=REGISTRY.replace("axes: [m1]", "axes: [m1, m2]"),
+        panels=PANELS
+        + f'  stab: {{family: loop_contract, prefix: "bench:stab:", axes: [x, y], omit: [{role}]}}\n',
+        policy=POLICY.replace("easydriver]", "easydriver, loop_contract]"),
+    )
+    r = await db_room.client.get("/device/loop/stab")
+    assert r.status_code == 200, r.text[-400:]
+    main = r.text[r.text.index('id="settables"') : r.text.index('id="write-out"')]
+    assert f'data-role="{role}"' not in main and f'data-ro="{role}"' not in main
+    assert 'data-pane="operate"' in main and 'data-role="gain" data-axis="x"' in main

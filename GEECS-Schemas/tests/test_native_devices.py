@@ -155,6 +155,83 @@ def test_a_settable_that_still_gives_a_tolerance_is_refused() -> None:
         NativeDevices.model_validate({"schema_version": 1, "devices": {"U": kept}})
 
 
+def test_the_chicane_r56_is_a_setpoint_device_with_its_one_settable() -> None:
+    """The soft R56 device: its settable r56 is written at r56:SP and confirmed within r56:TOL."""
+    entry = {"kind": "setpoint_device", "template": "chicane_r56", "settables": {"r56": {"timeout": 30}}}  # fmt: skip
+    r56 = NativeDevices.model_validate({"devices": {"U_ChicaneR56": entry}}).devices["U_ChicaneR56"]  # fmt: skip
+    family = load_families()["chicane_r56"]
+    assert r56.family_template == "chicane_r56" and r56.settables["r56"].timeout == 30
+    assert r56.setpoint_records(family) == {"r56": "r56:SP"}
+    assert family.tolerance_for("r56") == "r56:TOL"
+
+
+def test_the_emq_triplet_is_a_setpoint_device_with_three_settables() -> None:
+    """Each magnet: a settable named by its settled current, written at current_limit_chN:SP, confirmed within its :TOL."""
+    channels = ("ch1", "ch2", "ch3")
+    entry = {
+        "kind": "setpoint_device",
+        "template": "emq_triplet_bipolar",
+        "settables": {f"current_settled_{ch}": {"timeout": 30} for ch in channels},
+        "readbacks": [f"current_{ch}" for ch in channels],
+    }
+    emq = NativeDevices.model_validate({"devices": {"U_Triplet": entry}}).devices["U_Triplet"]  # fmt: skip
+    family = load_families()["emq_triplet_bipolar"]
+    assert emq.setpoint_records(family) == {f"current_settled_{ch}": f"current_limit_{ch}:SP" for ch in channels}  # fmt: skip
+    assert emq.tolerance_records(family) == {f"current_settled_{ch}": f"current_settled_{ch}:TOL" for ch in channels}  # fmt: skip
+    # the programmed current confirms no set: a registry still naming it is refused, not judged on it
+    with pytest.raises(ValidationError, match="current_limit_ch1.*no setpoint role"):
+        NativeDevices.model_validate({"devices": {"U_Triplet": entry | {"settables": {"current_limit_ch1": {}}}}})  # fmt: skip
+    # busy is no fault bit: listed as a status bit it would fail every set (it rises while the sequence runs)
+    with pytest.raises(ValidationError, match="busy_ch1.*is not a fault bit"):
+        NativeDevices.model_validate({"devices": {"U_Triplet": entry | {"status": ["busy_ch1"]}}})  # fmt: skip
+    # an output request has no set tolerance: no scan axis
+    with pytest.raises(ValidationError, match="no such record|no setpoint role"):
+        NativeDevices.model_validate({"devices": {"U_Triplet": entry | {"settables": {"output_ch1": {}}}}})  # fmt: skip
+
+
+def test_a_tdk_chains_unit_is_a_settable_with_its_own_fault_bits() -> None:
+    """The trim on the chain: its programmed current a settable, its fault and interlock bits the status."""
+    entry = {
+        "kind": "setpoint_device",
+        "template": "tdk_zplus_chain",
+        "settables": {"current_limit_ch4": {"timeout": 10}},
+        "readbacks": ["current_ch4"],
+        "status": ["fault_ch4", "interlock_ch4"],
+    }
+    trim = NativeDevices.model_validate({"devices": {"U_Chain": entry}}).devices["U_Chain"]  # fmt: skip
+    family = load_families()["tdk_zplus_chain"]
+    assert trim.setpoint_records(family) == {
+        "current_limit_ch4": "current_limit_ch4:SP"
+    }
+    assert trim.tolerance_records(family) == {
+        "current_limit_ch4": "current_limit_ch4:TOL"
+    }
+    # the front panel's output-off is no fault bit
+    with pytest.raises(ValidationError, match="panel_off_ch4.*is not a fault bit"):
+        NativeDevices.model_validate({"devices": {"U_Chain": entry | {"status": ["panel_off_ch4"]}}})  # fmt: skip
+
+
+def test_a_delay_generator_is_a_setpoint_device_whose_delays_are_settables() -> None:
+    """A delay generator's delay is written at <CH>:Delay and confirmed within <CH>:Delay_RBV:TOL; a set waits on Unverified_RBV."""
+    entry = {
+        "kind": "setpoint_device",
+        "template": "delay_generator",
+        "settables": {"C:Delay_RBV": {"timeout": 15}},
+        "readbacks": ["A:Delay_RBV", "D:Delay_RBV"],
+        "status": ["Unverified_RBV"],
+    }
+    dg = NativeDevices.model_validate({"devices": {"U_Box": entry}}).devices["U_Box"]
+    family = load_families()["delay_generator"]
+    assert dg.setpoint_records(family) == {"C:Delay_RBV": "C:Delay"}
+    assert dg.tolerance_records(family) == {"C:Delay_RBV": "C:Delay_RBV:TOL"}
+    # an amplitude has no set tolerance: no scan axis
+    with pytest.raises(ValidationError, match="AB:Amplitude_RBV.*no setpoint role"):
+        NativeDevices.model_validate({"devices": {"U_Box": entry | {"settables": {"AB:Amplitude_RBV": {}}}}})  # fmt: skip
+    # the error code is no fault bit: listed as a status bit it would be refused
+    with pytest.raises(ValidationError, match="Error_RBV.*is not a fault bit"):
+        NativeDevices.model_validate({"devices": {"U_Box": entry | {"status": ["Error_RBV"]}}})  # fmt: skip
+
+
 def test_a_setpoint_device_is_not_a_detector_kind() -> None:
     assert "setpoint_device" not in DETECTOR_KINDS
 
@@ -395,3 +472,343 @@ def test_two_witnesses_of_one_domain_are_refused_naming_both() -> None:
         NativeDevices.model_validate({"devices": devices})
     devices["U_WitnessB"]["domain"] = "probe"
     assert len(NativeDevices.model_validate({"devices": devices}).devices) == 2
+
+
+# ---- the sensor --------------------------------------------------------------
+
+
+def test_a_sensor_names_its_family_and_readbacks_and_round_trips() -> None:
+    from geecs_schemas import Sensor
+
+    doc = {
+        "devices": {
+            "U_Probe": {
+                "kind": "sensor",
+                "template": "ls455",
+                "readbacks": ["rawfield", "field"],
+            }
+        }
+    }
+    registry = NativeDevices.model_validate(doc)
+    probe = registry.devices["U_Probe"]
+    assert isinstance(probe, Sensor) and probe.readbacks == ["rawfield", "field"]
+    assert probe.family_template == "ls455"
+    # a row's scalars, never a detector: no stack, no stamp, no run-shape refusal
+    assert "sensor" not in DETECTOR_KINDS
+    assert NativeDevices.model_validate(registry.model_dump(mode="json")) == registry
+    assert registry.model_dump(mode="json")["devices"]["U_Probe"]["template"] == "ls455"
+    assert "sensor" not in REGISTRY_KIND_FAMILIES  # no default: the entry names it
+
+
+@pytest.mark.parametrize(
+    "entry, why",
+    [
+        ({"kind": "sensor", "template": "ls455"}, "readbacks"),
+        ({"kind": "sensor", "readbacks": ["rawfield"]}, "template"),
+        ({"kind": "sensor", "template": "ls455", "readbacks": []}, "at least 1"),
+        (
+            {"kind": "sensor", "template": "ls455", "readbacks": ["unit"]},
+            "'unit'.*has it as a enum",
+        ),
+        (
+            {"kind": "sensor", "template": "ls455", "readbacks": ["idn"]},
+            "'idn'.*text readback",
+        ),
+        (
+            {"kind": "sensor", "template": "ls455", "readbacks": ["opst_overload"]},
+            "has it as a bit",
+        ),
+        (
+            {"kind": "sensor", "template": "ls455", "readbacks": ["no_such"]},
+            "names no such record",
+        ),
+        (
+            {
+                "kind": "sensor",
+                "template": "ls455",
+                "readbacks": ["rawfield", "RawField"],
+            },
+            "same record",
+        ),
+        (
+            {
+                "kind": "sensor",
+                "template": "ls455",
+                "readbacks": ["rawfield"],
+                "settables": {},
+            },
+            "Extra inputs",
+        ),
+        (
+            {"kind": "sensor", "template": "easydriver", "readbacks": ["current"]},
+            "is a 'setpoint_device' family",
+        ),  # fmt: skip
+    ],
+)
+def test_a_bad_sensor_is_refused(entry, why) -> None:
+    with pytest.raises(ValidationError, match=why):
+        NativeDevices.model_validate({"devices": {"U_Probe": entry}})
+
+
+WFS_RESULTS = [
+    "RoC_RBV",
+    "RoCZernike_RBV",
+    "MeanCurvature_RBV",
+    "SpotsUsed_RBV",
+    "BeamCentroidX_RBV",
+    "BeamCentroidY_RBV",
+]
+
+
+def test_a_wavefront_sensors_results_are_a_sensors_readbacks() -> None:
+    """A sensor may name a wavefront family: its results are row columns (a loop's calibration scan), the family's kind unchanged."""
+    doc = {
+        "devices": {
+            "U_WFS": {
+                "kind": "sensor",
+                "template": "wfs_contract",
+                "readbacks": WFS_RESULTS,
+            }
+        }
+    }
+    from geecs_schemas import Sensor
+
+    wfs = NativeDevices.model_validate(doc).devices["U_WFS"]
+    assert (
+        isinstance(wfs, Sensor)
+        and wfs.readbacks == WFS_RESULTS
+        and wfs.family_template == "wfs_contract"
+    )
+    assert (
+        load_families()["wfs_contract"].kind == "wavefront_sensor"
+    )  # its page and every per-kind rule stay its own
+
+
+@pytest.mark.parametrize(
+    "entry, why",
+    [
+        ({"kind": "sensor", "template": "wfs_contract", "readbacks": ["LowPower_RBV"]}, "has it as a enum"),
+        ({"kind": "sensor", "template": "wfs_contract", "readbacks": ["Exposure"]}, "names no such record"),
+        ({"kind": "aravis_camera", "template": "wfs_contract", "trigger_source": "software"}, "is a 'wavefront_sensor' family, not 'aravis_camera'"),
+    ],
+)  # fmt: skip
+def test_only_a_sensor_takes_a_wavefront_family(entry, why) -> None:
+    with pytest.raises(ValidationError, match=why):
+        NativeDevices.model_validate({"devices": {"U_WFS": entry}})
+
+
+def test_a_gaussmeter_is_no_setpoint_device() -> None:
+    """The ls455 family is a sensor's: a setpoint_device entry naming it is refused, so its field is never a settable."""
+    entry = {"kind": "setpoint_device", "template": "ls455", "settables": {"rawfield": {}}}  # fmt: skip
+    with pytest.raises(ValidationError, match="'ls455' is a 'sensor' family"):
+        NativeDevices.model_validate({"devices": {"U_Probe": entry}})
+
+
+def test_aliases_name_scan_axes_and_round_trip() -> None:
+    """A motor's axis and a setpoint device's settable take an operator's short name."""
+    doc = {
+        "schema_version": 1,
+        "devices": {
+            "U_ESP_JetXYZ": {
+                "kind": "epics_motor",
+                "axes": ["m1", "m2", "m3"],
+                "aliases": {"m1": "Jet_X (mm)", "m3": "Jet_Z (mm)"},
+            },
+            "U_Box": {
+                "kind": "setpoint_device",
+                "template": "delay_generator",
+                "settables": {"C:Delay_RBV": {"timeout": 10.0}},
+                "readbacks": [],
+                "status": [],
+                "aliases": {"C:Delay_RBV": "gaia lamp timing"},
+            },
+        },
+    }
+    registry = NativeDevices.model_validate(doc)
+    assert registry.devices["U_ESP_JetXYZ"].aliases == {
+        "m1": "Jet_X (mm)",
+        "m3": "Jet_Z (mm)",
+    }
+    assert registry.devices["U_ESP_JetXYZ"].scan_axes == ("m1", "m2", "m3")
+    assert registry.devices["U_Box"].scan_axes == ("C:Delay_RBV",)
+    assert registry.model_dump(mode="json") == doc
+
+
+def test_no_aliases_stay_out_of_the_dump() -> None:
+    # The deployed worker refuses unknown keys: an entry without aliases dumps as written.
+    doc = {
+        "schema_version": 1,
+        "devices": {
+            "U_Stage": {"kind": "epics_motor", "axes": ["x"]},
+            "U_Named": {"kind": "epics_motor", "axes": ["x"], "aliases": {}},
+        },
+    }
+    dumped = NativeDevices.model_validate(doc).model_dump(mode="json")
+    assert dumped["devices"]["U_Stage"] == {"kind": "epics_motor", "axes": ["x"]}
+    assert dumped["devices"]["U_Named"] == {"kind": "epics_motor", "axes": ["x"]}
+
+
+@pytest.mark.parametrize(
+    "entry, why",
+    [
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m2": "Jet_Y"}},
+            r"aliases name no scan axis of this device: \['m2'\] \(axes: m1\)",
+        ),
+        (
+            {
+                "kind": "aravis_camera",
+                "trigger_source": "line0",
+                "aliases": {"x": "Cam"},
+            },
+            "Extra inputs are not permitted",  # a kind with no scan axes has no such key
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": " "}},
+            "blank or padded",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet_X "}},
+            "blank or padded",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet\tX"}},
+            "control or invisible character",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet\nX"}},
+            "control or invisible character",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet\u00a0X"}},
+            r"invisible character \(U\+00A0",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet\u2028X"}},
+            r"invisible character \(U\+2028",
+        ),
+        (
+            {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "x" * 41}},
+            "41 characters, over 40",
+        ),
+    ],
+)
+def test_a_bad_alias_is_refused(entry, why) -> None:
+    with pytest.raises(ValidationError, match=why):
+        NativeDevices.model_validate({"devices": {"U_Dev": entry}})
+
+
+def test_a_label_with_spaces_units_and_forty_characters_is_an_alias() -> None:
+    aliases = {"m1": "Grating separation (um)", "m2": "y" * 40}
+    entry = {"kind": "epics_motor", "axes": ["m1", "m2"], "aliases": aliases}
+    registry = NativeDevices.model_validate({"devices": {"U_Dev": entry}})
+    assert registry.devices["U_Dev"].aliases == aliases
+
+
+def test_one_alias_names_one_axis_across_the_registry() -> None:
+    doc = {
+        "devices": {
+            "U_A": {
+                "kind": "epics_motor",
+                "axes": ["m1"],
+                "aliases": {"m1": "TargetIn"},
+            },
+            "U_B": {
+                "kind": "epics_motor",
+                "axes": ["m2"],
+                "aliases": {"m2": "targetin"},
+            },
+        }
+    }
+    with pytest.raises(
+        ValidationError, match="'targetin' names both U_A:m1 and U_B:m2"
+    ):
+        NativeDevices.model_validate(doc)
+
+
+# ----------------------------------------------------------------- open loop
+JET = {
+    "kind": "setpoint_device",
+    "template": "niusb_621x",
+    "settables": {"Ao2": {"timeout": 10.0, "confirm": "none", "settle": 1.0}},
+    "readbacks": [],
+    "status": [],
+}
+
+
+def test_an_open_loop_settable_writes_its_own_record_and_has_no_tolerance() -> None:
+    """A DAQ's analog output nothing reads back: the put, then the settle."""
+    doc = {"schema_version": 1, "devices": {"U_HP_Daq": JET}}
+    registry = NativeDevices.model_validate(doc)
+    jet = registry.devices["U_HP_Daq"]
+    family = load_families()["niusb_621x"]
+    assert jet.settables["Ao2"].open_loop
+    assert jet.setpoint_records(family) == {"Ao2": "Ao2"}
+    assert jet.tolerance_records(family) == {}
+    assert family.open_loop_role("Ao2").name == "ao2"
+    assert family.open_loop_role("Ai1") is None  # a readback
+    assert load_families()["easydriver"].open_loop_role("current:SP") is None
+    assert jet.scan_axes == ("Ao2",)
+    assert registry.model_dump(mode="json") == doc
+
+
+def test_a_confirmed_settable_is_the_default_and_has_no_settle() -> None:
+    supply = NativeDevices.model_validate({"devices": {"U": SUPPLY}}).devices["U"]
+    assert supply.settables["current"].confirm == "readback"
+    assert not supply.settables["current"].open_loop
+
+
+def test_a_record_nothing_reads_back_names_the_open_loop_way_when_refused() -> None:
+    entry = {**JET, "settables": {"Ao2": {}}}
+    with pytest.raises(ValidationError, match="declare it open loop, confirm: none"):
+        NativeDevices.model_validate({"devices": {"U": entry}})
+
+
+@pytest.mark.parametrize(
+    "entry, why",
+    [
+        # anything that can be confirmed is confirmed, never trusted
+        (
+            {**SUPPLY, "settables": {"current": {"confirm": "none", "settle": 1}}},
+            "reads it back for setpoint role 'current_sp'",
+        ),
+        (
+            {
+                "kind": "setpoint_device",
+                "template": "delay_generator",
+                "settables": {"A:Delay_RBV": {"confirm": "none", "settle": 1}},
+            },
+            "so a set on it can be confirmed",
+        ),
+        # only a writable setpoint record
+        (
+            {**JET, "settables": {"Ai1": {"confirm": "none", "settle": 1}}},
+            "readback role 'ai1', not a writable setpoint",
+        ),
+        (
+            {**JET, "settables": {"Bo1": {"confirm": "none", "settle": 1}}},
+            "bit role 'bo1', not a writable setpoint",
+        ),
+        (
+            {**JET, "settables": {"Ao9": {"confirm": "none", "settle": 1}}},
+            "names no such record",
+        ),
+        # the settle goes with open loop, and only there
+        ({**JET, "settables": {"Ao2": {"confirm": "none"}}}, "names its settle time"),
+        (
+            {**SUPPLY, "settables": {"current": {"settle": 1}}},
+            "settle is for an open-loop settable",
+        ),
+        (
+            {**JET, "settables": {"Ao2": {"confirm": "none", "settle": -1}}},
+            "greater than or equal to 0",
+        ),
+        (
+            {**JET, "settables": {"Ao2": {"confirm": "maybe", "settle": 1}}},
+            "'readback' or 'none'",
+        ),
+    ],
+)
+def test_a_bad_open_loop_settable_is_refused(entry, why) -> None:
+    with pytest.raises(ValidationError, match=why):
+        NativeDevices.model_validate({"devices": {"U": entry}})

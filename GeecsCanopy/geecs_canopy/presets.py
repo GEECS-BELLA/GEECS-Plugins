@@ -6,7 +6,7 @@ save); the scope and who saved it go into the snapshot's description,
 since a snapshot carries no tags of its own (``saved by <operator>``,
 ``scope: <kind> <names>``, ``golden``: ``describe``/``parse``, which keep
 any other line a person wrote there). A scope names devices, families or
-screens; a screen's devices are read from ``<experiment>/screens/<name>.yaml``
+screens; a screen's devices are read from its YAML or Screen IR document
 beside the policy and the library. A diff is live against saved, row by
 row, with the registry's tolerance: a row saved ``null`` was unreachable at
 save time, a row whose PV no device has any more is retired. One golden
@@ -24,6 +24,7 @@ reaches the device through no other path.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
 import re
@@ -34,7 +35,7 @@ from typing import Any
 
 import yaml
 from geecs_schemas import SCREENS_DIRNAME, JournalEntry, Screen, SetupSetStep
-from pydantic import ValidationError
+from geecs_schemas.screens import screen_artifact
 
 from geecs_canopy.actions import Executor, Run, split_variable
 from geecs_canopy.freshness import is_number, json_safe
@@ -142,17 +143,27 @@ class Presets:
             raise Refusal(503, "devices_unavailable", str(exc)) from exc
 
     def screen_devices(self, name: str) -> set[str]:
-        """The devices ``<experiment>/screens/<name>.yaml`` binds (its widgets', not an indicator's: those are readouts); raise ``Refusal`` 422 when it cannot be read."""
+        """Resolve a YAML scope as before; for IR, include devices with an explicit command target."""
         if not _SCREEN.fullmatch(name):
             raise Refusal(
                 422, "bad_scope", f"the scope's screen {name!r} is not a screen name"
             )
-        path = self.module.settings.folder / SCREENS_DIRNAME / f"{name}.yaml"
+        settings = self.module.settings
         try:
+            path = screen_artifact(
+                settings.folder / SCREENS_DIRNAME, name, settings.configs_root
+            )
+            if path is None:
+                raise FileNotFoundError(name)
+            if path.suffix == ".json":
+                from geecs_schemas.screen_ir import screen_bindings
+
+                bindings = screen_bindings(json.loads(path.read_bytes()))
+                return {address.split("/")[2] for address, write in bindings if write}
             screen = Screen.from_path(path)
         except (
             OSError,
-            ValidationError,
+            ValueError,
             yaml.YAMLError,
         ) as exc:  # the detail names the file, never its contents
             logger.warning("preset scope: screen %s cannot be read: %s", name, exc)
@@ -186,9 +197,11 @@ class Presets:
     async def save(self, name: str, operator: str, scope: Mapping[str, list[str]], key_name: str | None) -> dict[str, Any]:  # fmt: skip
         """Save every registered PV as ``name`` (Squirrel's job, awaited), the scope in its description; an attempted row before, one outcome row after."""
         squirrel, text = self.squirrel, describe(operator, scope)
-        await self.scope_devices(
-            scope
-        )  # a screen the scope names must be readable now, not at the first diff
+        devices = await self.scope_devices(scope)
+        if scope.get("screen") and not devices:
+            raise Refusal(
+                422, "bad_scope", "Screen scope contains no devices to restore"
+            )
         attempt = await self._journal(operator, key_name, "snapshot", name, text.replace("\n", "; "), "attempted")  # fmt: skip
         job_id = await squirrel.create_snapshot(name, text)
         deadline = asyncio.get_running_loop().time() + SAVE_TIMEOUT_S

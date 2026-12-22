@@ -1,5 +1,5 @@
 {#
-  The experiment's home, the Control Room (operator_surfaces.md §4): the
+  The experiment's home, the Control Room: the
   top strip, the two lists that should read "none", the launcher from
   home.yaml, the presets (Squirrel's snapshots through the module: save,
   diff, restore as a run, golden), and the device directory (the registry's
@@ -43,7 +43,7 @@
 
   <div class="grid">
     <article class="panel">
-      <header><span class="eyebrow">Launcher</span>{% if edit_url %}<span class="spacer"></span><a class="btn sm ghost" href="{{ edit_url }}" target="_blank" rel="noopener" title="Open home.yaml in the configurator">Edit layout</a>{% endif %}</header>
+      <header><span class="eyebrow">Launcher</span>{% if not launcher.single_area %}<a class="btn sm" href="{{ root }}/setups">Setups</a>{% endif %}{% if settings.camera_wall and not launcher.single_area %}<a class="btn sm" href="{{ root }}/camera-wall">Camera panel</a>{% endif %}{% if edit_url %}<span class="spacer"></span><a class="btn sm ghost" href="{{ edit_url }}" target="_blank" rel="noopener" title="Open home.yaml in the configurator">Edit layout</a>{% endif %}</header>
       <div class="body">
       {% if launcher.state != "ok" %}
         <div class="state" data-state="{{ launcher.state }}">
@@ -54,9 +54,17 @@
       {% for title, entries in launcher.areas %}
         <div class="group"><span class="eyebrow">{{ title }}</span><div class="row">
         {% for e in entries %}
-          {% if e.href %}<a class="btn sm" href="{{ root }}{{ e.href }}">{{ e.title }}</a>
+          {% if e.href %}<a class="btn sm" href="{{ '' if e.canopy else root }}{{ e.href }}">{{ e.title }}</a>
           {% else %}<span class="entry"><button class="btn sm" type="button" disabled title="{{ e.reason }}">{{ e.title }}</button><span class="dim">{{ e.reason }}</span></span>{% endif %}
         {% endfor %}
+        {% if launcher.single_area %}
+          {% for e in launcher.area_tools %}
+            {% if e.href %}<a class="btn sm" href="{{ e.href }}" target="_blank" rel="noopener">{{ e.title }}</a>
+            {% else %}<span class="entry"><button class="btn sm" type="button" disabled title="{{ e.reason }}">{{ e.title }}</button><span class="dim">{{ e.reason }}</span></span>{% endif %}
+          {% endfor %}
+          <a class="btn sm" href="{{ root }}/setups">Setups</a>
+          {% if settings.camera_wall %}<a class="btn sm" href="{{ root }}/camera-wall">Camera panel</a>{% endif %}
+        {% endif %}
         </div></div>
       {% endfor %}
       {% if launcher.device_pages %}

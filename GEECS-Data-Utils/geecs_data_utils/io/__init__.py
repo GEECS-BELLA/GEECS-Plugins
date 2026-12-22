@@ -61,6 +61,7 @@ from geecs_data_utils.io.scope_stack import (
     ScopeCapture,
     ScopeChannel,
     read_scope_capture,
+    scope_capture,
     scope_channel_names,
     scope_time_axis,
 )
@@ -116,6 +117,7 @@ __all__ = [
     "read_imaq_image",
     "read_imaq_png_image",
     "read_scope_capture",
+    "scope_capture",
     "read_shot",
     "parse_attribute_name",
     "read_stack_attributes",

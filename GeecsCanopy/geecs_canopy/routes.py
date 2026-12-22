@@ -25,6 +25,7 @@ from geecs_canopy.freshness import view
 from geecs_canopy.gates import PutRequest, Refusal, put_role
 from geecs_canopy.hare import WriteValue
 from geecs_canopy.module import DevicesUnavailable, Module
+from geecs_canopy.operator_screens import screen_router
 from geecs_canopy.presets import Presets
 from geecs_canopy.squirrel import SquirrelClient, SquirrelError
 
@@ -42,12 +43,13 @@ class PutBody(BaseModel):
 
 
 class RunBody(BaseModel):
-    """A run of a plan: who asks, and the one hazard confirm for the whole plan."""
+    """A run of a plan: who asks, the one hazard confirm for the whole plan, and the digest of what was shown."""
 
     model_config = ConfigDict(extra="forbid")
 
     operator: str = Field(min_length=1)
     confirm: bool = False
+    digest: str | None = Field(None, min_length=1, description="The list's digest of the setup as shown: required with confirm, checked whenever sent (409 setup_changed).")  # fmt: skip
 
 
 #: A name in a description line: no newline, no comma (the grammar's separators).
@@ -116,12 +118,14 @@ def build_app(module: Module, *, read_access: Callable[..., Any], squirrel_trans
     app = FastAPI(title="Canopy / GEECS", description="GEECS devices over Hare.")
     stale, read = module.settings.stale_after_s, [Security(read_access)]
 
+    app.include_router(screen_router(module), dependencies=read)
     _error_handlers(app)
 
     @app.get("/v1/devices", dependencies=read)
     async def roster() -> Any:
         listed = [
-            {"name": d.name, "family": d.family, "source": d.source}
+            # the prefix: what a PV a device serves begins with (a live analysis's stream names its source by it)
+            {"name": d.name, "family": d.family, "source": d.source, "prefix": d.prefix}
             | {"axes": list(d.axes), "state": view(d, module.tracker, stale)["state"]}
             for d in (await module.devices()).values()
         ]
@@ -145,7 +149,14 @@ def build_app(module: Module, *, read_access: Callable[..., Any], squirrel_trans
         return body
 
     @app.post("/v1/devices/{name}/put")
-    async def put(name: str, body: PutBody, key: Any = Security(read_access)) -> Any:
+    async def put(
+        name: str,
+        body: PutBody,
+        key: Any = Security(read_access),
+        experiment: str | None = None,
+    ) -> Any:
+        if experiment is not None and experiment != module.settings.experiment:
+            return _error(409, "experiment_mismatch", "Experiment mismatch")
         key_name = getattr(key, "name", None)
         request = PutRequest(device=name, key_name=key_name, **body.model_dump())
         outcome = await put_role(module, request)
@@ -175,7 +186,7 @@ def _action_routes(app: FastAPI, actions: Executor, read: list[Any], read_access
 
     @app.post("/v1/actions/{name}/run")
     async def run(name: str, body: RunBody, key: Any = Security(read_access)) -> Any:
-        started = await actions.start(name, body.operator, body.confirm, getattr(key, "name", None))  # fmt: skip
+        started = await actions.start(name, body.operator, body.confirm, getattr(key, "name", None), body.digest)  # fmt: skip
         return JSONResponse(status_code=202, content={"runId": started.id} | started.body())  # fmt: skip
 
     @app.get("/v1/actions/runs/{run_id}", dependencies=read)

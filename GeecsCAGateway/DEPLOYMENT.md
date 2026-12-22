@@ -157,7 +157,7 @@ there is no CA-level auth.
 
 ---
 
-## 2. Current dev deployment — and its risks
+## 2. Current deployment — and its risks
 
 The gateway runs on the services box, **192.168.6.22**, since 2026-11-15,
 beside the worker-side services and Tiled, which moved there on 2026-10-30
@@ -168,7 +168,7 @@ below were that arrangement's, kept as the record of why it moved, the
 fourth spans both hosts, and the last is the box's own:
 
 - **Single point of failure, with the DB (until 2026-11-15).** One host
-  outage took down device PVs (Bluesky scans, Phoebus displays) *and* the
+  outage took down device PVs (scans, operator displays) *and* the
   experiment DB at once — and with the DB, every device-configuration read
   the gateway and the scanner make. Nothing else in the lab restored either
   of them automatically.
@@ -295,16 +295,13 @@ loads — libca reads the env when its context is created): it sets
 as expected, and a stale export can silently shadow the config: check the env
 first when name resolution misbehaves.
 
-### Running scans (dev branch)
+### Running scans
 
-The Scanner-GUI backend toggle formerly documented here
-(`GEECS_USE_BLUESKY`, `GEECS_BLUESKY_ACQUISITION_MODE`) is **gone on
-`dev`**: the Bluesky/CA path is the only engine, the legacy Scanner GUI is
-un-launchable, and acquisition mode is declared per scan in the
-`ScanRequest` itself (`acquisition: free_run | strict`) rather than by
-environment variable — a request declares intent. Scans are submitted from
-the **GEECS Scanner** web page (`GeecsScanner`) or headless through the
-queue client (`geecs_bluesky.qs_client`).
+Scans run in GeecsBluesky's queueserver worker, a client of this gateway.
+They are submitted as presets (`geecs_schemas.Preset`, acquisition
+`strict` or `fly`) from the **GEECS Scanner** web page or headless through
+the queue client (`geecs_bluesky.qs_client`); see
+[`docs/web_services/scanner.md`](../docs/web_services/scanner.md).
 
 ### Tiled — reading scan data back
 
@@ -428,7 +425,7 @@ no-hardware smoke test.)
 
 ---
 
-## 5. Target production shape
+## 5. Production shape
 
 ### Two facilities, two stacks (decided 2026-07-10)
 
@@ -452,7 +449,7 @@ consolidated recipe.**
 - Consolidation, where anyone wants it, belongs at the **viewer** — a
   Phoebus Data Browser listing both facilities' archiver URLs — never at
   the access layer. The facilities' networks do not meet, so each runs its
-  own Archiver Appliance (`GeecsArchiver/PLAN.md` § 6), and the per-
+  own Archiver Appliance (`GeecsArchiver/DEPLOYMENT.md` § 8), and the per-
   experiment PV prefix keeps the two archives disjoint by construction. A
   central Tiled is a possible later analytics consolidation — not now
   (writes fail soft, but mixed topology means two mental models).
@@ -464,7 +461,7 @@ global gateway host.
 
 ### systemd unit
 
-The unit for the lab deployment ships in
+The gateway runs under this unit in production. It ships in
 [`deploy/geecs-ca-gateway.service`](deploy/geecs-ca-gateway.service), with
 install/verify/upgrade steps in [`deploy/README.md`](deploy/README.md):
 
@@ -498,7 +495,7 @@ sudo systemctl enable --now geecs-ca-gateway
   ```bash
   caproto-put undulator:cagateway:restart Restart
   ```
-- Later sharding for fault isolation = more units with different
+- Open: sharding for fault isolation = more units with different
   `--experiment`/subsystem configs; CA name resolution makes this invisible to
   clients (DESIGN.md).
 
@@ -568,12 +565,12 @@ Anything *chatty* at steady state is a bug or a DB hygiene problem — the
 
 ### Archiver volume — pointer
 
-When the Archiver Appliance lands, per-PV archive-rate control belongs in the
-**MDEL/ADEL (archive event mask) split or the appliance's sampling policies —
-not in the value deadband**, which must stay 0.0 (suppressing real
-sub-tolerance motion from live monitors was a shipped production bug). The full
-plan, including the `DBE_LOG`-gated-by-DB-tolerance option, is in `DESIGN.md`
-→ "Honest gaps / next steps" → *Archive-rate control*.
+Per-PV archive-rate control lives in the archive event mask (`DBE_LOG`,
+gated by the DB's `archive_deadband` column, `deploy/archive_deadband.sql`) —
+**never in the value deadband**, which must stay 0.0 (suppressing real
+sub-tolerance motion from live monitors was a shipped production bug). The
+contract is `PV_CONTRACT.md` §4; the appliance and its archive set are
+GeecsArchiver's.
 
 ## 6. Troubleshooting
 

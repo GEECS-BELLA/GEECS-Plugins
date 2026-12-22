@@ -1,0 +1,254 @@
+{
+  "channels": {
+    "geecs://Compression/r56": {
+      "value": 400,
+      "units": "µm",
+      "precision": 0
+    },
+    "geecs://Compression/r56_sp": {
+      "value": 400,
+      "units": "µm",
+      "precision": 0
+    },
+    "geecs://EnergySlit/rbv/m1": {
+      "value": 0,
+      "units": "steps",
+      "precision": 0
+    },
+    "geecs://EnergySlit/rbv/m2": {
+      "value": 0,
+      "units": "steps",
+      "precision": 0
+    },
+    "geecs://Transmission/present": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Compression/outer_mismatch": {
+      "value": 0,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://InnerSupply/current": {
+      "value": 2.5,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://InnerSupply/voltage": {
+      "value": 1.6,
+      "units": "V",
+      "precision": 3
+    },
+    "geecs://InnerSupply/fault": {
+      "value": 0,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://InnerSupply/output": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://OuterSupply/current": {
+      "value": -2.5,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://OuterSupply/voltage": {
+      "value": 1.7,
+      "units": "V",
+      "precision": 3
+    },
+    "geecs://OuterSupply/fault": {
+      "value": 0,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://OuterSupply/output": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://JawReference/estimatedEdge/m1": {
+      "value": 300,
+      "units": "µm",
+      "precision": 0
+    },
+    "geecs://JawReference/referenced/m1": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://JawReference/estimatedEdge/m2": {
+      "value": -310,
+      "units": "µm",
+      "precision": 0
+    },
+    "geecs://JawReference/referenced/m2": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    }
+  },
+  "targets": [
+    "geecs://Compression/r56_sp",
+    "geecs://OuterSupply/output_sp",
+    "geecs://InnerSupply/output_sp",
+    "geecs://JawRelative/move/m1",
+    "geecs://EnergySlit/stop/m1",
+    "geecs://JawRelative/move/m2",
+    "geecs://EnergySlit/stop/m2"
+  ],
+  "cases": [
+    {
+      "name": "Reference",
+      "channels": {}
+    },
+    {
+      "name": "Unreferenced jaws",
+      "channels": {
+        "geecs://JawReference/referenced/m1": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://EnergySlit/rbv/m1": {
+          "value": 175,
+          "units": "steps",
+          "precision": 0
+        },
+        "geecs://JawReference/referenced/m2": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://EnergySlit/rbv/m2": {
+          "value": -80,
+          "units": "steps",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "High jaw advanced",
+      "channels": {
+        "geecs://EnergySlit/rbv/m1": {
+          "value": 400,
+          "units": "steps",
+          "precision": 0
+        },
+        "geecs://Transmission/present": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://JawReference/estimatedEdge/m1": {
+          "value": -100,
+          "units": "µm",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Low jaw advanced",
+      "channels": {
+        "geecs://EnergySlit/rbv/m2": {
+          "value": 200,
+          "units": "steps",
+          "precision": 0
+        },
+        "geecs://JawReference/estimatedEdge/m2": {
+          "value": -110,
+          "units": "µm",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Inner current changed",
+      "channels": {
+        "geecs://InnerSupply/current": {
+          "value": 1.2,
+          "units": "A",
+          "precision": 3
+        },
+        "geecs://Compression/outer_mismatch": {
+          "value": 1.3,
+          "units": "A",
+          "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Stale readback",
+      "channels": {
+        "geecs://Compression/r56": {
+          "value": 400,
+          "units": "µm",
+          "precision": 0,
+          "state": "stale"
+        }
+      }
+    },
+    {
+      "name": "Unknown readback",
+      "channels": {
+        "geecs://InnerSupply/current": {
+          "value": 2.5,
+          "units": "A",
+          "precision": 3,
+          "state": "unknown"
+        }
+      }
+    },
+    {
+      "name": "Drawing unknown",
+      "channels": {},
+      "drawingAvailable": false
+    },
+    {
+      "name": "Target unavailable",
+      "channels": {},
+      "targets": []
+    },
+    {
+      "name": "Command denied",
+      "channels": {},
+      "outcome": "denied",
+      "reason": "simulated permission denial"
+    },
+    {
+      "name": "Command refused",
+      "channels": {},
+      "outcome": "refused",
+      "reason": "simulated run lock"
+    },
+    {
+      "name": "Dispatched",
+      "channels": {},
+      "outcome": "attempted"
+    },
+    {
+      "name": "Response lost",
+      "channels": {},
+      "outcome": "unknown"
+    },
+    {
+      "name": "Low step count unknown",
+      "channels": {
+        "geecs://EnergySlit/rbv/m2": {
+          "value": 0,
+          "units": "steps",
+          "precision": 0,
+          "state": "unknown"
+        },
+        "geecs://JawReference/referenced/m2": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        }
+      }
+    }
+  ]
+}

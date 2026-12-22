@@ -218,20 +218,12 @@ class TestWriteApi:
         )
         assert r.status_code == 422
 
-    def test_an_agent_cannot_be_born_kept(self, writable: TestClient) -> None:
-        """The draft rule holds at the API, not only in the docs."""
-        r = writable.post(
-            "/api/entries",
-            json={
-                "day": "2026-09-11",
-                "author": "osprey",
-                "body_md": "x",
-                "scan": 1,
-                "kind": "agent_analysis",
-                "status": "kept",
-            },
+    def test_an_agent_entry_is_posted_kept(self, writable: TestClient) -> None:
+        """An agent posts like a person; a draft it asks for can still be kept."""
+        posted = _post(
+            writable, author="osprey", scan=1, kind="agent_analysis", status="kept"
         )
-        assert r.status_code == 422 and "draft" in r.text
+        assert posted["status"] == "kept" and posted["kind"] == "agent_analysis"
         e = _post(
             writable, author="osprey", scan=1, kind="agent_analysis", status="draft"
         )

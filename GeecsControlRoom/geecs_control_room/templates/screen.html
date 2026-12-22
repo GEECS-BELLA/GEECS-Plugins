@@ -107,4 +107,4 @@
 <script type="application/json" id="kit-state">{{ kit_state | tojson }}</script>
 {% endif %}
 {% endblock %}
-{% block scripts %}{% if s %}{% for f in ("screen_rules", "camera_rules", "device_rules", "device_source", "poller", "device_writes", "device_rail", "screen") %}<script src="{{ root }}/static/{{ f }}.js" defer></script>{% endfor %}{% endif %}{% endblock %}
+{% block scripts %}{% if s %}<script src="{{ root }}/theme/frame-viewer.js" defer></script>{% for f in ("screen_rules", "camera_rules", "device_rules", "device_source", "poller", "setup_runs", "device_writes", "device_rail", "screen") %}<script src="{{ root }}/static/{{ f }}.js" defer></script>{% endfor %}{% endif %}{% endblock %}

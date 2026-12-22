@@ -134,11 +134,11 @@ package. Rules the store enforces, each pinned in `tests/test_store.py`:
   author, include_scan_anchored)` is the month page, its filter chips and
   a search — one method, not three. A synchroniser asks a different
   question ("what changed"), answered by `changed_since` below.
-- **An agent's entry is born a draft.** `kind` other than `note` with
-  `status="kept"` is refused at creation. A person keeps it via the status
-  route; an agent has no route to promote itself. A *promoted* agent entry
-  is a valid stored state, which is why the schema does not carry this
-  rule.
+- **An agent's entry is posted like a person's.** Its `kind`
+  (`agent_analysis`, `agent_draft`) says an agent wrote it; its `status`
+  is `kept` unless the writer asks for a `draft` (Sam, 2026-12-16: the
+  drafts step added nothing). A draft is still kept or dropped via the
+  status route.
 - **`updated_at` moves on every change; `edited_at` only when the text
   does.** The reader is told about edits; a synchroniser asks for
   `updated_at` — a promotion or an upload would otherwise be invisible to

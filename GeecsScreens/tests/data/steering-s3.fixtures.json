@@ -1,0 +1,31 @@
+{
+  "channels": {
+    "geecs://Pair3/horizontal": {
+      "value": -0.318,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://Pair3/vertical": {
+      "value": 0.156,
+      "units": "A",
+      "precision": 3
+    }
+  },
+  "cases": [
+    {
+      "name": "Live currents",
+      "channels": {}
+    },
+    {
+      "name": "Vertical current unknown",
+      "channels": {
+        "geecs://Pair3/vertical": {
+          "value": 0.156,
+          "units": "A",
+          "precision": 3,
+          "state": "unknown"
+        }
+      }
+    }
+  ]
+}

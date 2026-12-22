@@ -6,9 +6,9 @@ Access client would. This package is the GEECS-shaped glue: the rule that
 says *which* PVs, the client that tells the appliance, and the deploy recipe
 that puts the appliance on a service host under the site profile.
 
-`PLAN.md` is the arc's plan (decisions, phases, the 2026-10-02 pilot record);
-`DEPLOYMENT.md` is the runbook. When the phases are done, the plan is deleted
-and the runbook carries the record.
+`DEPLOYMENT.md` is the runbook (install, onboarding, operations, sizing);
+the 2026-10-02 pilot that proved the appliance reads caproto's PVs is in git
+history (the deleted `PLAN.md`).
 
 ## Layout
 
@@ -29,7 +29,6 @@ geecs_archiver/
 deploy/
   geecs-archiver.service   unit TEMPLATE (User=@SERVICE_USER@, EnvironmentFile=@SITE_ENV@)
   compose.yaml.in          upstream image pinned by tag; host networking; JDBM2 persistence
-                           (container pieces UNVERIFIED until the Phase 3 install — DEPLOYMENT §2)
   appliances.xml.in        single appliance; data_retrieval_url = @ARCHIVER_HOST@
   server.xml context.xml policies.py archappl.properties   static conf
   render_conf.sh           fills the .in files from site.env (render_units.sh does units only)
@@ -67,8 +66,10 @@ deploy/
   the camera's `cam1:AsynIO.CNCT`) and one `<IOC>:HEARTBEAT` per IOC a
   device names (`ioc:`, devIocStats). PV names come from
   `geecs_core.pv_naming.native_device_prefix` (or a bench device's own
-  `prefix`) + the suffix, per axis for a per-axis family — the prefix rule
-  has one home, never re-derive it. A registry device the DB also owns
+  `prefix`) + the suffix, per axis for a per-axis family and once, at the
+  prefix, for a role the family marks `shared` (a loop's mode): joined by
+  `geecs_schemas.role_pv`, the one place a role's record is named, never
+  re-derived here. A registry device the DB also owns
   (enabled) is a **conflict**: reported, archived from the DB only, exit 1;
   a registry device the pass cannot resolve (panel data naming another
   family or prefix than the registry's, no axes) is **unresolved**, exit 1
@@ -76,8 +77,10 @@ deploy/
   while any is unresolved (its existing history would be paused otherwise). For the same reason a configs base or experiment folder that
   cannot be found (an unmounted share) is a usage exit (2), never an empty
   registry; a missing `native_devices.yaml` in a found folder is none.
-  `exclude` globs apply to both passes; `include` keeps its gateway
-  spelling (natives are derived, never hand-listed). Every candidate carries
+  `exclude` globs apply to both passes. A registry device's PVs are
+  derived, never hand-listed; `include` takes the gateway's spelling, or a
+  native record no registry describes (a live analysis's outputs, which
+  its recipe names: `undulator:bcaveict_charge:charge_pC_RBV`). Every candidate carries
   its `source` (`db` | `registry`), and the never-connected line names it.
   **No deadband is sent for a native PV**, as for a DB PV: the archive
   deadband is the record's own `ADEL` (the IOC's template), which the
@@ -95,13 +98,17 @@ deploy/
   next run). Only PVs under the experiment's own prefix are ever touched,
   and pausing or aborting more than `PAUSE_GUARD` PVs in one run needs
   `--yes`. A hand-added PV belongs in the policy's `include` list, or the
-  next run pauses it.
+  next run pauses it. **One channel, several names:** the appliance keeps
+  an IOC alias under its source record (`getAllAliases`) and a `.VAL`
+  request under its base name, so the planner counts those names as
+  wanted too. Pausing one pauses the channel (2026-12-09: a `--yes` run
+  paused 76 native PVs through their source and base names).
 - **The overlay is the one sampling table.** Every request carries its
   period and method (the appliance's user-specified sampling, which wins
   over `policies.py`); there are no named policies to keep in step.
 - **Excluded by construction:** the timestamp variables — `acq_timestamp`,
   `systimestamp` and any device's own `…timestamp` (disk burn), image / array variables (not CA), `path` long-strings (the
-  appliance cannot type the gateway's char arrays — pilot finding, PLAN §12).
+  appliance cannot type the gateway's char arrays — the 2026-10-02 pilot's finding).
 - **Archive-rate control** is the appliance's (sampling period / policy /
   ETL decimation) plus the DB's `archive_deadband` column, which the
   gateway applies to `DBE_LOG` events only — the appliance's CA monitor

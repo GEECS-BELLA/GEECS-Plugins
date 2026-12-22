@@ -25,8 +25,9 @@ docs site), or launch Claude Code from the repo root and type
   allow `<3.13` for Canopy's 3.12 image) and Poetry. `poetry install` at the repo
   root builds the main dev environment; each package can also be installed
   standalone from its own directory.
-- Some packages need extras for their full test suite:
-  `GeecsBluesky` → `poetry install --extras "ca tiled"`.
+- Some packages need extras or groups for their full test suite
+  (GeecsBluesky's extras, the portal's and the Control Room's `contract`
+  group): the `/env-doctor` skill's table is the one copy.
 - Install pre-commit hooks once: `poetry run pre-commit install`.
   Optional, faster: [prek](https://github.com/j178/prek), a drop-in
   reimplementation that reads the same `.pre-commit-config.yaml`
@@ -214,6 +215,14 @@ layout; delete-when-executed is the whole discipline):
   row rewritten. The brief's § Status (the red team's and the
   maintainer's dispositions) is on #1301; the slices' records and the
   owed box acceptance are on #1307.
+- **2026-12-13**, docs refresh — `operator_surfaces.md`, the last design
+  note, deleted: superseded by GeecsScreens, the preferred route for new
+  operator interfaces (the maintainer's ruling, 2026-12-13). Its still-live
+  rules moved first: the verdict vocabulary to `GeecsCanopy/CLAUDE.md`,
+  golden presets applied deliberately to `GeecsControlRoom/CLAUDE.md`; its
+  five code-comment citations went with it; the open §11 items are
+  recorded on the refresh's promotion PR. `Planning/` is its `README.md`
+  alone again.
 
 ## Every PR that changes a package
 
@@ -350,14 +359,22 @@ Style: NumPy docstrings, type hints on public functions, Pydantic v2
 
 ## Tests
 
-CI (`.github/workflows/unit-tests.yml`, one Ubuntu job) runs: root
-`tests/`, ScanAnalysis, GEECS-Data-Utils and GEECS-Schemas
-from the **root env**, and GeecsWebTheme, GeecsLogbook, GeecsScanner,
-GeecsControlRoom, GeecsConfigurator, GeecsAnalysisWorker, GEECS-DataPortal, GEECS-Core, GeecsCAGateway, GeecsBluesky (pure unit
-tests, `qs-client` extra included), GEECS-Interlocks, GEECS-MCP and
-GeecsPvaGateway each from its **own env**. Not in CI — run locally via `scripts/check.sh` when
-touching it: GEECS-LogTriage. Everything is hermetic — no lab network, no
-hardware.
+`unit-tests.yml` runs a matrix of legs selected per diff by
+`scripts/ci_select.py` (from the packages' own path dependencies;
+`scripts/check.sh` mirrors it locally): the **root** leg (repo-level
+`tests/` and the root-env packages: GEECS-Analysis, ScanAnalysis,
+GEECS-Data-Utils, GEECS-Schemas) and one leg per own-env package — the
+list is `OWN_ENV_PKGS` in `ci_select.py`, GEECS-LogTriage included;
+LogMaker4GoogleDocs has no suite. A master push and a weekly run take the
+whole matrix. The other workflows: `doc-audit.yml` (`scripts/doc_audit.py
+--strict` and the quality ratchet, whole tree), `docs.yml` (`mkdocs build
+--strict`), `pre-commit.yml`, `operator-screens.yml` (GeecsScreens: `pnpm
+check`, the Playwright preview tests, the simulator), and the two image
+workflows, `live-analysis-image.yml` and `frame-relay-image.yml`, which
+build and smoke-test GeecsLiveAnalysis' and GeecsFrameRelay's images on
+the PRs and master merges that can change them and push each to ghcr.io
+only from its release tag on a master commit. Everything is
+hermetic — no lab network, no hardware.
 `integration`-marked tests need the lab and are deselected by default;
 never run the top-level hardware scripts without lab access and operator
 coordination.

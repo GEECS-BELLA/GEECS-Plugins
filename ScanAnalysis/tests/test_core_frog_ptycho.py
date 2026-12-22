@@ -288,13 +288,13 @@ def test_a_compressor_scan_puts_every_shot_on_the_true_branch(
     )
     stage = [p for p in POSITIONS for _ in range(2)]
     model = synth.compressor_scan(stage, stage0=STAGE0, coeffs=COEFFS, n=N, dt_fs=DT)[1]
-    carrier = float(synth.shg_frog.angular_frequency(synth.CARRIER_NM))
+    carrier = float(synth.frog_ptycho.angular_frequency(synth.CARRIER_NM))
     rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
     assert np.all(rows["FROG_direction_overlap"] > 0.5)
     for shot, x in enumerate(stage, start=1):
         table = pd.read_csv(shot_table_path(scan / "FROG" / f"Scan001_FROG_{shot:03d}.npy", shot, "retrieved_lineouts"), sep="\t")  # fmt: skip
         omega = (
-            2e-6 * np.pi * synth.shg_frog.C_LIGHT / table["wavelength_nm"].to_numpy()
+            2e-6 * np.pi * synth.frog_ptycho.C_LIGHT / table["wavelength_nm"].to_numpy()
             - carrier
         )
         lit = table["spectral_intensity"].to_numpy() > 0.05

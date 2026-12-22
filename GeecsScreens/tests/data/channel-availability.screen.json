@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "channel-availability",
+  "metadata": {
+    "title": "Channel availability",
+    "source": {
+      "type": "geecs-example"
+    },
+    "size": {
+      "width": 688,
+      "height": 160
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "canvas",
+    "type": "absolute-canvas",
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 688,
+      "height": 160
+    },
+    "props": {
+      "backgroundColor": "#0d1015"
+    },
+    "children": [
+      {
+        "id": "Quad1Set",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 24,
+          "y": 92,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://Triplet/current_limit_ch1_sp",
+          "readback": "geecs://Triplet/current_settled_ch1",
+          "label": "Q1 current setpoint (A)"
+        }
+      },
+      {
+        "id": "Quad2Value",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 45,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Triplet/current_ch2",
+          "label": "Q2 current readback",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "Quad2State",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 248,
+          "y": 70,
+          "width": 190,
+          "height": 23
+        },
+        "props": {
+          "pv": "geecs://Triplet/state_ch2",
+          "label": "Q2 current sequence",
+          "fontSize": 17,
+          "foregroundColor": "#75d5ed"
+        }
+      },
+      {
+        "id": "Quad2Set",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 248,
+          "y": 92,
+          "width": 194,
+          "height": 53
+        },
+        "props": {
+          "target": "geecs://Triplet/current_limit_ch2_sp",
+          "readback": "geecs://Triplet/current_settled_ch2",
+          "label": "Q2 current setpoint (A)"
+        }
+      }
+    ]
+  }
+}

@@ -33,8 +33,9 @@ from geecs_bluesky.devices.native import (
 )
 from geecs_bluesky.devices.native_setpoint import (
     native_set_tolerances,
+    native_unconfirmed_sets,
 )
-from geecs_bluesky.devices.shot_control import ShotControl
+from geecs_bluesky.devices.shot_control import NO_PANEL_DEVICES, ShotControl
 from geecs_bluesky.shot_gate import ShotGate
 from geecs_bluesky.devices.witness import Witness, witness_is_down
 from geecs_bluesky.environment_stamp import unknown_profile_message
@@ -122,13 +123,41 @@ class TriggerProfiles:
 
     @classmethod
     def from_resolver(cls, resolver: Any, *, experiment: str) -> TriggerProfiles:
-        """Load every trigger profile the resolver lists; skip the unusable ones loudly."""
+        """Load every trigger profile the resolver lists; skip the unusable ones loudly.
+
+        A write to a device in the native registry names a role of its
+        family, checked against the device's panel data (its omissions):
+        the registry is read as the environment reads it (unreadable fails
+        the load), the panel file best-effort — unreadable, only the
+        profiles writing a native device are skipped.
+        """
+        native = (
+            resolver.resolve_native_devices()
+            if hasattr(resolver, "resolve_native_devices")
+            else None
+        )
+        panel: Any = NO_PANEL_DEVICES
+        if hasattr(resolver, "resolve_panel_devices"):
+            try:
+                panel = resolver.resolve_panel_devices()
+            # RuntimeError: no configs root (the resolver's own signal).
+            except (GeecsConfigurationError, OSError, ValueError, RuntimeError) as exc:
+                logger.warning(
+                    "panel devices not loaded (%s): a trigger profile writing a "
+                    "native device is skipped",
+                    exc,
+                )
+                panel = None
         shot_controls: dict[str, ShotControl] = {}
         for name in resolver.list_trigger_profiles():
             try:
                 profile = resolver.resolve_trigger_profile(name)
                 shot_controls[name] = ShotControl.from_profile(
-                    profile, experiment=experiment, name=safe_name(name)
+                    profile,
+                    experiment=experiment,
+                    native_devices=native,
+                    panel_devices=panel,
+                    name=safe_name(name),
                 )
             except Exception as exc:  # a profile that names no device, bad YAML …  # noqa: BLE001 — bad config skipped, logged
                 logger.warning(
@@ -186,9 +215,11 @@ def liveness_gate(
 
     The verdict is :func:`~geecs_bluesky.plans.strict.down_devices` over
     *devices* and the trigger box's device(s)
-    (:attr:`~geecs_bluesky.devices.shot_control.ShotControl.liveness_signals`):
+    (:attr:`~geecs_bluesky.devices.shot_control.ShotControl.liveness_signals`,
+    and :attr:`~geecs_bluesky.devices.shot_control.ShotControl.native_liveness`
+    for a native box device, judged as a native setpoint device):
     the gateway's ``CONNECTED`` (fail-open) for a GEECS device, its IOC for
-    a native detector (a camera or a scope), its readbacks' severity for a native setpoint device.
+    a native detector (a camera or a scope), its readbacks' severity for a native setpoint device or sensor.
     Runs before the bracket's first move and before ``open_run``: nothing
     is driven and nothing is claimed for a run this refuses.
 
@@ -214,15 +245,16 @@ def liveness_gate(
         Naming every device reported down that is not *optional*.
     """
     signals = getattr(shot_control, "liveness_signals", {})
-    down = yield from down_devices(devices, signals)
-    spare = {geecs_name(d) for d in optional} - set(signals)
+    box_natives = getattr(shot_control, "native_liveness", None) or {}
+    down = yield from down_devices([*devices, *box_natives.values()], signals)
+    spare = {geecs_name(d) for d in optional} - set(signals) - set(box_natives)
     needed = [name for name in down if name not in spare]
     if needed:
         names = ", ".join(needed)
         raise GeecsDeviceDownError(
             f"{names} DISCONNECTED (the gateway's CONNECTED, a native "
-            "camera's IOC not answering, or a native setpoint device's readback "
-            "INVALID) — needed by the run (required, moved, or the trigger "
+            "camera's IOC not answering, or a native setpoint device's or "
+            "sensor's readback INVALID) — needed by the run (required, moved, or the trigger "
             "profile's box), so it was refused before the trigger box was "
             "driven (nothing claimed, no scan folder). Check the device(s), "
             "then resubmit.",
@@ -292,8 +324,10 @@ def set_tolerance_gate(movers: Sequence[Any]):
     :func:`~geecs_bluesky.devices.native_setpoint.native_set_tolerances`
     (the IOC's set-tolerance record of each, read now): a refusal claims
     nothing.  Returns ``{"set_tolerances": …}`` for the start document
-    (``EVENT_SCHEMA.md``), or ``{}`` when the run moves no native settable.
-    Each set reads its record again.
+    (``EVENT_SCHEMA.md``), plus ``{"unconfirmed_sets": …}`` naming the
+    open-loop settables it moves (no tolerance to read: their sets are
+    trusted), or ``{}`` when the run moves no native settable.  Each set
+    reads its record again.
 
     Raises
     ------
@@ -302,7 +336,11 @@ def set_tolerance_gate(movers: Sequence[Any]):
         answer, INVALID, zero, negative, not finite).
     """
     record = yield from native_set_tolerances(movers)
-    return {"set_tolerances": record} if record else {}
+    keys: dict[str, Any] = {"set_tolerances": record} if record else {}
+    unconfirmed = native_unconfirmed_sets(movers)
+    if unconfirmed:
+        keys["unconfirmed_sets"] = unconfirmed
+    return keys
 
 
 #: The witness record's note when no reader waits for the shot (the row is read

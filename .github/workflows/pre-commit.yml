@@ -81,7 +81,7 @@ jobs:
         run: |
           python - <<'PY' > pyright-requirements.txt
           import tomllib
-          want = {"pyright", "pydantic", "mysql-connector-python", "gest-api",
+          want = {"pyright", "pydantic", "jsonschema", "mysql-connector-python", "gest-api",
                   "caproto", "pyyaml", "p4p", "numpy", "h5py"}
           with open("poetry.lock", "rb") as fh:
               lock = tomllib.load(fh)

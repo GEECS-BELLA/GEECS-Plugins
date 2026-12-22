@@ -1,9 +1,12 @@
 # GEECS-Data-Utils — Developer Context for Claude
 
-Foundational data layer. Provides scan path navigation, scalar data loading,
-data binning/aggregation, and a queryable Parquet-based scan metadata database.
-Used by GEECS-Analysis, ScanAnalysis, GeecsBluesky, GeecsScanner and the
-Data Portal.
+Foundational data layer: finds and reads scan data. Scan path navigation,
+scalar loading, binning/aggregation, the `ScanCatalog` seam (Tiled and scan
+folders), the shot table, the image/trace stack readers, `Frame`/`Axis` (the
+samples the analysis core consumes) and the `.himg` converter (`geecs-himg`).
+Used by GEECS-Analysis, ScanAnalysis, GeecsLiveAnalysis, GeecsBluesky (and
+GeecsScanner through it), the Data Portal, GeecsLogbook, GEECS-LogTriage and
+GeecsPvaGateway.
 
 ## Package Layout
 
@@ -91,7 +94,9 @@ geecs_data_utils/
                                #   SampleInterval / PreTriggerSamples, the
                                #   enabled channels by letter
                                #   (read_scope_capture, scope_trace,
-                               #   scope_channel_names)
+                               #   scope_channel_names; scope_capture the
+                               #   one builder from a frame and its
+                               #   attributes, a live stream's too)
                                #   + himg.py: the SDK-free codec for the HASO
                                #   .himg container (header bytes + uint16
                                #   frame; rebuilds byte-identically)
@@ -185,6 +190,10 @@ geecs_data_utils/
                                #   table presets.vi"), registered with
                                #   matplotlib by safe_cmap so every
                                #   by-name lookup finds them
+  process_group.py             # a vendor worker under Wine, whose timeout reaches its whole tree
+  wavekit/                     # Imagine Optic's WaveKit out of process: engine.py (a process per shot, a scan's),
+                               #   resident.py (kept between frames, the live wavefront's), _worker.py (the one worker
+                               #   both run, Python 3.8 syntax). Here because neither host may import the other
   himg_cli.py                  # geecs-himg convert | verify | compact | restore: the .himg backlog command
   plotting_utils.py            # Simple matplotlib helpers for binned data
 ```
@@ -435,8 +444,15 @@ from geecs_data_utils.plotting_utils import plot_binned, plot_binned_multi
 
 ## How Other Packages Use This
 
+- **GEECS-Analysis / GeecsLiveAnalysis** — `frames` (`Frame`, `Axis`,
+  `ShotMeta`), the samples every step and measure consumes
 - **ScanAnalysis** — `ScanData` for binning scalar data in summary plots;
-  `ScanPaths` as the base for scan folder resolution
+  `ScanPaths` as the base for scan folder resolution; the stack and trace
+  readers
+- **Data Portal** — the `ScanCatalog` layer, the shot table and the readers
+- **GeecsLogbook** — scan-folder reads (`ScanPaths`, `scan_info`, s-file
+  headers); **GEECS-LogTriage** — `scan_log_loader`; **GeecsPvaGateway** —
+  the IMAQ decode and the stack readers
 - **GeecsBluesky / GeecsScanner** — `ScanPaths` for scan folder
   resolution and post-scan file organization (`ScanMode` remains here as
   the `ScanInfoScanNNN.ini` vocabulary)
@@ -712,6 +728,12 @@ analyzer reads a Bluesky scan without learning a new concept. For a scope,
   `(samples, channels)`.
 - **Volts as stored**: no trimming (a capture has a fixed length, so there
   is no padding) and no resampling.
+- **One builder, stack and stream.** `scope_capture(frame, attributes)`
+  builds every capture: the stack reader passes the stored frame and the
+  capture's attributes, a live analysis (GeecsLiveAnalysis) the
+  stream's NTNDArray and its attributes, so a trace taken live and read
+  back from the scan's stack are the same array. A rule about the axis or
+  the channels changes there, once.
 - **Joined like a camera**: the EPICS stamp pair is the frame stamp
   (`frame_stamps`), the scope's bare NDAttributes are writer bookkeeping
   and never row columns (`shot_join._native_stamps`), and
@@ -810,7 +832,8 @@ device missed (stamp absent, `valid` false) maps no file.
 ## HASO `.himg` capture stacks (0.46.0)
 
 The HASO wavefront sensor saves natively (one `.himg` per shot, ~24.6 MB
-of 8-bit values in 16-bit words) and no file plugin writes a stack for it.
+of 8-bit values in 16-bit words) and, from LabVIEW, no file plugin writes a stack for it (an EPICS IOC's does, with one
+header for the file: `stack_header` reads either, and the jobs below refuse it).
 `io.himg_stack.convert_himg_folder(device_dir, rows=)` writes the same
 `<device>/<device>.h5` the PVA file plugin would have — `/entry/data/data`
 `(N, H, W)` uint16 one frame per chunk, gzip + shuffle (~5.8x), the stamp

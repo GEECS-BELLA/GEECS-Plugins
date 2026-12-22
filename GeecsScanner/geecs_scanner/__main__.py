@@ -28,6 +28,7 @@ def build_service(
     configurator_browser_url: str = "",
     interlocks_url: str = "",
     logbook_url: str = "",
+    control_room_browser_url: str = "",
 ):
     """Assemble the service for real or demo mode."""
     from geecs_scanner.service import StreamCache, ScannerService
@@ -35,7 +36,6 @@ def build_service(
     streams = StreamCache()
     if demo:
         from geecs_scanner.service.demo import (
-            DemoDeviceTypes,
             DemoInterlocks,
             DemoGateway,
             DemoQueueClient,
@@ -60,6 +60,7 @@ def build_service(
             version=__version__,
             portal_url=portal_url,
             configurator_browser_url=configurator_browser_url,
+            control_room_browser_url=control_room_browser_url,
             settables=DemoSettables(),
             readback=DemoReadback(client),
             scan_log_list=ScanLogList(
@@ -67,7 +68,6 @@ def build_service(
             ),
             logged_variables=DemoLoggedVariables(),
             presets=DemoPresets(resolver),
-            device_types=DemoDeviceTypes(),
             interlocks=DemoInterlocks(),
             gateway=DemoGateway(),
         )
@@ -96,6 +96,7 @@ def build_service(
         version=__version__,
         portal_url=portal_url,
         configurator_browser_url=configurator_browser_url,
+        control_room_browser_url=control_room_browser_url,
         scan_log_list=ScanLogList(FileListStore(default_state_dir() / FILE_NAME)),
         presets=ConfiguratorPresets(configurator_url, experiment)
         if configurator_url
@@ -165,6 +166,12 @@ def main() -> None:
         "scan's plots are posted through it when the scan ends; empty hides the choice",
     )
     parser.add_argument(
+        "--control-room-browser-url",
+        default="",
+        help="the Control Room as the browser reaches it (a site value): the rail's "
+        "Setups link opens its setups page, where a setup is applied; empty hides it",
+    )
+    parser.add_argument(
         "--demo",
         action="store_true",
         help="serve over an in-memory manager that runs scans by itself; contacts nothing",
@@ -194,6 +201,7 @@ def main() -> None:
         configurator_browser_url=args.configurator_browser_url,
         interlocks_url=args.interlocks_url,
         logbook_url=args.logbook_url,
+        control_room_browser_url=args.control_room_browser_url,
     )
     app = create_app(service, root_path=args.root_path)
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level.lower())

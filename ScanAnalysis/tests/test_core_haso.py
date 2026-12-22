@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import importlib
+import json
 import logging
 import struct
 import textwrap
@@ -16,7 +19,7 @@ import pytest
 from geecs_data_utils import ScanPaths, ScanTag
 from geecs_data_utils.testing import make_scan_folder, write_sfile
 from geecs_data_utils.io.himg import write_himg
-from geecs_data_utils.io.himg_stack import convert_himg_folder
+from geecs_data_utils.io.himg_stack import HimgStackError, convert_himg_folder
 from geecs_data_utils.shot_files import StackMappingUnavailable
 from geecs_schemas.analysis import AnalysisRecipe
 
@@ -38,6 +41,8 @@ STAMPS = [3952000000.0 + n for n in range(1, SHOTS + 1)]  # LabVIEW s
 HELPER = textwrap.dedent(
     '''
     """A picklable stand-in for HasoWaveKit."""
+    from pathlib import Path
+
     import numpy as np
 
 
@@ -62,6 +67,13 @@ HELPER = textwrap.dedent(
             self.threads = None
             self.shared = []
             self.references = []
+            self.checked = []
+
+        def check_sensor(self, header, sensor_config, source):
+            self.checked.append((header, sensor_config, source))
+
+        def files_read(self, measure):
+            return (Path(__file__).with_name(measure.sensor_config),)
 
         def share_cores(self, workers):
             self.shared.append(workers)
@@ -139,6 +151,7 @@ def build_scan(base_dir: Path, *, convert: bool = True) -> Path:
 @pytest.fixture
 def helper(tmp_path, monkeypatch):
     (tmp_path / "haso_host_helper.py").write_text(HELPER)
+    (tmp_path / SENSOR).write_bytes(b"licence")
     monkeypatch.syspath_prepend(str(tmp_path))
     importlib.invalidate_caches()
     module = importlib.import_module("haso_host_helper")
@@ -350,7 +363,34 @@ def test_save_false_stores_nothing_but_keeps_the_scalars(tmp_path, monkeypatch, 
     rows = pd.read_csv(analysis / "s12.txt", sep="\t")
     assert f"{DEVICE}_phase_rms" in rows.columns
     written = sorted(p.name for p in analysis.rglob("*") if p.is_file())
-    assert written == ["Scan012_U_HasoLift.txt", "s12.txt"]
+    record = record_of(scan)
+    assert written == ["Scan012_U_HasoLift.txt", record["_name"], "s12.txt"]
+
+
+def record_of(scan: Path) -> dict:
+    """The one run record of a scan, its file name under ``_name``."""
+    (path,) = (scan.parent.parent / "analysis" / "Scan012").glob("*_recipe_*.json")
+    return {**json.loads(path.read_text()), "_name": path.name}
+
+
+def test_the_record_names_and_hashes_the_sensor_file(tmp_path, monkeypatch, helper):
+    """The ``.dat`` is in no repository, so the record identifies it; it is never copied."""
+    scan = run(monkeypatch, tmp_path, recipe())
+    record = record_of(scan)
+    assert record["recipe"]["measure"]["sensor_config"] == SENSOR
+    assert record["engine_files"] == {SENSOR: hashlib.sha256(b"licence").hexdigest()}
+    assert not list((scan.parent.parent / "analysis").rglob("*.dat"))
+    store = f"analysis/Scan012/{DEVICE}/Array2DScanAnalyzer/{DEVICE}_wavefront.h5"
+    assert store in record["outputs"]
+
+
+def test_a_missing_sensor_file_does_not_cost_the_record(tmp_path, monkeypatch, helper):
+    def missing(self, measure):
+        raise FileNotFoundError("no such sensor")
+
+    monkeypatch.setattr(helper.Engine, "files_read", missing)
+    record = record_of(run(monkeypatch, tmp_path, recipe()))
+    assert record["recipe"]["device"] == DEVICE and "engine_files" not in record
 
 
 def test_a_pooled_run_stores_what_the_serial_run_stores(
@@ -392,3 +432,74 @@ def test_a_context_free_preview_cannot_build_the_engine():
 
     with pytest.raises(LookupError, match="no scan folder"):
         core_services.services_for(HasoSpec(sensor_config=SENSOR))
+
+
+def _native_stack(scan: Path, header: bytes | None) -> None:
+    """The capture stack as the sensor's IOC writes it: uint8 frames, one header."""
+    stack = scan / DEVICE / f"{DEVICE}.h5"
+    group = "entry/instrument/NDAttributes"
+    seconds = np.array(STAMPS) - 2_082_844_800 - 631_152_000
+    with h5py.File(stack, "w") as f:
+        f["entry/data/data"] = np.stack(
+            [_pixels(s) for s in range(1, SHOTS + 1)]
+        ).astype(np.uint8)
+        f[f"{group}/NDArrayEpicsTSSec"] = seconds.astype(np.int64)
+        f[f"{group}/NDArrayEpicsTSnSec"] = np.zeros(SHOTS, dtype=np.int64)
+        f["entry"].attrs["finalized"] = 1
+        if header is not None:
+            himg = f.create_group("entry/instrument/himg")
+            himg.attrs["header_base64"] = np.bytes_(base64.b64encode(header))
+
+
+@pytest.mark.parametrize("header", [_header(), None])
+def test_an_iocs_stack_runs_without_a_conversion(
+    tmp_path, monkeypatch, helper, header, caplog
+):
+    """Every shot of the uint8 stack reaches the engine, under the file's own header.
+
+    Without one the frames do not say which sensor took them: no shot is analysed.
+    """
+    real = build_scan
+
+    def native(base_dir, *, convert):
+        scan = real(base_dir, convert=False)
+        for himg in (scan / DEVICE).glob("*.himg"):
+            himg.unlink()
+        _native_stack(scan, header)
+        return scan
+
+    monkeypatch.setitem(globals(), "build_scan", native)
+    if header is None:
+        with pytest.raises(HimgStackError, match="do not say which HASO"):
+            run(monkeypatch, tmp_path, recipe())
+        return
+    scan = run(monkeypatch, tmp_path, recipe())
+    rows = pd.read_csv(scan.parent.parent / "analysis" / "s12.txt", sep="\t")
+    assert rows[f"{DEVICE}_phase_rms"].notna().sum() == SHOTS
+    assert [e.header for e in helper.built] == [header]
+
+
+def test_a_reference_scans_own_sensor_is_checked(tmp_path, monkeypatch, helper):
+    """The reference is pixels when it reaches the engine: its scan's header is what names its sensor."""
+    doc = recipe(
+        inputs={"probe": {"from_scan": {"scan": 14, "statistic": "mean"}}},
+        measure={
+            "kind": "haso",
+            "sensor_config": SENSOR,
+            "mask": {"top": 1, "bottom": 3, "left": 0, "right": 4},
+            "reference": "probe",
+        },
+    )
+    other = _header()[:-1] + b"\x06"
+    real = build_scan
+
+    def with_probe(base_dir, *, convert):
+        scan = real(base_dir, convert=convert)
+        (scan.parent / "Scan014" / DEVICE).mkdir(parents=True)
+        _native_stack(scan.parent / "Scan014", other)
+        return scan
+
+    monkeypatch.setitem(globals(), "build_scan", with_probe)
+    run(monkeypatch, tmp_path, doc)
+    ((header, config, source),) = helper.built[0].checked
+    assert (header, config) == (other, SENSOR) and "Scan014" in source

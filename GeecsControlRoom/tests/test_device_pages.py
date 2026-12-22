@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 import httpx
@@ -157,7 +158,19 @@ def test_a_silent_module_is_stale_and_the_page_asks_again(settings: Settings, fo
 def test_the_home_pickers_carry_their_kind(settings: Settings, folder: Path) -> None:  # fmt: skip
     (folder / "home.yaml").write_text("device_pages:\n  - {title: Cameras, families: [ad_camera_chain]}\n  - {title: Mixed, families: [ad_camera_chain, motor_record]}\n")  # fmt: skip
     assert [p.kind for p in launcher(settings).device_pages] == ["camera", None]
-    assert set(KINDS) == {"camera", "trace", "motor", "supply", "settables"}
+    assert set(KINDS) == {
+        "camera",
+        "trace",
+        "motor",
+        "supply",
+        "sensor",
+        "live_analysis",
+        "loop",
+        "wavefront",
+        "haso",
+        "grenouille",
+        "settables",
+    }
 
 
 @pytest.mark.parametrize("status, state", [(401, "denied"), (403, "denied"), (409, "error"), (503, "stale")])  # fmt: skip
@@ -315,40 +328,258 @@ def test_a_repeated_heading_draws_every_group_of_that_title_in_order(monkeypatch
 
 
 def test_a_loop_is_drawn_whole_by_the_settables_page() -> None:
-    """A feedback loop (``loop_contract``) needs no page of its own: its family is a ``setpoint_device``, so its kind word is ``supply``, and its panel draws every control the loop contract gives an operator."""
-    from geecs_control_room.device_pages import kind_of
+    """A feedback loop (``loop_contract``) is its own page kind, ``loop``, whose body is the settables page's: the loop's own records (shared roles) drawn once, each axis's in its pane, and together every control the loop contract gives an operator."""
+    from geecs_schemas import role_places
+
+    from geecs_control_room import device_pages
+    from geecs_control_room.device_pages import kind_of, shared_panel, tables
 
     family = load_families()["loop_contract"]
-    assert kind_of("loop_contract") == "supply"
-    body = {"roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": None} for r in family.roles]}  # fmt: skip
-    drawn = page_panel(body, family, [], kind="supply")["panel"]
-    assert [g["title"] for g in drawn["rail"]] == ["Loop", "Tuning", "Travel limits"]
-    railed = {r for g in drawn["rail"] for r in g["roles"]}
-    assert railed == {
-        r.name for r in family.roles if r.writable
-    }  # every write an operator has, none hidden
-    assert drawn["readings"][:4] == [
+    assert kind_of("loop_contract") == "loop"
+    assert device_pages.KINDS["loop"].template in device_pages.SETTABLES_TEMPLATES
+    places = role_places(list(family.roles), ("x", "y"))
+    body = {"axes": ["x", "y"], "roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": axis, "shared": r.shared} for axis, r in places]}  # fmt: skip
+    own = shared_panel(body, family, [])["panel"]
+    assert [g["title"] for g in own["rail"]] == ["Loop"]
+    assert own["rail"][0]["roles"] == ["mode", "use_current", "accept", "average"]
+    assert own["readings"][:4] == [
         "mode_taken",
         "state",
         "reason",
         "reason_text",
     ]  # the mode the engine took, never only the one asked for
+    drawn = page_panel(body, family, [], kind="loop", axis="y")["panel"]
+    assert [g["title"] for g in drawn["rail"]] == ["Target", "Tuning", "Travel limits"]
+    railed = {r for g in own["rail"] + drawn["rail"] for r in g["roles"]}
+    assert railed == {
+        r.name for r in family.roles if r.writable
+    }  # every write an operator has, none hidden and none drawn twice
+    assert not set(own["readings"]) & set(drawn["readings"])
+    # the role tables: the device's own first, under no axis, then each axis's
+    assert [axis for axis, _ in tables(body, family)] == [None, "x", "y"]
+    assert "mode" in {row["name"] for row in tables(body, family)[0][1]}
     assert (
         family.role("mode").settled_by == "mode_taken"
     )  # a preset restore writes the mode last
-    # the actuator's readback beside the last target, and the two histories an operator reads a loop by
+    # the actuator's readback beside the last target, and the histories an operator reads a loop by
     assert drawn["readings"][drawn["readings"].index("target") + 1] == "actuator"
-    assert [(t.title, t.roles) for t in family.panel.trends] == [("Value", ["value_display", "setpoint_display"]), ("Actuator", ["actuator", "target"])]  # fmt: skip
+    assert [(t.title, t.roles) for t in family.panel.trends] == [("Value", ["value_display", "setpoint_display", "mean_display"]), ("Averaged error", ["mean_error"]), ("Actuator", ["actuator", "target"])]  # fmt: skip
 
 
 def test_a_daq_draws_only_the_channels_it_wires() -> None:
-    """An NI DAQ (``niusb_daq``) is a settables page under ``supply``; a device that wires one AO draws that output and the unit's state, nothing else."""
+    """An NI DAQ (``niusb_621x``) is a settables page under ``supply``; a device that wires one AO draws that output and the unit's state, nothing else."""
     from geecs_control_room.device_pages import kind_of
 
-    family = load_families()["niusb_daq"]
-    assert kind_of("niusb_daq") == "supply"
+    family = load_families()["niusb_621x"]
+    assert kind_of("niusb_621x") == kind_of("niusb_6525") == "supply"
     kept = {"ao1", "connected", "last_error", "model", "serial", "firmware"}
     body = {"roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": None} for r in family.roles if r.name in kept]}  # fmt: skip
     drawn = page_panel(body, family, [], kind="supply")["panel"]
     assert drawn["rail"] == [{"title": "Analog outputs", "roles": ["ao1"], "layout": "fields"}]  # fmt: skip
     assert drawn["readings"] == ["connected", "last_error"]
+
+
+def test_a_gaussmeter_is_a_settables_page_under_sensor_with_readings_and_no_rail() -> (
+    None
+):
+    """A sensor's family (``ls455``) draws on the settables page under ``sensor``: its readings, nothing to write."""
+    from geecs_control_room.device_pages import kind_of
+
+    family = load_families()["ls455"]
+    assert kind_of("ls455") == "sensor" and KINDS["sensor"].template == "device.html"
+    body = {"roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": None} for r in family.roles]}  # fmt: skip
+    drawn = page_panel(body, family, [], kind="sensor")["panel"]
+    assert drawn["rail"] == []
+    assert drawn["readings"][:2] == ["rawfield", "field"]
+
+
+def test_a_wavefront_sensor_is_the_camera_page_under_a_kind_of_its_own() -> None:
+    """``wfs_contract`` draws on the camera page's template under ``wavefront``: its own rail and readings, no camera ROI."""
+    from geecs_control_room.device_pages import OWN_ROLES, kind_of
+
+    family = load_families()["wfs_contract"]
+    assert kind_of("wfs_contract") == "wavefront"
+    # the kind's own template is the camera's with the kind's views added (tests/test_wavefront_maps.py)
+    assert KINDS["camera"].template == "device_camera.html"
+    assert KINDS["wavefront"].template == "device_wavefront.html"
+    extends = '{% extends "device_camera.html" %}'
+    assert extends in (Path(__file__).parents[1] / "geecs_control_room/templates/device_wavefront.html").read_text()  # fmt: skip
+    # a kind of its own: nothing keyed by the camera kind (its ROI's roles, a registry entry) reaches it
+    assert family.kind == "wavefront_sensor" and "wavefront" not in OWN_ROLES
+    body = {"roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": None} for r in family.roles]}  # fmt: skip
+    drawn = page_panel(body, family, [], kind="wavefront")["panel"]
+    assert [g["title"] for g in drawn["rail"]] == ["Acquisition", "Pupil", "Analysis"]
+    assert drawn["rail"][0]["roles"][:2] == ["acquire", "image_mode"]
+    assert {"roc", "mean_curvature", "spots_found", "low_power"} <= set(
+        drawn["readings"]
+    )
+    # the raw frame, where an instance serves one, by the role names the camera page asks for; no JPEG
+    assert {"raw_frame", "raw_width", "raw_height", "raw_counter"} <= {r.name for r in family.roles}  # fmt: skip
+    assert "image" not in {r.name for r in family.roles}
+
+
+def test_a_group_of_the_devices_own_records_is_drawn_with_no_axis_and_an_axiss_with_its_axis() -> None:  # fmt: skip
+    """A screen's group widget on a per-axis family with shared roles: ``Loop`` (the loop's own) bound with no axis, ``Tuning`` on an axis."""
+    from geecs_schemas import role_places
+
+    from geecs_control_room import device_pages
+
+    family = load_families()["loop_contract"]
+    places = role_places(list(family.roles), ("x", "y"))
+    body = {"family": "loop_contract", "axes": ["x", "y"], "roles": [_entry(r.name, r.type, r.writable, r.read_mode) | {"axis": axis, "shared": r.shared} for axis, r in places]}  # fmt: skip
+    own = device_pages.group_panel(body, "Loop")
+    assert own.problem is None and [g["roles"] for g in own.panel["rail"]] == [["mode", "use_current", "accept", "average"]]  # fmt: skip
+    assert "mode" in own.specs and "gain" not in own.specs
+    on_y = device_pages.group_panel(body, "Tuning", "y")
+    assert on_y.problem is None and [g["roles"] for g in on_y.panel["rail"]] == [["gain", "deadband", "max_step"]]  # fmt: skip
+    assert "no group 'Loop'" in device_pages.group_panel(body, "Loop", "y").problem
+
+
+def test_a_loop_pages_frame_is_the_camera_its_row_names_and_its_first_two_axes(settings: Settings, folder: Path) -> None:  # fmt: skip
+    """The loop page draws a frame only where the loop's panel row names a camera: that camera, and the loop's first two axes as the frame's x and y."""
+    from geecs_control_room.device_pages import loop_extras
+
+    body = {"axes": ["x", "y"], "roles": []}
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert loop_extras(settings, "loop", "stab", body)["frame"] == {
+        "camera": "Cam1",
+        "x": "x",
+        "y": "y",
+        "problem": None,
+    }
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Mot1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert (
+        "Mot1 is not a camera"
+        in loop_extras(settings, "loop", "stab", body)["frame"]["problem"]
+    )  # a device that is no camera: said, never asked for
+    # a camera with a panel row of its own (its `ioc:`, its labels: how deployed cameras are written) is a camera
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n  Cam1: {family: ad_camera_chain, ioc: adtest-cam1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert loop_extras(settings, "loop", "stab", body)["frame"] == {"camera": "Cam1", "x": "x", "y": "y", "problem": None}  # fmt: skip
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: lfs}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert (
+        "lfs is not a camera"
+        in loop_extras(settings, "loop", "stab", body)["frame"]["problem"]
+    )  # another loop
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Nowhere}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert (
+        "Nowhere is not a camera"
+        in loop_extras(settings, "loop", "stab", body)["frame"]["problem"]
+    )  # no such device
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], camera: Cam1}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n')  # fmt: skip
+    assert (
+        loop_extras(settings, "loop", "lfs", {"axes": ["z"], "roles": []})["frame"]
+        is None
+    )  # no camera named
+    assert loop_extras(settings, "loop", "gone", body)["frame"] is None  # no such row
+    assert (
+        loop_extras(settings, "supply", "stab", body)["frame"] is None
+        and loop_extras(settings, "loop", "stab", None)["frame"] is None
+    )  # another kind; an unresolved device
+    (folder / "panel_devices.yaml").write_text("devices: [not a mapping\n")
+    assert (
+        loop_extras(settings, "loop", "stab", body)["frame"] is None
+    )  # unreadable files: the page still draws, with no frame
+
+
+def test_a_loop_pages_analysis_is_the_live_analysis_its_row_names(settings: Settings, folder: Path) -> None:  # fmt: skip
+    """The loop page shows an analysis only where the loop's panel row names one: its name and the readings its family lists, as that device serves them."""
+    from geecs_control_room.device_pages import loop_extras
+
+    body = {"axes": ["x", "y"], "roles": []}
+    rows = '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], analysis: an}\n  an: {family: live_analysis, prefix: "bench:an:"%s}\n  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [z]}\n'  # fmt: skip
+    (folder / "panel_devices.yaml").write_text(_PANEL + rows % "")
+    got = loop_extras(settings, "loop", "stab", body)
+    assert got["frame"] is None  # no camera named
+    an = got["analysis"]
+    assert (an["name"], an["steps"], an["sample"]) == ("an", True, True)
+    listed = load_families()["live_analysis"].panel.readings
+    assert [r["role"] for r in an["readings"]] == listed
+    assert {"role": "analysis_time", "label": "analysis time", "units": "ms"} in an["readings"]  # fmt: skip
+    # a role the analysis's row omits is not listed, and the page is told what is not served
+    (folder / "panel_devices.yaml").write_text(_PANEL + rows % ", omit: [core, steps, sample], labels: {recipe: Recipe file}")  # fmt: skip
+    an = loop_extras(settings, "loop", "stab", body)["analysis"]
+    assert "core" not in [r["role"] for r in an["readings"]] and (an["steps"], an["sample"]) == (False, False)  # fmt: skip
+    assert {"role": "recipe", "label": "Recipe file", "units": ""} in an["readings"]
+    assert loop_extras(settings, "loop", "lfs", {"axes": ["z"], "roles": []})["analysis"] is None  # none named  # fmt: skip
+    assert loop_extras(settings, "supply", "stab", body) == {"frame": None, "analysis": None}  # another kind  # fmt: skip
+    (folder / "panel_devices.yaml").write_text(_PANEL + '  stab: {family: loop_contract, prefix: "bench:stab:", axes: [x, y], analysis: gone}\n')  # fmt: skip
+    assert loop_extras(settings, "loop", "stab", body) == {"frame": None, "analysis": None}  # files refused: the page still draws  # fmt: skip
+
+
+def test_a_cameras_crosshairs_are_its_own_groups_on_a_compact_rail(settings: Settings, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    """#1589: each served crosshair is a group of its own (shown, name, x, y, the radii, one colour picker, shape), off the rail's Crosshairs group; the rail is compact; the LabVIEW maps are offered."""
+    fields = {"use": "bit", "name": "setpoint", "x": "setpoint", "y": "setpoint", "sx": "setpoint", "sy": "setpoint", "r": "setpoint", "g": "setpoint", "b": "setpoint", "shape": "enum"}  # fmt: skip
+    roles = [{"role": f"crosshair1_{f}", "axis": None, "label": f"crosshair 1 {f}", "type": t, "writePv": f"OVER1:1:{f}"} for f, t in fields.items()]  # fmt: skip
+    roles.append({"role": "exposure", "axis": None, "label": "exposure", "type": "setpoint", "writePv": "cam1:AcquireTime"})  # fmt: skip
+    plain = _body
+    monkeypatch.setattr(sys.modules[__name__], "_body", lambda name: plain(name) | ({"roles": roles} if name == "Cam1" else {}))  # fmt: skip
+    with _room(settings) as c:
+        html = c.get("/device/camera/Cam1").text
+    assert 'id="camera" data-compact' in html
+    assert "<h4>Crosshair 1</h4>" in html and "<h4>Crosshair 2</h4>" not in html
+    # every group folds, open at load, and so do the readings: the family's, the crosshair's and the page's own
+    for fold in ('<details class="group fold" data-roles=', 'data-title="Acquisition" data-hue="1" open>', '<details class="group fold crosshair" data-hue="3" data-crosshair="1" open>', '<details class="group fold camera-roi" data-hue="4" open>', '<details class="group fold display" data-hue="5" hidden open>', '<details class="fold stats" open>'):  # fmt: skip
+        assert fold in html, fold
+    assert (
+        '<button class="btn sm show-controls" type="button" id="show-controls"' in html
+    )  # image-only's way back, over the image
+    assert re.search(r'id="heartbeat">[^<]*</span>\s*<button class="btn sm ghost fold-all" type="button" id="fold-all" aria-controls="camera">Collapse all</button>\s*<button class="btn sm ghost fit-window" type="button" id="fit-window"[^>]*>Fit window</button>\s*<button class="btn sm ghost image-only" type="button" id="image-only"[^>]*>Hide controls</button>\s*<button class="btn sm ghost pop-out" type="button" id="pop-out" data-url="/device/camera/Cam1\?window=1"[^>]*>Pop out</button>\s*</header>', html)  # fmt: skip
+    # the pop-out window is the same page with `popout` on <body>
+    with _room(settings) as c:
+        assert (
+            '<body class="kit popout"' in c.get("/device/camera/Cam1?window=1").text
+            and '<body class="kit"' in html
+        )
+    assert (
+        "<h4>Crosshairs</h4>" not in html
+    )  # the family's group: every role of it drawn by the page
+    for drawn in ('id="c-xh1-x"', 'id="c-xh1-name"', 'data-radius-role="crosshair1_sx"', 'data-radius-role="crosshair1_sy"', 'data-colour="1"', 'data-role="crosshair1_shape"', 'type="checkbox" id="c-xh1-use"'):  # fmt: skip
+        assert drawn in html, drawn
+    assert (
+        len(re.findall(r'<input [^>]*data-role="crosshair1_x"', html)) == 1
+    )  # one control: never also on the rail
+    assert (
+        '<label for="c-xh1-x">x ' in html
+    )  # the group names the crosshair: its fields say only what they are
+    assert (
+        '<select id="cmap"></select>' in html
+    )  # the palettes are every viewer's one list (frame-viewer.js's PALETTES), filled by the page
+
+
+def test_every_camera_page_key_is_named_on_its_control(
+    settings: Settings, folder: Path
+) -> None:
+    """Each key camera.js answers (F, H, Esc) is on a control as ``aria-keyshortcuts`` and in its tooltip; the zoom readout's tooltip lists the mouse."""
+    script = (
+        Path(__file__).resolve().parents[1] / "geecs_control_room/static/camera.js"
+    ).read_text()
+    keys = {k.capitalize() for k in re.findall(r'key === "(\w+)"', script)}
+    assert keys == {
+        "F",
+        "H",
+        "Escape",
+    }  # a new key: name it on its control, and in the user doc's table
+    with _room(settings) as c:
+        html = c.get("/device/camera/Cam1").text
+    named: set[str] = set()
+    for button in re.findall(r"<button [^>]*>", html):
+        shortcuts, title = (
+            re.search(r'aria-keyshortcuts="([^"]*)"', button),
+            re.search(r'title="([^"]*)"', button),
+        )
+        for key in shortcuts[1].split() if shortcuts else []:
+            named.add(key)
+            word = "Esc" if key == "Escape" else key
+            assert title and re.search(rf"[(;] ?(\w+ or )?{word}\b", title[1]), (
+                key,
+                button,
+            )  # "(F; …", "(H or Esc)"
+    assert named == keys
+    doc = (
+        Path(__file__).resolve().parents[2] / "docs/web_services/control_room.md"
+    ).read_text()
+    assert all(
+        f"| **{'Esc' if k == 'Escape' else k}** |" in doc for k in keys
+    )  # and in the user doc's table
+    readout = re.search(r'id="zoom-level" title="([^"]*)"', html)
+    assert readout and all(w in readout[1] for w in ("scroll", "drag", "double-click"))

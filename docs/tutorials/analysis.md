@@ -14,6 +14,8 @@ readable scan data. Analysis reads scans; it never creates a scan folder.
 
 For what each step, measure, summary and scalar means, with worked figures,
 see the [recipe reference](../sites/analysis_recipes/index.html).
+Recipes run on the [analysis core](../analysis/core.md) (GEECS-Analysis); the
+same file can also run live, on every frame of a device's stream.
 
 ## 1. Open a recorded shot
 
@@ -65,8 +67,20 @@ Things to check in the preview:
 - **Is the input format right?** Cameras that save a stack per scan need
   `input.format: device_hdf5`; without it the run looks for per-shot files and
   reports "No file found for shot N".
+- **Does the camera's crop move?** With `input.sensor_offset: true` (stacks
+  only) each scan's frames are placed where the camera's crop put them on the
+  sensor, as the stack records it: write the `roi` in `units: axis`, sensor
+  pixels, and one recipe stays right whatever crop a scan was taken with.
+  Only the steps that keep sensor coordinates are allowed with it (levels,
+  clips, `gaussian`, `median`, `object_filter`, and `roi` and
+  `circular_mask` in `units: axis`) and only the measures that read the
+  frame's coordinates (`magspec_columns`, `none`); a view that cannot read
+  the scan's stack refuses it. Keep the crop's edges clear of the region you
+  measure: a filter near the edge sees the edge, as on any crop.
 - **Does the trace need joining?** A spectrometer split across cameras uses
-  `input.siblings` to join them into one trace before the steps run.
+  `input.siblings` to join them into one trace before the steps run, and
+  `input.stitch_at` (one cut per sibling, in the files' own x before `x_scale`, the segments listed from low x
+  to high) to keep one camera where two overlap instead of interleaving both.
 - **Is the input an earlier analysis's output?** Per-shot images or lineouts
   another analysis wrote under `analysis/ScanNNN/<folder>/` (for example
   `Scan075_py-magspec-interpSpec_005.txt`) are read by setting
@@ -138,7 +152,7 @@ factory, output contract, and custom analyzers.
 
 ## Retired features
 
-LiveWatch and Google Docs uploads are removed. Existing `scan.gdoc_slot`
-and group `upload_to_scanlog` fields validate but have no effect; the
-a save keeps existing values. Analysis runs only when
-someone asks for it, from the portal, Python, or the MCP tools.
+LiveWatch and Google Docs uploads are removed. A group's legacy
+`upload_to_scanlog` field is still accepted and has no effect. Analysis runs only when someone asks for it: a scan
+from the portal's Analysis tab or Python, or a day (and a watch for its new
+scans) through the portal's day page and the analysis worker.

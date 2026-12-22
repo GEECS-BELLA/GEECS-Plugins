@@ -31,7 +31,14 @@ from urllib.parse import quote
 import yaml
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
-from geecs_schemas import AUTO_GROUP, FamilyFile, load_families
+from geecs_schemas import (
+    AUTO_GROUP,
+    FamilyFile,
+    NativeDevices,
+    PanelDevice,
+    PanelDevices,
+    load_families,
+)
 from geecs_web_theme.web import root_of
 from pydantic import ValidationError
 
@@ -58,8 +65,20 @@ KINDS = {
     "trace": Kind("array_detector", "device_trace.html"),
     "motor": Kind("epics_motor", "device.html"),
     "supply": Kind("setpoint_device", "device.html"),
+    "sensor": Kind("sensor", "device.html"),
+    "live_analysis": Kind("live_analysis", "device_live_analysis.html"),
+    "loop": Kind("feedback_loop", "device_loop.html"),
+    # a Shack-Hartmann sensor: the camera page (a family with an image and none of the camera chain) and its
+    # own views of the image, the wavefront and the lenslets' light
+    "wavefront": Kind("wavefront_sensor", "device_wavefront.html"),
+    # a HASO: its live wavefront (maps, settings, LIFT) with the sensor's camera, another device, on the same page
+    "haso": Kind("live_wavefront", "device_haso.html"),
+    # a GRENOUILLE: its pulse retrieved live, with its two cameras, other devices, on the same page
+    "grenouille": Kind("live_frog", "device_grenouille.html"),
     DB_KIND: Kind(None, "device.html"),
 }
+#: The templates that draw the settables body (the rail, the readings, the trends): the rest fill the pane themselves.
+SETTABLES_TEMPLATES = frozenset({"device.html", "device_loop.html"})
 _WORD = {k.family_kind: word for word, k in KINDS.items() if k.family_kind}
 
 
@@ -67,6 +86,11 @@ def kind_of(family: Optional[str]) -> Optional[str]:
     """The kind word of an installed family's devices; ``None`` for no such family (a DB device type)."""
     found = load_families().get(family or "")
     return _WORD.get(found.kind) if found else None
+
+
+def roster_kind(device: dict[str, Any]) -> Optional[str]:
+    """A roster row's page kind word: a DB device's is ``settables`` (its family is its DB device type), else its family's; ``None`` for a family no page draws."""
+    return DB_KIND if device.get("source") == GATEWAY else kind_of(device.get("family"))
 
 
 #: The word for a registry device the module's roster does not list.
@@ -175,9 +199,16 @@ async def listing(settings: Settings, module: ModuleClient, kind: str) -> dict[s
 
 
 def tables(body: dict[str, Any], family: Optional[FamilyFile]) -> list[tuple[Optional[str], list[dict[str, Any]]]]:  # fmt: skip
-    """The role rows per axis, from the module's device route (its roles are already resolved); ``level`` and units from the family (a DB device has none: every role operator)."""
+    """The role rows per axis, from the module's device route (its roles are already resolved); ``level`` and units from the family (a DB device has none: every role operator).
+
+    A per-axis family's shared roles (the device's own records, served with
+    no axis) are a table of their own, first, under no axis (``shared_roles``
+    says whether there is one).
+    """
     by_name = {r.name: r for r in family.roles} if family else {}
-    axes = (body.get("axes") or []) if family and family.per_axis else [None]
+    axes: list[Optional[str]] = [None]
+    if family and family.per_axis:
+        axes = ([None] if shared_roles(body, family) else []) + list(body.get("axes") or [])  # fmt: skip
     out = []
     for axis in axes:
         rows = []
@@ -255,6 +286,13 @@ def specs(entries: list[dict[str, Any]], family: Optional[FamilyFile], units: di
     return out
 
 
+def shared_roles(body: dict[str, Any], family: Optional[FamilyFile]) -> list[dict[str, Any]]:  # fmt: skip
+    """The route's entries for a per-axis family's shared roles (the device's own records, with no axis); none for any other device."""
+    if not (family and family.per_axis):
+        return []
+    return [e for e in body.get("roles") or [] if e.get("shared")]
+
+
 #: Roles a kind's page draws itself, never on its rail, whatever the family's panel says: the camera ROI (one
 #: draft of four fields applied behind its dialog, since it changes what every scan with the camera saves).
 OWN_ROLES = {"camera": frozenset({"min_x", "min_y", "size_x", "size_y"})}
@@ -268,6 +306,23 @@ def page_panel(body: dict[str, Any], family: Optional[FamilyFile], rows: list[di
     panel = drawn_panel(authored or auto_panel(entries), {e["role"] for e in entries} - OWN_ROLES.get(kind or "", frozenset()))  # fmt: skip
     units = {r["name"]: r.get("units") for r in rows}
     return {"panel": panel, "specs": specs(entries, family, units), "auto": authored is None}  # fmt: skip
+
+
+def shared_panel(body: dict[str, Any], family: Optional[FamilyFile], rows: list[dict[str, Any]]) -> Optional[dict[str, Any]]:  # fmt: skip
+    """What a per-axis device's page draws once, above its axis panes: the family panel's groups, readings and trends of its shared roles, and their control specs; ``None`` where the device has none.
+
+    A family's panel keeps a rail group and a trend to shared roles or to
+    per-axis ones (GEECS-Schemas refuses a mix), so trimming the one panel
+    to the shared roles here, and to an axis's in ``page_panel``, draws each
+    group exactly once.
+    """
+    entries = shared_roles(body, family)
+    if not entries or family is None:
+        return None
+    authored: Optional[dict[str, Any]] = family.panel.model_dump(mode="json") if family.panel else None  # fmt: skip
+    units = {r["name"]: r.get("units") for r in rows}
+    drawn = specs(entries, family, units)
+    return {"panel": drawn_panel(authored or auto_panel(entries), {e["role"] for e in entries}), "specs": drawn, "trends": drawn_trends(family, drawn)}  # fmt: skip
 
 
 #: The windows a viewer of a trend may choose, in seconds, and the one a page opens with.
@@ -352,7 +407,11 @@ def group_panel(body: dict[str, Any], group: str, axis: Optional[str] = None) ->
     family, word, problem = classify(body)
     if problem:
         return Embedded(problem=problem)
-    _, drawn = drawn_of(body, family, word, axis)
+    rows, drawn = drawn_of(body, family, word, axis)
+    # a group of the device's own records (a per-axis family's shared roles) is bound with no axis
+    own = shared_panel(body, family, [r for _, axis_rows in rows for r in axis_rows]) if axis is None else None  # fmt: skip
+    if own and any(g["title"] == group for g in own["panel"]["rail"]):
+        drawn = {"auto": False, "panel": own["panel"], "specs": own["specs"]}
     auto, rail = drawn["auto"], drawn["panel"]["rail"]
     rail = rail if auto and group == AUTO_GROUP else [g for g in rail if not auto and g["title"] == group]  # fmt: skip
     if not rail:
@@ -401,8 +460,123 @@ async def resolve(module: ModuleClient, kind: str, name: str) -> tuple[int, dict
         return 422, {"pane": ("denied", f"Wrong kind: {what} is a {word}", ""), "other": word}  # fmt: skip
     rows, drawn = drawn_of(body, family, word)
     # the settables page alone draws trends: a kind with a data component (a camera, a trace) fills the pane itself
-    trends = drawn_trends(family, drawn["specs"]) if KINDS[kind].template == "device.html" else []  # fmt: skip
-    return 200, {"pane": None, "device": body, "family": family, "tables": rows, "trace": trace_roles(family), "trends": trends} | drawn  # fmt: skip
+    trends = drawn_trends(family, drawn["specs"]) if KINDS[kind].template in SETTABLES_TEMPLATES else []  # fmt: skip
+    shared = shared_panel(body, family, [r for _, axis_rows in rows for r in axis_rows])  # fmt: skip
+    return 200, {"pane": None, "device": body, "family": family, "tables": rows, "trace": trace_roles(family), "trends": trends, "shared": shared} | drawn  # fmt: skip
+
+
+def loop_extras(settings: Settings, kind: str, name: str, body: Optional[dict[str, Any]]) -> dict[str, Any]:  # fmt: skip
+    """What a loop page draws beside the loop, from its panel row: ``frame`` (:func:`loop_frame`) and ``analysis`` (:func:`loop_analysis`), each ``None`` for any other kind, an unresolved device, a device with no panel row, or device files that cannot be read. One read of the files for both."""
+    none = {"frame": None, "analysis": None}
+    if kind != "loop" or not body:
+        return none
+    try:
+        panel, native = registry(settings.experiment_dir)
+    except (ValidationError, yaml.YAMLError, OSError):
+        return none
+    entry = panel.devices.get(name)
+    if entry is None:
+        return none
+    return {"frame": loop_frame(panel, native, entry, list(body.get("axes") or [])), "analysis": loop_analysis(panel, entry)}  # fmt: skip
+
+
+def camera_problem(panel: PanelDevices, native: NativeDevices, name: str) -> Optional[str]:  # fmt: skip
+    """Why *name*, which a panel row gives as its camera, is none: no registry camera, or a panel row of another family; ``None`` when it is one."""
+    named = native.devices.get(name)
+    family = load_families().get(named.family_template) if named else None
+    # catalogue's join rule: the family is the native entry's, and a panel row of another family makes it no kind's
+    also = panel.devices.get(name)
+    is_camera = (
+        bool(family)
+        and _WORD.get(family.kind) == "camera"
+        and (also is None or also.family == named.family_template)
+    )
+    return None if is_camera else f"{name} is not a camera in this experiment's device files"  # fmt: skip
+
+
+def loop_frame(panel: PanelDevices, native: NativeDevices, entry: PanelDevice, axes: list[str]) -> Optional[dict[str, Any]]:  # fmt: skip
+    """A loop page's frame: the camera its panel row names and the two axes that are the frame's x and y; ``None`` for a row naming no camera or a loop of one axis. A named device that is no registry camera is a ``problem`` the page says, and it asks for no frame.
+
+    The frame is the camera relay's full frame, before any transform, since a loop's
+    values are raw pixels: the page draws it untransformed and puts the
+    loop's own values and targets on it. Nothing here reads the camera.
+    """
+    if not entry.camera or len(axes) < 2:
+        return None
+    why = camera_problem(panel, native, entry.camera)
+    problem = why and f"{why}: no frame is asked for"
+    return {"camera": entry.camera, "x": axes[0], "y": axes[1], "problem": problem}
+
+
+def loop_analysis(panel: PanelDevices, entry: PanelDevice) -> Optional[dict[str, Any]]:  # fmt: skip
+    """A loop page's analysis: the live analysis its panel row names, and the readings its page lists (the analysis's family's ``panel.readings`` as that device serves them: role, label, units); ``None`` for a row naming none.
+
+    The device files, once valid, name a live analysis of the same file
+    (GEECS-Schemas' ``PanelDevices``), so there is no problem to say. The
+    page reads the analysis as its own page does: the module's device route
+    and Hare for the readings and the steps, this server's sample route for
+    the values. Nothing here reads it, and the page writes nothing to it.
+    """
+    named = panel.devices.get(entry.analysis) if entry.analysis else None
+    family = load_families().get(named.family) if named else None
+    if family is None:
+        return None
+    roles = {r.name: r for r in named.resolve(family)}
+    listed = family.panel.readings if family.panel else []
+    readings = [{"role": n, "label": roles[n].label, "units": roles[n].units or ""} for n in listed if n in roles]  # fmt: skip
+    return {"name": entry.analysis, "readings": readings, "steps": "steps" in roles, "sample": "sample" in roles}  # fmt: skip
+
+
+#: The camera's rail group a HASO's page draws (its family's panel: exposure, gain, the trigger).
+CAMERA_GROUP = "Acquisition"
+
+
+async def haso_extras(settings: Settings, module: ModuleClient, kind: str, name: str, body: Optional[dict[str, Any]]) -> dict[str, Any]:  # fmt: skip
+    """What a HASO's page draws of the sensor's camera, the device its panel row names: ``camera`` (``name``, and ``group``, the camera's Acquisition group and readings as its own page draws them, or why not, with no ``name`` when nothing of it may be drawn); ``None`` for any other kind, an unresolved device, or a row naming none.
+
+    The camera is read as a screen's group widget is (:func:`embedded`: one
+    module read, a problem in words, never a 500), so its controls, their
+    run lock and its readings are the camera page's own.
+    """
+    none = {"camera": None}
+    if kind != "haso" or not body:
+        return none
+    try:
+        panel, native = registry(settings.experiment_dir)
+    except (ValidationError, yaml.YAMLError, OSError):
+        return {"camera": {"name": None, "group": {"problem": "the device files do not load, so the sensor's camera is not known"}}}  # fmt: skip
+    entry = panel.devices.get(name)
+    if entry is None or not entry.camera:
+        return none
+    return {"camera": (await drawn_cameras(module, panel, native, [entry.camera]))[0]}
+
+
+async def drawn_cameras(module: ModuleClient, panel: PanelDevices, native: NativeDevices, names: list[str]) -> list[dict[str, Any]]:  # fmt: skip
+    """Each camera a panel row names as another device's page draws it: ``name`` and ``group`` (its Acquisition group and readings, or why not; no ``name`` when nothing of it may be drawn)."""
+    why = {name: camera_problem(panel, native, name) for name in names}
+    groups = await embedded(module, [(n, None, CAMERA_GROUP) for n in names if not why[n]])  # fmt: skip
+    return [
+        {"name": None, "group": {"problem": why[n]}}
+        if why[n]
+        else {"name": n, "group": groups[(n, None, CAMERA_GROUP)]}
+        for n in names
+    ]
+
+
+async def grenouille_extras(settings: Settings, module: ModuleClient, kind: str, name: str, body: Optional[dict[str, Any]]) -> dict[str, Any]:  # fmt: skip
+    """What a GRENOUILLE's page draws of its two cameras, the devices its panel row names: ``cameras``, each :func:`drawn_cameras`' with its ``view`` (``temporal``, the trace's; ``spatial``, the beam's) and ``word``; none for any other kind, an unresolved device, or a row naming none."""
+    if kind != "grenouille" or not body:
+        return {"cameras": []}
+    try:
+        panel, native = registry(settings.experiment_dir)
+    except (ValidationError, yaml.YAMLError, OSError):
+        problem = "the device files do not load, so its cameras are not known"
+        return {"cameras": [{"view": "temporal", "word": "Temporal", "name": None, "group": {"problem": problem}}]}  # fmt: skip
+    entry = panel.devices.get(name)
+    named = [("temporal", "Temporal", entry.camera), ("spatial", "Spatial", entry.beam_camera)] if entry else []  # fmt: skip
+    named = [n for n in named if n[2]]
+    drawn = await drawn_cameras(module, panel, native, [n[2] for n in named])
+    return {"cameras": [{"view": v, "word": w, **d} for (v, w, _), d in zip(named, drawn)]}  # fmt: skip
 
 
 def router(settings: Settings) -> APIRouter:
@@ -451,7 +625,10 @@ def router(settings: Settings) -> APIRouter:
             return no_kind(request, kind)
         rows, problem = await rows_of(settings, request.app.state.module, kind)
         view = {"kind": kind, "name": name, "rows": rows, "problem": problem}
-        status, context = await resolve(request.app.state.module, kind, name)
-        return page(request, status, **view, **context)
+        module = request.app.state.module
+        status, context = await resolve(module, kind, name)
+        body = context.get("device")
+        extras = loop_extras(settings, kind, name, body) | await haso_extras(settings, module, kind, name, body) | await grenouille_extras(settings, module, kind, name, body)  # fmt: skip
+        return page(request, status, **view, **context, **extras)
 
     return r

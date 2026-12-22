@@ -132,18 +132,17 @@
       </aside>
     </div>
     {% if kind == "setup" %}
-    {# The committed setup against the machine now, and its apply as one scanner queue item (setups.js). #}
-    <section class="panel" id="live" data-scanner="{{ 'on' if scanner else 'off' }}" data-applies="{{ 'yes' if applies else 'no' }}">
+    {# The committed setup against the machine now (setups.js), and where it is applied: the Control Room's setups page. #}
+    <section class="panel" id="live" data-scanner="{{ 'on' if scanner else 'off' }}">
       <header><span class="eyebrow">Live · {{ experiment }}</span><span class="dim" id="live-note">The setup as committed, not your unsaved edit.</span></header>
       <div class="body" id="live-body">
-        {% if not scanner %}<div class="state" data-state="denied"><span class="t">No scanner</span><span class="m">No scanner is configured for {{ experiment }} (GEECS_CONFIGURATOR_SCANNER_URL): the diff and the apply are the scanner's.</span></div>
+        {% if not scanner %}<div class="state" data-state="denied"><span class="t">No scanner</span><span class="m">No scanner is configured for {{ experiment }} (GEECS_CONFIGURATOR_SCANNER_URL): the diff is the scanner's.</span></div>
         {% else %}<p class="dim">Diff reads every <code>set</code> step's readback through the scanner; nothing is written.</p>{% endif %}
       </div>
-      {% if scanner %}<footer><div class="row">
-        <button class="btn" type="button" id="live-diff">Diff against live</button>
+      {% if scanner or (control_room and applies) %}<footer><div class="row">
+        {% if scanner %}<button class="btn" type="button" id="live-diff">Diff against live</button>{% endif %}
         <span class="spacer"></span>
-        <span class="dim" id="apply-says"></span>
-        <button class="btn primary" type="button" id="live-apply"{% if not applies %} disabled title="Not this box's experiment: its setups are applied from the box that owns it"{% endif %}>Apply…</button>
+        {% if control_room and applies %}<a class="btn primary" id="live-apply" href="{{ control_room }}/setups#{{ doc_id.rsplit('.', 1)[0] | urlencode }}" target="_blank" rel="noopener" title="Applied from the Control Room's setups page, as committed">Apply in the Control Room ↗</a>{% endif %}
       </div></footer>{% endif %}
     </section>
     {% endif %}
@@ -171,15 +170,6 @@
   </div>
 </aside>
 
-<dialog id="dlg-ack" class="ack" aria-labelledby="dlg-ack-title">
-  <div class="body">
-    <h4 id="dlg-ack-title">The scanner asks</h4>
-    <p>Each item is a question, not a refusal; tick it to apply with it on record.</p>
-    <ul class="qs" id="ack-list"></ul>
-    <p class="dim">The scanner checks every answer against the setup as committed; an edited setup asks again.</p>
-    <div class="row end"><button class="btn" type="button" data-dialog-close autofocus>Cancel</button><button class="btn primary" type="button" id="do-apply" disabled>Apply</button></div>
-  </div>
-</dialog>
 {% endif %}
 
 <script src="{{ root }}/theme/theme.js" defer></script>

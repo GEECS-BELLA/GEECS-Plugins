@@ -32,6 +32,29 @@ def test_the_tool_groups_partition_every_registered_tool():
             assert not (groups[a] & groups[b]), (a, b, groups[a] & groups[b])
 
 
+def test_the_logbook_contract_it_advertises_is_kept_not_draft():
+    """What an agent reads about post_logbook_entry matches what it sends.
+
+    The entry is posted with ``status: kept``; a description or instruction
+    that still says "draft" would have the agent tell the operator an entry
+    awaits review when it is already on the record.
+    """
+    from geecs_mcp.logbook import tools as logbook_tools
+
+    assert logbook_tools.ENTRY_STATUS == "kept"
+    server = create_server()
+    (tool,) = [
+        t
+        for t in anyio.run(server.list_tools)
+        if t.name == tool_names.POST_LOGBOOK_ENTRY
+    ]
+    assert "draft" not in (tool.description or "").lower()
+    assert "kept" in (tool.description or "").lower()
+    instructions = server.instructions or ""
+    start = instructions.index("post_logbook_entry")
+    assert "draft" not in instructions[start : start + 120].lower()
+
+
 def test_the_retired_names_are_gone():
     assert not hasattr(tool_names, "GET_SCAN_RESULT")
     assert not hasattr(tool_names, "QUEUE_TOOLS")

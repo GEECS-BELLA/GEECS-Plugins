@@ -11,6 +11,10 @@ from typing import Mapping
 from geecs_data_utils.frames import Frame
 
 
+#: How the note of a scalar with no finite value begins, before its name.
+NONFINITE = "Nonfinite scalar: "
+
+
 @dataclass(frozen=True)
 class Projection:
     """A 1D projection along an image dimension, identified for renderer styling."""
@@ -104,9 +108,7 @@ class Measurement:
         if len({o.id for o in overlays}) != len(overlays):
             raise ValueError("Overlay ids must be unique within a measurement")
         notes = tuple(self.notes) + tuple(
-            f"Nonfinite scalar: {key}"
-            for key, value in values.items()
-            if not isfinite(value)
+            f"{NONFINITE}{key}" for key, value in values.items() if not isfinite(value)
         )
         extras = dict(self.extras)
         for key, value in extras.items():

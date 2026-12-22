@@ -2,9 +2,8 @@
 
 The scanner is one systemd unit on the worker host, its own process on
 port **8300**, behind the same front door as the Data Portal and the
-logbook (arc PR 5: one origin, `/portal`, `/log`, `/scan`). It is a client
-of the queueserver — same standing as the Qt console had, same dependency
-cone as GEECS-MCP — and it runs from the **worker's checkout**
+logbook (one origin: `/portal`, `/log`, `/scan`). It is a client of the
+queueserver, like every GEECS client, and it runs from the **worker's checkout**
 (`<root>/qs-checkout`), so the plan surface it submits against is the one
 the worker defines.
 

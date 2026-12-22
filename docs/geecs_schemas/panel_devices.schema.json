@@ -123,6 +123,45 @@
           "title": "No Archive",
           "type": "array"
         },
+        "camera": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A feedback loop's, a live wavefront's or a live FROG's alone: the GEECS name of the camera its page shows. On a loop, the camera whose raw frame is drawn with the loop's measured position and target on it (the loop's first two axes are the frame's x and y, in raw pixels), for a loop whose sensor is a live analysis of that camera. On a live wavefront, the sensor's own camera: its raw spots and its acquisition controls. On a live FROG, the camera of the trace it reads. Absent: the page draws neither.",
+          "title": "Camera"
+        },
+        "beam_camera": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A live FROG's alone: the GEECS name of the GRENOUILLE's other camera, which sees the beam. Absent: the page draws the trace's camera only.",
+          "title": "Beam Camera"
+        },
+        "analysis": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A feedback loop's alone: the GEECS name of the live analysis whose values the loop steers on, a device of this file whose family is a live analysis. The loop's page shows that analysis beside the loop (its health, its recipe, its values, the steps running), read only. Absent: the page shows no analysis.",
+          "title": "Analysis"
+        },
         "ioc": {
           "anyOf": [
             {
@@ -146,7 +185,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "The experiment's devices with a panel: each one's family and per-device panel data.\n\n``<experiment>/panel_devices.yaml`` in the configs repository, read by\nthe native-device readers (module docstring). A device here may still be owned by the GEECS DB\n(a bench device): the scan worker reads ``native_devices.yaml``, never\nthis file.",
+  "description": "The experiment's devices with a panel: each one's family and per-device panel data.\n\n``<experiment>/panel_devices.yaml`` in the configs repository, read by\nthe native-device readers (module docstring). A device here may still be owned by the GEECS DB\n(a bench device): the scan worker reads ``native_devices.yaml``, and\nthis file only to resolve a trigger profile's writes to a native device\n(its omissions and suffixes).",
   "properties": {
     "schema_version": {
       "const": 1,

@@ -102,7 +102,7 @@ def frog_grid(frame: Frame, spec: FrogGridSpec) -> Frame:
     import numpy as np
     from geecs_data_utils.frames import Axis
 
-    from geecs_analysis.algorithms import shg_frog
+    from geecs_analysis.algorithms import frog_ptycho
 
     data = np.asarray(frame.data, dtype=float)
     delay_axis, spectral_axis = frame.axes
@@ -114,7 +114,7 @@ def frog_grid(frame: Frame, spec: FrogGridSpec) -> Frame:
             raise ValueError(
                 f"frog_grid needs the camera's pixel axes, got an axis in {axis.unit!r}"
             )
-    trace, dt_fs = shg_frog.camera_to_grid(
+    trace, dt_fs = frog_ptycho.camera_to_grid(
         data,
         delay_fs_per_pixel=spec.delay_fs_per_pixel,
         sh_nm_per_pixel=spec.sh_nm_per_pixel,
@@ -126,13 +126,13 @@ def frog_grid(frame: Frame, spec: FrogGridSpec) -> Frame:
         row_px=delay_axis.values,
         col_px=spectral_axis.values,
     )
-    carrier = 2.0 * float(shg_frog.angular_frequency(spec.lambda0_nm))
+    carrier = 2.0 * float(frog_ptycho.angular_frequency(spec.lambda0_nm))
     return frame.replace(
         data=trace,
         axes=(
-            Axis(shg_frog.time_grid(spec.n, dt_fs), unit="fs", label=DELAY_LABEL),
+            Axis(frog_ptycho.time_grid(spec.n, dt_fs), unit="fs", label=DELAY_LABEL),
             Axis(
-                carrier + shg_frog.frequency_grid(spec.n, dt_fs),
+                carrier + frog_ptycho.frequency_grid(spec.n, dt_fs),
                 unit="rad/fs",
                 label=FREQUENCY_LABEL,
             ),
@@ -192,11 +192,11 @@ def spectrum_from_table(table: Table, n: int, dt: float, carrier: float) -> obje
     """
     import numpy as np
 
-    from geecs_analysis.algorithms import shg_frog
+    from geecs_analysis.algorithms import frog_ptycho
 
     wavelength = table.floats(SPECTRUM_COLUMNS[0])
     intensity = table.floats(SPECTRUM_COLUMNS[1])
-    out = shg_frog.spectrum_on_grid(wavelength, intensity, n, dt, carrier)
+    out = frog_ptycho.spectrum_on_grid(wavelength, intensity, n, dt, carrier)
     if not np.any(out > 0):
         raise ValueError(
             "the spectrum table does not reach the FROG grid's frequencies"

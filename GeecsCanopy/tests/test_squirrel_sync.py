@@ -165,20 +165,26 @@ async def test_a_bench_device_that_leaves_the_panel_file_loses_its_rows(bench, c
 def test_a_feedback_loop_is_served_from_a_panel_row_and_its_mode_restores_last(
     tmp_path,
 ):
-    """A loop (``loop_contract``) needs no registry entry: a panel row resolves it, every setting is a row, and ``mode`` settles (by the mode the engine took), so a restore writes it after the setpoint and the limits."""
+    """A loop (``loop_contract``) needs no registry entry: a panel row resolves it with its axes, every setting is a row (the loop's own once, with no axis; each axis's under the axis), and ``mode`` settles (by the mode the engine took), so a restore writes it after the setpoints and the limits."""
     from geecs_canopy.gates import settles
     from geecs_canopy.testing import PANELS
 
-    write_documents(tmp_path, panels=PANELS + '  lfs: {family: loop_contract, prefix: "bench:lfs:"}\n')  # fmt: skip
+    write_documents(tmp_path, panels=PANELS + '  lfs: {family: loop_contract, prefix: "bench:lfs:", axes: [x, y]}\n')  # fmt: skip
     devices = NativeSource(EXPERIMENT, tmp_path / "scanner_configs" / "experiments").resolve()  # fmt: skip
     loop = next(d for d in devices if d.name == "lfs")
     rows = derive([loop])
-    assert rows["bench:lfs:Setpoint"].readback == "bench:lfs:Setpoint_RBV"
-    assert rows["bench:lfs:Mode"].readback == "bench:lfs:Mode_RBV"
+    assert rows["bench:lfs:x:Setpoint"].readback == "bench:lfs:x:Setpoint_RBV"
+    assert (rows["bench:lfs:y:Setpoint"].role, rows["bench:lfs:x:Gain"].role) == ("y.setpoint", "x.gain")  # fmt: skip
+    # the loop's own records are one row each, at the prefix, with no axis in the variable or the tags
+    mode, average = rows["bench:lfs:Mode"], rows["bench:lfs:Average"]
+    assert (mode.readback, mode.role, average.role) == ("bench:lfs:Mode_RBV", "mode", "average")  # fmt: skip
+    assert not any(group == "axis" for group, _ in mode.tags | average.tags)
+    assert ("axis", "x") in rows["bench:lfs:x:Gain"].tags
+    assert not any(a.endswith((":x:Mode", ":y:Mode", ":x:Average")) for a in rows)
     # each limit is its own row, judged against the limit the engine applied:
     # the engine takes them in either order, so neither settles before the other
-    assert rows["bench:lfs:LimitLow"].readback == "bench:lfs:LimitLow_RBV"
-    assert rows["bench:lfs:LimitHigh"].readback == "bench:lfs:LimitHigh_RBV"
+    assert rows["bench:lfs:x:LimitLow"].readback == "bench:lfs:x:LimitLow_RBV"
+    assert rows["bench:lfs:y:LimitHigh"].readback == "bench:lfs:y:LimitHigh_RBV"
     assert not any(
         e.role in ("use_current", "accept") for e in rows.values()
     )  # a press is no setting

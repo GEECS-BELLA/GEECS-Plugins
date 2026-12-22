@@ -30,6 +30,8 @@ for the run: another run may write a device between this run's steps. The last
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import uuid
 from collections import OrderedDict, defaultdict
@@ -46,6 +48,7 @@ from geecs_schemas import (
     SetupNotFoundError,
     SetupSetStep,
     flatten_setup,
+    setup_digest,
     setup_value_matches,
     split_step_variable,
     step_variable,
@@ -84,6 +87,11 @@ class StepRun:
         None  # the role written or read (the variable, on a DB device)
     )
     axis: Optional[str] = None
+    #: The run's confirm, carried by this step's put only when the pre-check
+    #: found it a hazard step: a step that turns hazardous mid-run (a policy
+    #: hazard added during a wait) is refused at its put, never covered by a
+    #: confirm given to other steps.
+    confirmed: bool = False
     state: str = "queued"  # queued | running | done | failed | stopped | skipped
     journal_id: Optional[int] = None
     code: Optional[str] = None
@@ -127,8 +135,42 @@ class Run:
         return body | ({"endedAt": self.ended} if self.ended else {})
 
 
+def _bind_confirm(steps: list[StepRun], hazards: list[dict[str, Any]], confirm: bool, shown: tuple[str, str | None] | None) -> None:  # fmt: skip
+    """Bind the run's confirm to what was shown, and to the hazard steps alone.
+
+    ``shown`` (a setup's run from the route: its steps' digest now, the digest
+    the operator was shown): a confirm without a digest is 428
+    ``confirm_unbound``, a digest that is no longer the setup's (its steps and
+    its hazard steps as judged now, :func:`confirm_digest`) 409
+    ``setup_changed``. Each step then carries the confirm only when it is one
+    of ``hazards``, so a put judged hazardous later is refused at the gate.
+    """
+    if shown is not None:
+        now, given = shown
+        if confirm and given is None:
+            raise Refusal(428, "confirm_unbound", "a confirm must name the setup it confirms: send the digest the list gave")  # fmt: skip
+        if given is not None and given != confirm_digest(now, hazards):
+            raise Refusal(409, "setup_changed", "the setup or its hazard steps changed since it was shown: read it again and confirm anew")  # fmt: skip
+    flagged = {h["index"] for h in hazards}
+    for s in steps:
+        s.confirmed = confirm and s.index in flagged
+
+
+def confirm_digest(steps_digest: str, hazards: list[dict[str, Any]]) -> str:
+    """What an operator confirms for a setup: its steps (``setup_digest``) and its hazard steps as the module judges them.
+
+    The list gives it beside the hazard steps; a run's request sends it back
+    and the module recomputes it before the first write. A setup edited, a
+    hazard added to the operator policy, a device whose family changed: any
+    of them changes it, so a confirm given to one version never covers another.
+    """
+    canonical = json.dumps({"steps": steps_digest, "hazards": hazards}, sort_keys=True, default=str)  # fmt: skip
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
 __all__ = [
     "Executor",
+    "confirm_digest",
     "Run",
     "StepRun",
     "named",
@@ -220,10 +262,14 @@ class Executor:
             ) from exc
 
     def _flatten(self, setups: dict[str, Setup], name: str) -> list[ConcreteSetupStep]:
+        return [step for step, _ in self._walk(setups, name)]
+
+    def _walk(self, setups: dict[str, Setup], name: str) -> list[tuple[ConcreteSetupStep, str | None]]:  # fmt: skip
+        """The setup's concrete steps with the setup each came from (``flatten_setup``); ``Refusal`` when it cannot be walked."""
         if name not in setups:
             raise Refusal(404, "not_found", f"no setup {name!r}")
         try:
-            return [step for step, _ in flatten_setup(setups[name], setups=setups)]
+            return flatten_setup(setups[name], setups=setups)
         except SetupNotFoundError as exc:
             raise Refusal(422, "not_found", f"no setup {exc.name!r}") from exc
         except SetupCycleError as exc:
@@ -239,13 +285,19 @@ class Executor:
         out = []
         for name, setup in setups.items():
             try:
-                steps = self._flatten(setups, name)
+                walked = self._walk(setups, name)
             except Refusal as exc:
                 out.append({"name": name, "description": setup.description, "steps": 0, "problem": exc.detail})  # fmt: skip
                 continue
+            steps = [step for step, _ in walked]
             hazards = None if devices is None else self._hazards(steps, devices, policy)
+            digest = (
+                None
+                if hazards is None
+                else confirm_digest(setup_digest(walked), hazards)
+            )
             live = next((r.id for r in self.runs.values() if r.plan == name and r.state not in _ENDED), None)  # fmt: skip
-            out.append({"name": name, "description": setup.description, "steps": len(steps), "hazardSteps": hazards, "running": live})  # fmt: skip
+            out.append({"name": name, "description": setup.description, "steps": len(steps), "hazardSteps": hazards, "digest": digest, "running": live})  # fmt: skip
         return out
 
     def _hazards(self, steps: list[ConcreteSetupStep], devices: dict[str, Resolved], policy: OperatorPolicy) -> list[dict[str, Any]]:  # fmt: skip
@@ -261,8 +313,16 @@ class Executor:
                     found.append({"index": i, "device": d.name, "role": role.name, "value": step.value})  # fmt: skip
         return found
 
-    async def _precheck(self, steps: list[StepRun], operator: str, confirm: bool) -> None:  # fmt: skip
-        """Refuse before the first step what a step would be refused for; fill each step's role and axis."""
+    async def _precheck(self, steps: list[StepRun], operator: str, confirm: bool, shown: tuple[str, str | None] | None = None) -> None:  # fmt: skip
+        """Refuse before the first step what a step would be refused for; fill each step's role and axis.
+
+        ``shown``: a setup's run from the route, ``(its steps' digest now, the
+        digest the operator was shown)``. A confirm must name what it confirms
+        (428 ``confirm_unbound`` without one), and a digest given must still be
+        the setup's: its steps and its hazard steps as judged now (409
+        ``setup_changed`` otherwise), so a hazard added or changed since the
+        operator looked is never confirmed by an answer to an older question.
+        """
         devices, policy = await self._context()
         for s in steps:
             step = s.step
@@ -272,13 +332,14 @@ class Executor:
             if (d := devices.get(step.device)) is None:
                 raise Refusal(404, "not_found", f"{where}: no device {step.device!r}", (s.index,))  # fmt: skip
             role, s.axis = target(d, step)
-            if role is None or (d.axes and s.axis is None):
-                why = f"names no role of {d.name}" + (f" (an axis of {list(d.axes)} first)" if d.axes else "")  # fmt: skip
+            if role is None or not d.takes_axis(role, s.axis):
+                why = f"names no role of {d.name}" + (f" (an axis of {list(d.axes)} first, but for its own shared roles)" if d.axes else "")  # fmt: skip
                 raise Refusal(422, "bad_request", f"{where}: {why}", (s.index,))
             s.role = role.name
             if isinstance(step, SetupSetStep):
                 await self._precheck_set(s, step, d, role, operator, policy)
         hazards = self._hazards([s.step for s in steps], devices, policy)
+        _bind_confirm(steps, hazards, confirm, shown)
         if hazards and not confirm:
             listed = ", ".join(f"{h['index']} ({h['device']} {h['role']})" for h in hazards)  # fmt: skip
             raise Refusal(428, "confirm_required", f"the setup writes hazard roles: steps {listed}", tuple(h["index"] for h in hazards))  # fmt: skip
@@ -299,15 +360,20 @@ class Executor:
         if refusal := bounds_refusal(d, role, step.value, meta):
             raise Refusal(422, refusal[0], f"{where}: {refusal[1]}", at)
 
-    async def start(self, name: str, operator: str, confirm: bool = False, key_name: str | None = None) -> Run:  # fmt: skip
-        """Pre-check and start the setup ``name``; raise ``Refusal`` (nothing written) when it may not run."""
-        steps = self._flatten(await self.setups(), name)
-        return await self.submit(name, steps, operator, confirm, key_name)
+    async def start(self, name: str, operator: str, confirm: bool = False, key_name: str | None = None, digest: str | None = None) -> Run:  # fmt: skip
+        """Pre-check and start the setup ``name``; raise ``Refusal`` (nothing written) when it may not run.
 
-    async def submit(self, name: str, steps: list[ConcreteSetupStep], operator: str, confirm: bool = False, key_name: str | None = None) -> Run:  # fmt: skip
+        ``digest``: the list's for the setup as the operator saw it
+        (:func:`confirm_digest`); required with ``confirm``, checked whenever given.
+        """
+        walked = self._walk(await self.setups(), name)
+        steps = [step for step, _ in walked]
+        return await self.submit(name, steps, operator, confirm, key_name, shown=(setup_digest(walked), digest))  # fmt: skip
+
+    async def submit(self, name: str, steps: list[ConcreteSetupStep], operator: str, confirm: bool = False, key_name: str | None = None, shown: tuple[str, str | None] | None = None) -> Run:  # fmt: skip
         """Start a run of these steps under ``name`` (a setup's, or a synthesized one's, as a restore is)."""
         run = Run(uuid.uuid4().hex[:12], name, operator, [StepRun(i, s) for i, s in enumerate(steps, 1)], confirm, key_name)  # fmt: skip
-        await self._precheck(run.steps, operator, confirm)
+        await self._precheck(run.steps, operator, confirm, shown)
         # no await from here to the insert: two starts of one plan cannot both pass
         if any(r.plan == name and r.state not in _ENDED for r in self.runs.values()):
             raise Refusal(409, "already_running", f"{name!r} is running")
@@ -358,7 +424,7 @@ class Executor:
                 if run.stop.is_set():  # stopped while another run held the device
                     s.end("stopped")
                     return False
-                req = PutRequest(step.device, s.role or step.variable, step.value, run.operator, s.axis, run.confirm, run.key_name, run.id)  # fmt: skip
+                req = PutRequest(step.device, s.role or step.variable, step.value, run.operator, s.axis, s.confirmed, run.key_name, run.id)  # fmt: skip
                 outcome = await put_role(self.module, req)
             s.journal_id = outcome.entry.id
             if outcome.entry.outcome != "accepted":

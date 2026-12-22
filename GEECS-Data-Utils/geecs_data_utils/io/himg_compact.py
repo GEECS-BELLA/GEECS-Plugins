@@ -69,6 +69,7 @@ from geecs_data_utils.io.himg import himg_bytes
 from geecs_data_utils.io.himg_stack import (
     HEADER_DATASET,
     HIMG_SUFFIX,
+    FOREIGN_STACK,
     SOURCE_NAME_DATASET,
     SOURCE_SHA256_DATASET,
     SOURCE_SIZE_DATASET,
@@ -263,10 +264,7 @@ def _open_checked(device_dir: Path) -> Path:
     if not stack.is_file():
         raise NoHimgStack(f"{device_dir} has no stack ({stack.name}); convert first")
     if not is_himg_stack(stack):
-        raise NoHimgStack(
-            f"{stack} is not a {HIMG_SUFFIX} stack (no provenance group); "
-            "convert with overwrite first"
-        )
+        raise HimgStackError(f"{stack} {FOREIGN_STACK}")
     return stack
 
 

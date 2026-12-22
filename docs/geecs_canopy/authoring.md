@@ -1,14 +1,24 @@
 # Authoring screens and policy
 
-The [Control Room](../web_services/control_room.md) draws everything it
-shows from files in the experiment's folder of the configs repository
+The [Control Room](../web_services/control_room.md) and Canopy's screen
+viewer draw what they show from files in the experiment's folder of the
+configs repository
 (`<configs root>/scanner_configs/experiments/<experiment>/`). A new
 control screen, a launcher entry, a sequence behind a button or a write
 grant is a file edit there, never code. This page shows each file.
 
+Control screens come in two formats. **A new screen is written as a
+Canopy Screen IR document** (`screens/<name>.screen.json`), drawn by
+GeecsScreens in Canopy's viewer: the preferred route, described on
+[Operator screens](../web_services/screens.md). The Control Room's own
+YAML format (`screens/<name>.yaml`, below) draws the existing screens,
+such as the control center and the steering magnets, until each moves to
+Screen IR. The launcher, setups and the write policy below serve both.
+
 | File | What it holds | Schema (GEECS-Schemas) |
 |---|---|---|
-| `screens/<name>.yaml` | One control screen | `Screen` |
+| `screens/<name>.screen.json` | One Screen IR control screen, drawn in Canopy's viewer ([Operator screens](../web_services/screens.md)) | `screen_ir/pilot.schema.json` |
+| `screens/<name>.yaml` | One Control Room YAML screen | `Screen` |
 | `home.yaml` | The home's launcher | `HomeLayout` |
 | `setups/<name>.yaml` | One setup (a named device state) a button may apply | `Setup` |
 | `operator_policy.yaml` | Who may write what, and which roles need the hazard confirm | `OperatorPolicy` |
@@ -28,9 +38,9 @@ its gates (the policy, the device's allow list, the hazard confirm, the run
 lock, the limits) and leaves a journal row. The Control Room holds a read
 key only; it never writes to Canopy directly.
 
-## Writing a screen
+## Writing a YAML screen
 
-A screen is a title and groups placed on a grid. Each group is a titled
+A YAML screen is a title and groups placed on a grid. Each group is a titled
 block of widgets.
 
 ```yaml
@@ -66,10 +76,10 @@ A widget's `bind` is exactly one of four forms:
 
 | Form | Example | Meaning |
 |---|---|---|
-| Device role | `{device: eztest1, role: current_sp}` | A role from the device's family file. On a per-axis family (a motor), add `axis: m1`. On a LabVIEW device served through the gateway, the role is the GEECS variable name: `{device: U_PLC, role: DO.Ch1}`. |
+| Device role | `{device: eztest1, role: current_sp}` | A role from the device's family file. On a per-axis family (a motor), add `axis: m1`, but for a role the family marks shared (a loop's `mode`: the device's own record), which takes none. On a LabVIEW device served through the gateway, the role is the GEECS variable name: `{device: U_PLC, role: DO.Ch1}`. |
 | Bare PV | `{pv: "x:u_plc:di_ch5"}` | A PV by name, **read only**: a writing widget bound to one is drawn disabled. For a value that belongs to no device role (a timestamp, a derived channel). |
 | Action | `{action: bench_park}` | A setup, `setups/bench_park.yaml`. Only a `button` may bind one. |
-| Device group | `{device: eztest1, group: Output}` | A rail group of the device's page, by its title in the family's `panel` (`axis:` on a per-axis family), or `settings` for the automatic layout of a device whose family has none (every LabVIEW device served through the gateway). Only a `group` may bind one. |
+| Device group | `{device: eztest1, group: Output}` | A rail group of the device's page, by its title in the family's `panel` (`axis:` on a per-axis family, but for a group of its shared roles, such as a loop's `Loop`), or `settings` for the automatic layout of a device whose family has none (every LabVIEW device served through the gateway). Only a `group` may bind one. |
 
 Name the device by its GEECS name, never by its PV; the PV comes from the
 module.
@@ -189,22 +199,27 @@ areas:
     screens: [sim_bench, control_center]   # screen file stems, in order
 device_pages:
   - {title: Cameras, families: [ad_camera_chain]}
-links: [scanner, portal]                   # any of scanner, portal, logbook, config_editor
+links: [scanner, portal]                   # any of scanner, portal, logbook, config_editor, transport
 ```
+
+A stem with a `.yaml` file opens in the Control Room; a stem with a
+`.screen.json` file opens in Canopy's screen viewer. When both exist the
+YAML file wins, so give a new Screen IR screen a stem of its own.
 
 `areas` group screens under a heading; `device_pages` give a picker over
 the module's devices of those families; `links` name the other services.
 A link is a word, never a URL: each service's address is a deployment
 setting (`GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL`,
 `GEECS_CONTROL_ROOM_PORTAL_URL`, `GEECS_CONTROL_ROOM_LOGBOOK_URL`,
-`GEECS_CONTROL_ROOM_CONFIG_EDITOR_URL`). A screen file that does not exist,
+`GEECS_CONTROL_ROOM_CONFIG_EDITOR_URL`, `GEECS_CONTROL_ROOM_TRANSPORT_URL` for the
+beamline rail). A screen file that does not exist,
 a family that is not installed or a service with no address is drawn
 disabled with the reason.
 
 ## A setup for a button
 
 A button bound `{action: <name>}` applies the setup `setups/<name>.yaml`,
-the same file the scanner's Setups panel applies as a queue item. A setup
+the same file the Control Room's setups page lists. A setup
 is an ordered list of steps, one setup per file, its name the file's stem:
 
 ```yaml
@@ -234,7 +249,8 @@ steps:
 | `apply` | `setup` | Applies another setup there. |
 
 On a per-axis device, `variable` is the axis (`m1`: its setpoint to set,
-its readback to check) or `<axis>.<role>` (`m1.velo`). Before step 1 the
+its readback to check) or `<axis>.<role>` (`m1.velo`); a role the family
+marks shared is named alone (a loop's `average`, never `x.average`). Before step 1 the
 module checks every `set` (the grant, the allow list, the run lock, the
 limits); if one would be refused, nothing runs. When any step writes a
 hazardous role the page asks once, showing the setup's description and its
@@ -313,7 +329,10 @@ off, and more than ten removals in one run need `--yes` after reading
 
 A preset's **scope** is what it is for, stored with the snapshot: a list
 of devices, families (every device of them on the module's roster) and
-screens (every device bound on `screens/<name>.yaml`). The save always
+screens. A YAML screen includes devices bound to its widgets. A Canopy
+operator screen (`screens/<name>.screen.json`) includes devices with a
+write target. Readback-only devices fall outside that scope. When both
+formats share a name, the YAML screen defines the scope. The save always
 records every registered setpoint; the scope decides what a diff shows,
 what a restore writes and which baseline a golden mark sets (one golden
 per scope). A restore is a run in the module, every row through the same

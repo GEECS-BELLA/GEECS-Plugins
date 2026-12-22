@@ -14,7 +14,7 @@ from geecs_scanner.service.errors import ScannerError
 
 #: The idle-only items, as the status's shared blocker names them (a verb's own
 #: refusal names that verb alone).
-IDLE_ONLY_ITEMS = "a move, a setup, a calibration or Set to best"
+IDLE_ONLY_ITEMS = "a move, a calibration or Set to best"
 
 #: The run engine's busy words as kit states (any other busy word is ``running``):
 #: a halt and a panic are red, as a halted run is; an abort or a stop on its way

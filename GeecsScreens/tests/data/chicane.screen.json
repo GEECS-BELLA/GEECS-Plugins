@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "chicane",
+  "metadata": {
+    "title": "Magnetic chicane",
+    "source": {
+      "type": "geecs-example"
+    },
+    "size": {
+      "width": 420,
+      "height": 180
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "canvas",
+    "type": "absolute-canvas",
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 420,
+      "height": 180
+    },
+    "props": {
+      "backgroundColor": "#0e1115"
+    },
+    "children": [
+      {
+        "id": "r56",
+        "type": "geecs-readout",
+        "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 360,
+          "height": 67
+        },
+        "props": {
+          "pv": "geecs://Compression/r56",
+          "label": "R56 readback",
+          "fontSize": 52,
+          "foregroundColor": "#e6e9ee"
+        }
+      },
+      {
+        "id": "setR56",
+        "type": "geecs-set",
+        "geometry": {
+          "x": 0,
+          "y": 75,
+          "width": 370,
+          "height": 90
+        },
+        "props": {
+          "target": "geecs://Compression/r56_sp",
+          "readback": "geecs://Compression/r56",
+          "label": "Set R56",
+          "min": 0,
+          "max": 1200,
+          "presets": [
+            0,
+            200,
+            400,
+            800,
+            1200
+          ]
+        }
+      }
+    ]
+  }
+}

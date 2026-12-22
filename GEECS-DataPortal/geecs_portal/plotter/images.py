@@ -125,13 +125,18 @@ HIT_LABELS = {
 if set(HIT_LABELS) != set(HIT_FILTERS):  # pragma: no cover - a developer's slip
     raise RuntimeError("every image_prep.HIT_FILTERS entry needs a HIT_LABELS label")
 
-#: The colour maps offered (matplotlib names), "gray" first, the default:
-#: GEECSplotter's LabVIEW tables (``io.colour_tables``), the perceptual
-#: ones, then the classic false-colour tables.
+#: The colour maps offered (matplotlib names), "gray" first (the plotter
+#: opens on its settings' ``image_cmap``, white_blue_yellow):
+#: GEECSplotter's LabVIEW tables and NI Vision's Binary palette
+#: (``io.colour_tables``), the perceptual ones, then the classic false-colour
+#: tables. Every camera viewer's map is here (GeecsWebTheme's
+#: ``frame-viewer.js`` PALETTES; tests/test_viewer_palettes.py holds the two
+#: together), among more.
 CMAPS = (
     "gray",
     "enhance_low",
     "white_blue_yellow",
+    "ni_binary",
     "viridis",
     "magma",
     "inferno",

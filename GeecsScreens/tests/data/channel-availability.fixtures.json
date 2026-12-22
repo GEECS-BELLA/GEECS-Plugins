@@ -1,0 +1,55 @@
+{
+  "channels": {
+    "geecs://Triplet/current_ch2": {
+      "value": -3.01,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://Triplet/state_ch2": {
+      "value": "Idle",
+      "units": "",
+      "precision": 0
+    },
+    "geecs://Triplet/current_settled_ch1": {
+      "value": 2.14,
+      "units": "A",
+      "precision": 3
+    },
+    "geecs://Triplet/current_settled_ch2": {
+      "value": -3.01,
+      "units": "A",
+      "precision": 3
+    }
+  },
+  "targets": [
+    "geecs://Triplet/current_limit_ch1_sp",
+    "geecs://Triplet/current_limit_ch2_sp"
+  ],
+  "cases": [
+    {
+      "name": "Nominal",
+      "channels": {}
+    },
+    {
+      "name": "Q2 changing polarity",
+      "channels": {
+        "geecs://Triplet/current_ch2": {
+          "value": 0.0,
+          "units": "A",
+          "precision": 3
+        },
+        "geecs://Triplet/state_ch2": {
+          "value": "Switching polarity",
+          "units": "",
+          "precision": 0
+        },
+        "geecs://Triplet/current_settled_ch2": {
+          "value": -3.01,
+          "units": "A",
+          "precision": 3,
+          "state": "unknown"
+        }
+      }
+    }
+  ]
+}

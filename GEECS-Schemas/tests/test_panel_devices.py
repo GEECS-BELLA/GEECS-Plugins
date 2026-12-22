@@ -8,7 +8,13 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from geecs_schemas import SCHEMA_REGISTRY, FamilyFile, PanelDevices, load_families
+from geecs_schemas import (
+    SCHEMA_REGISTRY,
+    FamilyFile,
+    PanelDevice,
+    PanelDevices,
+    load_families,
+)
 from test_family_file import TINY
 
 #: The tiny family under two names: one with actions, one per-axis without.
@@ -256,27 +262,42 @@ def test_a_file_validates_against_the_installed_families(tmp_path: Path) -> None
         PanelDevices.from_path(path)
 
 
-#: What each niusb model lacks of the niusb_daq superset (ioc-daq's USB<model>.substitutions).
-_NIUSB_MISSING = {
-    "6211": [f"bi{n}" for n in range(5, 9)],
-    "6210": ["ao1", "ao2", *[f"bi{n}" for n in range(5, 9)]],
-    "6008": [f"ai{n}" for n in range(9, 17)],
-}
-
-
-@pytest.mark.parametrize("model", sorted(_NIUSB_MISSING))
-def test_every_niusb_model_is_the_daq_family_less_what_it_lacks(model: str) -> None:
-    daq = load_families()["niusb_daq"]
-    doc = {"devices": {"U_Daq": {"family": "niusb_daq", "omit": _NIUSB_MISSING[model]}}}
+def test_the_6210_is_the_621x_family_less_its_outputs() -> None:
+    """The 6210 has the 6211's records less Ao1-2: its one model-level omit."""
+    daq = load_families()["niusb_621x"]
+    doc = {"devices": {"U_Daq": {"family": "niusb_621x", "omit": ["ao1", "ao2"]}}}
     device = PanelDevices.model_validate(doc).devices["U_Daq"]
-    assert {r.name for r in device.resolve(daq)} == set(daq.role_names()) - set(_NIUSB_MISSING[model])  # fmt: skip
+    assert {r.name for r in device.resolve(daq)} == set(daq.role_names()) - {
+        "ao1",
+        "ao2",
+    }
+
+
+def test_each_delay_generator_model_omits_what_it_lacks() -> None:
+    """The contract's per-model gaps (geecs-epics docs/delaygen-contract.md, its per-model table) resolve as each model's omit.
+
+    The lists are copied by hand from that table, as the 6210's is from the
+    6211's (above): the test holds that they name the family's roles and leave
+    the rest, not that they match the IOC, which geecs-epics' own test holds.
+    """
+    dg = load_families()["delay_generator"]
+    dg535 = [f"{c}_{s}" for c in "efgh" for s in ("delay", "delay_tol", "reference")]
+    dg535 += [f"{o}_{s}" for o in ("ef", "gh") for s in ("amplitude", "offset", "polarity", "load", "mode")]  # fmt: skip
+    dg535 += ["ab_polarity", "cd_polarity", "error_message"]
+    dg645 = [f"{o}_{s}" for o in ("a", "b", "c", "d") for s in ("amplitude", "offset", "polarity")]  # fmt: skip
+    dg645 += [f"{o}_{s}" for o in ("t0", "a", "b", "ab", "c", "d", "cd", "ef", "gh") for s in ("load", "mode")]  # fmt: skip
+    dg645 += ["trigger_slope", "trigger_load"]
+    for name, omit in (("U_DG535", dg535), ("U_DG645", dg645)):
+        doc = {"devices": {name: {"family": "delay_generator", "omit": omit}}}
+        device = PanelDevices.model_validate(doc).devices[name]
+        assert {r.name for r in device.resolve(dg)} == set(dg.role_names()) - set(omit)
 
 
 def test_a_daq_wiring_one_output_serves_that_output_alone() -> None:
     """A device that wires one AO omits every other channel: its page draws that output and the unit's state, its label and hazard its own."""
-    daq = load_families()["niusb_daq"]
+    daq = load_families()["niusb_621x"]
     channels = [r.name for r in daq.roles if r.name[:2] in ("ai", "ao", "bi", "bo")]
-    doc = {"devices": {"U_Jet": {"family": "niusb_daq", "omit": [c for c in channels if c != "ao1"],
+    doc = {"devices": {"U_Jet": {"family": "niusb_621x", "omit": [c for c in channels if c != "ao1"],
                                  "labels": {"ao1": "jet pressure"}, "hazard": ["ao1"]}}}  # fmt: skip
     device = PanelDevices.model_validate(doc).devices["U_Jet"]
     kept = {r.name: r for r in device.resolve(daq)}
@@ -297,3 +318,117 @@ def test_a_daq_wiring_one_output_serves_that_output_alone() -> None:
     doc["devices"]["U_Jet"]["omit"].append("bo1_rbv")
     with pytest.raises(ValidationError, match=r"omits 'bo1_rbv', which 'bo1' needs"):
         PanelDevices.model_validate(doc)
+
+
+def test_a_relay_unit_labels_and_guards_what_each_relay_drives() -> None:
+    """A 6525 device names each relay for what it drives and marks it a hazard; keeping a relay keeps its readback."""
+    relays = load_families()["niusb_6525"]
+    doc = {"devices": {"U_Plungers": {"family": "niusb_6525",
+                                      "labels": {"bo1": "VisaPlunger8"}, "hazard": [f"bo{n}" for n in range(1, 9)]}}}  # fmt: skip
+    device = PanelDevices.model_validate(doc).devices["U_Plungers"]
+    kept = {r.name: r for r in device.resolve(relays)}
+    assert (kept["bo1"].label, kept["bo1"].confirm) == ("VisaPlunger8", "hazard")
+    doc["devices"]["U_Plungers"]["omit"] = ["bo1_rbv"]
+    with pytest.raises(ValidationError, match=r"omits 'bo1_rbv', which 'bo1' needs"):
+        PanelDevices.model_validate(doc)
+
+
+# ---- a feedback loop's camera: the raw frame its page draws its position and target on
+def _loops(**row: object) -> PanelDevices:
+    doc = {"devices": {"stab": {"family": "loop_contract", "prefix": "bench:stab:", "axes": ["x", "y"], **row}}}  # fmt: skip
+    return PanelDevices.model_validate(doc, context={"families": load_families()})
+
+
+def test_a_loop_may_name_the_camera_whose_frame_its_page_draws() -> None:
+    assert _loops().devices["stab"].camera is None
+    assert _loops(camera="UC_GhostFocus").devices["stab"].camera == "UC_GhostFocus"
+    assert load_families()["loop_contract"].kind == "feedback_loop"
+
+
+@pytest.mark.parametrize(
+    "row, why",
+    [
+        ({"camera": "UC_GhostFocus", "axes": ["z"]}, "a camera's frame needs two axes"),
+        ({"camera": "stab"}, "a loop is not its own camera"),
+        ({"camera": "a/b"}, "camera"),
+    ],
+)
+def test_a_loops_camera_needs_two_axes_and_another_device(row: dict, why: str) -> None:
+    with pytest.raises(ValidationError, match=why):
+        _loops(**row)
+
+
+def test_only_a_feedback_loop_or_a_live_wavefront_names_a_camera() -> None:
+    d = doc()
+    d["devices"]["U_Tiny"]["camera"] = "Cam1"
+    _refused(d, "only a feedback loop, a live wavefront or a live FROG names a camera")
+
+
+def test_a_live_frog_names_its_two_cameras_each_another_device() -> None:
+    """A GRENOUILLE is three devices: the pulse's panel entry names the trace's camera and the beam's."""
+
+    def frog(family: str = "live_frog", **row: object) -> PanelDevice:
+        entry = {"family": family, "prefix": "bench:frog:", **row}
+        return PanelDevices.model_validate({"devices": {"frog": entry}}, context={"families": load_families()}).devices["frog"]  # fmt: skip
+
+    both = frog(camera="U_Trace", beam_camera="U_Beam")
+    assert (both.camera, both.beam_camera) == ("U_Trace", "U_Beam")
+    assert frog(camera="U_Trace").beam_camera is None
+    for row in ({"beam_camera": "frog"}, {"camera": "U_Beam", "beam_camera": "U_Beam"}):
+        with pytest.raises(ValidationError, match="its beam camera is another device"):
+            frog(**row)
+    with pytest.raises(ValidationError, match="a live FROG is not its own camera"):
+        frog(camera="frog")
+    with pytest.raises(ValidationError, match="only a live FROG names a beam camera"):
+        frog("live_wavefront", beam_camera="U_Beam")
+
+
+def test_a_live_wavefront_names_its_sensors_camera_and_never_itself() -> None:
+    """A HASO is two IOCs: the wavefront's panel entry names the camera, which needs no axes as a loop's does."""
+
+    def wave(**row: object) -> PanelDevices:
+        entry = {"family": "live_wavefront", "prefix": "bench:haso:", **row}
+        return PanelDevices.model_validate({"devices": {"haso": entry}}, context={"families": load_families()})  # fmt: skip
+
+    assert wave().devices["haso"].camera is None
+    assert wave(camera="U_Haso").devices["haso"].camera == "U_Haso"
+    with pytest.raises(ValidationError, match="a live wavefront is not its own camera"):
+        wave(camera="haso")
+    with pytest.raises(ValidationError, match="only a feedback loop names an analysis"):
+        wave(analysis="an")
+
+
+# ---- a feedback loop's analysis: the live analysis its page shows beside it
+def _with_analysis(**more: object) -> dict:
+    return {"devices": {"stab": {"family": "loop_contract", "prefix": "bench:stab:", "axes": ["x", "y"], "analysis": "an"},
+                        "an": {"family": "live_analysis", "prefix": "bench:an:"}, **more}}  # fmt: skip
+
+
+def _checked(d: dict) -> PanelDevices:
+    return PanelDevices.model_validate(d, context={"families": load_families()})
+
+
+def test_a_loop_may_name_the_live_analysis_it_steers_on() -> None:
+    assert _loops().devices["stab"].analysis is None
+    assert _checked(_with_analysis()).devices["stab"].analysis == "an"
+
+
+def test_a_loops_analysis_is_a_live_analysis_of_the_same_file() -> None:
+    d = _with_analysis()
+    del d["devices"]["an"]
+    with pytest.raises(ValidationError, match="its analysis 'an' is not a device of this file"):  # fmt: skip
+        _checked(d)
+    d = _with_analysis(an={"family": "loop_contract", "prefix": "bench:an:", "axes": ["x"]})  # fmt: skip
+    with pytest.raises(ValidationError, match="its analysis 'an' is no live analysis"):
+        _checked(d)
+    d = _with_analysis()
+    d["devices"]["stab"]["analysis"] = "stab"
+    with pytest.raises(ValidationError, match="a loop is not its own analysis"):
+        _checked(d)
+
+
+def test_only_a_feedback_loop_names_an_analysis() -> None:
+    d = _with_analysis()
+    d["devices"]["an"]["analysis"] = "stab"
+    with pytest.raises(ValidationError, match="only a feedback loop names an analysis"):
+        _checked(d)

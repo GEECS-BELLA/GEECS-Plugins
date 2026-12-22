@@ -3,7 +3,8 @@
 SLAC's Canopy runs here as the display backend, unpatched, in an image
 derived from upstream's by digest. This package holds what is GEECS's: the
 deploy recipe, the Raccoon directory adapter and the in-process device
-module at `/geecs` (push 1). The adoption conditions that still bind are
+module at `/geecs`: the one write path (gates and journal), setups,
+presets over Squirrel, and the Screen IR routes GeecsScreens' viewer reads. The adoption conditions that still bind are
 stated where they apply below (no operator key carries Canopy `write`;
 Squirrel stores and compares but never executes an operator's restore; every
 Canopy-internal import listed in `canopy_surface.py`, checked at startup; the
@@ -48,7 +49,8 @@ geecs_canopy/
                  tolerance, one golden per scope (journaled), restore as a
                  synthesized action run (differing rows, gates.settles rows last)
   journal.py     SQLite of GEECS-Schemas JournalEntry rows
-  routes.py      /v1/devices, /v1/devices/{name}, .../put, /v1/journal,
+  operator_screens.py  /v1/screens/{experiment}/documents/{name} and batched /state verdicts
+  routes.py      mounts the screen router and serves /v1/devices (each device's prefix too), /v1/devices/{name}, .../put, /v1/journal,
                  /v1/actions, .../{name}/run, /v1/actions/runs/{id}[/stop],
                  /v1/presets, .../{id}/diff, .../{id}/golden, .../{id}/restore
   testing.py     the shared test doubles: FakeHare, FakeSquirrel, live(), write_documents, make_env
@@ -124,13 +126,25 @@ deploy/
   `attempted` journal row; each request then leaves one outcome row naming
   it in `attempt` (unless the journal cannot take one). An operator
   sequence is a setup (GEECS-Schemas' `Setup`, `setups/<name>.yaml`, the
-  file the worker's `apply_setup` reads; one document, two executors, one
+  file the worker's `apply_setup` reads, a queue client's alone now; one document, two executors, one
   step-variable grammar: `split_step_variable`, plus `actions.target()`'s
   two worker spellings: a name matched ignoring case, and a settable named
   by its readback, `current`, setting its tolerance-confirmed setpoint), applied by `actions.py`
-  from a screen button: never by Bluesky, never scripted in a screen.
-  Verdicts follow `Planning/operator_surfaces.md` §3 and these rules, each
-  pinned by a test in `tests/test_module.py`: freshness is the producing
+  from a screen button or the Control Room's setups page: never by Bluesky, never scripted in a screen.
+  A run's confirm is bound to what the operator was shown: the list's `digest`
+  (`confirm_digest`: the steps' `setup_digest` and the hazard steps judged
+  now) comes back with the run, a confirm without it is 428 `confirm_unbound`
+  and a changed one 409 `setup_changed`, before any write. Each put carries
+  the confirm only for a step the pre-check found hazardous (`StepRun.confirmed`):
+  a step a policy change makes hazardous mid-run is refused at its put.
+  Verdicts claim no more than the evidence: `live`; `stale` (channel up,
+  the producing counter stopped); `off`; `not answering` (the IOC answers,
+  the hardware behind it does not: the asyn connection flag, a device
+  status PV); `unreachable` (no connection and no evidence why, so no
+  restart is implied); `error` (alarm severity); `unknown`. `not running`
+  waits for a source that confirms a process stopped; until then such a
+  device reads `unreachable`. These rules are each pinned by a test in
+  `tests/test_module.py`: freshness is the producing
   plugin's counter advancing (`ArrayCounter_RBV`), never a value changing,
   and a value whose `Compute*` flag is off reads `off`; disconnected is not
   stale (a dropped field reads `None`, the state `unknown`) and a known fault
@@ -165,3 +179,16 @@ suite's `env` fixture and GeecsControlRoom's contract test
 module with `make_env`. A route or field change here fails that suite in
 the same PR (CI's leg selection runs it: dev groups count as edges); change
 the Control Room's reader with it, never the test's expectation alone.
+
+Operator Screen IR routes in `operator_screens.py` serve the module's
+experiment. The document response includes logical reads and targets. The
+batched state route returns role bindings and freshness verdicts; Hare supplies
+values to the viewer. Multiple clients share short-lived device views. On the
+put route an optional `experiment` query guards the screen's intent against a
+different module. Existing callers can omit it. An accepted put that was
+dispatched but has yet to settle carries `settled: false`.
+`GEECS_CANOPY_SCREENS_DIR` (read in `app.py`) mounts a built viewer and its
+site-supplied runtime config at `/screens` (front door `/canopy/screens/`);
+the deploy recipe does not pass it (DEPLOYMENT.md § "Optional
+operator-screen bundle"). The loopback acceptance test is
+`GeecsScreens/sim/run.sh`, whose compose file sets it.

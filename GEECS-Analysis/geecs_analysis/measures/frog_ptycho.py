@@ -3,7 +3,7 @@
 The input is a trace already on the FROG grid (the ``frog_grid`` step:
 delay in fs down, second-harmonic angular frequency in rad/fs across, the
 Fourier-conjugate square grid). Each shot is retrieved on its own
-(:func:`geecs_analysis.algorithms.shg_frog.retrieve`), optionally holding
+(:func:`geecs_analysis.algorithms.frog_ptycho.retrieve`), optionally holding
 the field's spectrum to a measured fundamental spectrum (a table input),
 and packaged like the ``frog`` measure: the same five scalar names, plus
 three of its own, and the same four lineouts as extras, so the
@@ -353,7 +353,7 @@ def _on_reference_branch(
     overlap before that choice, and the notes (a stage column the shot
     lacks: the reference is then taken at ``stage0_mm``).
     """
-    from geecs_analysis.algorithms import shg_frog
+    from geecs_analysis.algorithms import frog_ptycho
 
     stage = None
     notes: list[str] = []
@@ -366,11 +366,11 @@ def _on_reference_branch(
                 f"no {spec.stage_column} reading for this shot: the reference "
                 "is taken at stage0"
             )
-    overlap = shg_frog.phase_overlap(
+    overlap = frog_ptycho.phase_overlap(
         field, dt, spec.reference(stage), floor=DIRECTION_FLOOR
     )
     if overlap < 0:
-        field = shg_frog.time_reversed(field)
+        field = frog_ptycho.time_reversed(field)
     return field, overlap, notes
 
 
@@ -390,12 +390,12 @@ def _corrected(
     """
     import numpy as np
 
-    from geecs_analysis.algorithms import dispersion, shg_frog
+    from geecs_analysis.algorithms import dispersion, frog_ptycho
 
     if spec.window_material is None and transfer is None:
         return field
-    omega = carrier + shg_frog.frequency_grid(len(field), dt)
-    spectral = shg_frog.to_frequency(field)
+    omega = carrier + frog_ptycho.frequency_grid(len(field), dt)
+    spectral = frog_ptycho.to_frequency(field)
     if spec.window_material is not None:
         spectral = spectral * np.exp(
             -1j
@@ -404,7 +404,7 @@ def _corrected(
             )
         )
     if transfer is not None:
-        wavelength = 2.0 * np.pi * shg_frog.C_LIGHT * 1e-6 / omega
+        wavelength = 2.0 * np.pi * frog_ptycho.C_LIGHT * 1e-6 / omega
         rows = transfer.floats("wavelength_nm")
         order = np.argsort(rows)
         rows = rows[order]
@@ -418,7 +418,7 @@ def _corrected(
             spectral = spectral * np.interp(
                 wavelength, rows, transfer.floats("amplitude_ratio")[order]
             )
-    return shg_frog.to_time(spectral)
+    return frog_ptycho.to_time(spectral)
 
 
 def _pulse(
@@ -434,21 +434,21 @@ def _pulse(
     """
     import numpy as np
 
-    from geecs_analysis.algorithms import shg_frog
+    from geecs_analysis.algorithms import frog_ptycho
 
     n = len(field)
     field = np.roll(field, n // 2 - int(np.argmax(np.abs(field))))
     field = field * np.exp(-1j * np.angle(field[n // 2]))
-    physical = shg_frog.physical_time(field)
+    physical = frog_ptycho.physical_time(field)
     power = np.abs(physical) ** 2
     temporal_intensity = power / power.max()
     temporal_phase = np.unwrap(np.angle(physical))
     # Power per joule of pulse energy, TW/J: 1e3 |E|^2 / sum|E|^2 dt (fs).
     power_tw_per_j = 1e3 * power / max(float(power.sum()) * dt, 1e-300)
 
-    spectral = shg_frog.to_frequency(field)
-    omega = carrier + shg_frog.frequency_grid(n, dt)
-    wavelength = 2.0 * np.pi * shg_frog.C_LIGHT * 1e-6 / omega
+    spectral = frog_ptycho.to_frequency(field)
+    omega = carrier + frog_ptycho.frequency_grid(n, dt)
+    wavelength = 2.0 * np.pi * frog_ptycho.C_LIGHT * 1e-6 / omega
     order = np.argsort(wavelength)
     spectral_intensity = (np.abs(spectral) ** 2)[order]
     spectral_intensity = spectral_intensity / spectral_intensity.max()
@@ -464,11 +464,11 @@ def _pulse(
         "power_tw_per_j": (power_tw_per_j, "time", "TW/J"),
     }
     scalars = {
-        "temporal_fwhm": shg_frog.temporal_fwhm(field, dt),
-        "spectral_fwhm": shg_frog.fwhm(wavelength[order], spectral_intensity),
-        "tw_per_joule": shg_frog.peak_power_per_joule(field, dt),
-        "centre_wavelength": shg_frog.centre_wavelength_nm(field, dt, carrier),
-        "edge_fraction": shg_frog.edge_fraction(field),
+        "temporal_fwhm": frog_ptycho.temporal_fwhm(field, dt),
+        "spectral_fwhm": frog_ptycho.fwhm(wavelength[order], spectral_intensity),
+        "tw_per_joule": frog_ptycho.peak_power_per_joule(field, dt),
+        "centre_wavelength": frog_ptycho.centre_wavelength_nm(field, dt, carrier),
+        "edge_fraction": frog_ptycho.edge_fraction(field),
     }
     return lineouts, scalars
 
@@ -492,7 +492,7 @@ def frog_ptycho(
     import numpy as np
 
     from geecs_data_utils.frames import Axis, Frame
-    from geecs_analysis.algorithms import shg_frog
+    from geecs_analysis.algorithms import frog_ptycho
     from geecs_analysis.measurement import Measurement, Projection
     from geecs_analysis.steps.frog_grid import frog_grid_of, spectrum_from_table
 
@@ -504,7 +504,7 @@ def frog_ptycho(
         raise ValueError("the trace is empty: nothing to retrieve")
     measured = measured / peak
     target = None if spectrum is None else spectrum_from_table(spectrum, n, dt, carrier)
-    result = shg_frog.retrieve(
+    result = frog_ptycho.retrieve(
         measured,
         spec.iterations,
         spectrum=target,
@@ -519,7 +519,7 @@ def frog_ptycho(
     # The retrieved trace the figure sets beside the measured one: of the
     # field as retrieved (a window's GDD would make the two disagree for no
     # fault of the retrieval). Either branch gives it.
-    retrieved_trace = shg_frog.shg_trace(field)
+    retrieved_trace = frog_ptycho.shg_trace(field)
     retrieved_trace = retrieved_trace / max(float(retrieved_trace.max()), 1e-300)
     lineouts, pulse_scalars = _pulse(field, dt, carrier)
     pulses = [("", lineouts, pulse_scalars)]
@@ -529,9 +529,9 @@ def frog_ptycho(
         )
         pulses.append((CORRECTED_SUFFIX, corrected_lineouts, corrected_scalars))
 
-    time = shg_frog.time_grid(n, dt)
-    omega = carrier + shg_frog.frequency_grid(n, dt)
-    wavelength = np.sort(2.0 * np.pi * shg_frog.C_LIGHT * 1e-6 / omega)
+    time = frog_ptycho.time_grid(n, dt)
+    omega = carrier + frog_ptycho.frequency_grid(n, dt)
+    wavelength = np.sort(2.0 * np.pi * frog_ptycho.C_LIGHT * 1e-6 / omega)
     scalars = {
         "temporal_fwhm": pulse_scalars["temporal_fwhm"],
         "spectral_fwhm": pulse_scalars["spectral_fwhm"],
@@ -539,7 +539,7 @@ def frog_ptycho(
         "frog_iterations": float(result.iteration),
         "tw_per_joule": pulse_scalars["tw_per_joule"],
         "centre_wavelength": pulse_scalars["centre_wavelength"],
-        "delay_asymmetry": shg_frog.delay_asymmetry(measured)[0],
+        "delay_asymmetry": frog_ptycho.delay_asymmetry(measured)[0],
         "edge_fraction": pulse_scalars["edge_fraction"],
         "direction_overlap": abs(overlap),
         "direction_referenced": float(spec.referenced),

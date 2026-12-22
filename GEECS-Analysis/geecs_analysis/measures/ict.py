@@ -36,7 +36,12 @@ class IctSpec(MeasureSpec):
         description="Normalised critical frequency of the low-pass filter (1 = Nyquist).",
     )
     calibration_factor: float = Field(
-        0.1, description="ICT calibration factor, V·s per C."
+        0.1,
+        description=(
+            "Coulombs per V·s: the integral is multiplied by it, so it is the "
+            "inverse of the ICT's sensitivity as the vendor quotes it (5 V·s/C "
+            "into the scope's 50 ohm termination is 0.2)."
+        ),
     )
     dt: Optional[float] = Field(
         None,

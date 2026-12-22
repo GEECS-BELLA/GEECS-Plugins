@@ -18,7 +18,7 @@ from geecs_data_utils.frames import Axis, Frame
 from geecs_schemas.analysis import FrogCompressorSummary
 
 from geecs_analysis.algorithms import grating_compressor as gc
-from geecs_analysis.algorithms import shg_frog
+from geecs_analysis.algorithms import frog_ptycho
 from geecs_analysis.measurement import Measurement
 from geecs_analysis.registry import summary_definition, summary_output
 from geecs_analysis.render import RenderError
@@ -111,11 +111,11 @@ def test_the_fit_refuses_an_order_it_cannot_scale(scan):
 
 
 def _panel(trace) -> Measurement:
-    carrier = float(shg_frog.angular_frequency(synth.CARRIER_NM))
+    carrier = float(frog_ptycho.angular_frequency(synth.CARRIER_NM))
     axes = (
-        Axis(shg_frog.time_grid(N, DT), unit="fs", label=DELAY_LABEL),
+        Axis(frog_ptycho.time_grid(N, DT), unit="fs", label=DELAY_LABEL),
         Axis(
-            2 * carrier + shg_frog.frequency_grid(N, DT),
+            2 * carrier + frog_ptycho.frequency_grid(N, DT),
             unit="rad/fs",
             label=FREQUENCY_LABEL,
         ),

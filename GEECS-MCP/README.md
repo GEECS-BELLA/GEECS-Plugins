@@ -1,5 +1,11 @@
 # GEECS-MCP
 
+> **Maintenance only until the foundational work is complete**
+> (paused 2026-12-13, maintenance from 2026-12-15). Nothing new is being
+> added, but it is kept working: htu-assistant's agent reaches the scanner,
+> portal and logbook through it, and its contract tests gate merges, so a
+> change that breaks a tool fixes the tool in the same PR.
+
 The GEECS facility MCP server — the entry point for an AI agent's writes
 to the machine where it is deployed (one server, bound to the main
 experiment's scanner; an agent at an experiment instance speaks that
@@ -29,7 +35,7 @@ numbers, `get_scan_figure` (a reference to the portal's artifact URL;
 `thumbnail=true` for a bounded JPEG as an MCP image block).
 
 **Logbook (over the logbook, figures through the portal).**
-`post_logbook_entry` writes an `agent_analysis` **draft** in the scans
+`post_logbook_entry` posts a kept `agent_analysis` entry in the scans
 book, authored `agent, admin supervision (<operator>)`; figures are
 references to a run's artifacts that the portal attaches. Every
 reference is checked before anything is written; once the entry exists

@@ -2,33 +2,33 @@
 
 - **Movable** over the profile's named states: ``bps.mv(shot_control,
   "ARMED")`` replays that state's ordered ``(device, variable, value)``
-  writes, each completing before the next.  ``"SINGLESHOT"`` is the
+  writes, each completing before the next; ``"SINGLESHOT"`` is the
   momentary fire, never a standing state.
-- **Pausable**: ``pause()`` drives ``OFF`` from a state that passes
-  external edges (:data:`QUIESCE_FROM`), else writes nothing; ``resume()``
-  drives the standing state the pause found **again, whatever the pause
-  wrote** — the box can change while paused, and ``ARMED`` lost refuses
-  the next fire.  Neither ever raises.
+- **Pausable**: a pause in ``SCAN`` or ``STANDBY`` (:data:`QUIESCE_FROM`)
+  drives ``OFF``, in ``ARMED`` nothing; ``resume()`` drives the state the
+  pause found again, ``ARMED`` included (the box can change while paused).
+  Neither ever raises.
 
-The box's devices carry the gateway's ``CONNECTED`` PV as one ``str``
-signal each (:attr:`ShotControl.liveness_signals`), read once by the
-run's liveness gate before the first move, never a column.
+One cached setter per target: a GEECS device's gateway ``:SP`` put
+(:class:`~geecs_bluesky.devices.ca.gateway_put.CaPutSetter`), a native
+device's role write (:mod:`geecs_bluesky.devices.native_trigger`); a profile
+may mix both.  Liveness, read once by the run's gate before the first move:
+the gateway's ``CONNECTED`` per GEECS device (:attr:`ShotControl.liveness_signals`),
+a native setpoint noun per native device (:attr:`ShotControl.native_liveness`).
+The ``state`` config signal mirrors the standing state into every descriptor.
 
-Writes go, in declared order, through one cached gateway ``:SP`` put per
-target (:class:`~geecs_bluesky.devices.ca.gateway_put.CaPutSetter`); the
-``state`` config signal mirrors the standing state into every descriptor.
 :func:`trigger_writes_from_profile` adapts a configs-repo ``TriggerProfile``
-into :class:`ShotControlWrites` (per state, the ordered writes as verbatim
-wire strings; a state with no writes is "not defined" for this box).
-Under ``use_scan_mode`` an all-empty profile is the box-less case — the
-shot message is the only trigger — and builds a controller whose every
-state is a logged no-op (:attr:`ShotControl.boxless`), not a refusal.
+into :class:`ShotControlWrites` (a state with no writes is "not defined").
+Under ``use_scan_mode`` an all-empty profile is the box-less case: every
+state a logged no-op (:attr:`ShotControl.boxless`), not a refusal.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from enum import Enum
+from types import SimpleNamespace
 from typing import Any, Callable
 
 from geecs_schemas.trigger_profile import ShotGateSpec, TriggerProfile, TriggerState
@@ -44,13 +44,25 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from geecs_bluesky.devices.ca._pv import ca_pv
 from geecs_bluesky.devices.ca.gateway_put import CaPutSetter
+from geecs_bluesky.devices.native_setpoint import NativeSetpoint, NativeSetpointDevice
+from geecs_bluesky.devices.native_trigger import (
+    NativeSetpointPut,
+    NativeTarget,
+    native_device_roles,
+    native_setter,
+    resolve_native_target,
+)
 from geecs_bluesky.exceptions import GeecsConfigurationError
 from geecs_bluesky.shot_gate import ShotGate, gate_for
 from geecs_bluesky.utils import safe_name
-from geecs_core.pv_naming import pv_name, setpoint_pv
+from geecs_core.pv_naming import native_device_prefix, pv_name, setpoint_pv
 
 logger = logging.getLogger(__name__)
 
+
+#: An experiment with no panel devices file (every native device keeps its
+#: family's roles as they are).
+NO_PANEL_DEVICES: Any = SimpleNamespace(devices={})
 
 #: Standing states in which external edges reach the devices, so a RunEngine
 #: pause must drive OFF (SCAN and STANDBY both pass edges — STANDBY is the
@@ -159,8 +171,16 @@ class ShotControl(StandardReadable):
         set).
     setter_factory :
         ``factory(device, variable) → object with async put(value)``
-        override — tests inject recording setters; hardware uses the
-        default gateway puts.
+        override of every target — tests inject recording setters;
+        hardware uses the default gateway puts and, for the *native*
+        targets, :func:`~geecs_bluesky.devices.native_trigger.native_setter`'s.
+    native :
+        ``(device, variable) → NativeTarget`` for each write to a native
+        device (:meth:`from_profile` resolves them); every other target is
+        a GEECS device behind the gateway.
+    native_backend :
+        The CA calls of the native enum and command puts (a fake in tests);
+        aioca by default.
     """
 
     def __init__(
@@ -171,13 +191,29 @@ class ShotControl(StandardReadable):
         name: str = "",
         put_timeout: float = 10.0,
         setter_factory: Callable[[str, str], Any] | None = None,
+        native: Mapping[tuple[str, str], NativeTarget] | None = None,
+        native_backend: Any = None,
     ) -> None:
         self._writes = writes
-        factory = setter_factory or (
-            lambda device, variable: CaPutSetter(
+        native = dict(native or {})
+        native_devices = {device for device, _variable in native}
+
+        def default_factory(device: str, variable: str) -> Any:
+            target = native.get((device, variable))
+            if target is not None:
+                return native_setter(
+                    target, timeout=put_timeout, backend=native_backend
+                )
+            if device in native_devices:
+                raise GeecsConfigurationError(
+                    f"{device}: native, but {variable!r} was not resolved to its "
+                    "records"
+                )
+            return CaPutSetter(
                 setpoint_pv(pv_name(experiment, device, variable)), timeout=put_timeout
             )
-        )
+
+        factory = setter_factory or default_factory
         # One setter per distinct target, cached across states; each state's
         # transition is its ordered (setter, value) list.
         setters: dict[tuple[str, str], Any] = {}
@@ -191,11 +227,39 @@ class ShotControl(StandardReadable):
                 ordered.append((setters[key], value))
             if ordered:
                 self._transitions[state_name] = ordered
-        # The gateway's per-device liveness PV for every device the profile
-        # writes: a plain child (connected with the device, never read into
-        # an event), keyed by GEECS device name for the liveness gate.
+        # Kept off the device tree, as the liveness nouns below.
+        self._native_setpoints = {
+            key: setter.setpoint
+            for key, setter in setters.items()
+            if isinstance(setter, NativeSetpointPut)
+        }
+        # The gateway's per-device liveness PV for every GEECS device the
+        # profile writes: a plain child (connected with the device, never
+        # read into an event), keyed by GEECS device name for the liveness
+        # gate.  A native device gets a liveness noun instead, kept off the
+        # children: the gate connects it (an IOC that does not answer is its
+        # verdict, never a failed connect of the whole box).
         self._liveness: dict[str, SignalR[str]] = {}
+        self._native_liveness: dict[str, NativeSetpointDevice] = {}
         for device in writes.devices:
+            if device in native_devices:
+                prefix = native_device_prefix(experiment, device)
+                records = dict.fromkeys(
+                    pv.removeprefix(prefix)
+                    for target in native.values()
+                    if target.device == device
+                    for pv in target.liveness_records
+                )
+                self._native_liveness[device] = NativeSetpointDevice(
+                    device,
+                    prefix,
+                    {},
+                    setpoints={},
+                    tolerances={},
+                    severity_only=list(records),
+                    name=f"{safe_name(device)}_liveness",
+                )
+                continue
             signal = epics_signal_r(str, ca_pv(experiment, device, "CONNECTED"))
             setattr(self, f"connected_{safe_name(device)}", signal)
             self._liveness[device] = signal
@@ -213,11 +277,43 @@ class ShotControl(StandardReadable):
 
     @classmethod
     def from_profile(
-        cls, profile: TriggerProfile, *, experiment: str | None = None, **kwargs: Any
+        cls,
+        profile: TriggerProfile,
+        *,
+        experiment: str | None = None,
+        native_devices: Any,
+        panel_devices: Any = NO_PANEL_DEVICES,
+        **kwargs: Any,
     ) -> ShotControl:
-        """Build from a TriggerProfile (the configs-repo document)."""
+        """Build from a TriggerProfile (the configs-repo document).
+
+        *native_devices* is required (``None`` states the experiment has no
+        native devices): a caller that forgot it would send a native device's
+        role writes to gateway names that do not exist.  A write to a device
+        in it (the registry) names a role
+        of its family, resolved here against the device's panel data in
+        *panel_devices* (``None``: the file could not be read, so a profile
+        writing a native device is refused — its omissions are unknown).
+
+        Raises
+        ------
+        GeecsConfigurationError
+            The profile writes nothing (and is not box-less), or a native
+            write names a role the family lacks, the device omits, or no
+            confirmation rule covers
+            (:func:`~geecs_bluesky.devices.native_trigger.resolve_native_target`).
+        """
+        writes = trigger_writes_from_profile(profile)
         return cls(
-            trigger_writes_from_profile(profile), experiment=experiment, **kwargs
+            writes,
+            experiment=experiment,
+            native=native_targets(
+                writes,
+                experiment=experiment,
+                native_devices=native_devices,
+                panel_devices=panel_devices,
+            ),
+            **kwargs,
         )
 
     @property
@@ -264,8 +360,29 @@ class ShotControl(StandardReadable):
 
     @property
     def liveness_signals(self) -> dict[str, SignalR[str]]:
-        """GEECS device name → its ``CONNECTED`` signal, for every device the profile writes."""
+        """GEECS device name → its ``CONNECTED`` signal, for every GEECS (gateway) device the profile writes."""
         return dict(self._liveness)
+
+    @property
+    def native_liveness(self) -> dict[str, NativeSetpointDevice]:
+        """GEECS device name → its liveness noun, for every native device the profile writes.
+
+        Judged by the native setpoint device's rule (``down_devices``): any
+        record a write is confirmed on (a readback, the error) INVALID, or
+        the IOC not answering.  A native device whose writes have no such
+        record (a command on a family with no ``error`` role) is never
+        judged down.
+        """
+        return dict(self._native_liveness)
+
+    @property
+    def native_setpoints(self) -> dict[tuple[str, str], NativeSetpoint]:
+        """``(device, role)`` → the native setpoint device each numeric native write sets through.
+
+        The test seam: kept off the device tree, these are connected at their
+        first set, so a test reaches them here to connect them on mocks.
+        """
+        return dict(self._native_setpoints)
 
     def defines(self, state: str | TriggerState) -> bool:
         """Whether the profile writes anything for *state* (``False`` for unknown names)."""
@@ -360,6 +477,55 @@ class ShotControl(StandardReadable):
                 self.name,
                 standing,
             )
+
+
+def native_targets(
+    writes: ShotControlWrites,
+    *,
+    experiment: str | None,
+    native_devices: Any,
+    panel_devices: Any = NO_PANEL_DEVICES,
+) -> dict[tuple[str, str], NativeTarget]:
+    """Each write to a native device (in *native_devices*), resolved to its records.
+
+    Raises
+    ------
+    GeecsConfigurationError
+        Naming the profile and the write the device cannot take.
+    """
+    targets: dict[tuple[str, str], NativeTarget] = {}
+    roles_of: dict[str, Any] = {}
+    for state_writes in writes.states.values():
+        for device, variable, value in state_writes:
+            if device not in roles_of:
+                try:
+                    roles_of[device] = native_device_roles(
+                        device, native_devices, panel_devices
+                    )
+                except GeecsConfigurationError as exc:
+                    raise GeecsConfigurationError(
+                        f"trigger profile {writes.name!r}: {exc}"
+                    ) from exc
+            resolved = roles_of[device]
+            if resolved is None:
+                continue
+            template, roles, status = resolved
+            try:
+                target = resolve_native_target(
+                    device,
+                    variable,
+                    value,
+                    experiment=experiment,
+                    template=template,
+                    roles=roles,
+                    status=status,
+                )
+            except GeecsConfigurationError as exc:
+                raise GeecsConfigurationError(
+                    f"trigger profile {writes.name!r}: {exc}"
+                ) from exc
+            targets.setdefault((device, variable), target)
+    return targets
 
 
 def _state(value: str | TriggerState) -> TriggerState:

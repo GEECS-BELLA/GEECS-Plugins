@@ -43,16 +43,22 @@ nav:
       - Acquisition: tutorials/acquisition.md
       - Analysis: tutorials/analysis.md
 
-  # The browser surfaces, by what an operator opens: one page per web
-  # service. Package internals stay in the purpose groups below.
-  - Web Services:
+  # What an operator opens, in two kinds: applications (FastAPI services
+  # on the GeecsWebTheme kit) and control views (over Canopy). The page
+  # files stay under web_services/: running services link those URLs.
+  - Operator surfaces:
       - web_services/index.md
-      - GEECS Scanner: web_services/scanner.md
-      - Data Portal: web_services/data_portal.md
-      - Logbook: web_services/logbook.md
-      - Control Room: web_services/control_room.md
-      - Configurator: web_services/configurator.md
-      - Interlocks: web_services/interlocks.md
+      - Applications:
+          - GEECS Scanner: web_services/scanner.md
+          - Data Portal: web_services/data_portal.md
+          - Logbook: web_services/logbook.md
+          - Configurator: web_services/configurator.md
+          - Interlocks: web_services/interlocks.md
+      - Control views:
+          - Operator screens (GeecsScreens): web_services/screens.md
+          - Control Room: web_services/control_room.md
+          - Camera viewers: web_services/camera_viewers.md
+          - Authoring screens and policy: geecs_canopy/authoring.md
 
   # Purpose-grouped tabs. Each group opens on its section-index landing
   # page (navigation.indexes) and holds one section per package, so the
@@ -61,12 +67,15 @@ nav:
   # the group that matches its audience.
   - Acquisition:
       - acquisition/index.md
+      - Scan engine (GeecsBluesky): acquisition/engine.md
+      - Native EPICS devices: acquisition/native_devices.md
       - GEECS scan mode: acquisition/scan_mode.md
       - Notes and Discussions:
           - Bayesian optimization for e-beam brightness: acquisition/notes/bayesian optimization for e-beam brightness.md
 
   - Analysis:
       - analysis/index.md
+      - Analysis core (GEECS-Analysis): analysis/core.md
       - Analysis without the portal: analysis/examples/analysis_without_the_portal.ipynb
       - HASO wavefront (WaveKit): analysis/haso.md
       - Spectral interferometry: analysis/spectral_interferometry.md
@@ -99,8 +108,6 @@ nav:
           - Scanner Configs Overview: geecs_schemas/schemas_overview.md
           - Running a Scan: geecs_schemas/running_a_scan.md
           - Schema Reference: geecs_schemas/schema_reference.md
-      - GEECS module (Canopy):
-          - Authoring screens and policy: geecs_canopy/authoring.md
 
   # Agentic Tooling is intentionally last — the AI-agent surfaces, not core
   # suite. Two strands with distinct audiences (the landing page explains):
@@ -126,8 +133,6 @@ exclude_docs: |
   CLAUDE.md
   sites/README.md
   sites/**/*.py
-  development_guidelines.md
-  docstring_templates.md
 
 plugins:
   - search

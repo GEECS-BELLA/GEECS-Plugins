@@ -12,7 +12,7 @@ repo's AI tooling uses when it helps a new developer get set up.
     `/get-started` — the agent will walk you through everything on this
     page interactively, fix problems as they come up, and help you plan
     your first project. And if you're ever confused or stuck, contact
-    Sam — questions are welcome.
+    the maintainer — questions are welcome.
 
 ## What you need first
 
@@ -87,7 +87,7 @@ the [site profile](../platform/site_profile.md) (a service host's
 ```
 
 Create the directory and file if they don't exist. A representative
-file (ask a teammate or Sam for the right values for your machine —
+file (ask a teammate or the maintainer for the right values for your machine —
 the data path in particular depends on how the data share is mounted):
 
 ```ini
@@ -134,7 +134,7 @@ What each section is for, and who reads it:
 | `[Paths] scan_analysis_configs_path` | Analyzer/diagnostic YAMLs in the configs repo | ScanAnalysis, the data portal (its analysis runs and previews) |
 | `[Paths] scanner_config_root_path` | The configs repo root (scanner configs, derived channels, experiment defaults) | GEECS Scanner, GeecsBluesky, the CA gateway |
 | `[Paths] frog_dll_path`, `frog_python32_path`, `frog_launcher` | Grenouille/FROG retrieval (optional): Kane's 32-bit `FROG.dll`, the 32-bit (embeddable) Windows Python that loads it, and — on Linux only — the command that runs that Python, e.g. `env WINEDEBUG=-all wine` (needs 32-bit Wine; unset runs it directly, as on Windows) | ScanAnalysis `scan_analysis.services.frog_dll_retrieval.FrogDllRetrieval`; ScanAnalysis builds it for `frog` recipes (the Data Portal, the task queue) |
-| `[Paths] wavekit_sdk_path`, `wavekit_python_path`, `wavekit_configs_path`, `wavekit_launcher` | HASO wavefront reconstruction (optional, the `haso` measure): Imagine Optic's WaveKit 4.3 directory on the software share (`wavekit_py/` + `dlls/x64/`), the 64-bit Windows Python 3.8 (with the SDK's numpy 1.19) that imports it, the directory of per-sensor `.dat`/`.lift` files a recipe's `sensor_config` names, and — on Linux only — the command that runs that Python in a **64-bit** Wine prefix, e.g. `env WINEDEBUG=-all wine` (Wine's default prefix, win64 on Ubuntu, shared with the FROG worker) or with `WINEPREFIX=<dir>` for one of its own. `geecs-wavekit-doctor` checks all four; the runbook is [HASO](../analysis/haso.md) | ScanAnalysis `scan_analysis.services.haso_wavekit.HasoWaveKit`; ScanAnalysis builds it for `haso` recipes (the Data Portal, the task queue) |
+| `[Paths] wavekit_sdk_path`, `wavekit_python_path`, `wavekit_configs_path`, `wavekit_launcher` | HASO wavefront reconstruction (optional, the `haso` measure): Imagine Optic's WaveKit 4.3 directory on the software share (`wavekit_py/` + `dlls/x64/`), the 64-bit Windows Python 3.8 (with the SDK's numpy 1.19) that imports it, the directory of per-sensor `.dat`/`.lift` files a recipe's `sensor_config` names, and — on Linux only — the command that runs that Python in a **64-bit** Wine prefix, e.g. `env WINEDEBUG=-all wine` (Wine's default prefix, win64 on Ubuntu, shared with the FROG worker) or with `WINEPREFIX=<dir>` for one of its own. `geecs-wavekit-doctor` checks all four; the runbook is [HASO](../analysis/haso.md) | ScanAnalysis `geecs_data_utils.wavekit.HasoWaveKit`; ScanAnalysis builds it for `haso` recipes (the Data Portal, the task queue) |
 | `[Experiment] expt` | Your experiment's GEECS name (e.g. `Undulator`) | Nearly everything |
 | `[Experiment] rep_rate_hz` | Machine rep rate, for shot-count estimates | GEECS Scanner, GeecsBluesky |
 | `[tiled] uri`, `[tiled] api_key` | Tiled data-server access (optional) | GeecsBluesky, the Data Portal |
@@ -208,6 +208,9 @@ mechanics while you watch.
 
 ## Where to next
 
+- [Operator surfaces](../web_services/index.md) — the pages themselves need
+  nothing installed; a new machine trusts the site's certificate authority
+  once, or camera images stay blank.
 - [Analysis tutorial](analysis.md) — the end-to-end walkthrough:
   configure an analyzer, run it on a real scan, get summary figures.
 - [Home page](../index.md) — the map of what each package does and how

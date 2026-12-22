@@ -12,15 +12,15 @@ write (``HIHI``/``LOLO``, a ``#NAK``) and while waiting when a bit rises or
 the readback goes INVALID; it is done when the readback is within the set
 tolerance, and times out in ``GeecsConfirmTimeoutError``'s words.
 
-The set tolerance is the IOC's record (the family's ``tolerance_by``, a
-supply's ``current:TOL``), read at every set and kept off the device tree
-(:meth:`NativeSetpoint.read_tolerance`); the bound scans read it once more
-before the claim (:func:`native_set_tolerances`).
+The set tolerance is the IOC's record (a supply's ``current:TOL``), read at
+every set (:meth:`NativeSetpoint.read_tolerance`) and once more before the
+claim (:func:`native_set_tolerances`).  An open-loop settable (``confirm:
+none``, a record nothing reads back) keeps the checks a put allows, waits
+its ``settle`` and is done (:func:`native_unconfirmed_sets`).
 
-:class:`NativeSetpoint` is one settable (the Movable child ``mv``, a sweep
-axis and a setup's ``set`` step find); :class:`NativeSetpointDevice` is
-the noun, a per-row scalar device.  Not here yet: the liveness gate grown
-by the movers, enum settables, a user offset for pseudos, the scanner's list.
+:class:`NativeSetpoint` is one settable (``mv``, a sweep axis, a setup's
+``set`` step); :class:`NativeSetpointDevice` the noun, a per-row scalar
+device; :class:`NativeSensor` a noun with readbacks alone (``sensor``).
 """
 
 from __future__ import annotations
@@ -132,10 +132,15 @@ class NativeSetpoint(StandardReadable):
         The set-tolerance record's name under the prefix (the family's
         ``tolerance_by`` role for that setpoint,
         ``SetpointDevice.tolerance_records``): how close the readback must
-        come, read at every set.
+        come, read at every set.  ``None`` for an open-loop settable, which
+        then names its *settle*.
     timeout :
         Seconds the set waits for the readback after the write: the
         client's patience (the registry's ``SetpointSettable.timeout``).
+        Open loop, it bounds the put.
+    settle :
+        Open loop only (and required there): seconds waited after an
+        accepted write (the registry's ``SetpointSettable.settle``).
     status :
         The device's status bits (two-state records under the prefix,
         1 = tripped), checked before the put and while waiting.
@@ -150,17 +155,31 @@ class NativeSetpoint(StandardReadable):
         prefix: str,
         *,
         setpoint: str,
-        tolerance: str,
+        tolerance: str | None,
         timeout: float,
+        settle: float | None = None,
         status: Iterable[str] = (),
         name: str = "",
     ) -> None:
+        if (tolerance is None) == (settle is None):
+            raise GeecsConfigurationError(
+                f"{device}: settable {record!r} names "
+                + (
+                    "both a set tolerance and"
+                    if tolerance
+                    else "neither a set tolerance nor"
+                )
+                + " a settle time: a confirmed settable has the one, an open-loop one the other"
+            )
         self._geecs_device_name = device
         self._variable = record
         self._timeout = float(timeout)
         self._readback_pv = prefix + record
         self._setpoint_pv = prefix + setpoint
-        self._tolerance = _ToleranceRecord(prefix + tolerance)
+        self._tolerance = (
+            None if tolerance is None else _ToleranceRecord(prefix + tolerance)
+        )
+        self._settle = None if settle is None else float(settle)
         #: The last tolerance read (a change is said once, at the read that sees it).
         self._last_tolerance: float | None = None
         with self.add_children_as_readables():
@@ -193,13 +212,28 @@ class NativeSetpoint(StandardReadable):
         await super().connect(
             mock=mock, timeout=timeout, force_reconnect=force_reconnect
         )
-        if mock:
+        if mock and self._tolerance is not None:
             await self._tolerance.connect(mock=True, timeout=timeout)
 
     @property
-    def tolerance_pv(self) -> str:
-        """The set-tolerance record's PV (the family's ``tolerance_by`` role)."""
-        return self._tolerance.pv
+    def open_loop(self) -> bool:
+        """Whether a set is the put and the settle alone (nothing reads it back)."""
+        return self._tolerance is None
+
+    @property
+    def settle(self) -> float | None:
+        """Seconds an open-loop set waits after the write; ``None`` when confirmed."""
+        return self._settle
+
+    @property
+    def setpoint_pv(self) -> str:
+        """The PV a set writes."""
+        return self._setpoint_pv
+
+    @property
+    def tolerance_pv(self) -> str | None:
+        """The set-tolerance record's PV (the family's ``tolerance_by`` role); ``None`` open loop."""
+        return None if self._tolerance is None else self._tolerance.pv
 
     def _no_tolerance(
         self, read: str, target: float | None
@@ -207,7 +241,7 @@ class NativeSetpoint(StandardReadable):
         return GeecsNoSetToleranceError(
             self._geecs_device_name,
             self._variable,
-            self._tolerance.pv,
+            str(self.tolerance_pv),
             read,
             target=target,
         )
@@ -227,6 +261,10 @@ class NativeSetpoint(StandardReadable):
             No tolerance, naming the record and what was read of it.
         """
         record = self._tolerance
+        if record is None:
+            raise GeecsConfigurationError(
+                f"{self.name}: {self._variable} is open loop: it has no set tolerance"
+            )
         mock = getattr(self.readback, "_mock", None) is not None
         try:
             await record.connect(mock=mock, timeout=TOLERANCE_TIMEOUT_S)
@@ -322,16 +360,17 @@ class NativeSetpoint(StandardReadable):
             "is not answering"
         )
 
-    async def _refuse_before_put(self, target: float) -> float:
+    async def _refuse_before_put(self, target: float) -> float | None:
         """The checks that write nothing: the value, the tolerance, the drive limits, the bits, the readback.
 
-        Returns the set tolerance read for this set.
+        Returns the set tolerance read for this set; ``None`` open loop (no
+        tolerance, and the "readback" judged is the written record itself).
         """
         if not math.isfinite(target):
             raise self._refused(
                 target, "the value is not a finite number", written=False
             )
-        tolerance = await self.read_tolerance(target)
+        tolerance = None if self.open_loop else await self.read_tolerance(target)
         high, low = await asyncio.gather(
             self.drive_high.get_value(cached=False),
             self.drive_low.get_value(cached=False),
@@ -359,15 +398,25 @@ class NativeSetpoint(StandardReadable):
     async def _set_and_wait(self, value: float) -> None:
         target = float(value)
         tolerance = await self._refuse_before_put(target)
-        logger.info(
-            "%s: setting %s → %s (confirm on %s within %g, the IOC's %s)",
-            self.name,
-            self._variable,
-            value,
-            self._readback_pv,
-            tolerance,
-            self._tolerance.pv,
-        )
+        if tolerance is None:
+            logger.info(
+                "%s: setting %s → %s (open loop: unconfirmed, nothing reads it "
+                "back; settling %g s after the write)",
+                self.name,
+                self._variable,
+                value,
+                self._settle,
+            )
+        else:
+            logger.info(
+                "%s: setting %s → %s (confirm on %s within %g, the IOC's %s)",
+                self.name,
+                self._variable,
+                value,
+                self._readback_pv,
+                tolerance,
+                self.tolerance_pv,
+            )
         await self._put.put(target)
         # The put-callback returns once the record has processed this write,
         # so its alarm is this write's: INVALID is the IOC's HIHI/LOLO
@@ -383,7 +432,24 @@ class NativeSetpoint(StandardReadable):
                 "or the supply refused it",
                 written=True,
             )
+        if tolerance is None:
+            await self._settle_open_loop(target)
+            return
         await self._confirm(target, tolerance)
+
+    async def _settle_open_loop(self, target: float) -> None:
+        """Wait the settle time, then check once more what a put can show: the bits, the record not INVALID."""
+        await asyncio.sleep(self._settle or 0.0)
+        raised = await self._raised_bits()
+        if raised:
+            raise self._refused(
+                target,
+                f"status bit(s) {', '.join(raised)} rose while settling",
+                written=True,
+            )
+        invalid = await self._readback_invalid()
+        if invalid is not None:
+            raise self._refused(target, invalid, written=True)
 
     async def _poll_once(self, target: float) -> float:
         """One confirmation read: the bits, the readback's severity, its value."""
@@ -406,6 +472,13 @@ class NativeSetpoint(StandardReadable):
         Each poll is bounded by the time left, so a slow or stalled CA read
         cannot carry the set past its timeout, and a value that arrives
         after the deadline is not accepted.
+
+        Every read is a fresh CA get (``cached=False``), never a monitor's
+        cached value: an IOC may mark its readback pending inside the put's
+        own processing (the EMQ triplet's settled current reads NaN from
+        then until its step ends), and the monitor that carries that mark
+        can arrive after the put's callback, so a cached value read
+        straight after the put may be the one from before it.
         """
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self._timeout
@@ -458,8 +531,9 @@ class NativeSetpointDevice(StandardReadable):
     prefix :
         The device's PV prefix, ``<experiment>:<device>:``.
     settables :
-        Readback record → its timeout source: anything with a ``timeout``
-        attribute (the registry's ``SetpointSettable``).  Each binds as
+        Readback record → its spec: anything with a ``timeout`` attribute
+        (the registry's ``SetpointSettable``); one whose ``open_loop`` is true
+        names its ``settle`` and has no set-tolerance record.  Each binds as
         :func:`~geecs_bluesky.utils.settable_attribute` of its record (the
         rule a ``Device:Variable`` reference expands by).
     setpoints :
@@ -467,11 +541,16 @@ class NativeSetpointDevice(StandardReadable):
         (``SetpointDevice.setpoint_records``, the family's rule).
     tolerances :
         Readback record → its set-tolerance record
-        (``SetpointDevice.tolerance_records``, the family's rule).
+        (``SetpointDevice.tolerance_records``, the family's rule); every
+        settable but an open-loop one.
     readbacks :
         Further readback records, columns of the row.
     status :
         Status bits every settable checks.
+    severity_only :
+        Further records judged for liveness by their ``.SEVR`` alone, never
+        read as columns (a trigger box's readbacks of any type, the
+        controller's liveness noun, ``ShotControl.native_liveness``).
     name :
         ophyd-async device name (the event keys' stem).
 
@@ -492,13 +571,19 @@ class NativeSetpointDevice(StandardReadable):
         tolerances: Mapping[str, str],
         readbacks: Iterable[str] = (),
         status: Iterable[str] = (),
+        severity_only: Iterable[str] = (),
         name: str = "",
     ) -> None:
         self._geecs_device_name = device
         self._settables: list[NativeSetpoint] = []
         self._readbacks: dict[str, SignalR[float]] = {}
         status = list(status)
-        unrecorded = [r for r in settables if r not in setpoints or r not in tolerances]
+        unrecorded = [
+            r
+            for r, spec in settables.items()
+            if r not in setpoints
+            or (r not in tolerances and not getattr(spec, "open_loop", False))
+        ]
         if unrecorded:
             raise GeecsConfigurationError(
                 f"device namespace: {device}: settable(s) {unrecorded} have no "
@@ -513,18 +598,20 @@ class NativeSetpointDevice(StandardReadable):
         self.readback_severities = DeviceVector(
             {
                 index: epics_signal_r(str, _ca(prefix + record + ".SEVR"))
-                for index, record in enumerate(readbacks)
+                for index, record in enumerate([*readbacks, *severity_only])
             }
         )
         with self.add_children_as_readables():
             for record, spec in settables.items():
+                open_loop = getattr(spec, "open_loop", False)
                 child = NativeSetpoint(
                     device,
                     record,
                     prefix,
                     setpoint=setpoints[record],
-                    tolerance=tolerances[record],
+                    tolerance=None if open_loop else tolerances[record],
                     timeout=spec.timeout,
+                    settle=spec.settle if open_loop else None,
                     status=status,
                 )
                 self._bind(device, record, child)
@@ -567,8 +654,43 @@ class NativeSetpointDevice(StandardReadable):
         ]
 
 
+class NativeSensor(NativeSetpointDevice):
+    """A sensor's noun (the registry's ``sensor``): its readbacks as row columns, nothing settable.
+
+    A setpoint device with no settables: each readback a column of the row
+    (``<device>-<record>``, s-file header ``Device record``), the
+    ``.scalars`` view, a telemetry candidate, and judged down by the setpoint
+    device's rule (a readback at INVALID, or an IOC that does not answer).
+    It has no Movable child, so it is no scan axis and no setup's target.
+
+    Parameters
+    ----------
+    device :
+        The GEECS device name (the registry key; the namespace binding).
+    prefix :
+        The device's PV prefix, ``<experiment>:<device>:``.
+    readbacks :
+        The readback records, columns of the row (the registry's ``readbacks``).
+    name :
+        ophyd-async device name (the event keys' stem).
+    """
+
+    def __init__(
+        self, device: str, prefix: str, readbacks: Iterable[str], *, name: str = ""
+    ) -> None:
+        super().__init__(
+            device,
+            prefix,
+            {},
+            setpoints={},
+            tolerances={},
+            readbacks=readbacks,
+            name=name,
+        )
+
+
 def native_setpoint_devices(devices: Iterable[Any]) -> list[NativeSetpointDevice]:
-    """The setpoint devices among *devices* (a ``.scalars`` view counts as its owner)."""
+    """The setpoint devices among *devices*, sensors included (a ``.scalars`` view counts as its owner)."""
     return [d for d in map(owner_of, devices) if isinstance(d, NativeSetpointDevice)]
 
 
@@ -625,7 +747,7 @@ def native_set_tolerances(movers: Iterable[Any]):
     GeecsNoSetToleranceError
         The first settable with no tolerance, every other one in its notes.
     """
-    found = list({id(m): m for m in movers if isinstance(m, NativeSetpoint)}.values())
+    found = [s for s in _native_settables(movers) if not s.open_loop]
     if not found:
         return {}
 
@@ -653,10 +775,34 @@ def native_set_tolerances(movers: Iterable[Any]):
     }
 
 
+def _native_settables(movers: Iterable[Any]) -> list[NativeSetpoint]:
+    return list({id(m): m for m in movers if isinstance(m, NativeSetpoint)}.values())
+
+
+def native_unconfirmed_sets(movers: Iterable[Any]) -> dict[str, dict[str, Any]]:
+    """The open-loop settables among *movers*: what the run sets without confirming.
+
+    The start document's ``unconfirmed_sets`` (``EVENT_SCHEMA.md``),
+    ``"Device:variable"`` → ``{"pv": <the record written>, "settle_s":
+    <seconds>}``: the run's statement that these sets were trusted, never
+    measured.  Nothing is read; empty when the run moves none.
+    """
+    return {
+        f"{s._geecs_device_name}:{s._variable}": {
+            "pv": s.setpoint_pv,
+            "settle_s": s.settle,
+        }
+        for s in _native_settables(movers)
+        if s.open_loop
+    }
+
+
 __all__ = [
+    "NativeSensor",
     "NativeSetpoint",
     "NativeSetpointDevice",
     "down_native_setpoint_devices",
     "native_set_tolerances",
+    "native_unconfirmed_sets",
     "native_setpoint_devices",
 ]

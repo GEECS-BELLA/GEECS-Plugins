@@ -40,6 +40,12 @@ Across the repo, from the root files and ``docs/``:
   package and nothing that no longer exists.
 * ``changelog-list``: the root "Release & Versioning" list of packages
   with a changelog matches the packages on disk.
+* ``readme-packages``: the tables under the root ``README.md``'s
+  ``## Packages`` heading list every package and nothing that no longer
+  exists.
+* ``docs-coverage``: every package has an entry in ``DOCS_HOME``, its page
+  on the docs site (a ``docs/`` page in ``mkdocs.yml``'s ``nav:``) or
+  ``None`` with the reason it has none; no entry names a missing package.
 * ``agents-shim``: ``AGENTS.md`` points at ``CLAUDE.md`` and stays short.
 * ``nav-target``: every ``.md`` in ``mkdocs.yml``'s ``nav:`` exists.
 * ``orphan-page``: every ``.md`` under ``docs/`` is in ``nav:`` or linked
@@ -140,6 +146,36 @@ from pathlib import Path
 #: Packages exempt from one required doc, with the reason kept beside it.
 README_EXEMPT = {
     "LogMaker4GoogleDocs",  # being replaced by GeecsLogbook, per the root CLAUDE.md
+}
+
+#: Each package's home on the docs site: a page under ``docs/`` that is in
+#: ``mkdocs.yml``'s ``nav:``, or ``None`` with the reason beside it. A new
+#: package declares its home here in the PR that adds it.
+DOCS_HOME: dict[str, str | None] = {
+    "GEECS-Core": "geecs_core/overview.md",
+    "GEECS-Schemas": "geecs_schemas/schemas_overview.md",
+    "GeecsCAGateway": "geecs_gateway/client_overview.md",
+    "GeecsPvaGateway": "geecs_gateway/image_pvs.md",
+    "GeecsFrameRelay": "acquisition/native_devices.md",
+    "GeecsBluesky": "acquisition/engine.md",
+    "GeecsScanner": "web_services/scanner.md",
+    "GEECS-Data-Utils": "geecs_data_utils/overview.md",
+    "GEECS-Analysis": "analysis/core.md",
+    "GeecsLiveAnalysis": "analysis/core.md",
+    "ScanAnalysis": "scan_analysis/overview.md",
+    "GeecsAnalysisWorker": "analysis/core.md",
+    "GEECS-DataPortal": "web_services/data_portal.md",
+    "GEECS-LogTriage": "skills/overview.md",
+    "GeecsWebTheme": "web_services/index.md",
+    "GeecsLogbook": "web_services/logbook.md",
+    "GeecsConfigurator": "web_services/configurator.md",
+    "GeecsCanopy": "geecs_canopy/authoring.md",
+    "GeecsScreens": "web_services/screens.md",
+    "GeecsControlRoom": "web_services/control_room.md",
+    "GeecsArchiver": "platform/fleet_map.md",
+    "GEECS-Interlocks": "web_services/interlocks.md",
+    "GEECS-MCP": "geecs_mcp/overview.md",
+    "LogMaker4GoogleDocs": None,  # legacy, being replaced by GeecsLogbook
 }
 
 #: Packages the prose checks leave alone unless ``--all`` is given. Ruled by
@@ -315,15 +351,25 @@ class Finding:
 
 @dataclass(frozen=True)
 class Package:
-    """A top-level directory with a ``pyproject.toml``."""
+    """A top-level package with a Python or Node manifest."""
 
     name: str
     root: Path
 
     @property
+    def manifest(self) -> Path:
+        """The package manifest containing the version."""
+        python_manifest = self.root / "pyproject.toml"
+        return (
+            python_manifest if python_manifest.exists() else self.root / "package.json"
+        )
+
+    @property
     def version(self) -> str | None:
-        """The ``version`` declared in ``pyproject.toml``, if any."""
-        data = tomllib.loads((self.root / "pyproject.toml").read_text())
+        """The version declared in the package manifest, if any."""
+        if self.manifest.name == "package.json":
+            return json.loads(self.manifest.read_text()).get("version")
+        data = tomllib.loads(self.manifest.read_text())
         poetry = data.get("tool", {}).get("poetry", {})
         return poetry.get("version") or data.get("project", {}).get("version")
 
@@ -357,11 +403,17 @@ class Repo:
     _packages: list[Package] = field(default_factory=list)
 
     def __post_init__(self) -> None:
-        """Discover every top-level directory with a ``pyproject.toml``."""
+        """Discover top-level Python and Node packages."""
         self._packages = [
-            Package(p.parent.name, p.parent)
-            for p in sorted(self.root.glob("*/pyproject.toml"))
-            if not p.parent.name.startswith(".")
+            Package(p.name, p)
+            for p in sorted(
+                {
+                    path.parent
+                    for name in ("pyproject.toml", "package.json")
+                    for path in self.root.glob(f"*/{name}")
+                }
+            )
+            if not p.name.startswith(".")
         ]
 
     @property
@@ -675,7 +727,7 @@ def check_changelog_version(repo: Repo) -> Iterator[Finding]:
             yield Finding(
                 "changelog-version",
                 pkg.name,
-                pkg.name + "/pyproject.toml",
+                repo.rel(pkg.manifest),
                 "no version declared",
             )
         elif newest[1] != declared:
@@ -683,7 +735,7 @@ def check_changelog_version(repo: Repo) -> Iterator[Finding]:
                 "changelog-version",
                 pkg.name,
                 path,
-                f"newest entry is {newest[1]} but pyproject.toml says {declared}",
+                f"newest entry is {newest[1]} but {pkg.manifest.name} says {declared}",
                 newest[0],
             )
 
@@ -803,6 +855,71 @@ def check_changelog_list(repo: Repo) -> Iterator[Finding]:
             f"`{name}/` is listed but has no CHANGELOG.md",
             lineno,
         )
+
+
+def check_readme_packages(repo: Repo) -> Iterator[Finding]:
+    """The README's package tables and the packages on disk agree."""
+    path = repo.root / "README.md"
+    if not path.is_file():
+        yield Finding("readme-packages", "root", "README.md", "missing")
+        return
+    listed: dict[str, int] = {}
+    in_section = False
+    for lineno, line in enumerate(path.read_text().splitlines(), 1):
+        if line.startswith("## "):
+            in_section = line.startswith("## Packages")
+        elif in_section and (m := MAP_ROW.match(line)):
+            listed[m.group("name")] = lineno
+    if not listed:
+        yield Finding(
+            "readme-packages", "root", "README.md", "no `## Packages` table rows found"
+        )
+        return
+    on_disk = {p.name for p in repo.packages}
+    for name in sorted(on_disk - listed.keys()):
+        yield Finding(
+            "readme-packages",
+            "root",
+            "README.md",
+            f"package `{name}/` has no row in the package tables",
+        )
+    for name, lineno in sorted(listed.items()):
+        if name not in on_disk:
+            yield Finding(
+                "readme-packages",
+                "root",
+                "README.md",
+                f"row `{name}/` names no package on disk",
+                lineno,
+            )
+
+
+def check_docs_coverage(repo: Repo) -> Iterator[Finding]:
+    """Every package has a declared home on the docs site, and it is in nav."""
+    on_disk = {p.name for p in repo.packages}
+    nav = {target for _, target in _nav_targets(repo)}
+    for name in sorted(on_disk - DOCS_HOME.keys()):
+        yield Finding(
+            "docs-coverage",
+            "docs",
+            "scripts/doc_audit.py",
+            f"package `{name}/` has no DOCS_HOME entry (a docs page, or None)",
+        )
+    for name, page in sorted(DOCS_HOME.items()):
+        if name not in on_disk:
+            yield Finding(
+                "docs-coverage",
+                "docs",
+                "scripts/doc_audit.py",
+                f"DOCS_HOME entry `{name}` names no package on disk",
+            )
+        elif page is not None and page not in nav:
+            yield Finding(
+                "docs-coverage",
+                "docs",
+                "mkdocs.yml",
+                f"`{name}/`'s docs home `{page}` is not in nav",
+            )
 
 
 def check_agents_shim(repo: Repo) -> Iterator[Finding]:
@@ -1136,6 +1253,8 @@ CHECKS: dict[str, tuple[Check, str]] = {
     "changelog-format": (check_changelog_format, "hard"),
     "repo-map": (check_repo_map, "hard"),
     "changelog-list": (check_changelog_list, "hard"),
+    "readme-packages": (check_readme_packages, "hard"),
+    "docs-coverage": (check_docs_coverage, "hard"),
     "agents-shim": (check_agents_shim, "hard"),
     "nav-target": (check_nav_targets, "hard"),
     "orphan-page": (check_orphan_pages, "hard"),

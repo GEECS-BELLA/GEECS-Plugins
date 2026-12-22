@@ -9,6 +9,17 @@ package is that the next surface inherits these answers instead of inventing
 a fourth set; a surface that hand-rolls its own rail, chip or modal has
 already lost the thing this package exists to protect.
 
+**First question: an application or a control view?**
+
+- **An application** — a workflow over records, files or queues (scans,
+  the logbook, configs, interlock reports): a FastAPI service on this kit.
+- **A control view** — live PVs with controls in a designed layout: a
+  GeecsScreens screen (Canopy Screen IR) on Canopy, not a new FastAPI
+  surface (`GeecsScreens/CLAUDE.md`). The one exception is the Control
+  Room's device pages, one page per data shape drawn from the family files
+  (`GeecsControlRoom/CLAUDE.md` § "The device pages"). A GeecsScreens screen borrows only
+  `theme.css`'s tokens.
+
 ## Why the kit exists (do not re-litigate)
 
 Before it, the Data Portal and the GeecsLogbook each answered the layout
@@ -95,14 +106,33 @@ keyboard), so it sets the vocabulary rather than inheriting a compromise.
 
 Every line plot on every GEECS surface (a trace, a lineout, a histogram, a
 scalar plot) is **Plotly, drawn through `plot.js`**, the one template this
-package derives from its tokens. Images are each surface's own for now: the
-Control Room's canvas frame viewer is right for 16-bit frames and stays, and
-the Data Portal is bound by nothing about images while it evolves.
+package derives from its tokens. Camera and MagSpec images use the canvas renderer in `frame-viewer.js`. Its
+`PALETTES` is every camera viewer's one colour-map list (order, labels, and
+`DEFAULT_PALETTE`, grey): a viewer fills its picker with `paletteOptions`
+and keeps no list of its own. A new map goes in `MAPS` (or `STEPPED`, never
+blended) and the Data Portal must offer it under the same name
+(the Data Portal's `tests/test_viewer_palettes.py` holds the two together;
+docs/web_services/camera_viewers.md is the reference).
+Pass it decoded pixels. The caller owns relay leases, frame identity and freshness,
+and supplies any overlays. Positive or signed floating-point samples use an
+explicit intensity interval on the raster API. The histogram and automatic
+levels helpers accept unsigned camera counts. Sensor overlays use the crop origin, orientation
+and unbinned dimensions. Display levels and zoom stay in the browser.
 Adoption: the Control Room's trace page draws through it (2026-11-05), and
 the settables page's trends (2026-11-18); the
 camera page's lineouts and histogram are still its own canvas drawing (owed:
 onto `plot.js`, `decimate` moving here from `trace_rules.js` if the camera
 needs it); the portal's figures are below.
+The first **heatmap** through the template is the Control Room's wavefront
+sensor page (its Wavefront and Intensity maps): the layout,
+config and the colour bar's faces are the template's. **A map's colour
+scale is `plot.js`'s** (`mapColours()` reads the tokens, `colourscale(diverging,
+colours)` makes the stops: two hues about a neutral for a signed quantity,
+the neutral up to a third for one from zero), for that heatmap and for the
+HASO page's maps alike, never a copy. Those are drawn by `frame-viewer.js`
+(a 680 × 504 map: about 14 ms to raster and draw, against 210 to 260 ms as
+a Plotly heatmap), the scale painted into its table; their line plots are
+Plotly's, as every line plot.
 
 - **One vendored bundle**, `static/plotly-cartesian-<version>.min.js`
   (MIT, the version in the file name): the official `cartesian` dist bundle
@@ -164,7 +194,7 @@ The old analysis config editor (ScanAnalysis' `editor.js`, deleted by
 #1339) was a second form engine with the recipe's layout hard-coded; its
 affordances live here now, as hints any kind can use.
 
-## Adoption status (owner rulings, 2026-09-13)
+## Adoption status (owner rulings 2026-09-13; table current 2026-12-13)
 
 Theme = paint (tokens, palettes, picker); kit = furniture (shell,
 containers, status words, controls, overlay ladder). A surface can be on
@@ -175,6 +205,10 @@ the theme without being on the kit.
 | GeecsLogbook | yes | yes | yes (0.10.0) |
 | GeecsScanner (web console, its branch) | yes | yes | yes |
 | GEECS-DataPortal | yes | yes (2026-10-28, every page at once; its own rules in `static/portal.css`) | yes (the middleware copy and its `root` processor removed in the same change) |
+| GeecsControlRoom | yes | yes | yes |
+| GeecsConfigurator | yes | yes | yes |
+| GEECS-Interlocks (its page) | yes | yes | yes |
+| GeecsScreens | the preview shell only (a relative CSS import) | no | n/a (served by Canopy) |
 
 **The portal went onto the kit on 2026-10-28**, ahead of the owner's
 ruling that it go LAST, once HTU is quiet, as the kit's acceptance test:
@@ -250,7 +284,11 @@ attribute, never a class.
 severity but *who wrote this*, because the logbook already separates what an
 analyzer wrote from what a person wrote and the scanner will want the same
 for agent-submitted actions. Colour is never the only carrier: every chip is
-a dot **and** a word.
+a dot **and** a word. One accepted dense variant, the Control Room camera
+page's compact rail (GeecsControlRoom/CLAUDE.md): no dot, the word kept for a
+screen reader, and a value's label struck through while it is not live, the
+words in its tooltip. The strike carries the state without colour, so the rule
+holds; a second surface wanting it should make it a kit class first.
 
 Every pane owes five states: `loading · empty · error · stale · denied`.
 `stale` is the one that matters for hardware — a live number that silently
@@ -322,3 +360,5 @@ Remaining edges:
 - `js_colour_literals` judges string literals only: a colour built by
   concatenation is not seen. Scripts read colours through
   `getPropertyValue("--x")`, which is what the token check looks for.
+
+A fold may use `data-hue="1"` through `"5"` for wayfinding. Group hues carry no status or plot-series meaning. The kit owns the tint, edge and heading colours.

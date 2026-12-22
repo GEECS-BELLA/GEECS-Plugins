@@ -164,6 +164,20 @@ def test_every_package_directory_is_classifiable() -> None:
             "know it — add it to ROOT_ENV_PKGS, OWN_ENV_PKGS or NO_SUITE_PKGS"
         )
 
+    for manifest in REPO_ROOT.glob("*/package.json"):
+        _, reasons = ci_select.classify(
+            [manifest.relative_to(REPO_ROOT).as_posix()], graph
+        )
+        assert not any("fail-safe" in reason for reason in reasons), manifest
+
+
+def test_screen_document_changes_use_the_dedicated_browser_suite() -> None:
+    """The screen workflow covers preview source and example document changes."""
+    legs, _ = ci_select.classify(
+        ["GeecsScreens/documents.mjs"], ci_select.discover_graph()
+    )
+    assert legs == set()
+
 
 # --- narrowing that is safe --------------------------------------------------
 
@@ -230,6 +244,13 @@ def test_package_unit_file_selects_both_its_package_and_root() -> None:
 
     assert ci_select.ROOT_LEG in legs
     assert "GeecsScanner" in legs
+
+
+def test_relay_contract_edit_runs_the_viewer_client() -> None:
+    legs, _ = ci_select.classify(
+        ["GeecsFrameRelay/geecs_frame_relay/contract.py"], ci_select.discover_graph()
+    )
+    assert {"GeecsFrameRelay", "GeecsControlRoom"} <= legs
 
 
 def test_template_edit_runs_the_theme_guard() -> None:

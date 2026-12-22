@@ -38,6 +38,7 @@ CAMERA_PVS = sorted(
         "undulator:uc_visaebeam6:cam1:AcquirePeriod_RBV",
         "undulator:uc_visaebeam6:cam1:Gain_RBV",
         "undulator:uc_visaebeam6:cam1:TriggerMode_RBV",
+        "undulator:uc_visaebeam6:cam1:TriggerDelay_RBV",
         "undulator:uc_visaebeam6:cam1:TriggerSource_RBV",
         "undulator:uc_visaebeam6:cam1:Acquire_RBV",
         "undulator:uc_visaebeam6:cam1:MinX_RBV",
@@ -271,6 +272,18 @@ def test_a_marked_supply_family_never_archives_its_tolerance():
         assert "current" in names and "current_tol" not in names, template
 
 
+def test_a_sensor_family_marking_nothing_takes_readbacks_and_bits():
+    roles = default_archive_roles(unmarked("ls455"))
+    assert {"rawfield", "field", "range", "opst_fault", "autorange", "idn"} <= roles
+    assert (
+        not {"unit", "meas_mode"} & roles
+    )  # enums: the setpoint device's rule takes none
+    # the shipped file marks its own: the field both ways, the unit and the status bits
+    assert {r.name for r in archived_roles(FAMILIES["ls455"], None)} == {
+        "rawfield", "field", "unit", "opst_fault", "opst_no_probe", "opst_overload", "opst_cal_error",
+    }  # fmt: skip
+
+
 def test_a_detector_family_marking_nothing_takes_settings_readbacks_and_the_lock():
     roles = default_archive_roles(unmarked("ad_camera_chain"))
     assert {"exposure", "gain", "acquire", "lock"} <= roles
@@ -333,6 +346,26 @@ def test_a_registry_device_it_cannot_resolve_is_drift_not_a_silent_drop():
     assert "UC_VisaEBeam6" in result.unresolved[0]
 
 
+def test_a_sensor_on_a_wavefront_family_is_resolved_with_the_familys_own_defaults():
+    """A sensor entry naming wfs_contract (GEECS-Schemas' Sensor.FAMILY_KINDS) is no drift; its roles follow the family's kind."""
+    registry = {
+        "U_WFS": {
+            "kind": "sensor",
+            "template": "wfs_contract",
+            "readbacks": ["RoC_RBV"],
+        }
+    }
+    result = native(registry)
+    assert not result.drift and result.unresolved == []
+    # the family's own (detector) defaults, as the panel pass gives today: settings readbacks, no per-frame result
+    assert result.candidates and all(
+        c.pv.startswith("undulator:u_wfs:") for c in result.candidates
+    )
+    assert not [
+        c for c in result.candidates if c.pv.endswith(("RoC_RBV", "MeanCurvature_RBV"))
+    ]
+
+
 def test_a_registry_kind_defaults_to_the_shared_tables_family_whatever_else_is_installed():
     camera = FAMILIES["ad_camera_chain"]
     families = dict(FAMILIES) | {
@@ -376,3 +409,17 @@ def test_panel_data_moving_a_registry_devices_prefix_is_unresolved():
     result = native(CAMERA, panels)
     assert result.candidates == [] and result.drift
     assert "prefix" in result.unresolved[0]
+
+
+def test_a_per_axis_familys_shared_role_is_archived_once_at_the_prefix():
+    """A loop (``loop_contract``): the loop's own records once, with no axis in the PV or the variable; each axis's under its axis."""
+    from geecs_schemas import load_families
+
+    panel = {"stab": {"family": "loop_contract", "prefix": "undulator:stab:", "axes": ["x", "y"]}}  # fmt: skip
+    result = native(panels=panel, families=load_families())
+    by_pv = {c.pv: c.variable for c in result.candidates}
+    assert by_pv["undulator:stab:Mode"] == "mode" and by_pv["undulator:stab:State_RBV"] == "state"  # fmt: skip
+    assert not any(pv.startswith(("undulator:stab:x:Mode", "undulator:stab:y:State")) for pv in by_pv)  # fmt: skip
+    assert by_pv["undulator:stab:x:Actuator_RBV"] == "x:actuator"
+    assert by_pv["undulator:stab:y:Value_RBV"] == "y:value"
+    assert len(by_pv) == len(result.candidates)  # no record twice

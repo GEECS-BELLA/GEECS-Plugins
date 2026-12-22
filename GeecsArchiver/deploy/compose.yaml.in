@@ -48,7 +48,7 @@ services:
       # Configuration persistence: one file (JDBM2) in the unit's state
       # directory. The configuration OF RECORD is `geecs-archiver onboard`
       # + the committed archive_policy.yaml; this store only has to survive
-      # restarts (GeecsArchiver/PLAN.md section 4).
+      # restarts (GeecsArchiver/CLAUDE.md, the configuration store).
       ARCHAPPL_PERSISTENCE_LAYER: org.epics.archiverappliance.config.persistence.JDBM2Persistence
       ARCHAPPL_PERSISTENCE_LAYER_JDBM2FILENAME: /usr/local/tomcat/persistence/archappl.jdbm2
       CATALINA_OUT: /dev/stdout

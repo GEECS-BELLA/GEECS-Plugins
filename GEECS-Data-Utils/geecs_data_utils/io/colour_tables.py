@@ -10,6 +10,9 @@ GEECSplotter:
 * ``white_blue_yellow`` — white through blue, magenta and red to a pale
   yellow.
 
+Also NI Vision's Binary palette, registered as ``ni_binary`` (below): the
+camera viewers' own, so the portal offers every palette they do.
+
 :func:`register` adds them to matplotlib's registry under these names
 (once, idempotently), after which every caller that resolves a map by
 name — :func:`display_png.safe_cmap`, ``imshow(cmap=...)``, a colour bar —
@@ -73,6 +76,28 @@ TABLES: dict[str, str] = {
 _registered = False
 
 
+#: NI Vision's Binary palette (IMAQ Vision Concepts Manual, Table 2-1), the
+#: LabVIEW camera displays': 15 colours repeating over the 8-bit display level,
+#: 0 black and 255 white. GeecsWebTheme's frame-viewer.js holds the same table
+#: (the Data Portal's tests/test_viewer_palettes.py holds the two equal). Registered as ``ni_binary``: matplotlib's own
+#: ``binary`` is a different map (white to black).
+NI_BINARY: tuple[tuple[int, int, int], ...] = (
+    (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255),
+    (0, 255, 255), (255, 127, 0), (255, 0, 127), (127, 255, 0), (127, 0, 255),
+    (0, 127, 255), (0, 255, 127), (255, 127, 127), (127, 255, 127), (127, 127, 255),
+)  # fmt: skip
+
+
+def ni_binary_levels() -> list[tuple[float, float, float]]:
+    """The NI Binary palette over the 256 display levels, as ``(r, g, b)`` in 0..1: a stepped map, never blended."""
+    rgb = (
+        [(0, 0, 0)]
+        + [NI_BINARY[(g - 1) % 15] for g in range(1, 255)]
+        + [(255, 255, 255)]
+    )
+    return [tuple(c / 255.0 for c in level) for level in rgb]
+
+
 def colours(name: str) -> list[tuple[float, float, float]]:
     """*name*'s colours as ``(r, g, b)`` in 0..1, lowest value first."""
     text = TABLES[name]
@@ -93,4 +118,6 @@ def register() -> None:
     for name in TABLES:
         if name not in mpl.colormaps:
             mpl.colormaps.register(ListedColormap(colours(name), name=name))
+    if "ni_binary" not in mpl.colormaps:
+        mpl.colormaps.register(ListedColormap(ni_binary_levels(), name="ni_binary"))
     _registered = True

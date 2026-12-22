@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "template": "fw102c",
+  "kind": "setpoint_device",
+  "description": "One Thorlabs FW102C (or FW102B) six-position filter wheel on upstream ioc-streamdevice, the private geecs-epics repo's families/optics/fw102c.template at channel 0 (the GEECS FilterWheels variables, pos.Channel0 as pos_channel0). The position is a number 1-6 (pos_channel0, its setpoint pos_channel0:SP); the filter in the beam is the same position by name (filter_channel0, an mbbi of the instance's six names, default '1'..'6'), written through filter_channel0:SP, which puts the number into the position setpoint. A move's put completes when the move ends, arrived or refused: a refused or unanswered move leaves the setpoint INVALID and status Error, so a move is proven by position and status, never by the put. A wheel at another channel overrides every suffix in its panel data. The position sensors' mode (sensors_channel0:SP) is the wheel's setting, not the page's: it is read here and never written.",
+  "roles": [
+    {"name": "filter", "suffix": "filter_channel0", "type": "enum", "label": "filter", "writable": true, "write": "filter_channel0:SP", "settled_by": "position", "fields": ["SEVR", "STAT"]},
+    {"name": "position", "suffix": "pos_channel0", "type": "readback", "label": "position", "fields": ["SEVR", "STAT"], "archive": true},
+    {"name": "position_sp", "suffix": "pos_channel0:SP", "type": "setpoint", "label": "position setpoint", "writable": true, "readback": "position", "settled_by": "position", "integer": true, "limits": [1, 6], "fields": ["SEVR", "STAT"], "archive": true},
+    {"name": "status", "suffix": "status_channel0", "type": "enum", "label": "status", "fields": ["SEVR", "STAT"], "archive": true},
+    {"name": "sensors", "suffix": "sensors_channel0", "type": "enum", "label": "position sensors", "level": "expert", "archive": true},
+    {"name": "speed", "suffix": "speed_channel0", "type": "enum", "label": "move profile", "level": "expert"},
+    {"name": "trigger", "suffix": "trig_channel0", "type": "enum", "label": "trigger BNC mode", "level": "expert"},
+    {"name": "pcount", "suffix": "pcount_channel0", "type": "readback", "label": "positions on the wheel", "fields": ["SEVR", "STAT"], "level": "expert"},
+    {"name": "model", "suffix": "id_channel0", "type": "readback", "label": "model and firmware", "text": "string", "level": "expert"}
+  ],
+  "panel": {
+    "rail": [
+      {"title": "Filter", "roles": ["filter", "position_sp"]}
+    ],
+    "readings": ["position", "status", "sensors"]
+  }
+}

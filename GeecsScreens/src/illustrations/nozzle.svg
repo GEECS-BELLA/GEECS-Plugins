@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -72 230 236">
+  <defs>
+    <linearGradient id="steel">
+      <stop stop-color="#35414a"/><stop offset=".18" stop-color="#84929b"/>
+      <stop offset=".38" stop-color="#d4dce0"/><stop offset=".53" stop-color="#aebbc2"/>
+      <stop offset=".82" stop-color="#66757f"/><stop offset="1" stop-color="#34414b"/>
+    </linearGradient>
+    <linearGradient id="brass">
+      <stop stop-color="#846137"/><stop offset=".28" stop-color="#d9ae70"/>
+      <stop offset=".45" stop-color="#f3cf96"/><stop offset=".82" stop-color="#b88a4f"/>
+      <stop offset="1" stop-color="#785632"/>
+    </linearGradient>
+    <pattern id="threads" width="1" height="3" patternUnits="userSpaceOnUse">
+      <path d="M0 1h1" stroke="#36434b" stroke-opacity=".45"/>
+    </pattern>
+  </defs>
+  <g transform="translate(76 13) rotate(-22)">
+    <path d="M-15 0h30v5l5 24v4h-40v-4l5-24z" fill="url(#brass)"/>
+    <path d="M-15 0h30" stroke="#f0d1a2" stroke-width="2"/>
+    <path d="M-23 33h46l4 3v10l-4 3h-46l-4-3V36z" fill="url(#brass)"/>
+    <path d="M-13 35v12m26-12v12" stroke="#846036" stroke-opacity=".55"/>
+    <path d="M-22 49h44v29h-44z" fill="url(#steel)"/>
+    <path d="M-22 50h44v25h-44z" fill="url(#threads)"/>
+    <path d="M-36 77h72l3 3v9l-3 2h-72l-3-2v-9z" fill="url(#steel)"/>
+    <path d="M-36 79h72" stroke="#c0ccd1"/>
+    <path d="M-30 91h60v39l-3 3h-54l-3-3z" fill="url(#steel)"/>
+    <path d="M-30 100h60m-60 3h60m-60 25h60" stroke="#46555f" stroke-opacity=".55"/>
+  </g>
+</svg>

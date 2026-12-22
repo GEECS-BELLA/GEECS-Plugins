@@ -26,6 +26,8 @@ retired version 2 document (``analyzer:`` + ``image:``) is refused.
 
 from __future__ import annotations
 
+import math
+
 from typing import Annotated, Any, ClassVar, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import ConfigDict, Field, PrivateAttr, model_validator
@@ -150,6 +152,34 @@ class CameraInput(_InputBase):
     ndim: ClassVar[int] = 2
 
     kind: Literal["camera"] = Field("camera", description="Image input.")
+    sensor_offset: bool = Field(
+        False,
+        description=(
+            "Place each frame where its capture stack says it sits on the "
+            "sensor (areaDetector's NDArrayDimOffset: the driver's MinX, MinY), "
+            "so the frame's coordinates, an axis-unit roi and a measure's pixel "
+            "coordinates are the sensor's whatever the camera's crop. Needs "
+            "format device_hdf5 and a host that reads the scan's stack (a scan "
+            "run, or a preview of a scan); any other host refuses the recipe. "
+            "The origin is the selected frames': a stack's recorded offset (none "
+            "recorded: 0, 0); per-shot files in a folder with no stack, (0, 0); "
+            "per-shot files the run fell back to beside a stack are refused. The analysis allows only the steps that keep sensor "
+            "coordinates (levels, clips, gaussian, median, object_filter, and "
+            "roi and circular_mask in units: axis) and the measures that read "
+            "the frame's coordinates (magspec_columns, none). Near the crop's "
+            "edge a filter sees the edge, as on any crop."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _offset_needs_the_stack(self) -> "CameraInput":
+        """Only a capture stack records where its frames sit on the sensor."""
+        if self.sensor_offset and self.format != "device_hdf5":
+            raise ValueError(
+                "input.sensor_offset reads the offset the capture stack records: "
+                f"it needs format device_hdf5, not {self.format!r}"
+            )
+        return self
 
 
 class LineInput(_InputBase):
@@ -184,6 +214,18 @@ class LineInput(_InputBase):
             "sibling is stitched without it."
         ),
     )
+    stitch_at: Optional[List[float]] = Field(
+        None,
+        description=(
+            "Stitch cuts in the files' own x (before x_scale), one per "
+            "sibling, increasing: the input's trace "
+            "and its siblings, in the order listed, are the segments from low "
+            "x to high, and each keeps only its own window — the first x < "
+            "stitch_at[0], the k-th stitch_at[k-1] <= x < stitch_at[k], the "
+            "last x >= its cut — so where two cameras overlap only one is "
+            "kept. Unset joins every sample of every segment."
+        ),
+    )
 
     @model_validator(mode="after")
     def _stack_source_agrees(self) -> "LineInput":
@@ -197,6 +239,24 @@ class LineInput(_InputBase):
                 f"recipe has data_type {self.loading.data_type.value!r} with "
                 f"format {self.format!r}, which reads nothing"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _stitch_cuts(self) -> "LineInput":
+        """One finite cut per sibling, strictly increasing; cuts need siblings."""
+        if self.stitch_at is None:
+            return self
+        siblings = self.siblings or []
+        if len(self.stitch_at) != len(siblings):
+            raise ValueError(
+                f"input.stitch_at has {len(self.stitch_at)} cut(s) for "
+                f"{len(siblings)} sibling(s): one cut between each pair of "
+                "neighbouring segments"
+            )
+        if any(not math.isfinite(cut) for cut in self.stitch_at):
+            raise ValueError("input.stitch_at must be finite numbers")
+        if any(b <= a for a, b in zip(self.stitch_at, self.stitch_at[1:])):
+            raise ValueError("input.stitch_at must increase strictly")
         return self
 
 
@@ -910,6 +970,13 @@ class AnalysisRecipe(VersionedSchemaModel):
         """Folders whose same-shot traces are stitched to the input's; empty for most."""
         if isinstance(self.input, LineInput) and self.input.siblings:
             return tuple(self.input.siblings)
+        return ()
+
+    @property
+    def stitch_cuts(self) -> Tuple[float, ...]:
+        """The stitched segments' cuts in x (``input.stitch_at``); empty without them."""
+        if isinstance(self.input, LineInput) and self.input.stitch_at:
+            return tuple(self.input.stitch_at)
         return ()
 
     @model_validator(mode="after")

@@ -1,0 +1,10 @@
+/* A wavefront sensor's map views (device_wavefront.html, wavefront_maps.js): the view choice above the image
+   and the map's panel, shown in the image's place. Tokens only (GeecsWebTheme's guard). */
+.kit .camera .view-pick .seg button{min-width:6em}
+.kit .panel.map header .hold{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+.kit .panel.map header .mono:empty{display:none}
+/* The map takes the image's box: most of the window's height, the heatmap centred in it with square cells. */
+.kit .panel.map .map-plot{width:100%;height:min(68vh,calc(100vh - 300px));min-height:360px}
+.kit .panel.map .state{border:0;border-radius:0;min-height:200px}
+/* the pane's second line says what the page saw in one line ("no fit: none of 47 × 35 lenslets has a value") */
+.kit .panel.map .state .m{max-width:64ch}

@@ -3,9 +3,12 @@
 The analysis core: every per-shot recipe (steps, measure, figure, summaries)
 runs through it; the legacy ImageAnalysis package and the scan-analyzer
 wrappers around it were deleted 2026-10-16 (tag `legacy-analysis-final`).
-The optimizer uses this core directly for camera recipes; portal image
-processing, unsaved-document rendering and ScanAnalysis' scan runs all
-compile and run v3 recipes through it.
+One recipe, several runners: ScanAnalysis' scan runs (and through them
+GeecsAnalysisWorker's day jobs), the Data Portal's preview and
+unsaved-document rendering, GeecsLiveAnalysis (`analyze_compiled` per live
+frame, served as PVs) and GeecsBluesky's optimizer (camera recipes compiled
+once) all compile and run v3 recipes through it. The user-facing page is
+`docs/analysis/core.md`.
 
 ## Boundaries
 
@@ -31,10 +34,16 @@ compile and run v3 recipes through it.
   a pooled run sends it to each worker once. ScanAnalysis builds services
   (`core_services`), a notebook passes one by hand. Two service measures:
   `frog` (Kane's FROG.dll via ScanAnalysis' `scan_analysis.services.frog_dll_retrieval.FrogDllRetrieval`) and `haso`
-  (Imagine Optic's WaveKit via ScanAnalysis' `scan_analysis.services.haso_wavekit.HasoWaveKit`; the measure
+  (Imagine Optic's WaveKit via GEECS-Data-Utils' `geecs_data_utils.wavekit.HasoWaveKit`; the measure
   rounds and clips the processed frame to the sensor's uint16 pixels and
   packages the processed phase as the frame, raw phase / intensity /
   slopes / pupil as extras, two pupil scalars).
+  `frog_quick` is the trace's other measure and no service: a numpy retrieval
+  (`algorithms/shg_frog.py`) for a live host, 0.1-0.4 s a frame at N = 64. `frog`
+  stays the record. Its width is the rms one: on a pulse with a second peak
+  near half height a FWHM jumps between the main peak's and the whole's.
+  `emitted_curves()` (a `MeasureSpec`'s, none by default) declares the extras a live
+  host serves beside the scalars, with their shapes, before any frame.
   A measure's named auxiliary frames go in `Measurement.extras` (neither
   drawn nor averaged); its registered `sidecar` names the per-shot table a
   scan host writes from 1D extras beside the shot, its `shot_store` the
@@ -72,8 +81,8 @@ compile and run v3 recipes through it.
   lacks it — no shared state between shots. Such a column cannot be read
   on averaged frames: `compile_recipe` refuses it with
   `scan.average_frames_first` (the legacy per-bin override used the bin's
-  mean field). One measure does
-  both: `magspec`. A measure whose host writes per-shot files beside the raw
+  mean field). Two measures do
+  both: `magspec` and `magspec_columns`. A measure whose host writes per-shot files beside the raw
   folder declares them: `sibling_outputs=(SiblingOutput(suffix, source,
   "png16"|"tsv", scale), ...)` (magspec's `-interp` frame × 1000 and
   `-interpSpec` spectrum; ScanAnalysis' `core_sink` writes them). A measure
@@ -147,7 +156,7 @@ nonlinear calibration — `rms` is the Δx-weighted (trapezoid) moment over
 the x coordinates, an integral over x that does not depend on the
 sampling density, and `fwhm` the half-maximum crossings interpolated in x
 (#1029, the one validated scientific change so far); one spacing is not a
-conversion there. This refactor must not silently
+conversion there. The core must not silently
 redefine these quantities. Beam diagonal metrics and slopes stay in local
 sample-index coordinates, as before.
 
@@ -266,13 +275,63 @@ fallback. The `array` calibration is inline `values` only. The resampled image r
 they were, `Energy` in MeV across; `fC/MeV` with a lanex table) and the
 `spectrum` extra is the legacy `-interpSpec` column (pC/MeV).
 
+The `magspec_columns` measure (`algorithms.magspec_columns`) is the
+native-camera spectrometer: energy per column of the frame a camera row was
+fitted in, never resampled. Two table inputs: a camera table (one row per
+camera: screen, the frame it was fitted in, `k`, `sign`, `c_ref`, `r_ref`,
+`s_ref`, `theta`, the sensor settings, the fiducials it came from and a
+`note`) and
+the trajectory table (screen position to `p/B`, tracked at 1 T). Each shot's
+field is a recorded column (`field_column` × `field_scale`); `energy_scale`
+is recorded on its own and never folded into the camera's scale or the
+field. `p/B` per column is computed apart from the multiply by the field,
+so a live host can supply the field as a second input. The frame is kept;
+the energy, `p/B`, the column sums and the spectrum per MeV are 1D extras
+on the frame's own sensor columns (its `energy_per_column` sidecar). A row
+fitted in another frame than the recipe's (`raw_ad`, `labview_stored`) is
+refused: a LabVIEW image is mirrored and cropped against the raw sensor's.
+`raw_ad_row` rewrites a `labview_stored` row for the raw frame from a
+measured map (`StoredToRaw`: flips and the stored image's origin on the
+sensor), pixel for pixel at equal binning only; the new row's `note` names
+the map, what it was measured from and its parent.
+A row holds only at its own binning, sensor offset and reversal, which a
+frame read in its own pixels cannot state: a frame taken at another offset
+is mapped shifted. A recipe whose input reads with `sensor_offset` gets the
+frame in sensor coordinates (the capture stack's recorded crop offset,
+carried as `CompiledRecipe.frame_origin`; a binned or reversed stack is
+refused), so a row fitted on the whole sensor holds for every crop of rows:
+its `roi` is then in `units: axis`, sensor rows, and a crop that loses
+`r_ref` is refused. Such a recipe compiles with no origin (`frame_origin`
+None), which no frame runs with until a host that reads the scan's stack
+sets it: a live host or a per-shot render refuses it instead of reading
+the frame's own pixels. Under the option the compile allows only the
+steps that keep sensor coordinates (`recipe._SENSOR_PLACED_STEPS`, `roi`
+and `circular_mask` in `units: axis`; a new step is refused until added
+there) and only the measures that read the frame's coordinates
+(`_SENSOR_PLACED_MEASURES`: `magspec_columns`, `none`). A filter within
+its reach of the crop's edge sees the edge, as on any crop. The legacy skip
+of a wholly-outside `roi` does not apply (the step refuses an empty
+selection).
+`whole_width` (default true) refuses a frame whose columns are not the
+row's whole `0..width-1`: a crop of another width is another origin on the
+sensor; a recipe that cuts columns sets it false, which also accepts a
+narrower frame, mapped as if its column 0 were the row's.
+The scan-median field check is not the measure's (it sees one shot): it
+emits `field_T` and `field_recorded` on every shot.
+`incidence_weight: cos` multiplies each column sum by the cosine of the
+electrons' angle to the screen's normal (the trajectory table's angle
+column for that screen), undoing the longer path, and so the extra light, of
+an oblique crossing; MATLAB's DNN chain (`fDnnImg`) does the same. It is
+per column, so the frame stays as it is; `counts` and `counts_cam` stay
+unweighted, and the spectrum, peak and mean use the weighted sums.
+
 Legacy camera ROI empty selections keep the full image, and beam coordinates
 use the configured origin once even when ROI is inactive/repeated. Legacy
 float64 line result values reflect RMS negative clipping; float32 results do
 not. Preserve these values at the runtime boundary with private copies. Do not
 propagate these quirks into pure steps or general Frame semantics.
 
-The `frog_ptycho` measure (`algorithms.shg_frog`, a port of the BELLA
+The `frog_ptycho` measure (`algorithms.frog_ptycho`, a port of the BELLA
 compressor study's pure-Python SHG-FROG, bit for bit on its synthetic and
 real traces): ptychographic retrieval (each delay in random order, the best
 iterate of the second half of the sweeps kept, since the error wanders on
@@ -293,7 +352,7 @@ spectral phase flips). The lineouts (`retrieved_lineouts` sidecar, and the
 `-spectrum` / `-temporal` analysis tables: spectrum and phase against
 wavelength, power in TW/J and phase against time) are put on the branch
 whose spectral phase correlates positively with a **reference**
-(`shg_frog.phase_overlap`, over the contiguous run at ≥ 5 % of the
+(`frog_ptycho.phase_overlap`, over the contiguous run at ≥ 5 % of the
 spectral peak that holds the most energy, constant and linear parts removed): `reference_gdd/tod/fod`, drifting with
 a recorded `stage_column` at `gdd_fs2_per_mm` / `tod_fs3_per_mm` from
 `stage0_mm` — the numbers a compressor scan's `frog_compressor` summary
@@ -315,7 +374,7 @@ reference: write a compressor scan's numbers, never a bare sign.
 The spectral phase is in the grating model's convention (`+omega·path/c`:
 glass positive GDD, a grating pair negative), while the FFT synthesises
 time with `exp(+i omega t)`, so the temporal outputs are the field run
-backwards (`shg_frog.physical_time`: positive TOD puts its satellites
+backwards (`frog_ptycho.physical_time`: positive TOD puts its satellites
 after the main peak). After the branch, two corrections may act on the spectrum: a
 window between the pulse and the FROG is removed (`window_material`,
 `window_thickness_mm`; `algorithms.dispersion`'s Sellmeier fits, the
@@ -605,6 +664,40 @@ Masking retains axes and provenance.
 reverse source coordinates; do not silently change old numerical behavior
 while migrating. Axis units/labels and signal units/provenance survive.
 
+## The expected beam: the object filter and the verdict
+
+Two pieces tell the expected beam from a stray reflection, a second spot or
+a spot of the wrong brightness, and both call one algorithm,
+`algorithms.objects.find_objects`: the pixels at or above a level
+(`image >= level`; NaN never is) labelled as 8-connected objects, those of
+fewer than `min_area` pixels dropped, each kept one with its area, its
+equivalent diameter `2*sqrt(area/pi)` and whether its bounding box reaches
+the frame's first or last row or column. Never a second labelling elsewhere.
+
+The step `object_filter` is frame in, frame out, like background and ROI:
+every pixel outside an accepted object becomes 0, kept pixels keep their
+values, axes are unchanged, and a frame with no accepted object is all
+zeros (never an exception). Its level is `threshold` (counts after the
+earlier steps); with `fraction`, each object found there is cut to its
+pixels at or above that fraction of its own peak and the objects are found
+again, so sizes are at (say) half maximum and one object's brightness
+never decides another's (a hot pixel touching the spot is part of it: the
+`median` step's to remove first); an object is accepted when its diameter is within
+`diameter`; `keep` is `all` of the accepted objects or the `largest`.
+
+The verdict is the `beam` measure's, because steps return frames and
+measures emit scalars: a step never emits a scalar. `expect` on `BeamSpec`
+adds `object_count`, `object_edge` and `beam_ok` (1 when the final
+processed frame holds `count` objects, its `image_total` is within
+`total`, and no object touches the edge unless `allow_edge`), whatever
+`enabled_stats` says, each always finite. It judges the frame the beam
+was measured on, after every step, so a recipe usually filters and then
+expects. The measure reports only: no other scalar changes, and nothing
+is blanked or flagged. Without `expect` the measure's output is what it
+was (`hi_res_mag_cam` runs `BeamSpec()`). The verdict's parameters live in
+the recipe, so a live analysis and the scan's analysis give one answer for
+one frame; a host that must act on it (a loop) reads the scalar.
+
 ## Camera fiducials and rotation
 
 `crosshair_mask` uses local integer `(y, x)` sample centers. Preserve the old
@@ -624,7 +717,7 @@ was built on the cropped shape instead.
 
 `engine.stream` is the streaming recipe orchestration boundary. The host supplies
 explicit groups and a loader; no path/config discovery or output writes belong
-here. Raw native arrays must be averaged before v2 axis scaling and processing,
+here. Raw native arrays must be averaged before axis scaling and processing,
 using mean rather than nanmean — and folded into a running sum as each
 member loads (`_Sum`, in the intermediate dtype `np.mean` would use), so a
 raw-bin unit holds one native frame and one accumulator however many shots
@@ -678,8 +771,7 @@ noscan uses ordinary means and omits shot overlays; bin summaries use nanmean
 and average projections. Never re-analyze the averaged processed frame to
 produce mean scalars. Trace samples AND coordinates reduce at the recipe's
 storage dtype, preserving float32 accumulation and the legacy index-wise axis
-average. This is deliberately a v2 boundary, not a general alignment/resampling
-operation. Mismatched shapes skip the averaged figure; unit/rank and camera-axis
+average. This is deliberately not a general alignment/resampling operation. Mismatched shapes skip the averaged figure; unit/rank and camera-axis
 mismatches raise. Aggregate frames have no individual shot identity.
 
 `RunningAverage` is that fold one measurement at a time, and
@@ -690,8 +782,8 @@ many are folded; the sequential fold is numpy's own order for reducing a
 stack along its first axis, so the quotient equals `np.mean`/`np.nanmean`
 over the stack **bit for bit** for frames of more than one element (a stack
 of 1×1 frames reduces along a contiguous axis, pairwise) — pinned against
-the stack and by the
-unchanged differential tests against the legacy `ImageAnalyzerResult.average`.
+the stack and by `test_saved_averages_match_old_results_without_reanalysis`
+(expected values generated at `legacy-analysis-final`).
 Traces fold the same way, coordinates and samples together, in an
 accumulator of the recipe's storage dtype (the dtype the stacked reduction
 used, so float32 accumulation is preserved) — bit for bit, pinned by

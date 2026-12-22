@@ -3,7 +3,8 @@
 Bridges the GEECS hardware control system to the
 [Bluesky](https://blueskyproject.io/) experiment orchestration ecosystem
 as a **native Bluesky application**: ophyd-async devices over the CA
-gateway's PVs, a stock `RunEngine` with GEECS preprocessors and
+gateway's PVs (LabVIEW devices) and native EPICS IOCs' own PVs
+(`NATIVE_DEVICES.md`), a stock `RunEngine` with GEECS preprocessors and
 callbacks, and a queueserver worker that registers a small set of plans.
 This file is the design of record: a PR that changes one of the rules
 below edits it in the same PR.
@@ -44,7 +45,7 @@ registered: `sweep` is the one moving plan, and it uses `scan_nd`
 internally.  A preset can name only the three scan plans
 (`qs_client.presets.PRESET_PLAN_NAMES`); the utilities take no detector
 list or no positions.  `apply_setup` walks a setup with
-`geecs_schemas.flatten_setup`, the walk the scanner previews with.
+`geecs_schemas.flatten_setup`, the walk the scanner's diff and Canopy's module run.
 
 Every bound scan verb takes, keyword-only, `trigger_profile`,
 `shots_per_step`, `acquisition` (`strict` default, or `fly`; the retired
@@ -89,6 +90,9 @@ geecs_bluesky/
   devices/shot_control.py   # ShotControl — the trigger box: Movable over the profile's
                             #   states, Pausable; CaPutSetter + the writes
                             #   (ShotControlWrites, QUIESCE_FROM)
+  devices/native_trigger.py # a profile write to a native device: role → records
+                            #   (NativeTarget); a number set by NativeSetpoint,
+                            #   an enum or command by the confirmed put (NativeTriggerPut)
   devices/stamp_stream.py   # StampStream: a streamed triggered device without a plugin
   devices/background.py     # BackgroundSnapshot — the run's background telemetry,
                             #   warm_up / warm_up_on at environment open
@@ -312,6 +316,17 @@ qserver/                    # the worker: launcher, startup profile, permissions
   readbacks) with the `.scalars` view and a telemetry candidate; the run's
   liveness gate judges it, as a detector, by its readbacks' `.SEVR`
   (INVALID or unreadable = down).  No `stop()`, no user offset yet.
+  **Open loop** (`confirm: none`, a record nothing reads back — the gas
+  jet's `U_HP_Daq.ao2`): the same pre-put refusals with no tolerance, the
+  put, the record not INVALID after it, then the registry's `settle`
+  seconds and done; its column is the record written (the value
+  commanded); the tolerance gate skips it and the run names it in
+  `unconfirmed_sets`; a relative sweep of one is refused at bind (its
+  baseline would be the record, which reads 0 after an IOC restart while
+  the output holds), and an `optimize` with no best leaves it at its last
+  command instead of restoring that start.  The schema allows it only where the family reads
+  the record back in no way (`FamilyFile.open_loop_role`), so a
+  confirmable settable is never trusted.
 - **`Witness`** (`devices/witness.py`) — the registry's `witness`: a
   hardware count of one trigger domain's edges (a counter input on the
   gated trigger output) and an epoch string that changes when the count
@@ -331,9 +346,21 @@ qserver/                    # the worker: launcher, startup profile, permissions
 - **`ShotControl`** — `Movable` over the trigger profile's states (`OFF`,
   `STANDBY`, `SCAN`, `ARMED`, `SINGLESHOT` — OFF is the only quiet
   state, STANDBY is the machine's idle and passes edges), replaying each
-  state's ordered writes through one cached `CaPutSetter` per target (every
-  value as its wire string, 10 s budget — pinned by
-  `tests/test_gateway_put.py`); `Pausable` keyed on the standing state
+  state's ordered writes through one cached setter per target: a GEECS
+  device's `CaPutSetter` (every value as its wire string, 10 s budget —
+  pinned by `tests/test_gateway_put.py`), or, for a device in
+  `native_devices.yaml`, whose `variable` is a family role, a
+  setter from `devices/native_trigger.py`: a number through
+  `NativeSetpoint`'s own set (its pre-put refusals, its confirmation within
+  the IOC's `tolerance_by` record; a role with none is refused at load), an
+  enum or a command through `NativeTriggerPut` (the put, the written record
+  not INVALID, then an enum's readback reading the label, a command —
+  `single_shot` — by the family's `error` record reading 0); a profile may
+  mix both.  The native roles resolve at load through
+  `geecs_schemas.screens.device_roles` (the registry and the panel file
+  joined: the omissions), and a write the device cannot take skips the
+  profile loudly — the trigger-profile dry run refuses the same draft
+  (`submit_preflight.native_profile_refusal`); `Pausable` keyed on the standing state
   (the pause: ARMED → nothing, SCAN/STANDBY → OFF; the resume drives the
   standing state the pause found again, ARMED included: the box may be
   changed while a run is paused).  Neither
@@ -370,6 +397,8 @@ qserver/                    # the worker: launcher, startup profile, permissions
   `NativeMotor` whose axes bind by `settable_attribute` (the rule a
   `Device:axis` reference expands by), a `setpoint_device` a
   `NativeSetpointDevice` whose settables and readbacks bind the same way, a
+  `sensor` a `NativeSensor` (a `NativeSetpointDevice` with no settables:
+  its readbacks bind the same way, row columns and nothing to set), a
   `witness` a `Witness` (`namespace.witnesses()`, by domain), an
   `array_detector` a `NativeArrayDetector` (the `scope_contract` template
   only: a `spectrometer_contract` entry refuses environment open until its
@@ -578,7 +607,10 @@ is accepted: no mode holds the rep rate on a moving scan.
 
 **Before the bracket's first move** every bound plan runs the liveness
 gate (`plans/registry.py::liveness_gate`): one `CONNECTED` read for
-the trigger profile's device(s) (`ShotControl.liveness_signals`), every
+the trigger profile's GEECS device(s) (`ShotControl.liveness_signals`; a
+native box device is a liveness noun judged as a native setpoint device,
+`ShotControl.native_liveness`: a record its writes confirm on INVALID, or
+the IOC not answering), every
 listed detector, through the one verdict
 rule in `devices/ca/liveness.py` (`read_disconnected`, fail-open — only
 the exact `Disconnected` string counts; a native detector is judged by its
@@ -1213,14 +1245,16 @@ length).
 
 ## What stays GEECS
 
-The DB as the roster's source of truth (`db_runtime`); day-scoped scan
+The DB as the roster's source of truth (`db_runtime`), beside the native
+device registry, disjoint by construction; day-scoped scan
 numbering (`plans/claim_scan.py` — **the one place a `scans/ScanNNN/`
 folder comes into existence**; analysis code never creates one, the
 cross-package invariant in the root `CLAUDE.md`); the s-file format and its
 `Device Variable` headers (every device's `_column_headers`); ScanInfo; PV
 naming (owned by the gateways and `geecs_core`); the fire between trigger
 and wait.  Transport, DB and PV naming live in GEECS-Core — this package
-touches devices **only** through the gateway's CA PVs (plus, under a
+touches devices **only** through CA PVs — the gateway's, or a native IOC's
+own (plus, under a
 scan-mode profile, the scan-mode messages of `geecs_core.transport`:
 `ScanStart`/`ScanEnd` on the group and the path channel — never a device
 command) and never imports the gateway (circular).

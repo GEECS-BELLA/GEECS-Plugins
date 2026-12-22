@@ -16,15 +16,16 @@ pyyaml = ">=6.0"
 # The module client: GeecsCanopy's /geecs routes, over HTTP. Canopy and
 # geecs-canopy are services here, never dependencies.
 httpx = ">=0.27"
-# A camera's frame URL and its plots' arrays, read over Channel Access by this
-# server (images.py): read only, at the PVs the module names; never a write.
+# Camera plot arrays, traces and live analysis samples use read-only CA access.
 aioca = ">=1.7"
-# The raw frame's cast (int16 as DBR_SHORT delivers USHORT, viewed as uint16); aioca's own dependency, declared.
+# Trace waveforms use NumPy for float32 conversion and binary encoding.
 numpy = ">=1.24"
 # The screen document, the family files and the panel data.
 geecs-schemas = { path = "../GEECS-Schemas", develop = true }
 # The kit and the FastAPI glue every surface shares. Imported, never copied.
 geecs-web-theme = { path = "../GeecsWebTheme", develop = true, extras = ["web"] }
+# http_pool.ReclaimingPool subclasses httpcore's pool (until encode/httpcore#1093 is released).
+httpcore = "^1.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = ">=8.0"

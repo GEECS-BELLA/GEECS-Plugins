@@ -26,6 +26,8 @@ from geecs_schemas import (
     PanelDevices,
     Role,
     load_families,
+    role_pv,
+    role_places,
 )
 
 
@@ -65,14 +67,17 @@ class Resolved:
     writable: frozenset[str]  # the roles a write may name
     source: str = "native"  # "native" | "gateway"
 
-    def bases(self) -> list[tuple[str | None, str]]:
-        """``(axis, PV base)`` for each axis, or ``(None, prefix)``."""
-        return [(a, self.prefix + a) for a in self.axes] or [(None, self.prefix)]
+    def places(self) -> list[tuple[str | None, Role]]:
+        """Every ``(axis, role)`` the device serves, each once: a shared role of a per-axis family has no axis."""
+        return role_places(list(self.roles), self.axes)
 
     def pv(self, role: Role, axis: str | None, *, write: bool = False) -> str:
-        """The role's PV on ``axis`` (its write record when ``write`` and it has one)."""
-        suffix = (role.write_suffix or role.suffix) if write else role.suffix
-        return self.prefix + (axis or "") + suffix
+        """The role's PV on ``axis`` (its write record when ``write`` and it has one); a shared role's has no axis in it."""
+        return role_pv(self.prefix, axis, role, write=write and bool(role.write_suffix))  # fmt: skip
+
+    def takes_axis(self, role: Role, axis: str | None) -> bool:
+        """Whether ``axis`` is how ``role`` is named on this device: none for a shared role or a device with no axes, else one of its axes."""
+        return (axis or None) in ((None,) if role.shared or not self.axes else self.axes)  # fmt: skip
 
 
 def _load(path: Path, model: type, families: Mapping[str, FamilyFile]):
@@ -151,19 +156,18 @@ class NativeSource:
 
 
 def _listed(device: Resolved) -> Device:
-    bases = [
-        (device.name if axis is None else f"{device.name}:{axis}", base)
-        for axis, base in device.bases()
-    ]
     elements = tuple(
         Element(
-            f"{label}:{role.name}",
+            f"{device.name if axis is None else f'{device.name}:{axis}'}:{role.name}",
             tuple(
-                base + s
-                for s in dict.fromkeys([role.suffix, role.write or role.suffix])
-            ),
+                dict.fromkeys(
+                    [
+                        device.pv(role, axis),
+                        device.pv(role, axis, write=bool(role.write)),
+                    ]
+                )
+            ),  # fmt: skip
         )
-        for label, base in bases
-        for role in device.roles
+        for axis, role in device.places()
     )
     return Device(device.name, "native", device.family, elements)

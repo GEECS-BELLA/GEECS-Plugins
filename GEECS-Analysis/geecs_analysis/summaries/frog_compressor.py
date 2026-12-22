@@ -114,7 +114,7 @@ def frog_compressor(
     import numpy as np
 
     from geecs_analysis.algorithms import grating_compressor as gc
-    from geecs_analysis.algorithms import shg_frog
+    from geecs_analysis.algorithms import frog_ptycho
     from geecs_analysis.steps.frog_grid import spectrum_from_table
 
     if len(results) != len(positions):
@@ -141,7 +141,7 @@ def frog_compressor(
         n=n,
         dt_fs=dt,
         spectrum=spectrum_from_table(spectrum, n, dt, carrier),
-        carrier_nm=2.0 * np.pi * shg_frog.C_LIGHT * 1e-6 / carrier,
+        carrier_nm=2.0 * np.pi * frog_ptycho.C_LIGHT * 1e-6 / carrier,
         dl_per_mm=gc.stage_travel(options.alpha_deg, options.beta_offset_deg),
         shortens=options.stage_shortens_separation,
     )
@@ -179,7 +179,7 @@ def _draw(stage, fit, trace, model, style, label):
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
 
-    from geecs_analysis.algorithms import shg_frog
+    from geecs_analysis.algorithms import frog_ptycho
 
     fig = Figure(
         **{
@@ -204,7 +204,7 @@ def _draw(stage, fit, trace, model, style, label):
         ax.axvline(fit.stage0, color="tab:red", linestyle="--", linewidth=1)
         ax.set_xlabel(f"{label} (mm)")
     near = float(x[int(np.argmin(np.abs(x - fit.stage0)))])
-    modelled = shg_frog.shg_trace(model.field(near, fit.stage0, fit.coeffs))
+    modelled = frog_ptycho.shg_trace(model.field(near, fit.stage0, fit.coeffs))
     for ax, data, title in (
         (measured_ax, trace, f"measured at {near:.4f} mm"),
         (model_ax, modelled / max(float(modelled.max()), 1e-300), "model"),

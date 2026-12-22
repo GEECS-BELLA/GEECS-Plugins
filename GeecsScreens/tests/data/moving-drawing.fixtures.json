@@ -1,0 +1,311 @@
+{
+  "channels": {
+    "geecs://PressureControl/readback": {
+      "value": 2.4,
+      "units": "V",
+      "precision": 2
+    },
+    "geecs://ValveTiming/readback": {
+      "value": 0.002,
+      "units": "s",
+      "precision": 6
+    },
+    "geecs://JetTrigger/readback": {
+      "value": 4,
+      "units": "V",
+      "precision": 1
+    },
+    "geecs://JetStage/rbv/m1": {
+      "value": 6.2,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://JetStage/rbv/m2": {
+      "value": -7.9,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://JetStage/rbv/m3": {
+      "value": 12,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://BladeStage/rbv/m2": {
+      "value": -18,
+      "units": "mm",
+      "precision": 3
+    },
+    "geecs://JetStage/dmov/m1": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://JetStage/dmov/m2": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://JetStage/dmov/m3": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://BladeStage/dmov/m2": {
+      "value": 1,
+      "units": "",
+      "precision": 0
+    },
+    "geecs://LaserStatus/present": {
+      "value": 0,
+      "units": "",
+      "precision": 0,
+      "state": "unknown"
+    },
+    "geecs://LaserStatus/energy_mode": {
+      "value": 0,
+      "units": "",
+      "precision": 0,
+      "state": "unknown"
+    }
+  },
+  "targets": [
+    "geecs://PressureControl/target",
+    "geecs://ValveTiming/target",
+    "geecs://JetStage/val/m1",
+    "geecs://JetStage/val/m2",
+    "geecs://JetStage/val/m3",
+    "geecs://BladeStage/val/m2",
+    "geecs://JetTrigger/target",
+    "geecs://JetStage/stop/m1",
+    "geecs://JetStage/stop/m2",
+    "geecs://JetStage/stop/m3",
+    "geecs://BladeStage/stop/m2"
+  ],
+  "cases": [
+    {
+      "name": "Interactive simulation",
+      "channels": {},
+      "echo": {
+        "geecs://PressureControl/target": "geecs://PressureControl/readback",
+        "geecs://ValveTiming/target": "geecs://ValveTiming/readback",
+        "geecs://JetStage/val/m1": "geecs://JetStage/rbv/m1",
+        "geecs://JetStage/val/m2": "geecs://JetStage/rbv/m2",
+        "geecs://JetStage/val/m3": "geecs://JetStage/rbv/m3",
+        "geecs://BladeStage/val/m2": "geecs://BladeStage/rbv/m2",
+        "geecs://JetTrigger/target": "geecs://JetTrigger/readback"
+      }
+    },
+    {
+      "name": "Nominal",
+      "channels": {}
+    },
+    {
+      "name": "Timing readback stale",
+      "channels": {
+        "geecs://ValveTiming/readback": {
+          "value": 0.002,
+          "units": "s",
+          "precision": 6,
+          "state": "stale"
+        }
+      }
+    },
+    {
+      "name": "Blade position unknown",
+      "channels": {
+        "geecs://BladeStage/rbv/m2": {
+          "value": -18,
+          "units": "mm",
+          "precision": 3,
+          "state": "unknown"
+        }
+      }
+    },
+    {
+      "name": "Trigger off",
+      "channels": {
+        "geecs://JetTrigger/readback": {
+          "value": 0.5,
+          "units": "V",
+          "precision": 1
+        }
+      }
+    },
+    {
+      "name": "Jet Z moving",
+      "channels": {
+        "geecs://JetStage/dmov/m3": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Trigger amplitude unknown",
+      "channels": {
+        "geecs://JetTrigger/readback": {
+          "value": 4,
+          "units": "V",
+          "precision": 1,
+          "state": "unknown"
+        }
+      }
+    },
+    {
+      "name": "Nozzle shifted",
+      "channels": {
+        "geecs://JetStage/rbv/m1": {
+          "value": 8.2,
+          "units": "mm",
+          "precision": 3
+        },
+        "geecs://JetStage/rbv/m2": {
+          "value": -6.4,
+          "units": "mm",
+          "precision": 3
+        },
+        "geecs://JetStage/rbv/m3": {
+          "value": 15,
+          "units": "mm",
+          "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Blade retracted",
+      "channels": {
+        "geecs://BladeStage/rbv/m2": {
+          "value": -15,
+          "units": "mm",
+          "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Plume off at zero pressure",
+      "channels": {
+        "geecs://PressureControl/readback": {
+          "value": 0,
+          "units": "V",
+          "precision": 2
+        }
+      }
+    },
+    {
+      "name": "Plume at 1 V",
+      "channels": {
+        "geecs://PressureControl/readback": {
+          "value": 1,
+          "units": "V",
+          "precision": 2
+        }
+      }
+    },
+    {
+      "name": "Plume at 4 V",
+      "channels": {
+        "geecs://PressureControl/readback": {
+          "value": 4,
+          "units": "V",
+          "precision": 2
+        }
+      }
+    },
+    {
+      "name": "Jet +X",
+      "channels": {
+        "geecs://JetStage/rbv/m1": {
+          "value": 7.2,
+          "units": "mm",
+          "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Jet +Y",
+      "channels": {
+        "geecs://JetStage/rbv/m2": {
+          "value": -6.9,
+          "units": "mm",
+          "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Jet +Z",
+      "channels": {
+        "geecs://JetStage/rbv/m3": {
+          "value": 13,
+          "units": "mm",
+          "precision": 3
+        }
+      }
+    },
+    {
+      "name": "Laser absent",
+      "channels": {
+        "geecs://LaserStatus/present": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Laser present · low power",
+      "channels": {
+        "geecs://LaserStatus/present": {
+          "value": 1,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://LaserStatus/energy_mode": {
+          "value": 0,
+          "units": "",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Laser present · 40 mJ",
+      "channels": {
+        "geecs://LaserStatus/present": {
+          "value": 1,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://LaserStatus/energy_mode": {
+          "value": 1,
+          "units": "",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Laser present · 2.5 J",
+      "channels": {
+        "geecs://LaserStatus/present": {
+          "value": 1,
+          "units": "",
+          "precision": 0
+        },
+        "geecs://LaserStatus/energy_mode": {
+          "value": 2,
+          "units": "",
+          "precision": 0
+        }
+      }
+    },
+    {
+      "name": "Laser mode known · presence unknown",
+      "channels": {
+        "geecs://LaserStatus/energy_mode": {
+          "value": 2,
+          "units": "",
+          "precision": 0
+        }
+      }
+    }
+  ]
+}

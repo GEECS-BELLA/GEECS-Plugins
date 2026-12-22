@@ -1025,6 +1025,40 @@ async def test_set_connected_updates_pv_severity_and_count() -> None:
     assert gw.pvdb["test:cagateway:devices_connected"].value in (0, [0])
 
 
+async def test_set_connected_posts_transitions_only() -> None:
+    """A repeated state (a failed reconnect every 30 s) writes neither PV again."""
+    spec = DeviceSpec(
+        name="U_Dev",
+        host="h",
+        port=1,
+        experiment="Test",
+        variables=[VariableSpec(geecs_var="Val")],
+    )
+    gw = GeecsCaGateway(GatewayConfig(devices=[spec]))
+    writes: list[tuple[str, object]] = []
+    for pv in ("test:u_dev:connected", "test:cagateway:devices_connected"):
+        channel = gw.pvdb[pv]
+        original = channel.write
+
+        async def recording(value, *args, _pv=pv, _original=original, **kwargs):
+            writes.append((_pv, value))
+            return await _original(value, *args, **kwargs)
+
+        channel.write = recording
+
+    for state in (True, True, False, False, False, True):
+        await gw._set_connected("U_Dev", state)
+
+    assert writes == [
+        ("test:u_dev:connected", 1),
+        ("test:cagateway:devices_connected", 1),
+        ("test:u_dev:connected", 0),
+        ("test:cagateway:devices_connected", 0),
+        ("test:u_dev:connected", 1),
+        ("test:cagateway:devices_connected", 1),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # UDP timeout budgets + per-device startup fault tolerance
 # ---------------------------------------------------------------------------

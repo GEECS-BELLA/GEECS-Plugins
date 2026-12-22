@@ -344,29 +344,11 @@ class DemoResolver:
         """Where the real resolver would say the file is."""
         return f"scanner_configs/experiments/Demo/setups/{name}.yaml"
 
-    def configs_commit(self) -> str | None:
-        """The demo tree is not a checkout."""
-        return None
-
-    def resolve_operator_policy(self) -> Any:
-        """One hazard rule: the jet pressure of the DAQ device type."""
-        from geecs_schemas import OperatorPolicy
-
-        return OperatorPolicy.model_validate(
-            {"hazards": [{"families": ["DemoDaq"], "roles": ["Jet pressure"]}]}
-        )
-
     def resolve_native_devices(self) -> Any:
         """No native devices in the demo."""
         from geecs_schemas import NativeDevices
 
         return NativeDevices()
-
-    def resolve_panel_devices(self) -> Any:
-        """No panel devices in the demo."""
-        from geecs_schemas import PanelDevices
-
-        return PanelDevices()
 
     @property
     def shot_offsets_path(self) -> Path:
@@ -1093,11 +1075,3 @@ class DemoReadback:
             timestamp=now,
             age_s=0.0,
         )
-
-
-class DemoDeviceTypes:
-    """The demo's DB device types: the jet's DAQ is the one the policy names."""
-
-    def by_device(self) -> dict[str, str]:
-        """``{device: devicetype}``."""
-        return {"U_HP_Daq": "DemoDaq", "U_S1H": "Magnet", "U_148_PLC": "PLC"}

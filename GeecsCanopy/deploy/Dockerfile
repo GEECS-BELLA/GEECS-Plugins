@@ -15,6 +15,6 @@ COPY GeecsCanopy /src/GeecsCanopy
 RUN pip --python /app/.venv/bin/python install --no-cache-dir --no-deps \
         /src/GEECS-Core /src/GEECS-Schemas /src/GeecsCanopy \
     && pip --python /app/.venv/bin/python install --no-cache-dir \
-        mysql-connector-python==9.7.0 gest-api==0.1 \
+        mysql-connector-python==9.7.0 gest-api==0.1 jsonschema==4.26.0 \
     && rm -rf /src
 USER appuser

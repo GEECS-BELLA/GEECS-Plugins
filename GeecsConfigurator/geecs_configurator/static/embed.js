@@ -13,6 +13,10 @@
  *     id,          // the document id ("name.yaml", or "HTU/name.yaml" in a nested tree); a bare name is
  *                  //   the kind's one document with that stem, in any folder (two: refused, named)
  *     fields,      // optional: the top-level fields drawn; every other field is kept exactly as stored
+ *     edits,       // optional: {field: {name: value}}, filled into the stored document's fields before the form is
+ *                  //   drawn, unsaved and listed above it: what a host runs with and offers to keep
+ *     running,     // optional, beside edits and of its shape: everything the host runs with. Filled in only where
+ *                  //   the stored document says another value (it changed since the host read it)
  *     operator,    // the operator's name, or a function returning it: the host's own identity, required to save
  *     preview,     // optional: function (document) — the host's Preview button. Returning a promise of an
  *                  //   Element (or text) shows it in the drawer under the buttons; a rejection shows its message.
@@ -341,6 +345,21 @@
     fields.forEach(function (f) { if (f in edited) o[f] = edited[f]; else delete o[f]; });
     return o;
   }
+  // A document with a host's edits filled in ({field: {name: value}}), and each that differs in words; of
+  // `running`, only what the document says otherwise.
+  function filled(doc, edits, running) {
+    var o = JSON.parse(JSON.stringify(doc)), said = [], all = Object.assign({}, running);
+    Object.keys(edits || {}).forEach(function (f) { all[f] = Object.assign({}, all[f], edits[f]); });
+    Object.keys(all).forEach(function (f) {
+      Object.keys(all[f]).forEach(function (k) {
+        var was = (o[f] || {})[k], now = all[f][k];
+        if (JSON.stringify(was) === JSON.stringify(now) || (was === undefined && !(k in ((edits || {})[f] || {})))) return;
+        o[f] = Object.assign({}, o[f]); o[f][k] = now;
+        said.push(f + "." + k + " " + (was === undefined ? "(not set)" : JSON.stringify(was)) + " → " + JSON.stringify(now));
+      });
+    });
+    return { document: o, said: said };
+  }
   // A bare name's document among the kind's ids: the one whose file stem it is, in any folder.
   function byStem(ids, name) {
     var hits = ids.filter(function (i) { var leaf = i.split("/").pop(); return leaf === name + ".yaml" || leaf === name + ".yml"; });
@@ -351,7 +370,7 @@
   function open(opts) {
     if (!opts || opts.api == null || !opts.kind || !opts.id) throw new Error("GeecsConfigurator.open needs api, kind and id");
     var base = String(opts.api).replace(/\/$/, ""), query = "?experiment=" + encodeURIComponent(opts.experiment || "");
-    var d = drawer(), host = bodyEl, key = JSON.stringify([base, opts.kind, opts.experiment || "", opts.id, opts.fields || null, opts.draft ? "new" : ""]);
+    var d = drawer(), host = bodyEl, key = JSON.stringify([base, opts.kind, opts.experiment || "", opts.id, opts.fields || null, opts.draft ? "new" : "", opts.edits || null, opts.running || null]);
     // the same document again: the drawer as it was left, the edit in it kept
     if (current && current.key === key) { show(d); return current.handle; }
     var call = caller(base);
@@ -464,8 +483,9 @@
       schema = got[0].body; stored = got[1].body.document; etag = got[1].body.etag;
       info = (got[2].body || []).filter(function (k) { return k.kind === opts.kind; })[0] || { dry_run: "none" };
       titleEl.textContent = opts.kind + " · " + docId + (isNew ? " (new)" : "");
-      var formHost = el("div", { class: "group" }), readOnly = !!got[1].body.read_only;
-      form = GeecsForm.mount(formHost, { schema: limit(schema, fields), value: pick(stored, fields), readOnly: readOnly, onChange: edited });
+      var formHost = el("div", { class: "group" }), readOnly = !!got[1].body.read_only, start = filled(stored, opts.edits, opts.running);
+      var filledIn = start.said.length ? banner("Filled in, not saved yet: " + start.said.join("; ") + ".") : opts.edits ? banner("The stored document already says this.") : null;
+      form = GeecsForm.mount(formHost, { schema: limit(schema, fields), value: pick(start.document, fields), readOnly: readOnly, onChange: edited });
       var tools = el("div", { class: "row end" }), saveBtn = null;
       if (opts.toolbar) tools.appendChild(opts.toolbar);
       if (!isNew) tools.appendChild(el("a", { class: "btn ghost", href: base + "/" + query + "&kind=" + encodeURIComponent(opts.kind) + "&id=" + encodeURIComponent(docId), target: "_blank", rel: "noopener" }, "Open in the configurator"));
@@ -500,6 +520,10 @@
           saved: function (b, doc) {
             etag = b.etag;
             if (b.outcome === "committed") stored = doc;
+            if (filledIn && b.outcome === "committed") {  // saved: said no more, and opened again it is read again
+              if (filledIn.parentNode) filledIn.parentNode.removeChild(filledIn);
+              if (!edited_since(doc)) self.key = null;
+            }
             // ("nothing to do" on a create: main already holds these bytes, so the file is there too)
             var created = isNew && b.outcome !== "proposed", later = edited_since(doc);
             if (created) { isNew = false; stored = doc; }
@@ -553,7 +577,8 @@
       }
       fresh = isNew ? banner("New: nothing is written until Save, which creates " + docId + " (its dry run, its tier, its name unique)." + (opts.source && opts.source !== "portal" ? " Drafted from " + opts.source + "." : ""), opts.source && opts.source !== "portal" ? "stale" : null) : null;
       fill(host, [fresh, readOnly ? banner("Read-only here: " + (got[1].body.path || docId) + " is not saved from this configurator.", "denied") : null,
-        fields ? el("p", { class: "dim" }, "Showing " + fields.join(", ") + "; the rest of the document is kept as it is.") : null, tools, more, status, previewBox, formHost]);
+        fields ? el("p", { class: "dim" }, "Showing " + fields.join(", ") + "; the rest of the document is kept as it is.") : null,
+        filledIn, tools, more, status, previewBox, formHost]);
       if (opts.note) fill(status, [banner(opts.note)]);
     }).catch(function (e) {
       if (!open_()) return;  // another document was opened meanwhile
@@ -693,4 +718,5 @@
   out.limit = limit;
   out.merge = merge;
   out.byStem = byStem;
+  out.filled = filled;
 })(typeof module === "object" && module.exports ? module.exports : (window.GeecsConfigurator = {}));

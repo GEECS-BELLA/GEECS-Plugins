@@ -27,6 +27,8 @@ python = ">=3.11,<3.13"
 # The whole point of this package is to be importable from anywhere —
 # engine, GUI, scripts, docs tooling — GEST adds only Pydantic.
 pydantic = "^2.0"
+# Evaluate the pinned upstream Canopy Screen IR schema.
+jsonschema = ">=4.18,<5"
 gest-api = ">=0.1,<0.2"
 
 [tool.poetry.group.dev.dependencies]

@@ -16,7 +16,7 @@ if not exist "%config_file%" (
     echo Generating new config file with default values...
     echo [Paths] > "%config_file%"
     echo geecs_data = C:\GEECS\user data\ >> "%config_file%"
-    echo conda_xopt = C:\Users\loasis.LOASIS\AppData\Local\anaconda3\envs\Xopt-GEECS >> "%config_file%"
+    echo conda_xopt = %USERPROFILE%\AppData\Local\anaconda3\envs\Xopt-GEECS >> "%config_file%"
     echo. >> "%config_file%"
     echo [Experiment] >> "%config_file%"
     echo expt = Undulator >> "%config_file%"

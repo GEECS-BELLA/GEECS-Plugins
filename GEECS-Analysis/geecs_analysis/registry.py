@@ -32,6 +32,26 @@ class StepSpec(SpecModel):
     """Base of processing declarations."""
 
 
+@dataclass(frozen=True)
+class Curve:
+    """One of a measure's extras as a live host serves it: its size, its unit and its axes, known before any frame.
+
+    ``shape`` is the extra's (a trace: rows, columns) and the most it may
+    hold; ``axes`` are ``(label, unit)``, one per dimension, the frame's own.
+    """
+
+    shape: tuple[int, ...]
+    unit: str
+    axes: tuple[tuple[str, str], ...]
+
+    def __post_init__(self) -> None:
+        """An axis per dimension, and something to hold."""
+        if len(self.axes) != len(self.shape) or not self.shape or min(self.shape) < 1:
+            raise ValueError(
+                "a curve has one axis per dimension, each of one point or more"
+            )
+
+
 class MeasureSpec(SpecModel):
     """Base of measurement declarations with numpy-free scalar discovery."""
 
@@ -44,6 +64,10 @@ class MeasureSpec(SpecModel):
     def emitted_scalars(self) -> frozenset[str]:
         """Return every key this measure can emit for the configured options."""
         raise NotImplementedError
+
+    def emitted_curves(self) -> Mapping[str, Curve]:
+        """The extras a live host serves beside the scalars, by name, in order; none unless the measure says so."""
+        return {}
 
 
 SpecT = TypeVar("SpecT", bound=StepSpec)

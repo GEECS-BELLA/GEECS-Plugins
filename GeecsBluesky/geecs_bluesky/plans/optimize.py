@@ -27,6 +27,7 @@ from bluesky.protocols import Movable, Readable
 from bluesky.utils import Msg
 from geecs_bluesky.devices.ca._view import owner_of
 from geecs_bluesky.devices.native import refuse_native_detectors
+from geecs_bluesky.devices.native_setpoint import NativeSetpoint
 from geecs_bluesky.native_scope import NOT_OPTIMIZE
 from geecs_bluesky.exceptions import GeecsConfigurationError, GeecsNoCatalogError
 from geecs_bluesky.optimization.events import (
@@ -302,13 +303,48 @@ def _stops(driver: Any, iteration: int, iterations: int) -> bool:
     return driver.done
 
 
+def _finish_moves(
+    movables: Mapping[str, Any],
+    best: Mapping[str, float] | None,
+    initial: Mapping[str, float],
+) -> list[Any]:
+    """``on_finish: best``'s moves: to the best point, else back to the start.
+
+    With no best, an open-loop settable keeps its last command: its start is
+    the record, which an IOC restart can leave reading 0 while the hardware
+    holds its output.  A relative pseudo is never moved (unstage restores it).
+    """
+    held = (
+        []
+        if best
+        else [
+            name
+            for name, obj in movables.items()
+            if isinstance(obj, NativeSetpoint) and obj.open_loop
+        ]
+    )
+    if held:
+        logger.warning(
+            "optimize: no best point; open loop %s left at its last command, "
+            "not restored to the unconfirmed start",
+            ", ".join(held),
+        )
+    target = best or initial
+    return [
+        item
+        for name, obj in movables.items()
+        if not getattr(obj, "relative", False) and name not in held
+        for item in (obj, target[name])
+    ]
+
+
 def _finish(
     driver: Any,
     movables: Mapping[str, Any],
     initial: Mapping[str, float],
     on_finish: str,
 ) -> Generator[Msg, Any, None]:
-    """Move to the best point (or back to the start when there is none) on ``best``."""
+    """On ``best``, make :func:`_finish_moves`; say when the search ended with no recommendation."""
     best = driver.best
     if driver.status is not None and best is None:
         logger.warning(
@@ -318,13 +354,7 @@ def _finish(
         )
     if on_finish != "best":
         return
-    target = best or initial
-    moves = [
-        item
-        for name, obj in movables.items()
-        if not getattr(obj, "relative", False)
-        for item in (obj, target[name])
-    ]
+    moves = _finish_moves(movables, best, initial)
     if moves:
         yield from bps.mv(*moves)
 

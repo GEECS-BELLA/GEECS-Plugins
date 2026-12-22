@@ -33,7 +33,7 @@ from typing import Sequence
 import numpy as np
 from numpy.typing import NDArray
 
-from geecs_analysis.algorithms.shg_frog import (
+from geecs_analysis.algorithms.frog_ptycho import (
     C_LIGHT,
     frequency_grid,
     frog_error,
@@ -333,7 +333,7 @@ def scan_model(
     """The fixed parts of a fit on an ``n``-point grid of step ``dt_fs``.
 
     ``spectrum`` is the fundamental intensity already on that grid
-    (:func:`geecs_analysis.algorithms.shg_frog.spectrum_on_grid`).
+    (:func:`geecs_analysis.algorithms.frog_ptycho.spectrum_on_grid`).
     """
     amplitude = np.sqrt(np.clip(np.asarray(spectrum, dtype=float), 0.0, None))
     if amplitude.shape != (n,):

@@ -118,13 +118,38 @@
   // and while either value is unread; then "differs" while the measured value sits outside the tolerance of
   // the setpoint, "agrees" once within it (the page then disarms); "none" when unarmed.
   const SETTLE_MS = 1000;
+  const finite = (x) => typeof x === "number" && Number.isFinite(x);
+  // The one comparison of a setpoint and its measured value: outside the tolerance by more than the float error
+  // of "one unit in the last digit". Both numbers and the tolerance known; null tolerance is never judged here.
+  const outside = (sp, mv, tol) => Math.abs(sp - mv) - tol > 1e-9 * Math.max(1, Math.abs(sp), Math.abs(mv));
   function mark({ armedAt, now, isDone, sp, mv, tol }) {
     if (typeof armedAt !== "number") return "none";
     if (now - armedAt < SETTLE_MS || isDone === false) return "waiting";
-    const num = (x) => typeof x === "number" && Number.isFinite(x);
-    if (!num(sp) || !num(mv) || tol === null) return "waiting";
-    const slack = 1e-9 * Math.max(1, Math.abs(sp), Math.abs(mv)); // the float error of "one unit in the last digit"
-    return Math.abs(sp - mv) - tol > slack ? "differs" : "agrees";
+    if (!finite(sp) || !finite(mv) || tol === null) return "waiting";
+    return outside(sp, mv, tol) ? "differs" : "agrees";
+  }
+
+  // A compact rail's setpoint field (the camera page, issue 1589): its set and now out of sight while they agree,
+  // shown once they have disagreed for HOLD_MS (a move in flight, a value the device clamps). They disagree when
+  // the field has a setpoint of its own (`set`) and both are read: numbers outside the tolerance (`outside`, as
+  // mark judges them; a null tolerance, tolerance()'s "not known", judges nothing), else text by its words.
+  const HOLD_MS = 500;
+  function disagree(sp, mv, tol, set) {
+    if (!set || sp === undefined || sp === null || mv === undefined || mv === null) return false;
+    if (finite(sp) && finite(mv)) return tol !== null && finite(tol) && outside(sp, mv, tol);
+    return String(sp) !== String(mv);
+  }
+  // The held disagreement: `since` (ms) the first poll that saw it, null while they agree; `show` once it has held.
+  function heldApart(since, apart, now, hold = HOLD_MS) {
+    const from = apart ? (typeof since === "number" ? since : now) : null;
+    return { since: from, show: from !== null && now - from >= hold };
+  }
+  // A compact rail field: struck through while any value it shows wears a kit state other than `ok` under the
+  // module's word for it (stale, not answering, unreachable, error, off, unknown); `why` names each
+  // [name, word] pair struck, for the label's tooltip. The words are the module's: nothing is judged here.
+  function deadField(lines, kit) {
+    const bad = lines.filter(([, word]) => (kit[word] || "unknown") !== "ok");
+    return { dead: bad.length > 0, why: bad.map(([name, word]) => (name ? `${name}: ${word || "unknown"}` : word || "unknown")).join(" · ") };
   }
 
   // A setpoint field's mark state: "none" unarmed, or where the setpoint and the measured value are one record
@@ -150,12 +175,14 @@
 
   // The roles the module judges `error` on one axis (none named: every role), by label: a pane's alarm line.
   // camera_rules.js's `alarms` over the axis' roles: one rule for every page's alarm line.
-  function alarmed(view, axis) {
+  // `shared`: a per-axis device's own records alone (the block above its axis panes), which carry no axis.
+  function alarmed(view, axis, shared) {
+    if (shared && view && view.ok) return C.alarms({ ...view, roles: Object.fromEntries(Object.entries(view.roles).filter(([, e]) => e.shared)) });
     if (axis === undefined || axis === null || !view || !view.ok) return C.alarms(view);
     return C.alarms({ ...view, roles: Object.fromEntries(Object.entries(view.roles).filter(([, e]) => e.axis === axis)) });
   }
 
-  Object.assign(rules, { pickerOptions, recovered, pickerNote, watched, rowWord, units, deviceView, header, presentRole, hidden, sources, fieldText, accepted, keepsDraft, tolerance, done, SETTLE_MS, mark, settleMark, disarms, writeValue, commitKey, tweakList, alarmed });
+  Object.assign(rules, { pickerOptions, recovered, pickerNote, watched, rowWord, units, deviceView, header, presentRole, hidden, sources, fieldText, accepted, keepsDraft, tolerance, done, SETTLE_MS, mark, HOLD_MS, disagree, heldApart, deadField, settleMark, disarms, writeValue, commitKey, tweakList, alarmed });
 })(
   typeof module === "object" ? module.exports : (window.GeecsDeviceRules = {}),
   typeof module === "object" ? require("./screen_rules.js") : window.GeecsScreenRules,

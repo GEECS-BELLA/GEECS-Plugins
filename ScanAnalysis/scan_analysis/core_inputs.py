@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import Mapping
+from typing import Iterable, Mapping
 
 import numpy as np
 from geecs_analysis.engine.compiled import (
@@ -26,10 +26,11 @@ from geecs_analysis.steps.background_frame import BackgroundFrameSpec
 from geecs_data_utils.config_roots import scan_analysis_config
 from geecs_data_utils.frames import Frame
 from geecs_data_utils.io.images import read_imaq_image
+from geecs_data_utils.io.scan_stack import ShotRef, find_stack_file, read_sensor_origin
 from geecs_data_utils.io.tables import read_table
 from geecs_data_utils.tables import Table
 
-from scan_analysis.core_services import services_for
+from scan_analysis.core_services import check_sources, services_for
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +183,11 @@ def prepare_recipe(
     surveys, a ``frog_compressor`` summary's spectrum) are read here, a relative path against the analysis-configs
     root (``config_roots.scan_analysis_config``); a table that cannot be
     read fails the preparation — there is no fallback.
+
+    A camera recipe with ``input.sensor_offset`` comes back unplaced
+    (``frame_origin`` None): the origin belongs to the frames actually read,
+    which the caller binds with :func:`sensor_placed` once it has resolved
+    them (``core_scan.prepare_scan``; a preview, from the frame's source).
     """
     recipe = compile_document(document, allow_file_backgrounds=True)
     service = measure_definition(recipe.analysis.measure).service
@@ -238,12 +244,97 @@ def prepare_recipe(
         )
     tables = {request.key: load_table(request.path) for request in recipe.tables}
     inputs.update(tables)
-    inputs.update(services_for(recipe.analysis.measure, data_dir=data_dir))
+    services_built = services_for(recipe.analysis.measure, data_dir=data_dir)
+    inputs.update(services_built)
+    _check_scan_sources(document, recipe, services_built, data_dir)
     return PreparedRecipe(
         recipe,
         bind_inputs(recipe.analysis.steps, inputs, measure=recipe.analysis.measure),
         MappingProxyType(tables),
     )
+
+
+def _check_scan_sources(document, recipe, services_built, data_dir) -> None:
+    """Let the measure's service refuse the scans its bound frames came from."""
+    from scan_analysis.core_backgrounds import background_cache_path
+    from scan_analysis.core_recipe import scan_recipe
+
+    if not services_built or not recipe.scan_backgrounds:
+        return
+    # Every scan input has a data_dir by now (ScanContextRequired otherwise).
+    device = scan_recipe(document).device
+    (service,) = services_built.values()
+    folders = {
+        background_cache_path(request, Path(data_dir), device)[0]
+        for request in recipe.scan_backgrounds
+    }
+    check_sources(recipe.analysis.measure, service, sorted(folders))
+
+
+class SensorOriginUnknown(UnsupportedRecipe):
+    """A ``sensor_offset`` recipe's frames have no known place on the sensor.
+
+    The frames' source decides it (:func:`sensor_placed`): with no source
+    named, or per-shot files beside a capture stack, the recipe is refused
+    rather than run in coordinates it cannot vouch for.
+    """
+
+
+def sensor_placed(recipe: CompiledRecipe, sources: Iterable[Path]) -> CompiledRecipe:
+    """The recipe placed at the sensor position of the frames it will read.
+
+    Only for a ``sensor_offset`` recipe (compiled unplaced); any other is
+    returned as it is. *sources* are the inputs actually selected: a run's
+    resolved references, a preview's frame source(s). The origin is theirs:
+
+    - frames of a capture stack (``ShotRef``): the offset that stack
+      records (``read_sensor_origin``; a binned or reversed stack is
+      refused), one stack only;
+    - per-shot files in a folder with no capture stack: ``(0, 0)``, files
+      recording no offset (the LabVIEW-era frames);
+    - per-shot files beside a capture stack (the run fell back to them,
+      the stack joining no shot): refused. The stack's offset does not
+      describe them and nothing records theirs.
+
+    No source (a context-free preview, or a caller that does not say where
+    its frames came from) is refused too (:class:`SensorOriginUnknown`).
+    """
+    if not recipe.sensor_offset:
+        return recipe
+    sources = list(sources)
+    if not sources:
+        raise SensorOriginUnknown(
+            "this recipe reads frames at their sensor offset (input.sensor_offset): "
+            "the frames' source (their capture stack) must be given, and none was"
+        )
+    stacks = {Path(str(source)) for source in sources if isinstance(source, ShotRef)}
+    files = [Path(source) for source in sources if not isinstance(source, ShotRef)]
+    if stacks and files:
+        raise SensorOriginUnknown(
+            "input.sensor_offset: the frames come from a capture stack and from "
+            "per-shot files at once; their sensor positions cannot be one origin"
+        )
+    if len(stacks) > 1:
+        raise SensorOriginUnknown(
+            f"input.sensor_offset: the frames come from {len(stacks)} capture stacks"
+        )
+    if stacks:
+        (stack,) = stacks
+        origin = read_sensor_origin(stack)
+    else:
+        beside = sorted(
+            {str(found) for f in files if (found := find_stack_file(f.parent))}
+        )
+        if beside:
+            raise SensorOriginUnknown(
+                "input.sensor_offset: the frames are per-shot files, but their folder "
+                f"holds a capture stack ({beside[0]}) that joined none of these shots: "
+                "the stack's offset does not describe the files and nothing records "
+                "theirs"
+            )
+        origin = (0, 0)
+    logger.debug("frames at sensor origin %s (row, column)", origin)
+    return replace(recipe, frame_origin=origin)
 
 
 def load_table(path: str) -> Table:

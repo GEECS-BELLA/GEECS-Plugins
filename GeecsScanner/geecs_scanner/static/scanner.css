@@ -40,15 +40,10 @@
 
 .kit .devtable .rm{opacity:.35}
 .kit .devtable tr:hover .rm, .kit .devtable .rm:focus-visible{opacity:1}
-.kit .steps{margin:0;padding:0 0 0 1.6em;font-size:12px;line-height:1.6}
-.kit .steps li{margin:0}
-.kit .steps li .from{color:var(--muted);margin-left:6px}
-.kit .steps li.write{color:var(--ink)}
 .kit #preset-yaml{font-size:11.5px;line-height:1.5;white-space:pre}
 /* The three side-by-side panels stretch to one height; the footer stays at the bottom. */
 .kit .trio > .panel{display:flex;flex-direction:column}
 .kit .trio > .panel > .body{flex:1}
-.kit .steps li.prob{color:var(--warn)}
 .kit .rail h4 a{color:inherit}
 
 /* New scan: the fields every scan type needs, then a hairline, then the part

@@ -1,7 +1,9 @@
-"""Setups on the surface: capture from live readbacks, the diff against them, the apply through the scanner.
+"""Setups on the surface: capture from live readbacks and the diff against them, both read-only.
 
-All three are the scanner's, reached over HTTP (``apply.ScannerClient``);
-this module adds no rule of its own:
+Both are the scanner's, reached over HTTP (``apply.ScannerClient``);
+this module adds no rule of its own, and applies nothing: a setup is
+applied from the Control Room's setups page, through Canopy's device
+module, which the page links to (``GEECS_CONFIGURATOR_CONTROL_ROOM_URL``).
 
 - **Capture reads, never writes.** It asks the experiment's scanner for one
   readback per ``Device:Variable`` (``GET /api/readback``, the path the
@@ -13,13 +15,9 @@ this module adds no rule of its own:
   the one save route (``PUT /api/documents/setup/<name>.yaml`` with
   ``create``), which makes the operator the author, judges the tier and
   refuses a path this box does not own.
-- **The diff and the apply are relayed**, status and body as the scanner
-  answered them: ``GET /api/setups/{name}/diff`` and
-  ``POST /api/setups/{name}/apply``. The apply's ``acknowledged`` goes as
-  the page sent it; the scanner asks its questions (the setup's writes,
-  each hazard confirm, every check bound to the setup's digest) and this
-  service never answers one. An experiment this box does not own is never
-  reached (403), as no save of it is made here.
+- **The diff is relayed**, status and body as the scanner answered it:
+  ``GET /api/setups/{name}/diff``, each ``set`` step's readback, nothing
+  written.
 """
 
 from __future__ import annotations
@@ -78,20 +76,14 @@ def _scanner(request: Request, experiment: str | None) -> tuple[str, ScannerClie
 
 
 def applies_for(settings: Settings, experiment: str) -> bool:
-    """Whether this box applies ``experiment``'s setups: one it owns (``GEECS_CONFIGURATOR_EXPERIMENTS``).
+    """Whether this box's Control Room applies ``experiment``'s setups: one it owns (``GEECS_CONFIGURATOR_EXPERIMENTS``).
 
-    A box that names what it owns applies only those, whether or not its
-    commit path is on; a read-only box naming nothing (the commit path
-    refuses to start so) applies through the scanners its site names alone.
+    A box that names what it owns links only those to its Control Room,
+    whether or not its commit path is on; a read-only box naming nothing
+    (the commit path refuses to start so) links every experiment it shows.
     """
     owned = settings.ownership.experiments
     return experiment in owned if owned else not settings.commits
-
-
-def _owned(request: Request, experiment: str) -> None:
-    """403 for an experiment this box does not apply (:func:`applies_for`), before the scanner is asked."""
-    if not applies_for(request.app.state.settings, experiment):
-        raise HTTPException(403, f"{experiment} is not this services box's: its setups are applied from the box that owns it")  # fmt: skip
 
 
 def _read(
@@ -174,21 +166,6 @@ def settables(request: Request, experiment: str | None = None) -> JSONResponse:
 def setup_diff(request: Request, name: str, experiment: str | None = None) -> JSONResponse:  # fmt: skip
     """The committed setup's writes against the live readbacks: the scanner's diff, as it answered."""
     return _relay(_scanner(request, experiment)[1], "GET", f"/api/setups/{_quoted(name)}/diff")  # fmt: skip
-
-
-class ApplyIn(BaseModel):
-    """The operator, and the checks they acknowledged in the page's dialog (sent on as given)."""
-
-    operator: str = ""
-    acknowledged: list[str] = []
-
-
-@router.post("/setups/{name}/apply")
-def setup_apply(request: Request, name: str, body: ApplyIn, experiment: str | None = None) -> JSONResponse:  # fmt: skip
-    """Queue the committed setup through the scanner: its questions come back (409) until the operator acknowledged each."""
-    exp, scanner = _scanner(request, experiment)
-    _owned(request, exp)
-    return _relay(scanner, "POST", f"/api/setups/{_quoted(name)}/apply", body.model_dump())  # fmt: skip
 
 
 def _quoted(name: str) -> str:

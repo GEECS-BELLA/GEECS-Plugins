@@ -1,12 +1,26 @@
-# Web Services
+# Operator surfaces
 
-Six pages in a browser cover the day-to-day work at the beamline: watch
-and set the devices, run a scan, look at what it recorded, write down
-what happened, and change the configuration. Nothing is
-installed on an operator machine. Each is a service on a fleet host,
-on its own port, so each gets its own bookmark:
-`http://<worker-host>:<port>/`. The host and the units behind each
-service are on the [fleet map](../platform/fleet_map.md).
+Everything an operator uses at the beamline is a page in a browser;
+nothing is installed on an operator machine, which trusts the site's
+certificate authority once (below). The pages are of two kinds.
+
+**Applications** are workflows over records, files and queues: run a
+scan, look at what it recorded, write down what happened, change the
+configuration, watch the interlocks. Each is its own FastAPI service on a
+fleet host, on its own port, styled by the shared GeecsWebTheme kit, so
+each gets its own bookmark: `http://<worker-host>:<port>/`.
+
+**Control views** watch and set devices: live PVs with a designed layout.
+They are drawn over Canopy, whose GEECS device module is the one path for
+an operator's write (policy, hazard confirm, run lock, limits, journal).
+The [Control Room](control_room.md) is the experiment's home, launcher
+and device pages; new control screens are
+[Screen IR documents](screens.md) drawn by GeecsScreens in Canopy's
+viewer, the preferred route for a new operator interface. Applications
+are not being replaced by screens.
+
+The host and the units behind each service are on the
+[fleet map](../platform/fleet_map.md).
 
 Where the site runs a **front door**, the same pages also have names
 under one `https://` address, and the pages link to each other by name:
@@ -14,16 +28,28 @@ under one `https://` address, and the pages link to each other by name:
 | Page | Address |
 |---|---|
 | Control Room | `https://<name>/` |
+| Canopy screens, transport rail | `https://<name>/canopy/screens/operator.html?screen=<screen>`, `/canopy/screens/transport.html` (opened from the Control Room) |
 | Scanner, Logbook | `https://<name>/<experiment>/scanner`, `/<experiment>/logbook` (the experiment in lowercase) |
 | Data Portal, Configurator | `https://<name>/portal`, `/config` |
 
 `<name>` is your site's. The port addresses keep working. A browser
 warns on the name until the site's certificate authority is trusted on
-that machine, a one-time step your site's runbook describes. The setup
-is in the [Site Profile](../platform/site_profile.md#a-front-door).
+that machine, a one-time step your site's runbook describes (at the
+GEECS-BELLA sites, the facility repo geecs-epics' workstation runbook,
+`runbooks/workstation.md` in its docs). The same
+authority signs each camera host's frame relay, which the page of a
+camera configured with a relay, and the camera wall, fetch frames from
+directly. A frame request cannot
+be clicked through a warning, so on a machine that does not trust it the
+pages load but **the camera images stay blank**. Trusting it once covers
+the relays too. The setup is in the
+[Site Profile](../platform/site_profile.md#a-front-door).
 
-Every page's header carries a **Docs** link back to its page here, except
-the Configurator's, which does not have one yet.
+Every service's header, the Control Room's included, carries a **Docs**
+link back to its page here, except the Configurator's, which does not
+have one yet.
+
+## Applications
 
 <div class="grid cards" markdown>
 
@@ -57,16 +83,6 @@ the Configurator's, which does not have one yet.
 
     [:octicons-arrow-right-24: Logbook](logbook.md)
 
--   :material-monitor-dashboard:{ .lg .middle } **Control Room** · port 8700
-
-    ---
-
-    Watch and set the devices. The experiment's home (what is running,
-    what is not live or in alarm, the baseline), the device screens, action
-    buttons, and presets to save, compare and restore.
-
-    [:octicons-arrow-right-24: Control Room](control_room.md)
-
 -   :material-file-cog:{ .lg .middle } **Configurator** · port 8800
 
     ---
@@ -77,7 +93,7 @@ the Configurator's, which does not have one yet.
 
     [:octicons-arrow-right-24: Configurator](configurator.md)
 
--   :material-shield-alert:{ .lg .middle } **Interlocks** · port 8600
+-   :material-shield-alert:{ .lg .middle } **Interlocks** · port 8650
 
     ---
 
@@ -89,7 +105,45 @@ the Configurator's, which does not have one yet.
 
 </div>
 
-The ports are the reference deployment's defaults; a site can move them.
+## Control views
+
+<div class="grid cards" markdown>
+
+-   :material-monitor-dashboard:{ .lg .middle } **Control Room** · port 8700
+
+    ---
+
+    Watch and set the devices. The experiment's home (what is running,
+    what is not live or in alarm, the baseline), the device screens, action
+    buttons, and presets to save, compare and restore.
+
+    [:octicons-arrow-right-24: Control Room](control_room.md)
+
+-   :material-vector-square:{ .lg .middle } **Operator screens** · in Canopy
+
+    ---
+
+    Designed control screens (Screen IR) drawn by GeecsScreens in
+    Canopy's viewer, opened from the Control Room's launcher; the
+    preferred route for a new operator interface.
+
+    [:octicons-arrow-right-24: Operator screens](screens.md)
+
+-   :material-pencil-ruler:{ .lg .middle } **Authoring screens and policy**
+
+    ---
+
+    The files behind the control views: screens, the home's launcher,
+    setups behind buttons, and who may write what.
+
+    [:octicons-arrow-right-24: Authoring](../geecs_canopy/authoring.md)
+
+</div>
+
+The ports are the reference deployment's; a site can move them (the
+Interlocks page defaults to 8600, but a box that runs Canopy uses 8600
+for Canopy).
+
 The services talk to each other only through links (the Control Room's
 launcher links to the others): the portal's
 run page links to that scan in the logbook, and the portal's Plot tab can

@@ -62,6 +62,8 @@ from geecs_schemas import (
     PanelDevice,
     PanelDevices,
     Role,
+    role_pv,
+    role_places,
 )
 
 from geecs_archiver.archive_set import ArchiveCandidate, Kind
@@ -89,13 +91,13 @@ def default_archive_roles(family: FamilyFile) -> set[str]:
     """The roles §10's per-kind rule archives, for a family whose file marks none.
 
     A motor: ``.RBV``, ``.VAL``, ``.DMOV`` and the limit switches.  A
-    setpoint device: its readbacks, setpoints and bits.  A detector (camera
+    setpoint device or a sensor: its readbacks, setpoints and bits.  A detector (camera
     or scope): its settings' readbacks (the ``_RBV`` beside a written
     record) and the run lock.
     """
     if family.kind == "epics_motor":
         return {r.name for r in family.roles if r.suffix in _MOTOR_DEFAULT_SUFFIXES}
-    if family.kind == "setpoint_device":
+    if family.kind in ("setpoint_device", "sensor"):
         return {
             r.name for r in family.roles if r.type in ("readback", "setpoint", "bit")
         }
@@ -203,8 +205,8 @@ def _registry_device(
             f"panel_devices.yaml {entry.family!r} (one family per device)"
         )
     family = families.get(template)
-    if family is None or family.kind != native.kind:
-        return f"{name}: no family {template!r} of kind {native.kind!r}"
+    if family is None or not native.accepts_family_kind(family.kind):
+        return f"{name}: no family {template!r} of a kind a {native.kind!r} entry takes"
     derived = native_device_prefix(experiment, name)
     if entry is not None and entry.prefix not in (None, derived):
         return (
@@ -269,24 +271,26 @@ def _devices(
 def _device_candidates(
     device: _Device, policy: ArchivePolicy
 ) -> list[ArchiveCandidate]:
-    """One device's candidates: its archived roles (per axis), then its kind's liveness record."""
+    """One device's candidates: its archived roles (per axis, a shared role once at the prefix), then its kind's liveness record."""
     family = device.family
-    axes = device.axes if family.per_axis else ("",)
+    axes = device.axes if family.per_axis else ()
     out: list[ArchiveCandidate] = []
+    # in role order, each role at every place it is served: a per-axis family's
+    # shared role is the device's one record, archived once and named with no axis
     for role in archived_roles(family, device.entry):
         kind = role_kind(role)
         if kind == "setpoint" and not policy.include_setpoints:
             continue
         out.extend(
             ArchiveCandidate(
-                device.prefix + axis + role.suffix,
+                role_pv(device.prefix, axis, role),
                 device.name,
                 f"{axis}:{role.name}" if axis else role.name,
                 kind,
                 role_dtype(role),
                 "registry",
             )
-            for axis in axes
+            for axis, _ in role_places([role], axes)
         )
     if policy.include_status:
         out.extend(

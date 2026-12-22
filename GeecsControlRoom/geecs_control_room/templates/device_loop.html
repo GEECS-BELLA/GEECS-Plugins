@@ -1,0 +1,144 @@
+{#
+  The loop page (GeecsControlRoom/CLAUDE.md § "The loop page"): a feedback
+  loop on one screen, with nothing below the fold. Across the top, the mode
+  and what the loop says of itself (the mode it took, its state, the reason
+  and why). On the left the picture: where the loop's panel row names a
+  `camera`, that camera's raw frame with the loop's measured position and
+  target on it (loop_frame.js); else the trends. On the right, tabs for what
+  the operator is doing: Operate (the error, the position against the
+  target, use current, accept, the family's first trend) and Controller (the
+  tuning, the travel limits, the actuator, the counters, the other trends).
+  With no picture the trends are the left column, all of them. The rows are
+  the loop contract's roles by name (a feedback_loop family serves them); a
+  role a device lacks is a row not drawn.
+  Every control and reading is _panel.html's own (`control`, a `[data-ro]`
+  reading), carrying its role and axis, inside #settables: device_rail.js
+  fills, enables and writes them as on every device page, so the layout is
+  this file's alone and the write path is the settables page's. An axis is a
+  column, not a pane. Every reading carries the module's word (shown when it
+  is not `live`), and one line lists every role the module calls an error.
+  A role the device lacks (a row's `omit`, an older family) is not drawn:
+  no row, no control. Every role is still in the table under the page.
+  Where the loop's panel row names an `analysis` (the live analysis it
+  steers on), a third tab, Measurement, shows it, read only: the frame it
+  last analysed and that frame's flags, its values by the IOC's own names
+  (this server's sample route), the analysis's readings (its health and its
+  recipe, core and applied identity: its family's `panel.readings`, read as
+  its own page reads them) and the steps running; the recipe's crop is
+  drawn on the frame (loop_measure.js). Its markup carries `data-an`, never
+  `data-ro`: device_rail.js fills this page's readings from the loop.
+  The frame is read from the camera relay and drawn untransformed:
+  a loop's values are raw pixels. The page computes nothing from the image
+  and writes nothing from the frame.
+#}{% extends "device.html" %}
+{% set relay = settings.frame_relays.get(frame.camera) if frame and not frame.problem else none %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css"><link rel="stylesheet" href="{{ root }}/static/loop.css">{% endblock %}
+{% set WS %}<span class="ws"><span class="dot" data-state="unknown" aria-hidden="true"></span><span class="word">unknown</span></span>{% endset %}
+{% macro unit(spec, axis) -%}
+{% if spec.units %}<small>{{ spec.units }}</small>{% else %}<small data-egu="{{ spec.name }}" data-type="{{ spec.type }}"{% if axis %} data-axis="{{ axis }}"{% endif %}></small>{% endif %}
+{%- endmacro %}
+{# a reading with its unit and the module's word (device_rail.js fills the three), or a writable role's control #}
+{% macro cell(spec, axis, id) -%}
+{% if spec.writable %}{{ P.control(spec, id, none, axis) }}{% else %}<span class="read"><span class="ro mono" data-ro="{{ spec.name }}"{% if axis %} data-axis="{{ axis }}"{% endif %}>—</span> {{ unit(spec, axis) }}{{ WS }}</span>{% endif %}
+{%- endmacro %}
+{# a table of per-axis roles: a row a role, a column an axis (each cell its own unit: axes may differ) #}
+{% macro axis_table(rows, specs, axes, prefix) -%}
+<table class="loop-table"><thead><tr><th></th>{% for a in axes %}<th class="num">{{ a }}</th>{% endfor %}</tr></thead><tbody>
+  {% for label, role in rows if role in specs %}<tr><td>{{ label }}</td>{% for a in axes %}<td class="num">{{ cell(specs[role], a, prefix ~ "-" ~ role ~ "-" ~ a) }}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table>
+{%- endmacro %}
+{# a list of the loop's own readings: a row a role #}
+{% macro own_table(rows, specs) -%}
+<table class="loop-table"><tbody>
+  {% for label, role in rows if role in specs %}<tr><td>{{ label }}</td><td class="num">{{ cell(specs[role], none, "o-" ~ role) }}</td></tr>{% endfor %}
+</tbody></table>
+{%- endmacro %}
+{# some of the family's trends: a section an axis holding that axis's plots (trend.js: one read a section), a shared trend's with no axis; the first section's window choice is the one shown (loop_page.js) #}
+{% macro trend_set(list, axes, lead) -%}
+{% if list %}{% for a in axes %}
+<section class="trends{% if not (lead and loop.first) %} follows{% endif %}" data-trends-url="{{ root }}/api/devices/{{ name | urlencode }}/trends"{% if a %} data-axis="{{ a }}"{% endif %}>
+  <div class="row tools"><div class="field"><label>Window</label><div class="seg" role="group" aria-label="trend window">{% for seconds, label, on in windows %}<button type="button" data-window="{{ seconds }}" aria-pressed="{{ 'true' if on else 'false' }}">{{ label }}</button>{% endfor %}</div></div>
+    <span class="dim trend-note" role="status"></span></div>
+  {% for t in list %}<article class="panel plot-panel trend" data-trend="{{ t.roles | tojson | forceescape }}"><header><span class="eyebrow">{{ t.title }}{% if a %} · {{ a }}{% endif %}</span></header>
+    <div class="trend-plot" aria-label="{{ t.title }}{% if a %} of axis {{ a }}{% endif %} against time"></div></article>{% endfor %}
+</section>{% endfor %}{% endif %}
+{%- endmacro %}
+{% block kind_component %}
+{% if not shared %}{{ super() }}{% else %}
+{% set S = shared.specs %}{% set axes = tables[1:] | map("first") | list %}
+<div class="body settables loop-page" id="settables">
+  <div class="loop-top panel-rail">
+    {# the mode's buttons are the contract's three values; each takes the record's own word for its value (data-enum-label) #}
+    {% if "mode" in S %}{{ P.control(dict(S.mode, enum_labels=true), "l-mode", ("Off", "Shadow", "Closed"), none, (0, 1, 2)) }}{% endif %}
+    {% for role in ("mode_taken", "state", "reason", "reason_text") if role in S %}
+    <div class="field say"><label>{{ S[role].label }}</label>{{ cell(S[role], none, "t-" ~ role) }}</div>{% endfor %}
+    <div class="alarms"></div>
+  </div>
+  <div class="loop-grid">
+    <div class="loop-left">
+      {% if relay %}
+      <article class="panel image loop-frame" id="loop-frame" data-relay-url="{{ relay }}" data-relay-source="{{ frame.camera }}" data-x="{{ frame.x }}" data-y="{{ frame.y }}">
+        <header>
+          <span class="eyebrow">{{ frame.camera }} · raw frame</span>
+          <span class="key measured">measured</span>
+          <span class="key target">target</span>
+          <span class="key crop" id="loop-frame-crop" hidden>recipe's ROI</span>
+          <span class="mono dim" id="loop-frame-note"></span>
+          <span class="chip" id="loop-frame-state" data-state="unknown">frame unknown</span>
+        </header>
+        <div class="viewport" id="loop-viewport"><canvas id="loop-image" aria-label="the camera's raw frame with the loop's measured position and target"></canvas></div>
+        <div class="state" data-state="error" id="loop-frame-error" hidden><div class="t">No frame</div><div class="m mono" id="loop-frame-error-text"></div></div>
+        <div class="hint dim">The camera's raw frame, in the analysis's coordinates (not rotated or flipped); at most two a second, so not always the frame a mark was measured on. Axis {{ frame.x }} across, axis {{ frame.y }} down. While the loop is Off it judges no frame: the cross is its value as posted, beam or not.</div>
+      </article>
+      {% else %}
+      {% if frame %}<div class="state" data-state="error"><div class="t">image unavailable</div><div class="m mono">{{ frame.problem or ("No frame relay is configured for " ~ frame.camera ~ ".") }}</div></div>{% endif %}
+      <div class="loop-trends">{{ trend_set(trends, axes, true) }}{{ trend_set(shared.trends, [none], not trends) }}</div>
+      {% endif %}
+    </div>
+    <div class="loop-right">
+      <div class="tabs" role="tablist" aria-label="What you are doing">
+        <button type="button" role="tab" id="tab-operate" data-tab="operate" aria-controls="pane-operate" aria-selected="true">Operate</button>
+        <button type="button" role="tab" id="tab-control" data-tab="control" aria-controls="pane-control" aria-selected="false" tabindex="-1">Controller</button>
+        {% if analysis %}<button type="button" role="tab" id="tab-measure" data-tab="measure" aria-controls="pane-measure" aria-selected="false" tabindex="-1">Measurement</button>{% endif %}
+      </div>
+      <section class="loop-pane panel-rail" role="tabpanel" id="pane-operate" aria-labelledby="tab-operate" data-pane="operate">
+        {% if "error" in specs %}<div class="loop-big">{% for a in axes %}<div><div class="eyebrow">error {{ a }}</div><div class="big">{{ cell(specs.error, a, "big-" ~ a) }}</div></div>{% endfor %}</div>{% endif %}
+        {{ axis_table([("Position, this frame", "value"), ("Target", "setpoint"), ("Error, last full average", "mean_error")], specs, axes, "op") }}
+        <div class="row">{% for role in ("use_current", "accept") if role in S %}{{ P.control(S[role], "l-" ~ role) }}{% endfor %}</div>
+        {% if relay %}<div class="loop-trends">{{ trend_set(trends[:1], axes, true) }}</div>{% endif %}
+      </section>
+      <section class="loop-pane panel-rail" role="tabpanel" id="pane-control" aria-labelledby="tab-control" data-pane="control" hidden>
+        {{ axis_table([("Gain", "gain"), ("Deadband", "deadband"), ("Largest step", "max_step"), ("Low limit", "limit_low"), ("High limit", "limit_high"), ("Actuator", "actuator"), ("Last step", "step"), ("Last target", "target"), ("Smallest error corrected", "resolution")], specs, axes, "ct") }}
+        <div class="loop-own">
+          <div class="row">{% if "average" in S %}{{ P.control(S.average, "l-average") }}{% endif %}</div>
+          {{ own_table([("Averages completed", "averages"), ("Steps taken", "steps"), ("Loop is writing the actuator", "owns"), ("Off since the engine started", "off_since_boot")], S) }}
+        </div>
+        {% if relay %}<div class="loop-trends">{{ trend_set(trends[1:], axes, true) }}{{ trend_set(shared.trends, [none], not trends[1:]) }}</div>{% endif %}
+      </section>
+      {% if analysis %}
+      <section class="loop-pane loop-measure" role="tabpanel" id="pane-measure" aria-labelledby="tab-measure" data-pane="measure" data-analysis="{{ analysis.name }}"{% if frame and not frame.problem %} data-camera="{{ frame.camera }}"{% endif %}{% if analysis.sample %} data-sample-url="{{ root }}/api/devices/{{ analysis.name | urlencode }}/sample"{% endif %} hidden>
+        <div class="row measure-head">
+          <span class="eyebrow">{{ analysis.name }} · live analysis · read only</span>
+          <span class="chip" id="an-state" data-state="unknown">analysis unknown</span>
+          <a class="btn sm" href="{{ root }}/device/live_analysis/{{ analysis.name | urlencode }}">Open its page</a>
+        </div>
+        <p class="state" data-state="degraded" id="an-source" hidden></p>
+        {% if analysis.sample %}
+        <div class="row mono dim"><span id="an-frame"></span> <span id="an-flags"></span></div>
+        <table class="loop-table" id="an-values"><thead><tr><th>Value, last frame analysed</th><th class="num"></th></tr></thead><tbody></tbody></table>
+        <p class="dim" id="an-values-note">waiting for the first sample: the values are the analysis's own, named by its sample layout</p>
+        <div class="state" data-state="error" id="an-error" hidden><div class="t">No sample</div><div class="m mono" id="an-error-text"></div></div>
+        {% endif %}
+        <table class="loop-table an-readings"><thead><tr><th>The analysis</th><th class="num"></th></tr></thead><tbody>
+          {% for r in analysis.readings %}<tr><td>{{ r.label }}</td><td class="num"><span class="read"><span class="ro mono" data-an="{{ r.role }}">—</span>{% if r.units %} <small>{{ r.units }}</small>{% endif %}{{ WS }}</span></td></tr>{% endfor %}
+        </tbody></table>
+        {% if analysis.steps %}<details class="disc"><summary>Steps running · read only</summary><div class="dbody"><pre class="mono steps" id="an-steps">—</pre></div></details>{% endif %}
+      </section>
+      {% endif %}
+    </div>
+  </div>
+  <div class="out" id="write-out" data-state="unknown" role="status"></div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}{{ super() }}{% if device and shared %}<script src="{{ root }}/static/loop_page.js" defer></script>{% if relay or analysis %}<script src="{{ root }}/static/loop_rules.js" defer></script>{% endif %}{% if relay %}<script src="{{ root }}/theme/frame_relay_client.js" defer></script><script src="{{ root }}/static/loop_frame.js" defer></script>{% endif %}{% if analysis %}<script src="{{ root }}/static/live_analysis_rules.js" defer></script><script src="{{ root }}/static/loop_measure.js" defer></script>{% endif %}{% endif %}{% endblock %}

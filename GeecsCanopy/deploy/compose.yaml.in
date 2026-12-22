@@ -16,6 +16,8 @@ x-app: &app
   logging: *logging
   env_file: /etc/geecs/canopy/secrets.env
   environment: &app-env
+    # Preserve the previous deployment's mounted modules across upstream additions.
+    CANOPY_MODULES: mole,hare,raccoon,vole,formula-engine,squirrel,magpie,jobs,converter,analytics
     # Without this Canopy serves synthetic sine waves and still passes /health.
     CANOPY_EPICS__BACKEND: epics
     EPICS_CA_ADDR_LIST: "${EPICS_CA_ADDR_LIST}"

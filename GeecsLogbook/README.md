@@ -2,25 +2,28 @@
 
 The logbook: two books in one store, its own web service (port 8400).
 
-- **Scans** — `/day/2026-09-11`, a day-document view over GEECS scan
-  folders. A day is a **query**, not a document: the page lists whatever
-  scans exist for that date at request time. Nothing creates a log; scans
-  appear because their folders do.
-- **Ops** — `/month/2026-09`, routine operations read by month, from
-  the notes store alone (never the share), with tag filters.
+- **Scans**: `/day/2026-09-11`, one page per day over that day's scan
+  folders. A day is a **query**, not a document: scans appear because
+  their folders do, and their facts are read per request, never stored.
+  Above them sit the day sections (Day intro, Summary, Calibrations, with
+  **Copy from** the last run's calibrations).
+- **Ops**: `/month/2026-09`, routine operations read by month, from the
+  notes store alone (never the share), with tag filters.
 
-Notes cite each other: every entry's **Link** tool copies its permalink
-(`/entry/{id}`, which resolves to whichever page draws it), and pasting
-one into a composer writes a labelled reference. Bodies store the
-relative form, so no mount prefix or host reaches the record.
+Notes cite each other by permalink (`/entry/{id}`), stored relative so no
+mount prefix reaches the record. An agent's notes are posted like anyone's,
+marked as an agent's by their kind; the Data Portal's **send** posts plots into a scan's entry.
+Composer type buttons come from `logbook_templates/*.md` in the configs
+checkout (`examples/logbook_templates/README.md`).
 
-Type buttons on every composer come from `logbook_templates/*.md` in the
-configs checkout — see `examples/logbook_templates/README.md`.
+This package is a **consumer of scan folders**, never a producer (the
+repository `CLAUDE.md`'s invariant).
 
-This package is a **consumer of scan folders** and never a producer. See
-the repository `CLAUDE.md` for the invariant.
+```bash
+geecs-logbook --experiment <name> [--notes-db PATH] [--templates-dir DIR]
+```
 
-Run it: `geecs-logbook --experiment <name> [--notes-db PATH]
-[--templates-dir DIR]`; deployment (the unit, the state directory, the
-move out of the portal) in `deploy/DEPLOYMENT.md`. The Data Portal links
-to it (`--logbook-url`) and no longer mounts it.
+- The user guide: `docs/web_services/logbook.md`
+- Deployment (the unit and its `@<Instance>` template, the state
+  directory, the reverse proxy): `deploy/DEPLOYMENT.md`
+- Design and developer rules: `CLAUDE.md`

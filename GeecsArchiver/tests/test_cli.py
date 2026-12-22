@@ -36,6 +36,7 @@ class Appliance:
     def __init__(self):
         self.archived = {"undulator:u_s1h:connected", "undulator:old:pv"}
         self.never_connected = []
+        self.aliases = {}
         self.requests = []
         self.paused = []
         self.aborted = []
@@ -88,6 +89,14 @@ class Appliance:
             self.aborted.append(request.url.params["pv"])
             self.never_connected.remove(request.url.params["pv"])
             return httpx.Response(200, json={"status": "ok"})
+        if path.endswith("/getAllAliases"):
+            return httpx.Response(
+                200,
+                json=[
+                    {"aliasName": a, "srcPVName": src}
+                    for a, src in self.aliases.items()
+                ],
+            )
         if path.endswith("/getNeverConnectedPVs"):
             return httpx.Response(
                 200, json=[{"pvName": pv} for pv in self.never_connected]
@@ -210,6 +219,28 @@ def test_mass_pause_needs_yes(appliance, capsys):
     assert len(appliance.paused) == cli.PAUSE_GUARD + 2
 
 
+def test_onboard_never_pauses_the_record_a_wanted_alias_is_archived_under(
+    appliance, monkeypatch, capsys
+):
+    """2026-12-09: a --yes run paused native records the rule wants, under their other name."""
+    alias, source = "undulator:p:A:Range_RBV", "undulator:p:SCOPE1:A:Range_RBV"
+    wanted = [
+        ArchiveCandidate(alias, "p", "A:Range_RBV", "readback", "float", "registry"),
+        ArchiveCandidate(
+            "undulator:z:m1.VAL", "z", "m1", "setpoint", "float", "registry"
+        ),
+    ]
+    monkeypatch.setattr(
+        cli, "build_archive_set", lambda e, **kw: fake_build(e, extra=wanted, **kw)
+    )
+    appliance.archived |= {source, "undulator:z:m1", alias, "undulator:z:m1.VAL"}
+    appliance.aliases = {alias: source}
+    assert (
+        cli.main(["onboard", "--experiment", "Undulator", "--wait", "0", "--yes"]) == 0
+    )
+    assert appliance.paused == ["undulator:old:pv"]
+
+
 def test_converged_appliance_plans_no_pause(appliance, capsys):
     """2026-11-03: after a mass pause, the next dry run still planned every pause again."""
     appliance.archived |= {f"undulator:stray:{i}" for i in range(cli.PAUSE_GUARD + 1)}
@@ -327,7 +358,26 @@ def test_list_no_db_derives_the_registry_offline(tmp_path, monkeypatch, capsys):
     assert "undulator:adtest_cam1:cam1:Gain_RBV" in captured.out
     assert "ADTEST-CAM1:HEARTBEAT" in captured.out
     assert "registry" in captured.out.splitlines()[0]
-    assert "db 0, registry 14 (DB not read" in captured.err
+    assert "db 0, registry 15 (DB not read" in captured.err
+
+
+def test_list_prints_a_native_include(tmp_path, monkeypatch, capsys):
+    """A PV only the policy names is listed in plain text, as in JSON."""
+    configs_checkout(tmp_path, monkeypatch, native="devices: {}\n")
+    policy = tmp_path / "archive_policy.yaml"
+    policy.write_text(
+        "schema_version: 1\ninclude: [undulator:bcaveict_charge:charge_pC_RBV]\n"
+    )
+    argv = ["list", "--experiment", "Undulator", "--no-db", "--policy", str(policy)]
+    assert cli.main(argv) == 0
+    captured = capsys.readouterr()
+    (line,) = captured.out.splitlines()
+    assert line.split()[:3] == [
+        "undulator:bcaveict_charge:charge_pC_RBV",
+        "include",
+        "include",
+    ]
+    assert "native include 1" in captured.err
 
 
 def test_list_json_carries_the_source(tmp_path, monkeypatch, capsys):
@@ -425,3 +475,15 @@ def test_an_unresolved_registry_device_changes_nothing_on_the_appliance(
     assert rc == cli.EXIT_DRIFT
     assert appliance.paused == [] and appliance.requests == []
     assert "refusing to change the appliance" in capsys.readouterr().err
+
+
+def test_a_native_include_never_connected_names_its_ioc():
+    from geecs_archiver.archive_set import ArchiveCandidate
+    from geecs_archiver.cli import _never_connected
+
+    pv = "undulator:bcaveict_charge:charge_pC_RBV"
+    desired = {
+        pv: (ArchiveCandidate(pv, "", "", "include", "unknown", "include"), None)
+    }
+    line = _never_connected(pv, desired)
+    assert "[include]" in line and "its IOC does not serve it" in line

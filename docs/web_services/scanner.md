@@ -3,8 +3,9 @@
 The GEECS Scanner is the operator front end for running scans on a GEECS
 beamline, and it is a web page: open it in a browser, pick or compose a
 scan, submit it, watch it run. Scans execute in the Bluesky queueserver
-worker ([GeecsBluesky](../platform/fleet_map.md)); devices are reached
-through the GEECS Channel-Access gateway; every scan is recorded both as a
+worker ([the scan engine](../acquisition/engine.md)); devices still on
+LabVIEW are reached through the GEECS Channel-Access gateway, migrated ones
+at their own EPICS IOCs; every scan is recorded both as a
 classic GEECS scan folder and as a structured run in the Tiled catalog.
 
 It replaced the PySide6 GEECS-Console in September 2026 (final state at
@@ -14,10 +15,11 @@ can be submitted headlessly from a script with identical results.
 
 ## Where it runs
 
-The scanner is a service on the worker host (systemd unit `geecs-scanner`,
+The scanner is a service on the services box (systemd unit `geecs-scanner`,
 port **8300**), beside the [Data Portal](data_portal.md) (8200) and the
-[logbook](logbook.md) (8400) — one bookmark each. Nothing is installed on an operator machine: open
-`http://<worker-host>:8300/` in a browser on the lab network. The host and
+[logbook](logbook.md) (8400) — one bookmark each. Nothing is installed on an operator machine (it trusts
+the site's certificate authority once: [Operator surfaces](index.md)): open
+`http://<services-box>:8300/` in a browser on the lab network. The host and
 the other services are on the [fleet map](../platform/fleet_map.md).
 
 A hub that runs a **second experiment** gives it a scanner of its own on
@@ -61,7 +63,7 @@ order the page does:
    verdicts: `run_word` and `run_kit` (what the manager is doing, and its
    kit state); `start_queue_blocker`, the sentence `POST /api/queue/start`
    would refuse with right now; and `idle_blocker`, one shared sentence
-   for the idle-only items (a move, a setup, a calibration, Set to best),
+   for the idle-only items (a move, a calibration, Set to best),
    each of which names itself in its own refusal. Either is `null` when
    the verb would go through. Start queue and the idle-only controls take
    their enablement from these two fields.
@@ -77,7 +79,7 @@ set completion.
 A preflight question is for a **person** to answer: an agent relays it and
 waits, and never acknowledges one on its own. And data is never taken by
 writing to devices directly (`GeecsDevice.set`, or a gateway `:SP` PV):
-that path has no scan number, no save set and no shot control, and
+that path has no scan number, no saving and no shot control, and
 nothing records that it happened.
 
 ## A tour of the page
@@ -262,15 +264,9 @@ opens this page.
   why, while a scan runs, is paused or waits. It restarts only this
   experiment's gateway, and it cannot add an IOC host's address to the
   service's settings or install new code.
-- **Setups** — the experiment's setups (named device states): pick one,
-  preview every step (nested setups inlined, hazard steps marked), **Arm**,
-  then **Apply**. The scanner then asks you to confirm the setup's writes
-  and each hazard step before it queues one `apply_setup` item. Arming is
-  never remembered — it is asked for on every apply. Idle only. A device
-  the setup writes or checks that reads disconnected refuses the setup
-  before anything is written; one that drops off during the setup fails
-  the next check on it, naming the writes already made. (A native EPICS
-  motor has no disconnected reading yet, so it is not judged.)
+- **Setups ↗** — a link in the rail to the Control Room's setups page,
+  where setups (named device states) are applied. The scanner applies none
+  itself.
 - **Calibration** — the stored per-device shot offsets, with **Check** and
   **Measure** verbs over the devices in the New scan table and the chosen
   trigger profile. Idle only.
@@ -337,7 +333,7 @@ preset submitted from a notebook through `geecs_bluesky.qs_client` — or
 through the page's own JSON API, `POST /api/submit` — behaves exactly as
 one submitted from the form.
 
-![The queue, and the Devices · move, Setups and Calibration panels below it](assets/scanner_03_queue_and_tools.png)
+![The queue, and the Devices · move and Calibration panels below it; the rail's Setups link opens the Control Room](assets/scanner_03_queue_and_tools.png)
 
 ## Where the data lands
 
@@ -359,12 +355,12 @@ own `Scan<N>.txt` (written when the previous scan ended) is moved aside to
 Read it back in the [Data Portal](data_portal.md) (day → scan → metadata, scalar plots,
 images, from any browser) or from Python through the `ScanCatalog` layer
 and the s-file readers in [Data Utils](../geecs_data_utils/overview.md).
-The column contract is `GeecsBluesky/EVENT_SCHEMA.md` in the repository.
+The column contract is [`GeecsBluesky/EVENT_SCHEMA.md`](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsBluesky/EVENT_SCHEMA.md).
 
 ## When something is wrong
 
 - **`manager` chip down** — the RE Manager does not answer. The
-  queueserver stack lives on the worker host; see the
+  queueserver stack lives on the services box; see the
   [fleet map](../platform/fleet_map.md) for the units and their probes.
 - **"Disconnected from the scanner — reconnecting"** above the page, the
   `manager` chip red, and nothing updating while another browser shows
@@ -392,7 +388,7 @@ The column contract is `GeecsBluesky/EVENT_SCHEMA.md` in the repository.
   nothing. The `gate_hold_s` column records each shot's wait.
 - **`doc stream` chip down while a scan runs** — the page still shows the
   queue's state, but no shot-by-shot progress. Scans are unaffected.
-- **Move, Setups and Calibration are held** — the move chip reads
+- **Move and Calibration are held** — the move chip reads
   `a plan is running` or `items wait in the queue`; they open again when
   the queue is idle.
 - **The scan folder is missing data** — start at the scan's `scan.log`

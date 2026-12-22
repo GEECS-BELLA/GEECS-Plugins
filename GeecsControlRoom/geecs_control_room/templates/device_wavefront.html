@@ -1,0 +1,39 @@
+{#
+  A wavefront sensor's page (GeecsControlRoom/CLAUDE.md § "The device pages"): the camera page
+  (device_camera.html: the spot field, the rail and the readings, unchanged) and, on a device that
+  serves `wavefront_map`, a choice above the image between three views: Spot field (the camera
+  page's image, as the page opens), Wavefront and Intensity, the sensor's two per-lenslet arrays
+  (`wavefront_map`, `intensity_map`: one value per lenslet, row 0 first, `lenslets_y` rows of
+  `lenslets_x`). A map is a heatmap drawn by Plotly through the theme's template
+  (wavefront_maps.js, its rules wavefront_maps_rules.js) from this server's
+  /api/devices/<name>/arrays, asked once a second only while a map shows; the spot field asks for
+  no frame meanwhile. The colour range follows the data unless Hold scale keeps it. Nothing here
+  writes. The camera page's lineouts and histogram are left out for a family with none of their
+  arrays (this one's), so a device that omits `wavefront_map` is the camera page less that section.
+#}{% extends "device_camera.html" %}
+{% block head %}{{ super() }}{% if device and "wavefront_map" in specs %}<link rel="stylesheet" href="{{ root }}/static/wavefront_maps.css">{% endif %}{% endblock %}
+{% block image_views %}{% if "wavefront_map" in specs %}
+    <div class="row view-pick" id="map-views">
+      <div class="field"><label id="map-views-label">View</label>
+        <div class="seg" role="group" aria-labelledby="map-views-label">
+          <button type="button" data-view="spots" aria-pressed="true">Spot field</button>
+          {% for view, role, word in (("wavefront", "wavefront_map", "Wavefront"), ("intensity", "intensity_map", "Intensity")) if role in specs %}<button type="button" data-view="{{ view }}" data-map="{{ role }}" data-label="{{ specs[role].label }}" data-units="{{ specs[role].units or '' }}" aria-pressed="false">{{ word }}</button>
+          {% endfor %}
+        </div></div>
+    </div>
+    <article class="panel map" id="map-panel" hidden>
+      <header>
+        <span class="eyebrow" id="map-title">map</span>
+        <label class="dim hold" title="Keep the colour range as it is now, instead of rescaling it to every new map"><input type="checkbox" id="map-hold" autocomplete="off"> Hold scale</label>
+        <span class="mono dim" id="map-range"></span>
+        <span class="mono dim" id="map-grid"></span>
+        {% if "count" in specs %}<span class="chip" id="map-state" data-state="unknown" data-counter="count">analysis unknown</span>{% endif %}
+      </header>
+      <div class="map-plot" id="map-plot" role="img" aria-label="one value per lenslet"></div>
+      <div class="state" data-state="empty" id="map-none" role="status" hidden><div class="t" id="map-none-title">No map</div><div class="m mono" id="map-none-text"></div></div>
+    </article>
+{% endif %}{% endblock %}
+{# The lineouts and histogram are the camera chain's (STAT's profiles and histogram): a family with none of those
+   arrays has no such section, so nothing on its page asks /arrays but a map that shows. #}
+{% block lineouts %}{% if specs.keys() | select("in", ("profile_x", "profile_y", "cursor_profile_x", "cursor_profile_y", "histogram")) | list %}{{ super() }}{% endif %}{% endblock %}
+{% block scripts %}{{ super() }}{% if device and "wavefront_map" in specs %}<script src="{{ root }}/theme/plotly-cartesian-3.1.1.min.js" defer></script><script src="{{ root }}/theme/plot.js" defer></script><script src="{{ root }}/static/wavefront_maps_rules.js" defer></script><script src="{{ root }}/static/wavefront_maps.js" defer></script>{% endif %}{% endblock %}

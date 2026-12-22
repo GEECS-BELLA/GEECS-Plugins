@@ -716,3 +716,11 @@ body.kit{
 .kit .field .pair{display:flex;gap:6px}
 .kit .field .pair > input{flex:1 1 0;min-width:0}
 .kit .field .pair:has(> [aria-invalid="true"]) ~ .err{display:block}
+
+.kit details.fold[data-hue="1"]{--group-hue:var(--hue-1)}
+.kit details.fold[data-hue="2"]{--group-hue:var(--hue-2)}
+.kit details.fold[data-hue="3"]{--group-hue:var(--hue-3)}
+.kit details.fold[data-hue="4"]{--group-hue:var(--hue-4)}
+.kit details.fold[data-hue="5"]{--group-hue:var(--hue-5)}
+.kit details.fold[data-hue]{border-left:3px solid var(--group-hue);background:color-mix(in srgb,var(--group-hue) 7%,var(--surface))}
+.kit details.fold[data-hue]>summary h4{color:color-mix(in srgb,var(--group-hue) 65%,var(--ink))}

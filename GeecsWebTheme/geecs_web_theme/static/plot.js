@@ -11,7 +11,9 @@
  * Trace i takes --trace-((i mod n) + 1) through the layout's colorway (n the
  * --trace-k tokens the palette defines), so a page sets no line colour of its
  * own and a theme change recolours every trace. axisFormat(units) is the one
- * rule for SI prefixes on an axis. Images are each surface's own.
+ * rule for SI prefixes on an axis. Images are each surface's own. A map of
+ * values (the Control Room's wavefront maps, a Plotly heatmap or a canvas
+ * raster) takes its colour scale from mapColours() and colourscale().
  *
  * window.GeecsPlot in a page, module.exports under node (tests/test_plot_js.py).
  */
@@ -78,6 +80,17 @@
     return si ? { exponentformat: "SI", hoverformat: ".4~s" } : { exponentformat: "none", hoverformat: ".5~g" };
   }
 
+  // A map's colours, read through `read(tokenName)`: two hues no palette makes red (a red cell reads as an alarm)
+  // about a neutral for a signed quantity, the neutral up to a third for one that starts at zero.
+  function mapTokens(read) {
+    var t = function (name) { return String(read(name) || "").trim(); };
+    return { below: t("--trace-6"), neutral: t("--rule"), above: t("--trace-4"), light: t("--trace-5") };
+  }
+  // The scale as Plotly takes it, [fraction, colour] stops: diverging about its middle, or sequential from the neutral.
+  function colourscale(diverging, c) {
+    return diverging ? [[0, c.below], [0.5, c.neutral], [1, c.above]] : [[0, c.neutral], [1, c.light]];
+  }
+
   // A deep merge of plain objects (arrays and values replace): the page's keys over the template's.
   function merge(base, over) {
     var out = {}, k;
@@ -126,6 +139,9 @@
   api.merge = merge;
   api.axisFormat = axisFormat;
   api.themeKeys = themeKeys;
+  api.mapTokens = mapTokens;
+  api.colourscale = colourscale;
+  api.mapColours = function () { return mapTokens(tokens()); };
   api.layout = function (over) { return merge(template(tokens()).layout, over); };
   api.config = function (over) { return merge(template(tokens()).config, over); };
   api.watch = watch;

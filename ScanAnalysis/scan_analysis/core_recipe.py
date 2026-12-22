@@ -55,6 +55,9 @@ class ScanRecipe:
     #: Sibling device folders whose same-shot traces the source joins to the
     #: input's (a stitched multi-camera spectrum); empty for most recipes.
     siblings: tuple[str, ...] = ()
+    #: The stitch's cuts in x, one per sibling (``input.stitch_at``): each
+    #: segment keeps only its window, so an overlap is cut, not interleaved.
+    stitch_at: tuple[float, ...] = ()
 
     @property
     def line(self) -> bool:
@@ -87,4 +90,5 @@ def scan_recipe(document: AnalysisDocument) -> ScanRecipe:
         summaries=summaries_of(document),
         workers=workers,
         siblings=document.sibling_folders,
+        stitch_at=document.stitch_cuts,
     )

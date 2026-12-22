@@ -1,12 +1,16 @@
 # GEECS MCP Server — overview
 
+!!! note "Maintenance only"
+    No new features until the foundational work is complete, but kept
+    working: its contract tests gate merges.
+
 **GEECS-MCP** is the GEECS server for AI agents: the entry point for
 every write OSPREY's htu-assistant makes to the machine, and the reads a
 closed loop needs. It is one server, bound to the main experiment's
 scanner; an agent at an experiment instance speaks that scanner's HTTP API
 directly ([GEECS Scanner](../web_services/scanner.md#from-a-script-or-an-agent)),
 the same routes this server calls. Submit a scan from a preset, wait for it, run the standard
-analysis on it, read the numbers, post a draft to the logbook — each as
+analysis on it, read the numbers, post to the logbook — each as
 a typed tool an agent can call, each one a thing an operator can already
 do by hand in the web scanner, the Data Portal or the logbook.
 
@@ -105,7 +109,7 @@ Tools are organised into **domains**, one per service:
 |---|---|---|
 | [Scan service](scan_service.md) | scanner | Status, progress, queue history, config catalogs; `submit_preset`, `move`, `wait_for_scan`; stop / pause / resume / clear_queue |
 | [Analysis](analysis.md) | portal | Per-scan analysis listing, figures, artifacts and binned scalars; `run_analysis` / `wait_for_analysis` |
-| [Logbook](logbook.md) | logbook + portal | `post_logbook_entry`: a draft in the scans book, figures attached by the portal |
+| [Logbook](logbook.md) | logbook + portal | `post_logbook_entry`: a kept agent entry in the scans book, figures attached by the portal |
 
 ## The safety model
 

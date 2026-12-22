@@ -82,11 +82,13 @@ word is.
 
 The launcher lists the experiment's screens by area, a device picker per
 family (cameras, motors, supplies, …), and links to the other services
-(Scanner, Data Portal, Logbook, Config editor). An entry the page cannot
+(Scanner, Data Portal, Logbook, Transport, Config editor). A screen opens
+here, or, when it is a Canopy operator screen, in Canopy's screen viewer in
+a new tab; **Transport** opens the beamline rail there. An entry the page cannot
 offer (a screen file that does not exist, a service the deployment has
 not configured) is drawn disabled with the reason beside it. Every device,
 picked or not, is also in the [device directory](#the-device-directory)
-below.
+below. **Setups** opens [the setups page](#the-setups-page).
 
 ### Presets
 
@@ -127,7 +129,8 @@ the experiment's registry knows (`native_devices.yaml` and
 `panel_devices.yaml` in the configs repo), and every GEECS database device
 the module serves, not a chosen few: the launcher above is the curated
 layer, the directory is the complete one. Devices are grouped by the page
-that draws them (camera, trace, motor, supply, settables); each
+that draws them (camera, trace, motor, supply, sensor, live analysis, loop,
+wavefront, haso, grenouille, settables); each
 group's heading opens that kind's picker, and each device's name opens its
 page. A row gives the device's family, the module's word for it (the same
 words as the lists above), the IOC that serves it, and that IOC's
@@ -166,6 +169,12 @@ A screen is a grid of titled groups, each a column of widgets. Every
 widget shows a label, the value, and a status dot with its word. Its
 controls are the device pages' own, so a setting works the same on a
 screen as on its device's page.
+
+!!! note "New control screens"
+    The screens drawn here (the control center, the steering magnets) are
+    the Control Room's YAML screens. New control screens are written for
+    Canopy's screen viewer instead, and these are expected to move there:
+    see [Operator screens](screens.md).
 
 - A **setpoint** is a setting: the field shows the device's setpoint, with
   `set` and `now` under it and `differs` after a write that did not land
@@ -226,28 +235,130 @@ a single write. The button's word follows the run:
 | `lost` | The module no longer knows the run (it restarted). The journal says what was written. |
 
 Only one run of a plan at a time: pressing it again while it runs is
-refused (`409 already_running`).
+refused (`409 already_running`). A confirm covers the setup as it was shown:
+one changed since is refused before any write (`409 setup_changed`); press
+again to see and confirm the new version.
 
 ![An action running](assets/control_room_06_action_running.jpg)
 
 ![An action whose check failed](assets/control_room_07_action_failed.jpg)
+
+## The setups page
+
+**Setups** on the home's launcher opens every setup of the experiment in one
+list: each file in the experiment's `setups/`, so a setup saved in the
+configurator appears here at once, with no screen to edit. Choose one to see
+its description, its step count and its hazard steps. Name yourself in the
+header, then press **Apply**. The page asks once, always (on a list the wrong
+setup is one click away). While the module cannot say which steps are
+hazards (it could not read its devices), the page says "hazards unknown" and
+Apply waits. Your answer covers the setup exactly as the dialog showed it: if
+the setup or its hazard steps changed while you looked (someone saved it in
+the configurator, a hazard was added to the policy), the module refuses the
+run before writing anything (`denied · setup_changed`) and the page shows the
+new version to confirm. Then the module runs it exactly as a [setup
+button](#setup-buttons) would: every set through the same checks as a single
+write (your grant for the device, the hazard confirm, a camera's run lock,
+the bounds), each written to the journal. The word beside Apply follows the
+run with the button's words, and **Last run** lists every step with its state
+and, for a failed step, why. **Stop** ends a run between steps. The chosen
+setup stays in the page's address, so a reload or a shared link opens on it.
+
+**Edit** opens the chosen setup in the configurator, and **New or browse in
+the configurator** opens the experiment's setups there, where a new one
+starts. Both are missing when the deployment has no configurator configured.
+
+![The setups page with a run on step 3 of 6](assets/control_room_22_setups_running.jpg)
+
+## The camera alignment panel
+
+When enabled, **Camera panel** on the home page opens the configured camera overviews at
+`/camera-wall`. Lower a tile’s **White level** to bring out a weak beam. Each
+camera keeps its own level while the panel is open. Selecting a camera opens
+its full 16-bit frame at the same level. Select **Camera panel** to return to the overviews. A held-frame
+label shows the age of the last exposure. Each tile reads directly from
+its camera host. A tile marked **Offline** reserves a position without requesting images.
+It stays offline until its layout entry is enabled. Hiding the panel releases its streams.
 
 ## The camera page
 
 A camera's page (`/device/camera/<name>`, from the home's camera picker)
 shows its image with the acquisition controls, crosshairs, the analysis ROI,
 the lineouts and the histogram beside it. Its controls are every device
-page's: **Acquisition** (Stop / Start, exposure, period, gain, trigger mode),
-**Crosshairs** and **Analysis ROI**, each setting with `set` and `now` under
-it (see [A setting and the numbers under it](#a-setting-and-the-numbers-under-it)),
-and the readings above the image. Two blocks are the camera's own: the
-**camera ROI**, whose four fields you edit together and apply behind a
-dialog (it changes what every scan with this camera saves), and the
-**display** (colour map, scale, levels), which is yours alone and writes
-nothing. By default the image is the IOC's
-MJPEG display stream: 8-bit and JPEG-compressed, good for watching a beam,
-too coarse for a camera's noise (a dark floor flattens to a few grey levels
-and a single bright pixel smears into a block).
+page's: **Acquisition** (Stop / Start, exposure, period, gain, trigger mode)
+and **Analysis ROI**, and the readings above the image. A setting's `set` and `now` (see
+[A setting and the numbers under it](#a-setting-and-the-numbers-under-it))
+appear on one line under it only once they have disagreed for half a
+second, a move still under way or a value the camera clamps; while they
+agree, the field alone shows the value. The camera page shows no dot or state
+word beside a value: a setting's name is struck through while any value
+it shows is not live (stale, not answering, unreachable, off or in
+error), and hovering the name says which and why. Each crosshair has a
+group of its own: shown, name, x and y, the x and y **radius** (half the
+cross's full span), its colour, picked in one control, and its shape
+(cross or rectangle). Each is stored in the camera's IOC, so every viewer
+sees the same crosshairs and they survive a restart. Two blocks are the
+camera's own: the **camera ROI**, whose four fields you edit together and
+apply behind a dialog (it changes what every scan with this camera
+saves), and the **display** (colour map, scale, levels), which is yours
+alone and writes nothing. Each block has its own colour, and each, like
+the readings above the image, closes from the arrow by its name, or all at once from **Collapse all**
+beside the camera's name; they open again on the next visit. The image's box takes the frame's own shape, so no empty band
+surrounds it; **1:1** shows every pixel at 100 %, the box growing to the
+image's own size (the page scrolls where the window is smaller), and
+**Fit**, a double click or zooming out brings it back to the window. **Pop out** opens the camera alone in a small window of its
+own, about LabVIEW's size: the image and its controls, every group but
+Acquisition closed, the rest of the site out of the way (one window per
+camera). It has no Operator box: it writes under the name on the main
+page. The zoom buttons never move the window: size it by its corner, or
+zoom the image with the scroll wheel (or 1:1) to the size you want and
+press **Fit window** to fit the window around the image at that zoom, up
+to the available screen size. After **1:1**, or Fit window on an image
+you had zoomed or panned, it stays centred at that zoom as the window
+changes, until you pan, zoom, press **Fit** or hide the controls. Use **Full screen** or **F** to fill the
+monitor with the image; **Esc** leaves full screen.
+
+**Hide controls** (or **H**) in a pop-out leaves only the image, filling the
+window: every header, the rail, the readings and the plots go out of sight,
+and the image keeps its crosshairs, ROI and cursor readout. Size the window
+by its corner, tile several on a monitor, or press **F** for full screen.
+With the header gone, the image's edge shows its state, and a chip in its
+corner says why whenever it is not green: green while frames arrive from a
+live camera; amber with no frame yet, a frame held more than 3 s (the camera
+wall's threshold too), the camera's clock ahead, or the camera not live; red
+when the page has no frame, the camera is in error or a setting is in alarm.
+Nothing you do on the image writes to the camera while the controls are
+hidden: a click does not move the lineout cursor, and a drag on a crosshair or
+the ROI pans the image. **H** or **Escape** brings the controls back, as does the **Show
+controls** button in the image's corner while the pointer is over it. A
+pop-out always opens with its controls.
+
+**Keys and mouse.** Hovering a button shows what it does, and its key if it
+has one; hovering the zoom readout lists the mouse actions. Keys do nothing
+while a field, checkbox or list has focus: click the image first.
+
+| Key or action | Where | Does |
+|---|---|---|
+| **F** | camera page, pop-out | full screen: the image alone, filling the monitor |
+| **Esc** | full screen | leaves full screen |
+| **H** | pop-out | hides the controls, or brings them back |
+| **Esc** | pop-out, controls hidden | brings the controls back |
+| scroll on the image | image | zooms about the pointer (on the camera page, scrolling out after **1:1** returns to Fit) |
+| drag the image | image | pans (a press that moves less than 4 px is a click) |
+| double-click the image | image | fits the image to the window (as **Fit**) |
+| click the image | image, lineouts open, controls not hidden | moves the lineout cursor (written to the camera) |
+| drag a crosshair's centre, or an edge or corner of the analysis ROI (while shown) | image, controls not hidden | moves it; written to the camera when you let go |
+
+The colour maps are every camera viewer's, opening on grey: the perceptual
+maps, GEECSplotter's LabVIEW tables (*enhance low*, *white–blue–yellow*) and
+NI Vision's *binary* palette, as in the LabVIEW camera displays. The list,
+what each map is and where it is defined are on
+[Camera viewers](camera_viewers.md).
+
+Cameras with a configured overview open directly on the relay at up to 1 Hz.
+Each overview pixel shows the peak in its sensor bin. The first frame sets white
+at its 99.9th percentile on each visit until you save a level. Edit **White** to choose a fixed level; the browser
+remembers it for this camera across reloads. Overview and full Raw have separate saved levels. A camera without a relay mapping shows **image unavailable**. If the relay refuses an overview, the page shows its reason. Select **Raw** to request a full frame if the camera offers it.
 
 ### Raw view
 
@@ -256,14 +367,13 @@ and a single bright pixel smears into a block).
 ![The raw view at 1:1, dark theme](assets/control_room_09_camera_raw_dark.png)
 
 Tick **Raw** in the image header to see the camera's own frame instead: its
-12-bit counts, uncompressed, with the colour map, scale and levels applied
-in your browser. Untick it to go back. The page always opens on the MJPEG
-stream; Raw is never remembered.
+sensor counts, at full precision, with the colour map, scale and levels applied
+in your browser. Untick it to go back. The full Raw selection lasts until you leave the page. When a relay is configured, Raw and the loop's
+camera display fetch full frames directly from the camera host. A busy relay
+shows its refusal on the page.
 
 **What Raw shows.** The frame as the camera driver produced it, before the
-IOC rotates or flips it and before any background is subtracted. "Raw"
-means exactly that: a background you see in the MJPEG view is not removed
-here. The page applies the camera's rotate / flip setting itself, so the
+IOC rotates or flips it and before any background is subtracted. The page applies the camera's rotate / flip setting itself, so the
 crosshairs, the analysis ROI and the cursor sit on the same pixels in both
 views, and toggling keeps your zoom. When that setting is one the page does
 not know, it draws the frame as the driver sent it, hides the overlays and
@@ -272,9 +382,7 @@ The note beside the toggle also names a rotation in use (`Rot90 applied`)
 and the camera's full scale (`full scale 4095`); `4095 · full scale
 assumed` means the camera did not report one.
 
-**Rate.** Raw refreshes at most twice a second, and every viewer of a
-camera shares the one frame the server read, so opening more raw views does
-not load the camera. The chip at the right of the header reads `new
+**Rate.** Raw requests up to two frames per second. Each visible viewer uses a relay stream and its own share of the host’s network bandwidth. The relay shares its camera subscription and frame encoding across viewers. The chip at the right of the header reads `new
 frames/s`: how many new frames the page received over the last two
 seconds. It is not the camera's rate: the page asks twice a second, so it
 reads at most `2.0`, whatever the camera runs at. A camera triggered at 1 Hz
@@ -282,12 +390,12 @@ reads `1.0` (sometimes `1.5`, as frames fall either side of the window), and
 a stopped camera reads `0.0` even though the page keeps asking. Raw is for the lab network; a full-size frame is a few
 megabytes.
 
-**Levels.** In Raw the black and white inputs, the cursor readout and the
+**Levels.** In Raw the black and white inputs, the cursor readout (the
+position and value in the image's bottom-left corner as you hover) and the
 histogram are in counts of the camera's full scale (0–4095 for a 12-bit
 camera), not 0–255. The histogram plot in Raw is the whole raw frame's,
 counted in your browser, so it ignores the IOC's histogram setting and
-range; the MJPEG view plots the IOC's histogram as before. Each view keeps its own levels: what you set in Raw
-does not change the MJPEG view's, and the other way round. **Auto levels**
+range. Overview plots the bin peaks. Overview and full Raw remember their levels independently. **Auto levels**
 puts black and white at the 0.1 and 99.9 percentiles of the frame, and with
 **every frame** ticked it does that on each new frame.
 
@@ -307,6 +415,172 @@ puts black and white at the 0.1 and 99.9 percentiles of the frame, and with
     lit point. Zoom past 1:1 to see it as a block.
 
 Nothing in Raw writes to the camera.
+
+### When the image is blank
+
+The page loads but the image area shows "No frame" or "image unavailable":
+
+- **"No frame", with "Failed to fetch" (or the browser's network error):**
+  the browser refused the relay's frames, with no warning to click through.
+  Either the site's certificate authority is not trusted on this machine
+  (trust it once: [Operator surfaces](index.md)), or the Control Room's
+  origin is not in the relay's allowed `origins`. Open the relay's `/status`
+  in the same browser: a certificate warning there means the trust.
+- **"Image unavailable", naming the camera:** the camera has no entry in the
+  Control Room's relay map (`GEECS_CONTROL_ROOM_FRAME_RELAYS`, read at
+  start: a change needs a restart), or the name is misspelled.
+- **Refused or held:** the relay names its reason (a stream cap, naming the
+  holders, or a hold while a scan writes beyond its reservation, naming the
+  writer); its `/status` shows the holds.
+
+The deploy side of all three is `GeecsControlRoom/README.md` and the
+relay's `README.md`.
+
+## The wavefront sensor page
+
+A Shack-Hartmann wavefront sensor's page (`/device/wavefront/<name>`) is the
+camera page with the sensor's own controls and readings: **Acquisition**,
+the **Pupil** the fit uses, and **Analysis** (the Zernike order, the
+reference) in the rail; the curvature, the spots found and used, the beam on
+the sensor and the warnings above the image. The image is the sensor's spot
+field. The page has no lineouts and histogram section: those are a camera's.
+
+Above the image, **View** chooses what the image box shows:
+
+- **Spot field**: the sensor's camera image, as on any camera page. Every
+  visit opens here.
+- **Wavefront**: the wavefront at each lenslet, in micrometres, one cell per
+  lenslet. The colours run from one hue through a neutral at zero to a
+  second hue, so the sign reads at a glance; a lenslet with no value (no
+  spot, outside the pupil, no fit) is left blank.
+- **Intensity**: the light in each lenslet's spot, in counts, pale to
+  strong. A lenslet where no spot was accepted is left blank.
+
+![The Wavefront view in the light theme, on synthetic data (defocus and tilt in a round pupil): the view choice, Hold scale, the range and the grid in the header, a cell's value on hover](assets/control_room_22_wavefront_map_light.png)
+
+![The Intensity view in the dark theme, on synthetic data (a Gaussian beam in a round pupil)](assets/control_room_23_intensity_map_dark.png)
+
+**Reading a map.** Row 0 of the sensor's lenslets is at the top, as in the
+spot field, and the cells are square. The axes are millimetres from the
+centre of the lenslet grid (lenslet column and row while the page cannot
+read the lenslet pitch), with y growing downwards like the rows. Hover over
+a cell for its place and value. Drag to zoom, double-click for the whole
+map; the zoom is kept when you switch between Wavefront and Intensity. The
+header shows the colour range, the size of the lenslet grid
+(`47 × 35 lenslets` at full frame, fewer in a smaller region) and a chip
+with the state of the sensor's analysis: `analysis stale` means the map on
+screen is the last one the sensor made, not a new one.
+
+**The colour range** follows the data: every new map is rescaled, the
+wavefront symmetric about zero out to its largest magnitude and the
+intensity from zero to its largest value. Tick **Hold scale** to keep the
+range as it is now, so that a change in the beam shows as a change in
+colour and not as a change of scale; a value beyond a held range is drawn
+in the scale's end colour. Untick it to rescale again. The held range is
+yours alone, per view, and is forgotten when you leave the page.
+
+**When there is no map.** The map's place then says why. Only the red one
+is a fault:
+
+- `No wavefront on this frame` (`no fit: none of 47 × 35 lenslets has a
+  value`) and `No light on this frame` (`no spot in any of 47 × 35
+  lenslets`): the sensor analysed the frame and found nothing to show. This
+  is what you see whenever the laser is off or blocked. The map comes back
+  with the next frame that has a fit, or light, and Hold scale keeps its
+  range meanwhile.
+- `No map: the sensor has no analysed frame`: the sensor sent no map at all
+  (it is not acquiring, or the frame was not analysed).
+- `No map` with a line such as `1200 values for 47 × 35 lenslets`: you
+  caught the sensor between two regions; the next read a second later puts
+  the map back. `the lenslet counts are not read` means the page itself has
+  lost touch with the device's values for the moment (the header says
+  `unknown` too); for the first few seconds of that the map stays up, marked
+  `47 × 35 lenslets · as last read`.
+- `No map` on a red ground is a read that failed, with the reason.
+
+A map is read about once a second while it is on screen, and not at all
+while the tab is hidden or the spot field is showing. While a map is on
+screen the page stops asking for camera frames; they start again when you
+choose **Spot field**. Nothing in these views writes to the sensor.
+
+## The HASO page
+
+An Imagine Optic HASO has a page of its own under **haso** in the device
+directory (`/device/haso/<name>`). It opens on the **processed phase**, live.
+
+![The HASO page in the light theme, on a simulated sensor: the settings on the left, the numbers, the processed phase with the pupil's box, and the two lines through the chosen point](assets/control_room_50_haso_light.png)
+
+- **View** picks what the map shows: the processed phase (after the
+  reference, the pupil and what is removed), the raw phase, the intensity,
+  the slopes in x and y, or the camera's **raw spots**.
+- **Live / LIFT**: LIFT is finer (680 × 504 points against 170 × 126) and
+  takes several seconds. Press **Compute LIFT**; the page counts the seconds
+  and shows it when it is done, and the live map goes on meanwhile. The
+  choice says which shot it is of. **Keep recomputing** goes on to the
+  newest shot each time. A map computed before the last change of a setting
+  says "with earlier settings". A sensor without LIFT has none of this.
+- **Pupil**: tick *use only this area*, then type its four edges in
+  millimetres (Enter writes) or drag the box, its edges or its corners on
+  the map. Nothing is written until you let go.
+- **Remove from the phase**: tilts, curvature, astigmatisms.
+- **Background and reference**: *Grab* averages the next frames (*frames per
+  grab*), *use* applies it, *Clear* forgets it; its state and when it was
+  taken are beside it.
+- **Click the map** to choose the point the two lines below run through. Scroll
+  to zoom, drag to pan when zoomed, double-click for the whole sensor.
+  **Hold scale** keeps the colours as they are.
+
+The settings are **shared**: they change for everyone on the page, and stay
+when you leave it. They never change how a scan is analysed. **Acquisition**
+(exposure, gain, trigger) is the camera's own and does change what a scan
+saves, so it is refused while a scan holds the camera, and the page says so.
+
+When something is wrong a notice says what, above the numbers: too bright (with
+the percent saturated), no light, no wavefront on this frame (with the
+analysis's own reason), the analysis not running while the camera is, the
+camera stopped or not answering. A frame with no wavefront is said in the map's
+place; the last map is never left up as if it were this one.
+
+![The same page in the dark theme, too much light on the sensor](assets/control_room_51_haso_bright_dark.png)
+
+## The GRENOUILLE page
+
+A GRENOUILLE (a FROG that measures a laser pulse in one shot) has a page of its own
+under **grenouille** in the device directory (`/device/grenouille/<name>`): its two
+cameras and the pulse, retrieved from every trace as it arrives.
+
+![The GRENOUILLE page: the two cameras' settings on the left, the numbers on top, the trace and the two small maps in the middle, the pulse in time, its spectrum and the last shots on the right](assets/control_room_52_grenouille.png)
+
+- **The numbers**: the **pulse width** from the rms of the pulse, scaled so that a
+  Gaussian's is its FWHM, so every part of the pulse counts; the width of the **main
+  peak** alone; the **peak power** for each joule of pulse energy; the bandwidth and
+  the centre wavelength; the **FROG error**, how far the retrieved trace is from the
+  measured one.
+- **Temporal / Spatial** picks the camera in the picture: the trace, or the beam.
+- **Above the picture**: the colour map, the scale (**log** shows a trace's faint wings)
+  and **Auto levels**, which fits black and white to every frame. Turn it off, or type a
+  level, to hold them and compare one shot's brightness with the next. This browser
+  remembers them for each camera; they change nothing for anyone else or in a scan.
+- **Does the retrieval fit?** puts the measured and the retrieved trace side by side.
+  When they look different, do not trust the pulse.
+- **Pulse in time** and **Spectrum**: the intensity (filled) and the phase (dashed). The
+  phase is drawn only where there is light.
+- **Last shots**: this page's own history, from when you opened it.
+- **Retrieval** (on the left, closed until you open it): how hard the retrieval looks
+  (iterations per guess, starting guesses, a target FROG error to stop at, the max time
+  per shot; 0 is no limit) and the calibration (delay and wavelength per pixel, the
+  trace's centre). One retrieval runs, so a change is **everyone's**, and the archived
+  numbers' too; the page says so while it lasts. **Back to the recipe** undoes it, and
+  so does a restart of the program, or one shot that takes more than 10 s. **Save to the recipe…** opens the recipe with your
+  numbers filled in; nothing is written until you press Save there. A scan's own
+  analysis does not use these.
+
+It is a **quick look**: the scan's analysis is the record. A FROG of this kind cannot
+tell a pulse from the same pulse reversed in time. A frame with no trace shows no
+pulse and says why. A trace cut off at full scale or at the picture's edge, one longer
+than the retrieval can hold (a pulse of about 180 to 200 fs, by the calibration), and a retrieval that does not fit
+its trace each get a warning, since the pulse is then wrong however good it looks. Each camera's settings are its own and change what a scan saves, so they are
+refused while a scan holds that camera.
 
 ## The trace page
 
@@ -362,6 +636,36 @@ family file, never from the page.
   setting and changes what the device sends.
 
 ![A box zoom over the pulse, averaging eight captures](assets/control_room_12_trace_window_average.png)
+
+## The live-analysis page
+
+A live analysis's page (`/device/live_analysis/<name>`) is a view of one
+live-analysis IOC: a recipe the portal runs on a scan, run here on every
+frame of one stream as it arrives (the B-cave ICT's charge, for one), on
+the same [analysis core](../analysis/core.md). The page writes nothing.
+
+- **The readings** are the analysis's health and identity: whether the
+  stream is connected and its last event, the frames received, analysed
+  and dropped, the analysis time, the last frame's flags and the last
+  error; then the **recipe** (its file and a hash of it), the **analysis
+  core** that computes it, what is **applied** now, and **steps**: `File`,
+  or `Edited` while the steps running differ from the recipe file's (the
+  numbers are then not the file's recipe's). The module's word beside
+  each, as everywhere: frames stopping makes the counts `stale`.
+- **The values** are whatever this analysis computes, as the analysis
+  itself names them: one tile per value with its number and a trend. The
+  page knows no value in advance; a new recipe with other values shows
+  them without any change here. Over the tiles, the frame's id and its
+  flags (`NoResult`, `NoBeam`, `Saturated`, `Edited`, as the analysis set
+  them; the page judges none). A value the analysis could not compute is
+  `—` and a gap in its trend, never a zero. The trend is the frames this
+  page has seen since it opened, at most two a second; the archiver keeps
+  the history. The chip is the analysed-frames counter's word.
+- **The source** is the stream the frames come from and, when a device on
+  the module's roster serves it, a button to that device's page (the
+  camera or the scope whose frames these are).
+- **Steps running** (folded) shows the recipe's steps as the analysis runs
+  them, read only. Changing them is not offered on this page.
 
 ## Settables pages: motors, supplies and every GEECS device
 
@@ -444,6 +748,61 @@ the registry's devices alone.
 
 ![The motor's page, dark theme](assets/control_room_16_settables_motor_dark.png)
 
+## The loop page
+
+A feedback loop (a stabilization) has a page of its own under **loop** in
+the device directory, laid out to fit the window without scrolling.
+
+- **Across the top**: the mode (Off, Shadow, Closed) and what the loop
+  says of itself: the mode it actually took, its state, the reason and
+  why. A loop that is Closed and takes no step says why: *Deadband* (the
+  error is inside it) or *BelowStep* (the correction is smaller than the
+  actuator can make). A close the loop refuses reads back **Off** with the
+  reason.
+- **On the left**: the picture (below), or the trends for a loop with no
+  camera.
+- **On the right, the tabs.** *Operate*: the error in large figures, the
+  position against the target for each axis, *use current value*, *accept
+  jump*, and the value's trend: each frame's value, the setpoint and the
+  last full average. *Controller*: gain, deadband, largest
+  step and travel limits for each axis, the actuator's position and last
+  step, the number of samples averaged, and the counters, then the other
+  trends: the averaged error and the actuator's. (A loop with no camera
+  has every trend on the left instead.)
+- **The averaged error's trend** has one value for each full average, the
+  number the loop compares with the deadband to decide a step. Each is held
+  until the next average completes, so a flat line can also mean that the
+  loop is holding or has tripped: *Averages completed* counts up only when
+  a new one arrives. The last full average on the value's trend is held the
+  same way; with *Average* at 1 it is each frame's value, and covers that
+  line.
+
+Where the loop's sensor is a camera, the camera's **raw frame** is drawn
+on the left with two marks: a cross on the measured position and a
+ring on the target. The frame is the same camera's, in the analysis's
+coordinates (not rotated or flipped), so the marks are in the same pixels
+as the numbers; it is refreshed at most twice a second, so on a jittering
+beam the cross is not always on the spot in the picture. When the loop
+says *NoBeam*, *NoFrames* or *Invalid*, the cross is not drawn and the
+page says why. While the loop is **Off** it judges nothing, so the cross
+is simply where it measures the frame's centre of mass, beam or not, and
+the page says the value is not judged. The chip beside the picture says whether new frames are
+arriving.
+The picture is a view only: nothing you do on it changes the loop or the
+camera.
+
+Where the loop steers on a **live analysis**, a third tab, **Measurement**,
+shows that analysis without leaving the page: the frame it last analysed
+and that frame's flags, each value it computed under the analysis's own
+name, whether its stream is connected, how many frames it has received,
+analysed and dropped, which recipe and analysis core it runs, and whether
+its steps have been edited since it started. *Steps running* lists the
+recipe's steps as the analysis is running them, and the region the recipe
+crops the frame to is drawn on the picture as a dashed box (not drawn
+when the page cannot be sure where that region is on the raw frame). The tab is read only; *Open its
+page* goes to the analysis's own page, which also keeps a trend of each
+value.
+
 ## A setting and the numbers under it
 
 Every setting on a device page (an integration time, a motor's target, a
@@ -523,6 +882,7 @@ driving it does not stop a write from here.
 
 ## Where to next
 
-- Writing a screen, the home's launcher, a setup or the write
+- Writing a new control screen: [Operator screens](screens.md).
+- Writing a YAML screen, the home's launcher, a setup or the write
   policy: [Authoring screens and policy](../geecs_canopy/authoring.md).
 - Running scans: [GEECS Scanner](scanner.md).

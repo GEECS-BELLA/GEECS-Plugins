@@ -14,10 +14,12 @@ heartbeat the archiver keeps).
 Read by GeecsCanopy, by GeecsControlRoom (the home and the screens), and
 by the archiver's registry pass for the device's
 archived roles, prefix, axes and IOC.
-The scan worker never reads it, so a device
-listed here may still be owned by the GEECS DB (a bench device on a bench
-prefix): ``native_devices.yaml`` stays what the worker binds, and a device
-in both takes its axes from the registry and its panel data from here.
+The scan worker reads it only to resolve a trigger
+profile's writes to a native device (its omissions and suffixes), so a
+device listed here may still be owned by the GEECS DB (a bench device on a
+bench prefix): ``native_devices.yaml`` stays what the worker binds, and a
+device in both takes its axes from the registry and its panel data from
+here.
 """
 
 from __future__ import annotations
@@ -128,6 +130,37 @@ class PanelDevice(SchemaModel):
             "(a readback too noisy to keep); the page still shows them."
         ),
     )
+    camera: Optional[DeviceName] = Field(
+        None,
+        description=(
+            "A feedback loop's, a live wavefront's or a live FROG's alone: the GEECS name of "
+            "the camera its page shows. On a loop, the camera whose raw frame "
+            "is drawn with the loop's measured position and target on it (the "
+            "loop's first two axes are the frame's x and y, in raw pixels), "
+            "for a loop whose sensor is a live analysis of that camera. On a "
+            "live wavefront, the sensor's own camera: its raw spots and its "
+            "acquisition controls. On a live FROG, the camera of the trace it "
+            "reads. Absent: the page draws neither."
+        ),
+    )
+    beam_camera: Optional[DeviceName] = Field(
+        None,
+        description=(
+            "A live FROG's alone: the GEECS name of the GRENOUILLE's other "
+            "camera, which sees the beam. Absent: the page draws the trace's "
+            "camera only."
+        ),
+    )
+    analysis: Optional[DeviceName] = Field(
+        None,
+        description=(
+            "A feedback loop's alone: the GEECS name of the live analysis whose "
+            "values the loop steers on, a device of this file whose family is a "
+            "live analysis. The loop's page shows that analysis beside the loop "
+            "(its health, its recipe, its values, the steps running), read only. "
+            "Absent: the page shows no analysis."
+        ),
+    )
     ioc: Optional[str] = Field(
         None,
         pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$",
@@ -164,6 +197,49 @@ class PanelDevice(SchemaModel):
             and not set(action.roles) & set(self.omit)
         ]
 
+    def _check_camera(self, name: str, family: FamilyFile) -> None:
+        """Refuse a ``camera`` on anything but a live wavefront, a live FROG or a feedback loop of two axes or more, a ``beam_camera`` on anything but a live FROG, and a device naming itself."""
+        if self.beam_camera is not None:
+            if family.kind != "live_frog":
+                raise ValueError(
+                    f"device {name!r}: only a live FROG names a beam camera "
+                    f"(family {family.template!r} is a {family.kind})"
+                )
+            if self.beam_camera in (name, self.camera):
+                raise ValueError(
+                    f"device {name!r}: its beam camera is another device than "
+                    "itself and the trace's camera"
+                )
+        if self.camera is None:
+            return
+        if family.kind not in ("feedback_loop", "live_wavefront", "live_frog"):
+            raise ValueError(
+                f"device {name!r}: only a feedback loop, a live wavefront or a live FROG "
+                f"names a camera (family {family.template!r} is a {family.kind})"
+            )
+        if family.kind == "feedback_loop" and len(self.axes or ()) < 2:
+            raise ValueError(
+                f"device {name!r}: a camera's frame needs two axes (its x and "
+                "y), in that order"
+            )
+        if self.camera == name:
+            what = {"feedback_loop": "loop", "live_frog": "live FROG"}.get(
+                family.kind, "live wavefront"
+            )
+            raise ValueError(f"device {name!r}: a {what} is not its own camera")
+
+    def _check_analysis(self, name: str, family: FamilyFile) -> None:
+        """Refuse an ``analysis`` on anything but a feedback loop, and a loop naming itself."""
+        if self.analysis is None:
+            return
+        if family.kind != "feedback_loop":
+            raise ValueError(
+                f"device {name!r}: only a feedback loop names an analysis "
+                f"(family {family.template!r} is a {family.kind})"
+            )
+        if self.analysis == name:
+            raise ValueError(f"device {name!r}: a loop is not its own analysis")
+
     def check_against(self, name: str, family: FamilyFile) -> None:
         """Refuse panel data naming a role, an action or an axis the family does not have.
 
@@ -189,6 +265,8 @@ class PanelDevice(SchemaModel):
                 )
         if self.axes is not None and not family.per_axis:
             raise ValueError(f"device {name!r}: family {family.template!r} has no axes")
+        self._check_camera(name, family)
+        self._check_analysis(name, family)
         self._check_roles(name, family)
         if self.allow is not None:
             self._check_allow(name, family)
@@ -270,8 +348,9 @@ class PanelDevices(VersionedSchemaModel):
 
     ``<experiment>/panel_devices.yaml`` in the configs repository, read by
     the native-device readers (module docstring). A device here may still be owned by the GEECS DB
-    (a bench device): the scan worker reads ``native_devices.yaml``, never
-    this file.
+    (a bench device): the scan worker reads ``native_devices.yaml``, and
+    this file only to resolve a trigger profile's writes to a native device
+    (its omissions and suffixes).
     """
 
     tier: ClassVar[Tier] = "maintainer"
@@ -303,4 +382,20 @@ class PanelDevices(VersionedSchemaModel):
                     f"are {sorted(families)}"
                 )
             device.check_against(name, family)
+            if device.analysis is not None:
+                self._check_names_an_analysis(name, device.analysis, families)
         return self
+
+    def _check_names_an_analysis(self, name: str, analysis: str, families: Mapping[str, FamilyFile]) -> None:  # fmt: skip
+        """Refuse a loop's ``analysis`` that is no device of this file, or one whose family is no live analysis."""
+        named = self.devices.get(analysis)
+        if named is None:
+            raise ValueError(
+                f"device {name!r}: its analysis {analysis!r} is not a device of this file"
+            )
+        family = families.get(named.family)
+        if family is not None and family.kind != "live_analysis":
+            raise ValueError(
+                f"device {name!r}: its analysis {analysis!r} is no live analysis "
+                f"(family {family.template!r} is a {family.kind})"
+            )
