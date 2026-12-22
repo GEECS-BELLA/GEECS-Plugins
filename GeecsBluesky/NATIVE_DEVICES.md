@@ -324,15 +324,12 @@ every client (`GeecsCAGateway/PV_CONTRACT.md`) rather than inventing one.
 Status: **built** (2026-10-23) — the registry kind (`EpicsMotor`),
 `NativeMotor` / `NativeMotorAxis` (`devices/native_motor.py`), the
 namespace binding and the preset's kind-aware native set; proven on
-`simmotor1`.  Not yet: the gate grown by the movers, a pseudo over native
-axes.  Since built: the archive pass (§10) and the scanner's settables list
+`simmotor1`.  Not yet: the gate grown by the movers.  Since built: the archive pass (§10) and the scanner's settables list
 (§10, #1467).
 Found when built: the stock `Motor` already refuses an out-of-limit
 target before the put (`MotorMoveLogic.check_move`), so nothing was added
 for the limits; and it already carries `offset` as the record's own
-`.OFF` (a config signal), so the soft-signal `offset` below for a pseudo
-over native axes needs a renamed signal or a subclass, not a plain
-attribute.
+`.OFF` (a config signal).
 
 The Newport ESP/SMC/CONEX, NewFocus and Zaber stages, the PI hexapod and
 the Thorlabs stages become motor records (the motion image the catalogue
@@ -380,9 +377,7 @@ worker's gate judges it (below).
 
 **Catalogue entry**: `target: U_ESP_JetXYZ:x`; the `kind: motor` opt-in
 is redundant for a native axis, which counts as bound so
-`_log_unhonoured_motor_targets` stays quiet. A pseudo over native axes
-needs `offset` and `set_current_position` (`build_pseudo`'s contract),
-provided as a soft signal as `CaSettable.offset` is — never the record's `.OFF`.
+`_log_unhonoured_motor_targets` stays quiet.
 
 **Row**: the scanned axis's readback as today; other axes of a device in the preset ride as scalar columns (question 7 for telemetry).
 
@@ -407,8 +402,7 @@ Status: **built** (2026-11-03) — the registry kind (`SetpointDevice`, the
 family default `easydriver`), `NativeSetpoint` / `NativeSetpointDevice`
 (`devices/native_setpoint.py`), the namespace binding and the run gate's
 INVALID-readback judgement; proven on `eztest1-sim`. Not yet: the gate
-grown by the movers (§7's, shared), enum settables, a pseudo over native
-settables.  Since built: the scanner's settables list (§10, #1467) and the
+grown by the movers (§7's, shared), enum settables.  Since built: the scanner's settables list (§10, #1467) and the
 panel (GeecsControlRoom's settables page).
 Found when built: a settable's setpoint record is not always `<record>:SP`
 (the FAST-PS writes `current_ramp:SP` beside `current`), so the one rule

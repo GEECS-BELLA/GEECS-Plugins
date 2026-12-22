@@ -2,7 +2,7 @@
 
 Post-#779 any numeric settable ``Device:Variable`` is movable and
 scannable; the scan-variable catalog keeps only what has no free
-equivalent (pseudo axes, ``confirm`` overlays, opt-outs).  The shorthand
+equivalent (``confirm`` overlays, opt-outs).  The shorthand
 comes from the DB, not a config: the per-instance ``variable.alias`` it
 curates.  This module turns :meth:`GeecsDb.get_experiment_device_variables`
 rows into that list — aliased variables first (alphabetical by alias), then

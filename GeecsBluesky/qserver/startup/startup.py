@@ -130,18 +130,16 @@ else:
             exc_info=True,
         )
         _offsets = None
-    # The scan-variable catalog, read once for two things: which plain
-    # targets it declares `kind: motor` (bound as CaMotor even where the DB
-    # tolerance is 0) and its pseudo entries as nouns of their own.
+    # The scan-variable catalog, read once for which targets it declares
+    # `kind: motor` (bound as CaMotor even where the DB tolerance is 0).
     # Best-effort like the shot offsets: an unreadable
-    # catalog costs the opt-ins and the pseudos, not the worker.
+    # catalog costs the opt-ins, not the worker.
     try:
         _catalog = _resolver.scan_variable_catalog().variables
     except Exception:  # noqa: BLE001 — worker must still start
         logger.warning(
-            "scan-variable catalog not loaded — no pseudo scan variable is "
-            "registered and no 'kind: motor' opt-in applies; fix the document "
-            "and reopen the environment",
+            "scan-variable catalog not loaded — no 'kind: motor' opt-in "
+            "applies; fix the document and reopen the environment",
             exc_info=True,
         )
         _catalog = {}
@@ -159,7 +157,6 @@ else:
         # configured but broken is not "no native devices".
         native_devices=_resolver.resolve_native_devices(),
     )
-    namespace.add_pseudos(_catalog)
     _DEVICE_NAMES = namespace.export_into(globals())
     _profiles = TriggerProfiles.from_resolver(_resolver, experiment=_experiment)
     # GEECS scan mode (#1084): the one control the scan verbs drive under a
@@ -181,8 +178,7 @@ else:
     _scan_mode.release_stale()
 
 # The package's own INFO lines are the operational record of what happens
-# *outside* a run — a pseudo positioner's baselines captured at stage and
-# restored at unstage, a manual mv's moves — and the worker's root logger
+# *outside* a run — a manual mv's moves — and the worker's root logger
 # sits at WARNING there (the scan log lowers it to INFO only for the run's
 # duration).  A level is checked once, at the emitting logger, so
 # this reaches the journal whatever the root's level is.  Process policy,

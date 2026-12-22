@@ -82,7 +82,7 @@ geecs_bluesky/
   __init__.py               # geecs_core.epics_env.apply_epics_address_config at import:
                             #   EPICS_CA/PVA_ADDR_LIST from config.ini before libca's context exists
   namespace.py              # GeecsNamespace: every DB device as a long-lived noun;
-                            #   capture_streams (the file-plugin rule), add_pseudos, telemetry()
+                            #   capture_streams (the file-plugin rule), telemetry()
   db_runtime.py             # the DB device-types provider; the scalar policy lives
                             #   in geecs_core.db.scalar_policy, the served set in
                             #   geecs_core.db.served_set
@@ -113,11 +113,9 @@ geecs_bluesky/
                             #   GeecsHdfDataLogic (the stock logic; the stream's geometry read
                             #   at the first describe, after the first frame)
   devices/ca/               # scalar devices + settable children: CaSnapshotReadable,
-                            #   CaSettable (+ the user offset), CaMotor, CaConfirmSettable,
-                            #   CaPseudoPositioner, ScalarsView (_view), gateway_put,
-                            #   oneshot, liveness, _pv (the explicit ca:// source),
-                            #   forward_expr (a pseudo's forward/inverse formulas,
-                            #   affine_coefficients)
+                            #   CaSettable, CaMotor, CaConfirmSettable,
+                            #   ScalarsView (_view), gateway_put,
+                            #   oneshot, liveness, _pv (the explicit ca:// source)
   plans/on_demand.py        # the strict count/sweep slot over the shot-table layout:
                             #   OnDemand, on_demand_per_shot / _per_step, start_keys
   plans/fly.py              # fly mode: SoftTickClock (the soft-tick witness), bind_fly
@@ -311,7 +309,7 @@ qserver/                    # the worker: launcher, startup profile, permissions
   a per-row scalar device (each settable's readback and the listed
   readbacks) with the `.scalars` view and a telemetry candidate; the run's
   liveness gate judges it, as a detector, by its readbacks' `.SEVR`
-  (INVALID or unreadable = down).  No `stop()`, no user offset yet.
+  (INVALID or unreadable = down).  No `stop()`.
 - **`Witness`** (`devices/witness.py`) — the registry's `witness`: a
   hardware count of one trigger domain's edges (a counter input on the
   gated trigger output) and an epoch string that changes when the count
@@ -369,10 +367,6 @@ qserver/                    # the worker: launcher, startup profile, permissions
   column of its parent.  Namespace bindings keep GEECS spelling (`U_S1H`);
   ophyd names and event keys are `safe_name` (lowercase, one lossy encoding
   shared with the gateway's PV naming).  Collisions raise.
-  `add_pseudos(catalog.variables)` (the startup profile, after the roster)
-  binds every catalog `kind: pseudo` as a `CaPseudoPositioner` over those
-  same children under its catalog name (`ALine_e_beam_angle_offset_x`) — a
-  bad entry is ERROR-logged and skipped, never fatal to environment open.
   Each entry of the native device registry (`native_devices=`, below) is a
   noun at the derived prefix `native_device_prefix(experiment, device)` (`geecs_core.pv_naming`, the one home), by kind:
   an `aravis_camera` a `NativeCamera` with a POSIX `PluginPathProvider`
@@ -400,60 +394,11 @@ qserver/                    # the worker: launcher, startup profile, permissions
   (`X.scalars`, the scalars-only view every namespace device carries).
   Every CA signal carries an explicit `ca://` source (`devices/ca/_pv.py`;
   never rely on transport chosen by import order).
-- **Every settable carries a user offset** (`CaSettable.offset`, a soft
-  signal; `set_current_position(p)` redefines the user frame, ophyd's
-  spelling — EPICS `.OFF`, `user = dial + offset`).  The raw GEECS value is
-  the dial; `set`/`read`/`locate` stay in it.  Only the pseudo positioners
-  consume the offset.
-- **`CaPseudoPositioner`** (`devices/ca/pseudo.py`) — a catalog
-  `kind: pseudo` entry as an ophyd-async `Transform` under a
-  `DerivedSignalFactory`: `forward` formulas out, the inverse back (derived
-  by `forward_expr.affine_coefficients` for `a*x + b`, else the entry's
-  `inverse`), the components' offsets as parameters, moves through the
-  components' own `set()`.  Two kinds, one class, frameworks' words only
-  (never "absolute pseudo"): a *plain pseudo positioner* (`mode:
-  absolute` — dial frame, R56) and a pseudo positioner over components
-  *zeroed at stage* (`mode: relative` — the steering bumps: readback 0 by
-  construction, `unstage` restores the baselines on success and abort).
-  The **disagreement check** (`forward(inverse(readbacks))` vs the
-  readbacks, per-component tolerance) fails the scan when a component
-  moved under it; a relative `forward` is pinned `f(0) = 0` at build.
-  `build_pseudo(name, spec, resolve)` is the one constructor from a
-  catalog entry.
-- **Pseudo positioner rules** (do not reopen; pinned by
-  `tests/test_pseudo_positioner.py`):
-  - A bump is a *deviation from today's alignment*, not a position:
-    `mode: relative` zeroes the components' user offsets at every stage,
-    so a sweep over it starts at readback 0 and the end of the scan
-    restores the baselines.  Never invert a bump through one magnet and
-    scan relative to it: that snaps the other onto the formula's absolute
-    relation at the first step.
-  - **No reference component, no `reference:` field, no least squares.**
-    Each transform defines its inverse over all its components (affine:
-    the identity target where one exists, else the first non-constant;
-    otherwise the catalog's `inverse`); the disagreement check carries the
-    weight, and its allowance includes what the inverse propagates.
-  - Disagreement *after this pseudo moved its components* fails the scan;
-    before the first move a plain pseudo warns and snaps, a relative one
-    fails (its deviations were just zeroed).  The restore runs at unstage
-    on every exit path — end, abort, halt (the RunEngine sweeps leftover
-    staged objects; on a halt without awaiting, so a failure there shows
-    only in the journal).  A restore that *failed* makes the next
-    `stage()` refuse; `mv <pseudo> 0`, unstaged, is the recovery, the
-    only move that skips the check, and the only thing that clears the
-    owed restore (a staged scan point at 0 does not).
-  - Two meanings of "relative", kept apart: the *scan choice* (a relative
-    trajectory, about the current readback — any movable, R56 included)
-    and the *definition* (the catalog's `mode: relative`: the value is a
-    deviation with no absolute meaning — the bumps).  R56 can be scanned
-    relative but has no relative definition; a bump is the mirror.
-  - The catalog carries the relations (targets, `forward` expressions,
-    `inverse` for non-linear ones, a `description` with the geometry and
-    assumptions behind a bump's coefficients); the maths is Python.
-    Geometry-derived coefficients and magnet calibration are the
-    physicists' job — never build them into the transforms.
-  - Vocabulary is the frameworks': pseudo positioner, user offset (EPICS
-    `.OFF`, ophyd `set_current_position`).
+- **No pseudo positioners.** Composite scan variables (`kind: pseudo`,
+  `CaPseudoPositioner`) were retired on 2026-12-22; their final state is
+  the tag `pseudo-final`. A lasting coupled coordinate is a soft record on
+  an IOC (the R56 precedent); a one-off correlated scan is a sweep's
+  correlated axes (the scanner's Together, X2X). Never re-create them here.
 
 ## The scan path
 
@@ -601,7 +546,7 @@ IOC's own record instead — a camera's `AsynIO.CNCT`, a scope's
 `Connected_RBV`: `devices/native.down_native_detectors`,
 connected if needed and read within 5 s, where unreadable means down).  A dead **needed**
 device — a required one, a device the run moves (judged even when the
-preset does not list it; a pseudo positioner's components, `plans/strict.mover_roots`), or the box (`plans/strict.needed_device_names`,
+preset does not list it; `plans/strict.mover_roots`), or the box (`plans/strict.needed_device_names`,
 the one rule) — refuses the run with `GeecsDeviceDownError` naming
 every such one, before the box is driven and before `open_run` claims a
 scan number — so nothing is claimed and no folder exists.  Any other
@@ -775,10 +720,8 @@ processing fails before acquisition.  Live diagnostics remain
 camera-only.  Per-shot results carry the matched Unix acquisition
 timestamp; a per-bin mean carries no invented shot number or timestamp.
 Evaluation does no config I/O and uses no analysis package; it applies the
-reduction/min_shots rules and `measurement.scalar` names.  Relative
-pseudos restore on unstage; the scanner's explicit Set to best uses the
-recorded physical targets, not a relative coordinate after its zero
-moved.  Optimizer listings retain validation errors through
+reduction/min_shots rules and `measurement.scalar` names.  The scanner's
+explicit Set to best uses the recorded physical targets.  Optimizer listings retain validation errors through
 `optimizer_config_listing()`; the names-only listing delegates to it.
 
 ### Scan mode (a trigger profile's flag)

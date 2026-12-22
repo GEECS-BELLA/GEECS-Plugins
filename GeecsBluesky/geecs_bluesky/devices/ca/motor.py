@@ -71,7 +71,7 @@ _POLL_INTERVAL = 0.1
 #: Move-completion tolerance of a bare ``CaMotor(...)`` and of a catalog
 #: ``kind: motor`` opt-in whose DB tolerance is 0/NULL (WARNED at build); a
 #: positive DB ``tolerance`` replaces it.  5 mA on a supply, 5 µm on a
-#: stage; the pseudo positioner's agreement fallback sits above it on purpose.
+#: stage.
 DEFAULT_TOLERANCE = 0.005
 
 # Binary floating point puts an exactly-on-tolerance arrival a few ULPs *over*

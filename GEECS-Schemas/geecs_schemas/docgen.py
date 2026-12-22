@@ -103,14 +103,9 @@ variables:
     kind: motor
   gas_pressure:
     target: "U_HP_Daq:AnalogOutput.Channel 1"
-  e_beam_angle_x:
-    kind: pseudo
-    mode: relative
-    targets:
-      - target: "U_S3H:Current"
-        forward: "composite_var * 1"
-      - target: "U_S4H:Current"
-        forward: "composite_var * -2"
+  EMQ1 Current:
+    target: "U_EMQTripletBipolar:Current_Limit.Ch1"
+    description: "EMQ1 current limit (A)"
 """,
     "trigger_profile": """\
 schema_version: 2

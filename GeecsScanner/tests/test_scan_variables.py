@@ -15,21 +15,11 @@ _CATALOG = {
         "Slit": {"target": "U_S1H:Current", "kind": "motor"},
         "Jet z": {"target": "U_ESP_JetXYZ:Position Axis 3", "kind": "motor"},
         "Lamp": {"target": "U_1HzShiftedBox:delay.Channel_C", "kind": "setpoint"},
-        "Bump": {
-            "kind": "pseudo",
-            "mode": "absolute",
-            "targets": [{"target": "U_S1H:Current", "forward": "composite_var"}],
-        },
-        "Native bump": {
-            "kind": "pseudo",
-            "mode": "absolute",
-            "targets": [{"target": "U_Velmex:m1", "forward": "composite_var"}],
-        },
     }
 }
 
-#: What the worker bound: the slit, the jet axis by its safe name, the one pseudo it could build.
-_TREE = ["U_S1H", "U_S1H.current", "U_ESP_JetXYZ.position_axis_3", "Bump"]
+#: What the worker bound: the slit and the jet axis by its safe name.
+_TREE = ["U_S1H", "U_S1H.current", "U_ESP_JetXYZ.position_axis_3"]
 
 
 class _Catalog(DemoResolver):
@@ -61,14 +51,12 @@ def _listing(tree, *, reopening: bool = False) -> dict:
 def test_an_entry_the_worker_does_not_know_is_not_scannable() -> None:
     """A LabVIEW name left behind when the device moved native: the preflight would refuse it."""
     rows = _listing(_TREE)
-    assert rows["Slit"].scannable and rows["Bump"].scannable
+    assert rows["Slit"].scannable and rows["Slit"].target == "U_S1H:Current"
     # Spelled as a person types it: the worker's safe name matches, so it stays.
     assert rows["Jet z"].scannable
     lamp = rows["Lamp"]
     assert not lamp.scannable
     assert "U_1HzShiftedBox:delay.Channel_C" in lamp.reason
-    native_bump = rows["Native bump"]
-    assert not native_bump.scannable and "did not bind" in native_bump.reason
 
 
 @pytest.mark.parametrize("tree", [[], RuntimeError("manager unreachable")])

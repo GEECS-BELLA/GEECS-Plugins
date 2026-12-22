@@ -1,9 +1,9 @@
 """Shared AST-whitelist core for restricted math expressions.
 
-Two GEECS eval sites compile small operator-authored math expressions —
-the gateway's derived channels (``geecs_ca_gateway.derived``) and the
-engine's pseudo-variable forward formulas (``geecs_bluesky.devices.ca.forward_expr``).
-Both follow the same security-sensitive skeleton: parse with :mod:`ast`,
+Several GEECS eval sites compile small operator-authored math expressions —
+the gateway's derived channels (``geecs_ca_gateway.derived``), the analysis
+scalar expressions (``geecs_schemas.analysis.scalar``) and the optimizer's
+measurement formulas (``geecs_schemas.optimizer_config``).  All follow the same security-sensitive skeleton: parse with :mod:`ast`,
 validate every node against an explicit whitelist **before** anything is
 evaluated (so a config cannot smuggle attribute access, imports,
 subscripts, or arbitrary names), then evaluate the compiled code with an

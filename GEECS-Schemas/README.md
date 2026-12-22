@@ -103,8 +103,9 @@ registry and family files are `geecs_schemas.epics`; the screen document
 and the Screen IR are `geecs_schemas.screens` and `geecs_schemas.screen_ir`.
 
 One non-model module: `geecs_schemas.restricted_expr` — the shared
-AST-whitelist core behind both GEECS expression eval sites (the gateway's
-derived channels and the engine's pseudo-variable forward formulas).
+AST-whitelist core behind the GEECS expression eval sites (the gateway's
+derived channels, the analysis scalar expressions and the optimizer's
+objective and constraint formulas).
 Stdlib-only; each consumer supplies its whitelist and error wrapping.
 
 ## Generated reference docs

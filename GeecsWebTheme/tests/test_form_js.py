@@ -325,11 +325,11 @@ SHAPES = {
             },
             "required": ["target"],
         },
-        "Pseudo": {
+        "Derived": {
             "type": "object",
             "additionalProperties": False,
             "properties": {
-                "kind": {"enum": ["pseudo"], "type": "string"},
+                "kind": {"enum": ["derived"], "type": "string"},
                 "expr": {"type": "string"},
                 "owner": {"type": "string", "tier": "maintainer"},
             },
@@ -353,7 +353,7 @@ SHAPES = {
         "variables": {
             "type": "object",
             "additionalProperties": {
-                "anyOf": [{"$ref": "#/$defs/Real"}, {"$ref": "#/$defs/Pseudo"}]
+                "anyOf": [{"$ref": "#/$defs/Real"}, {"$ref": "#/$defs/Derived"}]
             },
         },  # fmt: skip
         "range": {
@@ -387,7 +387,7 @@ SHAPES = {
 SHAPES_DOC = {
     "variables": {
         "a": {"kind": "real", "target": "U_S1H:Current", "word": "4.0"},
-        "b": {"kind": "pseudo", "expr": "a * 2", "owner": "ops"},
+        "b": {"kind": "derived", "expr": "a * 2", "owner": "ops"},
     },
     "range": [3, 6],
     "steps": [{"step": "roi", "x": 1, "corners": [1, 2], "label": "1"}],
@@ -406,7 +406,7 @@ const vars = by(t, "variables");
 const step0 = by(t, "steps").items[0];
 const errs = [
   { loc: ["variables", "a", "Real", "target"], msg: "missing" },
-  { loc: ["variables", "b", "Pseudo", "bogus"], msg: "extra" },
+  { loc: ["variables", "b", "Derived", "bogus"], msg: "extra" },
   { loc: ["steps", 0, "corners", 1], msg: "deep" },
   { loc: [], msg: "whole" },
 ];
@@ -421,7 +421,7 @@ console.log(JSON.stringify({
   tiers: {
     removeItem: F.diff(D, F.removeAt(D, ["grants", 0]), S).changes.map((c) => [c.path, c.op, c.tier]),
     addItem: F.diff(D, F.addItem(D, ["grants"], S.$defs.Grant, S), S).tier,
-    switchVariant: F.diff(D, F.setAt(D, ["variables", "a"], { kind: "pseudo", expr: "1" }), S).changes.map((c) => [c.path, c.op, c.tier]),
+    switchVariant: F.diff(D, F.setAt(D, ["variables", "a"], { kind: "derived", expr: "1" }), S).changes.map((c) => [c.path, c.op, c.tier]),
     insideVariant: F.diff(D, F.setAt(D, ["variables", "a", "target"], "U_S2V:Current"), S).changes.map((c) => [c.path, c.tier]),
   },
 }));
@@ -435,7 +435,7 @@ def shapes() -> dict:
 
 def test_an_undiscriminated_union_is_picked_by_its_structure(shapes: dict) -> None:
     # no discriminator and no const: the enum value and the closed key set pick the variant
-    assert shapes["picked"] == [[None, "Real", ["kind", "target", "word"]], [None, "Pseudo", ["kind", "expr", "owner"]]]  # fmt: skip
+    assert shapes["picked"] == [[None, "Real", ["kind", "target", "word"]], [None, "Derived", ["kind", "expr", "owner"]]]  # fmt: skip
 
 
 def test_a_union_with_a_structured_member_is_json_and_maps_and_open_objects_show_every_key(shapes: dict) -> None:  # fmt: skip
@@ -469,7 +469,7 @@ def test_a_whole_subtree_takes_the_strictest_tier_inside_it(shapes: dict) -> Non
     assert t["addItem"] == "maintainer"
     assert t["switchVariant"] == [
         [["variables", "a"], "change", "maintainer"]
-    ]  # Pseudo has a maintainer field
+    ]  # Derived has a maintainer field
     assert t["insideVariant"] == [[["variables", "a", "target"], "operator"]]
 
 
@@ -540,17 +540,17 @@ const F = require(process.argv[1]);
 const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const U = S.properties.variables.additionalProperties;
 const pickedTag = (doc, key) => F.tree(S, doc).children.find((c) => c.key === "variables").items.find((n) => n.key === key).choice.tag;
-const toPseudo = F.choose(D, ["variables", "a"], U, "Pseudo", S), toReal = F.choose(D, ["variables", "b"], U, "Real", S);
+const toDerived = F.choose(D, ["variables", "a"], U, "Derived", S), toReal = F.choose(D, ["variables", "b"], U, "Real", S);
 const out = {
-  toPseudo: [toPseudo.variables.a, pickedTag(toPseudo, "a")],
+  toDerived: [toDerived.variables.a, pickedTag(toDerived, "a")],
   toReal: [toReal.variables.b, pickedTag(toReal, "b")],
   tiers: {
-    switchToPseudo: F.diff(D, toPseudo, S).tier, switchToReal: F.diff(D, toReal, S).tier,
+    switchToDerived: F.diff(D, toDerived, S).tier, switchToReal: F.diff(D, toReal, S).tier,
     addReal: F.diff(D, F.setAt(D, ["variables", "c"], { kind: "real", target: "X" }), S).tier,
-    addPseudo: F.diff(D, F.setAt(D, ["variables", "c"], { kind: "pseudo", expr: "1" }), S).tier,
+    addDerived: F.diff(D, F.setAt(D, ["variables", "c"], { kind: "derived", expr: "1" }), S).tier,
   },
-  otherAlone: F.placeErrors(F.tree(S, D), [{ loc: ["variables", "a", "Pseudo", "expr"], msg: "pseudo wants expr" }]),
-  otherDropped: F.placeErrors(F.tree(S, D), [{ loc: ["variables", "a", "Pseudo", "expr"], msg: "pseudo wants expr" }, { loc: ["variables", "a", "Real", "target"], msg: "bad target" }]),
+  otherAlone: F.placeErrors(F.tree(S, D), [{ loc: ["variables", "a", "Derived", "expr"], msg: "derived wants expr" }]),
+  otherDropped: F.placeErrors(F.tree(S, D), [{ loc: ["variables", "a", "Derived", "expr"], msg: "derived wants expr" }, { loc: ["variables", "a", "Real", "target"], msg: "bad target" }]),
 };
 const host = el("div"), form = F.mount(host, { schema: S, value: D });
 const fire = (c, text) => { c.value = text; c.textContent = text; c.on.input({ target: c }); };
@@ -573,9 +573,9 @@ def round2() -> dict:
 
 
 def test_a_variant_switch_fits_the_chosen_variant_never_a_hybrid(round2: dict) -> None:
-    assert round2["toPseudo"] == [
-        {"kind": "pseudo", "expr": ""},
-        "Pseudo",
+    assert round2["toDerived"] == [
+        {"kind": "derived", "expr": ""},
+        "Derived",
     ]  # kind: "real" not carried
     assert round2["toReal"] == [
         {"kind": "real", "target": ""},
@@ -586,13 +586,13 @@ def test_a_variant_switch_fits_the_chosen_variant_never_a_hybrid(round2: dict) -
 def test_a_switch_takes_the_two_variants_tiers_an_add_the_fitted_ones(
     round2: dict,
 ) -> None:
-    assert round2["tiers"] == {"switchToPseudo": "maintainer", "switchToReal": "maintainer", "addReal": "operator", "addPseudo": "maintainer"}  # fmt: skip
+    assert round2["tiers"] == {"switchToDerived": "maintainer", "switchToReal": "maintainer", "addReal": "operator", "addDerived": "maintainer"}  # fmt: skip
 
 
 def test_an_error_for_an_undrawn_variant_goes_to_the_union_or_is_dropped(
     round2: dict,
 ) -> None:
-    assert round2["otherAlone"] == {"variables.a": "pseudo wants expr"}
+    assert round2["otherAlone"] == {"variables.a": "derived wants expr"}
     assert round2["otherDropped"] == {"variables.a.target": "bad target"}
 
 

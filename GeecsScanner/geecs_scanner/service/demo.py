@@ -11,8 +11,8 @@ worker would (start / descriptor / event / stop) into a
 and the page behave exactly as they will against the worker.
 
 :class:`DemoResolver` holds three real :class:`geecs_schemas.Preset`
-documents, a scan-variable catalog with a pseudo entry (listed, scannable,
-as on the real branch), trigger profiles and optimizer-config names.
+documents, a scan-variable catalog, trigger profiles and optimizer-config
+names.
 
 :func:`demo_preflight` validates by the real :func:`expand_preset` and
 returns one fixed operator question, so the acknowledgement loop can be
@@ -320,7 +320,7 @@ class DemoResolver:
         )
 
     def scan_variable_catalog(self) -> Any:
-        """A catalog with three plain entries and one pseudo entry."""
+        """A catalog with three entries."""
         from geecs_schemas import ScanVariables
 
         return ScanVariables.model_validate(
@@ -332,14 +332,6 @@ class DemoResolver:
                     },
                     "S1H current": {"target": "U_S1H:current", "kind": "setpoint"},
                     "Hexapod X": {"target": "U_Hexapod:xpos", "kind": "motor"},
-                    "Gas jet 2-axis": {
-                        "kind": "pseudo",
-                        "mode": "absolute",
-                        "targets": [
-                            {"target": "U_Hexapod:xpos", "forward": "x"},
-                            {"target": "U_Hexapod:ypos", "forward": "0.5 * x"},
-                        ],
-                    },
                 }
             }
         )
@@ -493,14 +485,8 @@ class DemoQueueClient:
         return list(GEECS_PLAN_NAMES)
 
     def allowed_device_names(self) -> list[str]:
-        """The demo devices and their common children, plus the catalog's pseudo nouns."""
-        from geecs_bluesky.utils import identifier_name
-
-        names: list[str] = [
-            identifier_name(name)
-            for name, spec in DemoResolver().scan_variable_catalog().variables.items()
-            if getattr(spec, "kind", None) == "pseudo"
-        ]
+        """The demo devices and their common children."""
+        names: list[str] = []
         for d in _DEMO_DEVICES:
             names += [
                 d,

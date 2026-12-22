@@ -150,38 +150,13 @@ def test_no_feasible_point_restores_start(setup):
     assert reading[motor.reading_key]["value"] == pytest.approx(0.25)
 
 
-def test_relative_pseudo_restores_and_records_absolute_best(setup):
-    import asyncio
-    from gest_api.vocs import VOCS
-    from geecs_schemas import ScanVariables
-    from ophyd_async.core import set_mock_value
-
+def test_best_move_records_each_variables_own_target(setup):
     re, ns, box, plan, cfg, docs, folder = setup
-    catalog = ScanVariables.model_validate(
-        {
-            "variables": {
-                "bump": {
-                    "kind": "pseudo",
-                    "mode": "relative",
-                    "targets": [
-                        {"target": "Motor:Current", "forward": "composite_var"}
-                    ],
-                }
-            }
-        }
-    ).variables
-    ns.add_pseudos(catalog)
-    pseudo = ns.resolve("bump")
-    connect_mock(re, pseudo)
-    motor = ns.resolve("Motor:Current")
-    set_mock_value(motor.position, 5.0)
-    cfg.vocs = VOCS(variables={"bump": [-1, 1]}, objectives={"score": "MINIMIZE"})
     re(plan([ns.resolve("Motor")], optimizer_config="test"))
-    reading = asyncio.run_coroutine_threadsafe(motor.read(), re.loop).result(5)
-    assert reading[motor.reading_key]["value"] == pytest.approx(5.0)
+    assert docs.docs["start"][0]["optimization_move_targets"] == ["Motor:Current"]
     stream = {d["uid"] for d in docs.docs["descriptor"] if d["name"] == "optimization"}
     last = [e["data"] for e in docs.docs["event"] if e["descriptor"] in stream][-1]
-    assert last["best_move:Motor:Current"] == pytest.approx(5.0 + last["best:bump"])
+    assert last["best_move:Motor:Current"] == pytest.approx(last["best:Motor:Current"])
 
 
 def _assert_camera_bins(docs, box, asked, fired, plugin):

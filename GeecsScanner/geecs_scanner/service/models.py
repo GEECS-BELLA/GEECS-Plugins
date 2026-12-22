@@ -174,7 +174,7 @@ class ScanVariableOut(BaseModel):
 
     name: str
     kind: str
-    target: Optional[str] = None
+    target: str
     scannable: bool = True
     reason: Optional[str] = Field(
         default=None, description="Why it is not scannable today, when it is not"

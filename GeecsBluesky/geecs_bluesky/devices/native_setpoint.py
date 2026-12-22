@@ -21,7 +21,7 @@ before the claim (:func:`native_set_tolerances`).
 axis and a setup's ``set`` step find); :class:`NativeSetpointDevice` is
 the noun, a per-row scalar device; :class:`NativeSensor` is a noun with
 no settables (the registry's ``sensor``: readbacks alone).  Not here yet: the liveness gate grown
-by the movers, enum settables, a user offset for pseudos, the scanner's list.
+by the movers, enum settables, the scanner's list.
 """
 
 from __future__ import annotations
@@ -656,10 +656,7 @@ def native_set_tolerances(movers: Iterable[Any]):
     native settable has no tolerance is refused with nothing claimed, never
     at its first point.  Each set reads the record again (a value that
     changed since is used, and said); this read is the run's early answer
-    and its record.  Movers that are not native settables are skipped; a
-    pseudo positioner over native settables cannot be built yet
-    (``build_pseudo`` refuses a component that is no ``CaSettable``), and
-    whoever lifts that check must add a pseudo's native components here.
+    and its record.  Movers that are not native settables are skipped.
 
     Returns
     -------

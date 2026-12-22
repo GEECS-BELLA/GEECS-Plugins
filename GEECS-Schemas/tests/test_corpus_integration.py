@@ -86,8 +86,7 @@ class TestFullCorpus:
 
         There is no scan-variable converter any more (0.18.0), so this
         replaces the old conversion pin with a validation pin.  It also pins
-        the #779 policy: every entry carries an explicit ``kind`` (pseudo
-        entries necessarily do; plain ones must too) — the deployed corpus
+        the #779 policy: every entry carries an explicit ``kind`` — the deployed corpus
         never relies on the schema default, which is what silently opted
         every axis out of readback confirmation.
         """

@@ -64,8 +64,8 @@ scanner's `mv` plan. It is refused (`policy_refusal`, the scanner's
 words) while a plan runs or anything waits. Range limits are the
 database's, enforced by the gateway on the setpoint; the server adds
 none. With `wait`, the result carries the readback (`value`, `units`,
-`timestamp`, age) — or `null` with a `readback_detail` for a bare device
-or a pseudo variable, which have none. A timeout is `finished: false`,
+`timestamp`, age) — or `null` with a `readback_detail` for a bare device,
+which has none. A timeout is `finished: false`,
 not an error.
 
 ## Identity and halting

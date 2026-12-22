@@ -17,11 +17,6 @@ CATALOG = ScanVariables.model_validate(
                 "target": "U_EMQTripletBipolar:Current_Limit.Ch1",
                 "kind": "setpoint",
             },
-            "JetZ_with_probe": {
-                "kind": "pseudo",
-                "targets": [{"target": "U_Jet:Z", "forward": "x"}],
-                "mode": "absolute",
-            },
         },
     }
 ).variables
@@ -77,8 +72,6 @@ def test_scan_variable_reference_from_pair_and_catalog() -> None:
         scan_variable_reference("EMQ1 Current", CATALOG)
         == "U_EMQTripletBipolar.current_limit_ch1"
     )
-    # a pseudo is its own namespace noun under the catalog name
-    assert scan_variable_reference("JetZ_with_probe", CATALOG) == "JetZ_with_probe"
 
 
 def test_expand_builds_the_stock_plan_item() -> None:
@@ -167,14 +160,15 @@ def test_expand_refuses_no_plan_and_unknown_plan() -> None:
         expand_preset(_preset(plan={"name": "tune_centroid"}))
 
 
-def test_expand_a_pseudo_axis_to_its_namespace_noun() -> None:
+def test_a_catalog_axis_expands_to_its_target_and_needs_its_device() -> None:
     item = expand_preset(
-        _preset(plan=sweep_call("JetZ_with_probe", [1, 2, 3])),
+        _preset(plan=sweep_call("EMQ1 Current", [1, 2, 3])),
         catalog=CATALOG,
     )
-    assert item.kwargs["sweep"]["trajectory"]["axes"][0]["axis"] == "JetZ_with_probe"
-    assert "JetZ_with_probe" in item.references  # the preflight checks it exists
-    assert "U_Jet" in item.needed  # its component's device: down refuses
+    reference = "U_EMQTripletBipolar.current_limit_ch1"
+    assert item.kwargs["sweep"]["trajectory"]["axes"][0]["axis"] == reference
+    assert reference in item.references  # the preflight checks it exists
+    assert "U_EMQTripletBipolar" in item.needed  # its device: down refuses
 
 
 def test_expansion_records_axis_references_and_preserves_order():

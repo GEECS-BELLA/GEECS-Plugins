@@ -74,13 +74,6 @@ SYNTHETIC = {
         "variables": {
             "jet_z": {"target": "U_ESP_JetXYZ:Position.Axis 3", "kind": "motor"},
             "gas_pressure": {"target": "U_HP_Daq:AnalogOutput.Channel 1"},
-            "e_beam_angle_x": {
-                "kind": "pseudo",
-                "mode": "relative",
-                "targets": [
-                    {"target": "U_S3H:Current", "forward": "composite_var * 1"}
-                ],
-            },
         }
     },
     "native_devices": {
@@ -116,6 +109,13 @@ SYNTHETIC = {
     },
 }
 
+#: A valid optimizer config: its measurements are the corpus's undiscriminated union of variants.
+_OPTIMIZER = {
+    "vocs": {"variables": {"U_S1H:Current": [-1, 1]}, "objectives": {"m": "MAXIMIZE"}},
+    "measurements": {"m": {"signal": "U_S3H:Current"}},
+    "generator": {"name": "bayes_turbo_standard"},
+}
+
 #: Broken drafts whose pydantic locations must all be drawn.
 BROKEN = {
     "setup": {
@@ -129,8 +129,14 @@ BROKEN = {
         "include_setpoints": "maybe",
         "sampling_overrides": [{"pattern": 3}],
     },
-    "scan_variables": {
-        "variables": {"a": {"kind": "motor"}, "b": {"kind": "pseudo", "targets": "x"}}
+    "scan_variables": {"variables": {"a": {"kind": "motor"}}},
+    # an undiscriminated union (SignalMeasurement | DiagnosticMeasurement): "b" fails both
+    "optimizer_config": {
+        **_OPTIMIZER,
+        "measurements": {
+            "m": {"signal": "U_S3H:Current"},
+            "b": {"signal": "nocolon", "frames": 3},
+        },
     },  # fmt: skip
     "native_devices": {
         "devices": {"UC": {"kind": "aravis_camera", "trigger_source": "nope"}}
@@ -227,8 +233,9 @@ def test_every_pydantic_error_is_drawn_unless_it_names_an_undrawn_variant() -> N
     for kind, raw in BROKEN.items():
         errs, at = _drawn_at(kind, raw)
         missing = [".".join(map(str, e["loc"])) for e in errs if e["msg"] not in at]
-        # dropped only when the variable's drawn variant (ScanVariable) has errors of its own
-        assert [m for m in missing if ".PseudoScanVariable." not in m] == [], kind
+        # dropped only when the measurement's drawn variant has errors of its own
+        undrawn = (".SignalMeasurement.", ".DiagnosticMeasurement.")
+        assert [m for m in missing if not any(u in m for u in undrawn)] == [], kind
         total += len(errs)
     assert total >= 10
 
@@ -252,35 +259,29 @@ def test_errors_land_at_their_drawn_node() -> None:
     assert by_loc["sampling_overrides.0"] == "sampling_overrides.0"
     assert by_loc["sampling_overrides.0.match"] == "sampling_overrides.0.match"
     # an undrawn variant's class name: alone (the drawn variant has none) it goes to the union's banner
-    pseudo = {"variables": {"a": {"kind": "pseudo", "mode": "relative", "targets": [{"target": "U_S3H:Current", "forward": "a"}]}}}  # fmt: skip
-    _, at = _drawn_at("scan_variables", pseudo, [{"loc": ["variables", "a", "ScanVariable", "target"], "msg": "a motor needs a target"}])  # fmt: skip
-    assert at == {"a motor needs a target": "variables.a"}
+    _, at = _drawn_at("optimizer_config", _OPTIMIZER, [{"loc": ["measurements", "m", "DiagnosticMeasurement", "diagnostic"], "msg": "a diagnostic needs its name"}])  # fmt: skip
+    assert at == {"a diagnostic needs its name": "measurements.m"}
 
 
 _SWITCH = r"""
 const F = require(process.argv[1]);
 const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
-const U = S.properties.variables.additionalProperties;
-const tag = (doc) => F.tree(S, doc).children.find((c) => c.key === "variables").items[0].choice.tag;
-const there = F.choose(D, ["variables", "v"], U, "PseudoScanVariable", S), back = F.choose(there, ["variables", "v"], U, "ScanVariable", S);
-console.log(JSON.stringify([[there.variables.v, tag(there)], [back.variables.v, tag(back)]]));
+const U = S.properties.measurements.additionalProperties;
+const tag = (doc) => F.tree(S, doc).children.find((c) => c.key === "measurements").items[0].choice.tag;
+const there = F.choose(D, ["measurements", "m"], U, "DiagnosticMeasurement", S), back = F.choose(there, ["measurements", "m"], U, "SignalMeasurement", S);
+console.log(JSON.stringify([[there.measurements.m, tag(there)], [back.measurements.m, tag(back)]]));
 """
 
 
-def test_a_scan_variable_switches_variant_and_back_without_a_hybrid() -> None:
-    schema = SCHEMA_REGISTRY["scan_variables"].model_json_schema()
-    doc = {"variables": {"v": {"target": "U_S1H:Current", "kind": "motor"}}}
-    done = subprocess.run(["node", "-e", _SWITCH, str(static_dir() / "form.js")], input=json.dumps([schema, doc]), text=True, capture_output=True, timeout=30)  # fmt: skip
-    (pseudo, pseudo_tag), (motor, motor_tag) = json.loads(done.stdout)
-    assert (pseudo["kind"], pseudo_tag, "target" in pseudo) == (
-        "pseudo",
-        "PseudoScanVariable",
-        False,
-    )
-    assert motor_tag == "ScanVariable" and motor.get("kind") != "pseudo"
-    assert not {"targets", "mode"} & set(
-        motor
-    )  # nothing of the pseudo variant carried back
+def test_a_measurement_switches_variant_and_back_without_a_hybrid() -> None:
+    schema = SCHEMA_REGISTRY["optimizer_config"].model_json_schema()
+    done = subprocess.run(["node", "-e", _SWITCH, str(static_dir() / "form.js")], input=json.dumps([schema, _OPTIMIZER]), text=True, capture_output=True, timeout=30)  # fmt: skip
+    (diagnostic, diagnostic_tag), (signal, signal_tag) = json.loads(done.stdout)
+    assert (diagnostic_tag, "signal" in diagnostic) == ("DiagnosticMeasurement", False)
+    assert signal_tag == "SignalMeasurement" and "signal" in signal
+    assert not {"diagnostic", "frames", "overrides"} & set(
+        signal
+    )  # nothing of the diagnostic variant carried back
 
 
 #: Two recipes as the analysis tree holds them: a camera recipe with a frame input, overlays and summaries, and a line one.

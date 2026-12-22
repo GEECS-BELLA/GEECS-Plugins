@@ -64,7 +64,7 @@
       "properties": {
         "on_finish": {
           "default": "best",
-          "description": "Move to the best feasible observation, or hold; no best restores initial positions. Relative pseudos always restore on unstage.",
+          "description": "Move to the best feasible observation, or hold; no best restores initial positions.",
           "enum": [
             "best",
             "hold"

@@ -113,8 +113,7 @@ def stale_devices(objs: Sequence[Any]):
     ``systimestamp`` (:func:`~geecs_bluesky.devices.ca.liveness.probe_stale_pvs`:
     older than 30 s, or never set), the sibling of the ``CONNECTED`` PV
     its ``connected_status`` reads.  A device with no gateway
-    ``connected_status`` (a native one, a pseudo itself — pass its
-    components, :func:`mover_roots`) is not judged.  A
+    ``connected_status`` (a native one) is not judged.  A
     warning's evidence, never a refusal.
     """
     from geecs_core.pv_naming import DEVICE_STATUS_VARIABLE, normalize_component
@@ -153,8 +152,7 @@ def stale_devices(objs: Sequence[Any]):
 def device_root(obj: Any) -> Any | None:
     """The namespace device behind a plan object: itself, a view's owner, a child's GEECS parent.
 
-    ``None`` when no GEECS device is behind it (a catalog pseudo, the bin
-    counter).  What :func:`down_devices` judges for a mover: a settable
+    ``None`` when no GEECS device is behind it (the bin counter).  What :func:`down_devices` judges for a mover: a settable
     child names its device but has no liveness of its own, so the walk goes
     on to the outermost ancestor carrying the same GEECS name (the
     namespace noun).
@@ -174,18 +172,12 @@ def device_root(obj: Any) -> Any | None:
 
 
 def mover_roots(movers: Sequence[Any]) -> list[Any]:
-    """The namespace devices a run moves: each mover's :func:`device_root`.
-
-    A pseudo positioner has no GEECS device of its own; it moves its
-    components, so their devices are the ones moved.
-    """
+    """The namespace devices a run moves: each mover's :func:`device_root`, once."""
     roots: list[Any] = []
     for mover in movers:
-        parts = getattr(mover, "component_settables", None)
-        for part in parts if parts is not None else (mover,):
-            root = device_root(part)
-            if root is not None and all(root is not r for r in roots):
-                roots.append(root)
+        root = device_root(mover)
+        if root is not None and all(root is not r for r in roots):
+            roots.append(root)
     return roots
 
 
@@ -194,8 +186,8 @@ def needed_device_names(
 ) -> frozenset[str]:
     """The GEECS devices a run cannot go without — the one rule of what refuses it.
 
-    The *required* per-shot devices, the devices the run moves (*movers*;
-    a pseudo positioner's components, :func:`mover_roots`), and the
+    The *required* per-shot devices, the devices the run moves (*movers*,
+    :func:`mover_roots`), and the
     trigger profile's box.  Any other device the run lists may be
     down at its start (``registry.drop_down_devices``: left out) or silent
     after ``ScanStart`` (left out of scan mode) without refusing it.

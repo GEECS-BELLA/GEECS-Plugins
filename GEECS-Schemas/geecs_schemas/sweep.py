@@ -31,8 +31,7 @@ class SweepAxis(SchemaModel):
     ``axis`` names a catalog variable, a ``Device:Variable`` or an expanded
     namespace binding. The client resolves aliases, not this model. Relative
     values are offsets from the run's starting readback; the execution plan
-    must restore these axes on completion or abort. This flag is distinct
-    from a pseudo positioner's own relative definition and stage lifecycle.
+    must restore these axes on completion or abort.
     """
 
     axis: AxisName
