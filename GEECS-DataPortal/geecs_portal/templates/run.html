@@ -564,8 +564,8 @@ function postAnalysis(id, confirm) {
 
 // ---------------- a scan type's standard plots, posted to the logbook ----------------
 // The type's analyses run where their summaries are missing, then every
-// summary goes into ONE agent draft on the scan's logbook card (rewritten,
-// never doubled, while only this poster has written it). The panel shows
+// summary goes into ONE note on the scan's logbook card, signed by the
+// operator (rewritten, never doubled, while no person has edited it). The panel shows
 // only when the portal has types and a logbook it can post to.
 let TYPE_TIMER = null;
 let TYPE_BODY = null;
@@ -592,7 +592,7 @@ function renderTypePlots(body) {
     status = `<span class="chip" data-state="${word}">${esc(degraded ? "posted · degraded" : job.state === "done" ? "posted" : job.state)}</span>`;
     const entry = (job.artifacts || [])[0] || "";
     if (job.state === "done" && entry.startsWith("entry/") && body.logbook) {
-      status += ` <a class="btn sm" href="${escAttr(body.logbook + "/" + entry)}" target="_blank" rel="noopener" title="the draft on this scan's logbook card">draft ↗</a>`;
+      status += ` <a class="btn sm" href="${escAttr(body.logbook + "/" + entry)}" target="_blank" rel="noopener" title="the note on this scan's logbook card">plots ↗</a>`;
     }
   }
   const error = job && job.error ? `<p class="${job.state === "done" ? "note" : "err"}">${esc(job.error)}</p>` : "";
@@ -602,10 +602,10 @@ function renderTypePlots(body) {
       ${recipes}
       <span class="spacer"></span>
       <label class="dim" title="run every analysis of the type again, even where its summaries are on disk"><input type="checkbox" id="typeredo"> run again</label>
-      <label class="dim" title="named in the draft (remembered in this browser, as on every surface)">name <input class="btn sm" id="typename" autocomplete="name" placeholder="your name" style="width:9rem"></label>
+      <label class="dim" title="the note is signed with it (remembered in this browser, as on every surface)">name <input class="btn sm" id="typename" autocomplete="name" placeholder="your name" style="width:9rem"></label>
       <button class="btn sm" type="button" id="typepost" onclick="postTypePlots()" ${active ? "disabled" : ""}>${active ? "posting…" : "post plots"}</button>
     </div>
-    <p class="note">${type && type.description ? esc(type.description) + " · " : ""}Runs the type's analyses where their summaries are missing, then posts every summary figure into one draft on this scan's logbook card.</p>
+    <p class="note">${type && type.description ? esc(type.description) + " · " : ""}Runs the type's analyses where their summaries are missing, then posts every summary figure into one note on this scan's logbook card.</p>
     <div class="row">${status}</div>${error}`;
   const name = document.getElementById("typename");
   if (name) name.value = window.GeecsOperator.get();
@@ -628,7 +628,7 @@ function refreshTypePlots() {
 
 function postTypePlots() {
   const name = (document.getElementById("typename").value || "").trim();
-  if (!name) { flashNote("type your name: it is written in the draft"); return; }
+  if (!name) { flashNote("type your name: the note is signed with it"); return; }
   window.GeecsOperator.set(name);
   const button = document.getElementById("typepost");
   button.disabled = true; button.textContent = "starting…";

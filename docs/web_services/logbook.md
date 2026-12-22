@@ -53,11 +53,11 @@ those facts, so they can never disagree with the data.
   the experiment's scan types, written in the Configurator), and press
   **Set type and post plots**. That writes a note on the scan in your
   name, `Scan type: Electron beams standard #type-electron-beams-standard`,
-  and asks the Data Portal to post the type's plots into one draft entry
-  on the scan. The header then shows the type and how the post is going:
+  and asks the Data Portal to post the type's plots into one note on
+  the scan, also in your name. The header then shows the type and how the post is going:
   **waiting** while the scan is still recording (it posts once the scan
   finishes, for up to two hours), **posting**, **posted** with a
-  **plots** link to the draft, or **not posted** with the reason. Press
+  **plots** link to the note, or **not posted** with the reason. Press
   **post again** to redo it, for example after a recipe is fixed. Typing
   the tag into any note on the scan sets the type too; then press
   **post** in the header. The newest type note counts; to change the

@@ -34,6 +34,29 @@ SCAN_TYPE_TAG_PREFIX = "type-"
 SCAN_TYPE_STEM = re.compile(r"^[a-z](?:[a-z0-9_-]{0,25}[a-z0-9])?$")
 
 
+#: The ``analyzer`` of the payload on the Data Portal's post of a type's
+#: plots into the logbook: how the portal and the logbook find that post
+#: again, whoever signed it.
+POSTED_PLOTS_ANALYZER = "scan_type_plots"
+
+#: The editor name the portal fills and rewrites that post under, never a
+#: person's: a post whose ``edited_by`` is none or this one is the portal's
+#: to rewrite, and the logbook does not show it as an edit. Also the author
+#: of the agent drafts the portal posted before 2026-12-21.
+POSTED_PLOTS_EDITOR = "type-plots"
+
+
+def posts_as_agent(author: str) -> bool:
+    """Whether a post signed *author* must go in as an agent's draft.
+
+    The rule is GEECS-MCP's identity prefix: an agent's name starts with
+    ``agent`` (``agent, admin supervision (<operator>)``), so a person whose
+    name starts so is taken for one. An agent's entries are born drafts for
+    a person to keep, so its type plots are too.
+    """
+    return author.strip().lower().startswith("agent")
+
+
 def scan_type_tag(stem: str) -> str:
     """The logbook tag (without ``#``) that names the type kept in ``<stem>.yaml``.
 
@@ -131,10 +154,13 @@ class ScanType(VersionedSchemaModel):
 
 
 __all__ = [
+    "POSTED_PLOTS_ANALYZER",
+    "POSTED_PLOTS_EDITOR",
     "SCAN_TYPES_FOLDER",
     "SCAN_TYPE_STEM",
     "SCAN_TYPE_TAG_PREFIX",
     "PlotSetRef",
     "ScanType",
+    "posts_as_agent",
     "scan_type_tag",
 ]

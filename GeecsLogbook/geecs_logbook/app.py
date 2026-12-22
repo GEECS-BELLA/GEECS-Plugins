@@ -56,7 +56,13 @@ from geecs_logbook.routes import (
     scan_types,
     sections,
 )
-from geecs_logbook.routes._common import STATIC_DIR, TEMPLATES_DIR, Context, initials
+from geecs_logbook.routes._common import (
+    STATIC_DIR,
+    TEMPLATES_DIR,
+    Context,
+    initials,
+    shown_editor,
+)
 from geecs_logbook.seed_templates import SeedTemplates
 from geecs_logbook.store import NotesStore
 from geecs_logbook.type_posts import Call, TypePoster, urllib_call
@@ -148,7 +154,7 @@ def create_app(
         # scan status needs it, and threading it through each context is
         # how one of them ends up rendering an uncoloured chip.
         globals={"kit_state": KIT_STATE},
-        filters={"initials": initials},
+        filters={"initials": initials, "shown_editor": shown_editor},
     )
 
     store: Optional[NotesStore] = None

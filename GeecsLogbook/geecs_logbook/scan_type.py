@@ -26,6 +26,7 @@ from datetime import datetime
 from typing import Iterable, Optional
 
 from geecs_schemas.log_entry import LogEntry
+from geecs_schemas.scan_type import POSTED_PLOTS_ANALYZER, POSTED_PLOTS_EDITOR
 
 #: A type's tag is this prefix and the type's file stem.
 TAG_PREFIX = "type-"
@@ -107,9 +108,20 @@ def note_body(stem: str, title: str) -> str:
     return f"Scan type: {title} #{type_tag(stem)}"
 
 
-#: The author the portal writes its drafts under (GEECS-DataPortal's
-#: ``type_plots.AUTHOR``): how a scan's posted plots are found here.
-POSTER_AUTHOR = "type-plots"
+#: The portal's post of a type's plots is found by its payload's
+#: ``analyzer``; ``POSTER`` is its editor name (and the author of the agent
+#: drafts earlier portals posted). One contract, in GEECS-Schemas.
+POSTED_MARKER = POSTED_PLOTS_ANALYZER
+POSTER = POSTED_PLOTS_EDITOR
+
+
+def is_posted_plots(entry: LogEntry) -> bool:
+    """Whether *entry* is the portal's post of a type's plots (or an earlier draft of one)."""
+    payload = entry.payload
+    if payload is not None and getattr(payload, "analyzer", None) == POSTED_MARKER:
+        return True
+    return entry.author == POSTER and entry.kind == "agent_draft"
+
 
 #: A post's state as the kit's status word, and the words the card shows.
 _SHOWN = {
@@ -163,9 +175,9 @@ def type_head(
 
     *post* is this process's last post on the scan (``type_posts.Post``),
     counted only when it posted this type; *entries* are the scan's notes,
-    where the portal's draft is found: the newest ``type-plots`` entry
-    whose heading line names this type's stem. Without a post of this type
-    here (a restart, a typed tag), that draft's presence says whether it
+    where the portal's post is found: the newest posted-plots note
+    (:func:`is_posted_plots`) whose heading line names this type's stem. Without a post of this type
+    here (a restart, a typed tag), that post's presence says whether it
     was posted.
     """
     # the portal's draft names its type's stem in its heading line
@@ -176,7 +188,7 @@ def type_head(
         (
             e
             for e in entries
-            if e.author == POSTER_AUTHOR and named in e.body_md.split("\n", 1)[0]
+            if is_posted_plots(e) and named in e.body_md.split("\n", 1)[0]
         ),
         key=lambda e: e.created_at,
     )

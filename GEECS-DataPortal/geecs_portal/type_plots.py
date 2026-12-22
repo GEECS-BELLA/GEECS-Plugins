@@ -5,30 +5,36 @@ A scan type (GEECS-Schemas' ``scan_type`` kind,
 analyses whose summary figures show what a scan of that kind did. On an
 operator's request the portal runs those analyses on the scan where their
 outputs are not there yet, collects their summary figures, and posts them
-into **one agent draft** on the scan's logbook card, which a person keeps
-or deletes.
+into **one note** on the scan's logbook card: an ordinary kept note
+signed by the operator who asked (who submitted the scan, or pressed
+post), since the plots are their scan's record, not an agent's claim.
 
-One draft per scan, never one per request
------------------------------------------
-The draft is found again by who wrote it (:data:`AUTHOR`), its kind
-(``agent_draft``) and its scan, from the logbook's own day listing
-(``GET /api/day/{day}/entries``), never from portal state, so a restart
-loses nothing. A request:
+One note per scan, never one per request
+----------------------------------------
+The note is found again by its payload (``{"kind": "analysis",
+"analyzer": MARKER}``, :data:`MARKER`) and its scan, from the logbook's
+own day listing (``GET /api/day/{day}/entries``), never from portal state,
+so a restart loses nothing. A request:
 
-- with **no draft** for the scan creates one;
-- with a draft only this poster has written **rewrites it in place**:
-  a new body over newly uploaded figures, so a re-run or a change of
-  type never leaves two drafts;
-- with a draft **a person edited** (its last editor is not
-  :data:`AUTHOR`) or **kept** leaves it alone and creates a new draft,
-  whose first line links the newest kept one. Nothing a person wrote or
-  accepted is rewritten by a machine.
+- with **no note** for the scan creates one;
+- with a note only this poster has written (never edited, or last edited
+  under :data:`EDITOR`) **rewrites it in place**: a new body over newly
+  uploaded figures, so a re-run or a change of type never leaves two;
+- with a note **a person edited** (its last editor is not
+  :data:`EDITOR`) leaves it alone and creates a new note, whose first
+  line links the newest edited one. Nothing a person wrote is rewritten
+  by a machine.
 
-A rewrite replaces the body, so the 409 retry re-reads and re-checks the
-editor: someone who saved the draft in between has made it theirs, and
-the post becomes a new draft rather than eating their edit. The figures a
-rewritten draft no longer links stay in its attachment manifest (the
-logbook has no attachment delete): orphans it can list, never lost words.
+The poster's own writes are made under :data:`EDITOR`, never the
+operator's name, so a person's edit, the author's own included, is told
+from the poster's. A rewrite replaces the body, so the 409 retry re-reads
+and re-checks the editor: someone who saved the note in between has made
+it theirs, and the post becomes a new note rather than eating their edit.
+The figures a rewritten note no longer links stay in its attachment
+manifest (the logbook has no attachment delete): orphans it can list,
+never lost words. The agent drafts earlier versions posted (author
+``type-plots``, kind ``agent_draft``) are never rewritten: a post beside
+one creates a note.
 
 Nothing here imports GeecsLogbook: the conversation is its public HTTP
 API, with GEECS-Schemas' ``EntryCreate`` as the create body, like the
@@ -38,6 +44,7 @@ Plot tab's send (:mod:`geecs_portal.logbook_send`).
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -46,7 +53,13 @@ import httpx
 import yaml
 from geecs_schemas import KIND_STORAGE, STORAGE_ROOT_PATHS, ScanType
 from geecs_schemas.log_entry import EntryCreate
-from geecs_schemas.scan_type import SCAN_TYPE_STEM, SCAN_TYPES_FOLDER
+from geecs_schemas.scan_type import (
+    POSTED_PLOTS_ANALYZER,
+    POSTED_PLOTS_EDITOR,
+    SCAN_TYPE_STEM,
+    SCAN_TYPES_FOLDER,
+    posts_as_agent,
+)
 from pydantic import ValidationError
 
 from geecs_portal import analysis_runs
@@ -68,11 +81,17 @@ from geecs_portal.logbook_send import (
 
 logger = logging.getLogger(__name__)
 
-#: Who the drafts are written by; how a later request finds its own.
-AUTHOR = "type-plots"
+#: The editor name of this poster's own rewrites (and the author of the
+#: agent drafts earlier versions posted): an edit under any other name is a
+#: person's, and makes the note theirs.
+EDITOR = POSTED_PLOTS_EDITOR
 
-#: The entry kind of a draft: an agent's, born a draft, kept by a person.
-KIND = "agent_draft"
+#: The payload ``analyzer`` that marks a posted note; how a later request
+#: (and the logbook's card) finds its own.
+MARKER = POSTED_PLOTS_ANALYZER
+
+#: The posted note's payload (the logbook keeps it as given, never edited).
+PAYLOAD = {"kind": "analysis", "analyzer": MARKER}
 
 #: The most figures one post carries (a type of many recipes, each a few summaries).
 MAX_FIGURES = 24
@@ -131,7 +150,7 @@ def summary_images(analysis_folder: Path, output_name: str) -> list[str]:
 
 @dataclass(frozen=True)
 class Figure:
-    """One figure on its way to the draft."""
+    """One figure on its way to the note."""
 
     #: Where it came from, as the run listing names it.
     path: str
@@ -170,16 +189,16 @@ class Uploaded:
 
 @dataclass
 class PostResult:
-    """What a post did to the scan's draft."""
+    """What a post did to the scan's note."""
 
     entry_id: str
-    #: ``created`` (no draft could take it) or ``rewritten``.
+    #: ``created`` (no note could take it) or ``rewritten``.
     action: str
     #: The ``attachments/<entry_id>/<file>`` links now in the body, in order.
     links: list[str] = field(default_factory=list)
 
 
-def draft_body(
+def note_body(
     *,
     title: str,
     stem: str,
@@ -190,12 +209,12 @@ def draft_body(
     settings: tuple[tuple[str, str], ...] = (),
     fit_items: tuple[str, ...] = (),
 ) -> str:
-    """The draft's whole text: what it is, what was not posted, then the figures as one run.
+    """The note's whole text: what it is, what was not posted, then the figures as one run.
 
     The heading is the entry's first line, which the logbook shows as its
     summary. It names the type without its ``#tag``: the type is a
     person's claim, made in their own note (the logbook's scan-type tag),
-    never in a machine's draft. The plot sets' settings line and fit
+    never in a machine's post. The plot sets' settings line and fit
     results sit directly above the first image, as a hand send puts them
     (:func:`~geecs_portal.logbook_send.with_settings_link`). The images are
     the last paragraphs, consecutive, so the logbook draws them as one grid.
@@ -205,18 +224,36 @@ def draft_body(
         f"(`{stem}`), requested by {_text(operator)}."
     ]
     if kept_id:
-        lines.append(f"An earlier set was kept: [kept plots](entry/{kept_id}).")
+        lines.append(
+            f"An earlier post is kept as it is: [earlier plots](entry/{kept_id})."
+        )
     if notes:
         lines.append("Not posted:\n" + "\n".join(f"- {_text(n)}" for n in notes))
     lines += [image_markdown(caption, link) for caption, link in links]
     body = "\n\n".join(lines) + "\n"
     for caption, link in settings:
         body = with_settings_link(body, caption, link)
-    return with_fit_items(body, list(fit_items))
+    return _untagged(with_fit_items(body, list(fit_items)))
+
+
+#: A ``#`` that the logbook would read as the start of a tag.
+_TAG_START = re.compile(r"#(?=[A-Za-z])")
+
+
+def _untagged(body: str) -> str:
+    """The body with every would-be tag's ``#`` written as ``&#35;``.
+
+    A kept note's tags count (``#conclusion``, ``#type-…``), and the post's
+    text is a machine's — titles, captions, error messages
+    (``waiting for locator '#plot'``) — so none of it may claim anything.
+    The entity draws as ``#``; the logbook's tag reader refuses a ``#``
+    after ``&``.
+    """
+    return _TAG_START.sub("&#35;", body)
 
 
 def _own_entries(http: httpx.Client, base: str, day: str, scan: int) -> list[dict]:
-    """Return the live drafts and kept sets this poster made on the scan, oldest first."""
+    """Return the live notes this poster made on the scan, oldest first."""
     response = http.get(f"{base}/api/day/{day}/entries", params={"book": "scans"})
     if response.status_code >= 400:
         _checked(response)  # raises LogbookRefused with the logbook's own words
@@ -231,15 +268,32 @@ def _own_entries(http: httpx.Client, base: str, day: str, scan: int) -> list[dic
         for e in listed
         if isinstance(e, dict)
         and e.get("scan") == scan
-        and e.get("author") == AUTHOR
-        and e.get("kind") == KIND
+        and is_posted(e)
         and not e.get("deleted_at")
     ]
 
 
-def _untouched(entry: dict) -> bool:
-    """A draft only this poster has written: never edited, or last edited by it."""
-    return entry.get("status") == "draft" and entry.get("edited_by") in (None, AUTHOR)
+def is_posted(entry: dict) -> bool:
+    """Whether a listed entry is a posted note (its payload carries :data:`MARKER`)."""
+    payload = entry.get("payload")
+    return isinstance(payload, dict) and payload.get("analyzer") == MARKER
+
+
+def _untouched(entry: dict, agent: bool) -> bool:
+    """Whether the poster may rewrite *entry* for a requester who is (not) an *agent*.
+
+    No person has edited it (``edited_by`` none or :data:`EDITOR`), and it
+    is what this requester would create: an unkept agent draft for an
+    agent, a note for a person. So an agent's request never fills a
+    person's note, a person's never stays in an agent's draft, and a draft
+    someone kept is theirs.
+    """
+    if entry.get("edited_by") not in (None, EDITOR):
+        return False
+    is_agent_draft = (
+        entry.get("kind") == "agent_draft" and entry.get("status") == "draft"
+    )
+    return is_agent_draft if agent else entry.get("kind") == "note"
 
 
 def post_figures(
@@ -254,7 +308,7 @@ def post_figures(
     notes: list[str],
     client: Optional[httpx.Client] = None,
 ) -> PostResult:
-    """Put *figures* into the scan's one draft of standard plots.
+    """Put *figures* into the scan's one note of standard plots.
 
     Parameters
     ----------
@@ -265,7 +319,7 @@ def post_figures(
     stem, title : str
         The type's file stem and what a page calls it.
     operator : str
-        Who asked; named in the body (the entry's author is :data:`AUTHOR`).
+        Who asked: the note's author, and named in its body.
     figures : list of Figure
         What to post, in order. At least one.
     notes : list of str
@@ -312,12 +366,13 @@ def _post(
     notes: list[str],
 ) -> PostResult:
     mine = _own_entries(http, base, day, scan)
-    kept = [e for e in mine if e.get("status") == "kept"]
-    kept_id = str(kept[-1]["entry_id"]) if kept else None
-    drafts = [e for e in mine if _untouched(e)]
+    agent = posts_as_agent(operator)
+    edited = [e for e in mine if not _untouched(e, agent)]
+    kept_id = str(edited[-1]["entry_id"]) if edited else None
+    mine_untouched = [e for e in mine if _untouched(e, agent)]
 
     def body(uploaded: Uploaded) -> str:
-        return draft_body(
+        return note_body(
             title=title,
             stem=stem,
             operator=operator,
@@ -328,25 +383,25 @@ def _post(
             fit_items=tuple(uploaded.fit_items),
         )
 
-    if drafts:
-        entry_id, action = str(drafts[-1]["entry_id"]), "rewritten"
+    if mine_untouched:
+        entry_id, action = str(mine_untouched[-1]["entry_id"]), "rewritten"
     else:
-        entry_id = _create(http, base, day, scan, body(Uploaded()))
+        entry_id = _create(http, base, day, scan, operator, body(Uploaded()))
         action = "created"
     links = _upload(http, base, entry_id, figures, day=day, scan=scan)
-    if not _write(http, base, entry_id, body(links)):
-        # Someone saved the draft between our read and our write: it is
-        # theirs now. Post the figures into a fresh draft rather than
+    if not _write(http, base, entry_id, body(links), agent):
+        # Someone saved the note between our read and our write: it is
+        # theirs now. Post the figures into a fresh note rather than
         # replace their text (one more upload each; their words kept).
         logger.info(
-            "type-plots draft %s was edited meanwhile; posting a new one", entry_id
+            "type-plots note %s was edited meanwhile; posting a new one", entry_id
         )
-        entry_id = _create(http, base, day, scan, body(Uploaded()))
+        entry_id = _create(http, base, day, scan, operator, body(Uploaded()))
         action = "created"
         links = _upload(http, base, entry_id, figures, day=day, scan=scan)
-        if not _write(http, base, entry_id, body(links)):
+        if not _write(http, base, entry_id, body(links), agent):
             raise LogbookRefused(
-                409, "the new draft was edited before its figures landed"
+                409, "the new note was edited before its figures landed"
             )
     return PostResult(
         entry_id=entry_id, action=action, links=[link for _, link in links.links]
@@ -362,7 +417,7 @@ def _upload(
     day: str,
     scan: int,
 ) -> Uploaded:
-    """Store each figure against the draft, a plot set's settings beside its image."""
+    """Store each figure against the note, a plot set's settings beside its image."""
     done = Uploaded()
     for figure in figures:
         uploaded = _checked(
@@ -393,7 +448,9 @@ def _upload(
     return done
 
 
-def _create(http: httpx.Client, base: str, day: str, scan: int, body: str) -> str:
+def _create(
+    http: httpx.Client, base: str, day: str, scan: int, operator: str, body: str
+) -> str:
     created = _checked(
         http.post(
             f"{base}/api/entries",
@@ -401,33 +458,36 @@ def _create(http: httpx.Client, base: str, day: str, scan: int, body: str) -> st
                 day=day,
                 book="scans",
                 scan=scan,
-                author=AUTHOR,
+                author=operator,
                 body_md=body,
                 template="blank",
-                kind=KIND,
-                status="draft",
+                kind="agent_draft" if posts_as_agent(operator) else "note",
+                status="draft" if posts_as_agent(operator) else "kept",
+                payload=PAYLOAD,
             ).model_dump(mode="json", exclude_unset=True),
         )
     )
     return str(_field(created, "entry_id"))
 
 
-def _write(http: httpx.Client, base: str, entry_id: str, body: str) -> bool:
-    """Replace the draft's body; ``False`` when a person has made it theirs meanwhile.
+def _write(
+    http: httpx.Client, base: str, entry_id: str, body: str, agent: bool
+) -> bool:
+    """Replace the note's body; ``False`` when a person has made it theirs meanwhile.
 
     The current version is read after the uploads (each one moved it), and
     the editor checked again: a person's save between the listing and now
-    makes the draft theirs. One retry on a 409, for the same reason.
+    makes the note theirs. One retry on a 409, for the same reason.
     """
     for _ in (1, 2):
         current = _checked(http.get(f"{base}/api/entries/{entry_id}"))
-        if not _untouched(current):
+        if not _untouched(current, agent):
             return False
         patch = http.patch(
             f"{base}/api/entries/{entry_id}",
             json={
                 "body_md": body,
-                "editor": AUTHOR,
+                "editor": EDITOR,
                 "expected_version": _field(current, "version"),
             },
         )

@@ -105,3 +105,13 @@ def test_a_type_names_its_plot_sets() -> None:
         ("analysis_recipe", "py-magspec"),
         ("plot_settings", "charge"),
     ]
+
+
+class TestPostedPlots:
+    def test_an_agent_posts_a_draft_and_a_person_does_not(self):
+        from geecs_schemas.scan_type import posts_as_agent
+
+        assert posts_as_agent("agent, admin supervision (Ada)")
+        assert posts_as_agent("  Agent X")
+        assert not posts_as_agent("Ada")
+        assert not posts_as_agent("geecs-scanner 0.9.0")
