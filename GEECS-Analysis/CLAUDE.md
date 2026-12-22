@@ -66,7 +66,12 @@ once) all compile and run v3 recipes through it. The user-facing page is
   it into a `geecs_data_utils.tables.Table` (`io.tables.read_table`) and
   binds it; `bind_inputs` refuses anything else; `apply_measure` hands them
   over as keyword arguments named by the field, `None` when unset
-  (`pipeline.measure_tables`). A measure that reads a **recorded scalar
+  (`pipeline.measure_tables`). A summary kind reads a table the same way:
+  `@summary(..., tables=("spectrum",))` names its option fields, the
+  recipe's compiled `tables` include their keys (an input only a summary
+  uses is not "unused"), and the host passes each to the layout as a
+  keyword (`pipeline.summary_tables`; ScanAnalysis' `draw_summary`).
+  A measure that reads a **recorded scalar
   per shot** (the live dipole field) names the spec fields holding the
   column name with `shot_scalars=(...)`: the host binds that column's
   value on each shot's `ShotMeta.scalars` (`pipeline.shot_scalar_columns`
@@ -81,6 +86,20 @@ once) all compile and run v3 recipes through it. The user-facing page is
   folder declares them: `sibling_outputs=(SiblingOutput(suffix, source,
   "png16"|"tsv", scale), ...)` (magspec's `-interp` frame × 1000 and
   `-interpSpec` spectrum; ScanAnalysis' `core_sink` writes them). A measure
+  whose host writes per-shot images under the scan's **analysis** folder
+  declares `analysis_images=(AnalysisImage(suffix, source), ...)`: written to
+  `analysis/ScanNNN/<output name><suffix>/` in the raw data's format — a
+  16-bit PNG per shot (`Scan{NNN}_<folder>_<shot>.png`, the analysis-output
+  naming) for per-shot files, one capture stack with the source frames'
+  stamps for a stack (not yet read by `analysis_outputs`) — only when the recipe saves and never for averaged
+  bins (`aperture_beam`'s `-recon`). Per-shot tables go the same road:
+  `analysis_tables=(AnalysisTable(suffix, columns, undefined_below=...),
+  ...)`, one `Scan{NNN}_<folder>_<shot>.txt` per shot (a header, the
+  columns' shared axis, then the 1D extras; a phase written NaN where its
+  intensity is below a fraction of its peak), which the portal draws as a
+  trace row and a line recipe reads as `analysis:<folder>` — `frog_ptycho`'s
+  `-spectrum` and `-temporal` (TW/J), and their `-corrected` twins, which
+  are `optional` (written only for a measurement carrying their columns). A measure
   whose coordinates may move from shot to shot declares `per_shot_axes=True`
   (magspec: the field moves the clipped energy grid): `RunningAverage` then
   folds differing camera axes index-wise — the legacy average's `nanmean`
@@ -312,6 +331,114 @@ float64 line result values reflect RMS negative clipping; float32 results do
 not. Preserve these values at the runtime boundary with private copies. Do not
 propagate these quirks into pure steps or general Frame semantics.
 
+The `frog_ptycho` measure (`algorithms.frog_ptycho`, a port of the BELLA
+compressor study's pure-Python SHG-FROG, bit for bit on its synthetic and
+real traces): ptychographic retrieval (each delay in random order, the best
+iterate of the second half of the sweeps kept, since the error wanders on
+real data rather than converging), on the square grid the `frog_grid` step
+makes from a GRENOUILLE camera frame (median background, centroid-centred
+delay, the SH wavelength per sensor column `sh_nm_at_pixel0 +
+px·sh_nm_per_pixel` — the frame's `px` axis, so a `roi` first keeps the
+calibration — interpolated onto `n` points of `bin_delay` rows; axes
+`delay` fs and `SH angular frequency` rad/fs, which the measure checks). A
+camera frame with no trace on it (the step's `min_peak`, `frog_quick`'s own
+test, run on the raw counts before the peak normalisation) becomes an
+all-zero grid, and the measure then gives every scalar NaN with a note and no
+lineouts, so that shot writes no sidecar and no tables. An
+optional fundamental spectrum (a table input, `wavelength_nm` /
+`intensity`) is imposed once per sweep. Scalars: duration, spectral width,
+G error, the best sweep, TW/J, centre wavelength, the delay asymmetry (a
+floor no single pulse fits below: a per-delay gain or a tilt) and the edge
+fraction (energy in the outer tenth of the window: above ~1 % the pulse
+wraps and the G error cannot tell). Every one is blind to the time-direction
+ambiguity (`E(t)` and `conj(E(-t))` give the same trace; every order of the
+spectral phase flips). The lineouts (`retrieved_lineouts` sidecar, and the
+`-spectrum` / `-temporal` analysis tables: spectrum and phase against
+wavelength, power in TW/J and phase against time) are put on the branch
+whose spectral phase correlates positively with a **reference**
+(`frog_ptycho.phase_overlap`, over the contiguous run at ≥ 5 % of the
+spectral peak that holds the most energy, constant and linear parts removed): `reference_gdd/tod/fod`, drifting with
+a recorded `stage_column` at `gdd_fs2_per_mm` / `tod_fs3_per_mm` from
+`stage0_mm` — the numbers a compressor scan's `frog_compressor` summary
+reports. That is the BELLA study's rule; on its 2025-04-14 Scan009 it put
+all 170 shots on the joint fit's branch (GDD a line through stage0, where
+the free retrievals zig-zagged), the linear drift agreeing with the exact
+grating model shot for shot. With no reference the branch is positive GDD:
+consistent from shot to shot, not a measurement. `direction_overlap` (0–1)
+says how decisive the choice was; within a few µm of stage0, where the
+reference is nearly flat, it falls toward 0 and the direction is a guess.
+A `frog_spectral_phase` recipe over a referenced sidecar wants
+`sign_reference_order: null`: its default canonicalisation (fitted GDD
+positive) is a second branch rule and would undo the reference.
+`direction_referenced` (0/1) puts in the s-file whether a reference
+picked the branch: 0 means every phase order's sign is the convention.
+It is 1 for any nonzero reference field or a stage column, so
+`reference_gdd_fs2: 1` (the convention's own value) still counts as a
+reference: write a compressor scan's numbers, never a bare sign.
+The spectral phase is in the grating model's convention (`+omega·path/c`:
+glass positive GDD, a grating pair negative), while the FFT synthesises
+time with `exp(+i omega t)`, so the temporal outputs are the field run
+backwards (`frog_ptycho.physical_time`: positive TOD puts its satellites
+after the main peak). After the branch, two corrections may act on the spectrum: a
+window between the pulse and the FROG is removed (`window_material`,
+`window_thickness_mm`; `algorithms.dispersion`'s Sellmeier fits, the
+window's constant and linear phase dropped, since its group delay alone
+would wrap the grid), and a **transfer table** (a `transfer` table input:
+`wavelength_nm`, `phase_rad`, optional `amplitude_ratio` with
+`transfer_spectrum`) adds the static difference to another FROG's pulse
+— a leakage FROG's shots read as the in-vacuum pulse. A correction never
+replaces the retrieved pulse: the plain scalars, lineouts, sidecar
+columns and `-spectrum` / `-temporal` tables are always the pulse as
+retrieved, so a column keeps its meaning when a correction is switched
+on, and a correcting recipe (`FrogPtychoSpec.corrects`) adds the
+corrected pulse beside them — the `CORRECTED` scalars and every lineout
+with a `_corrected` suffix, the `-spectrum-corrected` /
+`-temporal-corrected` tables (`AnalysisTable(optional=True)`: skipped by
+the host when the measurement has none of their columns), and dashed
+blue curves over the retrieved ones in the figure. The figure's
+retrieved trace is the `retrieved_trace` extra (2D, so never in the
+sidecar or the tables): the trace of the field as retrieved, before any
+correction, so it still checks the retrieval against the measured trace.
+`algorithms.frog_transfer.transfer` makes it from shots both FROGs
+recorded (wanted − measured, each shot's constant and linear parts
+removed, the measured FROG's branch per shot the one agreeing with the
+median difference, the count reported); the wanted FROG's branch is
+taken as right, so the table inherits its time direction. ScanAnalysis'
+`tools/frog_transfer.py` is the file edge: the wanted FROG's
+`-spectrum-corrected` tables when written (its window removed), the
+measured FROG's `-spectrum` ones (as retrieved, so an older table it
+applies never leaves a residual; the table holds that FROG's own
+optics, so the spec refuses a window with a transfer table; corrected tables that are older than, or for other
+shots than, the retrieved ones are refused as an earlier run's
+leftovers); it refuses an existing `--out`
+unless told `--replace`. A window's phase is 0 wherever the Sellmeier
+index is not real (the FROG grid reaches the mid-infrared pole).
+No service and no vendor library: it runs anywhere, ~8 s a shot at
+n = 512 and 300 sweeps, so a scan wants `scan.workers`. The loop works in
+the FFT's own sample order (the shifts and the gate's roll are
+permutations, the rest element-wise), so it equals the centred
+formulation bit for bit — `test_the_fast_loop_equals_the_centred_formulation_bit_for_bit`
+keeps that formulation as its oracle; a speed-up that changes the
+arithmetic (fewer sweeps among them) is a numeric change and needs its
+own argument.
+
+The `frog_compressor` summary (`algorithms.grating_compressor`) fits a
+compressor scan's bin panels together: the measured spectrum (its table)
+with one shared input phase (orders 3..`max_order`) plus the exact Treacy
+grating-pair phase at each stage reading, `dL/dstage = cos(alpha −
+beta_offset)` held, `stage0` and the input phase free — the study's joint
+fit, which reproduces its Scan009 numbers at its 810 nm carrier. The pair
+geometry is the recipe's (no facility defaults in code), and the phase is
+evaluated about the trace grid's own carrier (the study used the design
+wavelength while its grid was centred on 807.5 nm; 1.6 µm of stage0). It
+reports `gdd_fs2_per_mm` / `tod_fs3_per_mm` (`ScanModel.stage_rates`,
+the pair's phase change per mm of reading about the grid's carrier) for
+`frog_ptycho`'s direction reference. It
+declines (a `RenderError`, so a skipped figure with a note) a noscan, a scan
+of another variable, too few positions or traces off a FROG grid, so a
+recipe can carry it whatever it runs on; the per-position GDD from
+`stage0` in its notes is the time direction a single trace cannot give.
+
 The `spectral_interferometry` measure (`algorithms.spectral_interferometry`,
 new, not a port): τ0 and ΔGDD of two pulses from one spectral
 interferogram (FFT → sideband → inverse FFT → unwrapped phase → weighted
@@ -321,6 +448,34 @@ its file edge is ScanAnalysis' `tools/spectral_interferometry.py`. The
 sign convention (τ0 ≥ 0 is the later pulse; the arms are
 indistinguishable from one spectrum) is in the module and in
 `docs/analysis/spectral_interferometry.md`. Numpy only.
+
+The `aperture_beam` measure (`algorithms.aperture_beam`, new): a beam
+on a screen behind a scattering aperture. Model: a Gaussian through an
+elliptical hole with an erf edge, plus the part hitting the aperture times
+a transmission, blurred by a Gaussian kernel; hole, transmission, blur and
+edge width are hardware constants in the spec (pixel indices of the
+processed frame), the beam and a constant background are fitted per shot
+on a binned, median-filtered copy. The frame becomes the reconstruction:
+the frame's own pixels inside the hole bit for bit (they are ground truth),
+the fitted unscattered beam outside, shape-matched per direction on a ring
+just inside the edge and joined continuously by a term that decays over
+a few edge widths. Below `min_amplitude` the frame is returned unchanged
+with NaN scalars, and so is a shot whose fit r² is below `beam_min_r2`
+(0.3): no target or no charge, where the fit latches onto noise and hot
+pixels with an amplitude that can match a real beam's but an r² that
+cannot. The beam's position relative to the aperture is the **fitted**
+centre less the spec's hole centre (`beam_dx/dy_from_aperture`): the only
+estimate that stays unbiased when the hole clips the beam (the core
+centroid inside the hole, kept as the model-free
+`core_dx/dy_from_aperture`, is pulled toward the centre). The hole is
+fixed hardware and is never measured per shot: a small focused beam
+lights too little of its edge to place it. The position is trusted
+(`beam_trusted` 1) when the fit r² is at least `position_min_r2` (0.8)
+and the centre lies within the fit radius; otherwise the offsets are NaN
+but the reconstruction is still made (a real, structured beam fits
+poorly). `beam_outside_hole` marks a trusted centre outside the hole,
+placed from the clipped edge and the halo. Both are 0/1 scalars, never a
+bitfield, so a bin's mean is the fraction of its shots.
 
 The `discharge_delay` measure (`algorithms.discharge_delay`, new; the
 LabVIEW "open scope trace file and calc delay" VI without its
@@ -355,6 +510,43 @@ is applied. Its per-shot figure is the
 `slit_edges.<polarity>` layout. The jaw steps are pinned against the 26_1202 study on
 committed frames (`tests/data/chicane_slit/`).
 
+The `focal_spot` measure (`algorithms.focal_spot`, new): a small laser
+focus on a large, noisy camera, on a dark-subtracted frame (a recipe's
+`background_frame` from a `from_scan` mean). The residual pedestal and the
+noise (1.4826 × MAD) come from pixels beyond `pedestal_radius` of the
+smoothed peak; the noise-floor radius R* is where the windowed azimuthal
+mean falls below `floor_sigmas` standard errors, so the integration area
+follows the spot's size with no hand-set ROI. Encircled energy is reported
+relative to R* (`ee_r50`, `ee_r865`) with `ee_beyond`, the growth from R*
+to `ee_check` × R*: the flatness check, a few percent when the background
+is right. Two second moments, both 2σ along x, y, the diagonals and the
+principal axes: `core_2sigma_*` over the median-filtered pixels above
+`core_sigmas` × the noise within R* — the focus-sensitive width, which
+agrees with the GEECS camera's own `2ndmomW0` on the HPD focal scans —
+and `full_2sigma_*` over every pixel within R*, the halo-inclusive width
+(on HPD data about twice the core); `core_fraction` is the core's share
+of the energy. `x45`/`y45` are the x/y widths of the image rotated +45°
+(`scipy.ndimage.rotate(image, 45)`, counterclockwise as displayed),
+pinned by a test; the `beam` measure's ported `x_45`/`y_45` (diagonal-index
+projections, in their own units) name the perpendicular directions, so
+the two are never compared column for column. The noise is never taken
+below `hot_pixels.NOISE_FLOOR` (one count; a zero MAD on an undarkened
+integer frame would put R* at the frame's edge).
+A whole-frame second moment, or ISO 11146's iteration,
+measures the background or does not converge with a halo present: neither
+is offered. The processed frame is a square of 2·`crop` + 1 pixels on the
+spot (axes as offsets in µm with `pixel_size_um`), so a scan keeps every
+shot's frame cheaply.
+
+The `focal_scan` summary (`shots`): the peak against the position with
+every shot, bin means ± std and a `fit_curve` (super-Gaussian default)
+whose centre is the focus; the bin-averaged spot at the focus and where
+the fitted curve falls to `level` on each side (the scan's end with a note
+when it does not reach); the `widths` prefix's x/y and x45/y45 against the
+position beside the peak. It returns `focus_position(_stderr)`,
+`focus_peak` and `level_{low,high}_position` as scan scalars, and declines
+a scan of one position.
+
 ## Array-level numerics for viewers (curve fits, image clean-ups)
 
 Two things here are called on plain arrays by the Data Portal's plot
@@ -362,14 +554,19 @@ pages, outside any recipe; they register nothing.
 
 `algorithms.curve_fit.fit_curve(x, y, model, order=)` → `CurveFit`: the
 plotter's Fit menu as one pure call over the finite `(x, y)` pairs,
-unweighted, standard errors from the residual-scaled covariance. Models:
+unweighted by default, standard errors from the residual-scaled covariance. Models:
 `gaussian` (σ; derived `fwhm`), `supergaussian`
 (`A·exp(-(|x−x0|/w)^p)+C`, `p` fitted within `POWER_BOUNDS`; derived
 `fwhm = 2w·(ln 2)^(1/p)`), each with a `_no_offset` kind, and
 `polynomial` (`c0 … cN`, ascending powers, `numpy.polyfit`). A fit that
 cannot be made is a `CurveFit` with `error` set, never an exception;
 `evaluate(x)` / `curve(points)` redraw it. scipy is imported inside the
-call. Another model of LabVIEW's menu (Lorentzian, Boltzmann, Exp Growth,
+call. Given `sigma` (each point's known error) the fit is weighted and
+its covariance absolute, not residual-scaled, so errors exist for an
+exact fit and `chi2` tests the model; `covariance`, `gradient(x)` (the
+curve's derivative in each parameter) and `initial` (a start instead of
+the data's guess) are there for callers that design the next point —
+GeecsBluesky's `peak_centre` generator. Another model of LabVIEW's menu (Lorentzian, Boltzmann, Exp Growth,
 Extreme, Lorentzian w slope) is added here. It is not the summaries'
 `fit_line` (a line and its zero crossing over bins) nor
 `algorithms.polynomial_fit` (the FROG phase fit, weighted, ported bit
@@ -399,13 +596,16 @@ pyplot and no file writes. Sources/runners own grouping, interpolation and
 averaging. Waterfall requires matching trace grids and units; positions are
 explicit coordinates, not inferred indices. Uniform images use imshow,
 nonuniform rectilinear images use pcolormesh with midpoint cell edges;
+an image whose two axes have different units is drawn at `aspect: auto`
+unless the figure says otherwise (an equal aspect between fs and rad/fs
+draws a FROG trace as a line);
 nonmonotonic/duplicate image axes are refused. Both retain original samples.
 A measurement that names a `layout` (`Measurement.layout`, data, kept
 by the bin and noscan averages and through pickling) is drawn by that
 layout instead (`render.layouts.LAYOUTS`: name → `module:function`, taking
 the measurement and the recipe's `FigureSpec`), so every caller of `single`
 gets it with no change of its own; a layout draws only what the
-measurement carries. One so far: `slit_edges.bright_gap` / `.dark_gap` (two panels and a text box; the name carries the polarity, which a noscan average keeps and its dropped overlays would not).
+measurement carries. Two so far: `slit_edges.bright_gap` / `.dark_gap` (two panels and a text box; the name carries the polarity, which a noscan average keeps and its dropped overlays would not) and `frog_ptycho` (measured and retrieved traces and the two lineouts with their phases; a bin average, whose extras are dropped, draws the measured trace alone).
 `render.specs.FigureSpec` remains numpy-free. Matplotlib kwargs are intentionally
 open-ended and validated by preview rendering, with RenderError at the layout
 boundary. Deep-copy kwargs before passing to matplotlib; normalization objects

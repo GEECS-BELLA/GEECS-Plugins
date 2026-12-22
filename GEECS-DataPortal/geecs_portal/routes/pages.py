@@ -199,6 +199,7 @@ def run_view(
             # The config editor previews this shot of the recipe's device.
             "shot": 1,
             "total_shots": detail.summary.shots,
+            "shots_taken": detail.summary.shots_taken,
             "portal_version": _portal_version(),
             "qs": lambda **kw: _sticky_query(state, **kw),
         },

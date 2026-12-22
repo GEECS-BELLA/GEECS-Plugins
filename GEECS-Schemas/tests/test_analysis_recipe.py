@@ -18,6 +18,8 @@ from geecs_schemas.analysis import (
     CameraInput,
     ImageGridSummary,
     LineInput,
+    FocalScanSummary,
+    FrogCompressorSummary,
     ScalarFitSummary,
     WaterfallSummary,
     canonical_document,
@@ -63,14 +65,18 @@ class TestRegistry:
         assert SCHEMA_REGISTRY["analysis_recipe"] is AnalysisRecipe
         assert EXPORTED_SCHEMAS["analysis_recipe"] is AnalysisRecipe
 
-    def test_summary_kinds_are_the_frozen_five(self):
+    def test_summary_kinds_are_the_frozen_seven(self):
         assert SUMMARY_KINDS == {
             "image_grid": ImageGridSummary,
             "waterfall": WaterfallSummary,
             "average": AverageSummary,
             "band": BandSummary,
             "scalar_fit": ScalarFitSummary,
+            "frog_compressor": FrogCompressorSummary,
+            "focal_scan": FocalScanSummary,
         }
+        assert FocalScanSummary.frame_ndim == {2}
+        assert FrogCompressorSummary.frame_ndim == {2}
         assert BandSummary.frame_ndim == {1}
         assert ImageGridSummary.frame_ndim == {2}
         assert WaterfallSummary.frame_ndim == {1}
@@ -209,7 +215,13 @@ class TestRefusals:
             ),
             ({"from_scan": {"scan": 1}, "table": "t.txt"}, "exactly one"),
             ({}, "exactly one"),
-            ({"table": "t.txt", "fallback_level": 0}, "not to from_scan or table"),
+            ({"table": "t.txt", "fallback_level": 0}, "not to another from_scan"),
+            (
+                {"from_scan": {"scan": 1}, "fallback_level": 0},
+                "a from_scan with a scan_type",
+            ),
+            ({"from_scan": {"scan": 1, "scan_type": "background"}}, "not both"),
+            ({"from_scan": {"scan_type": "Back ground"}}, "not a scan type's name"),
             ({"table": ""}, "table"),
         ],
     )
@@ -219,6 +231,23 @@ class TestRefusals:
         AnalysisRecipe.model_validate(
             {**CAMERA, "inputs": {"x": {"table": "calibrations/HTT/cam.txt"}}}
         )
+
+    def test_a_typed_dark_scan_may_fall_back_to_a_constant(self):
+        doc = AnalysisRecipe.model_validate(
+            {
+                **CAMERA,
+                "inputs": {
+                    "x": {"from_scan": {"scan_type": "background"}, "fallback_level": 0}
+                },
+            }
+        )
+        assert doc.inputs["x"].from_scan.scan_type == "background"
+
+    def test_focal_scan_refused_on_a_line_recipe(self):
+        with pytest.raises(ValidationError, match="does not draw line"):
+            AnalysisRecipe.model_validate(
+                {**LINE, "summaries": [{"kind": "focal_scan"}]}
+            )
 
     def test_image_grid_refused_on_a_line_recipe(self):
         with pytest.raises(ValidationError, match="does not draw line"):

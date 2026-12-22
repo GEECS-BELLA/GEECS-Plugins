@@ -4,9 +4,10 @@
   "ARMED")`` replays that state's ordered ``(device, variable, value)``
   writes, each completing before the next; ``"SINGLESHOT"`` is the
   momentary fire, never a standing state.
-- **Pausable**, keyed on the standing state: a pause in ``SCAN`` or
-  ``STANDBY`` (:data:`QUIESCE_FROM`) drives ``OFF`` and ``resume()``
-  restores it; ``ARMED`` needs nothing.  Neither ever raises.
+- **Pausable**: a pause in ``SCAN`` or ``STANDBY`` (:data:`QUIESCE_FROM`)
+  drives ``OFF``, in ``ARMED`` nothing; ``resume()`` drives the state the
+  pause found again, ``ARMED`` included (the box can change while paused).
+  Neither ever raises.
 
 One cached setter per target: a GEECS device's gateway ``:SP`` put
 (:class:`~geecs_bluesky.devices.ca.gateway_put.CaPutSetter`), a native
@@ -435,6 +436,9 @@ class ShotControl(StandardReadable):
         self.pause_count += 1
         try:
             standing = self.standing_state
+            # Whatever happens to the box while paused, the resume takes it
+            # back to the state the run had.
+            self._resume_to = standing or None
             if standing not in QUIESCE_FROM:
                 logger.debug("%s: pause — %r needs no quiesce", self.name, standing)
                 return
@@ -446,7 +450,6 @@ class ShotControl(StandardReadable):
                     self.profile_name,
                 )
                 return
-            self._resume_to = standing
             await self._drive(TriggerState.OFF)
             logger.info("%s: pause — %s → OFF", self.name, standing)
         except Exception:
@@ -457,7 +460,11 @@ class ShotControl(StandardReadable):
             )
 
     async def resume(self) -> None:
-        """Restore, on RunEngine resume, the state ``pause`` left."""
+        """Drive, on RunEngine resume, the standing state ``pause`` found.
+
+        Driven even when the pause wrote nothing (``ARMED``): the box may
+        have been changed while the run was paused.
+        """
         standing, self._resume_to = self._resume_to, None
         if standing is None:
             return

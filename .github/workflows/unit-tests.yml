@@ -149,7 +149,12 @@ jobs:
               # --with contract: the optional group holding the analysis
               # worker and the logbook, whose apps the contract tests mount;
               # without it they skip (the run step fails on that skip).
-              poetry install --with dev,contract --extras analysis ;;
+              # --extras render + the browser: tests/plotter/test_render.py
+              # draws the plot pages in a real headless Chromium (the scan
+              # type's plot sets, the pages' GeecsRender hook); without
+              # Playwright it skips and the hook goes untested.
+              poetry install --with dev,contract --extras "analysis render"
+              poetry run playwright install --with-deps chromium ;;
             GeecsControlRoom)
               # --with contract: the optional group holding GeecsScanner,
               # whose app the strip's contract test mounts; without it the

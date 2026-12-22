@@ -84,6 +84,12 @@ class ScanSummary(BaseModel):
         The scan range, as written by the scanner.
     shots_per_step : int or None
         ``Shots per step``.
+    shots_planned : int or None
+        ``num_points × shots_per_step`` from the ScanInfo range — the plan.
+    shots_taken : int or None
+        The shots the scan recorded: its s-file's data rows (a refire is its
+        own row). ``None`` while a scan with no s-file is not finalised;
+        ``0`` once it ended without one.
     mode : str or None
         ``ScanMode`` — typically ``"standard"`` or ``"noscan"``.
     plan, scanner : str or None
@@ -113,6 +119,9 @@ class ScanSummary(BaseModel):
         The web scanner's scan-log list as the scan recorded it (the ini's
         ``[Scan Log]`` section): ``Device:Variable`` names. Empty for a
         scan without one.
+    stamped_type : str or None
+        The scan type the scan was submitted with (the ini's
+        ``[Scan Type]``): the default type, until a note claims another.
     start_values : dict or None
         Each listed variable's value at the first shot, as the s-file
         spells it — ``None`` for a listed name the s-file has no column
@@ -137,6 +146,8 @@ class ScanSummary(BaseModel):
     end: Optional[float] = None
     step_size: Optional[float] = None
     shots_per_step: Optional[int] = None
+    shots_planned: Optional[int] = None
+    shots_taken: Optional[int] = None
     mode: Optional[str] = None
     plan: Optional[str] = None
     scanner: Optional[str] = None
@@ -148,6 +159,7 @@ class ScanSummary(BaseModel):
     has_scan_info: bool = False
     folder_name: str = ""
     scan_log_variables: list[str] = Field(default_factory=list)
+    stamped_type: Optional[str] = None
     start_values: Optional[dict[str, Optional[str]]] = None
     values_state: ValuesState = "ok"
     sfile: Optional[str] = None

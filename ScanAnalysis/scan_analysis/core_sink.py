@@ -10,6 +10,13 @@ spectrum, a stitcher's input) are written per shot into
 scan folder, named by the raw file's stem, as the legacy analyzer wrote
 them: the suffix folder is the one directory created, never the scan folder.
 
+A measure's *analysis images* (the ``aperture_beam`` reconstruction) go
+under the analysis tree too, in the raw data's format: one 16-bit PNG per
+shot named as every per-shot analysis output is
+(``analysis/ScanNNN/<folder>/Scan{NNN}_<folder>_<shot>.png``) when the
+device saved files, one capture stack (``<folder>/<folder>.h5``, the source
+frames' stamps kept) when it saved a stack.
+
 A measure's *shot store* (:class:`ShotStore`, the ``haso`` measure's
 wavefront products) is the per-shot product that stays under the analysis
 tree: one HDF5 per scan and recipe holding every single-shot measurement's
@@ -31,14 +38,24 @@ import h5py
 import numpy as np
 import pandas as pd
 from geecs_data_utils.io.images import write_png16
-from geecs_data_utils.io.scan_stack import ShotRef
+from geecs_data_utils.io.scan_stack import (
+    ATTRIBUTES_GROUP,
+    FRAMES_DATASET,
+    TIMESTAMP_SUFFIX,
+    ShotRef,
+    frame_stamps,
+    open_stack,
+)
 from geecs_data_utils.scan_info import analysis_folder_for, parse_scan_folder_name
 from geecs_analysis.registry import (
+    AnalysisImage,
+    AnalysisTable,
     SiblingOutput,
     SummaryOutput,
     summary_definition,
     summary_output,
 )
+from geecs_analysis.pipeline import summary_tables
 from geecs_analysis.render import RenderError, single
 
 from scan_analysis.core_products import ProductPlan
@@ -272,19 +289,39 @@ def draw_product(
     return single(measurement, style)
 
 
-def draw_summary(options, measurements, positions, label: str, figure) -> SummaryOutput:
+def draw_summary(
+    options,
+    measurements,
+    positions,
+    label: str,
+    figure,
+    tables: Mapping[str, object] | None = None,
+) -> SummaryOutput:
     """The summary draw: the registered kind's layout over the products it consumes.
 
     ``options`` is one of the recipe's summary entries; the kind's own
-    function draws ``measurements`` at ``positions`` under ``label``. The
+    function draws ``measurements`` at ``positions`` under ``label``. A kind
+    that binds tables (``frog_compressor``'s spectrum) gets each from
+    ``tables`` (the prepared recipe's, by input key) as a keyword named by
+    its option field; one it needs that ``tables`` lacks is a
+    ``RenderError``. The
     result is normalised to a ``SummaryOutput`` (the figure, plus any
     scan-level scalars and notes the kind computed). The sink and the
     editor's summary preview (``core_preview.preview_summary``) make this
     same call.
     """
+    supplied = tables or {}
+    bound = summary_tables(options)
+    missing = sorted(key for key in bound.values() if key not in supplied)
+    if missing:
+        raise RenderError(f"the summary's table inputs are not loaded: {missing}")
+    keywords = {
+        name: supplied[bound[name]] if name in bound else None
+        for name in summary_definition(options).tables
+    }
     return summary_output(
         summary_definition(options).function(
-            list(measurements), list(positions), label, options, figure
+            list(measurements), list(positions), label, options, figure, **keywords
         )
     )
 
@@ -326,6 +363,7 @@ def save_products(  # noqa: C901, PLR0912, PLR0915
     spec: ScanRecipe,
     scan_folder: Path,
     wrote: Callable[[Path], None] = _unlisted,
+    tables: Mapping[str, object] | None = None,
 ) -> SavedProducts:
     """Write the HDF5/PNG products; disabled saves perform no writes.
 
@@ -344,7 +382,8 @@ def save_products(  # noqa: C901, PLR0912, PLR0915
     dataset name, dtype and gzip level. Rendering errors omit only their
     figure and are returned as notes; data/write errors propagate, so
     ``wrote`` is told each file as its write begins. Scalar
-    persistence is independent of this sink and of ``save``.
+    persistence is independent of this sink and of ``save``. ``tables`` are
+    the prepared recipe's table inputs, for a summary kind that binds one.
     """
     if not spec.save or not (plan.singles or plan.summary or plan.shots):
         return SavedProducts((), (), plan.notes)
@@ -412,6 +451,7 @@ def save_products(  # noqa: C901, PLR0912, PLR0915
                 [p.position for p in panels],
                 plan.position_label,
                 spec.figure,
+                tables,
             )
         except RenderError as exc:
             failed.append(f"Skipped {definition.filename}: {exc}")
@@ -454,15 +494,7 @@ def _shot_location(
         scan = stack.parent.parent.name
         if parse_scan_folder_name(scan) is None:
             raise ValueError(f"Stack {stack} is not under a scans/ScanNNN folder")
-        if file_numbers is None:
-            number = shot
-        elif shot in file_numbers:
-            number = file_numbers[shot]
-        else:
-            raise ValueError(
-                f"Shot {shot} has no announced shot; a shot-number name "
-                "would not map back to it"
-            )
+        number = _file_number(shot, file_numbers)
         return stack.parent, f"{scan}_{stack.parent.name}_{number:03d}"
     reference = Path(reference)
     return reference.parent, reference.stem
@@ -548,11 +580,244 @@ def write_sibling_outputs(
                 str(path),
                 np.column_stack([axis.values, frame.data]),
                 delimiter="\t",
-                header=f"{axis.label} [{axis.unit}]\t{frame.label} [{frame.unit}]",
+                header=f"{_bracket_header(axis.label, axis.unit)}\t"
+                f"{_bracket_header(frame.label, frame.unit)}",
                 comments="",
             )
         written.append(path)
     return written
+
+
+def analysis_image_folder(
+    spec: ScanRecipe, scan_folder: Path, image: AnalysisImage
+) -> Path:
+    """Where a recipe's analysis image goes: ``analysis/ScanNNN/<output name><suffix>`` (not created)."""
+    output = _component(spec.output_name or spec.device, "Output name")
+    root = analysis_folder_for(Path(scan_folder), validate=True)
+    return _destination(
+        root, _component(f"{output}{image.suffix}", "Analysis image folder")
+    )
+
+
+def _image_data(measurement, image: AnalysisImage) -> np.ndarray:
+    """The 2D data an analysis image writes, clipped and truncated to uint16."""
+    if image.source == "frame":
+        frame = measurement.frame
+    elif image.source in measurement.extras:
+        frame = measurement.extras[image.source]
+    else:
+        raise ValueError(f"The measurement has no {image.source!r} extra")
+    if frame.data.ndim != 2:
+        raise ValueError(f"{image.suffix}: an analysis image is written from an image")
+    return np.clip(frame.data, 0, 65535).astype(np.uint16)
+
+
+def _file_number(shot: int, file_numbers: Mapping[int, int] | None) -> int:
+    """The number a shot's per-shot file carries: its announced shot in a scan-mode run."""
+    if file_numbers is None:
+        return shot
+    if shot not in file_numbers:
+        raise ValueError(
+            f"Shot {shot} has no announced shot; a shot-number name "
+            "would not map back to it"
+        )
+    return file_numbers[shot]
+
+
+def write_analysis_image(
+    measurement,
+    image: AnalysisImage,
+    folder: Path,
+    shot: int,
+    file_numbers: Mapping[int, int] | None = None,
+    wrote: Callable[[Path], None] = _unlisted,
+) -> Path:
+    """Write one shot's analysis image as ``<folder>/Scan{NNN}_<folder>_<shot:03d>.png``.
+
+    ``folder`` is :func:`analysis_image_folder`'s; it is created under the
+    scan's analysis folder (never under ``scans/``).
+    """
+    scan = parse_scan_folder_name(folder.parent.name)
+    if scan is None:
+        raise ValueError(f"{folder} is not under an analysis/ScanNNN folder")
+    data = _image_data(measurement, image)
+    number = _file_number(shot, file_numbers)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = _destination(folder, f"Scan{scan:03d}_{folder.name}_{number:03d}.png")
+    wrote(path)
+    write_png16(path, data)
+    return path
+
+
+def analysis_table_folder(
+    spec: ScanRecipe, scan_folder: Path, table: AnalysisTable
+) -> Path:
+    """Where a recipe's analysis table goes: ``analysis/ScanNNN/<output name><suffix>`` (not created)."""
+    output = _component(spec.output_name or spec.device, "Output name")
+    root = analysis_folder_for(Path(scan_folder), validate=True)
+    return _destination(
+        root, _component(f"{output}{table.suffix}", "Analysis table folder")
+    )
+
+
+def _bracket_header(label: str, unit: str) -> str:
+    """A text table's column header, ``label [unit]``.
+
+    The form data-utils' ``shot_traces.column_name`` reads back without
+    ambiguity (a ``label_unit`` header splits at the label's own last
+    underscore). The legacy sidecar keeps its ``time_fs`` form by contract.
+    """
+    return f"{label.replace(chr(9), ' ')} [{unit}]"
+
+
+def write_analysis_table(
+    measurement,
+    table: AnalysisTable,
+    folder: Path,
+    shot: int,
+    file_numbers: Mapping[int, int] | None = None,
+    wrote: Callable[[Path], None] = _unlisted,
+) -> Path:
+    """Write one shot's analysis table as ``<folder>/Scan{NNN}_<folder>_<shot:03d>.txt``.
+
+    A header line, then tab-separated rows: the columns' shared axis, then
+    each column (``undefined_below`` applied). ``folder`` is
+    :func:`analysis_table_folder`'s; it is created under the scan's
+    analysis folder (never under ``scans/``).
+    """
+    scan = parse_scan_folder_name(folder.parent.name)
+    if scan is None:
+        raise ValueError(f"{folder} is not under an analysis/ScanNNN folder")
+    frames = []
+    for key in table.columns:
+        frame = measurement.extras.get(key)
+        if frame is None or frame.data.ndim != 1:
+            raise ValueError(f"{table.suffix}: the measurement has no 1D {key!r} extra")
+        frames.append(frame)
+    axis = frames[0].axes[0]
+    if any(not np.array_equal(f.axes[0].values, axis.values) for f in frames[1:]):
+        raise ValueError(f"{table.suffix}: the table's columns do not share one axis")
+    columns = {
+        key: np.asarray(f.data, dtype=float) for key, f in zip(table.columns, frames)
+    }
+    for column, reference, fraction in table.undefined_below:
+        ref = measurement.extras.get(reference)
+        if ref is None or ref.data.shape != columns[column].shape:
+            raise ValueError(
+                f"{table.suffix}: no {reference!r} extra beside {column!r}"
+            )
+        level = np.asarray(ref.data, dtype=float)
+        floor = (
+            fraction * float(np.nanmax(level)) if np.isfinite(level).any() else np.inf
+        )
+        columns[column] = np.where(level >= floor, columns[column], np.nan)
+    header = [_bracket_header(axis.label or "x", axis.unit)] + [
+        _bracket_header(key, frame.unit) for key, frame in zip(table.columns, frames)
+    ]
+    data = np.column_stack([np.asarray(axis.values, dtype=float), *columns.values()])
+    number = _file_number(shot, file_numbers)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = _destination(folder, f"Scan{scan:03d}_{folder.name}_{number:03d}.txt")
+    wrote(path)
+    np.savetxt(
+        path, data, delimiter="\t", header="\t".join(header), comments="", fmt="%.8e"
+    )
+    return path
+
+
+class AnalysisImageStack:
+    """One analysis image's capture stack: ``<folder>/<folder>.h5``, the raw stack's layout.
+
+    ``/entry/data/data`` holds the ``(N, H, W)`` uint16 frames, one chunk
+    each, gzip level 4; the per-frame stamp is
+    ``<ATTRIBUTES_GROUP>/<folder>-hdf-image-frame_acq_timestamp``, copied from
+    the source stack's frame, so each frame keeps the raw frame's join key.
+    Marked ``finalized`` on close, written as ``.part`` (created
+    exclusively) and renamed into place by :meth:`close`; a run that writes
+    nothing leaves no file. (The analysis-output reader,
+    ``geecs_data_utils.io.analysis_outputs``, lists per-shot files only: it
+    does not read such a stack yet.)
+    """
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = Path(folder)
+        self.path = _destination(self.folder, f"{self.folder.name}.h5")
+        self.part = self.path.with_name(self.path.name + ".part")
+        self.stamp_name = (
+            f"{ATTRIBUTES_GROUP}/{self.folder.name}-hdf-image-{TIMESTAMP_SUFFIX}"
+        )
+        self._handle = None
+        self._stamps: dict[str, np.ndarray] = {}
+        self.count = 0
+
+    def _source_stamp(self, reference: ShotRef) -> float:
+        key = str(reference)
+        if key not in self._stamps:
+            with open_stack(Path(key)) as source:
+                stamps = frame_stamps(source)
+            self._stamps[key] = (
+                np.asarray(stamps, dtype=float) if stamps is not None else np.array([])
+            )
+        stamps = self._stamps[key]
+        index = reference.shot_index
+        return float(stamps[index]) if 0 <= index < len(stamps) else float("nan")
+
+    def add(self, measurement, image: AnalysisImage, reference: ShotRef) -> None:
+        """Append one shot's image and its source frame's stamp."""
+        data = _image_data(measurement, image)
+        stamp = self._source_stamp(reference)
+        if self._handle is None:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            if self.part.exists():
+                raise OSError(
+                    f"{self.part} exists: another run is writing this scan, or one "
+                    "died mid-run; remove it once nothing is running"
+                )
+            self._handle = h5py.File(self.part, "w-")
+            self._handle.create_dataset(
+                FRAMES_DATASET,
+                shape=(0, *data.shape),
+                maxshape=(None, *data.shape),
+                chunks=(1, *data.shape),
+                dtype="u2",
+                compression="gzip",
+                compression_opts=4,
+            )
+            self._handle.create_dataset(
+                self.stamp_name, shape=(0,), maxshape=(None,), dtype="f8"
+            )
+        frames = self._handle[FRAMES_DATASET]
+        if data.shape != frames.shape[1:]:
+            raise ValueError(
+                f"Image shape {data.shape} differs from the stack's {frames.shape[1:]}"
+            )
+        frames.resize((self.count + 1, *data.shape))
+        frames[self.count] = data
+        stamps = self._handle[self.stamp_name]
+        stamps.resize((self.count + 1,))
+        stamps[self.count] = stamp
+        self.count += 1
+
+    def close(self, *, keep: bool = True) -> Path | None:
+        """Rename the stack into place (``keep``) or discard it; the kept path, else ``None``."""
+        handle, self._handle = self._handle, None
+        if handle is None:
+            return None
+        try:
+            if keep and self.count:
+                handle.attrs["finalized"] = True
+            handle.close()
+            if keep and self.count:
+                os.replace(self.part, self.path)
+                return self.path
+        except OSError:
+            with contextlib.suppress(OSError):
+                handle.close()
+            with contextlib.suppress(OSError):
+                self.part.unlink(missing_ok=True)
+            raise
+        self.part.unlink(missing_ok=True)
+        return None
 
 
 def write_shot_table(
@@ -570,8 +835,10 @@ def write_shot_table(
     its key; shorter columns are padded with NaN. For the FROG retrieval this
     is the legacy ``*_retrieved_lineouts.tsv`` layout exactly (``time_fs``,
     ``temporal_intensity``, ``temporal_phase``, ``wavelength_nm``,
-    ``spectral_intensity``, ``spectral_phase``). The shot's directory must
-    already exist; nothing is created but the file.
+    ``spectral_intensity``, ``spectral_phase``), with any later extra on one
+    of those axes after them (``power_tw_per_j``). Extras that are not
+    traces (``retrieved_trace``, an image) are left out. The shot's
+    directory must already exist; nothing is created but the file.
     """
     path = shot_table_path(reference, shot, name, file_numbers)
     if not path.parent.is_dir():
@@ -579,7 +846,7 @@ def write_shot_table(
     columns: dict[str, np.ndarray] = {}
     for key, frame in measurement.extras.items():
         if frame.data.ndim != 1:
-            raise ValueError(f"Extra {key} is not a trace; it cannot be a column")
+            continue  # an image extra (the FROG's retrieved trace) is no column
         axis = frame.axes[0]
         axis_name = f"{axis.label}_{axis.unit}" if axis.label else f"{key}_x"
         if axis_name not in columns:
@@ -589,6 +856,8 @@ def write_shot_table(
         if key in columns:
             raise ValueError(f"Extra {key} collides with an axis column")
         columns[key] = frame.data
+    if not columns:
+        raise ValueError("The measurement has no trace extras to tabulate")
     length = max(len(values) for values in columns.values())
     table = pd.DataFrame(
         {

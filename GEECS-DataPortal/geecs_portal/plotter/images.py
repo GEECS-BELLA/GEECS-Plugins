@@ -22,6 +22,7 @@ its s-file, or a ScanSet with its merged frame.
 from __future__ import annotations
 
 import functools
+import json
 import threading
 import time
 from collections import OrderedDict
@@ -35,6 +36,7 @@ import numpy as np
 import pandas as pd
 from geecs_data_utils.data.binning import BinningConfig, bin_rows
 from geecs_data_utils.data.row_filters import RowFilters, filter_mask
+from geecs_data_utils.data.sfile import sfile_column
 from geecs_analysis.image_prep import HIT_FILTERS, ImagePrep
 from geecs_analysis.steps.background_frame import BackgroundFrameSpec, background_frame
 from geecs_data_utils.frames import Frame
@@ -48,6 +50,70 @@ from geecs_data_utils.data.scan_merge import (
 )
 from geecs_data_utils.io.display_png import window_levels
 from geecs_data_utils.io.shot_images import ScanRows
+
+from geecs_portal import analysis
+
+#: What a strip is binned by: a bin column (``Bin #``, several scans'
+#: merged number), or the set's manual bins (:func:`manual_binning`).
+Binning = Union[str, BinningConfig]
+
+
+def is_manual(cfg: BinningConfig) -> bool:
+    """Whether *cfg* bins by a column of the viewer's, not the scanner's ``Bin #``."""
+    return cfg.bin_col not in (SCAN_BIN_COLUMN, MERGED_BIN_COLUMN, analysis.FOLLOW_X)
+
+
+#: The fields that decide which shots share a bin (``bin_rows``); the
+#: centre and error-bar choices are the binned plot's alone.
+_ROW_FIELDS = (
+    "bin_col",
+    "bin_edges",
+    "bin_width",
+    "bin_count",
+    "quantile_bins",
+    "right",
+    "origin",
+    "min_count",
+)
+
+
+def manual_binning(cfg: BinningConfig, x: Optional[str]) -> Optional[BinningConfig]:
+    """The set's bins for a strip: ``None`` for the scanner's ``Bin #``.
+
+    *cfg* is the set's ``bin_config`` (the Plot page's bins), *x* the page's
+    X column; ``analysis.FOLLOW_X`` bins by X. Only the fields that pick a
+    bin's shots are kept, so a change of error bars reloads no tile.
+    """
+    cfg = analysis.follow_x(cfg, x)
+    if not is_manual(cfg):
+        return None
+    kept = {name: getattr(cfg, name) for name in _ROW_FIELDS}
+    return BinningConfig(**kept)
+
+
+def binning_code(cfg: BinningConfig) -> str:
+    """*cfg* as the ``BinningConfig(...)`` a strip snippet passes (its row fields)."""
+    default = BinningConfig()
+    args = ", ".join(
+        f"{name}={getattr(cfg, name)!r}"
+        for name in _ROW_FIELDS
+        if name == "bin_col" or getattr(cfg, name) != getattr(default, name)
+    )
+    return f"BinningConfig({args})"
+
+
+def binning_text(cfg: Optional[BinningConfig]) -> str:
+    """*cfg* as the ``bins`` URL value (``analysis.parse_bincfg`` reads it); ``""`` for none."""
+    if cfg is None:
+        return ""
+    default = BinningConfig()
+    out: dict[str, object] = {}
+    for name in _ROW_FIELDS:
+        value = getattr(cfg, name)
+        if name == "bin_col" or value != getattr(default, name):
+            out[name] = list(value) if isinstance(value, tuple) else value
+    return json.dumps(out, separators=(",", ":"))
+
 
 #: The X-ray-hit filters as the rail names them, in its order; one per
 #: ``image_prep.HIT_FILTERS`` (the import-time check keeps the two in step).
@@ -315,7 +381,9 @@ def device_label(name: str) -> str:
 
 
 def bins(
-    frame: pd.DataFrame, bin_col: str = SCAN_BIN_COLUMN
+    frame: pd.DataFrame,
+    bin_col: Binning = SCAN_BIN_COLUMN,
+    keep: Optional[frozenset[int]] = None,
 ) -> list[tuple[object, tuple[int, ...]]]:
     """Each bin's label and rows, in bin order (GEECSplotter's ``Bin #``).
 
@@ -324,19 +392,29 @@ def bins(
     ``Bin #`` a bin of their own (last). A bin whose measurements are all
     missing is still a tile, though the binned plot drops it. Several
     scans bin by their merged frame's one number (*bin_col*,
-    :attr:`ScanSet.bin_col`).
+    :attr:`ScanSet.bin_col`). Manual bins (*bin_col* a
+    :class:`BinningConfig`, :func:`manual_binning`) bin by the viewer's
+    column: its values, a width, a count of equal-width bins or quantiles.
+    Only the rows *keep* holds (1-based; ``None``: every row) are binned,
+    so a width's or a count's range and ``min_count`` are the kept
+    shots', as on the binned plot; a bin left empty is not listed.
 
     Raises
     ------
     NoImage
-        The scan has no ``Bin #`` column.
+        The scan has no such column.
     """
+    cfg = bin_col if isinstance(bin_col, BinningConfig) else None
+    name = cfg.bin_col if cfg is not None else bin_col
+    if cfg is None:
+        cfg = BinningConfig(bin_col=bin_col)
+    mask = None if keep is None else [r in keep for r in range(1, len(frame) + 1)]
     try:
-        if bin_col == SCAN_BIN_COLUMN:
-            return bin_rows(frame)
-        return bin_rows(frame, BinningConfig(bin_col=bin_col))
+        return [(label, rows) for label, rows in bin_rows(frame, cfg, mask) if rows]
     except KeyError:
-        raise NoImage(f"this scan has no {bin_col} column") from None
+        raise NoImage(f"this scan has no {name} column") from None
+    except ValueError as why:  # numbers pandas cannot cut (bad edges)
+        raise NoImage(f"the shots cannot be binned by {name}: {why}") from None
 
 
 def _parsed_filters(filters: str) -> RowFilters:
@@ -355,10 +433,11 @@ def missing_filter_columns(frame: pd.DataFrame, filters: str) -> list[str]:
     """
     if not filters:
         return []
+    header = list(frame.columns)
     missing: list[str] = []
     for group in _parsed_filters(filters).active_groups():
         for c in group.conditions:
-            if c.column not in frame.columns and c.column not in missing:
+            if sfile_column(c.column, header) is None and c.column not in missing:
                 missing.append(c.column)
     return missing
 
@@ -369,7 +448,8 @@ def shot_rows(frame: pd.DataFrame, filters: str) -> Optional[frozenset[int]]:
     *filters* is the set's ``shot_filters`` JSON (``RowFilters``), the
     same the Plot page draws with, so both pages keep the same shots. A
     condition on a column this scan lacks (:func:`missing_filter_columns`)
-    is left out; a group left with none is off.
+    is left out; a group left with none is off. A column is found with or
+    without its alias suffix (``sfile_column``).
 
     Raises
     ------
@@ -379,10 +459,15 @@ def shot_rows(frame: pd.DataFrame, filters: str) -> Optional[frozenset[int]]:
     if not filters:
         return None
     parsed = _parsed_filters(filters)
+    header = list(frame.columns)
     groups = [
         g.model_copy(
             update={
-                "conditions": [c for c in g.conditions if c.column in frame.columns]
+                "conditions": [
+                    c
+                    for c in g.conditions
+                    if sfile_column(c.column, header) is not None
+                ]
             }
         )
         for g in parsed.groups
@@ -400,18 +485,10 @@ def shot_rows(frame: pd.DataFrame, filters: str) -> Optional[frozenset[int]]:
 def kept_bins(
     frame: pd.DataFrame,
     keep: Optional[frozenset[int]] = None,
-    bin_col: str = SCAN_BIN_COLUMN,
+    bin_col: Binning = SCAN_BIN_COLUMN,
 ) -> list[tuple[object, tuple[int, ...]]]:
     """:func:`bins` with only the rows *keep* holds; a bin left empty goes."""
-    found = bins(frame, bin_col)
-    if keep is None:
-        return found
-    out = []
-    for label, rows in found:
-        kept = tuple(r for r in rows if r in keep)
-        if kept:
-            out.append((label, kept))
-    return out
+    return bins(frame, bin_col, keep)
 
 
 def _number(value: object, missing: str) -> str:
@@ -422,6 +499,46 @@ def _number(value: object, missing: str) -> str:
         if value.is_integer():
             return str(int(value))
     return str(value)
+
+
+def _centre(value: object, missing: str) -> str:
+    """A manual bin's label (its centre) as shown: 4 figures, NaN as *missing*."""
+    if isinstance(value, (float, np.floating)):
+        return missing if value != value else f"{float(value):.4g}"
+    return str(value)
+
+
+def _bin_where(label: object, value: str, manual: bool, shared: bool) -> str:
+    """A bin tile's caption head: where the bin is.
+
+    Manual bins lead with the bin's centre, then the scan variable's
+    *value* when given; ``Bin #`` bins with the value alone, the bin's
+    number too when another bin shares that value (*shared*) or there is
+    none.
+    """
+    if manual:
+        centre = _centre(label, "no value")
+        return f"{centre} · {value}" if value else centre
+    number = f"bin {_number(label, 'none')}"
+    return (f"{value} · {number}" if shared else value) or number
+
+
+def _shot_bins(
+    frame: pd.DataFrame, keep: Optional[frozenset[int]], bin_col: Binning
+) -> Callable[[int], str]:
+    """Each row's bin as a shot tile names it: its ``Bin #``, or its manual bin's centre."""
+    if not isinstance(bin_col, BinningConfig):
+        numbers = frame.get(bin_col)
+        if numbers is None:
+            return lambda row: ""
+        return lambda row: _number(numbers.iloc[row - 1], "")
+    try:
+        centres = {
+            r: label for label, rows in kept_bins(frame, keep, bin_col) for r in rows
+        }
+    except NoImage:
+        centres = {}
+    return lambda row: _centre(centres.get(row, float("nan")), "")
 
 
 def _value(values: Optional[pd.Series], rows: tuple[int, ...]) -> str:
@@ -458,7 +575,7 @@ def tiles(
     shot_numbers: Optional[pd.Series] = None,
     pick_by: Optional[pd.Series] = None,
     keep: Optional[frozenset[int]] = None,
-    bin_col: str = SCAN_BIN_COLUMN,
+    bin_col: Binning = SCAN_BIN_COLUMN,
     scan_names: Optional[pd.Series] = None,
 ) -> list[Tile]:
     """The strip's tiles, in order (only the shots *keep* holds, when given).
@@ -489,9 +606,13 @@ def tiles(
         (or picks from) only those, a bin with none goes, and a shots
         strip shows only those. A bin tile's ``index`` is its place among
         the bins left.
-    bin_col : str, optional
+    bin_col : str or BinningConfig, optional
         The bin column: ``Bin #``, or several scans' one bin number
-        (:attr:`ScanSet.bin_col`).
+        (:attr:`ScanSet.bin_col`); or the viewer's manual bins
+        (:func:`manual_binning`), whose captions lead with the bin's
+        centre (``"1.25 · 5 shots"``; ``"1.25 · 17.5 · 5 shots"`` with the
+        scan variable's value when another column bins), and a shot's bin
+        is its centre.
     scan_names : pandas.Series, optional
         Several scans: each row's scan (:meth:`ScanSet.names`); a shot's
         caption names it (``"11-03 S005 shot 3"``), a bin's how many
@@ -516,18 +637,15 @@ def tiles(
         )
 
     if strip == "shots":
+        in_bin = _shot_bins(frame, keep, bin_col)
         out = []
-        bin_numbers = frame.get(bin_col)
         for row in range(1, len(frame) + 1):
             if keep is not None and row not in keep:
                 continue
             label = shot_label(row)
-            in_bin = (
-                "" if bin_numbers is None else _number(bin_numbers.iloc[row - 1], "")
-            )
             value = _value(scan_values, (row,))
             caption = f"{label} · {value}" if value else label
-            out.append(Tile(row, (row,), caption, in_bin))
+            out.append(Tile(row, (row,), caption, in_bin(row)))
         return out
     found = kept_bins(frame, keep, bin_col)
     wheres = [_value(scan_values, rows) for _, rows in found]
@@ -535,9 +653,11 @@ def tiles(
     # to 4 figures) names the bin too, so no two tiles read the same.
     shared = {w for w in wheres if w and wheres.count(w) > 1}
     out = []
+    manual = isinstance(bin_col, BinningConfig)
     for index, ((label, rows), value) in enumerate(zip(found, wheres)):
-        number = f"bin {_number(label, 'none')}"
-        where = (f"{value} · {number}" if value in shared else value) or number
+        where = _bin_where(label, value, manual, value in shared)
+        if manual:
+            label = _centre(label, "")
         if strip == "pick":
             row = pick_row(rows, pick_by)
             caption = f"{where} · {shot_label(row)}"

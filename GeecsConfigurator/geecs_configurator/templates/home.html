@@ -19,6 +19,7 @@
 <header class="topbar">
   <div class="topbar-in">
     <a class="brand" href="{{ root }}/?experiment={{ experiment | urlencode }}">{{ settings.title }} <span class="sub">{{ experiment or "no experiment" }}</span></a>
+    {{ surface_menu() }}
     <form class="row" method="get" action="{{ root }}/">
       <label class="dim" for="experiment">Experiment</label>
       <select class="btn sm" id="experiment" name="experiment" onchange="this.form.submit()">

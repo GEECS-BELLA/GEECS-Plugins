@@ -21,6 +21,8 @@ import re
 
 _FENCE = re.compile(r"```.*?```|~~~.*?~~~", re.S)
 _INLINE_CODE = re.compile(r"`[^`\n]*`")
+#: Both kinds of code, fences first, for the one pass ``without_tag`` makes.
+_CODE = re.compile(_FENCE.pattern + "|" + _INLINE_CODE.pattern, re.S)
 #: ``(?<!\]\()`` refuses a markdown anchor link ``[see](#results)``; a
 #: tag in plain parentheses ``(#laser)`` is still a tag. The trailing
 #: lookahead is Unicode-aware on purpose: ``#eé`` is not the tag ``e``.
@@ -36,3 +38,25 @@ def parse_tags(body_md: str) -> list[str]:
     for match in _TAG.finditer(text):
         seen.setdefault(match.group(1).lower(), None)
     return list(seen)
+
+
+def without_tag(body_md: str, tag: str) -> str:
+    """Return ``body_md`` with every ``#tag`` (any case) taken out.
+
+    The same rule as :func:`parse_tags`, so only what counts as that tag
+    goes: ``#conclusions`` or ``C#conclusion`` stay, and so does the text
+    inside code (a fence or a code span), which is not a tag there.
+    """
+    want = tag.lower()
+
+    def strip(text: str) -> str:
+        return _TAG.sub(
+            lambda m: "" if m.group(1).lower() == want else m.group(0), text
+        )
+
+    out, at = [], 0
+    for code in _CODE.finditer(body_md or ""):
+        out += [strip(body_md[at : code.start()]), code.group(0)]
+        at = code.end()
+    out.append(strip((body_md or "")[at:]))
+    return "".join(out)

@@ -8,7 +8,11 @@ import pytest
 
 from geecs_ca_gateway.__main__ import _parse_args
 from geecs_ca_gateway.config import GatewayConfig
-from geecs_ca_gateway.gateway import RESTART_EXIT_CODE, _SET_REPLY_CEILING_S
+from geecs_ca_gateway.gateway import (
+    _PLAIN_SET_REPLY_CEILING_S,
+    RESTART_EXIT_CODE,
+    _SET_REPLY_CEILING_S,
+)
 from geecs_ca_gateway.watchdog import SHUTDOWN_GRACE_S, WATCHDOG_EXIT_CODE
 
 
@@ -21,6 +25,7 @@ def test_defaults() -> None:
     assert args.derived_channels is None
     assert args.show_missing is False
     assert args.set_timeout == pytest.approx(_SET_REPLY_CEILING_S)
+    assert args.plain_set_timeout == pytest.approx(_PLAIN_SET_REPLY_CEILING_S)
 
 
 def test_flags() -> None:
@@ -101,10 +106,13 @@ def test_main_returns_normally_without_restart(monkeypatch) -> None:
             "--show-missing",
             "--set-timeout",
             "900",
+            "--plain-set-timeout",
+            "30",
         ]
     )  # no exception
     assert seen["derived_channels_path"] == Path("derived.yaml")
     assert seen["set_timeout_s"] == pytest.approx(900.0)  # not the default
+    assert seen["plain_set_timeout_s"] == pytest.approx(30.0)
 
 
 async def test_run_loads_default_derived_channels_from_configs_repo(
@@ -172,6 +180,9 @@ derived_channels:
     assert seen["init_kwargs"]["endpoint_resolver"] is entry._db_endpoint_resolver
     # The CLI's exe-reply ceiling reaches the gateway (default when unset).
     assert seen["init_kwargs"]["set_timeout_s"] == pytest.approx(_SET_REPLY_CEILING_S)
+    assert seen["init_kwargs"]["plain_set_timeout_s"] == pytest.approx(
+        _PLAIN_SET_REPLY_CEILING_S
+    )
     # The production process arms the hard exit after a delivery stall; the
     # gateway's default (None) leaves it unarmed for tests and the demo.
     assert seen["init_kwargs"]["hard_exit_grace_s"] == pytest.approx(SHUTDOWN_GRACE_S)

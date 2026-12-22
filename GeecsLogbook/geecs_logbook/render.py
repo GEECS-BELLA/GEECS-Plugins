@@ -81,6 +81,11 @@ _ENTRY_REF = re.compile(r'<a href="entry/([0-9a-f]{6,64})"')
 _IMAGE_RUN = re.compile(r"(?:<p>\s*<img\b[^>]*>\s*</p>\s*){2,}")
 _IMAGE = re.compile(r"<img\b[^>]*>")
 
+#: Link openings and closings and images, in document order: an image is
+#: wrapped only when no author's link is open around it.
+_LINK_OR_IMAGE = re.compile(r"<a\b[^>]*>|</a>|<img\b[^>]*>")
+_SRC = re.compile(r'\bsrc="([^"]*)"')
+
 
 def render_markdown(
     body_md: str,
@@ -125,7 +130,40 @@ def render_markdown(
         clean = _ENTRY_REF.sub(
             rf'<a class="entryref" href="{html.escape(base)}/\1"', clean
         )
-    return clean
+    return _zoomable(clean)
+
+
+def _zoomable(fragment: str) -> str:
+    """Wrap every image in a link to itself, ``class="zoom"``.
+
+    ``static/zoom.js`` turns a plain click on it into a toggle between the
+    page's size and the note's full width; a ⌘/Ctrl- or middle-click, or a
+    page without the script, opens the file itself in a new tab. An image
+    anywhere inside a link the author wrote keeps that link (a link inside
+    a link is not HTML). Runs last, so the link carries the final ``src``
+    (after the attachment rewrite).
+    """
+    depth = 0
+
+    def wrap(match: re.Match[str]) -> str:
+        nonlocal depth
+        tag = match.group(0)
+        if tag.startswith("</a"):
+            depth = max(depth - 1, 0)
+            return tag
+        if tag.startswith("<a"):
+            depth += 1
+            return tag
+        src = _SRC.search(tag)
+        if depth or not src:
+            return tag
+        return (
+            f'<a class="zoom" href="{src.group(1)}" target="_blank" rel="noopener"'
+            ' title="Click to enlarge · ⌘/Ctrl-click opens the original">'
+            f"{tag}</a>"
+        )
+
+    return _LINK_OR_IMAGE.sub(wrap, fragment)
 
 
 def _image_grids(fragment: str) -> str:

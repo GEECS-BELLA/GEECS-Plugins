@@ -351,6 +351,18 @@ device_pages:
     families: [ad_camera_chain]             # the picker lists the roster's devices of these
 links: [scanner, portal, logbook, config_editor]
 """,
+    "column_descriptions": """\
+schema_version: 1
+# <experiment>/column_descriptions.yaml: what each data column means, shown by the Data Portal.
+# The key is the column's device name (without " Alias:...") or its alias alone. An analysis recipe's
+# columns need no entry: the measure carries their meaning (an entry here overrides it).
+columns:
+  "1BL energy on target [J]":
+    description: Energy of 1BL in the target chamber, from the beamsplitter reflection and the compressor's loss.
+  "1BL FWHM [fs]":
+    description: Was computed from the compressor position; the stages were rehomed, so the equation is wrong.
+    status: outdated
+""",
     "plot_settings": """\
 schema_version: 1
 # <experiment>/plot_settings/<name>.yaml: a set of the portal's Plot and Images pages.
@@ -366,6 +378,18 @@ extra_scans:
 image_device: UC_TopView
 image_zscale: shared
 image_rois: {UC_TopView: [100, 80, 500, 400]}   # x0, y0, x1, y1 in pixels
+""",
+    "scan_type": """\
+schema_version: 1
+# <experiment>/scan_types/<name>.yaml: a kind of scan; its logbook tag is #type-<name>.
+label: Energy scan
+description: Gas-jet energy scans; magnetic spectrometer and charge.
+recipes:                         # their summary figures are posted, in this order
+  - py-magspec
+  - ict-charge
+plot_sets:                       # shared Plot-page sets (plot_settings/<set>.yaml), drawn on the scan
+  - {set: charge-vs-param}              # page: plot (the XY plot or 2-D map, as the set's view says)
+  - {set: magspec-strip, page: images}  # the Images page's grid
 """,
     "analysis_recipe": """\
 schema_version: 3

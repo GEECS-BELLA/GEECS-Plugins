@@ -11,6 +11,7 @@ replays and the latest optimization record.
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 from collections import deque
@@ -21,6 +22,8 @@ from geecs_bluesky.optimization.events import OptimizationRole, optimization_nam
 from geecs_bluesky.qs_client.progress import ProgressStream
 
 from geecs_scanner.service.models import ConsoleLine, OptimizationOut
+
+logger = logging.getLogger(__name__)
 
 #: Console lines kept for late-joining pages.
 _CONSOLE_KEEP = 400
@@ -43,6 +46,8 @@ class StreamCache(ProgressStream):
         self._optimization_streams: set[str] = set()
         self._console: deque[ConsoleLine] = deque(maxlen=_CONSOLE_KEEP)
         self._seq = 0
+        self._run_starts: dict[str, dict] = {}
+        self._run_end_listeners: list[Callable[[dict, dict], None]] = []
         #: Distinguishes this process's sequence numbers from a restarted
         #: one's — a reconnecting page must not take a low seq for "seen".
         self.epoch = f"{int(clock() * 1000):x}"
@@ -72,11 +77,37 @@ class StreamCache(ProgressStream):
 
     # ---------------------------------------------------------------- feed
 
+    def add_run_end_listener(self, listener: Callable[[dict, dict], None]) -> None:
+        """Call ``listener(start, stop)`` at each run's stop document whose start this stream saw.
+
+        Called on the stream's thread, under its lock: a listener only
+        queues work (the scan types' post), never waits.
+        """
+        with self._lock:
+            self._run_end_listeners.append(listener)
+
     def on_document(self, name: str, doc: dict) -> None:
         """Reduce one bluesky document into the picture and the optimization record."""
         with self._lock:
             self._reduce_optimization(name, doc, self._clock())
             super().on_document(name, doc)
+            self._track_run(name, doc)
+
+    def _track_run(self, name: str, doc: dict) -> None:
+        """Keep each open run's start; hand it with its stop to the listeners (caller holds the lock)."""
+        if name == "start" and doc.get("uid"):
+            self._run_starts[str(doc["uid"])] = doc
+            while len(self._run_starts) > 8:  # a run whose stop never came
+                self._run_starts.pop(next(iter(self._run_starts)))
+        elif name == "stop":
+            start = self._run_starts.pop(str(doc.get("run_start") or ""), None)
+            if start is None:
+                return
+            for listener in self._run_end_listeners:
+                try:
+                    listener(start, doc)
+                except Exception:
+                    logger.exception("a run-end listener failed")
 
     def on_console_line(self, text: str, failed_move_prefix: Optional[str]) -> None:
         """Append one console line to the ring, then reduce it into the picture."""

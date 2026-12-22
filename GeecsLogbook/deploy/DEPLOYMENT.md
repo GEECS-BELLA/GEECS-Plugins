@@ -186,6 +186,28 @@ front door that serves this logbook on its own path, add
 the portal links there while its plot send keeps dialling
 `--logbook-url`). Without the flag the portal shows no link.
 
+## Scan types and the portal
+
+With `--portal-url http://<host>:8200` (in `GEECS_LOGBOOK_EXTRA_ARGS`;
+the portal's own bind address, dialled server to server, never a
+front-door path, which is refused at start) each scan card gets a
+**+ type** picker. The portal must serve this logbook's experiment: a
+portal that serves another, or names none, offers no types here and is
+asked for nothing, so an experiment instance's env file overrides the key
+(`deploy/experiments.env.example`), and the portal is deployed before the
+logbook. The types listed are the portal's
+(`GET /api/scan-types`, read again every minute, the last list kept while
+the portal does not answer); choosing one writes the type note and asks
+the portal to post the type's plots
+(`POST /api/scan/{day}/{n}/type-plots`), which the portal writes into
+the scan's draft through this logbook's ordinary entry routes. A post the
+scan still recording refuses is asked again every ten seconds, for up to
+two hours; how each post went is kept in this process only, so a restart
+forgets it and the card's **post** button asks again. The portal needs
+its own `--logbook-url` pointing back here, and analysis runs on. Without
+`--portal-url` there is no picker and a typed `#type-*` tag shows the
+type alone.
+
 ## Type buttons (seed templates)
 
 Every composer's type buttons are seed templates: `*.md` files in
@@ -196,6 +218,21 @@ repo); each file's header names its label, colour (a theme token name),
 book and order, and its body is the prefill. Adding a file adds a button
 within a minute, no restart. Without the directory the composers are
 plain.
+
+## Snapshots on the share
+
+`--snapshot-interval SECONDS` (in `GEECS_LOGBOOK_EXTRA_ARGS`; 600 is a
+good start) runs a thread in the service that saves each changed day as
+one self-contained `day.html` in its `{experiment}/logbook/Y/M/D/` folder,
+plus `logbook/index.html`, so a reader who can reach the share but not
+this host reads the logbook from files. The thread reads the service over
+loopback on its own `--port`, so it needs nothing else; each tick checks
+today, yesterday and every day the change feed names, and redraws a day
+only when its stamp moved. `--snapshot-backfill DAYS` saves older days on
+the first tick after a start. A day whose images are not on the share yet
+is written, and checked every tick until it is complete. Nothing is written while the share is
+unmounted (the mirror's experiment-directory sentinel). The journal says
+`snapshots written: …` for each tick that wrote.
 
 ## Behind a reverse proxy
 

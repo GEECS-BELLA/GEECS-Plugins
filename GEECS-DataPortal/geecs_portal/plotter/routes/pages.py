@@ -30,6 +30,7 @@ draws it.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import Optional, Sequence
 from urllib.parse import urlencode
@@ -39,14 +40,16 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 from geecs_analysis.image_prep import ImagePrep
+from geecs_data_utils.data.binning import BinningConfig
 from geecs_data_utils.data.scan_merge import (
     SCAN_COLUMN,
     default_bin_tolerance,
     merge_scan_frames,
 )
+from geecs_data_utils.data.sfile import sfile_column
 from geecs_data_utils.tiled_catalog import RunDetail
 
-from geecs_portal import analysis
+from geecs_portal import analysis, logbook_send as send_rules
 from geecs_portal.plotter import figures, images, maps, multi, scans
 from geecs_portal.plotter.routes import Context, read_form
 from geecs_portal.plotter.routes.images import (
@@ -111,6 +114,7 @@ def register(router: APIRouter, ctx: Context) -> None:
         name: Optional[str] = Query(None, alias="set"),
         here_day: Optional[date] = None,
         here_scan: Optional[int] = None,
+        keep: bool = False,
     ) -> Response:
         """The Plot tab; without a day and scan, the set's last scan.
 
@@ -118,8 +122,10 @@ def register(router: APIRouter, ctx: Context) -> None:
         switched: kept when the new set has none of its own. A set that
         has never opened a scan, with nothing open, is the empty form.
         Without a set, the page asks the viewer's name (their own set).
+        ``keep`` (the sets list's "Keep this scan") opens the new set on
+        ``here_day`` / ``here_scan`` instead of the set's own last scan.
         """
-        return _entry(ctx, request, "plot", day, scan, name, here_day, here_scan)
+        return _entry(ctx, request, "plot", day, scan, name, here_day, here_scan, keep)
 
     @router.get("/images", response_class=HTMLResponse)
     def images_page(
@@ -129,9 +135,44 @@ def register(router: APIRouter, ctx: Context) -> None:
         name: Optional[str] = Query(None, alias="set"),
         here_day: Optional[date] = None,
         here_scan: Optional[int] = None,
+        keep: bool = False,
     ) -> Response:
         """The Images tab: the set's image strip, the big view under it."""
-        return _entry(ctx, request, "images", day, scan, name, here_day, here_scan)
+        return _entry(
+            ctx, request, "images", day, scan, name, here_day, here_scan, keep
+        )
+
+    @router.get("/columns", response_class=HTMLResponse)
+    def columns_page(
+        request: Request,
+        day: Optional[date] = None,
+        scan: Optional[int] = None,
+        name: Optional[str] = Query(None, alias="set"),
+    ) -> Response:
+        """Every column of the scan with what it means; without a scan, the file's entries."""
+        error, columns = None, None
+        if day is not None and scan is not None:
+            try:
+                run = ctx.run(day, scan)
+            except HTTPException as missing:
+                error = missing.detail
+            else:
+                frame = scans.load_frame(run)
+                picks = scans.columns(frame)
+                columns = [*picks, *multi.text_columns([frame], picks)]
+        return ctx.templates.TemplateResponse(
+            request,
+            "columns.html",
+            {
+                "experiment": ctx.experiment,
+                "day": day,
+                "scan": scan,
+                "set": name or "",
+                "error": error,
+                "rows": ctx.meanings.rows(columns),
+                "unread": ctx.meanings.unread,
+            },
+        )
 
     @router.post("/", response_class=HTMLResponse)
     async def apply(request: Request) -> Response:
@@ -153,8 +194,15 @@ def _entry(
     name: Optional[str],
     here_day: Optional[date],
     here_scan: Optional[int],
+    keep: bool = False,
 ) -> Response:
     """Either page of a set: its name asked, its last scan, or the scan."""
+    kept = keep and day is None and scan is None and name is not None
+    if kept and here_day is not None and here_scan is not None:
+        # The open scan, kept across the switch: the set's other settings,
+        # this day and scan.
+        here = {"day": here_day.isoformat(), "scan": str(here_scan), "page": page}
+        return RedirectResponse(_opened(here, name), status_code=303)
     if name is None:
         return ctx.templates.TemplateResponse(
             request,
@@ -227,6 +275,9 @@ def _render(
         else:
             extras = _extra_runs(ctx, page)
             _fill(page, run, settings, ctx.experiment, ctx.logbook_send, extras)
+            page["meanings"] = ctx.meanings.table(
+                [*page.get("columns", []), *page.get("text_columns", [])]
+            )
     return ctx.templates.TemplateResponse(
         request,
         "index.html",
@@ -353,6 +404,7 @@ def _page(
         "scan": scan,
         "error": None,
         "columns": [],
+        "text_columns": [],
         "x": "",
         "y": "",
         "xalias": settings.x_alias,
@@ -447,6 +499,8 @@ def _page(
         "roi": "",
         "display_query": "",
         "levels_url": "",
+        "binning": None,
+        "binned_by": "",
         "devices": [],
         "device_labels": {},
         "device": "",
@@ -529,13 +583,25 @@ def _fill(
         page["provenance"] = multi.provenance(
             [(page["day"], page["scan"])] + [(d, n) for d, n, _, _ in extras]
         )
-    page["columns"] = picks
+    # the plot picks, and the columns of words (scan scalars only, never an
+    # axis) over every open scan; a column numbers in any one is a pick
+    page["columns"], page["text_columns"] = (
+        picks,
+        multi.text_columns([frame, *(f for _, _, f, _ in extras or [])], picks),
+    )
     # the condition columns' labels, for the shot filters' label menu
     page["condition_labels"] = scans.condition_labels(run, frame)
     page["uid"] = run.summary.uid
-    page["logbook_send"] = logbook_send
+    # The send drawer: whether it shows, and its description box's cap.
+    page.update(
+        logbook_send=logbook_send,
+        description_max=send_rules.MAX_DESCRIPTION_CHARS,
+    )
     page["xnames"] = {c: scans.display_name(c, settings.x_alias) for c in picks}
-    page["ynames"] = {c: scans.display_name(c, settings.y_alias) for c in picks}
+    page["ynames"] = {
+        c: scans.display_name(c, settings.y_alias)
+        for c in [*picks, *page["text_columns"]]
+    }
     page["shots"] = len(frame)
     # GEECSplotter's "autofill par1": with x_auto (the default) X is the
     # scan variable of whichever scan is open. With it off, an unset X is
@@ -544,7 +610,8 @@ def _fill(
     chosen_x = (
         analysis.default_x(run.start_doc, picks) if settings.x_auto or x is None else x
     )
-    page["x"] = chosen_x if chosen_x in picks else ""
+    # A saved pick is found with or without its alias suffix.
+    page["x"] = sfile_column(chosen_x, picks) or ""
     # Default Y: the first measurement, not the bookkeeping.
     others = [
         c
@@ -552,8 +619,8 @@ def _fill(
         if c not in {page["x"], *_BOOKKEEPING} and not c.endswith(" shot #")
     ]
     # A scan stopped before its first shot has no picks at all.
-    y = settings.y
-    page["y"] = y if y in picks else next(iter(others or picks), "")
+    y = sfile_column(settings.y or "", picks)
+    page["y"] = y or next(iter(others or picks), "")
     # Y2 and Y3, when the count shows them: the saved pick, else the next
     # measurements after Y. On a scan without a saved pick's column they
     # draw nothing, but the list still holds it ("kept"), so the next click
@@ -566,8 +633,8 @@ def _fill(
         if settings.y_count < n:
             continue
         picked = getattr(settings, key) or default
-        page[key] = picked if picked in picks else ""
-        page[f"{key}_kept"] = "" if picked in picks else picked
+        page[key] = sfile_column(picked, picks) or ""
+        page[f"{key}_kept"] = "" if page[key] else picked
     # The drawn Y slots (0-2: the display drawer's colour per slot) and
     # the logbook caption: what the plot shows, as the panel heads it.
     shown = [(0, page["y"]), (1, page["y2"]), (2, page["y3"])]
@@ -626,7 +693,7 @@ def _fill_map(
         ("mapx", settings.map_x),
         ("mapy", settings.map_y),
     ):
-        page[f"{key}_saved"] = saved if saved in picks else ""
+        page[f"{key}_saved"] = sfile_column(saved or "", picks) or ""
     page["map_url"] = "api/map?" + urlencode(
         {
             "day": page["day"].isoformat(),
@@ -706,6 +773,19 @@ def _fill_images(
     # is on): the captions' values, and where pooled bins are placed.
     x = page["x"]  # "": the shot number, so the captions carry no value
     page["strip_x"] = page["xnames"].get(x, x) if x else ""
+    # The Plot page's bins (⚙ bins), when the viewer bins by a column of
+    # theirs (X, or another): they replace Bin # on the strip too.
+    binning = strip_binning(settings.bin_config, x)
+    if binning and (column := sfile_column(binning.bin_col, page["columns"])):
+        binning = replace(binning, bin_col=column)
+    page["binning"] = binning
+    page["binned_by"] = (
+        "shot #"
+        if binning and binning.bin_col == analysis.SHOT_COLUMN
+        else page["xnames"].get(binning.bin_col, binning.bin_col)
+        if binning
+        else ""
+    )
     source, frame = _strip_source(page, run, frame, folder, x, settings, extras)
     page["cams"] = cams = [
         _camera_row(page, run, frame, settings, folder, devices, look, place, x, source)
@@ -769,6 +849,8 @@ def _fill_images(
             settings.merge_tolerance,
             x or "",
             first["window"],
+            binning,
+            settings.shot_filters,
         )
     elif first["tiles"]:
         prep = ImagePrep(hits=first["hits"], centre=first["centre"])
@@ -783,7 +865,22 @@ def _fill_images(
             _strip_refs(page, extras),
             settings.merge_tolerance,
             x or "",
+            binning,
+            settings.shot_filters,
         )
+
+
+def strip_binning(bin_config: str, x: str) -> Optional[BinningConfig]:
+    """The set's manual bins for the strip (``images.manual_binning``); ``None`` for ``Bin #``.
+
+    A saved config the parser refuses bins by ``Bin #``: the Plot page
+    says what is wrong with it.
+    """
+    try:
+        cfg = analysis.parse_bincfg(bin_config)
+    except analysis.BadParam:
+        return None
+    return images.manual_binning(cfg, x)
 
 
 def _strip_refs(
@@ -963,6 +1060,7 @@ def _camera_row(
             extra=page["scans_text"],
             mtol=settings.merge_tolerance,
             window=row["window"],
+            binning=page.get("binning"),
         )
     except HTTPException as missing:
         row["problem"] = missing.detail
@@ -987,6 +1085,11 @@ def _camera_row(
             **({"bg": row["bg"]} if row["bg"] else {}),
             **({"channel": row["channels"]} if trace else {}),
             **multi_query(page["scans_text"], settings.merge_tolerance, x or ""),
+            **(
+                {"bins": images.binning_text(page["binning"])}
+                if page.get("binning") and page["strip"] == "bins"
+                else {}
+            ),
             **window_query(row["window"]),
             **({"axes": "true"} if row["axes_on"] else {}),
         },

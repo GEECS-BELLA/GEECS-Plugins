@@ -113,7 +113,53 @@ def test_a_plan_list_that_never_lands_is_restored_once_from_disk(transport):
     transport(manager)
     ok, message = _client(FakeManagerAPI()).environment_open()
     assert ok, message
-    assert manager.calls.count("permissions_reload") == 1
+    assert (
+        manager.calls.count("permissions_reload") == 2
+    )  # the rule's, then the open's own
+
+
+def test_an_open_never_keeps_the_previous_environments_devices(transport):
+    """The old plan list passes the rule at once while the manager still holds the old devices."""
+    from geecs_bluesky.plan_names import GEECS_PLAN_NAMES
+
+    manager = _Manager([_env(False), _env(True)], [list(GEECS_PLAN_NAMES)])
+    transport(manager)
+    ok, message = _client(FakeManagerAPI()).environment_open()
+    assert ok, message
+    assert manager.calls[-1] == "permissions_reload"  # after the environment is up
+
+
+def test_an_open_whose_lists_cannot_be_loaded_is_a_failure(transport):
+    from geecs_bluesky.plan_names import GEECS_PLAN_NAMES
+
+    manager = _Manager(
+        [_env(True)], [list(GEECS_PLAN_NAMES)], restore=(None, "timeout")
+    )
+    transport(manager)
+    ok, message = _client(FakeManagerAPI()).environment_open()
+    assert not ok and "the environment is open" in message
+    assert manager.calls.count("permissions_reload") == 3  # retried, then said
+
+
+def test_one_missed_list_load_is_asked_again(transport):
+    from geecs_bluesky.plan_names import GEECS_PLAN_NAMES
+
+    manager = _Manager(
+        [_env(True)], [list(GEECS_PLAN_NAMES)], restore=(None, "timeout")
+    )
+    transport(manager)
+    answer = manager.__class__.__call__
+
+    class _Once(_Manager):
+        def __call__(self, method, params=None):
+            if self.calls.count("permissions_reload") == 1:
+                self.restore = None
+            return answer(self, method, params)
+
+    manager.__class__ = _Once
+    ok, message = _client(FakeManagerAPI()).environment_open()
+    assert ok, message
+    assert manager.calls.count("permissions_reload") == 2
 
 
 def test_a_restore_that_times_out_is_a_failure_never_a_raise(transport):

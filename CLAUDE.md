@@ -363,7 +363,10 @@ GeecsLogbook         →  GEECS-Data-Utils (ScanPaths, scan_info and the
                         factory) — its own service (geecs-logbook, :8400),
                         a peer VIEW LAYER of GEECS-DataPortal. Never
                         imports the portal, ScanAnalysis, or anything
-                        Bluesky
+                        Bluesky; it reaches the portal over HTTP alone
+                        (--portal-url: the scan card's type picker asks
+                        it to post a scan type's plots), and the portal's
+                        tests mount both apps for that contract
 GeecsScreens         →  GeecsWebTheme (shell colours, decoded image display and browser relay client), GEECS-Schemas (Screen
                         IR profile), Canopy (live HTTP and WebSocket APIs)
                         — JS imports and file reads, which Python's
@@ -425,6 +428,9 @@ GeecsScanner         →  GeecsBluesky (qs-client + ca extras — the queue
                         peer CLIENT of the queueserver, same standing as
                         the console it replaced; never imports the portal,
                         the logbook, GEECS-MCP, or engine internals
+                        (the logbook is reached over HTTP alone,
+                        --logbook-url: the scan types and the post of a
+                        typed scan's plots when it ends)
                         (scan execution is remote: the scanner submits to
                         GeecsBluesky's queueserver worker through
                         geecs_bluesky.qs_client — the `qs-client` extra;

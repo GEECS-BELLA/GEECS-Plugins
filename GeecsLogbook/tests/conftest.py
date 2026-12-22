@@ -8,7 +8,20 @@ from pathlib import Path
 import pytest
 from geecs_data_utils.testing import make_scan_folder
 
+from geecs_logbook.routes import _common
+
 DAY = date(2026, 9, 11)
+
+
+@pytest.fixture(autouse=True)
+def _no_share_memo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read the share on every request, so a test sees its own folder change.
+
+    The day page and its stamp share a 5 s memo of each day's read
+    (``SHARE_STAMP_TTL_S``); a test that sets its own window overrides this.
+    """
+    monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 0.0)
+
 
 #: A completed scan, as the Bluesky path writes it.
 SUCCESS_INI = """[Scan Info]

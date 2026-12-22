@@ -31,6 +31,25 @@ def _cond(column, low, high, mode="within") -> FilterCondition:
     return FilterCondition(column=column, low=low, high=high, mode=mode)
 
 
+def test_a_filter_finds_its_column_with_or_without_the_alias_suffix():
+    """One variable, three spellings of its column: every filter on it keeps the same shots."""
+    aliased = pd.DataFrame(
+        {
+            "Shotnumber": [1, 2, 3],
+            "Dev Var Alias:Jet_X (mm)": [1.0, 5.0, 9.0],
+            "Other Var": [0.0, 0.0, 0.0],
+        }
+    )
+    bare = aliased.rename(columns={"Dev Var Alias:Jet_X (mm)": "Dev Var"})
+    for frame in (aliased, bare):
+        for asked in ("Dev Var", "Dev Var Alias:Jet_X (mm)", "Dev Var Alias:renamed"):
+            filters = RowFilters(groups=[FilterGroup(conditions=[_cond(asked, 4, 10)])])
+            assert filter_mask(frame, filters).tolist() == [False, True, True], asked
+    missing = RowFilters(groups=[FilterGroup(conditions=[_cond("Missing Var", 0, 1)])])
+    with pytest.raises(ValueError, match="not in the frame"):
+        filter_mask(aliased, missing)
+
+
 class TestConditions:
     def test_within_is_inclusive(self):
         filters = RowFilters(groups=[FilterGroup(conditions=[_cond("charge", 10, 40)])])

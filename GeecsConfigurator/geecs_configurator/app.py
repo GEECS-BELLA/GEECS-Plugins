@@ -258,16 +258,20 @@ def _hinted(request: Request, kind: str, schema: dict[str, Any], source: str) ->
 
 
 @api.get("/folders/{kind}")
-def new_folders(request: Request, kind: str) -> list[str]:
-    """Where a new document of a kind with a blank may go: this box's folders of its tree (none with the commit path off)."""
+def new_folders(request: Request, kind: str, experiment: str | None = None) -> list[str]:  # fmt: skip
+    """Where a new document of a kind with a blank may go: this box's folders of its tree (none with the commit path off).
+
+    A kind kept per experiment answers ``[""]`` (the experiment's own
+    folder) when this box owns ``experiment``, else ``[]``.
+    """
     if kind not in BLANKS:
         raise HTTPException(404, f"no blank {kind}: a new one is a copy of another")
     commit: CommitPath | None = request.app.state.commit
-    return blank.folders(_store(request), commit.ownership, kind) if commit else []
+    return blank.folders(_store(request), commit.ownership, kind, experiment) if commit else []  # fmt: skip
 
 
 @api.get("/blank/{kind}/{doc_id:path}")
-def new_document(request: Request, kind: str, doc_id: str, input: str = "", device: str = "", fields: str = "") -> JSONResponse:  # fmt: skip
+def new_document(request: Request, kind: str, doc_id: str, input: str = "", device: str = "", fields: str = "", experiment: str | None = None) -> JSONResponse:  # fmt: skip
     """A new document's draft at ``doc_id``, for the editor to open: nothing is written (Save is the save route's create).
 
     The portal's blank when it answers (a recipe that already binds: the
@@ -276,15 +280,19 @@ def new_document(request: Request, kind: str, doc_id: str, input: str = "", devi
     is unset or silent, the schema's fewest fields, ``source`` saying why.
     Refused first: a name that is not a stem (422), a path this box does not
     own (403), a name already a file's or, in the analyzers tree, another
-    file's stem (409).
+    file's stem (409). A kind kept per experiment (an optimizer config) is
+    drafted in ``experiment`` from the schema alone: the portal drafts only
+    the analysis kinds.
     """
-    name = _new_place(request, kind, doc_id)
+    name = _new_place(request, kind, doc_id, experiment)
     try:
         parsed = blank.parse_fields(fields)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     portal: PortalClient | None = request.app.state.consumers.portal
     source = "geecs-schemas (no portal configured: GEECS_CONFIGURATOR_PORTAL_URL); no measure is chosen"  # fmt: skip
+    if kind not in ANALYSIS_KINDS:
+        portal, source = None, "geecs-schemas: a placeholder to edit before it runs"
     if portal is not None:
         answered = _portal_blank(portal, kind, {"name": name, "input": input, "device": device, "fields": fields})  # fmt: skip
         if isinstance(answered, JSONResponse):
@@ -294,10 +302,12 @@ def new_document(request: Request, kind: str, doc_id: str, input: str = "", devi
         document = blank.schema_blank(kind, name, input, device, parsed)
     except ValidationError as exc:
         raise HTTPException(422, f"no draft: {exc.errors()[0]['loc']} {exc.errors()[0]['msg']}") from exc  # fmt: skip
+    except ValueError as exc:  # a name the kind refuses (a scan type's stem is its tag)
+        raise HTTPException(422, f"no draft: {exc}") from exc
     return JSONResponse({"document": document, "source": source})
 
 
-def _new_place(request: Request, kind: str, doc_id: str) -> str:
+def _new_place(request: Request, kind: str, doc_id: str, experiment: str | None = None) -> str:  # fmt: skip
     """The new document's name, once ``doc_id`` may be created here (a blank kind, the commit path, owned, free); else the HTTP refusal."""
     if kind not in BLANKS:
         raise HTTPException(404, f"no blank {kind}: a new one is a copy of another")
@@ -308,8 +318,8 @@ def _new_place(request: Request, kind: str, doc_id: str) -> str:
     if not blank.NAME.fullmatch(name):
         raise HTTPException(422, "a new name is letters, digits, _ . - (it is the file's stem)")  # fmt: skip
     try:
-        check_owned(store, commit.ownership, kind, None, doc_id, create=True)
-        why = blank.taken(store, kind, doc_id)
+        check_owned(store, commit.ownership, kind, experiment, doc_id, create=True)
+        why = blank.taken(store, kind, doc_id, experiment)
     except NotFound as exc:
         raise HTTPException(422, str(exc)) from exc
     except Refused as exc:

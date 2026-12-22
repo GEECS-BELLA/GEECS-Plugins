@@ -20,7 +20,7 @@ scan_analysis/
   core_scan.py                     # write-free scan preparation, grouping and execution
   core_products.py                 # write-free average/bin and summary product planning (ProductCollector streams it)
   core_workers.py                  # the worker count a run gets: recipe request, host cap (config.ini), small-run floor
-  core_sink.py                     # legacy-named HDF5/PNG product writes under analysis/ScanNNN (+ parse_output_filename, their inverse); draw_product / draw_summary; per-shot sidecar tables beside the raw file; sibling outputs (magspec -interp/-interpSpec) beside the device folder; ShotStore (a measure's per-scan HDF5 of every shot's frame + extras)
+  core_sink.py                     # legacy-named HDF5/PNG product writes under analysis/ScanNNN (+ parse_output_filename, their inverse); draw_product / draw_summary; per-shot sidecar tables beside the raw file; sibling outputs (magspec -interp/-interpSpec) beside the device folder; ShotStore (a measure's per-scan HDF5 of every shot's frame + extras); analysis images (a measure's per-shot images under analysis/ScanNNN/<output><suffix>/: a PNG per shot, or one stack for a stack source — which analysis_outputs does not read yet); analysis tables (a measure's per-shot text tables there, `Scan{NNN}_<folder>_<shot>.txt`, which it does read)
   core_preview.py                  # the portal's previews of an unsaved recipe through the run's own calls (frame; a summary's layout over a few shots)
   core_analyzer.py                 # CoreScanAnalyzer: the one analysis route behind the ScanAnalyzer contract
   recipe_record.py                 # RunRecord: the history of what ran, one JSON per run (recipe, commits, outcome, shots and files written)
@@ -40,6 +40,9 @@ scan_analysis/
   tools/
     spectral_interferometry.py     # one-file command: read a spectrum (data-utils' reader), run the core's
                                    #   spectral interferometry, print JSON / save the figure where told (never beside the data)
+    frog_transfer.py               # one-file command: two FROG recipes' tables of one scan (the wanted FROG's
+                                   #   -spectrum-corrected when written, the measured FROG's -spectrum) → the transfer
+                                   #   table a frog_ptycho recipe's `transfer` input reads, written where told
   analyzers/
     common/
       scalar_columns.py                # the scalar-columns job (ScalarJob): formulas over s-file columns, merged back into the s-file
@@ -72,7 +75,12 @@ is frames × one strip. Pinned bit for bit against the legacy whole-stack
 aggregation. It is cached in the analysis tree of the scan it comes from
 (`analysis/ScanNNN/<device>/<device>_background_{avg|median|pNN}.npy` — a
 dark scan's mean is the legacy wrapper's own file); a missing source scan
-raises, never creates. `compute_scan_backgrounds=False` (every preview)
+raises, never creates. A `from_scan` naming a `scan_type` instead of a number
+is resolved first (`core_inputs`, `core_backgrounds.latest_scan_of_type`): the
+latest scan of the day before the analyzed one whose ScanInfo `[Scan Type]`
+names that type — the web scanner's stamp; a type claimed only by a logbook
+note is not seen — then computed as that numbered scan; none found applies
+the input's `fallback_level` as a constant with a warning, else raises. `compute_scan_backgrounds=False` (every preview)
 only reads that cache and refuses otherwise (`ScanContextRequired`, an
 `UnsupportedRecipe`): a per-request view never reads a whole scan or writes.
 A measure that names a service (`frog`: the FROG.dll retrieval; `haso`:
@@ -152,9 +160,10 @@ refuses an `analysis:` device, an output folder equal to the input's, a
 siblings for such an input, and a `from_scan` background, which is a
 device's raw frames (pinned in GEECS-Schemas' `tests/test_analysis_recipe.py`;
 the reading in `tests/test_core_analysis_input.py`). Its `{scan_dir}`
-is that output folder. The producer is outside this run (no recipe writes
-`Scan{NNN}_{stem}_{shot}` files; the `py-*` folders are another pipeline's),
-so nothing orders the two: run before the producer, the task is `no_data`;
+is that output folder. The producer is another run — another pipeline's `py-*` folders, or a
+recipe whose measure declares analysis images (`aperture_beam`'s
+`<output>-recon/`, below) — and nothing orders the two unless a group's
+`priority` does: run before the producer, the task is `no_data`;
 mid-way, it analyses the shots present and logs how many have no file. A
 task queue or watch records either and does not come back, so such a recipe
 is rerun (redo) once its producer has finished.
@@ -162,11 +171,18 @@ is rerun (redo) once its producer has finished.
 `core_scan.prepare_scan` snapshots config, rows, source, recipe and scalar naming
 for one explicit run. A measure that reads a recorded column per shot
 (`pipeline.shot_scalar_columns`: the magspec field) gets its finite cells on
-each shot's `ShotMeta.scalars` (`shot_metadata`; a NaN or absent cell is
-left out, so the measure's fallback applies), passed to `run_units` as
+each shot's `ShotMeta.scalars` (`shot_metadata`; the column is found with or
+without its alias suffix, `sfile_column`, and keyed by the recipe's name; a
+NaN or absent cell is left out, so the measure's fallback applies), passed to `run_units` as
 `shot_metadata`. Table inputs (`recipe.tables`) are read in
 `core_inputs.prepare_recipe`, a relative path against
-`config_roots.scan_analysis_config`; an unreadable table fails the run. `PreparedScan.run()` streams core `UnitResult` outcomes;
+`config_roots.scan_analysis_config`; an unreadable table fails the run.
+`PreparedRecipe.tables` keeps every one of them by key (the measure's are
+also bound in `inputs`; a summary's are not, since `bind_inputs` keeps the
+measure's alone), and the analyzer hands them to `save_products(...,
+tables=)` and the preview to `draw_summary`, which passes a kind the
+tables it registered (`frog_compressor`'s spectrum) as keywords — one it
+needs and was not given is a `RenderError`, a skipped figure. `PreparedScan.run()` streams core `UnitResult` outcomes;
 `scalar_records()` projects bare scalars to `{output_name}_{key}{metric_suffix}`
 without mutating the result or caller's rows. Per-bin updates include all bin
 members even when some inputs fail. Groups follow scalar-row order; empty bins
@@ -206,7 +222,11 @@ kind that consumes `shots` (the `band`) also keeps every shot's display
 trace with its bin (`ProductPlan.shots`, the bin's position, or `None` on
 a noscan; a sorted waterfall's unbinned scan still groups them by bin; a
 bin whose recordings differ in length with any one reduced is left out
-with a note) — a raw-bin run has no shots and keeps none. A camera frame is
+with a note) — a raw-bin run has no shots and keeps none. A camera recipe
+with such a kind (`focal_scan`) keeps every shot's measurement as the
+measure returned it, up to `KEEP_SHOTS_BYTES` (256 MiB) of frames, past
+which it keeps none and says so — a measure that crops its frame
+(`focal_spot`) keeps that small. Otherwise a camera frame is
 folded and dropped, so a camera scan holds one running frame per product
 however long it is (memory target: bins × one frame or trace + the
 waterfall's display rows + the in-flight window; `test_core_streaming.py`
@@ -227,7 +247,7 @@ symlinks that escape it, and never creates `scans/ScanNNN/`. File names keep
 the legacy shapes (`{device}_{id}_processed.h5`, `_processed_visual.png`,
 `_averaged_image_grid.png`, `_summary_waterfall.png`, `_summary_band.png`) so `parse_output_filename`
 and MCP's display-file contract are unchanged. A summary kind that computes
-scan-level numbers (`scalar_fit`) also gets `<stem>.json` beside its PNG
+scan-level numbers (`scalar_fit`, `frog_compressor`, `focal_scan`) also gets `<stem>.json` beside its PNG
 (nonfinite as `null`; never a display file; classified `summary` by the
 `_summary_` marker). HDF5 retains the legacy dataset
 name, storage dtype and gzip level. `scan.save: false` writes nothing. A
@@ -437,7 +457,7 @@ AnalysisRecipe                    # One YAML per diagnostic (schema_version 3)
   scan: RecipeRuntime             # priority (100 default; lower runs first),
                                   #   average_frames_first, save, workers
   figure: FigureStyle             # the per-frame draw
-  summaries: [Summary]            # image_grid | waterfall | average | band | scalar_fit
+  summaries: [Summary]            # image_grid | waterfall | average | band | scalar_fit | frog_compressor | focal_scan
 
 AnalysisGroup                     # One YAML per group under groups/
   analyzers: List[AnalyzerRef]    # bare stems or {ref, enabled, priority}

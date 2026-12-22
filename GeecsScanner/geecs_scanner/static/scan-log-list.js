@@ -184,13 +184,18 @@
 
   // The drawer may already be open when the list lands (a cold DB query):
   // refresh it then, keeping what is picked, rather than leaving it empty.
-  api("/api/logged-variables").then(function (cat) {
-    L.catalog = cat.items || [];
-    L.catalogNote = cat.detail ? "No variable list from the DB (" + cat.detail + ")" : "";
-  }).catch(function (e) {
-    L.catalogNote = "No variable list: " + e.message;
-  }).then(function () {
-    L.catalogLoading = false;
-    if (picker) picker.refresh();
-  });
+  function loadCatalog() {
+    return api("/api/logged-variables").then(function (cat) {
+      L.catalog = cat.items || [];
+      L.catalogNote = cat.detail ? "No variable list from the DB (" + cat.detail + ")" : "";
+    }).catch(function (e) {
+      L.catalogNote = "No variable list: " + e.message;
+    }).then(function () {
+      L.catalogLoading = false;
+      if (picker) picker.refresh();
+    });
+  }
+  loadCatalog();
+  // The page read its device lists again (a worker reopen): this one too.
+  document.addEventListener("scanner:devices-refreshed", loadCatalog);
 })();

@@ -546,6 +546,65 @@ def numeric_series(frame: Any, column: str) -> Optional[Any]:
     return pd.Series(values, index=raw.index, name=raw.name)
 
 
+def word_cells(frame: Any, column: str) -> Optional[Any]:
+    """Return one column's words — its non-empty text cells, stripped — or ``None``.
+
+    A column of words is one :func:`numeric_series` refuses that holds at
+    least one non-empty text cell: an ``on`` / ``off`` flag the scanner
+    writes as text. A column with any finite number is a number column,
+    its text cells noise; datetime and timedelta columns are not words.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        A run's event table.
+    column : str
+        The column to read.
+
+    Returns
+    -------
+    pandas.Series or None
+        The non-empty cells as stripped ``str``, on *frame*'s index (empty
+        cells dropped); ``None`` when the column is absent, duplicated,
+        numeric, a datetime, or has no word.
+    """
+    if column not in frame.columns or numeric_series(frame, column) is not None:
+        return None
+    import pandas as pd
+
+    raw = frame[column]
+    if not isinstance(raw, pd.Series) or not (
+        pd.api.types.is_object_dtype(raw) or pd.api.types.is_string_dtype(raw)
+    ):
+        return None
+    words = raw.dropna().astype(str).str.strip()
+    words = words[words != ""]
+    return words if len(words) else None
+
+
+def text_columns(frame: Any) -> list[str]:
+    """Return the data columns of *frame* that hold words (:func:`word_cells`).
+
+    The scan-scalar picks :func:`plottable_columns` leaves out: a flag the
+    page can show as text but never plot. Disjoint from it by construction.
+
+    Parameters
+    ----------
+    frame : pandas.DataFrame
+        A run's event table.
+
+    Returns
+    -------
+    list of str
+        Data columns of words, frame order.
+    """
+    return [
+        column
+        for column in data_columns([str(c) for c in frame.columns])
+        if word_cells(frame, column) is not None
+    ]
+
+
 def telemetry_columns(columns: Sequence[str]) -> list[str]:
     """Return the Tier-2 telemetry data columns (drift-analysis candidates).
 
@@ -796,6 +855,35 @@ def total_shots(start_doc: Mapping[str, Any]) -> Optional[int]:
         return None
     try:
         return int(num_points) * int(shots_per_step)
+    except (TypeError, ValueError):
+        return None
+
+
+def recorded_shots(stop_doc: Optional[Mapping[str, Any]]) -> Optional[int]:
+    """Return the shots the run recorded: its rows stream's event count.
+
+    The rows are ``primary`` (a strict or shot-table run, one event per
+    fire, refires included), else a recorded gated run's ``shots``.  A
+    folder scan's synthesized stop document carries its s-file's rows the
+    same way (``geecs_data_utils.folder_catalog``).
+
+    Parameters
+    ----------
+    stop_doc : mapping, optional
+        The run stop document.
+
+    Returns
+    -------
+    int or None
+        The count, or ``None`` with no stop document or no event count
+        (a run still recording).
+    """
+    events = (stop_doc or {}).get("num_events")
+    if not isinstance(events, Mapping):
+        return None
+    count = events.get("primary", events.get("shots"))
+    try:
+        return int(count) if count is not None else None
     except (TypeError, ValueError):
         return None
 

@@ -51,7 +51,6 @@ from geecs_bluesky.plans.registry import TriggerProfiles, bind_plans
 from geecs_bluesky.plans.scan_mode import (
     boundary_conflicts,
     check_gateway_host,
-    paused_device_names,
     run_device_names,
     scan_mode_preflight,
     values_agree,
@@ -291,24 +290,62 @@ def test_enter_announce_exit_round_trip(RE: RunEngine, stack: Stack) -> None:
     assert _received(stack)[-1] == "ScanEnd"
 
 
-def test_the_acknowledged_devices_are_paused_until_the_exit(
+def test_every_device_in_scan_mode_is_paused_until_the_exit(
     RE: RunEngine, stack: Stack
 ) -> None:
-    # A device in scan mode freezes its readbacks between shots; the paused
-    # set is what tells a readback-confirming move so (devices/scan_pause.py).
+    # A device in scan mode sends its values once per announced shot; the
+    # paused set is what tells a readback-confirming move so
+    # (devices/scan_pause.py).  ScanStart is multicast, so besides the run
+    # devices that acknowledged it, every other device whose DB lock is
+    # enabled is in it too — a mover such as a delay generator (scans
+    # 064–067 of 26_1203: DDG-AA-SRS2 scanned under a scan-mode profile).
     from geecs_bluesky.devices.scan_pause import is_paused
 
     stack.start()
-    control = stack.make_control()
+    endpoints = {name: (LOOPBACK, port) for name, port in stack.ports.items()}
+    endpoints |= {
+        "DDG-Delay": (LOOPBACK, 1),
+        "U_Free": (LOOPBACK, 2),
+        "U_Null": (LOOPBACK, 3),
+    }
+    control = stack.make_control(
+        device_endpoints=endpoints,
+        scan_mode_locks={
+            "DDG-Delay": " Enabled ",
+            "U_Free": "disabled",
+            "U_Null": None,
+        },
+    )
     assert not is_paused(CAM)
-    RE(bps.mv(control, EnterScanMode((CAM, BOX), "Shot #", paused=(CAM,))))
+    RE(bps.mv(control, EnterScanMode((CAM, BOX), "Shot #")))
     assert is_paused(CAM)
     assert is_paused(CAM.upper())  # GEECS names compare case-insensitively
-    # The box acknowledged too, but it is not a per-shot detector: its
-    # readbacks keep flowing, so a move on it keeps the readback confirm.
-    assert not is_paused(BOX)
+    assert is_paused(BOX)  # a run device that acknowledged
+    assert is_paused("ddg-delay")  # a bystander the multicast put in scan mode
+    assert not is_paused("U_Free")  # its lock is disabled: never in scan mode
+    # A null lock relaxes nothing: the mark only weakens a move's readback
+    # confirm, so it takes the DB's explicit word.
+    assert not is_paused("U_Null")
     RE(bps.mv(control, EXIT))
-    assert not is_paused(CAM) and not is_paused(BOX)
+    assert not any(is_paused(d) for d in (CAM, BOX, "DDG-Delay"))
+
+
+def test_a_run_device_left_out_silent_is_not_paused(
+    RE: RunEngine, stack: Stack
+) -> None:
+    # An optional run device that never acknowledged is not in scan mode,
+    # even with its lock enabled: only its own ack would put it there.
+    from geecs_bluesky.devices.scan_pause import is_paused
+
+    stack.start(**{CAM: {"acknowledge": False}})
+    control = stack.make_control(
+        ack_timeout_s=0.3, scan_mode_locks={CAM.upper(): "enabled", BOX: "enabled"}
+    )
+    RE(bps.mv(control, EnterScanMode((CAM, BOX), "Shot #", optional=(CAM,))))
+    assert control.run_devices == (BOX,)
+    assert is_paused(BOX) and not is_paused(CAM)
+    RE(bps.mv(control, EXIT))
+    assert not is_paused(BOX)
 
 
 def test_a_refused_entry_leaves_nothing_paused(RE: RunEngine, stack: Stack) -> None:
@@ -1076,18 +1113,6 @@ def test_run_device_names_lists_owners_once_plus_the_box(RE: RunEngine) -> None:
     # a detector's signal names its device (the one naming walk); a plan-side
     # object with no device behind it is skipped
     assert run_device_names([cam.acq_timestamp, SimpleNamespace(name="bins")]) == (CAM,)
-
-
-def test_paused_device_names_are_the_per_shot_detectors_only(RE: RunEngine) -> None:
-    # A camera (or its .scalars view) pauses between shots; a stampless
-    # condition and a plan-side object do not, and the box is never listed.
-    from geecs_bluesky.devices.ca import CaSnapshotReadable
-
-    cam = _camera(RE, FakeBox(), CAM)
-    stage = CaSnapshotReadable("U_Stage", ["Position"], experiment="TestExp", name="st")
-    listed = [cam.scalars, stage, SimpleNamespace(name="bins")]
-    assert paused_device_names(listed) == (CAM,)
-    assert run_device_names(listed) == (CAM, "U_Stage")  # both still acknowledge
 
 
 def test_the_entry_of_a_bound_count_spares_every_device_not_needed(

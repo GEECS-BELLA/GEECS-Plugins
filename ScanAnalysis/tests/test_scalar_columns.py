@@ -82,6 +82,17 @@ def test_columns_are_computed_and_merged_into_the_sfile(tmp_path, monkeypatch):
     assert list((sfile.parent / "Scan012").glob("*Derived*"))
 
 
+@pytest.mark.parametrize(
+    ("requested", "recorded"),
+    [("U_A x", "U_A x Alias:Ax"), ("U_A x Alias:Ax", "U_A x")],
+)
+def test_an_input_is_found_with_or_without_its_alias(requested, recorded):
+    doc = job({"name": "half", "expr": "x / 2", "inputs": {"x": requested}})
+    table = pd.DataFrame({"Shotnumber": [1, 2], recorded: [2.0, 4.0]})
+    out = create_scan_analyzer(doc, id="Derived").compute(table)
+    np.testing.assert_allclose(out["half"], [1, 2])
+
+
 def test_a_later_column_reads_an_earlier_one(tmp_path, monkeypatch):
     _, sfile = build_scan(tmp_path)
     twice = {"name": "twice", "expr": "m * 2", "inputs": {"m": "Cam x (mm)"}}
@@ -139,6 +150,17 @@ def test_a_scanner_column_is_never_overwritten(tmp_path, monkeypatch):
     _, sfile = build_scan(tmp_path)
     before = sfile.read_bytes()
     clash = {"name": "A", "expr": "b * 2", "inputs": {"b": "B"}}
+    with pytest.raises(ValueError, match="scanner's own columns"):
+        run(monkeypatch, tmp_path, job(clash))
+    assert sfile.read_bytes() == before
+
+
+def test_an_aliased_scanner_columns_plain_name_is_refused(tmp_path, monkeypatch):
+    scan, sfile = build_scan(tmp_path)
+    raw = scan / f"ScanData{scan.name}.txt"
+    raw.write_text(raw.read_text().replace("\tC", "\tU_G p Alias:Gas", 1))
+    before = sfile.read_bytes()
+    clash = {"name": "U_G p", "expr": "b * 2", "inputs": {"b": "B"}}
     with pytest.raises(ValueError, match="scanner's own columns"):
         run(monkeypatch, tmp_path, job(clash))
     assert sfile.read_bytes() == before

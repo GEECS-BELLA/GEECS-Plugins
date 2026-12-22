@@ -52,7 +52,6 @@ from geecs_bluesky.devices.scan_mode import (
     resolve_ipv4,
 )
 from geecs_bluesky.exceptions import GeecsConfigurationError
-from geecs_bluesky.plans.streams import is_per_shot
 from geecs_core.configs_repo import read_config_entry
 
 logger = logging.getLogger(__name__)
@@ -83,23 +82,6 @@ def run_device_names(
             names.setdefault(device)
     for device in getattr(shot_control, "liveness_signals", None) or {}:
         names.setdefault(str(device))
-    return tuple(names)
-
-
-def paused_device_names(detectors: Sequence[Any]) -> tuple[str, ...]:
-    """The run devices that pause between announced shots: its per-shot detectors' owners.
-
-    A GEECS detector, its ``.scalars`` view or a native detector
-    (:func:`~geecs_bluesky.plans.streams.is_per_shot`).  A condition (a
-    stampless scalar device) and the trigger box acknowledge ``ScanStart``
-    but keep their readbacks flowing, so a move on them still confirms on
-    its readback.
-    """
-    names: dict[str, None] = {}
-    for obj in detectors:
-        device = geecs_device_of(obj)
-        if device and is_per_shot(obj):
-            names.setdefault(device)
     return tuple(names)
 
 
@@ -496,7 +478,6 @@ __all__ = [
     "entered_device_names",
     "gateway_hosts",
     "in_scan_mode",
-    "paused_device_names",
     "release_scan_mode_plan",
     "reset_shot_stamps",
     "root_path_check",

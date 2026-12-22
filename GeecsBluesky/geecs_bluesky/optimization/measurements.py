@@ -147,7 +147,7 @@ class CompiledMeasurements:
                 if isinstance(m.spec, SignalMeasurement)
                 else [f"{m.name}.{k}" for k in m.keys]
             )
-            reducer = getattr(np, m.spec.reduce)
+            reducer = _REDUCERS.get(m.spec.reduce) or getattr(np, m.spec.reduce)
             for key in keys:
                 outputs[key] = (
                     float(reducer([v[key] for v in values]))
@@ -163,6 +163,38 @@ class CompiledMeasurements:
         return BinResult(outputs, counts)
 
 
+def _sem(values: Sequence[float]) -> float:
+    """The mean's standard error, ``std(ddof=1) / sqrt(n)``; NaN under two values."""
+    n = len(values)
+    return float(np.std(values, ddof=1) / math.sqrt(n)) if n >= 2 else math.nan
+
+
+#: Reductions numpy does not name (the rest are ``numpy.<reduce>``).
+_REDUCERS: dict[str, Callable[[Sequence[float]], float]] = {"sem": _sem}
+
+
+def _refuse_unreachable_sem(cfg: OptimizerConfig, shots_per_step: int) -> None:
+    """Refuse a ``sem`` reduction that can never be finite, before the claim.
+
+    It needs two values per step: under two shots a step, or on a
+    ``per_bin`` diagnostic (one averaged frame, one value), every step reads
+    NaN, is never told, and the run spends its budget repeating one point.
+    """
+    for name, spec in cfg.measurements.items():
+        if spec.reduce != "sem":
+            continue
+        if shots_per_step < 2:
+            raise GeecsConfigurationError(
+                f"measurement {name}: reduce sem needs at least two shots per step,"
+                f" not {shots_per_step}"
+            )
+        if isinstance(spec, DiagnosticMeasurement) and spec.frames == "per_bin":
+            raise GeecsConfigurationError(
+                f"measurement {name}: reduce sem needs frames: per_shot"
+                " (a per_bin diagnostic analyzes one averaged frame)"
+            )
+
+
 def compile_measurements(  # noqa: C901, PLR0912
     cfg: OptimizerConfig,
     *,
@@ -175,6 +207,7 @@ def compile_measurements(  # noqa: C901, PLR0912
     from geecs_analysis.recipe import compile_document
     from geecs_bluesky.namespace import capture_streams
 
+    _refuse_unreachable_sem(cfg, shots_per_step)
     measurements = []
     sources = {}
     diagnostic_devices = {}

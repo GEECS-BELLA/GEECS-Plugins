@@ -39,6 +39,21 @@ def test_from_db_metadata_maps_units_limits_settable() -> None:
     assert by_name["IPAddress"].lo is None and by_name["IPAddress"].hi is None
 
 
+@pytest.mark.parametrize(
+    "tolerance, converges",
+    [(0.01, True), ("0.5", True), (0, False), (0.0, False), (None, False), ("", False)],
+)
+def test_a_positive_db_tolerance_makes_a_set_converge(tolerance, converges) -> None:
+    """A positive tolerance is a set that converges (the long reply ceiling).
+
+    The worker's rule for a ``CaMotor`` is the same: a DB tolerance above
+    zero; ``0``/NULL is none.
+    """
+    row = {"name": "Position", "units": "mm", "settable": True, "tolerance": tolerance}
+    (var,) = DeviceSpec.from_db_metadata("U_Stage", "h", 1, [row]).variables
+    assert var.converges is converges
+
+
 def test_description_absent_defaults_to_empty() -> None:
     """A metadata row with no 'description' key yields an empty DESC."""
     spec = DeviceSpec.from_db_metadata("U_S1H", "h", 1, U_S1H_META)

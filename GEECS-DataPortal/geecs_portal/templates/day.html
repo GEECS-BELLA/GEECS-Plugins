@@ -74,7 +74,15 @@
       <td class="scanned">{% if run.scan_variable %}{{ run.scan_variable }}{% if run.scan_range %} <span class="dim mono">{{ run.scan_range }}</span>{% endif %}{% endif %}</td>
       <td class="scanf-cond" hidden></td>
       <td>{{ run.description }}</td>
-      <td class="num">{{ run.shots if run.shots is not none else "" }}</td>
+      {# The shots recorded; the plan beside them when the two differ, and
+         alone (marked) while the scan is still recording. #}
+      <td class="num">
+        {%- if run.shots_taken is not none -%}
+          {{ run.shots_taken }}{% if run.shots and run.shots != run.shots_taken %} <span class="dim" title="recorded / planned">/ {{ run.shots }}</span>{% endif %}
+        {%- elif run.shots is not none -%}
+          <span class="dim" title="planned; the recorded count arrives when the scan ends">{{ run.shots }} planned</span>
+        {%- endif -%}
+      </td>
       <td><span class="chip" data-state="{{ run.exit_status | run_state }}">{{ run.exit_status | run_word }}</span></td>
     </tr>
     {% endfor %}
@@ -97,6 +105,18 @@
   const SET_NAME = /^[a-z0-9](?:[a-z0-9 ._-]{0,62}[a-z0-9_-])?$/;
   const folded = (n) => n.trim().split(/\s+/).join(" ").toLowerCase();
   const MAX_OVERLAY = {{ max_overlay | tojson }}, DAY = {{ day.isoformat() | tojson }};
+  // The set the Plot page last showed in this browser (plotter.js'
+  // OPEN_KEY): the scans go into the viewer's own set copied from it, so
+  // a set opened there is what they are plotted under.
+  const OPEN_KEY = "geecs-portal:open-set";
+  const SHARED_SET = /^shared\/[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9_-])?$/;
+  function opened() {
+    try {
+      const n = localStorage.getItem(OPEN_KEY) || "";
+      if (SET_NAME.test(n) || SHARED_SET.test(n)) return n;
+    } catch (_) { /* nothing kept */ }
+    return "";
+  }
   function viewer() {
     try {
       const n = folded(localStorage.getItem(OWN_KEY) || "");
@@ -114,7 +134,7 @@
     const name = viewer();
     if (!name) return;
     const [main, ...rest] = numbers;
-    const fields = { day: DAY, scan: String(main), set: name, owner: name, page: "plot",
+    const fields = { day: DAY, scan: String(main), set: opened() || name, owner: name, page: "plot",
       scans: rest.map((n) => `${DAY}:${n}`).join(",") };
     if (numbers.length > MAX_OVERLAY) fields.multi = "merged";
     const form = document.createElement("form");

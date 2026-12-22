@@ -586,6 +586,15 @@
     }
   }
 
+  /* The scan log renders every note shut; fold.js opens the notes named
+     here, once, after the reload that follows a save or a copy. The ops
+     book draws its notes open and has no reader for the key. */
+  function justSaved(entryIds) {
+    if (BOOK !== "scans" || !entryIds.length) return;
+    try { sessionStorage.setItem("scanlog.justSaved", JSON.stringify(entryIds.map((id) => `entry-${id}`))); }
+    catch (e) { /* private window */ }
+  }
+
   function save(form) {
     return exclusive(form, async () => {
       const ta = form.querySelector(".ta");
@@ -606,6 +615,7 @@
         } else {
           await ensureEntry(form);
         }
+        if (form.dataset.entry) justSaved([form.dataset.entry]);
         location.reload();
       } catch (err) { if (!err.silent) fail(form, err); }
     });
@@ -646,6 +656,18 @@
       if (when && !when.disabled) when.value = day;
     }
     const ta = hostEl.querySelector(".ta");
+    /* "+ conclusion" opens the same composer with its tag in it: a scan's
+       conclusion is just a note tagged #conclusion. Added at the front of
+       an unsaved body; never to a saved entry. The "already there" test is
+       a plain substring on purpose, not a third copy of tags.py's rule: a
+       body that holds the text only inside code is the author's to fix. */
+    const tag = opener && opener.dataset.composeTag;
+    if (ta && tag && form && !form.dataset.entry
+        && !ta.value.toLowerCase().includes(`#${tag}`)) {
+      ta.value = `#${tag} ` + ta.value;
+      ta.setSelectionRange(tag.length + 2, tag.length + 2);
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     // preventScroll, then scroll deliberately: focus() alone jumps the
     // composer to wherever the browser likes, and on the month page it is
     // a screen away from the button that opened it.
@@ -735,6 +757,19 @@
 
   document.querySelectorAll("form.composer").forEach(mount);
 
+  /* live.js merges a refetched page into this one and announces the nodes
+     it added — a new scan's composer, a new gap's, a copy offer. Wire them
+     as the page's own were at load. */
+  document.addEventListener("logbook:inserted", (ev) => {
+    for (const root of ev.detail || []) {
+      if (!root.querySelectorAll) continue;
+      if (root.matches("form.composer")) mount(root);
+      root.querySelectorAll("form.composer").forEach(mount);
+      if (root.matches("form.copyform")) wireCopy(root);
+      root.querySelectorAll("form.copyform").forEach(wireCopy);
+    }
+  });
+
   /* A day's empty section copied forward from the last run that wrote one
      (routes/sections.py). The button is disabled for the round trip so a
      double click cannot ask twice; the server refuses a second copy into a
@@ -744,7 +779,9 @@
       { author: name, from_day: form.dataset.from });
   }
 
-  document.querySelectorAll("form.copyform").forEach((form) => {
+  function wireCopy(form) {
+    if (form.dataset.mounted) return;
+    form.dataset.mounted = "1";
     const whoInput = form.querySelector(".who");
     if (whoInput && !whoInput.value) whoInput.value = window.GeecsOperator.get();
     form.addEventListener("submit", async (ev) => {
@@ -752,10 +789,16 @@
       const name = authorName(form); if (!name) return;
       const btn = form.querySelector("button[type=submit]");
       btn.disabled = true;
-      try { await startSection(form, name); location.reload(); }
+      try {
+        const copied = await startSection(form, name);
+        if (Array.isArray(copied)) justSaved(copied.map((e) => e.entry_id));
+        location.reload();
+      }
       catch (err) { btn.disabled = false; fail(form, err); }
     });
-  });
+  }
+  document.querySelectorAll("form.copyform").forEach(wireCopy);
+
 
   // ------------------------------------------ entry buttons on the page
 

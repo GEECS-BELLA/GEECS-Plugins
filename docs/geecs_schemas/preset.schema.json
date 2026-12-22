@@ -124,6 +124,19 @@
       "description": "Whether every other logged scalar of the experiment \u2014 the variables the GEECS experiment database marks for scan logging (expt_device_variable, get='yes') on the devices not in this scan \u2014 is read into every row as well, softly: from the gateway's monitor cache, never waited on; a device that does not answer when the scan starts is left out of that scan with a log line, and one the gateway marks INVALID reads NaN. Leave unset for the experiment default (experiment_defaults.yaml). Off records this scan's own devices alone.",
       "title": "Background Telemetry"
     },
+    "scan_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The scan type this scan is, by its file's name in scan_types/ (e.g. 'electron-beams-standard'). Recorded in the scan's ScanInfo file; when the scan finishes, the type's plots are posted to its logbook entry. Leave unset for none: a type can still be set on the logbook card afterwards.",
+      "title": "Scan Type"
+    },
     "devices": {
       "description": "The devices recording this scan, one entry per device. Every subscribed scalar of each is a column of every row; each entry chooses whether its images are saved. An empty list scans with the motors' readbacks only.",
       "items": {

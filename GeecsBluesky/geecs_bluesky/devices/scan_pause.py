@@ -1,15 +1,17 @@
 """Which GEECS devices are paused in scan mode right now.
 
-A run device that acknowledged ``ScanStart`` pauses its acquisition loop
-between announced shots (CLAUDE.md, "Scan mode"), so its readbacks freeze
-at the last shot.  A move that confirms by readback — :class:`CaMotor` —
-cannot confirm on such a device; it takes the device's own executed reply
-as the verdict instead (the device has already run its check-values against
-the DB tolerance before answering ``no error``).
+A device in GEECS scan mode sends its values once per announced shot
+(CLAUDE.md, "Scan mode"), so its readbacks are still between shots.  A move
+that confirms by readback — :class:`CaMotor` — cannot confirm on such a
+device: no shot fires while the move waits.  It takes the device's own
+executed reply as the verdict instead (the device has already run its
+check-values against the DB tolerance before answering ``no error``).
 
 :class:`~geecs_bluesky.devices.scan_mode.ScanModeControl` is the one writer:
-it marks the devices that acknowledged ``ScanStart`` and clears them on
-every exit.  One worker drives one run at a time, so a process-wide set is
+while a run is in scan mode it marks every device in it — the run devices
+that acknowledged ``ScanStart`` and every other device whose DB
+``scanmode_lock`` is ``enabled`` (the multicast reaches them all) — and
+clears them on every exit.  One worker drives one run at a time, so a process-wide set is
 the run's state.  Names compare case-insensitively, as GEECS names do.
 """
 

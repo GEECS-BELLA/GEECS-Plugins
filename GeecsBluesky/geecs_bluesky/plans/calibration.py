@@ -51,7 +51,7 @@ from geecs_bluesky.plans.shot_gate import (
     LapseClock,
     fire_gated,
     hold_for_permission,
-    open_gate,
+    gated,
     pause_on_lapses,
 )
 from geecs_bluesky.plans.scan_mode import reset_shot_stamps
@@ -1044,12 +1044,15 @@ def measure_shot_offsets_plan(  # noqa: C901, PLR0915
         # which is the line telling the operator there is an uncommitted
         # change to review.
         with plan_report_sink(REPORT_LOGGER):
-            yield from open_gate(shot_gate)
             # Not rewindable: a resume after a pause (an operator's, or a
             # gate hold's) must never replay the cached SINGLESHOTs — every
-            # replayed put is a physical shot no gate permitted.
-            complete = yield from rewindable_wrapper(
-                run_bracket(inner(), shot_control, TriggerState.OFF), False
+            # replayed put is a physical shot no gate permitted. The gate is
+            # opened first and its reader stopped when the shots end.
+            complete = yield from gated(
+                shot_gate,
+                rewindable_wrapper(
+                    run_bracket(inner(), shot_control, TriggerState.OFF), False
+                ),
             )
             measurement = offsets_from_shots(complete)
             logger.info(

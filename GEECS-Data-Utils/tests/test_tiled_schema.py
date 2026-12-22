@@ -114,6 +114,19 @@ class TestScanClassification:
         assert tiled_schema.total_shots({"num_points": 5, "shots_per_step": 4}) == 20
         assert tiled_schema.total_shots({}) is None
 
+    @pytest.mark.parametrize(
+        "stop, taken",
+        [
+            ({"num_events": {"primary": 37, "baseline": 2}}, 37),
+            ({"num_events": {"shots": 12, "baseline": 2}}, 12),  # a gated run
+            ({"num_events": {}}, None),
+            ({"exit_status": "success"}, None),
+            (None, None),
+        ],
+    )
+    def test_recorded_shots(self, stop, taken):
+        assert tiled_schema.recorded_shots(stop) == taken
+
 
 class TestPlottableColumns:
     """The shared front-end pick-list rule (console B4 + data portal)."""

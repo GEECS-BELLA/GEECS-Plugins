@@ -50,7 +50,10 @@ class FileBackground:
 class ScanBackground:
     """A source-layer request for a frame computed from a scan's frames.
 
-    ``scan_number`` ``None`` is the scan being analyzed. The core never reads
+    ``scan_number`` ``None`` is the scan being analyzed, unless
+    ``scan_type`` names a type: then the host finds the latest earlier scan
+    of the same day stamped with it, and binds ``fallback_level`` as a
+    constant (or fails, when unset) when there is none. The core never reads
     a scan: the host computes the per-pixel ``statistic`` (``mean``,
     ``median`` or ``percentile``) and binds the frame under ``key``.
     """
@@ -59,6 +62,8 @@ class ScanBackground:
     scan_number: int | None
     statistic: Literal["mean", "median", "percentile"]
     percentile: float | None = None
+    scan_type: str | None = None
+    fallback_level: float | None = None
 
 
 @dataclass(frozen=True)

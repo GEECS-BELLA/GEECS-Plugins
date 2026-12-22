@@ -286,3 +286,14 @@ def test_suffixed_sfile_identity_wins_over_colliding_native_column():
         }
     )
     assert shot_axis_for_frame(frame).tolist() == [1, 2]
+
+
+def test_an_aliased_s_file_axis_is_found_by_its_plain_header() -> None:
+    from geecs_data_utils.scan_grid import grid_axes
+
+    start = {
+        "motors": ["stage_x"],
+        "geecs_scalar_headers": {"stage_x-position": "STAGE-X position"},
+    }
+    columns = ["Bin #", "STAGE-X position Alias:Stage X (mm)", "Shotnumber"]
+    assert grid_axes(columns, start) == ["STAGE-X position Alias:Stage X (mm)"]

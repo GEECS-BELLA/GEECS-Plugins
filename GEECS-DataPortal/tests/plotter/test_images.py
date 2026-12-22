@@ -612,6 +612,21 @@ class TestShotFilters:
         )
         assert images.shot_rows(frame, mixed) == {4}
 
+    @pytest.mark.parametrize(
+        ("saved", "recorded"),
+        [
+            ("U_ICT charge", "U_ICT charge Alias:Q"),
+            ("U_ICT charge Alias:Q", "U_ICT charge"),
+        ],
+    )
+    def test_a_condition_finds_its_column_with_or_without_the_alias(
+        self, saved: str, recorded: str
+    ) -> None:
+        frame = pd.DataFrame({recorded: [10.0, 12.0, 30.0]})
+        filters = _charge_filter(11).replace("U_ICT charge", saved)
+        assert images.missing_filter_columns(frame, filters) == []
+        assert images.shot_rows(frame, filters) == {2, 3}
+
     def test_filters_that_cannot_be_read_say_so(self, share: Path) -> None:
         frame, _ = _opened(share)
         with pytest.raises(images.NoImage, match="cannot be read"):
@@ -638,3 +653,21 @@ class TestShotFilters:
             params={"day": DAY, "scan": 1, "device": CAM, "filters": filters},
         ).json()
         assert levels["tiles"] == 1
+
+
+def test_the_strips_columns_are_found_with_or_without_the_alias(
+    client: TestClient, camera: Path
+) -> None:
+    """The manual bins and the highest-Y pick, by a saved column's other name."""
+    page = post(
+        client,
+        scan=1,
+        page="images",
+        device=CAM,
+        bincfg='{"bin_col":"U_Gas Pressure","bin_width":10}',
+        strip="pick",
+        pick="ymax",
+        y="U_ICT charge Alias:Q",
+    )
+    assert page.count('class="tile"') == 1  # one wide bin holds all four shots
+    assert "shot 4" in page  # the highest charge

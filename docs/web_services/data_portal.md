@@ -7,7 +7,7 @@ saved analysis. It never changes recorded data, with one exception: the
 `.himg` compaction, which deletes files only after you type the scan's
 number. It writes analysis output when you press **run**, your settings
 set as you click, and, through the configurator and the logbook, the
-shared sets you save and the plots you send.
+shared sets you save, the plots you send and a scan type's plots you post.
 
 It runs on the services box on port **8200** (`/portal` behind the
 site's front door), beside the [scanner](scanner.md) (8300) and the
@@ -18,7 +18,10 @@ site's front door), beside the [scanner](scanner.md) (8300) and the
 
 The front page lists days. Open one to get that day's scans in a table:
 scan number, time, mode (no-scan, 1D, grid), what was scanned, description, shot
-count and status. The **filter** box narrows the table by any of those words.
+count and status. The shot count is the shots the scan recorded. When that
+differs from the plan, the plan follows it (`7 / 10`). While a scan is still
+recording, the plan shows alone, marked "planned". The **filter** box narrows
+the table by any of those words.
 The arrows either side of the date step to the previous and next day.
 
 Click a scan to open its run page.
@@ -51,6 +54,10 @@ number, mode, shot count, status, start time) and how to move:
 - **‹ day / day ›** go to the same scan number on the neighbouring day
   (or its latest scan); the date itself goes back to the day list.
 - **‹ scan / scan ›** and the scan dropdown step through the day.
+- **latest** opens the day's newest scan, as the share lists it when you
+  click (a scan taken since the page opened included). The Plot and
+  Images pages have the same **Latest** button under their day and scan
+  boxes.
 - **log ↗** opens this scan's entry in the [logbook](logbook.md), when
   the portal knows where the logbook is.
 The open tab is in the page's URL, so a link you copy opens the same tab.
@@ -76,6 +83,9 @@ which asks first.
   scan's logbook entry. A sent plot takes its settings with it: the
   entry's "Plot settings as sent" line links a copy of your settings set
   as it was at that moment, which later changes to the set do not touch.
+  The send drawer's **description** box takes your own words about the
+  plot: they go into the entry as text, in its "Notes on the plots" list
+  above the pictures, named by the plot.
   Scans from another experiment than the portal's
   own have no Plot tab.
 
@@ -93,8 +103,32 @@ which asks first.
   processing as a preview, without writing anything. A spectrometer or
   scope has no strip: it shows one shot's trace at a time, as an
   interactive plot. A 2-D map cell's **View this cell's images** opens
-  this page on that cell's bin. The strip shows every shot: the Plot
-  page's shot filters narrow its plots and map, not the strip.
+  this page on that cell's bin. The Plot page's shot filters apply here
+  too: a bin averages only the shots they keep.
+
+  **Bins** (the ⚙ bins drawer, on the Plot page's toolbar and in the
+  Images rail) are shared by both pages. By default a bin is the
+  scanner's `Bin #`. To bin a no-scan, or any scan, by something you
+  measured, pick **bin by: X axis** (whichever X the Plot page shows; it
+  follows when you change X, and with X the shot number, as on a no-scan,
+  it splits the shots into runs of shot numbers) or **column** (one you name), and how the
+  bins are made: each value, a width, *this many, equal width* over the
+  values' range, or *this many, equal shots* (quantiles). The Images
+  strip then shows one tile per bin, its shots' average, captioned with
+  the bin's centre and its shot count; the Plot page's binned view draws
+  the same bins. Only the shots the filters keep set the range. Switch
+  back to **Bin #** to bin as the scanner did.
+
+  **What a column means.** Hover over a column in any pick list to read
+  its description; the picked X and Y show theirs under the picker, and
+  columns marked outdated or not used are greyed. **What every column
+  means** (under the Y picker) lists every column of the open scan with
+  its alias and description, with a filter and a switch for the ones
+  nobody has described yet. The descriptions come from the experiment's
+  `column_descriptions.yaml` in the configs repo, which you edit in the
+  configurator (a key is the column's device name or its alias). A
+  column an analysis recipe writes needs no entry: its description comes
+  from the recipe's measure, and an entry in the file replaces it.
 - **Analysis** — shown when the portal has an analysis configuration.
   See below.
 
@@ -137,6 +171,38 @@ deletes the `.himg` sources once every frame is checked against the stack
 (restore rebuilds them byte for byte); its row says
 *deletes files*, and it starts only after you type the scan's number
 ([HASO](../analysis/haso.md)).
+
+## Post a scan type's plots to the logbook
+
+A **scan type** says what kind of scan this was and which analyses show
+it: a file in the configs repo (`scan_types/<name>.yaml`, edited in the
+[configurator](configurator.md)) that lists recipes and **plot sets**:
+shared settings sets of the Plot and Images pages (`shared/<name>`), each
+with the page that draws it (`plot`: the XY plot or 2-D map, as the set's
+own view says; `images`: the image grid). The Analysis tab's
+**Post to the logbook** panel (shown when the portal has types and can
+reach the logbook) posts them:
+
+1. Pick the scan type, type your name, press **post plots**. The scan must
+   have finished recording.
+2. The type's analyses run where their summary figures are missing
+   (tick **run again** to run them all). Then every summary figure goes
+   into **one note** on the scan's logbook card, signed by you, under the
+   type's name. Per-bin figures are not posted. After them come the plot sets,
+   each drawn on this scan exactly as its page would draw it and send it,
+   with the set's settings saved beside the picture and any fit's numbers
+   written as text, as a plot you send by hand. Drawing a set saves nothing
+   into it.
+3. The note is an ordinary note in your name: edit it or delete it in the
+   logbook. Posting again rewrites the same note. Once anyone (you
+   included) has edited it, it is never rewritten; the next post makes a
+   new note, which links the edited one.
+
+A recipe that is not loadable here, fails, or draws no summary, and a plot
+set its page cannot draw (a 2-D map with no axes, a camera this scan does
+not have), is listed in the note under *Not posted*, and the rest still
+go. An analysis that
+deletes data files is never run from a scan type.
 
 ## Edit a recipe
 

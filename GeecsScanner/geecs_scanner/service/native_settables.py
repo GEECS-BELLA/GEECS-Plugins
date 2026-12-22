@@ -30,7 +30,7 @@ from the setpoint PV's control metadata, one
 by (an ``ao``'s ``DRVL``/``DRVH``, a motor record's ``LLM``/``HLM``, and
 ``EGU``); equal limits are none.  Read on every request in one batch, so
 they are never stale; an axis whose IOC does not answer lists without them.
-The read runs on this module's own persistent loop (:class:`_CaThread`):
+The read runs on the service's persistent CA loop (:mod:`.ca_thread`):
 the route is on the threadpool, never the app's loop, and GeecsBluesky's
 one-shot reader (``devices/ca/oneshot``) is behind the scanner's import
 contracts.
@@ -43,16 +43,14 @@ import logging
 import math
 import threading
 from collections.abc import Callable, Sequence
-from concurrent.futures import CancelledError
 from dataclasses import dataclass
 from typing import Any, Optional
 
 from geecs_core.exceptions import GeecsError
 
-logger = logging.getLogger(__name__)
+from geecs_scanner.service.ca_thread import CA_THREAD
 
-#: One CA budget for every metadata read of a request, all axes at once.
-META_TIMEOUT_S = 1.0
+logger = logging.getLogger(__name__)
 
 #: What an unreadable registry raises: the resolver's configuration error
 #: (GEECS-Core's base), a file it cannot read, a document that does not validate.
@@ -163,56 +161,6 @@ def _metadata(
     return str(units or "").strip(), low, high
 
 
-class _CaThread:
-    """A persistent asyncio loop on a daemon thread for the blocking route's CA reads.
-
-    aioca keeps its channels per loop, so one loop for the process (never a
-    per-call ``asyncio.run``, which would open and tear down every channel
-    each time).  Fail-open: a PV that does not answer, and a read that
-    fails as a whole, are ``None``.
-    """
-
-    def __init__(self) -> None:
-        self._loop: Optional[asyncio.AbstractEventLoop] = None
-        self._lock = threading.Lock()
-
-    def _ensure(self) -> asyncio.AbstractEventLoop:
-        with self._lock:
-            if self._loop is None:
-                loop = asyncio.new_event_loop()
-                threading.Thread(
-                    target=loop.run_forever, name="scanner-ca-ctrl", daemon=True
-                ).start()
-                self._loop = loop
-            return self._loop
-
-    def read_ctrl(self, pvs: Sequence[str]) -> list[Any]:
-        """Each PV's value with its control metadata (``FORMAT_CTRL``), or ``None``."""
-        names = list(pvs)
-        try:
-            from aioca import FORMAT_CTRL, caget
-        except ImportError as exc:  # the ca extra missing: no units, no limits
-            logger.warning("native settables: no CA reads: %s", exc)
-            return [None] * len(names)
-
-        async def read_all() -> list[Any]:
-            results = await caget(
-                names, format=FORMAT_CTRL, timeout=META_TIMEOUT_S, throw=False
-            )
-            return [r if getattr(r, "ok", False) else None for r in results]
-
-        future = asyncio.run_coroutine_threadsafe(read_all(), self._ensure())
-        try:
-            return future.result(META_TIMEOUT_S + 1.0)
-        except (TimeoutError, CancelledError, OSError, RuntimeError) as exc:
-            future.cancel()
-            logger.warning("native settables: CA read failed: %r", exc)
-            return [None] * len(names)
-
-
-_CA = _CaThread()
-
-
 class NativeSettables:
     """The registry's scan axes as DB-shaped rows, with the records' units and limits.
 
@@ -225,7 +173,7 @@ class NativeSettables:
         The PV prefix's experiment.
     read_ctrl : callable, optional
         Reads a batch of setpoint PVs' control metadata (``None`` per PV
-        that did not answer); the module's CA thread by default, a double
+        that did not answer); the service's CA thread by default, a double
         in tests.
     """
 
@@ -238,7 +186,7 @@ class NativeSettables:
     ) -> None:
         self._resolver = resolver
         self._experiment = experiment
-        self._read_ctrl = read_ctrl or _CA.read_ctrl
+        self._read_ctrl = read_ctrl or CA_THREAD.read_ctrl
         self._lock = threading.Lock()
         #: ``(device, variable)`` casefolded → readback PV; ``None`` until a registry read succeeds.
         self._readback_pvs: Optional[dict[tuple[str, str], str]] = None

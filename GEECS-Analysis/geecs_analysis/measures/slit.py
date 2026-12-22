@@ -142,15 +142,6 @@ def _samples(mm: float, spec: SlitEdgesSpec, step: float) -> int:
     return max(int(round(mm / spec.mm_per_px / step)), 0)
 
 
-def _at(xs, i: float) -> float:
-    """Return the column coordinate at sample index ``i`` (NaN stays NaN)."""
-    import numpy as np
-
-    return (
-        float(np.interp(i, np.arange(xs.size), xs)) if np.isfinite(i) else float("nan")
-    )
-
-
 def _overlays(
     frame: Frame, spec: SlitEdgesSpec, band, edges, left: float, right: float
 ) -> list:
@@ -158,10 +149,11 @@ def _overlays(
     import numpy as np
     from geecs_data_utils.frames import Axis, Frame
 
+    from geecs_analysis.algorithms.axis_coordinates import coordinate_at
     from geecs_analysis.measurement import Marker, Projection, Segment
 
     ys, xs = (axis.values for axis in frame.axes)
-    at = partial(_at, xs)
+    at = partial(coordinate_at, xs)
     y0, y1 = float(ys[band[0]]), float(ys[band[1] - 1])
     middle = 0.5 * (y0 + y1)
     overlays: list[Projection | Segment | Marker] = [
@@ -225,6 +217,7 @@ def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
     a very wide gap) keeps its positions, with a note.
     """
     import numpy as np
+    from geecs_analysis.algorithms.axis_coordinates import coordinate_at
     from geecs_analysis.algorithms.slit_edges import jaw_profile
     from geecs_analysis.algorithms.slit_edges import slit_edges as read_edges
     from geecs_analysis.measurement import Measurement
@@ -242,7 +235,7 @@ def slit_edges(frame: Frame, spec: SlitEdgesSpec) -> Measurement:
     profile = jaw_profile(frame.data, band)
     step = float(np.median(np.abs(np.diff(xs)))) if xs.size > 1 else 1.0
     nan = float("nan")
-    at = partial(_at, xs)
+    at = partial(coordinate_at, xs)
     notes: list[str] = []
     edges = None
     try:

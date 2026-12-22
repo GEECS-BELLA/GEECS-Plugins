@@ -338,7 +338,8 @@ run_bluesky_suite() {
 # Mirrors CI's portal and Control Room steps: their contract tests mount a
 # peer service's app from the optional `contract` group and importorskip it
 # without the group; that skip fails here too (install: poetry install
-# --with dev,contract, plus the portal's --extras analysis).
+# --with dev,contract, plus the portal's --extras "analysis render" and
+# `poetry run playwright install chromium` for its real-browser render test).
 run_contract_suite() {
     local report
     report="$(mktemp)"

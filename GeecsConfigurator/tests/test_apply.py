@@ -186,6 +186,18 @@ def test_a_reader_still_pending_keeps_the_row_pending_after_the_reopen(
     assert "reopened" in answer.detail and "onboard" in answer.detail and "not yet surveyed" in answer.detail  # fmt: skip
 
 
+def test_a_panel_devices_save_asks_for_the_reopen_as_the_registry_does(tmp_path: Path) -> None:  # fmt: skip
+    path = "scanner_configs/experiments/Bench/panel_devices.yaml"
+    scanner = Scanner()
+    applier = ServiceApplier(tmp_path, scanners={"Bench": ScannerClient("http://s.test", _http(scanner))}, archiver=Archiver("geecs-archiver", run=Run(0)))  # fmt: skip
+    assert applier.apply("panel_devices", path).readers["worker"].state == "queued"
+    (answer,) = applier.settle([_row("panel_devices", path)])
+    assert answer.readers["worker"].state == "applied"
+    [(route, body)] = scanner.calls
+    assert route == "/api/environment/reopen"
+    assert "panel_devices.yaml" in body["reason"]
+
+
 @pytest.mark.parametrize(
     ("code", "state", "word"),
     [

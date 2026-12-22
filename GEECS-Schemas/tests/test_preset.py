@@ -1,9 +1,11 @@
 """Preset — the saved scan: device group + plan call (GEECS-Plugins#807, PR 2)."""
 
+import json
+
 import pytest
 from pydantic import ValidationError
 
-from geecs_schemas import SCHEMA_REGISTRY, PlanCall, Preset, PresetDevice
+from geecs_schemas import SCHEMA_REGISTRY, PlanCall, Preset, PresetDevice, Sweep
 
 
 def test_registry_has_preset_and_no_save_set():
@@ -29,6 +31,7 @@ def test_full_preset_round_trips():
         "trigger_profile": "HTU-Normal",
         "native_image_save": False,
         "background_telemetry": True,
+        "scan_type": "emq1-focus",
         "devices": [
             {"device": "UC_ALineEBeam3", "save_images": True, "required": True},
             {"device": "U_BCaveICT", "save_images": False, "required": True},
@@ -109,3 +112,70 @@ def test_plan_arguments_are_plain_json():
         }
     )
     assert preset.plan.args[1] == [0, 0.5, 1.0]
+
+
+@pytest.mark.parametrize(
+    ("value", "kept"),
+    [("electron-beams-standard", "electron-beams-standard"), ("", None), (None, None)],
+)
+def test_a_scan_type_is_a_types_name_or_none(value, kept):
+    assert Preset.model_validate({"name": "p", "scan_type": value}).scan_type == kept
+
+
+@pytest.mark.parametrize("value", ["Electron Beams", "type-x", "x" * 28, "1st"])
+def test_a_scan_type_that_cannot_be_a_tag_is_refused(value):
+    if value == "type-x":  # a legal stem; its tag is type-type-x
+        assert Preset.model_validate({"name": "p", "scan_type": value}).scan_type
+        return
+    with pytest.raises(ValueError, match="scan type's name"):
+        Preset.model_validate({"name": "p", "scan_type": value})
+
+
+#: Every key the previous schema's Preset accepts; its readers refuse any other.
+PREVIOUS_PRESET_KEYS = {
+    "schema_version",
+    "name",
+    "description",
+    "trigger_profile",
+    "native_image_save",
+    "background_telemetry",
+    "devices",
+    "plan",
+}
+
+
+def every_dump(preset):
+    return [
+        preset.model_dump(),
+        preset.model_dump(mode="json"),
+        json.loads(preset.model_dump_json()),
+    ]
+
+
+@pytest.mark.parametrize("unset", [{}, {"scan_type": None}, {"scan_type": ""}])
+def test_a_preset_without_a_scan_type_dumps_only_keys_the_previous_schema_knew(unset):
+    preset = Preset.model_validate({"name": "p", **unset})
+    for dumped in every_dump(preset):
+        assert set(dumped) <= PREVIOUS_PRESET_KEYS
+        assert Preset.model_validate(dumped) == preset
+    assert preset.model_dump(include={"name", "scan_type"}) == {"name": "p"}
+    assert "name" not in preset.model_dump(exclude={"name"})
+
+
+def test_a_chosen_scan_type_is_always_written():
+    preset = Preset(name="p", scan_type="emq1-focus")
+    for dumped in every_dump(preset):
+        assert dumped["scan_type"] == "emq1-focus"
+        assert Preset.model_validate(dumped) == preset
+
+
+def test_a_preset_holding_a_sweep_is_stable_over_save_and_load():
+    axes = [{"kind": "range", "axis": "x", "start": 0, "stop": 1, "num": 3}]
+    sweep = Sweep.model_validate({"trajectory": {"kind": "axes", "axes": axes}})
+    preset = Preset(
+        name="p",
+        plan=PlanCall(name="sweep", kwargs={"sweep": sweep.model_dump(mode="json")}),
+    )
+    saved = preset.model_dump(mode="json")
+    assert set(saved["plan"]["kwargs"]["sweep"]) == {"trajectory"}
+    assert Preset.model_validate(saved).model_dump(mode="json") == saved

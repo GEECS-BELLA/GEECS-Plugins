@@ -32,6 +32,7 @@ from geecs_web_theme.web import (
 )
 
 from geecs_portal.plotter import scans
+from geecs_portal.plotter.meanings import ColumnMeanings
 from geecs_portal.plotter.routes import STATIC_DIR, TEMPLATES_DIR, Context, api, pages
 from geecs_portal.plotter.routes import images as image_routes
 from geecs_portal.plotter.settings import resolve_store
@@ -94,7 +95,8 @@ def create_app(
     configs_root : Path or str, optional
         The configs repo's root (the share's clone, or the configurator's
         live checkout): the shared sets are read from the experiment's
-        ``plot_settings/`` folder there. ``None``: no shared sets.
+        ``plot_settings/`` folder there, and what each column means
+        (:mod:`geecs_portal.plotter.meanings`). ``None``: neither.
     configurator_url : str, optional
         The configurator as this process reaches it: Save as shares a set
         through it (:mod:`geecs_portal.plotter.shared_sets`). Empty: Save
@@ -133,6 +135,10 @@ def create_app(
             experiment, settings_dir, configs_root, configurator_url, set_saver
         ),
         logbook_send=logbook_url.startswith(("http://", "https://")),
+        meanings=ColumnMeanings(
+            Path(configs_root) if configs_root else None,
+            scans.resolved_experiment(experiment),
+        ),
     )
     router = APIRouter()
     pages.register(router, ctx)

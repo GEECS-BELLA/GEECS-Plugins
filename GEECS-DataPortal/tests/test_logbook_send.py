@@ -1139,3 +1139,166 @@ class TestArtifactSource:
         assert not book.created
         without = _post_path(client, entry_required=True)
         assert without.status_code == 422  # entry_required needs an entry
+
+
+# -- the fit results, sent as text ---------------------------------------------
+
+_FIT = logbook_send.SentFit(
+    "Y Polynomial fit",
+    "c0 + c1·x",
+    (("c0", "-1461000 ± 31000"), ("c1", "7.14e+08 ± 1.5e+07")),
+    0.99271,
+    18,
+)
+
+
+class TestSendWritesTheFits:
+    """The Plot tab's fit tables reach the entry as text, above the images."""
+
+    def test_a_fit_is_one_line_of_text(self) -> None:
+        assert logbook_send.fit_item("FROG save vs stage", _FIT) == (
+            "- FROG save vs stage — Y Polynomial fit, c0 + c1·x: "
+            "c0 = -1461000 ± 31000, c1 = 7.14e+08 ± 1.5e+07, r² = 0.9927, 18 points"
+        )
+
+    def test_markdown_in_a_name_reads_as_written(self) -> None:
+        item = logbook_send.fit_item("U_Jet *pos* [mm]", _FIT)
+        assert item.startswith("- U_Jet \\*pos\\* \\[mm\\] — ")
+
+    def test_an_undefined_r2_and_one_point_say_so(self) -> None:
+        fit = logbook_send.SentFit("Y Gaussian fit", "", (), None, 1)
+        assert (
+            logbook_send.fit_item("", fit)
+            == "- Y Gaussian fit: r² = undefined, 1 point"
+        )
+
+    def test_the_fits_sit_above_the_images_and_the_grid_stays_whole(self) -> None:
+        book = FakeLogbook()
+        first = _send(book, fits=(_FIT,))
+        second = logbook_send.SentFit(
+            "Y2 Gaussian fit", "", (("σ", "2.0 ± 0.1"),), 0.5, 9
+        )
+        _send(book, entry_id=first.entry_id, caption="charge vs shot", fits=(second,))
+        paragraphs = book.only_entry()["body_md"].strip().split("\n\n")
+        assert paragraphs[0].startswith("[Plotted in the data portal]")
+        lines = paragraphs[1].split("\n")
+        assert lines[0] == "Fit results as sent:"
+        assert lines[1].startswith("- jet_pressure vs shot — Y Polynomial fit")
+        assert lines[2].startswith("- charge vs shot — Y2 Gaussian fit")
+        # The two images are still consecutive paragraphs: one figure grid.
+        assert [p.startswith("![") for p in paragraphs[2:]] == [True, True]
+
+    def test_fits_and_settings_share_the_space_above_the_images(self) -> None:
+        book = FakeLogbook()
+        _send(book, fits=(_FIT,), settings=_SETTINGS, settings_name="ada")
+        paragraphs = book.only_entry()["body_md"].strip().split("\n\n")
+        assert paragraphs[1].startswith("Plot settings as sent:")
+        assert paragraphs[2].startswith("Fit results as sent:")
+        assert paragraphs[3].startswith("![")
+
+    def test_a_send_without_fits_writes_no_list(self) -> None:
+        book = FakeLogbook()
+        _send(book)
+        assert "Fit results" not in book.only_entry()["body_md"]
+
+    def test_too_many_fits_are_refused_before_any_call(self) -> None:
+        book = FakeLogbook()
+        with pytest.raises(ValueError, match="fits"):
+            _send(book, fits=(_FIT,) * (logbook_send.MAX_FIT_LINES + 1))
+        assert book.entries == {}
+
+    def test_the_route_passes_the_pages_fits_on(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stub = _StubSend()
+        monkeypatch.setattr(logbook_send, "send_plot", stub)
+        fit = {
+            "title": "Y Polynomial fit",
+            "formula": "c0 + c1·x",
+            "terms": [["c0", "1 ± 2"]],
+            "r2": 0.9,
+            "points": 5,
+        }
+        assert _post(_client(), fits=[fit]).status_code == 201
+        assert stub.calls[0]["fits"] == (
+            logbook_send.SentFit(
+                "Y Polynomial fit", "c0 + c1·x", (("c0", "1 ± 2"),), 0.9, 5
+            ),
+        )
+        bad = {**fit, "terms": [["c0", "x" * 200]]}
+        assert _post(_client(), fits=[bad]).status_code == 422
+
+
+# -- the sender's description, sent as text ------------------------------------
+
+
+class TestSendWritesTheDescription:
+    """What the sender typed reaches the entry as text, above the images."""
+
+    def test_a_description_is_one_item_named_by_the_plot(self) -> None:
+        assert logbook_send.note_item("charge vs jet", "peak *moved*\n\nto 3 mm") == (
+            "- charge vs jet — peak *moved* to 3 mm"
+        )
+        assert logbook_send.note_item("U_Jet [mm]", "x") == "- U_Jet \\[mm\\] — x"
+        assert logbook_send.note_item("", "just this") == "- just this"
+
+    def test_the_words_sit_above_everything_and_the_grid_stays_whole(self) -> None:
+        book = FakeLogbook()
+        first = _send(
+            book,
+            description="first look",
+            fits=(_FIT,),
+            settings=_SETTINGS,
+            settings_name="ada",
+        )
+        _send(
+            book,
+            entry_id=first.entry_id,
+            caption="charge vs shot",
+            description="after the realignment",
+        )
+        paragraphs = book.only_entry()["body_md"].strip().split("\n\n")
+        assert paragraphs[0].startswith("[Plotted in the data portal]")
+        assert paragraphs[1].split("\n") == [
+            "Notes on the plots:",
+            "- jet_pressure vs shot — first look",
+            "- charge vs shot — after the realignment",
+        ]
+        assert paragraphs[2].startswith("Plot settings as sent:")
+        assert paragraphs[3].startswith("Fit results as sent:")
+        assert [p.startswith("![") for p in paragraphs[4:]] == [True, True]
+
+    def test_an_empty_description_writes_no_list(self) -> None:
+        book = FakeLogbook()
+        _send(book, description="  \n ")
+        assert "Notes on the plots" not in book.only_entry()["body_md"]
+
+    def test_a_long_description_is_refused_before_any_call(self) -> None:
+        book = FakeLogbook()
+        too_long = "x" * (logbook_send.MAX_DESCRIPTION_CHARS + 1)
+        with pytest.raises(ValueError, match="description"):
+            _send(book, description=too_long)
+        assert book.entries == {}
+
+    def test_the_route_passes_the_description_on(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        stub = _StubSend()
+        monkeypatch.setattr(logbook_send, "send_plot", stub)
+        assert _post(_client(), description="what I saw").status_code == 201
+        assert stub.calls[0]["description"] == "what I saw"
+        assert _post(_client()).status_code == 201
+        assert stub.calls[1]["description"] == ""
+        too_long = "x" * (logbook_send.MAX_DESCRIPTION_CHARS + 1)
+        assert _post(_client(), description=too_long).status_code == 422
+
+    def test_the_send_drawer_asks_for_it_and_sends_it(self) -> None:
+        plotter = Path(__file__).resolve().parents[1] / "geecs_portal" / "plotter"
+        page = (plotter / "templates" / "index.html").read_text()
+        assert 'maxlength="{{ description_max }}"' in page  # the send's own cap
+        tools = (plotter / "static" / "plot_tools.js").read_text()
+        assert 'description: document.getElementById("sl-description")' in tools
+        # A new picture starts with an empty box: no description rides along
+        # from the last send.
+        opened = tools[tools.index("function showSend(") :]
+        assert 'getElementById("sl-description").value = ""' in opened[:1200]

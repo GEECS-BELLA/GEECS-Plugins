@@ -501,7 +501,7 @@ def test_band_shots_are_display_traces_and_refused_for_unequal_long_recordings()
     )
 
 
-def test_camera_and_raw_bin_runs_keep_no_band_shots():
+def test_camera_runs_keep_their_shots_and_raw_bin_runs_none():
     camera = plan_products(
         recipe(),
         [outcome(n, n) for n in range(1, 7)],
@@ -520,7 +520,34 @@ def test_camera_and_raw_bin_runs_keep_no_band_shots():
         parameter_column="motor",
         keep_shots=True,
     )
-    assert camera.shots == () and raw.shots == ()
+    assert [(p.identifier, p.position) for p in camera.shots] == [
+        (1, 11.0),
+        (2, 11.0),
+        (3, 21.0),
+        (4, 21.0),
+        (5, 31.0),
+        (6, 31.0),
+    ]
+    assert raw.shots == ()
+
+
+def test_camera_shots_past_the_byte_budget_are_none(monkeypatch):
+    import scan_analysis.core_products as core_products
+
+    outcomes = [outcome(n, n) for n in range(1, 7)]
+    one = outcomes[0].measurement.frame.data.nbytes
+    monkeypatch.setattr(core_products, "KEEP_SHOTS_BYTES", 5 * one)
+    plan = plan_products(
+        recipe(),
+        outcomes,
+        rows(),
+        average_before_analysis=False,
+        noscan=False,
+        parameter_column="motor",
+        keep_shots=True,
+    )
+    assert plan.shots == ()
+    assert any("none kept" in note for note in plan.notes)
 
 
 def test_a_sorted_waterfall_on_a_scan_keeps_the_band_per_bin():

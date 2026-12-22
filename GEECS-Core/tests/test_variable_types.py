@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from geecs_core.db.variable_types import (
     CHOICE_TYPE_DESCRIPTORS,
     SKIP_VARTYPES,
@@ -111,3 +113,24 @@ def test_enum_choices_are_the_ca_enum_the_gateway_serves_or_none():
     assert enum_choices(" on , off ") == ["on", "off"]
     assert enum_choices(",".join(map(str, range(17)))) is None  # > 16 states
     assert enum_choices("x" * 27 + ",b") is None and enum_choices("") is None
+
+
+@pytest.mark.parametrize(
+    "tolerance, expected",
+    [
+        (0.01, True),
+        ("0.5", True),
+        (2, True),
+        (0, False),
+        (0.0, False),
+        (-1, False),
+        (None, False),
+        ("", False),
+        ("n/a", False),
+    ],
+)
+def test_has_set_tolerance(tolerance, expected) -> None:
+    """A positive number is a tolerance; 0, NULL, negative or unparsable is none."""
+    from geecs_core.db.variable_types import has_set_tolerance
+
+    assert has_set_tolerance(tolerance) is expected
