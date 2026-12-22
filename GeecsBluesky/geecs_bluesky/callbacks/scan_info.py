@@ -10,6 +10,11 @@ A run submitted with a scan-log list (``md["geecs"]["scan_log_variables"]``,
 stamped by the web scanner) also gets a ``[Scan Log]`` section naming it.
 The values are not written here: the logbook reads them from the s-file's
 first row, which already holds every logged column.
+
+A run submitted with a scan type (``md["geecs"]["scan_type"]``, the stem
+of a ``scan_types/`` file the operator picked in the web scanner) gets a
+``[Scan Type]`` section naming it: the logbook shows it as the scan's type
+until someone tags another.
 """
 
 from __future__ import annotations
@@ -22,8 +27,13 @@ from typing import Any
 
 from geecs_bluesky._fs import replace_text
 from geecs_bluesky.callbacks._base import Document, _RunCallback, _scan_folder
+from geecs_schemas.scan_type import SCAN_TYPE_STEM
 
 logger = logging.getLogger(__name__)
+
+#: What a scan type's name may be in the ini: GEECS-Schemas' rule, checked
+#: here too because a client's own ``md`` reaches the worker unvalidated.
+_SCAN_TYPE_NAME = SCAN_TYPE_STEM
 
 
 def scan_parameter(start: Mapping[str, Any]) -> str:
@@ -130,7 +140,23 @@ def scan_info_lines(start: Mapping[str, Any], *, end_info: str = "") -> list[str
         f'Plan = "{start.get("plan_name", "")}"\n',
         f'Trigger profile = "{start.get("trigger_profile", "")}"\n',
         *scan_log_lines(start),
+        *scan_type_lines(start),
     ]
+
+
+def scan_type_lines(start: Mapping[str, Any]) -> list[str]:
+    """The ``[Scan Type]`` section: the scan type the run was submitted with.
+
+    One key, ``Name``, the type's file stem, written only when it is a
+    type's name (GEECS-Schemas' stem rule, checked here too: a client's own
+    ``md`` reaches the worker unvalidated): anything else, or no type,
+    writes no section, so a malformed value never reaches the ini.
+    """
+    geecs = start.get("geecs")
+    name = geecs.get("scan_type") if isinstance(geecs, Mapping) else None
+    if not isinstance(name, str) or not _SCAN_TYPE_NAME.match(name):
+        return []
+    return ["\n", "[Scan Type]\n", f"Name = {name}\n"]
 
 
 def scan_log_lines(start: Mapping[str, Any]) -> list[str]:

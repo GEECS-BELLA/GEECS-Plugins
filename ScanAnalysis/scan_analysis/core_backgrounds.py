@@ -36,7 +36,13 @@ import numpy as np
 from geecs_analysis.engine.compiled import ScanBackground
 from geecs_data_utils.io.himg_stack import HIMG_SUFFIX
 from geecs_data_utils.io.images import read_imaq_image
-from geecs_data_utils.scan_info import analysis_folder_for, scan_folder_name
+from geecs_data_utils.scan_info import (
+    analysis_folder_for,
+    parse_scan_folder_name,
+    read_scan_info_sections,
+    scan_folder_name,
+    scan_type_name,
+)
 from geecs_data_utils.io.scan_stack import (
     FRAMES_DATASET,
     find_stack_file,
@@ -51,6 +57,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "STRIP_BUDGET_BYTES",
     "background_cache_path",
+    "latest_scan_of_type",
     "resolve_scan_background",
     "scan_statistic",
 ]
@@ -153,6 +160,63 @@ def _cache_name(device: str, request: ScanBackground) -> str:
     else:
         tag = {"mean": "avg", "median": "median"}[request.statistic]
     return f"{device}_background_{tag}.npy"
+
+
+def latest_scan_of_type(
+    scan_folder: Path, scan_type: str, device: Optional[str] = None
+) -> Optional[int]:
+    """The latest scan of *scan_folder*'s day before it stamped with *scan_type*.
+
+    A scan's type is its ScanInfo's ``[Scan Type]`` (what the web scanner
+    stamped at submission; ``scan_type_name``): a scan whose type was
+    claimed only in the logbook is not seen here. Only numbers below the
+    analyzed scan's count, newest first, so a later background never
+    applies to an earlier scan. With *device*, a scan of the type without a
+    non-empty ``<device>/`` folder is passed over (a dark scan whose save
+    set lacked the camera, or one aborted before a frame) for an earlier
+    one. ``None`` when there is none; nothing is created and a scan without
+    a ScanInfo is skipped.
+    """
+    scan_folder = Path(scan_folder)
+    current = parse_scan_folder_name(scan_folder.name)
+    try:
+        siblings = list(scan_folder.parent.iterdir())
+    except OSError as exc:
+        logger.warning(
+            "Cannot list %s for a %s scan: %s", scan_folder.parent, scan_type, exc
+        )
+        return None
+    earlier = sorted(
+        (
+            number
+            for number in (parse_scan_folder_name(p.name) for p in siblings)
+            if number is not None and (current is None or number < current)
+        ),
+        reverse=True,
+    )
+    for number in earlier:
+        name = scan_folder_name(number)
+        ini = scan_folder.parent / name / f"ScanInfo{name}.ini"
+        if scan_type_name(read_scan_info_sections(ini)) != scan_type:
+            continue
+        if device is not None and not _has_entries(scan_folder.parent / name / device):
+            logger.info(
+                "%s is a %r scan without %s frames; looking earlier",
+                name,
+                scan_type,
+                device,
+            )
+            continue
+        return number
+    return None
+
+
+def _has_entries(folder: Path) -> bool:
+    """Whether *folder* is a directory holding anything (read only)."""
+    try:
+        return folder.is_dir() and any(folder.iterdir())
+    except OSError:
+        return False
 
 
 def background_cache_path(

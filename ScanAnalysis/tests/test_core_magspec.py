@@ -355,6 +355,25 @@ def test_shot_metadata_carries_finite_cells_only():
     assert shot_metadata(rows, DEVICE, []) == {}
 
 
+@pytest.mark.parametrize(
+    ("requested", "recorded"),
+    [
+        (COLUMN, f"{COLUMN} Alias:Field"),
+        (f"{COLUMN} Alias:Field", COLUMN),
+        (f"{COLUMN} Alias:Field", f"{COLUMN} Alias:Renamed"),
+    ],
+)
+def test_shot_metadata_keeps_the_recipes_name_whatever_the_columns_alias(
+    requested, recorded
+):
+    rows = pd.DataFrame({"Shotnumber": [1, 2], recorded: [0.3, 0.31]})
+    metadata = shot_metadata(rows, DEVICE, [requested])
+    assert {n: dict(m.scalars) for n, m in metadata.items()} == {
+        1: {requested: 0.3},
+        2: {requested: 0.31},
+    }
+
+
 def test_a_stitcher_reads_the_core_written_spectra_on_a_timestamp_named_scan(
     tmp_path, monkeypatch, configs, caplog
 ):

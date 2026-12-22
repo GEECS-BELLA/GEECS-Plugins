@@ -117,13 +117,51 @@ def sfile_head_for_scan(scan_dir: Path) -> tuple[list[str], list[str], bool]:
     return [], [], False
 
 
+def sfile_row_count(path: Path) -> int:
+    """An s-file's data rows: every non-blank line after the header.
+
+    One row per shot the run recorded (a refire is its own row), so this is
+    the scan's actual shot count, where ``num_points × shots_per_step`` is
+    only the plan.  Reads the whole file, unlike :func:`read_sfile_head`:
+    key any cache on the file's ``(mtime, size)``.  It counts lines and
+    parses nothing; ``scan_summary.summarize_scan``'s ``shots`` is the
+    same count through ``read_sfile`` (pandas), for the filters that need
+    the values anyway — the two agree on any file pandas reads.
+
+    Raises
+    ------
+    OSError
+        When *path* cannot be opened.
+    """
+    lines = 0
+    with open(path, "rb") as handle:
+        for line in handle:
+            if line.strip():
+                lines += 1
+    return max(lines - 1, 0)
+
+
+def sfile_rows_for_scan(scan_dir: Path) -> Optional[int]:
+    """A scan's recorded shots, from the first of :func:`sfile_candidates` it has.
+
+    ``None`` when neither s-file is readable (a run still recording, or one
+    that wrote none).
+    """
+    for path in sfile_candidates(scan_dir):
+        try:
+            return sfile_row_count(path)
+        except OSError:
+            continue
+    return None
+
+
 def header_for_variable(variable: str) -> str:
     """The s-file column name of a ``Device:Variable``: ``"Device Variable"``."""
     device, _, name = variable.partition(":")
     return f"{device} {name}" if name else variable
 
 
-#: What Master Control appends to an aliased variable's column name.
+#: What Master Control and the scanner append to an aliased variable's column name.
 ALIAS_SEPARATOR = " Alias:"
 
 
@@ -141,19 +179,18 @@ def column_alias(column: str) -> Optional[str]:
 
 
 def sfile_column(name: str, header: list[str]) -> Optional[str]:
-    """The column of *header* that records *name* (``"Device Variable"``), if any.
+    """The column of *header* that records the variable *name* names, if any.
 
-    Master Control writes a variable that has an alias as
-    ``Device Variable Alias:<alias>``; the scanner writes it bare.  Both are
-    the same variable.
+    A variable is written ``Device Variable``, or
+    ``Device Variable Alias:<alias>`` when the database gives it an alias, so
+    the two forms, and two different aliases, are the same variable.  The
+    exact name wins; else the first column equal to *name* once both lose
+    their alias suffix (:func:`plain_column`).
     """
     if name in header:
         return name
-    prefix = f"{name}{ALIAS_SEPARATOR}"
-    for column in header:
-        if column.startswith(prefix):
-            return column
-    return None
+    plain = plain_column(name)
+    return next((column for column in header if plain_column(column) == plain), None)
 
 
 def scan_data_txt_path_for(scan_folder: Path) -> Path:

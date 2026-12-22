@@ -34,6 +34,7 @@ __all__ = [
     "GeecsSetpointRefusedError",
     "GeecsNoSetToleranceError",
     "GeecsConfigurationError",
+    "GeecsNoCatalogError",
     "GeecsDeviceDownError",
     "GeecsScanModeError",
     "GeecsShotGateError",
@@ -299,6 +300,16 @@ class GeecsNoSetToleranceError(GeecsSetpointRefusedError):
 
 class GeecsConfigurationError(GeecsError):
     """Runtime configuration is incomplete or inconsistent."""
+
+
+class GeecsNoCatalogError(GeecsConfigurationError):
+    """The experiment has no scan-variable catalog file.
+
+    Not an error for a caller whose references are all ``Device:Variable``
+    (a catalog is optional): such a caller reads it as an empty catalog.
+    An invalid catalog still raises the plain
+    :class:`GeecsConfigurationError`.
+    """
 
 
 class PseudoComponentsDisagreeError(GeecsError):

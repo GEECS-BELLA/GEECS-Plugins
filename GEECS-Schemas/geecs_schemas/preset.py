@@ -50,9 +50,17 @@ from __future__ import annotations
 
 from typing import ClassVar, Optional
 
-from pydantic import Field, JsonValue, model_validator
+from pydantic import (
+    Field,
+    JsonValue,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from geecs_schemas._base import SchemaModel, Tier, VersionedSchemaModel
+from geecs_schemas.scan_type import scan_type_tag
 
 #: Where an experiment's scan presets live: ``presets/<name>.yaml``.
 PRESETS_FOLDER = "presets"
@@ -207,6 +215,16 @@ class Preset(VersionedSchemaModel):
             "Off records this scan's own devices alone."
         ),
     )
+    scan_type: Optional[str] = Field(
+        None,
+        description=(
+            "The scan type this scan is, by its file's name in scan_types/ "
+            "(e.g. 'electron-beams-standard'). Recorded in the scan's ScanInfo "
+            "file; when the scan finishes, the type's plots are posted to its "
+            "logbook entry. Leave unset for none: a type can still be set on "
+            "the logbook card afterwards."
+        ),
+    )
     devices: list[PresetDevice] = Field(
         default_factory=list,
         description=(
@@ -223,6 +241,25 @@ class Preset(VersionedSchemaModel):
             "group with no scan attached yet."
         ),
     )
+
+    @field_validator("scan_type")
+    @classmethod
+    def _a_scan_types_name(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or value == "":
+            return None
+        scan_type_tag(value)  # raises with the rule's wording
+        return value
+
+    @model_serializer(mode="wrap")
+    def _absent_stays_absent(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        # A reader on an older schema refuses unknown keys: never write a
+        # 'scan_type' nobody set.
+        data = handler(self)
+        if self.scan_type is None:
+            data.pop("scan_type", None)
+        return data
 
     @model_validator(mode="after")
     def _no_duplicate_devices(self) -> "Preset":

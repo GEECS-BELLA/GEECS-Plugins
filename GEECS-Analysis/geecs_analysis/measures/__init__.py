@@ -1,10 +1,13 @@
 """Builtin measures; their specifications do not import numerical libraries."""
 
 from . import (
+    aperture_beam,
     beam,
     discharge_delay,
     downramp_phase,
+    focal_spot,
     frog,
+    frog_ptycho,
     frog_quick,
     frog_spectral_phase,
     haso,
@@ -20,10 +23,13 @@ from . import (
 )
 
 __all__ = [
+    "aperture_beam",
     "beam",
     "discharge_delay",
     "downramp_phase",
+    "focal_spot",
     "frog",
+    "frog_ptycho",
     "frog_quick",
     "frog_spectral_phase",
     "haso",

@@ -147,7 +147,7 @@
   fetch(host.dataset.url)
     .then((response) => response.json().then((body) => ({ response, body })))
     .then(async ({ response, body }) => {
-      if (!response.ok) { message.textContent = String(body.detail || response.statusText); return; }
+      if (!response.ok) { host.dataset.failed = "true"; message.textContent = String(body.detail || response.statusText); return; }
       data = body;
       const cfg = data.config;
       $("map-visit").replaceChildren(...Array.from({ length: data.visits }, (_, i) => new Option(String(i + 1), String(i + 1))));
@@ -167,8 +167,9 @@
       $("code").textContent = data.code;
       tools.counted(data);
       if (cells.length) await draw();
+      else host.dataset.failed = "true";  // nothing to draw: a headless render stops here
     })
-    .catch((error) => { message.textContent = String(error); });
+    .catch((error) => { host.dataset.failed = "true"; message.textContent = String(error); });
 
   let width = 0;
   new ResizeObserver((entries) => {

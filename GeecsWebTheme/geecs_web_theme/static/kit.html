@@ -26,6 +26,9 @@
 <header class="topbar">
   <div class="topbar-in">
     <span class="brand">GEECS surface kit <span class="sub">reference</span></span>
+    <!-- What {{ surface_menu() }} renders from GEECS_SURFACES (geecs_web_theme.web). -->
+    <button type="button" class="surfaces" popovertarget="geecs-surfaces" aria-label="Other GEECS pages" title="Open another GEECS page in a new window"><span aria-hidden="true">&#x25BE;</span></button>
+    <nav popover id="geecs-surfaces" class="surfaces-pop picklist" aria-label="GEECS pages"><a href="kit.html" target="_blank" rel="noopener">Surface kit</a><a href="https://example.org/portal" target="_blank" rel="noopener">Data Portal</a><a href="https://example.org/scanner" target="_blank" rel="noopener">Scanner</a><a href="https://example.org/logbook" target="_blank" rel="noopener">Logbook</a></nav>
     <div data-density-picker></div>
     <div data-theme-picker></div>
   </div>

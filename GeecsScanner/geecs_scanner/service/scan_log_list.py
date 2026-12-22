@@ -217,12 +217,12 @@ def build_logged_variables(
 
 
 class DbLoggedVariables:
-    """The experiment's variables and their ``get='yes'`` flag, read once and kept.
+    """The experiment's variables and their ``get='yes'`` flag, kept until :meth:`forget`.
 
     The same cached read as :class:`~geecs_scanner.service.settables.DbSettables`
-    (:class:`~geecs_scanner.service.settables.CachedDbRead`): the roster changes
-    with a DB edit, which restarts the gateway anyway; a failed read is
-    reported and not cached.
+    (:class:`~geecs_scanner.service.settables.CachedDbRead`), dropped with it
+    when the worker environment reopens; a failed read is reported and not
+    cached.
     """
 
     def __init__(self, experiment: str, *, db: Any = None) -> None:
@@ -236,6 +236,10 @@ class DbLoggedVariables:
             what="logged variables",
             db=db,
         )
+
+    def forget(self) -> None:
+        """Read the DB again on the next request."""
+        self._read.forget()
 
     def logged_variables(self) -> LoggedVariablesOut:
         """The cached list, or one pair of DB reads to fill it."""

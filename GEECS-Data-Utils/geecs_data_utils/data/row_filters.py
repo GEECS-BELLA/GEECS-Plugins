@@ -117,15 +117,21 @@ class RowFilters(BaseModel):
 def _condition_mask(
     frame: "pd.DataFrame", condition: FilterCondition, nan_policy: str
 ) -> "pd.Series":
-    """Boolean mask for one condition."""
-    if condition.column not in frame.columns:
+    """Boolean mask for one condition; its column is found with or without its alias suffix."""
+    column = condition.column
+    if column not in frame.columns:
+        from geecs_data_utils.data.sfile import sfile_column
+
+        named = [c for c in frame.columns if isinstance(c, str)]
+        column = sfile_column(column, named)
+    if column is None:
         raise ValueError(
             f"filter column {condition.column!r} not in the frame "
             f"({len(frame.columns)} columns)"
         )
     import pandas as pd
 
-    raw = frame[condition.column]
+    raw = frame[column]
     if not isinstance(raw, pd.Series):
         # Duplicated column label — refuse with OUR message, not an
         # opaque pandas TypeError (numeric_series parity).

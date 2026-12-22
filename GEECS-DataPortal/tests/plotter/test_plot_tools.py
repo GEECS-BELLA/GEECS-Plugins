@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from geecs_portal import logbook_send
 from geecs_portal.plotter import figures
 from geecs_portal.plotter.app import create_app
 from tests.plotter.conftest import EXPERIMENT, SCAN_VARIABLE, post
@@ -164,6 +165,43 @@ def test_the_display_reaches_the_figure(client: TestClient) -> None:
     assert layout["yaxis"]["title"]["font"]["color"] == "#ff0000"  # the axis follows
 
 
+def test_the_points_are_joined_only_when_asked(client: TestClient) -> None:
+    """Markers alone by default; ``lines`` joins them, in shot order, with a
+    thin line in the trace's own colour (Y2 included); the fit stays dashed."""
+    plain = _figure(client)["figure"]["data"][0]
+    assert plain["mode"] == "markers" and "line" not in plain
+    display = {"lines": True, "colors": ["#ff0000", "#00ff00"]}
+    body = _figure(
+        client, y2=SCAN_VARIABLE, display=json.dumps(display), yfit="polynomial"
+    )
+    y1, y2 = body["figure"]["data"][0], body["figure"]["data"][1]
+    assert y1["mode"] == y2["mode"] == "markers+lines"
+    assert y1["line"] == {"color": "#ff0000", "width": 1}
+    assert y2["line"]["color"] == "#00ff00"
+    assert y1["y"] == [10.0, 12.0, None, 30.0]  # shot order, a gap kept a gap
+    fit = body["figure"]["data"][-1]
+    assert fit["mode"] == "lines" and fit["line"]["dash"] == "dash"
+
+
+def test_joined_points_rebuild_from_the_code(client: TestClient, share: Path) -> None:
+    body = _figure(client, display=json.dumps({"lines": True}))
+    code = body["code"].replace(
+        "experiment='Testexp'", f"experiment='Testexp', base_path={str(share)!r}"
+    )
+    namespace: dict = {}
+    exec(code.replace("fig.show()\n", ""), namespace)
+    rebuilt = figures.page_figure(namespace["fig"])["data"][0]
+    assert rebuilt["mode"] == "markers+lines"
+
+
+def test_the_join_saves_in_the_set(client: TestClient, settings_dir: Path) -> None:
+    post(client, scan=1, display='{"lines": true}')
+    saved = json.loads((settings_dir / "default.json").read_text())
+    assert json.loads(saved["display"]) == {"lines": True}
+    page = client.get("/", params={"set": "default", **SCAN}).text
+    assert 'id="ds-lines"' in page and "lines%22%3A%20true" in page
+
+
 def test_the_layout_patch_never_reaches_the_server_figure(client: TestClient) -> None:
     """The raw Plotly layout is merged in the browser only."""
     body = _figure(client, display=json.dumps({"layout": {"title": {"text": "x"}}}))
@@ -224,6 +262,9 @@ def test_the_send_drawer_needs_an_absolute_logbook_url(
     sending = page("http://logbook.example:8400")
     assert 'id="send-drawer"' in sending and 'data-logbook-send="true"' in sending
     assert 'data-uid="folder:Testexp:2026-10-02:1"' in sending
+    # The description box stops where the send's own cap refuses.
+    cap = logbook_send.MAX_DESCRIPTION_CHARS
+    assert f'id="sl-description" rows="3" maxlength="{cap}"' in sending
     for path_only in ("", "/log"):
         assert 'id="send-drawer"' not in page(path_only)
 

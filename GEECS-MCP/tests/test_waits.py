@@ -20,6 +20,9 @@ def test_every_blocking_verb_fits_under_the_two_minute_auto_background() -> None
     assert scans.MOVE_MAX_WAIT_S < waits.MAX_WAIT_S
     # The stop: one request, its read bounded on its own.
     assert scans.STOP_READ_TIMEOUT_S + clients.CONNECT_TIMEOUT_S < limit
+    # The submit: the preset fetch and the preflight at their default budgets come first.
+    reads = 2 * clients.READ_TIMEOUT_S + scans.SUBMIT_READ_TIMEOUT_S
+    assert reads + 3 * clients.CONNECT_TIMEOUT_S <= waits.CALL_BUDGET_S
     assert waits.bounded_wait(600) == waits.MAX_WAIT_S
     assert waits.bounded_wait(-5) == 0.0
     assert waits.bounded_wait("soon") == 0.0

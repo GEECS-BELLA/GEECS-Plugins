@@ -22,6 +22,7 @@
 <header class="topbar">
   <div class="topbar-in">
     <a class="brand" href="{{ root }}/">{{ settings.title }} <span class="sub">{{ settings.experiment }}</span></a>
+    {{ surface_menu() }}
     {% block crumbs %}{% endblock %}
     {% block header %}{% endblock %}
     <a class="btn ghost sm" href="https://geecs-plugins.readthedocs.io/en/latest/web_services/control_room/" target="_blank" rel="noopener" title="How to use the Control Room (opens the docs)">Docs</a>

@@ -148,6 +148,10 @@ class RunSummary:
         Scan-shape chip (``NOSCAN`` / ``1D`` / ``GRID`` / ``OPT``).
     shots : int or None
         Planned shot total from the loop dimensions.
+    shots_taken : int or None
+        The shots the run recorded (:func:`tiled_schema.recorded_shots`):
+        its stop document's event count, a folder scan's s-file rows;
+        ``None`` while it is still recording.
     exit_status : str or None
         Stop-document ``exit_status`` (``success`` / ``abort`` / ``fail``),
         ``None`` when the run has no stop document.
@@ -177,6 +181,7 @@ class RunSummary:
     save_sets: tuple[str, ...] = ()
     scan_variable: str = ""
     scan_range: str = ""
+    shots_taken: Optional[int] = None
 
     def filter_text(self) -> str:
         """Return the lowercase haystack a metadata filter box searches.
@@ -283,9 +288,9 @@ class RunShots:
         The rows the table was built from.
     running : bool
         Built while the run was running: an unwitnessed newest row's fire
-        interval is still open (it closes at the next fire, a period after
-        its own), so the next shot's record could fill it; it reads a gap
-        until the next row exists.
+        interval is still open (it closes at the next fire), so the next
+        shot's record could fill it; it reads a gap until the next row
+        exists.
     """
 
     table: Any
@@ -443,6 +448,7 @@ def summary_from_metadata(
             column_alias(m) or m for m in tiled_schema.scan_motors(start_doc)
         ),
         scan_range=_scan_range(start_doc),
+        shots_taken=tiled_schema.recorded_shots(stop_doc),
     )
 
 
@@ -1018,10 +1024,7 @@ def metadata_rows(detail: RunDetail) -> list[tuple[str, str]]:  # noqa: C901, PL
         reason = str(stop.get("reason") or "")
         if reason:
             rows.append(("Reason", reason))
-        # The rows' stream: ``primary`` (strict, shot-table), else gated's ``shots``.
-        events = stop.get("num_events")
-        events = events if isinstance(events, dict) else {}
-        recorded = events.get("primary", events.get("shots"))
+        recorded = tiled_schema.recorded_shots(stop)
         if recorded is not None:
             rows.append(("Recorded rows", str(recorded)))
     else:

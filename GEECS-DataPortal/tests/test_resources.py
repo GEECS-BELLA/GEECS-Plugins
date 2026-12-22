@@ -9,8 +9,10 @@ every lookup — hits and misses alike — leaves the tree untouched.
 from __future__ import annotations
 
 import io
+from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -18,6 +20,7 @@ from PIL import Image
 from geecs_data_utils.io import shot_images
 
 from geecs_portal.app import create_app
+from geecs_portal.routes.common import _masked
 
 from test_app import _LV, TEST_DAY, FakeCatalog, _detail
 
@@ -401,6 +404,15 @@ class TestUnionColumns:
             },
         ).json()
         assert (binned["pass"], binned["total"]) == (2, 3)
+
+    def test_a_filter_finds_its_column_with_or_without_the_alias(self):
+        frame = pd.DataFrame({"U_A x Alias:A": [1.0, 5.0], "U_B y": [1.0, 2.0]})
+        raw = (
+            '{"groups":[{"conditions":[{"column":"U_A x","low":0,"high":9},'
+            '{"column":"U_B y Alias:B","low":2,"high":9}]}]}'
+        )
+        _filters, mask = _masked(SimpleNamespace(frame=frame), raw)
+        assert mask.tolist() == [False, True]
 
     def test_union_lookup_leaves_the_tree_untouched(self, scan_folder):
         # No analysis/ dir: the s-file probe must not create one (reads

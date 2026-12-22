@@ -49,6 +49,11 @@ with the catalog's names.
    between comes back exactly as in step 2. Anything already queued is a
    `policy_refusal` (`pending_items`) — the server never clears the
    queue to make room.
+   A submit can take up to about a minute when the scan worker reloads
+   its configs first. If the scanner has not answered by then, the
+   result is `ok` with `confirmed: false` and no `item_uid`: the scan
+   may still be queued, so check `scan_status` and `scan_history`
+   before submitting again.
 
 **The server never acknowledges a question on its own**: the person
 supervising answers, and the agent passes their `check` names back in

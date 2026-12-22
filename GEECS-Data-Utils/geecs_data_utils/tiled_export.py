@@ -64,7 +64,7 @@ from geecs_data_utils.shot_table import (
     per_shot_event_streams,
     shot_table,
 )
-from geecs_data_utils.data.sfile import scan_data_txt_path_for
+from geecs_data_utils.data.sfile import ALIAS_SEPARATOR, scan_data_txt_path_for
 from geecs_data_utils.tiled_catalog import read_tiled_config
 from geecs_data_utils.tiled_schema import ANNOUNCED_SHOT_COLUMN, SFILE_ANNOUNCED_SHOT
 
@@ -130,11 +130,14 @@ def build_legacy_scalar_dataframe(
     -------
     pandas.DataFrame
         Columns ``Bin #``, ``scan``, ``<Device Variable>…`` (in
-        ``geecs_scalar_headers`` order), ``Announced Shot`` (scan-mode runs
+        ``geecs_scalar_headers`` order; a column whose event key the start
+        document's ``geecs_column_aliases`` names is written as Master Control writes
+        it, ``Device Variable Alias:<alias>``), ``Announced Shot`` (scan-mode runs
         only), ``Shotnumber``.  The legacy
         ``Elapsed Time`` column is intentionally omitted.
     """
     headers: dict[str, str] = dict(start_doc.get("geecs_scalar_headers") or {})
+    aliases: Mapping[str, str] = start_doc.get("geecs_column_aliases") or {}
     rows = (
         join_frame_columns(start_doc, primary_df, frames, drain_offsets=drain_offsets)
         if len(frames)
@@ -159,7 +162,13 @@ def build_legacy_scalar_dataframe(
     # in the map (companion columns, row-identity columns) is dropped.
     for event_key, legacy_header in headers.items():
         if event_key in rows.columns:
-            columns[legacy_header] = rows[event_key].to_numpy()
+            # By event key; a run recorded before the map was re-keyed
+            # holds it by header.
+            alias = aliases.get(event_key) or aliases.get(legacy_header)
+            name = (
+                f"{legacy_header}{ALIAS_SEPARATOR}{alias}" if alias else legacy_header
+            )
+            columns[name] = rows[event_key].to_numpy()
         else:
             logger.debug("geecs_scalar_headers key %r absent from the rows", event_key)
 

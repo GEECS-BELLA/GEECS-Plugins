@@ -51,6 +51,7 @@ from geecs_data_utils.data.sfile import (
     sfile_candidates,
     sfile_column,
     sfile_path_for_scan,
+    sfile_row_count,
 )
 from geecs_data_utils.scan_info import (
     ScanInfoRecord,
@@ -59,6 +60,7 @@ from geecs_data_utils.scan_info import (
     parse_scan_folder_name,
     read_scan_info_sections,
     scan_log_variables,
+    scan_type_name,
     scan_start_time,
 )
 from geecs_data_utils.scan_paths import experiment_dir_present
@@ -243,6 +245,10 @@ def read_scan(
     update["started"], update["started_approximate"] = _started(
         scan_folder, sfile, contents
     )
+    # No s-file: none recorded yet while it runs, none at all once it ended.
+    update["shots_taken"] = (
+        shots_taken(sfile) if sfile else (None if summary.status == "incomplete" else 0)
+    )
     if summary.scan_log_variables:
         # The values live in the s-file, written at the run's close and in
         # place — so they are keyed on that file, not on the ini, and copied
@@ -311,6 +317,27 @@ def first_row(path: Path) -> Optional[dict[str, str]]:
     if not first:
         return {}
     return dict(zip(header, first + ("",) * (len(header) - len(first))))
+
+
+def shots_taken(path: Path) -> Optional[int]:
+    """The s-file's data rows — the shots the scan recorded.
+
+    Cached on the file's ``(mtime, size)``, like :func:`first_row`: the
+    whole file is read once per version of it, never per request.
+    ``None`` when it cannot be read.
+    """
+    try:
+        info = path.stat()
+        return _row_count_cached(str(path), info.st_mtime, info.st_size)
+    except OSError as exc:
+        logger.warning("cannot count rows of %s: %s", path, exc)
+        return None
+
+
+@lru_cache(maxsize=_CACHE_SIZE)
+def _row_count_cached(path: str, mtime: float, size: int) -> int:
+    """Memoise the row count on the file's identity (see :func:`shots_taken`)."""
+    return sfile_row_count(Path(path))
 
 
 def _started(
@@ -436,6 +463,7 @@ def _summarize(
         end=record.end,
         step_size=record.step_size,
         shots_per_step=record.shots_per_step,
+        shots_planned=record.planned_shots,
         mode=record.mode,
         plan=record.plan,
         scanner=record.scanner,
@@ -447,6 +475,7 @@ def _summarize(
         has_scan_info=bool(info),
         folder_name=Path(folder).name,
         scan_log_variables=scan_log_variables(sections),
+        stamped_type=scan_type_name(sections),
     )
 
 

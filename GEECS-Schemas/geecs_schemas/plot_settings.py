@@ -18,6 +18,7 @@ still loads, and the portal checks the choices where the page posts them.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Annotated, ClassVar, Literal, Optional
 
@@ -27,6 +28,12 @@ from geecs_schemas._base import SchemaModel, Tier, VersionedSchemaModel
 
 #: The sets' folder in the experiment's configs folder.
 PLOT_SETTINGS_FOLDER = "plot_settings"
+
+#: A shared set's file stem in ``plot_settings/``: lower-case letters,
+#: digits, ``.``, ``_`` and ``-``, starting with a letter or digit, ending
+#: with a letter, digit, ``_`` or ``-``, at most 64 characters. The Data
+#: Portal names a shared set ``shared/<stem>``; a scan type names it by stem.
+PLOT_SETTINGS_STEM = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9_-])?")
 
 #: Y, Y2 and Y3: the most Y lists a set holds.
 MAX_Y_LISTS = 3

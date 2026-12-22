@@ -18,7 +18,7 @@ from pathlib import Path
 from geecs_schemas import ExternalCondition, InterlockSet
 
 from geecs_interlocks.conditions import watched
-from geecs_interlocks.config import Settings, load_interlocks
+from geecs_interlocks.config import Settings, load_interlocks, names_in
 from geecs_interlocks.external import ExternalSignals
 from geecs_interlocks.gate import render_gate, render_gate_stalled
 from geecs_interlocks.monitor import Event, Monitor, Snapshot
@@ -209,6 +209,31 @@ class Engine:
         """
         with self._reloading:
             return self._reload(self.path if path is None else path)
+
+    def configurations(self) -> list[str]:
+        """The configurations saved beside the running file, by name (empty: no file to look beside).
+
+        The running file lives in the experiment's ``interlocks/`` folder, so
+        its siblings are the experiment's saved configurations; a switch can
+        name only one of them (:meth:`switch`).
+        """
+        return [] if self.path is None else names_in(self.path.parent)
+
+    def switch(self, name: str) -> ReloadResult:
+        """Run the saved configuration *name* instead: a :meth:`reload` of ``<folder>/<name>.yaml``.
+
+        Only a name :meth:`configurations` lists is accepted (never a path),
+        so a switch stays inside the experiment's ``interlocks/`` folder. The
+        switch lasts until the next start: a restart runs the file the
+        server was started with.
+        """
+        if name not in self.configurations():
+            return ReloadResult(
+                False,
+                f"switch refused, old interlocks kept: no saved configuration {name!r}",
+            )
+        assert self.path is not None  # configurations() is empty without one
+        return self.reload(self.path.parent / f"{name}.yaml")
 
     def _reload(self, target: Path | None) -> ReloadResult:
         before = set(self.signals.ports())

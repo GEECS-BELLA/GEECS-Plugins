@@ -94,6 +94,12 @@ from geecs_schemas.camera_panel import (
     TileDisplay,
     registry_cameras,
 )
+from geecs_schemas.column_descriptions import (
+    COLUMN_DESCRIPTIONS_FILENAME,
+    ColumnDescription,
+    ColumnDescriptions,
+    ColumnStatus,
+)
 from geecs_schemas.home_layout import (
     HOME_LAYOUT_FILENAME,
     Area,
@@ -103,9 +109,16 @@ from geecs_schemas.home_layout import (
 )
 from geecs_schemas.plot_settings import (
     PLOT_SETTINGS_FOLDER,
+    PLOT_SETTINGS_STEM,
     ImageCamera,
     PlotterSettings,
     ScanRef,
+)
+from geecs_schemas.scan_type import (
+    SCAN_TYPES_FOLDER,
+    PlotSetRef,
+    ScanType,
+    scan_type_tag,
 )
 from geecs_schemas.experiment_defaults import (
     EXPERIMENT_DEFAULTS_FILENAME,
@@ -331,11 +344,22 @@ __all__ = [
     "CAMERA_PANEL_COLUMNS",
     "CAMERA_FAMILY_KIND",
     "registry_cameras",
+    # column_descriptions (what each data column means: <experiment>/column_descriptions.yaml)
+    "ColumnDescriptions",
+    "ColumnDescription",
+    "ColumnStatus",
+    "COLUMN_DESCRIPTIONS_FILENAME",
     # plot_settings (the Data Portal plotter's named sets: <experiment>/plot_settings/<name>.yaml)
     "PlotterSettings",
     "ImageCamera",
     "ScanRef",
     "PLOT_SETTINGS_FOLDER",
+    "PLOT_SETTINGS_STEM",
+    # scan_type (what kind of scan, and the figures it posts: <experiment>/scan_types/<name>.yaml)
+    "ScanType",
+    "PlotSetRef",
+    "SCAN_TYPES_FOLDER",
+    "scan_type_tag",
     # experiment_defaults
     "ExperimentDefaults",
     "EXPERIMENT_DEFAULTS_FILENAME",
@@ -435,6 +459,8 @@ SCHEMA_REGISTRY: dict[str, type[VersionedSchemaModel]] = {
     "home_layout": HomeLayout,
     "camera_panel": CameraPanel,
     "plot_settings": PlotterSettings,
+    "column_descriptions": ColumnDescriptions,
+    "scan_type": ScanType,
     "analysis_recipe": AnalysisRecipe,
     "analysis_group": AnalysisGroup,
     "himg_job": HimgJob,

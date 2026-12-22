@@ -7,12 +7,17 @@ Numerical execution stays in geecs-analysis; no files are written here.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Iterable, Mapping
 
 import numpy as np
-from geecs_analysis.engine.compiled import UnsupportedRecipe, CompiledRecipe
+from geecs_analysis.engine.compiled import (
+    CompiledRecipe,
+    ScanBackground,
+    UnsupportedRecipe,
+)
 from geecs_analysis.pipeline import bind_inputs
 from geecs_analysis.registry import measure_definition
 from geecs_analysis.recipe import AnalysisDocument, compile_document
@@ -46,17 +51,24 @@ class PreparedRecipe:
     """An immutable compiled recipe, its loaded frame bindings and its services.
 
     ``inputs`` holds the frames the steps bind and, when the measure names a
-    service (``core_services``), the collaborator built for it. Pickles (a
-    pooled run sends it to each worker once): the bound inputs travel as a
-    plain mapping and are rebound as a read-only view.
+    service (``core_services``), the collaborator built for it. ``tables``
+    holds every table input the recipe declares, by key — the measure's
+    (also bound in ``inputs``) and a summary's (``draw_summary``'s).
+    Pickles (a pooled run sends it to each worker once): the bound inputs
+    travel as a plain mapping and are rebound as a read-only view.
     """
 
     recipe: CompiledRecipe
     inputs: Mapping[str, object]
+    tables: Mapping[str, Table] = field(default_factory=dict)
 
     def __getstate__(self) -> dict:
-        """Pickle the bindings as a plain dict (a proxy view cannot be)."""
-        return {"recipe": self.recipe, "inputs": dict(self.inputs)}
+        """Pickle the bindings as plain dicts (a proxy view cannot be)."""
+        return {
+            "recipe": self.recipe,
+            "inputs": dict(self.inputs),
+            "tables": dict(self.tables),
+        }
 
     def __setstate__(self, state: dict) -> None:
         """Restore the read-only binding view."""
@@ -70,6 +82,9 @@ class PreparedRecipe:
                 measure=state["recipe"].analysis.measure,
             ),
         )
+        object.__setattr__(
+            self, "tables", MappingProxyType(dict(state.get("tables", {})))
+        )
 
 
 class ScanContextRequired(UnsupportedRecipe):
@@ -80,6 +95,60 @@ class ScanContextRequired(UnsupportedRecipe):
     ``UnsupportedRecipe``, so the caller keeps its old route — rather than
     read a whole scan or write a file to draw one frame.
     """
+
+
+def _typed_scan_backgrounds(
+    recipe: CompiledRecipe,
+    device: str,
+    data_dir: Path | None,
+    fallbacks: dict[str, float],
+) -> list[ScanBackground]:
+    """The recipe's scan backgrounds with each ``scan_type`` resolved to its scan.
+
+    A type's scan must hold frames in ``<device>/`` (the folder the
+    background is computed from); a type with no such earlier scan of the
+    day puts its ``fallback_level`` in
+    ``fallbacks`` (and is dropped), or raises ``FileNotFoundError`` without one.
+    """
+    from scan_analysis.core_backgrounds import latest_scan_of_type
+
+    resolved = []
+    for request in recipe.scan_backgrounds:
+        if request.scan_type is None:
+            resolved.append(request)
+            continue
+        if data_dir is None:
+            raise ScanContextRequired(
+                f"A {request.scan_type!r} scan background needs the analyzed "
+                "scan (no scan folder given)"
+            )
+        scan_folder = Path(data_dir).parent
+        number = latest_scan_of_type(scan_folder, request.scan_type, device)
+        if number is not None:
+            logger.info(
+                "Background %r: Scan%03d, the latest %r scan before this one",
+                request.key,
+                number,
+                request.scan_type,
+            )
+            resolved.append(replace(request, scan_number=number))
+        elif request.fallback_level is not None:
+            logger.warning(
+                "No %r scan with %s frames before %s; subtracting "
+                "constant_level=%s instead",
+                request.scan_type,
+                device,
+                scan_folder.name,
+                request.fallback_level,
+            )
+            fallbacks[request.key] = request.fallback_level
+        else:
+            raise FileNotFoundError(
+                f"No {request.scan_type!r} scan with {device} frames before "
+                f"{scan_folder.name} on its day (a scan's type is its ScanInfo "
+                "[Scan Type])"
+            )
+    return resolved
 
 
 def prepare_recipe(
@@ -110,8 +179,8 @@ def prepare_recipe(
     uses only an existing cache and refuses the recipe
     (``ScanContextRequired``) otherwise.
 
-    A measure's table inputs (``recipe.tables``: the ``magspec`` calibration
-    surveys) are read here, a relative path against the analysis-configs
+    The table inputs (``recipe.tables``: the ``magspec`` calibration
+    surveys, a ``frog_compressor`` summary's spectrum) are read here, a relative path against the analysis-configs
     root (``config_roots.scan_analysis_config``); a table that cannot be
     read fails the preparation — there is no fallback.
 
@@ -150,6 +219,15 @@ def prepare_recipe(
             fallbacks[request.key] = request.fallback_level
         else:
             inputs[request.key] = Frame.from_array(background)
+    from scan_analysis.core_recipe import scan_recipe
+
+    scan_backgrounds = (
+        _typed_scan_backgrounds(
+            recipe, scan_recipe(document).device, data_dir, fallbacks
+        )
+        if any(r.scan_type for r in recipe.scan_backgrounds)
+        else list(recipe.scan_backgrounds)
+    )
     if fallbacks:
         steps = tuple(
             BackgroundConstantSpec(level=fallbacks[spec.source])
@@ -160,34 +238,41 @@ def prepare_recipe(
         recipe = replace(
             recipe, analysis=recipe.analysis.model_copy(update={"steps": steps})
         )
-    for request in recipe.scan_backgrounds:
+    for request in scan_backgrounds:
         inputs[request.key] = Frame.from_array(
             _scan_background(document, request, data_dir, compute_scan_backgrounds)
         )
-    for request in recipe.tables:
-        inputs[request.key] = load_table(request.path)
+    tables = {request.key: load_table(request.path) for request in recipe.tables}
+    inputs.update(tables)
     services_built = services_for(recipe.analysis.measure, data_dir=data_dir)
     inputs.update(services_built)
-    _check_scan_sources(document, recipe, services_built, data_dir)
+    _check_scan_sources(document, recipe, scan_backgrounds, services_built, data_dir)
     return PreparedRecipe(
         recipe,
         bind_inputs(recipe.analysis.steps, inputs, measure=recipe.analysis.measure),
+        MappingProxyType(tables),
     )
 
 
-def _check_scan_sources(document, recipe, services_built, data_dir) -> None:
-    """Let the measure's service refuse the scans its bound frames came from."""
+def _check_scan_sources(
+    document, recipe, scan_backgrounds, services_built, data_dir
+) -> None:
+    """Let the measure's service refuse the scans its bound frames came from.
+
+    ``scan_backgrounds`` are the requests as bound: a ``scan_type`` already
+    resolved to its scan, one that took its fallback level left out.
+    """
     from scan_analysis.core_backgrounds import background_cache_path
     from scan_analysis.core_recipe import scan_recipe
 
-    if not services_built or not recipe.scan_backgrounds:
+    if not services_built or not scan_backgrounds:
         return
     # Every scan input has a data_dir by now (ScanContextRequired otherwise).
     device = scan_recipe(document).device
     (service,) = services_built.values()
     folders = {
         background_cache_path(request, Path(data_dir), device)[0]
-        for request in recipe.scan_backgrounds
+        for request in scan_backgrounds
     }
     check_sources(recipe.analysis.measure, service, sorted(folders))
 

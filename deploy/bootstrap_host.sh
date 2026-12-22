@@ -73,6 +73,18 @@ SITE_ENV_INSTALLED="${GEECS_SITE_ENV_PATH:-/etc/geecs/site.env}"
 
 run() { if [ "$DRY" -eq 1 ]; then echo "  [dry] $*"; else echo "  \$ $*"; "$@"; fi; }
 say() { printf '\n== %s\n' "$1"; }
+# After a service's env is installed: what the env itself cannot carry. The
+# portal's `render` extra draws a scan type's plot sets in a headless
+# Chromium, a download of its own into the service account's cache (its
+# system libraries, once per host, are DEPLOYMENT.md's admin step).
+after_install() {
+    case "$1" in
+        # Optional for the portal (its plot sets then post as "Not posted"), so
+        # a blocked download warns and the bootstrap goes on to the others.
+        portal) (cd "$2" && run "$GEECS_POETRY" run playwright install chromium) \
+            || echo "  WARNING: no headless browser; the portal's scan-type plot sets will not post (GEECS-DataPortal/DEPLOYMENT.md)" >&2 ;;
+    esac
+}
 
 # ---- the service table: name | clone dir | package dir | poetry extras ---
 # One clone per service FAMILY (fleet map § one clone per service). The MCP
@@ -105,7 +117,7 @@ say() { printf '\n== %s\n' "$1"; }
 SERVICES="gateway portal logbook qserver tiled-writer mcp scanner archiver canopy control-room configurator analysis-worker interlocks"
 clone_of()   { case "$1" in gateway) echo "gateway-checkout";; portal|logbook) echo "portal-checkout";; qserver|tiled-writer|mcp|scanner) echo "qs-checkout";; archiver) echo "archiver-checkout";; canopy) echo "canopy-checkout";; control-room) echo "control-room-checkout";; configurator) echo "configurator-checkout";; analysis-worker) echo "analysis-worker-checkout";; interlocks) echo "interlocks-checkout";; esac; }
 pkgdir_of()  { case "$1" in gateway) echo "GeecsCAGateway";; portal) echo "GEECS-DataPortal";; logbook) echo "GeecsLogbook";; qserver|tiled-writer) echo "GeecsBluesky";; mcp) echo "GEECS-MCP";; scanner) echo "GeecsScanner";; archiver) echo "GeecsArchiver";; canopy) echo "GeecsCanopy";; control-room) echo "GeecsControlRoom";; configurator) echo "GeecsConfigurator";; analysis-worker) echo "GeecsAnalysisWorker";; interlocks) echo "GEECS-Interlocks";; esac; }
-extras_of()  { case "$1" in gateway) echo "";; portal) echo "analysis";; logbook) echo "";; qserver|tiled-writer) echo "ca tiled qserver optimize";; mcp) echo "";; scanner) echo "";; archiver) echo "";; canopy|control-room|configurator|analysis-worker|interlocks) echo "";; esac; }
+extras_of()  { case "$1" in gateway) echo "";; portal) echo "analysis render";; logbook) echo "";; qserver|tiled-writer) echo "ca tiled qserver optimize";; mcp) echo "";; scanner) echo "";; archiver) echo "";; canopy|control-room|configurator|analysis-worker|interlocks) echo "";; esac; }
 # The queueserver is two units: the manager and the geecs-qserver-ready oneshot
 # that opens its worker environment and asserts the plan list after every
 # (re)start (#793) — enabled together, rendered from the same clone. The
@@ -206,7 +218,8 @@ if [ -n "$INSTANCE" ]; then
                 INSTALLED_ENVS="$INSTALLED_ENVS$pkg "; extras="$(extras_of "$s")"
                 if [ "$DRY" -eq 1 ]; then echo "  [dry] (cd $pkg && poetry install${extras:+ --extras \"$extras\"})"
                 elif [ -n "$extras" ]; then (cd "$pkg" && run "$GEECS_POETRY" install --quiet --extras "$extras")
-                else (cd "$pkg" && run "$GEECS_POETRY" install --quiet); fi ;; esac
+                else (cd "$pkg" && run "$GEECS_POETRY" install --quiet); fi
+                [ "$DRY" -eq 1 ] || after_install "$s" "$pkg" ;; esac
             fi ;;
         esac
         missing=""
@@ -431,6 +444,7 @@ for s in $SERVICES; do
     else
         (cd "$dir" && run "$GEECS_POETRY" install --quiet)
     fi
+    after_install "$s" "$dir"
 done
 
 say "config.ini for the service account (rendered from site.env only if absent)"

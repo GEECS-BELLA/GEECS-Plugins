@@ -29,8 +29,12 @@ value below is a placeholder.
   journal say why). Master Control sees no stream, which is unsafe. Fix the
   cause, then `systemctl restart`.
 - **The page's actions have no login.** Anyone who reaches the page and
-  types a name can arm or reload; arming after a setting moved makes the
-  moved value the one held. The actions accept only a JSON body, so another
+  types a name can arm or reload, and a reload can switch the server to any
+  configuration saved in the experiment's `interlocks/` folder (the web
+  scanner's dropdown does this at submit) — including another instance's
+  file under `geecs-interlocks@.service`, since every instance lists the
+  whole folder; arming after a setting moved makes the moved value the one
+  held. The actions accept only a JSON body, so another
   web page cannot fire them from a browser. On a box with one interface and
   no front door, choose `GEECS_INTERLOCKS_WEB_HOST`: the lab address (open
   to the subnet) or `127.0.0.1`, reached through an SSH tunnel

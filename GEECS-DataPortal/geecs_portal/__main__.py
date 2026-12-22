@@ -41,6 +41,15 @@ logger = logging.getLogger(__name__)
 NO_BROWSER = ("none", "")
 
 
+def render_url(host: str, port: int) -> str:
+    """Answer the portal's own address, as the scan-type renderer dials it.
+
+    The bind's address on its port with no prefix: a proxy's prefix is the
+    browser's front door, and uvicorn answers the bare path either way.
+    """
+    return page_url(host, port).rstrip("/")
+
+
 def page_url(host: str, port: int, root_path: str = "") -> str:
     """The address to open: a wildcard bind is opened on localhost."""
     shown = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
@@ -126,12 +135,22 @@ def main() -> None:
         ),
     )
     parser.add_argument(
+        "--render-browser",
+        default="chromium",
+        help=(
+            "the headless browser that draws a scan type's plot sets (the "
+            "render extra): 'chromium' (Playwright's own, `playwright install "
+            "chromium`), an installed channel such as 'chrome', or 'none'"
+        ),
+    )
+    parser.add_argument(
         "--configs-root",
         default="",
         help=(
             "the configs repo's root (the share's clone, or the configurator's "
             "live checkout): the Plot tab's shared sets are read from the "
-            "experiment's plot_settings/ folder there. Omitted = no shared sets"
+            "experiment's plot_settings/ folder there, and the Analysis tab's "
+            "scan types from its scan_types/ folder. Omitted = neither"
         ),
     )
     parser.add_argument(
@@ -242,6 +261,8 @@ def main() -> None:
     from geecs_portal.app import create_app
     from geecs_portal.cache import CachingScanCatalog
     from geecs_portal.plotter.app import create_app as create_plotter
+    from geecs_portal.render import make_renderer
+    from geecs_portal.type_plots import scan_types_folder
 
     # Completed runs are immutable: cache their details so plot/image
     # requests stop re-reading them. With Tiled, scan folders no Tiled run
@@ -277,6 +298,24 @@ def main() -> None:
         ),
         logbook_browser_url=args.logbook_browser_url,
         configurator_url=args.configurator_browser_url,
+        scan_types_dir=(
+            scan_types_folder(Path(args.configs_root), args.experiment)
+            if args.configs_root and args.experiment
+            else None
+        ),
+        renderer=(
+            None
+            if args.render_browser in NO_BROWSER
+            else make_renderer(
+                channel=None
+                if args.render_browser == "chromium"
+                else args.render_browser,
+                strip_prefix=args.root_path,
+            )
+        ),
+        # never with --root-path: uvicorn serves the app's routes at the bare
+        # path and puts the prefix back itself (DEPLOYMENT.md, "Behind a proxy")
+        render_base=render_url(args.host, args.port),
     )
     server = uvicorn.Server(
         uvicorn.Config(

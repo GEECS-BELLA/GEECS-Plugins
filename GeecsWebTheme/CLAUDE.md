@@ -90,6 +90,18 @@ keyboard), so it sets the vocabulary rather than inheriting a compromise.
   `tests/test_operator_name.py`: the helper under node, no surface's
   `localStorage` call naming the shared or an old key, and every page that uses it loading the boot script undeferred.
 
+- **One page switcher.** `{{ surface_menu() }}` (a global every
+  `make_templates` environment carries) goes right after the brand in
+  every top bar: a small chevron opening the list of GEECS pages from
+  `GEECS_SURFACES` (`Label=URL;…`, a facility value in `site.env`). Every
+  entry opens in a **new tab or window, never in place** (the owner's
+  ruling, 2026-12-21: operators keep several pages open at once). The
+  markup is the server's; `kit.js` only places the list and marks the
+  page already open (`aria-current`). Unset renders nothing; an experiment
+  instance sets its own list or none, and the logbook's share snapshot
+  draws none. Pinned in `tests/test_surface_menu.py`, which also walks
+  every surface's templates for a top bar without the call.
+
 ## Line plots are Plotly (the maintainer's ruling, 2026-11-05)
 
 Every line plot on every GEECS surface (a trace, a lineout, a histogram, a

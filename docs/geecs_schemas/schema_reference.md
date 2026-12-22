@@ -54,7 +54,7 @@ A subscribed scalar in the shot reading.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std'` | no | 'mean' | Reduction of valid per-shot scalar values. |
+| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std' \| 'sem'` | no | 'mean' | Reduction of valid per-shot scalar values; sem is the mean's standard error, std(ddof=1)/sqrt(n), NaN under two shots (the worker refuses it under two shots a step, or on a per_bin diagnostic). |
 | `min_shots` | `int` | no | 1 | Minimum valid shots needed for a finite measurement. |
 | `signal` | `str` | yes | — | Device:Variable to read on every shot. |
 
@@ -64,7 +64,7 @@ A diagnostic document applied to live frames.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std'` | no | 'mean' | Reduction of valid per-shot scalar values. |
+| `reduce` | `'mean' \| 'median' \| 'min' \| 'max' \| 'sum' \| 'std' \| 'sem'` | no | 'mean' | Reduction of valid per-shot scalar values; sem is the mean's standard error, std(ddof=1)/sqrt(n), NaN under two shots (the worker refuses it under two shots a step, or on a per_bin diagnostic). |
 | `min_shots` | `int` | no | 1 | Minimum valid shots needed for a finite measurement. |
 | `diagnostic` | `str` | yes | — | Diagnostic document ID (file stem). |
 | `frames` | `'per_bin' \| 'per_shot'` | no | 'per_bin' | Analyze the mean frame, or analyze each frame before reducing scalars. |
@@ -114,6 +114,7 @@ A saved scan: the device group plus the plan call.
 | `trigger_profile` | `str (optional)` | no | None | Name of the trigger profile driving the shots. Leave unset to use the experiment default (experiment_defaults.yaml). |
 | `native_image_save` | `bool (optional)` | no | None | Whether cameras whose frames the PVA gateway's file plugin captures also write their LabVIEW per-shot files (PNGs) this scan. Leave unset for the experiment default (experiment_defaults.yaml). Off keeps the plugin's HDF5 stack as those cameras' only record. A device without a file plugin (no PVA stream, a proprietary format) always writes its native files whatever this says, and a scalars-only entry (save_images off) is unaffected. |
 | `background_telemetry` | `bool (optional)` | no | None | Whether every other logged scalar of the experiment — the variables the GEECS experiment database marks for scan logging (expt_device_variable, get='yes') on the devices not in this scan — is read into every row as well, softly: from the gateway's monitor cache, never waited on; a device that does not answer when the scan starts is left out of that scan with a log line, and one the gateway marks INVALID reads NaN. Leave unset for the experiment default (experiment_defaults.yaml). Off records this scan's own devices alone. |
+| `scan_type` | `str (optional)` | no | None | The scan type this scan is, by its file's name in scan_types/ (e.g. 'electron-beams-standard'). Recorded in the scan's ScanInfo file; when the scan finishes, the type's plots are posted to its logbook entry. Leave unset for none: a type can still be set on the logbook card afterwards. |
 | `devices` | `list[PresetDevice]` | no | empty | The devices recording this scan, one entry per device. Every subscribed scalar of each is a column of every row; each entry chooses whether its images are saved. An empty list scans with the motors' readbacks only. |
 | `plan` | `PlanCall (optional)` | no | None | The stock plan call this preset submits. Unset means a device group with no scan attached yet. |
 
@@ -1378,6 +1379,83 @@ A camera stacked under the first on the Images page, and how its row looks.
 | `xmin` | `float (optional)` | no | None | A trace row's x window, low side; empty: no limit. |
 | `xmax` | `float (optional)` | no | None | A trace row's x window, high side; empty: no limit. |
 
+## `column_descriptions`
+
+Tier: `operator` · File: `scanner_configs/experiments/<experiment>/column_descriptions.yaml`
+
+### ColumnDescriptions
+
+An experiment's data columns, each with what it means.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `schema_version` | `int` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
+| `columns` | `dict[str, ColumnDescription]` | no | empty | The column's device name ('Device Variable', without Master Control's ' Alias:…' suffix) or its alias alone → its meaning. |
+
+Example:
+
+```yaml
+schema_version: 1
+# <experiment>/column_descriptions.yaml: what each data column means, shown by the Data Portal.
+# The key is the column's device name (without " Alias:...") or its alias alone. An analysis recipe's
+# columns need no entry: the measure carries their meaning (an entry here overrides it).
+columns:
+  "1BL energy on target [J]":
+    description: Energy of 1BL in the target chamber, from the beamsplitter reflection and the compressor's loss.
+  "1BL FWHM [fs]":
+    description: Was computed from the compressor position; the stages were rehomed, so the equation is wrong.
+    status: outdated
+```
+
+### ColumnDescription
+
+One column's meaning.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `description` | `str` | yes | — | What the column means, for a person reading a plot: what is measured or computed, from what, and its units when the name does not carry them. |
+| `status` | `'current' \| 'outdated' \| 'unused'` | no | 'current' | 'current' (the default); 'outdated' when the column is still written but its value is no longer right (say why in the description); 'unused' when nothing meaningful is written to it. |
+
+## `scan_type`
+
+Tier: `operator` · File: `scanner_configs/experiments/<experiment>/scan_types/<name>.yaml`
+
+### ScanType
+
+A kind of scan, and the analysis figures it posts to the scan's logbook entry.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `schema_version` | `1` | no | 1 | Format version. Leave at 1. |
+| `label` | `str` | no | '' | What operators pick, e.g. 'Energy scan'; empty: the file's name. |
+| `description` | `str (optional)` | no | None | When a scan is of this type. |
+| `recipes` | `list[str]` | no | [] | The analyses whose summary figures are posted, by their id in the analyzers tree, in the order the figures appear. |
+| `plot_sets` | `list[PlotSetRef]` | no | [] | Plot and Images page pictures, each a shared settings set drawn on the scan as the page draws it; posted after the recipes' figures. |
+
+Example:
+
+```yaml
+schema_version: 1
+# <experiment>/scan_types/<name>.yaml: a kind of scan; its logbook tag is #type-<name>.
+label: Energy scan
+description: Gas-jet energy scans; magnetic spectrometer and charge.
+recipes:                         # their summary figures are posted, in this order
+  - py-magspec
+  - ict-charge
+plot_sets:                       # shared Plot-page sets (plot_settings/<set>.yaml), drawn on the scan
+  - {set: charge-vs-param}              # page: plot (the XY plot or 2-D map, as the set's view says)
+  - {set: magspec-strip, page: images}  # the Images page's grid
+```
+
+### PlotSetRef
+
+A shared settings set of the Data Portal's Plot pages, drawn on the scan.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `set` | `str` | yes | — | The shared set's file stem in plot_settings/ (the portal shows it as 'shared/<stem>'); drawn with its own settings, on this scan. |
+| `page` | `'plot' \| 'images'` | no | 'plot' | Which page draws it: 'plot' (the XY plot or the 2-D map, as the set's own view says) or 'images' (the image strip's grid). |
+
 ## `analysis_recipe`
 
 Tier: `operator` · File: `scan_analysis_configs/analyzers/**/<name>.yaml`
@@ -1400,7 +1478,7 @@ One device's analysis: input, ordered steps, a measure, the draw, the summaries.
 | `measure` | `MeasureRef` | no | MeasureRef(kind='none') | What is measured on each processed frame. |
 | `scan` | `RecipeRuntime` | no | RecipeRuntime(priority=100, average_frames_first=False, save=True, workers=1) | How the recipe runs over a scan. |
 | `figure` | `FigureStyle` | no | FigureStyle(imshow={}, pcolormesh={}, plot={}, colorbar={}, axes={}, fig={}, overlays={}) | The per-frame draw, reused by every summary kind. |
-| `summaries` | `list[ImageGridSummary \| WaterfallSummary \| AverageSummary \| BandSummary \| ScalarFitSummary]` | no | empty | Scan-level figures, each a frozen kind with its own options; an empty list draws no summary. |
+| `summaries` | `list[ImageGridSummary \| WaterfallSummary \| AverageSummary \| BandSummary \| ScalarFitSummary \| FrogCompressorSummary \| FocalScanSummary]` | no | empty | Scan-level figures, each a frozen kind with its own options; an empty list draws no summary. |
 
 Example:
 
@@ -1480,7 +1558,7 @@ An input the source layer loads (or computes) before the run and binds by name.
 |---|---|---|---|---|
 | `path` | `str (optional)` | no | None | File to load ('{scan_dir}' stands for the device's data directory under the scan). |
 | `from_scan` | `ScanStatistic (optional)` | no | None | Compute the frame from a scan's frames (a dark scan's mean, or this scan's median/percentile) instead of loading a file. |
-| `fallback_level` | `float (optional)` | no | None | When the file cannot be read, subtract this constant instead of the frame and warn; unset makes a failed read an error. Files only. |
+| `fallback_level` | `float (optional)` | no | None | When the file cannot be read, or no scan of a from_scan's scan_type is found, subtract this constant instead of the frame and warn; unset makes either an error. |
 | `table` | `str (optional)` | no | None | Tab-delimited table to read (a calibration survey), relative to the analysis-configs root or absolute; bound for a measure that names it as a table input, never as a frame. |
 
 ### ScanStatistic
@@ -1490,6 +1568,7 @@ A frame computed from a scan's own frames of this device, before the run.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `scan` | `int (optional)` | no | None | Scan number of the same day to take the frames from; unset takes them from the scan being analyzed. |
+| `scan_type` | `str (optional)` | no | None | Take the frames from the latest earlier scan of the same day stamped with this scan type (its file's stem, e.g. 'background'), instead of a fixed scan number. |
 | `statistic` | `'mean' \| 'median' \| 'percentile'` | no | 'mean' | Per-pixel statistic across the scan's frames. |
 | `percentile` | `float (optional)` | no | None | The percentile (0-100) when statistic is 'percentile'. |
 
@@ -1593,6 +1672,39 @@ A straight-line fit of measured scalars against the scan position.
 | `kind` | `'scalar_fit'` | no | 'scalar_fit' | Fit measured scalars against the scan position. |
 | `scalars` | `list[str]` | yes | — | Scalar keys to fit, bare as the measure emits them (e.g. kick_1); one fitted line each. |
 | `model` | `'linear'` | no | 'linear' | The fitted model: 'linear' (slope and intercept). |
+
+### FrogCompressorSummary
+
+A compressor scan's SHG-FROG traces fitted together with one model.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `kind` | `'frog_compressor'` | no | 'frog_compressor' | Fit a compressor scan's FROG traces with one grating-pair model. |
+| `stage_variable` | `str` | yes | — | The compressor stage's scan variable as the scan names it (e.g. STAGE-1BL-Compression Position.Axis 1); other scans skip the fit. |
+| `stage_scale` | `float` | no | 1.0 | Millimetres of stage per unit of the scan variable. |
+| `spectrum` | `str` | yes | — | Input key of the measured fundamental spectrum (a table with columns wavelength_nm and intensity): the model's amplitude. |
+| `groove_density_per_mm` | `float` | yes | — | Groove density of both gratings, lines per mm. |
+| `alpha_deg` | `float` | yes | — | Incidence angle on the first grating from its normal, degrees. |
+| `separation_m` | `float` | yes | — | Perpendicular grating separation at the nulled stage reading, m. |
+| `design_wavelength_nm` | `float` | yes | — | Wavelength the slant path is referenced to (the design point), nm. |
+| `passes` | `int` | no | 2 | Passes through the grating pair. |
+| `beta_offset_deg` | `float` | yes | — | Angle such that the separation moves cos(alpha_deg - beta_offset_deg) per unit stage travel (the stage's angle to the grating normal), degrees. |
+| `stage_shortens_separation` | `bool` | no | True | Whether a larger stage reading shortens the grating separation. |
+| `max_order` | `int` | no | 4 | Highest order of the shared input phase left free (from the third); higher orders lower the error but move the stage reading. |
+| `min_positions` | `int` | no | 3 | Fewest distinct stage positions with a trace before the fit runs. |
+
+### FocalScanSummary
+
+A focal scan: the peak against the position with a fit, the spot at the peak and at half of it, the widths.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `kind` | `'focal_scan'` | no | 'focal_scan' | Peak versus position with a fit, the spots at peak and half peak, the widths. |
+| `peak` | `str` | no | 'peak_counts' | Scalar key of the peak signal that locates the focus. |
+| `fit` | `'supergaussian' \| 'gaussian'` | no | 'supergaussian' | Curve fitted to the peak against the position. |
+| `level` | `float` | no | 0.5 | The side images are where the fitted peak falls to this fraction of its maximum. |
+| `widths` | `str` | no | 'core_2sigma' | Prefix of the width scalars to plot: '<prefix>_x', '_y', '_x45' and '_y45' (core_2sigma, or full_2sigma for the halo-inclusive widths). |
+| `width_unit` | `str` | no | 'µm' | Unit of the widths, for the axis label. |
 
 ## `analysis_group`
 

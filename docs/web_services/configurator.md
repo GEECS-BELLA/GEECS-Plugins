@@ -73,7 +73,9 @@ typed by name. The YAML of the recipe as edited is shown beside the form.
 
 **Whether it took effect** is on the **Log** page. A commit is not the same
 as applied: the worker reopens its environment when the queue is idle and
-empty, the archiver re-onboards, and a restart is handed to the maintainer.
+empty, the archiver re-onboards, and a gateway restart
+is left to a person: the scanner's **Refresh devices…** with its gateway box
+ticked, or the maintainer.
 Each row says which.
 
 ## New, copy and delete
@@ -84,6 +86,12 @@ Each row says which.
   processing steps, and the standard measure for those frames. Nothing is
   written until you Save. A name another recipe or job already
   uses, anywhere in the analyzers tree, is refused.
+- **New optimizer config…** asks only for a name: it goes in the selected
+  experiment's `optimizer_configs/` folder, and is refused for an
+  experiment this box does not own. It opens on a placeholder (a `Device:Variable` from 0 to
+  1, its own reading as the objective, the random generator): replace the
+  variable, the measurement and the generator before you Save, since the
+  worker refuses a device it does not know when the optimizer runs.
 - **Save as a copy** writes the form as a new file beside the original,
   under a new name.
 - **Delete…** first checks whether another document names this one. If one

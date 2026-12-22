@@ -21,6 +21,8 @@ from typing import TYPE_CHECKING, Iterable, Literal, Optional, Sequence, Tuple
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import pandas as pd
 
+    from geecs_data_utils.scan_conditions import ScanCondition
+
 AggT = Literal["mean", "median"]
 ErrT = Literal["std", "stderr", "mad", "iqr", "percentile"]
 DropT = Literal["any", "all"]
@@ -76,6 +78,10 @@ class BinningConfig:
         Explicit edges for ``pd.cut``.
     bin_width
         Uniform width; edges built from the data range (or `origin`).
+    bin_count
+        That many equal-width bins over the data range (from `origin`
+        when given), the lowest value in the first bin; one bin when every
+        value is the same.
     quantile_bins
         e.g. 10 → deciles via ``pd.qcut``.
     right
@@ -100,6 +106,7 @@ class BinningConfig:
     # numeric binning options
     bin_edges: Optional[Sequence[float]] = None
     bin_width: Optional[float] = None
+    bin_count: Optional[int] = None
     quantile_bins: Optional[int] = None
     right: bool = True
     label: Literal["interval", "left", "center", "right"] = "center"
@@ -126,6 +133,57 @@ class BinnedFrame:
 
     frame: "pd.DataFrame"
     counts: "pd.Series" = field(repr=False)
+
+
+#: :func:`_numeric_bins`' answer for a width, count or quantiles over no finite value.
+_NO_VALUES = object()
+
+
+def _numeric_bins(s: "pd.Series", cfg: BinningConfig) -> object:
+    """*s* cut per the config's numeric mode, with its edges; ``None`` for identity binning.
+
+    Explicit edges, then a width, then a count of equal-width bins, then
+    quantiles. A width, a count and quantiles span the finite values: an
+    infinite one is left unlabelled like a NaN, and with no finite value
+    at all the answer is :data:`_NO_VALUES`. The edges returned (``None``
+    for explicit edges, which are the config's own) are the bins' true
+    ones: ``pd.cut``'s ``include_lowest`` lowers the first category's
+    left edge a little, which a centre label must not show.
+    """
+    import numpy as np
+    import pandas as pd
+
+    if cfg.bin_edges is not None:
+        return pd.cut(s, bins=list(cfg.bin_edges), right=cfg.right), None
+    if cfg.bin_width is None and cfg.bin_count is None and cfg.quantile_bins is None:
+        return None
+    values = s.astype(float)
+    finite = values.where(np.isfinite(values))
+    if finite.isna().all():
+        return _NO_VALUES
+    if (
+        cfg.quantile_bins is not None
+        and cfg.bin_width is None
+        and cfg.bin_count is None
+    ):
+        bins, edges = pd.qcut(
+            finite, q=max(1, int(cfg.quantile_bins)), duplicates="drop", retbins=True
+        )
+        return bins, edges
+    vmin = finite.min() if cfg.origin is None else cfg.origin
+    vmax = finite.max()
+    if vmax < vmin:
+        vmin, vmax = vmax, vmin
+    if cfg.bin_width is not None:
+        n = int(np.ceil((vmax - vmin) / float(cfg.bin_width))) or 1
+        edges = vmin + np.arange(n + 1, dtype=float) * float(cfg.bin_width)
+    else:
+        count = max(1, int(cfg.bin_count))
+        if vmax == vmin:  # one value: one bin centred on it
+            vmin, vmax, count = vmin - 0.5, vmax + 0.5, 1
+        edges = np.linspace(float(vmin), float(vmax), count + 1)
+    bins = pd.cut(finite, bins=edges, right=cfg.right, include_lowest=True)
+    return bins, edges
 
 
 def compute_bin_key(
@@ -166,33 +224,32 @@ def compute_bin_key(
     if not pd.api.types.is_numeric_dtype(s):
         return s, src
 
-    if cfg.bin_edges is not None:
-        bins = pd.cut(s, bins=list(cfg.bin_edges), right=cfg.right)
-    elif cfg.bin_width is not None:
-        vmin = s.min() if cfg.origin is None else cfg.origin
-        vmax = s.max()
-        if vmax < vmin:
-            vmin, vmax = vmax, vmin
-        n = int(np.ceil((vmax - vmin) / float(cfg.bin_width))) or 1
-        edges = vmin + np.arange(n + 1, dtype=float) * float(cfg.bin_width)
-        bins = pd.cut(s, bins=edges, right=cfg.right, include_lowest=True)
-    elif cfg.quantile_bins is not None:
-        bins = pd.qcut(s, q=max(1, int(cfg.quantile_bins)), duplicates="drop")
-    else:
+    found = _numeric_bins(s, cfg)
+    if found is None:
         return s, src
+    if found is _NO_VALUES:
+        return pd.Series(np.nan, index=s.index), f"{src} (binned)"
+    bins, edges = found
 
     if cfg.label == "interval":
         labels = bins.astype(str)
     else:
-        left = bins.cat.categories.left.values
-        right = bins.cat.categories.right.values
+        if edges is None:
+            left = np.asarray(bins.cat.categories.left, dtype=float)
+            right = np.asarray(bins.cat.categories.right, dtype=float)
+        else:
+            left, right = np.asarray(edges[:-1], float), np.asarray(edges[1:], float)
         if cfg.label == "left":
             label_vals = left
         elif cfg.label == "right":
             label_vals = right
         else:  # "center"
             label_vals = (left + right) / 2.0
-        labels = bins.map(dict(zip(bins.cat.categories, label_vals)))
+        codes = bins.cat.codes.to_numpy()
+        picked = np.full(len(codes), np.nan)
+        ok = codes >= 0
+        picked[ok] = label_vals[codes[ok]]
+        labels = pd.Series(picked, index=s.index)
     return labels, f"{src} (binned)"
 
 
@@ -454,5 +511,36 @@ def summarize_columns(
             float(row[("__value__", "err_low")]),
             float(row[("__value__", "err_high")]),
             count,
+        )
+    return out
+
+
+def summarize_words(
+    frame: "pd.DataFrame", columns: Iterable[str]
+) -> dict[str, "ScanCondition"]:
+    """Each of *columns* that holds words, over all of *frame*'s rows.
+
+    The words are :func:`geecs_data_utils.tiled_schema.word_cells`';
+    each column's tally is a :class:`~geecs_data_utils.scan_conditions.ScanCondition`
+    (the condition strip's own type, so ``label``, ``mixed`` and
+    ``detail`` read the same): ``counts`` from the most common word to
+    the least, ties in the order the words first appear, and ``unknown``
+    the rows with no word. A column *frame* lacks, or one of numbers
+    (:func:`summarize_columns`' job), is left out of the result. Decide a
+    column's kind on the whole scan before passing a subset of its rows:
+    a numeric column's stray text cell is noise, not a word.
+    """
+    from geecs_data_utils.scan_conditions import ScanCondition
+    from geecs_data_utils.tiled_schema import word_cells
+
+    out: dict[str, ScanCondition] = {}
+    for column in columns:
+        words = word_cells(frame, column)
+        if words is None:
+            continue
+        counts = words.value_counts(sort=False)  # first-appearance order
+        ordered = sorted(counts.items(), key=lambda item: -item[1])  # stable
+        out[column] = ScanCondition(
+            column, {str(w): int(n) for w, n in ordered}, len(frame) - len(words)
         )
     return out

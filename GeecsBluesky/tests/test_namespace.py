@@ -975,3 +975,15 @@ def test_unhonoured_kind_motor_targets_are_warned_about(caplog) -> None:
 def test_catalog_kind_setpoint_never_downgrades_a_db_motor() -> None:
     ns = GeecsNamespace(_magnet_roster(), file_plugin_hosts=None, motor_targets=set())
     assert isinstance(ns.variable("U_S1H", "Current"), CaMotor)
+
+
+def test_column_aliases_are_the_dbs_by_header() -> None:
+    roster = DeviceRoster(
+        experiment="X",
+        variables={
+            "CAM-A": [{**row("MaxCounts"), "alias": " HPDmodeMaxCounts "}],
+            "STAGE": [{**row("position", settable=True), "alias": ""}, row("speed")],
+        },
+    )
+    ns = GeecsNamespace(roster, file_plugin_hosts=set())
+    assert ns.column_aliases() == {"CAM-A MaxCounts": "HPDmodeMaxCounts"}

@@ -25,8 +25,9 @@ MEASURES = [item.spec for item in measure_definitions()]
 
 def _option_variants(spec):
     """The spec at its defaults, plus once per boolean option switched on,
-    once per optional name set (magspec_columns' ``current_column``) and
-    once per optional block of parameters given (beam's ``expect``).
+    once per optional name set (magspec_columns' ``current_column``,
+    ``frog_ptycho``'s ``transfer``) and once per optional block of
+    parameters given (beam's ``expect``).
 
     ``model_construct`` skips validation so a spec with a required field
     (haso's ``sensor_config``) still lists its keys.
