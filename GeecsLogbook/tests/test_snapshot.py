@@ -84,7 +84,13 @@ def _page(share: Path, day: date = DAY) -> str:
 class TestTheSnapshotRoute:
     """``?snapshot=1`` draws the page with nothing that writes or asks."""
 
-    def test_the_write_and_live_parts_are_gone(self, app: TestClient) -> None:
+    def test_the_write_and_live_parts_are_gone(
+        self, app: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The page switcher's links are front-door addresses the share's
+        # readers cannot reach: the live page has them, the copy does not.
+        monkeypatch.setenv("GEECS_SURFACES", "Portal=https://door.example/portal")
+        assert "geecs-surfaces" in app.get(f"/day/{DAY}").text
         _note(app)
         page = app.get(f"/day/{DAY}?snapshot=1").text
         for gone in (
@@ -97,6 +103,7 @@ class TestTheSnapshotRoute:
             'id="live-status"',
             "data-edit=",
             "Ops book",
+            "geecs-surfaces",
         ):
             assert gone not in page, gone
         assert 'id="snapshot-note"' in page

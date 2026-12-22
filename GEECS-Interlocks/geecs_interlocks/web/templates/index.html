@@ -59,6 +59,7 @@
 <header class="topbar">
   <div class="topbar-in">
     <span class="brand">Interlocks <span class="sub">{{ experiment }}{% if configuration %} · {{ configuration }}{% endif %}</span></span>
+    {{ surface_menu() }}
     <span class="spacer"></span>
     <label class="who">operator <input id="operator" placeholder="your name" aria-label="Operator name"></label>
     <a class="btn ghost sm" href="https://geecs-plugins.readthedocs.io/en/latest/web_services/interlocks/" target="_blank" rel="noopener" title="How to use the interlocks (opens the docs)">Docs</a>

@@ -219,6 +219,8 @@
       <strong>Scan Log</strong>
       <span class="sub">{{ experiment }}</span>
     </div>
+    {# The share's copy is read by people who cannot reach the services. #}
+    {% if not snapshot %}{{ surface_menu() }}{% endif %}
     <div data-theme-picker></div>
     <div data-density-picker></div>
     {% if snapshot %}

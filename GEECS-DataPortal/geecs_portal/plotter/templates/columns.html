@@ -21,6 +21,7 @@
   <div class="topbar-in">
     {% if in_portal %}<a class="brand" href="{{ portal_root }}/">GEECS Data Portal <span class="sub">scan browser</span></a>
     {% else %}<span class="brand">Plotter{% if experiment %} <span class="sub">{{ experiment }}</span>{% endif %}</span>{% endif %}
+    {{ surface_menu() }}
     <div data-density-picker></div>
     <div data-theme-picker></div>
   </div>
