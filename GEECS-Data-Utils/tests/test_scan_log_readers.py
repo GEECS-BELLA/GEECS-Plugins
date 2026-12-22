@@ -84,6 +84,21 @@ def test_columns_are_matched_bare_or_aliased() -> None:
     assert sfile_column("U_S1H Curr", header) is None
 
 
+def test_an_aliased_request_finds_the_same_variable_whatever_its_alias() -> None:
+    assert sfile_column("U_S1H Current Alias:S1H", ["U_S1H Current"]) == "U_S1H Current"
+    renamed = ["U_S1H Current Alias:New name"]
+    assert sfile_column("U_S1H Current Alias:S1H", renamed) == renamed[0]
+    assert sfile_column("U_S1H Curr Alias:S1H", renamed) is None
+
+
+def test_two_columns_of_one_variable_give_the_exact_one_else_the_first() -> None:
+    header = ["U_A x Alias:One", "U_A x Alias:Two", "U_B y Alias:B", "U_B y"]
+    assert sfile_column("U_A x Alias:Two", header) == "U_A x Alias:Two"
+    assert sfile_column("U_A x", header) == "U_A x Alias:One"
+    assert sfile_column("U_A x Alias:Old", header) == "U_A x Alias:One"
+    assert sfile_column("U_B y", header) == "U_B y"
+
+
 def test_a_column_alias_is_the_text_after_the_separator() -> None:
     assert (
         column_alias("DDG-AA-ShotCntrl Delay.Ch C Alias:JetDelay (s)") == "JetDelay (s)"

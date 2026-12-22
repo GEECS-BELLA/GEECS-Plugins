@@ -14,6 +14,7 @@ from datetime import date
 from typing import Optional
 
 from geecs_data_utils.data.row_filters import RowFilters
+from geecs_data_utils.data.sfile import sfile_column
 from geecs_data_utils.scan_grid import GridConfig, grid_axes
 from geecs_data_utils.tiled_catalog import RunDetail
 
@@ -32,7 +33,7 @@ def columns(
 ) -> tuple[str, str, str]:
     """The map's scalar, X axis and Y axis for the open scan.
 
-    A saved pick this scan has is used; otherwise the scalar is
+    A saved pick this scan has, with or without its alias suffix, is used; otherwise the scalar is
     *y_default* (the XY plot's Y1) and the axes are the scan's variables
     (``grid_axes``: of two, the last one across and the first one up, as
     the Grid tab drew them). A scan read from its folder names one
@@ -58,7 +59,7 @@ def columns(
     axes = [a for a in grid_axes(picks, run.start_doc) if a in picks]
 
     def chosen(saved: Optional[str], default: str) -> str:
-        return saved if saved in picks else default
+        return sfile_column(saved or "", picks) or default
 
     x_default = axes[-1] if axes else ""
     y_axis_default = axes[0] if len(axes) >= 2 else ""

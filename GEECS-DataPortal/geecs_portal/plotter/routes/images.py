@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse, Response
 from geecs_analysis.image_prep import HIT_FILTERS, ImagePrep
 from geecs_data_utils.data.binning import BinningConfig
 from geecs_data_utils.data.scan_merge import SCAN_BIN_COLUMN
+from geecs_data_utils.data.sfile import sfile_column
 from geecs_data_utils.io.display_png import colour_bar_png, safe_cmap, to_display_png
 from pydantic import BaseModel
 
@@ -311,11 +312,8 @@ def strip_tiles(
         x = strip_axis(run, frame)[0]
     shown_x = x and not (binning is not None and binning.bin_col == x)
     values = scans.plot_series(frame, [x])[x] if shown_x else None
-    by = (
-        scans.plot_series(frame, [pick_by])[pick_by]
-        if strip == "pick" and pick_by in frame.columns
-        else None
-    )
+    picker = sfile_column(pick_by, list(frame.columns)) if strip == "pick" else None
+    by = scans.plot_series(frame, [picker])[picker] if picker else None
     keep = keep_rows(frame, filters)
     many = source if isinstance(source, images.ScanSet) else None
     try:

@@ -12,12 +12,14 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from geecs_portal.plotter import figures
+from geecs_portal.plotter import figures, maps
+from geecs_schemas.plot_settings import PlotterSettings
 from tests.plotter.conftest import SCAN_VARIABLE, post, write_scan
 
 HEIGHT = "U_Jet Height"
@@ -309,3 +311,12 @@ assert.deepEqual([saved.error, saved.lower, saved.upper], ["iqr", 0.25, 0.75]);
 assert.equal(submits, 1);
 """,
     )
+
+
+def test_a_saved_map_pick_finds_its_column_with_or_without_the_alias() -> None:
+    run = SimpleNamespace(start_doc={})
+    settings = PlotterSettings(
+        map_value="U_A v", map_x="U_B x Alias:Old", map_y="U_C y Alias:Y"
+    )
+    picks = ["U_A v Alias:V", "U_B x Alias:New", "U_C y"]
+    assert maps.columns(run, picks, settings, "") == tuple(picks)

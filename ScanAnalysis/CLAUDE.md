@@ -171,8 +171,9 @@ is rerun (redo) once its producer has finished.
 `core_scan.prepare_scan` snapshots config, rows, source, recipe and scalar naming
 for one explicit run. A measure that reads a recorded column per shot
 (`pipeline.shot_scalar_columns`: the magspec field) gets its finite cells on
-each shot's `ShotMeta.scalars` (`shot_metadata`; a NaN or absent cell is
-left out, so the measure's fallback applies), passed to `run_units` as
+each shot's `ShotMeta.scalars` (`shot_metadata`; the column is found with or
+without its alias suffix, `sfile_column`, and keyed by the recipe's name; a
+NaN or absent cell is left out, so the measure's fallback applies), passed to `run_units` as
 `shot_metadata`. Table inputs (`recipe.tables`) are read in
 `core_inputs.prepare_recipe`, a relative path against
 `config_roots.scan_analysis_config`; an unreadable table fails the run.

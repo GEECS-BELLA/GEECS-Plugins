@@ -435,3 +435,12 @@ def test_on_a_secure_page_the_help_blames_the_browser_not_the_address() -> None:
     shown = _help_shown("http://127.0.0.1:8200", FIREFOX, secure=True)
     assert "This browser cannot put pictures on the clipboard" in shown["text"]
     assert "127.0.0.1:8200" not in shown["text"] and "flags" not in shown["text"]
+
+
+def test_a_saved_pick_finds_its_column_with_or_without_the_alias(
+    client: TestClient,
+) -> None:
+    plain = ALIASED.split(" Alias:")[0]
+    page = post(client, scan=1, x=f"{SCAN_VARIABLE} Alias:Jet", xauto="false", y=plain)
+    assert f'<option value="{SCAN_VARIABLE}" selected>' in page
+    assert f'<option value="{ALIASED}" selected>' in page

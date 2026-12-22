@@ -30,6 +30,7 @@ draws it.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import Optional, Sequence
 from urllib.parse import urlencode
@@ -45,6 +46,7 @@ from geecs_data_utils.data.scan_merge import (
     default_bin_tolerance,
     merge_scan_frames,
 )
+from geecs_data_utils.data.sfile import sfile_column
 from geecs_data_utils.tiled_catalog import RunDetail
 
 from geecs_portal import analysis, logbook_send as send_rules
@@ -608,7 +610,8 @@ def _fill(
     chosen_x = (
         analysis.default_x(run.start_doc, picks) if settings.x_auto or x is None else x
     )
-    page["x"] = chosen_x if chosen_x in picks else ""
+    # A saved pick is found with or without its alias suffix.
+    page["x"] = sfile_column(chosen_x, picks) or ""
     # Default Y: the first measurement, not the bookkeeping.
     others = [
         c
@@ -616,8 +619,8 @@ def _fill(
         if c not in {page["x"], *_BOOKKEEPING} and not c.endswith(" shot #")
     ]
     # A scan stopped before its first shot has no picks at all.
-    y = settings.y
-    page["y"] = y if y in picks else next(iter(others or picks), "")
+    y = sfile_column(settings.y or "", picks)
+    page["y"] = y or next(iter(others or picks), "")
     # Y2 and Y3, when the count shows them: the saved pick, else the next
     # measurements after Y. On a scan without a saved pick's column they
     # draw nothing, but the list still holds it ("kept"), so the next click
@@ -630,8 +633,8 @@ def _fill(
         if settings.y_count < n:
             continue
         picked = getattr(settings, key) or default
-        page[key] = picked if picked in picks else ""
-        page[f"{key}_kept"] = "" if picked in picks else picked
+        page[key] = sfile_column(picked, picks) or ""
+        page[f"{key}_kept"] = "" if page[key] else picked
     # The drawn Y slots (0-2: the display drawer's colour per slot) and
     # the logbook caption: what the plot shows, as the panel heads it.
     shown = [(0, page["y"]), (1, page["y2"]), (2, page["y3"])]
@@ -690,7 +693,7 @@ def _fill_map(
         ("mapx", settings.map_x),
         ("mapy", settings.map_y),
     ):
-        page[f"{key}_saved"] = saved if saved in picks else ""
+        page[f"{key}_saved"] = sfile_column(saved or "", picks) or ""
     page["map_url"] = "api/map?" + urlencode(
         {
             "day": page["day"].isoformat(),
@@ -772,7 +775,10 @@ def _fill_images(
     page["strip_x"] = page["xnames"].get(x, x) if x else ""
     # The Plot page's bins (⚙ bins), when the viewer bins by a column of
     # theirs (X, or another): they replace Bin # on the strip too.
-    page["binning"] = binning = strip_binning(settings.bin_config, x)
+    binning = strip_binning(settings.bin_config, x)
+    if binning and (column := sfile_column(binning.bin_col, page["columns"])):
+        binning = replace(binning, bin_col=column)
+    page["binning"] = binning
     page["binned_by"] = (
         "shot #"
         if binning and binning.bin_col == analysis.SHOT_COLUMN

@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 from geecs_data_utils.data.binning import BinningConfig, bin_rows
 from geecs_data_utils.data.row_filters import RowFilters, filter_mask
+from geecs_data_utils.data.sfile import sfile_column
 from geecs_analysis.image_prep import HIT_FILTERS, ImagePrep
 from geecs_analysis.steps.background_frame import BackgroundFrameSpec, background_frame
 from geecs_data_utils.frames import Frame
@@ -432,10 +433,11 @@ def missing_filter_columns(frame: pd.DataFrame, filters: str) -> list[str]:
     """
     if not filters:
         return []
+    header = list(frame.columns)
     missing: list[str] = []
     for group in _parsed_filters(filters).active_groups():
         for c in group.conditions:
-            if c.column not in frame.columns and c.column not in missing:
+            if sfile_column(c.column, header) is None and c.column not in missing:
                 missing.append(c.column)
     return missing
 
@@ -446,7 +448,8 @@ def shot_rows(frame: pd.DataFrame, filters: str) -> Optional[frozenset[int]]:
     *filters* is the set's ``shot_filters`` JSON (``RowFilters``), the
     same the Plot page draws with, so both pages keep the same shots. A
     condition on a column this scan lacks (:func:`missing_filter_columns`)
-    is left out; a group left with none is off.
+    is left out; a group left with none is off. A column is found with or
+    without its alias suffix (``sfile_column``).
 
     Raises
     ------
@@ -456,10 +459,15 @@ def shot_rows(frame: pd.DataFrame, filters: str) -> Optional[frozenset[int]]:
     if not filters:
         return None
     parsed = _parsed_filters(filters)
+    header = list(frame.columns)
     groups = [
         g.model_copy(
             update={
-                "conditions": [c for c in g.conditions if c.column in frame.columns]
+                "conditions": [
+                    c
+                    for c in g.conditions
+                    if sfile_column(c.column, header) is not None
+                ]
             }
         )
         for g in parsed.groups

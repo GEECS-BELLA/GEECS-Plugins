@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 from geecs_analysis.engine.stream import ShotGroup, UnitResult, run_units
 from geecs_analysis.pipeline import shot_scalar_columns
+from geecs_data_utils.data.sfile import sfile_column
 from geecs_data_utils.frames import ShotMeta
 from geecs_schemas.analysis import sfile_scalar_column
 
@@ -88,23 +89,29 @@ def shot_metadata(
 
     One ``ShotMeta`` per shot that has at least one finite value among
     ``columns``, carrying those values on ``scalars``; the identity is the
-    one the runner gives every other shot (device, shot number). A missing
-    column or a NaN (or non-numeric) cell is left out, so the measure's own
+    one the runner gives every other shot (device, shot number). A column is
+    found with or without its alias suffix (``sfile_column``) and keyed by the
+    name asked for. A missing column or a NaN (or non-numeric) cell is left out, so the measure's own
     fallback applies to that shot.
     """
-    columns = [column for column in dict.fromkeys(columns) if column in rows]
-    if not columns:
+    header = list(rows.columns)
+    found = {
+        name: column
+        for name in columns
+        if (column := sfile_column(name, header)) is not None
+    }
+    if not found:
         return {}
     shots = [_integer(n, "Shotnumber", positive=True) for n in rows["Shotnumber"]]
     values = {
-        column: pd.to_numeric(rows[column], errors="coerce").to_numpy(np.float64)
-        for column in columns
+        name: pd.to_numeric(rows[column], errors="coerce").to_numpy(np.float64)
+        for name, column in found.items()
     }
     metadata = {}
     for index, number in enumerate(shots):
         scalars = {
-            column: float(cells[index])
-            for column, cells in values.items()
+            name: float(cells[index])
+            for name, cells in values.items()
             if np.isfinite(cells[index])
         }
         if scalars:

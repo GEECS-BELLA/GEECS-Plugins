@@ -161,7 +161,7 @@ def header_for_variable(variable: str) -> str:
     return f"{device} {name}" if name else variable
 
 
-#: What Master Control appends to an aliased variable's column name.
+#: What Master Control and the scanner append to an aliased variable's column name.
 ALIAS_SEPARATOR = " Alias:"
 
 
@@ -179,19 +179,18 @@ def column_alias(column: str) -> Optional[str]:
 
 
 def sfile_column(name: str, header: list[str]) -> Optional[str]:
-    """The column of *header* that records *name* (``"Device Variable"``), if any.
+    """The column of *header* that records the variable *name* names, if any.
 
-    Master Control writes a variable that has an alias as
-    ``Device Variable Alias:<alias>``; the scanner writes it bare.  Both are
-    the same variable.
+    A variable is written ``Device Variable``, or
+    ``Device Variable Alias:<alias>`` when the database gives it an alias, so
+    the two forms, and two different aliases, are the same variable.  The
+    exact name wins; else the first column equal to *name* once both lose
+    their alias suffix (:func:`plain_column`).
     """
     if name in header:
         return name
-    prefix = f"{name}{ALIAS_SEPARATOR}"
-    for column in header:
-        if column.startswith(prefix):
-            return column
-    return None
+    plain = plain_column(name)
+    return next((column for column in header if plain_column(column) == plain), None)
 
 
 def scan_data_txt_path_for(scan_folder: Path) -> Path:
