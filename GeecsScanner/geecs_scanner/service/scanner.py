@@ -1248,7 +1248,7 @@ class ScannerService:
                 if not ok:
                     if gateway_said:
                         message = f"{message}; {gateway_said}"
-                    raise ScannerError("manager_unreachable", f"the environment did not come up ready: {message} (it may still be opening; one left closed is the readiness unit's to reopen)")  # fmt: skip
+                    raise ScannerError("manager_unreachable", f"the environment did not come up ready: {message} (one still opening may yet come up; one left closed is the readiness unit's to reopen)")  # fmt: skip
                 after = self.client.status()
                 started = False
                 if after.items_in_queue:

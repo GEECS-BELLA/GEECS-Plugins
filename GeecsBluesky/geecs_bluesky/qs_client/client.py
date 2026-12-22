@@ -1028,9 +1028,12 @@ class ZmqQueueClient:
         try:
             request = ready.zmq_request(self._config.control_addr)
             ready.ensure_ready(request, timeout_s=timeout, log=logger.info)
-            ready.restore_lists(request)
         except ready.NotReady as exc:
             return False, str(exc)
+        try:
+            ready.restore_lists(request)
+        except ready.NotReady as exc:
+            return False, f"the environment is open, but its plan and device lists could not be loaded, so they may be the previous ones: {exc}"  # fmt: skip
         return True, "environment open: ready"
 
     def queue_start(self) -> tuple[bool, str]:

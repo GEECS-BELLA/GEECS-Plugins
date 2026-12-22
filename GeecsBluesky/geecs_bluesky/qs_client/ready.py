@@ -93,6 +93,9 @@ _RESTORE_STATES = _SETTLING_STATES
 #: the 2 s status-poll transport budget.
 RESTORE_TIMEOUT_S = 10.0
 
+#: How often :func:`restore_lists` asks before it gives up (a busy host can miss one budget).
+RESTORE_ATTEMPTS = 3
+
 #: ``request(method, params) -> (msg, err_msg)``: the manager transport.
 Request = Callable[[str, dict[str, Any] | None], tuple[dict[str, Any] | None, str]]
 
@@ -132,9 +135,17 @@ def restore_lists(request: Request) -> dict:
 
     The worker writes the file before it reads idle, so after an open it is
     always the new environment's, whatever became of the manager's own
-    download.
+    download.  Asked up to :data:`RESTORE_ATTEMPTS` times.
     """
-    return _call(request, "permissions_reload", {"restore_plans_devices": True})
+    attempt = 1
+    while True:
+        try:
+            return _call(request, "permissions_reload", {"restore_plans_devices": True})
+        except NotReady:
+            if attempt >= RESTORE_ATTEMPTS:
+                raise
+        attempt += 1
+        time.sleep(POLL_S)
 
 
 def _wait_for_manager(request: Request, deadline: float) -> dict:
