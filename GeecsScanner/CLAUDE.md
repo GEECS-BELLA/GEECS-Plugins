@@ -311,8 +311,9 @@ deploy/           the unit template + DEPLOYMENT.md
   (`GET /api/interlocks`, read from its `GET /api/configs`; `failed` when
   it does not answer, never a 500). The page reads it at load, when the
   choice is opened, after its own switch, and every 10 s while the tab is
-  visible, the choice has no focus and no switch is being confirmed or
-  sent. Picking another asks to confirm and
+  visible and no switch is being confirmed or sent (focus on the choice
+  does not hold it off: it keeps focus after a switch). Picking another
+  asks to confirm and
   then switches the server at once (`POST /api/interlocks`
   `{configuration, operator}` → `switch_interlocks`: the server's listing
   read before the lock, then the idle check and the server's

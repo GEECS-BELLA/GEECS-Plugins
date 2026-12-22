@@ -294,7 +294,8 @@ def _page(steps: str) -> dict:
 
 
 def test_an_open_page_follows_a_switch_made_elsewhere() -> None:
-    out = _page("""server.running = "gas_jet"; await pass(10000);
+    # the choice still has focus, as it does after this page's own switch
+    out = _page("""document.activeElement = $("interlocks"); server.running = "gas_jet"; await pass(10000);
         console.log(JSON.stringify({value: $("interlocks").value, hint: $("interlocks-hint").textContent}));""")
     assert out == {"value": "gas_jet", "hint": "running: gas_jet"}
 

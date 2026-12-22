@@ -220,9 +220,9 @@
       $("interlocks-hint").textContent = "interlocks: " + e.message;
     }).finally(function () { ILK.out--; });
   }
-  // Never while the choice has focus: a redraw can move a list the operator has open.
+  // Focus does not hold a tick off: the choice keeps focus after a switch, and that page must not go stale.
   function tickInterlocks() {
-    if (!document.hidden && !ILK.off && !ILK.out && ILK.asking === null && document.activeElement !== $("interlocks")) refreshInterlocks();
+    if (!document.hidden && !ILK.off && !ILK.out && ILK.asking === null) refreshInterlocks();
   }
   $("interlocks").addEventListener("focus", refreshInterlocks);
   $("interlocks").addEventListener("mousedown", function () { if (document.activeElement === $("interlocks")) refreshInterlocks(); });
