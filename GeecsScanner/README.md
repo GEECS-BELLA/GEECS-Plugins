@@ -14,8 +14,8 @@ Developer context: `CLAUDE.md`. The plans it submits:
 
 - **`geecs_scanner.service`** — pure Python over the injected client and
   configs resolver. `ScannerService` answers status, queue, history, config
-  listings, the scan-variable catalog (pseudo entries scannable, as
-  namespace nouns), preflight, submit (every preflight question acknowledged, the
+  listings, the scan-variable catalog (each entry judged scannable against
+  the worker's tree), preflight, submit (every preflight question acknowledged, the
   `SubmissionRecord` stamped into the run metadata), pause/resume/stop,
   clear. `StreamCache` consumes the worker's pickled document stream and the
   manager's console text; the progress picture is `geecs_bluesky.qs_client.progress`,

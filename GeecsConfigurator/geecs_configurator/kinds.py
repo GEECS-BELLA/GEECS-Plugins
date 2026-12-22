@@ -70,6 +70,7 @@ CONSUMERS: dict[str, list[Consumer]] = {
     "operator_policy": [_c("Canopy's GEECS module", "per request, short cache")],
     "screen": [_c("Control Room", _PER_REQUEST)],
     "home_layout": [_c("Control Room", _PER_REQUEST)],
+    "camera_panel": [_c("Control Room", _PER_REQUEST)],
     "plot_settings": [
         _c(
             "Data Portal (Plot and Images pages)",

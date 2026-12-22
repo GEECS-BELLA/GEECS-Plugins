@@ -171,8 +171,7 @@ async def list_scan_configs(kind: str, name: Optional[str] = None) -> str:
     ``setups``, ``optimizer_configs`` → the names (+ ``unavailable`` with
     reasons).  With ``name`` on ``presets``, the preset document itself.
     ``devices`` → the scanner page's add-device list, the names a preset's
-    ``devices[].device`` takes (a pseudo scan variable can appear there
-    too: it belongs in the plan, not in ``devices``).  Names must come
+    ``devices[].device`` takes.  Names must come
     from here — never invent one; a plan's scan variable may also be a
     ``Device:Variable`` pair.
     """
@@ -668,7 +667,7 @@ async def _readback_target(
     The scanner's readback route takes only the canonical form (never
     the dotted ``reference`` the move reply carries): a ``Device:Variable``
     is read as given; a catalog name through the scan-variable listing's
-    ``target``; a bare device or a pseudo (no single target) has none.
+    ``target``; a bare device has none.
     """
     if ":" in variable:
         return variable, ""
@@ -682,7 +681,7 @@ async def _readback_target(
                 return target, ""
             return (
                 None,
-                f"{variable!r} is a {row.get('kind', 'pseudo')} entry with no single target to read back",
+                f"{variable!r} has no Device:Variable target to read back",
             )
     return (
         None,
@@ -801,6 +800,6 @@ async def move(
     limits are the DB's, enforced on the setpoint by the gateway.  Refused
     (``policy_refusal``) while a plan runs or anything waits.  With
     ``wait`` the call returns once the item finished, with the readback
-    (``null`` + ``readback_detail`` for a pseudo or bare device).
+    (``null`` + ``readback_detail`` for a bare device).
     """
     return await guard.run_async(_move, variable, value, operator, wait, timeout_s)

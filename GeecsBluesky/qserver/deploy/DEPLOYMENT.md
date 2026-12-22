@@ -490,5 +490,4 @@ empty. An unmigrated legacy corpus therefore offers no broken choices.
 beam, 5 shots × 10 iterations; require five valid frames per iteration,
 compare the objective with saved PNGs after the run, and record RSS before
 and after. Finally submit TopViewMax from the scanner, observe live iteration
-and best values, and exercise Set to best once while idle. Relative-pseudo
-acceptance must show restoration followed by the explicit physical best move.
+and best values, and exercise Set to best once while idle.

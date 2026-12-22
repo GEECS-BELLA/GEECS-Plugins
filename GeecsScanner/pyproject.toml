@@ -20,7 +20,7 @@ psutil = ">=6,<8"
 # package import is light — the heavy stacks load when verbs run.
 geecs-bluesky = { path = "../GeecsBluesky", develop = true, extras = ["qs-client", "ca"] }
 # The Preset (the one submission document), ScanVariables (the catalog the
-# variable picker lists, pseudo entries included), SubmissionRecord.
+# variable picker lists), SubmissionRecord.
 geecs-schemas = { path = "../GEECS-Schemas", develop = true }
 # GeecsDb (the movable panel's settables list, alias-first) and pv_naming
 # (the readback PV) — declared directly rather than ridden as a transitive

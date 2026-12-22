@@ -28,6 +28,7 @@ from geecs_schemas.derived_channels import (
     DERIVED_CHANNELS_FILENAME,
     GATEWAY_CONFIG_FOLDER,
 )
+from geecs_schemas.camera_panel import CAMERA_PANELS_FOLDER
 from geecs_schemas.epics import NATIVE_DEVICES_FILENAME
 from geecs_schemas.epics.operations import OPERATOR_POLICY_FILENAME
 from geecs_schemas.epics.panel_devices import PANEL_DEVICES_FILENAME
@@ -174,6 +175,7 @@ KIND_STORAGE: dict[str, KindStorage] = {
     "operator_policy": _experiment("", OPERATOR_POLICY_FILENAME),
     "screen": _experiment(SCREENS_DIRNAME),
     "home_layout": _experiment("", HOME_LAYOUT_FILENAME),
+    "camera_panel": _experiment(CAMERA_PANELS_FOLDER),
     "plot_settings": _experiment(PLOT_SETTINGS_FOLDER),
     "column_descriptions": _experiment("", COLUMN_DESCRIPTIONS_FILENAME),
     "scan_type": _experiment(SCAN_TYPES_FOLDER),
