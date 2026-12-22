@@ -44,7 +44,7 @@ class InterlockServer(Protocol):
     enabled: bool
 
     def configs(self) -> InterlockConfigs:
-        """The running and saved configurations; ``peer_unreachable`` when the server does not answer."""
+        """The running and saved configurations; ``peer_unreachable`` when the server does not answer, ``policy_refusal`` when it serves another experiment."""
         ...
 
     def switch(self, name: str, *, operator: str) -> str:
@@ -73,12 +73,18 @@ _NOT_CONFIGURED = (
 
 
 class HttpInterlockServer:
-    """The interlock server's HTTP API.
+    """The interlock server's HTTP API, for a server of this scanner's experiment.
+
+    A server that names another experiment is neither listed nor switched;
+    one that names none (an older server, or one started on a bare file)
+    cannot be told apart and is used as it is.
 
     Parameters
     ----------
     base_url : str
         The server as this process reaches it (``http://127.0.0.1:8600``).
+    experiment : str
+        This scanner's experiment; a server naming another is refused.
     timeout : float, optional
         Seconds per request.
     send : callable, optional
@@ -87,8 +93,9 @@ class HttpInterlockServer:
 
     enabled = True
 
-    def __init__(self, base_url: str, *, timeout: float = TIMEOUT_S, send: Optional[Send] = None):  # fmt: skip
+    def __init__(self, base_url: str, *, experiment: str, timeout: float = TIMEOUT_S, send: Optional[Send] = None):  # fmt: skip
         self.base_url = base_url.rstrip("/")
+        self.experiment = experiment
         self.timeout = timeout
         self._send: Send = send or self._urllib
 
@@ -114,10 +121,18 @@ class HttpInterlockServer:
             return status, raw.decode("utf-8", errors="replace")[:200]
 
     def configs(self) -> InterlockConfigs:
-        """``GET /api/configs``: ``{"running": name | null, "saved": [names]}``."""
+        """``GET /api/configs``: ``{"experiment": name | null, "running": name | null, "saved": [names]}``."""
         status, payload = self._call("GET", "configs")
         if status != 200 or not isinstance(payload, dict):
             raise ScannerError("peer_unreachable", f"the interlock server's configuration list answered {status}: {_message(payload)}")  # fmt: skip
+        served = payload.get("experiment")
+        if served and served != self.experiment:
+            raise ScannerError(
+                "policy_refusal",
+                f"the interlock server at {self.base_url} serves experiment {served!r}, "
+                f"not {self.experiment!r}: set this scanner's --interlocks-url "
+                "to its own experiment's interlock server, or leave it out",
+            )
         running = payload.get("running")
         saved = payload.get("saved") or []
         return InterlockConfigs(
@@ -126,7 +141,12 @@ class HttpInterlockServer:
         )
 
     def switch(self, name: str, *, operator: str) -> str:
-        """``POST /api/reload`` with the operator: 200 switched, 409 refused (the old interlocks kept)."""
+        """``POST /api/reload`` with the operator: 200 switched, 409 refused (the old interlocks kept).
+
+        The server is asked whose it is first, on every switch: another
+        experiment's is never sent the reload.
+        """
+        self.configs()
         status, payload = self._call("POST", "reload", {"operator": operator, "config": name})  # fmt: skip
         message = _message(payload)
         if status == 200 and isinstance(payload, dict) and payload.get("ok"):

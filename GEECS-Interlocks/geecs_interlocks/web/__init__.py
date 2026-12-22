@@ -20,7 +20,8 @@ Routes (JSON for the browser only — every file this package writes is YAML):
     Arm the settings checks (of one interlock, when named): ``Monitor.arm``.
 ``GET /api/configs``
     The configuration running now and the ones saved beside it
-    (``{"running", "saved"}``), for a client that offers a switch.
+    (``{"experiment", "running", "saved"}``), for a client that offers a
+    switch; ``experiment`` is null for a server started on a bare file.
 
 ``POST /api/reload`` ``{"operator", "config"?}``
     Re-read the running configuration file (``Engine.reload``), or, with
@@ -90,8 +91,9 @@ class ActionIn(BaseModel):
 
 
 class ConfigsOut(BaseModel):
-    """The configuration running now (``None``: no file) and the ones saved beside it."""
+    """The experiment served (``None``: started on a bare file), the configuration running now (``None``: no file) and the ones saved beside it."""
 
+    experiment: str | None = None
     running: str | None
     saved: list[str] = Field(default_factory=list)
 
@@ -235,7 +237,7 @@ def create_app(engine: Engine, *, experiment: str | None = None) -> FastAPI:
     def info() -> dict[str, Any]:
         return info_json(engine, experiment)
 
-    _add_actions(app, engine)
+    _add_actions(app, engine, experiment)
     return app
 
 
@@ -327,7 +329,7 @@ def _json_only(request: Request) -> None:
         raise HTTPException(415, "send the action as application/json")
 
 
-def _add_actions(app: FastAPI, engine: Engine) -> None:
+def _add_actions(app: FastAPI, engine: Engine, experiment: str | None) -> None:
     json_only = [Depends(_json_only)]
 
     @app.post("/api/arm", response_model=ActionOut, dependencies=json_only)
@@ -346,7 +348,9 @@ def _add_actions(app: FastAPI, engine: Engine) -> None:
     @app.get("/api/configs", response_model=ConfigsOut)
     def configs() -> ConfigsOut:
         running = engine.path.stem if engine.path is not None else None
-        return ConfigsOut(running=running, saved=engine.configurations())
+        return ConfigsOut(
+            experiment=experiment, running=running, saved=engine.configurations()
+        )
 
     @app.post("/api/reload", response_model=ActionOut, dependencies=json_only)
     def reload(body: ActionIn) -> JSONResponse:

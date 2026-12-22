@@ -48,7 +48,7 @@ the code.
   (`{operator, config?}`: `Engine.reload` of the running file, or with
   `config` `Engine.switch` to a configuration saved beside it — a name
   `GET /api/configs` lists, never a path; the web scanner's interlock
-  dropdown sends it; a switch lasts until the next start, which runs the
+  dropdown sends it, and refuses a server whose `experiment` there is not its own; a switch lasts until the next start, which runs the
   `--config` file; the server checks nothing about scans, so the scanner's
   idle-only rule binds its own switches alone) refuse a blank operator (400), log the operator with the outcome, and
   answer the engine's own message (`ActionOut`: 200 done, 409 refused). The

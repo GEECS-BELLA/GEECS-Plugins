@@ -426,7 +426,10 @@ link, the top bar's page menu) carry the name.
 
 **A new experiment** behind a front door: `deploy/experiment.sh up` prints
 its two routes. Add them to the proxy, and the instance's scanner inherits
-the site's scanner flags.
+the site's scanner flags. An `--interlocks-url` among them is the main
+experiment's interlock server, which the instance's scanner refuses: give the
+instance its own `GEECS_SCANNER_EXTRA_ARGS`, naming its own server or none and
+repeating the site's other flags (the key replaces the site's whole value).
 
 ## Onboarding a second facility
 

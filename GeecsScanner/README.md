@@ -59,7 +59,7 @@ without a worker.
 | `GET /api/devices` | every device reference the manager resolves |
 | `POST /api/preflight` | validate + pre-check a preset; submits nothing |
 | `POST /api/submit` | `{preset, acknowledged[], operator, clear_pending, append}` → the queued item (`append`: behind a started queue only); records the interlock configuration the server runs as `md.geecs.interlocks` |
-| `GET /api/interlocks` | The interlock server's running and saved configurations (`enabled` false without `--interlocks-url`; `failed` when it does not answer) |
+| `GET /api/interlocks` | The interlock server's running and saved configurations (`enabled` false without `--interlocks-url`; `failed` when it does not answer or serves another experiment) |
 | `POST /api/interlocks` | `{configuration, operator}` → switch the interlock server now; idle-only (409 while a plan runs or anything waits), the operator required |
 | `POST /api/pause` · `/resume` · `/stop` · `/clear` | the verbs |
 | `POST /api/queue/start` | start a stopped queue: the waiting items run, front first |

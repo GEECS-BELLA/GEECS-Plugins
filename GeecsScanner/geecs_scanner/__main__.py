@@ -101,7 +101,9 @@ def build_service(
         presets=ConfiguratorPresets(configurator_url, experiment)
         if configurator_url
         else None,
-        interlocks=HttpInterlockServer(interlocks_url) if interlocks_url else None,
+        interlocks=HttpInterlockServer(interlocks_url, experiment=experiment)
+        if interlocks_url
+        else None,
         environment_stamp_path=stamp_path(),
         scan_types=LogbookScanTypes(
             logbook_url, experiment=experiment, identity=identity
