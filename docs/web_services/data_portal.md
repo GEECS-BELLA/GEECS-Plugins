@@ -113,7 +113,8 @@ which asks first.
   follows when you change X, and with X the shot number, as on a no-scan,
   it splits the shots into runs of shot numbers) or **column** (one you name), and how the
   bins are made: each value, a width, *this many, equal width* over the
-  values' range, or *this many, equal shots* (quantiles). The Images
+  values' range, or *this many, equal shots* (quantiles), at most
+  5000 bins. The Images
   strip then shows one tile per bin, its shots' average, captioned with
   the bin's centre and its shot count; the Plot page's binned view draws
   the same bins. Only the shots the filters keep set the range. Switch

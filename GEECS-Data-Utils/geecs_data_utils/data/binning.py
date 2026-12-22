@@ -78,6 +78,7 @@ class BinningConfig:
         Explicit edges for ``pd.cut``.
     bin_width
         Uniform width; edges built from the data range (or `origin`).
+        At most ``MAX_BINS`` bins, as for a count and quantiles.
     bin_count
         That many equal-width bins over the data range (from `origin`
         when given), the lowest value in the first bin; one bin when every
@@ -138,6 +139,15 @@ class BinnedFrame:
 #: :func:`_numeric_bins`' answer for a width, count or quantiles over no finite value.
 _NO_VALUES = object()
 
+#: The most bins a width, a count or quantiles may ask for.
+MAX_BINS = 5000
+
+
+def _check_bin_count(wanted: float, change: str) -> None:
+    """Raise ``ValueError`` when *wanted* bins exceed :data:`MAX_BINS`; *change* is the remedy."""
+    if wanted > MAX_BINS:
+        raise ValueError(f"{wanted:.7g} bins asked for, at most {MAX_BINS}: {change}")
+
 
 def _numeric_bins(s: "pd.Series", cfg: BinningConfig) -> object:
     """*s* cut per the config's numeric mode, with its edges; ``None`` for identity binning.
@@ -166,6 +176,7 @@ def _numeric_bins(s: "pd.Series", cfg: BinningConfig) -> object:
         and cfg.bin_width is None
         and cfg.bin_count is None
     ):
+        _check_bin_count(cfg.quantile_bins, "ask for fewer bins")
         bins, edges = pd.qcut(
             finite, q=max(1, int(cfg.quantile_bins)), duplicates="drop", retbins=True
         )
@@ -175,9 +186,12 @@ def _numeric_bins(s: "pd.Series", cfg: BinningConfig) -> object:
     if vmax < vmin:
         vmin, vmax = vmax, vmin
     if cfg.bin_width is not None:
-        n = int(np.ceil((vmax - vmin) / float(cfg.bin_width))) or 1
+        wanted = np.ceil((vmax - vmin) / float(cfg.bin_width))
+        _check_bin_count(wanted, "use a wider bin")
+        n = int(wanted) or 1
         edges = vmin + np.arange(n + 1, dtype=float) * float(cfg.bin_width)
     else:
+        _check_bin_count(cfg.bin_count, "ask for fewer bins")
         count = max(1, int(cfg.bin_count))
         if vmax == vmin:  # one value: one bin centred on it
             vmin, vmax, count = vmin - 0.5, vmax + 0.5, 1
@@ -212,6 +226,8 @@ def compute_bin_key(
     ------
     KeyError
         When ``cfg.bin_col`` is absent.
+    ValueError
+        When the config asks for more than ``MAX_BINS`` bins.
     """
     import numpy as np
     import pandas as pd
@@ -290,6 +306,8 @@ def bin_rows(
     ------
     KeyError
         When ``cfg.bin_col`` is absent.
+    ValueError
+        When the config asks for more than ``MAX_BINS`` bins.
     """
     import numpy as np
     import pandas as pd
@@ -343,7 +361,7 @@ def bin_frame(frame: "pd.DataFrame", cfg: BinningConfig) -> BinnedFrame:  # noqa
     KeyError
         When ``cfg.bin_col`` is absent.
     ValueError
-        On an unknown ``cfg.err``.
+        On an unknown ``cfg.err``, or more than ``MAX_BINS`` bins asked for.
 
     Notes
     -----

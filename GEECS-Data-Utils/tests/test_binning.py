@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from geecs_data_utils.data.binning import (
+    MAX_BINS,
     BinnedFrame,
     BinningConfig,
     bin_frame,
@@ -260,6 +261,30 @@ class TestNumericBinning:
         assert [rows for _, rows in bin_rows(frame, cfg, mask=[True, True, False])] == [
             (1, 2)
         ]
+
+    @pytest.mark.parametrize(
+        ("top", "cfg"),
+        [
+            # building these edges would take terabytes: refused before that
+            (1e9, BinningConfig(bin_col="x", bin_width=1e-3)),
+            (1.0, BinningConfig(bin_col="x", bin_count=MAX_BINS + 1)),
+            (1.0, BinningConfig(bin_col="x", quantile_bins=MAX_BINS + 1)),
+        ],
+    )
+    def test_more_bins_than_the_cap_are_refused(self, top, cfg):
+        with pytest.raises(ValueError, match=f"at most {MAX_BINS}"):
+            bin_rows(pd.DataFrame({"x": [0.0, top]}), cfg)
+
+    @pytest.mark.parametrize(
+        "cfg",
+        [
+            BinningConfig(bin_col="x", bin_width=1.0),
+            BinningConfig(bin_col="x", bin_count=MAX_BINS),
+        ],
+    )
+    def test_exactly_the_cap_still_bins(self, cfg):
+        frame = pd.DataFrame({"x": np.arange(MAX_BINS + 1, dtype=float)})
+        assert len(bin_rows(frame, cfg)) == MAX_BINS
 
     def test_non_numeric_source_bins_by_identity(self):
         frame = pd.DataFrame({"mode": ["a", "a", "b"], "v": [1.0, 3.0, 5.0]})

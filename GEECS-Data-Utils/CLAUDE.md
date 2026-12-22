@@ -386,8 +386,9 @@ column's kind on the whole scan before tallying a subset of its rows.
 
 `BinningConfig` also carries the numeric-binning options (`bin_edges` /
 `bin_width` / `bin_count` (that many equal-width bins over the values'
-range) / `quantile_bins`, `label`, `right`, `origin`); a
-non-numeric bin column always bins by identity. Consumed today only by
+range) / `quantile_bins`, `label`, `right`, `origin`; over `MAX_BINS` bins
+is a `ValueError`); a non-numeric bin column always bins by identity.
+Consumed today only by
 `plotting_utils.plot_binned`-style callers that are handed the frame —
 ScanAnalysis does its **own** binning and does not use this. Deliberate
 deltas vs the pre-0.23.0 implementation (see CHANGELOG): `Shotnumber`
