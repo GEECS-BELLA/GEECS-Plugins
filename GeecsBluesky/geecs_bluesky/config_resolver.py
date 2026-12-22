@@ -48,8 +48,8 @@ from geecs_schemas import (
     Preset,
     Setup,
     OptimizerConfig,
+    ScanVariable,
     ScanVariables,
-    ScanVariableSpec,
     ShotOffsets,
     TriggerProfile,
     yaml_stem,
@@ -89,7 +89,7 @@ class ConfigResolver(Protocol):
         """Return the trigger profile called *name*."""
         ...
 
-    def resolve_scan_variable(self, name: str) -> ScanVariableSpec:
+    def resolve_scan_variable(self, name: str) -> ScanVariable:
         """Return the scan-variable entry called *name*."""
         ...
 
@@ -474,8 +474,7 @@ class ConfigsRepoResolver:
         """The experiment's validated scan-variable catalog (public accessor).
 
         The whole :class:`~geecs_schemas.scan_variables.ScanVariables`
-        document — consumers list names or branch on each spec's shape
-        (plain vs pseudo).  Cached per resolver until the file's mtime or
+        document — consumers list its names and targets.  Cached per resolver until the file's mtime or
         size changes (the other kinds are re-read on every call).
 
         Raises
@@ -487,7 +486,7 @@ class ConfigsRepoResolver:
         """
         return self._scan_variables_catalog()
 
-    def resolve_scan_variable(self, name: str) -> ScanVariableSpec:
+    def resolve_scan_variable(self, name: str) -> ScanVariable:
         """Look up the scan variable *name* in the experiment catalog.
 
         Raises

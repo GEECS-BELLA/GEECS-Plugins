@@ -3,13 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from geecs_schemas import (
-    CompositeMode,
-    PseudoComponent,
-    PseudoScanVariable,
-    ScanVariable,
-    ScanVariables,
-)
+from geecs_schemas import ScanVariable, ScanVariables
 
 
 def make_catalog():
@@ -21,14 +15,6 @@ def make_catalog():
                     "kind": "motor",
                 },
                 "gas_pressure": {"target": "U_HP_Daq:AnalogOutput.Channel 1"},
-                "e_beam_angle_x": {
-                    "kind": "pseudo",
-                    "mode": "relative",
-                    "targets": [
-                        {"target": "U_S3H:Current", "forward": "composite_var * 1"},
-                        {"target": "U_S4H:Current", "forward": "composite_var * -2"},
-                    ],
-                },
             }
         }
     )
@@ -45,13 +31,6 @@ class TestScanVariables:
         simple = catalog.variables["gas_pressure"]
         assert isinstance(simple, ScanVariable)
         assert simple.kind == "setpoint"
-
-    def test_pseudo_resolves(self):
-        pseudo = make_catalog().variables["e_beam_angle_x"]
-        assert isinstance(pseudo, PseudoScanVariable)
-        assert pseudo.mode is CompositeMode.RELATIVE
-        assert isinstance(pseudo.targets[1], PseudoComponent)
-        assert pseudo.targets[1].forward == "composite_var * -2"
 
     def test_confirm_defaults_to_none(self):
         simple = make_catalog().variables["gas_pressure"]
@@ -92,25 +71,16 @@ class TestScanVariables:
                 {"variables": {"jet_z": {"target": "A:B", "tolerance": 0.1}}}
             )
 
-    def test_pseudo_requires_targets(self):
+    def test_a_composite_entry_is_refused(self):
+        """Pseudo positioners were retired: a ``kind: pseudo`` entry no longer validates."""
         with pytest.raises(ValidationError):
             ScanVariables.model_validate(
                 {
                     "variables": {
-                        "empty": {"kind": "pseudo", "mode": "absolute", "targets": []}
-                    }
-                }
-            )
-
-    def test_bad_mode_rejected(self):
-        with pytest.raises(ValidationError):
-            ScanVariables.model_validate(
-                {
-                    "variables": {
-                        "x": {
+                        "bump": {
                             "kind": "pseudo",
-                            "mode": "offset",
-                            "targets": [{"target": "A:B", "forward": "composite_var"}],
+                            "mode": "absolute",
+                            "targets": [{"target": "A:B", "forward": "x"}],
                         }
                     }
                 }
@@ -131,9 +101,7 @@ def test_split_device_variable_is_the_public_form_of_the_target_rule() -> None:
             split_device_variable(bad)
 
 
-def test_description_and_inverse_round_trip() -> None:
-    from geecs_schemas.scan_variables import ScanVariables
-
+def test_description_round_trips() -> None:
     catalog = ScanVariables.model_validate(
         {
             "schema_version": 1,
@@ -143,20 +111,8 @@ def test_description_and_inverse_round_trip() -> None:
                     "kind": "motor",
                     "description": "ALine steering",
                 },
-                "R56_at_100MeV": {
-                    "kind": "pseudo",
-                    "mode": "absolute",
-                    "description": "chicane R56 at 100 MeV",
-                    "targets": [
-                        {"target": "U_ChicaneInner:Current", "forward": "sqrt(x)"}
-                    ],
-                    "inverse": "U_ChicaneInner**2",
-                },
             },
         }
     )
     assert catalog.variables["S3H"].description == "ALine steering"
-    pseudo = catalog.variables["R56_at_100MeV"]
-    assert pseudo.description == "chicane R56 at 100 MeV"
-    assert pseudo.inverse == "U_ChicaneInner**2"
     assert ScanVariables.model_validate(catalog.model_dump(mode="json")) == catalog

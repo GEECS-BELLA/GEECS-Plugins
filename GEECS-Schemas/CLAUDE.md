@@ -312,8 +312,7 @@ axis-count ceiling: five correlated lists are an explicit operator use case.
 Correlated axes require equal point counts across range/list/log spacing;
 grids allow unequal counts. Lists preserve order and repeats.
 
-`relative` is per axis, distinct from a pseudo positioner's own definition.
-The executing plan must restore relative axes after completion/abort;
+`relative` is per axis. The executing plan must restore relative axes after completion/abort;
 schema validation does not read baselines or perform restoration. The x2x
 variant retains stock semantics: two relative axes, Y traversing half X.
 

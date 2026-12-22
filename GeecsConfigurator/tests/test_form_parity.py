@@ -28,11 +28,17 @@ STEPS = [{"do": "set", "device": "A", "variable": "V", "value": 1.5}, {"do": "wa
 SCAN_VARS = {
     "variables": {
         "jet_z": {"target": "U_ESP_JetXYZ:Position.Axis 3", "kind": "motor"},
-        "pseudo": {
-            "kind": "pseudo",
-            "targets": [{"target": "U_S3H:Current", "forward": "pseudo * 1"}],
-        },  # fmt: skip
+        "gas": {"target": "U_HP_Daq:AnalogOutput.Channel 1"},
     }
+}
+#: An optimizer config's measurements: an undiscriminated union (SignalMeasurement | DiagnosticMeasurement).
+OPT = {
+    "vocs": {"variables": {"U_S1H:Current": [-1, 1]}, "objectives": {"m": "MAXIMIZE"}},
+    "measurements": {
+        "m": {"signal": "U_S3H:Current"},
+        "d": {"diagnostic": "UC_TopView", "frames": "per_bin"},
+    },
+    "generator": {"name": "bayes_turbo_standard"},
 }
 CASES = [
     ("setup", {"name": "x", "steps": STEPS}, {"name": "x", "steps": STEPS[::-1]}),
@@ -70,7 +76,34 @@ CASES = [
         {"name": "x", "steps": STEPS},
         {"name": "x", "steps": [STEPS[0], {"do": "wait", "seconds": True}]},
     ),  # fmt: skip
-    # an undiscriminated union (ScanVariable | PseudoScanVariable): both walk into the variant
+    # an undiscriminated union (SignalMeasurement | DiagnosticMeasurement): both walk into the variant
+    (
+        "optimizer_config",
+        OPT,
+        {
+            **OPT,
+            "measurements": {
+                **OPT["measurements"],
+                "m": {"signal": "U_S3H:Current", "reduce": "median"},
+            },
+        },
+    ),  # fmt: skip
+    (
+        "optimizer_config",
+        OPT,
+        {
+            **OPT,
+            "measurements": {
+                **OPT["measurements"],
+                "d": {"diagnostic": "UC_TopView", "frames": "per_shot"},
+            },
+        },
+    ),  # fmt: skip
+    (
+        "optimizer_config",
+        OPT,
+        {**OPT, "measurements": {"m": OPT["measurements"]["m"]}},
+    ),  # fmt: skip
     (
         "scan_variables",
         SCAN_VARS,
@@ -114,7 +147,10 @@ def test_the_page_and_the_service_diff_alike() -> None:
     assert [c["path"] for c in js[5]["changes"]] == [
         ["include_setpoints"]
     ]  # true -> 1 is a change
-    assert [c["path"] for c in js[8]["changes"]] == [
+    # into the drawn variant of an undiscriminated union, both sides alike
+    assert [c["path"] for c in js[8]["changes"]] == [["measurements", "m", "reduce"]]
+    assert [c["path"] for c in js[9]["changes"]] == [["measurements", "d", "frames"]]
+    assert [c["path"] for c in js[11]["changes"]] == [
         ["variables", "jet_z", "description"]
     ]
 

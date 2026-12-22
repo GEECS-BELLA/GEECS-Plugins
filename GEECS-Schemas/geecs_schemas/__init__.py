@@ -196,12 +196,8 @@ from geecs_schemas.sweep import (
 from geecs_schemas.scan_variables import (
     SCAN_VARIABLES_FILENAME,
     SCAN_VARIABLES_FOLDER,
-    CompositeMode,
-    PseudoComponent,
-    PseudoScanVariable,
     ScanVariable,
     ScanVariables,
-    ScanVariableSpec,
     split_device_variable,
 )
 from geecs_schemas.trigger_profile import (
@@ -262,10 +258,6 @@ __all__ = [
     "SCAN_VARIABLES_FILENAME",
     "split_device_variable",
     "ScanVariable",
-    "ScanVariableSpec",
-    "PseudoScanVariable",
-    "PseudoComponent",
-    "CompositeMode",
     # trigger_profile
     "TriggerProfile",
     "ShotGateSpec",
