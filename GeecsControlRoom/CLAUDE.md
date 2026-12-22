@@ -33,6 +33,11 @@ geecs_control_room/
                     /api/actions, …/{plan}/run, …/runs/{id}[/stop])
   setups.py         the setups page at /setups (templates/setups.html): the configurator links
                     (the chosen setup's, the experiment's setups); the list and runs are the pass-throughs above
+  camera_panels.py  the camera panels page at /camera-panels (templates/camera_panels.html): the experiment's
+                    panels from its configs checkout, its cameras (registry_cameras, each with whether a relay is mapped);
+                    a panel's viewer at /camera-panels/{name} (templates/camera_panel_view.html): each tile's relay or why not
+                    and /camera-panels/{name}/version, the viewer's check that its panel has not changed
+                    /camera-wall, the retired four-camera wall's address, redirects (302) to /camera-panels
   device_pages.py   KINDS (kind word → family kind → template; `settables` the module's DB devices, family
                     kind None); `catalogue` the one registry join (every device with its kind word, None for
                     no page); `db_devices` the roster's DB devices; /device/{kind} the picker (the registry's
@@ -52,6 +57,10 @@ geecs_control_room/
   static/setup_runs.js   one page's client of the module's setups: the library, a run sent once,
                     each run polled until it ends, a stop; screen.js's action buttons and setups.js draw from it
   static/setups.js  the setups page's live half: one list, Apply (always asked once), the run step by step
+  static/camera_panels_rules.js  a panel's draft and document, what keeps it from saving, the picker's cap, the order, the tiles
+  static/camera_panels.js  the camera panels page's live half: the list, the picker, Save and Delete through the configurator's embed.js flows, Open
+  static/camera_panel_view_rules.js  a viewer tile's state and words, its remembered display and mark, the crosshairs' places, the readout and snapshot words
+  static/camera_panel_view.js  the viewer's live half: a relay stream and GeecsFrameViewer canvas per tile, the bar for the selected camera, enlarge, the mark, snapshots, the panel's version check
   static/screen_rules.js, home_rules.js, directory_rules.js   the pages' rules, pure (verdict word,
                     misfit, value shown, bounds, outcome state; the home lists' words; the
                     directory's filter, row words and chip)
@@ -130,7 +139,7 @@ deploy/
   services: Hare's WebSocket for live values, the module's routes for
   verdicts and writes, Vole's buffer for a trend's past (read key, § "The
   trends"). Never import `geecs_canopy`, GeecsBluesky, the
-  portal or the logbook (import contract `control-room-edges`). The camera wall, camera device page and loop image pane read pixels directly from the camera host’s relay (#1592 rule 3; § "The raw frame"). A camera’s plot arrays, a trace and a live analysis sample are read over Channel Access by this
+  portal or the logbook (import contract `control-room-edges`). The camera device page, camera panel viewer and loop image pane read pixels directly from the camera host’s relay (#1592 rule 3; § "The raw frame"). A camera’s plot arrays, a trace and a live analysis sample are read over Channel Access by this
   server (`images.py`, `traces.py`, `samples.py`, aioca), **read only**, at the PVs the module's device route
   names (never derived here); CA addressing is the standard `EPICS_CA_*`
   environment from `site.env`, never `config.ini` or GEECS-Core. Off the
@@ -224,6 +233,150 @@ deploy/
   setup. Its configurator links (the chosen
   setup, the experiment's setups where a new one starts) are absent when
   no editor is configured.
+- **Camera panels are the configs repo's; this page picks, the configurator saves.**
+  They replaced the JSON-configured camera wall (#1669): `/camera-wall`
+  redirects here (302, its query dropped, so a rollback is not cached), and `Settings.from_env` logs a warning, never an error,
+  while `GEECS_CONTROL_ROOM_CAMERA_WALL` is still set in a unit's
+  environment (a box's leftover setting must not stop the Control Room).
+  `/camera-panels` (linked from the home's launcher) lists the experiment's
+  `camera_panels/*.yaml` (GEECS-Schemas `CameraPanel`; one that does not
+  load is listed with why) and offers its cameras (`registry_cameras`, the
+  same join as `catalogue`, each marked by whether `FRAME_RELAYS` maps it).
+  It never writes: the browser loads `<config editor>/static/embed.js` and
+  saves through its `saveFlow` / `deleteFlow` (the operator the git author,
+  the etag a 409 on a moved base, the create for a new name; the
+  configurator's gate refuses a panel naming no camera of the experiment).
+  The page draws at once from the server's list and loads `embed.js`
+  after it (a configurator that is down never freezes it); saving is
+  offered only once the configurator answers `/api/kinds`. A saved panel
+  opens from its API for its etag and `read_only`; without it the page
+  shows the checkout's copy (a file outside the configs root is listed as
+  a problem) and saves nothing. A save's or delete's answer that arrives
+  after another panel was chosen updates the list only; a create that
+  meets a name another console took loads that panel, no longer new; the
+  gate's refusal (a 422's errors) shows in its own line. The deployment lists this page's origin in the configurator's
+  `GEECS_CONFIGURATOR_CORS_ORIGINS`.
+- **The panel viewer reads; it never writes.** `/camera-panels/{name}`
+  (the page's Open, a window per panel, `popup`) draws the saved panel's
+  tiles, `CAMERA_PANEL_COLUMNS` to a row, laid out for their images
+  (`gridLayout`: one column width, each row as tall as its tallest image
+  needs, the whole as large as the space allows with nothing cut; a 2 px
+  frame margin, not the viewer's 16, except enlarged; heights round down
+  and a tile's borders are allowed for, so nothing is cut; re-laid out on a
+  frame's new shape, a resize, the rail and leaving enlarge); Fit window
+  (F; only in a panel's own window, named `camera-panel-*`; once by itself
+  as it opens, when every showable camera's size is known or after 3 s,
+  never enlarged, never after the operator resized it; the window's own
+  resizes in its first 3 s, the browser placing it, are not the operator's;
+  no fit of its own in its first 0.5 s; every fit checked 0.7 s later and
+  asked again, at most 3 times, when the browser dropped or undid it) sizes the window to `windowFor`'s
+  target with `resizeTo` (a size, so a quick second press is the same),
+  within the screen, and once more when that resize lands. A fit keeps the
+  window's width and takes the height the grid needs at that width
+  (`gridLayout` with the screen's height as the room), growing or
+  shrinking: only images too tall for the screen narrow it, so the bar
+  never rewraps under a fit (a narrower window wrapped the bar, which took
+  height, which narrowed the next fit: the window squeezed press by
+  press). Changes under 6 px are none (`SLACK`), so rounding never creeps. Each camera's `FRAME_RELAYS`
+  overview (`GeecsFrameRelayClient`, `OVERVIEW_BIN` 2 as the camera
+  page; only while the window is shown, released on `pagehide`) drawn
+  by the theme's `GeecsFrameViewer.create`, oriented by the camera's
+  `transform` role and crossed by every crosshair the device serves
+  (`crosshairN_*` roles, `crosshairRole`; Hare, the PVs from the module's
+  device entry, as the camera page reads them; Shape Rectangle a box). A tile's state
+  is `camera_panel_view_rules.js`'s `tileState` (the camera page's held and
+  clock-ahead thresholds; no relay mapped: unavailable; not a registry
+  camera: failed, and its relay never asked); an orientation word
+  `knownOrientation` does not know draws the frame as it comes and hides the
+  crosshairs, as the camera page. Drawing is three steps, each redoing only
+  what its trigger changes (a frame or orientation re-orients; a map, scale
+  or level rebuilds the cached colour table and the pixels; a resize, a
+  zoom, a crosshair value or the mark only redraws), and a Hare diff that
+  changes nothing redraws nothing. The tiles are a radio group (arrows move
+  the selection); the bar selects a tile, links its camera page and holds
+  the selected camera's display: colour map, scale, black and white levels
+  (auto: the frame's 0.1 % and 99.9 % points) and the crosshairs hidden,
+  per camera per browser (`storedDisplay`; one stored before black and
+  scale reads as linear, black 0), never written. The
+  crosshairs trust the relay's sensor geometry as the camera page does (no
+  width/height role check). Enlarged (Enter, a double-click, Esc back), a
+  tile asks `full` (2 Hz) and the others nothing (a hidden tile is not
+  drawn, so Snapshot all waits for the grid); a 403, 404 or 429 on the full
+  frame falls back to the overview, said in the footer, never a failed
+  tile; a tile that can't show is never enlarged (choosing one goes back to
+  the grid), and the released tiles say "resuming", not "held", until their
+  next overview. Its view is `zoomAt` on the wheel and a drag. The colour
+  table is the map's 256 steps per map and scale, the levels `setFrame`'s
+  low and high (auto levels moving with noise rebuild nothing); a frame's
+  levels are `frameLevels` over one reused histogram. The readout is
+  `sampleAt` in the drawn geometry. The mark (`referenceKey`, per camera
+  per browser, with the orientation it was taken at; set and drawn only at
+  a known orientation, that one) is a shift-click alone. The viewer never
+  finds the beam or reports an offset from the mark: a centroid over a live
+  frame is pulled to a hot pixel or reports noise as a beam, and beam
+  finding is the analysis's (GEECS-Analysis). It is not a crosshair: nothing is written.
+  Snapshot composes the tile canvases (crosshairs and mark as drawn) with a
+  caption into a PNG download. The viewer carries its panel's `version`
+  (`panel_version`: a digest of the saved panel as the checkout has it, the
+  file alone: relay mappings and the registry are not in it) and checks
+  `/camera-panels/{name}/version` (that one file read; the answer carries
+  the panel, so a window knows its own Save to panel by `panelIsDrawn` and
+  takes the new version without a word) every 15 s while shown: a change, a
+  deletion (404) or a panel that no longer loads is said under the bar
+  (`role=status`), Reload only for a change (never reloaded under the
+  operator); a failed check leaves what is said. A tile whose panel saves a
+  `display` (GEECS-Schemas `TileDisplay`, `panelDisplay`) opens with it;
+  this browser's changes to what it draws go under
+  `panelDisplayKey(panel, camera)`, apart from the camera's own, until
+  Panel's forgets them (the crosshairs hidden stay the camera's key, so a
+  crosshair never pins the panel's display). Save to panel loads the
+  configurator's `embed.js` (8 s, as the panels page; no answer: no button,
+  nothing else lost), opens the panel for its etag on each press, sets only
+  the selected camera's `display` (`displayDocument`) and saves through
+  `saveFlow` from the bar's Operator; the flow's own button state is
+  followed through a stand-in button (it enables it on every answer, so no
+  outcome leaves the button stuck), and a 409 is the flow's banner: pressing
+  again saves onto the panel as it now is. The panels
+  page's `draftOf` / `documentOf` carry a camera's `display` through
+  untouched. All cameras (a tick, not remembered): ticking it gives every
+  showable camera the selected one's map, scale and levels, and while
+  ticked each such change is made to all (`sharedDisplay`: levels as the
+  same share of each full scale, none for a camera without one yet, the
+  crosshairs hidden never), each kept as that camera's own display, so a
+  later change to one, unticked, is its own; Save to panel then saves
+  every showable camera's display (Panel's, every saved one). Shares run
+  once a frame (a slider's input events), a camera out of sight while one
+  is enlarged recolours when shown, a camera with no full scale yet keeps
+  the levels as shares (`pendingLevels`) for its first frame, and Auto off
+  keeps each camera's own frame levels. The bar hides (▴ or H; ▾ atop the
+  rail column brings it back; focus follows; remembered per browser,
+  `BAR_KEY`), the grid laid out again and the window fitted again on that
+  layout, a window the operator sized included (they asked for it; only
+  the viewer's own fits leave such a window alone): hidden, fitted to the
+  tiles; shown, a fit at that width grows it back. `requestRefit` queues a
+  fit for the next layout after every change that reshapes the grid:
+  leaving Enlarge, the rail or the bar opened or closed (the operator's
+  own moves, so a window they sized fits too), and an image's new shape
+  (only while the viewer sizes the window, `fitted && !touched`). A refit
+  queued while enlarged is dropped.
+  The rail (`controls-rail`, not the kit's `.rail`; collapsed until opened,
+  C; remembered per browser) frames the selected camera's page in its
+  controls-only mode, loaded only while open (closed, or on a tile with no
+  controls, the frame is `about:blank`: a hidden frame still runs).
+  `/device/camera/<name>?rail=1` is a compact page of its own (`rail-only`
+  on <body>, never `popout`, so image-only, Fit window and 1:1 sizing never
+  act; `camera_rail.css` sets out its layout) with no relay (no frame asked,
+  no relay client), no lineouts (nothing polls the arrays route) and
+  `<base target="_blank">` (its links never open the full page in the
+  rail); its controls and writes are the page's own. The bar's Operator is
+  the shared name its `device_writes.js` follows through the `storage`
+  event (an unnamed write there says to name yourself on the panel's bar),
+  and the bar follows a name set in another tab. This is
+  the feature's one edit to a camera page file (`device_camera.html`'s
+  `rail` switch); `camera.js` and `camera.css` are untouched (#1592). A
+  name that is no saved panel is 404, one that does not load 422. The rail
+  for the selected camera is #1669's slice 4; when the shared viewer
+  (#1592) lands, the tiles' drawing moves onto it.
 - **Dense, like the panel it replaces.** When no group spans columns,
   each column packs its groups top to bottom in row order (a LabVIEW
   panel's layout; grid row tracks would leave gaps under short groups);
@@ -283,7 +436,7 @@ deploy/
   said. "Raw" means exactly that, and the page says so. Mono frames only.
   A Blackfly's embedded pixels (FlyCapture `FRAME_INFO`) are the camera's
   to turn off, never masked in the page. Full Raw requests up to 2 Hz from the host. The overview requests up to
-  1 Hz. The camera wall requests binned relay overviews. See
+  1 Hz. The camera panel viewer requests binned relay overviews. See
   § "The raw frame" below.
 - **The GEECS device name is the one identity key.** A binding names a
   device and a family role (and an axis), never a PV a second time; a bare
@@ -958,7 +1111,7 @@ a kit chip of its words then carry its state (`camera_rules.js`'s
 `imageEdge`, `{state, why}`: failed on the page's no-frame panel, the camera
 failed or a role in alarm, as the header shows them; degraded with no frame,
 a held frame or a clock ahead (`frameAgeWords`, whose `HELD_S` and
-`CLOCK_AHEAD_S` the camera wall shares), an unknown age, or a camera not ok;
+`CLOCK_AHEAD_S` the camera panel viewer shares), an unknown age, or a camera not ok;
 judged with the frame rate). The mode is view-only: lineout clicks
 are ignored, and the crosshairs and the analysis ROI are drawn but never
 dragged (a refusal could not be shown). The way back (H, Esc, or Show controls on the image panel, outside
@@ -1190,12 +1343,9 @@ security.
 
 ## Settings
 
-The optional read-only camera wall uses the direct GeecsFrameRelay v0.2 binned overviews and on-demand full frames in [the camera wall bench](scripts/camera_wall/README.md). Pixels travel directly from camera host to browser.
-
 | Key | Meaning |
 |---|---|
 | `GEECS_CONTROL_ROOM_FRAME_RELAYS` | JSON file mapping a camera to its relay's browser-facing frame URL (§ "The raw frame"); unset: camera and loop image panes show “image unavailable” |
-| `GEECS_CONTROL_ROOM_CAMERA_WALL` | JSON layout path for the optional `/camera-wall` launcher entry |
 | `GEECS_CONTROL_ROOM_EXPERIMENT` | the experiment (unset: `GEECS_EXPERIMENT`) |
 | `GEECS_CONTROL_ROOM_CONFIGS_ROOT` | the configs repo root (unset: `GEECS_CONFIGS_ROOT`) |
 | `GEECS_CONTROL_ROOM_CANOPY_URL` | Canopy as this process reaches it |
@@ -1205,7 +1355,7 @@ The optional read-only camera wall uses the direct GeecsFrameRelay v0.2 binned o
 | `GEECS_CONTROL_ROOM_TITLE` | the page title (default "Control Room") |
 | `GEECS_CONTROL_ROOM_SCANNER_URL` | the scanner as this process reaches it (the strip); unset: "not configured" |
 | `GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL` | the scanner link as the browser reaches it; unset: the above |
-| `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL`, `_TRANSPORT_URL` | the launcher's links (browser URLs); unset: a disabled entry. The config editor's is the configurator's home: its launcher entry opens on this experiment, and the launcher's Edit layout and a screen's Edit screen open `home.yaml` and the screen's file there (`Settings.editor_url`: links only, never its API) |
+| `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL`, `_TRANSPORT_URL` | the launcher's links (browser URLs); unset: a disabled entry. The config editor's is the configurator's home: its launcher entry opens on this experiment, and the launcher's Edit layout and a screen's Edit screen open `home.yaml` and the screen's file there (`Settings.editor_url`: links only, never its API from this process; the camera panels page's browser loads its `embed.js` and saves through it, which runs on this origin and so is trusted as the setting is) |
 
 ## Testing
 

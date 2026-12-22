@@ -83,6 +83,17 @@ from geecs_schemas.screens import (
     Widget,
     resolve as resolve_screen,
 )
+from geecs_schemas.camera_panel import (
+    CAMERA_FAMILY_KIND,
+    CAMERA_PANEL_COLUMNS,
+    CAMERA_PANEL_MAX,
+    CAMERA_PANELS_FOLDER,
+    CameraPanel,
+    CameraScale,
+    CameraTile,
+    TileDisplay,
+    registry_cameras,
+)
 from geecs_schemas.column_descriptions import (
     COLUMN_DESCRIPTIONS_FILENAME,
     ColumnDescription,
@@ -315,6 +326,16 @@ __all__ = [
     "HomeLink",
     "HOME_LAYOUT_FILENAME",
     "resolve_screen",
+    # camera_panel (the Control Room's camera panels: <experiment>/camera_panels/<name>.yaml)
+    "CameraPanel",
+    "CameraScale",
+    "CameraTile",
+    "TileDisplay",
+    "CAMERA_PANELS_FOLDER",
+    "CAMERA_PANEL_MAX",
+    "CAMERA_PANEL_COLUMNS",
+    "CAMERA_FAMILY_KIND",
+    "registry_cameras",
     # column_descriptions (what each data column means: <experiment>/column_descriptions.yaml)
     "ColumnDescriptions",
     "ColumnDescription",
@@ -428,6 +449,7 @@ SCHEMA_REGISTRY: dict[str, type[VersionedSchemaModel]] = {
     "journal_entry": JournalEntry,
     "screen": Screen,
     "home_layout": HomeLayout,
+    "camera_panel": CameraPanel,
     "plot_settings": PlotterSettings,
     "column_descriptions": ColumnDescriptions,
     "scan_type": ScanType,

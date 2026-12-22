@@ -1,0 +1,15 @@
+/* The camera page as a rail (`?rail=1`, `rail-only` on <body>): framed in a camera panel's viewer, its
+   controls alone in one column. Not the pop-out (no `popout` class, so camera.js's image-only, Fit window
+   and 1:1 sizing never act here): the compact layout is set out below instead. The image, its tools, a
+   wavefront's map views and the window's own buttons are the viewer's, so they are out of sight; the page
+   asks for no frame (the template drops the relay and the lineouts), and its links open a new tab
+   (`<base target="_blank">`), never the full page in the rail. Tokens only. */
+.kit.rail-only .topbar,
+.kit.rail-only main.device>form.picker,.kit.rail-only .roles-all,
+.kit.rail-only #fit-window,.kit.rail-only #image-only,.kit.rail-only #pop-out,
+.kit.rail-only #camera .panel.image,.kit.rail-only #map-views,.kit.rail-only #map-panel,
+.kit.rail-only main.device > article.panel > header > span.dim:not(#heartbeat){display:none}
+.kit.rail-only main.device{padding:4px}
+.kit.rail-only #camera{grid-template-columns:minmax(0,1fr);padding:6px}
+.kit.rail-only #camera .panel-rail{flex-direction:column;flex-wrap:nowrap;gap:6px}
+.kit.rail-only #camera .panel-rail>details.group.fold{flex:none;align-self:stretch}

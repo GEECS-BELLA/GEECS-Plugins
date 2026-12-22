@@ -6,8 +6,9 @@ validate-on-push workflow runs ``python -m geecs_configurator.validation``
 with GEECS-Schemas, its runtime dependencies and PyYAML installed. The import
 footprint is pinned by ``tests/test_propagate.py``. The gate checks changed
 editor documents and operator Screen IR files. An experiment registry change
-also rechecks its IR screens, so an existing invalid screen blocks a registry
-change even when the screen is untouched. Unchanged editor documents with
+also rechecks its IR screens and its camera panels (each camera a panel names
+one of the experiment's), so an existing invalid screen or a panel naming a
+dropped camera blocks a registry change even when it is untouched. Unchanged editor documents with
 pre-existing errors do not block. Unrelated paths such as a README or script
 are ignored. The store lists editor documents by kind and
 suffix, including the shared analyzers tree split by its loader. A document
@@ -172,6 +173,7 @@ def problems(
     group its recipe, a preset its trigger profile): the reader of that
     name would break, however the delete was made.
     """
+    from geecs_configurator.camera_panel_validation import camera_panel_problems
     from geecs_configurator.screen_ir_validation import screen_problems
 
     paths, deleted = set(paths), set(deleted)
@@ -180,6 +182,7 @@ def problems(
     stems = _run_by_stem(known)
     out = _deleted_problems(store, known, deleted)
     out.extend(screen_problems(root, paths, deleted))
+    out.extend(camera_panel_problems(root, paths, deleted))
     for path in sorted(paths):
         if path in known:
             kind, experiment, doc_id = known[path]

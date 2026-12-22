@@ -9,6 +9,7 @@ falls back to a name.
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -46,7 +47,6 @@ class Settings:
     #: The launcher's links as the browser reaches them, by ``HomeLink`` word; empty: not configured.
     links: Mapping[str, str] = field(default_factory=dict)
 
-    camera_wall: Path | None = None
     frame_relays: Mapping[str, str] = field(default_factory=dict)
 
     @property
@@ -63,7 +63,8 @@ class Settings:
 
         A link and nothing more (``GEECS_CONTROL_ROOM_CONFIG_EDITOR_URL``, the
         configurator's home as the browser reaches it): the configurator draws,
-        saves and commits; this process never reads its API.
+        saves and commits; this process never reads its API (the camera panels
+        page's browser does: it saves through the configurator's embed.js).
         """
         base = self.links.get("config_editor", "").rstrip("/")
         if not base:
@@ -109,6 +110,14 @@ class Settings:
                     f"Could not read GEECS_CONTROL_ROOM_FRAME_RELAYS file {relay_file!r} as a camera-to-HTTP-URL map"
                 ) from exc
             frame_relays = {name: str(url) for name, url in urls.items()}
+        if wall := env.get(_P + "CAMERA_WALL"):
+            logging.getLogger(__name__).warning(
+                "%sCAMERA_WALL is no longer read: the camera wall became Camera panels "
+                "(/camera-panels, saved per experiment in the configs repository); "
+                "save the cameras of %s as a panel, then unset it",
+                _P,
+                wall,
+            )
         return cls(
             experiment=need("EXPERIMENT", "GEECS_EXPERIMENT"),
             configs_root=Path(need("CONFIGS_ROOT", "GEECS_CONFIGS_ROOT")),
@@ -121,5 +130,4 @@ class Settings:
             scanner_url=env.get(_P + "SCANNER_URL", "").strip().rstrip("/"),
             links=links,
             frame_relays=frame_relays,
-            camera_wall=Path(wall) if (wall := env.get(_P + "CAMERA_WALL")) else None,
         )
