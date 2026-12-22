@@ -269,8 +269,9 @@ class ConfigsRepoResolver:
         """``path → sha256`` of every file the worker reads at environment open, paths relative to the experiment folder.
 
         The trigger profiles (each file of the folder), the scan-variable
-        catalogue, the native-device registry and the shot offsets: what a
-        reopen re-reads (:mod:`geecs_bluesky.environment_stamp`). Of the
+        catalogue, the native-device registry, the panel devices (a trigger
+        profile's native devices resolve through them) and the shot offsets:
+        what a reopen re-reads (:mod:`geecs_bluesky.environment_stamp`). Of the
         experiment defaults only the default profile is read at open (the
         other fields are read per run), so the entry
         ``experiment_defaults.yaml#trigger_profile`` digests that value
@@ -297,6 +298,7 @@ class ConfigsRepoResolver:
         paths += [
             root / self.SCAN_VARIABLES_FOLDER / SCAN_VARIABLES_FILENAME,
             root / NATIVE_DEVICES_FILENAME,
+            root / PANEL_DEVICES_FILENAME,
             root / SHOT_OFFSETS_FILENAME,
         ]
         out: dict[str, str] = {}

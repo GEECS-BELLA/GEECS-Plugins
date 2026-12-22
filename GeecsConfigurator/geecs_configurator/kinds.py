@@ -88,7 +88,12 @@ CONSUMERS: dict[str, list[Consumer]] = {
             "per request, from the configs root",
         )
     ],
-    "panel_devices": [_CANOPY_DIRECTORY, _ARCHIVER_REGISTRY, _CONTROL_ROOM_VIA_CANOPY],
+    "panel_devices": [
+        _c("worker", "at environment open (for native trigger devices)", REOPEN),
+        _CANOPY_DIRECTORY,
+        _ARCHIVER_REGISTRY,
+        _CONTROL_ROOM_VIA_CANOPY,
+    ],
     "derived_channels": [
         _c(
             "CA gateway",

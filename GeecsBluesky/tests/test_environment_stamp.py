@@ -134,6 +134,33 @@ def test_environment_inputs_digest_the_open_time_files_only(tmp_path: Path) -> N
     assert "shot_offsets.yaml" in after
 
 
+def test_the_panel_file_is_an_open_time_input_of_every_scan(tmp_path: Path) -> None:
+    root = _experiment(tmp_path)
+    resolver = ConfigsRepoResolver("Exp", experiments_root=tmp_path)
+    assert "panel_devices.yaml" not in resolver.environment_inputs()  # absent: left out
+    panel = root / "panel_devices.yaml"
+    panel.write_text("schema_version: 1\n")
+    loaded = _stamp(**resolver.environment_inputs())
+    assert "panel_devices.yaml" in loaded.inputs
+    panel.write_text("schema_version: 1\ndevices: {}\n")
+    edited = resolver.environment_inputs()
+    assert changes(loaded, edited, "Normal") == ["panel_devices.yaml"]
+    assert changes(loaded, edited, None) == ["panel_devices.yaml"]
+
+
+def test_a_stamp_without_the_panel_file_reads_it_as_added_once(tmp_path: Path) -> None:
+    root = _experiment(tmp_path)
+    resolver = ConfigsRepoResolver("Exp", experiments_root=tmp_path)
+    (root / "panel_devices.yaml").write_text("schema_version: 1\n")
+    current = resolver.environment_inputs()
+    old = _stamp(**{k: v for k, v in current.items() if k != "panel_devices.yaml"})
+    write_stamp(tmp_path / STAMP_FILENAME, old)
+    stamp = read_stamp(tmp_path / STAMP_FILENAME)
+    assert stamp is not None
+    assert changes(stamp, current, "Normal") == ["panel_devices.yaml"]
+    assert changes(_stamp(**current), current, "Normal") == []  # the reopen's own stamp
+
+
 def test_of_the_defaults_only_the_default_profile_counts(tmp_path: Path) -> None:
     root = _experiment(tmp_path)
     resolver = ConfigsRepoResolver("Exp", experiments_root=tmp_path)

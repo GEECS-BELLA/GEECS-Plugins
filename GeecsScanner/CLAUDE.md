@@ -188,7 +188,8 @@ deploy/           the unit template + DEPLOYMENT.md
 - **The environment reopen is the configurator's apply**
   (`reopen_environment`, `POST /api/environment/reopen`): the worker reads
   trigger profiles, the scan-variable catalogue, the native-device
-  registry and the shot offsets only at environment open. Under the one
+  registry, the panel devices (`panel_devices.yaml`, for a trigger
+  profile's native devices) and the shot offsets only at environment open. Under the one
   lock, refused unless the environment is open and idle, nothing runs
   **and nothing waits** (a closed environment is the readiness unit's to
   open, never this route's); while it runs `StatusOut.reopening` is true,

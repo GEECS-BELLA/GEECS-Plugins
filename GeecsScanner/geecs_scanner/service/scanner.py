@@ -1132,7 +1132,8 @@ class ScannerService:
         """Close and reopen the worker environment, so it re-reads its configs and devices; idle and empty only.
 
         The worker reads trigger profiles, the scan-variable catalogue, the
-        native-device registry, the shot offsets and the GEECS DB's roster at
+        native-device registry, the panel devices, the shot offsets and the
+        GEECS DB's roster at
         environment open, and a reopen is the only reload (the configurator's
         apply, the page's Refresh devices). The lists this service keeps from
         the DB are dropped with it. With ``restart_gateway`` the CA gateway
