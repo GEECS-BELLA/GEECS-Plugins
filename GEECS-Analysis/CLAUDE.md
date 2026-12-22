@@ -340,7 +340,11 @@ makes from a GRENOUILLE camera frame (median background, centroid-centred
 delay, the SH wavelength per sensor column `sh_nm_at_pixel0 +
 px·sh_nm_per_pixel` — the frame's `px` axis, so a `roi` first keeps the
 calibration — interpolated onto `n` points of `bin_delay` rows; axes
-`delay` fs and `SH angular frequency` rad/fs, which the measure checks). An
+`delay` fs and `SH angular frequency` rad/fs, which the measure checks). A
+camera frame with no trace on it (the step's `min_peak`, `frog_quick`'s own
+test, run on the raw counts before the peak normalisation) becomes an
+all-zero grid, and the measure then gives every scalar NaN with a note and no
+lineouts, so that shot writes no sidecar and no tables. An
 optional fundamental spectrum (a table input, `wavelength_nm` /
 `intensity`) is imposed once per sweep. Scalars: duration, spectral width,
 G error, the best sweep, TW/J, centre wavelength, the delay asymmetry (a

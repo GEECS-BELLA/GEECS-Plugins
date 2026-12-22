@@ -9,6 +9,7 @@ from pydantic import Field, model_validator
 from geecs_analysis.registry import StepSpec, step
 
 if TYPE_CHECKING:
+    import numpy as np
     from geecs_data_utils.frames import Frame
     from geecs_data_utils.tables import Table
 
@@ -35,8 +36,10 @@ class FrogGridSpec(StepSpec):
     conjugate grid about twice the fundamental carrier ``lambda0_nm``. The
     median comes off as the background, the trace is centred in delay on its
     own centroid, both axes are interpolated (zero outside the camera), and
-    the result is peak-normalised. Run it after any crop or hit removal and
-    before the ``frog_ptycho`` measure.
+    the result is peak-normalised. A frame with no trace on it (``min_peak``)
+    gives an all-zero grid. Run it after any crop or hit removal and before
+    the ``frog_ptycho`` measure; a crop leaves a dark border around the trace,
+    which the ``min_peak`` test takes its background and noise from.
     """
 
     step: Literal["frog_grid"] = "frog_grid"
@@ -79,6 +82,19 @@ class FrogGridSpec(StepSpec):
         True,
         description="Subtract the frame's median as the background before gridding.",
     )
+    min_peak: float = Field(
+        3.5,
+        ge=0,
+        description=(
+            "Least height of the trace above the frame's border, in pixel units, over "
+            "most of some 3 x 3 pixels, so no bright pixel passes for one; more on a "
+            "noisy frame. Below it the grid is all zero and the frog_ptycho measure "
+            "gives NaN: a retrieval from noise looks like a pulse. The same test as "
+            "frog_quick's; a frame under 41 pixels a side has no border and is not tested. "
+            "The background and noise are the frame's outer 20 pixels, so a crop that cuts "
+            "into the trace reads as no trace: crop wider, or 0 turns the test off."
+        ),
+    )
 
     @model_validator(mode="after")
     def _a_real_band(self) -> FrogGridSpec:
@@ -96,9 +112,29 @@ class FrogGridSpec(StepSpec):
         return self
 
 
+def _holds_a_trace(data: np.ndarray, min_peak: float) -> bool:
+    """Whether the camera frame passes ``frog_quick``'s test for a trace, in raw counts."""
+    from geecs_analysis.algorithms import shg_frog
+
+    if min_peak <= 0:
+        return True  # not tested: every frame is gridded as it is
+    try:
+        shg_frog.trace_light(data, min_peak)
+    except shg_frog.NoTrace:
+        return False
+    except ValueError:
+        # Too small a frame to have a border to test against: grid it as it is.
+        return True
+    return True
+
+
 @step(FrogGridSpec, ndim={2})
 def frog_grid(frame: Frame, spec: FrogGridSpec) -> Frame:
-    """Resample the trace and replace both axes with the grid's (fs and rad/fs)."""
+    """Resample the trace and replace both axes with the grid's (fs and rad/fs).
+
+    A frame that holds no trace comes out as an all-zero grid frame: the
+    peak normalisation would otherwise raise its noise to a full-scale trace.
+    """
     import numpy as np
     from geecs_data_utils.frames import Axis
 
@@ -114,6 +150,8 @@ def frog_grid(frame: Frame, spec: FrogGridSpec) -> Frame:
             raise ValueError(
                 f"frog_grid needs the camera's pixel axes, got an axis in {axis.unit!r}"
             )
+    if not _holds_a_trace(data, spec.min_peak):
+        data = np.zeros_like(data)
     trace, dt_fs = frog_ptycho.camera_to_grid(
         data,
         delay_fs_per_pixel=spec.delay_fs_per_pixel,

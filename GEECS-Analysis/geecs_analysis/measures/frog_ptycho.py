@@ -62,7 +62,7 @@ CORRECTED_SUFFIX = "_corrected"
 CORRECTED_FOLDER = "-corrected"
 
 
-def _tables(suffix: str, folder: str, optional: bool) -> tuple[AnalysisTable, ...]:
+def _tables(suffix: str, folder: str) -> tuple[AnalysisTable, ...]:
     def key(name: str) -> str:
         return f"{name}{suffix}"
 
@@ -73,7 +73,7 @@ def _tables(suffix: str, folder: str, optional: bool) -> tuple[AnalysisTable, ..
             undefined_below=(
                 (key("spectral_phase"), key("spectral_intensity"), PHASE_DEFINED),
             ),
-            optional=optional,
+            optional=True,
         ),
         AnalysisTable(
             f"-temporal{folder}",
@@ -81,7 +81,7 @@ def _tables(suffix: str, folder: str, optional: bool) -> tuple[AnalysisTable, ..
             undefined_below=(
                 (key("temporal_phase"), key("temporal_intensity"), PHASE_DEFINED),
             ),
-            optional=optional,
+            optional=True,
         ),
     )
 
@@ -90,10 +90,9 @@ def _tables(suffix: str, folder: str, optional: bool) -> tuple[AnalysisTable, ..
 #: spectrum against wavelength and the pulse against time, each with its
 #: phase, for the Data Portal's rows and a line recipe's waterfall or band.
 #: The as-retrieved pulse's two tables, then the corrected pulse's (written
-#: only when the recipe corrects: a window or a transfer table).
-ANALYSIS_TABLES = _tables("", "", False) + _tables(
-    CORRECTED_SUFFIX, CORRECTED_FOLDER, True
-)
+#: only when the recipe corrects: a window or a transfer table). All are
+#: optional: a shot without a trace has no lineouts and writes none.
+ANALYSIS_TABLES = _tables("", "") + _tables(CORRECTED_SUFFIX, CORRECTED_FOLDER)
 
 #: The branch is judged over the spectrum at or above this fraction of its
 #: peak: where the phase is trusted (the per-shot figure shades below it).
@@ -488,7 +487,11 @@ def frog_ptycho(
     spectrum: Optional[Table] = None,
     transfer: Optional[Table] = None,
 ) -> Measurement:
-    """Retrieve the pulse; return the measured trace with the retrieval's scalars and lineouts."""
+    """Retrieve the pulse; return the measured trace with the retrieval's scalars and lineouts.
+
+    An empty trace (the ``frog_grid`` step found none on the camera frame)
+    gives every scalar NaN, a note and no lineouts.
+    """
     import numpy as np
 
     from geecs_data_utils.frames import Axis, Frame
@@ -501,7 +504,17 @@ def frog_ptycho(
     measured = np.clip(np.asarray(frame.data, dtype=float), 0.0, None)
     peak = float(measured.max())
     if peak <= 0:
-        raise ValueError("the trace is empty: nothing to retrieve")
+        twins = [f"{key}{CORRECTED_SUFFIX}" for key in CORRECTED if spec.corrects]
+        return Measurement(
+            scalars=dict.fromkeys([*SCALARS, *twins], float("nan")),
+            frame=frame.replace(data=measured),
+            notes=(
+                "no trace: nothing on the camera frame stands above its background "
+                "(frog_grid's min_peak; a crop that cuts into the trace reads the "
+                "same), or its light is outside the FROG grid",
+            ),
+            layout=LAYOUT,
+        )
     measured = measured / peak
     target = None if spectrum is None else spectrum_from_table(spectrum, n, dt, carrier)
     result = frog_ptycho.retrieve(

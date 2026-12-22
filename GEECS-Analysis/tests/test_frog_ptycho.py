@@ -377,6 +377,85 @@ def test_a_grid_of_frog_traces_is_not_drawn_at_equal_aspect(measured):
     assert image_grid([same_units], style=FigureSpec()).axes[0].get_aspect() == 1.0
 
 
+def _no_trace_frame(kind: str) -> np.ndarray:
+    """A camera frame that holds no trace: blank, read noise, or a few stray pixels."""
+    rng = np.random.default_rng(7)
+    shape = (300, 800)
+    if kind == "blank":
+        return np.full(shape, 3.0)
+    if kind == "stray":
+        image = np.zeros(shape)
+        image.flat[rng.choice(image.size, 40, replace=False)] = rng.integers(1, 4, 40)
+        return image
+    return 3.0 + rng.normal(0.0, float(kind), shape)
+
+
+@pytest.mark.parametrize("kind", ["blank", "0.5", "1.5", "stray"])
+@pytest.mark.parametrize("window", [False, True])
+def test_a_frame_without_a_trace_gives_nan_and_a_note(kind, window):
+    """Noise gridded and normalised looks like a trace: it must not become a pulse."""
+    from geecs_analysis.measures.frog_ptycho import ANALYSIS_TABLES
+
+    measure = FrogPtychoSpec(
+        iterations=4,
+        **({"window_material": "BK7", "window_thickness_mm": 3.0} if window else {}),
+    )
+    result = analyze(
+        Frame.from_array(_no_trace_frame(kind)),
+        Analysis(
+            steps=(FrogGridSpec(n=64, bin_delay=4, **CALIBRATION),), measure=measure
+        ),
+    )
+    assert set(result.scalars) == measure.emitted_scalars()
+    assert np.isnan(list(result.scalars.values())).all()
+    assert sum("no trace" in note for note in result.notes) == 1
+    assert not result.extras  # no sidecar, and no table is owed:
+    assert all(table.absent_from(result.extras) for table in ANALYSIS_TABLES)
+    assert not result.frame.data.any()
+    frog_grid_of(result.frame)  # still on the grid, so it averages with the others
+    assert len(single(result, FigureSpec()).axes) == 1
+
+
+@pytest.mark.parametrize("peak", [200.0, 8.0])
+def test_the_trace_test_changes_nothing_for_a_real_trace(peak):
+    field, _ = synth.pulse(64, 3.6, 30.0, phi2=400.0)
+    noise = np.random.default_rng(3).normal(0.0, 0.5, (300, 800))
+    image = (_camera(field, 3.6) - 3.0) * peak / 200.0 + 3.0 + noise
+    gated, open_ = (
+        analyze(
+            Frame.from_array(image),
+            Analysis(
+                steps=(FrogGridSpec(n=64, bin_delay=4, **CALIBRATION, **gate),),
+                measure=FrogPtychoSpec(iterations=20),
+            ),
+        )
+        for gate in ({}, {"min_peak": 0.0})
+    )
+    assert np.isfinite(list(gated.scalars.values())).all()
+    assert gated.scalars == open_.scalars
+
+
+def test_min_peak_zero_turns_the_trace_test_off():
+    """A recipe can opt out: every frame is then gridded as it is, noise included."""
+    image = _no_trace_frame("1.5")
+    recipe = {
+        gate: Analysis(
+            steps=(FrogGridSpec(n=64, bin_delay=4, **CALIBRATION, min_peak=gate),),
+            measure={"kind": "none"},
+        )
+        for gate in (3.5, 0.0)
+    }
+    assert not analyze(Frame.from_array(image), recipe[3.5]).frame.data.any()
+    assert analyze(Frame.from_array(image), recipe[0.0]).frame.data.max() == 1.0
+
+
+def test_a_crop_too_small_to_have_a_border_is_gridded_untested():
+    image = _camera(synth.pulse(64, 3.6, 30.0)[0], 3.6)[120:160, 300:500]
+    grid = FrogGridSpec(n=64, bin_delay=4, **CALIBRATION)
+    recipe = Analysis(steps=(grid,), measure={"kind": "none"})
+    assert analyze(Frame.from_array(image), recipe).frame.data.max() == 1.0
+
+
 def test_delays_outside_the_camera_are_zero_not_the_edge_row():
     """A window taller than the frame is padded with zeros, never the edge row repeated."""
     rng = np.random.default_rng(5)
