@@ -17,6 +17,7 @@ from geecs_data_utils.frames import Frame
 
 from geecs_analysis.algorithms import frog_ptycho
 from geecs_analysis.measures.frog_ptycho import LAYOUT, SCALARS, FrogPtychoSpec
+from geecs_analysis.measures.frog_quick import FrogQuickSpec
 from geecs_analysis.render import single
 from geecs_analysis.render.specs import FigureSpec
 from geecs_analysis.run import analyze
@@ -336,6 +337,48 @@ def test_the_measure_retrieves_the_pulse(measured):
     assert s["edge_fraction"] < 0.01
     assert s["delay_asymmetry"] < 0.01
     assert 30 < s["frog_iterations"] <= 60
+
+
+def _phase_orders(extras) -> tuple[float, float]:
+    """TOD (fs^3) of a measure's spectral phase, and the curvature of its temporal phase (rad/fs^2)."""
+    phase, power = extras["spectral_phase"], extras["spectral_intensity"].data
+    lit = (power > 0.05) & np.isfinite(phase.data)
+    omega = frog_ptycho.angular_frequency(phase.axes[0].values[lit])
+    omega = omega - float(frog_ptycho.angular_frequency(CALIBRATION["lambda0_nm"]))
+    cubic = np.polyfit(omega, phase.data[lit], 3, w=np.sqrt(power[lit]))[0]
+    phase, power = extras["temporal_phase"], extras["temporal_intensity"].data
+    t = phase.axes[0].values
+    lit = (power > 0.2) & (np.abs(t) < 40)
+    return 6 * cubic, np.polyfit(t[lit], phase.data[lit], 2)[0]
+
+
+def test_both_frog_measures_report_one_phase_convention():
+    """Positive TOD puts the satellites late, in the spectral and the temporal phase of both measures."""
+    n, bin_delay, tod = 256, 3, 3e4
+    dt = bin_delay * CALIBRATION["delay_fs_per_pixel"]
+    field, _ = synth.pulse(n, dt, 30.0, phi2=600.0, phi3=tod)
+    frame = Frame.from_array(_camera(field, dt))
+    middle = (frame.data.shape[1] - 1) / 2
+    quick = FrogQuickSpec(
+        delt=CALIBRATION["delay_fs_per_pixel"],
+        dellam=CALIBRATION["sh_nm_per_pixel"],
+        lam0=CALIBRATION["sh_nm_at_pixel0"] + middle * CALIBRATION["sh_nm_per_pixel"],
+        N=128,
+    )
+    grid = FrogGridSpec(n=n, bin_delay=bin_delay, **CALIBRATION)
+    for recipe in (
+        Analysis(steps=(grid,), measure=FrogPtychoSpec(iterations=100)),
+        Analysis(measure=quick),
+    ):
+        kind = recipe.measure.kind
+        extras = analyze(frame, recipe).extras
+        pulse = extras["temporal_intensity"]
+        t = pulse.axes[0].values
+        # One picture in time, or the signs would not compare.
+        assert pulse.data[t > 40].sum() > 2 * pulse.data[t < -40].sum(), kind
+        cubic, curvature = _phase_orders(extras)
+        assert cubic == pytest.approx(tod, rel=0.2), kind
+        assert curvature < -5e-5, kind  # positive GDD: red to blue, exp(-i w t)
 
 
 def test_the_spectrum_table_must_reach_the_grid():

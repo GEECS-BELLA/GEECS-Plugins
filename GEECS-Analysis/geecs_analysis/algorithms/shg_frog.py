@@ -9,6 +9,10 @@ starts the lowest error is kept, so a frame always gives the same answer
 What the method cannot tell, whatever the program: the direction of time
 (``E(t)`` and ``conj(E(-t))`` have one trace; :func:`orient` draws the longer
 side late), and, between well separated pulses, their relative phase and height.
+
+Phases are those of the physical pulse ``∫ S(w) exp(i phi(w)) exp(-i w t) dw``:
+glass is positive GDD, a grating pair negative, and positive TOD puts the
+satellites after the main peak.
 """
 
 from __future__ import annotations
@@ -253,7 +257,8 @@ def orient(field: np.ndarray) -> np.ndarray:
 
 def _phase(field: np.ndarray, power: np.ndarray, straighten: bool) -> np.ndarray:
     """The phase where there is light, NaN elsewhere; 0 at the peak, less its slope when `straighten`."""
-    phase = np.unwrap(np.angle(field))
+    # The retrieval's transform makes `field` the physical pulse's conjugate.
+    phase = np.unwrap(-np.angle(field))
     lit = power >= FLOOR * power.max()
     if straighten and lit.sum() > 2:
         x = np.arange(len(phase), dtype=float)

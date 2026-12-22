@@ -41,6 +41,10 @@ class FrogQuickSpec(MeasureSpec):
     The frame's background is taken to be flat. A recipe on a camera whose is not (a
     gradient of stray light) subtracts it in a step: left in, it widens the pulse.
     The trace's centre is within about 15 nm of ``lam0``.
+
+    Phases are those of the physical pulse ``∫ S(w) exp(i phi(w)) exp(-i w t) dw``:
+    glass is positive GDD, a grating pair negative, and positive TOD puts the
+    satellites after the main peak.
     """
 
     kind: Literal["frog_quick"] = "frog_quick"
