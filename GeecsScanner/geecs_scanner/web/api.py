@@ -178,7 +178,7 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
 
     @router.get("/api/scan-variables", response_model=list[ScanVariableOut])
     def scan_variables(response: Response) -> list[ScanVariableOut]:
-        """The catalog as the picker lists it; pseudo entries present but not scannable."""
+        """The catalog as the picker lists it; an entry the worker's tree lacks is not scannable, with the reason."""
         response.headers.update(_NO_CACHE)
         return service.scan_variables()
 

@@ -75,8 +75,14 @@ deploy/           the unit template + DEPLOYMENT.md
 - **The catalog lists pseudo entries as scannable** (#879, the pseudo arc
   #904): a pseudo has no single `target`, the worker binds it as a
   namespace noun under its catalog name and `expand_preset` resolves it;
-  the page never binds variable → device. `ScanVariableOut.scannable` /
-  `reason` stay in the model for the next kind the worker cannot take.
+  the page never binds variable → device. **An entry the worker cannot
+  take is listed unscannable with the reason** (`ScannerService.scan_variables`):
+  the reference the submit would send (`scan_variable_reference`) is checked
+  against the worker's own tree (`allowed_device_names()`, the list the
+  preflight refuses by), never against a model of the worker's rules — a
+  target renamed or left on its LabVIEW name when its device moved native,
+  a pseudo the worker did not bind. No tree (no manager, the environment
+  closed): nothing is judged. The page offers only scannable entries.
 - **Operator policy, not agent policy.** No shot cap, no "refuse if
   anything is queued" — those are GEECS-MCP's posture. Preflight questions
   must be acknowledged; that is the one gate. Ownership (who may stop whose

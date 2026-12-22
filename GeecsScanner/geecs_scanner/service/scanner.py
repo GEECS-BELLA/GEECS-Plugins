@@ -451,20 +451,62 @@ class ScannerService:
 
         A pseudo entry has no single ``target`` (the worker binds it as a
         noun of its own, GEECS-Plugins#879); the picker shows its kind.
+        An entry the worker's device tree lacks is not scannable, with the
+        reason: the reference the submit would send
+        (:func:`~geecs_bluesky.qs_client.presets.scan_variable_reference`)
+        checked against ``allowed_device_names()``, the list the preflight
+        refuses by ("the worker does not know these devices") — a target
+        renamed, or left on its LabVIEW name when its device moved to a
+        native IOC, or a pseudo the worker did not bind.  When the tree
+        cannot be read (no manager, the environment closed) nothing is
+        judged.
         """
+        from geecs_bluesky.qs_client.presets import scan_variable_reference
+
         catalog = self._catalog()
+        tree = self._worker_tree()
         out: list[ScanVariableOut] = []
         for name, spec in sorted(catalog.items()):
             kind = str(getattr(spec, "kind", "?"))
             pseudo = kind == "pseudo"
+            target = None if pseudo else str(getattr(spec, "target", "") or "")
+            reason = None
+            if tree is not None:
+                reference = scan_variable_reference(name, catalog)
+                if reference not in tree:
+                    reason = (
+                        f"the worker did not bind {reference} (see its log at "
+                        "environment open: a component it cannot drive, or "
+                        "the catalog changed since its last reopen?)"
+                        if pseudo
+                        else f"the worker does not know {reference}, its target "
+                        f"{target} (renamed, its device moved to a native IOC, or the "
+                        "catalog changed since the worker's last reopen?)"
+                    )
             out.append(
                 ScanVariableOut(
                     name=name,
                     kind=kind,
-                    target=None if pseudo else str(getattr(spec, "target", "") or ""),
+                    target=target,
+                    scannable=reason is None,
+                    reason=reason,
                 )
             )
         return out
+
+    def _worker_tree(self) -> Optional[frozenset[str]]:
+        """The worker's device tree, or ``None`` when there is none to read (the listing never fails on it)."""
+        # No lock, as devices(): a reopen or a submit holds it for seconds,
+        # and a page load must not wait on them.  Mid-reopen the tree is
+        # the old environment's (or none): no verdict.
+        if self._reopening.is_set():
+            return None
+        try:
+            names = frozenset(self.devices())
+        except ScannerError as exc:
+            logger.warning("scan variables: no verdict, %s", exc)
+            return None
+        return names or None
 
     def preset(self, name: str) -> dict[str, Any]:
         """One preset document, as JSON."""
