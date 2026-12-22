@@ -383,6 +383,32 @@ def test_a_typed_dark_scan_is_the_numbered_one(tmp_path, monkeypatch):
     assert compare_snapshots(numbered, typed, average_ulps=0, rtol=0) == []
 
 
+def test_a_typed_dark_scans_own_folder_is_the_one_its_service_checks(
+    tmp_path, monkeypatch
+):
+    """The service vouches for the scan the typed background resolved to, not the analyzed one."""
+    import scan_analysis.core_inputs as core_inputs
+
+    scan = build_day(tmp_path)
+    stamp(scan.parent / "Scan001", "background")
+    monkeypatch.setattr(base, "ScanPaths", partial(ScanPaths, base_directory=tmp_path))
+    monkeypatch.setattr(
+        core_inputs, "services_for", lambda measure, data_dir=None: {"stub": object()}
+    )
+    checked: list[Path] = []
+    monkeypatch.setattr(
+        core_inputs,
+        "check_sources",
+        lambda measure, service, device_dirs: checked.extend(device_dirs),
+    )
+    analyzer = CoreScanAnalyzer(typed_document(), id="Diag", priority=1)
+    try:
+        analyzer.run_analysis(tag(2))
+    finally:
+        analyzer.cleanup()
+    assert checked == [scan.parent / "Scan001" / DEVICE]
+
+
 def test_no_typed_dark_scan_takes_the_fallback_or_fails(tmp_path, monkeypatch, caplog):
     scan = build_day(tmp_path)  # scan 1 carries no type
     monkeypatch.setattr(base, "ScanPaths", partial(ScanPaths, base_directory=tmp_path))

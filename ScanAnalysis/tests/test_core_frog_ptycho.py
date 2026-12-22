@@ -256,6 +256,15 @@ def test_a_window_writes_the_corrected_pulse_beside_the_retrieved_one(
         "spectral_intensity_corrected [norm.]",
         "spectral_phase_corrected [rad]",
     )
+    # The run's record lists each per-shot table it wrote.
+    (record,) = analysis.glob("*_recipe_*")
+    tables = {
+        p.relative_to(scan.parent.parent).as_posix()
+        for p in analysis.glob("FROG-*/*.txt")
+    }
+    assert len(tables) == 24 and tables <= set(
+        json.loads(record.read_text())["outputs"]
+    )
 
 
 def test_a_noscan_skips_the_fit_and_still_retrieves_every_shot(

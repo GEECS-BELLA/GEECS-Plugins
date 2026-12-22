@@ -246,7 +246,7 @@ def prepare_recipe(
     inputs.update(tables)
     services_built = services_for(recipe.analysis.measure, data_dir=data_dir)
     inputs.update(services_built)
-    _check_scan_sources(document, recipe, services_built, data_dir)
+    _check_scan_sources(document, recipe, scan_backgrounds, services_built, data_dir)
     return PreparedRecipe(
         recipe,
         bind_inputs(recipe.analysis.steps, inputs, measure=recipe.analysis.measure),
@@ -254,19 +254,25 @@ def prepare_recipe(
     )
 
 
-def _check_scan_sources(document, recipe, services_built, data_dir) -> None:
-    """Let the measure's service refuse the scans its bound frames came from."""
+def _check_scan_sources(
+    document, recipe, scan_backgrounds, services_built, data_dir
+) -> None:
+    """Let the measure's service refuse the scans its bound frames came from.
+
+    ``scan_backgrounds`` are the requests as bound: a ``scan_type`` already
+    resolved to its scan, one that took its fallback level left out.
+    """
     from scan_analysis.core_backgrounds import background_cache_path
     from scan_analysis.core_recipe import scan_recipe
 
-    if not services_built or not recipe.scan_backgrounds:
+    if not services_built or not scan_backgrounds:
         return
     # Every scan input has a data_dir by now (ScanContextRequired otherwise).
     device = scan_recipe(document).device
     (service,) = services_built.values()
     folders = {
         background_cache_path(request, Path(data_dir), device)[0]
-        for request in recipe.scan_backgrounds
+        for request in scan_backgrounds
     }
     check_sources(recipe.analysis.measure, service, sorted(folders))
 

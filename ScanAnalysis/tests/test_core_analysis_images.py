@@ -232,6 +232,19 @@ def test_a_scan_run_writes_one_reconstruction_per_shot(tmp_path, monkeypatch):
     assert (written[inside] == np.clip(raw[inside], 0, 65535).astype(np.uint16)).all()
     # Nothing beside the raw folders: the images are the analysis tree's.
     assert not list(scan.rglob("*recon*"))
+    # The run's record lists every file it wrote under analysis/ (all but
+    # itself and the s-file copy), the reconstructions among them.
+    import json
+
+    day = scan.parent.parent
+    (record,) = (day / "analysis" / "Scan004").glob("*_recipe_*")
+    on_disk = {
+        p.relative_to(day).as_posix()
+        for p in (day / "analysis").rglob("*")
+        if p.is_file() and p != record and p.name != "s4.txt"
+    }
+    assert set(json.loads(record.read_text())["outputs"]) == on_disk
+    assert len([o for o in on_disk if "/Diag-recon/" in o]) == 3
 
 
 def test_no_images_without_save_or_on_averaged_bins(tmp_path, monkeypatch):
