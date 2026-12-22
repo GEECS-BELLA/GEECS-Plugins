@@ -5,8 +5,8 @@ A type is an ordinary kept note on the scan whose body carries a
 folder of the configs repo (GEECS-Schemas' ``scan_type`` kind). Nothing
 marks it but the tag, the rule every note type here follows (``tags``,
 ``conclusion``): remove the tag and it is a plain note again. The newest
-kept one counts. An agent's draft never sets a type: what kind of scan it
-was is a person's claim.
+kept one counts, whoever wrote it, an agent included (an agent's entry is
+posted kept). A draft never sets a type.
 
 The picker writes the note (:func:`note_body`) and then asks the portal to
 post the type's plots (:mod:`geecs_logbook.type_posts`); a typed tag sets

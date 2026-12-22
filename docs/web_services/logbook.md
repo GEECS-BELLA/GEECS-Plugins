@@ -47,8 +47,9 @@ those facts, so they can never disagree with the data.
   it is an ordinary note on that scan tagged `#conclusion`, and you can
   also type the tag into any note on the scan yourself. The header shows
   the newest one and counts the rest (**+1 more**). To withdraw a
-  conclusion, edit the tag out or delete the note. An agent's draft is not
-  shown until someone keeps it.
+  conclusion, edit the tag out or delete the note. A draft is not shown
+  until someone keeps it; an agent's note is posted kept, so it counts as
+  yours does.
 - A scan's **Type** says what kind of scan it was, and so which standard
   plots it gets. Press **+ type** under a scan, choose a type (they are
   the experiment's scan types, written in the Configurator), and press

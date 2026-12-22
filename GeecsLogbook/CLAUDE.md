@@ -406,8 +406,9 @@ reader skimming a day of shut scans sees why each ran (the purpose,
 ScanInfo's) and what came of it (this, the store's). It is an ordinary
 note on the scan carrying `#conclusion` (`conclusion.py`): no column, no
 kind, the tag rule every type follows. The newest kept one is drawn and
-the rest counted; an agent's draft is never drawn (what a scan taught is
-a person's claim, made when they keep it); a note *after* the scan is not
+the rest counted; a draft is never drawn, and a kept note counts whoever
+wrote it, an agent's included (an agent's entry is posted kept); a note
+*after* the scan is not
 its conclusion. Text only in the head: a click toggles the scan like the
 rest of the summary, and the note is edited among the scan's notes.
 "+ conclusion" (`data-compose-tag` on the scan's insert row) opens the

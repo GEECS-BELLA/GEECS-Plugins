@@ -5,8 +5,9 @@ A conclusion is an ordinary note on the scan whose body carries
 other type (``tags``): remove the tag and it is a plain note again. The
 scan's head line draws the newest kept one, so a reader skimming a day
 of shut scans sees why each was run (the purpose, from ScanInfo) and
-what came of it (this, from the store). An agent's draft is not shown:
-what a scan taught is a person's claim, made when they keep it.
+what came of it (this, from the store). A draft is not shown; a kept
+note counts whoever wrote it, an agent's included (an agent's entry is
+posted kept).
 """
 
 from __future__ import annotations

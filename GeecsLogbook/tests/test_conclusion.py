@@ -1,8 +1,8 @@
 """A scan's conclusion: a ``#conclusion`` note, drawn in the scan's head line.
 
 The rule (``conclusion.py``): the newest kept note on the scan carrying
-the tag, its first paragraph without the tag; an agent's draft is never
-shown; other conclusions are counted. The page draws it in the head so it
+the tag, its first paragraph without the tag; a draft is never shown, a
+kept note counts whoever wrote it; other conclusions are counted. The page draws it in the head so it
 reads while the scan is shut, and offers "+ conclusion" on scans alone.
 """
 
@@ -34,7 +34,7 @@ def entry(body: str, minutes: int = 0, status: str = "kept", **kw) -> LogEntry:
         body_md=body,
         tags=parse_tags(body),
         status=status,
-        kind="agent_draft" if status == "draft" else "note",
+        kind=kw.pop("kind", "agent_draft" if status == "draft" else "note"),
         created_at=at,
         updated_at=at,
         **kw,
@@ -80,13 +80,23 @@ class TestConclusion:
         assert c is not None
         assert (c.text, c.author, c.more) == ("later", "Bo", 1)
 
-    def test_an_agent_draft_is_never_shown(self) -> None:
-        """What a scan taught is a person's claim; a draft waits to be kept."""
+    def test_a_draft_is_never_shown(self) -> None:
+        """A draft waits to be kept, whoever wrote it."""
         assert conclusion([entry("#conclusion guessed", status="draft")]) is None
         c = conclusion(
             [entry("#conclusion mine", 1), entry("#conclusion bot", 2, status="draft")]
         )
         assert c is not None and (c.text, c.more) == ("mine", 0)
+
+    def test_an_agents_kept_note_counts_as_a_persons_does(self) -> None:
+        """An agent's entry is posted kept, so its conclusion is drawn like any other."""
+        c = conclusion(
+            [
+                entry("#conclusion mine", 1),
+                entry("#conclusion the agent's", 2, kind="agent_analysis"),
+            ]
+        )
+        assert c is not None and (c.text, c.more) == ("the agent's", 1)
 
     def test_the_text_is_the_first_paragraph_without_the_tag(self) -> None:
         """The tag on a line of its own, markdown stripped as the summary does."""
