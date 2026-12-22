@@ -44,6 +44,7 @@ Plot tab's send (:mod:`geecs_portal.logbook_send`).
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -52,7 +53,13 @@ import httpx
 import yaml
 from geecs_schemas import KIND_STORAGE, STORAGE_ROOT_PATHS, ScanType
 from geecs_schemas.log_entry import EntryCreate
-from geecs_schemas.scan_type import SCAN_TYPE_STEM, SCAN_TYPES_FOLDER
+from geecs_schemas.scan_type import (
+    POSTED_PLOTS_ANALYZER,
+    POSTED_PLOTS_EDITOR,
+    SCAN_TYPE_STEM,
+    SCAN_TYPES_FOLDER,
+    posts_as_agent,
+)
 from pydantic import ValidationError
 
 from geecs_portal import analysis_runs
@@ -77,11 +84,11 @@ logger = logging.getLogger(__name__)
 #: The editor name of this poster's own rewrites (and the author of the
 #: agent drafts earlier versions posted): an edit under any other name is a
 #: person's, and makes the note theirs.
-EDITOR = "type-plots"
+EDITOR = POSTED_PLOTS_EDITOR
 
 #: The payload ``analyzer`` that marks a posted note; how a later request
 #: (and the logbook's card) finds its own.
-MARKER = "scan_type_plots"
+MARKER = POSTED_PLOTS_ANALYZER
 
 #: The posted note's payload (the logbook keeps it as given, never edited).
 PAYLOAD = {"kind": "analysis", "analyzer": MARKER}
@@ -224,7 +231,23 @@ def note_body(
     body = "\n\n".join(lines) + "\n"
     for caption, link in settings:
         body = with_settings_link(body, caption, link)
-    return with_fit_items(body, list(fit_items))
+    return _untagged(with_fit_items(body, list(fit_items)))
+
+
+#: A ``#`` that the logbook would read as the start of a tag.
+_TAG_START = re.compile(r"#(?=[A-Za-z])")
+
+
+def _untagged(body: str) -> str:
+    """The body with every would-be tag's ``#`` written as ``&#35;``.
+
+    A kept note's tags count (``#conclusion``, ``#type-…``), and the post's
+    text is a machine's — titles, captions, error messages
+    (``waiting for locator '#plot'``) — so none of it may claim anything.
+    The entity draws as ``#``; the logbook's tag reader refuses a ``#``
+    after ``&``.
+    """
+    return _TAG_START.sub("&#35;", body)
 
 
 def _own_entries(http: httpx.Client, base: str, day: str, scan: int) -> list[dict]:
@@ -423,8 +446,8 @@ def _create(
                 author=operator,
                 body_md=body,
                 template="blank",
-                kind="note",
-                status="kept",
+                kind="agent_draft" if posts_as_agent(operator) else "note",
+                status="draft" if posts_as_agent(operator) else "kept",
                 payload=PAYLOAD,
             ).model_dump(mode="json", exclude_unset=True),
         )

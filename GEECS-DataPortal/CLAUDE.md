@@ -170,7 +170,16 @@ extending this package.
   `edited_by` none or `type-plots` is rewritten in place, and one a person
   edited (its author included) is never touched: the post makes a new note
   linking the newest edited one. The agent drafts earlier versions posted
-  are left as they are. The body is a
+  are left as they are. A request signed by an agent (a name starting
+  `agent`, `geecs_schemas.scan_type.posts_as_agent`: GEECS-MCP's identity,
+  on a scan it queued) still posts an `agent_draft`, as every agent entry is
+  born a draft for a person to keep. The marker and the editor name are
+  GEECS-Schemas' (`POSTED_PLOTS_ANALYZER`, `POSTED_PLOTS_EDITOR`), the one
+  copy both services import. The editor name is not reserved: a person who
+  edits under the name `type-plots` is taken for the poster. Every would-be
+  tag in the post's text is written `&#35;` (`type_plots._untagged`), since
+  a kept note's `#conclusion` or `#type-…` counts and the post's titles,
+  captions and error messages are a machine's. The body is a
   heading (the type and the operator, no `#tag`: a type is a person's
   claim), a *Not posted* list, then the images as one run. A scan still
   recording is a 409; a type that yields no figure is `no_data` and writes

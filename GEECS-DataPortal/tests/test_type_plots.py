@@ -510,6 +510,26 @@ class TestDraft:
         assert f"[edited plots](entry/{mine_id})" in fresh["body_md"]
         assert fresh["status"] == "kept" and fresh["kind"] == "note"
 
+    def test_an_agents_request_posts_a_draft(self, scan_folder, configs, logbook):
+        portal, _ = _portal(scan_folder, configs, logbook)
+        agent = "agent, admin supervision (Ada)"
+        assert _post(portal, author=agent).status_code == 202
+        _wait(portal)
+        (post,) = _posts(logbook)
+        assert (post["author"], post["kind"], post["status"]) == (agent, "agent_draft", "draft")  # fmt: skip
+
+    def test_the_posts_text_claims_no_tag(self):
+        body = type_plots.note_body(
+            title="Energy #conclusion",
+            stem="energy",
+            operator="Ada",
+            links=[("UC_Crop · a.png", "attachments/e/a.png")],
+            notes=["UC_Set: waiting for locator '#plot'", "UC_X: #type-focus"],
+            kept_id=None,
+        )
+        assert "#" not in body.replace("&#35;", "")
+        assert "&#35;conclusion" in body and "&#35;plot" in body
+
     def test_an_earlier_agent_draft_is_left_alone(self, scan_folder, configs, logbook):
         old = logbook.post(
             "/api/entries",

@@ -26,6 +26,7 @@ from datetime import datetime
 from typing import Iterable, Optional
 
 from geecs_schemas.log_entry import LogEntry
+from geecs_schemas.scan_type import POSTED_PLOTS_ANALYZER, POSTED_PLOTS_EDITOR
 
 #: A type's tag is this prefix and the type's file stem.
 TAG_PREFIX = "type-"
@@ -107,14 +108,11 @@ def note_body(stem: str, title: str) -> str:
     return f"Scan type: {title} #{type_tag(stem)}"
 
 
-#: The payload ``analyzer`` on the portal's posted note (GEECS-DataPortal's
-#: ``type_plots.MARKER``): how a scan's posted plots are found here.
-POSTED_MARKER = "scan_type_plots"
-
-#: The editor name of the portal's own rewrites of that note, and the
-#: author of the agent drafts earlier portals posted (GEECS-DataPortal's
-#: ``type_plots.EDITOR``): never a person.
-POSTER = "type-plots"
+#: The portal's post of a type's plots is found by its payload's
+#: ``analyzer``; ``POSTER`` is its editor name (and the author of the agent
+#: drafts earlier portals posted). One contract, in GEECS-Schemas.
+POSTED_MARKER = POSTED_PLOTS_ANALYZER
+POSTER = POSTED_PLOTS_EDITOR
 
 
 def is_posted_plots(entry: LogEntry) -> bool:
@@ -179,7 +177,7 @@ def type_head(
     counted only when it posted this type; *entries* are the scan's notes,
     where the portal's post is found: the newest posted-plots note
     (:func:`is_posted_plots`) whose heading line names this type's stem. Without a post of this type
-    here (a restart, a typed tag), that draft's presence says whether it
+    here (a restart, a typed tag), that post's presence says whether it
     was posted.
     """
     # the portal's draft names its type's stem in its heading line
