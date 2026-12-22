@@ -56,11 +56,11 @@ SYNC_INTERVAL_S = 60.0
 #: a store query and is never remembered, so a note shows on the next poll.
 SHARE_STAMP_TTL_S = 5.0
 
-#: While a day's re-read is running, polls answer from its last result —
-#: but only while that result is younger than this. Past it the read is
-#: taken to be hung and polls get a 503, so a mount that blocks without a
-#: timeout shows as trouble on the page rather than as a day that stopped
-#: changing.
+#: While a day's re-read is running, polls answer from its last result if
+#: that was at most this old when the read began, and wait for the read
+#: otherwise. A re-read running longer than this is taken to be hung and
+#: polls get a 503, so a mount that blocks without a timeout shows as
+#: trouble on the page rather than as a day that stopped changing.
 SHARE_STALE_S = 30.0
 
 
@@ -166,9 +166,10 @@ class Context:
         The share is read for a day at most once per window, however many
         viewers poll: misses for one day are serialised, and a poll that
         arrives while a read is running answers from the last result
-        instead of waiting (only a day never read before waits), unless
-        the running read started more than ``SHARE_STALE_S`` ago — then it
-        is taken to be hung and the poll gets a 503; the window
+        instead of waiting, or waits for the read if that result was older
+        than ``SHARE_STALE_S`` when the read began (or there is none). A
+        re-read running longer than ``SHARE_STALE_S`` is taken to be hung:
+        polls, waiting ones included, get a 503. The window
         starts when the read *ends*, so a slow share does not expire its
         own result; and a failed read is remembered too, so a broken mount
         costs one timeout per window rather than one per poll (the honest
@@ -178,11 +179,15 @@ class Context:
             lock = self._share_locks.setdefault(day, threading.Lock())
             last = self._share_stamps.get(day)
             reading = self._share_reading.get(day)
-        # A read already running for this day: answer from the last result
-        # rather than queue behind it, so a hung mount holds one server
-        # thread, not one per poll. Only a day never read before waits.
-        if not lock.acquire(blocking=last is None):
-            if reading is not None and time.monotonic() - reading > SHARE_STALE_S:
+        now = time.monotonic()
+        began = now if reading is None else reading
+        young = last is not None and began - last[0] <= SHARE_STALE_S
+        # A read already running for this day: answer from a young last result
+        # rather than queue behind it, so polls do not pile up on a hung mount.
+        # An old one waits, but only until the read counts as hung.
+        wait = 0.0 if young else max(0.0, began + SHARE_STALE_S - now)
+        if not lock.acquire(timeout=-1 if last is None else wait):
+            if not young or now - began > SHARE_STALE_S:
                 raise HTTPException(
                     status_code=503,
                     detail="data share unavailable: a read of this day has not returned",
