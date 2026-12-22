@@ -5,7 +5,7 @@ logbook half): one job on the analysis worker thread runs each of the
 type's recipes whose summaries are not on disk yet (all of them with
 ``redo``), draws each of its plot sets on the scan with the plot pages
 themselves (:mod:`geecs_portal.render`), then posts every figure into the
-scan's one draft.
+scan's one note, signed by the operator who asked.
 An explicit act, like the runs and the plot send: nothing posts unasked.
 """
 
@@ -43,7 +43,7 @@ class TypePlotsRequest(BaseModel):
 
     #: The type's file stem in ``scan_types/``.
     scan_type: str = Field(min_length=1, max_length=64)
-    #: Named in the draft; ``\\S`` so a blank one is ours to refuse.
+    #: The note's author; ``\\S`` so a blank one is ours to refuse.
     author: str = Field(min_length=1, max_length=120, pattern=r"\S")
     #: Run every recipe again, even where its summaries are on disk.
     redo: bool = False

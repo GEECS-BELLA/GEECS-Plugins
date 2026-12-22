@@ -107,9 +107,23 @@ def note_body(stem: str, title: str) -> str:
     return f"Scan type: {title} #{type_tag(stem)}"
 
 
-#: The author the portal writes its drafts under (GEECS-DataPortal's
-#: ``type_plots.AUTHOR``): how a scan's posted plots are found here.
-POSTER_AUTHOR = "type-plots"
+#: The payload ``analyzer`` on the portal's posted note (GEECS-DataPortal's
+#: ``type_plots.MARKER``): how a scan's posted plots are found here.
+POSTED_MARKER = "scan_type_plots"
+
+#: The editor name of the portal's own rewrites of that note, and the
+#: author of the agent drafts earlier portals posted (GEECS-DataPortal's
+#: ``type_plots.EDITOR``): never a person.
+POSTER = "type-plots"
+
+
+def is_posted_plots(entry: LogEntry) -> bool:
+    """Whether *entry* is the portal's post of a type's plots (or an earlier draft of one)."""
+    payload = entry.payload
+    if payload is not None and getattr(payload, "analyzer", None) == POSTED_MARKER:
+        return True
+    return entry.author == POSTER and entry.kind == "agent_draft"
+
 
 #: A post's state as the kit's status word, and the words the card shows.
 _SHOWN = {
@@ -163,8 +177,8 @@ def type_head(
 
     *post* is this process's last post on the scan (``type_posts.Post``),
     counted only when it posted this type; *entries* are the scan's notes,
-    where the portal's draft is found: the newest ``type-plots`` entry
-    whose heading line names this type's stem. Without a post of this type
+    where the portal's post is found: the newest posted-plots note
+    (:func:`is_posted_plots`) whose heading line names this type's stem. Without a post of this type
     here (a restart, a typed tag), that draft's presence says whether it
     was posted.
     """
@@ -176,7 +190,7 @@ def type_head(
         (
             e
             for e in entries
-            if e.author == POSTER_AUTHOR and named in e.body_md.split("\n", 1)[0]
+            if is_posted_plots(e) and named in e.body_md.split("\n", 1)[0]
         ),
         key=lambda e: e.created_at,
     )

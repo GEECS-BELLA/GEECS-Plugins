@@ -157,20 +157,27 @@ extending this package.
   them with `redo`; never a destructive kind), collects the inline summary
   rasters (`describe_artifacts`' classification: ScanAnalysis' output-name
   contract; never per-bin figures) and posts them through
-  `geecs_portal.type_plots.post_figures` into **one `agent_draft` per
-  scan**, author `type-plots`. The draft is found again from the logbook's
-  `GET /api/day/{day}/entries` (scan, author, kind), never from portal
-  state — safe here, unlike for the Plot tab's send above, because only
-  an entry this poster wrote and nobody has edited can match: one only this poster has edited (`edited_by` none or `type-plots`)
-  is rewritten in place; one a person edited or kept is never touched, and
-  the post makes a new draft linking the newest kept one. The body is a
+  `geecs_portal.type_plots.post_figures` into **one note per scan**: an
+  ordinary kept note (`kind: note`) signed by the operator who asked, not
+  an agent draft (the author, 2026-12-21: the plots are the scan's record,
+  posted on a person's act). The note is found again from the logbook's
+  `GET /api/day/{day}/entries` by its payload (`{"kind": "analysis",
+  "analyzer": "scan_type_plots"}`, `type_plots.MARKER`) and scan, never
+  from portal state — safe here, unlike for the Plot tab's send above,
+  because only an entry this poster wrote and nobody has edited can match:
+  the poster's own writes are made under the editor `type-plots`
+  (`type_plots.EDITOR`), never the operator's name, so a note with
+  `edited_by` none or `type-plots` is rewritten in place, and one a person
+  edited (its author included) is never touched: the post makes a new note
+  linking the newest edited one. The agent drafts earlier versions posted
+  are left as they are. The body is a
   heading (the type and the operator, no `#tag`: a type is a person's
   claim), a *Not posted* list, then the images as one run. A scan still
   recording is a 409; a type that yields no figure is `no_data` and writes
   nothing. Pinned by `tests/test_type_plots.py` (against the logbook's app
   in process) and `tests/test_page.py`'s panel case.
   A type's **plot sets** (`plot_sets`: a shared set's stem and `page`,
-  `plot` or `images`) follow the recipes' figures in the same draft, each
+  `plot` or `images`) follow the recipes' figures in the same note, each
   **drawn by its own page** in a headless Chromium (`geecs_portal.render`,
   the `render` extra: Playwright, a browser per set, on the job's thread)
   at `/plot/?day=&scan=&set=shared/<stem>` (or `/plot/images`) on this
@@ -954,10 +961,10 @@ they left open is here, for Sam at the promotion PR to `master`.
   set in its settings folder until it reads and saves the repo's.
 - **A fourth write: a scan type's plots into the logbook** (the author,
   2026-12-10; #1572): the charter's fourth exception above, for the
-  maintainer to confirm. The portal now writes `agent_draft` entries authored
-  `type-plots` and rewrites their bodies in place while nobody else has
+  maintainer to confirm. The portal writes kept notes signed by the
+  operator who asked and rewrites their bodies in place while no person has
   touched them. Each post uploads its figures again, and the logbook has no
-  attachment delete, so a rewritten draft keeps its earlier uploads,
+  attachment delete, so a rewritten note keeps its earlier uploads,
   unreferenced, until one exists.
 - **A run's status word has three tables**: the scanner (`EXIT_WORDS`:
   abort → failed), the logbook (`KIT_STATE`: aborted → degraded) and the

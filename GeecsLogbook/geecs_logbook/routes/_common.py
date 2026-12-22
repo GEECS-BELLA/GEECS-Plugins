@@ -30,6 +30,7 @@ from geecs_logbook.attachments import AttachmentStore
 from geecs_logbook.models import DaySummary
 from geecs_logbook.render import render_markdown, summarize
 from geecs_logbook.scan_reader import read_day
+from geecs_logbook.scan_type import POSTER
 from geecs_logbook.seed_templates import PageSeeds, SeedTemplates
 from geecs_logbook.store import NotesStore
 from geecs_logbook.type_posts import TypePoster
@@ -329,6 +330,18 @@ def initials(name: str) -> str:
     if len(parts) == 1:
         return parts[0][:2].upper()
     return (parts[0][0] + parts[-1][0]).upper()
+
+
+def shown_editor(entry: LogEntry) -> str:
+    """Who an entry's "edited by" names: "" for its author or the portal's poster.
+
+    The portal writes a scan type's plots into a note signed by the
+    operator and fills its body under the editor ``type-plots``
+    (:data:`~geecs_logbook.scan_type.POSTER`): that is the note being
+    written, not someone else's edit, so it is not named.
+    """
+    editor = entry.edited_by or ""
+    return "" if editor in (entry.author, POSTER) else editor
 
 
 def attachment_base(request: Request) -> str:

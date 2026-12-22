@@ -23,7 +23,8 @@ from geecs_schemas.log_entry import LogEntry
 from geecs_logbook import type_posts
 from geecs_logbook.app import create_app
 from geecs_logbook.scan_type import (
-    POSTER_AUTHOR,
+    POSTER,
+    POSTED_MARKER,
     claimed_type,
     note_body,
     type_head,
@@ -32,7 +33,7 @@ from geecs_logbook.tags import parse_tags
 from geecs_logbook.type_posts import Post, TypePoster
 
 DAY = "2026-09-11"
-#: The portal's draft heading (GEECS-DataPortal ``type_plots.draft_body``).
+#: The portal's note heading (GEECS-DataPortal ``type_plots.note_body``).
 DRAFT = "**Title** — this scan type's standard plots (`{stem}`), requested by Ada.\n\n![a](x.png)"
 T0 = datetime(2026, 9, 11, 10, tzinfo=timezone.utc)
 
@@ -53,6 +54,11 @@ def entry(body: str, minutes: int = 0, status: str = "kept", **kw) -> LogEntry:
         updated_at=at,
         **kw,
     )
+
+
+def posted(body: str, minutes: int = 0) -> LogEntry:
+    """The portal's post of a type's plots: a kept note signed by the operator."""
+    return entry(body, minutes, payload={"kind": "analysis", "analyzer": POSTED_MARKER})
 
 
 class Portal:
@@ -122,13 +128,22 @@ class TestClaim:
 class TestHead:
     claim = claimed_type([entry("#type-ebeam")])
 
-    def test_without_a_post_here_the_draft_says_posted(self) -> None:
-        draft = entry(DRAFT.format(stem="ebeam"), 9, status="draft", author=POSTER_AUTHOR)  # fmt: skip
-        h = type_head(self.claim, "Electron beams standard", None, [draft])
-        assert (h.state, h.word, h.draft_id) == ("ok", "posted", draft.entry_id)
+    def test_without_a_post_here_the_operators_note_says_posted(self) -> None:
+        note = posted(DRAFT.format(stem="ebeam"), 9)
+        h = type_head(self.claim, "Electron beams standard", None, [note])
+        assert (h.state, h.word, h.draft_id) == ("ok", "posted", note.entry_id)
 
-    def test_a_draft_of_the_scans_earlier_type_is_not_this_ones(self) -> None:
-        earlier = entry(DRAFT.format(stem="focus"), 9, status="draft", author=POSTER_AUTHOR)  # fmt: skip
+    def test_an_earlier_portals_agent_draft_still_says_posted(self) -> None:
+        draft = entry(DRAFT.format(stem="ebeam"), 9, status="draft", author=POSTER)
+        h = type_head(self.claim, "E", None, [draft])
+        assert (h.word, h.draft_id) == ("posted", draft.entry_id)
+
+    def test_a_persons_note_with_the_same_heading_is_not_a_post(self) -> None:
+        mine = entry(DRAFT.format(stem="ebeam"), 9)
+        assert type_head(self.claim, "E", None, [mine]).word == "not posted"
+
+    def test_a_post_of_the_scans_earlier_type_is_not_this_ones(self) -> None:
+        earlier = posted(DRAFT.format(stem="focus"), 9)
         h = type_head(self.claim, "E", None, [earlier])
         assert (h.word, h.draft_id) == ("not posted", None)
         assert type_head(self.claim, None, None, []).word == "not posted"

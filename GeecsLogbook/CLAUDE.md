@@ -431,7 +431,7 @@ The work is the **portal's**: with `--portal-url` (absolute; a path is
 refused) `type_posts.TypePoster` reads the portal's types
 (`/api/scan-types`, in the background when a minute old, the last good
 list kept) and asks it to post (`/api/scan/{day}/{n}/type-plots`); the
-portal runs the recipes, draws the plot sets and writes the draft back
+portal runs the recipes, draws the plot sets and writes the note back
 through this service's public entry routes, as its plot send does. No
 import edge either way. The picker's route (`routes/scan_types.py`)
 writes the note **first**, then asks: the claim is the person's and
@@ -442,15 +442,20 @@ running job is **this type's** (followed, never posted a second time when
 it ends) and a POST that got no answer (the portal may have started it:
 the next look at its jobs says which). Each scan's last
 post is **in memory**, lost on a restart: the head then falls back to
-whether a `type-plots` draft naming this type's stem in its heading
-exists (a draft of the scan's earlier type does not count), and `post`
+whether the portal's posted note (`scan_type.is_posted_plots`: its
+payload's `analyzer` is `scan_type_plots`, or, from before 2026-12-21, an
+agent draft authored `type-plots`) naming this type's stem in its heading
+exists (a post of the scan's earlier type does not count), and `post`
 asks again. The type list is read in the background, never at start, so
 a page may have no picker yet; `scantype.js` loads wherever a portal is
 set, so a head's `post` always works. A post's
 progress is on the page but in no entry, so `TypePoster.mark` is part of
 the day's stamp: the live merge redraws the head as a post moves.
 Without `--portal-url`, no picker, no verbs; a typed tag still shows the
-type.
+type. The posted note is signed by the operator who asked and filled under
+the editor `type-plots`; the stamp names no editor that is the author or
+that poster (`routes._common.shown_editor`), so it reads as the operator's
+note, and "edited by" appears only once someone else changes it.
 
 A scan the web scanner ran with a type chosen carries it in its ScanInfo
 (`[Scan Type]`, `ScanSummary.stamped_type`): that is the scan's type,

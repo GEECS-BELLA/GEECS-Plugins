@@ -1,4 +1,4 @@
-"""A scan type's standard plots: the types, the job, and one draft per scan in the logbook.
+"""A scan type's standard plots: the types, the job, and one note per scan in the logbook.
 
 The analyses are fakes (the factory seam, as in ``test_analysis_runs``);
 the logbook is its own app in process, reached through the portal's
@@ -210,9 +210,9 @@ def _wait(portal: TestClient, scan_type="energy", timeout=10.0) -> dict:
     raise AssertionError("job never finished")
 
 
-def _drafts(logbook: TestClient) -> list[dict]:
+def _posts(logbook: TestClient) -> list[dict]:
     listed = logbook.get(f"/api/day/{DAY}/entries").json()
-    return [e for e in listed if e["author"] == type_plots.AUTHOR]
+    return [e for e in listed if type_plots.is_posted(e)]
 
 
 # ------------------------------------------------------------ pure helpers
@@ -242,7 +242,7 @@ class TestTypes:
         assert type_plots.load_scan_types(tmp_path / "missing") == {}
 
     def test_the_body_puts_the_images_last_as_one_run(self):
-        body = type_plots.draft_body(
+        body = type_plots.note_body(
             title="Energy *scan*",
             stem="energy",
             operator="Ada",
@@ -255,8 +255,8 @@ class TestTypes:
         )
         paragraphs = body.strip().split("\n\n")
         assert paragraphs[0].startswith("**Energy \\*scan\\***")
-        assert "#" not in paragraphs[0]  # the type is a person's tag, never the draft's
-        assert "[kept plots](entry/abc123)" in paragraphs[1]
+        assert "#" not in paragraphs[0]  # the type is a person's tag, never the post's
+        assert "[edited plots](entry/abc123)" in paragraphs[1]
         assert paragraphs[2] == "Not posted:\n- UC_Missing: not loadable"
         assert paragraphs[3:] == [
             "![UC_Crop · a.png](attachments/e/a.png)",
@@ -339,7 +339,7 @@ class TestByScan:
         assert job["state"] == "done", job
         jobs = portal.get(f"/api/scan/{DAY}/2/type-plots").json()["jobs"]
         assert jobs["energy"]["artifacts"] == job["artifacts"]
-        assert len(_drafts(logbook)) == 1
+        assert len(_posts(logbook)) == 1
 
     def test_a_neighbours_run_of_the_same_number_neither_posts_nor_blocks(
         self, scan_folder, configs, tmp_path
@@ -424,9 +424,11 @@ class TestFromTheLogbook:
         assert job["state"] == "done", job
         poster.tick()
         assert poster.posts_for(DAY)[2].state == "posted"
-        (draft,) = _drafts(logbook)
-        notes = [e for e in logbook.get(f"/api/day/{DAY}/entries").json() if e["author"] == "Ada"]  # fmt: skip
+        (draft,) = _posts(logbook)
+        listed = logbook.get(f"/api/day/{DAY}/entries").json()
+        notes = [e for e in listed if e["author"] == "Ada" and not type_plots.is_posted(e)]  # fmt: skip
         assert [n["tags"] for n in notes] == [["type-energy"]]
+        assert draft["author"] == "Ada"  # the plots are signed by the one who chose
         head = logbook.get(f"/day/{DAY}").text
         assert f'{draft["entry_id"]}">plots</a>' in head
         assert analyses.runs == ["UC_Crop", "UC_Spec"]
@@ -436,7 +438,7 @@ class TestFromTheLogbook:
 
 
 class TestDraft:
-    def test_a_post_runs_what_is_missing_and_makes_one_draft(
+    def test_a_post_runs_what_is_missing_and_makes_one_note(
         self, scan_folder, configs, logbook
     ):
         portal, analyses = _portal(scan_folder, configs, logbook)
@@ -446,9 +448,14 @@ class TestDraft:
         job = _wait(portal)
         assert job["state"] == "done" and not job["degraded"], job
         assert analyses.runs == ["UC_Spec"]
-        (draft,) = _drafts(logbook)
+        (draft,) = _posts(logbook)
         assert job["artifacts"][0] == f"entry/{draft['entry_id']}"
-        assert (draft["scan"], draft["kind"], draft["status"]) == (2, "agent_draft", "draft")  # fmt: skip
+        assert (draft["scan"], draft["kind"], draft["status"]) == (2, "note", "kept")  # fmt: skip
+        assert draft["author"] == "Ada" and draft["edited_by"] in (
+            None,
+            type_plots.EDITOR,
+        )
+        assert draft["payload"]["analyzer"] == type_plots.MARKER
         assert draft["tags"] == []
         body = draft["body_md"]
         assert body.startswith("**Energy scan**") and "Ada" in body
@@ -456,7 +463,7 @@ class TestDraft:
         assert "processed_visual" not in body
         assert body.index("UC_Crop") < body.index("UC_Spec")
 
-    def test_a_second_post_rewrites_the_same_draft(self, scan_folder, configs, logbook):
+    def test_a_second_post_rewrites_the_same_note(self, scan_folder, configs, logbook):
         portal, analyses = _portal(scan_folder, configs, logbook)
         _post(portal)
         first = _wait(portal)
@@ -464,25 +471,65 @@ class TestDraft:
         second = _wait(portal)
         assert second["state"] == "done"
         assert second["artifacts"][0] == first["artifacts"][0]
-        (draft,) = _drafts(logbook)
+        (draft,) = _posts(logbook)
         assert draft["body_md"].count("![") == 4
         assert analyses.runs == ["UC_Crop", "UC_Spec", "UC_Crop", "UC_Spec"]
 
-    def test_a_kept_set_is_never_rewritten(self, scan_folder, configs, logbook):
+    def test_a_rewrite_is_the_posters_never_the_operators(
+        self, scan_folder, configs, logbook
+    ):
         portal, _ = _portal(scan_folder, configs, logbook)
         _post(portal)
-        kept_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
-        logbook.post(f"/api/entries/{kept_id}/status", json={"status": "kept"})
-        kept_body = logbook.get(f"/api/entries/{kept_id}").json()["body_md"]
+        _wait(portal)
+        _post(portal, redo=True)
+        _wait(portal)
+        (note,) = _posts(logbook)
+        assert note["author"] == "Ada" and note["edited_by"] == type_plots.EDITOR
+
+    def test_the_operators_own_edit_makes_it_theirs(
+        self, scan_folder, configs, logbook
+    ):
+        portal, _ = _portal(scan_folder, configs, logbook)
+        _post(portal)
+        mine_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        current = logbook.get(f"/api/entries/{mine_id}").json()
+        edited = current["body_md"] + "\nFocus moved after shot 40.\n"
+        logbook.patch(
+            f"/api/entries/{mine_id}",
+            json={
+                "body_md": edited,
+                "editor": "Ada",
+                "expected_version": current["version"],
+            },  # fmt: skip
+        ).raise_for_status()
         _post(portal)
         fresh_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
-        assert fresh_id != kept_id
-        assert logbook.get(f"/api/entries/{kept_id}").json()["body_md"] == kept_body
+        assert fresh_id != mine_id
+        assert logbook.get(f"/api/entries/{mine_id}").json()["body_md"] == edited
         fresh = logbook.get(f"/api/entries/{fresh_id}").json()
-        assert f"[kept plots](entry/{kept_id})" in fresh["body_md"]
-        assert fresh["status"] == "draft"
+        assert f"[edited plots](entry/{mine_id})" in fresh["body_md"]
+        assert fresh["status"] == "kept" and fresh["kind"] == "note"
 
-    def test_a_draft_a_person_edited_is_theirs(self, scan_folder, configs, logbook):
+    def test_an_earlier_agent_draft_is_left_alone(self, scan_folder, configs, logbook):
+        old = logbook.post(
+            "/api/entries",
+            json={
+                "day": DAY,
+                "scan": 2,
+                "author": "type-plots",
+                "kind": "agent_draft",
+                "status": "draft",
+                "body_md": "**Energy scan** — this scan type's standard plots (`energy`).\n",
+            },  # fmt: skip
+        ).json()
+        portal, _ = _portal(scan_folder, configs, logbook)
+        _post(portal)
+        fresh_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
+        assert fresh_id != old["entry_id"]
+        again = logbook.get(f"/api/entries/{old['entry_id']}").json()
+        assert again["body_md"] == old["body_md"] and again["version"] == old["version"]
+
+    def test_a_note_a_person_edited_is_theirs(self, scan_folder, configs, logbook):
         portal, _ = _portal(scan_folder, configs, logbook)
         _post(portal)
         draft_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
@@ -500,7 +547,7 @@ class TestDraft:
         fresh_id = _wait(portal)["artifacts"][0].removeprefix("entry/")
         assert fresh_id != draft_id
         assert logbook.get(f"/api/entries/{draft_id}").json()["body_md"] == edited
-        assert len(_drafts(logbook)) == 2
+        assert len(_posts(logbook)) == 2
 
     def test_what_cannot_be_posted_is_listed_and_the_rest_goes(
         self, scan_folder, configs, logbook
@@ -511,7 +558,7 @@ class TestDraft:
         assert job["state"] == "done" and job["degraded"], job
         assert "UC_Missing" in job["error"] and "UC_Compact" in job["error"]
         assert analyses.runs == ["UC_Crop"]  # the destructive kind is never run
-        (draft,) = _drafts(logbook)
+        (draft,) = _posts(logbook)
         assert "Not posted:" in draft["body_md"]
 
     def test_nothing_to_post_writes_nothing(self, scan_folder, configs, logbook):
@@ -519,7 +566,7 @@ class TestDraft:
         _post(portal, scan_type="empty")
         job = _wait(portal, "empty")
         assert job["state"] == "no_data" and "UC_Missing" in job["error"], job
-        assert _drafts(logbook) == []
+        assert _posts(logbook) == []
 
 
 class Racing(TestClient):
@@ -531,7 +578,7 @@ class Racing(TestClient):
         act, self.before_patch = self.before_patch, None
         if (
             act is not None
-            and (kwargs.get("json") or {}).get("editor") == type_plots.AUTHOR
+            and (kwargs.get("json") or {}).get("editor") == type_plots.EDITOR
         ):
             act(url.rsplit("/", 1)[-1])
         return super().patch(url, **kwargs)
@@ -557,17 +604,25 @@ def _person_edits(logbook: TestClient):
     return act
 
 
-def _person_keeps(logbook: TestClient):
+def _operator_edits(logbook: TestClient):
     def act(entry_id: str) -> None:
-        logbook.post(f"/api/entries/{entry_id}/status", json={"status": "kept"}).raise_for_status()  # fmt: skip
+        current = logbook.get(f"/api/entries/{entry_id}").json()
+        logbook.patch(
+            f"/api/entries/{entry_id}",
+            json={
+                "body_md": current["body_md"] + "Mine too.\n",
+                "editor": "Ada",
+                "expected_version": current["version"],
+            },  # fmt: skip
+        ).raise_for_status()
 
     return act
 
 
 class TestRace:
-    """A person's save between the poster's read and its write wins: the post moves to a new draft."""
+    """A person's save between the poster's read and its write wins: the post moves to a new note."""
 
-    @pytest.mark.parametrize("person", [_person_edits, _person_keeps])
+    @pytest.mark.parametrize("person", [_person_edits, _operator_edits])
     def test_a_save_landing_before_the_rewrite_is_never_overwritten(
         self, scan_folder, configs, racing, person
     ):
@@ -584,9 +639,9 @@ class TestRace:
         if person is _person_edits:
             assert theirs["body_md"] == "Mine now.\n" and theirs["edited_by"] == "Bo"
         else:
-            assert theirs["status"] == "kept" and "![" in theirs["body_md"]
+            assert theirs["edited_by"] == "Ada" and "Mine too." in theirs["body_md"]
         fresh = racing.get(f"/api/entries/{fresh_id}").json()
-        assert fresh["status"] == "draft" and fresh["body_md"].count("![") == 4
+        assert fresh["status"] == "kept" and fresh["body_md"].count("![") == 4
 
 
 class TestPlotSets:
@@ -606,7 +661,7 @@ class TestPlotSets:
             f"http://portal.test/plot/images?day={DAY}&scan=2&set=shared%2Fstrip",
             f"http://portal.test/plot/?day={DAY}&scan=2&set=shared%2Fbroken",
         ]
-        (draft,) = _drafts(logbook)
+        (draft,) = _posts(logbook)
         body = draft["body_md"]
         # recipe figures first, then the sets in the type's order
         assert body.count("![") == 4
@@ -635,7 +690,7 @@ class TestPlotSets:
         _post(portal, "plotted")
         job = _wait(portal, "plotted")
         assert job["state"] == "done" and job["degraded"], job
-        (draft,) = _drafts(logbook)
+        (draft,) = _posts(logbook)
         assert draft["body_md"].count("![") == 2  # the recipe's figures alone
         assert (
             "shared/strip (images): the plot pages are not mounted" in draft["body_md"]

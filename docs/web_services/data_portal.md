@@ -157,20 +157,20 @@ reach the logbook) posts them:
    have finished recording.
 2. The type's analyses run where their summary figures are missing
    (tick **run again** to run them all). Then every summary figure goes
-   into **one draft** on the scan's logbook card, under the type's name and
-   yours. Per-bin figures are not posted. After them come the plot sets,
+   into **one note** on the scan's logbook card, signed by you, under the
+   type's name. Per-bin figures are not posted. After them come the plot sets,
    each drawn on this scan exactly as its page would draw it and send it,
    with the set's settings saved beside the picture and any fit's numbers
    written as text, as a plot you send by hand. Drawing a set saves nothing
    into it.
-3. The draft is yours to read: keep it in the logbook, edit it, or delete
-   it. Posting again rewrites the same draft. A draft someone has edited or
-   kept is never rewritten; the next post makes a new draft, which links
-   the kept one.
+3. The note is an ordinary note in your name: edit it or delete it in the
+   logbook. Posting again rewrites the same note. Once anyone (you
+   included) has edited it, it is never rewritten; the next post makes a
+   new note, which links the edited one.
 
 A recipe that is not loadable here, fails, or draws no summary, and a plot
 set its page cannot draw (a 2-D map with no axes, a camera this scan does
-not have), is listed in the draft under *Not posted*, and the rest still
+not have), is listed in the note under *Not posted*, and the rest still
 go. An analysis that
 deletes data files is never run from a scan type.
 

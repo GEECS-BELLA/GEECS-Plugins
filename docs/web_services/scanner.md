@@ -270,8 +270,8 @@ opens this page.
    profile. Optionally pick a **scan type** (a preset may carry one):
    it is recorded in the scan's ScanInfo, and when the scan finishes
    (or is stopped with **Stop**; not when aborted or failed) the scanner
-   asks the logbook to post the type's standard plots into a draft on
-   the scan's entry. The logbook card shows how the post goes. The
+   asks the logbook to post the type's standard plots into a note on
+   the scan's entry, signed by the scan's operator. The logbook card shows how the post goes. The
    choice appears only when the scanner is connected to its
    experiment's logbook; without one, a preset's type is still recorded,
    and the logbook card's **post** posts it.

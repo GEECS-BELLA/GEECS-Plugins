@@ -1,7 +1,7 @@
 """Ask the Data Portal to post a scan type's plots, and follow how it went.
 
 The portal does the work — runs the type's recipes, draws its plot sets,
-posts the figures into the scan's one draft here — over its public API
+posts the figures into the scan's one note here, signed by whoever asked — over its public API
 (``/api/scan-types``, ``/api/scan/{day}/{n}/type-plots``), dialled at
 ``--portal-url``. This module is an ordinary HTTP client of it: no import
 edge, the same standing as the portal's own sends into this logbook.
@@ -12,7 +12,7 @@ portal does not answer, so a page never waits on it) and one :class:`Post`
 per scan, the last post asked for. A post a scan still recording refuses
 waits, retried each tick until the scan settles or :data:`WAIT_S` passes;
 an accepted one is followed until its job ends. A restart forgets every
-post: the card's "post" button asks again, and the draft itself is in the
+post: the card's "post" button asks again, and the note itself is in the
 store whatever happened here.
 """
 
@@ -102,7 +102,7 @@ class Post:
     stem : str
         The type posted.
     author : str
-        Who asked; the portal names them in the draft.
+        Who asked; the portal signs the note with this name.
     state : str
         One of ``waiting``, ``posting``, ``posted``, ``nothing``, ``failed``.
     detail : str
