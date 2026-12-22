@@ -109,6 +109,27 @@ def test_a_family_with_another_setpoint_record_is_followed() -> None:
     assert axis.readback_pv == "exp:u_fps:current"
 
 
+def test_an_open_loop_settable_is_an_axis_reading_the_record_it_writes() -> None:
+    """The gas jet's Ao2: no role reads it back, so its readback is the value commanded."""
+    from geecs_bluesky.qs_client.presets import scan_variable_reference
+
+    doc = {
+        "schema_version": 1,
+        "devices": {
+            "U_HP_Daq": {
+                "kind": "setpoint_device",
+                "template": "niusb_621x",
+                "settables": {"Ao2": {"confirm": "none", "settle": 1.0}},
+            }
+        },
+    }
+    (axis,) = native_axes(NativeDevices.model_validate(doc), "Exp")
+    assert (axis.device, axis.variable) == ("U_HP_Daq", "Ao2")
+    assert axis.readback_pv == axis.setpoint_pv == "exp:u_hp_daq:Ao2"
+    assert axis.units == "V"
+    assert scan_variable_reference("U_HP_Daq:Ao2") == "U_HP_Daq.ao2"
+
+
 def test_native_rows_carry_the_setpoints_units_and_limits() -> None:
     reader = _Reader(_IOC)
     out = _source(reader).settables()
@@ -167,6 +188,29 @@ def test_native_rows_sort_with_the_db_rows() -> None:
     db = {"U_Hexapod": [_db_row("xpos", alias="Hexapod X"), _db_row("zpos")]}
     names = [s.name for s in _source(_Reader(_IOC), db_rows=db).settables().items]
     assert names == ["U_Hexapod:xpos", "U_Hexapod:zpos", "U_S1H:current", "U_Velmex:m1"]
+
+
+def test_a_registry_alias_lists_its_axis_first_with_the_dbs() -> None:
+    """The registry's aliases are the DB's per-instance alias for a native axis: alias-first, beside the name."""
+    doc = {
+        "schema_version": 1,
+        "devices": {
+            "U_S1H": {"kind": "setpoint_device", "settables": {"current": {}}},
+            "U_Velmex": {
+                "kind": "epics_motor",
+                "axes": ["m1"],
+                "aliases": {"m1": "Jet_X (mm)"},
+            },
+        },
+    }
+    db = {"U_Hexapod": [_db_row("xpos", alias="Hexapod X"), _db_row("zpos")]}
+    items = _source(_Reader(_IOC), _Resolver(doc), db_rows=db).settables().items
+    assert [(s.name, s.alias) for s in items] == [
+        ("U_Hexapod:xpos", "Hexapod X"),
+        ("U_Velmex:m1", "Jet_X (mm)"),
+        ("U_Hexapod:zpos", ""),
+        ("U_S1H:current", ""),
+    ]
 
 
 def test_a_device_in_both_lists_once_from_the_registry_and_says_so() -> None:

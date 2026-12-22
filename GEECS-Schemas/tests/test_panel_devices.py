@@ -8,7 +8,13 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from geecs_schemas import SCHEMA_REGISTRY, FamilyFile, PanelDevices, load_families
+from geecs_schemas import (
+    SCHEMA_REGISTRY,
+    FamilyFile,
+    PanelDevice,
+    PanelDevices,
+    load_families,
+)
 from test_family_file import TINY
 
 #: The tiny family under two names: one with actions, one per-axis without.
@@ -352,10 +358,44 @@ def test_a_loops_camera_needs_two_axes_and_another_device(row: dict, why: str) -
         _loops(**row)
 
 
-def test_only_a_feedback_loop_names_a_camera() -> None:
+def test_only_a_feedback_loop_or_a_live_wavefront_names_a_camera() -> None:
     d = doc()
     d["devices"]["U_Tiny"]["camera"] = "Cam1"
-    _refused(d, "only a feedback loop names a camera")
+    _refused(d, "only a feedback loop, a live wavefront or a live FROG names a camera")
+
+
+def test_a_live_frog_names_its_two_cameras_each_another_device() -> None:
+    """A GRENOUILLE is three devices: the pulse's panel entry names the trace's camera and the beam's."""
+
+    def frog(family: str = "live_frog", **row: object) -> PanelDevice:
+        entry = {"family": family, "prefix": "bench:frog:", **row}
+        return PanelDevices.model_validate({"devices": {"frog": entry}}, context={"families": load_families()}).devices["frog"]  # fmt: skip
+
+    both = frog(camera="U_Trace", beam_camera="U_Beam")
+    assert (both.camera, both.beam_camera) == ("U_Trace", "U_Beam")
+    assert frog(camera="U_Trace").beam_camera is None
+    for row in ({"beam_camera": "frog"}, {"camera": "U_Beam", "beam_camera": "U_Beam"}):
+        with pytest.raises(ValidationError, match="its beam camera is another device"):
+            frog(**row)
+    with pytest.raises(ValidationError, match="a live FROG is not its own camera"):
+        frog(camera="frog")
+    with pytest.raises(ValidationError, match="only a live FROG names a beam camera"):
+        frog("live_wavefront", beam_camera="U_Beam")
+
+
+def test_a_live_wavefront_names_its_sensors_camera_and_never_itself() -> None:
+    """A HASO is two IOCs: the wavefront's panel entry names the camera, which needs no axes as a loop's does."""
+
+    def wave(**row: object) -> PanelDevices:
+        entry = {"family": "live_wavefront", "prefix": "bench:haso:", **row}
+        return PanelDevices.model_validate({"devices": {"haso": entry}}, context={"families": load_families()})  # fmt: skip
+
+    assert wave().devices["haso"].camera is None
+    assert wave(camera="U_Haso").devices["haso"].camera == "U_Haso"
+    with pytest.raises(ValidationError, match="a live wavefront is not its own camera"):
+        wave(camera="haso")
+    with pytest.raises(ValidationError, match="only a feedback loop names an analysis"):
+        wave(analysis="an")
 
 
 # ---- a feedback loop's analysis: the live analysis its page shows beside it

@@ -91,30 +91,25 @@
     return { x: along(nx), y: along(ny), step: mm === null ? 1 : mm, units: mm === null ? "" : "mm", xTitle: mm === null ? "lenslet column" : "x (mm)", yTitle: mm === null ? "lenslet row" : "y (mm)" };
   }
 
-  // A view's colour scale from the theme's colours (the page reads the tokens): the wavefront diverging, two
-  // hues about a neutral middle at zero; the light sequential, the neutral up to one hue.
-  function colourscale(view, c) {
-    return view === "intensity" ? [[0, c.neutral], [1, c.light]] : [[0, c.below], [0.5, c.neutral], [1, c.above]];
-  }
-
   const titled = (label, units) => (units ? `${label} (${units})` : label);
 
   // What Plotly is given: one heatmap, a cell per lenslet with a hairline between cells, blank where the view
   // has no value, its colour bar in the array's units; equal aspect, row 0 at the top. `theme` is the template's
-  // layout (GeecsPlot.layout()): the colour bar wears the axes' faces and inks. `format` is GeecsPlot.axisFormat
+  // layout (GeecsPlot.layout()): the colour bar wears the axes' faces and inks; `scale` the theme's colour scale for
+  // the view (GeecsPlot.colourscale). `format` is GeecsPlot.axisFormat
   // of the array's units. The viewer's zoom survives updates and a change of view; a new grid starts whole.
   // Each axis carries its own range, from the first cell's outer edge to the last's, y from the last row up to
   // row 0, and never Plotly's autorange: an autorange keeps whatever direction the axis had last, so one draw
   // with nothing to range over turned every later map upside down. A grid one lenslet across is given that
   // cell's centre and width (a lone coordinate is drawn one whole unit wide).
-  function figure({ view, rows, range: [lo, hi], axes: ax, label, units, colours, theme, format }) {
+  function figure({ view, rows, range: [lo, hi], axes: ax, label, units, scale, theme, format }) {
     const face = (theme && theme.xaxis) || {}, f = format || {};
     const where = ax.units ? `x %{x} ${ax.units} · y %{y} ${ax.units}` : "column %{x} · row %{y}";
     const place = (name, centres) => (centres.length > 1 ? { [name]: centres } : { [`${name}0`]: centres[0], [`d${name}`]: ax.step });
     const span = (centres) => [centres[0] - ax.step / 2, centres[centres.length - 1] + ax.step / 2].map((v) => Number(v.toFixed(6)));
     const data = [{
       type: "heatmap", ...place("x", ax.x), ...place("y", ax.y), z: blanked(view, rows), zmin: lo, zmax: hi, zauto: false,
-      colorscale: colourscale(view, colours), hoverongaps: false, xgap: 1, ygap: 1,
+      colorscale: scale, hoverongaps: false, xgap: 1, ygap: 1,
       hovertemplate: `${where}<br>%{z:${f.hoverformat || ".5~g"}}${units ? " " + units : ""}<extra></extra>`,
       colorbar: {
         title: { text: titled(label, units), side: "right", font: (face.title || {}).font }, tickfont: face.tickfont,
@@ -130,5 +125,5 @@
     return { data, layout };
   }
 
-  Object.assign(rules, { NO_FRAME, NO_MAP, viewOf, gridNow, reshape, blanked, blank, blankWords, dataRange, range, rangeText, axes, colourscale, figure });
+  Object.assign(rules, { NO_FRAME, NO_MAP, viewOf, gridNow, reshape, blanked, blank, blankWords, dataRange, range, rangeText, axes, figure });
 })(typeof module === "object" ? module.exports : (window.GeecsWavefrontMapRules = {}));

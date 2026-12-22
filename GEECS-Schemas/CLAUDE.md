@@ -132,19 +132,39 @@ the one place a role's record is named and `role_places` the one list of
 through them, never joining prefix, axis and suffix themselves. A shared
 role links only to shared roles, takes no axis in a binding, a put or a
 step, and a rail group or a trend is all shared or all per-axis. A family's
-`kind` is a registry kind or one of three kinds no registry entry has, each
-with a page kind of its own: `live_analysis`, `wavefront_sensor` (a
+`kind` is a registry kind or one of five kinds no registry entry has, each
+with a page kind of its own: `live_analysis`, `live_wavefront` and `live_frog` (below), `wavefront_sensor` (a
 Shack-Hartmann sensor: an image as a camera serves one, none of the camera
 chain) and `feedback_loop`. A `sensor` entry may still name a
 `wavefront_sensor` family (`Sensor.FAMILY_KINDS`): its results become a
 scan's row columns while the family keeps its kind and its page; readers
-check an entry's family through `accepts_family_kind`, never by equal kinds. A loop's panel row alone may name a `camera`
+check an entry's family through `accepts_family_kind`, never by equal kinds. A loop's panel row may name a `camera`
 (the device whose raw frame the loop's page draws its position and target
-on; it needs two axes, the frame's x and y) and an `analysis` (the live
+on; it needs two axes, the frame's x and y), and so may a live wavefront's
+(the sensor's own camera, no axes); a loop's alone may name an `analysis` (the live
 analysis it steers on, a device of the same file whose family is a
 `live_analysis`: the loop's page shows it beside the loop, read only).
 
-Of the three family kinds that are no registry kind, `live_analysis`
+**A HASO is two devices.** Its camera is `haso_camera` (kind `aravis_camera`:
+a native entry names it, `template: haso_camera`, and the worker and the
+archiver treat it as any camera), the camera chain's records less the
+display chain its IOC does not run, role for role, with the crop read only
+(the reconstruction places every microlens by its pixel). Its wavefront is
+`live_wavefront` (`GeecsLiveAnalysis/WAVEFRONT_CONTRACT.md`), a panel device
+alone, whose row's `camera` names the first. The ten maps are `read: never`
+(the Control Room's map route reads one at a time); no `lift_` role is a
+counter or judged by one, since LIFT runs only when asked; a sensor without
+LIFT omits every `lift_` role in its panel row. `test_family_file.py` pins
+both, the contract's records included.
+
+**A GRENOUILLE is three devices.** Its cameras are two ordinary camera entries;
+its pulse is `live_frog`, a panel device alone, whose row's `camera` names the
+trace's camera and `beam_camera` the beam's. It is a `live_analysis` instance whose
+measure is `frog_quick`, so the roles both serve are the same roles, and since
+every such instance computes the same numbers they are roles too, and so are the
+numbers of its measure that its page changes (`Measure:<name>`, its `live_measure`).
+
+Of the five family kinds that are no registry kind, `live_analysis`
 (`live_analysis.json`, a GeecsLiveAnalysis soft IOC, a `panel_devices.yaml`
 device only) is the one whose family describes no instance's values. Its
 family names the records every instance serves (`PV_CONTRACT.md`'s health,
@@ -195,7 +215,16 @@ tolerance only while it is connected, not INVALID and above zero. A `setpoint_de
 writes through a setpoint role with a `tolerance_by`: the registry holds no
 tolerance of its own (`SetpointSettable` keeps the scan's `timeout`), so an
 entry the family gives none is refused when it loads, and a settable that
-still gives a `tolerance` of its own is refused as an unknown field.
+still gives a `tolerance` of its own is refused as an unknown field. The
+one way past it is **open loop** (`confirm: none` + `settle` seconds): a
+setpoint record the family reads back in no way (no `readback`, no
+`tolerance_by`, and no setpoint role reading it), named by itself; any
+record that could be confirmed is refused as open loop. A confirmed
+settable serializes without `confirm`/`settle`, so a re-saved registry
+stays readable by a reader that predates them; a registry that uses
+`confirm: none` waits until every reader of `native_devices.yaml` (the
+worker, Canopy's image, the archiver, the Control Room, the configurator)
+runs this schema.
 
 ## Screens
 

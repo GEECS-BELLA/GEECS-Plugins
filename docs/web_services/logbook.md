@@ -64,8 +64,9 @@ can be recovered. If two
 people edit the same note, the second save is refused with the current
 text rather than silently overwriting the first.
 
-Notes written by an agent arrive as drafts; **Keep in log** makes one
-part of the record.
+Notes written by an agent are posted like anyone's and marked as an
+agent's. A draft (one a writer asked for explicitly) shows a "nobody has
+reviewed this" banner until **Keep in log** makes it part of the record.
 
 ## Start a day's calibrations
 

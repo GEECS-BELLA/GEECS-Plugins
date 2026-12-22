@@ -9,7 +9,8 @@ the configs repository::
 One owner per device: a name listed here must not also be an enabled device
 of the experiment in the GEECS DB (the scan worker refuses to open
 otherwise).  The registry carries names, kind and the kind's few options
-only — the PV prefix is derived from the experiment and device name
+only, a scan axis's display alias among them (``aliases``: the scanner's
+picker shows it, the worker binds by name alone) — the PV prefix is derived from the experiment and device name
 (``<experiment>:<device>:``, GEECS normalization), the record names under it
 are the kind's own, and hosts and paths are facility values with a home of
 their own.  An absent file means the experiment has no native devices.
@@ -28,7 +29,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from typing import Annotated, ClassVar, Literal, Optional, Union
+from typing import Annotated, Any, ClassVar, Literal, Optional, Union
 
 from pydantic import (
     Field,
@@ -91,10 +92,13 @@ class _NativeEntry(SchemaModel):
     def _absent_stays_absent(
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, object]:
-        # The deployed worker refuses unknown keys: never write a 'template' nobody set.
+        # The deployed worker refuses unknown keys: never write a 'template'
+        # or 'aliases' nobody set.
         data = handler(self)
         if self.template is None:
             data.pop("template", None)
+        if "aliases" in data and not data["aliases"]:
+            data.pop("aliases")
         return data
 
     @property
@@ -207,6 +211,53 @@ def _record_names(
         seen[key] = name
 
 
+def _aliases_field() -> Any:
+    """The ``aliases`` field of a kind with scan axes (a motor's axes, a setpoint device's settables)."""
+    return Field(
+        default_factory=dict,
+        description=(
+            "Operators' short names for the device's scan axes, by axis: "
+            "{'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis "
+            "first and shows the name beside 'Device:axis', which is what a "
+            "request stores, so renaming one breaks nothing. The native "
+            "counterpart of the GEECS DB's per-instance variable alias. Older "
+            "readers refuse the key: write it only once every reader has this "
+            "schema. Spaces and punctuation are fine; at most 40 characters, "
+            "none of them a control or invisible character (a tab, a newline, "
+            "a non-breaking or zero-width space)."
+        ),
+    )
+
+
+#: The longest alias a picker row or a table column holds without wrapping.
+ALIAS_MAX = 40
+
+
+def _check_aliases(aliases: dict[str, str], axes: Iterable[str]) -> None:
+    """Refuse an alias naming no scan axis, a blank or padded one, a long one, one with a hidden character."""
+    axes = list(axes)
+    unknown = sorted(set(aliases) - set(axes))
+    if unknown:
+        raise ValueError(
+            f"aliases name no scan axis of this device: {unknown} "
+            f"(axes: {', '.join(axes)})"
+        )
+    for axis, alias in aliases.items():
+        if not alias.strip() or alias != alias.strip():
+            raise ValueError(f"alias of {axis!r} is blank or padded: {alias!r}")
+        if len(alias) > ALIAS_MAX:
+            raise ValueError(
+                f"alias of {axis!r} is {len(alias)} characters, over {ALIAS_MAX}: {alias!r}"
+            )
+        hidden = [c for c in alias if not c.isprintable()]
+        if hidden:
+            raise ValueError(
+                f"alias of {axis!r} holds a control or invisible character "
+                f"(U+{ord(hidden[0]):04X}; a tab, newline, non-breaking or "
+                f"zero-width space): {alias!r}"
+            )
+
+
 class EpicsMotor(_NativeEntry):
     """A positioner: one device, one EPICS motor record per axis.
 
@@ -232,6 +283,18 @@ class EpicsMotor(_NativeEntry):
         ),
     )
 
+    aliases: dict[str, str] = _aliases_field()
+
+    @property
+    def scan_axes(self) -> tuple[str, ...]:
+        """Each axis is a scan axis ``Device:axis``."""
+        return tuple(self.axes)
+
+    @model_validator(mode="after")
+    def _aliases_name_axes(self) -> "EpicsMotor":
+        _check_aliases(self.aliases, self.scan_axes)
+        return self
+
     @field_validator("axes")
     @classmethod
     def _axes_are_distinct_names(cls, axes: list[str]) -> list[str]:
@@ -240,13 +303,22 @@ class EpicsMotor(_NativeEntry):
 
 
 class SetpointSettable(SchemaModel):
-    """One settable of a setpoint device: how long a scan waits for its readback.
+    """One settable of a setpoint device: how a scan knows a set arrived.
 
-    The tolerance the readback must come within is not here: it is a device
-    fact the IOC holds as a record (the family's ``tolerance_by`` role for
-    the settable's setpoint, a supply's ``current:TOL``), read by the scan
-    worker at every set.  What stays is the client's patience; a settable
-    that still gives a ``tolerance`` is refused as an unknown field.
+    Confirmed (``confirm: readback``, the default): the scan waits up to
+    ``timeout`` for the readback to come within the IOC's set tolerance, a
+    device fact the IOC holds as a record (the family's ``tolerance_by`` role
+    for the settable's setpoint, a supply's ``current:TOL``), read at every
+    set; a settable that still gives a ``tolerance`` is refused as an unknown
+    field.
+
+    Open loop (``confirm: none``): nothing in EPICS measures what the write
+    does (a DAQ's analog output with no readback driving a pressure
+    controller), so the set is the put, checked as far as a put can be
+    (drive limits, status bits, the record not INVALID after the write),
+    then ``settle`` seconds of waiting before the scan goes on.  Allowed only
+    on a record the family writes with no readback at all: a settable that
+    could be confirmed is never trusted instead.
     """
 
     # Finite: an infinite timeout removes the deadline (PositiveFloat
@@ -260,9 +332,60 @@ class SetpointSettable(SchemaModel):
             "client's patience, not a device fact. Size it for the slowest ramp "
             "plus the readback's scan period. The tolerance itself is the IOC's "
             "record (the family's tolerance_by role, e.g. current:TOL), never "
-            "written here."
+            "written here. On an open-loop settable it bounds the put alone."
         ),
     )
+    confirm: Literal["readback", "none"] = Field(
+        "readback",
+        description=(
+            "How a set is known to have arrived: 'readback' (the default: the "
+            "readback within the IOC's set tolerance) or 'none' (open loop: the "
+            "put, then 'settle' seconds). 'none' is allowed only on a record the "
+            "family writes with no readback (a DAQ's analog output): a settable "
+            "that has one is confirmed."
+        ),
+    )
+    settle: Optional[float] = Field(
+        None,
+        ge=0,
+        allow_inf_nan=False,
+        description=(
+            "Open loop only, and required there: seconds the scan waits after an "
+            "accepted write before going on, the time the driven hardware takes "
+            "to follow (e.g. a pressure controller's ~1 s). 0 says no wait."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _settle_goes_with_open_loop(self) -> "SetpointSettable":
+        if self.confirm == "none" and self.settle is None:
+            raise ValueError(
+                "an open-loop settable (confirm: none) names its settle time in "
+                "seconds: what the scan waits after the write (0 for no wait)"
+            )
+        if self.confirm == "readback" and self.settle is not None:
+            raise ValueError(
+                "settle is for an open-loop settable (confirm: none); a confirmed "
+                "one waits for its readback"
+            )
+        return self
+
+    @model_serializer(mode="wrap")
+    def _confirmed_writes_no_new_keys(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        # A reader on an older schema refuses unknown keys: a confirmed
+        # settable is written exactly as before this field existed.
+        data = handler(self)
+        if not self.open_loop:
+            data.pop("confirm", None)
+            data.pop("settle", None)
+        return data
+
+    @property
+    def open_loop(self) -> bool:
+        """Whether a set is the put alone (``confirm: none``)."""
+        return self.confirm == "none"
 
 
 def _no_set_tolerance(family: FamilyFile, record: str) -> Optional[str]:
@@ -275,10 +398,19 @@ def _no_set_tolerance(family: FamilyFile, record: str) -> Optional[str]:
             if role
             else "names no such record"
         )
+        hint = (
+            " (nothing reads it back: declare it open loop, confirm: none with a "
+            "settle time)"
+            if role is not None
+            and role.type == "setpoint"
+            and role.readback is None
+            and role.tolerance_by is None
+            else ""
+        )
         return (
             f"settable {record!r}: family {family.template!r} {what} and no "
             "setpoint role for it, so no set-tolerance record: a scan could not "
-            "confirm a set on it"
+            f"confirm a set on it{hint}"
         )
     if setpoint.tolerance_by is None:
         return (
@@ -287,6 +419,41 @@ def _no_set_tolerance(family: FamilyFile, record: str) -> Optional[str]:
             "scan could not confirm a set on it"
         )
     return None
+
+
+def _not_open_loop(family: FamilyFile, record: str) -> Optional[str]:
+    """Why *family* refuses *record* as an open-loop settable; ``None`` if it may be one.
+
+    An open-loop settable is a record a setpoint role writes with no
+    readback and no set-tolerance record (:meth:`FamilyFile.open_loop_role`):
+    nothing measures the write.  A record the family reads back in any way
+    could be confirmed, so it is refused here, never trusted.
+    """
+    if family.open_loop_role(record) is not None:
+        return None
+    confirming = family.setpoint_role_for(record)
+    if confirming is not None:
+        return (
+            f"settable {record!r} (confirm: none): family {family.template!r} reads "
+            f"it back for setpoint role {confirming.name!r}, so a set on it can be "
+            "confirmed: drop confirm: none"
+        )
+    role = next((r for r in family.roles if r.suffix == record), None)
+    if role is None or role.type != "setpoint" or role.write_suffix is None:
+        what = (
+            f"has it as {role.type} role {role.name!r}"
+            if role
+            else "names no such record"
+        )
+        return (
+            f"settable {record!r} (confirm: none): family {family.template!r} {what}, "
+            "not a writable setpoint"
+        )
+    return (
+        f"settable {record!r} (confirm: none): family {family.template!r}'s setpoint "
+        f"role {role.name!r} has a readback, so a set on it can be confirmed: name "
+        "the readback record and drop confirm: none"
+    )
 
 
 class SetpointDevice(_NativeEntry):
@@ -302,7 +469,9 @@ class SetpointDevice(_NativeEntry):
     fail a set when they read 1. Limits, units and the set tolerance live in
     the records (``DRVH``/``DRVL``, ``EGU``, ``current:TOL``), the one home
     for device facts: a settable the family gives no setpoint role with a
-    ``tolerance_by`` is refused.
+    ``tolerance_by`` is refused, unless it is open loop (``confirm: none``):
+    named by the setpoint record it writes, one the family reads back in no
+    way, read into the row as the value commanded.
     """
 
     kind: Literal["setpoint_device"] = Field(
@@ -319,7 +488,9 @@ class SetpointDevice(_NativeEntry):
             "'<experiment>:<device>:current', written at the family's setpoint "
             "role for it, 'current:SP', and confirmed within the IOC's set "
             "tolerance, 'current:TOL'). Each must be a readback the family "
-            "writes through a setpoint role with a 'tolerance_by'. Each is a "
+            "writes through a setpoint role with a 'tolerance_by', or, open loop "
+            "(confirm: none), a setpoint record the family reads back in no way "
+            "(e.g. {'Ao2': {confirm: none, settle: 1}}). Each is a "
             "scan axis 'Device:record' and a setup's set target."
         ),
     )
@@ -339,12 +510,20 @@ class SetpointDevice(_NativeEntry):
         ),
     )
 
+    aliases: dict[str, str] = _aliases_field()
+
+    @property
+    def scan_axes(self) -> tuple[str, ...]:
+        """Each settable is a scan axis ``Device:record``."""
+        return tuple(self.settables)
+
     @model_validator(mode="after")
     def _names_are_distinct_records(self, info: ValidationInfo) -> "SetpointDevice":
         seen: dict[str, str] = {}
         _record_names("settable", self.settables, seen)
         _record_names("readback", self.readbacks, seen)
         _record_names("status bit", self.status, seen)
+        _check_aliases(self.aliases, self.scan_axes)
         for record in self.settables:
             if record.endswith(SETPOINT_SUFFIX):
                 raise ValueError(
@@ -364,16 +543,18 @@ class SetpointDevice(_NativeEntry):
     def _check_against(self, family: FamilyFile) -> None:
         """Refuse a settable the family gives no set tolerance, a record it knows as something else, a status bit it lacks.
 
-        A settable must be a readback the family writes through a setpoint
-        role with a ``tolerance_by`` (the IOC's set-tolerance record): the
-        scan worker confirms a set within that record's value and has no
-        other.  A family lists every bit its template has but may omit a
+        A confirmed settable must be a readback the family writes through a
+        setpoint role with a ``tolerance_by`` (the IOC's set-tolerance
+        record): the scan worker confirms a set within that record's value
+        and has no other.  An open-loop one (``confirm: none``) must be a
+        setpoint record the family reads back in no way.  A family lists every bit its template has but may omit a
         readback (the Easy-Driver's ``temperature``): a readback the family
         does not name is the template's own business.
         """
         by_suffix = {r.suffix: r for r in family.roles}
-        for record in self.settables:
-            refusal = _no_set_tolerance(family, record)
+        for record, spec in self.settables.items():
+            check = _not_open_loop if spec.open_loop else _no_set_tolerance
+            refusal = check(family, record)
             if refusal is not None:
                 raise ValueError(refusal)
         for record in self.readbacks:
@@ -404,7 +585,8 @@ class SetpointDevice(_NativeEntry):
         The one rule every reader writes or archives by (the worker, and
         later the scanner's list, the panel and the archiver); *family* is
         the device's (``load_families()[entry.family_template]``), against
-        which the entry validated, so every settable has one.
+        which the entry validated, so every settable has one.  An open-loop
+        settable is named by the record it writes, so it is its own.
         """
         return {
             record: self._family_record(family, record)[0] for record in self.settables
@@ -417,14 +599,23 @@ class SetpointDevice(_NativeEntry):
         supply's ``current:TOL``, geecs-epics decision 21), by the family's
         one rule (:meth:`FamilyFile.tolerance_for`); *family* as for
         :meth:`setpoint_records`.
+        An open-loop settable has none and is left out.
         """
         return {
-            record: self._family_record(family, record)[1] for record in self.settables
+            record: self._family_record(family, record)[1]
+            for record, spec in self.settables.items()
+            if not spec.open_loop
         }
 
     def _family_record(self, family: FamilyFile, record: str) -> tuple[str, str]:
         # Validation refuses this against the same families; a family other
         # than the one validated against is the caller's error.
+        if self.settables[record].open_loop:
+            refusal = _not_open_loop(family, record)
+            if refusal is not None:
+                raise ValueError(refusal)
+            role = family.open_loop_role(record)
+            return role.write_suffix, ""  # type: ignore[union-attr,return-value]
         refusal = _no_set_tolerance(family, record)
         if refusal is not None:
             raise ValueError(refusal)
@@ -598,7 +789,16 @@ class NativeDevices(VersionedSchemaModel):
         if blank:
             raise ValueError("a native device name must not be blank")
         domains: dict[str, str] = {}
+        aliases: dict[str, str] = {}
         for name, entry in devices.items():
+            for axis, alias in getattr(entry, "aliases", {}).items():
+                key = alias.casefold()
+                if key in aliases:
+                    raise ValueError(
+                        f"alias {alias!r} names both {aliases[key]} and "
+                        f"{name}:{axis}: an alias names one axis"
+                    )
+                aliases[key] = f"{name}:{axis}"
             if isinstance(entry, Witness):
                 if entry.domain in domains:
                     raise ValueError(

@@ -15,6 +15,7 @@ geecs_live_analysis/
   analysis.py   # compile_live (refuses what a live host cannot bind); Analyzer: RawFrame -> Result (a line
                 #   recipe: the channel's trace by GEECS-Data-Utils' scope_capture); the flag bits;
                 #   check_steps / apply_steps / revert: the recipe's steps changed while it runs
+  curves.py     # a measure's curves (MeasureSpec.emitted_curves) as one array of one frame, and its layout as JSON
   source.py     # LatestSlot (newest frame wins, the rest counted as dropped); PvaSource (one p4p monitor);
                 #   the NTNDArray's numeric attributes kept on the frame
   ioc.py        # Records: the softioc records of PV_CONTRACT.md, posting a Result to them, the settings' puts

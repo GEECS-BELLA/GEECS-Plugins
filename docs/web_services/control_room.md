@@ -130,7 +130,7 @@ the experiment's registry knows (`native_devices.yaml` and
 the module serves, not a chosen few: the launcher above is the curated
 layer, the directory is the complete one. Devices are grouped by the page
 that draws them (camera, trace, motor, supply, sensor, live analysis, loop,
-wavefront, settables); each
+wavefront, haso, grenouille, settables); each
 group's heading opens that kind's picker, and each device's name opens its
 page. A row gives the device's family, the module's word for it (the same
 words as the lists above), the IOC that serves it, and that IOC's
@@ -671,6 +671,85 @@ A map is read about once a second while it is on screen, and not at all
 while the tab is hidden or the spot field is showing. While a map is on
 screen the page stops asking for camera frames; they start again when you
 choose **Spot field**. Nothing in these views writes to the sensor.
+
+## The HASO page
+
+An Imagine Optic HASO has a page of its own under **haso** in the device
+directory (`/device/haso/<name>`). It opens on the **processed phase**, live.
+
+![The HASO page in the light theme, on a simulated sensor: the settings on the left, the numbers, the processed phase with the pupil's box, and the two lines through the chosen point](assets/control_room_50_haso_light.png)
+
+- **View** picks what the map shows: the processed phase (after the
+  reference, the pupil and what is removed), the raw phase, the intensity,
+  the slopes in x and y, or the camera's **raw spots**.
+- **Live / LIFT**: LIFT is finer (680 × 504 points against 170 × 126) and
+  takes several seconds. Press **Compute LIFT**; the page counts the seconds
+  and shows it when it is done, and the live map goes on meanwhile. The
+  choice says which shot it is of. **Keep recomputing** goes on to the
+  newest shot each time. A map computed before the last change of a setting
+  says "with earlier settings". A sensor without LIFT has none of this.
+- **Pupil**: tick *use only this area*, then type its four edges in
+  millimetres (Enter writes) or drag the box, its edges or its corners on
+  the map. Nothing is written until you let go.
+- **Remove from the phase**: tilts, curvature, astigmatisms.
+- **Background and reference**: *Grab* averages the next frames (*frames per
+  grab*), *use* applies it, *Clear* forgets it; its state and when it was
+  taken are beside it.
+- **Click the map** to choose the point the two lines below run through. Scroll
+  to zoom, drag to pan when zoomed, double-click for the whole sensor.
+  **Hold scale** keeps the colours as they are.
+
+The settings are **shared**: they change for everyone on the page, and stay
+when you leave it. They never change how a scan is analysed. **Acquisition**
+(exposure, gain, trigger) is the camera's own and does change what a scan
+saves, so it is refused while a scan holds the camera, and the page says so.
+
+When something is wrong a notice says what, above the numbers: too bright (with
+the percent saturated), no light, no wavefront on this frame (with the
+analysis's own reason), the analysis not running while the camera is, the
+camera stopped or not answering. A frame with no wavefront is said in the map's
+place; the last map is never left up as if it were this one.
+
+![The same page in the dark theme, too much light on the sensor](assets/control_room_51_haso_bright_dark.png)
+
+## The GRENOUILLE page
+
+A GRENOUILLE (a FROG that measures a laser pulse in one shot) has a page of its own
+under **grenouille** in the device directory (`/device/grenouille/<name>`): its two
+cameras and the pulse, retrieved from every trace as it arrives.
+
+![The GRENOUILLE page: the two cameras' settings on the left, the numbers on top, the trace and the two small maps in the middle, the pulse in time, its spectrum and the last shots on the right](assets/control_room_52_grenouille.png)
+
+- **The numbers**: the **pulse width** from the rms of the pulse, scaled so that a
+  Gaussian's is its FWHM, so every part of the pulse counts; the width of the **main
+  peak** alone; the **peak power** for each joule of pulse energy; the bandwidth and
+  the centre wavelength; the **FROG error**, how far the retrieved trace is from the
+  measured one.
+- **Temporal / Spatial** picks the camera in the picture: the trace, or the beam.
+- **Above the picture**: the colour map, the scale (**log** shows a trace's faint wings)
+  and **Auto levels**, which fits black and white to every frame. Turn it off, or type a
+  level, to hold them and compare one shot's brightness with the next. This browser
+  remembers them for each camera; they change nothing for anyone else or in a scan.
+- **Does the retrieval fit?** puts the measured and the retrieved trace side by side.
+  When they look different, do not trust the pulse.
+- **Pulse in time** and **Spectrum**: the intensity (filled) and the phase (dashed). The
+  phase is drawn only where there is light.
+- **Last shots**: this page's own history, from when you opened it.
+- **Retrieval** (on the left, closed until you open it): how hard the retrieval looks
+  (iterations per guess, starting guesses, a target FROG error to stop at, the max time
+  per shot; 0 is no limit) and the calibration (delay and wavelength per pixel, the
+  trace's centre). One retrieval runs, so a change is **everyone's**, and the archived
+  numbers' too; the page says so while it lasts. **Back to the recipe** undoes it, and
+  so does a restart of the program, or one shot that takes more than 10 s. **Save to the recipe…** opens the recipe with your
+  numbers filled in; nothing is written until you press Save there. A scan's own
+  analysis does not use these.
+
+It is a **quick look**: the scan's analysis is the record. A FROG of this kind cannot
+tell a pulse from the same pulse reversed in time. A frame with no trace shows no
+pulse and says why. A trace cut off at full scale or at the picture's edge, one longer
+than the retrieval can hold (a pulse of about 180 to 200 fs, by the calibration), and a retrieval that does not fit
+its trace each get a warning, since the pulse is then wrong however good it looks. Each camera's settings are its own and change what a scan saves, so they are
+refused while a scan holds that camera.
 
 ## The trace page
 

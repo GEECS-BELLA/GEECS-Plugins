@@ -110,6 +110,22 @@ CA addressing is `site.env`'s `EPICS_CA_*`.
   then Canopy's image, then the first screen file that uses it in the
   configs repo. An older Canopy refuses a widget kind its copy of
   GEECS-Schemas lacks (`kind: group` in a preset's screen scope, #1306).
+- **A HASO's two rows deploy last** (`template: haso_camera` on the camera's
+  native entry, a `live_wavefront` panel row naming it as `camera`): every
+  reader of either file is first rebuilt on a GEECS-Schemas with both
+  families, since an older one refuses the whole file. A sensor without LIFT
+  omits every `lift_` role in its panel row. The raw spots need the camera in
+  `GEECS_CONTROL_ROOM_FRAME_RELAYS`, the maps this unit's `EPICS_CA_ADDR_LIST`
+  to reach the wavefront's IOC.
+- **A GRENOUILLE's row deploys last too** (`live_frog`, with `camera` and
+  `beam_camera`), for the same reason: the configurator, Canopy, the archiver and
+  the worker are first on a GEECS-Schemas with the family, the readers of analysis
+  recipes on a GEECS-Analysis with `frog_quick`, and the live analysis runs an image
+  built with it. Its instance's `sample.elements` hold `pulse_width_rms`,
+  `main_peak_fwhm` and `spectral_fwhm`, the last shots' values, and it sets
+  `saturation` (255 on an 8-bit camera) for the page's warning. Both cameras need their
+  lines in `GEECS_CONTROL_ROOM_FRAME_RELAYS`, the curves this unit's
+  `EPICS_CA_ADDR_LIST` to reach the analysis's IOC.
 - **A loop row's `camera` and `analysis` deploy last**: every reader of
   `panel_devices.yaml` (Canopy, the archiver, the scan worker, the
   configurator, this server) is rebuilt on a GEECS-Schemas that knows the

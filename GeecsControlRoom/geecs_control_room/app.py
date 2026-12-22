@@ -29,6 +29,7 @@ from geecs_control_room import (
     device_pages,
     home,
     images,
+    maps,
     samples,
     screens,
     setups,
@@ -92,6 +93,7 @@ def create_app(
     app.include_router(home.preset_router(settings))
     app.include_router(images.router(camera))
     app.include_router(traces.router(traces.Traces(camera)))
+    app.include_router(maps.router(maps.Maps(camera)))
     app.include_router(samples.router(samples.Samples(camera)))
     app.include_router(trends.router(vole))
     app.include_router(device_pages.router(settings))

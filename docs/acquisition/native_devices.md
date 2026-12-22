@@ -38,6 +38,16 @@ kind; the record names under the prefix are the kind's own. The kinds:
 | `sensor` | A read-only device's readbacks | recorded in every row |
 | `witness` | A hardware count of one trigger domain's edges | recorded in every strict row, never fails a run |
 
+A motor's axes and a setpoint device's settables may carry `aliases`,
+operators' short names by axis (`{m3: "Jet_Z (mm)"}`): the native
+counterpart of the GEECS DB's per-instance variable alias, which the
+switch off LabVIEW leaves behind with the disabled DB row. The scanner's
+axis picker lists an aliased axis first, beside its `Device:axis` name;
+a request stores the name, so an alias is display only. Spaces, units
+and punctuation are fine; an alias is at most 40 characters, none a
+control or invisible character (a tab, a newline, a non-breaking or
+zero-width space), and names one axis across the registry.
+
 A name in the registry must not also be an enabled device in the GEECS
 DB: the scan worker refuses to open otherwise. The registry is validated
 by the configs gate and in geecs-epics' own CI. The full field reference

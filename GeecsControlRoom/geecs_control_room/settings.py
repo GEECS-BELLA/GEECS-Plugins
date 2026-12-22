@@ -73,6 +73,11 @@ class Settings:
         return f"{base}/?{urlencode(query)}"
 
     @property
+    def editor_api(self) -> str:
+        """The configurator's URL as the browser reaches it, for its embedded editor; "" when not configured."""
+        return self.links.get("config_editor", "").rstrip("/")
+
+    @property
     def browser_url(self) -> str:
         """Canopy's base URL for the page, without a trailing slash."""
         return (self.canopy_browser_url or self.canopy_url).rstrip("/")

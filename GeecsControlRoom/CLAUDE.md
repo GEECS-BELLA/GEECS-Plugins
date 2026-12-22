@@ -92,6 +92,13 @@ geecs_control_room/
                     (device_rail.js) from the family's `panel`, the plot (Plotly through the theme's plot.js: one trace per
                     channel, decimated to the plot's width, linear/log, the viewer's window = Plotly's x
                     range, and average); the rules reuse camera_rules.js's
+  maps.py           a live wavefront's map (/api/devices/{name}/map?of=<role>: one array, float32 LE gzip framed, its
+                    grid and shot in headers, held while its frame's id and analysis time are the same, ETag/304;
+                    § "The HASO page" below), over CA through Images' cache
+  static/haso.js, haso_rules.js, haso.css   the HASO page (device_haso.html): a live wavefront and its sensor's
+                    camera, two devices under one rail; the maps on the theme's frame viewer, the pupil's box, LIFT
+  static/grenouille.js, grenouille_rules.js, grenouille.css   the GRENOUILLE page (device_grenouille.html): a pulse
+                    retrieved live and its two cameras, three devices under one rail; § "The GRENOUILLE page" below
   samples.py        a live analysis's sample (/api/devices/{name}/sample: role `sample` (`Sample_RBV`) with its
                     stamp, named by role `sample_layout`, and role `stream` with the roster device it comes from
                     (`source_of`: the longest roster `prefix` beginning it), JSON, held SAMPLE_HOLD_S, shared;
@@ -671,6 +678,117 @@ byte, and a camera's page never loads any of it and renders as it did
   lineouts section, the route's JSON through the rules, `camera_controls.js`
   without `#plots`, and `camera.js` over the theme's `deviceView` releasing
   the lease under a map, in `test_wavefront_maps.py`.
+
+## The HASO page
+
+`/device/haso/<name>` (`device_haso.html`, family kind `live_wavefront`): an
+Imagine Optic HASO, with LIFT or without. **One sensor, two IOCs, two
+prefixes**: the page's device is the live wavefront
+(`GeecsLiveAnalysis/WAVEFRONT_CONTRACT.md`), and the sensor's camera is the
+device its panel row's `camera` names.
+
+- **The camera is another device of the page, never a second identity.**
+  `GeecsDevicePage.other` reads it on the page's socket; its Acquisition
+  group and readings are its own family's panel, read when the page is drawn
+  as a screen's group widget is (`embedded`: a camera the module does not
+  give is a pane with words, and the rest draws); every element of it sits
+  under `data-of="camera"`. One `device_rail.js` serves both devices by its
+  `for(el)` (a screen's way), and each writes through its own
+  `device_writes.js`: the run lock, the bounds and the outcome words are the
+  module's, as on every page. A run-locked control is drawn enabled, the
+  camera page's rule, and a notice says a scan holds the sensor.
+- **A map is asked alone, and sent only when it changed.** `/map?of=<role>`
+  (`maps.py`), once a second while that map shows and the tab is visible,
+  `If-None-Match` the one held. Its tag is the frame's id, its settings'
+  revision **and** the analysis's time: LIFT asked twice about one frame,
+  under new settings, leaves the first as it was. The shot and the settings a
+  map is labelled with are its response's (`X-Map-Shot`, `X-Map-Revision`),
+  never Hare's, which may be a frame ahead; "with earlier settings" and
+  LIFT's numbers are judged by them. A read between a map's post and its id's
+  carries the id before, until the next one a second later. `/arrays` has none of the maps (`read: never`): ten of them as JSON
+  a second is tens of megabytes.
+- **Never a wrong picture.** After a change of view, of Live / LIFT or a
+  hidden tab, a map held is shown only once the IOC has been asked again; a
+  map with no value in any cell is the pane's words (the light, else the
+  IOC's `LastError_RBV`), a refusal the route's. While the analysis is stopped the last map
+  stays with the module's `stale` beside it and a notice above.
+- **Drawn in millimetres by `frame-viewer.js`**, the scale `plot.js`'s, the
+  range and Hold `wavefront_maps_rules.js`'s (signed about zero, the light
+  from zero); the lines through the chosen point are Plotly's. The maps
+  share one zoom, live and LIFT alike, since both cover the sensor.
+- **The pupil's box** is the four edge records, drawn while the pupil is on.
+  A drag of an edge, a corner or (unzoomed) the box is the viewer's until
+  release, then one list of the edges it holds that moved (another viewer may
+  have moved the others meanwhile: they are not written), in hundredths of a
+  millimetre and never past `width` / `height`; a cancelled gesture writes
+  nothing; a refusal puts the box back. It is **not drawn on the raw
+  spots**: the maps' grid does not span the camera's whole frame, and no
+  record says where it starts.
+- **The raw spots** are the camera host relay's frames (the overview, or
+  full resolution when ticked), leased only while they show, with the
+  relay frame's number and age beside them: an old one is "held frame",
+  whatever the camera counts.
+- **LIFT**: its state, how long this one has run beside how long the last
+  took, and its choice named by the shot of its map. The viewer whose
+  Compute was accepted is shown it when it is done; nobody else's view moves.
+  A new result ends a run (`liftStep`): kept recomputing, the Idle between
+  two lasts a millisecond and is not seen. A device
+  that omits the `lift_` roles has none of it, in markup or script.
+- **The notices** (`haso_rules.notices`) put the verdicts and the IOCs' own
+  records into words: they decide no state of their own, say the light only
+  of an analysis that is live, and claim nothing while a verdict is
+  `unknown`.
+- **Shared, and no recipe's.** The wavefront's settings are the IOC's, so
+  every viewer's; the page says so. Nothing here reads or writes a recipe.
+- **Rules with rows**: `test_haso_rules_js.py` (and `haso.js` itself over a
+  fake page: the box written once on release, the tag, the pane, the lease),
+  `test_maps.py`, `test_haso_page.py` (over GeecsCanopy's own module).
+
+## The GRENOUILLE page
+
+`/device/grenouille/<name>` (`device_grenouille.html`, family kind `live_frog`):
+one instrument of three devices, any number of them with no code. The page's
+device is the pulse, a GeecsLiveAnalysis instance on the trace's camera whose
+recipe measures `frog_quick`; its two cameras are the devices its
+panel row's `camera` (the trace, "Temporal") and `beam_camera` (the beam,
+"Spatial") name, drawn and written as the HASO's one camera is (above), each
+with its own outcome line.
+
+- **One array, one shot.** The pulse, the spectrum and both traces are one
+  record (`Curves_RBV`, role `curves`, through `/arrays`), read by the IOC's own
+  `CurvesLayout_RBV` and by nothing else: an array the layout does not explain to
+  its last value is drawn nowhere. It is asked until the one
+  held names the newest frame by its own first two elements, the shot id and the count
+  of frames analysed (an id comes again after a restart, and `/arrays` holds the last). It is some 8700 values: `/arrays` is enough at 1 Hz.
+- **A frame with no pulse has no plot**: the pane says the measure's own reason
+  (`Note_RBV`, a record with no shot: the first words seen since that frame was
+  read), kept with it until the next one's curves are here. The same record on a
+  frame with a pulse is the measure's doubt, a notice above the numbers.
+- **The Retrieval box** (closed until asked) is the pulse's own rail group: the
+  numbers of `frog_quick` its instance lets change while it runs (`live_measure`;
+  `GeecsLiveAnalysis/PV_CONTRACT.md`, "Settings"), written through the module's
+  route as any setpoint. One retrieval runs, so an edit is every viewer's and the
+  archive's, and a notice stands while the IOC's `Edited_RBV` does. It does not
+  outlive the program: **Save** opens the configurator's embedded editor on the
+  recipe `Recipe_RBV` names, with `MeasureEdits_RBV` filled in (`embed.js`'s
+  `edits`), so the check, the diff, the author and the commit are the
+  configurator's and this page writes no file. Absent with no
+  `GEECS_CONTROL_ROOM_CONFIG_EDITOR_URL`; that URL's service must list this
+  page's origin in its CORS origins. The program reads the saved recipe at its
+  next start.
+- **The last shots are the sample's values** this page has seen
+  (`live_analysis_rules.js`' `record`), never Hare's, which may be a frame ahead.
+- **One relay lease**: the camera that shows. Its frame is the overview, whole;
+  zoom and crosshairs are the camera's own page, linked in the header.
+- **How the picture is drawn is the browser's alone**: the colour map, the scale and
+  the levels (found in every frame, the default, or held) are kept for each camera
+  apart from what its own page keeps, and reach no device. The two small traces
+  stay at 0 to 1 in the theme's colours, so they compare.
+- **It leads with the rms width** and judges nothing itself (the measure's doubts are its own): the FROG error is a number
+  beside the two traces, and a pulse with two peaks can come back wrong at a
+  low one. The page says an SHG FROG cannot tell the direction of time.
+- **Rules with rows**: `test_grenouille_rules_js.py` (and `grenouille.js` itself
+  over a fake page), `test_grenouille_page.py` (over GeecsCanopy's own module).
 
 ## The raw frame
 

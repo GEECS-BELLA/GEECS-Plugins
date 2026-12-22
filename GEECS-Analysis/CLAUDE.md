@@ -38,6 +38,12 @@ once) all compile and run v3 recipes through it. The user-facing page is
   rounds and clips the processed frame to the sensor's uint16 pixels and
   packages the processed phase as the frame, raw phase / intensity /
   slopes / pupil as extras, two pupil scalars).
+  `frog_quick` is the trace's other measure and no service: a numpy retrieval
+  (`algorithms/shg_frog.py`) for a live host, 0.1-0.4 s a frame at N = 64. `frog`
+  stays the record. Its width is the rms one: on a pulse with a second peak
+  near half height a FWHM jumps between the main peak's and the whole's.
+  `emitted_curves()` (a `MeasureSpec`'s, none by default) declares the extras a live
+  host serves beside the scalars, with their shapes, before any frame.
   A measure's named auxiliary frames go in `Measurement.extras` (neither
   drawn nor averaged); its registered `sidecar` names the per-shot table a
   scan host writes from 1D extras beside the shot, its `shot_store` the

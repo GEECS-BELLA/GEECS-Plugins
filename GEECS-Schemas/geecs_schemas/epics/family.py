@@ -51,18 +51,23 @@ Level = Literal["operator", "expert"]
 ReadMode = Literal["monitor", "on_request", "once", "never"]
 
 #: The kind a family serves: ``geecs_schemas.epics``' registry kinds, and
-#: three kinds no registry device has, each with a page kind of its own and a
+#: five kinds no registry device has, each with a page kind of its own and a
 #: ``panel_devices.yaml`` device (no registry kind of its own): ``live_analysis``, a
 #: GeecsLiveAnalysis soft IOC, whose family names the records every instance
 #: serves, never its outputs (the IOC names those itself, in
-#: ``SampleLayout_RBV``); ``feedback_loop``, a feedback loop; and
+#: ``SampleLayout_RBV``); ``live_wavefront``, a HASO's wavefront computed live
+#: (its maps, its settings, LIFT), another device than the sensor's camera;
+#: ``live_frog``, a GRENOUILLE's pulse retrieved live, another device than its two
+#: cameras; ``feedback_loop``, a feedback loop; and
 #: ``wavefront_sensor``, a Shack-Hartmann sensor, which serves an image as a
 #: camera does but has none of the camera chain (no ``cam1`` records, no run
 #: lock), so nothing keyed by ``aravis_camera`` reaches it; its results may
 #: still be a registry ``sensor``'s readbacks, recorded in every scan row.
 FamilyKind = Literal[
     "aravis_camera", "epics_motor", "setpoint_device", "array_detector", "sensor",
-    "witness", "live_analysis", "feedback_loop", "wavefront_sensor",
+    "witness", "live_analysis", "live_wavefront", "live_frog",
+    "feedback_loop",
+    "wavefront_sensor",
 ]  # fmt: skip
 
 #: Registry kind (``NativeDevices``) → the family a registry device
@@ -567,8 +572,8 @@ class FamilyFile(VersionedSchemaModel):
     kind: FamilyKind = Field(
         description=(
             "The native-device kind whose devices instantiate the template; "
-            "'live_analysis', 'feedback_loop' and 'wavefront_sensor' are kinds "
-            "of a panel device only."
+            "'live_analysis', 'live_wavefront', 'live_frog', 'feedback_loop' and "
+            "'wavefront_sensor' are kinds of a panel device only."
         )
     )
     description: str = Field(
@@ -627,6 +632,27 @@ class FamilyFile(VersionedSchemaModel):
             if role.type == "setpoint" and role.readback in names:
                 return role
         return None
+
+    def open_loop_role(self, record: str) -> Optional[Role]:
+        """The setpoint role writing *record* that nothing reads back; ``None`` otherwise.
+
+        An open-loop settable's role (a DAQ's analog output): a writable
+        setpoint whose suffix is *record*, with no ``readback`` and no
+        ``tolerance_by``, and no setpoint role reading *record* back.  The
+        one rule the registry's ``confirm: none`` and its readers share.
+        """
+        if self.setpoint_role_for(record) is not None:
+            return None
+        role = next((r for r in self.roles if r.suffix == record), None)
+        if (
+            role is None
+            or role.type != "setpoint"
+            or role.write_suffix is None
+            or role.readback is not None
+            or role.tolerance_by is not None
+        ):
+            return None
+        return role
 
     def tolerance_for(self, readback: str) -> Optional[str]:
         """The record holding the set tolerance of a write to *readback*; ``None`` if no role says.

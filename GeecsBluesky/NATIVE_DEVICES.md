@@ -472,6 +472,33 @@ negative) is **no tolerance**, never zero.
   long a scan waits for the readback is the client's patience, not a
   device fact.
 
+**Open loop** (2026-12-17: the gas jet's pressure, `U_HP_Daq`'s `Ao2`, an NI
+USB-6211 analog output nothing reads back). A settable the registry marks
+`confirm: none` with a `settle` in seconds is set without confirmation:
+the checks a put allows (a finite value, `DRVL`/`DRVH` before the put —
+`limits.db` would clamp 12 V to 10 —, the status bits, the record not
+INVALID before the write, after it and after the settle), then the
+settle, and done. It is named by the record it writes, which is also its
+row column: the value commanded, never a reading. Allowed only where
+nothing could confirm it: the schema refuses `confirm: none` on a record
+the family reads back in any way (a supply's `current`, a delay
+generator's `Delay_RBV`), so a missing `:TOL` is still a refusal, never a
+quiet downgrade. The tolerance gate skips it; the run records it in
+`unconfirmed_sets` (`EVENT_SCHEMA.md`); its liveness is the written
+record's `.SEVR`. **The column is the record, not the hardware**: the
+niusb `ao` has no autosave and `PINI NO`, so after an IOC restart it reads
+0 until written while the unit keeps its output. A relative sweep of an
+open-loop axis is therefore refused at bind (its baseline and its reset
+would be that 0), an `optimize` that finds no best leaves it at its last
+command rather than restoring that start (`on_finish: best`; a best found
+is moved to as for any variable), and a run that only records the device carries the
+record's value with no `unconfirmed_sets` entry. Confirming `Ao2` on a
+wired readback (the controller's pressure monitor into a free `Ai`) needs
+an IOC and family change first: a readback and a set-tolerance record in
+the AO's units, which the shared `niusb_621x` template does not have. A
+trigger profile's write to an open-loop record is still refused
+(`native_trigger`: no `tolerance_by`).
+
 The CAEN ELS Easy-Driver (`eztest1`, StreamDevice over its Lantronix
 bridge) is the template for every scalar device with a readback and a
 request. Its records already spell the gateway contract — readback
@@ -693,8 +720,8 @@ discriminated by `kind`; `NativeDevices.devices` is unchanged; docgen follows.
 | kind | options | binds as |
 |---|---|---|
 | `aravis_camera` (built) | `trigger_source` | `NativeCamera` |
-| `epics_motor` (built) | `axes` | `NativeMotor`: one stock `Motor` per axis |
-| `setpoint_device` (built) | `settables` (timeout; the tolerance is the IOC's record), `readbacks`, `status` | `NativeSetpointDevice`: one confirm-on-readback Movable per settable |
+| `epics_motor` (built) | `axes`, `aliases` (display names by axis) | `NativeMotor`: one stock `Motor` per axis |
+| `setpoint_device` (built) | `settables` (timeout; the tolerance is the IOC's record), `readbacks`, `status`, `aliases` (display names by settable) | `NativeSetpointDevice`: one confirm-on-readback Movable per settable |
 | `array_detector` (built for `scope_contract`; `spectrometer_contract` refuses at open) | `trigger_source` (`external`: the trigger input, box-gated; `free_run`: the device's own clock, fly runs only), `template` (`scope_contract` default, `spectrometer_contract`); `scalars` not built | `NativeArrayDetector`: the camera's path over the driver's `SCOPE1:` records |
 | `sensor` (built) | `readbacks` (each a numeric readback role of the family), `template` (required: the kind has no default family; `ls455` the first; a wavefront sensor's `wfs_contract` too, its results as row columns) | `NativeSensor`: a setpoint device with no settables — each readback a row column `<device>-<record>` (s-file `Device record`), the `.scalars` view, a telemetry candidate; no scan axis, no setup target, nothing written |
 | `witness` (built) | `counter` (default `Counter1`), `domain` (default `main`) | `Witness`: recorded, never waited on — its count, stamp and epoch in each strict row; one per domain (`EVENT_SCHEMA.md`) |

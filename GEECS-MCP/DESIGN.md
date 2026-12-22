@@ -237,10 +237,10 @@ Polls `GET /api/run/{uid}/analysis` every 2 s until
 
 ### 4.6 `post_logbook_entry(day, body_md, operator, scan=None, figures=(), payload=None)`
 
-1. `POST <logbook>/api/entries {day, book: "scans", scan, author: <identity string>, body_md, template: "blank", kind: "agent_analysis", status: "draft", payload}`.
-   The logbook **refuses a non-note kind created as `kept`**: an agent's
-   entry is a draft until a person keeps it. That is the existing
-   contract and it is the right one here; the MCP exposes no keep verb.
+1. `POST <logbook>/api/entries {day, book: "scans", scan, author: <identity string>, body_md, template: "blank", kind: "agent_analysis", status: "kept", payload}`.
+   The entry is posted kept; its kind marks it as an agent's. (Until
+   2026-12-16 the logbook refused a non-note kind created as `kept`;
+   Sam dropped that drafts step.)
    `payload`, when given, is the schema's `AnalysisPayload`
    (`{kind: "analysis", analyzer, metrics, figures}`) passed through as a
    dict — the logbook validates it, as the thin-client rule says.
@@ -398,7 +398,7 @@ operator is `invalid_request`. Where it lands:
 |---|---|---|
 | scanner submit | `SubmitIn.operator` → `md.geecs.operator` on the run | `SubmissionRecord.client` stays the scanner's own identity (`geecs-scanner <version>`) — the record names the service that queued it; the operator field names who |
 | scanner move / verbs | `MoveIn.operator`, `VerbIn.operator` | `ScannerService.move` never reads `body.operator` today (the verbs log it only on `force`); a two-line scanner change stamps `md.geecs.operator` on idle-only items (move, setup, calibration) — proposed in §9 |
-| logbook | `author` on create; `author` on each portal send (its `editor` on the append) | ≤120 chars; the entry's `kind: agent_analysis` + `status: draft` is the machine-readable half |
+| logbook | `author` on create; `author` on each portal send (its `editor` on the append) | ≤120 chars; the entry's `kind: agent_analysis` is the machine-readable half |
 
 `operator` is an argument rather than a config value because it names a
 person per shift, not a deployment; the skill supplies it from the
@@ -416,7 +416,7 @@ tools' base URLs resolve without sockets. The seam is
 |---|---|---|
 | scanner | `create_app(ScannerService(DemoQueueClient(streams, period=0, user=...), DemoResolver(), preflight=demo_preflight, settables=DemoSettables(), readback=DemoReadback(...)))` (GeecsScanner's own `tests/conftest.py` shape) | routes, models, preflight flow (the demo preflight always asks `gateway_liveness` — the pass-through path is exercised by construction), the `mv` idle-only rule, queue history rows with `scan_numbers`/`run_uids`; the test advances scans with `manager.step()` between the wait verb's polls (the sleep is a patchable module attribute) |
 | portal | `create_app(FakeCatalog(), processing_config_dir=tmp configs tree, analysis_factory=fake)` (the portal's `tests/test_analysis_runs.py` shape) | jump/run/analysis/artifact routes, the 202/409/400 ladder, the job record states, artifact containment |
-| logbook | `create_app("Undulator", base_directory=tmp share, notes_db=tmp sqlite)` | the store, the draft rule, attachments, versioning, the mirror. The figure sends run end to end because PR B gives the portal's `create_app` a `logbook_client` injection (today `send_plot` builds its own socket `httpx.Client` unless one is passed): the fixture hands it a `starlette.testclient.TestClient` over this in-process logbook app (an `httpx.Client` subclass that routes absolute URLs to the app; `send_plot` drives a sync client, and `ASGITransport` is async-only), with `logbook_url` set |
+| logbook | `create_app("Undulator", base_directory=tmp share, notes_db=tmp sqlite)` | the store, attachments, versioning, the mirror. The figure sends run end to end because PR B gives the portal's `create_app` a `logbook_client` injection (today `send_plot` builds its own socket `httpx.Client` unless one is passed): the fixture hands it a `starlette.testclient.TestClient` over this in-process logbook app (an `httpx.Client` subclass that routes absolute URLs to the app; `send_plot` drives a sync client, and `ASGITransport` is async-only), with `logbook_url` set |
 
 Each contract test calls the **tool impl** and asserts on the envelope,
 so a route or model change in any service fails `GEECS-MCP/tests` in the

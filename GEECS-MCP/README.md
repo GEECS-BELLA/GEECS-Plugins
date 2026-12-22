@@ -35,7 +35,7 @@ numbers, `get_scan_figure` (a reference to the portal's artifact URL;
 `thumbnail=true` for a bounded JPEG as an MCP image block).
 
 **Logbook (over the logbook, figures through the portal).**
-`post_logbook_entry` writes an `agent_analysis` **draft** in the scans
+`post_logbook_entry` posts a kept `agent_analysis` entry in the scans
 book, authored `agent, admin supervision (<operator>)`; figures are
 references to a run's artifacts that the portal attaches. Every
 reference is checked before anything is written; once the entry exists

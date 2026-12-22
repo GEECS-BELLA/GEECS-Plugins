@@ -93,7 +93,7 @@ Run defaults; queue-item arguments may override the iteration and shot budgets.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `on_finish` | `'best' \| 'hold'` | no | 'best' | Move to the best feasible observation, or hold; no best restores initial positions. Relative pseudos always restore on unstage. |
+| `on_finish` | `'best' \| 'hold'` | no | 'best' | Move to the best feasible observation, or hold; no best restores initial positions, except an open-loop settable, left at its last command. Relative pseudos always restore on unstage. |
 | `seed_dumps` | `list[str]` | no | empty | Previous xopt_dump.yaml files; relative paths resolve beside this config. |
 | `shots_per_step` | `int` | no | 5 | Successful strict acquisitions per iteration. |
 | `max_iterations` | `int (optional)` | no | None | Iteration limit; required here or in the submitted plan arguments. |
@@ -744,6 +744,7 @@ A positioner: one device, one EPICS motor record per axis.
 | `kind` | `'epics_motor'` | yes | — | Device kind: 'epics_motor' (EPICS motor records, one per axis). |
 | `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
 | `axes` | `list[str]` | yes | — | The axes, as the motor record names under the device's prefix (e.g. ['x', 'y', 'z'] for '<experiment>:<device>:x' …). Each is a scan axis 'Device:axis'. The record owns the axis's limits, units and deadband. |
+| `aliases` | `dict[str, str]` | no | empty | Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. Spaces and punctuation are fine; at most 40 characters, none of them a control or invisible character (a tab, a newline, a non-breaking or zero-width space). |
 
 ### SetpointDevice
 
@@ -753,17 +754,20 @@ A setpoint device: a supply's plain records (``NATIVE_DEVICES.md`` §8).
 |---|---|---|---|---|
 | `kind` | `'setpoint_device'` | yes | — | Device kind: 'setpoint_device' (a supply's plain records: setpoint, readback, status bits). |
 | `template` | `str (optional)` | no | None | The family file the device instantiates, of a kind the entry accepts (its own kind; a sensor also a wavefront sensor's); absent: the kind's default (REGISTRY_KIND_FAMILIES). A device also in panel_devices.yaml names the same family there. Older readers refuse the key: write it only once every reader has this schema. |
-| `settables` | `dict[str, SetpointSettable]` | yes | — | The settables, by readback record name under the device's prefix (e.g. {'current': {timeout: 10}} for '<experiment>:<device>:current', written at the family's setpoint role for it, 'current:SP', and confirmed within the IOC's set tolerance, 'current:TOL'). Each must be a readback the family writes through a setpoint role with a 'tolerance_by'. Each is a scan axis 'Device:record' and a setup's set target. |
+| `settables` | `dict[str, SetpointSettable]` | yes | — | The settables, by readback record name under the device's prefix (e.g. {'current': {timeout: 10}} for '<experiment>:<device>:current', written at the family's setpoint role for it, 'current:SP', and confirmed within the IOC's set tolerance, 'current:TOL'). Each must be a readback the family writes through a setpoint role with a 'tolerance_by', or, open loop (confirm: none), a setpoint record the family reads back in no way (e.g. {'Ao2': {confirm: none, settle: 1}}). Each is a scan axis 'Device:record' and a setup's set target. |
 | `readbacks` | `list[str]` | no | empty | Further numeric readback records, read into each row beside the settables' own (e.g. ['voltage']). |
 | `status` | `list[str]` | no | empty | Status bits, two-state records that read 1 when tripped (e.g. ['fault', 'interlock']): a set is refused while one reads 1 and fails if one rises while it waits. |
+| `aliases` | `dict[str, str]` | no | empty | Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. Spaces and punctuation are fine; at most 40 characters, none of them a control or invisible character (a tab, a newline, a non-breaking or zero-width space). |
 
 ### SetpointSettable
 
-One settable of a setpoint device: how long a scan waits for its readback.
+One settable of a setpoint device: how a scan knows a set arrived.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `timeout` | `float` | no | 10.0 | Seconds the scan worker waits for the readback to arrive within the IOC's set tolerance after the write, before the set fails: the client's patience, not a device fact. Size it for the slowest ramp plus the readback's scan period. The tolerance itself is the IOC's record (the family's tolerance_by role, e.g. current:TOL), never written here. |
+| `timeout` | `float` | no | 10.0 | Seconds the scan worker waits for the readback to arrive within the IOC's set tolerance after the write, before the set fails: the client's patience, not a device fact. Size it for the slowest ramp plus the readback's scan period. The tolerance itself is the IOC's record (the family's tolerance_by role, e.g. current:TOL), never written here. On an open-loop settable it bounds the put alone. |
+| `confirm` | `'readback' \| 'none'` | no | 'readback' | How a set is known to have arrived: 'readback' (the default: the readback within the IOC's set tolerance) or 'none' (open loop: the put, then 'settle' seconds). 'none' is allowed only on a record the family writes with no readback (a DAQ's analog output): a settable that has one is confirmed. |
+| `settle` | `float (optional)` | no | None | Open loop only, and required there: seconds the scan waits after an accepted write before going on, the time the driven hardware takes to follow (e.g. a pressure controller's ~1 s). 0 says no wait. |
 
 ### Sensor
 
@@ -798,7 +802,7 @@ The records of one IOC record template, by role: what every device of the family
 |---|---|---|---|---|
 | `schema_version` | `1` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
 | `template` | `str` | yes | — | The record template's name (the file's stem), e.g. 'motor_record'. |
-| `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'sensor' \| 'witness' \| 'live_analysis' \| 'feedback_loop' \| 'wavefront_sensor'` | yes | — | The native-device kind whose devices instantiate the template; 'live_analysis', 'feedback_loop' and 'wavefront_sensor' are kinds of a panel device only. |
+| `kind` | `'aravis_camera' \| 'epics_motor' \| 'setpoint_device' \| 'array_detector' \| 'sensor' \| 'witness' \| 'live_analysis' \| 'live_wavefront' \| 'live_frog' \| 'feedback_loop' \| 'wavefront_sensor'` | yes | — | The native-device kind whose devices instantiate the template; 'live_analysis', 'live_wavefront', 'live_frog', 'feedback_loop' and 'wavefront_sensor' are kinds of a panel device only. |
 | `description` | `str` | yes | — | One line: what the template is and where it comes from. |
 | `per_axis` | `bool` | no | False | The records repeat per axis (the motor record): every suffix is under '<prefix><axis>' for each axis the device names, but a role marked shared, which is the device's own, at the prefix. |
 | `roles` | `list[Role]` | yes | — | The template's records, by role, in the page's order. |
@@ -962,7 +966,8 @@ One device's panel data: its family and what differs from it on this device.
 | `hazard` | `list[str]` | no | empty | Writable roles that need the hazard confirm on this device, beyond the family's own (one stage's move). |
 | `archive` | `list[str]` | no | empty | Roles the archiver takes on this device beyond the family's own. |
 | `no_archive` | `list[str]` | no | empty | Roles the family archives that the archiver leaves out on this device (a readback too noisy to keep); the page still shows them. |
-| `camera` | `str (optional)` | no | None | A feedback loop's alone: the GEECS name of the camera whose raw frame its page draws, with the loop's measured position and target on it (the loop's first two axes are the frame's x and y, in raw pixels). For a loop whose sensor is a live analysis of that camera. Absent: the page draws no frame. |
+| `camera` | `str (optional)` | no | None | A feedback loop's, a live wavefront's or a live FROG's alone: the GEECS name of the camera its page shows. On a loop, the camera whose raw frame is drawn with the loop's measured position and target on it (the loop's first two axes are the frame's x and y, in raw pixels), for a loop whose sensor is a live analysis of that camera. On a live wavefront, the sensor's own camera: its raw spots and its acquisition controls. On a live FROG, the camera of the trace it reads. Absent: the page draws neither. |
+| `beam_camera` | `str (optional)` | no | None | A live FROG's alone: the GEECS name of the GRENOUILLE's other camera, which sees the beam. Absent: the page draws the trace's camera only. |
 | `analysis` | `str (optional)` | no | None | A feedback loop's alone: the GEECS name of the live analysis whose values the loop steers on, a device of this file whose family is a live analysis. The loop's page shows that analysis beside the loop (its health, its recipe, its values, the steps running), read only. Absent: the page shows no analysis. |
 | `ioc` | `str (optional)` | no | None | The IOC serving the device, as its host's compose file names it (IOC_NAME, e.g. 'adtest-cam1'): the archiver keeps that IOC's devIocStats heartbeat. Absent: no heartbeat for it. |
 
@@ -1764,7 +1769,7 @@ book: scans                      # or ops: the operations log, day-level only
 scan: 12                         # omit both scan and after for a day-level entry
 author: S. Barber
 tags: [jet]                      # parsed from the body's #jet at save
-kind: note                       # agent_analysis / agent_draft are born as drafts
+kind: note                       # or agent_analysis / agent_draft: written by an agent
 status: kept
 template: scan_note
 body_md: |

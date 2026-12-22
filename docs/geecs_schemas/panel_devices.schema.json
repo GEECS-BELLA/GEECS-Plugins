@@ -133,8 +133,21 @@
             }
           ],
           "default": null,
-          "description": "A feedback loop's alone: the GEECS name of the camera whose raw frame its page draws, with the loop's measured position and target on it (the loop's first two axes are the frame's x and y, in raw pixels). For a loop whose sensor is a live analysis of that camera. Absent: the page draws no frame.",
+          "description": "A feedback loop's, a live wavefront's or a live FROG's alone: the GEECS name of the camera its page shows. On a loop, the camera whose raw frame is drawn with the loop's measured position and target on it (the loop's first two axes are the frame's x and y, in raw pixels), for a loop whose sensor is a live analysis of that camera. On a live wavefront, the sensor's own camera: its raw spots and its acquisition controls. On a live FROG, the camera of the trace it reads. Absent: the page draws neither.",
           "title": "Camera"
+        },
+        "beam_camera": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A live FROG's alone: the GEECS name of the GRENOUILLE's other camera, which sees the beam. Absent: the page draws the trace's camera only.",
+          "title": "Beam Camera"
         },
         "analysis": {
           "anyOf": [

@@ -11,8 +11,8 @@ The logbook: two books in one store, its own web service (port 8400).
   notes store alone (never the share), with tag filters.
 
 Notes cite each other by permalink (`/entry/{id}`), stored relative so no
-mount prefix reaches the record. An agent's notes arrive as drafts that a
-person keeps; the Data Portal's **send** posts plots into a scan's entry.
+mount prefix reaches the record. An agent's notes are posted like anyone's,
+marked as an agent's by their kind; the Data Portal's **send** posts plots into a scan's entry.
 Composer type buttons come from `logbook_templates/*.md` in the configs
 checkout (`examples/logbook_templates/README.md`).
 

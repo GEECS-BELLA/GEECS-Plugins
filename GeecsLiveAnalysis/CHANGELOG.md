@@ -5,6 +5,55 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to semantic versioning.
 
 
+## [0.6.0] - 2026-12-21
+
+### Added
+
+- `live_measure` in an instance's file: the measure's numbers that may be changed while it runs, each served as `Measure:<name>` (the change) and `Measure:<name>_RBV` (what runs), with `MeasureEdits_RBV` naming those that differ from the recipe. A change takes effect on the next frame, is reverted by `Revert` or by the watchdog like a step edit, and never reaches the recipe; saving it is the configurator's (#1686).
+- The image's GEECS-Analysis has `frog_quick`'s `target_error` and `max_time` (0: no limit) (#1686).
+
+### Changed
+
+- A `frog_quick` recipe with a `dellam` of 0 is refused when it is read, so its instance stops at start; before, every frame failed and it ran on (#1686).
+- Every instance serves `MeasureEdits_RBV`, empty without `live_measure`; a watchdog revert's `SettingsError_RBV` and log line say "the file's recipe" and "the edit" where they said "the file's steps" and "the steps" (#1686).
+
+### Deploy
+
+- A GRENOUILLE's instance lists `live_measure: [iterations, starts, target_error, max_time, delt, dellam, lam0]` for the page's Retrieval box, and the `live_frog` family is in the operator policy's grant. Another instance need not move: without `live_measure` it serves what it served, plus the empty `MeasureEdits_RBV`. The wavefront's image is rebuilt by the same tag with no change of its own.
+
+## [0.5.0] - 2026-12-16
+
+### Added
+
+- `Curves_RBV` and `CurvesLayout_RBV`, on a recipe whose measure declares curves: one frame's curves in one array, which names its own frame by its id and the count of frames analysed (#1679).
+- `Note_RBV`, on every instance: what the measure says of the last frame, as why there is no result or why not to trust one (#1679).
+- The image's GEECS-Analysis has `frog_quick`, a FROG retrieval of a GRENOUILLE's trace in numpy, for the Control Room's GRENOUILLE page (#1679).
+
+### Changed
+
+- The image's GEECS-Analysis and GEECS-Schemas are this tag's: the `haso_camera`, `live_wavefront` and `live_frog` families, and a native device's scan-axis aliases (#1668).
+
+### Deploy
+
+- An existing live analysis instance need not move: nothing it runs was fixed here. The wavefront's image is rebuilt by the same tag with no change of its own.
+- A GRENOUILLE's instance sets `saturation` and puts `pulse_width_rms`, `main_peak_fwhm` and `spectral_fwhm` in `sample.elements`, for the page's warning and its last shots. Its `live_frog` row in `panel_devices.yaml` comes last, after every reader of that file has the family.
+
+## [0.4.0] - 2026-12-16
+
+### Added
+
+- `geecs-live-wavefront <instance.yaml>`: a HASO's wavefront on every frame its camera streams, and with LIFT on request, served as maps and numbers (`WAVEFRONT_CONTRACT.md`). WaveKit is kept running between frames; the pupil, what is removed, a background and a reference are settings kept over a restart (#1666).
+- A second image, `geecs-live-wavefront`, published by the same tag: the program and Wine, no vendor file. WaveKit is read from the path the instance names (#1666).
+
+### Changed
+
+- The image's GEECS-Analysis and GEECS-Schemas are this tag's: a recipe may opt in to sensor coordinates (`sensor_offset`, #1624).
+
+### Deploy
+
+- An existing live analysis instance need not move: nothing it runs was fixed here. One that does moves by its compose file's image line (the version and the publishing run's digest) and a restart of that container.
+- A wavefront instance names the WaveKit directory, its sensor's configuration and a file with its sensor's header; the README's Deploy section has the rest.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

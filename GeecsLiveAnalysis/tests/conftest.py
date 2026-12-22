@@ -73,6 +73,53 @@ def live_instance_path(tmp_path: Path, instance: dict) -> Path:
     return path
 
 
+def frog_trace(delay_fwhm: float = 85.0, wave_fwhm: float = 3.8) -> np.ndarray:
+    """A GRENOUILLE's camera frame: a Gaussian SHG trace, *delay_fwhm* fs by *wave_fwhm* nm, as 8 bits."""
+    y, x = np.indices((576, 768), dtype=float)
+    delay, wave = (y - 280) * 0.85, (x - 390) * 0.085
+    image = 3 + 180 * np.exp(
+        -4 * np.log(2) * ((delay / delay_fwhm) ** 2 + (wave / wave_fwhm) ** 2)
+    )
+    return np.rint(image).astype(np.uint8)
+
+
+@pytest.fixture
+def frog_path(tmp_path: Path) -> Path:
+    """An instance on a GRENOUILLE's trace camera, whose measure has curves."""
+    recipe = {
+        "schema_version": 3,
+        "device": "U_TestFrog",
+        "input": {"kind": "camera", "format": "device_hdf5"},
+        "measure": {"kind": "frog_quick"},
+    }
+    (tmp_path / "U_TestFrog.yaml").write_text(yaml.safe_dump(recipe))
+    path = tmp_path / "frog.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "schema_version": 1,
+                "prefix": "test:testfrog_pulse:",
+                "stream": "test:uc_testfocus:PVA:OUTPUT",
+                "recipe": "U_TestFrog.yaml",
+                "sample": {"elements": ["pulse_width_rms", "frog_error"]},
+            }
+        )
+    )
+    return path
+
+
+#: What a GRENOUILLE's instance lets its page change.
+LIVE_MEASURE = ["iterations", "starts", "target_error", "max_time", "delt", "dellam", "lam0"]  # fmt: skip
+
+
+@pytest.fixture
+def live_frog_path(frog_path: Path) -> Path:
+    """The GRENOUILLE's instance, its retrieval's numbers changed while it runs."""
+    path = frog_path.with_name("live-frog.yaml")
+    path.write_text(yaml.safe_dump({**yaml.safe_load(frog_path.read_text()), "live_measure": LIVE_MEASURE}))  # fmt: skip
+    return path
+
+
 #: The stand-in HASO: 6 x 8 microlenses.
 ROWS, COLS = 6, 8
 

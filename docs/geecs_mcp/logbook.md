@@ -10,7 +10,7 @@ the figures it cites attached. It is a write (class **W** in the
 
 | Tool | Class | What it does |
 |---|---|---|
-| `post_logbook_entry(day, body_md, operator, scan?, figures?, payload?)` | W | Create an `agent_analysis` **draft** in the scans book; the portal attaches each figure. Returns `entry_id`, `url` and one `attachments` row per figure |
+| `post_logbook_entry(day, body_md, operator, scan?, figures?, payload?)` | W | Post a kept `agent_analysis` entry in the scans book; the portal attaches each figure. Returns `entry_id`, `url` and one `attachments` row per figure |
 
 - `day` is `YYYY-MM-DD`; `scan` files the entry on that scan's card (it
   must be a scan the portal holds that day; omit it for a day-level
@@ -24,12 +24,12 @@ the figures it cites attached. It is a write (class **W** in the
   (`{kind: "analysis", analyzer, metrics, figures}`) — the queryable
   numbers. It passes through as given; the logbook validates it.
 
-## A draft, never kept by the agent
+## Posted, marked as an agent's
 
-Every entry is created with `kind: agent_analysis` and `status: draft`.
-The logbook refuses a non-note kind created as kept, and there is no
-keep verb here: a person reads the draft and keeps it (or not) in the
-logbook. The entry's author is `agent, admin supervision (<operator>)`,
+Every entry is created with `kind: agent_analysis` and `status: kept`:
+it is on the day page at once, like a person's note, and its kind says
+an agent wrote it (Sam, 2026-12-16: the drafts step added nothing). The
+entry's author is `agent, admin supervision (<operator>)`,
 and the same string is the author on each figure send — a record of who
 supervised the agent, not a permission (access is OSPREY's permission
 lists and hooks). An empty `operator` is `invalid_request`.
@@ -41,7 +41,7 @@ figure is a portal artifact reference; for each one the server asks the
 **portal** to attach it, and the portal fetches the artifact from the
 scan's analysis folder and uploads it to the entry — the same send its
 Plot tab uses, asked to append to this entry or to nothing: if the
-draft has gone (deleted, or the portal is pointed at a different
+entry has gone (deleted, or the portal is pointed at a different
 logbook), the figure is refused rather than filed in a fresh entry. The
 portal also refuses a figure from a run that is not this experiment's or
 has no day and scan number (`not_found`).
@@ -61,7 +61,7 @@ figure gets a row in `attachments` — `attached: true` with its `link`, or
 `attached: false` with the service's `error_kind` and message — and
 `complete: false` plus a `note` say when any failed. The `entry_id` is
 never lost. **Do not post again** after a partial result: that makes a
-second entry. The draft can be completed by hand on the logbook page.
+second entry. The entry can be completed by hand on the logbook page.
 
 ## A typical sequence
 

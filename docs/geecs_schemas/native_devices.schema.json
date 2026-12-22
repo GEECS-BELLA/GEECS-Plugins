@@ -116,6 +116,14 @@
           "minItems": 1,
           "title": "Axes",
           "type": "array"
+        },
+        "aliases": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. Spaces and punctuation are fine; at most 40 characters, none of them a control or invisible character (a tab, a newline, a non-breaking or zero-width space).",
+          "title": "Aliases",
+          "type": "object"
         }
       },
       "required": [
@@ -161,7 +169,7 @@
     },
     "SetpointDevice": {
       "additionalProperties": false,
-      "description": "A setpoint device: a supply's plain records (``NATIVE_DEVICES.md`` \u00a78).\n\nThe entry names the records under the device's prefix\n(``<experiment>:<device>:<record>``), since the worker has no DB rows to\nenumerate them: each settable is its readback record, written at its\nsetpoint record (``<record>:SP``, or the family's setpoint role for that\nreadback) and confirmed on the readback within the IOC's set tolerance\n(the record the family's ``tolerance_by`` role names for that setpoint);\nreadbacks are extra row columns; status bits are two-state records that\nfail a set when they read 1. Limits, units and the set tolerance live in\nthe records (``DRVH``/``DRVL``, ``EGU``, ``current:TOL``), the one home\nfor device facts: a settable the family gives no setpoint role with a\n``tolerance_by`` is refused.",
+      "description": "A setpoint device: a supply's plain records (``NATIVE_DEVICES.md`` \u00a78).\n\nThe entry names the records under the device's prefix\n(``<experiment>:<device>:<record>``), since the worker has no DB rows to\nenumerate them: each settable is its readback record, written at its\nsetpoint record (``<record>:SP``, or the family's setpoint role for that\nreadback) and confirmed on the readback within the IOC's set tolerance\n(the record the family's ``tolerance_by`` role names for that setpoint);\nreadbacks are extra row columns; status bits are two-state records that\nfail a set when they read 1. Limits, units and the set tolerance live in\nthe records (``DRVH``/``DRVL``, ``EGU``, ``current:TOL``), the one home\nfor device facts: a settable the family gives no setpoint role with a\n``tolerance_by`` is refused, unless it is open loop (``confirm: none``):\nnamed by the setpoint record it writes, one the family reads back in no\nway, read into the row as the value commanded.",
       "properties": {
         "kind": {
           "const": "setpoint_device",
@@ -187,7 +195,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/SetpointSettable"
           },
-          "description": "The settables, by readback record name under the device's prefix (e.g. {'current': {timeout: 10}} for '<experiment>:<device>:current', written at the family's setpoint role for it, 'current:SP', and confirmed within the IOC's set tolerance, 'current:TOL'). Each must be a readback the family writes through a setpoint role with a 'tolerance_by'. Each is a scan axis 'Device:record' and a setup's set target.",
+          "description": "The settables, by readback record name under the device's prefix (e.g. {'current': {timeout: 10}} for '<experiment>:<device>:current', written at the family's setpoint role for it, 'current:SP', and confirmed within the IOC's set tolerance, 'current:TOL'). Each must be a readback the family writes through a setpoint role with a 'tolerance_by', or, open loop (confirm: none), a setpoint record the family reads back in no way (e.g. {'Ao2': {confirm: none, settle: 1}}). Each is a scan axis 'Device:record' and a setup's set target.",
           "minProperties": 1,
           "title": "Settables",
           "type": "object"
@@ -207,6 +215,14 @@
           },
           "title": "Status",
           "type": "array"
+        },
+        "aliases": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Operators' short names for the device's scan axes, by axis: {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias. Older readers refuse the key: write it only once every reader has this schema. Spaces and punctuation are fine; at most 40 characters, none of them a control or invisible character (a tab, a newline, a non-breaking or zero-width space).",
+          "title": "Aliases",
+          "type": "object"
         }
       },
       "required": [
@@ -218,14 +234,38 @@
     },
     "SetpointSettable": {
       "additionalProperties": false,
-      "description": "One settable of a setpoint device: how long a scan waits for its readback.\n\nThe tolerance the readback must come within is not here: it is a device\nfact the IOC holds as a record (the family's ``tolerance_by`` role for\nthe settable's setpoint, a supply's ``current:TOL``), read by the scan\nworker at every set.  What stays is the client's patience; a settable\nthat still gives a ``tolerance`` is refused as an unknown field.",
+      "description": "One settable of a setpoint device: how a scan knows a set arrived.\n\nConfirmed (``confirm: readback``, the default): the scan waits up to\n``timeout`` for the readback to come within the IOC's set tolerance, a\ndevice fact the IOC holds as a record (the family's ``tolerance_by`` role\nfor the settable's setpoint, a supply's ``current:TOL``), read at every\nset; a settable that still gives a ``tolerance`` is refused as an unknown\nfield.\n\nOpen loop (``confirm: none``): nothing in EPICS measures what the write\ndoes (a DAQ's analog output with no readback driving a pressure\ncontroller), so the set is the put, checked as far as a put can be\n(drive limits, status bits, the record not INVALID after the write),\nthen ``settle`` seconds of waiting before the scan goes on.  Allowed only\non a record the family writes with no readback at all: a settable that\ncould be confirmed is never trusted instead.",
       "properties": {
         "timeout": {
           "default": 10.0,
-          "description": "Seconds the scan worker waits for the readback to arrive within the IOC's set tolerance after the write, before the set fails: the client's patience, not a device fact. Size it for the slowest ramp plus the readback's scan period. The tolerance itself is the IOC's record (the family's tolerance_by role, e.g. current:TOL), never written here.",
+          "description": "Seconds the scan worker waits for the readback to arrive within the IOC's set tolerance after the write, before the set fails: the client's patience, not a device fact. Size it for the slowest ramp plus the readback's scan period. The tolerance itself is the IOC's record (the family's tolerance_by role, e.g. current:TOL), never written here. On an open-loop settable it bounds the put alone.",
           "exclusiveMinimum": 0,
           "title": "Timeout",
           "type": "number"
+        },
+        "confirm": {
+          "default": "readback",
+          "description": "How a set is known to have arrived: 'readback' (the default: the readback within the IOC's set tolerance) or 'none' (open loop: the put, then 'settle' seconds). 'none' is allowed only on a record the family writes with no readback (a DAQ's analog output): a settable that has one is confirmed.",
+          "enum": [
+            "readback",
+            "none"
+          ],
+          "title": "Confirm",
+          "type": "string"
+        },
+        "settle": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Open loop only, and required there: seconds the scan waits after an accepted write before going on, the time the driven hardware takes to follow (e.g. a pressure controller's ~1 s). 0 says no wait.",
+          "title": "Settle"
         }
       },
       "title": "SetpointSettable",

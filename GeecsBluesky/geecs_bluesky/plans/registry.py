@@ -33,6 +33,7 @@ from geecs_bluesky.devices.native import (
 )
 from geecs_bluesky.devices.native_setpoint import (
     native_set_tolerances,
+    native_unconfirmed_sets,
 )
 from geecs_bluesky.devices.shot_control import NO_PANEL_DEVICES, ShotControl
 from geecs_bluesky.shot_gate import ShotGate
@@ -323,8 +324,10 @@ def set_tolerance_gate(movers: Sequence[Any]):
     :func:`~geecs_bluesky.devices.native_setpoint.native_set_tolerances`
     (the IOC's set-tolerance record of each, read now): a refusal claims
     nothing.  Returns ``{"set_tolerances": …}`` for the start document
-    (``EVENT_SCHEMA.md``), or ``{}`` when the run moves no native settable.
-    Each set reads its record again.
+    (``EVENT_SCHEMA.md``), plus ``{"unconfirmed_sets": …}`` naming the
+    open-loop settables it moves (no tolerance to read: their sets are
+    trusted), or ``{}`` when the run moves no native settable.  Each set
+    reads its record again.
 
     Raises
     ------
@@ -333,7 +336,11 @@ def set_tolerance_gate(movers: Sequence[Any]):
         answer, INVALID, zero, negative, not finite).
     """
     record = yield from native_set_tolerances(movers)
-    return {"set_tolerances": record} if record else {}
+    keys: dict[str, Any] = {"set_tolerances": record} if record else {}
+    unconfirmed = native_unconfirmed_sets(movers)
+    if unconfirmed:
+        keys["unconfirmed_sets"] = unconfirmed
+    return keys
 
 
 #: The witness record's note when no reader waits for the shot (the row is read

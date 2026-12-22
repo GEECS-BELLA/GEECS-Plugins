@@ -133,11 +133,22 @@ class PanelDevice(SchemaModel):
     camera: Optional[DeviceName] = Field(
         None,
         description=(
-            "A feedback loop's alone: the GEECS name of the camera whose raw "
-            "frame its page draws, with the loop's measured position and "
-            "target on it (the loop's first two axes are the frame's x and y, "
-            "in raw pixels). For a loop whose sensor is a live analysis of "
-            "that camera. Absent: the page draws no frame."
+            "A feedback loop's, a live wavefront's or a live FROG's alone: the GEECS name of "
+            "the camera its page shows. On a loop, the camera whose raw frame "
+            "is drawn with the loop's measured position and target on it (the "
+            "loop's first two axes are the frame's x and y, in raw pixels), "
+            "for a loop whose sensor is a live analysis of that camera. On a "
+            "live wavefront, the sensor's own camera: its raw spots and its "
+            "acquisition controls. On a live FROG, the camera of the trace it "
+            "reads. Absent: the page draws neither."
+        ),
+    )
+    beam_camera: Optional[DeviceName] = Field(
+        None,
+        description=(
+            "A live FROG's alone: the GEECS name of the GRENOUILLE's other "
+            "camera, which sees the beam. Absent: the page draws the trace's "
+            "camera only."
         ),
     )
     analysis: Optional[DeviceName] = Field(
@@ -187,21 +198,35 @@ class PanelDevice(SchemaModel):
         ]
 
     def _check_camera(self, name: str, family: FamilyFile) -> None:
-        """Refuse a ``camera`` on anything but a feedback loop of two axes or more, and a loop naming itself."""
+        """Refuse a ``camera`` on anything but a live wavefront, a live FROG or a feedback loop of two axes or more, a ``beam_camera`` on anything but a live FROG, and a device naming itself."""
+        if self.beam_camera is not None:
+            if family.kind != "live_frog":
+                raise ValueError(
+                    f"device {name!r}: only a live FROG names a beam camera "
+                    f"(family {family.template!r} is a {family.kind})"
+                )
+            if self.beam_camera in (name, self.camera):
+                raise ValueError(
+                    f"device {name!r}: its beam camera is another device than "
+                    "itself and the trace's camera"
+                )
         if self.camera is None:
             return
-        if family.kind != "feedback_loop":
+        if family.kind not in ("feedback_loop", "live_wavefront", "live_frog"):
             raise ValueError(
-                f"device {name!r}: only a feedback loop names a camera "
-                f"(family {family.template!r} is a {family.kind})"
+                f"device {name!r}: only a feedback loop, a live wavefront or a live FROG "
+                f"names a camera (family {family.template!r} is a {family.kind})"
             )
-        if len(self.axes or ()) < 2:
+        if family.kind == "feedback_loop" and len(self.axes or ()) < 2:
             raise ValueError(
                 f"device {name!r}: a camera's frame needs two axes (its x and "
                 "y), in that order"
             )
         if self.camera == name:
-            raise ValueError(f"device {name!r}: a loop is not its own camera")
+            what = {"feedback_loop": "loop", "live_frog": "live FROG"}.get(
+                family.kind, "live wavefront"
+            )
+            raise ValueError(f"device {name!r}: a {what} is not its own camera")
 
     def _check_analysis(self, name: str, family: FamilyFile) -> None:
         """Refuse an ``analysis`` on anything but a feedback loop, and a loop naming itself."""
