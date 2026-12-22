@@ -1,9 +1,11 @@
 """Preset — the saved scan: device group + plan call (GEECS-Plugins#807, PR 2)."""
 
+import json
+
 import pytest
 from pydantic import ValidationError
 
-from geecs_schemas import SCHEMA_REGISTRY, PlanCall, Preset, PresetDevice
+from geecs_schemas import SCHEMA_REGISTRY, PlanCall, Preset, PresetDevice, Sweep
 
 
 def test_registry_has_preset_and_no_save_set():
@@ -127,3 +129,53 @@ def test_a_scan_type_that_cannot_be_a_tag_is_refused(value):
         return
     with pytest.raises(ValueError, match="scan type's name"):
         Preset.model_validate({"name": "p", "scan_type": value})
+
+
+#: Every key the previous schema's Preset accepts; its readers refuse any other.
+PREVIOUS_PRESET_KEYS = {
+    "schema_version",
+    "name",
+    "description",
+    "trigger_profile",
+    "native_image_save",
+    "background_telemetry",
+    "devices",
+    "plan",
+}
+
+
+def every_dump(preset):
+    return [
+        preset.model_dump(),
+        preset.model_dump(mode="json"),
+        json.loads(preset.model_dump_json()),
+    ]
+
+
+@pytest.mark.parametrize("unset", [{}, {"scan_type": None}, {"scan_type": ""}])
+def test_a_preset_without_a_scan_type_dumps_only_keys_the_previous_schema_knew(unset):
+    preset = Preset.model_validate({"name": "p", **unset})
+    for dumped in every_dump(preset):
+        assert set(dumped) <= PREVIOUS_PRESET_KEYS
+        assert Preset.model_validate(dumped) == preset
+    assert preset.model_dump(include={"name", "scan_type"}) == {"name": "p"}
+    assert "name" not in preset.model_dump(exclude={"name"})
+
+
+def test_a_chosen_scan_type_is_always_written():
+    preset = Preset(name="p", scan_type="emq1-focus")
+    for dumped in every_dump(preset):
+        assert dumped["scan_type"] == "emq1-focus"
+        assert Preset.model_validate(dumped) == preset
+
+
+def test_a_preset_holding_a_sweep_is_stable_over_save_and_load():
+    axes = [{"kind": "range", "axis": "x", "start": 0, "stop": 1, "num": 3}]
+    sweep = Sweep.model_validate({"trajectory": {"kind": "axes", "axes": axes}})
+    preset = Preset(
+        name="p",
+        plan=PlanCall(name="sweep", kwargs={"sweep": sweep.model_dump(mode="json")}),
+    )
+    saved = preset.model_dump(mode="json")
+    assert set(saved["plan"]["kwargs"]["sweep"]) == {"trajectory"}
+    assert Preset.model_validate(saved).model_dump(mode="json") == saved

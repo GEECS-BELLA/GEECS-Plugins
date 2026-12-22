@@ -50,7 +50,14 @@ from __future__ import annotations
 
 from typing import ClassVar, Optional
 
-from pydantic import Field, JsonValue, field_validator, model_validator
+from pydantic import (
+    Field,
+    JsonValue,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from geecs_schemas._base import SchemaModel, Tier, VersionedSchemaModel
 from geecs_schemas.scan_type import scan_type_tag
@@ -242,6 +249,17 @@ class Preset(VersionedSchemaModel):
             return None
         scan_type_tag(value)  # raises with the rule's wording
         return value
+
+    @model_serializer(mode="wrap")
+    def _absent_stays_absent(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        # A reader on an older schema refuses unknown keys: never write a
+        # 'scan_type' nobody set.
+        data = handler(self)
+        if self.scan_type is None:
+            data.pop("scan_type", None)
+        return data
 
     @model_validator(mode="after")
     def _no_duplicate_devices(self) -> "Preset":

@@ -16,7 +16,14 @@ from __future__ import annotations
 import math
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, FiniteFloat, StringConstraints, model_validator
+from pydantic import (
+    Field,
+    FiniteFloat,
+    SerializerFunctionWrapHandler,
+    StringConstraints,
+    model_serializer,
+    model_validator,
+)
 
 from ._base import SchemaModel
 
@@ -239,6 +246,18 @@ class Sweep(SchemaModel):
                 f"Snake orders a grid's traversal; a {self.order} order has none."
             )
         return self
+
+    @model_serializer(mode="wrap")
+    def _absent_stays_absent(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
+        # A reader on an older schema refuses unknown keys: a sweep in its
+        # authored order is written exactly as before these fields existed.
+        data = handler(self)
+        for key, default in (("order", "authored"), ("seed", None), ("center", None)):
+            if getattr(self, key) == default:
+                data.pop(key, None)
+        return data
 
     def axis_references(self) -> tuple[SweepAxis, ...]:
         """Return every axis in authored order, including its relative flag."""

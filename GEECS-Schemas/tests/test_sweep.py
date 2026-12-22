@@ -242,3 +242,40 @@ def test_center_out_needs_a_center_and_one_ordering_axis():
     assert Sweep(trajectory=one, order="center_out", center=0).order == "center_out"
     with pytest.raises(ValidationError):
         Sweep(trajectory=zipped, order="center_out", center=float("nan"))
+
+
+#: Every key the previous schema's Sweep accepts; its readers refuse any other.
+PREVIOUS_SWEEP_KEYS = {"trajectory"}
+
+
+def every_dump(model):
+    return [
+        model.model_dump(),
+        model.model_dump(mode="json"),
+        json.loads(model.model_dump_json()),
+    ]
+
+
+def test_a_default_sweep_dumps_only_keys_the_previous_schema_knew():
+    sweep = Sweep(trajectory=AxisSweep(axes=[line()]))
+    for dumped in every_dump(sweep):
+        assert set(dumped) <= PREVIOUS_SWEEP_KEYS
+        assert Sweep.model_validate(dumped) == sweep
+    assert sweep.model_dump(exclude={"trajectory"}) == {}
+    assert sweep.model_dump(include={"order"}) == {}
+
+
+@pytest.mark.parametrize(
+    "chosen",
+    [
+        {"order": "random"},
+        {"order": "random", "seed": 0},
+        {"order": "center_out", "center": 0.0},
+    ],
+)
+def test_a_chosen_order_is_always_written(chosen):
+    sweep = Sweep(trajectory=AxisSweep(axes=[line()]), **chosen)
+    for dumped in every_dump(sweep):
+        assert {k: v for k, v in dumped.items() if k != "trajectory"} == chosen
+        assert Sweep.model_validate(dumped) == sweep
+    assert sweep.model_dump(include={"order"}) == {"order": chosen["order"]}

@@ -150,7 +150,14 @@ def sweep_plan(namespace: Mapping[str, Any]) -> Callable:
         # event per cell. Lists/logs and shots_per_step do not promise either.
         metadata.update(
             plan_name="sweep",
-            sweep=payload.model_dump(mode="json"),
+            # The payload's dump omits an unset order, seed or center; the
+            # start document records all three.
+            sweep={
+                **payload.model_dump(mode="json"),
+                "order": payload.order,
+                "seed": payload.seed,
+                "center": payload.center,
+            },
             sweep_first_axis=[
                 first[0],
                 first[-1],

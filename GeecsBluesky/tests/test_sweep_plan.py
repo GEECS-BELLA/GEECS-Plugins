@@ -84,6 +84,13 @@ def test_mixed_frames_restore_before_close_and_unstage(monkeypatch, hinted):
     else:
         assert start["hints"] == {}
     assert Sweep.model_validate(start["sweep"]).axis_references()[0].relative
+    # The start document names the order, seed and centre whatever they are:
+    # the payload's own dump leaves an unset one out.
+    assert {key: start["sweep"][key] for key in ("order", "seed", "center")} == {
+        "order": "authored",
+        "seed": None,
+        "center": None,
+    }
 
 
 def test_abort_restores_only_relative_axes():
