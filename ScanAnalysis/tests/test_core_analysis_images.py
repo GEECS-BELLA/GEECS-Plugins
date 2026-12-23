@@ -256,11 +256,16 @@ def test_no_images_without_save_or_on_averaged_bins(tmp_path, monkeypatch):
     assert not list((tmp_path / "b").rglob("*-recon"))
 
 
-@pytest.mark.parametrize("fails", ["write", "remove"])
+@pytest.mark.parametrize("fails", ["write", "remove", "every remove"])
 def test_a_per_shot_run_removes_the_stack_an_earlier_run_left(
     tmp_path, monkeypatch, fails
 ):
-    """The old stack goes once an image is written, though the first call *fails*."""
+    """The old stack goes once an image is written, though the first call *fails*.
+
+    One that never goes hides this run's images: counted once, and named.
+    """
+    import json
+
     from geecs_data_utils import ScanPaths, ScanTag
 
     import scan_analysis.core_analyzer as core_analyzer
@@ -280,7 +285,7 @@ def test_a_per_shot_run_removes_the_stack_an_earlier_run_left(
 
         def call(*args):
             calls[kind].append((recon / "Diag-recon.h5").exists())
-            if kind == fails and len(calls[kind]) == 1:
+            if fails == f"every {kind}" or (fails == kind and len(calls[kind]) == 1):
                 raise OSError("share")
             return real(*args)
 
@@ -289,6 +294,15 @@ def test_a_per_shot_run_removes_the_stack_an_earlier_run_left(
     spy("write", "write_analysis_image")
     spy("remove", "remove_analysis_stack")
     scan, outcome = run_aperture(tmp_path, monkeypatch)
+    if fails == "every remove":
+        assert calls["remove"] == [True, True, True]
+        (record,) = recon.parent.glob("*_recipe_*")
+        content = json.loads(record.read_text())
+        assert content["counts"]["product_write_failures"] == 1
+        assert (
+            content["degraded"] and str(recon / "Diag-recon.h5") in content["message"]
+        )
+        return
     assert calls["write"] == [True, True, False]
     # Tried until it succeeds, then not again.
     assert calls["remove"] == ([True] if fails == "write" else [True, True])
