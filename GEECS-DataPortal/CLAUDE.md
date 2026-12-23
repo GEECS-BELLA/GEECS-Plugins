@@ -1199,7 +1199,10 @@ from its own scan's folder by its own s-file (Data-Utils'
 every shot equal weight, a scan without the device left out). Captions
 name the scan (`11-03 S005 shot 12`; a bin `17.5 · 2 scans · 10 shots`);
 every tile and levels URL carries `scans=` and `mtol=`, so each route
-rebuilds the same rows (`routes.images.opened_scans`). The devices,
+rebuilds the same rows (`routes.images.opened_scans`). A strip's identity
+is one object, `routes.strip_query.StripQuery`, which every image route
+parses and every URL is written from: a new strip option is one field
+there. The devices,
 conditions and background are the open scan's; a shot filter can name
 `scan`; the scalars are over every scan's kept shots. A shot tile carries
 its own scan's uid, day and row, so the big view's processing preview
