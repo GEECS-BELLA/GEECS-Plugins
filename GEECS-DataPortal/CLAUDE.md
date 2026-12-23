@@ -1251,7 +1251,8 @@ The picker lists the analysis folders after the device folders (one more
 listing), marked `analysis · <folder>`; a picked folder of several series
 offers each (`images.devices(folder, picked)`). An image output is a
 camera row, a table a trace row whose channels are its y columns. A shot
-is its series' file of that number, never a neighbour's; no processing
+is its series' file of that number, never a neighbour's (an output that is
+one capture stack: the frame with its source camera's stamp); no processing
 recipe is offered on one (`/api/run/{uid}/device`). A recipe may read one
 (`input.folder: analysis:<folder>[/<series>]`, ScanAnalysis' rule): the
 Analysis tab lists it applicable where that output folder exists, and its

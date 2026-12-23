@@ -20,7 +20,7 @@ scan_analysis/
   core_scan.py                     # write-free scan preparation, grouping and execution
   core_products.py                 # write-free average/bin and summary product planning (ProductCollector streams it)
   core_workers.py                  # the worker count a run gets: recipe request, host cap (config.ini), small-run floor
-  core_sink.py                     # legacy-named HDF5/PNG product writes under analysis/ScanNNN (+ parse_output_filename, their inverse); draw_product / draw_summary; per-shot sidecar tables beside the raw file; sibling outputs (magspec -interp/-interpSpec) beside the device folder; ShotStore (a measure's per-scan HDF5 of every shot's frame + extras); analysis images (a measure's per-shot images under analysis/ScanNNN/<output><suffix>/: a PNG per shot, or one stack for a stack source — which analysis_outputs does not read yet); analysis tables (a measure's per-shot text tables there, `Scan{NNN}_<folder>_<shot>.txt`, which it does read)
+  core_sink.py                     # legacy-named HDF5/PNG product writes under analysis/ScanNNN (+ parse_output_filename, their inverse); draw_product / draw_summary; per-shot sidecar tables beside the raw file; sibling outputs (magspec -interp/-interpSpec) beside the device folder; ShotStore (a measure's per-scan HDF5 of every shot's frame + extras); analysis images (a measure's per-shot images under analysis/ScanNNN/<output><suffix>/: a PNG per shot, or one stack for a stack source, which names its source camera for analysis_outputs' reader); analysis tables (a measure's per-shot text tables there, `Scan{NNN}_<folder>_<shot>.txt`, which it reads too)
   core_preview.py                  # the portal's previews of an unsaved recipe through the run's own calls (frame; a summary's layout over a few shots)
   core_analyzer.py                 # CoreScanAnalyzer: the one analysis route behind the ScanAnalyzer contract
   recipe_record.py                 # RunRecord: the history of what ran, one JSON per run (recipe, commits, outcome, shots and files written)
@@ -152,12 +152,14 @@ the portal's Images page draws them with). `source_directory` resolves the
 folder by path; `output_references` maps each row's shot to its series' file
 of that number (the announced shot on a scan-mode run, `file_numbers`), only
 when it exists — a shot the earlier run did not write is missing, never a
-neighbour's file — and an output the scan has no files of raises
+neighbour's file; an output that is one capture stack (an analysis image of
+a stack camera) maps by its source camera's stamps, never by position
+(`tests/test_analysis_stack_reader.py`) — and an output the scan has none of raises
 `OutputUnavailable`, which the analyzer reports as `no_data`. The recipe's
 `device` stays a plain name, since it names what the run writes; the schema
 refuses an `analysis:` device, an output folder equal to the input's, a
-`file_tail` (the series picks the files), a capture stack and stitched
-siblings for such an input, and a `from_scan` background, which is a
+`file_tail` (the series picks the files), `format: device_hdf5` (the
+output's own files decide) and stitched siblings for such an input, and a `from_scan` background, which is a
 device's raw frames (pinned in GEECS-Schemas' `tests/test_analysis_recipe.py`;
 the reading in `tests/test_core_analysis_input.py`). Its `{scan_dir}`
 is that output folder. The producer is another run — another pipeline's `py-*` folders, or a

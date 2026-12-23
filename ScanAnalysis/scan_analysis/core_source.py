@@ -26,8 +26,9 @@ from geecs_data_utils.io.scan_stack import (
     read_frame,
     read_shot,
 )
+from geecs_data_utils.io.shot_images import NO_SOURCE_STAMP, stack_parent_device
 from geecs_data_utils.shot_files import StackMappingUnavailable, map_shot_files
-from geecs_data_utils.tiled_schema import announced_shots
+from geecs_data_utils.tiled_schema import announced_shots, has_acq_timestamp
 
 from scan_analysis.core_recipe import AnalysisDocument, ScanRecipe, scan_recipe
 
@@ -41,7 +42,7 @@ STACK_HINT = (
 
 
 class OutputUnavailable(LookupError):
-    """An ``analysis:`` input names an output this scan has no per-shot files of."""
+    """An ``analysis:`` input names an output this scan cannot give shots of."""
 
 
 def stack_required(device_dir: Path) -> Path:
@@ -359,29 +360,50 @@ def output_references(
     listing of the analysis folder and two of the output folder (resolving
     the series, then its files); nothing is created. An output this scan
     has none of raises :class:`OutputUnavailable`.
+
+    An output that is one capture stack maps each shot to the frame with its
+    source camera's stamp (``shot_images.stack_parent_device``), as a device's
+    stack is mapped; without that camera's stamps in *rows* it is
+    :class:`OutputUnavailable` too, never mapped by position.
     """
     series = resolve_output(Path(scan_folder), name)
     if series is None:
         raise OutputUnavailable(
-            f"no per-shot files of {name} in this scan's analysis folder"
+            f"no per-shot files or stack of {name} in this scan's analysis folder"
         )
-    numbers = file_numbers(rows)
-    present = {path.name for path in series.files()}
     references: dict[int, Path] = {}
-    for value in pd.to_numeric(rows["Shotnumber"], errors="coerce"):
-        if pd.isna(value):
-            continue
-        shot = int(value)
-        number = shot if numbers is None else numbers.get(shot)
-        if number is None:
-            continue
-        path = series.shot_file(number)
-        if path.name in present:
-            references[shot] = path
+    if series.stack is not None:
+        columns = [str(column) for column in rows.columns]
+        camera = stack_parent_device(
+            Path(scan_folder), name, has_acq_timestamp(columns)
+        )
+        if camera is None:
+            raise OutputUnavailable(f"{name}: {NO_SOURCE_STAMP}")
+        references = map_shot_files(
+            series.folder,
+            rows,
+            device=camera,
+            file_tail=".h5",
+            prefer_stack=True,
+            stacks_only=True,
+        )
+    else:
+        numbers = file_numbers(rows)
+        present = {path.name for path in series.files()}
+        for value in pd.to_numeric(rows["Shotnumber"], errors="coerce"):
+            if pd.isna(value):
+                continue
+            shot = int(value)
+            number = shot if numbers is None else numbers.get(shot)
+            if number is None:
+                continue
+            path = series.shot_file(number)
+            if path.name in present:
+                references[shot] = path
     missing = int(pd.to_numeric(rows["Shotnumber"], errors="coerce").notna().sum()) - len(references)  # fmt: skip
     if missing:
         logger.warning(
-            "%s: %d shot(s) of this scan have no file there; they are not analysed",
+            "%s: %d shot(s) of this scan have no file or frame there; they are not analysed",
             name,
             missing,
         )

@@ -89,6 +89,11 @@ EPICS_TS_NSEC = "NDArrayEpicsTSnSec"
 #: Unix seconds at the EPICS epoch, 1990-01-01T00:00:00Z.
 EPICS_EPOCH_OFFSET = 631_152_000
 
+#: Root attribute of a stack an analysis wrote: the device folder whose stack
+#: its frames were made from, so whose stamps they carry.  The stack's own
+#: folder is named after the recipe's output, which need not be a device.
+SOURCE_DEVICE_ATTRIBUTE = "source_device"
+
 
 def timestamps_dataset(f: "h5py.File") -> str | None:
     """The path of the open stack's GEECS per-frame stamp dataset, or ``None``.

@@ -91,7 +91,7 @@ once) all compile and run v3 recipes through it. The user-facing page is
   `analysis/ScanNNN/<output name><suffix>/` in the raw data's format — a
   16-bit PNG per shot (`Scan{NNN}_<folder>_<shot>.png`, the analysis-output
   naming) for per-shot files, one capture stack with the source frames'
-  stamps for a stack (not yet read by `analysis_outputs`) — only when the recipe saves and never for averaged
+  stamps for a stack (`analysis_outputs` reads either) — only when the recipe saves and never for averaged
   bins (`aperture_beam`'s `-recon`). Per-shot tables go the same road:
   `analysis_tables=(AnalysisTable(suffix, columns, undefined_below=...),
   ...)`, one `Scan{NNN}_<folder>_<shot>.txt` per shot (a header, the
