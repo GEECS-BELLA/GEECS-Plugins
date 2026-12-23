@@ -71,13 +71,13 @@
   const STEPPED = { ni_binary: (g) => (g <= 0 ? [0, 0, 0] : g >= 255 ? [255, 255, 255] : NI_BINARY[(g - 1) % 15]) };
   const knownMap = (name) => !!(MAPS[name] || STEPPED[name]);
   // The palettes every camera viewer offers, in this order and with these labels (the camera page, the camera
-  // wall, GeecsScreens' frame panels): the one list, so no viewer keeps its own. Each viewer opens on
+  // panel viewer, GeecsScreens' frame panels): the one list, so no viewer keeps its own. Each viewer opens on
   // DEFAULT_PALETTE until its operator picks another. The Data Portal offers each of these too, among more
   // (GEECS-Data-Utils' io/colour_tables.py; the Data Portal's tests/test_viewer_palettes.py holds them together).
   // Their order is the maps' own (MAPS, the LabVIEW tables, then the stepped ones); a label where the name alone
   // would not say what it is; the default the first, greyscale.
   const LABELS = { enhance_low: "enhance low (LabVIEW)", white_blue_yellow: "white–blue–yellow (LabVIEW)", ni_binary: "binary (NI)" };
-  const PALETTES = Object.freeze([...Object.keys(MAPS), ...Object.keys(STEPPED)].map((id) => Object.freeze({ id, label: LABELS[id] || id, stepped: !!STEPPED[id] })));  // prettier-ignore
+  const PALETTES = Object.freeze([...Object.keys(MAPS), ...Object.keys(STEPPED)].map((id) => Object.freeze({ id, label: LABELS[id] || id })));  // prettier-ignore
   const DEFAULT_PALETTE = PALETTES[0].id;
   // A select offered every palette, in order, labelled; `chosen` selected when known, else the default.
   // A palette renamed since a viewer remembered it, so the choice survives: NI's binary was "binary" until matplotlib's

@@ -10,8 +10,7 @@ worker's plans (:data:`~geecs_bluesky.plan_names.GEECS_PLAN_NAMES`) take:
 - ``acquisition`` and ``shot_period`` ride in ``plan.kwargs``;
 - each scan-variable string in ``plan.args`` / ``plan.kwargs`` (a
   ``Device:Variable`` pair or a catalog name) becomes the namespace's
-  Movable child, ``U_S1H.current``; a ``kind: pseudo`` entry is a noun of
-  its own under its catalog name;
+  Movable child, ``U_S1H.current``;
 - ``trigger_profile``, ``native_image_save`` and ``background_telemetry``
   ride as keywords only when set (unset = the experiment default; a copy
   in ``plan.kwargs`` is refused, :data:`RUN_LEVEL_FIELDS`); the description,
@@ -48,7 +47,7 @@ from geecs_bluesky.plan_names import (
     NON_SCAN_PLAN_NAMES,
     acquisition_refusal,
 )
-from geecs_bluesky.utils import device_reference, identifier_name
+from geecs_bluesky.utils import device_reference
 
 #: Preset fields that become the bound plan's keyword of the same name.  Each
 #: is set at the preset's top level only; a copy inside ``plan.kwargs`` is
@@ -103,15 +102,11 @@ def scan_variable_reference(
     """The queue-item spelling of a scan variable.
 
     *target* is ``"Device:Variable"`` or a name from the experiment's
-    scan-variable catalog (``catalog``: name → ``ScanVariableSpec``); a
-    plain device name passes through as the device itself.  A catalog
-    pseudo is its own namespace noun: the reference is the catalog name
-    as an identifier (the namespace's :func:`identifier_name` rule).
+    scan-variable catalog (``catalog``: name → ``ScanVariable``); a
+    plain device name passes through as the device itself.
     """
     spec = (catalog or {}).get(target)
     if spec is not None:
-        if getattr(spec, "kind", None) == "pseudo":
-            return identifier_name(target)
         target = str(spec.target)
     device, sep, variable = target.partition(":")
     return device_reference(device, variable if sep else None)
@@ -426,7 +421,7 @@ def expand_against_tree(
 def _axis_devices(
     axis: str, catalog: Mapping[str, Any] | None, by_reference: Mapping[str, str]
 ) -> list[str]:
-    """The GEECS devices a sweep axis moves: one, or a catalog pseudo's components.
+    """The GEECS device a sweep axis moves, as a one-item list.
 
     *axis* as the preset spells it: ``Device:Variable``, a catalog name, or
     an expanded reference (``U_S1H.current``, mapped back to the listed
@@ -435,13 +430,6 @@ def _axis_devices(
     """
     spec = (catalog or {}).get(axis)
     if spec is not None:
-        if getattr(spec, "kind", None) == "pseudo":
-            devices: list[str] = []
-            for component in spec.targets:
-                for device in _axis_devices(str(component.target), None, by_reference):
-                    if device not in devices:
-                        devices.append(device)
-            return devices
         axis = str(spec.target)
     if ":" in axis:
         return [axis.partition(":")[0]]

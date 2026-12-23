@@ -53,9 +53,11 @@
 {% macro roi(role, label) -%}
 <div class="field coord"><label for="c-{{ role }}">{{ label }}</label><input type="number" id="c-{{ role }}" data-roi-role="{{ role }}" step="1" disabled></div>
 {%- endmacro %}
-{% set relay = settings.frame_relays.get(name) %}
-{% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css">{% endblock %}
-{% block body_class %}{% if request.query_params.get("window") == "1" %} popout{% endif %}{% endblock %}
+{# `?rail=1`: the camera's controls alone, framed in a camera panel's viewer (#1669): no frame asked (as with no relay), no lineouts #}
+{% set rail = request.query_params.get("rail") == "1" %}
+{% set relay = None if rail else settings.frame_relays.get(name) %}
+{% block head %}{{ super() }}<link rel="stylesheet" href="{{ root }}/static/camera.css">{% if rail %}<link rel="stylesheet" href="{{ root }}/static/camera_rail.css"><base target="_blank">{% endif %}{% endblock %}
+{% block body_class %}{% if request.query_params.get("window") == "1" and not rail %} popout{% endif %}{% if rail %} rail-only{% endif %}{% endblock %}
 {% block header_tools %}<button class="btn sm ghost fold-all" type="button" id="fold-all" aria-controls="camera">Collapse all</button>
 <button class="btn sm ghost fit-window" type="button" id="fit-window" title="size this window to the image at its current zoom, up to the screen size">Fit window</button>
 <button class="btn sm ghost image-only" type="button" id="image-only" title="only the image, filling this window (H; Esc or H to come back)" aria-keyshortcuts="H">Hide controls</button>
@@ -128,7 +130,7 @@
       <button class="btn sm show-controls" type="button" id="show-controls" title="the controls back (H or Esc)" aria-keyshortcuts="H Escape">Show controls</button>
       <div class="state" data-state="error" id="image-error" {% if relay %}hidden{% endif %}><div class="t">{{ 'No frame' if relay else 'image unavailable' }}</div><div class="m mono" id="image-error-text">{% if not relay %}No frame relay is configured for {{ name }}.{% endif %}</div></div>
     </article>
-{% block lineouts %}{# the lineouts and histogram; a kind whose family has none of their roles leaves them out (device_wavefront.html) #}
+{% block lineouts %}{# the lineouts and histogram; a kind whose family has none of their roles leaves them out (device_wavefront.html) #}{% if not rail %}
     <details class="disc plots" id="plots">
       <summary>Lineouts and histogram {% if relay %}<span class="dim">click the image to move the lineout cursor</span>{% endif %}</summary>
       <div class="dbody">
@@ -137,7 +139,7 @@
         <div class="plot"><div class="plot-head"><span class="eyebrow">histogram</span><label class="dim"><input type="checkbox" id="hist-log" checked> log</label></div><canvas id="plot-hist"></canvas></div>
         <div class="dim" id="plots-note" role="status"></div>
       </div>
-    </details>{% endblock %}
+    </details>{% endif %}{% endblock %}
   </div>
 </div>
 

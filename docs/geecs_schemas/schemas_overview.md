@@ -26,9 +26,7 @@ call at submission.
 
 **Scan variables — "what am I allowed to sweep?"**
 The catalog behind the Variable dropdown. Each entry gives a friendly name
-("JetZ (mm)") to a device knob, or defines a *pseudo* variable that moves
-several devices together from one number (a jet position that also tracks a
-probe stage, for example).
+("JetZ (mm)") to a device knob.
 
 **Trigger profile — "how are shots fired?"**
 The machine's trigger states — OFF, STANDBY, SCAN, SINGLESHOT, ARMED — and,

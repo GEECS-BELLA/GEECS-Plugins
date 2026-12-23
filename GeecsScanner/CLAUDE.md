@@ -84,16 +84,14 @@ deploy/           the unit template + DEPLOYMENT.md
   names any allowed plan. There is no mode enum in the API — an optimize
   plan, when it exists on the worker, is one more name and one more form
   section, not an API change.
-- **The catalog lists pseudo entries as scannable** (#879, the pseudo arc
-  #904): a pseudo has no single `target`, the worker binds it as a
-  namespace noun under its catalog name and `expand_preset` resolves it;
-  the page never binds variable → device. **An entry the worker cannot
+- **The page never binds variable → device**: `expand_preset` resolves a
+  catalog name to its target. **An entry the worker cannot
   take is listed unscannable with the reason** (`ScannerService.scan_variables`):
   the reference the submit would send (`scan_variable_reference`) is checked
   against the worker's own tree (`allowed_device_names()`, the list the
   preflight refuses by), never against a model of the worker's rules — a
-  target renamed or left on its LabVIEW name when its device moved native,
-  a pseudo the worker did not bind. No tree (no manager, the environment
+  target renamed or left on its LabVIEW name when its device moved native.
+  No tree (no manager, the environment
   closed): nothing is judged. The page offers only scannable entries.
 - **Operator policy, not agent policy.** No shot cap, no "refuse if
   anything is queued" — those are GEECS-MCP's posture. Preflight questions
@@ -421,7 +419,7 @@ by a service-submitted move/action. It records the requesting operator and
 submits recorded physical targets as one idle-only `mv`. The panel shows the
 scan, completion time and exit status. Out-of-band gateway writes are not
 observed by this cache; Set to best remains an explicit operator action. The scanner
-never reconstructs pseudo offsets or imports the analysis runtime.
+never imports the analysis runtime.
 
 Optimizer listings expose unavailable names and reasons as well as usable names;
 listing errors are displayed even when Optimize is disabled. Recorded physical

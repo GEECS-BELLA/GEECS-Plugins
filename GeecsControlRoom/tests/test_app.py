@@ -108,63 +108,29 @@ def test_every_polled_read_answers_inside_the_page_timeout() -> None:
         )
 
 
-def test_wall_manifest_failure_is_local_to_the_wall(tmp_path):
+def test_the_retired_camera_wall_sends_its_bookmarks_to_camera_panels(tmp_path, caplog):
+    """The wall became Camera panels (#1669): its address redirects, its setting is named as unread."""
     from geecs_control_room.app import create_app
 
-    path = tmp_path / "wall.json"
-    settings = Settings.from_env(_ENV | {"GEECS_CONTROL_ROOM_CAMERA_WALL": str(path)})
+    layout = str(tmp_path / "wall.json")
+    with caplog.at_level("WARNING", logger="geecs_control_room.settings"):
+        settings = Settings.from_env(_ENV | {"GEECS_CONTROL_ROOM_CAMERA_WALL": layout})
+    assert "CAMERA_WALL is no longer read" in caplog.text and layout in caplog.text
+    caplog.clear()
+    Settings.from_env(_ENV)
+    assert "CAMERA_WALL" not in caplog.text
     with TestClient(create_app(settings)) as client:
-        assert client.get("/camera-wall").status_code == 503
-        assert client.get("/healthz").is_success
-        path.write_text('[{"label":"Input","url":"http://camera.test/frame/input"}]')
-        html = client.get("/camera-wall", headers={"X-Forwarded-Prefix": "/room"}).text
-        assert 'data-bin="2"' in html
-        assert 'data-frame-url="http://camera.test/frame/input"' in html
-        selected = client.get(
-            "/camera-wall", params={"inspect": "http://camera.test/frame/input"}
-        )
-        assert 'data-frame-url="http://camera.test/frame/input"' in selected.text
-        assert (
-            client.get("/camera-wall", params={"inspect": "unlisted"}).status_code
-            == 404
-        )
-        assert 'src="/room/static/camera_wall.js"' in html
-        assert "/device/camera/" not in html
-
-        path.write_text(
-            '[{"name":"offline-camera","label":"Reserved","offline":true},'
-            '{"label":"Input","url":"http://camera.test/frame/input"}]'
-        )
-        response = client.get("/camera-wall")
-        assert response.status_code == 200
-        placeholder = response.text.split('class="panel offline-tile"', 1)[1].split(
-            "</article>", 1
-        )[0]
-        assert "Reserved" in placeholder and "Offline" in placeholder
-        assert all(
-            token not in placeholder
-            for token in ("data-frame-url", "data-device", "<a ", "<canvas")
-        )
-        assert (
-            client.get("/camera-wall", params={"inspect": "offline-camera"}).status_code
-            == 404
-        )
-
-
-@pytest.mark.parametrize(
-    "entry",
-    [
-        '{"offline":true,"name":"held","label":"Held","url":"https://relay.test/frame/held"}',
-        '{"offline":true,"label":"Unnamed"}',
-        '{"name":"live","label":"Missing endpoint"}',
-    ],
-)
-def test_wall_rejects_layout_entries_with_ambiguous_sources(tmp_path, entry):
-    from geecs_control_room.app import create_app
-
-    path = tmp_path / "wall.json"
-    path.write_text(f"[{entry}]")
-    settings = Settings.from_env(_ENV | {"GEECS_CONTROL_ROOM_CAMERA_WALL": str(path)})
-    with TestClient(create_app(settings)) as client:
-        assert client.get("/camera-wall").status_code == 503
-        assert client.get("/healthz").is_success
+        for params in ({}, {"inspect": "Cam1"}):
+            response = client.get(
+                "/camera-wall",
+                params=params,
+                headers={"X-Forwarded-Prefix": "/room"},
+                follow_redirects=False,
+            )
+            assert response.status_code == 302
+            assert response.headers["location"] == "/room/camera-panels"
+        assert client.get("/static/camera_wall.js").status_code == 404
+    # a front door that strips the prefix and sends no header (--root-path)
+    with TestClient(create_app(settings), root_path="/room") as client:
+        response = client.get("/camera-wall", follow_redirects=False)
+        assert response.headers["location"] == "/room/camera-panels"

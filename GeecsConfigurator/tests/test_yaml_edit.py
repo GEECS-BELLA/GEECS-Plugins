@@ -2,7 +2,8 @@
 
 The fixture is shaped like the scan-variables file of the box trial
 (2026-11-13), where one added variable re-dumped the whole file: folded
-descriptions, quoted values, comments, blank lines, an indentless list.
+descriptions, quoted values, comments, blank lines; the setup beside it
+carries the indentless list.
 """
 
 from __future__ import annotations
@@ -20,18 +21,13 @@ GOLDEN = """\
 schema_version: 1
 # hand-written: keep the folded descriptions
 variables:
-  ALine_angle_x:
-    kind: pseudo
+  ALine_S3H:
+    kind: motor
     description: >-
-      Horizontal angle bump at the undulator entrance with no position change
-      there: S3H kicks by +θ, S4H by −2θ (the ×−2), which leaves zero
+      First kick of the horizontal angle bump at the undulator entrance:
+      S3H kicks by +θ, S4H by −2θ (the ×−2), which leaves zero
       displacement at the target.
-    targets:
-    - target: U_S3H:Current
-      forward: composite_var * 1
-    - target: U_S4H:Current  # the second kick
-      forward: composite_var * -2
-    mode: relative
+    target: U_S3H:Current  # the first kick
 
   VS3H:   # a corrector
     target: U_VS3H:Current
@@ -39,6 +35,21 @@ variables:
   'Beamline Out x':
     target: "U_ESP302_01:Position.Axis 3"
     kind: setpoint
+"""
+
+#: A setup: its steps are an indentless list, one item commented.
+SETUP = """\
+schema_version: 1
+name: aline_bump
+steps:
+- do: set
+  device: U_S3H
+  variable: Current
+  value: 1.0
+- do: set  # the second kick
+  device: U_S4H
+  variable: Current
+  value: -2.0
 """
 
 NEW_VARIABLE = {"target": "U_ESP_JetXYZ:Positions.Axis1", "kind": "motor", "description": "test of the new configurator"}  # fmt: skip
@@ -59,8 +70,9 @@ def golden(request: pytest.FixtureRequest) -> str:
     return GOLDEN.replace("\n", request.param)
 
 
-def test_the_golden_file_is_a_valid_document() -> None:
+def test_the_golden_files_are_valid_documents() -> None:
     assert DocumentStore.validate("scan_variables", _doc(GOLDEN)).ok
+    assert DocumentStore.validate("setup", _doc(SETUP)).ok
 
 
 def test_an_unchanged_draft_is_byte_identical(golden: str) -> None:
@@ -85,11 +97,11 @@ def test_editing_one_value_changes_only_that_line(golden: str) -> None:
     assert _doc(out) == draft
 
 
-def test_a_quoted_value_edited_inside_a_list_item_changes_one_line(golden: str) -> None:
-    draft = _doc(golden)
-    draft["variables"]["ALine_angle_x"]["targets"][1]["forward"] = "composite_var * -3"
-    out = patch(golden, draft)
-    assert [line.rstrip() for line in _changed(golden, out)] == ["-       forward: composite_var * -2", "+       forward: composite_var * -3"]  # fmt: skip
+def test_a_value_edited_inside_a_list_item_changes_one_line() -> None:
+    draft = _doc(SETUP)
+    draft["steps"][1]["value"] = -3.0
+    out = patch(SETUP, draft)
+    assert [line.rstrip() for line in _changed(SETUP, out)] == ["-   value: -2.0", "+   value: -3.0"]  # fmt: skip
 
 
 def test_removing_a_variable_removes_only_its_lines(golden: str) -> None:
@@ -111,15 +123,12 @@ def test_a_new_multi_line_string_is_a_literal_block_in_the_file_s_line_ending(go
         assert "\n" not in out.replace("\r\n", "")  # never a mixed ending
 
 
-def test_a_list_item_inserted_in_the_middle_moves_no_other(golden: str) -> None:
-    draft = _doc(golden)
-    targets = draft["variables"]["ALine_angle_x"]["targets"]
-    targets.insert(1, {"target": "U_S3V:Current", "forward": "composite_var * 0"})
-    out = patch(golden, draft)
-    assert [line[:1] for line in _changed(golden, out)] == ["+", "+"]
-    assert (
-        "    - target: U_S4H:Current  # the second kick" in out
-    )  # its comment stays with it
+def test_a_list_item_inserted_in_the_middle_moves_no_other() -> None:
+    draft = _doc(SETUP)
+    draft["steps"].insert(1, {"do": "wait", "seconds": 2})
+    out = patch(SETUP, draft)
+    assert [line[:1] for line in _changed(SETUP, out)] == ["+", "+"]
+    assert "- do: set  # the second kick" in out  # its comment stays with it
     assert _doc(out) == draft
 
 

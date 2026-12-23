@@ -12,7 +12,6 @@ devices, read per shot, softly).
 from .ca import (
     CaConfirmSettable,
     CaMotor,
-    CaPseudoPositioner,
     CaSettable,
     CaSnapshotReadable,
 )
@@ -24,7 +23,6 @@ __all__ = [
     "BackgroundSnapshot",
     "CaConfirmSettable",
     "CaMotor",
-    "CaPseudoPositioner",
     "CaSettable",
     "CaSnapshotReadable",
     "GeecsDetector",

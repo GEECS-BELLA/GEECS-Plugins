@@ -1,6 +1,6 @@
 {
-  "stamps": 93,
-  "noqa": 255,
+  "stamps": 91,
+  "noqa": 252,
   "max_complexity": 10,
   "max_branches": 12,
   "max_statements": 50,

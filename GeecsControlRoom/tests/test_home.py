@@ -213,15 +213,17 @@ def test_single_area_groups_operator_tools_without_adding_preset_scopes(
     s = Settings(
         **{
             **settings.__dict__,
-            "camera_wall": folder / "wall.json",
             "links": {"transport": "/canopy/transport", "portal": "/portal"},
         }
     )
     with TestClient(create_app(s, module), root_path="/room") as client:
         html = client.get("/").text
         area = html.split(">HTU</span>", 1)[1].split("</div></div>", 1)[0]
-        assert 'href="/room/camera-wall"' in area and 'href="/canopy/transport"' in area
-        assert html.count(">Camera panel</a>") == html.count(">Transport</a>") == 1
+        assert (
+            'href="/room/camera-panels"' in area and 'href="/canopy/transport"' in area
+        )
+        assert html.count(">Camera panels</a>") == html.count(">Transport</a>") == 1
+        assert "camera-wall" not in html
         assert 'href="/portal"' in html.split(">Services</span>", 1)[1]
         assert client.get("/api/home/presets").json()["screens"] == []
 
@@ -232,15 +234,16 @@ def test_multi_area_keeps_global_tools_and_single_area_shows_disabled_transport(
     folder = settings.experiment_dir
     folder.mkdir(parents=True, exist_ok=True)
     layout = folder / "home.yaml"
-    s = Settings(**{**settings.__dict__, "camera_wall": folder / "wall.json"})
-    with TestClient(create_app(s, module)) as client:
+    with TestClient(create_app(settings, module)) as client:
         layout.write_text(
             "areas: [{title: First, screens: [a]}, {title: Second, screens: [b]}]\nlinks: [transport]\n"
         )
         html = client.get("/").text
-        assert html.count(">Camera panel</a>") == html.count(">Transport</button>") == 1
         assert (
-            ">Camera panel</a>"
+            html.count(">Camera panels</a>") == html.count(">Transport</button>") == 1
+        )
+        assert (
+            ">Camera panels</a>"
             in html.split(">Launcher</span>")[1].split("</header>")[0]
         )
         assert ">Transport</button>" in html.split(">Services</span>")[1]

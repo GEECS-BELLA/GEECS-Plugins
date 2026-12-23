@@ -1,0 +1,20 @@
+/* The camera panels page: the panel's name, title and Save on top; the camera picker beside its order, labels
+   and tiles. Tokens only. */
+.kit .camera-panels{display:grid;gap:var(--gap);padding:var(--pad);max-width:72rem}
+.kit .camera-panels .row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
+.kit .camera-panels .field.grow{flex:1 1 16rem}
+.kit .camera-panels .field select,.kit .camera-panels .field.grow input{width:100%}
+.kit .camera-panels .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:var(--gap)}
+.kit .camera-panels .state-line[data-state="error"]{color:var(--crit)}
+.kit .camera-panels .state-line[data-state="degraded"]{color:var(--warn)}
+.kit .camera-panels ul.camera-list,.kit .camera-panels ol.chosen{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.kit .camera-panels .camera-list{max-height:28rem;overflow:auto}
+.kit .camera-panels .camera{display:flex;align-items:center;gap:6px}
+.kit .camera-panels ol.chosen li{display:flex;align-items:center;gap:6px;counter-increment:tile}
+.kit .camera-panels ol.chosen li::before{content:counter(tile);min-width:1.5em;color:var(--muted);font-variant-numeric:tabular-nums}
+.kit .camera-panels ol.chosen{counter-reset:tile}
+.kit .camera-panels ol.chosen .name{flex:0 1 12rem;overflow-wrap:anywhere}
+.kit .camera-panels ol.chosen input{flex:1 1 8rem;min-width:0}
+.kit .camera-panels .tiles{display:grid;gap:4px;margin-top:var(--gap)}
+.kit .camera-panels .tiles .tile{aspect-ratio:4 / 3;display:grid;place-items:center;padding:4px;text-align:center;overflow-wrap:anywhere;
+  border:1px solid var(--rule);background:var(--surface-2);color:var(--muted);font-size:.85em}

@@ -483,10 +483,9 @@ numeric columns: `iteration`, `proposal:<variable>`, `measured:<variable>`,
 `output:<measurement-or-derived-name>`, `n_valid_shots:<measurement>`,
 `best:<variable-or-objective>`, and `best_move:<Device:Variable>`.
 Missing/failed measurements and absent best points are NaN; the scanner
-serializes these as JSON null. `best_move` records physical positions while
-relative pseudos still have their staged offsets. Relative pseudos restore
-on unstage; the operator can later submit these physical positions through
-Set to best. The scanner offers this only after success, for fifteen minutes,
+serializes these as JSON null. `best_move` records each variable's best as
+the physical position of the `Device:Variable` it moves; the operator can
+later submit these positions through Set to best. The scanner offers this only after success, for fifteen minutes,
 and invalidates it after a service-submitted move or action. It does not monitor
 out-of-band gateway writes. Observables-only BAX and multiobjective problems have no single
 best point, so `on_finish: best` restores initial positions instead. A generator that recommends a point (`peak_centre`: the fitted

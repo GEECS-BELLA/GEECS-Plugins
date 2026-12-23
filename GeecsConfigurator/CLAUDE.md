@@ -30,6 +30,7 @@ geecs_configurator/
   validation.py  # the gate's rule (also the configs repo's CI): problems,
                  #   stem twins, referrers, deletable
   screen_ir_validation.py  # selects experiment screens for registry and binding checks
+  camera_panel_validation.py  # every camera a panel names is one of its experiment's cameras
   ownership.py   # what this box owns (experiments, analysis folders)
   blank.py       # a new document's draft and where it may go
   form_hints.py  # the layout hints an analysis kind's served schema carries
@@ -107,7 +108,9 @@ second confirmation layer is added.
 - **Nothing is applied that did not validate.** Every fast-forward of the
   live checkout passes the gate (`service.CommitPath.accept`): the
   documents changed since the live commit must validate. Changing either
-  device registry also rechecks the experiment’s operator Screen IR files. A changed
+  device registry also rechecks the experiment’s operator Screen IR files and its
+  camera panels (each camera a panel names must be a camera of that experiment:
+  `registry_cameras`, `camera_panel_validation.py`). A changed
   document of the analyzers tree must not share its stem with another file
   there (a run loads it by stem, across every facility folder; a save of
   such a document is refused before any commit, `validation.stem_twins`, so a
@@ -247,7 +250,8 @@ second confirmation layer is added.
   fills a host's values in, listed and unsaved (the GRENOUILLE page's); the save
   is the page's (dry run, etag, 409/422). Pinned under node against
   this app's own answers (`tests/test_embed_js.py`). Hosts: the scanner's
-  preset mini; the portal's Analysis tab (its `preview` a promise of the
+  preset mini; the Control Room's camera panels page (its own picker, saving through `saveFlow` and
+  `deleteFlow` with a form of its own: no drawer); the portal's Analysis tab (its `preview` a promise of the
   unsaved recipe drawn on the scan, its `toolbar` the shot and the name; a
   page off the kit gets the drawer in a `.kit` wrapper of its own). What
   the drawer shows answers the draft in it: the latest Preview's picture is
