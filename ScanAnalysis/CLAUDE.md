@@ -27,7 +27,8 @@ scan_analysis/
   route_compare.py                 # snapshot + compare two analysis trees (one equality rule); goldens on disk
   task_queue.py                    # Task claiming, heartbeat, YAML status system (run_task: one task)
   worker/                          # the analysis worker's job runner: jobs.py (Worker, a job = a group over a
-                                   #   day's scans, run task by task through the queue; the watch). Its HTTP API
+                                   #   day's scans, run task by task through the queue; the watch), processes.py
+                                   #   (a task in its own process, and what may run beside what). Its HTTP API
                                    #   and command are GeecsAnalysisWorker's: no web code here
   config/
     loader.py                      # load_diagnostic(stem | path): one document, the config.ini root as the default tree
@@ -542,13 +543,26 @@ the GeecsAnalysisWorker package's (`geecs_analysis_worker`; binds
 long-running service that batch-runs analysis groups. A **job** is one
 group over one day's scans (or a list of them), `redo` or not: when it
 starts it is expanded into the task queue's worklist (`build_worklist`,
-redo = `rerun_completed` + `rerun_failed`) and run one task at a time
+redo = `rerun_completed` + `rerun_failed`) and run task by task
 through `task_queue.run_task` — the body of `run_worklist`'s loop, so the
 claims, heartbeats and status records are the queue's own and a finished
 task (done, no_data, failed) is skipped by the next job unless it asks to
 redo (`rerun_completed` covers `no_data` too — often a typo in the job,
 which a redo after the fix must reach). A cancel stops before the next
-task. A scan is analysed only once it is settled
+task. **Several tasks at once** (`Worker(tasks_at_once=)`, default 1: one
+after another on the job thread, in this process): above 1 every task of
+the job runs in a spawned process of its own (`worker/processes.py`), never
+a reused one, so pyplot stays on one thread, a finished task's memory goes
+back whole, and a killed process is that one task's failure. `next_task`
+is the start rule: a scan's tasks never overlap and keep their worklist
+order; one task at a time per service a measure names; and the running
+tasks' claims (`scan.workers` under `host_worker_cap()`, else 1) sum to no
+more than that cap, with nothing overtaking a task that waits for cores.
+The claim becomes the task's `worker_cap`. The budget is this worker's: a
+portal run on the same host is not counted. The process gets the pickled
+analyzer the job loaded, so an analyzer must pickle. When a process ends
+without a result, `task_queue.settle_task` writes the record it left: `failed`
+with the reason, or `queued` after a stop. A scan is analysed only once it is settled
 (`geecs_data_utils.data.sfile.scan_is_settled`, read off the scanner's own
 files in the scan folder plus the s-file's existence alone, never its time
 or contents, so an analysis merge never reopens a scan, a table without its
@@ -573,7 +587,8 @@ base_directory=)` sets `ScanAnalyzer.base_directory`, which
 `_handle_scan_tag` resolves the scan under — before 2026-11-05 a worker over
 another root wrote its status there but read and wrote the configured
 share (`test_the_task_queue_runs_it_under_its_own_data_root`). Tests:
-`tests/test_worker.py` (fake analyzers through the real queue); the
+`tests/test_worker.py` (fake analyzers through the real queue) and
+`tests/test_worker_parallel.py` (the same in real processes); the
 routes' tests are `GeecsAnalysisWorker/tests/test_api.py`.
 
 ## Task Queue System (`task_queue.py`)

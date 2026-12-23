@@ -37,7 +37,7 @@ tests/
 ## The API
 
 ```
-GET  /health                 {ok, service, experiment, config_dir, active}
+GET  /health                 {ok, service, experiment, config_dir, active, tasks_at_once}
 GET  /api/groups             the configs tree's loadable groups
 POST /api/plan               {day, group, scans?, redo?, analyzers?, from_scan?, experiment?} -> what a job would run
 POST /api/jobs               same body -> 202 + the queued job
@@ -70,19 +70,24 @@ changed here must be changed there by hand, in the same PR.
 - **Nothing starts the worker but its unit or a person.** The portal's
   autostart (a detached child process no unit owned) was removed.
 - **No facility value in code.** The experiment and the configs tree are
-  arguments; the bind and port come from flags or `site.env`.
+  arguments; the bind, the port and the tasks at once come from flags or
+  `site.env`.
 - **A consumer of scan folders, never a producer** (root `CLAUDE.md`
   § "Cross-package invariants"): the task queue it drives writes status
   records inside existing scan folders only.
 - **pyplot runs on one thread.** `__main__` selects the Agg backend
   before anything is served, so before any figure is drawn (pyplot itself
   is already imported by then, with ScanAnalysis); the job thread is the
-  only pyplot user.
+  only pyplot user. With `--tasks-at-once` above 1 each task draws in a
+  process of its own instead (`ScanAnalysis/CLAUDE.md`, the job runner).
 - **A stop waits `STOP_SECONDS` (45) for the running task**, then the
   process exits and a longer task is abandoned mid-run (the job thread is
   a daemon); its claim goes stale after the queue's 180 s and a later job
-  runs it again. The unit's `TimeoutStopSec` (60) sits above it: change
-  the two together.
+  runs it again. A task in a process of its own is ended instead, with
+  everything it started, and its record goes back to `queued` (up to
+  `2 * END_SECONDS`, 10 s, more). The unit's `TimeoutStopSec` (60) sits
+  above the sum: change them together. Its `KillMode=mixed` keeps systemd's
+  SIGTERM off the tasks' processes and pools while the worker waits.
 
 ## Tests
 

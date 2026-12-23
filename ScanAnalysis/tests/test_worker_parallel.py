@@ -1,0 +1,245 @@
+"""The analysis worker with several tasks at once: real child processes, real queue.
+
+A fake analyzer (``spawned/logged_analyzer.py``) appends ``start``/``end`` lines to one log (``O_APPEND``, so
+the lines are in the order they happened, whichever process wrote them) and
+can hold until the test lets it go. Overlap and order are read from that log
+and from the job's records, never from a clock.
+"""
+
+from __future__ import annotations
+
+import importlib
+import pickle
+import sys
+import time
+from datetime import date
+from pathlib import Path
+
+import pytest
+from geecs_data_utils import ScanPaths, ScanTag
+from geecs_data_utils.testing import process_gone, write_closed
+from geecs_schemas.analysis import AnalysisRecipe
+
+from scan_analysis.core_analyzer import CoreScanAnalyzer
+from scan_analysis.task_queue import read_statuses
+from scan_analysis.worker import JobSpec, Worker, jobs, processes
+
+# A spawned process imports the analyzer's module by name, and this one has
+# none under pytest's importlib mode. The parent's sys.path travels with it.
+sys.path.append(str(Path(__file__).parent / "spawned"))
+LoggedAnalyzer = importlib.import_module("logged_analyzer").LoggedAnalyzer
+
+SPEC = JobSpec(day=date(2026, 3, 10), group="g", experiment="Test")
+
+
+def scan_folder(base: Path, n: int) -> Path:
+    tag = ScanTag(year=2026, month=3, day=10, number=n, experiment="Test")
+    return ScanPaths.get_scan_folder_path(tag=tag, base_directory=base)
+
+
+def events(base: Path, *kinds) -> list[list[str]]:
+    path = base / "log"
+    lines = path.read_text().splitlines() if path.exists() else []
+    return [w for w in map(str.split, lines) if w[0] in kinds]
+
+
+def overlaps(base: Path) -> set[frozenset[str]]:
+    """Every pair of tasks that ran at the same moment."""
+    running: set[str] = set()
+    pairs = set()
+    for kind, name, *_ in events(base, "start", "end"):
+        if kind == "start":
+            pairs |= {frozenset((name, other)) for other in running}
+            running.add(name)
+        else:
+            running.discard(name)
+    return pairs
+
+
+def wait_for(condition, timeout=60.0):
+    end = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < end, "condition not met"
+        time.sleep(0.02)
+
+
+@pytest.fixture()
+def begin(tmp_path, monkeypatch):
+    """Submit a job over closed scans to a parallel worker: ``(worker, job)``."""
+    started = []
+
+    def go(analyzers, *, scans=(1, 2), cap=4, tasks=4):
+        for n in scans:
+            scan_folder(tmp_path, n).mkdir(
+                parents=True, exist_ok=True
+            )  # fixture acquisition
+            write_closed(scan_folder(tmp_path, n))
+        monkeypatch.setattr(jobs, "host_worker_cap", lambda: cap)
+        worker = Worker(
+            tmp_path / "configs",
+            default_experiment="Test",
+            base_directory=tmp_path,
+            loader=lambda group, config_dir: analyzers,
+            tasks_at_once=tasks,
+        )
+        worker.start()
+        started.append(worker)
+        return worker, worker.submit(SPEC)
+
+    yield go
+    (tmp_path / "release").touch()
+    for worker in started:
+        worker.stop(0)
+
+
+def finish(base: Path, job) -> dict[str, int]:
+    """Let every held task go; the finished job's counts."""
+    (base / "release").touch()
+    wait_for(lambda: job.state not in ("queued", "running"))
+    return job.counts()
+
+
+def started(base: Path, n: int) -> list[str]:
+    """The first *n* tasks to start, once they have."""
+    wait_for(lambda: len(events(base, "start")) >= n)
+    return [e[1] for e in events(base, "start")]
+
+
+def test_two_scans_run_at_once_and_one_scans_tasks_in_order(tmp_path, begin):
+    first, second = (
+        LoggedAnalyzer("B", tmp_path, priority=1, act="hold"),
+        LoggedAnalyzer("A", tmp_path, priority=2),
+    )
+    _, job = begin([first, second])
+    assert sorted(started(tmp_path, 2)) == ["1B", "2B"]  # both held: at once
+    assert job.counts() == {"running": 2, "queued": 2}  # room for four
+    assert finish(tmp_path, job) == {"done": 4}
+    order = [e[1] for e in events(tmp_path, "start")]
+    for scan in "12":
+        assert frozenset((f"{scan}A", f"{scan}B")) not in overlaps(tmp_path)
+        assert order.index(f"{scan}B") < order.index(f"{scan}A")
+    states = {s.analyzer_id: s.state for s in read_statuses(scan_folder(tmp_path, 1))}
+    assert states == {"A": "done", "B": "done"}
+
+
+def test_one_core_tasks_fill_the_cap_and_the_next_waits(tmp_path, begin):
+    _, job = begin([LoggedAnalyzer("A", tmp_path, act="hold")], scans=(1, 2, 3), cap=2)
+    assert sorted(started(tmp_path, 2)) == ["1A", "2A"]
+    assert job.counts() == {"running": 2, "queued": 1}
+    assert finish(tmp_path, job) == {"done": 3}
+    kinds = [e[0] for e in events(tmp_path, "start", "end")]
+    assert "end" in kinds[:3]  # the third started only after one ended
+
+
+def test_a_task_claiming_the_whole_cap_runs_alone_and_is_held_to_it(
+    tmp_path, begin, monkeypatch
+):
+    monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
+    small = LoggedAnalyzer("S", tmp_path, priority=1)
+    wide = LoggedAnalyzer("W", tmp_path, priority=2, workers_requested=16, act="hold")
+    last = LoggedAnalyzer("Z", tmp_path, priority=3)
+    _, job = begin([small, wide, last], cap=3)
+    assert started(tmp_path, 3)[2] in ("1W", "2W")
+    assert job.counts() == {"done": 2, "running": 1, "queued": 3}
+    assert finish(tmp_path, job) == {"done": 6}
+    assert not {pair for pair in overlaps(tmp_path) if pair & {"1W", "2W"}}
+    caps = {e[1]: e[3] for e in events(tmp_path, "start")}
+    assert caps["1W"] == caps["2W"] == "3" and caps["1S"] == caps["1Z"] == "1"
+    # and one core is one: no compute library takes them all
+    assert {e[4] for e in events(tmp_path, "start")} == {"1"}
+    # nothing later in the list overtakes a task waiting for cores
+    order = [e[1] for e in events(tmp_path, "start")]
+    assert max(map(order.index, ("1W", "2W"))) < min(map(order.index, ("1Z", "2Z")))
+
+
+def test_one_task_at_a_time_per_service(tmp_path, begin):
+    frog = LoggedAnalyzer("F", tmp_path, priority=1, act="hold", service="frog")
+    plain = LoggedAnalyzer("P", tmp_path, priority=2, act="hold")
+    _, job = begin([frog, plain], scans=(1, 2, 3))
+    # 2F and 3F wait for the service, and 2P and 3P behind them in their scans
+    assert started(tmp_path, 1) == ["1F"]
+    assert job.counts() == {"running": 1, "queued": 5}
+    assert finish(tmp_path, job) == {"done": 6}
+    for pair in ({"1F", "2F"}, {"1F", "3F"}, {"2F", "3F"}):
+        assert frozenset(pair) not in overlaps(tmp_path)
+
+
+def test_a_task_needing_no_service_runs_beside_one_that_does(tmp_path, begin):
+    class_of = {"F": "frog", "G": "frog", "P": None}
+    analyzers = [
+        LoggedAnalyzer(k, tmp_path, act="hold", service=v) for k, v in class_of.items()
+    ]
+    # one task per scan: 1F, 2G, 3P
+    for n, done in ((1, "GP"), (2, "FP"), (3, "FG")):
+        folder = scan_folder(tmp_path, n) / "analysis_status"
+        folder.mkdir(parents=True)  # fixture acquisition
+        for k in done:
+            (folder / f"{k}.yaml").write_text(f"analyzer_id: {k}\nstate: done\n")
+    _, job = begin(analyzers, scans=(1, 2, 3))
+    assert sorted(started(tmp_path, 2)) == ["1F", "3P"]
+    assert job.counts() == {"running": 2, "queued": 1}
+    assert finish(tmp_path, job) == {"done": 3}
+    assert frozenset(("1F", "2G")) not in overlaps(tmp_path)
+
+
+def test_a_cancel_starts_nothing_more_and_lets_the_running_finish(tmp_path, begin):
+    analyzer = LoggedAnalyzer("A", tmp_path, act="hold")
+    worker, job = begin([analyzer], scans=(1, 2, 3, 4), tasks=2)
+    started(tmp_path, 2)
+    worker.cancel(job.id)
+    assert finish(tmp_path, job) == {"done": 2, "cancelled": 2}
+    assert job.state == "cancelled"
+    assert len(events(tmp_path, "start")) == len(events(tmp_path, "end")) == 2
+
+
+@pytest.mark.parametrize("act", ["hold", "stubborn"])
+def test_a_stop_leaves_no_process_and_requeues_its_tasks(
+    tmp_path, begin, monkeypatch, act
+):
+    if act == "stubborn":
+        monkeypatch.setattr(processes, "END_SECONDS", 0.3)
+    analyzer = LoggedAnalyzer("A", tmp_path, act=act)
+    worker, job = begin([analyzer], scans=(1, 2, 3), tasks=2)
+    started(tmp_path, 2)
+    if act == "stubborn":
+        wait_for(lambda: len(events(tmp_path, "helper")) == 2)
+    worker.stop(timeout=0.1)
+    assert not worker._thread.is_alive()
+    pids = [int(e[2]) for e in events(tmp_path, "start", "helper")]
+    assert all(process_gone(pid) for pid in pids)
+    assert events(tmp_path, "end") == []
+    assert job.counts() == {"cancelled": 3}
+    for n in (1, 2):  # the claim is released: the next job runs it at once
+        assert [s.state for s in read_statuses(scan_folder(tmp_path, n))] == ["queued"]
+        assert not list(scan_folder(tmp_path, n).glob("analysis_status/*.claim"))
+
+
+def test_a_child_that_dies_is_one_failed_task(tmp_path, begin):
+    dies = LoggedAnalyzer("D", tmp_path, act="die", priority=1)
+    _, job = begin([dies, LoggedAnalyzer("A", tmp_path, priority=2)])
+    assert finish(tmp_path, job) == {"failed": 2, "done": 2}
+    assert job.state == "done"
+    failed = next(t for t in job.tasks if t.state == "failed")
+    assert "SIGKILL" in failed.error
+    folder = scan_folder(tmp_path, failed.scan)
+    row = next(s for s in read_statuses(folder) if s.analyzer_id == "D")
+    assert (row.state, row.error) == ("failed", failed.error)
+    assert not list(folder.glob("analysis_status/*.claim"))
+
+
+def test_a_real_recipe_crosses_to_its_process_and_names_its_claim():
+    def analyzer(measure: dict, workers: int) -> CoreScanAnalyzer:
+        document = {
+            "device": "Camera",
+            "input": {"kind": "camera"},
+            "measure": measure,
+            "scan": {"workers": workers},
+        }
+        built = CoreScanAnalyzer(
+            AnalysisRecipe.model_validate(document), id="A", priority=1
+        )
+        return pickle.loads(pickle.dumps(built))
+
+    beam, frog = analyzer({"kind": "beam"}, 6), analyzer({"kind": "frog"}, 1)
+    assert (beam.workers_requested, beam.service) == (6, None)
+    assert (frog.workers_requested, frog.service) == (1, "frog")
