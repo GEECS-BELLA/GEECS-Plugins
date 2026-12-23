@@ -108,7 +108,7 @@ SCALARS = (
     "frog_error",
     "frog_iterations",
     "tw_per_joule",
-    "centre_wavelength",
+    "center_wavelength",
     "delay_asymmetry",
     "edge_fraction",
     "direction_overlap",
@@ -122,7 +122,7 @@ CORRECTED = (
     "temporal_fwhm",
     "spectral_fwhm",
     "tw_per_joule",
-    "centre_wavelength",
+    "center_wavelength",
     "edge_fraction",
 )
 
@@ -146,7 +146,7 @@ class FrogPtychoSpec(MeasureSpec):
             "Peak power per joule of pulse energy, in TW/J; multiply by the pulse "
             "energy for the peak power"
         ),
-        "centre_wavelength": "Intensity-weighted mean wavelength of the retrieved spectrum, in nm",
+        "center_wavelength": "Intensity-weighted mean wavelength of the retrieved spectrum, in nm",
         "delay_asymmetry": (
             "The measured trace's antisymmetric part in delay, normalised like the "
             "FROG error: a floor no single pulse can fit below (instrument, beam structure)"
@@ -466,7 +466,7 @@ def _pulse(
         "temporal_fwhm": frog_ptycho.temporal_fwhm(field, dt),
         "spectral_fwhm": frog_ptycho.fwhm(wavelength[order], spectral_intensity),
         "tw_per_joule": frog_ptycho.peak_power_per_joule(field, dt),
-        "centre_wavelength": frog_ptycho.centre_wavelength_nm(field, dt, carrier),
+        "center_wavelength": frog_ptycho.centre_wavelength_nm(field, dt, carrier),
         "edge_fraction": frog_ptycho.edge_fraction(field),
     }
     return lineouts, scalars
@@ -551,7 +551,7 @@ def frog_ptycho(
         "frog_error": result.error,
         "frog_iterations": float(result.iteration),
         "tw_per_joule": pulse_scalars["tw_per_joule"],
-        "centre_wavelength": pulse_scalars["centre_wavelength"],
+        "center_wavelength": pulse_scalars["center_wavelength"],
         "delay_asymmetry": frog_ptycho.delay_asymmetry(measured)[0],
         "edge_fraction": pulse_scalars["edge_fraction"],
         "direction_overlap": abs(overlap),

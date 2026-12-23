@@ -283,7 +283,7 @@ def test_without_the_summary_the_table_still_reaches_the_measure(
 ):
     scan = run(monkeypatch, tmp_path, document(compressor=False))
     rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
-    assert rows["FROG_centre_wavelength"].between(800, 815).all()
+    assert rows["FROG_center_wavelength"].between(800, 815).all()
 
 
 def test_a_compressor_scan_puts_every_shot_on_the_true_branch(

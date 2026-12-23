@@ -76,7 +76,7 @@ def _numbers(result: Measurement) -> str:
         + [
             f"FWHM {show('temporal_fwhm', ' fs', 1)}   {show('tw_per_joule', ' TW/J', 2)}",
             f"G {show('frog_error', '', 4)}   asym {show('delay_asymmetry', '', 4)}",
-            f"centre {show('centre_wavelength', ' nm', 1)}   "
+            f"centre {show('center_wavelength', ' nm', 1)}   "
             f"spectral FWHM {show('spectral_fwhm', ' nm', 1)}",
             f"edge {show('edge_fraction', '', 3)}   "
             f"direction {show('direction_overlap', '', 2)}",

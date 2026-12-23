@@ -305,6 +305,7 @@ def dt_of(frame) -> float:
 def test_the_measure_emits_its_declared_scalars_and_lineouts(measured):
     result, _, _ = measured
     assert set(result.scalars) == set(SCALARS) == FrogPtychoSpec().emitted_scalars()
+    assert "center_wavelength" in SCALARS and "centre_wavelength" not in SCALARS
     assert set(result.extras) == {
         "temporal_intensity",
         "temporal_phase",
@@ -333,7 +334,7 @@ def test_the_measure_retrieves_the_pulse(measured):
     assert s["temporal_fwhm"] == pytest.approx(
         frog_ptycho.temporal_fwhm(field, dt), rel=0.08
     )
-    assert s["centre_wavelength"] == pytest.approx(807.5, abs=1.5)
+    assert s["center_wavelength"] == pytest.approx(807.5, abs=1.5)
     assert s["edge_fraction"] < 0.01
     assert s["delay_asymmetry"] < 0.01
     assert 30 < s["frog_iterations"] <= 60
@@ -813,8 +814,8 @@ def test_a_transfer_table_adds_its_phase_and_optionally_its_spectrum():
     )
     # the spectrum takes the ratio's shape: its centre moves toward 790 nm
     assert (
-        shaped.scalars["centre_wavelength_corrected"]
-        < result.scalars["centre_wavelength_corrected"] - 5.0
+        shaped.scalars["center_wavelength_corrected"]
+        < result.scalars["center_wavelength_corrected"] - 5.0
     )
     with pytest.raises(ValueError, match="transfer_spectrum needs"):
         FrogPtychoSpec(transfer_spectrum=True)
