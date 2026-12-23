@@ -5,14 +5,15 @@
   validates and diffs, never saves.
 #}
 {%- macro kind_url(k) %}{{ root }}/?experiment={{ experiment | urlencode }}&amp;kind={{ k }}{% endmacro %}
+{%- macro devices_url(only="") %}{{ root }}/?experiment={{ experiment | urlencode }}&amp;view=devices{% if only %}&amp;only={{ only }}{% endif %}{% endmacro %}
 {%- macro badge(k) %}<span class="tier" data-tier="{{ k.tier }}">{{ "read-only" if k.tier == "code" else k.tier }}</span>{% endmacro %}
-{%- macro refs(list) %}{% for r in list %}{% if r.kind == kind %}other {{ r.name | lower }}{% elif r.kind %}<a href="{{ kind_url(r.kind) }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro -%}
+{%- macro refs(list) %}{% for r in list %}{% if r.kind == kind %}other {{ r.name | lower }}{% elif r.kind %}<a href="{{ kind_url(r.kind) }}">{{ r.name }}</a>{% elif r.name == labview %}<a href="{{ devices_url("gateway") }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro -%}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ settings.title }}{% if info %} — {{ info.name }}{% endif %}</title>
+<title>{{ settings.title }}{% if info %} — {{ info.name }}{% elif devices %} — All devices{% endif %}</title>
 <script src="{{ root }}/theme/theme-boot.js"></script>
 <link rel="stylesheet" href="{{ root }}/theme/theme.css">
 <link rel="stylesheet" href="{{ root }}/theme/kit.css">
@@ -29,7 +30,7 @@
       <select class="btn sm" id="experiment" name="experiment" onchange="this.form.submit()">
         {% for e in experiments %}<option value="{{ e }}"{% if e == experiment %} selected{% endif %}>{{ e }}</option>{% endfor %}
       </select>
-      {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+      {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% elif devices %}<input type="hidden" name="view" value="devices">{% endif %}
     </form>
     <nav class="row"><a class="btn sm" href="{{ root }}/log">Log</a></nav>
     {% if commits or (kind == "setup" and scanner) %}<label class="dim">Operator <input class="btn sm" id="operator" autocomplete="name" placeholder="your name"></label>{% endif %}
@@ -45,6 +46,7 @@
       <h4>{{ group }}</h4>
       <p class="why">{{ gloss }}</p>
       <nav class="picklist" aria-label="{{ group }}">
+        {% if loop.first %}<a href="{{ devices_url() }}"{% if devices %} aria-current="page"{% endif %}>All devices</a>{% endif %}
         {% for k in members %}
         <a href="{{ kind_url(k.kind) }}"{% if k.kind == kind %} aria-current="page"{% endif %}>{{ k.name }}{% if k.tier != "operator" %}{{ badge(k) }}{% endif %}</a>
         {% endfor %}
@@ -58,7 +60,35 @@
     {% if not_owned %}<div class="banner" data-state="denied"><strong>Read-only here.</strong> {{ not_owned }}</div>{% endif %}
     <div id="stale" hidden></div>
 
-    {% if not kind %}
+    {% if devices %}
+    <section class="panel about">
+      <div class="body">
+        <h1>All devices</h1>
+        <p>The devices {{ experiment }} can use now, on EPICS or LabVIEW, with the single values each serves to be read or set (images and arrays are left out). A look-up: nothing is edited here, and nothing is written to a device.</p>
+        <dl>
+          <div><dt>EPICS devices</dt><dd>Added and described under <a href="{{ kind_url("panel_devices") }}">EPICS devices</a>.</dd></div>
+          <div><dt>LabVIEW devices</dt><dd>Come from the GEECS database, those enabled there; there is nothing to add here. A change in the database shows after <strong>Refresh devices…</strong> on the scanner's page.</dd></div>
+        </dl>
+      </div>
+    </section>
+    <section class="panel">
+      <header><span class="eyebrow">Devices</span><span class="dim" id="dev-count" role="status"></span><span class="spacer"></span>{% if scanner %}<button class="btn sm" type="button" id="dev-again">Read again</button>{% endif %}</header>
+      <div class="body">
+        {% if scanner %}
+        <div class="row">
+          <input class="btn sm" type="search" id="dev-find" placeholder="Find by name, type or description" aria-label="Find a device" autocomplete="off">
+          <div class="seg" role="group" aria-label="which devices">
+            {% for value, word in (("", "All"), ("native", "EPICS"), ("gateway", "LabVIEW")) %}<button type="button" data-only="{{ value }}" data-label="{{ word }}" aria-pressed="{{ "true" if value == only else "false" }}">{{ word }}</button>{% endfor %}
+          </div>
+        </div>
+        <div class="banner" data-state="stale" id="dev-note" hidden></div>
+        <div id="devices" data-start="{{ only }}"><div class="state" data-state="loading"><span class="t">Reading the devices</span><div class="bar"><i></i></div></div></div>
+        {% else %}
+        <div class="state" data-state="denied"><span class="t">No scanner</span><span class="m">The list is the scanner's, and no scanner is configured for {{ experiment }} (GEECS_CONFIGURATOR_SCANNER_URL).</span></div>
+        {% endif %}
+      </div>
+    </section>
+    {% elif not kind %}
     <section class="panel">
       <header><span class="eyebrow">Everything you can configure</span></header>
       <div class="tscroll"><table>
@@ -197,6 +227,8 @@
 <script src="{{ root }}/static/embed.js" defer></script>
 {% if kind == "setup" %}<script src="{{ root }}/static/setup-devices.js" defer></script>
 {% endif %}<script src="{{ root }}/static/configurator.js" defer></script>
+{% if devices and scanner %}<script src="{{ root }}/static/setup-devices.js" defer></script>
+<script src="{{ root }}/static/all-devices.js" defer></script>{% endif %}
 {% if kind == "setup" %}<script src="{{ root }}/static/setups.js" defer></script>{% endif %}
 </body>
 </html>

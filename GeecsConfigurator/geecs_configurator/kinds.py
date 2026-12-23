@@ -193,7 +193,8 @@ class Guide(NamedTuple):
     empty: str = ""
 
 
-_LABVIEW = "LabVIEW devices"
+#: The plain word the page links to its All devices view.
+LABVIEW = "LabVIEW devices"
 _NO_EPICS = "That is normal where every device runs from LabVIEW: those come from the GEECS database and need nothing on this page."  # fmt: skip
 
 #: Every kind the rail lists, in its order there.
@@ -226,56 +227,56 @@ GUIDE: dict[str, Guide] = {
         "Permissions",
         "Which operators may write to which devices, and which writes ask for a confirmation first. Nobody else can write from the control pages.",
         "someone needs control of a device, or a write should ask for a confirmation.",
-        (_LABVIEW, "panel_devices", "family_file"),
+        (LABVIEW, "panel_devices", "family_file"),
     ),
     "derived_channels": Guide(
         "Devices",
         "Derived channels",
         "Extra read-only values calculated live from LabVIEW device values.",
         "you want a live number that no device provides by itself.",
-        (_LABVIEW,),
+        (LABVIEW,),
     ),
     "archive_policy": Guide(
         "Devices",
         "Archiving",
         "What the archiver records beyond its normal set, what it leaves out, and how often it samples.",
         "history is missing for a value, or something is recorded too often.",
-        (_LABVIEW, "panel_devices", "native_devices", "derived_channels"),
+        (LABVIEW, "panel_devices", "native_devices", "derived_channels"),
     ),
     "shot_offsets": Guide(
         "Devices",
         "Shot timing offsets",
         "How long after the first device each device stamps the same shot, so its data is matched to the right one. Written by a measurement.",
         "a measured value is wrong. Otherwise measure again rather than edit.",
-        (_LABVIEW, "native_devices"),
+        (LABVIEW, "native_devices"),
     ),
     "scan_variables": Guide(
         "Building blocks",
         "Scan variables",
         "Friendly names for the things you scan. Each name points at one device setting.",
         "you want a new name for a setting, or a name should point somewhere else.",
-        (_LABVIEW, "native_devices"),
+        (LABVIEW, "native_devices"),
     ),
     "trigger_profile": Guide(
         "Building blocks",
         "Trigger profiles",
         "How shots are fired. Each profile lists what is written to put the machine in each state: off, standby, scan, single shot, armed.",
         "the way you trigger changes, such as laser on, laser off or no gas.",
-        (_LABVIEW, "native_devices", "panel_devices"),
+        (LABVIEW, "native_devices", "panel_devices"),
     ),
     "setup": Guide(
         "Building blocks",
         "Setups",
         "A named machine state: the steps that put the machine there, in order. Applied from the Control Room.",
         "you want to return to a state with one button.",
-        (_LABVIEW, "panel_devices"),
+        (LABVIEW, "panel_devices"),
     ),
     "interlocks": Guide(
         "Building blocks",
         "Interlocks",
         "The conditions the interlock server watches, and when each counts as unsafe. The server reports; it stops nothing itself.",
         "a condition or its limit changes. Press Reload on the interlock page afterwards.",
-        (_LABVIEW,),
+        (LABVIEW,),
     ),
     "analysis_recipe": Guide(
         "Building blocks",
@@ -309,7 +310,7 @@ GUIDE: dict[str, Guide] = {
         "Presets",
         "A saved scan: which devices record it, what moves, and how many shots.",
         "you want a scan you can repeat. Usually saved from the scanner page.",
-        (_LABVIEW, "native_devices", "scan_variables"),
+        (LABVIEW, "native_devices", "scan_variables"),
     ),
     "optimizer_config": Guide(
         "Runs",
@@ -335,11 +336,11 @@ GUIDE: dict[str, Guide] = {
         "Screens",
         "A control page: a title and groups of readings, settings and buttons.",
         "operators need something else on one page.",
-        (_LABVIEW, "panel_devices", "derived_channels"),
+        (LABVIEW, "panel_devices", "derived_channels"),
     ),
     "home_layout": Guide(
         "Views",
-        "Home tab",
+        "Experiment tab",
         "The experiment's tab on the Control Room's home: which screens, device pages and links it shows, and in what order. The facility's front page is not set here.",
         "a screen should be easier to find.",
         ("family_file",),

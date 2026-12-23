@@ -40,8 +40,13 @@
 .kit .log td.doc{overflow-wrap:anywhere;min-width:16em}
 .kit .log td.who{min-width:9em}
 .kit .log td.st{white-space:nowrap}
-.kit .save-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.kit .save-row{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .kit .save-row input{min-width:12em}
 .kit pre.yaml{margin:0;max-height:50vh;overflow:auto;white-space:pre}
 /* a long path wraps inside its panel */
 .kit #doc-path{min-width:0;overflow-wrap:anywhere}
+/* All devices: the names never break, the description takes the rest. */
+.kit #dev-find{flex:1 1 16em;max-width:28em}
+.kit .devices td{vertical-align:top}
+.kit .devices :is(td.name,td.st){white-space:nowrap}
+.kit .devices .vars td.mono{overflow-wrap:anywhere}

@@ -31,6 +31,18 @@ is the kind's real one (`panel_devices`), as the files and this documentation
 use it. Below are its files: pick one to open its form. A long list has a
 **Find** box. The experiment selector at the top switches experiments.
 
+**All devices**, the first entry, is a look-up: the devices the
+experiment can use now, whether each runs on EPICS or LabVIEW, its type and
+whether it is connected. Find one by name, type or description, or show only
+one of the two. The button at the end of a row opens the device's variables:
+what each reads as and what it can be set to, in the words a setup's step
+takes. It needs the experiment's scanner, which keeps the list, and it changes
+nothing. A LabVIEW device is listed when it is enabled in the GEECS database;
+after a change there, press **Refresh devices…** on the scanner's page, then
+**Read again** here.
+
+![All devices, found by a word](assets/configurator_04_devices.png)
+
 Devices run from LabVIEW come from the GEECS database, not from here. An
 experiment with no EPICS devices of its own has nothing under **EPICS
 devices** or **EPICS devices for scanning**, and the page says that is normal.

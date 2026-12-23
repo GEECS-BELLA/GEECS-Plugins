@@ -103,8 +103,9 @@ def test_the_device_list_is_the_scanners(scanner: Any, root: Path) -> None:
     assert checked["checked"], checked["detail"]
     assert [p["loc"] for p in checked["problems"]] == [["steps", 0, "value"], ["steps", 2, "expected"], ["steps", 4, "expected"]]  # fmt: skip
     assert [w["loc"] for w in checked["warnings"]] == [["steps", 3, "device"]]
-    # what the page's script reads beyond the check's own fields (setup-devices.js)
+    # what the pages' scripts read beyond the check's own fields (setup-devices.js, all-devices.js)
     assert {"description", "family"} <= set(listed["devices"][0])
+    assert {d["source"] for d in listed["devices"]} == {"native", "gateway"}
     assert {"alias", "label"} <= set(listed["devices"][0]["variables"][0])
 
 
