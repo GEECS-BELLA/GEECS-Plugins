@@ -44,7 +44,11 @@ class FrogQuickSpec(MeasureSpec):
 
     Phases are those of the physical pulse ``∫ S(w) exp(i phi(w)) exp(-i w t) dw``:
     glass is positive GDD, a grating pair negative, and positive TOD puts the
-    satellites after the main peak.
+    satellites after the main peak. The trace does not give the direction of time:
+    the pulse is drawn with its longer side late and the phase is that picture's.
+    So a symmetric pulse's chirp sign is not measured, and ``frog_ptycho``, which
+    takes its reference's branch or else positive GDD, can draw the mirror image
+    with every phase order opposite.
     """
 
     kind: Literal["frog_quick"] = "frog_quick"

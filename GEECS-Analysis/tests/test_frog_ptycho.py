@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from matplotlib.text import Text
 from geecs_data_utils.frames import Frame
 
 from geecs_analysis.algorithms import frog_ptycho
@@ -400,6 +401,10 @@ def test_the_layout_draws_a_shot_and_an_average(measured):
     result, _, _ = measured
     fig = single(result, FigureSpec())
     assert len(fig.axes) == 6  # four panels and two phase twins
+    words = " ".join(t.get_text() for t in fig.findobj(Text))
+    assert (
+        "centre 80" in words and "n/a" not in words
+    )  # its numbers are scalars the measure writes
     averaged = replace(result, extras={})
     assert len(single(averaged, FigureSpec()).axes) == 1
 
