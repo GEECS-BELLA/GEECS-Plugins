@@ -180,7 +180,7 @@
     if (i.state === K.ok) ILK.running = i.running || null;
     if (ILK.asking === null) showRunningInterlocks();
     if (i.state === K.ok) hint.textContent = i.running ? "running: " + i.running : "running: nothing loaded";
-    else hint.textContent = "interlock server unreachable";
+    else hint.textContent = "interlock server not available";  // down, or another experiment's: the title says which
     hint.title = i.detail || "";
   }
   /* The scan type: the logbook's types (GET /api/scan-types). The choice is
