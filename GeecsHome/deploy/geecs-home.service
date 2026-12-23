@@ -1,0 +1,30 @@
+# GeecsHome - systemd unit TEMPLATE.
+#
+# Do not copy this file to /etc/systemd/system by hand. Render it from the
+# host's site.env with `deploy/render_units.sh` (or `deploy/bootstrap_host.sh`)
+# - see docs/platform/site_profile.md. @PLACEHOLDER@ holes are filled at render
+# time; GEECS_HOME_FILE, _PORT and _BIND are read from the environment.
+#
+# Upgrade:
+#   git -C <checkout> pull && poetry install && sudo systemctl restart geecs-home
+
+[Unit]
+Description=GeecsHome (the facility's front page)
+# Ordering only: a service that is down is shown as not answering.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@SERVICE_USER@
+Environment=HOME=@SERVICE_HOME@
+EnvironmentFile=@SITE_ENV@
+WorkingDirectory=@CHECKOUT_ROOT@/home-checkout/GeecsHome
+ExecStart=@POETRY@ run geecs-home
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+SyslogIdentifier=geecs-home
+
+[Install]
+WantedBy=multi-user.target

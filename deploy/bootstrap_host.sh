@@ -9,7 +9,7 @@
 #   deploy/bootstrap_host.sh SITE_ENV --experiment INSTANCE [--instance-env FILE] [--only ...] [--dry-run] [--no-install]
 #
 #   --ref REF      git ref to check out in each clone (default: master)
-#   --only LIST    comma-separated subset of: gateway,portal,logbook,qserver,tiled-writer,mcp,scanner,archiver,canopy,control-room,configurator,analysis-worker,interlocks
+#   --only LIST    comma-separated subset of: gateway,portal,logbook,qserver,tiled-writer,mcp,scanner,archiver,canopy,control-room,configurator,analysis-worker,interlocks,home
 #                  (re-stages only these: the staging dir's units are cleared first,
 #                  so the printed install line covers exactly this run)
 #   --no-install   clone/fetch only; skip poetry/pip installs
@@ -114,16 +114,16 @@ after_install() {
 # of its own: it runs analysis, so no other service's pull moves the code it runs.
 # The interlock server (GEECS-Interlocks) is a plain poetry service in a clone of
 # its own: it reports to Master Control, so no other service's pull moves it.
-SERVICES="gateway portal logbook qserver tiled-writer mcp scanner archiver canopy control-room configurator analysis-worker interlocks"
-clone_of()   { case "$1" in gateway) echo "gateway-checkout";; portal|logbook) echo "portal-checkout";; qserver|tiled-writer|mcp|scanner) echo "qs-checkout";; archiver) echo "archiver-checkout";; canopy) echo "canopy-checkout";; control-room) echo "control-room-checkout";; configurator) echo "configurator-checkout";; analysis-worker) echo "analysis-worker-checkout";; interlocks) echo "interlocks-checkout";; esac; }
-pkgdir_of()  { case "$1" in gateway) echo "GeecsCAGateway";; portal) echo "GEECS-DataPortal";; logbook) echo "GeecsLogbook";; qserver|tiled-writer) echo "GeecsBluesky";; mcp) echo "GEECS-MCP";; scanner) echo "GeecsScanner";; archiver) echo "GeecsArchiver";; canopy) echo "GeecsCanopy";; control-room) echo "GeecsControlRoom";; configurator) echo "GeecsConfigurator";; analysis-worker) echo "GeecsAnalysisWorker";; interlocks) echo "GEECS-Interlocks";; esac; }
-extras_of()  { case "$1" in gateway) echo "";; portal) echo "analysis render";; logbook) echo "";; qserver|tiled-writer) echo "ca tiled qserver optimize";; mcp) echo "";; scanner) echo "";; archiver) echo "";; canopy|control-room|configurator|analysis-worker|interlocks) echo "";; esac; }
+SERVICES="gateway portal logbook qserver tiled-writer mcp scanner archiver canopy control-room configurator analysis-worker interlocks home"
+clone_of()   { case "$1" in gateway) echo "gateway-checkout";; portal|logbook) echo "portal-checkout";; qserver|tiled-writer|mcp|scanner) echo "qs-checkout";; archiver) echo "archiver-checkout";; canopy) echo "canopy-checkout";; control-room) echo "control-room-checkout";; configurator) echo "configurator-checkout";; analysis-worker) echo "analysis-worker-checkout";; interlocks) echo "interlocks-checkout";; home) echo "home-checkout";; esac; }
+pkgdir_of()  { case "$1" in gateway) echo "GeecsCAGateway";; portal) echo "GEECS-DataPortal";; logbook) echo "GeecsLogbook";; qserver|tiled-writer) echo "GeecsBluesky";; mcp) echo "GEECS-MCP";; scanner) echo "GeecsScanner";; archiver) echo "GeecsArchiver";; canopy) echo "GeecsCanopy";; control-room) echo "GeecsControlRoom";; configurator) echo "GeecsConfigurator";; analysis-worker) echo "GeecsAnalysisWorker";; interlocks) echo "GEECS-Interlocks";; home) echo "GeecsHome";; esac; }
+extras_of()  { case "$1" in gateway) echo "";; portal) echo "analysis render";; logbook) echo "";; qserver|tiled-writer) echo "ca tiled qserver optimize";; mcp) echo "";; scanner) echo "";; archiver) echo "";; canopy|control-room|configurator|analysis-worker|interlocks|home) echo "";; esac; }
 # The queueserver is two units: the manager and the geecs-qserver-ready oneshot
 # that opens its worker environment and asserts the plan list after every
 # (re)start (#793) — enabled together, rendered from the same clone. The
 # Tiled writer is its own service (own unit, own restart, no ordering
 # against the manager): the spool directory is the only thing they share.
-units_of()   { case "$1" in gateway) echo "geecs-ca-gateway";; portal) echo "geecs-data-portal";; logbook) echo "geecs-logbook";; qserver) echo "geecs-qserver geecs-qserver-ready";; tiled-writer) echo "geecs-tiled-writer";; mcp) echo "geecs-mcp";; scanner) echo "geecs-scanner";; archiver) echo "geecs-archiver";; canopy) echo "geecs-canopy";; control-room) echo "geecs-control-room";; configurator) echo "geecs-configurator";; analysis-worker) echo "geecs-analysis-worker";; interlocks) echo "geecs-interlocks";; esac; }
+units_of()   { case "$1" in gateway) echo "geecs-ca-gateway";; portal) echo "geecs-data-portal";; logbook) echo "geecs-logbook";; qserver) echo "geecs-qserver geecs-qserver-ready";; tiled-writer) echo "geecs-tiled-writer";; mcp) echo "geecs-mcp";; scanner) echo "geecs-scanner";; archiver) echo "geecs-archiver";; canopy) echo "geecs-canopy";; control-room) echo "geecs-control-room";; configurator) echo "geecs-configurator";; analysis-worker) echo "geecs-analysis-worker";; interlocks) echo "geecs-interlocks";; home) echo "geecs-home";; esac; }
 # ---- --experiment: one experiment instance, beside the main units ----------
 # Additive by construction: it renders only the <unit>@.service templates,
 # never re-renders or re-enables a main unit, and never moves, fetches or
@@ -277,6 +277,8 @@ wanted() {
         if [ "$1" = "configurator" ] && [ -z "${GEECS_CONFIGURATOR_PORT:-}" ]; then return 1; fi
         # The analysis worker likewise: a site without the key deploys none.
         if [ "$1" = "analysis-worker" ] && [ -z "${GEECS_ANALYSIS_WORKER_PORT:-}" ]; then return 1; fi
+        # The facility home likewise.
+        if [ "$1" = "home" ] && [ -z "${GEECS_HOME_PORT:-}" ]; then return 1; fi
         # The interlock server likewise, by the configuration it runs.
         if [ "$1" = "interlocks" ] && [ -z "${GEECS_INTERLOCKS_CONFIG:-}" ]; then return 1; fi
         return 0
@@ -307,6 +309,7 @@ if wanted canopy; then require_site_keys GEECS_CANOPY_BIND GEECS_CANOPY_PORT GEE
 if wanted control-room; then require_site_keys GEECS_CONTROL_ROOM_PORT GEECS_CONTROL_ROOM_CANOPY_URL; fi
 if wanted configurator; then require_site_keys GEECS_CONFIGURATOR_PORT; fi
 if wanted analysis-worker; then require_site_keys GEECS_ANALYSIS_WORKER_PORT; fi
+if wanted home; then require_site_keys GEECS_HOME_PORT GEECS_HOME_FILE; fi
 # The interlock server: without the configuration it would run reporting no
 # interlocks, and a blank port or host would exit 2 (and stay down) or listen
 # on every interface; every key must be set before anything runs.
@@ -560,6 +563,7 @@ templates_of() { case "$1" in
     canopy) echo "GeecsCanopy/deploy/geecs-canopy.service";; control-room) echo "GeecsControlRoom/deploy/geecs-control-room.service";;
     configurator) echo "GeecsConfigurator/deploy/geecs-configurator.service";;
     analysis-worker) echo "GeecsAnalysisWorker/deploy/geecs-analysis-worker.service";;
+    home) echo "GeecsHome/deploy/geecs-home.service";;
     interlocks) echo "GEECS-Interlocks/deploy/geecs-interlocks.service";; esac; }
 TEMPLATE_PATHS=()
 # Services whose clone predates the templated units: no unit is rendered or

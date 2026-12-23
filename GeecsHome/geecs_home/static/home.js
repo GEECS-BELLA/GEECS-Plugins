@@ -1,0 +1,167 @@
+/* The facility home: draws /api/state. Three views by the address's hash:
+   #home, #exp/<id>, #devices/<id>[/<room>]. Every other page opens in a new tab. */
+"use strict";
+(function () {
+  const POLL_MS = 5000, SHOWN = 6;
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const root = document.body.dataset.root || "";
+  let state = null, drawn = "";
+
+  const chip = (kit, word, cls) => `<span class="chip ${cls || ""}" data-state="${esc(kit)}">${esc(word)}</span>`;
+  const dot = (kit) => `<span class="dot" data-state="${esc(kit)}" aria-hidden="true"></span>`;
+  const out = (url, inner, cls) => `<a ${cls ? `class="${cls}" ` : ""}href="${esc(url)}" target="_blank" rel="noopener">${inner}</a>`;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const panel = (title, body, right) => `<section class="panel"><header><h2>${title}</h2>${right || ""}</header>${body}</section>`;
+  const head = (title, sub, right) => `<div class="head"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div><div class="row">${right || ""}</div></div>`;
+  const runChip = (e, cls) => (e.run ? chip(e.run.kit, e.run.word, cls) : "");
+  const where = (e) => (e.devices.rooms || []).filter((r) => !r.spans && r.id !== "unplaced").map((r) => r.title).join(", ");
+
+  function now(e) {
+    const r = e.run;
+    if (!r) return '<div class="dim">No scanner for this experiment.</div>';
+    if (!r.ok) return '<div class="dim">Its scanner did not answer, so the run state is unknown.</div>';
+    if (r.scan_number == null) return '<div class="dim">No scan since the scanner started.</div>';
+    const line = `<div><b class="mono">Scan ${esc(String(r.scan_number).padStart(3, "0"))}</b> <span class="dim">${esc(r.plan_name)}</span></div>`;
+    if (!r.planned_total) return line;
+    const part = Math.min(100, (100 * r.shots_done) / r.planned_total);
+    return `${line}<div class="meter"${r.kit === "paused" ? ' data-state="paused"' : ""}><div class="track"><i class="fill" style="width:${part}%"></i></div><div class="lbl"><span>${esc(r.shots_done)} / ${esc(r.planned_total)} shots</span></div></div>`;
+  }
+  const links = (e) => e.links.map((l, i) => out(l.url, esc(l.title), i ? "btn" : "btn primary")).join("");
+  function count(e) {
+    const d = e.devices;
+    if (d.state === "none") return "";
+    return d.state === "ok" ? `${d.live} of ${d.total} devices live` : "devices not read";
+  }
+  const why = (d) => [d.place, d.cause].filter(Boolean).map(esc).join(". ");
+  const name = (d) => (d.url ? out(d.url, esc(d.name)) : esc(d.name));
+
+  function attention(rows, clear, more) {
+    if (!rows.length) return `<div class="body dim">${esc(clear)}</div>`;
+    const items = rows.slice(0, SHOWN).map((d) => `<li>${dot(d.kit)}<b>${name(d)}</b><span class="dim">${esc(d.alarm && d.word === "live" ? "in alarm" : d.word)}</span><small>${why(d)}</small></li>`);
+    const rest = rows.length - SHOWN;
+    if (rest > 0) items.push(`<li><a class="more" href="${esc(more)}">${rest} more</a></li>`);
+    return `<ul class="att">${items.join("")}</ul>`;
+  }
+  const quiet = (e) => (e.devices.quiet.length ? `<div class="body quiet"><a href="#devices/${e.id}/quiet">${plural(e.devices.quiet.length, "device")} with no value yet</a></div>` : "");
+  function attentionOf(e, title) {
+    const d = e.devices, name = title || "Needs attention";
+    if (d.state === "none") return "";
+    if (d.state === "unread") return panel(name, `<div class="body dim">Devices were not read: ${esc(d.detail)}.</div>`, chip("unknown", "unknown"));
+    return panel(name, attention(d.attention, "Nothing needs attention.", `#devices/${e.id}/attention`) + quiet(e), chip(d.worst, d.attention.length || "clear"));
+  }
+  function dormant(e) {
+    const rows = e.devices.dormant || [];
+    if (!rows.length) return "";
+    const note = (d) => `${esc(d.why)}. ${d.live ? "It is live now, so it may not be dormant any more." : d.overdue ? `Review was due ${esc(d.review)}.` : `Review by ${esc(d.review)}.`}`;
+    return panel("Dormant", `<ul class="att">${rows.map((d) => `<li>${dot(d.live || d.overdue ? "degraded" : "queued")}<b>${esc(d.name)}</b><span></span><small>${note(d)}</small></li>`).join("")}</ul>`);
+  }
+
+  const card = (e) => `<article class="panel"><header><h2><a href="#exp/${e.id}">${esc(e.title)}</a></h2>${runChip(e)}</header><div class="body">${now(e)}<div class="row">${links(e)}<span class="spacer"></span><a href="#exp/${e.id}">${esc(count(e))}</a></div>${where(e) ? `<div class="dim">${esc(where(e))}</div>` : ""}</div></article>`;
+  function services() {
+    if (!state.services.length) return "";
+    const rows = state.services.map((s) => out(s.url, `${s.health ? dot(s.health.kit) : ""}${esc(s.title)}${s.health ? `<small>${esc(s.health.word)}</small>` : ""}`));
+    return panel("Shared by every experiment", `<div class="body"><div class="svc">${rows.join("")}</div></div>`);
+  }
+  function home() {
+    const all = state.experiments;
+    return head(state.facility, plural(all.length, "experiment")) +
+      `<div class="two"><div class="col">${all.map(card).join("")}${services()}</div><div class="col">${all.map((e) => attentionOf(e, `${esc(e.title)}: needs attention`)).join("")}</div></div>`;
+  }
+  function rooms(e) {
+    const list = e.devices.rooms || [];
+    if (!list.length) return "";
+    const cell = (r) => `<a class="room${r.spans ? " span" : ""}" href="#devices/${e.id}/${r.id}"><b>${esc(r.title)}</b><span>${dot(!r.bad && r.quiet ? "unknown" : r.kit)}${r.bad ? `${r.bad} need${r.bad === 1 ? "s" : ""} attention` : r.quiet ? `${r.quiet} with no value yet` : "all live"}</span><small>${plural(r.total, "device")}</small></a>`;
+    return panel("Devices by room", `<div class="rooms">${list.filter((r) => r.spans).concat(list.filter((r) => !r.spans)).map(cell).join("")}</div>`, `<a href="#devices/${e.id}">All devices</a>`);
+  }
+  function experiment(e) {
+    const screens = e.screens.length ? panel("Operator screens", `<div class="doors">${e.screens.map((s) => out(s.url, `<b>${esc(s.title)}</b><span>${esc(s.note)}</span>`)).join("")}</div>`) : "";
+    return head(e.title, where(e) || state.facility, runChip(e, "lg")) +
+      `<div class="two"><div class="col"><section class="panel"><div class="body">${now(e)}<div class="row">${links(e)}<span class="spacer"></span><span class="dim">${esc(count(e))}</span></div></div></section>${screens}${rooms(e)}</div><div class="col">${attentionOf(e)}${dormant(e)}</div></div>`;
+  }
+  function devices(e, room) {
+    const d = e.devices, back = `<a class="btn" href="#exp/${e.id}">Back to ${esc(e.title)}</a>`;
+    if (d.state !== "ok") return head(`${e.title} devices`, "", back) + `<div class="state" data-state="empty"><div class="t">No devices to show</div><div class="m">${esc(d.detail || "This experiment has no device list.")}</div></div>`;
+    const groups = { attention: new Set(d.attention.map((r) => r.name)), quiet: new Set(d.quiet) };
+    const inView = d.rows.filter((r) => !room || (groups[room] ? groups[room].has(r.name) : r.room === room));
+    const tabs = [["", "All"], ["attention", "Needs attention"], ["quiet", "No value yet"]].concat(d.rooms.map((r) => [r.id, r.title]));
+    const rows = inView.map((r) => `<tr data-find="${esc([r.name, r.word, r.family, r.place, r.cause].join(" ").toLowerCase())}"><td class="id">${name(r)}</td><td>${dot(r.kit)}${esc(r.alarm && r.word === "live" ? "in alarm" : r.word)}</td><td>${esc(r.family)}</td><td>${esc(r.place)}</td><td class="dim">${esc(r.cause)}</td></tr>`);
+    return head(`${e.title} devices`, plural(inView.length, "device"), back) +
+      `<div class="row"><span class="seg">${tabs.map(([id, t]) => `<button type="button" data-room="${esc(id)}" aria-pressed="${id === room}">${esc(t)}</button>`).join("")}</span></div>` +
+      '<input id="filter" class="filter" type="search" placeholder="Filter by name, state, type or room" aria-label="Filter devices">' +
+      `<section class="panel"><div class="tscroll"><table><thead><tr><th>Device</th><th>State</th><th>Type</th><th>Room</th><th>Why</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`;
+  }
+
+  function place() {
+    const [view, id, room] = location.hash.slice(1).split("/");
+    const e = state && state.experiments.find((x) => x.id === id);
+    return e && (view === "exp" || view === "devices") ? { view, e, room: room || "" } : { view: "home" };
+  }
+  function filter() {
+    const box = $("#filter");
+    if (!box) return;
+    const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+    document.querySelectorAll("tr[data-find]").forEach((tr) => { tr.hidden = !words.every((w) => tr.dataset.find.includes(w)); });
+  }
+  function draw() {
+    if (!state) return;
+    const at = place();
+    const html = at.view === "exp" ? experiment(at.e) : at.view === "devices" ? devices(at.e, at.room) : home();
+    // unchanged: leave the page alone, so focus and a selection survive the poll
+    if (html !== drawn) {
+      const page = $("#page"), was = document.activeElement, typed = $("#filter") && $("#filter").value;
+      const inPage = page.contains(was);
+      const again = inPage && (was.id ? `#${was.id}` : was.matches("[data-room]") ? `[data-room="${was.dataset.room}"]` : was.getAttribute("href") ? `a[href="${CSS.escape(was.getAttribute("href"))}"]` : "");
+      page.innerHTML = drawn = html;
+      if (typed && $("#filter")) $("#filter").value = typed;
+      const back = again && page.querySelector(again);
+      if (back) back.focus({ preventScroll: true });
+    }
+    filter();
+    const here = at.view === "home" ? "#home" : `#exp/${at.e.id}`;
+    document.querySelectorAll("#nav a").forEach((a) => { if (a.getAttribute("href") === here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  }
+
+  function hits() {
+    const word = $("#jump").value.trim().toLowerCase(), box = $("#hits");
+    if (!word || !state) { box.hidden = true; return; }
+    const all = [];
+    state.experiments.forEach((e) => {
+      all.push([e.title, "experiment", `#exp/${e.id}`]);
+      e.links.forEach((l) => all.push([`${e.title} ${l.title}`, "page", l.url]));
+      e.screens.forEach((l) => all.push([l.title, "screen", l.url]));
+      // a device no page draws opens its room's list
+      (e.devices.rows || []).forEach((d) => all.push([d.name, `${d.place}, ${d.word}`, d.url || `#devices/${e.id}/${d.room}`]));
+    });
+    state.services.forEach((s) => all.push([s.title, "page", s.url]));
+    const seen = new Set();
+    const found = all.filter((x) => x[0].toLowerCase().includes(word) && !seen.has(x[0]) && seen.add(x[0])).slice(0, 8);
+    box.innerHTML = found.map(([t, sub, url]) => { const inner = `${esc(t)} <span class="sub">${esc(sub)}</span>`; return url[0] === "#" ? `<a href="${esc(url)}">${inner}</a>` : out(url, inner); }).join("") || '<span class="dim">Nothing by that name</span>';
+    box.hidden = false;
+  }
+
+  async function poll() {
+    try {
+      const answer = await fetch(`${root}/api/state`, { signal: AbortSignal.timeout(20000) });
+      if (!answer.ok) throw new Error(String(answer.status));
+      state = await answer.json();
+      $("#lost").hidden = true;
+      draw();
+    } catch (err) {
+      $("#lost").hidden = false;
+    }
+    setTimeout(poll, POLL_MS);
+  }
+  document.addEventListener("input", (ev) => { if (ev.target.id === "filter") filter(); else if (ev.target.id === "jump") hits(); });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") $("#hits").hidden = true;
+    if (ev.key === "Enter" && ev.target.id === "jump") { const first = $("#hits a"); if (first && !$("#hits").hidden) first.click(); }
+  });
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-room]");
+    if (b) location.hash = `devices/${place().e.id}${b.dataset.room ? `/${b.dataset.room}` : ""}`;
+    if (!ev.target.closest("#jump")) $("#hits").hidden = true;
+  });
+  addEventListener("hashchange", () => { $("#jump").value = ""; draw(); scrollTo(0, 0); });
+  poll();
+})();

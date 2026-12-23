@@ -1,0 +1,34 @@
+# One facility's home (GEECS_HOME_FILE). Every address here is a placeholder.
+# server_* addresses are read by geecs-home itself; every other url is opened
+# by the operator's browser.
+facility: LabA
+experiments:
+  - id: beamline
+    title: Beamline
+    server_scanner_url: http://127.0.0.1:8300
+    server_control_room_url: http://127.0.0.1:8700
+    control_room_url: https://geecs.example.org
+    links:
+      - {title: Scanner, url: https://geecs.example.org/beamline/scanner}
+      - {title: Logbook, url: https://geecs.example.org/beamline/logbook}
+    screens:
+      - {title: Transport, url: https://geecs.example.org/canopy/screens/transport.html, note: Every station from laser to dump}
+    devices: all
+  # A bench experiment: its own scanner, a few devices.
+  - id: bench
+    title: Bench
+    server_scanner_url: http://127.0.0.1:8310
+    server_control_room_url: http://127.0.0.1:8700
+    control_room_url: https://geecs.example.org
+    links:
+      - {title: Scanner, url: https://geecs.example.org/bench/scanner}
+    devices: [UC_BenchCam, U_DelayBox]
+rooms:
+  - {id: timing, title: Timing, spans: true, devices: [U_DelayBox]}
+  - {id: laser-room, title: Laser room, devices: [UC_BenchCam]}
+services:
+  - {title: Data Portal, url: https://geecs.example.org/portal, server_health_url: http://127.0.0.1:8200/health}
+  - {title: Documentation, url: https://geecs-plugins.readthedocs.io}
+# Off on purpose: counted nowhere, listed under the experiment with its reason.
+dormant:
+  U_SpareStage: {why: Unplugged until the next run, review: 2030-01-31}

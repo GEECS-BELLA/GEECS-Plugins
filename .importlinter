@@ -42,6 +42,7 @@ root_packages =
     geecs_analysis_worker
     geecs_live_analysis
     geecs_frame_relay
+    geecs_home
 include_external_packages = True
 exclude_type_checking_imports = True
 
@@ -57,7 +58,7 @@ exclude_type_checking_imports = True
 name = Package layers: edges point down the dependency graph; packages on one layer never import each other
 type = layers
 layers =
-    geecs_scanner | geecs_mcp | geecs_portal | geecs_logbook | geecs_control_room | geecs_configurator | geecs_interlocks | geecs_analysis_worker | geecs_frame_relay
+    geecs_scanner | geecs_mcp | geecs_portal | geecs_logbook | geecs_control_room | geecs_configurator | geecs_interlocks | geecs_analysis_worker | geecs_frame_relay | geecs_home
     geecs_bluesky | scan_analysis | geecs_ca_gateway | geecs_pva_gateway | geecs_archiver | geecs_canopy | geecs_log_triage | geecs_live_analysis
     geecs_analysis
     geecs_core | geecs_data_utils | geecs_schemas | geecs_web_theme | logmaker_4_googledocs
@@ -506,6 +507,33 @@ forbidden_modules =
     bluesky
     ophyd_async
 allow_indirect_imports = True
+
+[importlinter:contract:home-edges]
+name = GeecsHome imports the web theme alone: every fact on it is another service's, read over HTTP
+type = forbidden
+source_modules =
+    geecs_home
+forbidden_modules =
+    geecs_core
+    geecs_schemas
+    geecs_bluesky
+    geecs_analysis
+    scan_analysis
+    geecs_data_utils
+    geecs_scanner
+    geecs_portal
+    geecs_logbook
+    geecs_mcp
+    geecs_canopy
+    geecs_control_room
+    geecs_configurator
+    geecs_interlocks
+    geecs_archiver
+    geecs_log_triage
+    geecs_ca_gateway
+    geecs_pva_gateway
+    bluesky
+    ophyd_async
 
 # The interlock server reports and never acts: it reads devices through
 # GEECS-Core, its configurations through GEECS-Schemas, and draws its page

@@ -1,0 +1,32 @@
+[tool.poetry]
+name = "geecs-home"
+version = "0.1.0"
+description = "The facility's front page: its experiments, what needs attention, and links to every other surface"
+authors = ["GEECS-BELLA"]
+readme = "README.md"
+packages = [{ include = "geecs_home" }]
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.12"
+fastapi = ">=0.110"
+uvicorn = ">=0.29"
+jinja2 = ">=3.1"
+pydantic = ">=2.7"
+pyyaml = ">=6.0"
+# Every fact on the page is another service's, read over HTTP.
+httpx = ">=0.27"
+# The kit and the FastAPI glue every surface shares. Imported, never copied.
+geecs-web-theme = { path = "../GeecsWebTheme", develop = true, extras = ["web"] }
+
+[tool.poetry.group.dev.dependencies]
+pytest = ">=8.0"
+
+[tool.poetry.scripts]
+geecs-home = "geecs_home.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

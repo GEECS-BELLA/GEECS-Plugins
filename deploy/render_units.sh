@@ -64,6 +64,7 @@ TEMPLATES=(
     GeecsConfigurator/deploy/geecs-configurator.service
     GeecsAnalysisWorker/deploy/geecs-analysis-worker.service
     GEECS-Interlocks/deploy/geecs-interlocks.service
+    GeecsHome/deploy/geecs-home.service
     # Per-experiment instance templates (`<unit>@<Instance>`): beside the
     # units above, never instead of them — see deploy/experiments.env.example.
     GeecsCAGateway/deploy/geecs-ca-gateway@.service

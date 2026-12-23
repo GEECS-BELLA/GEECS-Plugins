@@ -63,6 +63,7 @@ Runbook column is the runbook index, with `docs/platform/site_profile.md`
 | `GeecsCanopy/` | control | SLAC's Canopy as the display backend: the deploy recipe (pinned image), the Raccoon directory adapter and the GEECS module at `/geecs`, the one write path. Canopy is the host process, never a dependency |
 | `GeecsScreens/` | control | PV control screens as Canopy Screen IR documents (pnpm/React): offline preview with fixtures and the live bundle Canopy serves. **The preferred route for new operator interfaces** |
 | `GeecsControlRoom/` | control | The experiment's home, launcher and device pages over Canopy (`geecs-control-room`, :8700), and the YAML screen renderer; new control screens go to GeecsScreens |
+| `GeecsHome/` | application | The facility's front page (`geecs-home`, :8850): its experiments, what needs attention, devices by room, dormant devices, links to every surface. One site file per facility; reads the scanners and Control Rooms over HTTP, writes nothing |
 | `GeecsArchiver/` | platform | The EPICS Archiver Appliance's deploy recipe and `geecs-archiver`, which derives the archive set (GEECS DB + native-device registry) and reconciles the appliance |
 | `GEECS-Interlocks/` | platform | Software interlock server (`geecs-interlocks serve`): reports SAFE / WARNING to Master Control and the shot gate, never acts on devices; fail-safe; a web page with Arm and Reload (site-set port) |
 | `GEECS-MCP/` | maintenance | **Maintenance only**: no new features until the foundational work is complete, but kept working. MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook (`mcp-is-a-client`); its contract tests gate merges |
@@ -388,6 +389,9 @@ GeecsControlRoom     →  GEECS-Schemas (the screen document, the family
                         `contract` group (never installed on a service
                         host): the strip's contract test mounts its app
                         in process
+GeecsHome            →  GeecsWebTheme (web extra) alone (`home-edges`): the
+                        scanners, the Control Rooms and the health routes
+                        are read over HTTP; nothing imports it
 GeecsConfigurator    →  GEECS-Schemas (the registry, the models, the tiers,
                         the storage table), GEECS-Core (configs_repo for
                         the root; never GeecsDb), GeecsWebTheme (web extra:
@@ -565,7 +569,7 @@ Every package has a `CHANGELOG.md` following
 `GeecsPvaGateway/`, `GEECS-Schemas/`, `GEECS-MCP/`, `GEECS-DataPortal/`,
 `GEECS-Interlocks/`, `GEECS-LogTriage/`, `GeecsLogbook/`, `GeecsWebTheme/`, `GeecsScanner/`,
 `GeecsArchiver/`, `GeecsCanopy/`, `GeecsControlRoom/`, `GeecsConfigurator/`,
-`GeecsAnalysisWorker/`, `GeecsLiveAnalysis/`, `GeecsFrameRelay/`, `GeecsScreens/`
+`GeecsAnalysisWorker/`, `GeecsLiveAnalysis/`, `GeecsFrameRelay/`, `GeecsScreens/`, `GeecsHome/`
 (`scripts/doc_audit.py` checks this list, the repository map above, the
 README's package tables and each package's declared docs-site page
 (`DOCS_HOME`) against the packages on disk).

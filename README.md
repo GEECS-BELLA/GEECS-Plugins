@@ -48,6 +48,7 @@ teams: a monorepo of independent Python packages managed by
 |---|---|---|
 | `GeecsWebTheme/` | The look and layout kit every web surface uses | library |
 | `GeecsLogbook/` | Web logbook: a scans book over scan folders and an ops book | `geecs-logbook`, :8400 |
+| `GeecsHome/` | The facility's front page: its experiments, what needs attention, devices by room, links to every surface | `geecs-home`, :8850 |
 | `GeecsConfigurator/` | The one editor for configs-repo documents, saving through a GitHub App | `geecs-configurator`, :8800 |
 | `GeecsCanopy/` | SLAC's Canopy as the display backend: deploy recipe, directory adapter, the GEECS module at `/geecs` (the one write path) | `geecs-canopy` |
 | `GeecsScreens/` | PV control screens as Canopy Screen IR documents: offline preview and the live bundle Canopy serves. The preferred route for new operator interfaces | `pnpm preview`, `pnpm build` |

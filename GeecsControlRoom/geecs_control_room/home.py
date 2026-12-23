@@ -238,7 +238,7 @@ async def device_lists(settings: Settings, module: ModuleClient) -> dict[str, An
     *answers, journal = await asyncio.gather(*(detail(d) for d in roster), rows())  # fmt: skip
     details = dict(zip([d["name"] for d in roster], answers))
     lists = sort_devices(roster, details, journal or [], _iocs(settings))
-    devices = [{"name": d["name"], "family": d.get("family")} for d in roster]
+    devices = [{"name": d["name"], "family": d.get("family"), "kind": roster_kind(d)} for d in roster]  # fmt: skip
     named = [r["name"] for r in catalogue(settings).rows] + [r["name"] for r in db_devices(roster)]  # fmt: skip
     answer = {"ok": True, "devices": devices, "journal": journal is not None} | lists
     return answer | {"words": words(named, roster, details)}

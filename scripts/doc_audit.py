@@ -172,6 +172,7 @@ DOCS_HOME: dict[str, str | None] = {
     "GeecsCanopy": "geecs_canopy/authoring.md",
     "GeecsScreens": "web_services/screens.md",
     "GeecsControlRoom": "web_services/control_room.md",
+    "GeecsHome": "platform/fleet_map.md",
     "GeecsArchiver": "platform/fleet_map.md",
     "GEECS-Interlocks": "web_services/interlocks.md",
     "GEECS-MCP": "geecs_mcp/overview.md",

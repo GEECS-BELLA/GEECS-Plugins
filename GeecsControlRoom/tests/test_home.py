@@ -77,7 +77,7 @@ def test_the_lists_read_none_when_all_are_live_and_never_when_the_module_is_sile
     with TestClient(create_app(settings, _module(roster))) as c:
         body = c.get("/api/home/devices").json()
     assert body["ok"] and body["not_live"] == body["in_alarm"] == []
-    assert body["devices"] == [{"name": "m", "family": "motor_record"}]
+    assert body["devices"] == [{"name": "m", "family": "motor_record", "kind": "motor"}]
     with TestClient(create_app(settings, _module(roster, fail=True))) as c:
         body = c.get("/api/home/devices").json()
     assert (
