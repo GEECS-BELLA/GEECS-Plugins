@@ -87,6 +87,9 @@
   // The form's fields that hold no value (unparsed text, an emptied entry), as a banner, or null: the document keeps
   // their last good value, so it is not what the form shows and is never saved, checked or copied.
   function unread(form) { var bad = form.invalid(); return bad.length ? banner("No value to use in " + bad.join(", ") + ": fix what is marked there first.", "error") : null; }
+  // Whether *form*, whose document is now *value*, holds an edit made after *sent* went. A field that holds no value
+  // is one: the document keeps its last value, and nothing is sent while a field is marked.
+  function editedSince(form, value, sent) { return form.invalid().length > 0 || JSON.stringify(value) !== JSON.stringify(sent); }
 
   // ---- the one save flow -------------------------------------------------------------------------
   //
@@ -178,7 +181,7 @@
         o.button.disabled = false;
         var b = r.body || {}, d = b.detail;
         if (r.status === 200) {
-          var later = JSON.stringify(o.value()) !== JSON.stringify(doc);  // edited while it was on its way
+          var later = editedSince(o.form(), o.value(), doc);  // edited while it was on its way
           o.saved(b, doc);
           var head = b.outcome === "committed" ? "Committed " + (b.commit || "").slice(0, 10) + " to main as " + b.author + "."
             : b.outcome === "proposed" ? "Proposed for the maintainer's review on " + b.branch + "." : "Nothing to do: the stored document already says this.";
@@ -395,7 +398,7 @@
     function operator() { var o = typeof opts.operator === "function" ? opts.operator() : opts.operator; return String(o || "").trim(); }
     function value() { return form ? merge(stored, form.value(), fields) : null; }
     // Whether the form holds an edit made after `sent` (a write's document) went: a write's answer never replaces it.
-    function edited_since(sent) { return !!form && JSON.stringify(value()) !== JSON.stringify(sent); }
+    function edited_since(sent) { return !!form && editedSince(form, value(), sent); }
     // A preview shows the draft it was drawn from, or says it does not: an older request's answer is
     // dropped (the latest Preview wins, whatever order they resolve in), and an edit after it marks it stale.
     var previews = 0, drawn = null;  // drawn: the draft the shown preview is of
@@ -732,6 +735,7 @@
   out.deleteFlow = deleteFlow;
   out.copyFlow = copyFlow;
   out.unread = unread;
+  out.editedSince = editedSince;
   out.named = named;
   out.caller = caller;
   out.limit = limit;
