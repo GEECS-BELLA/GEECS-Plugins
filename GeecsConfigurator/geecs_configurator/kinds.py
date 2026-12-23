@@ -340,7 +340,7 @@ GUIDE: dict[str, Guide] = {
     ),
     "home_layout": Guide(
         "Views",
-        "Home tab",
+        "Experiment tab",
         "The experiment's tab on the Control Room's home: which screens, device pages and links it shows, and in what order. The facility's front page is not set here.",
         "a screen should be easier to find.",
         ("family_file",),
