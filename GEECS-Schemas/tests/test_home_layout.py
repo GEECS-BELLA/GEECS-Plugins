@@ -1,4 +1,4 @@
-"""HomeLayout: the launcher document names words and stems, never a URL."""
+"""HomeLayout: the home document names words and stems, never a URL."""
 
 from __future__ import annotations
 

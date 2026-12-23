@@ -286,7 +286,7 @@ def test_the_control_rooms_own_reason_is_passed_on(lab):
 
 @pytest.mark.parametrize(
     "answer, kit",
-    [({"ok": True}, "ok"), ({"status": "ok"}, "ok"), ({"ok": False}, "degraded"), ({"status": "failed"}, "degraded"), ({"ok": None}, "unknown"), (httpx.Response(200, text="<html>Sign in</html>"), "unknown"), (httpx.Response(503), "failed"), (httpx.ReadTimeout("slow"), "failed")],
+    [({"ok": True}, "ok"), ({"status": "ok"}, "ok"), ({"ok": False}, "degraded"), ({"status": "failed"}, "degraded"), ({"ok": True, "status": "failed"}, "degraded"), ({"status": "UP"}, "ok"), ({"status": "starting"}, "unknown"), ({"ok": None}, "unknown"), (httpx.Response(200, text="<html>Sign in</html>"), "unknown"), (httpx.Response(503), "failed"), (httpx.ReadTimeout("slow"), "failed")],
 )  # fmt: skip
 def test_a_services_health(lab, answer, kit):
     lab.answers["http://portal/health"] = answer

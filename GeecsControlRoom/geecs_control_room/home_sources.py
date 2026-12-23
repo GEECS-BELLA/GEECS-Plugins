@@ -29,6 +29,9 @@ RUN_TIMEOUT_S, DEVICES_TIMEOUT_S, HEALTH_TIMEOUT_S = 2.5, 15.0, 3.0
 #: No answer, or not the answer's shape (RuntimeError: JSON nested too deep; the rest: this experiment's own files).
 _UNREAD = (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError, KeyError, AttributeError, OSError, RuntimeError, yaml.YAMLError)  # fmt: skip
 
+#: A health route's ``status``, lower case; any other word only "answers".
+_GOOD_HEALTH, _BAD_HEALTH = ("ok", "healthy", "up"), ("failed", "error", "down", "unhealthy", "degraded")  # fmt: skip
+
 # Any: each value is another service's JSON answer.
 Answer = dict[str, Any]
 #: The fields a source may leave empty.
@@ -168,7 +171,7 @@ class Sources:
             return {"ok": False, "reading": True, "detail": "still waiting for the Control Room"}  # fmt: skip
 
     async def health(self, url: str) -> Answer:
-        """Up when it says so (``ok: true`` or ``status: "ok"``), or the reason; a page that says neither only ``answers``."""
+        """Up when it says so (``ok: true`` or a good ``status``), or the reason; a page that says neither only ``answers``."""
 
         async def read() -> Answer:
             try:
@@ -182,10 +185,11 @@ class Sources:
             except (ValueError, RecursionError):
                 body = None
             said = body if isinstance(body, dict) else {}
-            if said.get("ok") is True or said.get("status") == "ok":
-                return {"kit": "ok", "word": "up"}
-            if said.get("ok") is False or "status" in said:
+            status = str(said.get("status") or "").lower()
+            if said.get("ok") is False or status in _BAD_HEALTH:
                 return {"kit": "degraded", "word": "up, with a problem"}
+            if said.get("ok") is True or status in _GOOD_HEALTH:
+                return {"kit": "ok", "word": "up"}
             return {"kit": "unknown", "word": "answers"}
 
         return await self._shared(f"health {url}", HEALTH_TTL_S, read)

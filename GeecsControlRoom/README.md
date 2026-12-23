@@ -30,8 +30,9 @@ does the same and says why at the top.
 - **rooms**: where each device is; one in no room is listed as such.
 - **dormant**: what is off on purpose, with why and when to look again.
 - **services**: links every experiment shares, with a health route to show
-  whether each is up (green for `{"ok": true}` or `{"status": "ok"}`; any other
-  200 page only "answers").
+  whether each is up (green for `{"ok": true}` or a `status` of `ok`, `healthy`
+  or `up`; `{"ok": false}` or a bad `status` is a problem; any other 200 page
+  only "answers").
 
 ## The Systems page
 

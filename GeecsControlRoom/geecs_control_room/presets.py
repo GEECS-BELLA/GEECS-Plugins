@@ -127,7 +127,7 @@ class _Baseline:
         """The next read is fresh (a golden mark changed what the baseline is)."""
         self._at = -math.inf
 
-    async def read(self, settings: Settings, module: ModuleClient, fresh: bool = False) -> dict[str, Any]:  # fmt: skip
+    async def read(self, module: ModuleClient, fresh: bool = False) -> dict[str, Any]:  # fmt: skip
         """The cached body, or a fresh one when it is older than the period or ``fresh`` (a run just ended)."""
         async with self._lock:
             if fresh or time.monotonic() - self._at >= BASELINE_TTL_S:
@@ -151,7 +151,7 @@ def router(settings: Settings) -> APIRouter:
 
     @r.get("/api/home/baseline")
     async def baseline_chip(request: Request, fresh: bool = False) -> dict[str, Any]:
-        return await cached.read(settings, request.app.state.module, fresh)
+        return await cached.read(request.app.state.module, fresh)
 
     @r.post("/api/presets")
     async def save(request: Request, body: SaveBody) -> Any:
