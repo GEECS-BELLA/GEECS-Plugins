@@ -4,8 +4,8 @@
 file; whether its key is an axis of the device is the registry's
 (``alias_axis_problems``: the entry's axes, else the panel row's), which
 neither file alone can see. Checked for every experiment whose
-``native_devices.yaml`` or ``panel_devices.yaml`` changed or went, so dropping an
-axis (or the registry) from the registry is refused while an alias still names it. A
+``native_devices.yaml`` or ``panel_devices.yaml`` changed or went, so removing an
+axis from the registry, or the registry itself, is refused while an alias still names it. A
 registry file that does not load reports itself through its own
 document's validation.
 """
