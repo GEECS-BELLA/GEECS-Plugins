@@ -683,11 +683,6 @@ deferral is deliberate; the rationale is below. If you encounter a feature
 request whose natural scope overlaps one of these, that's the right time to
 revisit. Speculative cleanup is not.
 
-- **`extras/` is a legacy dump pending pruning** — ~26 MB of unrelated
-  one-off projects and third-party snapshots. Never build there, never cite
-  its contents as reference implementations, and don't prune it
-  opportunistically: what's still load-bearing needs the owner's judgment.
-
 - **`LogMaker4GoogleDocs` is being replaced, not refactored.** It works in
   production (Google Doc log uploads) and is optional everywhere, but don't
   extend it or use it as a style reference. Its successor is

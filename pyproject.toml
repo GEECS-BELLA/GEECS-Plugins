@@ -82,7 +82,7 @@ norecursedirs = [
 # Ruff settings
 # -------------------------------
 [tool.ruff]
-exclude = ["extras/**", "**/.ipynb_checkpoints/**"]
+exclude = ["**/.ipynb_checkpoints/**"]
 
 [tool.ruff.lint]
 ignore = [
@@ -99,7 +99,6 @@ extend-select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"extras/**" = ["D"]
 "**/tests/**" = ["D", "SIM117"]  # No docstring rules in tests; nested `with` reads as setup, then assert
 "**/*.ipynb" = ["ERA001", "B018"]  # Example notebooks show commented alternatives and display a bare last expression
 # Legacy tree exempt from lint debt until its proper audit/cleanup
@@ -160,7 +159,6 @@ ignore-nested-classes = true
 verbose = 2
 exclude = [
     "setup.py", "docs", "tests", "**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py",
-    "**/extras/**"
 ]
 
 # -------------------------------
@@ -169,4 +167,3 @@ exclude = [
 [tool.pydocstyle]
 convention = "numpy"
 add-ignore = ["D100", "D104"]
-match-dir = "^(?!extras/).*"

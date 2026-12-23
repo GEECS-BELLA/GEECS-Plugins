@@ -22,7 +22,7 @@ SCRUB = REPO_ROOT / "scripts" / "scrub_lock_paths.py"
 
 
 def committed_locks() -> list[Path]:
-    """Every committed lock — the root's and each package's, `extras/` excluded.
+    """Every committed lock — the root's and each package's.
 
     Committed locks sit at depth 0 or 1 only, so a one-level glob finds them
     all; a recursive walk would also traverse every `.venv`, `.git` and
@@ -31,7 +31,7 @@ def committed_locks() -> list[Path]:
     return sorted(
         lock
         for lock in [REPO_ROOT / "poetry.lock", *REPO_ROOT.glob("*/poetry.lock")]
-        if lock.is_file() and lock.parent.name != "extras"
+        if lock.is_file()
     )
 
 
