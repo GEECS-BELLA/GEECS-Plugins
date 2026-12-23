@@ -610,6 +610,10 @@ class DeviceVariableOut(BaseModel):
     options: list[str] = Field(
         default_factory=list, description="A choice's values; empty when not known"
     )
+    reads: Optional[list[str]] = Field(
+        default_factory=list,
+        description="What a check reads of a 0/1 number whose own record names its states: one of these words, though a set still writes 0 or 1; empty: it reads as kind says; null: not known, the record did not answer",
+    )
     writable: bool = Field(
         default=False,
         description="It is what a write goes to; false: a check reads it, and a set may name it only with set_as",

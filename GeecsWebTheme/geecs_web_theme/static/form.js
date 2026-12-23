@@ -7,6 +7,7 @@
  *   form.value();                      // the document as edited
  *   form.invalid();                    // paths whose JSON text does not parse (the document keeps the last good value)
  *   form.setErrors(errors);            // [{loc, msg}] from the service's validate, drawn at the fields
+ *   form.refresh();                    // ask `suggest` again (what it answers from has arrived); redraws nothing
  *   GeecsForm.diff(stored, form.value(), schema)   // {changes: [{path, op, before, after, tier}], tier}
  *
  * The rules, each pinned in tests/test_form_js.py under node:
@@ -47,6 +48,10 @@
  *   on a variant, drawn under its choice; `x-axes` on a list ({"<ndim>": [names]}: one named row per axis while
  *   it holds none or one per axis); `x-suggest` on a word (offered as a datalist); `x-form-note` on the root (a
  *   banner: why the form is plainer than it can be).
+ * - What a page knows and a schema cannot: mount's option `suggest(path, doc)`, asked for a field with the document
+ *   as it stands (never to be changed), answers {options: [{value, label}], hint: "one line"}, either left out, or
+ *   nothing. The options are a datalist (any text may still be typed), the hint a line under the field; both follow
+ *   an edit of any other field without a redraw. Text equal to an offered word is that word ("1" stays "1").
  *
  * window.GeecsForm in a page, module.exports under node. No dependency, no colour: kit classes only.
  */
@@ -498,11 +503,12 @@
     var sections = Array.isArray(schema["x-sections"]) ? schema["x-sections"] : null;
     var ndimNames = isObj(schema["x-ndim-from"]) && isObj(schema["x-ndim-from"].names) ? schema["x-ndim-from"].names : null;
     // What is open survives a redraw (a fold the reader closed stays closed); a fold holding an error always opens.
-    var opened = {}, gists = [], ndim = null;
+    var opened = {}, gists = [], assists = [], ndim = null;
+    function suggested(path) { return (opts.suggest && opts.suggest(path, doc)) || {}; }
     function isOpen(key, dflt) { return key in opened ? opened[key] : dflt; }
     function errUnder(key) { return Object.keys(errors).concat(Object.keys(bad)).some(function (k) { return k === key || k.indexOf(key + ".") === 0; }); }
     function changed(path) { return !equal(getAt(original, path), getAt(doc, path)); }
-    function refresh() { var t = tree(schema, doc); gists.forEach(function (g) { g.el.textContent = clip(g.read(t), 140); }); }
+    function refresh() { var t = tree(schema, doc); gists.forEach(function (g) { g.el.textContent = clip(g.read(t), 140); }); assists.forEach(function (again) { again(); }); }
     // A structural edit at `at` (a path) redraws, and forgets the unparsed text under it: those fields moved or went.
     function update(next, at) {
       doc = next;
@@ -539,6 +545,7 @@
         var c = ev.target, key = pathKey(n.path), next;
         try { next = readBack(n, c.value, getAt(original, n.path)); delete bad[key]; } catch (e) { bad[key] = { text: c.value, msg: "not JSON: " + e.message }; }
         if (bad[key]) { c.setAttribute("aria-invalid", "true"); err.textContent = bad[key].msg; return; }
+        if (typeof next === "number" && (suggested(n.path).options || []).some(function (o) { return o.value === c.value; })) next = c.value;
         c.setAttribute("aria-invalid", "false"); err.textContent = "";
         if (!equal(getAt(doc, n.path), next)) update((edit || setAt)(doc, n.path, next));
         if (c.parentNode && c.parentNode.setAttribute) c.parentNode.setAttribute("data-changed", String(changed(n.path)));
@@ -557,6 +564,23 @@
       input.value = text;
       return input;
     }
+    // Keep a field's hint line and its offered words at what `suggest` answers now. The words are written only while
+    // the field has the focus (a long list for every field on every edit is slow), and only when they changed.
+    function assist(path, c, line, list) {
+      var focused = false, shown = "[]";
+      function again() {
+        var s = suggested(path), options = s.options || [], key = JSON.stringify(options);
+        line.textContent = s.hint || "";
+        if (s.hint) line.removeAttribute("hidden"); else line.setAttribute("hidden", "");
+        if (!list || !focused || key === shown) return;
+        shown = key;
+        while (list.firstChild) list.removeChild(list.firstChild);
+        options.forEach(function (o) { list.appendChild(h("option", { value: o.value, text: o.label || "" })); });
+      }
+      c.addEventListener("focus", function () { focused = true; again(); });
+      c.addEventListener("blur", function () { focused = false; });
+      assists.push(again);
+    }
     // A field; `label` overrides its name (a list item's number, an axis); a string with `x-suggest` offers those words.
     function scalar(n, tools, label, edit) {
       var id = "gf-" + (++ids), key = pathKey(n.path), msg = (bad[key] && bad[key].msg) || errors[key], err = h("span", { class: "err", text: msg || "" }), c = control(n, id, err, edit);
@@ -566,10 +590,17 @@
         c.setAttribute("list", id + "-words");
         words = h("datalist", { id: id + "-words" }, n.schema["x-suggest"].map(function (w) { return h("option", { value: w }); }));
       }
+      var line = null;
+      if (opts.suggest) {
+        var offers = c.tagName === "INPUT" && !words;
+        if (offers) { c.setAttribute("list", id + "-words"); words = h("datalist", { id: id + "-words" }); }
+        line = h("span", { class: "hint", hidden: true });
+        assist(n.path, c, line, offers ? words : null);
+      }
       tools = (tools || []).filter(Boolean);
       return h("div", { class: "field", "data-path": key, "data-changed": String(changed(n.path)) }, [
         h("label", { for: id }, [document.createTextNode(label || n.label), n.required ? h("span", { class: "req", text: "*" }) : null, tierMark(n)]),
-        c, words, err, n.help ? h("span", { class: "hint", text: n.help }) : null, tools.length ? h("div", { class: "row" }, tools) : null,
+        c, words, err, line, n.help ? h("span", { class: "hint", text: n.help }) : null, tools.length ? h("div", { class: "row" }, tools) : null,
       ]);
     }
     // A fixed-length tuple (a low / high pair): its members side by side in one field. A member's edit fills the
@@ -801,7 +832,7 @@
     }
     function draw() {
       while (host.firstChild) host.removeChild(host.firstChild);
-      gists = []; ndim = ndimOf(schema, doc);
+      gists = []; assists = []; ndim = ndimOf(schema, doc);
       [banner(schema["x-form-note"], "stale"), banner(errors[""])].forEach(function (b) { if (b) host.appendChild(b); });
       host.appendChild(draw1(tree(schema, doc)).el);
       refresh();
@@ -811,6 +842,7 @@
       value: function () { return clone(doc); },
       invalid: function () { return Object.keys(bad); },
       setErrors: function (errs) { errors = placeErrors(tree(schema, doc), errs); draw(); return errors; },
+      refresh: refresh,
       reset: function () { doc = clone(original); errors = {}; bad = {}; draw(); },
     };
   }

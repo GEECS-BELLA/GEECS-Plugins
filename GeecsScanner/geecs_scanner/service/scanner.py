@@ -220,6 +220,7 @@ class ScannerService:
         self._preflight = preflight
         self._settables = settables
         self._device_list = device_list
+        self._warms = False  # warm_device_list was asked for
         self._readback = readback
         self._heartbeat_path = heartbeat_path
         if shot_gates is None:
@@ -276,13 +277,30 @@ class ScannerService:
 
     def device_list(self) -> DeviceListOut:
         """Every device with its variables, native and LabVIEW (any picker's list)."""
+        return self._device_list_source().devices()
+
+    def _device_list_source(self) -> Any:
+        """The injected list, else the real one, built on first use."""
         if self._device_list is None:
             from geecs_scanner.service.device_list import DeviceList
 
             self._device_list = DeviceList(
                 self.experiment, self.resolver, self._settables_source()
             )
-        return self._device_list.devices()
+        return self._device_list
+
+    def warm_device_list(self) -> None:
+        """Connect the device list's PVs on a daemon thread, now and after each reopen; the served scanner alone asks for it."""
+        self._warms = True
+        source = self._device_list_source()
+
+        def warm() -> None:
+            try:
+                source.warm()
+            except Exception:  # harmless: a request reads the list itself
+                logger.exception("the device list was not warmed")
+
+        threading.Thread(target=warm, name="scanner-device-list", daemon=True).start()
 
     def _readback_source(self) -> Any:
         """The injected readback, else the CA one, told the native devices' PVs by the device files."""
@@ -1211,8 +1229,10 @@ class ScannerService:
                     if not started:
                         logger.warning("queue start after the reopen refused: %s", why)
             finally:
-                self._forget_device_lists()  # before the flag clears: pages read the lists again on it
-                self._reopening.clear()
+                try:  # before the flag clears: pages read the lists again on it
+                    self._forget_device_lists()
+                finally:
+                    self._reopening.clear()
         message = "the worker environment reopened: it reads the configs repo as committed"  # fmt: skip
         return ReopenOut(
             ok=True,
@@ -1237,6 +1257,8 @@ class ScannerService:
             forget = getattr(source, "forget", None)
             if forget is not None:
                 forget()
+        if self._warms:
+            self.warm_device_list()
 
     # --------------------------------------------------------------- verbs
 

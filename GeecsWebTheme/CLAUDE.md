@@ -172,7 +172,7 @@ Every editor of a GEECS-Schemas document draws with **`form.js`**
 (`window.GeecsForm`), the one copy, as `plot.js` is for plots: a JSON
 Schema with the `tier` annotations in, kit controls out (`.field`,
 `details.fold`, a `.panel` per list item), the edited document and its diff
-back. `mount(host, {schema, value, readOnly, onChange})`; `diff(before,
+back. `mount(host, {schema, value, readOnly, onChange, suggest})`; `diff(before,
 after, schema)` gives every change at a field's path (a reordered list
 included) with the strictest tier on that path, and the strictest overall,
 which decides what a save does. The kit styles its two marks, `.tier` and
@@ -187,6 +187,9 @@ from a per-kind renderer: `x-sections` (closed folds with a one-line gist),
 document's frames are offered), `x-docs` and `x-scalars` (a variant's
 reference link and its scalars' meanings), `x-axes` (one named row per
 axis), `x-suggest` (a datalist), `x-form-note` (why the form is plainer).
+What a page knows and no schema can say (the devices of an experiment) it
+gives through `suggest(path, doc)`: a field's offered words and a hint
+line, which follow the other fields; `form.js` itself knows no device.
 `form.js`'s docstring is their contract. A kind's layout is whoever serves
 its schema: the analysis core stamps the registry's (`x-ndim`, `x-docs`,
 `x-scalars`, `x-axes`), the configurator its pages' (`form_hints.py`).

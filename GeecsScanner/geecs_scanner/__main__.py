@@ -207,6 +207,8 @@ def main() -> None:
         logbook_url=args.logbook_url,
         control_room_browser_url=args.control_room_browser_url,
     )
+    if not args.demo:
+        service.warm_device_list()
     app = create_app(service, root_path=args.root_path)
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level.lower())
 

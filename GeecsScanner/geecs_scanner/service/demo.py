@@ -1057,15 +1057,18 @@ class DemoDeviceSources:
         return {"U_148_PLC": "PLC", "U_HP_Daq": "DAQ"}
 
     def read_ctrl(self, pvs: Any) -> list[Any]:
-        """Every PV answers, U_S2H's marked INVALID (COMM): its supply is unplugged."""
+        """Every PV answers, U_S2H's marked INVALID (COMM): its supply is unplugged; an output's states are off and on."""
 
         class Reading(float):
+            enums: tuple[str, ...] = ()
             units, lower_ctrl_limit, upper_ctrl_limit = "", -5.0, 5.0
             severity = status = 0
 
         answers = []
         for pv in pvs:
             answers.append(Reading(1.0))
+            if pv.endswith("enable_output"):
+                answers[-1].enums = ("off", "on")
             if "u_s2h" in pv:
                 answers[-1].severity, answers[-1].status = 3, 9
         return answers

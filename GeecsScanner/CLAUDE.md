@@ -49,7 +49,8 @@ geecs_scanner/
                   axis's role (GEECS-Schemas' step_role, the match Canopy writes a setup by), from both
                   device files, read per request; a name the device has not is refused, never the gateway's PV
     device_list.py every device with its variables, native and LabVIEW (GET /api/device-list), over the settables' DB
-                  read, native_readback's DeviceFiles and one batched CA metadata read per request
+                  read, native_readback's DeviceFiles and one batched CA metadata read per request; the served
+                  scanner warms its channels on a thread at start and after a reopen (a request waits 1 s, about 400 new channels)
     readback.py   one aioca caget of the gateway's readback PV (geecs_core.pv_naming), or a native device's
                   own (verbatim, a motor's .RBV); a value marked INVALID for anything but a value alarm
                   (a disconnected device's 0) is no reading — the service's one async route
@@ -143,7 +144,8 @@ deploy/           the unit template + DEPLOYMENT.md
   what is writable `writable_roles` and the served set's `vartype` and
   `limits` (Canopy's module calls the same), the readback PV
   `native_readback.readback_pv` (the readback route's; null for a variable
-  that is written only). The list holds every single value a
+  that is written only). A set of a native bit is 0 or 1; a check reads its
+  record's state name where it has one (`reads`, null when not known). The list holds every single value a
   setup may write and every short one a check reads; arrays, images and
   read-only long text are not in it. While `complete` is false a source was
   never read, so a missing name is not yet wrong, nor what is listed final;

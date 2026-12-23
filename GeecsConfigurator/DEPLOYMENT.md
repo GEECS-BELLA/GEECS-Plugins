@@ -462,7 +462,9 @@ configurator's dry run then says it did not run.
 
 The configurator's setup capture needs a scanner of the same promotion (its
 readback's `not_numeric` flag): against an older scanner every word-valued
-variable is listed unread. Deploy the two together.
+variable is listed unread. Its setup editor needs the scanner's
+`/api/device-list`: against an older one names are typed by hand and Validate
+says the devices were not checked. Deploy the two together.
 
 `CORS_ORIGINS` is the whole list (comma-separated): add to it, never replace it.
 Each experiment instance's scanner (`geecs-scanner@<Instance>`) reads the same

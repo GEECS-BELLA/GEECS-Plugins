@@ -1105,3 +1105,70 @@ def test_gists_and_the_documents_frames() -> None:
     assert got["empty"] == "defaults"
     assert got["ndim"] == [2, 1, None]
     assert got["note"] == "reads UC_Cam/ as L"
+
+
+# ---- `suggest`: what the page knows and the schema cannot
+
+_SUGGEST = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const host = el("div"), out = {}, WORDS = { A: ["on", "off"], B: ["1", "2"] };
+let known = false;
+const suggest = (path, doc) => {
+  if (!known || path[0] !== "steps" || path[2] !== "value") return null;
+  const words = WORDS[doc.steps[path[1]].device];
+  return words && { options: words.map((w) => ({ value: w, label: "word " + w })), hint: "one of " + words.join(", ") };
+};
+const form = F.mount(host, { schema: S, value: D, suggest });
+const value = at(host, "steps.0.value"), device = at(host, "steps.0.device");
+const input = control(value), list = walk(value, (n) => n.tagName === "DATALIST")[0];
+const options = () => list.children.map((o) => [o.value, o.textContent]);
+const hint = () => walk(value, (n) => n.attrs.class === "hint").filter((n) => n.attrs.hidden === undefined).map((n) => n.textContent);
+const type = (c, text) => { c.value = text; c.on.input({ target: c }); };
+out.linked = input.attrs.list === list.attrs.id;
+out.unknown = [options(), hint()];
+input.on.focus(); known = true; form.refresh();
+out.arrived = [options(), hint()];
+input.on.blur(); type(control(device), "B");
+out.blurred = [options(), hint()];
+input.on.focus();
+out.followed = [options(), hint()];
+const kept = list.children[0]; type(input, "2");
+out.word = [form.value().steps[0].value, list.children[0] === kept];
+type(input, "7"); out.number = form.value().steps[0].value;
+input.on.blur(); type(control(device), "C"); input.on.focus();
+out.none = [options(), hint()];
+out.sameFields = at(host, "steps.0.value") === value && control(value) === input;
+const plain = el("div"); F.mount(plain, { schema: S, value: D });
+out.plain = [walk(plain, (n) => n.tagName === "DATALIST").length, control(at(plain, "steps.0.value")).attrs.list === undefined, Object.keys(control(at(plain, "steps.0.value")).on)];
+console.log(JSON.stringify(out));
+"""
+)
+
+
+@pytest.fixture(scope="module")
+def suggested() -> dict:
+    return _node(_SUGGEST, json.dumps([SCHEMA, DOC]))
+
+
+def test_suggestions_arrive_and_follow_a_sibling_without_a_redraw(suggested: dict) -> None:  # fmt: skip
+    a = [["on", "word on"], ["off", "word off"]]
+    b = [["1", "word 1"], ["2", "word 2"]]
+    assert suggested["linked"] and suggested["unknown"] == [[], []]
+    assert suggested["arrived"] == [a, ["one of on, off"]]
+    # the hint follows at once, the words when the field is next entered
+    assert suggested["blurred"] == [a, ["one of 1, 2"]]
+    assert suggested["followed"] == [b, ["one of 1, 2"]]
+    assert suggested["none"] == [[], []]
+    assert suggested["sameFields"] is True
+
+
+def test_an_offered_word_stays_a_word_and_other_text_is_typed_freely(suggested: dict) -> None:  # fmt: skip
+    assert suggested["word"] == ["2", True]  # and the list is not rewritten under it
+    assert suggested["number"] == 7
+
+
+def test_a_page_that_suggests_nothing_draws_as_before(suggested: dict) -> None:
+    assert suggested["plain"] == [0, True, ["input"]]

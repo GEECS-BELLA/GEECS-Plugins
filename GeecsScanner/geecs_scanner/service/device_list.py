@@ -13,12 +13,16 @@ its readback PV is :func:`.native_readback.readback_pv`, the readback route's:
 none for a variable that is written only (a stop, a reset).
 
 Metadata the files and the DB do not give (a writable's units, limits or
-options) and whether each device is connected are one batched CA read per
-request; a PV that does not answer costs its own fields alone.
+options, the words a native bit reads as) and whether each device is connected
+are one batched CA read per request; a PV that does not answer costs its own
+fields alone. A channel takes longer to connect than one request waits, so
+:meth:`DeviceList.warm` asks ahead of the first one.
 """
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Optional
 
@@ -33,6 +37,11 @@ from geecs_scanner.service.native_readback import (
 from geecs_scanner.service.native_settables import CtrlReader, _metadata
 from geecs_scanner.service.readback import not_live
 from geecs_scanner.service.settables import CachedDbRead, DbSettables
+
+logger = logging.getLogger(__name__)
+
+#: Reads a warm-up makes at most, and the seconds it waits after one a source did not answer.
+WARM_TRIES, WARM_PAUSE_S = 10, 5.0
 
 #: What each PV of the live read fills in, given its reading (``None``: no answer).
 _Asks = list[tuple[str, Callable[[Any], None]]]
@@ -114,6 +123,16 @@ def _needs_live(out: DeviceVariableOut, role: Any) -> bool:
     return not (role.choices if out.kind == "choice" else role.limits and role.units)
 
 
+def _fill_reads(out: DeviceVariableOut) -> Callable[[Any], None]:
+    """What a reading of a bit's own record adds: its states' names, none where the record is a plain number."""
+
+    def fill(reading: Any) -> None:
+        if reading is not None:
+            out.reads = [str(o) for o in getattr(reading, "enums", None) or ()]
+
+    return fill
+
+
 def _connected(out: DeviceOut, *, state: bool) -> Callable[[Any], None]:
     """Judge *out* by a reading: marked INVALID is disconnected, and so is a connection *state* that reads 0; a record never processed says nothing."""
 
@@ -172,6 +191,31 @@ class DeviceList:
 
     def devices(self) -> DeviceListOut:
         """Both sources' devices by name, with the live metadata, and why a part is missing."""
+        return self._read()[0]
+
+    def warm(self, *, pause: Callable[[float], None] = time.sleep) -> None:
+        """Read the list until its PVs have connected: every source read, and nothing new answering (or :data:`WARM_TRIES`)."""
+        silent: Optional[set[str]] = None
+        start = time.monotonic()
+        for tries in range(1, WARM_TRIES + 1):
+            before = silent
+            out, asked, silent = self._read()
+            if not out.complete or (asked and len(silent) == asked):
+                if tries < WARM_TRIES:  # a source is down, or the whole read failed
+                    pause(WARM_PAUSE_S)
+            elif not silent or (before is not None and before <= silent):
+                break
+        logger.info(
+            "device list warmed in %.1f s (%d reads): %d of %d PVs did not answer%s",
+            time.monotonic() - start,
+            tries,
+            len(silent or ()),
+            asked,
+            "" if out.complete else f"; incomplete: {out.detail}",
+        )
+
+    def _read(self) -> tuple[DeviceListOut, int, set[str]]:
+        """The list, how many PVs it asked, and those that did not answer."""
         from geecs_core.pv_naming import normalize_component
         from geecs_schemas import OperatorPolicy
 
@@ -196,7 +240,8 @@ class DeviceList:
         for pv, take in asks:
             take(answers.get(pv))
         found.sort(key=lambda d: d.name.casefold())
-        return DeviceListOut(devices=found, complete=sources.complete, detail="; ".join(details))  # fmt: skip
+        out = DeviceListOut(devices=found, complete=sources.complete, detail="; ".join(details))  # fmt: skip
+        return out, len(pvs), {pv for pv, answer in answers.items() if answer is None}
 
     # ------------------------------------------------------- native devices
 
@@ -277,6 +322,10 @@ class DeviceList:
             out.variables.append(var)
             if var.setpoint_pv and _needs_live(var, role):
                 asks.append((var.setpoint_pv, _fill(var, role)))
+            if read and role.type in ("bit", "command"):
+                var.reads = None
+                # a check reads the role's own record, a request's too
+                asks.append((role_pv(prefix, axis, role), _fill_reads(var)))
         # its own `connected` role says it, else how its first readable variable reads
         state = next((v for v in out.variables if v.role == DEVICE_STATUS_VARIABLE), None)  # fmt: skip
         readable = [v.readback_pv for v in out.variables if v.readback_pv]
