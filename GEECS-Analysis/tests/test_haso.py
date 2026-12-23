@@ -101,7 +101,7 @@ def test_the_spec_keeps_the_legacy_defaults_and_names_the_sensor_by_file():
     assert s.emitted_scalars() == frozenset(SCALARS)
     definition = measure_definition(s)
     assert definition.service == "haso" and definition.input_field == "reference"
-    assert definition.sidecar is None and definition.shot_store == SHOT_STORE
+    assert definition.shot_store == SHOT_STORE
     assert definition.ndim == frozenset({2})
 
 

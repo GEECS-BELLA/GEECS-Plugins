@@ -34,7 +34,7 @@
   };
   var $ = function (sel) { return document.querySelector(sel); };
   var form, schema, stored, info, etag, readOnly, devices = null;
-  window.GeecsConfiguratorPage.dirty = function () { return !!form && (GeecsConfigurator.writing($("#result")) || GeecsForm.diff(stored, form.value(), schema).changes.length > 0); };
+  window.GeecsConfiguratorPage.dirty = function () { return !!form && (GeecsConfigurator.writing($("#result")) || form.invalid().length > 0 || GeecsForm.diff(stored, form.value(), schema).changes.length > 0); };
 
   function el(tag, attrs, text) {
     var n = document.createElement(tag);
@@ -52,7 +52,7 @@
       return (r.headers.get("content-type") || "").indexOf("json") >= 0 ? r.json() : r.text();
     });
   }
-  function editedSince(sent) { return JSON.stringify(form.value()) !== JSON.stringify(sent); }
+  function editedSince(sent) { return GeecsConfigurator.editedSince(form, form.value(), sent); }
   // The result panel, whose answers are the latest action's (embed.js): `ask`'s is dropped once another has the panel.
   function show(kids) { GeecsConfigurator.say($("#result"), kids); }
   function answer(ask, draw) {
@@ -82,6 +82,8 @@
     var box = $("#live-yaml");
     if (!box || !form) return;
     clearTimeout(yamlTimer);
+    var no = GeecsConfigurator.unread(form);
+    if (no) { yamlAsks++; box.textContent = no.textContent; return; }  // a late answer is not this form's
     yamlTimer = setTimeout(function () {
       var mine = ++yamlAsks;
       api("/api/yaml", { document: form.value() }).then(function (text) { if (mine === yamlAsks) box.textContent = text; })
@@ -99,6 +101,8 @@
     $("#devices-note").textContent = got.note; $("#devices-note").hidden = !got.note;
     if (form) form.refresh();
   });
+  // Whether every field holds a value; the ones that do not are named in the result panel.
+  function readable() { var no = GeecsConfigurator.unread(form); if (no) show([no]); return !no; }
   function drawChanges(d) {
     var list = el("div", { class: "changes" });
     d.changes.forEach(function (c) {
@@ -157,6 +161,7 @@
     ];
   }
   $("#validate").addEventListener("click", function () {
+    if (!readable()) return;
     var button = $("#validate"), sent = form.value();
     button.disabled = true;
     if (kind === "setup") show([el("p", { class: "dim" }, "Checking against the devices…")]);
@@ -169,9 +174,11 @@
     }).then(function () { button.disabled = GeecsConfigurator.writing($("#result")); });
   });
   $("#diff").addEventListener("click", function () {
+    if (!readable()) return;
     answer(api("/api/diff/" + kind + "/" + id.split("/").map(encodeURIComponent).join("/") + query, { document: form.value() }), drawChanges);
   });
   $("#yaml").addEventListener("click", function () {
+    if (!readable()) return;
     answer(api("/api/yaml", { document: form.value() }), function (text) { show([el("pre", { class: "well" }, text)]); });
   });
   $("#reset").addEventListener("click", function () { form.reset(); drawTier(); yamlSoon(); show([el("p", { class: "dim" }, "Edits discarded.")]); });
@@ -191,13 +198,13 @@
   }
   var ctx = {
     call: GeecsConfigurator.caller(root), kind: kind, query: function () { return query; }, docId: function () { return id; },
-    value: function () { return form.value(); }, etag: function () { return etag; }, operator: who,
+    form: function () { return form; }, value: function () { return form.value(); }, etag: function () { return etag; }, operator: who,
     noOperator: function () { operator.focus(); }, status: $("#result"),
     // Discard too: a save under way answers for the edit it was pressed on, never beside "Edits discarded"
     busy: function (on) { ["#validate", "#diff", "#yaml", "#reset", "#save", "#copy", "#delete"].forEach(function (b) { $(b).disabled = on; }); },
   };
   var save = GeecsConfigurator.saveFlow(Object.assign({}, ctx, {
-    form: function () { return form; }, dryRun: function () { return info.dry_run; }, button: saveBtn,
+    dryRun: function () { return info.dry_run; }, button: saveBtn,
     // a proposal leaves main, and so the baseline, as it was
     saved: function (b, doc) { etag = b.etag; if (b.outcome === "committed") stored = doc; drawTier(); },
     reload: remount,
@@ -216,9 +223,9 @@
   var remove = GeecsConfigurator.deleteFlow(Object.assign({}, ctx, { host: document.body, deleted: function (b) {
     if (b.outcome === "proposed") return;  // the file is still on main
     saveBtn.disabled = true; $("#copy-delete").hidden = true;
-    var later = editedSince(deleteSent);  // the file is gone; an edit made since is kept in view (YAML exports it), never reset
-    mount(later ? form.value() : stored, true);
-    if (later) $("#result").appendChild(el("div", { class: "banner", "data-state": "stale" }, "You edited the form while it was deleted: those edits are still shown, unsaved (YAML exports them)."));
+    // the file is gone; a form edited since stays as it is (YAML exports it): drawn again, it would lose an emptied field
+    if (!editedSince(deleteSent)) mount(stored, true);
+    else $("#result").appendChild(el("div", { class: "banner", "data-state": "stale" }, "You edited the form while it was deleted: those edits are still shown, unsaved (YAML exports them)."));
   } }));
   $("#copy").addEventListener("click", function () { copySent = form.value(); copy($("#copy-name").value); });
   $("#delete").addEventListener("click", function () { deleteSent = form.value(); remove(); });

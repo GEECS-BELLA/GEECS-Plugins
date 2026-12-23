@@ -153,8 +153,7 @@ Steer first projects toward the actively developed packages
 GeecsBluesky, GeecsScreens, the configurator). GEECS-MCP is in maintenance only: don't
 start a newcomer there. Never start a newcomer in — and never cite
 as a style reference — anything on the root `CLAUDE.md` "Known debt"
-list, `extras/` (legacy dump pending pruning), or
-`LogMaker4GoogleDocs` (awaiting refactor). The legacy packages
+list, or `LogMaker4GoogleDocs` (awaiting refactor). The legacy packages
 (GEECS-PythonAPI, GEECS-Scanner-GUI) were deleted at the M6 cutover, 2026-08-20 —
 their successors are `geecs_core.client.GeecsDevice` and GeecsScanner (the
 PySide6 GEECS-Console in between was deleted 2026-09-14, tag

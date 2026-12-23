@@ -504,7 +504,8 @@ put route (`/geecs`) with the operator's name.
   │                                      the scanner's opt-in ECS live dump)
   └── analysis/
       ├── s{NNN}.txt                   (watched s-file copy)
-      └── Scan{NNN}/...                (analysis output tree)
+      └── Scan{NNN}/...                (analysis output tree: everything an analysis writes,
+                                         per-shot tables and images in <output name><suffix>/)
 ```
 
 `base_path` is typically a network drive (Windows: `Z:/data`, Linux/Mac: mounted
@@ -598,6 +599,10 @@ Concretely, this means analysis-side code must **not**:
 
 - Call `ScanPaths(read_mode=False)` — the create-if-missing path is reserved
   for scanner-side callers
+- Write a recipe's products anywhere but `analysis/ScanNNN/`: `scans/` holds
+  what acquisition wrote. The two exceptions, both listed below, are the
+  `.himg` stack jobs (how raw data is stored) and the task queue's
+  `analysis_status/` records
 - Use `Path.mkdir(parents=True, ...)` on any path that traverses up through
   `scans/ScanNNN/`. Output subdirectories inside an existing scan folder
   should use `mkdir(exist_ok=True)` only (no `parents=True`)
@@ -622,11 +627,11 @@ The rule is pinned by tests:
 - `GEECS-Data-Utils/tests/test_scan_paths_create_invariant.py`
 - `GEECS-Data-Utils/tests/test_himg_stack.py::TestRefusals::test_a_missing_folder_is_never_created`
   and `ScanAnalysis/tests/test_himg_kinds.py::TestConvert::test_missing_device_folder_is_no_data_and_stays_missing`
-  — the `.himg` → capture-stack converter, the second analysis-side writer
-  into an existing `scans/ScanNNN/<device>/` folder after the FROG per-shot
-  sidecar (one file, no directory; ScanAnalysis's CLAUDE.md lists both)
+  — the `.himg` → capture-stack converter, the one analysis-side writer
+  of a new file into an existing `scans/ScanNNN/<device>/` folder (one file,
+  no directory)
 - `GEECS-Data-Utils/tests/test_himg_compact.py::TestCompact::test_touches_only_the_device_folder`
-  — the one deliberate exception to "analysis only adds files": the
+  — the one deliberate exception to "analysis never changes raw files": the
   `.himg` compaction kinds (`himg_compact` deletes a device's verified
   `.himg` sources after every frame is checked against its stack;
   `himg_restore` rewrites them byte-identically) delete and rewrite files
@@ -635,10 +640,10 @@ The rule is pinned by tests:
   still be written, verify before any delete) and, in the Data Portal,
   behind the `destructive` spec flag's typed-scan-number confirmation
 - `GeecsLogbook/tests/test_scan_reader.py::TestScanFolderCreationInvariant`
-- `ScanAnalysis/tests/test_core_magspec.py::test_the_writer_never_creates_a_scan_folder`
-  — a measure's sibling outputs (the magspec `-interp` / `-interpSpec`
-  folders beside the device's raw folder): the suffix folder is the one
-  directory created, never the scan folder
+- `ScanAnalysis/tests/test_core_per_shot_tables.py::test_a_run_leaves_the_scan_folder_as_acquired_and_its_tables_read_back`
+  — a run of each measure with per-shot tables (`frog`, `frog_ptycho`,
+  `magspec`, `magspec_columns`) leaves every file under `scans/ScanNNN/` as
+  it was
 - `.importlinter`'s `data-utils-testing-is-test-only` contract — no
   production module imports `geecs_data_utils.testing`, the tests' scan-folder
   builder (`make_scan_folder`)
@@ -682,11 +687,6 @@ look at them and think "this is bad, let me fix it" — please don't. The
 deferral is deliberate; the rationale is below. If you encounter a feature
 request whose natural scope overlaps one of these, that's the right time to
 revisit. Speculative cleanup is not.
-
-- **`extras/` is a legacy dump pending pruning** — ~26 MB of unrelated
-  one-off projects and third-party snapshots. Never build there, never cite
-  its contents as reference implementations, and don't prune it
-  opportunistically: what's still load-bearing needs the owner's judgment.
 
 - **`LogMaker4GoogleDocs` is being replaced, not refactored.** It works in
   production (Google Doc log uploads) and is optional everywhere, but don't

@@ -7,16 +7,16 @@ import logging
 import math
 from dataclasses import replace
 from pathlib import Path
-from typing import Optional, Union
+from typing import Iterable, Optional, Union
 
 import pandas as pd
 from geecs_analysis.registry import (
     AnalysisImage,
     MeasureDefinition,
-    SiblingOutput,
     measure_definition,
     summary_definition,
 )
+from geecs_data_utils.io.analysis_outputs import is_output_name
 from geecs_data_utils.io.scan_stack import ShotRef
 from geecs_data_utils.shot_files import StackMappingUnavailable
 from geecs_schemas.analysis import WaterfallSummary
@@ -29,13 +29,12 @@ from scan_analysis.core_sink import (
     AnalysisImageStack,
     ShotStore,
     analysis_image_folder,
+    remove_analysis_stack,
     analysis_table_folder,
     write_analysis_image,
     write_analysis_table,
     save_products,
     shot_store_path,
-    write_shot_table,
-    write_sibling_outputs,
 )
 from scan_analysis.core_source import OutputUnavailable, source_directory
 from scan_analysis.core_workers import effective_workers
@@ -82,6 +81,12 @@ def write_scalars_into_rows(rows: pd.DataFrame, records: list[dict]) -> None:
 UNIT_PHASES = {False: "shot", True: "bin"}
 #: The phase after the last unit: the scalars and products being written.
 WRITING_PHASE = "writing products"
+
+
+def _hidden_images(stacks: Iterable[Path]) -> str:
+    """Why a run whose old analysis *stacks* could not be removed is degraded."""
+    names = ", ".join(map(str, stacks))
+    return f"this run's images are hidden until an earlier run's {names} is removed"
 
 
 class CoreScanAnalyzer(ScanAnalyzer):
@@ -136,6 +141,16 @@ class CoreScanAnalyzer(ScanAnalyzer):
         #: The products chosen by the last run, for inspection and tests.
         self.last_plan: Optional[ProductPlan] = None
 
+    @property
+    def workers_requested(self) -> int:
+        """The pool the recipe asks for (``scan.workers``), before any cap."""
+        return self.spec.workers
+
+    @property
+    def service(self) -> Optional[str]:
+        """The external program the measure runs per frame, or ``None``."""
+        return measure_definition(self.spec.recipe.analysis.measure).service
+
     def _run_analysis_core(self) -> Optional[list[Union[Path, str]]]:
         self.outcome = RunOutcome()
         document = self.document
@@ -164,8 +179,23 @@ class CoreScanAnalyzer(ScanAnalyzer):
             units=UNIT_PHASES[prepared.average_before_analysis],
         )
         try:
+            absent = [
+                name
+                for name, shots in prepared.source.siblings
+                if is_output_name(name) and not shots
+            ]
+            self.outcome.sibling_outputs_absent = len(absent)
             display = self._analyze(prepared, scan_folder, record)
-            record.finish(**self.outcome.report())
+            report = self.outcome.report()
+            reasons = [report["message"]] if report["message"] else []
+            if absent:
+                reasons.append(
+                    f"stitched without {', '.join(absent)}: no shot of it in this scan"
+                )
+            if self._stacks_left:
+                reasons.append(_hidden_images(self._stacks_left.values()))
+            report["message"] = "; ".join(reasons) or None
+            record.finish(**report)
         except BaseException as exc:
             record.finish(
                 "failed",
@@ -275,6 +305,8 @@ class CoreScanAnalyzer(ScanAnalyzer):
         ):
             images = dict.fromkeys(definition.analysis_images)
         self._image_stacks = images
+        self._stacks_removed: set[AnalysisImage] = set()
+        self._stacks_left: dict[AnalysisImage, Path] = {}
         try:
             fold_error = self._stream(
                 prepared, collector, workers, pending, definition, store, record
@@ -308,6 +340,9 @@ class CoreScanAnalyzer(ScanAnalyzer):
                         "%s: %d shots stored in %s", self.device_name, store.count, kept
                     )
         self._close_image_stacks(record, keep=True)
+        if self._stacks_left:
+            self.outcome.product_write_failures += len(self._stacks_left)
+            logger.warning(_hidden_images(self._stacks_left.values()))
         self._persist_scalars(prepared, pending, record)
         if fold_error is not None:
             raise fold_error
@@ -319,11 +354,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
         definition: MeasureDefinition,
         record: RunRecord,
     ) -> None:
-        """Write one unit's per-shot files: the sidecar, the sibling outputs, the analysis images."""
-        if definition.sidecar is not None:
-            self._write_sidecar(prepared, outcome, definition.sidecar, record)
-        if definition.sibling_outputs:
-            self._write_siblings(prepared, outcome, definition.sibling_outputs, record)
+        """Write one unit's per-shot files: the analysis images and tables."""
         if definition.analysis_images:
             self._write_analysis_images(prepared, outcome, record)
         if definition.analysis_tables:
@@ -336,15 +367,11 @@ class CoreScanAnalyzer(ScanAnalyzer):
     ) -> None:
         """Write one shot's analysis tables under the analysis folder.
 
-        Only for a saving per-shot run and a unit of one loaded shot, as the
-        analysis images. A failure is logged and counted; the run goes on
+        Written whatever ``save`` says, only on a per-shot run and for a unit
+        of one loaded shot: an averaged bin has no one shot. A failure is logged and counted; the run goes on
         with its scalars.
         """
-        if (
-            not self.spec.save
-            or prepared.average_before_analysis
-            or len(outcome.loaded_shots) != 1
-        ):
+        if prepared.average_before_analysis or len(outcome.loaded_shots) != 1:
             return
         shot = outcome.loaded_shots[0]
         scan_folder = Path(self.scan_directory)
@@ -398,8 +425,10 @@ class CoreScanAnalyzer(ScanAnalyzer):
         """Write one shot's analysis images under the analysis folder, in the raw data's format.
 
         A per-shot file gets a PNG; a frame of a capture stack is appended to
-        the image's stack. A failure is logged and counted; the run goes on
-        with its scalars (a failed stack is discarded and not retried).
+        the image's stack. Once a run's first PNG is written, the stack an
+        earlier run left, which would hide it, is removed (tried again after the
+        next PNG if that fails). A failure to write is logged and counted; the run
+        goes on with its scalars (a failed stack is discarded and not retried).
         """
         images = self._image_stacks
         if not images or len(outcome.loaded_shots) != 1:
@@ -417,14 +446,23 @@ class CoreScanAnalyzer(ScanAnalyzer):
                         images[image] = stack
                     stack.add(outcome.measurement, image, reference)
                 else:
+                    folder = analysis_image_folder(self.spec, scan_folder, image)
                     write_analysis_image(
                         outcome.measurement,
                         image,
-                        analysis_image_folder(self.spec, scan_folder, image),
+                        folder,
                         shot,
                         prepared.file_numbers,
                         record.wrote,
                     )
+                    if image not in self._stacks_removed:
+                        try:
+                            remove_analysis_stack(folder)
+                            self._stacks_removed.add(image)
+                            self._stacks_left.pop(image, None)
+                        except OSError as exc:
+                            self._stacks_left[image] = folder / f"{folder.name}.h5"
+                            logger.warning("%s: old stack not removed: %s", folder, exc)
             except (OSError, ValueError) as exc:
                 self.outcome.product_write_failures += 1
                 logger.warning(
@@ -583,7 +621,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
     def _store_shot(self, store: ShotStore, shot: int, outcome) -> ShotStore | None:
         """Append one shot to the store; a store failure drops the store, not the run.
 
-        Like the sidecar, the store is per single-shot unit only (a bin's
+        Like the tables, the store is per single-shot unit only (a bin's
         averaged frame has no one shot). A write or shape failure is
         logged, the partial store is discarded, and the run goes on with
         its scalars and products. A store that never opened because its
@@ -609,66 +647,6 @@ class CoreScanAnalyzer(ScanAnalyzer):
             self._discard_store(store)
             return None
         return store
-
-    def _write_sidecar(
-        self, prepared: PreparedScan, outcome, name: str, record: RunRecord
-    ) -> None:
-        """Write one shot's sidecar table beside its file, as the legacy analyzer did.
-
-        Written whatever ``save`` says (the legacy analyzer wrote it on every
-        analyzed shot) and only for a single-shot unit: a bin's averaged
-        frame has no one shot to sit beside. A write failure is logged and
-        the run goes on; the shot's scalars are unaffected.
-        """
-        measurement = outcome.measurement
-        if not measurement.extras or len(outcome.loaded_shots) != 1:
-            return
-        shot = outcome.loaded_shots[0]
-        try:
-            write_shot_table(
-                measurement,
-                prepared.source.references[shot],
-                shot,
-                name,
-                prepared.file_numbers,
-                record.wrote,
-            )
-        except (OSError, ValueError) as exc:
-            self.outcome.product_write_failures += 1
-            logger.warning("Shot %s: %s table not written: %s", shot, name, exc)
-
-    def _write_siblings(
-        self,
-        prepared: PreparedScan,
-        outcome,
-        outputs: tuple[SiblingOutput, ...],
-        record: RunRecord,
-    ) -> None:
-        """Write one shot's sibling outputs beside the raw folder, as the legacy analyzer did.
-
-        Written whatever ``save`` says and only on a per-shot run: a raw bin
-        is an averaged unit even when one shot loaded (the legacy per-bin
-        path had no file to name them by). A failure — the
-        scan folder briefly invisible, a full share — is logged and the run
-        goes on with its scalars, as the legacy analyzer's was.
-        """
-        if prepared.average_before_analysis:
-            # A raw bin of one loaded shot is still an averaged unit.
-            return
-        shot = outcome.loaded_shots[0]
-        try:
-            write_sibling_outputs(
-                outcome.measurement,
-                outputs,
-                prepared.source.references[shot],
-                shot,
-                self.spec.output_name or self.spec.device,
-                prepared.file_numbers,
-                record.wrote,
-            )
-        except (OSError, ValueError) as exc:
-            self.outcome.product_write_failures += 1
-            logger.warning("Shot %s: sibling outputs not written: %s", shot, exc)
 
     def cleanup(self) -> None:
         """Release the loaded s-file and the display list after a run."""

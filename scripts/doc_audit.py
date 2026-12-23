@@ -311,7 +311,6 @@ SKIP_PARTS = {
     "node_modules",
     "site",
     ".claude",
-    "extras",
     "third_party_sdks",
     "__pycache__",
     ".ipynb_checkpoints",

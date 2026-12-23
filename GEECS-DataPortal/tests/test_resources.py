@@ -883,3 +883,42 @@ class TestScanModeFileNumbers:
         response = client.get(f"/run/uid-002/image.png?device={self.DEVICE}&shot=3")
         assert response.status_code == 200
         assert self._served_number(response) == 4
+
+
+def test_a_folder_only_run_joins_an_analysis_stack_by_the_s_file(scan_folder):
+    """The folder catalog loads no event table: the s-file has the camera's stamps."""
+    import dataclasses
+
+    import h5py
+    from geecs_data_utils.io.scan_stack import SOURCE_DEVICE_ATTRIBUTE
+    from geecs_data_utils.scan_info import LABVIEW_EPOCH_OFFSET
+
+    analysis = scan_folder.parent.parent / "analysis"
+    output = analysis / "Scan002" / "Diag-recon"
+    output.mkdir(parents=True)
+    unix = 1_790_000_000.0
+    with h5py.File(output / "Diag-recon.h5", "w") as f:  # shots 1 and 3; 2 failed
+        frames = np.zeros((2, 4, 6), dtype=np.uint16)
+        frames[0, :, 1] = frames[1, :, 3] = 1000
+        f["/entry/data/data"] = frames
+        f["/entry/instrument/NDAttributes/acq_timestamp"] = [unix + 1, unix + 3]
+        f.attrs[SOURCE_DEVICE_ATTRIBUTE] = "Cam"
+    stamps = [unix + LABVIEW_EPOCH_OFFSET + shot for shot in (1, 2, 3)]
+    lines = [f"{shot}\t1\t{stamp:.3f}" for shot, stamp in enumerate(stamps, start=1)]
+    (analysis / "s2.txt").write_text(
+        "\n".join(["Shotnumber\tBin #\tCam acq_timestamp", *lines]) + "\n"
+    )
+    detail = dataclasses.replace(_detail(2), data=None)
+    detail.start_doc["scan_folder"] = str(scan_folder)
+    catalog = FakeCatalog()
+    catalog.details["uid-002"] = detail
+    client = TestClient(create_app(catalog))
+    url = "/run/uid-002/image.png?device=analysis:Diag-recon&shot="
+    for shot in (1, 3):
+        response = client.get(f"{url}{shot}")
+        assert response.status_code == 200, response.text
+        drawn = np.asarray(Image.open(io.BytesIO(response.content)))
+        assert np.unravel_index(np.argmax(drawn), drawn.shape)[1] == shot
+    missing = client.get(f"{url}2")
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == "no stack frame for this shot"

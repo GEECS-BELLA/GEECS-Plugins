@@ -29,43 +29,43 @@
    ],
    "kind": "table"
   },
-  "Scan002/TestCam-interp/Scan002_TestCam_001.png": {
+  "Scan002/TestCam-interp/Scan002_TestCam-interp_001.png": {
    "array": "a5",
    "dtype": "<u2",
    "key": "pixels",
    "kind": "h5"
   },
-  "Scan002/TestCam-interp/Scan002_TestCam_002.png": {
+  "Scan002/TestCam-interp/Scan002_TestCam-interp_002.png": {
    "array": "a6",
    "dtype": "<u2",
    "key": "pixels",
    "kind": "h5"
   },
-  "Scan002/TestCam-interp/Scan002_TestCam_003.png": {
+  "Scan002/TestCam-interp/Scan002_TestCam-interp_003.png": {
    "array": "a7",
    "dtype": "<u2",
    "key": "pixels",
    "kind": "h5"
   },
-  "Scan002/TestCam-interp/Scan002_TestCam_004.png": {
+  "Scan002/TestCam-interp/Scan002_TestCam-interp_004.png": {
    "array": "a8",
    "dtype": "<u2",
    "key": "pixels",
    "kind": "h5"
   },
-  "Scan002/TestCam-interp/Scan002_TestCam_005.png": {
+  "Scan002/TestCam-interp/Scan002_TestCam-interp_005.png": {
    "array": "a9",
    "dtype": "<u2",
    "key": "pixels",
    "kind": "h5"
   },
-  "Scan002/TestCam-interp/Scan002_TestCam_006.png": {
+  "Scan002/TestCam-interp/Scan002_TestCam-interp_006.png": {
    "array": "a10",
    "dtype": "<u2",
    "key": "pixels",
    "kind": "h5"
   },
-  "Scan002/TestCam-interpSpec/Scan002_TestCam_001.tsv": {
+  "Scan002/TestCam-interpSpec/Scan002_TestCam-interpSpec_001.txt": {
    "columns": [
     {
      "array": "a11",
@@ -78,7 +78,7 @@
    ],
    "kind": "table"
   },
-  "Scan002/TestCam-interpSpec/Scan002_TestCam_002.tsv": {
+  "Scan002/TestCam-interpSpec/Scan002_TestCam-interpSpec_002.txt": {
    "columns": [
     {
      "array": "a13",
@@ -91,7 +91,7 @@
    ],
    "kind": "table"
   },
-  "Scan002/TestCam-interpSpec/Scan002_TestCam_003.tsv": {
+  "Scan002/TestCam-interpSpec/Scan002_TestCam-interpSpec_003.txt": {
    "columns": [
     {
      "array": "a15",
@@ -104,7 +104,7 @@
    ],
    "kind": "table"
   },
-  "Scan002/TestCam-interpSpec/Scan002_TestCam_004.tsv": {
+  "Scan002/TestCam-interpSpec/Scan002_TestCam-interpSpec_004.txt": {
    "columns": [
     {
      "array": "a17",
@@ -117,7 +117,7 @@
    ],
    "kind": "table"
   },
-  "Scan002/TestCam-interpSpec/Scan002_TestCam_005.tsv": {
+  "Scan002/TestCam-interpSpec/Scan002_TestCam-interpSpec_005.txt": {
    "columns": [
     {
      "array": "a19",
@@ -130,7 +130,7 @@
    ],
    "kind": "table"
   },
-  "Scan002/TestCam-interpSpec/Scan002_TestCam_006.tsv": {
+  "Scan002/TestCam-interpSpec/Scan002_TestCam-interpSpec_006.txt": {
    "columns": [
     {
      "array": "a21",

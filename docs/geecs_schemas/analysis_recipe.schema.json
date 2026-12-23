@@ -697,7 +697,7 @@
             }
           ],
           "default": null,
-          "description": "Stitch: data folders of other devices whose same-shot traces are joined to this input's and sorted by x before processing (the segments of a multi-camera spectrometer). A shot missing from a sibling is stitched without it.",
+          "description": "Stitch: data folders of other devices whose same-shot traces are joined to this input's and sorted by x before processing (the segments of a multi-camera spectrometer). A shot missing from a sibling is stitched without it. Beside an analysis:<folder> input each sibling is an analysis output too (analysis:<folder> or analysis:<folder>/<series>); the two forms do not mix.",
           "title": "Siblings"
         },
         "stitch_at": {
@@ -757,7 +757,7 @@
         },
         "save": {
           "default": true,
-          "description": "Write per-shot / per-bin products and the summary figures into the analysis tree. S-file scalar columns are written regardless.",
+          "description": "Write the averages, the bins' data and figures, the summary figures, and a measure's per-shot images and shot store into the analysis tree. The s-file's scalar columns and a measure's per-shot tables are written regardless.",
           "title": "Save",
           "type": "boolean"
         },

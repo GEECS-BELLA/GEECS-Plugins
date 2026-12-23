@@ -362,6 +362,50 @@ def release_claim(scan_folder: Path, analyzer_id: str) -> None:
         logger.debug("could not remove claim lock for %s", analyzer_id, exc_info=True)
 
 
+def claim_owner(pid: Optional[int] = None) -> str:
+    """The ``host:pid`` a claim is held under; this process's own by default."""
+    return f"{socket.gethostname()}:{os.getpid() if pid is None else pid}"
+
+
+def settle_task(
+    scan_folder: Path,
+    analyzer_id: str,
+    *,
+    priority: int,
+    owner: str,
+    state: str,
+    error: Optional[str] = None,
+) -> Optional[str]:
+    """Write the record of a task whose process ended without writing it.
+
+    For the runner that started the process and has seen it end. The claim
+    *owner* left is released; a task another live runner holds by now is
+    left alone. A final state *owner* did write stands, and is returned.
+    """
+    if not _require_scan_folder(scan_folder):
+        return None
+    try:
+        lock = _claim_lock_path(scan_folder, analyzer_id).read_text()
+    except OSError:
+        lock = ""
+    if not lock.startswith(f"{owner} ") and not try_acquire_claim(
+        scan_folder, analyzer_id, claim_owner()
+    ):
+        return None
+    path = _status_path(scan_folder, analyzer_id)
+    try:
+        if path.exists():
+            row = TaskStatus.from_file(path)
+            # a final row keeps the name of the runner that wrote it
+            if row.claimed_by == owner and row.state in ("done", "no_data", "failed"):
+                return row.state
+        row = TaskStatus(analyzer_id, priority, state, error=error)
+        _write_atomic(path, yaml.safe_dump(row.to_dict()))
+    finally:
+        release_claim(scan_folder, analyzer_id)
+    return None
+
+
 def _write_atomic(path: Path, content: str) -> None:
     """Write content to path, atomically where the OS supports it.
 
@@ -695,7 +739,7 @@ def run_task(
     scan_folder = ScanPaths.get_scan_folder_path(tag=tag, base_directory=base_directory)
     analyzer_id = analyzer_task_id(analyzer)
 
-    owner = f"{socket.gethostname()}:{os.getpid()}"
+    owner = claim_owner()
     final = "failed"
     # The atomic claim gate: exactly one runner passes per task (a
     # loser here means another live runner owns it — skip, never

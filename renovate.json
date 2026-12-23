@@ -30,7 +30,6 @@
     ]
   },
   "ignorePaths": [
-    "extras/**",
     "**/node_modules/**",
     "**/tests/**",
     "**/examples/**"
