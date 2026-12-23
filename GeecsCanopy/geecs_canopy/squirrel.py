@@ -280,7 +280,7 @@ async def reconcile(client: SquirrelClient, wanted: Mapping[str, Entry], *, pref
     """
     existing, tag_names = await client.pvs(), await client.tags()
     p = plan(wanted, existing, tag_names, prefix)
-    gateway_rows = [r for r in p.remove if ("source", "gateway") in {tag_names.get(t["id"]) for t in r.get("tags", [])}]  # fmt: skip
+    gateway_rows = [r for r in p.remove if ("source", "gateway") in {tag_key(tag_names[t["id"]]) for t in r.get("tags", []) if t["id"] in tag_names}]  # fmt: skip
     if gateway_rows and not gateway_read:
         p.refused = f"{len(gateway_rows)} DB-sourced rows would be removed while the GEECS DB was not read (set GEECS_CANOPY_DB_URL, or GEECS_CANOPY_DB=on)"  # fmt: skip
     elif len(p.remove) > REMOVE_GUARD and not yes:
@@ -291,6 +291,8 @@ async def reconcile(client: SquirrelClient, wanted: Mapping[str, Entry], *, pref
         raise RemoveRefused(f"{p.refused}; nothing written")
     try:
         ids = await client.ensure_tags({t for e in wanted.values() for t in e.tags})
+        if lost := sorted({t for e in wanted.values() for t in e.tags if tag_key(t) not in ids}):  # fmt: skip
+            raise SquirrelError(409, f"Squirrel has no tag for {lost} after creating them (a group whose name differs only in case?); no row written")  # fmt: skip
         for row in p.remove:
             await client.delete_pv(row["id"])
             p.applied.append(p.removed(row))

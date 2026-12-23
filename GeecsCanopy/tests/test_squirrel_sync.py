@@ -10,7 +10,7 @@ from geecs_schemas import Role
 
 from geecs_canopy.cli import squirrel_sync
 from geecs_canopy.native import NativeSource, Resolved
-from geecs_canopy.squirrel import Entry, SquirrelClient, derive, reconcile
+from geecs_canopy.squirrel import Entry, RemoveRefused, SquirrelClient, SquirrelError, derive, reconcile  # fmt: skip
 from geecs_canopy.testing import EXPERIMENT, FakeSquirrel, write_documents
 
 MOT = "test:mot1:m1.VAL"
@@ -209,3 +209,35 @@ async def test_tags_that_differ_only_in_case_are_one_tag():
     tags = [p["tags"] for p in squirrel.pvs.values()]
     assert len(tags) == 2 and len(tags[0]) == 1 and tags[0] == tags[1]
     assert not (await reconcile(client, wanted, check=True)).drift
+
+
+async def test_a_tag_squirrel_cannot_give_stops_the_sync_before_any_removal():
+    """A hand-made group ``Axis`` keeps ``axis`` from being created: nothing is deleted for a sync that cannot finish."""
+    squirrel = FakeSquirrel()
+    row = {"id": "a" * 32, "setpointAddress": "t:old", "readbackAddress": None, "device": "x", "description": None, "absTolerance": 0.0, "relTolerance": 0.0, "tags": []}  # fmt: skip
+    squirrel.pvs = {row["id"]: row}
+    inner = squirrel.transport()
+
+    def no_groups(request):
+        if request.url.path == "/squirrel/v1/tags/bulk":
+            return httpx.Response(200, json={"warnings": ["Axis exists"]})
+        return inner.handler(request)
+
+    client = SquirrelClient("http://canopy.test", "k", transport=httpx.MockTransport(no_groups))  # fmt: skip
+    wanted = {"t:n": Entry("t:n", None, "n", "val", frozenset({("axis", "x")}))}
+    with pytest.raises(SquirrelError, match="no row written"):
+        await reconcile(client, wanted, prefix="t:")
+    assert row["id"] in squirrel.pvs
+
+
+async def test_a_gateway_tag_in_another_case_still_guards_its_row():
+    """The DB-sourced rows' guard tells tags apart as the plan does."""
+    squirrel = FakeSquirrel()
+    tag = {"id": "b" * 32, "name": "Gateway"}
+    squirrel.groups = {"g": {"id": "g", "name": "source", "tags": [tag]}}
+    row = {"id": "a" * 32, "setpointAddress": "t:db:SP", "readbackAddress": None, "device": "db", "description": None, "absTolerance": 0.0, "relTolerance": 0.0, "tags": [tag]}  # fmt: skip
+    squirrel.pvs = {row["id"]: row}
+    client = SquirrelClient("http://canopy.test", "k", transport=squirrel.transport())
+    with pytest.raises(RemoveRefused, match="DB-sourced"):
+        await reconcile(client, {}, prefix="t:", gateway_read=False)
+    assert row["id"] in squirrel.pvs
