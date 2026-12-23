@@ -108,6 +108,15 @@ Each row says which.
 A setup is a named device state ("low power"): ordered set, wait and check
 steps. On a setup's page:
 
+- **The step fields suggest** as you type: the experiment's devices, then
+  the variables of the device you chose that can be set (or, in a check
+  step, read), then a choice's words. Under the value are its units and
+  limits. You can still type anything.
+- **Validate** also checks the steps against the real devices. A problem
+  (an unknown name, a read-only variable, a value outside its limits) is
+  shown at its field; a warning (a device disconnected now) is listed. If
+  the scanner does not answer, it says the devices were not checked. A
+  save is never refused over these.
 - **Capture from live…** reads the readbacks of the variables you list
   and drafts a setup from them. Nothing is written to a device.
 - **Diff against live** compares the setup as committed with the

@@ -34,13 +34,15 @@ geecs_configurator/
   ownership.py   # what this box owns (experiments, analysis folders)
   blank.py       # a new document's draft and where it may go
   form_hints.py  # the layout hints an analysis kind's served schema carries
-  setups.py      # the setups surface: capture and diff (the scanner's, read-only)
+  setups.py      # the setups surface: capture, diff and the device list (the scanner's, read-only)
+  setup_check.py # a setup's steps against that list: problems and warnings (pure)
   github.py      # the App's tokens and the pull requests
   yaml_edit.py   # the format-keeping splice of a save into the stored text
   log.py         # the commit log and its four states
   templates/     # home.html (catalogue, listing, the open document), log.html
   static/        # configurator.js (the page), embed.js (the mount contract,
-                 #   the one save/copy/delete/create flow), setups.js
+                 #   the one save/copy/delete/create flow), setups.js,
+                 #   setup-devices.js (a step's suggestions)
 deploy/          # the unit, the configs repo's validate.yml and CODEOWNERS examples
 ```
 
@@ -233,6 +235,18 @@ second confirmation layer is added.
   experiment that has one and this box owns (`setups.applies_for`: a box naming its
   experiments links only those). Pinned by `tests/test_setups_surface.py`
   (a recording fake scanner and the scanner's demo app).
+- **A setup's names come from the scanner's device list**
+  (`GET /api/device-list`, relayed). The page reads it once when the setup
+  editor opens and `static/setup-devices.js` offers devices, variables and
+  values from it through `form.js`'s `suggest`; any text may still be typed.
+  Validate reads it anew, once, and `setup_check.py` judges each step:
+  problems, and warnings where the list proves nothing (`complete` false, a
+  device disconnected now). What the list does not know is not said, and a
+  list that cannot be had is said ("not checked"), never an error. It is not
+  the gate's: `validation.py` and the save never ask for it, since the list
+  is a live service's and the configs repo's CI has none. Pinned by
+  `tests/test_setup_check.py`, `test_setup_devices_js.py` and
+  `test_contract_scanner.py`.
 - **A save on the page asks the kind's dry run first** (`/api/dry-run`):
   a refusal stops it there; a check that ran with nothing to confirm (every
   outcome passed, no question, no output) saves on that one press, its line kept above the

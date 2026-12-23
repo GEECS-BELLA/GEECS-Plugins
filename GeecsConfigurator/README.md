@@ -35,7 +35,8 @@ The main routes (the app's `/openapi.json` lists every one).
 | `GET /api/schema/{kind}` | the model's JSON Schema, tiers included |
 | `GET /api/documents/{kind}?experiment=` | the documents, valid or not |
 | `GET /api/documents/{kind}/{id}?experiment=` | one document with its etag, errors and tier |
-| `POST /api/validate/{kind}` | `{document, id?}` → errors at pydantic locations |
+| `POST /api/validate/{kind}?experiment=` | `{document, id?}` → errors at pydantic locations; a valid setup's `devices`: its problems and warnings against the scanner's device list, or why it was not checked |
+| `GET /api/device-list?experiment=` | the experiment's devices and their variables, the scanner's list relayed |
 | `POST /api/diff/{kind}/{id}?experiment=` | `{document}` → the changes against the stored one, each with its tier, and the strictest |
 | `POST /api/yaml` | `{document}` → its YAML |
 | `POST /api/dry-run/{kind}?experiment=` | `{document}` → the kind's consumer check of the unsaved draft (the scanner's trigger-profile preflight, the archiver's `onboard --dry-run --policy`), or `ran: false` and why; a save runs it first and a refusal is its 422 |

@@ -33,7 +33,7 @@
     code: "nothing here: it changes by a pull request to GEECS-Plugins",
   };
   var $ = function (sel) { return document.querySelector(sel); };
-  var form, schema, stored, info, etag, readOnly;
+  var form, schema, stored, info, etag, readOnly, devices = null;
   window.GeecsConfiguratorPage.dirty = function () { return !!form && GeecsForm.diff(stored, form.value(), schema).changes.length > 0; };
 
   function el(tag, attrs, text) {
@@ -52,6 +52,7 @@
       return (r.headers.get("content-type") || "").indexOf("json") >= 0 ? r.json() : r.text();
     });
   }
+  function editedSince(sent) { return JSON.stringify(form.value()) !== JSON.stringify(sent); }
   function fail(err) { fill($("#result"), [el("div", { class: "banner", "data-state": "error" }, String(err.message || err))]); }
 
   // The tier panel: the document's tier, its stricter fields, and what saving the edit as it stands would do.
@@ -82,6 +83,16 @@
     }, 250);
   }
   function edited() { drawTier(); yamlSoon(); }
+  // Draw the form on `value`. A setup's steps are helped by the scanner's device list (setup-devices.js), once it is here.
+  function mount(value, ro, onChange) {
+    form = GeecsForm.mount($("#form"), { schema: schema, value: value, readOnly: ro, onChange: onChange,
+      suggest: kind === "setup" ? function (path, doc) { return GeecsSetupDevices.suggest(devices, path, doc); } : undefined });
+  }
+  if (kind === "setup") GeecsSetupDevices.read(GeecsConfigurator.caller(root), query).then(function (got) {
+    devices = got.list;
+    $("#devices-note").textContent = got.note; $("#devices-note").hidden = !got.note;
+    if (form) form.refresh();
+  });
   function drawChanges(d) {
     var list = el("div", { class: "changes" });
     d.changes.forEach(function (c) {
@@ -112,7 +123,7 @@
       // a read-only kind, or a document another facility's box owns: no save row
       var saveRow = $(".save-row"); if (saveRow && readOnly) saveRow.hidden = true;
       $("#doc-path").textContent = got[1].path;
-      form = GeecsForm.mount($("#form"), { schema: schema, value: stored, readOnly: got[1].read_only, onChange: edited }); yamlSoon();
+      mount(stored, got[1].read_only, edited); yamlSoon();
       if (got[1].errors.length) form.setErrors(got[1].errors);
       info = got[2].filter(function (k) { return k.kind === kind; })[0];
       var copyDelete = $("#copy-delete"); if (copyDelete) copyDelete.hidden = !!readOnly || !GeecsConfigurator.named(info);  // a folder of named files only
@@ -121,12 +132,34 @@
       drawTier();
     }).catch(function (err) { fill($("#form"), [el("div", { class: "state", "data-state": "error" }, String(err.message || err))]); });
 
+  function listed(found, at) {
+    var list = el("ul");
+    found.forEach(function (e) { list.appendChild(el("li", {}, (at || String)(Array.isArray(e.loc) ? e.loc.join(".") : e.loc, e) + ": " + e.msg)); });
+    return list;
+  }
+  function atStep(_, e) { return "#" + (e.loc[1] + 1) + " " + e.loc[2]; }  // a step as the form numbers it
+  // A valid setup against the devices (the answer's `devices`): its problems, drawn at their fields too, then its warnings.
+  function deviceLines(d) {
+    if (!d.checked) return [el("div", { class: "banner", "data-state": "stale" }, "Schema-valid. The devices were not checked: " + d.detail + ".")];
+    var bad = d.problems.length, warn = d.warnings.length;
+    return [
+      bad ? el("div", { class: "banner", "data-state": "error" }, "Schema-valid, but " + bad + " problem(s) with the devices. A save is not refused over them.") : null, bad ? listed(d.problems, atStep) : null,
+      warn ? el("div", { class: "banner", "data-state": "stale" }, warn + " warning(s):") : null, warn ? listed(d.warnings, atStep) : null,
+      bad || warn ? null : el("div", { class: "banner" }, "Schema-valid, and its steps fit the devices as the scanner lists them."),
+      d.detail ? el("p", { class: "dim" }, "The device list is incomplete: " + d.detail) : null,
+    ];
+  }
   $("#validate").addEventListener("click", function () {
-    api("/api/validate/" + kind, { document: form.value(), id: id }).then(function (r) {
-      var placed = form.setErrors(r.errors), list = el("ul");
-      r.errors.forEach(function (e) { list.appendChild(el("li", {}, (Array.isArray(e.loc) ? e.loc.join(".") : e.loc) + ": " + e.msg)); });
-      fill($("#result"), [el("div", r.ok ? { class: "banner" } : { class: "banner", "data-state": "error" }, r.ok ? (info.dry_run === "none" ? "Schema-valid (this kind has no consumer check)." : "Schema-valid (the consumer's check: " + info.dry_run + ", not run yet).") : r.errors.length + " error(s); " + Object.keys(placed).length + " drawn at their fields."), r.ok ? null : list]);
-    }).catch(fail);
+    var button = $("#validate"), sent = form.value();
+    button.disabled = true;
+    if (kind === "setup") fill($("#result"), [el("p", { class: "dim" }, "Checking against the devices…")]);
+    api("/api/validate/" + kind + query, { document: sent, id: id }).then(function (r) {
+      if (editedSince(sent)) { fill($("#result"), [el("div", { class: "banner", "data-state": "stale" }, "The form was edited while it was checked: Validate again.")]); return; }
+      var placed = form.setErrors(r.devices ? r.devices.problems : r.errors);
+      if (r.devices) { fill($("#result"), deviceLines(r.devices)); return; }
+      fill($("#result"), [el("div", r.ok ? { class: "banner" } : { class: "banner", "data-state": "error" }, r.ok ? (info.dry_run === "none" ? "Schema-valid (this kind has no consumer check)." : "Schema-valid (the consumer's check: " + info.dry_run + ", not run yet).") : r.errors.length + " error(s); " + Object.keys(placed).length + " drawn at their fields."), r.ok ? null : listed(r.errors),
+        kind === "setup" ? el("p", { class: "dim" }, "The devices are checked once these are fixed.") : null]);
+    }).catch(fail).then(function () { button.disabled = false; });
   });
   $("#diff").addEventListener("click", function () {
     api("/api/diff/" + kind + "/" + id.split("/").map(encodeURIComponent).join("/") + query, { document: form.value() }).then(drawChanges).catch(fail);
@@ -141,7 +174,7 @@
   if (!saveBtn) return;
   function remount(doc) {
     stored = doc.document; etag = doc.etag;
-    form = GeecsForm.mount($("#form"), { schema: schema, value: stored, readOnly: doc.read_only, onChange: edited }); yamlSoon();
+    mount(stored, doc.read_only, edited); yamlSoon();
     drawTier();
   }
   function who() {
@@ -165,7 +198,6 @@
   var page = function (docId) { return root + "/" + query + "&kind=" + encodeURIComponent(kind) + (docId ? "&id=" + encodeURIComponent(docId) : ""); };
   // A copy or delete never takes an edit made after it was asked: the page stays on it, and says it is unsaved.
   var copySent = null, deleteSent = null;
-  function editedSince(sent) { return JSON.stringify(form.value()) !== JSON.stringify(sent); }
   var copy = GeecsConfigurator.copyFlow(Object.assign({}, ctx, { copied: function (newId) {
     // checked again when it goes: an edit typed while the note shows is kept too
     if (!editedSince(copySent)) { setTimeout(function () { if (!editedSince(copySent)) location.href = page(newId); }, 1200); return; }
@@ -176,7 +208,7 @@
     if (b.outcome === "proposed") return;  // the file is still on main
     saveBtn.disabled = true; $("#copy-delete").hidden = true;
     var later = editedSince(deleteSent);  // the file is gone; an edit made since is kept in view (YAML exports it), never reset
-    form = GeecsForm.mount($("#form"), { schema: schema, value: later ? form.value() : stored, readOnly: true });
+    mount(later ? form.value() : stored, true);
     if (later) $("#result").appendChild(el("div", { class: "banner", "data-state": "stale" }, "You edited the form while it was deleted: those edits are still shown, unsaved (YAML exports them)."));
   } }));
   $("#copy").addEventListener("click", function () { copySent = form.value(); copy($("#copy-name").value); });
