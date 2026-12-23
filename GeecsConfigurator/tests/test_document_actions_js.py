@@ -151,6 +151,13 @@ const writes = () => sent.map((s) => s[1].split("?")[0].split("/")[2]);  // the 
   bad = [];
   for (const b of presses) { by("#" + b).on.click(); await settle(); }
   out.then = writes();
+  // a field emptied while a copy was out: the page stays (a leave is after 1.2 s), and says the edit is unsaved
+  let go; const net = global.fetch; global.fetch = (u, i) => i && i.method === "PUT" ? new Promise((r) => { go = () => r({ ok: true, status: 200, text: () => Promise.resolve(JSON.stringify({ outcome: "committed", author: "Ada" })) }); }) : net(u, i);
+  global.location = { href: "here" }; out.dirty = [window.GeecsConfiguratorPage.dirty()];
+  by("#copy").on.click(); await settle(); bad = ["nums.0"]; go(); await settle();
+  out.dirty.push(window.GeecsConfiguratorPage.dirty()); await new Promise((r) => setTimeout(r, 1300));
+  out.stayed = [location.href, by("#result").textContent.includes("still in the form, unsaved")];
+  bad = []; global.fetch = net;
   // the YAML beside the form: asked, then a field emptied before the answer: the old number is never shown
   let answer; const was = global.fetch; global.fetch = (u, i) => new Promise((r) => { answer = () => r(was(u, i)); });
   changed(); await still(); bad = ["nums.0"]; changed(); answer(); await settle(); await still();
@@ -170,4 +177,5 @@ def test_the_page_checks_saves_and_copies_nothing_while_a_field_holds_no_value()
     assert [got[b] for b in ("live", "validate", "diff", "yaml", "save", "copy")] == [[[], True]] * 6  # fmt: skip
     # the same presses once it holds one
     assert got["then"] == ["validate", "diff", "yaml", "documents", "documents"]
+    assert got["dirty"] == [False, True] and got["stayed"] == ["here", True]
     assert got["late"] is True and got["liveAgain"] is False

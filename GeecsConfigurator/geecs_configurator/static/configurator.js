@@ -34,7 +34,7 @@
   };
   var $ = function (sel) { return document.querySelector(sel); };
   var form, schema, stored, info, etag, readOnly;
-  window.GeecsConfiguratorPage.dirty = function () { return !!form && GeecsForm.diff(stored, form.value(), schema).changes.length > 0; };
+  window.GeecsConfiguratorPage.dirty = function () { return !!form && (form.invalid().length > 0 || GeecsForm.diff(stored, form.value(), schema).changes.length > 0); };
 
   function el(tag, attrs, text) {
     var n = document.createElement(tag);
@@ -172,7 +172,7 @@
   var page = function (docId) { return root + "/" + query + "&kind=" + encodeURIComponent(kind) + (docId ? "&id=" + encodeURIComponent(docId) : ""); };
   // A copy or delete never takes an edit made after it was asked: the page stays on it, and says it is unsaved.
   var copySent = null, deleteSent = null;
-  function editedSince(sent) { return JSON.stringify(form.value()) !== JSON.stringify(sent); }
+  function editedSince(sent) { return GeecsConfigurator.editedSince(form, form.value(), sent); }
   var copy = GeecsConfigurator.copyFlow(Object.assign({}, ctx, { copied: function (newId) {
     // checked again when it goes: an edit typed while the note shows is kept too
     if (!editedSince(copySent)) { setTimeout(function () { if (!editedSince(copySent)) location.href = page(newId); }, 1200); return; }
