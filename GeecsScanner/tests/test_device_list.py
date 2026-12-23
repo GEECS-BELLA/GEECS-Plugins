@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import threading
 from types import SimpleNamespace
 from typing import Any
 
@@ -541,3 +543,93 @@ def test_a_reading_without_metadata_is_no_error() -> None:
     by_name = _by_name(_native(ca))
     assert by_name["U_Velmex"][1]["m1"].min is None
     assert by_name["Loop"][1]["mode"].options == []
+
+
+class _Connecting(_Ca):
+    """A fresh CA client: each read connects *each* more PVs; *dead* ones never do."""
+
+    def __init__(self, each: int, dead: tuple[str, ...] = ()) -> None:
+        super().__init__()
+        self.each, self.dead = each, dead
+
+    def __call__(self, pvs: Any) -> list:
+        new = [pv for pv in pvs if pv not in self.answers and pv not in self.dead]
+        self.answers.update({pv: _reading() for pv in new[: self.each]})
+        return super().__call__(pvs)
+
+
+def test_warming_reads_until_nothing_new_answers(caplog) -> None:
+    caplog.set_level(logging.INFO)
+    ca = _Connecting(20, dead=("exp:u_s1h:current",))
+    _native(ca).warm(pause=pytest.fail)
+    asked = len(ca.asked[0])
+    assert len(ca.answers) == asked - 1  # all that ever will
+    assert len(ca.asked) == -(-(asked - 1) // 20) + 1  # one more, that brought nothing
+    (line,) = [r.getMessage() for r in caplog.records]
+    assert f"1 of {asked} PVs did not answer" in line and "incomplete" not in line
+    whole = _Connecting(1000)
+    _native(whole).warm(pause=pytest.fail)
+    assert len(whole.asked) == 1
+    slow = _Connecting(1)
+    _native(slow).warm(pause=pytest.fail)
+    assert len(slow.asked) == 10
+
+
+def test_warming_waits_for_a_source_that_is_down_at_start(caplog) -> None:
+    caplog.set_level(logging.INFO)
+    db, ca, waits = _Db(_ROWS), _Connecting(1000), []
+    db.error = OSError("gone")
+
+    def pause(seconds: float) -> None:
+        waits.append(seconds)
+        if len(waits) == 3:
+            db.error = None
+
+    _list(_Files(_NATIVE), db, ca).warm(pause=pause)
+    assert waits == [5.0] * 3 and "exp:u_plc:connected" in ca.answers
+    db.error, waits[:] = OSError("gone"), [0] * 3  # never back
+    _list(_Files(_NATIVE), db, ca).warm(pause=pause)
+    assert len(waits) == 12 and "incomplete: GEECS DB: gone" in caplog.messages[-1]
+
+
+class _Warmed:
+    """A list whose warm-up waits to be let go."""
+
+    def __init__(self) -> None:
+        self.go, self.threads = threading.Event(), []
+
+    def warm(self) -> None:
+        self.threads.append(threading.current_thread())
+        self.go.wait(5)
+        raise OSError("no CA")
+
+    def forget(self) -> None: ...
+
+
+def test_the_service_warms_in_the_background_and_again_after_a_reopen(service, caplog) -> None:  # fmt: skip
+    source = service._device_list = _Warmed()
+    service._forget_device_lists()
+    assert source.threads == []  # never asked for: a demo or a test's service
+    with service._lock:
+        service.warm_device_list()  # returns while the warm-up still waits
+    service._forget_device_lists()
+    source.go.set()
+    for thread in [t for t in threading.enumerate() if t.name == "scanner-device-list"]:
+        assert thread.daemon
+        thread.join(5)
+    assert len(source.threads) == 2 and threading.current_thread() not in source.threads
+    assert [r.levelname for r in caplog.records if "not warmed" in r.getMessage()] == ["ERROR"] * 2  # fmt: skip
+
+
+@pytest.mark.parametrize("args, warmed", [(["--demo"], 0), (["--experiment", "Exp"], 1)])  # fmt: skip
+def test_only_the_served_scanner_warms_the_list(args: list, warmed: int, monkeypatch) -> None:  # fmt: skip
+    from geecs_scanner import __main__ as entry
+
+    calls: list = []
+    fake = SimpleNamespace(warm_device_list=lambda: calls.append(1))
+    monkeypatch.setattr("sys.argv", ["geecs-scanner", *args])
+    monkeypatch.setattr(entry, "build_service", lambda **_: fake)
+    monkeypatch.setattr("geecs_scanner.web.create_app", lambda *a, **k: None)
+    monkeypatch.setattr(entry.uvicorn, "run", lambda *a, **k: None)
+    entry.main()
+    assert len(calls) == warmed

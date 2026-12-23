@@ -15,11 +15,14 @@ none for a variable that is written only (a stop, a reset).
 Metadata the files and the DB do not give (a writable's units, limits or
 options, the words a native bit reads as) and whether each device is connected
 are one batched CA read per request; a PV that does not answer costs its own
-fields alone.
+fields alone. A channel takes longer to connect than one request waits, so
+:meth:`DeviceList.warm` asks ahead of the first one.
 """
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Optional
 
@@ -34,6 +37,11 @@ from geecs_scanner.service.native_readback import (
 from geecs_scanner.service.native_settables import CtrlReader, _metadata
 from geecs_scanner.service.readback import not_live
 from geecs_scanner.service.settables import CachedDbRead, DbSettables
+
+logger = logging.getLogger(__name__)
+
+#: Reads a warm-up makes at most, and the seconds it waits after one a source did not answer.
+WARM_TRIES, WARM_PAUSE_S = 10, 5.0
 
 #: What each PV of the live read fills in, given its reading (``None``: no answer).
 _Asks = list[tuple[str, Callable[[Any], None]]]
@@ -183,6 +191,31 @@ class DeviceList:
 
     def devices(self) -> DeviceListOut:
         """Both sources' devices by name, with the live metadata, and why a part is missing."""
+        return self._read()[0]
+
+    def warm(self, *, pause: Callable[[float], None] = time.sleep) -> None:
+        """Read the list until its PVs have connected: every source read, and nothing new answering (or :data:`WARM_TRIES`)."""
+        silent: Optional[set[str]] = None
+        start = time.monotonic()
+        for tries in range(1, WARM_TRIES + 1):
+            before = silent
+            out, asked, silent = self._read()
+            if not out.complete:
+                if tries < WARM_TRIES:
+                    pause(WARM_PAUSE_S)
+            elif not silent or (before is not None and before <= silent):
+                break
+        logger.info(
+            "device list warmed in %.1f s (%d reads): %d of %d PVs did not answer%s",
+            time.monotonic() - start,
+            tries,
+            len(silent or ()),
+            asked,
+            "" if out.complete else f"; incomplete: {out.detail}",
+        )
+
+    def _read(self) -> tuple[DeviceListOut, int, set[str]]:
+        """The list, how many PVs it asked, and those that did not answer."""
         from geecs_core.pv_naming import normalize_component
         from geecs_schemas import OperatorPolicy
 
@@ -207,7 +240,8 @@ class DeviceList:
         for pv, take in asks:
             take(answers.get(pv))
         found.sort(key=lambda d: d.name.casefold())
-        return DeviceListOut(devices=found, complete=sources.complete, detail="; ".join(details))  # fmt: skip
+        out = DeviceListOut(devices=found, complete=sources.complete, detail="; ".join(details))  # fmt: skip
+        return out, len(pvs), {pv for pv, answer in answers.items() if answer is None}
 
     # ------------------------------------------------------- native devices
 
