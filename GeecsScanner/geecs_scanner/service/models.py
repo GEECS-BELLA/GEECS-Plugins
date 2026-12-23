@@ -66,8 +66,8 @@ class InterlocksOut(BaseModel):
     """The interlock server's configurations, for the form's choice (``GET /api/interlocks``).
 
     ``enabled`` false when no server is configured (the choice hidden).
-    ``state``: ``ok`` read, ``failed`` the server did not answer
-    (``detail`` says why). A switch (``POST /api/interlocks``) lasts until
+    ``state``: ``ok`` read, ``failed`` the server did not answer or serves
+    another experiment (``detail`` says which). A switch (``POST /api/interlocks``) lasts until
     the interlock server restarts, which returns it to its configured file.
     """
 
