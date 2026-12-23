@@ -156,6 +156,19 @@ def test_a_shot_missing_an_axis_file_is_none_never_a_neighbours(scan_folder):
     assert magspec.magspec_shot(scan_folder, NAME, 9) is None
 
 
+def test_a_shot_with_a_file_linked_from_outside_the_scan_is_none(scan_folder, tmp_path):
+    name = "py-magspec-interpSpec"
+    folder = scan_folder.parent.parent / "analysis" / "Scan076" / name
+    table = folder / f"Scan076_{name}_001.txt"
+    outside = table.rename(tmp_path / "outside.txt")
+    try:
+        table.symlink_to(outside)
+    except (NotImplementedError, OSError) as exc:
+        pytest.skip(f"no symlinks here: {exc}")
+    assert magspec.magspec_shot(scan_folder, NAME, 1) is None
+    assert magspec.magspec_shot(scan_folder, NAME, 2) is not None
+
+
 def test_an_output_without_axis_siblings_has_no_magspec_series(scan_folder):
     out = scan_folder.parent.parent / "analysis" / "Scan076"
     (out / "py-ebeam").mkdir()

@@ -14,6 +14,7 @@ from geecs_scanner.service.demo import (
     DemoReadback,
     DemoResolver,
     DemoSettables,
+    demo_device_list,
     demo_preflight,
 )
 from geecs_scanner.web import create_app
@@ -51,6 +52,7 @@ def service(
         readback=DemoReadback(manager),
         heartbeat_path=tmp_path / "heartbeat.json",
         presets=DemoPresets(resolver),
+        device_list=demo_device_list(),
     )
 
 

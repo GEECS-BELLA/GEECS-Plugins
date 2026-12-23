@@ -1,10 +1,10 @@
 # Control Room
 
-The Control Room is the experiment's home page and its device screens, in
-the browser. The home tells you at a glance what is running, which devices
-are not live or in alarm, and whether the machine still matches its
-baseline. From it you open the screens: dense control panels, one per area,
-where you read and set devices. It is a service of its own (port 8700 in
+The Control Room is the facility's front page and the device screens behind
+it, in the browser. The home tells you at a glance what each experiment is
+running and which devices need attention, and opens everything else: the
+scanner, the data portal, the logbook, the operator screens and a page for
+every device. It is a service of its own (port 8700 in
 the reference deployment) over Canopy and the GEECS device module, so the
 same page works from any machine that can reach it.
 
@@ -27,27 +27,53 @@ write **once** and shows the module's answer; it never retries on its own.
 The screenshots on this page are from the simulator bench, running under
 the reference deployment's experiment name.
 
-![The Control Room home](assets/control_room_01_home.jpg)
+![The home: a card per experiment, what needs attention, the shared services and the hosts](assets/control_room_01_home.png)
 
-### The strip
+- **A card per experiment**: its run as the scanner sees it (`idle`,
+  `running`, `paused`, …) with the scan and shot, its links, and how many of
+  its devices are live. The same experiments are the tabs along the top.
+- **Needs attention**: every device whose state is not `live`, or with a role
+  that reads `error`, with where it is and the cause. Below it, how many
+  devices could not be judged yet. An experiment whose devices could not be
+  read says so: it never reads as clear.
+- **Shared by every experiment**: the services all of them use, and whether
+  each is up.
+- **Systems**: whether every IOC that should be running is; **All hosts**
+  opens [the Systems tab](#the-systems-tab).
 
-The top row is the summary:
+**Go to a device, screen or page** in the header finds anything by a part of
+its name. Pages of the Control Room open in the same tab, other services in a
+new one, and the name at the top left always leads back here.
 
-| Field | What it says |
-|---|---|
-| **Run** | The scan engine's state as the scanner sees it (`idle`, `running`, `paused`, …), with the current scan and shot. `scanner not configured` when the deployment gives no scanner address. |
-| **Not live** | How many devices are not fully live. |
-| **In alarm** | How many devices have an error. |
-| **Baseline** | Shown only when a preset is marked golden. `as baseline` when every saved row matches the live value, `N differ` when some do not, `N not compared` when a row could not be read; it never says `as baseline` while a row is uncompared. |
+### An experiment's tab
 
-### Not live and In alarm
+![An experiment's tab: its operator screens, its devices by room, what needs attention and what is dormant](assets/control_room_02_experiment.png)
 
-Two lists below the strip. **Not live** is every device whose state is
-anything but `live`; **In alarm** is every device whose state or any of
-whose roles reads `error`. Each row gives the device, its family, its state,
-the cause (which roles read which word), its IOC, and the last command the
-module journaled for it. A list the module could not give reads `unknown`,
-never `none`: an empty list is a fact, an unknown one is not.
+An experiment's tab shows only its own hardware: its links, its operator
+screens, its devices by room (pick a room, or **All devices**, for the list),
+what needs attention, and the devices that are **dormant**: off on purpose,
+each with the reason and when to look again. Dormant devices are not counted.
+
+A device's name opens its page. In a list, type in the filter to narrow it by
+name, state, type or room. When the module does not answer, the registry's
+devices stay listed and their pages still open; the GEECS database devices,
+which only the module knows, are left out and the page says so.
+
+**Operator screens** are the experiment's chosen few, in the order its
+`home.yaml` lists them, then the setups and the camera panels; **Edit the list** opens that file in the configurator.
+A screen opens here, or, when it is a Canopy operator screen, in Canopy's
+viewer in a new tab; **Transport** opens the beamline rail there. An entry
+that cannot open (a screen file that does not exist, a service with no
+address) is drawn disabled with the reason.
+
+### The Systems tab
+
+Every IOC host, and whether what should run there does: what is stopped,
+restarting or running without being listed, and what has changes waiting for
+a deploy. Shown where the facility runs a check that writes the status. A
+status more than five minutes old is shown as old.
+
+### The state words
 
 The words are the module's verdicts, the same on the home and on every
 screen:
@@ -78,26 +104,14 @@ retry.
 A value changing on screen is never evidence that it is live; only the
 word is.
 
-### The launcher
+## Presets
 
-The launcher lists the experiment's screens by area, a device picker per
-family (cameras, motors, supplies, …), and links to the other services
-(Scanner, Data Portal, Logbook, Transport, Config editor). A screen opens
-here, or, when it is a Canopy operator screen, in Canopy's screen viewer in
-a new tab; **Transport** opens the beamline rail there. An entry the page cannot
-offer (a screen file that does not exist, a service the deployment has
-not configured) is drawn disabled with the reason beside it. Every device,
-picked or not, is also in the [device directory](#the-device-directory)
-below. **Setups** opens [the setups page](#the-setups-page).
-
-### Presets
-
-A preset is a saved configuration: every registered setpoint, read at the
-moment you save. The **Presets** panel lists them newest first: name, when,
+**Presets** on the experiment's tab opens them on a page of their own. A preset is a saved configuration: every registered setpoint, read at the
+moment you save. The page lists them newest first: name, when,
 by whom, its scope, and its run when it is being restored.
 
 - **Save…** opens a dialog: a name, and optionally a scope (families and
-  screens from this home). The scope says what the preset is *for*; the
+  screens of this experiment). The scope says what the preset is *for*; the
   save itself always records every registered setpoint. Nothing picked
   means everything.
 - **Diff** opens a drawer comparing the preset with live, one row per
@@ -115,50 +129,18 @@ by whom, its scope, and its run when it is being restored.
   below. Nothing differing means nothing to restore (`409`, with what the
   rows read).
 - **Golden** marks the preset as the baseline for its scope; the previous
-  golden preset of that scope loses the mark. The strip's Baseline chip
-  compares the golden presets with live every ten seconds.
+  golden preset of that scope loses the mark. The chip at the
+  top compares the golden presets with live every ten seconds: `as baseline`
+  when every saved row matches, `N differ` when some do not, `N not compared`
+  when a row could not be read (never `as baseline` then).
 
 ![A preset's diff drawer](assets/control_room_02_preset_diff.jpg)
 
 ![The restore confirm](assets/control_room_03_restore_confirm.jpg)
 
-### The device directory
-
-The **Devices** panel at the foot of the home lists every native device
-the experiment's registry knows (`native_devices.yaml` and
-`panel_devices.yaml` in the configs repo), and every GEECS database device
-the module serves, not a chosen few: the launcher above is the curated
-layer, the directory is the complete one. Devices are grouped by the page
-that draws them (camera, trace, motor, supply, sensor, live analysis, loop,
-wavefront, haso, grenouille, settables); each
-group's heading opens that kind's picker, and each device's name opens its
-page. A row gives the device's family, the module's word for it (the same
-words as the lists above), the IOC that serves it, and that IOC's
-heartbeat: `live` while the IOC's own counter advances, `stale` when it has
-stopped, `no IOC` when the device has none, `unknown` when the module has
-not answered for it. The chip in the panel's
-header counts the live devices.
-
-Type in the filter box to narrow every group at once: each word you type
-must appear in a device's name or its family (`cam`, `scope`, `test
-spectro`); a group with nothing left hides. A device whose family no page
-draws yet is listed last, under **no page yet**, without a link, so the
-directory is never silently short. When the module does not answer the
-rows stay, their words read `unknown` and the panel says why; a device in
-the registry that the module does not serve reads `not on the roster`, its
-heartbeat `unknown`. A device added to the registry appears on the next
-reload of the home.
-The LabVIEW devices served through the CA gateway are listed under
-**settables** (the database device type is their family; they have no IOC
-of their own); they are read from the module once when the home loads, so
-while the module is silent they are not listed and the panel says so.
-
-![The home with the device directory, light theme](assets/control_room_13_directory_light.png)
-
-![The home with the device directory, dark theme](assets/control_room_14_directory_dark.png)
-
 Every device page leads back: its header reads
-**Control Room › trace › cct1**, the title the home's link, the kind the
+**GEECS Undulator › trace › cct1**, the title the home's link (with the
+experiment the page acts on), the kind the
 picker's, and the device's name the page you are on.
 
 ## A screen
@@ -245,7 +227,7 @@ again to see and confirm the new version.
 
 ## The setups page
 
-**Setups** on the home's launcher opens every setup of the experiment in one
+**Setups** among the operator screens opens every setup of the experiment in one
 list: each file in the experiment's `setups/`, so a setup saved in the
 configurator appears here at once, with no screen to edit. Choose one to see
 its description, its step count and its hazard steps. Name yourself in the
@@ -276,7 +258,7 @@ A camera panel is a named set of up to eight cameras that the Control Room
 shows together, four to a row. Each experiment keeps its own panels, so one
 experiment's panels never appear in another's.
 
-**Camera panels** on the home's launcher opens the configuration page.
+**Camera panels** among the operator screens opens the configuration page.
 - **Choose a panel:** pick a saved panel from the list, or **New panel…**. A
   new panel needs a name (its file's name: letters, digits, `_`, `.` and `-`)
   and a title.
@@ -297,32 +279,6 @@ experiment's panels never appear in another's.
 
 When the deployment has no configurator configured, the page lists the
 panels but saves nothing, and says so.
-
-Panels replaced the four-camera alignment panel, and its old address,
-`/camera-wall`, opens this page. What changed from it:
-- **Cameras:** a panel shows registry cameras of the experiment, each from
-  its frame relay as the camera page has it. A relay address that is not a
-  registered, mapped camera can't be shown.
-- **Brightness:** the wall drew every camera from 0 to its full scale until
-  you moved its slider, so a weaker beam looked weaker. A panel starts on
-  **Auto**, which sets the levels from each frame, so a weaker beam can look
-  as bright as before. For a fixed scale, turn **Auto** off and set
-  **White** (tick **All cameras** to do it for every camera), and
-  **Save to panel** to open it that way for everyone.
-- **Full frame:** selecting a tile on the wall showed its 16-bit frame in
-  place, at an address of its own. In a panel, **Enlarge** (a double-click)
-  shows it, at the same levels with **Auto** off (Auto sets them anew from
-  the full frame), and has no address to link to.
-- **Colour map:** the wall had one for every tile. In a panel each camera has
-  its own; tick **All cameras** to change them together.
-- **Look and binning:** the wall was always dark, and its layout could set
-  each tile's binning. A panel follows the site's theme, and every overview
-  is binned by 2.
-- **Offline tiles:** there are none. A camera with no relay says
-  **unavailable**.
-- **Moving over:** save the old layout's cameras as a panel here, then have
-  `GEECS_CONTROL_ROOM_CAMERA_WALL` removed from the box's settings. Until
-  then the Control Room starts as before and logs that it is no longer read.
 
 ### The panel viewer
 
@@ -451,7 +407,7 @@ camera of the experiment has no controls.
 
 ## The camera page
 
-A camera's page (`/device/camera/<name>`, from the home's camera picker)
+A camera's page (`/device/camera/<name>`, from the home or the camera picker)
 shows its image with the acquisition controls, crosshairs, the analysis ROI,
 the lineouts and the histogram beside it. Its controls are every device
 page's: **Acquisition** (Stop / Start, exposure, period, gain, trigger mode)
@@ -674,8 +630,8 @@ choose **Spot field**. Nothing in these views writes to the sensor.
 
 ## The HASO page
 
-An Imagine Optic HASO has a page of its own under **haso** in the device
-directory (`/device/haso/<name>`). It opens on the **processed phase**, live.
+An Imagine Optic HASO has a page of its own under **haso**
+(`/device/haso/<name>`). It opens on the **processed phase**, live.
 
 ![The HASO page in the light theme, on a simulated sensor: the settings on the left, the numbers, the processed phase with the pupil's box, and the two lines through the chosen point](assets/control_room_50_haso_light.png)
 
@@ -715,7 +671,7 @@ place; the last map is never left up as if it were this one.
 ## The GRENOUILLE page
 
 A GRENOUILLE (a FROG that measures a laser pulse in one shot) has a page of its own
-under **grenouille** in the device directory (`/device/grenouille/<name>`): its two
+under **grenouille** (`/device/grenouille/<name>`): its two
 cameras and the pulse, retrieved from every trace as it arrives.
 
 ![The GRENOUILLE page: the two cameras' settings on the left, the numbers on top, the trace and the two small maps in the middle, the pulse in time, its spectrum and the last shots on the right](assets/control_room_52_grenouille.png)
@@ -910,17 +866,14 @@ under the rail.
 Every role, with its PV and the module's word, is still in the **Every
 role** fold under the page.
 
-The home's **Devices** directory lists the GEECS database devices under
-**settables** with the rest. It reads them from the module when the home
-loads; if the module does not answer, the directory says so and lists
-the registry's devices alone.
+The home lists the GEECS database devices with the rest.
 
 ![The motor's page, dark theme](assets/control_room_16_settables_motor_dark.png)
 
 ## The loop page
 
-A feedback loop (a stabilization) has a page of its own under **loop** in
-the device directory, laid out to fit the window without scrolling.
+A feedback loop (a stabilization) has a page of its own under **loop**,
+laid out to fit the window without scrolling.
 
 - **Across the top**: the mode (Off, Shadow, Closed) and what the loop
   says of itself: the mode it actually took, its state, the reason and
@@ -1052,6 +1005,6 @@ driving it does not stop a write from here.
 ## Where to next
 
 - Writing a new control screen: [Operator screens](screens.md).
-- Writing a YAML screen, the home's launcher, a setup or the write
+- Writing a YAML screen, the home's list of screens, a setup or the write
   policy: [Authoring screens and policy](../geecs_canopy/authoring.md).
 - Running scans: [GEECS Scanner](scanner.md).

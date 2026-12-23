@@ -5,7 +5,7 @@ and drawn by Canopy's screen runtime. This is the preferred route for a new
 operator interface over PVs; the applications (scanner, portal, logbook)
 stay FastAPI services. Canopy serves the built viewer at
 `/canopy/screens/` once the bundle is mounted (the deploy recipe does not
-mount it yet: `../GeecsCanopy/DEPLOYMENT.md`), and the Control Room's launcher
+mount it yet: `../GeecsCanopy/DEPLOYMENT.md`), and the Control Room's home
 opens it there. Screen files
 live in the configs repo, `<experiment>/screens/<name>.screen.json`.
 

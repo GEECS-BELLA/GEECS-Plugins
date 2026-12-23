@@ -1,4 +1,4 @@
-"""The home's strip against GeecsScanner's own app, in process: the fields the strip reads.
+"""The home's run state against GeecsScanner's own app, in process: the fields it reads.
 
 The scanner is built the way its own suite builds it (``DemoQueueClient`` with
 ``period=0``, a manager in memory that moves only when the test calls
@@ -12,6 +12,7 @@ imports it (the ``control-room-edges`` contract).
 from __future__ import annotations
 
 import importlib.util
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -65,12 +66,13 @@ def scanner(tmp_path: Path):
     return manager, create_scanner_app(service)
 
 
-def _strip(settings: Settings, module: ModuleClient, scanner_app) -> dict:
-    client = httpx.AsyncClient(base_url="http://scanner.test", transport=httpx.ASGITransport(app=scanner_app))  # fmt: skip
-    with TestClient(create_app(settings, module, client)) as c:
-        reply = c.get("/api/home/strip")
+def _run(settings: Settings, module: ModuleClient, scanner_app) -> dict:
+    client = httpx.AsyncClient(transport=httpx.ASGITransport(app=scanner_app))
+    here = replace(settings, scanner_url="http://scanner.test")
+    with TestClient(create_app(here, module, client)) as c:
+        reply = c.get("/api/state")
     assert reply.status_code == 200, reply.text
-    return reply.json()
+    return reply.json()["experiments"][0]["run"]
 
 
 def _scanner_status(scanner_app) -> dict:
@@ -79,23 +81,23 @@ def _scanner_status(scanner_app) -> dict:
 
 
 def test_an_idle_manager_is_the_scanners_idle_word(settings: Settings, module: ModuleClient, scanner) -> None:  # fmt: skip
-    """The strip relays the scanner's run word and kit state (idle is grey on both)."""
+    """The home relays the scanner's run word and kit state (idle is grey on both)."""
     _, app = scanner
-    s = _strip(settings, module, app)
+    s = _run(settings, module, app)
     status = _scanner_status(app)
     assert (status["run_word"], status["run_kit"]) == ("idle", "unknown")
-    assert (s["scanner"], s["run"], s["kit"]) == ("ok", status["run_word"], status["run_kit"])  # fmt: skip
+    assert (s["ok"], s["word"], s["kit"]) == (True, status["run_word"], status["run_kit"])  # fmt: skip
     assert s["shots_done"] == 0
 
 
-def test_a_running_scan_fills_the_strip(settings: Settings, module: ModuleClient, scanner) -> None:  # fmt: skip
+def test_a_running_scan_fills_the_run(settings: Settings, module: ModuleClient, scanner) -> None:  # fmt: skip
     manager, app = scanner
     assert manager.submit_plan("count", kwargs={"detectors": ["U_ICT"], "num": SHOTS}).ok  # fmt: skip
     manager.step()
     manager.step()
-    s = _strip(settings, module, app)
-    assert (s["scanner"], s["run"], s["kit"]) == ("ok", "running", "running")
+    s = _run(settings, module, app)
+    assert (s["ok"], s["word"], s["kit"]) == (True, "running", "running")
     status = _scanner_status(app)
     assert (status["run_word"], status["run_kit"]) == ("running", "running")
     assert s["scan_number"] == FIRST_SCAN + 1
-    assert (s["shots_done"], s["planned_total"], s["state"]) == (2, SHOTS, "running")
+    assert (s["shots_done"], s["planned_total"]) == (2, SHOTS)

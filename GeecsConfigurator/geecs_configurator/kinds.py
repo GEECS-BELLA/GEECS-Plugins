@@ -147,7 +147,7 @@ CONSUMERS: dict[str, list[Consumer]] = {
 DRY_RUNS: dict[str, str] = {
     "trigger_profile": "the scanner's preflight with the draft inline",
     "archive_policy": "geecs-archiver onboard --dry-run --policy <draft>",
-    "setup": "none on a draft: the scanner checks a setup as committed (the page's Live panel: its diff against the readbacks, and the apply's hazard confirms)",
+    "setup": "none before a save: Validate checks the draft against the scanner's device list, and the page's Live panel the committed setup against the readbacks",
     "analysis_recipe": "the portal's validate: the recipe bound to the analysis core's registry, its stem unique in the analyzers tree",
     "himg_job": "the portal's validate: the job's stem unique in the analyzers tree",
     "scalar_job": "the portal's validate: the job's formulas parse, its stem unique in the analyzers tree",
@@ -339,8 +339,8 @@ GUIDE: dict[str, Guide] = {
     ),
     "home_layout": Guide(
         "Views",
-        "Home page",
-        "The Control Room's front page: which screens, device pages and links it shows, and in what order.",
+        "Home tab",
+        "The experiment's tab on the Control Room's home: which screens, device pages and links it shows, and in what order. The facility's front page is not set here.",
         "a screen should be easier to find.",
         ("family_file",),
     ),

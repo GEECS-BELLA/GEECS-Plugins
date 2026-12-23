@@ -14,6 +14,7 @@ import os
 from datetime import date
 from pathlib import Path
 
+import h5py
 import numpy as np
 import pandas as pd
 import pytest
@@ -285,3 +286,38 @@ def test_overlaid_columns_of_different_quantities_get_no_one_y_title(
     assert _png(
         _get(client, "tile.png", device=TABLE, strip="shots", index=1, channel=[0, 1])
     )
+
+
+def test_a_capture_stack_output_serves_each_shots_own_frame(
+    client: TestClient, camera: Path
+) -> None:
+    """One stack for the scan, short of shot 2: joined on its source camera's stamps."""
+    pytest.importorskip("scan_analysis")
+    from geecs_analysis.measurement import Measurement
+    from geecs_analysis.registry import AnalysisImage
+    from geecs_data_utils.frames import Frame
+    from geecs_data_utils.io.scan_stack import FRAMES_DATASET, ShotRef
+    from geecs_data_utils.scan_info import LABVIEW_EPOCH_OFFSET
+    from scan_analysis.core_sink import AnalysisImageStack
+
+    stamps = 1_790_000_000.0 + np.arange(4)
+    source = camera / CAM / f"{CAM}.h5"
+    with h5py.File(source, "w") as f:
+        f[FRAMES_DATASET] = np.zeros((4, 4, 6), dtype=np.uint16)
+        f["/entry/instrument/NDAttributes/acq_timestamp"] = stamps
+    analysis = camera.parent.parent / "analysis"
+    table = pd.read_csv(analysis / "s1.txt", sep="\t")
+    table[f"{CAM} acq_timestamp"] = stamps + LABVIEW_EPOCH_OFFSET
+    table.to_csv(analysis / "s1.txt", sep="\t", index=False)
+    stack = AnalysisImageStack(analysis / "Scan001" / "Diag-recon")
+    for shot in (1, 3, 4):
+        frame = Frame.from_array(np.full((4, 6), 10.0 * shot))
+        stack.add(
+            Measurement({}, frame), AnalysisImage("-r"), ShotRef(source, shot - 1)
+        )
+    stack.close()
+    query = {"device": "analysis:Diag-recon", "strip": "shots"}
+    levels = _get(client, "levels", **query).json()
+    assert (levels["zmin"], levels["zmax"], levels["tiles"]) == (10.0, 40.0, 3)
+    assert _png(_get(client, "tile.png", index=3, **query))
+    assert _get(client, "tile.png", index=2, **query).status_code == 404

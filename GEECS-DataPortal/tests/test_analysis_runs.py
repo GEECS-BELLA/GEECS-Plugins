@@ -113,6 +113,7 @@ def _counts(**given: int) -> dict:
         (
             "units_failed",
             "shots_load_failed",
+            "sibling_outputs_absent",
             "nan_values",
             "product_write_failures",
             "scalar_write_failures",

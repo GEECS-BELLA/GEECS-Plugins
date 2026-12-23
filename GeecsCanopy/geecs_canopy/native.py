@@ -28,6 +28,7 @@ from geecs_schemas import (
     load_families,
     role_pv,
     role_places,
+    writable_roles,
 )
 
 
@@ -147,11 +148,9 @@ class NativeSource:
                 raise SourceError(f"{name}: the {template} family needs axes")
         actions = panel.allowed_actions(family) if panel else list(family.actions)
         ioc = panel.ioc if panel is not None else None
-        # those of the available actions, else every writable role
-        writable = {r for a in actions for r in family.actions[a].roles} if family.actions else {r.name for r in roles if r.writable}  # fmt: skip
         return Resolved(
             name, template, prefix, tuple(axes), tuple(roles), tuple(actions), ioc,
-            frozenset(writable),
+            writable_roles(family, panel),
         )  # fmt: skip
 
 

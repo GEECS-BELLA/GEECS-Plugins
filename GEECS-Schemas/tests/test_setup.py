@@ -410,6 +410,26 @@ def test_a_bare_axis_names_the_axiss_setpoint_never_a_shared_one() -> None:
     assert split_step_variable("y.gain", axes=["x", "y"], roles=roles) == ("gain", "y")
 
 
+def test_a_set_by_a_settables_readback_writes_its_setpoint() -> None:
+    from geecs_schemas import set_role
+
+    def written(family: str, name: str, axis: str | None = None) -> str:
+        listed = load_families()[family]
+        return set_role(listed.role(name), axis, listed.roles).name
+
+    assert written("easydriver", "current") == "current_sp"
+    assert written("easydriver", "current_sp") == "current_sp"
+    assert written("easydriver", "output") == "output"  # a request, no setpoint
+    # a setpoint reads it back, with no set tolerance: no settable
+    assert written("live_frog", "iterations_taken") == "iterations_taken"
+    assert written("motor_record", "rbv", "m1") == "rbv"  # a set names the axis
+    supply = load_families()["easydriver"]
+    setpoint = supply.role("current_sp")
+    twin = setpoint.model_copy(update={"name": "other_sp"})
+    current = supply.role("current")
+    assert set_role(current, None, [*supply.roles, twin]) is current  # two: neither
+
+
 def test_a_steps_role_is_matched_exactly_then_ignoring_case() -> None:
     from geecs_schemas import load_families, step_role
 

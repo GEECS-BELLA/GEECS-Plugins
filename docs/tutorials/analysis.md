@@ -89,7 +89,10 @@ Things to check in the preview:
   device box. The device stays a plain name of your own: it names the
   columns and the folder the run writes. A shot that analysis did not write
   is skipped, so run (or rerun) the recipe after that analysis has finished
-  writing its files.
+  writing its files. Such an input can be joined too: every `input.siblings`
+  entry is then an `analysis:` name as well. The FROG and spectrometer
+  recipes write such tables: a `frog_spectral_phase` recipe reads
+  `analysis:<output>-spectrum`.
 
 ## 3. Run it on the scan
 

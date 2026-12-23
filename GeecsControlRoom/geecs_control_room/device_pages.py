@@ -99,11 +99,10 @@ NOT_ON_ROSTER = "not on the roster"
 
 @dataclass(frozen=True)
 class Catalogue:
-    """The registry's devices (``name``, ``family``, ``kind``), the files' problems, and whether the files could be read at all."""
+    """The registry's devices (``name``, ``family``, ``kind``) and the files' problems."""
 
     rows: list[dict[str, Any]]
     problem: Optional[str] = None
-    unreadable: bool = False
 
 
 def catalogue(settings: Settings) -> Catalogue:
@@ -116,7 +115,7 @@ def catalogue(settings: Settings) -> Catalogue:
     try:
         panel, native = registry(settings.experiment_dir)
     except (ValidationError, yaml.YAMLError, OSError) as exc:
-        return Catalogue([], str(exc), unreadable=True)
+        return Catalogue([], str(exc))
     families = load_families()
     rows, problems = [], []
     for name in sorted({*native.devices, *panel.devices}):

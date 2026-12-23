@@ -2,7 +2,7 @@
 
 ::
 
-    GET  /health                 {ok, service, experiment, config_dir, active}
+    GET  /health                 {ok, service, experiment, config_dir, active, tasks_at_once}
     GET  /api/groups             the configs tree's loadable groups
     POST /api/plan               {day, group, scans?, redo?, analyzers?, from_scan?, experiment?}
                                  -> what a job would run
@@ -41,7 +41,9 @@ __all__ = ["STOP_SECONDS", "JobRequest", "WatchRequest", "create_worker_app"]
 #: How long a shutdown waits for the running task to finish (seconds).  The
 #: job thread is a daemon: a task still running after this is abandoned
 #: mid-run when the process exits, and its claim goes stale for a later job
-#: to take over.  The unit's ``TimeoutStopSec`` sits above it.
+#: to take over; a task in a process of its own is ended and put back in the
+#: queue (up to ``2 * END_SECONDS`` more).  The unit's ``TimeoutStopSec``
+#: sits above the sum.
 STOP_SECONDS = 45.0
 
 
@@ -146,6 +148,7 @@ def _info_routes(app: FastAPI, worker: Worker) -> None:
             "experiment": worker.default_experiment,
             "config_dir": str(worker.config_dir),
             "active": sum(1 for j in worker.jobs() if j.state in ("queued", "running")),
+            "tasks_at_once": worker.tasks_at_once,
         }
 
     @app.get("/api/groups")

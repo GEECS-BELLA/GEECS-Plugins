@@ -84,13 +84,15 @@ def test_the_setup_page_carries_capture_the_live_panel_and_the_dialog(root: Path
     with TestClient(create_app(Settings(configs_root=root, experiment="Bench", scanner_url="http://scanner.test"))) as c:  # fmt: skip
         page = c.get("/?experiment=Bench&kind=setup&id=low_power.yaml").text
         assert all(f'id="{i}"' in page for i in ("drw-capture", "live-diff", "operator"))  # fmt: skip
+        assert page.index("/static/setup-devices.js") < page.index("/static/configurator.js")  # fmt: skip
         assert "/static/setups.js" in page and c.get("/static/setups.js").status_code == 200  # fmt: skip
         # capture saves through the commit path: off here, so the button says why
         assert 'disabled title="Capture is off here: the commit path is not configured"' in page  # fmt: skip
     with TestClient(create_app(Settings(configs_root=root, experiment="Bench"))) as c:
         page = c.get("/?experiment=Bench&kind=setup&id=low_power.yaml").text
         assert 'data-state="denied"' in page and 'id="live-diff"' not in page
-        assert "setups.js" not in c.get("/?experiment=Bench&kind=preset").text
+        other = c.get("/?experiment=Bench&kind=preset").text
+        assert "setups.js" not in other and "setup-devices.js" not in other
 
 
 def test_cors_answers_the_configured_surfaces_only(client: TestClient) -> None:
@@ -198,4 +200,4 @@ def test_a_served_document_with_a_yaml_timestamp_diffs_empty_and_validates_as_th
     d = client.post(f"/api/diff/setup/{doc_id}?experiment=Bench", json={"document": served["document"]}).json()  # fmt: skip
     assert (d["changes"], d["tier"]) == ([], None)
     report = client.post("/api/validate/setup", json={"document": served["document"], "id": doc_id}).json()  # fmt: skip
-    assert report == {"ok": True, "errors": []}
+    assert (report["ok"], report["errors"]) == (True, [])

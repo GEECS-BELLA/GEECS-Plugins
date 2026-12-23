@@ -1,6 +1,6 @@
-"""Setups on the surface: capture from live readbacks and the diff against them, both read-only.
+"""Setups on the surface: capture from live readbacks, the diff against them and the device list, all read-only.
 
-Both are the scanner's, reached over HTTP (``apply.ScannerClient``);
+All are the scanner's, reached over HTTP (``apply.ScannerClient``);
 this module adds no rule of its own, and applies nothing: a setup is
 applied from the Control Room's setups page, through Canopy's device
 module, which the page links to (``GEECS_CONFIGURATOR_CONTROL_ROOM_URL``).
@@ -18,6 +18,9 @@ module, which the page links to (``GEECS_CONFIGURATOR_CONTROL_ROOM_URL``).
 - **The diff is relayed**, status and body as the scanner answered it:
   ``GET /api/setups/{name}/diff``, each ``set`` step's readback, nothing
   written.
+- **The device list is relayed** the same way (``GET /api/device-list``), for
+  the page's suggestions; Validate reads it anew (:func:`check_devices`) and
+  :mod:`.setup_check` judges the draft by it.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from geecs_configurator.apply import ScannerClient
 from geecs_configurator.settings import Settings
+from geecs_configurator.setup_check import DeviceCheck, DeviceList, check_setup
 
 router = APIRouter(prefix="/api")
 
@@ -156,10 +160,30 @@ def _relay(
     return JSONResponse(out, status_code=status)
 
 
-@router.get("/settables")
-def settables(request: Request, experiment: str | None = None) -> JSONResponse:
-    """The experiment's numeric settables, the scanner's list (the capture's picker)."""
-    return _relay(_scanner(request, experiment)[1], "GET", "/api/settables")
+@router.get("/device-list")
+def device_list(request: Request, experiment: str | None = None) -> JSONResponse:
+    """The experiment's devices and their variables, the scanner's list (the step fields' and the capture's suggestions)."""
+    return _relay(_scanner(request, experiment)[1], "GET", "/api/device-list")
+
+
+def check_devices(
+    request: Request,
+    experiment: str | None,
+    document: Any,  # Any: the page's JSON, schema-valid
+) -> DeviceCheck:
+    """A schema-valid draft setup against the scanner's device list, read now; why it was not checked when the list cannot be had."""
+    try:
+        status, body = _scanner(request, experiment)[1].relay("GET", "/api/device-list")
+        if status != 200:
+            return DeviceCheck(detail=f"the scanner's device list answered {status}")
+        listed = DeviceList.model_validate(body)
+    except HTTPException as exc:
+        return DeviceCheck(detail=str(exc.detail))
+    except httpx.HTTPError as exc:
+        return DeviceCheck(detail=f"the scanner did not answer: {' '.join(str(exc).split())[:200]}")  # fmt: skip
+    except ValidationError:
+        return DeviceCheck(detail="the scanner's answer is not a device list (is it of another version?)")  # fmt: skip
+    return check_setup(Setup.model_validate(document), listed)
 
 
 @router.get("/setups/{name}/diff")

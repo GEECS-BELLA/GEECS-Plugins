@@ -38,21 +38,3 @@ def test_the_page_links_the_configurator_on_the_chosen_setup_and_the_library(
     # the edit link's template: the page puts the chosen name in the slot
     assert f'data-edit-template="http://cfg.test:8800/?experiment=Bench&amp;kind=setup&amp;id={NAME_SLOT}.yaml"' in html  # fmt: skip
     assert f'data-name-slot="{NAME_SLOT}"' in html
-
-
-def test_the_home_links_the_setups_page_with_or_without_a_launcher_file(
-    settings: Settings, module: ModuleClient
-) -> None:
-    with TestClient(create_app(settings, module), root_path="/room") as c:
-        assert 'href="/room/setups">Setups</a>' in c.get("/").text  # no home.yaml
-        folder = settings.experiment_dir
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "home.yaml").write_text("areas: [{title: HTU, screens: [beam]}]\n")
-        html = c.get("/").text
-        area = html.split(">HTU</span>", 1)[1].split("</div></div>", 1)[0]
-        assert 'href="/room/setups">Setups</a>' in area  # one area: beside its screens
-        assert html.count(">Setups</a>") == 1
-        (folder / "home.yaml").write_text("areas: [{title: A, screens: [a]}, {title: B, screens: [b]}]\n")  # fmt: skip
-        html = c.get("/").text
-        assert ">Setups</a>" in html.split(">Launcher</span>")[1].split("</header>")[0]
-        assert html.count(">Setups</a>") == 1

@@ -1,8 +1,8 @@
 """The configurator and the scanner, each against the other's real app (the scanner's demo manager).
 
 A route either side calls, renamed or reshaped, fails here in the same PR:
-the reopen, the trigger-profile dry run and the readback (configurator →
-scanner), and Save as preset (scanner → configurator). The scanner is a
+the reopen, the trigger-profile dry run, the readback and the device list
+(configurator → scanner), and Save as preset (scanner → configurator). The scanner is a
 dev-only dependency; the package never imports it.
 """
 
@@ -14,8 +14,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from geecs_configurator.app import create_app
 from geecs_configurator.apply import ScannerClient, ServiceApplier
 from geecs_configurator.log import Row
+from geecs_configurator.settings import Settings
 
 B = "?experiment=Bench"
 
@@ -24,12 +26,12 @@ B = "?experiment=Bench"
 def scanner(tmp_path: Path) -> Any:
     """The scanner's app over its demo manager, stepped by hand."""
     from geecs_scanner.service import ScannerService, StreamCache
-    from geecs_scanner.service.demo import DemoQueueClient, DemoReadback, DemoResolver, demo_preflight  # fmt: skip
+    from geecs_scanner.service.demo import DemoQueueClient, DemoReadback, DemoResolver, demo_device_list, demo_preflight  # fmt: skip
     from geecs_scanner.web import create_app as scanner_app
 
     streams = StreamCache(clock=lambda: 1_000.0)
     manager = DemoQueueClient(streams, period=0.0, user="contract")
-    service = ScannerService(manager, DemoResolver(), experiment="Demo", identity="contract", streams=streams, preflight=demo_preflight, readback=DemoReadback(manager), heartbeat_path=tmp_path / "hb.json")  # fmt: skip
+    service = ScannerService(manager, DemoResolver(), experiment="Demo", identity="contract", streams=streams, preflight=demo_preflight, readback=DemoReadback(manager), heartbeat_path=tmp_path / "hb.json", device_list=demo_device_list())  # fmt: skip
     with TestClient(scanner_app(service)) as client:
         yield client, manager
 
@@ -74,6 +76,36 @@ def test_the_readback_is_the_scanners(scanner: Any) -> None:
     assert status == 200 and "value" in body
     # the capture's word re-read keys on this flag (setups._read): renamed there, every word goes unread
     assert body["not_numeric"] is False
+
+
+def test_the_device_list_is_the_scanners(scanner: Any, root: Path) -> None:
+    """Validate and the page read the real route: a field either uses, renamed there, fails here."""
+    http, _ = scanner
+    steps = [
+        {"do": "set", "device": "U_Stage", "variable": "m1", "value": 9},
+        {"do": "set", "device": "U_S1H", "variable": "current", "value": 1.0},
+        {
+            "do": "check",
+            "device": "U_148_PLC",
+            "variable": "shutter1",
+            "expected": "of",
+        },  # fmt: skip
+        {"do": "set", "device": "U_S2H", "variable": "output_sp", "value": 1},
+        {"do": "check", "device": "U_S1H", "variable": "output", "expected": 1},
+        {"do": "check", "device": "U_S1H", "variable": "output", "expected": "on"},
+    ]
+    settings = Settings(configs_root=root, experiment="Bench", scanner_url=str(http.base_url))  # fmt: skip
+    with TestClient(create_app(settings, consumer_http=http)) as c:
+        listed = c.get(f"/api/device-list{B}").json()
+        out = c.post(f"/api/validate/setup{B}", json={"document": {"name": "s", "steps": steps}}).json()  # fmt: skip
+    assert listed == http.get("/api/device-list").json() and listed["devices"]
+    checked = out["devices"]
+    assert checked["checked"], checked["detail"]
+    assert [p["loc"] for p in checked["problems"]] == [["steps", 0, "value"], ["steps", 2, "expected"], ["steps", 4, "expected"]]  # fmt: skip
+    assert [w["loc"] for w in checked["warnings"]] == [["steps", 3, "device"]]
+    # what the page's script reads beyond the check's own fields (setup-devices.js)
+    assert {"description", "family"} <= set(listed["devices"][0])
+    assert {"alias", "label"} <= set(listed["devices"][0]["variables"][0])
 
 
 def test_save_as_preset_commits_through_the_configurators_route(committing: TestClient, origin: Path) -> None:  # fmt: skip

@@ -13,8 +13,8 @@ each gets its own bookmark: `http://<worker-host>:<port>/`.
 **Control views** watch and set devices: live PVs with a designed layout.
 They are drawn over Canopy, whose GEECS device module is the one path for
 an operator's write (policy, hazard confirm, run lock, limits, journal).
-The [Control Room](control_room.md) is the experiment's home, launcher
-and device pages; new control screens are
+The [Control Room](control_room.md) is the facility's front page and
+the device pages; new control screens are
 [Screen IR documents](screens.md) drawn by GeecsScreens in Canopy's
 viewer, the preferred route for a new operator interface. Applications
 are not being replaced by screens.
@@ -124,7 +124,7 @@ have one yet.
     ---
 
     Designed control screens (Screen IR) drawn by GeecsScreens in
-    Canopy's viewer, opened from the Control Room's launcher; the
+    Canopy's viewer, opened from the Control Room's home; the
     preferred route for a new operator interface.
 
     [:octicons-arrow-right-24: Operator screens](screens.md)
@@ -133,7 +133,7 @@ have one yet.
 
     ---
 
-    The files behind the control views: screens, the home's launcher,
+    The files behind the control views: screens, the home's list of them,
     setups behind buttons, and who may write what.
 
     [:octicons-arrow-right-24: Authoring](../geecs_canopy/authoring.md)
@@ -145,6 +145,6 @@ Interlocks page defaults to 8600, but a box that runs Canopy uses 8600
 for Canopy).
 
 The services talk to each other only through links (the Control Room's
-launcher links to the others): the portal's
+home links to the others): the portal's
 run page links to that scan in the logbook, and the portal's Plot tab can
 send a figure into the scan's log entry.

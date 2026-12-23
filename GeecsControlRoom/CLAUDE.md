@@ -1,7 +1,7 @@
 # GeecsControlRoom — Developer Context for Claude
 
-The operator surfaces over Canopy: the experiment's home, the **Control
-Room** (its launcher and presets), the **device pages** (§ "The device
+The facility's front page (the **home**) and the operator surfaces over
+Canopy: the **presets**, the **device pages** (§ "The device
 pages") and the **YAML screens renderer** — a control GUI is a screen file
 in the configs repo drawn by one renderer, never code per screen. It is
 also where operator pieces landed during development. FastAPI + Jinja on
@@ -10,7 +10,7 @@ the kit, plain JavaScript, no build step.
 New control screens are Canopy Screen IR documents (`GeecsScreens/CLAUDE.md`,
 the preferred route), drawn in Canopy's viewer. The YAML screens here (the
 control center, the steering magnets) are expected to move there; until
-each does, the screen rules below apply to them. The launcher opens both
+each does, the screen rules below apply to them. The home opens both
 formats (`home.launcher`: a YAML stem at `/screens/<name>`, a
 `.screen.json` stem at the Canopy browser URL's
 `/screens/operator.html?screen=<name>`; YAML wins on a shared stem).
@@ -23,11 +23,14 @@ geecs_control_room/
   app.py            create_app: the kit at /theme, /static, the pages, /healthz
   module_client.py  ModuleClient: GeecsCanopy's /geecs/v1 routes over HTTP (read key)
   http_pool.py      reclaiming_transport: every client's httpx transport (no orphaned pool slots)
-  home.py           the home at /: the strip (/api/home/strip, the scanner's API; /api/home/baseline,
-                    the golden presets' diff), the "Not live" and "In alarm" lists (/api/home/devices),
-                    the launcher (home.yaml), the presets (/api/home/presets and the pass-throughs
-                    /api/presets[/{id}/diff|golden|restore] to the module's preset routes), the device
-                    directory (`directory`: the registry by page kind; its `words` in /api/home/devices)
+  home.py           the home at /: this experiment's own half (`own_tab`: home.yaml's screens and links, the settings'
+                    URLs; `device_lists`, /api/home/devices: every registry and DB device with the module's word
+                    and its page kind) and /api/state, what the page draws
+  home_site.py      Site: the home file's models (facility, experiments, rooms, dormant devices, services); `load_site`
+  home_sources.py   Sources: cached reads of the scanners, other experiments' Control Rooms, health routes, the hosts' file
+  home_view.py      pure: the answers and the home file -> what the page draws
+  presets.py        the presets page at /presets: /api/home/presets, /api/home/baseline (the golden presets' diff) and the
+                    pass-throughs /api/presets[/{id}/diff|golden|restore] to the module's preset routes
   screens.py        load(): a screen file bound by resolve_screen; GET /screens/{name},
                     its image files, and the module pass-throughs (/api/devices/{name}[/put],
                     /api/actions, …/{plan}/run, …/runs/{id}[/stop])
@@ -37,7 +40,6 @@ geecs_control_room/
                     panels from its configs checkout, its cameras (registry_cameras, each with whether a relay is mapped);
                     a panel's viewer at /camera-panels/{name} (templates/camera_panel_view.html): each tile's relay or why not
                     and /camera-panels/{name}/version, the viewer's check that its panel has not changed
-                    /camera-wall, the retired four-camera wall's address, redirects (302) to /camera-panels
   device_pages.py   KINDS (kind word → family kind → template; `settables` the module's DB devices, family
                     kind None); `catalogue` the one registry join (every device with its kind word, None for
                     no page); `db_devices` the roster's DB devices; /device/{kind} the picker (the registry's
@@ -47,9 +49,9 @@ geecs_control_room/
                     trimmed to the served roles by `drawn_panel`; § "The settables page" below)
   images.py         shared CA reads for plots, traces and analysis samples
   static/hare.js    GeecsHare: Hare's WebSocket, reconnect + resubscribe
-  static/home.js    the home's live half: polls the /api/home reads (the presets and the baseline
-                    slowly), fills the device pickers, the directory's words and its filter, the presets
-                    region (save dialog, diff drawer, restore confirm, the run on the row, the golden mark)
+  static/home.js    the home's live half: draws /api/state; the tab is the address's hash (home.css: its own rules)
+  static/presets.js the presets page's live half, polled slowly: the list, save dialog, diff drawer, restore confirm,
+                    the run on the row, the golden mark, the baseline chip
   static/screen.js  the renderer's live half: the module's verdicts polled per device, each widget's page
                     (its device's GeecsDeviceSource, or its bare PV's; a deferred widget's kind fits) under
                     the ONE rail (device_rail.js) and device_writes.js (a group widget's controls and readings
@@ -61,9 +63,8 @@ geecs_control_room/
   static/camera_panels.js  the camera panels page's live half: the list, the picker, Save and Delete through the configurator's embed.js flows, Open
   static/camera_panel_view_rules.js  a viewer tile's state and words, its remembered display and mark, the crosshairs' places, the readout and snapshot words
   static/camera_panel_view.js  the viewer's live half: a relay stream and GeecsFrameViewer canvas per tile, the bar for the selected camera, enlarge, the mark, snapshots, the panel's version check
-  static/screen_rules.js, home_rules.js, directory_rules.js   the pages' rules, pure (verdict word,
-                    misfit, value shown, bounds, outcome state; the home lists' words; the
-                    directory's filter, row words and chip)
+  static/screen_rules.js, presets_rules.js   the pages' rules, pure (verdict word, misfit, value shown, bounds,
+                    outcome state; a preset's row, the baseline chip, a restore's plan)
   static/device_source.js   one device as a page reads it (entry, frame watched on first ask, meta, word,
                     its write record as `target`): the device page's GeecsDevicePage and each device a screen binds
   static/device.js, device_rules.js   the device pages' live half (roles from the module per role and
@@ -215,7 +216,7 @@ deploy/
   3 · out_of_bounds`) with Stop while it runs. A sequence is never
   scripted in a screen.
 - **The setups page lists every setup; a screen button names one.**
-  `/setups` (linked from the home's launcher) is one list of the module's
+  `/setups` (linked from the home) is one list of the module's
   setups (`/api/actions`, so a setup committed in the configurator appears
   with no file to edit), the chosen one's description, step count and
   hazard steps, Apply and the run step by step with Stop. Apply always asks
@@ -234,11 +235,7 @@ deploy/
   setup, the experiment's setups where a new one starts) are absent when
   no editor is configured.
 - **Camera panels are the configs repo's; this page picks, the configurator saves.**
-  They replaced the JSON-configured camera wall (#1669): `/camera-wall`
-  redirects here (302, its query dropped, so a rollback is not cached), and `Settings.from_env` logs a warning, never an error,
-  while `GEECS_CONTROL_ROOM_CAMERA_WALL` is still set in a unit's
-  environment (a box's leftover setting must not stop the Control Room).
-  `/camera-panels` (linked from the home's launcher) lists the experiment's
+  `/camera-panels` (linked from the home) lists the experiment's
   `camera_panels/*.yaml` (GEECS-Schemas `CameraPanel`; one that does not
   load is listed with why) and offers its cameras (`registry_cameras`, the
   same join as `catalogue`, each marked by whether `FRAME_RELAYS` maps it).
@@ -382,46 +379,57 @@ deploy/
   panel's layout; grid row tracks would leave gaps under short groups);
   otherwise the grid aligns rows. A group's `columns` lays its widgets
   side by side, row by row.
-- **Presets are the module's.** The home lists Squirrel's snapshots as the
+- **Presets are the module's.** The presets page lists Squirrel's snapshots as the
   module's `/v1/presets` gives them, saves with the header's operator and a
   scope of families and screens (the module resolves both), shows a diff
   drawer (device · role · saved · live · tolerance · word, the module's
   words), restores a device subset as a run the module synthesizes (the
   confirm dialog first; the run shown on the row as on a screen button),
-  and marks golden by name. The strip's "Baseline" chip is the golden
+  and marks golden by name. Its baseline chip is the golden
   snapshots' differing rows, polled every 10 s, "not compared" (never
   "as baseline") while a row of theirs could not be compared; hidden
   without a golden. A golden snapshot is a saved default an operator
   applies deliberately; nothing applies it silently (an IOC's autosave
   restores last values at boot: the family role's `autosaved` flag).
-- **The home sorts the module's words; it judges nothing.** "Not live" is
-  every device whose state is not `live` (a DB device's state is its
-  gateway `connected` PV, so a Disconnected LabVIEW device is listed; a live
-  one is not read in detail: its roles carry no module verdict); "In alarm" every device whose
-  state or any role's verdict is `error` (the module's word for severity
-  major or invalid, and for a tripped fault bit). The strip's run word and
-  its kit state are the scanner's own (`/api/status` `run_word`, `run_kit`),
-  so the strip and the scanner's page agree; a scanner that sends neither
-  (older, mid-deploy) falls back to the manager's `re_state`. A list the module
-  could not give reads "unknown", never "none". A row's cause is the module's evidence (heartbeat word,
-  roles by verdict). The launcher is `<experiment>/home.yaml` (GEECS-Schemas
-  `HomeLayout`); its link URLs are settings, never the file's.
-- **The launcher is curated; the directory is complete.** The home's
-  device directory is the registry (`native_devices.yaml` +
-  `panel_devices.yaml`, `device_pages.catalogue`, the pickers' join), never
-  `home.yaml`: every registry device under its page
-  kind in `KINDS` order (a kind with none hidden), a device whose family no
-  page draws last under "no page yet" without a link, and the roster's DB
-  devices under `settables` (the roster read once at page load, the only
-  rows that are the roster's; the module silent, they are left out and the
-  panel says so). Its rows are drawn by the server, so
-  the links work without script; its words (the module's state, the IOC
-  heartbeat; `not on the roster`; heartbeat `unknown` when the module gave
-  no detail, a device off the roster included, `no IOC` only when the
-  detail names none) ride the two lists' `/api/home/devices` read as
-  `words`, never a read of their own; the state word is the pickers' rule
-  (`device_pages.state_word`). The filter is client-side, every term
-  a substring of the name or the family (`directory_rules.js`).
+- **The home is the facility's front page, and the same page everywhere.**
+  What differs is data: the home file (`GEECS_CONTROL_ROOM_HOME_FILE`,
+  `examples/home-site.yaml`) names the experiments, rooms, dormant devices and
+  shared services; each experiment has its tab, showing only its own hardware.
+  This Control Room's experiment (the entry whose id is `own_id`: its GEECS
+  name in lower case) is read in process; another experiment's scanner and
+  Control Room are read over HTTP. No file, or one that does not validate:
+  this experiment alone, the reason on the page, never a failed start.
+- **The home reads and links.** Its routes are GETs; a change is made on the
+  page it opens. This service's own pages open in the same tab, every other
+  surface in a new one.
+- **The home sorts words; it judges nothing.** A device's word, colour and
+  cause are the module's (a device needs attention when its state is not
+  `live`, or a role's verdict is `error`: major or invalid severity, a tripped
+  fault bit; a live DB device is not read in detail, its roles carry no
+  verdict), a run's are the scanner's (`run_word`, `run_kit`).
+- **"Clear" needs every device judged.** A device with no value yet, or whose
+  alarms were not read, is `unsure`: said apart from what needs attention,
+  and while there is one, or the list itself is incomplete (the module has
+  not read the GEECS DB, the registry has a problem), nothing reads clear or
+  all live. A source that does
+  not answer, or answers in another shape, is said to be unread; a kept
+  device answer stands in for at most 30 s.
+- **A silent module leaves the device pages openable**: the registry's devices
+  (`device_pages.catalogue`) stay listed with their links, the GEECS DB
+  devices (the module's) are left out, and the page says so.
+- **Dormant is declared, with a reason and a review date**, counts nowhere,
+  and is flagged when the device is on after all or the date has passed.
+- **Operator screens are curated** (`<experiment>/home.yaml`, GEECS-Schemas
+  `HomeLayout`; its link URLs are settings, never the file's); **the devices
+  are complete** (the registry and the roster, never `home.yaml`).
+- **Reads are shared.** One read per source per period however many tabs
+  poll: the device read asks the module about every device.
+- **The Systems tab reads one file** (`server_ioc_status_file`; its fields:
+  `README.md`), written by the facility's own check: this service holds no ssh
+  key and runs nothing on a host. A status over 5 minutes old is shown as old
+  and nothing in it reads well.
+- **A page that can write names its experiment** beside the brand; a facility
+  may run several Control Rooms. The home names the facility there.
 - **No page is a leaf.** Every device page's topbar carries the trail after
   the brand (the brand is the home's link): the kind's picker, then the
   device (`device.html`'s `crumbs` block, inherited by every kind's
@@ -442,8 +450,7 @@ deploy/
   device and a family role (and an axis), never a PV a second time; a bare
   PV is for a DB-served device only.
 - **No facility value in code.** The experiment, the configs root and
-  Canopy's URLs are settings; the home's title is "Control Room" unless
-  `GEECS_CONTROL_ROOM_TITLE` says otherwise. The read key is a secret
+  Canopy's URLs are settings; the facility's name is the home file's. The read key is a secret
   (`/etc/geecs/control-room/secrets.env`), never a `site.env` key.
 - **The kit's rules** (`GeecsWebTheme/CLAUDE.md`): tokens, never a literal
   colour (this package's templates and static files are in
@@ -463,7 +470,7 @@ the settables body under its sensor's picture, § "The loop page"). The kind wor
 and a template in `device_pages.KINDS`, the one table; the registry join
 (`native_devices.yaml` + `panel_devices.yaml` by device name, a device's
 family from its panel entry, else its native entry) is `catalogue`, the
-pickers' and the directory's one reader. Adding a device is a registry
+pickers' and the home's one reader. Adding a device is a registry
 row; a new family of an existing family kind is its family file; a new
 family kind is a row in `KINDS` (a template only for a new data shape:
 `motor`, `supply` and `sensor` are three rows on `device.html`; a
@@ -1349,13 +1356,13 @@ security.
 | `GEECS_CONTROL_ROOM_EXPERIMENT` | the experiment (unset: `GEECS_EXPERIMENT`) |
 | `GEECS_CONTROL_ROOM_CONFIGS_ROOT` | the configs repo root (unset: `GEECS_CONFIGS_ROOT`) |
 | `GEECS_CONTROL_ROOM_CANOPY_URL` | Canopy as this process reaches it |
-| `GEECS_CONTROL_ROOM_CANOPY_BROWSER_URL` | Canopy as the browser reaches it (the front door's `/canopy`), and the base of a Screen IR launcher link (`<url>/screens/operator.html`); unset: the above |
+| `GEECS_CONTROL_ROOM_CANOPY_BROWSER_URL` | Canopy as the browser reaches it (the front door's `/canopy`), and the base of a Screen IR screen's link (`<url>/screens/operator.html`); unset: the above |
 | `GEECS_CONTROL_ROOM_READ_KEY` | the display's Canopy read key (secret) |
 | `GEECS_CONTROL_ROOM_BIND`, `_PORT` | where it listens (127.0.0.1, 8700) |
-| `GEECS_CONTROL_ROOM_TITLE` | the page title (default "Control Room") |
-| `GEECS_CONTROL_ROOM_SCANNER_URL` | the scanner as this process reaches it (the strip); unset: "not configured" |
+| `GEECS_CONTROL_ROOM_HOME_FILE` | the facility's home file (`README.md`, "The home file"), read at start; unset: the home shows this experiment alone |
+| `GEECS_CONTROL_ROOM_SCANNER_URL` | the scanner as this process reaches it (the run on the home); unset: no run state |
 | `GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL` | the scanner link as the browser reaches it; unset: the above |
-| `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL`, `_TRANSPORT_URL` | the launcher's links (browser URLs); unset: a disabled entry. The config editor's is the configurator's home: its launcher entry opens on this experiment, and the launcher's Edit layout and a screen's Edit screen open `home.yaml` and the screen's file there (`Settings.editor_url`: links only, never its API from this process; the camera panels page's browser loads its `embed.js` and saves through it, which runs on this origin and so is trusted as the setting is) |
+| `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL`, `_TRANSPORT_URL` | the home's links (browser URLs); unset: a disabled entry. The config editor's is the configurator's home: its entry opens on this experiment, and the operator screens' Edit the list and a screen's Edit screen open `home.yaml` and the screen's file there (`Settings.editor_url`: links only, never its API from this process; the camera panels page's browser loads its `embed.js` and saves through it, which runs on this origin and so is trusted as the setting is) |
 
 ## Testing
 
@@ -1363,8 +1370,8 @@ security.
 `MockTransport`; `test_images.py` drives the camera plot arrays over a fake CA.
 `test_frame_relay_client.py` exercises the browser relay client. The page scripts run under node (skipped without it; no
 npm, no jsdom): `test_hare_js.py` with a fake socket, `test_poller_js.py`
-with a fake fetch, and `test_screen_rules_js.py` / `test_home_rules_js.py` /
-`test_directory_rules_js.py` / `test_device_rules_js.py` / `test_camera_rules_js.py` / `test_trend_rules_js.py` as tables, one row per rule (`tests/_node.py` is the harness);
+with a fake fetch, and `test_screen_rules_js.py` / `test_presets_rules_js.py` /
+ `test_device_rules_js.py` / `test_camera_rules_js.py` / `test_trend_rules_js.py` as tables, one row per rule (`tests/_node.py` is the harness);
 `test_screen_rail_js.py` runs the real `device_rail.js` and `device_writes.js` over a fake screen (a widget's `confirm` note asks before any put, the pair's values and enum words, a select narrowed to a family role's choices, a bare PV's field disabled, an unsent choice going back) and the real `screen.js` over a fake page (a widget's `precision` shown as `digits`, never the record's precision the settle is judged by; the rail filling a readout's units from Hare, whose placeholder `test_screens.py` pins in the template). A rule a
 page needs goes in a `*_rules.js` file with a row here; the page script
 keeps the DOM work only.
@@ -1375,13 +1382,13 @@ at `/geecs` behind `ModuleClient`, driven through this app's routes. It pins
 the fields the pages read (a role's `role`, `axis`, `pv`, `read`, `writable`,
 `verdict`, and for the camera `label` and `locked`; the image and arrays read
 at the PVs the module names; the put envelope's `outcome`, `code`, `journalId`, `detail`; a
-journal row's fields) and the home's lists, `unread` and the directory's `words` (a camera, a
-bench scope behind an IOC heartbeat, a bench spectrometer). geecs-canopy is a
+journal row's fields) and the home's device list, `unread` and `words` (a camera, a
+bench scope, a bench spectrometer). geecs-canopy is a
 dev-only dependency; `geecs_control_room` never imports it.
 
-`test_scanner_contract.py` is the strip's: GeecsScanner's own app over its
+`test_scanner_contract.py` is the home's run state: GeecsScanner's own app over its
 demo manager (stepped by hand) behind the scanner client, driven through
-`/api/home/strip`. It pins what the strip reads of `/api/status`
+`/api/state`. It pins what the home reads of `/api/status`
 (`run_word`, `run_kit`; `connected`, `re_state` for the fallback) and `/api/progress` (`scan_number`, `shots_done`,
 `planned_total`, `state`). geecs-scanner is in the optional `contract`
 group (`poetry install --with dev,contract`): without it the test skips, and

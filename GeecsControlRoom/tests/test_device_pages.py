@@ -156,9 +156,9 @@ def test_a_silent_module_is_stale_and_the_page_asks_again(settings: Settings, fo
     )  # the picker still draws
 
 
-def test_the_home_pickers_carry_their_kind(settings: Settings, folder: Path) -> None:  # fmt: skip
+def test_the_home_opens_a_kinds_picker(settings: Settings, folder: Path) -> None:  # fmt: skip
     (folder / "home.yaml").write_text("device_pages:\n  - {title: Cameras, families: [ad_camera_chain]}\n  - {title: Mixed, families: [ad_camera_chain, motor_record]}\n")  # fmt: skip
-    assert [p.kind for p in launcher(settings).device_pages] == ["camera", None]
+    assert [(p.href, p.reason) for p in launcher(settings).device_pages] == [("device/camera", ""), ("", "no one page draws its families")]  # fmt: skip
     assert set(KINDS) == {
         "camera",
         "trace",

@@ -70,10 +70,6 @@ class ModuleClient:
         """One device: its state, heartbeat and every role with its verdict (``timeout``: the read's own)."""
         return await self.get(f"/devices/{quote(name, safe='')}", timeout=timeout)
 
-    async def journal(self, entries: int = 50) -> tuple[int, Any]:
-        """The newest journal rows, oldest first."""
-        return await self.get("/journal", entries=entries)
-
     async def put(self, name: str, body: dict[str, Any]) -> tuple[int, Any]:
         """One write, sent once: ``{role, axis?, value, operator, confirm?}``."""
         path = f"/devices/{quote(name, safe='')}/put"
@@ -86,3 +82,13 @@ class ModuleClient:
     async def aclose(self) -> None:
         """Close the connection pool."""
         await self._http.aclose()
+
+
+def gateway_problem(roster: dict[str, Any]) -> tuple[bool, str]:
+    """Whether the roster answer lacks the GEECS DB devices, and what is wrong with their source (empty: nothing)."""
+    gateway = (roster.get("sources") or {}).get("gateway") or {}
+    if not (error := gateway.get("error")):
+        return False, ""
+    if not (read_at := gateway.get("readAt")):
+        return True, f"the module has not read the GEECS DB: {error}"
+    return False, f"the module could not re-read the GEECS DB, so its devices are those of {read_at}: {error}"  # fmt: skip

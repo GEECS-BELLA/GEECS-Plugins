@@ -7,7 +7,7 @@ It does not replace the applications (scanner, portal, logbook,
 configurator, interlocks): they stay FastAPI on GeecsWebTheme. The
 Control Room's YAML screens (the control center, the steering magnets)
 are expected to move here; until each is rewritten, the Control Room
-draws it, and its home's launcher opens both formats (a YAML stem wins
+draws it, and its home opens both formats (a YAML stem wins
 over an IR stem of the same name). Operator view: the docs page
 [`docs/web_services/screens.md`](../docs/web_services/screens.md); the
 authoring commands: [AUTHORING.md](AUTHORING.md).

@@ -587,32 +587,24 @@ def test_calibration_refusals_match_the_legacy_ones(tmp_path, change, needle):
 # ------------------------------------------------------- host-facing declarations
 
 
-def test_sibling_outputs_are_declared_for_the_host():
-    from geecs_analysis.registry import SiblingOutput, measure_definition
+def test_the_per_shot_outputs_are_declared_for_the_host():
+    from geecs_analysis.registry import AnalysisImage, AnalysisTable, measure_definition
 
     definition = measure_definition(MagspecSpec(**polynomial_measure()))
-    assert [
-        (o.suffix, o.source, o.format, o.scale) for o in definition.sibling_outputs
-    ] == [
-        ("-interp", "frame", "png16", 1000.0),
-        ("-interpSpec", "spectrum", "tsv", 1.0),
-    ]
+    assert definition.analysis_images == (AnalysisImage("-interp", scale=1000.0),)
+    assert definition.analysis_tables == (AnalysisTable("-interpSpec", ("spectrum",)),)
     assert definition.per_shot_axes
     for bad in ("", "..", "a/b", "a\\b"):
         with pytest.raises(ValueError, match="one folder name"):
-            SiblingOutput(bad, "frame", "png16")
-    with pytest.raises(ValueError, match="format"):
-        SiblingOutput("-x", "frame", "jpeg")
+            AnalysisImage(bad)
+    with pytest.raises(ValueError, match="distinct extras' keys"):
+        AnalysisTable("-x", ("a",), optional_columns=("a",))
 
     class Twice(MeasureSpec):
         kind: str = "twice"
 
     with pytest.raises(ValueError, match="distinct suffixes"):
-        measure(
-            Twice,
-            ndim={2},
-            sibling_outputs=(SiblingOutput("-a", "frame", "png16"),) * 2,
-        )
+        measure(Twice, ndim={2}, analysis_images=(AnalysisImage("-a"),) * 2)
 
 
 def polynomial_measure() -> dict:

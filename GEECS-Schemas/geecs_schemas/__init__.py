@@ -65,6 +65,7 @@ from geecs_schemas.epics.panel_devices import (
     PanelDevice,
     PanelDevices,
     alias_axis_problems,
+    writable_roles,
 )
 from geecs_schemas.epics.operations import (
     OPERATOR_POLICY_FILENAME,
@@ -181,6 +182,7 @@ from geecs_schemas.setup import (
     setup_hazards,
     setup_value_matches,
     split_step_variable,
+    set_role,
     step_role,
     step_variable,
 )
@@ -303,6 +305,7 @@ __all__ = [
     "role_pv",
     "DeviceNames",
     "alias_axis_problems",
+    "writable_roles",
     "role_places",
     "REGISTRY_KIND_FAMILIES",
     "PanelDevices",
@@ -324,7 +327,7 @@ __all__ = [
     "Bound",
     "ScreenError",
     "SCREENS_DIRNAME",
-    # home_layout (the Control Room's launcher: <experiment>/home.yaml)
+    # home_layout (the Control Room home's screens and links: <experiment>/home.yaml)
     "HomeLayout",
     "Area",
     "DevicePages",
@@ -396,6 +399,7 @@ __all__ = [
     "setup_hazards",
     "setup_value_matches",
     "split_step_variable",
+    "set_role",
     "step_role",
     "step_variable",
     "WaitStep",

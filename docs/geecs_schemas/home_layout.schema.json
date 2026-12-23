@@ -31,7 +31,7 @@
     },
     "DevicePages": {
       "additionalProperties": false,
-      "description": "A device-page entry: a picker over the roster's devices of these families.",
+      "description": "A device-page entry: it opens the picker of the one page kind that draws these families, with every device of that kind.",
       "properties": {
         "title": {
           "description": "What the entry reads, e.g. 'Cameras'.",
@@ -40,7 +40,7 @@
           "type": "string"
         },
         "families": {
-          "description": "Family file names whose devices the picker lists.",
+          "description": "Family file names, all drawn by one page kind (camera, motor, ...). They choose the kind whose picker opens; they do not narrow its devices.",
           "items": {
             "pattern": "^[a-z][a-z0-9_]*$",
             "type": "string"
@@ -59,7 +59,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "The launcher: screens by area, device pages by family, the named links.",
+  "description": "An experiment's tab on the home: screens by area, device pages by family, the named links.",
   "properties": {
     "schema_version": {
       "const": 1,
@@ -79,7 +79,7 @@
     },
     "device_pages": {
       "default": [],
-      "description": "Device-page entries, each with a device picker.",
+      "description": "Device-page entries, each opening a page kind's picker.",
       "items": {
         "$ref": "#/$defs/DevicePages"
       },

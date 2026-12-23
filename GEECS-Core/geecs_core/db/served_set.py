@@ -16,7 +16,11 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from geecs_core.db.variable_types import effective_vartype, is_scalar_vartype
+from geecs_core.db.variable_types import (
+    effective_vartype,
+    enum_choices,
+    is_scalar_vartype,
+)
 
 if TYPE_CHECKING:
     from geecs_core.db.geecs_db import VariableMeta
@@ -34,6 +38,21 @@ class ServedVariable:
     def name(self) -> str:
         """The variable name as the DB spells it."""
         return self.row["name"]
+
+    @property
+    def vartype(self) -> str:
+        """The effective type as the gateway serves it: a choice beyond the CA enum's limits is a ``string``."""
+        choices = self.row.get("choices")
+        vartype = effective_vartype(self.row.get("variabletype"), choices)
+        return "string" if vartype == "choice" and enum_choices(choices) is None else vartype  # fmt: skip
+
+    @property
+    def limits(self) -> tuple[float, float] | None:
+        """The span the gateway serves as the setpoint's drive limits: a settable number's DB min and max, both set and in order."""
+        low, high = self.row.get("min"), self.row.get("max")
+        if not self.settable or self.vartype != "numeric" or low is None or high is None:  # fmt: skip
+            return None
+        return (low, high) if low < high else None
 
 
 def served_variables(

@@ -20,14 +20,15 @@ scan_analysis/
   core_scan.py                     # write-free scan preparation, grouping and execution
   core_products.py                 # write-free average/bin and summary product planning (ProductCollector streams it)
   core_workers.py                  # the worker count a run gets: recipe request, host cap (config.ini), small-run floor
-  core_sink.py                     # legacy-named HDF5/PNG product writes under analysis/ScanNNN (+ parse_output_filename, their inverse); draw_product / draw_summary; per-shot sidecar tables beside the raw file; sibling outputs (magspec -interp/-interpSpec) beside the device folder; ShotStore (a measure's per-scan HDF5 of every shot's frame + extras); analysis images (a measure's per-shot images under analysis/ScanNNN/<output><suffix>/: a PNG per shot, or one stack for a stack source — which analysis_outputs does not read yet); analysis tables (a measure's per-shot text tables there, `Scan{NNN}_<folder>_<shot>.txt`, which it does read)
+  core_sink.py                     # legacy-named HDF5/PNG product writes under analysis/ScanNNN (+ parse_output_filename, their inverse); draw_product / draw_summary; ShotStore (a measure's per-scan HDF5 of every shot's frame + extras); analysis images (a measure's per-shot images under analysis/ScanNNN/<output><suffix>/: a PNG per shot, or one stack for a stack source, which names its source camera for analysis_outputs' reader; a PNG run removes the stack an earlier run left once its first PNG is written); analysis tables (a measure's per-shot text tables there, `Scan{NNN}_<folder>_<shot>.txt`, which it reads too)
   core_preview.py                  # the portal's previews of an unsaved recipe through the run's own calls (frame; a summary's layout over a few shots)
   core_analyzer.py                 # CoreScanAnalyzer: the one analysis route behind the ScanAnalyzer contract
   recipe_record.py                 # RunRecord: the history of what ran, one JSON per run (recipe, commits, outcome, shots and files written)
   route_compare.py                 # snapshot + compare two analysis trees (one equality rule); goldens on disk
   task_queue.py                    # Task claiming, heartbeat, YAML status system (run_task: one task)
   worker/                          # the analysis worker's job runner: jobs.py (Worker, a job = a group over a
-                                   #   day's scans, run task by task through the queue; the watch). Its HTTP API
+                                   #   day's scans, run task by task through the queue; the watch), processes.py
+                                   #   (a task in its own process, and what may run beside what). Its HTTP API
                                    #   and command are GeecsAnalysisWorker's: no web code here
   config/
     loader.py                      # load_diagnostic(stem | path): one document, the config.ini root as the default tree
@@ -152,15 +153,21 @@ the portal's Images page draws them with). `source_directory` resolves the
 folder by path; `output_references` maps each row's shot to its series' file
 of that number (the announced shot on a scan-mode run, `file_numbers`), only
 when it exists — a shot the earlier run did not write is missing, never a
-neighbour's file — and an output the scan has no files of raises
+neighbour's file; an output that is one capture stack (an analysis image of
+a stack camera) maps by its source camera's stamps, never by position
+(`tests/test_analysis_stack_reader.py`) — and an output the scan has none of raises
 `OutputUnavailable`, which the analyzer reports as `no_data`. The recipe's
 `device` stays a plain name, since it names what the run writes; the schema
 refuses an `analysis:` device, an output folder equal to the input's, a
-`file_tail` (the series picks the files), a capture stack and stitched
-siblings for such an input, and a `from_scan` background, which is a
+`file_tail` (the series picks the files), `format: device_hdf5` (the
+output's own files decide), a sibling that is not an `analysis:` output too
+(or is the recipe's own), and a `from_scan` background, which is a
 device's raw frames (pinned in GEECS-Schemas' `tests/test_analysis_recipe.py`;
 the reading in `tests/test_core_analysis_input.py`). Its `{scan_dir}`
-is that output folder. The producer is another run — another pipeline's `py-*` folders, or a
+is that output folder. Its `siblings` map through `output_references` as the
+input does; one that gives no shot is stitched without, with a warning, as a
+missing device folder is, but the run is then degraded and its record names it
+(its producer may not have run yet; `tests/test_core_stitch.py`). The producer is another run — another pipeline's `py-*` folders, or a
 recipe whose measure declares analysis images (`aperture_beam`'s
 `<output>-recon/`, below) — and nothing orders the two unless a group's
 `priority` does: run before the producer, the task is `no_data`;
@@ -250,7 +257,7 @@ and MCP's display-file contract are unchanged. A summary kind that computes
 scan-level numbers (`scalar_fit`, `frog_compressor`, `focal_scan`) also gets `<stem>.json` beside its PNG
 (nonfinite as `null`; never a display file; classified `summary` by the
 `_summary_` marker). HDF5 retains the legacy dataset
-name, storage dtype and gzip level. `scan.save: false` writes nothing. A
+name, storage dtype and gzip level. `scan.save: false` writes none of it. A
 rendering failure omits only its figure and is returned as a note (and in
 `SavedProducts.failed`, which the plan's expected omissions never join); data
 and write errors propagate. Scalar persistence is independent of this sink.
@@ -277,13 +284,13 @@ free of I/O. The worker count is a throughput knob only:
 serial one at 0 ulp. Every run also counts what it did into a fresh
 `base.RunOutcome` on `analyzer.outcome` (set at the start of the core run;
 `run_analysis` resets it to `None` first, so an early return leaves none):
-units attempted, succeeded and failed, shots that failed to load, NaN
-values, product writes that did not land (`SavedProducts.failed`, a per-shot
-table, sibling output, shot store or run record), scalar writes that did not land (the
+units attempted, succeeded and failed, shots that failed to load, sibling
+analysis outputs that gave no shot, NaN values, product writes that did not land (`SavedProducts.failed`, a per-shot
+table or image, shot store or run record), scalar writes that did not land (the
 sidecar, a refused s-file merge) and fold errors. The rule a host applies
 lives beside the counts: `RunOutcome.verdict()` says `no_data` (no unit
 attempted), `failed` (none succeeded) or `done`, degraded when any of
-`DEGRADING_COUNTS` (failed units, load failures, products or scalars not
+`DEGRADING_COUNTS` (failed units, load failures, absent sibling outputs, products or scalars not
 written) is nonzero — NaN values are shown, never judged, and the
 small-scan figure gate, waterfall sort exclusions and a summary's notes
 are never counted; `report()` is the counts plus that verdict as plain
@@ -303,13 +310,13 @@ raises `RecipeError`, one asking for what the core does not do
 
 **Goldens.** `route_compare.snapshot_analysis_tree` / `compare_snapshots`
 are the one definition of "the same outputs" (HDF5 payloads and tables
-exact, PNGs by presence, scan-folder products byte for byte); a snapshot
+exact, 16-bit PNGs as pixels, other PNGs by presence); a snapshot
 is stored with `write_golden` (a `manifest.json` + one `arrays.npz` of the
 payloads and numeric table columns) and read back with `read_golden`. The
 differential tests (`tests/test_core_{analyzer,backgrounds,downramp_phase,
 frog_spectral_phase,hi_res_mag_cam,ict,magspec,stitch}.py`) run the core on
 synthetic scans and compare file lists, HDF5 payloads, s-file columns,
-sidecars, decoded sibling spectra and images and the display-file list against
+sidecars, per-shot tables and images and the display-file list against
 `tests/data/golden/<case>/` to `route_compare.GOLDEN_RTOL` (1e-6, relative
 to each array's or column's scale — cross-platform float drift between the
 macOS where they were generated and Linux CI; a ×1.0001 change still
@@ -542,13 +549,31 @@ the GeecsAnalysisWorker package's (`geecs_analysis_worker`; binds
 long-running service that batch-runs analysis groups. A **job** is one
 group over one day's scans (or a list of them), `redo` or not: when it
 starts it is expanded into the task queue's worklist (`build_worklist`,
-redo = `rerun_completed` + `rerun_failed`) and run one task at a time
+redo = `rerun_completed` + `rerun_failed`) and run task by task
 through `task_queue.run_task` — the body of `run_worklist`'s loop, so the
 claims, heartbeats and status records are the queue's own and a finished
 task (done, no_data, failed) is skipped by the next job unless it asks to
 redo (`rerun_completed` covers `no_data` too — often a typo in the job,
 which a redo after the fix must reach). A cancel stops before the next
-task. A scan is analysed only once it is settled
+task. **Several tasks at once** (`Worker(tasks_at_once=)`, default 1: one
+after another on the job thread, in this process): above 1 every task of
+the job runs in a spawned process of its own (`worker/processes.py`), never
+a reused one, so pyplot stays on one thread, a finished task's memory goes
+back whole, and a killed process is that one task's failure. `next_task`
+is the start rule: the group's priority is a barrier across scans, as it is
+at 1 (no task starts while one of a lower number waits or runs in any scan),
+so a recipe that reads another scan's output goes in a later priority than
+its writer, and equal priorities have no order across scans; a scan's tasks
+never overlap and keep their worklist order; one task at a time per service a measure names; and the running
+tasks' claims (`scan.workers` under `host_worker_cap()`, else 1) sum to no
+more than that cap, with nothing overtaking a task that waits for cores.
+The claim becomes the task's `worker_cap`. The budget is this worker's: a
+portal run on the same host is not counted. The process gets the pickled
+analyzer the job loaded, so an analyzer must pickle. When a process ends
+without a result, `task_queue.settle_task` writes the record it left: `failed`
+with the reason, or `queued` after a stop (a SIGTERM that reached the task
+with the worker's own included); a final row the task wrote itself stands.
+A scan is analysed only once it is settled
 (`geecs_data_utils.data.sfile.scan_is_settled`, read off the scanner's own
 files in the scan folder plus the s-file's existence alone, never its time
 or contents, so an analysis merge never reopens a scan, a table without its
@@ -573,7 +598,8 @@ base_directory=)` sets `ScanAnalyzer.base_directory`, which
 `_handle_scan_tag` resolves the scan under — before 2026-11-05 a worker over
 another root wrote its status there but read and wrote the configured
 share (`test_the_task_queue_runs_it_under_its_own_data_root`). Tests:
-`tests/test_worker.py` (fake analyzers through the real queue); the
+`tests/test_worker.py` (fake analyzers through the real queue) and
+`tests/test_worker_parallel.py` (the same in real processes); the
 routes' tests are `GeecsAnalysisWorker/tests/test_api.py`.
 
 ## Task Queue System (`task_queue.py`)
@@ -747,47 +773,39 @@ In practice:
   and only via `mkdir(exist_ok=True)` — no `parents=True`.
 - Analyzers write their outputs to `<date>/analysis/Scan<NNN>/...`, the
   *sibling* of `scans/Scan<NNN>/`. Never write back into the scans tree.
-  One deliberate exception (owner ruling 2026-09-26): a measure's per-shot
-  sidecar table — the FROG `*_retrieved_lineouts.tsv` — is written beside
-  the shot's raw file (`core_sink.write_shot_table`), where the legacy
-  analyzer wrote it and follow-on analyzers read it through a recipe
-  input's `folder`. It creates no directory. Moving derived artifacts
-  under `analysis/` is a separate, undecided design question; reading them
-  from there is not (an `analysis:<folder>` input, above). The second exception (the HASO arc brief the
-  owner approved 2026-09-28): the `himg_to_stack` job writes
+  A measure's per-shot products are declared at registration in three kinds:
+  - `analysis_tables` (the FROG `-spectrum` / `-temporal`, magspec's
+    `-interpSpec`, `magspec_columns`' `-energy_per_column`): one text file
+    per shot in `analysis/ScanNNN/<output name><suffix>/`, **whatever `save`
+    says**;
+  - `analysis_images` (`aperture_beam`'s `-recon`, magspec's `-interp`,
+    aC/MeV): there too, only when the recipe saves;
+  - `shot_store` (`haso`'s `"wavefront"`): one HDF5 per scan and recipe
+    (`core_sink.ShotStore`, `<device>_wavefront.h5` in the analyzer
+    directory: `shots`, `frame` (N, …) float32, `extras/<key>`; written as
+    `.part`, renamed at the end of a clean run, discarded on a store error
+    without losing the run's scalars), only when it saves.
+
+  All are for single-shot units of a per-shot run, a failed write is counted
+  and the run keeps its scalars, and a follow-on recipe reads the tables and
+  images through an `analysis:<folder>` input (above). Scans analysed before
+  these moved here keep the old files in `scans/` (`*_retrieved_lineouts.tsv`
+  and `*_energy_per_column.tsv` beside the frames, `<output>-interp` /
+  `-interpSpec` folders); nothing writes them now, and no
+  reader falls back to them
+  (`tests/test_core_per_shot_tables.py`).
+  Two exceptions write in `scans/`, both on how raw `.himg` data is stored.
+  The `himg_to_stack` job writes
   the device's capture stack `<device>/<device>.h5` beside the `.himg`
   sources — the one place every stack reader looks, by the file-plugin
   contract — through `geecs_data_utils.io.himg_stack` (temp file, verify,
-  rename; no directory; the sources untouched). The HASO measure's own
-  per-shot products take the other road: a measure registered with
-  `shot_store="wavefront"` gets one HDF5 per scan and recipe **under the
-  analysis tree** (`core_sink.ShotStore`, `<device>_wavefront.h5` in the
-  analyzer directory: `shots`, `frame` (N, …) float32, `extras/<key>`;
-  written as `.part`, renamed at the end of a clean run, discarded on a
-  store error without losing the run's scalars; honours `save`; single-shot
-  units only). Nothing is written beside the `.himg` files.  The
+  rename; no directory; the sources untouched). The
   compaction kinds (`himg_compact` / `himg_restore`, 1.45.0) are the one
   place analysis-side code DELETES or REWRITES files — the `.himg` sources
   of a converted device folder, verify-first, guarded in data-utils, behind
   the portal's typed confirmation — and they still create no directory and
   touch nothing outside that one device folder (pinned in
   `GEECS-Data-Utils/tests/test_himg_compact.py` and `tests/test_himg_kinds.py`).
-  The third exception (#1039 rulings): a measure's **sibling outputs**
-  (`@measure(sibling_outputs=...)`; magspec's `-interp` 16-bit PNG, the
-  frame × 1000, and `-interpSpec` TSV) are written per shot of a per-shot run
-  into `scans/ScanNNN/<output_name><suffix>/<raw stem>.png|.tsv` by
-  `core_sink.write_sibling_outputs`, byte for byte the legacy analyzer's
-  per-shot files (a capture-stack frame gets the shot-number stem — the
-  announced shot in scan mode, `core_source.file_numbers`, as data-utils maps
-  it back; the FROG sidecar too — where legacy overwrote one file named by
-  the stack), whatever `save` says: the scan folder must exist and the suffix
-  folder is the one directory created (`mkdir(exist_ok=True)`). A failed
-  write is logged and the run keeps its scalars. A per-bin run writes
-  none, even for a bin of one loaded shot (the legacy per-bin path had no
-  file to name them by). The raw
-  stem keeps old and new data readable by one stitcher; on a
-  timestamp-named scan the join rests on data-utils' stem-agnostic
-  listing fallback (`core_source._sibling_references`).
 
 Do not treat a missing entire scan folder as `no_data`. `no_data` means the
 scan exists but a specific device/analyzer has no usable data. If the scan

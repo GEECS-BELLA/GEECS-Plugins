@@ -9,7 +9,6 @@ falls back to a name.
 
 from __future__ import annotations
 
-import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -31,7 +30,7 @@ class SettingsError(ValueError):
 
 @dataclass(frozen=True)
 class Settings:
-    """What the process needs: where Canopy is, which experiment, which configs, the page title."""
+    """What the process needs: where Canopy is, which experiment, which configs."""
 
     experiment: str
     configs_root: Path
@@ -39,7 +38,6 @@ class Settings:
     read_key: str
     #: Canopy as the browser reaches it (the front door's ``/canopy``); default ``canopy_url``.
     canopy_browser_url: str = ""
-    title: str = "Control Room"
     bind: str = "127.0.0.1"
     port: int = 8700
     #: The scanner as this process reaches it (the home's run state); empty: not configured.
@@ -48,6 +46,8 @@ class Settings:
     links: Mapping[str, str] = field(default_factory=dict)
 
     frame_relays: Mapping[str, str] = field(default_factory=dict)
+    #: The facility's home file (``home_site``); none: the home shows this experiment alone.
+    home_file: Path | None = None
 
     @property
     def experiment_dir(self) -> Path:
@@ -110,24 +110,18 @@ class Settings:
                     f"Could not read GEECS_CONTROL_ROOM_FRAME_RELAYS file {relay_file!r} as a camera-to-HTTP-URL map"
                 ) from exc
             frame_relays = {name: str(url) for name, url in urls.items()}
-        if wall := env.get(_P + "CAMERA_WALL"):
-            logging.getLogger(__name__).warning(
-                "%sCAMERA_WALL is no longer read: the camera wall became Camera panels "
-                "(/camera-panels, saved per experiment in the configs repository); "
-                "save the cameras of %s as a panel, then unset it",
-                _P,
-                wall,
-            )
         return cls(
             experiment=need("EXPERIMENT", "GEECS_EXPERIMENT"),
             configs_root=Path(need("CONFIGS_ROOT", "GEECS_CONFIGS_ROOT")),
             canopy_url=need("CANOPY_URL").rstrip("/"),
             read_key=need("READ_KEY"),
             canopy_browser_url=env.get(_P + "CANOPY_BROWSER_URL", "").strip(),
-            title=env.get(_P + "TITLE", "").strip() or "Control Room",
             bind=env.get(_P + "BIND", "").strip() or "127.0.0.1",
             port=int(port),
             scanner_url=env.get(_P + "SCANNER_URL", "").strip().rstrip("/"),
             links=links,
             frame_relays=frame_relays,
+            home_file=Path(home)
+            if (home := env.get(_P + "HOME_FILE", "").strip())
+            else None,  # fmt: skip
         )

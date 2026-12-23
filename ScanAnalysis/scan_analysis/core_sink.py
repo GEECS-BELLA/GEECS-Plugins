@@ -1,25 +1,16 @@
 """Save core scan products under the sibling analysis tree, using the legacy file names.
 
-Two exceptions to "under the analysis tree": a measure's per-shot sidecar
-table (the FROG retrieval's lineouts) is written beside the shot's raw file,
-where the legacy analyzer wrote it and where follow-on analyzers read it
-(a recipe input's ``folder``). It never creates a directory. And a measure's
-*sibling outputs* (the magspec ``-interp`` image and ``-interpSpec``
-spectrum, a stitcher's input) are written per shot into
-``<output name><suffix>/`` folders beside the device's raw folder in the
-scan folder, named by the raw file's stem, as the legacy analyzer wrote
-them: the suffix folder is the one directory created, never the scan folder.
-
-A measure's *analysis images* (the ``aperture_beam`` reconstruction) go
-under the analysis tree too, in the raw data's format: one 16-bit PNG per
+Nothing here writes under ``scans/``. A measure's *analysis images* (the
+``aperture_beam`` reconstruction) are in the raw data's format: one 16-bit PNG per
 shot named as every per-shot analysis output is
 (``analysis/ScanNNN/<folder>/Scan{NNN}_<folder>_<shot>.png``) when the
 device saved files, one capture stack (``<folder>/<folder>.h5``, the source
-frames' stamps kept) when it saved a stack.
+frames' stamps kept) when it saved a stack. Its *analysis tables* (the FROG
+lineouts, the spectrometers' energies) are one text file per shot, named
+the same way, written whatever ``save`` says.
 
 A measure's *shot store* (:class:`ShotStore`, the ``haso`` measure's
-wavefront products) is the per-shot product that stays under the analysis
-tree: one HDF5 per scan and recipe holding every single-shot measurement's
+wavefront products) is one HDF5 per scan and recipe holding every single-shot measurement's
 frame and extras, appended as the run streams.
 """
 
@@ -36,21 +27,21 @@ from typing import Callable, Mapping
 
 import h5py
 import numpy as np
-import pandas as pd
 from geecs_data_utils.io.images import write_png16
 from geecs_data_utils.io.scan_stack import (
     ATTRIBUTES_GROUP,
     FRAMES_DATASET,
+    SOURCE_DEVICE_ATTRIBUTE,
     TIMESTAMP_SUFFIX,
     ShotRef,
     frame_stamps,
     open_stack,
+    stack_source_device,
 )
 from geecs_data_utils.scan_info import analysis_folder_for, parse_scan_folder_name
 from geecs_analysis.registry import (
     AnalysisImage,
     AnalysisTable,
-    SiblingOutput,
     SummaryOutput,
     summary_definition,
     summary_output,
@@ -475,119 +466,6 @@ def save_products(  # noqa: C901, PLR0912, PLR0915
     return SavedProducts(tuple(files), tuple(display), tuple(notes), tuple(failed))
 
 
-def _shot_location(
-    reference: Path, shot: int, file_numbers: Mapping[int, int] | None = None
-) -> tuple[Path, str]:
-    """The folder a shot's file sits in and the stem that names it.
-
-    A per-shot file ``X.png`` is its own stem. A frame of a capture stack
-    ``scans/ScanNNN/Dev/Dev.h5`` takes the legacy shot-number stem
-    ``ScanNNN_Dev_<number:03d>`` — a name data-utils' shot mapping resolves.
-    In a scan-mode run (``file_numbers`` given: the announced shots,
-    ``core_source.file_numbers``) the number is the shot's announced one, as
-    the mapping reads it back; a shot without one raises ``ValueError``
-    rather than take a name that maps to another row. Otherwise it is the
-    shot.
-    """
-    if isinstance(reference, ShotRef):
-        stack = Path(str(reference))
-        scan = stack.parent.parent.name
-        if parse_scan_folder_name(scan) is None:
-            raise ValueError(f"Stack {stack} is not under a scans/ScanNNN folder")
-        number = _file_number(shot, file_numbers)
-        return stack.parent, f"{scan}_{stack.parent.name}_{number:03d}"
-    reference = Path(reference)
-    return reference.parent, reference.stem
-
-
-def shot_table_path(
-    reference: Path,
-    shot: int,
-    name: str,
-    file_numbers: Mapping[int, int] | None = None,
-) -> Path:
-    """Where one shot's sidecar table goes: beside the shot's own file.
-
-    A per-shot file ``X.png`` gets ``X_<name>.tsv``. A frame of a capture
-    stack ``scans/ScanNNN/Dev/Dev.h5`` gets the legacy shot-number name
-    ``ScanNNN_Dev_<number:03d>_<name>.tsv`` beside the stack (the number
-    as ``_shot_location`` picks it), one file per shot — a name data-utils'
-    shot mapping resolves, so a follow-on recipe reading these tables (its
-    input ``folder``) finds them.
-    """
-    _component(name, "Sidecar name")
-    folder, stem = _shot_location(reference, shot, file_numbers)
-    return folder / f"{stem}_{name}.tsv"
-
-
-def write_sibling_outputs(
-    measurement,
-    outputs: tuple[SiblingOutput, ...],
-    reference: Path,
-    shot: int,
-    output_name: str,
-    file_numbers: Mapping[int, int] | None = None,
-    wrote: Callable[[Path], None] = _unlisted,
-) -> list[Path]:
-    """Write one shot's sibling outputs; return the files written.
-
-    Each goes to ``<scan folder>/<output_name><suffix>/<stem>.png|.tsv``,
-    the stem the shot's raw file's (``_shot_location``) — byte for byte the
-    legacy magspec writer's per-shot files (a capture-stack frame gets the
-    legacy shot-number stem; the legacy writer named every stack frame by
-    the stack's own stem, one file overwritten per shot): ``png16`` is the data times the output's scale,
-    clipped to 0..65535 and truncated to uint16; ``tsv`` is ``np.savetxt``
-    of the axis and the samples under a ``<label> [<unit>]`` header. The
-    scan folder must already exist (a missing one raises
-    ``FileNotFoundError`` and nothing is created); the suffix folder is
-    created with ``exist_ok`` and no parents. Written whatever ``save``
-    says, as the legacy analyzer did.
-    """
-    folder, stem = _shot_location(reference, shot, file_numbers)
-    scan_folder = folder.parent
-    if not scan_folder.is_dir():
-        raise FileNotFoundError(
-            f"Scan folder {scan_folder} is not visible; refusing to create "
-            "sibling output folders"
-        )
-    written = []
-    for output in outputs:
-        directory = scan_folder / _component(
-            f"{output_name}{output.suffix}", "Sibling output folder"
-        )
-        if output.source == "frame":
-            frame = measurement.frame
-        elif output.source in measurement.extras:
-            frame = measurement.extras[output.source]
-        else:
-            raise ValueError(f"The measurement has no {output.source!r} extra")
-        if output.format == "png16":
-            if frame.data.ndim != 2:
-                raise ValueError(f"{output.suffix}: a PNG is written from an image")
-            image = np.clip(frame.data * output.scale, 0, 65535).astype(np.uint16)
-            directory.mkdir(exist_ok=True)
-            path = directory / f"{stem}.png"
-            wrote(path)
-            write_png16(path, image)
-        else:
-            if frame.data.ndim != 1:
-                raise ValueError(f"{output.suffix}: a TSV is written from a trace")
-            axis = frame.axes[0]
-            directory.mkdir(exist_ok=True)
-            path = directory / f"{stem}.tsv"
-            wrote(path)
-            np.savetxt(
-                str(path),
-                np.column_stack([axis.values, frame.data]),
-                delimiter="\t",
-                header=f"{_bracket_header(axis.label, axis.unit)}\t"
-                f"{_bracket_header(frame.label, frame.unit)}",
-                comments="",
-            )
-        written.append(path)
-    return written
-
-
 def analysis_image_folder(
     spec: ScanRecipe, scan_folder: Path, image: AnalysisImage
 ) -> Path:
@@ -600,7 +478,7 @@ def analysis_image_folder(
 
 
 def _image_data(measurement, image: AnalysisImage) -> np.ndarray:
-    """The 2D data an analysis image writes, clipped and truncated to uint16."""
+    """The 2D data an analysis image writes, scaled, clipped and truncated to uint16."""
     if image.source == "frame":
         frame = measurement.frame
     elif image.source in measurement.extras:
@@ -609,7 +487,7 @@ def _image_data(measurement, image: AnalysisImage) -> np.ndarray:
         raise ValueError(f"The measurement has no {image.source!r} extra")
     if frame.data.ndim != 2:
         raise ValueError(f"{image.suffix}: an analysis image is written from an image")
-    return np.clip(frame.data, 0, 65535).astype(np.uint16)
+    return np.clip(frame.data * image.scale, 0, 65535).astype(np.uint16)
 
 
 def _file_number(shot: int, file_numbers: Mapping[int, int] | None) -> int:
@@ -622,6 +500,14 @@ def _file_number(shot: int, file_numbers: Mapping[int, int] | None) -> int:
             "would not map back to it"
         )
     return file_numbers[shot]
+
+
+def _analysis_scan_number(folder: Path) -> int:
+    """The scan of an output *folder*, refused unless it is in ``analysis/ScanNNN``."""
+    scan = parse_scan_folder_name(folder.parent.name)
+    if scan is None or folder.parent.parent.name != "analysis":
+        raise ValueError(f"{folder} is not under an analysis/ScanNNN folder")
+    return scan
 
 
 def write_analysis_image(
@@ -637,9 +523,7 @@ def write_analysis_image(
     ``folder`` is :func:`analysis_image_folder`'s; it is created under the
     scan's analysis folder (never under ``scans/``).
     """
-    scan = parse_scan_folder_name(folder.parent.name)
-    if scan is None:
-        raise ValueError(f"{folder} is not under an analysis/ScanNNN folder")
+    scan = _analysis_scan_number(folder)
     data = _image_data(measurement, image)
     number = _file_number(shot, file_numbers)
     folder.mkdir(parents=True, exist_ok=True)
@@ -647,6 +531,16 @@ def write_analysis_image(
     wrote(path)
     write_png16(path, data)
     return path
+
+
+def remove_analysis_stack(folder: Path) -> None:
+    """Remove the stack an earlier run left in an analysis image's *folder*, if any.
+
+    A run writing per-shot images calls this once its first one is written:
+    the reader prefers ``<folder>/<folder>.h5``, so an old stack would hide them.
+    ``folder`` is :func:`analysis_image_folder`'s; no other file is touched.
+    """
+    _destination(folder, f"{folder.name}.h5").unlink(missing_ok=True)
 
 
 def analysis_table_folder(
@@ -665,7 +559,7 @@ def _bracket_header(label: str, unit: str) -> str:
 
     The form data-utils' ``shot_traces.column_name`` reads back without
     ambiguity (a ``label_unit`` header splits at the label's own last
-    underscore). The legacy sidecar keeps its ``time_fs`` form by contract.
+    underscore).
     """
     return f"{label.replace(chr(9), ' ')} [{unit}]"
 
@@ -681,15 +575,19 @@ def write_analysis_table(
     """Write one shot's analysis table as ``<folder>/Scan{NNN}_<folder>_<shot:03d>.txt``.
 
     A header line, then tab-separated rows: the columns' shared axis, then
-    each column (``undefined_below`` applied). ``folder`` is
+    each column (``undefined_below`` applied), then each optional column the
+    measurement carries. A column is headed by its label, or its key when it
+    has none. ``folder`` is
     :func:`analysis_table_folder`'s; it is created under the scan's
     analysis folder (never under ``scans/``).
     """
-    scan = parse_scan_folder_name(folder.parent.name)
-    if scan is None:
-        raise ValueError(f"{folder} is not under an analysis/ScanNNN folder")
+    scan = _analysis_scan_number(folder)
+    keys = (
+        *table.columns,
+        *(key for key in table.optional_columns if key in measurement.extras),
+    )
     frames = []
-    for key in table.columns:
+    for key in keys:
         frame = measurement.extras.get(key)
         if frame is None or frame.data.ndim != 1:
             raise ValueError(f"{table.suffix}: the measurement has no 1D {key!r} extra")
@@ -697,9 +595,7 @@ def write_analysis_table(
     axis = frames[0].axes[0]
     if any(not np.array_equal(f.axes[0].values, axis.values) for f in frames[1:]):
         raise ValueError(f"{table.suffix}: the table's columns do not share one axis")
-    columns = {
-        key: np.asarray(f.data, dtype=float) for key, f in zip(table.columns, frames)
-    }
+    columns = {key: np.asarray(f.data, dtype=float) for key, f in zip(keys, frames)}
     for column, reference, fraction in table.undefined_below:
         ref = measurement.extras.get(reference)
         if ref is None or ref.data.shape != columns[column].shape:
@@ -712,7 +608,8 @@ def write_analysis_table(
         )
         columns[column] = np.where(level >= floor, columns[column], np.nan)
     header = [_bracket_header(axis.label or "x", axis.unit)] + [
-        _bracket_header(key, frame.unit) for key, frame in zip(table.columns, frames)
+        _bracket_header(frame.label or key, frame.unit)
+        for key, frame in zip(keys, frames)
     ]
     data = np.column_stack([np.asarray(axis.values, dtype=float), *columns.values()])
     number = _file_number(shot, file_numbers)
@@ -734,13 +631,15 @@ class AnalysisImageStack:
     the source stack's frame, so each frame keeps the raw frame's join key.
     Marked ``finalized`` on close, written as ``.part`` (created
     exclusively) and renamed into place by :meth:`close`; a run that writes
-    nothing leaves no file. (The analysis-output reader,
-    ``geecs_data_utils.io.analysis_outputs``, lists per-shot files only: it
-    does not read such a stack yet.)
+    nothing leaves no file. The root attribute ``SOURCE_DEVICE_ATTRIBUTE``
+    names the device folder the stamps are from (the source stack's own when
+    that is an analysis stack too): the analysis-output reader
+    (``geecs_data_utils.io.analysis_outputs``) joins the frames to shots by it.
     """
 
     def __init__(self, folder: Path) -> None:
         self.folder = Path(folder)
+        _analysis_scan_number(self.folder)
         self.path = _destination(self.folder, f"{self.folder.name}.h5")
         self.part = self.path.with_name(self.path.name + ".part")
         self.stamp_name = (
@@ -748,6 +647,7 @@ class AnalysisImageStack:
         )
         self._handle = None
         self._stamps: dict[str, np.ndarray] = {}
+        self._source_device = ""
         self.count = 0
 
     def _source_stamp(self, reference: ShotRef) -> float:
@@ -755,6 +655,7 @@ class AnalysisImageStack:
         if key not in self._stamps:
             with open_stack(Path(key)) as source:
                 stamps = frame_stamps(source)
+                self._source_device = stack_source_device(source)
             self._stamps[key] = (
                 np.asarray(stamps, dtype=float) if stamps is not None else np.array([])
             )
@@ -774,6 +675,7 @@ class AnalysisImageStack:
                     "died mid-run; remove it once nothing is running"
                 )
             self._handle = h5py.File(self.part, "w-")
+            self._handle.attrs[SOURCE_DEVICE_ATTRIBUTE] = self._source_device
             self._handle.create_dataset(
                 FRAMES_DATASET,
                 shape=(0, *data.shape),
@@ -818,57 +720,3 @@ class AnalysisImageStack:
             raise
         self.part.unlink(missing_ok=True)
         return None
-
-
-def write_shot_table(
-    measurement,
-    reference: Path,
-    shot: int,
-    name: str,
-    file_numbers: Mapping[int, int] | None = None,
-    wrote: Callable[[Path], None] = _unlisted,
-) -> Path:
-    """Write a measurement's extras as one tab-separated table beside the shot.
-
-    Each distinct coordinate axis is written once, as ``<label>_<unit>``,
-    before the first extra sampled on it; each extra is a column named by
-    its key; shorter columns are padded with NaN. For the FROG retrieval this
-    is the legacy ``*_retrieved_lineouts.tsv`` layout exactly (``time_fs``,
-    ``temporal_intensity``, ``temporal_phase``, ``wavelength_nm``,
-    ``spectral_intensity``, ``spectral_phase``), with any later extra on one
-    of those axes after them (``power_tw_per_j``). Extras that are not
-    traces (``retrieved_trace``, an image) are left out. The shot's
-    directory must already exist; nothing is created but the file.
-    """
-    path = shot_table_path(reference, shot, name, file_numbers)
-    if not path.parent.is_dir():
-        raise FileNotFoundError(f"Shot directory does not exist: {path.parent}")
-    columns: dict[str, np.ndarray] = {}
-    for key, frame in measurement.extras.items():
-        if frame.data.ndim != 1:
-            continue  # an image extra (the FROG's retrieved trace) is no column
-        axis = frame.axes[0]
-        axis_name = f"{axis.label}_{axis.unit}" if axis.label else f"{key}_x"
-        if axis_name not in columns:
-            columns[axis_name] = axis.values
-        elif not np.array_equal(columns[axis_name], axis.values):
-            raise ValueError(f"Extras disagree on the {axis_name} coordinates")
-        if key in columns:
-            raise ValueError(f"Extra {key} collides with an axis column")
-        columns[key] = frame.data
-    if not columns:
-        raise ValueError("The measurement has no trace extras to tabulate")
-    length = max(len(values) for values in columns.values())
-    table = pd.DataFrame(
-        {
-            key: np.pad(
-                np.asarray(values, dtype=np.float64),
-                (0, length - len(values)),
-                constant_values=np.nan,
-            )
-            for key, values in columns.items()
-        }
-    )
-    wrote(path)
-    table.to_csv(path, sep="\t", index=False)
-    return path
