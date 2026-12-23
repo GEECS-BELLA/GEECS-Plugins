@@ -183,7 +183,7 @@
     if (b.outcome === "proposed") return;  // the file is still on main
     saveBtn.disabled = true; $("#copy-delete").hidden = true;
     // the file is gone; a form edited since stays as it is (YAML exports it): drawn again, it would lose an emptied field
-    if (!editedSince(deleteSent)) form = GeecsForm.mount($("#form"), { schema: schema, value: stored, readOnly: true, help: $("#help") });
+    if (!editedSince(deleteSent)) form = GeecsForm.mount($("#form"), { help: $("#help"), schema: schema, value: stored, readOnly: true });
     else $("#result").appendChild(el("div", { class: "banner", "data-state": "stale" }, "You edited the form while it was deleted: those edits are still shown, unsaved (YAML exports them)."));
   } }));
   $("#copy").addEventListener("click", function () { copySent = form.value(); copy($("#copy-name").value); });
