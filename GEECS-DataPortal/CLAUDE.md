@@ -57,8 +57,8 @@ extending this package.
   queue behind an operator's on the same worker thread) — the server
   runs no analysis of its own.  A run writes wherever
   ScanAnalysis writes: figures/HDF5 under `analysis/ScanNNN/`, s-file
-  columns (warn-and-overwrite), and for some analyzers derived
-  subfolders inside the scan folder.  Nothing on the scans path is
+  columns (warn-and-overwrite), and, for the `.himg` jobs alone, the
+  device's raw files in the scan folder.  Nothing on the scans path is
   ever *created* by this package (repo scan-folder invariant — see
   root `CLAUDE.md`; the analyzer's own `ScanPaths(read_mode=True)`
   holds it on the run side), and every lookup the portal makes leaves

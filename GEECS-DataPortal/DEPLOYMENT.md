@@ -14,8 +14,8 @@ the data share, never creates anything on the scans path, and — only
 when started with `--processing-configs` and the `analysis` extra —
 runs a ScanAnalysis analyzer on a scan when a user clicks Run on the
 Analysis tab. That run writes what ScanAnalysis writes (figures under
-`analysis/ScanNNN/`, s-file columns, some analyzers' derived subfolders
-inside the scan folder), so **where analysis runs are enabled the share
+`analysis/ScanNNN/`, s-file columns, and for the `.himg` jobs alone the
+device's raw files in the scan folder), so **where analysis runs are enabled the share
 must be mounted read-write**; a read-only mount makes every run fail —
 or, for analyzers that swallow write errors, finish `done` with missing
 outputs. Without `--processing-configs` the portal never writes, and a

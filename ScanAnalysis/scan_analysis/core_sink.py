@@ -502,6 +502,14 @@ def _file_number(shot: int, file_numbers: Mapping[int, int] | None) -> int:
     return file_numbers[shot]
 
 
+def _analysis_scan_number(folder: Path) -> int:
+    """The scan of an output *folder*, refused unless it is in ``analysis/ScanNNN``."""
+    scan = parse_scan_folder_name(folder.parent.name)
+    if scan is None or folder.parent.parent.name != "analysis":
+        raise ValueError(f"{folder} is not under an analysis/ScanNNN folder")
+    return scan
+
+
 def write_analysis_image(
     measurement,
     image: AnalysisImage,
@@ -515,9 +523,7 @@ def write_analysis_image(
     ``folder`` is :func:`analysis_image_folder`'s; it is created under the
     scan's analysis folder (never under ``scans/``).
     """
-    scan = parse_scan_folder_name(folder.parent.name)
-    if scan is None:
-        raise ValueError(f"{folder} is not under an analysis/ScanNNN folder")
+    scan = _analysis_scan_number(folder)
     data = _image_data(measurement, image)
     number = _file_number(shot, file_numbers)
     folder.mkdir(parents=True, exist_ok=True)
@@ -575,9 +581,7 @@ def write_analysis_table(
     :func:`analysis_table_folder`'s; it is created under the scan's
     analysis folder (never under ``scans/``).
     """
-    scan = parse_scan_folder_name(folder.parent.name)
-    if scan is None:
-        raise ValueError(f"{folder} is not under an analysis/ScanNNN folder")
+    scan = _analysis_scan_number(folder)
     keys = (
         *table.columns,
         *(key for key in table.optional_columns if key in measurement.extras),
@@ -635,6 +639,7 @@ class AnalysisImageStack:
 
     def __init__(self, folder: Path) -> None:
         self.folder = Path(folder)
+        _analysis_scan_number(self.folder)
         self.path = _destination(self.folder, f"{self.folder.name}.h5")
         self.part = self.path.with_name(self.path.name + ".part")
         self.stamp_name = (

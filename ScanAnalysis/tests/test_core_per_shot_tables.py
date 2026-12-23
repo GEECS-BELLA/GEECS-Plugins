@@ -15,14 +15,15 @@ import numpy as np
 import pandas as pd
 import pytest
 from geecs_analysis.measurement import Measurement
-from geecs_analysis.registry import AnalysisTable
+from geecs_analysis.registry import AnalysisImage, AnalysisTable
 from geecs_data_utils import ScanPaths
 from geecs_data_utils.frames import Axis, Frame
 from geecs_data_utils.io.shot_traces import load_row_trace, read_text_table
 from geecs_schemas.analysis import AnalysisRecipe
 
 import scan_analysis.base as base
-from scan_analysis import core_analyzer, core_services
+from scan_analysis import core_analyzer, core_services, core_workers
+from scan_analysis import core_sink
 from scan_analysis.core_sink import write_analysis_table
 from scan_analysis.core_source import prepare_source
 
@@ -155,17 +156,27 @@ def line(folder: str, **inp) -> AnalysisRecipe:
     )
 
 
+@pytest.mark.parametrize("save", [False, True])
 @pytest.mark.parametrize("measure", TABLES)
 def test_a_run_leaves_the_scan_folder_as_acquired_and_its_tables_read_back(
-    tmp_path, analyze, measure
+    tmp_path, analyze, monkeypatch, measure, save
 ):
-    """Every table is written with ``save`` off; nothing is written into ``scans/``."""
+    """The tables are written whatever ``save`` says; nothing goes into ``scans/``.
+
+    A saving run uses two workers, but ``frog``'s, whose fake does not pickle.
+    """
     scan, recipe, tag = case(measure, tmp_path)
     acquired = listing(scan)
-    given = analyze(recipe, tag)
+    monkeypatch.setattr(core_workers, "MIN_UNITS_FOR_POOL", 1)
+    monkeypatch.setattr(core_analyzer.CoreScanAnalyzer, "worker_cap", 2)
+    workers = 2 if save and measure != "frog" else 1
+    options = recipe.scan.model_copy(update={"save": save, "workers": workers})
+    given = analyze(recipe.model_copy(update={"scan": options}), tag)
     assert listing(scan) == acquired
     analysis = scan.parent.parent / "analysis" / scan.name
-    assert {p.name for p in analysis.iterdir() if p.is_dir()} == set(TABLES[measure])
+    saved = {recipe.device, *(["TestCam-interp"] if measure == "magspec" else [])}
+    folders = set(TABLES[measure]) | (saved if save else set())
+    assert {p.name for p in analysis.iterdir() if p.is_dir()} == folders
     rows = pd.DataFrame({"Shotnumber": range(1, 7)})
     for folder, header in TABLES[measure].items():
         files = sorted((analysis / folder).iterdir())
@@ -240,3 +251,18 @@ def test_an_optional_column_is_written_when_the_measurement_has_it(tmp_path):
             Measurement({}, extras["a"], extras=held), table, folder, 1
         )
         assert read_text_table(path)[0] == ("x [px]", *(f"{key} []" for key in keys))
+
+
+@pytest.mark.parametrize("writer", ["table", "image", "stack"])
+def test_no_writer_takes_a_folder_in_the_scan(tmp_path, writer):
+    """``scans/ScanNNN`` is named as ``analysis/ScanNNN`` is, and is refused."""
+    folder = tmp_path / "scans" / "Scan001" / "D-t"
+    held = Measurement({}, Frame.from_array(np.ones((2, 2))), extras={"a": Frame.from_array(np.ones(3))})  # fmt: skip
+    with pytest.raises(ValueError, match="not under an analysis/ScanNNN folder"):
+        if writer == "table":
+            write_analysis_table(held, AnalysisTable("-t", ("a",)), folder, 1)
+        elif writer == "image":
+            core_sink.write_analysis_image(held, AnalysisImage("-t"), folder, 1)
+        else:
+            core_sink.AnalysisImageStack(folder)
+    assert not (tmp_path / "scans").exists()
