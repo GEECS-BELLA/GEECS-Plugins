@@ -61,8 +61,10 @@ from geecs_schemas.epics.family import (
 )
 from geecs_schemas.epics.panel_devices import (
     PANEL_DEVICES_FILENAME,
+    DeviceNames,
     PanelDevice,
     PanelDevices,
+    alias_axis_problems,
 )
 from geecs_schemas.epics.operations import (
     OPERATOR_POLICY_FILENAME,
@@ -298,6 +300,8 @@ __all__ = [
     "TweakHint",
     "load_families",
     "role_pv",
+    "DeviceNames",
+    "alias_axis_problems",
     "role_places",
     "REGISTRY_KIND_FAMILIES",
     "PanelDevices",

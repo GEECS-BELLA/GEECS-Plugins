@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import copy
 import sys
 import types
+from typing import Any
 
 import pytest
 from types import SimpleNamespace
 
-from geecs_schemas import NativeDevices
+from geecs_schemas import NativeDevices, PanelDevices
 
 from geecs_scanner.service.native_settables import NativeSettables, native_axes
 from geecs_scanner.service.readback import CaReadback
@@ -37,14 +39,25 @@ _IOC = {
 
 
 class _Resolver:
-    def __init__(self, doc: dict | None = None, error: Exception | None = None):
+    def __init__(
+        self,
+        doc: dict | None = None,
+        error: Exception | None = None,
+        panel: Any = None,
+    ):
         self.doc, self.error, self.reads = doc or _REGISTRY, error, 0
+        self.panel = panel  # a PanelDevices, an exception to raise, or None (no file)
 
     def resolve_native_devices(self) -> NativeDevices:
         self.reads += 1
         if self.error is not None:
             raise self.error
         return NativeDevices.model_validate(self.doc)
+
+    def resolve_panel_devices(self) -> PanelDevices:
+        if isinstance(self.panel, Exception):
+            raise self.panel
+        return self.panel or PanelDevices()
 
 
 class _Reader:
@@ -190,27 +203,44 @@ def test_native_rows_sort_with_the_db_rows() -> None:
     assert names == ["U_Hexapod:xpos", "U_Hexapod:zpos", "U_S1H:current", "U_Velmex:m1"]
 
 
-def test_a_registry_alias_lists_its_axis_first_with_the_dbs() -> None:
-    """The registry's aliases are the DB's per-instance alias for a native axis: alias-first, beside the name."""
-    doc = {
-        "schema_version": 1,
-        "devices": {
-            "U_S1H": {"kind": "setpoint_device", "settables": {"current": {}}},
-            "U_Velmex": {
-                "kind": "epics_motor",
-                "axes": ["m1"],
-                "aliases": {"m1": "Jet_X (mm)"},
-            },
-        },
-    }
+def _jet_panel() -> PanelDevices:
+    return PanelDevices.model_validate(
+        {
+            "devices": {
+                "U_Velmex": {"family": "motor_record", "aliases": {"m1": "Jet_X (mm)"}}
+            }
+        }
+    )
+
+
+def test_a_panel_alias_lists_its_axis_first_with_the_dbs() -> None:
+    """A native axis's alias is its panel row's: the DB's per-instance alias for it, alias-first, beside the name."""
     db = {"U_Hexapod": [_db_row("xpos", alias="Hexapod X"), _db_row("zpos")]}
-    items = _source(_Reader(_IOC), _Resolver(doc), db_rows=db).settables().items
+    resolver = _Resolver(panel=_jet_panel())
+    items = _source(_Reader(_IOC), resolver, db_rows=db).settables().items
     assert [(s.name, s.alias) for s in items] == [
         ("U_Hexapod:xpos", "Hexapod X"),
         ("U_Velmex:m1", "Jet_X (mm)"),
         ("U_Hexapod:zpos", ""),
         ("U_S1H:current", ""),
     ]
+
+
+def test_a_registry_alias_is_no_longer_read() -> None:
+    """The registry's transitional ``aliases`` is accepted and unread: the panel file is the one home."""
+    doc = copy.deepcopy(_REGISTRY)
+    doc["devices"]["U_Velmex"]["aliases"] = {"m1": "Old name"}
+    items = _source(_Reader(_IOC), _Resolver(doc)).settables().items
+    assert {s.name: s.alias for s in items}["U_Velmex:m1"] == ""
+
+
+def test_an_unreadable_panel_file_costs_the_aliases_not_the_list() -> None:
+    resolver = _Resolver(panel=ValueError("panel_devices.yaml is invalid"))
+    out = _source(_Reader(_IOC), resolver).settables()
+    assert {s.name: s.alias for s in out.items} == {
+        "U_S1H:current": "",
+        "U_Velmex:m1": "",
+    }
 
 
 def test_a_device_in_both_lists_once_from_the_registry_and_says_so() -> None:
