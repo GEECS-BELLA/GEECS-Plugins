@@ -254,3 +254,34 @@ def test_no_images_without_save_or_on_averaged_bins(tmp_path, monkeypatch):
     _, outcome = run_aperture(tmp_path / "b", monkeypatch, average_frames_first=True)
     assert outcome.units_failed == 0
     assert not list((tmp_path / "b").rglob("*-recon"))
+
+
+def test_a_per_shot_run_removes_the_stack_an_earlier_run_left(tmp_path, monkeypatch):
+    """The reader prefers a stack, so an old one would hide this run's images."""
+    from geecs_data_utils import ScanPaths, ScanTag
+
+    import scan_analysis.core_analyzer as core_analyzer
+
+    tag = ScanTag(year=2026, month=1, day=1, number=4, experiment="Test")
+    scan = ScanPaths.get_scan_folder_path(tag=tag, base_directory=tmp_path)
+    recon = scan.parent.parent / "analysis" / "Scan004" / "Diag-recon"
+    other = scan_folder(tmp_path / "raw")
+    stack = AnalysisImageStack(recon)
+    stack.add(measurement(7), IMAGE, ShotRef(source_stack(other, [100.0]), 0))
+    assert stack.close() == recon / "Diag-recon.h5"
+    (recon / "other.h5").write_bytes(b"not this output's stack")
+    calls = []
+    real = core_analyzer.remove_analysis_stack
+    monkeypatch.setattr(
+        core_analyzer,
+        "remove_analysis_stack",
+        lambda folder: calls.append(folder) or real(folder),
+    )
+    scan, outcome = run_aperture(tmp_path, monkeypatch)
+    assert outcome.product_write_failures == 0
+    assert calls == [recon]  # once for the run, not per shot
+    assert sorted(p.name for p in recon.iterdir()) == [
+        *(f"Scan004_Diag-recon_{shot:03d}.png" for shot in (1, 2, 3)),
+        "other.h5",
+    ]
+    assert resolve_output(scan, "analysis:Diag-recon").stack is None

@@ -332,11 +332,7 @@ def stack_parent_device(
         return None
     if analysis_outputs.is_output_name(device):
         series = _resolved_output(scan_folder, device)
-        if series is None or series.stack is None:
-            return None
-        if known(series.source):
-            return series.source
-        return tiled_schema.derived_folder_parent(series.source, known)
+        return None if series is None else series.source_camera(known)
     if Path(device).name != device:
         return None  # not a device folder of the scan
     parent = tiled_schema.derived_folder_parent(device, known)

@@ -34,14 +34,15 @@ import re
 from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from geecs_data_utils.io.scan_stack import (
-    SOURCE_DEVICE_ATTRIBUTE,
     find_stack_file,
     open_stack,
+    stack_source_device,
 )
 from geecs_data_utils.scan_info import analysis_folder_for, parse_scan_folder_name
+from geecs_data_utils.tiled_schema import derived_folder_parent
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,12 @@ class OutputSeries:
     #: The device folder whose stamps the stack's frames carry: the one the
     #: stack records, else (a stack that records none) the output folder's name.
     source: str = ""
+
+    def source_camera(self, known: Callable[[str], bool]) -> Optional[str]:
+        """The *known* device a stack's frames join on: its source, or that folder's parent."""
+        if self.stack is None or known(self.source):
+            return self.source or None
+        return derived_folder_parent(self.source, known)
 
     def shot_file(self, shot: int) -> Path:
         """The file that holds *shot* (it may not exist); a stack holds them all."""
@@ -179,7 +186,7 @@ def _stack_source(stack: Path) -> str:
     """The device folder *stack* says its frames came from, else its own folder's name."""
     try:
         with open_stack(stack) as f:
-            return str(f.attrs.get(SOURCE_DEVICE_ATTRIBUTE) or stack.parent.name)
+            return stack_source_device(f)
     except OSError as exc:
         logger.warning("cannot read %s: %s", stack, exc)
         return stack.parent.name

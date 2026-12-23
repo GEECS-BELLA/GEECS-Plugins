@@ -26,7 +26,7 @@ from geecs_data_utils.io.scan_stack import (
     read_frame,
     read_shot,
 )
-from geecs_data_utils.io.shot_images import NO_SOURCE_STAMP, stack_parent_device
+from geecs_data_utils.io.shot_images import NO_SOURCE_STAMP
 from geecs_data_utils.shot_files import StackMappingUnavailable, map_shot_files
 from geecs_data_utils.tiled_schema import announced_shots, has_acq_timestamp
 
@@ -362,7 +362,7 @@ def output_references(
     has none of raises :class:`OutputUnavailable`.
 
     An output that is one capture stack maps each shot to the frame with its
-    source camera's stamp (``shot_images.stack_parent_device``), as a device's
+    source camera's stamp (``OutputSeries.source_camera``), as a device's
     stack is mapped; without that camera's stamps in *rows* it is
     :class:`OutputUnavailable` too, never mapped by position.
     """
@@ -374,9 +374,7 @@ def output_references(
     references: dict[int, Path] = {}
     if series.stack is not None:
         columns = [str(column) for column in rows.columns]
-        camera = stack_parent_device(
-            Path(scan_folder), name, has_acq_timestamp(columns)
-        )
+        camera = series.source_camera(has_acq_timestamp(columns))
         if camera is None:
             raise OutputUnavailable(f"{name}: {NO_SOURCE_STAMP}")
         references = map_shot_files(

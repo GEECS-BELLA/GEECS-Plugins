@@ -46,6 +46,7 @@ from geecs_data_utils.io.scan_stack import (
     ShotRef,
     frame_stamps,
     open_stack,
+    stack_source_device,
 )
 from geecs_data_utils.scan_info import analysis_folder_for, parse_scan_folder_name
 from geecs_analysis.registry import (
@@ -650,6 +651,16 @@ def write_analysis_image(
     return path
 
 
+def remove_analysis_stack(folder: Path) -> None:
+    """Remove the stack an earlier run left in an analysis image's *folder*, if any.
+
+    A run writing per-shot images calls this before its first one: the
+    reader prefers ``<folder>/<folder>.h5``, so an old stack would hide them.
+    ``folder`` is :func:`analysis_image_folder`'s; no other file is touched.
+    """
+    _destination(folder, f"{folder.name}.h5").unlink(missing_ok=True)
+
+
 def analysis_table_folder(
     spec: ScanRecipe, scan_folder: Path, table: AnalysisTable
 ) -> Path:
@@ -758,9 +769,7 @@ class AnalysisImageStack:
         if key not in self._stamps:
             with open_stack(Path(key)) as source:
                 stamps = frame_stamps(source)
-                self._source_device = str(
-                    source.attrs.get(SOURCE_DEVICE_ATTRIBUTE) or Path(key).parent.name
-                )
+                self._source_device = stack_source_device(source)
             self._stamps[key] = (
                 np.asarray(stamps, dtype=float) if stamps is not None else np.array([])
             )

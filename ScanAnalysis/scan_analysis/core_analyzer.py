@@ -29,6 +29,7 @@ from scan_analysis.core_sink import (
     AnalysisImageStack,
     ShotStore,
     analysis_image_folder,
+    remove_analysis_stack,
     analysis_table_folder,
     write_analysis_image,
     write_analysis_table,
@@ -275,6 +276,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
         ):
             images = dict.fromkeys(definition.analysis_images)
         self._image_stacks = images
+        self._stacks_removed: set[AnalysisImage] = set()
         try:
             fold_error = self._stream(
                 prepared, collector, workers, pending, definition, store, record
@@ -398,7 +400,8 @@ class CoreScanAnalyzer(ScanAnalyzer):
         """Write one shot's analysis images under the analysis folder, in the raw data's format.
 
         A per-shot file gets a PNG; a frame of a capture stack is appended to
-        the image's stack. A failure is logged and counted; the run goes on
+        the image's stack. The first PNG of a run removes the stack an earlier
+        run left, which would hide it. A failure is logged and counted; the run goes on
         with its scalars (a failed stack is discarded and not retried).
         """
         images = self._image_stacks
@@ -417,10 +420,14 @@ class CoreScanAnalyzer(ScanAnalyzer):
                         images[image] = stack
                     stack.add(outcome.measurement, image, reference)
                 else:
+                    folder = analysis_image_folder(self.spec, scan_folder, image)
+                    if image not in self._stacks_removed:
+                        remove_analysis_stack(folder)
+                        self._stacks_removed.add(image)
                     write_analysis_image(
                         outcome.measurement,
                         image,
-                        analysis_image_folder(self.spec, scan_folder, image),
+                        folder,
                         shot,
                         prepared.file_numbers,
                         record.wrote,
