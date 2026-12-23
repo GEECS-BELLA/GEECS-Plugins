@@ -1262,6 +1262,54 @@ def test_an_error_opens_its_item_alone(folds: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Find over a long list's folded items: it hides, and never what a save would send or refuse.
+
+_FIND = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D, S2, D2] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const host = el("div"), form = F.mount(host, { schema: S, value: D }), out = {};
+const box = () => walk(at(host, "devices"), (n) => n.attrs["aria-label"] === "Find in Devices")[0];
+const find = (text) => { const b = box(); b.value = text; b.on.input({ target: b }); };
+const shown = () => form.value().devices && Object.keys(form.value().devices).filter((k) => at(host, "devices." + k).attrs.hidden === undefined);
+const said = () => walk(at(host, "devices"), (n) => n.attrs.role === "status")[0].textContent;
+const fire = (c, text) => { c.value = text; (c.on.input || c.on.change)({ target: c }); };
+const toggle = (k) => walk(at(host, "devices." + k), (n) => n.attrs["aria-expanded"] !== undefined)[0];
+out.short = walk(at(host, "rows"), (n) => n.attrs.type === "search").length;
+out.all = [shown().length, said()];
+find("D3"); out.byName = [shown(), said()];
+find("stage"); out.byGist = shown();
+button(at(host, "devices"), "Expand all").on.click();
+out.expanded = Object.keys(D.devices).filter((k) => toggle(k).attrs["aria-expanded"] === "true");
+find("nothing has this"); out.none = [shown(), said(), F.equal(form.value(), D)];
+// an edited item, and one in error, stay whatever the words are; the words outlive the redraw an error makes
+find(""); toggle("d1").on.click(); fire(control(at(host, "devices.d1.family")), "edited"); find("d3"); out.edited = shown();
+form.setErrors([{ loc: ["devices", "d5", "family"], msg: "no" }]); out.error = [shown(), box().value];
+// a choice is found by the word its header shows
+const steps = el("div"); F.mount(steps, { schema: S2, value: D2 });
+walk(steps, (n) => n.attrs.type === "search")[0].on.input({ target: { value: "wait" } });
+out.choice = D2.steps.map((_, i) => i).filter((i) => at(steps, "steps." + i).attrs.hidden === undefined);
+console.log(JSON.stringify(out));
+"""
+)
+
+
+def test_find_hides_items_but_never_one_edited_or_in_error() -> None:
+    devices = {f"d{i}": {"family": "stage" if i == 7 else "cam"} for i in range(12)}
+    steps = [DOC["steps"][i == 4] for i in range(12)]
+    out = _node(_FIND, json.dumps([LONG, {**LONG_DOC, "devices": devices}, SCHEMA, {**DOC, "steps": steps}]))  # fmt: skip
+    assert out["short"] == 0  # a short list has no Find
+    assert out["all"] == [12, ""]
+    assert out["byName"] == [["d3"], "1 of 12 shown"]
+    assert out["byGist"] == ["d7"] and out["expanded"] == ["d7"]
+    assert out["none"] == [[], "0 of 12 shown", True]
+    assert out["edited"] == ["d1", "d3"]
+    assert out["error"] == [["d1", "d3", "d5"], "d3"]
+    assert out["choice"] == [4]
+
+
+# ---------------------------------------------------------------------------
 # Descriptions: under each field, or (mount's `help`) in one element, the focused one's.
 
 _HELP = (
