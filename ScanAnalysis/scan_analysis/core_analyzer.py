@@ -143,6 +143,16 @@ class CoreScanAnalyzer(ScanAnalyzer):
         #: The products chosen by the last run, for inspection and tests.
         self.last_plan: Optional[ProductPlan] = None
 
+    @property
+    def workers_requested(self) -> int:
+        """The pool the recipe asks for (``scan.workers``), before any cap."""
+        return self.spec.workers
+
+    @property
+    def service(self) -> Optional[str]:
+        """The external program the measure runs per frame, or ``None``."""
+        return measure_definition(self.spec.recipe.analysis.measure).service
+
     def _run_analysis_core(self) -> Optional[list[Union[Path, str]]]:
         self.outcome = RunOutcome()
         document = self.document

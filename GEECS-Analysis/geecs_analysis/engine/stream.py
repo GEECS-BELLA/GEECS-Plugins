@@ -395,8 +395,8 @@ def _worker_run(group: ShotGroup, metadata: Mapping[int, ShotMeta]) -> UnitResul
 
 
 @contextmanager
-def _one_compute_thread() -> Iterator[None]:
-    """Set each unset compute-thread variable to 1 while a worker spawns."""
+def one_compute_thread() -> Iterator[None]:
+    """Set each unset compute-thread variable to 1 while a process spawns."""
     import os
 
     with _ENVIRON_LOCK:
@@ -448,7 +448,7 @@ def _run_pooled(
             # A spawn-context pool starts its workers inside submit, on any
             # submit that finds no idle worker, so every submit holds the
             # environment the workers inherit.
-            with _one_compute_thread():
+            with one_compute_thread():
                 pending.append(executor.submit(_worker_run, group, local))
             if len(pending) >= window:
                 yield pending.popleft().result()
