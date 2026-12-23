@@ -8,7 +8,6 @@ from scan_analysis.route_compare import (
     compare_snapshots,
     read_golden,
     snapshot_analysis_tree,
-    snapshot_scan_products,
     write_golden,
 )
 
@@ -101,39 +100,6 @@ def test_average_tolerance_is_a_few_ulps_of_the_stored_dtype():
     assert compare_snapshots(entry(base), entry(one_ulp), average_ulps=0) != []
 
 
-def test_scan_products_decode_spectra_and_skip_inputs(tmp_path):
-    trees = {}
-    for route, (payload, charge) in (
-        ("legacy", (b"\x00\x01", "1.5")),
-        ("core", (b"\x00\x02", "1.5000001")),
-    ):
-        scan = tmp_path / route / "Scan003"
-        (scan / "Cam").mkdir(parents=True)
-        (scan / "Cam" / "raw.png").write_bytes(route.encode())  # an input
-        (scan / "ScanInfoScan003.ini").write_text(route)
-        (scan / "Cam-interpSpec").mkdir()
-        (scan / "Cam-interpSpec" / "raw.tsv").write_text(
-            f"Energy [MeV]\tCharge\n10.0\t{charge}\n"
-        )
-        (scan / "Cam-other").mkdir()
-        (scan / "Cam-other" / "blob.bin").write_bytes(payload)
-        trees[route] = snapshot_scan_products(scan, {"Cam", "ScanInfoScan003.ini"})
-    assert sorted(trees["core"]) == [
-        "Scan003/Cam-interpSpec/raw.tsv",
-        "Scan003/Cam-other/blob.bin",
-    ]
-    assert trees["core"]["Scan003/Cam-interpSpec/raw.tsv"][0] == "table"
-    # the spectrum as numbers, raw bytes exactly
-    problems = compare_snapshots(trees["legacy"], trees["core"])
-    assert problems == [
-        'Scan003/Cam-interpSpec/raw.tsv: column "Charge": Series are different',
-        "Scan003/Cam-other/blob.bin: bytes differ",
-    ]
-    assert compare_snapshots(trees["legacy"], trees["core"], rtol=1e-6) == [
-        "Scan003/Cam-other/blob.bin: bytes differ"
-    ]
-
-
 def test_the_golden_tolerance_is_relative_to_scale_and_bites_a_1e4_change():
     """GOLDEN_RTOL: cross-platform drift passes; a x1.0001 core change does not."""
     from scan_analysis.route_compare import GOLDEN_RTOL
@@ -189,7 +155,6 @@ def test_a_golden_round_trips_every_kind_bit_for_bit(tmp_path):
     snapshot = {
         "Scan001/Out/D_1_processed.h5": ("h5", "image", image, image.dtype),
         "Scan001/Out/D_1_processed_visual.png": ("file", 1234),
-        "Scan001/Cam-interp/raw.png": ("bytes", "ab" * 32),
         "s1.txt": ("table", table),
     }
     write_golden(snapshot, tmp_path / "case", extra={"display": ["a.png"]})
@@ -205,7 +170,6 @@ def test_a_golden_round_trips_every_kind_bit_for_bit(tmp_path):
     assert (kind, key, dtype) == ("h5", "image", np.dtype("float32"))
     assert data.dtype == np.float32
     assert stored.files["Scan001/Out/D_1_processed_visual.png"] == ("file", None)
-    assert stored.files["Scan001/Cam-interp/raw.png"] == ("bytes", "ab" * 32)
     pd.testing.assert_frame_equal(stored.files["s1.txt"][1], table, check_exact=True)
     # A changed sample is reported, so the golden really bites.
     nudged = {**snapshot}
@@ -230,12 +194,11 @@ def test_a_corrupted_interp_image_is_a_difference(tmp_path):
     trees = {}
     for route, level in (("golden", 1000), ("core", 0)):
         scan = tmp_path / route / "Scan003"
-        (scan / "Cam").mkdir(parents=True)
-        (scan / "Cam-interp").mkdir()
+        (scan / "Cam-interp").mkdir(parents=True)
         write_png16(
             scan / "Cam-interp" / "raw.png", np.full((4, 6), level, dtype=np.uint16)
         )
-        trees[route] = snapshot_scan_products(scan, {"Cam"})
+        trees[route] = snapshot_analysis_tree(scan.parent)
     problems = compare_snapshots(trees["golden"], trees["core"])
     assert problems, "an all-zero image passed as the golden's (review, #1098)"
     assert problems[0].startswith("Scan003/Cam-interp/raw.png: arrays differ")

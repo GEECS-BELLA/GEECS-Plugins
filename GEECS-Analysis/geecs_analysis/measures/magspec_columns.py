@@ -7,7 +7,7 @@ trajectory table (screen coordinate to ``p / B``). Each shot's field is the
 scan's recorded column ``field_column`` names, times ``field_scale``. The
 processed frame is kept as it is; the energy, ``p / B``, the column sums
 and the spectrum per MeV are 1D extras on the frame's own column
-coordinates, which a scan host writes beside each shot. ``incidence_weight``
+coordinates, which a scan host writes as a table per shot. ``incidence_weight``
 weights the column sums by the electrons' path through the screen before
 the spectrum is formed, per column, so the frame is never rewritten.
 """
@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal, Mapping, Optional
 
 from pydantic import Field, model_validator
 
-from geecs_analysis.registry import MeasureSpec, measure
+from geecs_analysis.registry import AnalysisTable, MeasureSpec, measure
 
 if TYPE_CHECKING:
     from geecs_data_utils.frames import Frame
@@ -31,8 +31,14 @@ if TYPE_CHECKING:
 TABLE_FIELDS = ("camera_table", "trajectory_table")
 #: The spec fields naming the recorded columns read per shot.
 SHOT_COLUMNS = ("field_column", "current_column")
-#: The per-shot table a scan host writes from the extras.
-SIDECAR = "energy_per_column"
+#: The per-shot table a scan host writes from the extras, against the sensor column.
+ANALYSIS_TABLES = (
+    AnalysisTable(
+        "-energy_per_column",
+        ("energy", "p_eff", "counts", "density"),
+        optional_columns=("incidence",),
+    ),
+)
 #: A rotation that moves the screen coordinate by more than this many columns
 #: over the frame's rows earns a note: the energy is evaluated at ``r_ref``.
 ROTATION_NOTE_PX = 1.0
@@ -178,7 +184,7 @@ class MagspecColumnsSpec(MeasureSpec):
 @measure(
     MagspecColumnsSpec,
     ndim={2},
-    sidecar=SIDECAR,
+    analysis_tables=ANALYSIS_TABLES,
     tables=TABLE_FIELDS,
     shot_scalars=SHOT_COLUMNS,
 )

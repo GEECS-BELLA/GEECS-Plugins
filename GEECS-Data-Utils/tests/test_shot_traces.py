@@ -263,7 +263,7 @@ def test_a_text_file_that_is_not_columns_is_not_a_trace(tmp_path):
 
 @pytest.mark.parametrize("text_first", [True, False])
 def test_a_camera_with_text_sidecars_stays_a_camera(tmp_path, monkeypatch, text_first):
-    """ScanAnalysis' FROG sidecar (``_retrieved_lineouts.tsv``) never outvotes frames.
+    """An older scan's FROG tables (``_retrieved_lineouts.tsv``) never outvote frames.
 
     Whatever order the share lists them in, a folder with images infers
     the image extension, so the camera is never drawn as a trace.

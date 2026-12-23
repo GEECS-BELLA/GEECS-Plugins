@@ -1,4 +1,4 @@
-"""FROG on the core route: the host builds the retriever, scalars persist, lineouts sit beside each shot."""
+"""FROG on the core route: the host builds the retriever, scalars persist, each shot gets its lineout tables."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ import pandas as pd
 import pytest
 from geecs_data_utils import ScanPaths, ScanTag
 from geecs_data_utils.testing import make_scan_folder, write_sfile
-from geecs_data_utils.io.scan_stack import ShotRef
 from geecs_schemas.analysis import AnalysisRecipe
 
 import scan_analysis.base as base
@@ -21,23 +20,14 @@ from geecs_analysis.measures.beam import BeamSpec
 from geecs_analysis.measures.frog import FrogSpec
 from scan_analysis import core_services, core_workers
 from scan_analysis.core_analyzer import CoreScanAnalyzer
-from scan_analysis.core_sink import shot_table_path
 
 TAG = ScanTag(year=2026, month=1, day=1, number=1, experiment="Test")
 SHOTS = 6
-LEGACY_COLUMNS = [
-    "time_fs",
-    "temporal_intensity",
-    "temporal_phase",
-    "wavelength_nm",
-    "spectral_intensity",
-    "spectral_phase",
-]
 
 # The retriever travels to spawned pool workers, which import its module by
 # name, so it lives in a real module on sys.path (see GEECS-Analysis's
 # test_engine_pool). Its time and wavelength grids differ in length, as the
-# DLL's do, so the table's padding is exercised.
+# DLL's do, so the two tables' lengths do too.
 HELPER = textwrap.dedent(
     '''
     """A picklable stand-in for FrogDllRetrieval."""
@@ -132,7 +122,7 @@ def test_a_frog_diagnostic_builds_on_the_core():
     assert isinstance(create_scan_analyzer(document()), CoreScanAnalyzer)
 
 
-def test_scalars_persist_and_each_shot_gets_its_legacy_lineout_table(
+def test_scalars_persist_and_each_shot_gets_its_lineout_tables(
     tmp_path, monkeypatch, helper
 ):
     scan = run(monkeypatch, tmp_path, document())
@@ -149,35 +139,37 @@ def test_scalars_persist_and_each_shot_gets_its_legacy_lineout_table(
     np.testing.assert_allclose(
         rows["Camera_spectral_fwhm"], np.arange(1, SHOTS + 1, dtype=float)
     )
-    device = scan / "Camera"
+    analysis = scan.parent.parent / "analysis" / "Scan001"
     for shot in range(1, SHOTS + 1):
-        table = pd.read_csv(
-            device / f"Scan001_Camera_{shot:03d}_retrieved_lineouts.tsv",
-            sep="\t",
-            float_precision="round_trip",
-        )
-        assert list(table.columns) == LEGACY_COLUMNS
-        assert len(table) == 8
         expected = helper.Result(np.full((10, 12), shot, dtype=np.float64))
-        np.testing.assert_array_equal(table["time_fs"][:5], expected.time)
-        assert table["time_fs"][5:].isna().all()
-        np.testing.assert_array_equal(
-            table["temporal_intensity"][:5], expected.temporal_intensity
-        )
-        np.testing.assert_array_equal(table["wavelength_nm"], expected.wavelength)
-    # save: false writes no products; the only analysis files are the scalars.
+        for name, x, y in (
+            ("spectrum", expected.wavelength, expected.spectral_intensity),
+            ("temporal", expected.time, expected.temporal_intensity),
+        ):
+            table = pd.read_csv(
+                analysis / f"Camera-{name}" / f"Scan001_Camera-{name}_{shot:03d}.txt",
+                sep="\t",
+            ).to_numpy()
+            np.testing.assert_allclose(table[:, :2], np.column_stack([x, y]), rtol=1e-8)
+    # save: false writes no products; the analysis files are the scalars and the tables.
     written = sorted(
         p.relative_to(scan.parent.parent / "analysis").as_posix()
         for p in (scan.parent.parent / "analysis").rglob("*")
         if p.is_file()
     )
     (record,) = [name for name in written if "_recipe_" in name]
-    assert written == ["Scan001/Scan001_Camera.txt", record, "s1.txt"]
-    # and the run's record lists the tables written beside the raw shots
+    tables = [name for name in written if name.startswith("Scan001/Camera-")]
+    assert len(tables) == 2 * SHOTS
+    assert set(written) - set(tables) == {
+        "Scan001/Scan001_Camera.txt",
+        record,
+        "s1.txt",
+    }
+    # and the run's record lists the tables
     outputs = json.loads((scan.parent.parent / "analysis" / record).read_text())[
         "outputs"
     ]
-    assert sum(name.startswith("scans/Scan001/") for name in outputs) == SHOTS
+    assert {f"analysis/{name}" for name in tables} <= set(outputs)
 
 
 def test_a_pooled_frog_run_writes_what_the_serial_run_writes(
@@ -205,7 +197,7 @@ def test_a_pooled_frog_run_writes_what_the_serial_run_writes(
         }
 
     assert outputs(serial_scan) == outputs(pooled_scan)
-    assert len([k for k in outputs(pooled_scan) if k.endswith(".tsv")]) == SHOTS
+    assert len([k for k in outputs(pooled_scan) if "/Camera-" in k]) == 2 * SHOTS
 
 
 def test_services_are_built_only_for_a_measure_that_names_one(monkeypatch):
@@ -233,20 +225,7 @@ def test_a_host_without_the_dll_fails_when_the_run_is_prepared(tmp_path, monkeyp
     analyzer = CoreScanAnalyzer(document(), id="Camera", priority=1)
     with pytest.raises(FileNotFoundError, match="frog_dll_path"):
         analyzer.run_analysis(TAG)
-    assert not list((scan / "Camera").glob("*.tsv"))
-
-
-def test_shot_table_paths_sit_beside_the_file_or_the_stack():
-    assert shot_table_path(Path("/d/Dev/Scan001_Dev_004.png"), 4, "t") == Path(
-        "/d/Dev/Scan001_Dev_004_t.tsv"
-    )
-    assert shot_table_path(ShotRef("/d/scans/Scan007/Dev/Dev.h5", 3), 4, "t") == Path(
-        "/d/scans/Scan007/Dev/Scan007_Dev_004_t.tsv"
-    )
-    with pytest.raises(ValueError, match="ScanNNN"):
-        shot_table_path(ShotRef("/d/Dev/Dev.h5", 3), 4, "t")
-    with pytest.raises(ValueError):
-        shot_table_path(Path("/d/x.png"), 1, "../escape")
+    assert not list((scan.parent.parent / "analysis").rglob("Camera-*"))
 
 
 def test_a_per_request_view_never_starts_the_dll_but_the_explicit_preview_does(
@@ -274,80 +253,3 @@ def test_a_per_request_view_never_starts_the_dll_but_the_explicit_preview_does(
     figure = preview_frame(document(), np.full((10, 12), 3, dtype=np.uint16))
     assert built == [1]
     assert figure.axes
-
-
-@pytest.mark.parametrize("stack", [False, True])
-def test_a_written_table_maps_back_to_its_shot(tmp_path, stack):
-    """A follow-on recipe reading the tables (input ``folder``) finds each one."""
-    from geecs_data_utils.frames import Axis, Frame
-    from geecs_data_utils.shot_files import map_shot_files
-
-    from geecs_analysis.measurement import Measurement
-    from scan_analysis.core_sink import write_shot_table
-
-    device = tmp_path / "scans" / "Scan007" / "Dev"
-    device.mkdir(parents=True)  # fixture acquisition
-    time = Axis(np.linspace(-1.0, 1.0, 4), label="time", unit="fs")
-    measurement = Measurement(
-        scalars={},
-        frame=Frame.from_array(np.zeros((2, 2))),
-        extras={"temporal_intensity": Frame.from_array(np.ones(4), axes=(time,))},
-    )
-    rows = pd.DataFrame({"Shotnumber": [1, 2], "Dev acq_timestamp": [11.5, 12.5]})
-    for shot, ts in ((1, 11.5), (2, 12.5)):
-        if stack:
-            reference = ShotRef(device / "Dev.h5", shot - 1)
-        else:
-            reference = device / f"Dev_{ts}.png"
-        write_shot_table(measurement, reference, shot, "retrieved_lineouts")
-    mapped = map_shot_files(
-        device, rows, device="Dev", file_tail="_retrieved_lineouts.tsv"
-    )
-    assert sorted(mapped) == [1, 2]
-    assert all(
-        path.name.endswith("_retrieved_lineouts.tsv") for path in mapped.values()
-    )
-
-
-def test_a_stack_table_maps_back_through_the_announced_shot(tmp_path):
-    """Scan mode: a rewind leaves the announced shot ahead of ``Shotnumber``."""
-    from geecs_data_utils.frames import Axis, Frame
-    from geecs_data_utils.shot_files import map_shot_files
-
-    from geecs_analysis.measurement import Measurement
-    from scan_analysis.core_scan import file_numbers
-    from scan_analysis.core_sink import write_shot_table
-
-    device = tmp_path / "scans" / "Scan007" / "Dev"
-    device.mkdir(parents=True)  # fixture acquisition
-    time = Axis(np.linspace(-1.0, 1.0, 4), label="time", unit="fs")
-    # Shot 4's announced cell is blank: its name could only collide.
-    rows = pd.DataFrame(
-        {"Shotnumber": [1, 2, 3, 4], "Announced Shot": [2, 3, 4, np.nan]}
-    )
-    numbers = file_numbers(rows)
-    for shot in (1, 2, 3, 4):
-        measurement = Measurement(
-            scalars={},
-            frame=Frame.from_array(np.zeros((2, 2))),
-            extras={
-                "temporal_intensity": Frame.from_array(
-                    np.full(4, float(shot)), axes=(time,)
-                )
-            },
-        )
-        reference = ShotRef(device / "Dev.h5", shot - 1)
-        if shot == 4:
-            with pytest.raises(ValueError, match="no announced shot"):
-                write_shot_table(
-                    measurement, reference, shot, "retrieved_lineouts", numbers
-                )
-            continue
-        write_shot_table(measurement, reference, shot, "retrieved_lineouts", numbers)
-    mapped = map_shot_files(
-        device, rows, device="Dev", file_tail="_retrieved_lineouts.tsv"
-    )
-    assert sorted(mapped) == [1, 2, 3]
-    for shot, path in mapped.items():
-        table = pd.read_csv(path, sep="\t")
-        assert (table["temporal_intensity"] == shot).all(), "each row reads its own"

@@ -335,8 +335,7 @@ def file_numbers(rows: pd.DataFrame) -> dict[int, int] | None:
     A scan-mode run numbers its ``ScanNNN_<device>_SSS`` files by the
     announced shot, and data-utils' shot mapping reads such names back
     through that column (``announced_shots``), so a file the host names for
-    a shot (a capture-stack frame's sidecar or sibling output) carries the
-    same number. A row without a usable announced shot is left out: no
+    a shot (an analysis table or image) carries the same number. A row without a usable announced shot is left out: no
     shot-number name maps back to it. ``None`` outside scan mode, where the
     number is the shot.
     """
@@ -453,13 +452,12 @@ def _sibling_references(
     stack, maps no shots (warned once); the input's shots are then stitched
     without it.
 
-    Derived per-shot files (a measure's sibling outputs, the magspec
-    ``-interpSpec`` spectra) keep the raw file's stem, so on a
-    timestamp-named scan they are ``<device>_<ts>.tsv`` inside the folder
+    Derived per-shot files (the ``-interpSpec`` spectra ScanAnalysis wrote
+    into the scan folder before its products moved under ``analysis/``) kept
+    the raw file's stem, so on a timestamp-named scan they are ``<device>_<ts>.tsv`` inside the folder
     ``<device>-interpSpec``: the direct probe for ``<folder>_<ts>`` misses
     and the join rests on data-utils' listing fallback, which matches the
-    timestamp whatever the stem (``map_shot_files``). Legacy-written and
-    core-written folders join the same way.
+    timestamp whatever the stem (``map_shot_files``).
     """
     if folder in {".", ".."} or "/" in folder or "\\" in folder:
         raise ValueError("A sibling must name one scan subfolder")

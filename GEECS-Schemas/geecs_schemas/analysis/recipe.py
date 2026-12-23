@@ -801,8 +801,10 @@ class RecipeRuntime(SchemaModel):
     save: bool = Field(
         default=True,
         description=(
-            "Write per-shot / per-bin products and the summary figures into "
-            "the analysis tree. S-file scalar columns are written regardless."
+            "Write the averages, the bins' data and figures, the summary "
+            "figures, and a measure's per-shot images and shot store into the "
+            "analysis tree. The s-file's scalar columns and a measure's "
+            "per-shot tables are written regardless."
         ),
     )
     workers: int = Field(

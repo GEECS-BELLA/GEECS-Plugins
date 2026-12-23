@@ -8,7 +8,7 @@ under Wine — and this measure calls it with the processed trace and the
 spec's parameters, then packages the result as the legacy
 ``GrenouilleAnalyzer`` did: five bare scalars, the retrieved trace as the
 frame with its two projections, and the temporal/spectral lineouts as
-extras (written per shot as ``*_retrieved_lineouts.tsv``).
+extras (written per shot as the ``-spectrum`` and ``-temporal`` tables).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, ClassVar, Literal, Mapping
 
 from pydantic import Field
 
-from geecs_analysis.registry import MeasureSpec, measure
+from geecs_analysis.registry import AnalysisTable, MeasureSpec, measure
 
 if TYPE_CHECKING:
     from geecs_data_utils.frames import Frame
@@ -33,6 +33,13 @@ SCALARS = (
     "frog_error",
     "frog_iterations",
     "tw_per_joule",
+)
+
+#: The per-shot tables, in ``frog_ptycho``'s layout: the spectrum against
+#: wavelength and the pulse against time, each with its phase (never masked).
+ANALYSIS_TABLES = (
+    AnalysisTable("-spectrum", ("spectral_intensity", "spectral_phase")),
+    AnalysisTable("-temporal", ("temporal_intensity", "temporal_phase")),
 )
 
 
@@ -93,7 +100,7 @@ class FrogSpec(MeasureSpec):
         return frozenset(SCALARS)
 
 
-@measure(FrogSpec, ndim={2}, service=SERVICE, sidecar="retrieved_lineouts")
+@measure(FrogSpec, ndim={2}, service=SERVICE, analysis_tables=ANALYSIS_TABLES)
 def frog(frame: Frame, spec: FrogSpec, retriever: object) -> Measurement:
     """Retrieve the pulse from the processed trace with the host's retriever.
 
@@ -151,16 +158,19 @@ def frog(frame: Frame, spec: FrogSpec, retriever: object) -> Measurement:
         np.asarray(result.wavelength, dtype=np.float64), label="wavelength", unit="nm"
     )
 
-    def lineout(values: object, axis: Axis) -> Frame:
+    def lineout(values: object, axis: Axis, unit: str) -> Frame:
         return Frame.from_array(
-            np.asarray(values, dtype=np.float64), axes=(axis,), shot=frame.shot
+            np.asarray(values, dtype=np.float64),
+            axes=(axis,),
+            shot=frame.shot,
+            unit=unit,
         )
 
     extras = {
-        "temporal_intensity": lineout(result.temporal_intensity, time),
-        "temporal_phase": lineout(result.temporal_phase, time),
-        "spectral_intensity": lineout(result.spectral_intensity, wave),
-        "spectral_phase": lineout(result.spectral_phase, wave),
+        "temporal_intensity": lineout(result.temporal_intensity, time, "norm."),
+        "temporal_phase": lineout(result.temporal_phase, time, "rad"),
+        "spectral_intensity": lineout(result.spectral_intensity, wave, "norm."),
+        "spectral_phase": lineout(result.spectral_phase, wave, "rad"),
     }
     return Measurement(
         scalars=scalars, frame=retrieved, overlays=overlays, extras=extras

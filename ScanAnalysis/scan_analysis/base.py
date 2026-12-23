@@ -98,8 +98,8 @@ class RunOutcome(BaseModel):
     sibling_outputs_absent: int = 0
     #: Nonfinite scalar values the successful units produced.
     nan_values: int = 0
-    #: Products not written: a figure that did not render, a per-shot table,
-    #: sibling output, shot store or run record whose write failed.
+    #: Products not written: a figure that did not render, a per-shot table
+    #: or image, shot store or run record whose write failed.
     product_write_failures: int = 0
     #: Scalar writes that did not land: the sidecar or the s-file merge.
     scalar_write_failures: int = 0

@@ -13,7 +13,6 @@ import pandas as pd
 from geecs_analysis.registry import (
     AnalysisImage,
     MeasureDefinition,
-    SiblingOutput,
     measure_definition,
     summary_definition,
 )
@@ -36,8 +35,6 @@ from scan_analysis.core_sink import (
     write_analysis_table,
     save_products,
     shot_store_path,
-    write_shot_table,
-    write_sibling_outputs,
 )
 from scan_analysis.core_source import OutputUnavailable, source_directory
 from scan_analysis.core_workers import effective_workers
@@ -357,11 +354,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
         definition: MeasureDefinition,
         record: RunRecord,
     ) -> None:
-        """Write one unit's per-shot files: the sidecar, the sibling outputs, the analysis images."""
-        if definition.sidecar is not None:
-            self._write_sidecar(prepared, outcome, definition.sidecar, record)
-        if definition.sibling_outputs:
-            self._write_siblings(prepared, outcome, definition.sibling_outputs, record)
+        """Write one unit's per-shot files: the analysis images and tables."""
         if definition.analysis_images:
             self._write_analysis_images(prepared, outcome, record)
         if definition.analysis_tables:
@@ -374,15 +367,11 @@ class CoreScanAnalyzer(ScanAnalyzer):
     ) -> None:
         """Write one shot's analysis tables under the analysis folder.
 
-        Only for a saving per-shot run and a unit of one loaded shot, as the
-        analysis images. A failure is logged and counted; the run goes on
+        Written whatever ``save`` says, only on a per-shot run and for a unit
+        of one loaded shot: an averaged bin has no one shot. A failure is logged and counted; the run goes on
         with its scalars.
         """
-        if (
-            not self.spec.save
-            or prepared.average_before_analysis
-            or len(outcome.loaded_shots) != 1
-        ):
+        if prepared.average_before_analysis or len(outcome.loaded_shots) != 1:
             return
         shot = outcome.loaded_shots[0]
         scan_folder = Path(self.scan_directory)
@@ -632,7 +621,7 @@ class CoreScanAnalyzer(ScanAnalyzer):
     def _store_shot(self, store: ShotStore, shot: int, outcome) -> ShotStore | None:
         """Append one shot to the store; a store failure drops the store, not the run.
 
-        Like the sidecar, the store is per single-shot unit only (a bin's
+        Like the tables, the store is per single-shot unit only (a bin's
         averaged frame has no one shot). A write or shape failure is
         logged, the partial store is discarded, and the run goes on with
         its scalars and products. A store that never opened because its
@@ -658,66 +647,6 @@ class CoreScanAnalyzer(ScanAnalyzer):
             self._discard_store(store)
             return None
         return store
-
-    def _write_sidecar(
-        self, prepared: PreparedScan, outcome, name: str, record: RunRecord
-    ) -> None:
-        """Write one shot's sidecar table beside its file, as the legacy analyzer did.
-
-        Written whatever ``save`` says (the legacy analyzer wrote it on every
-        analyzed shot) and only for a single-shot unit: a bin's averaged
-        frame has no one shot to sit beside. A write failure is logged and
-        the run goes on; the shot's scalars are unaffected.
-        """
-        measurement = outcome.measurement
-        if not measurement.extras or len(outcome.loaded_shots) != 1:
-            return
-        shot = outcome.loaded_shots[0]
-        try:
-            write_shot_table(
-                measurement,
-                prepared.source.references[shot],
-                shot,
-                name,
-                prepared.file_numbers,
-                record.wrote,
-            )
-        except (OSError, ValueError) as exc:
-            self.outcome.product_write_failures += 1
-            logger.warning("Shot %s: %s table not written: %s", shot, name, exc)
-
-    def _write_siblings(
-        self,
-        prepared: PreparedScan,
-        outcome,
-        outputs: tuple[SiblingOutput, ...],
-        record: RunRecord,
-    ) -> None:
-        """Write one shot's sibling outputs beside the raw folder, as the legacy analyzer did.
-
-        Written whatever ``save`` says and only on a per-shot run: a raw bin
-        is an averaged unit even when one shot loaded (the legacy per-bin
-        path had no file to name them by). A failure — the
-        scan folder briefly invisible, a full share — is logged and the run
-        goes on with its scalars, as the legacy analyzer's was.
-        """
-        if prepared.average_before_analysis:
-            # A raw bin of one loaded shot is still an averaged unit.
-            return
-        shot = outcome.loaded_shots[0]
-        try:
-            write_sibling_outputs(
-                outcome.measurement,
-                outputs,
-                prepared.source.references[shot],
-                shot,
-                self.spec.output_name or self.spec.device,
-                prepared.file_numbers,
-                record.wrote,
-            )
-        except (OSError, ValueError) as exc:
-            self.outcome.product_write_failures += 1
-            logger.warning("Shot %s: sibling outputs not written: %s", shot, exc)
 
     def cleanup(self) -> None:
         """Release the loaded s-file and the display list after a run."""
