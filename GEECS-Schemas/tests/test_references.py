@@ -39,6 +39,11 @@ def test_the_table_names_file_kinds_only() -> None:
             [("trigger_profile", "laser_off")],
         ),  # fmt: skip
         (
+            "preset",
+            {"name": "p", "scan_type": "energy-scan", "devices": []},
+            [("scan_type", "energy-scan")],
+        ),  # fmt: skip
+        (
             "experiment_defaults",
             {"trigger_profile": "standard"},
             [("trigger_profile", "standard")],

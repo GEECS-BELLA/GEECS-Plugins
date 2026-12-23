@@ -3,9 +3,9 @@
 A document names another by its file stem: a preset names an optimizer
 config (its plan's ``optimizer_config``), an optimizer config the
 diagnostics it measures, a preset or the experiment
-defaults name a trigger profile, a setup's ``apply`` step names another
-setup, a screen's button names a setup, the home layout names screens, an
-analysis group names diagnostics (recipes or ``.himg`` jobs, by stem across
+defaults name a trigger profile, a preset its scan type, a setup's
+``apply`` step names another setup, a screen's button names a setup, the
+home layout names screens, an analysis group names diagnostics (recipes or ``.himg`` jobs, by stem across
 the whole analyzers tree). A named document that is deleted while another
 still names it breaks that reader, so this is the one table a delete's
 check and the configs repo's gate both read. Within an experiment a name is
@@ -20,11 +20,13 @@ written: the worker's trigger profiles are keyed by stem (a preset or the
 defaults naming ``laser_off.yaml`` is refused when it runs, though the
 scanner's preflight would resolve it), setups by their ``name`` (= stem),
 the launcher's screens by YAML or Screen IR stem, the analyzers tree's
-diagnostics by stem.
+diagnostics by stem, the portal's scan types by stem.
 
 Not references: the shot offsets' ``trigger_profile`` (a record of what a
-measurement fired through, not something read by name) and a scan
-request's save sets (not files in the configs repo).
+measurement fired through, not something read by name), a recipe's
+``from_scan.scan_type`` (matched against the type stamped in earlier scans'
+ScanInfo; the type's document is never read) and a scan request's save sets
+(not files in the configs repo).
 """
 
 from __future__ import annotations
@@ -46,7 +48,7 @@ from geecs_schemas.storage import yaml_stem
 
 #: The kinds a kind's documents may name (a referrer kind -> the kinds it names).
 REFERS_TO: dict[str, tuple[str, ...]] = {
-    "preset": ("trigger_profile", "optimizer_config"),
+    "preset": ("trigger_profile", "optimizer_config", "scan_type"),
     "optimizer_config": ("analysis_recipe", "himg_job"),
     "experiment_defaults": ("trigger_profile",),
     "setup": ("setup",),
@@ -86,8 +88,8 @@ def references(document: BaseModel) -> list[tuple[str, str]]:
         document, Preset
     ):  # an optimize preset names its optimizer config in the plan's kwargs
         name = document.plan.kwargs.get("optimizer_config") if document.plan else None
-        if isinstance(name, str) and name:
-            out.append(("optimizer_config", name))
+        named = (("optimizer_config", name), ("scan_type", document.scan_type))
+        out += [(kind, n) for kind, n in named if isinstance(n, str) and n]
     elif isinstance(document, OptimizerConfig):
         out += [("analysis_recipe", m.diagnostic) for m in document.measurements.values() if isinstance(m, DiagnosticMeasurement)]  # fmt: skip
     elif isinstance(document, Setup):

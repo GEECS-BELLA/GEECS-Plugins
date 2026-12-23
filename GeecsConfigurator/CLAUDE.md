@@ -266,9 +266,9 @@ second confirmation layer is added.
   refused while any document names it (`validation.referrers`, over
   GEECS-Schemas' `references` table: a group its recipe, an optimize preset its
   optimizer config and that its diagnostics, a preset or the
-  defaults a trigger profile, a setup or a screen button a setup, the home
-  layout a screen), referrers listed, no force; `POST /api/delete-check`
-  is the same answer asked first. The gate refuses a delete made around
+  defaults a trigger profile, a preset its scan type, a setup or a screen
+  button a setup, the home layout a screen), referrers listed, no force;
+  `POST /api/delete-check` is the same answer asked first. The gate refuses a delete made around
   the configurator the same way (`validation.problems(..., deleted)`, the
   live gate's deleted owned paths and the configs repo's CI `--deleted`; a
   rename is a delete and an add there, `--no-renames`).

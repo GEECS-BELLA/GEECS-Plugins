@@ -145,6 +145,20 @@ def test_a_trigger_profile_is_named_by_its_literal_stem(root: Path, client: Test
     assert client.post(f"/api/delete-check/trigger_profile/laser_off.yaml{B}").json()["referrers"] == []  # fmt: skip
 
 
+def test_a_scan_type_a_preset_names_is_not_deleted(root: Path, client: TestClient) -> None:  # fmt: skip
+    """The preset's next scan would be stamped with a type no reader has: the check and the gate both refuse."""
+    rel = "scanner_configs/experiments/Bench/scan_types/energy-scan.yaml"
+    (root / rel).parent.mkdir(parents=True)
+    (root / rel).write_text("label: Energy scan\n")
+    (root / PRESETS).mkdir(parents=True)
+    (root / f"{PRESETS}/energy.yaml").write_text("schema_version: 1\nname: energy\nscan_type: energy-scan\ndevices: []\n")  # fmt: skip
+    check = client.post(f"/api/delete-check/scan_type/energy-scan.yaml{B}").json()
+    assert (check["deletable"], check["referrers"]) == (False, [f"{PRESETS}/energy.yaml"])  # fmt: skip
+    (root / rel).unlink()
+    found = problems(root, [], [rel])
+    assert len(found) == 1 and "presets/energy.yaml" in found[0]
+
+
 def test_a_rename_is_a_delete_to_the_live_gate(committing: TestClient, origin: Path, other: Path) -> None:  # fmt: skip
     """Moving a named document away (git mv) while another still names it is refused like its delete."""
     push_change(other, f"{SETUPS}/composite.yaml", "name: composite\nsteps:\n  - {do: apply, setup: dated}\n", "a setup that applies another")  # fmt: skip
