@@ -360,8 +360,10 @@ deploy/           the unit template + DEPLOYMENT.md
 
 ## Testing
 
-`poetry install` then `pytest`. The suite runs over `DemoQueueClient` with
-`period=0`, stepping the fake manager by hand — deterministic and fast.
+`poetry install --with dev,contract` then `pytest`. The suite runs over
+`DemoQueueClient` with `period=0`, stepping the fake manager by hand —
+deterministic and fast. The optional `contract` group holds GEECS-Interlocks
+and GeecsLogbook, whose own apps `tests/test_*_contract.py` mount in process.
 `GET /api/events?once=1` is the one-round form of the stream for tests and
 `curl`.
 

@@ -51,13 +51,14 @@ diagnose the package the current task is about.
    | `GEECS-LogTriage` | `poetry install` |
    | `GEECS-DataPortal` | `poetry install --with dev,contract --extras "analysis render"` |
    | `GeecsControlRoom` | `poetry install --with dev,contract` |
+   | `GeecsScanner` | `poetry install --with dev,contract` |
    | `GeecsConfigurator` | `poetry install` (dev group: the scanner and portal for its contract tests) |
    | `GeecsScreens` | not Poetry: Node + `pnpm install` (see its `AUTHORING.md`) |
 
    Symptom of missing `ca`: the whole GeecsBluesky mock-device test layer
    collects as "1 skipped" (`pytest.importorskip("aioca")`).
-   Symptom of a missing `contract` group: the portal's or the Control
-   Room's `test_*_contract.py` skips with "the contract group is not
+   Symptom of a missing `contract` group: the portal's, the Control
+   Room's or the scanner's `test_*_contract.py` skips with "the contract group is not
    installed", which `scripts/check.sh` turns into a failure.
 
 3. **Which env runs which tests.** `scripts/check.sh` is the canonical

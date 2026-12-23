@@ -160,6 +160,10 @@ jobs:
               # whose app the strip's contract test mounts; without it the
               # test skips (the run step fails on that skip).
               poetry install --with dev,contract ;;
+            GeecsScanner)
+              # --with contract: the interlock server and the logbook, whose
+              # apps the contract tests mount (the run step fails on a skip).
+              poetry install --with dev,contract ;;
             GeecsBluesky)
               # --extras qserver: the queueserver manager-validation pin
               # test (test_qserver_startup.py) importorskips
@@ -241,7 +245,7 @@ jobs:
                 exit 1
               fi
               ;;
-            GEECS-DataPortal|GeecsControlRoom)
+            GEECS-DataPortal|GeecsControlRoom|GeecsScanner)
               # The contract tests importorskip their peer with this reason
               # when the optional `contract` group is absent; here that skip
               # is a failure. scripts/check.sh's contract runner mirrors this.

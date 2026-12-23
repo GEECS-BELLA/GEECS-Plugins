@@ -26,8 +26,8 @@ docs site), or launch Claude Code from the repo root and type
   root builds the main dev environment; each package can also be installed
   standalone from its own directory.
 - Some packages need extras or groups for their full test suite
-  (GeecsBluesky's extras, the portal's and the Control Room's `contract`
-  group): the `/env-doctor` skill's table is the one copy.
+  (GeecsBluesky's extras; the portal's, the Control Room's and the
+  scanner's `contract` group): the `/env-doctor` skill's table is the one copy.
 - Install pre-commit hooks once: `poetry run pre-commit install`.
   Optional, faster: [prek](https://github.com/j178/prek), a drop-in
   reimplementation that reads the same `.pre-commit-config.yaml`
