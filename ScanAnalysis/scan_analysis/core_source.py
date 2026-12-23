@@ -26,8 +26,9 @@ from geecs_data_utils.io.scan_stack import (
     read_frame,
     read_shot,
 )
+from geecs_data_utils.io.shot_images import NO_SOURCE_STAMP
 from geecs_data_utils.shot_files import StackMappingUnavailable, map_shot_files
-from geecs_data_utils.tiled_schema import announced_shots
+from geecs_data_utils.tiled_schema import announced_shots, has_acq_timestamp
 
 from scan_analysis.core_recipe import AnalysisDocument, ScanRecipe, scan_recipe
 
@@ -41,7 +42,7 @@ STACK_HINT = (
 
 
 class OutputUnavailable(LookupError):
-    """An ``analysis:`` input names an output this scan has no per-shot files of."""
+    """An ``analysis:`` input names an output this scan cannot give shots of."""
 
 
 def stack_required(device_dir: Path) -> Path:
@@ -82,7 +83,8 @@ class RecipeShotSource:
     (``pva_stack``) still open per read inside the shared 1-D reader.
 
     ``siblings`` stitches a multi-device trace (the legacy ``LineStitcher``):
-    one ``(folder, shot → reference)`` pair per sibling device, read with
+    one ``(folder, shot → reference)`` pair per sibling device (or analysis
+    output, beside an ``analysis:`` input), read with
     the same trace reader; each loaded shot is the input's trace joined with
     every sibling's same-shot trace and sorted by x, exactly as the legacy
     stitcher joined them. A shot a sibling lacks is stitched without it,
@@ -284,8 +286,12 @@ def prepare_source(
             device_dir,
             output_references(spec.folder, scan_folder, rows),
             spec.line_loading_json if spec.line else None,
-            (),
+            tuple(
+                (name, _output_sibling_references(name, scan_folder, rows))
+                for name in spec.siblings
+            ),
             spec.recipe.channels,
+            spec.stitch_at,
         )
     loading_json = None
     stacks_only = False
@@ -329,8 +335,7 @@ def file_numbers(rows: pd.DataFrame) -> dict[int, int] | None:
     A scan-mode run numbers its ``ScanNNN_<device>_SSS`` files by the
     announced shot, and data-utils' shot mapping reads such names back
     through that column (``announced_shots``), so a file the host names for
-    a shot (a capture-stack frame's sidecar or sibling output) carries the
-    same number. A row without a usable announced shot is left out: no
+    a shot (an analysis table or image) carries the same number. A row without a usable announced shot is left out: no
     shot-number name maps back to it. ``None`` outside scan mode, where the
     number is the shot.
     """
@@ -346,7 +351,11 @@ def file_numbers(rows: pd.DataFrame) -> dict[int, int] | None:
 
 
 def output_references(
-    name: str, scan_folder: Path, rows: pd.DataFrame
+    name: str,
+    scan_folder: Path,
+    rows: pd.DataFrame,
+    *,
+    missing_shots: str = "not analysed",
 ) -> dict[int, Path]:
     """Each shot's file in the analysis output *name* (``analysis:<folder>[/<series>]``).
 
@@ -359,33 +368,72 @@ def output_references(
     listing of the analysis folder and two of the output folder (resolving
     the series, then its files); nothing is created. An output this scan
     has none of raises :class:`OutputUnavailable`.
+
+    An output that is one capture stack maps each shot to the frame with its
+    source camera's stamp (``OutputSeries.source_camera``), as a device's
+    stack is mapped; without that camera's stamps in *rows* it is
+    :class:`OutputUnavailable` too, never mapped by position.
+    ``missing_shots`` says in the log what becomes of the shots it lacks.
     """
     series = resolve_output(Path(scan_folder), name)
     if series is None:
         raise OutputUnavailable(
-            f"no per-shot files of {name} in this scan's analysis folder"
+            f"no per-shot files or stack of {name} in this scan's analysis folder"
         )
-    numbers = file_numbers(rows)
-    present = {path.name for path in series.files()}
     references: dict[int, Path] = {}
-    for value in pd.to_numeric(rows["Shotnumber"], errors="coerce"):
-        if pd.isna(value):
-            continue
-        shot = int(value)
-        number = shot if numbers is None else numbers.get(shot)
-        if number is None:
-            continue
-        path = series.shot_file(number)
-        if path.name in present:
-            references[shot] = path
+    if series.stack is not None:
+        columns = [str(column) for column in rows.columns]
+        camera = series.source_camera(has_acq_timestamp(columns))
+        if camera is None:
+            raise OutputUnavailable(f"{name}: {NO_SOURCE_STAMP}")
+        references = map_shot_files(
+            series.folder,
+            rows,
+            device=camera,
+            file_tail=".h5",
+            prefer_stack=True,
+            stacks_only=True,
+        )
+    else:
+        numbers = file_numbers(rows)
+        present = {path.name for path in series.files()}
+        for value in pd.to_numeric(rows["Shotnumber"], errors="coerce"):
+            if pd.isna(value):
+                continue
+            shot = int(value)
+            number = shot if numbers is None else numbers.get(shot)
+            if number is None:
+                continue
+            path = series.shot_file(number)
+            if path.name in present:
+                references[shot] = path
     missing = int(pd.to_numeric(rows["Shotnumber"], errors="coerce").notna().sum()) - len(references)  # fmt: skip
     if missing:
         logger.warning(
-            "%s: %d shot(s) of this scan have no file there; they are not analysed",
+            "%s: %d shot(s) of this scan have no file or frame there; they are %s",
             name,
             missing,
+            missing_shots,
         )
     return references
+
+
+def _output_sibling_references(
+    name: str, scan_folder: Path, rows: pd.DataFrame
+) -> dict[int, Path]:
+    """Map a sibling analysis output's shots as the input's are (:func:`output_references`).
+
+    An output this scan cannot give shots of maps none (warned once), as a
+    missing device sibling does: the input's shots are stitched without it,
+    and the run is degraded (its producer may not have run yet).
+    """
+    try:
+        return output_references(
+            name, scan_folder, rows, missing_shots="stitched without it"
+        )
+    except (OutputUnavailable, StackMappingUnavailable) as exc:
+        logger.warning("Sibling maps no shots (%s); stitching without it", exc)
+        return {}
 
 
 def _sibling_references(
@@ -404,13 +452,12 @@ def _sibling_references(
     stack, maps no shots (warned once); the input's shots are then stitched
     without it.
 
-    Derived per-shot files (a measure's sibling outputs, the magspec
-    ``-interpSpec`` spectra) keep the raw file's stem, so on a
-    timestamp-named scan they are ``<device>_<ts>.tsv`` inside the folder
+    Derived per-shot files (the ``-interpSpec`` spectra ScanAnalysis wrote
+    into the scan folder before its products moved under ``analysis/``) kept
+    the raw file's stem, so on a timestamp-named scan they are ``<device>_<ts>.tsv`` inside the folder
     ``<device>-interpSpec``: the direct probe for ``<folder>_<ts>`` misses
     and the join rests on data-utils' listing fallback, which matches the
-    timestamp whatever the stem (``map_shot_files``). Legacy-written and
-    core-written folders join the same way.
+    timestamp whatever the stem (``map_shot_files``).
     """
     if folder in {".", ".."} or "/" in folder or "\\" in folder:
         raise ValueError("A sibling must name one scan subfolder")

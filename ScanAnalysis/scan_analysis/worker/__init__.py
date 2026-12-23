@@ -3,8 +3,9 @@
 One job = one analysis group over one day's scans (or some of them),
 expanded into the task queue's worklist and run task by task under its
 claims and status records (``scans/ScanNNN/analysis_status/``), so a
-finished task is skipped unless the job asks to redo it.  ``jobs`` is the
-whole of it, pure Python.  Its HTTP API and the ``scan-analysis-worker``
+finished task is skipped unless the job asks to redo it.  ``jobs`` holds
+the runner, ``processes`` a task run in a process of its own beside
+others; both are pure Python.  Its HTTP API and the ``scan-analysis-worker``
 command are the GeecsAnalysisWorker package's (``geecs_analysis_worker``):
 no web code lives here.
 

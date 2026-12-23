@@ -22,8 +22,8 @@ A device records traces in one of three ways:
   :mod:`~geecs_data_utils.io.analysis_outputs`): a tab-separated file of
   two or more numeric columns under a header line, x first, each further
   column a channel named from the header (``Charge_fC``: label ``Charge``,
-  units ``fC``). Raw device folders keep the two-column rule: a sidecar
-  of four columns beside a camera's files is not a trace.
+  units ``fC``). Raw device folders keep the two-column rule: a table
+  of four columns an older analysis left beside a camera's files is no trace.
 
 Each comes back as a :class:`~geecs_data_utils.io.shot_images.ShotTrace`
 (an Nx2 :class:`~geecs_data_utils.io.array1d.Data1DResult`, or the

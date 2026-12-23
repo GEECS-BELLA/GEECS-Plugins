@@ -57,8 +57,8 @@ extending this package.
   queue behind an operator's on the same worker thread) — the server
   runs no analysis of its own.  A run writes wherever
   ScanAnalysis writes: figures/HDF5 under `analysis/ScanNNN/`, s-file
-  columns (warn-and-overwrite), and for some analyzers derived
-  subfolders inside the scan folder.  Nothing on the scans path is
+  columns (warn-and-overwrite), and, for the `.himg` jobs alone, the
+  device's raw files in the scan folder.  Nothing on the scans path is
   ever *created* by this package (repo scan-folder invariant — see
   root `CLAUDE.md`; the analyzer's own `ScanPaths(read_mode=True)`
   holds it on the run side), and every lookup the portal makes leaves
@@ -1199,7 +1199,11 @@ from its own scan's folder by its own s-file (Data-Utils'
 every shot equal weight, a scan without the device left out). Captions
 name the scan (`11-03 S005 shot 12`; a bin `17.5 · 2 scans · 10 shots`);
 every tile and levels URL carries `scans=` and `mtol=`, so each route
-rebuilds the same rows (`routes.images.opened_scans`). The devices,
+rebuilds the same rows (`routes.images.opened_scans`). A strip's identity
+is one object, `routes.strip_query.StripQuery`, which every image route
+parses and every URL is written from: a new strip option is one field
+there, and its value where the page builds the strip
+(`routes.pages._camera_row`). The devices,
 conditions and background are the open scan's; a shot filter can name
 `scan`; the scalars are over every scan's kept shots. A shot tile carries
 its own scan's uid, day and row, so the big view's processing preview
@@ -1251,7 +1255,8 @@ The picker lists the analysis folders after the device folders (one more
 listing), marked `analysis · <folder>`; a picked folder of several series
 offers each (`images.devices(folder, picked)`). An image output is a
 camera row, a table a trace row whose channels are its y columns. A shot
-is its series' file of that number, never a neighbour's; no processing
+is its series' file of that number, never a neighbour's (an output that is
+one capture stack: the frame with its source camera's stamp); no processing
 recipe is offered on one (`/api/run/{uid}/device`). A recipe may read one
 (`input.folder: analysis:<folder>[/<series>]`, ScanAnalysis' rule): the
 Analysis tab lists it applicable where that output folder exists, and its

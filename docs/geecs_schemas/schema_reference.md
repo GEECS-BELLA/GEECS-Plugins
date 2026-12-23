@@ -1507,7 +1507,7 @@ Frames are traces (1D): how one file is read and scaled.
 | `y_unit` | `str` | no | '' | Unit of the scaled y values (axis labels). |
 | `label` | `str` | no | '' | What the trace is (the y-axis label). |
 | `storage_dtype` | `'float32' \| 'float64'` | no | 'float32' | Precision of the stored processed trace; statistics are taken from the stored values, so this rounds them too. |
-| `siblings` | `list[str] (optional)` | no | None | Stitch: data folders of other devices whose same-shot traces are joined to this input's and sorted by x before processing (the segments of a multi-camera spectrometer). A shot missing from a sibling is stitched without it. |
+| `siblings` | `list[str] (optional)` | no | None | Stitch: data folders of other devices whose same-shot traces are joined to this input's and sorted by x before processing (the segments of a multi-camera spectrometer). A shot missing from a sibling is stitched without it. Beside an analysis:<folder> input each sibling is an analysis output too (analysis:<folder> or analysis:<folder>/<series>); the two forms do not mix. |
 | `stitch_at` | `list[float] (optional)` | no | None | Stitch cuts in the files' own x (before x_scale), one per sibling, increasing: the input's trace and its siblings, in the order listed, are the segments from low x to high, and each keeps only its own window — the first x < stitch_at[0], the k-th stitch_at[k-1] <= x < stitch_at[k], the last x >= its cut — so where two cameras overlap only one is kept. Unset joins every sample of every segment. |
 
 ### Data1DLoading
@@ -1570,7 +1570,7 @@ How the recipe runs over a scan.
 |---|---|---|---|---|
 | `priority` | `int` | no | 100 | Run order within a group: lower runs first. 100 is the background default. |
 | `average_frames_first` | `bool` | no | False | Average each bin's frames before processing and measure once per bin, for metrics that are not linear in the image; default measures every frame. |
-| `save` | `bool` | no | True | Write per-shot / per-bin products and the summary figures into the analysis tree. S-file scalar columns are written regardless. |
+| `save` | `bool` | no | True | Write the averages, the bins' data and figures, the summary figures, and a measure's per-shot images and shot store into the analysis tree. The s-file's scalar columns and a measure's per-shot tables are written regardless. |
 | `workers` | `int` | no | 1 | Worker processes a scan run may use to read and measure frames in parallel; 1 (the default) runs in the calling process. The host caps it at its own limit and runs small scans serially; the outputs are identical either way. |
 
 ### FigureStyle

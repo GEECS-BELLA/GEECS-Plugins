@@ -46,6 +46,10 @@ const settle = () => new Promise((r) => setTimeout(r, 5));
 global.GeecsForm = require(process.argv[1]);
 const G = require(process.argv[2]);
 const C = JSON.parse(require("fs").readFileSync(0, "utf8"));
+// a list of numbers beside the kind's own fields, as a recipe's stitch_at
+Object.keys(C.answers).forEach((k) => { const a = C.answers[k][1];
+  if (k.endsWith("/api/schema/setup")) a.properties.nums = { type: "array", items: { type: "number" } };
+  if (k.indexOf("GET ") === 0 && a.document) a.document.nums = [1, 2, 3]; });
 const sent = [], held = [];
 const reply = (status, out) => ({ status, text: () => Promise.resolve(JSON.stringify(out)) });
 global.fetch = (url, init) => {
@@ -104,6 +108,20 @@ global.fetch = (url, init) => {
     const typed = walk(dlg, (n) => n.tagName === "INPUT")[0]; typed.value = "low_power"; typed.on.input();
     button(dlg, "Delete low_power")[0].on.click(); await settle(); await release();
     out.deleteUnedited = [field() ? "form kept" : "form gone", heard.slice(-1)[0]]; });
+  // a number emptied while each write was out: no value of the document changed, the edit is there all the same
+  const first = () => { const box = walk(drawer(), (n) => n.attrs["data-path"] === "nums.0")[0]; return box && walk(box, (n) => n.tagName === "INPUT")[0]; };
+  const empty = () => { const c = first(); c.value = ""; c.on.input({ target: c }); };
+  const emptied = () => [title(), first() ? first().value : null, unsavedSaid(), heard.slice(-1)[0]];
+  const withNums = opts; const openNums = async () => { await reopen(); G.open(Object.assign(withNums(), { fields: ["description", "nums"] })); await settle(); };
+  await run("saveEmptied", async () => { await openNums(); edit("sent"); await pressSave(); empty(); await release(); out.saveEmptied = emptied(); });
+  await run("copyEmptied", async () => { await openNums();
+    walk(drawer(), (n) => n.tagName === "INPUT" && n.attrs["aria-label"] === "the copy's name")[0].value = "low_copy3";
+    button(drawer(), "Save as a copy")[0].on.click(); await settle(); empty(); await release(); out.copyEmptied = emptied(); });
+  await run("deleteEmptied", async () => { await openNums();
+    button(drawer(), "Delete…")[0].on.click(); await settle();
+    const dlg = walk(document.body, (n) => n.tagName === "DIALOG").slice(-1)[0];
+    const typed = walk(dlg, (n) => n.tagName === "INPUT")[0]; typed.value = "low_power"; typed.on.input();
+    button(dlg, "Delete low_power")[0].on.click(); await settle(); empty(); await release(); out.deleteEmptied = emptied(); });
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -153,3 +171,11 @@ def test_with_no_edit_since_the_answer_is_followed(ran: dict) -> None:
         "form gone",
         ["committed", "low_power.yaml", False],
     ]
+
+
+def test_a_number_emptied_while_a_write_was_on_its_way_stays_and_is_unsaved(ran: dict) -> None:  # fmt: skip
+    """The document keeps the entry's last value, so comparing documents alone would miss it."""
+    title = "setup · low_power.yaml"
+    assert ran["saveEmptied"] == [title, "", True, ["committed", "low_power.yaml", True]]  # fmt: skip
+    assert ran["copyEmptied"] == [title, "", True, ["committed", "low_copy3.yaml", True]]  # fmt: skip
+    assert ran["deleteEmptied"] == [title + " (new)", "", True, ["committed", "low_power.yaml", True]]  # fmt: skip

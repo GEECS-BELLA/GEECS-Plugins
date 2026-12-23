@@ -1,6 +1,5 @@
 exclude: |
   (?x)^(
-    extras/|
     .*/tests/data/wire/
   )
 
@@ -13,7 +12,7 @@ repos:
         stages: [pre-commit]
       - id: trailing-whitespace
       - id: end-of-file-fixer
-        exclude: "(^extras/|.*\\.in$)"
+        exclude: ".*\\.in$"
       - id: check-ast
       - id: check-case-conflict
       - id: check-json
@@ -22,7 +21,7 @@ repos:
       - id: check-xml
       - id: check-yaml
         args: [--unsafe]
-        exclude: "(^extras/|.*_ui\\.py$|.*/tests/)"
+        exclude: "(.*_ui\\.py$|.*/tests/)"
       - id: check-toml
       - id: check-added-large-files
         args: [--maxkb=1024]
@@ -40,10 +39,10 @@ repos:
       - id: ruff
         args: [--fix]
         types_or: [python, pyi, jupyter]
-        exclude: "(^extras/|.*_ui\\.py$)"
+        exclude: ".*_ui\\.py$"
       - id: ruff-format
         types_or: [python, pyi, jupyter]
-        exclude: "(^extras/|.*_ui\\.py$)"
+        exclude: ".*_ui\\.py$"
 
   - repo: https://github.com/pycqa/pydocstyle
     rev: 6.3.0
@@ -57,7 +56,6 @@ repos:
         # only matches nested tests dirs).
         exclude: |
           (?x)^(
-            extras/|
             .*_ui\.py$|
             .*/tests/|
             tests/|
@@ -108,4 +106,4 @@ repos:
         stages: [pre-commit]
         language: system
         entry: jupyter nbconvert --ClearOutputPreprocessor.enabled=True --inplace
-        exclude: '(^extras/|^docs/).*\.ipynb$'
+        exclude: '^docs/.*\.ipynb$'

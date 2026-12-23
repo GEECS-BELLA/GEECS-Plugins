@@ -6,10 +6,9 @@ Fourier-conjugate square grid). Each shot is retrieved on its own
 (:func:`geecs_analysis.algorithms.frog_ptycho.retrieve`), optionally holding
 the field's spectrum to a measured fundamental spectrum (a table input),
 and packaged like the ``frog`` measure: the same five scalar names, plus
-three of its own, and the same four lineouts as extras, so the
-``retrieved_lineouts`` sidecar and the ``frog_spectral_phase`` recipes read
-it unchanged; the fifth extra, power in TW/J, comes after them, a seventh
-sidecar column.
+three of its own, and the same four lineouts as extras, then power in TW/J.
+Its ``-spectrum`` table is the ``frog`` measure's, so a
+``frog_spectral_phase`` recipe reads either.
 
 The frame is the **measured** trace on the grid, not the retrieved one, so
 a bin average averages measurements (what a compressor-scan fit needs);
@@ -458,8 +457,6 @@ def _pulse(
         "temporal_phase": (temporal_phase, "time", "rad"),
         "spectral_intensity": (spectral_intensity, "wavelength", "norm."),
         "spectral_phase": (spectral_phase, "wavelength", "rad"),
-        # Last, so the sidecar's first six columns keep the legacy layout
-        # the frog_spectral_phase recipes read by position.
         "power_tw_per_j": (power_tw_per_j, "time", "TW/J"),
     }
     scalars = {
@@ -476,7 +473,6 @@ def _pulse(
     FrogPtychoSpec,
     ndim={2},
     tables=("spectrum", "transfer"),
-    sidecar="retrieved_lineouts",
     analysis_tables=ANALYSIS_TABLES,
     shot_scalars=(STAGE_COLUMN,),
 )
@@ -598,7 +594,7 @@ def frog_ptycho(
         for suffix, pulse, _ in pulses
         for key, (values, axis, unit) in pulse.items()
     }
-    # 2D, so the sidecar and the tables (1D columns) never carry it.
+    # 2D, so the tables (1D columns) never carry it.
     extras["retrieved_trace"] = trace.replace(data=retrieved_trace)
     return Measurement(
         scalars=scalars,

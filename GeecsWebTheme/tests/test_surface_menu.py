@@ -150,7 +150,7 @@ def test_the_open_page_is_marked_by_its_longest_matching_address() -> None:
 
 
 _REPO = Path(__file__).resolve().parents[2]
-_SKIP = {".claude", "extras", "docs", "tests", ".git", "node_modules", "site"}
+_SKIP = {".claude", "docs", "tests", ".git", "node_modules", "site"}
 
 
 def _top_bar_templates() -> list[Path]:
