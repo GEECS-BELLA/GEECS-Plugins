@@ -7,7 +7,7 @@ import logging
 import math
 from dataclasses import replace
 from pathlib import Path
-from typing import Optional, Union
+from typing import Iterable, Optional, Union
 
 import pandas as pd
 from geecs_analysis.registry import (
@@ -29,6 +29,7 @@ from scan_analysis.core_sink import (
     AnalysisImageStack,
     ShotStore,
     analysis_image_folder,
+    remove_analysis_stack,
     analysis_table_folder,
     write_analysis_image,
     write_analysis_table,
@@ -82,6 +83,12 @@ def write_scalars_into_rows(rows: pd.DataFrame, records: list[dict]) -> None:
 UNIT_PHASES = {False: "shot", True: "bin"}
 #: The phase after the last unit: the scalars and products being written.
 WRITING_PHASE = "writing products"
+
+
+def _hidden_images(stacks: Iterable[Path]) -> str:
+    """Why a run whose old analysis *stacks* could not be removed is degraded."""
+    names = ", ".join(map(str, stacks))
+    return f"this run's images are hidden until an earlier run's {names} is removed"
 
 
 class CoreScanAnalyzer(ScanAnalyzer):
@@ -165,7 +172,10 @@ class CoreScanAnalyzer(ScanAnalyzer):
         )
         try:
             display = self._analyze(prepared, scan_folder, record)
-            record.finish(**self.outcome.report())
+            report = self.outcome.report()
+            if self._stacks_left:
+                report["message"] = _hidden_images(self._stacks_left.values())
+            record.finish(**report)
         except BaseException as exc:
             record.finish(
                 "failed",
@@ -275,6 +285,8 @@ class CoreScanAnalyzer(ScanAnalyzer):
         ):
             images = dict.fromkeys(definition.analysis_images)
         self._image_stacks = images
+        self._stacks_removed: set[AnalysisImage] = set()
+        self._stacks_left: dict[AnalysisImage, Path] = {}
         try:
             fold_error = self._stream(
                 prepared, collector, workers, pending, definition, store, record
@@ -308,6 +320,9 @@ class CoreScanAnalyzer(ScanAnalyzer):
                         "%s: %d shots stored in %s", self.device_name, store.count, kept
                     )
         self._close_image_stacks(record, keep=True)
+        if self._stacks_left:
+            self.outcome.product_write_failures += len(self._stacks_left)
+            logger.warning(_hidden_images(self._stacks_left.values()))
         self._persist_scalars(prepared, pending, record)
         if fold_error is not None:
             raise fold_error
@@ -398,8 +413,10 @@ class CoreScanAnalyzer(ScanAnalyzer):
         """Write one shot's analysis images under the analysis folder, in the raw data's format.
 
         A per-shot file gets a PNG; a frame of a capture stack is appended to
-        the image's stack. A failure is logged and counted; the run goes on
-        with its scalars (a failed stack is discarded and not retried).
+        the image's stack. Once a run's first PNG is written, the stack an
+        earlier run left, which would hide it, is removed (tried again after the
+        next PNG if that fails). A failure to write is logged and counted; the run
+        goes on with its scalars (a failed stack is discarded and not retried).
         """
         images = self._image_stacks
         if not images or len(outcome.loaded_shots) != 1:
@@ -417,14 +434,23 @@ class CoreScanAnalyzer(ScanAnalyzer):
                         images[image] = stack
                     stack.add(outcome.measurement, image, reference)
                 else:
+                    folder = analysis_image_folder(self.spec, scan_folder, image)
                     write_analysis_image(
                         outcome.measurement,
                         image,
-                        analysis_image_folder(self.spec, scan_folder, image),
+                        folder,
                         shot,
                         prepared.file_numbers,
                         record.wrote,
                     )
+                    if image not in self._stacks_removed:
+                        try:
+                            remove_analysis_stack(folder)
+                            self._stacks_removed.add(image)
+                            self._stacks_left.pop(image, None)
+                        except OSError as exc:
+                            self._stacks_left[image] = folder / f"{folder.name}.h5"
+                            logger.warning("%s: old stack not removed: %s", folder, exc)
             except (OSError, ValueError) as exc:
                 self.outcome.product_write_failures += 1
                 logger.warning(

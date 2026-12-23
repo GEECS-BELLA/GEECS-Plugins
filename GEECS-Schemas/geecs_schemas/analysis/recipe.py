@@ -996,12 +996,12 @@ class AnalysisRecipe(VersionedSchemaModel):
 
     @model_validator(mode="after")
     def _analysis_output_input(self) -> "AnalysisRecipe":
-        """An ``analysis:`` input names one output folder (and series), read file by file.
+        """An ``analysis:`` input names one output folder (and series), read as it was written.
 
         ``device`` names what the run writes (its s-file columns and output
         folder), so it is never an ``analysis:`` name, and the output folder
-        is never the one the input reads. The files are the output's own
-        per-shot files: no capture stack, no file tail, no stitched siblings,
+        is never the one the input reads. The output's own files decide how
+        they are read: no format, no file tail, no stitched siblings,
         and no ``from_scan`` background (it is a device's raw frames).
         """
         if is_analysis_output(self.device):
@@ -1026,7 +1026,8 @@ class AnalysisRecipe(VersionedSchemaModel):
             )
         if self.input.format == "device_hdf5":
             raise ValueError(
-                "an analysis output is per-shot files: format device_hdf5 does not apply"
+                "an analysis output's own files decide how it is read: "
+                "format device_hdf5 does not apply"
             )
         if self.input.file_tail is not None:
             raise ValueError(

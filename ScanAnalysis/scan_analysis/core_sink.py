@@ -41,10 +41,12 @@ from geecs_data_utils.io.images import write_png16
 from geecs_data_utils.io.scan_stack import (
     ATTRIBUTES_GROUP,
     FRAMES_DATASET,
+    SOURCE_DEVICE_ATTRIBUTE,
     TIMESTAMP_SUFFIX,
     ShotRef,
     frame_stamps,
     open_stack,
+    stack_source_device,
 )
 from geecs_data_utils.scan_info import analysis_folder_for, parse_scan_folder_name
 from geecs_analysis.registry import (
@@ -649,6 +651,16 @@ def write_analysis_image(
     return path
 
 
+def remove_analysis_stack(folder: Path) -> None:
+    """Remove the stack an earlier run left in an analysis image's *folder*, if any.
+
+    A run writing per-shot images calls this once its first one is written:
+    the reader prefers ``<folder>/<folder>.h5``, so an old stack would hide them.
+    ``folder`` is :func:`analysis_image_folder`'s; no other file is touched.
+    """
+    _destination(folder, f"{folder.name}.h5").unlink(missing_ok=True)
+
+
 def analysis_table_folder(
     spec: ScanRecipe, scan_folder: Path, table: AnalysisTable
 ) -> Path:
@@ -734,9 +746,10 @@ class AnalysisImageStack:
     the source stack's frame, so each frame keeps the raw frame's join key.
     Marked ``finalized`` on close, written as ``.part`` (created
     exclusively) and renamed into place by :meth:`close`; a run that writes
-    nothing leaves no file. (The analysis-output reader,
-    ``geecs_data_utils.io.analysis_outputs``, lists per-shot files only: it
-    does not read such a stack yet.)
+    nothing leaves no file. The root attribute ``SOURCE_DEVICE_ATTRIBUTE``
+    names the device folder the stamps are from (the source stack's own when
+    that is an analysis stack too): the analysis-output reader
+    (``geecs_data_utils.io.analysis_outputs``) joins the frames to shots by it.
     """
 
     def __init__(self, folder: Path) -> None:
@@ -748,6 +761,7 @@ class AnalysisImageStack:
         )
         self._handle = None
         self._stamps: dict[str, np.ndarray] = {}
+        self._source_device = ""
         self.count = 0
 
     def _source_stamp(self, reference: ShotRef) -> float:
@@ -755,6 +769,7 @@ class AnalysisImageStack:
         if key not in self._stamps:
             with open_stack(Path(key)) as source:
                 stamps = frame_stamps(source)
+                self._source_device = stack_source_device(source)
             self._stamps[key] = (
                 np.asarray(stamps, dtype=float) if stamps is not None else np.array([])
             )
@@ -774,6 +789,7 @@ class AnalysisImageStack:
                     "died mid-run; remove it once nothing is running"
                 )
             self._handle = h5py.File(self.part, "w-")
+            self._handle.attrs[SOURCE_DEVICE_ATTRIBUTE] = self._source_device
             self._handle.create_dataset(
                 FRAMES_DATASET,
                 shape=(0, *data.shape),
