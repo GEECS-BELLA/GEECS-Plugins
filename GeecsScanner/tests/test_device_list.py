@@ -475,8 +475,7 @@ def test_a_record_never_processed_says_nothing_of_the_connection() -> None:
     ca = _Ca(**dict.fromkeys(pvs, undefined))
     out = _list(_Files(_NATIVE, panel), _Db(_ROWS), ca).devices()
     states = {d.name: d.connected for d in out.devices}
-    assert states["U_S1H"] is None
-    assert states["DAQ"] is False and states["U_PLC"] is False
+    assert (states["U_S1H"], states["DAQ"], states["U_PLC"]) == (None, None, None)
 
 
 def test_the_settables_and_the_list_share_one_read_of_the_db_rows(service) -> None:

@@ -636,7 +636,10 @@ class DeviceOut(BaseModel):
     source: Literal["native", "gateway"]
     family: str = Field(description="The family template, or the DB's device type")
     description: str = ""
-    connected: Optional[bool] = Field(default=None, description="null: not known")
+    connected: Optional[bool] = Field(
+        default=None,
+        description="null: not known (no answer, or a record never processed)",
+    )
     variables: list[DeviceVariableOut] = Field(default_factory=list)
 
 
@@ -645,7 +648,7 @@ class DeviceListOut(BaseModel):
 
     devices: list[DeviceOut] = Field(default_factory=list)
     complete: bool = Field(
-        description="false while a source (a device file, the operator policy, the GEECS DB) has never been read, so an unknown name proves nothing; a last good copy counts as read"
+        description="false while a source (a device file, the operator policy, the GEECS DB) has never been read: an unknown name then proves nothing, and source, writable and hazard are provisional; a last good copy counts as read. A single device left out because its files disagree is in detail alone"
     )
     detail: str = Field(default="", description="Why a part is missing, when one is")
 

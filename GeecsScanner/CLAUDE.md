@@ -143,9 +143,11 @@ deploy/           the unit template + DEPLOYMENT.md
   what is writable `writable_roles` and the served set's `vartype` and
   `limits` (Canopy's module calls the same), the readback PV
   `native_readback.readback_pv` (the readback route's; null for a variable
-  that is written only). The list holds everything Canopy's module accepts
-  for a setup step. While `complete` is false a source was never read, so a
-  name that is missing is not yet wrong. `/api/devices` is
+  that is written only). The list holds every single value a
+  setup may write and every short one a check reads; arrays, images and
+  read-only long text are not in it. While `complete` is false a source was
+  never read, so a missing name is not yet wrong, nor what is listed final;
+  a device whose files disagree is left out, named in `detail`. `/api/devices` is
   another answer: the manager's bare names.
 - **Idle-only items.** A move (`mv`) and the two
   calibration plans are queue items that run by themselves the moment they

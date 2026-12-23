@@ -115,11 +115,11 @@ def _needs_live(out: DeviceVariableOut, role: Any) -> bool:
 
 
 def _connected(out: DeviceOut, *, state: bool) -> Callable[[Any], None]:
-    """Judge *out* by a reading: marked INVALID is disconnected, and so is a connection *state* that reads 0; another record never processed says nothing."""
+    """Judge *out* by a reading: marked INVALID is disconnected, and so is a connection *state* that reads 0; a record never processed says nothing."""
 
     def judge(reading: Any) -> None:
         undefined = not_live(reading) and getattr(reading, "status", 0) == _UDF
-        if reading is not None and (state or not undefined):
+        if reading is not None and not undefined:
             out.connected = not not_live(reading) and (not state or bool(int(reading)))
 
     return judge
