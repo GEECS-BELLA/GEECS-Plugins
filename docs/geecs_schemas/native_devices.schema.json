@@ -116,14 +116,6 @@
           "minItems": 1,
           "title": "Axes",
           "type": "array"
-        },
-        "aliases": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Moved to panel_devices.yaml ('aliases' on the device's row), which every reader reads. Still accepted and validated here, never displayed, only until the configs repository's aliases have moved; then the key goes. Write new aliases there.",
-          "title": "Aliases",
-          "type": "object"
         }
       },
       "required": [
@@ -215,14 +207,6 @@
           },
           "title": "Status",
           "type": "array"
-        },
-        "aliases": {
-          "additionalProperties": {
-            "type": "string"
-          },
-          "description": "Moved to panel_devices.yaml ('aliases' on the device's row), which every reader reads. Still accepted and validated here, never displayed, only until the configs repository's aliases have moved; then the key goes. Write new aliases there.",
-          "title": "Aliases",
-          "type": "object"
         }
       },
       "required": [

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import sys
 import types
 from typing import Any
@@ -223,14 +222,6 @@ def test_a_panel_alias_lists_its_axis_first_with_the_dbs() -> None:
         ("U_Hexapod:zpos", ""),
         ("U_S1H:current", ""),
     ]
-
-
-def test_a_registry_alias_is_no_longer_read() -> None:
-    """The registry's transitional ``aliases`` is accepted and unread: the panel file is the one home."""
-    doc = copy.deepcopy(_REGISTRY)
-    doc["devices"]["U_Velmex"]["aliases"] = {"m1": "Old name"}
-    items = _source(_Reader(_IOC), _Resolver(doc)).settables().items
-    assert {s.name: s.alias for s in items}["U_Velmex:m1"] == ""
 
 
 @pytest.mark.parametrize(
