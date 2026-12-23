@@ -604,15 +604,12 @@ class Worker:
                     waiting.clear()
                 if self._ending:
                     break
-                while task := next_task(
-                    waiting, running, slots=self.tasks_at_once, cap=cap
-                ):
-                    waiting.remove(task)
-                    running.append(task)
-                    task.record.state = "running"
+                while task := self._admit(job, waiting, running, cap):
                     task.start(self._runner, self.base_directory)
                 started = [t.process.sentinel for t in running if t.process.pid]
                 wait(started, TASK_POLL_SECONDS)
+                for task in running:
+                    task.result()  # taken now: a full pipe would keep it alive
                 for task in [t for t in running if not t.process.is_alive()]:
                     running.remove(task)
                     self._collect(task)
@@ -620,6 +617,20 @@ class Worker:
             end_tasks(running)
             for task in running:
                 self._collect(task, ended=True)
+
+    def _admit(
+        self, job: Job, waiting: list[Task], running: list[Task], cap: int
+    ) -> Optional[Task]:
+        """The next task to start, now ``running``; none once a cancel has returned."""
+        with self._lock:  # the one a cancel takes
+            if job.cancel_requested or self._ending:
+                return None
+            task = next_task(waiting, running, slots=self.tasks_at_once, cap=cap)
+            if task is not None:
+                waiting.remove(task)
+                running.append(task)
+                task.record.state = "running"
+            return task
 
     def _collect(self, task: Task, *, ended: bool = False) -> None:
         """An ended process's outcome into its record (``ended``: by a stop)."""

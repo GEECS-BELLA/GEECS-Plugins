@@ -13,6 +13,7 @@ import os
 import pickle
 import signal
 import sys
+import threading
 import time
 from datetime import date
 from pathlib import Path
@@ -33,7 +34,8 @@ from scan_analysis.worker import JobSpec, Worker, jobs, processes
 # A spawned process imports the analyzer's module by name, and this one has
 # none under pytest's importlib mode. The parent's sys.path travels with it.
 sys.path.append(str(Path(__file__).parent / "spawned"))
-LoggedAnalyzer = importlib.import_module("logged_analyzer").LoggedAnalyzer
+logged_analyzer = importlib.import_module("logged_analyzer")
+LoggedAnalyzer = logged_analyzer.LoggedAnalyzer
 
 SPEC = JobSpec(day=date(2026, 3, 10), group="g", experiment="Test")
 
@@ -74,7 +76,7 @@ def begin(tmp_path, monkeypatch):
     """Submit a job over closed scans to a parallel worker: ``(worker, job)``."""
     started = []
 
-    def go(analyzers, *, scans=(1, 2), cap=4, tasks=4, base=tmp_path):
+    def go(analyzers, *, scans=(1, 2), cap=4, tasks=4, base=tmp_path, **seams):
         for n in scans:
             folder = scan_folder(base, n)
             folder.mkdir(parents=True, exist_ok=True)  # fixture acquisition
@@ -87,6 +89,7 @@ def begin(tmp_path, monkeypatch):
             base_directory=base,
             loader=lambda group, config_dir: analyzers,
             tasks_at_once=tasks,
+            **seams,
         )
         worker.start()
         started.append(worker)
@@ -220,6 +223,26 @@ def test_a_cancel_starts_nothing_more_and_lets_the_running_finish(tmp_path, begi
     assert len(events(tmp_path, "start")) == len(events(tmp_path, "end")) == 2
 
 
+def test_a_cancel_while_a_task_is_starting_starts_no_other(
+    tmp_path, begin, monkeypatch
+):
+    launched, resume = threading.Event(), threading.Event()
+    start = processes.Task.start
+
+    def slow_start(task, *args):
+        start(task, *args)
+        launched.set()
+        assert resume.wait(60)
+
+    monkeypatch.setattr(processes.Task, "start", slow_start)
+    worker, job = begin([LoggedAnalyzer("A", tmp_path)])
+    assert launched.wait(60)
+    worker.cancel(job.id)  # returns with one task started and a slot free
+    resume.set()
+    assert finish(tmp_path, job) == {"done": 1, "cancelled": 1}
+    assert len(events(tmp_path, "start")) == 1
+
+
 @pytest.mark.parametrize("act", ["hold", "stubborn"])
 def test_a_stop_leaves_no_process_and_requeues_its_tasks(
     tmp_path, begin, monkeypatch, act
@@ -281,6 +304,15 @@ def test_a_child_that_dies_is_one_failed_task(tmp_path, begin):
     row = next(s for s in read_statuses(folder) if s.analyzer_id == "D")
     assert (row.state, row.error) == ("failed", failed.error)
     assert not list(folder.glob("analysis_status/*.claim"))
+
+
+def test_a_very_long_error_ends_its_task_and_is_cut(tmp_path, begin):
+    analyzer = LoggedAnalyzer("A", tmp_path)
+    _, job = begin([analyzer], runner=logged_analyzer.loud_runner)
+    assert finish(tmp_path, job) == {"failed": 1, "done": 1}
+    error = job.tasks[0].error
+    assert error.startswith("RuntimeError: xxx")
+    assert "cut" in error[-60:] and len(error) < 5000
 
 
 def test_a_real_recipe_crosses_to_its_process_and_names_its_claim():

@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from scan_analysis.base import DataUnavailableWarning
+from scan_analysis.task_queue import run_task
 
 
 class LoggedAnalyzer:
@@ -53,3 +54,10 @@ class LoggedAnalyzer:
     def cleanup(self):
         if self.act == "die_after":
             os.kill(os.getpid(), signal.SIGKILL)
+
+
+def loud_runner(priority, tag, analyzer, **kwargs):
+    """``run_task``, but scan 1 raises more text than a pipe holds."""
+    if tag.number == 1:
+        raise RuntimeError("x" * 1_000_000)
+    return run_task(priority, tag, analyzer, **kwargs)

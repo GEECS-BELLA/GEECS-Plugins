@@ -46,6 +46,9 @@ __all__ = ["END_SECONDS", "Task", "end_tasks", "next_task"]
 #: ``TimeoutStopSec``.
 END_SECONDS = 5.0
 
+#: The most characters of an error a task's process sends back.
+ERROR_CHARACTERS = 2000
+
 
 @dataclass(eq=False)
 class Task:
@@ -87,6 +90,7 @@ class Task:
         )
         self.began = time.monotonic()
         self._refused: Optional[str] = None
+        self._sent: Optional[tuple] = None
         try:
             # a claim of one is one core: no compute library takes them all
             with one_compute_thread():
@@ -98,11 +102,11 @@ class Task:
             answer.close()
 
     def result(self) -> Optional[tuple[Optional[str], Optional[str]]]:
-        """The ended process's ``(state, error)``; ``None`` if it died without one."""
+        """The ``(state, error)`` the process sent; ``None`` if it has sent none."""
         with contextlib.suppress(EOFError, OSError):
-            if self._answer.poll():
-                return self._answer.recv()
-        return None
+            if self._sent is None and self._answer.poll():
+                self._sent = self._answer.recv()
+        return self._sent
 
     def death(self) -> str:
         """Why a process that gave no result ended."""
@@ -208,7 +212,10 @@ def _task_main(
     # run_task records its own failures; one it could not is the answer
     except Exception as exc:
         logger.exception("the task raised")
-        answered = "failed", f"{type(exc).__name__}: {exc}"
+        error = f"{type(exc).__name__}: {exc}"
+        if len(error) > ERROR_CHARACTERS:
+            error = f"{error[:ERROR_CHARACTERS]}... (cut; all of it is in the log)"
+        answered = "failed", error
     answer.send(answered)
 
 
