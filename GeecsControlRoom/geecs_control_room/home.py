@@ -227,15 +227,19 @@ def _door(entry: Entry, note: str = "") -> dict[str, str]:
 def own_tab(settings: Settings, found: Launcher) -> dict[str, Any]:
     """Return this experiment's buttons and screens, as its tab shows them.
 
-    A link ``home.yaml`` names is a button, except the transport overview,
-    which is a screen; the pages every experiment has here follow.
+    ``home.yaml``'s screens and device kinds in its order, then the pages every
+    experiment has. A link it names is a button, except the transport overview,
+    which is a screen.
     """
-    links = [e for e in found.links if e.name != "transport"]
-    screens = [e for e in found.links if e.name == "transport"]
-    screens += [e for _, entries in found.areas for e in entries] + found.device_pages
-    buttons = [_door(e) for e in links] + [{"title": t, "url": t.lower(), "note": ""} for t in ("Setups", "Presets")]  # fmt: skip
-    doors = [_door(e, "Every station, first to last" if e.name == "transport" else "") for e in screens]  # fmt: skip
-    doors.append({"title": "Camera panels", "url": "camera-panels", "note": "Saved camera walls"})  # fmt: skip
+    buttons = [_door(e) for e in found.links if e.name != "transport"]
+    buttons.append({"title": "Presets", "url": "presets", "note": ""})
+    listed = [e for _, entries in found.areas for e in entries] + found.device_pages
+    doors = [_door(e) for e in listed]
+    doors += [_door(e, "Every station, first to last") for e in found.links if e.name == "transport"]  # fmt: skip
+    doors += [
+        {"title": "Setups", "url": "setups", "note": "Every saved setup, applied step by step"},
+        {"title": "Camera panels", "url": "camera-panels", "note": "Saved camera walls"},
+    ]  # fmt: skip
     return {
         "links": buttons,
         "screens": doors,

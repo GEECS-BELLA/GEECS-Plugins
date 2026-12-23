@@ -216,8 +216,8 @@ def test_the_tab_opens_what_home_yaml_lists_and_says_what_is_missing(settings: S
     s = with_links(settings, portal="http://portal.test/", transport="/canopy/t.html")
     with TestClient(create_app(s, module)) as c:
         exp = own(c)
-        assert opened(exp["links"]) == {"Scanner": "not configured: GEECS_CONTROL_ROOM_SCANNER_URL", "Data Portal": "http://portal.test/", "Setups": "setups", "Presets": "presets"}  # fmt: skip
-        assert opened(exp["screens"]) == {"Transport": "/canopy/t.html", "Sim bench": "/canopy/screens/operator.html?screen=sim_bench", "Absent": "no screens/absent.yaml or absent.screen.json", "Cameras": "device/camera", "Pumps": "no family no_such_family installed", "Camera panels": "camera-panels"}  # fmt: skip
+        assert opened(exp["links"]) == {"Scanner": "not configured: GEECS_CONTROL_ROOM_SCANNER_URL", "Data Portal": "http://portal.test/", "Presets": "presets"}  # fmt: skip
+        assert list(opened(exp["screens"]).items()) == [("Sim bench", "/canopy/screens/operator.html?screen=sim_bench"), ("Absent", "no screens/absent.yaml or absent.screen.json"), ("Cameras", "device/camera"), ("Pumps", "no family no_such_family installed"), ("Transport", "/canopy/t.html"), ("Setups", "setups"), ("Camera panels", "camera-panels")]  # fmt: skip
         assert exp["edit"] == "" and exp["problem"] == ""
         (folder / "screens" / "sim_bench.yaml").write_text("title: Bench")  # YAML wins
         assert opened(own(c)["screens"])["Sim bench"] == "screens/sim_bench"

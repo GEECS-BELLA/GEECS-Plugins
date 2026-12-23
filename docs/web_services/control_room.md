@@ -60,7 +60,7 @@ devices stay listed and their pages still open; the GEECS database devices,
 which only the module knows, are left out and the page says so.
 
 **Operator screens** are the experiment's chosen few, in the order its
-`home.yaml` lists them; **Edit the list** opens that file in the configurator.
+`home.yaml` lists them, then the setups and the camera panels; **Edit the list** opens that file in the configurator.
 A screen opens here, or, when it is a Canopy operator screen, in Canopy's
 viewer in a new tab; **Transport** opens the beamline rail there. An entry
 that cannot open (a screen file that does not exist, a service with no
@@ -227,7 +227,7 @@ again to see and confirm the new version.
 
 ## The setups page
 
-**Setups** on the experiment's tab opens every setup of the experiment in one
+**Setups** among the operator screens opens every setup of the experiment in one
 list: each file in the experiment's `setups/`, so a setup saved in the
 configurator appears here at once, with no screen to edit. Choose one to see
 its description, its step count and its hazard steps. Name yourself in the
