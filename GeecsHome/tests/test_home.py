@@ -170,6 +170,12 @@ def test_a_bench_shows_only_its_devices_and_their_rooms(lab):
     assert [r["id"] for r in bench["rooms"]] == ["cave", "unplaced"]
 
 
+def test_a_dormant_device_outside_the_named_ones_is_still_listed(lab):
+    rest = {"Cam2": {"why": "Removed", "review": "2027-01-15"}}
+    beam = lab.state(devices=["Cam1"], dormant=rest)["experiments"][0]["devices"]
+    assert [d["name"] for d in beam["dormant"]] == ["Cam2"] and beam["total"] == 1
+
+
 def test_an_experiment_without_services_is_only_links(lab):
     bare = lab.state()["experiments"][2]
     assert bare["run"] is None and bare["devices"] == {"state": "none"}

@@ -43,11 +43,9 @@ def device_view(site: Site, exp: Experiment, answer: Optional[Answer], today: dt
         state = "reading" if answer.get("reading") else "unread"
         return {"state": state, "detail": answer["detail"]}
     listed: dict[str, Answer] = answer["rows"]
-    names = list(listed) if exp.devices == "all" else exp.devices
-    if (
-        exp.devices == "all"
-    ):  # a dormant device's registry entry is gone; it is still listed here
-        names += [n for n in exp.dormant if n not in listed]
+    names = list(listed) if exp.devices == "all" else list(exp.devices)
+    # a dormant device's registry entry may be gone; it is still listed here
+    names += [n for n in exp.dormant if n not in names]
     place = {d: r for r in site.rooms for d in r.devices}
     rows, dormant = [], []
     for name in sorted(names, key=str.lower):
