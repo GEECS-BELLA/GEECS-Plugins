@@ -307,11 +307,7 @@ deploy/           the unit template + DEPLOYMENT.md
   gating.** With `--interlocks-url` (a site value) the Every scan block
   shows the configuration the interlock server runs and its saved ones
   (`GET /api/interlocks`, read from its `GET /api/configs`; `failed` when
-  it does not answer, never a 500). The page reads it at load, when the
-  choice is opened, after its own switch, and every 10 s while the tab is
-  visible and no switch is being confirmed or sent (focus on the choice
-  does not hold it off: it keeps focus after a switch). Picking another
-  asks to confirm and
+  it does not answer, never a 500). Picking another asks to confirm and
   then switches the server at once (`POST /api/interlocks`
   `{configuration, operator}` → `switch_interlocks`: the server's listing
   read before the lock, then the idle check and the server's
@@ -331,7 +327,11 @@ deploy/           the unit template + DEPLOYMENT.md
   switches made through this scanner only: the interlock server takes a
   switch from any caller at any time (it knows nothing of scans), so the record is what ran at submit.
   The switch is not persistent: a restart of the interlock
-  server returns it to its configured file. Whether shots wait for the
+  server returns it to its configured file. The page reads the listing at
+  load, when the choice is opened, after its own switch, and every 10 s
+  while the tab is visible and no switch is being confirmed or sent (focus
+  on the choice does not hold it off: it keeps focus after a switch), so an
+  open page follows a switch or a restart made elsewhere. Whether shots wait for the
   interlocks stays the trigger profile's `shot_gate` (the chip above).
 
 - **A scan type is recorded at submit and posted at the end, by the
