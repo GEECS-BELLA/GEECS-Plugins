@@ -62,6 +62,7 @@
     return Number.isInteger(last) && last >= 0 && last < total() ? last : 0;
   }
   let current = start();
+  let draws = 0;  // every draw of a row: a send made across one is refused
 
   // ---- the processing preview (a shot's pixels, ephemeral, write-free) ----
   // The choices are the device route's: recipes, for a device that renders.
@@ -110,6 +111,7 @@
   function picture(row, i) {
     const tile = row.tiles[i];
     // Nothing of the bin shown before is kept to be sent under this one's name.
+    draws++;
     const turn = row.loading = tile ? {} : null;
     row.figure = null;
     row.image.hidden = row.trace || !tile;
@@ -219,11 +221,12 @@
   }
   // The rows as one picture, drawn by strip_export.js (GeecsExport.stacked,
   // the grid export's white ground), each named as the page names it.
-  // Refused while a row is loading, or when the view is stepped meanwhile.
+  // Refused while a row is loading, or when a row is drawn again meanwhile
+  // (a step, even away and back, or a tile's picture changing).
   async function render() {
-    const at = current, name = title(), parts = [];
+    const at = draws, name = title(), parts = [];
     const settled = () => {
-      if (current !== at || rows.some((row) => row.loading)) throw new Error("a row's picture is still being read, send again in a moment");
+      if (draws !== at || rows.some((row) => row.loading)) throw new Error("a row's picture is still being read, send again in a moment");
     };
     settled();
     for (const row of rows) {

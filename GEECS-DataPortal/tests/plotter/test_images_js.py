@@ -252,6 +252,23 @@ await assert.rejects(stepped, /still being read/);
     )
 
 
+def test_a_step_away_and_back_during_a_send_is_refused(tmp_path: Path) -> None:
+    _run(
+        tmp_path,
+        "bins",
+        ["1", "2", "3"],
+        "",
+        _SEND
+        + r"""
+const sending = send();  // the rows are read one after another
+tiles[2]._on.click();
+tiles[0]._on.click();
+await assert.rejects(sending, /still being read/);
+assert.deepEqual(await send(), ["/plot/api/images/tile.png?index=0&cmap=gray&bar=true"]);
+""",
+    )
+
+
 def test_a_row_waiting_for_its_levels_holds_no_previous_image(tmp_path: Path) -> None:
     _run(
         tmp_path,
