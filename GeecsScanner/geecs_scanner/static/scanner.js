@@ -157,9 +157,10 @@
    * running one; picking another asks to confirm, then switches the server
    * at once (refused there unless nothing runs or waits — the scanner
    * decides, never this page). Cancelled, refused or failed: the choice
-   * goes back to what the server runs. Listed at load, after a switch, and
-   * whenever the choice is opened. */
-  var ILK = { running: null, asking: null };
+   * goes back to what the server runs. Listed at load, after a switch,
+   * whenever the choice is opened, and every ILK_POLL_MS (tickInterlocks). */
+  var ILK_POLL_MS = 10000;
+  var ILK = { running: null, asking: null, out: 0, off: false };  // out: reads and switches unanswered
   function showRunningInterlocks() {
     var sel = $("interlocks");
     if (ILK.running && Array.prototype.some.call(sel.options, function (o) { return o.value === ILK.running; })) sel.value = ILK.running;
@@ -167,7 +168,7 @@
   }
   function renderInterlocks(i) {
     var field = $("interlocks-field"), sel = $("interlocks"), hint = $("interlocks-hint");
-    field.hidden = !(i && i.enabled);
+    ILK.off = field.hidden = !(i && i.enabled);
     if (field.hidden) return;
     var names = [""].concat(i.saved || []);
     var have = Array.prototype.map.call(sel.options, function (o) { return o.value; });
@@ -214,9 +215,14 @@
   $("scan-type").addEventListener("focus", refreshScanTypes);
 
   function refreshInterlocks() {
+    ILK.out++;
     return api("/api/interlocks").then(renderInterlocks, function (e) {
       $("interlocks-hint").textContent = "interlocks: " + e.message;
-    });
+    }).finally(function () { ILK.out--; });
+  }
+  // Focus does not hold a tick off: the choice keeps focus after a switch, and that page must not go stale.
+  function tickInterlocks() {
+    if (!document.hidden && !ILK.off && !ILK.out && ILK.asking === null) refreshInterlocks();
   }
   $("interlocks").addEventListener("focus", refreshInterlocks);
   $("interlocks").addEventListener("mousedown", function () { if (document.activeElement === $("interlocks")) refreshInterlocks(); });
@@ -239,9 +245,10 @@
     window.GeecsKit.confirm($("dlg-interlocks")).close();
     if (!name) return;
     $("interlocks-hint").textContent = "switching to " + name + "…";
+    ILK.out++;
     post("/api/interlocks", { configuration: name, operator: operator() })
       .then(function (i) { renderInterlocks(i); $("verb-note").textContent = "Interlocks: now running " + (i.running || name); })
-      .catch(function (e) { showError("Interlocks not switched: " + e.message); refreshInterlocks(); });
+      .catch(function (e) { showError("Interlocks not switched: " + e.message); refreshInterlocks(); }).finally(function () { ILK.out--; });
   });
 
   /* ------------------------------------------------------------- now */
@@ -423,6 +430,8 @@
   pollGate();
   setInterval(tickGate, GATE_POLL_MS);
   refreshInterlocks();
+  setInterval(tickInterlocks, ILK_POLL_MS);
+  document.addEventListener("visibilitychange", tickInterlocks);
   refreshScanTypes();
 
   /* ------------------------------------------------------------- queue */
