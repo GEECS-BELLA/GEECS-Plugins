@@ -101,7 +101,7 @@ class NativeReadbacks:
             return None
         try:
             return read()
-        except REGISTRY_ERRORS as exc:
+        except (*REGISTRY_ERRORS, RuntimeError) as exc:  # RuntimeError: no configs root
             logger.warning("native readbacks: %s: %s", verb, exc)
             return None
 

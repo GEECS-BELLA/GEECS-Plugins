@@ -113,6 +113,18 @@ def test_a_failed_first_registry_read_is_tried_again() -> None:
     assert _pv(source, "U_Velmex", "m1") == "exp:u_velmex:m1.RBV"
 
 
+@pytest.mark.anyio
+async def test_no_configs_root_still_reads_the_gateways_devices(monkeypatch) -> None:
+    """The resolver's panel read raises RuntimeError with no root; a DB device's readback stands."""
+    calls = _fake_aioca(monkeypatch)
+    resolver = _Resolver()
+    resolver.native = {"schema_version": 1, "devices": {}}
+    resolver.panel_error = RuntimeError("Cannot resolve the scanner configs base")
+    source = NativeReadbacks(resolver, "Exp")
+    assert (await CaReadback("Exp", native=source).read("U_Hexapod", "xpos")).ok
+    assert calls == ["exp:u_hexapod:xpos"]
+
+
 def test_a_broken_panel_file_leaves_the_registry_readable() -> None:
     resolver = _Resolver()
     resolver.panel_error = ValueError("not a panel file")
