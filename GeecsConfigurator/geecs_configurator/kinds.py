@@ -68,13 +68,20 @@ CONSUMERS: dict[str, list[Consumer]] = {
     "shot_offsets": [_c("worker", "at environment open", REOPEN)],
     "preset": [_c("scanner", "per submit")],
     "optimizer_config": [_c("worker", _PER_REQUEST)],
-    "experiment_defaults": [_c("worker", "per plan")],
+    "experiment_defaults": [
+        _c("worker", "per plan"),
+        _c("scanner (the shot gate's profile)", _PER_REQUEST),
+    ],
     "interlocks": [
         _c(
             "interlock server",
             "at start and on Reload",
             "press Reload on the interlock page (or restart the unit)",
-        )
+        ),
+        _c(
+            "scanner (its interlocks choice, asked of the server)",
+            "when the server reloads",
+        ),
     ],
     "operator_policy": [_c("Canopy's GEECS module", "per request, short cache")],
     "screen": [_c("Control Room", _PER_REQUEST)],
@@ -210,7 +217,7 @@ GUIDE: dict[str, Guide] = {
     "family_file": Guide(
         "Devices",
         "EPICS device types",
-        "What each type of EPICS device offers: its settings and readings, their units and limits. Shared by every experiment.",
+        "What each type of EPICS device offers: its settings and readings. Most units and limits come from the device's own EPICS server, not from here. Shared by every experiment.",
         "never here: they are part of the software and change with a pull request.",
         ("The device's EPICS server",),
     ),
@@ -254,7 +261,7 @@ GUIDE: dict[str, Guide] = {
         "Trigger profiles",
         "How shots are fired. Each profile lists what is written to put the machine in each state: off, standby, scan, single shot, armed.",
         "the way you trigger changes, such as laser on, laser off or no gas.",
-        (_LABVIEW, "panel_devices"),
+        (_LABVIEW, "native_devices", "panel_devices"),
     ),
     "setup": Guide(
         "Building blocks",
@@ -280,7 +287,7 @@ GUIDE: dict[str, Guide] = {
     "analysis_group": Guide(
         "Building blocks",
         "Analysis groups",
-        "A set of analyses to run together on a scan, in order.",
+        "A set of analyses to run together on a scan. Each one's priority sets the order, not its place in the list.",
         "a different set of analyses should run.",
     ),
     "scalar_job": Guide(
@@ -387,9 +394,14 @@ def _ref(word: str) -> Ref:
     return Ref(name=guide.name, kind=word) if guide else Ref(name=word)
 
 
+#: In ``REFERS_TO`` because the two share one namespace of names (the delete check's question), but refused as one's part.
+_NAME_ONLY = {("optimizer_config", "himg_job")}
+
+
 def _builds_on(kind: str) -> list[str]:
     declared = GUIDE[kind].builds_on if kind in GUIDE else ()
-    return list(dict.fromkeys((*declared, *REFERS_TO.get(kind, ()))))
+    named = (k for k in REFERS_TO.get(kind, ()) if (kind, k) not in _NAME_ONLY)
+    return list(dict.fromkeys((*declared, *named)))
 
 
 def _used_by(kind: str) -> list[Ref]:

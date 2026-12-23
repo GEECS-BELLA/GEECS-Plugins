@@ -55,9 +55,10 @@ def test_a_kind_without_text_is_still_listed_last(client: TestClient, monkeypatc
 def test_builds_on_and_used_by_follow_the_tables() -> None:
     listed = {k.kind: k for k in kinds()}
     for kind, named in REFERS_TO.items():
-        assert set(named) <= {r.kind for r in listed[kind].builds_on}, kind
         for other in named:
-            assert kind in {r.kind for r in listed[other].used_by}, (kind, other)
+            shown = (kind, other) != ("optimizer_config", "himg_job")  # a name only
+            assert (other in {r.kind for r in listed[kind].builds_on}) == shown, kind
+            assert (kind in {r.kind for r in listed[other].used_by}) == shown, other
     for kind, readers in CONSUMERS.items():
         places = [r.name for r in listed[kind].used_by if not r.kind]
         assert places and set(places) <= set(_PLACES.values()), (kind, readers)

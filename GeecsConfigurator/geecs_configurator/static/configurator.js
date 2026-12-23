@@ -16,9 +16,11 @@
   }
   //: What the setups surface (setups.js) asks of this page: the operator, and whether the form holds an unsaved edit (Apply's link warns on one).
   window.GeecsConfiguratorPage = { operator: function () { return operator ? operator.value.trim() : ""; }, dirty: function () { return false; } };
-  // The rail scrolls inside itself: the chosen kind is in view when the page opens.
+  // The rail and the open file's strip scroll inside themselves: the chosen kind and file are in view when the page opens.
   var here = document.querySelector(".rail [aria-current]");
   if (here) { var rail = here.closest(".rail"); rail.scrollTop = here.offsetTop + here.offsetHeight + 40 - rail.clientHeight; }
+  var open = document.querySelector(".docs.beside [aria-current]");
+  if (open) { var strip = open.closest(".docs"); strip.scrollTop = open.offsetTop - open.offsetHeight; }
   // Find over a kind's files: it hides rows, nothing else.
   var findDoc = document.getElementById("find-doc");
   if (findDoc) {

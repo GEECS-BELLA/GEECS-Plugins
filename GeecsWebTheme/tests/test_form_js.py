@@ -1295,6 +1295,37 @@ console.log(JSON.stringify(out));
 )
 
 
+_FIND_MOVES = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const host = el("div"), form = F.mount(host, { schema: S, value: D }), out = {};
+const box = (p) => walk(at(host, p), (n) => n.attrs.type === "search")[0];
+const shown = (p) => [...Array(12).keys()].filter((i) => at(host, p + "." + i).attrs.hidden === undefined);
+["0", "1"].forEach((i) => button(at(host, "groups." + i), "▸").on.click());
+let b = box("groups.0.rows"); b.value = "x5"; b.on.input({ target: b });
+out.found = shown("groups.0.rows");
+button(at(host, "groups.0.rows.5"), "Up").on.click(); out.up = [shown("groups.0.rows"), form.value().groups[0].rows.map((r) => r.a).slice(3, 7)];
+button(at(host, "groups.0"), "Down").on.click(); out.down = [box("groups.0.rows").value, box("groups.1.rows").value, shown("groups.0.rows").length];
+button(at(host, "groups.0"), "Remove").on.click(); out.removed = box("groups.0.rows").value;
+console.log(JSON.stringify(out));
+"""
+)
+
+
+def test_finds_words_move_with_their_list_and_a_moved_item_shows() -> None:
+    row = {"type": "object", "properties": {"a": {"type": "string"}}}
+    group = {"type": "object", "properties": {"rows": {"type": "array", "items": row}}}
+    schema = {"type": "object", "properties": {"groups": {"type": "array", "items": group}}}  # fmt: skip
+    doc = {"groups": [{"rows": [{"a": f"{g}{i}"} for i in range(12)]} for g in "xy"]}
+    out = _node(_FIND_MOVES, json.dumps([schema, doc]))
+    assert out["found"] == [5]
+    assert out["up"] == [[4, 5], ["x3", "x5", "x4", "x6"]]  # both that changed place
+    assert out["down"] == ["", "x5", 12]
+    assert out["removed"] == "x5"
+
+
 def test_find_hides_items_but_never_one_edited_or_in_error() -> None:
     devices = {f"d{i}": {"family": "stage" if i == 7 else "cam"} for i in range(12)}
     steps = [DOC["steps"][i == 4] for i in range(12)]
