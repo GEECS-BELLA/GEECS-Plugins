@@ -1,181 +1,26 @@
 {#
-  The experiment's home, the Control Room: the
-  top strip, the two lists that should read "none", the launcher from
-  home.yaml, the presets (Squirrel's snapshots through the module: save,
-  diff, restore as a run, golden), and the device directory (the registry's
-  every device by page kind; its words from the same /api/home/devices poll). home.js fills the strip, the lists and
-  the presets from /api/home/*; the launcher is drawn here, its pickers
-  there. Overlays by the kit's ladder: the save and the restore's confirm
-  are dialogs, the diff with its device subset a drawer.
+  The facility's front page: home.js draws every view from /api/state, by the
+  address's hash (home.py). A home file that does not validate is said here,
+  and the page shows this experiment alone.
 #}{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ root }}/static/home.css">{% endblock %}
+{% block crumbs %}
+<nav class="main" id="nav" aria-label="Pages">
+  <a href="#home">Home</a>
+  {% for e in site.experiments %}<a href="#exp/{{ e.id }}">{{ e.title }}</a>
+  {% endfor %}{% if site.server_ioc_status_file %}<a href="#systems">Systems</a>{% endif %}
+</nav>
+{% endblock %}
 {% block header %}
-<label class="operator">Operator <input id="operator" autocomplete="name" placeholder="your name" size="14"></label>
+<div class="jump"><input id="jump" type="search" placeholder="Go to a device, screen or page" aria-label="Go to a device, screen or page" autocomplete="off"><div id="hits" class="hits picklist" hidden></div></div>
 {% endblock %}
 {% block body %}
-<main class="home">
-  <section class="panel strip" aria-label="Run and alarm summary">
-    <div class="live"><span class="k">Run</span>
-      <span class="v"><span class="chip" id="run" data-state="unknown">unknown</span></span>
-      <span class="age" id="scanner">scanner: reading</span></div>
-    <div class="live"><span class="k">Scan</span><span class="v" id="scan">—</span></div>
-    <div class="live"><span class="k">Shot</span><span class="v" id="shot">—</span></div>
-    <div class="live"><span class="k">Not live</span><span class="v" id="n-not_live">—</span></div>
-    <div class="live"><span class="k">In alarm</span><span class="v" id="n-in_alarm">—</span></div>
-    <div class="live" hidden><span class="k">Baseline</span><span class="v"><span class="chip" id="baseline" data-state="unknown">unknown</span></span></div>
-    <figure class="plot" id="plot-fig" hidden>
-      <svg viewBox="0 0 240 48" preserveAspectRatio="none" aria-hidden="true"><polyline id="plot"></polyline></svg>
-      <figcaption class="age">shots, this scan</figcaption>
-    </figure>
-  </section>
-
-  <div class="lists">
-    {% for key, title in [("not_live", "Not live"), ("in_alarm", "In alarm")] %}
-    <article class="panel" data-list="{{ key }}">
-      <header><span class="eyebrow">{{ title }}</span><span class="chip" data-state="unknown">reading</span></header>
-      <div class="tscroll" hidden><table>
-        <thead><tr><th>Device</th><th>Family</th><th>State</th><th>Cause</th><th>IOC</th><th>Last command</th></tr></thead>
-        <tbody></tbody>
-      </table></div>
-      <div class="state" data-state="loading"><div class="t">reading the module</div><div class="m"></div></div>
-    </article>
-    {% endfor %}
-  </div>
-
-  <div class="grid">
-    <article class="panel">
-      <header><span class="eyebrow">Launcher</span>{% if not launcher.single_area %}<a class="btn sm" href="{{ root }}/setups">Setups</a><a class="btn sm" href="{{ root }}/camera-panels">Camera panels</a>{% endif %}{% if edit_url %}<span class="spacer"></span><a class="btn sm ghost" href="{{ edit_url }}" target="_blank" rel="noopener" title="Open home.yaml in the configurator">Edit layout</a>{% endif %}</header>
-      <div class="body">
-      {% if launcher.state != "ok" %}
-        <div class="state" data-state="{{ launcher.state }}">
-          <div class="t">{{ "No launcher file" if launcher.state == "empty" else "home.yaml cannot be read" }}</div>
-          {% for p in launcher.problems %}<div class="m mono">{{ p }}</div>{% endfor %}
-        </div>
-      {% endif %}
-      {% for title, entries in launcher.areas %}
-        <div class="group"><span class="eyebrow">{{ title }}</span><div class="row">
-        {% for e in entries %}
-          {% if e.href %}<a class="btn sm" href="{{ '' if e.canopy else root }}{{ e.href }}">{{ e.title }}</a>
-          {% else %}<span class="entry"><button class="btn sm" type="button" disabled title="{{ e.reason }}">{{ e.title }}</button><span class="dim">{{ e.reason }}</span></span>{% endif %}
-        {% endfor %}
-        {% if launcher.single_area %}
-          {% for e in launcher.area_tools %}
-            {% if e.href %}<a class="btn sm" href="{{ e.href }}" target="_blank" rel="noopener">{{ e.title }}</a>
-            {% else %}<span class="entry"><button class="btn sm" type="button" disabled title="{{ e.reason }}">{{ e.title }}</button><span class="dim">{{ e.reason }}</span></span>{% endif %}
-          {% endfor %}
-          <a class="btn sm" href="{{ root }}/setups">Setups</a>
-          <a class="btn sm" href="{{ root }}/camera-panels">Camera panels</a>
-        {% endif %}
-        </div></div>
-      {% endfor %}
-      {% if launcher.device_pages %}
-        <div class="group"><span class="eyebrow">Device pages</span><div class="row">
-        {% for e in launcher.device_pages %}
-          <label class="field">{{ e.title }}
-            <select data-families="{{ e.families | join(' ') }}"{% if e.kind %} data-kind="{{ e.kind }}"{% endif %}{% if e.reason %} data-reason="1" title="{{ e.reason }}"{% endif %} disabled>
-              <option value="">{{ e.reason or "reading the roster" }}</option>
-            </select></label>
-        {% endfor %}
-        </div></div>
-      {% endif %}
-      {% if launcher.links %}
-        <div class="group"><span class="eyebrow">Services</span><div class="row">
-        {% for e in launcher.links %}
-          {% if e.href %}<a class="btn sm" href="{{ e.href }}" target="_blank" rel="noopener">{{ e.title }}</a>
-          {% else %}<span class="entry"><button class="btn sm" type="button" disabled title="{{ e.reason }}">{{ e.title }}</button><span class="dim">{{ e.reason }}</span></span>{% endif %}
-        {% endfor %}
-        </div></div>
-      {% endif %}
-      </div>
-    </article>
-
-    <article class="panel" id="presets">
-      <header><span class="eyebrow">Presets</span><span class="chip" id="presets-chip" data-state="unknown">reading</span>
-        <button class="btn sm primary" type="button" id="preset-save-open">Save…</button></header>
-      <div class="tscroll" hidden><table>
-        <thead><tr><th>Name</th><th>When</th><th>By</th><th>Scope</th><th>Run</th><th></th></tr></thead>
-        <tbody id="preset-rows"></tbody>
-      </table></div>
-      <div class="state" data-state="loading" id="presets-state"><div class="t">reading the module</div><div class="m"></div></div>
-    </article>
-  </div>
-
-  {# The device directory: the registry's every device, by page kind (home.directory), uncurated; the launcher above is the curated layer. #}
-  <article class="panel" id="directory">
-    <header><span class="eyebrow">Devices</span>
-      {% if directory.groups %}<span class="chip" id="directory-chip" data-state="unknown">reading</span>
-      <div class="field filter"><input id="directory-filter" type="search" placeholder="filter by name or family" aria-label="Filter devices by name or family" spellcheck="false" autocomplete="off"></div>{% endif %}
-    </header>
-    {% if directory.state != "ok" %}
-    <div class="state" data-state="{{ directory.state }}">
-      <div class="t">{{ "The registry cannot be read" if directory.state == "error" else ("No device the directory can list" if directory.problem else "No device in the registry") }}</div>
-      <div class="m{% if directory.problem %} mono{% endif %}">{{ directory.problem or "native_devices.yaml and panel_devices.yaml name no device" }}</div>
-      {% if directory.silent %}<div class="m">{{ directory.silent }}</div>{% endif %}
-    </div>
-    {% else %}
-    <div class="body">
-      <p class="dim" id="directory-note">{{ [directory.problem, directory.silent] | select | join("; ") }}</p>
-      {% for kind, rows in directory.groups %}{% set paged = rows[0].kind %}
-      <section class="group" data-group="{{ kind }}">
-        {% if paged %}<a class="eyebrow" href="{{ root }}/device/{{ kind }}" title="the {{ kind }} picker">{{ kind }} · {{ rows | length }}</a>
-        {% else %}<span class="eyebrow" title="no device page draws these families yet">{{ kind }} · {{ rows | length }}</span>{% endif %}
-        <div class="tscroll"><table>
-          <thead><tr><th>Device</th><th>Family</th><th>State</th><th>IOC</th><th>Heartbeat</th></tr></thead>
-          <tbody>{% for d in rows %}
-            <tr data-name="{{ d.name }}" data-family="{{ d.family }}">
-              <td class="id">{% if paged %}<a href="{{ root }}/device/{{ kind }}/{{ d.name | urlencode }}">{{ d.name }}</a>{% else %}{{ d.name }}{% endif %}</td>
-              <td>{{ d.family }}</td>
-              <td class="ws" data-word="state"><span class="dot" data-state="unknown" aria-hidden="true"></span> <span class="word">reading</span></td>
-              <td class="mono">{{ d.ioc or "—" }}</td>
-              <td class="ws" data-word="heartbeat"><span class="dot" data-state="unknown" aria-hidden="true"></span> <span class="word">reading</span></td>
-            </tr>{% endfor %}
-          </tbody>
-        </table></div>
-      </section>
-      {% endfor %}
-      <div class="state" data-state="empty" id="directory-none" hidden><div class="t">No device matches</div><div class="m"></div></div>
-    </div>
-    {% endif %}
-  </article>
-</main>
-
-{# Save: rung 3 — one question (save this?) with the name, the operator and the scope it needs. #}
-<dialog id="preset-save" aria-labelledby="preset-save-title">
-  <div class="body">
-    <h4 id="preset-save-title">Save the live configuration?</h4>
-    <p>Squirrel saves every registered PV; the scope names what this preset is for. The operator is the header's.</p>
-    <label class="field">Name <input id="preset-name" placeholder="e.g. bench-a" spellcheck="false"></label>
-    <label class="field">Scope <select id="preset-scope" multiple size="6"></select><span class="hint">families and screens from this home; nothing picked = everything</span></label>
-    <div class="row end">
-      <button class="btn" type="button" value="cancel" autofocus>Cancel</button>
-      <button class="btn primary" type="button" value="save">Save</button>
-    </div>
-  </div>
-</dialog>
-
-{# Diff and restore: rung 2 — the rows of one preset against live, the device subset; the restore's confirm is the dialog below. #}
-<aside class="drawer" id="preset-diff" role="dialog" aria-modal="false" aria-labelledby="preset-diff-title" aria-hidden="true" data-open="false">
-  <header><span class="eyebrow" id="preset-diff-title">Diff</span>
-    <button class="btn sm" type="button" id="preset-restore-open">Restore…</button>
-    <button class="btn sm ghost" type="button" data-drawer-close>Close</button></header>
-  <div class="body">
-    <p class="dim" id="preset-diff-note"></p>
-    <div class="tscroll"><table>
-      <thead><tr><th></th><th>Device</th><th>Role</th><th>Saved</th><th>Live</th><th>Tolerance</th><th>Word</th></tr></thead>
-      <tbody id="preset-diff-rows"></tbody>
-    </table></div>
-  </div>
-</aside>
-
-<dialog id="preset-restore" aria-labelledby="preset-restore-title">
-  <div class="body">
-    <h4 id="preset-restore-title">Restore?</h4>
-    <p id="preset-restore-what" class="mono"></p>
-    <p id="preset-restore-note"></p>
-    <div class="row end">
-      <button class="btn" type="button" value="cancel" autofocus>Cancel</button>
-      <button class="btn danger" type="button" value="restore">Restore</button>
-    </div>
-  </div>
-</dialog>
+<main class="shell solo"><div class="pane">
+  <div class="banner" id="lost" data-state="stale" role="status" hidden>This page lost its server. What it shows is old; it keeps trying.</div>
+  {% if problem %}<div class="banner" data-state="failed" role="alert">The home file was not used, or only in part: {{ problem }}</div>{% endif %}
+  <div id="page" class="col"><div class="state" data-state="loading"><div class="t">Reading the experiments</div></div></div>
+</div></main>
+<noscript>This page needs scripts.</noscript>
 {% endblock %}
-{% block scripts %}<script src="{{ root }}/static/screen_rules.js" defer></script><script src="{{ root }}/static/home_rules.js" defer></script><script src="{{ root }}/static/directory_rules.js" defer></script><script src="{{ root }}/static/poller.js" defer></script><script src="{{ root }}/static/home.js" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ root }}/static/home.js" defer></script>{% endblock %}

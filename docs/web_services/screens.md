@@ -47,12 +47,12 @@ the pin and dismisses the viewer until you reopen it. A panel with
   door that is `/canopy/screens/operator.html?screen=<name>`, and the
   rail is `/canopy/screens/transport.html`.
 - The [Control Room](control_room.md) home launches both kinds of screen.
-  A launcher stem with a `.screen.json` file opens in Canopy's viewer; a
+  A listed stem with a `.screen.json` file opens in Canopy's viewer; a
   stem with a `.yaml` file opens the Control Room's own renderer. When
   both exist, the YAML file wins, so give a new IR screen a distinct
   stem. `links: [transport]` in `home.yaml` adds the rail.
 - The Control Room's YAML screens (the control center, the steering
-  magnets) are expected to move to Screen IR. The home, the launcher and
+  magnets) are expected to move to Screen IR. The home and
   the device pages stay in the Control Room.
 
 ## Authoring and preview
@@ -109,7 +109,7 @@ and preview them with GeecsScreens.
 ## Where to next
 
 - [Authoring screens and policy](../geecs_canopy/authoring.md): the
-  launcher, setups, the write policy and the YAML screen format.
+  home's screens, setups, the write policy and the YAML screen format.
 - [Control Room](control_room.md): the home, device pages and writing.
 - [`GeecsScreens/CLAUDE.md`](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsScreens/CLAUDE.md)
   for developers.

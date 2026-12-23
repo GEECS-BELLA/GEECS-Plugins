@@ -4,7 +4,7 @@ The [Control Room](../web_services/control_room.md) and Canopy's screen
 viewer draw what they show from files in the experiment's folder of the
 configs repository
 (`<configs root>/scanner_configs/experiments/<experiment>/`). A new
-control screen, a launcher entry, a sequence behind a button or a write
+control screen, an entry on the home, a sequence behind a button or a write
 grant is a file edit there, never code. This page shows each file.
 
 Control screens come in two formats. **A new screen is written as a
@@ -13,13 +13,13 @@ GeecsScreens in Canopy's viewer: the preferred route, described on
 [Operator screens](../web_services/screens.md). The Control Room's own
 YAML format (`screens/<name>.yaml`, below) draws the existing screens,
 such as the control center and the steering magnets, until each moves to
-Screen IR. The launcher, setups and the write policy below serve both.
+Screen IR. The home's list, setups and the write policy below serve both.
 
 | File | What it holds | Schema (GEECS-Schemas) |
 |---|---|---|
 | `screens/<name>.screen.json` | One Screen IR control screen, drawn in Canopy's viewer ([Operator screens](../web_services/screens.md)) | `screen_ir/pilot.schema.json` |
 | `screens/<name>.yaml` | One Control Room YAML screen | `Screen` |
-| `home.yaml` | The home's launcher | `HomeLayout` |
+| `home.yaml` | The home's operator screens and links | `HomeLayout` |
 | `setups/<name>.yaml` | One setup (a named device state) a button may apply | `Setup` |
 | `operator_policy.yaml` | Who may write what, and which roles need the hazard confirm | `OperatorPolicy` |
 
@@ -190,7 +190,7 @@ The group is read from the module when the page is drawn: should the module
 not answer for that device, the widget says so and the rest of the screen
 draws; reload the page to draw it.
 
-## The home's launcher: `home.yaml`
+## The home's screens and links: `home.yaml`
 
 ```yaml
 schema_version: 1
@@ -206,8 +206,8 @@ A stem with a `.yaml` file opens in the Control Room; a stem with a
 `.screen.json` file opens in Canopy's screen viewer. When both exist the
 YAML file wins, so give a new Screen IR screen a stem of its own.
 
-`areas` group screens under a heading; `device_pages` give a picker over
-the module's devices of those families; `links` name the other services.
+The screens are listed in the areas' order; `device_pages` open the picker of
+the page that draws those families; `links` name the other services.
 A link is a word, never a URL: each service's address is a deployment
 setting (`GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL`,
 `GEECS_CONTROL_ROOM_PORTAL_URL`, `GEECS_CONTROL_ROOM_LOGBOOK_URL`,

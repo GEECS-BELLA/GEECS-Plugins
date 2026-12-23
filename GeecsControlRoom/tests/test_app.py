@@ -16,7 +16,6 @@ from geecs_web_theme.testing import (
     unknown_data_states,
 )
 
-from geecs_control_room.home import SCANNER_TIMEOUT_S
 from geecs_control_room.module_client import READ_TIMEOUT_S
 from geecs_control_room.settings import Settings, SettingsError
 
@@ -96,16 +95,14 @@ def test_templates_keep_the_kit_rules(template: Path) -> None:
 
 
 def test_every_polled_read_answers_inside_the_page_timeout() -> None:
-    # poller.js gives up at 1.5 x the period; the home's worst case is two module reads
-    # in sequence (the roster, then details + journal), the strip's one scanner read
-    # (its two GETs at once), and a slow device must reach the page as unread
+    # poller.js gives up at 1.5 x the period; a screen's worst case is two module reads
+    # in sequence, and a slow device must reach the page as unread (the home's reads
+    # run beside its page: home_sources)
     static = Path(__file__).resolve().parents[1] / "geecs_control_room/static"
     assert "timeoutMs = 1.5 * pollMs" in (static / "poller.js").read_text()
-    for page in ("screen.js", "home.js"):
+    for page in ("screen.js",):
         poll_s = int(re.search(r"POLL_MS = (\d+)", (static / page).read_text())[1]) / 1000  # fmt: skip
-        assert 2 * READ_TIMEOUT_S < 1.5 * poll_s and SCANNER_TIMEOUT_S < 1.5 * poll_s, (
-            page
-        )
+        assert 2 * READ_TIMEOUT_S < 1.5 * poll_s, page
 
 
 def test_the_retired_camera_wall_sends_its_bookmarks_to_camera_panels(tmp_path, caplog):

@@ -40,10 +40,8 @@ from tests.test_images import FakeCa
 
 #: Every field screen.js reads from a role of /api/devices/{name}.
 ROLE_FIELDS = {"role", "axis", "pv", "read", "writable", "verdict"}
-#: Every field home.js reads from a journal row (and home.py's ``device``).
 #: And the camera page's: a role's label and its run-lock flag.
 CAMERA_FIELDS = ROLE_FIELDS | {"label", "locked"}
-JOURNAL_FIELDS = {"device", "time", "outcome", "role", "axis", "value", "operator", "canopy_code"}  # fmt: skip
 
 
 async def put(room, device: str, **body):
@@ -91,14 +89,13 @@ async def test_out_of_bounds_carries_its_detail(room) -> None:
     assert body["outcome"] and body["detail"]
 
 
-async def test_the_home_lists_come_from_the_roster_and_the_journal(room) -> None:
-    await put(room, "Mot1", role="homf", axis="m1", value=1, confirm=True)
+async def test_the_home_lists_come_from_the_roster(room) -> None:
     roles = (await room.client.get("/api/devices/ps1")).json()["roles"]
     await asyncio.sleep(0)
     current = next(r["pv"] for r in roles if r["role"] == "current")
     room.env.hare.on_frame({current: live(1.0, severity="MAJOR", alarmStatus=3)})
     body = (await room.client.get("/api/home/devices")).json()
-    assert body["ok"] and body["journal"] and body["unread"] == []
+    assert body["ok"] and body["unread"] == []
     assert {d["name"] for d in body["devices"]} == {"Cam1", "Mot1", "ps1"}
     assert {d["name"] for d in body["not_live"]} == {
         "Cam1",
@@ -106,8 +103,6 @@ async def test_the_home_lists_come_from_the_roster_and_the_journal(room) -> None
         "ps1",
     }  # no heartbeat yet
     assert [d["name"] for d in body["in_alarm"]] == ["ps1"]
-    last = next(d["last"] for d in body["not_live"] if d["name"] == "Mot1")
-    assert JOURNAL_FIELDS <= set(last) and last["outcome"] == "accepted"
 
 
 async def test_a_live_device_leaves_not_live_and_its_family_reaches_the_pickers(room) -> None:  # fmt: skip
@@ -173,7 +168,7 @@ async def test_a_button_applies_a_setup_and_the_page_reads_its_run(room) -> None
     assert {"index", "do", "device", "role", "state", "journalId"} <= set(run["steps"][0])  # fmt: skip
 
 
-#: Every field home.js reads from a preset, a diff row and the diff's counts.
+#: Every field presets.js reads from a preset, a diff row and the diff's counts.
 PRESET_FIELDS = {"id", "name", "time", "operator", "scope", "golden", "pvCount"}
 ROW_FIELDS = {"device", "role", "axis", "saved", "live", "tolerance", "word"}
 
@@ -419,8 +414,8 @@ async def test_the_trace_page_draws_a_spectrometer_through_the_same_template(roo
     assert by_role["centroid_index"] == "off" and by_role["total"] == "live"
 
 
-async def test_the_directory_reads_the_states_and_heartbeats_the_module_serves(room, tmp_path: Path) -> None:  # fmt: skip
-    # a bench scope (served by an IOC, so a heartbeat) and a bench spectrometer beside the shared documents
+async def test_the_home_reads_the_states_the_module_serves(room, tmp_path: Path) -> None:  # fmt: skip
+    # a bench scope and a bench spectrometer beside the shared documents
     panels = PANELS + '  scope1: {family: scope_contract, prefix: "bench:scope1:", ioc: scopeioc}\n  cct1: {family: spectrometer_contract, prefix: "bench:cct1:"}\n'  # fmt: skip
     write_documents(tmp_path, panels=panels)
     body = (await room.client.get("/api/home/devices")).json()
@@ -432,25 +427,9 @@ async def test_the_directory_reads_the_states_and_heartbeats_the_module_serves(r
         "cct1",
     }
     assert {n: body["words"][n]["state"] for n in ("Cam1", "scope1", "cct1")} == {"Cam1": "unknown", "scope1": "unknown", "cct1": "unknown"}  # fmt: skip
-    assert body["words"]["Cam1"]["heartbeat"] is None and body["words"]["scope1"]["heartbeat"] == "unknown"  # fmt: skip
-    # the scope's IOC heartbeat advances: the module's word reaches the row
-    await asyncio.sleep(0)
-    room.env.hare.on_frame({"SCOPEIOC:HEARTBEAT": live(1)})
-    room.env.hare.on_frame({"SCOPEIOC:HEARTBEAT": live(2)})
-    beat = (await room.client.get("/api/home/devices")).json()["words"]["scope1"]
-    assert (beat["heartbeat"], beat["heartbeatKit"]) == ("live", "ok")
-    # every device under its page kind, linked; the trace group holds both array detectors
-    html = (await room.client.get("/")).text
-    groups = re.findall(r'data-group="([^"]+)"', html)
-    assert groups == ["camera", "trace", "motor", "supply"]
-    for kind, name in (
-        ("camera", "Cam1"),
-        ("trace", "scope1"),
-        ("trace", "cct1"),
-        ("supply", "ps1"),
-    ):
-        assert f'<a href="/device/{kind}/{name}">{name}</a>' in html
-    assert '<td class="mono">scopeioc</td>' in html
+    # every device under its page kind, linked; both array detectors are traces
+    (home,) = (await room.client.get("/api/state")).json()["experiments"]
+    assert {d["name"]: d["url"] for d in home["devices"]["rows"]} == {"Cam1": "device/camera/Cam1", "Mot1": "device/motor/Mot1", "ps1": "device/supply/ps1", "scope1": "device/trace/scope1", "cct1": "device/trace/cct1"}  # fmt: skip
     # and the page it links to leads back
     page = (await room.client.get("/device/trace/cct1")).text
     assert '<a href="/device/trace">trace</a>' in page and '<span class="mono" aria-current="page">cct1</span>' in page  # fmt: skip
@@ -594,9 +573,9 @@ async def test_a_db_device_is_laid_out_automatically_and_written_through_the_mod
     status, answer = await put(db_room, "U_PLC", role="DO.Ch3", value=1)
     assert status == 200 and answer["outcome"] == "accepted", json.dumps(answer)
     assert db_room.env.hare.puts[-1][0] == "Test:u_plc:do_ch3:SP"  # fmt: skip
-    # and the home's directory lists them under settables, linked
-    home = (await db_room.client.get("/")).text
-    assert '<a href="/device/settables/U_Wheel">U_Wheel</a>' in home
+    # and the home lists them under settables, linked
+    (home,) = (await db_room.client.get("/api/state")).json()["experiments"]
+    assert "device/settables/U_Wheel" in [d["url"] for d in home["devices"]["rows"]]
 
 
 async def test_a_screens_group_widget_draws_a_devices_rail_group_as_its_page_does(db_room) -> None:  # fmt: skip

@@ -25,8 +25,8 @@ tooling. Python packages use **Poetry**. The GeecsScreens frontend uses pnpm.
   are PV screens over Canopy (GeecsCanopy: the host and the `/geecs`
   module, the one write path) drawn by **GeecsScreens, the preferred route
   for new operator interfaces**; the Control Room's YAML screens are
-  expected to move there. GeecsControlRoom stays the experiment's home,
-  launcher and device pages.
+  expected to move there. GeecsControlRoom stays the facility's front
+  page and the device pages.
 - **Platform.** `deploy/` (units, `site.env`), Canopy as host,
   GeecsArchiver (history), GEECS-Interlocks (software interlocks; reports
   verdicts, never acts).
@@ -62,7 +62,7 @@ Runbook column is the runbook index, with `docs/platform/site_profile.md`
 | `GeecsWebTheme/` | surfaces (kit) | The look and layout kit of every web surface: colour tokens (`theme.css`), layout kit (`kit.css`), line plots, the camera canvas and relay client, the FastAPI glue. **Read its `CLAUDE.md` before building a web surface** |
 | `GeecsCanopy/` | control | SLAC's Canopy as the display backend: the deploy recipe (pinned image), the Raccoon directory adapter and the GEECS module at `/geecs`, the one write path. Canopy is the host process, never a dependency |
 | `GeecsScreens/` | control | PV control screens as Canopy Screen IR documents (pnpm/React): offline preview with fixtures and the live bundle Canopy serves. **The preferred route for new operator interfaces** |
-| `GeecsControlRoom/` | control | The experiment's home, launcher and device pages over Canopy (`geecs-control-room`, :8700), and the YAML screen renderer; new control screens go to GeecsScreens |
+| `GeecsControlRoom/` | control | The facility's front page, and the device pages, presets and setups over Canopy (`geecs-control-room`, :8700), and the YAML screen renderer; new control screens go to GeecsScreens |
 | `GeecsArchiver/` | platform | The EPICS Archiver Appliance's deploy recipe and `geecs-archiver`, which derives the archive set (GEECS DB + native-device registry) and reconciles the appliance |
 | `GEECS-Interlocks/` | platform | Software interlock server (`geecs-interlocks serve`): reports SAFE / WARNING to Master Control and the shot gate, never acts on devices; fail-safe; a web page with Arm and Reload (site-set port) |
 | `GEECS-MCP/` | maintenance | **Maintenance only**: no new features until the foundational work is complete, but kept working. MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook (`mcp-is-a-client`); its contract tests gate merges |
@@ -386,7 +386,7 @@ GeecsControlRoom     →  GEECS-Schemas (the screen document, the family
                         own routes in process (geecs_canopy.testing).
                         GeecsScanner is a path dep in the optional
                         `contract` group (never installed on a service
-                        host): the strip's contract test mounts its app
+                        host): the home's contract test mounts its app
                         in process
 GeecsConfigurator    →  GEECS-Schemas (the registry, the models, the tiers,
                         the storage table), GEECS-Core (configs_repo for

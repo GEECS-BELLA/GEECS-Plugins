@@ -1,351 +1,209 @@
-// The Control Room's live half: the strip from /api/home/strip (the scanner's
-// words), the two lists from /api/home/devices (the module's words, sorted
-// there), the device pickers from the same roster, the presets from
-// /api/home/presets (Squirrel's snapshots through the module: a save, a diff
-// drawer, a restore as a run shown on the row, the golden mark) and the strip's
-// baseline chip from /api/home/baseline, polled slowly; the device directory's
-// words from the same /api/home/devices answer (its rows are the server's, from
-// the registry) and its filter (directory_rules.js). Nothing here judges a
-// device: a list the module could not give reads "unknown", never "none".
-// The rules are home_rules.js's and screen_rules.js's (tested under node), the polling poller.js's.
+/* The home: draws /api/state (home.py). Four views by the address's hash:
+   #home, #exp/<id>, #devices/<id>[/<room>], #systems. This Control Room's own pages
+   (a path without its leading slash) open here, every other surface in a new tab. */
+"use strict";
 (function () {
-  "use strict";
-  const POLL_MS = 2000, MAX_POINTS = 600;
+  const POLL_MS = 5000, SHOWN = 6;
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const root = document.body.dataset.root || "";
-  const $ = (id) => document.getElementById(id);
-  // a device's page when its kind is known (server-side, from its family); else the module's raw answer
-  const deviceHref = (name, kind) => (kind ? `${root}/device/${kind}/` : `${root}/api/devices/`) + encodeURIComponent(name);
+  let state = null, drawn = "";
 
-  function cell(text) {
-    const td = document.createElement("td");
-    td.textContent = text === null || text === undefined || text === "" ? "—" : text;
-    return td;
+  const chip = (kit, word, cls) => `<span class="chip ${cls || ""}" data-state="${esc(kit)}">${esc(word)}</span>`;
+  const dot = (kit) => `<span class="dot" data-state="${esc(kit)}" aria-hidden="true"></span>`;
+  const own = (url) => !/^(\/|[a-z]+:)/i.test(url);
+  const out = (url, inner, cls) => `<a ${cls ? `class="${cls}" ` : ""}${own(url) ? `href="${esc(`${root}/${url}`)}"` : `href="${esc(url)}" target="_blank" rel="noopener"`}>${inner}</a>`;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const panel = (title, body, right) => `<section class="panel"><header><h2>${title}</h2>${right || ""}</header>${body}</section>`;
+  const head = (title, sub, right) => `<div class="head"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div><div class="row">${right || ""}</div></div>`;
+  const runChip = (e, cls) => (e.run ? chip(e.run.kit, e.run.word, cls) : "");
+  const where = (e) => (e.devices.rooms || []).filter((r) => !r.spans && r.id !== "unplaced").map((r) => r.title).join(", ");
+
+  function now(e) {
+    const r = e.run;
+    if (!r) return '<div class="dim">No scanner for this experiment.</div>';
+    if (!r.ok) return '<div class="dim">Its scanner did not answer, so the run state is unknown.</div>';
+    if (r.scan_number == null) return '<div class="dim">No scan since the scanner started.</div>';
+    const line = `<div><b class="mono">Scan ${esc(String(r.scan_number).padStart(3, "0"))}</b> <span class="dim">${esc(r.plan_name)}</span></div>`;
+    if (!r.planned_total) return line;
+    const part = Math.min(100, (100 * r.shots_done) / r.planned_total);
+    return `${line}<div class="meter"${r.kit === "paused" ? ' data-state="paused"' : ""}><div class="track"><i class="fill" style="width:${part}%"></i></div><div class="lbl"><span>${esc(r.shots_done)} / ${esc(r.planned_total)} shots</span></div></div>`;
+  }
+  // one that cannot open says why
+  const links = (e) => e.links.map((l, i) => (l.url ? out(l.url, esc(l.title), i ? "btn" : "btn primary") : `<button class="btn" type="button" disabled title="${esc(l.note)}">${esc(l.title)}</button>`)).join("");
+  function count(e) {
+    const d = e.devices;
+    if (d.state === "none") return "";
+    return d.state === "ok" && !d.silent ? `${d.live} of ${d.total} devices live` : d.state === "reading" ? "reading the devices" : "devices not read";
+  }
+  const why = (d) => [d.place, d.cause].filter(Boolean).map(esc).join(". ");
+  const name = (d) => (d.url ? out(d.url, esc(d.name)) : esc(d.name));
+
+  function attention(rows, clear, more) {
+    if (!rows.length) return `<div class="body dim">${esc(clear)}</div>`;
+    const items = rows.slice(0, SHOWN).map((d) => `<li>${dotOf(d)}<b>${name(d)}</b><span class="dim">${esc(wordOf(d))}</span><small>${why(d)}</small></li>`);
+    const rest = rows.length - SHOWN;
+    if (rest > 0) items.push(`<li><a class="more" href="${esc(more)}">${rest} more</a></li>`);
+    return `<ul class="att">${items.join("")}</ul>`;
+  }
+  const wordOf = (d) => (d.word !== "live" ? d.word : d.alarm ? "in alarm" : d.unread ? "alarms not read" : d.word);
+  const dotOf = (d) => dot(d.word === "live" && d.unread && !d.alarm ? "unknown" : d.kit);
+  const unsure = (e) => (e.devices.unsure.length ? `<div class="body unsure"><a href="#devices/${e.id}/unsure">${plural(e.devices.unsure.length, "device")} with no value yet or alarms not read</a></div>` : "");
+  function attentionOf(e, title) {
+    const d = e.devices, name = title || "Needs attention";
+    if (d.state === "none") return "";
+    if (d.state === "reading") return panel(name, '<div class="body dim">Still reading the devices.</div>', chip("unknown", "reading"));
+    if (d.state === "unread" || d.silent) return panel(name, `<div class="body dim">Devices were not read: ${esc(d.silent || d.detail)}. Their pages can still be opened.</div>`, chip("unknown", "unknown"));
+    return panel(name, attention(d.attention, d.unsure.length ? "No fault seen, but not every device could be judged." : "Nothing needs attention.", `#devices/${e.id}/attention`) + unsure(e), chip(d.worst, d.attention.length || (d.unsure.length ? "not all known" : "clear")));
+  }
+  function dormant(e) {
+    const rows = e.devices.dormant || [];
+    if (!rows.length) return "";
+    const note = (d) => `${esc(d.why)}. ${d.on ? "It is on now, so it may not be dormant any more." : d.overdue ? `Review was due ${esc(d.review)}.` : `Review by ${esc(d.review)}.`}`;
+    return panel("Dormant", `<ul class="att">${rows.map((d) => `<li>${dot(d.on || d.overdue ? "degraded" : "queued")}<b>${esc(d.name)}</b><span></span><small>${note(d)}</small></li>`).join("")}</ul>`);
   }
 
-  function lastCommand(row) {
-    if (!row) return "—";
-    const axis = row.axis ? `[${row.axis}]` : "", code = row.canopy_code ? ` · ${row.canopy_code}` : "";
-    const when = new Date(row.time).toLocaleTimeString();
-    return `${row.outcome}${code} · ${row.role}${axis} ← ${JSON.stringify(row.value)} · ${row.operator} · ${when}`;
+  const card = (e) => `<article class="panel"><header><h2><a href="#exp/${e.id}">${esc(e.title)}</a></h2>${runChip(e)}</header><div class="body">${now(e)}<div class="row">${links(e)}<span class="spacer"></span><a href="#exp/${e.id}">${esc(count(e))}</a></div>${where(e) ? `<div class="dim">${esc(where(e))}</div>` : ""}</div></article>`;
+  function services() {
+    if (!state.services.length) return "";
+    const rows = state.services.map((s) => out(s.url, `${s.health ? dot(s.health.kit) : ""}${esc(s.title)}${s.health ? `<small>${esc(s.health.word)}</small>` : ""}`));
+    return panel("Shared by every experiment", `<div class="body"><div class="svc">${rows.join("")}</div></div>`);
+  }
+  function home() {
+    const all = state.experiments;
+    return head(state.facility, plural(all.length, "experiment")) +
+      `<div class="two"><div class="col">${all.map(card).join("")}${services()}${systemsLine()}</div><div class="col">${all.map((e) => attentionOf(e, `${esc(e.title)}: needs attention`)).join("")}</div></div>`;
+  }
+  function rooms(e) {
+    const list = e.devices.rooms || [];
+    if (!list.length) return "";
+    const cell = (r) => `<a class="room${r.spans ? " span" : ""}" href="#devices/${e.id}/${r.id}"><b>${esc(r.title)}</b><span>${dot(r.kit)}${r.bad ? `${r.bad} need${r.bad === 1 ? "s" : ""} attention` : e.devices.silent ? "not read" : r.unsure ? `${r.unsure} not fully known` : "all live"}</span><small>${plural(r.total, "device")}</small></a>`;
+    return panel("Devices by room", `<div class="rooms">${list.filter((r) => r.spans).concat(list.filter((r) => !r.spans)).map(cell).join("")}</div>`, `<a href="#devices/${e.id}">All devices</a>`);
+  }
+  const door = (s) => { const inner = `<b>${esc(s.title)}</b><span>${esc(s.note)}</span>`; return s.url ? out(s.url, inner) : `<span class="shut">${inner}</span>`; };
+  function experiment(e) {
+    const screens = e.screens.length ? panel("Operator screens", `<div class="doors">${e.screens.map(door).join("")}</div>${e.problem ? `<div class="body dim">${esc(e.problem)}</div>` : ""}`, e.edit ? out(e.edit, "Edit the list") : "") : "";
+    return head(e.title, where(e) || state.facility, runChip(e, "lg")) +
+      `<div class="two"><div class="col"><section class="panel"><div class="body">${now(e)}<div class="row">${links(e)}<span class="spacer"></span><span class="dim">${esc(count(e))}</span></div></div></section>${screens}${rooms(e)}</div><div class="col">${attentionOf(e)}${dormant(e)}</div></div>`;
+  }
+  function devices(e, room) {
+    const d = e.devices, back = `<a class="btn" href="#exp/${e.id}">Back to ${esc(e.title)}</a>`;
+    if (d.state !== "ok") return head(`${e.title} devices`, "", back) + `<div class="state" data-state="empty"><div class="t">No devices to show</div><div class="m">${esc(d.detail || "This experiment has no device list.")}</div></div>`;
+    const groups = { attention: new Set(d.attention.map((r) => r.name)), unsure: new Set(d.unsure) };
+    const inView = d.rows.filter((r) => !room || (groups[room] ? groups[room].has(r.name) : r.room === room));
+    const tabs = [["", "All"], ["attention", "Needs attention"], ["unsure", "Not fully known"]].concat(d.rooms.map((r) => [r.id, r.title]));
+    const rows = inView.map((r) => `<tr data-find="${esc([r.name, r.word, r.family, r.place, r.cause].join(" ").toLowerCase())}"><td class="id">${name(r)}</td><td>${dotOf(r)}${esc(wordOf(r))}</td><td>${esc(r.family)}</td><td>${esc(r.place)}</td><td class="dim">${esc(r.cause)}</td></tr>`);
+    return head(`${e.title} devices`, plural(inView.length, "device"), back) +
+      `<div class="row"><span class="seg">${tabs.map(([id, t]) => `<button type="button" data-room="${esc(id)}" aria-pressed="${id === room}">${esc(t)}</button>`).join("")}</span></div>` +
+      (d.problem ? `<div class="banner" data-state="stale">${esc(d.problem)}</div>` : "") +
+      '<input id="filter" class="filter" type="search" placeholder="Filter by name, state, type or room" aria-label="Filter devices">' +
+      `<section class="panel"><div class="tscroll"><table><thead><tr><th>Device</th><th>State</th><th>Type</th><th>Room</th><th>Why</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`;
   }
 
-  function list(key, body) {
-    const journal = body.journal !== false; // a journal the module could not give is unknown, not "no command"
-    const panel = document.querySelector(`[data-list="${key}"]`), v = window.GeecsHomeRules.listView(key, body);
-    const chip = panel.querySelector("header .chip"), pane = panel.querySelector(".state"), scroll = panel.querySelector(".tscroll");
-    $(`n-${key}`).textContent = v.count;
-    chip.dataset.state = v.chipState;
-    chip.textContent = v.chipText;
-    chip.title = v.title;
-    scroll.hidden = !v.rows.length;
-    pane.hidden = !scroll.hidden;
-    pane.dataset.state = v.none ? "empty" : "error";
-    pane.querySelector(".t").textContent = v.none ? "none" : "unknown";
-    pane.querySelector(".m").textContent = v.note;
-    panel.querySelector("tbody").replaceChildren(...v.rows.map((d) => {
-      const tr = document.createElement("tr"), name = cell(""), link = document.createElement("a");
-      link.href = deviceHref(d.name, d.kind);
-      link.textContent = d.name;
-      name.className = "id";
-      name.replaceChildren(link);
-      const state = cell(""), dot = document.createElement("span");
-      dot.className = "dot";
-      dot.dataset.state = d.kit;
-      state.replaceChildren(dot, ` ${d.state}`);
-      tr.append(name, cell(d.family), state, cell(d.cause), cell(d.ioc), cell(journal ? lastCommand(d.last) : "unknown"));
-      return tr;
-    }));
+  // the day too, when it is not today: an old check must not read as this morning's
+  const clock = (iso) => { const t = new Date(iso), at = t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); return t.toDateString() === new Date().toDateString() ? at : `${t.toLocaleDateString([], { day: "numeric", month: "short" })} ${at}`; };
+  const upOf = (s) => `${s.running} of ${s.wanted} services running`;
+  const SERVICE = { running: "running", restarting: "keeps restarting", stopped: "should be running, and is not", bench: "running, on the bench", unlisted: "running, but not from its host file", dormant: "off on purpose" };
+  // an IOC is named after its device: U_S1H runs as u-s1h
+  const pageOf = (ioc) => { const d = state.experiments.flatMap((e) => e.devices.rows || []).find((r) => r.url && r.name.toLowerCase().replaceAll("_", "-") === ioc); return d ? out(d.url, esc(ioc)) : esc(ioc); };
+  const service = (s) => `<li data-find="${esc(`${s.name} ${s.state}`.toLowerCase())}" title="${esc(`${s.name}: ${SERVICE[s.state] || s.state}${s.since ? `, since ${clock(s.since)}` : ""}${s.behind ? ". Has changes waiting for a deploy" : ""}`)}">${dot(s.kit)}<span>${pageOf(s.name)}</span>${s.state === "running" ? "" : `<small>${esc(s.state)}</small>`}</li>`;
+  function host(h) {
+    const body = h.ok ? `<ul class="iocs">${h.services.map(service).join("")}</ul>` : `<div class="body dim">Not read: ${esc(h.error)}</div>`;
+    return `<section class="panel host"><header><h2>${esc(h.host)}</h2>${chip(h.kit, h.ok ? `${h.running} of ${h.wanted}` : "not read")}</header>${body}</section>`;
+  }
+  function systems() {
+    const s = state.systems;
+    if (s.state !== "ok") return head("Systems", "") + `<div class="state" data-state="empty"><div class="t">No IOC status to show</div><div class="m">${esc(s.detail || "")}</div></div>`;
+    const old = s.stale ? `<div class="banner" data-state="stale" role="status">The check that reads the hosts last ran at ${esc(clock(s.checked))}. This is what it saw then.</div>` : s.wanted_old ? `<div class="banner" data-state="stale" role="status">The list of what should run was last fetched at ${esc(clock(s.wanted_at))}. Something added since is not checked.</div>` : "";
+    const items = s.unread.map((n) => `<li>${dot(s.stale ? "unknown" : "failed")}<b>${esc(n)}</b><span class="dim">not read</span><small>${esc(s.hosts.find((h) => h.host === n).error)}</small></li>`)
+      .concat(s.attention.map((a) => `<li>${dot(a.kit)}<b>${pageOf(a.name)}</b><span class="dim">${esc(a.state)}</span><small>${esc(a.host)}: ${esc(SERVICE[a.state] || a.state)}${a.since ? `, since ${esc(clock(a.since))}` : ""}</small></li>`));
+    const bad = items.length ? panel("Needs attention", `<ul class="att">${items.join("")}</ul>`, chip(s.worst, items.length)) : "";
+    return head("Systems", `${upOf(s)} on ${plural(s.hosts.length, "host")}. Checked at ${clock(s.checked)}.${s.behind ? ` ${s.behind} have changes waiting for a deploy.` : ""}${s.behind_unknown ? ` For ${s.behind_unknown} that is not known.` : ""}`) + old + bad +
+      '<input id="filter" class="filter" type="search" placeholder="Filter by service or state" aria-label="Filter services">' +
+      `<div class="hosts">${s.hosts.map(host).join("")}</div>`;
+  }
+  // the home's one line about them
+  function systemsLine() {
+    const s = state.systems;
+    if (s.state === "none") return "";
+    const n = s.state === "ok" ? s.unread.length + s.attention.length : 0;
+    const word = s.state !== "ok" ? "IOC status not read" : s.stale ? "IOC status is old" : upOf(s);
+    return panel("Systems", `<div class="body"><div class="row"><span>${dot(s.state === "ok" ? s.worst : "unknown")} ${esc(word)}</span><span class="spacer"></span><a href="#systems">${n ? `${n} need${n === 1 ? "s" : ""} attention` : "All hosts"}</a></div></div>`);
   }
 
-  let filled = "", families = [];
-  function pickers(devices) {
-    families = [...new Set(devices.map((d) => d.family).filter(Boolean))].sort();
-    const signature = JSON.stringify(devices);
-    if (signature === filled) return;
-    filled = signature;
-    for (const select of document.querySelectorAll("select[data-families]")) {
-      if (select.dataset.reason) continue; // disabled by the launcher, with its reason
-      const families = select.dataset.families.split(" ");
-      const names = devices.filter((d) => families.includes(d.family)).map((d) => d.name);
-      select.replaceChildren(
-        new Option(names.length ? "choose a device…" : "no such device", ""),
-        ...names.map((n) => new Option(n, n)),
-      );
-      select.disabled = !names.length;
-    }
-  }
-  document.addEventListener("change", (ev) => {
-    const select = ev.target.closest("select[data-families]");
-    if (select && select.value) window.location.href = deviceHref(select.value, select.dataset.kind);
-  });
-
-  // ---- the device directory: rows drawn by the server from the registry; the words and the filter here
-  const D = window.GeecsDirectoryRules, dirPanel = $("directory");
-  const groups = dirPanel ? [...dirPanel.querySelectorAll("[data-group]")].map((el) => ({
-    el, group: el.dataset.group,
-    rows: [...el.querySelectorAll("tr[data-name]")].map((tr) => ({ tr, name: tr.dataset.name, family: tr.dataset.family })),
-  })) : [];
-  const listed = groups.flatMap((g) => g.rows.map((r) => r.name));
-  const paint = (td, word, kit) => {
-    td.querySelector(".dot").dataset.state = kit;
-    td.querySelector(".word").textContent = word;
-  };
-  function directory(body) {
-    if (!dirPanel || !groups.length) return; // an empty or unreadable registry: the pane says why, no chip
-    const c = D.chip(body, listed), chipEl = $("directory-chip");
-    chipEl.textContent = c.text;
-    chipEl.dataset.state = c.state;
-    chipEl.title = c.title;
-    const note = $("directory-note");
-    if (note) note.textContent = [note.dataset.problem, body.ok ? "" : body.detail].filter(Boolean).join("; ");
-    for (const g of groups) for (const r of g.rows) {
-      const w = D.cellWords(body, r.name);
-      paint(r.tr.querySelector('[data-word="state"]'), w.state, w.kit);
-      paint(r.tr.querySelector('[data-word="heartbeat"]'), w.heartbeat, w.heartbeatKit);
-    }
+  function place() {
+    const [view, id, room] = location.hash.slice(1).split("/");
+    if (view === "systems" && state && state.systems.state !== "none") return { view };
+    const e = state && state.experiments.find((x) => x.id === id);
+    return e && (view === "exp" || view === "devices") ? { view, e, room: room || "" } : { view: "home" };
   }
   function filter() {
-    const query = $("directory-filter").value, v = D.filterView(groups, query);
-    for (const g of groups) {
-      const keep = new Set(v.shown[g.group]);
-      for (const r of g.rows) r.tr.hidden = !keep.has(r.name);
-      g.el.hidden = v.hidden.includes(g.group);
+    const box = $("#filter");
+    if (!box) return;
+    const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
+    document.querySelectorAll("[data-find]").forEach((row) => { row.hidden = !words.every((w) => row.dataset.find.includes(w)); });
+    document.querySelectorAll(".host").forEach((h) => { h.hidden = words.length > 0 && !h.querySelector("[data-find]:not([hidden])"); });
+  }
+  function draw() {
+    if (!state) return;
+    const at = place();
+    const html = at.view === "exp" ? experiment(at.e) : at.view === "devices" ? devices(at.e, at.room) : at.view === "systems" ? systems() : home();
+    // unchanged: leave the page alone, so focus and a selection survive the poll
+    if (html !== drawn) {
+      const page = $("#page"), was = document.activeElement, typed = $("#filter") && $("#filter").value;
+      const inPage = page.contains(was);
+      const again = inPage && (was.id ? `#${was.id}` : was.matches("[data-room]") ? `[data-room="${was.dataset.room}"]` : was.getAttribute("href") ? `a[href="${CSS.escape(was.getAttribute("href"))}"]` : "");
+      page.innerHTML = drawn = html;
+      if (typed && $("#filter")) $("#filter").value = typed;
+      const back = again && page.querySelector(again);
+      if (back) back.focus({ preventScroll: true });
     }
-    const none = $("directory-none");
-    none.hidden = !v.none;
-    none.querySelector(".m").textContent = v.none ? `nothing in the registry has “${query.trim()}” in its name or family` : "";
-  }
-  if ($("directory-filter")) $("directory-filter").addEventListener("input", filter);
-  if ($("directory-note")) $("directory-note").dataset.problem = $("directory-note").textContent;
-
-  let points = [], scan = null;
-  function strip(s) {
-    const run = $("run");
-    run.dataset.state = s.kit;
-    run.textContent = s.run;
-    $("scanner").textContent = s.scanner === "ok" ? "scanner" : `scanner ${s.scanner}`;
-    const known = s.scan_number !== null && s.scan_number !== undefined;
-    $("scan").textContent = known ? String(s.scan_number) : "—";
-    $("shot").textContent = known ? `${s.shots_done ?? 0}${s.planned_total ? ` / ${s.planned_total}` : ""}` : "—";
-    if (s.scan_number !== scan) { scan = s.scan_number; points = []; }
-    // the chip is the manager's word; a scan is open only while its documents say so (not an mv)
-    const open = s.state === "running" || s.state === "paused";
-    const active = open && (s.run === "running" || s.run === "paused");
-    if (active) points = [...points, [Date.now(), s.shots_done || 0]].slice(-MAX_POINTS);
-    $("plot-fig").hidden = !active || points.length < 2;
-    if ($("plot-fig").hidden) return;
-    const t0 = points[0][0], span = points[points.length - 1][0] - t0 || 1;
-    const top = Math.max(1, s.planned_total || 0, ...points.map((p) => p[1]));
-    $("plot").setAttribute("points", points
-      .map(([t, y]) => `${(((t - t0) / span) * 240).toFixed(1)},${(46 - (y / top) * 44).toFixed(1)}`)
-      .join(" "));
+    filter();
+    const here = at.e == null ? `#${at.view}` : `#exp/${at.e.id}`;
+    document.querySelectorAll("#nav a").forEach((a) => { if (a.getAttribute("href") === here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   }
 
-  // ---- presets: Squirrel's snapshots through the module; a restore is a run, shown on its row
-  const H = window.GeecsHomeRules, R = window.GeecsScreenRules;
-  const PRESETS = "/api/home/presets", BASELINE = "/api/home/baseline";
-  let presets = [], screens = [], selection = null, drawn = "", runs = {}, runOf = {}, watching = new Set();
-  const opInput = $("operator"); // the header's, remembered under the name every surface shares (theme-boot.js)
-  opInput.value = window.GeecsOperator.get();
-  opInput.addEventListener("change", () => window.GeecsOperator.set(opInput.value));
-  const json = async (path, body) => {
-    const r = await fetch(root + path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
-    return [r.status, await r.json()];
-  };
-  const ask = (dialog, yes) => new Promise((done) => {
-    // the dialog's buttons decide; an <option> picked in the scope list has a value too, and must not
-    dialog.onclick = (ev) => { if (ev.target.tagName === "BUTTON" && ev.target.value) { dialog.close(); done(ev.target.value === yes); } };
-    dialog.oncancel = () => done(false);
-    dialog.showModal();
+  function hits() {
+    const word = $("#jump").value.trim().toLowerCase(), box = $("#hits");
+    if (!word || !state) { box.hidden = true; return; }
+    const all = [];
+    state.experiments.forEach((e) => {
+      all.push([e.title, "experiment", `#exp/${e.id}`]);
+      e.links.filter((l) => l.url).forEach((l) => all.push([`${e.title} ${l.title}`, "page", l.url]));
+      e.screens.filter((l) => l.url).forEach((l) => all.push([l.title, `${e.title} screen`, l.url]));
+      // a device no page draws opens its room's list
+      (e.devices.rows || []).forEach((d) => all.push([d.name, `${d.place}, ${d.word}`, d.url || `#devices/${e.id}/${d.room}`]));
+    });
+    (state.systems.hosts || []).forEach((h) => { all.push([h.host, "host", "#systems"]); h.services.forEach((s) => all.push([s.name, `service on ${h.host}, ${s.state}`, "#systems"])); });
+    state.services.forEach((s) => all.push([s.title, "page", s.url]));
+    const seen = new Set();
+    const found = all.filter((x) => x[0].toLowerCase().includes(word) && !seen.has(x.join()) && seen.add(x.join())).slice(0, 8);
+    box.innerHTML = found.map(([t, sub, url]) => { const inner = `${esc(t)} <span class="sub">${esc(sub)}</span>`; return url[0] === "#" ? `<a href="${esc(url)}">${inner}</a>` : out(url, inner); }).join("") || '<span class="dim">Nothing by that name</span>';
+    box.hidden = false;
+  }
+
+  async function poll() {
+    try {
+      const answer = await fetch(`${root}/api/state`, { signal: AbortSignal.timeout(20000) });
+      if (!answer.ok) throw new Error(String(answer.status));
+      state = await answer.json();
+      $("#lost").hidden = true;
+      draw();
+    } catch (err) {
+      $("#lost").hidden = false;
+    }
+    setTimeout(poll, POLL_MS);
+  }
+  document.addEventListener("input", (ev) => { if (ev.target.id === "filter") filter(); else if (ev.target.id === "jump") hits(); });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") $("#hits").hidden = true;
+    if (ev.key === "Enter" && ev.target.id === "jump") { const first = $("#hits a"); if (first && !$("#hits").hidden) first.click(); }
   });
-
-  function drawPresets(body) {
-    const chip = $("presets-chip"), pane = $("presets-state"), scroll = document.querySelector("#presets .tscroll");
-    if (!body.ok) {
-      chip.dataset.state = "unknown"; chip.textContent = "unknown";
-      pane.hidden = false; pane.dataset.state = "error"; pane.querySelector(".t").textContent = "unknown"; pane.querySelector(".m").textContent = body.detail || "";
-      scroll.hidden = true;
-      drawn = ""; // the next good list must redraw, whatever it holds
-      return;
-    }
-    presets = body.presets; screens = body.screens || [];
-    chip.dataset.state = "ok"; chip.textContent = String(presets.length);
-    // redraw only on a change: a rebuilt row loses the operator's hover and focus
-    const signature = JSON.stringify([presets, Object.values(runs).map((r) => [r.id, r.state, (r.steps || []).map((x) => x.state)])]);
-    if (signature === drawn) return;
-    drawn = signature;
-    pane.hidden = presets.length > 0; scroll.hidden = !presets.length;
-    pane.dataset.state = "empty"; pane.querySelector(".t").textContent = "none saved"; pane.querySelector(".m").textContent = "Save… keeps the live configuration as a preset.";
-    $("preset-rows").replaceChildren(...presets.map((p) => {
-      const v = H.presetRow(p), tr = document.createElement("tr"), run = runs[runOf[p.id]];
-      const name = cell(p.name); if (v.golden) { const g = document.createElement("span"); g.className = "chip"; g.dataset.state = "ok"; g.textContent = "golden"; name.append(" ", g); }
-      const runCell = cell(""), word = document.createElement("span"); word.className = "chip";
-      word.dataset.state = run ? R.runState(run) : "unknown"; word.textContent = run ? R.runWord(run) : "—"; word.title = run ? R.runDetail(run) : "";
-      if (run) runCell.replaceChildren(word);
-      const acts = cell(""), row = document.createElement("div"); row.className = "row";
-      for (const [label, act] of [["Diff", () => openDiff(p)], ["Restore", () => openDiff(p, true)], ["Golden", () => golden(p)]]) {
-        const b = document.createElement("button"); b.className = "btn sm"; b.type = "button"; b.textContent = label; b.disabled = label === "Golden" && v.golden; b.addEventListener("click", act); row.append(b);
-      }
-      acts.replaceChildren(row);
-      tr.append(name, cell(v.when), cell(v.by), cell(v.scope), runCell, acts);
-      return tr;
-    }));
-  }
-
-  function scopeOptions() {
-    const select = $("preset-scope");
-    const group = (label, kind, names) => { const g = document.createElement("optgroup"); g.label = label; for (const n of names) { const o = new Option(n, `${kind}:${n}`); g.append(o); } return g; };
-    select.replaceChildren(group("Families", "families", families), group("Screens", "screen", screens));
-  }
-
-  async function savePreset() {
-    scopeOptions(); // afresh: no name and no picks carried from the last save
-    $("preset-name").value = "";
-    const operator = opInput.value.trim();
-    if (!operator) { opInput.focus(); return note("unsent", "name yourself in the header first"); }
-    if (!(await ask($("preset-save"), "save"))) return;
-    const name = $("preset-name").value.trim();
-    if (!name) return note("unsent", "a preset needs a name");
-    const scope = { devices: [], families: [], screen: [] };
-    for (const o of $("preset-scope").selectedOptions) { const [kind, n] = o.value.split(/:(.*)/); scope[kind].push(n); }
-    note("saving…");
-    const [status, a] = await json("/api/presets", { name, operator, scope });
-    note(status === 201 ? "saved" : `${a.code || status}`, a.detail || "", status === 201 ? "ok" : "failed");
-    slow.tick([PRESETS]);
-  }
-  // the presets chip carries the last action's word until the next list read
-  function note(word, title, state) {
-    const chip = $("presets-chip");
-    chip.dataset.state = state || "unknown"; chip.textContent = word; chip.title = title || "";
-  }
-
-  async function openDiff(p, restoring) {
-    selection = H.openSelection(selection, p);
-    const generation = selection.generation; // this open's; a later open or close supersedes it
-    $("preset-diff-title").textContent = `${p.name} · saved vs live`;
-    $("preset-diff-note").textContent = "reading…";
-    $("preset-diff-rows").replaceChildren();
-    const drawer = window.GeecsKit.drawer($("preset-diff"));
-    drawer.open();
-    let status, body;
-    try {
-      [status, body] = await json(`/api/presets/${encodeURIComponent(p.id)}/diff`);
-    } catch (err) {
-      [status, body] = [0, { code: "no_answer", detail: "the Control Room did not answer; open the diff again" }];
-    }
-    if (!H.stillCurrent(selection, generation, drawer.isOpen)) return; // closed or superseded: not this drawer's answer any more
-    if (status !== 200) { $("preset-diff-note").textContent = `${body.code || status}: ${body.detail || ""}`; return; }
-    selection = H.takeDiff(selection, generation, body.rows, drawer.isOpen);
-    $("preset-diff-note").textContent = H.diffSummary(body.rows);
-    $("preset-diff-rows").replaceChildren(...body.rows.map((r) => {
-      const tr = document.createElement("tr"), pick = cell(""), box = document.createElement("input");
-      box.type = "checkbox"; box.value = r.device; box.disabled = r.word !== "differs"; box.checked = r.word === "differs"; box.setAttribute("aria-label", `restore ${r.device}`);
-      pick.replaceChildren(box);
-      const word = cell(""), dot = document.createElement("span"); dot.className = "dot"; dot.dataset.state = H.diffState(r.word);
-      word.replaceChildren(dot, ` ${H.diffNote(r.word)}`);
-      tr.append(pick, cell(r.device), cell(r.axis ? `${r.role}[${r.axis}]` : r.role), cell(JSON.stringify(r.saved)), cell(JSON.stringify(r.live)), cell(r.tolerance), word);
-      return tr;
-    }));
-    if (restoring) restore(generation);
-  }
-
-  let restoreInFlight = false; // a restore in flight: the drawer sends one at a time, once
-  async function restore(asked) {
-    const drawer = window.GeecsKit.drawer($("preset-diff"));
-    const generation = asked === undefined ? selection.generation : asked; // the Restore button's: the drawer's own now
-    if (!H.stillCurrent(selection, generation, drawer.isOpen)) return; // the drawer closed or moved on
-    if (restoreInFlight) { $("preset-diff-note").textContent = "a restore is in flight; Restore… again once it answers"; return; }
-    const p = selection.preset, operator = opInput.value.trim();
-    if (!operator) { drawer.close(); opInput.focus(); return note("unsent", "name yourself in the header first"); }
-    const picked = [...new Set([...document.querySelectorAll("#preset-diff-rows input:checked")].map((b) => b.value))];
-    const plan = H.restorePlan(selection.rows, picked);
-    if (!plan.rows.length) { $("preset-diff-note").textContent = `${plan.text}; nothing to restore`; return; }
-    $("preset-restore-what").textContent = `${p.name} → ${plan.text}`;
-    $("preset-restore-note").textContent = "Each row goes through the module's gates; a hazard role is confirmed here, once.";
-    if (!(await ask($("preset-restore"), "restore"))) return;
-    restoreInFlight = true;
-    $("preset-restore-open").disabled = true;
-    let status, a;
-    try {
-      [status, a] = await json(`/api/presets/${encodeURIComponent(p.id)}/restore`, { operator, confirm: true, devices: plan.devices });
-    } catch (err) {
-      [status, a] = [0, { code: "no_answer", detail: "read the journal before restoring again" }];
-    } finally {
-      restoreInFlight = false;
-      $("preset-restore-open").disabled = false;
-    }
-    if (status === 202) track(p.id, a); // the run is the row's, whatever the drawer shows now
-    if (!H.stillCurrent(selection, generation, drawer.isOpen)) {
-      // the drawer moved on: its note is not this answer's, so a refusal is said on the presets chip instead
-      if (status !== 202) note(a.code || String(status), `${p.name}: ${a.detail || ""}`, "failed");
-      return;
-    }
-    if (status === 202) drawer.close();
-    else $("preset-diff-note").textContent = `${a.code || status}: ${a.detail || ""}`;
-  }
-
-  async function golden(p) {
-    const operator = opInput.value.trim();
-    if (!operator) { opInput.focus(); return note("unsent", "name yourself in the header first"); }
-    const [status, a] = await json(`/api/presets/${encodeURIComponent(p.id)}/golden`, { operator });
-    if (status !== 200) note(a.code || String(status), a.detail || "", "failed");
-    slow.tick([PRESETS, BASELINE]);
-  }
-
-  function track(id, run) { runs[run.id] = run; runOf[id] = run.id; if (!R.runEnded(run)) watching.add(run.id); drawPresets({ ok: true, presets, screens }); }
-  async function readRun(id, signal) {
-    const r = await fetch(`${root}/api/actions/runs/${encodeURIComponent(id)}`, { signal });
-    if (r.status === 404) return { ...runs[id], state: "lost" };
-    if (!r.ok) throw new Error(`answered ${r.status}`);
-    return r.json();
-  }
-  function seenRun(id, got) {
-    if (!got.ok) return;
-    if (R.runEnded(got.value)) { watching.delete(id); refreshBaseline(); }
-    const preset = Object.keys(runOf).find((k) => runOf[k] === id);
-    if (preset) track(preset, got.value);
-  }
-
-  // a run just ended: the baseline is read fresh, past the Control Room's 10 s cache
-  const refreshBaseline = () => read(BASELINE + "?fresh=1").then(baseline, () => {});
-
-  function baseline(body) {
-    const v = H.baselineChip(body), chip = $("baseline");
-    chip.closest(".live").hidden = v.hidden;
-    chip.dataset.state = v.state; chip.textContent = v.text; chip.title = v.title;
-  }
-
-  // a read that fails or times out backs off; while it does, the page says the module is slow
-  const DEVICES = "/api/home/devices", STRIP = "/api/home/strip", SLOW_MS = 10000;
-  const draw = {
-    [DEVICES]: (body) => {
-      list("not_live", body);
-      list("in_alarm", body);
-      directory(body);
-      if (body.ok) pickers(body.devices);
-    },
-    [STRIP]: strip,
-    [PRESETS]: drawPresets,
-    [BASELINE]: baseline,
-  };
-  const silent = {
-    [DEVICES]: (why) => ({ ok: false, detail: `the Control Room did not answer (${why}); asking again shortly` }),
-    [STRIP]: () => ({ scanner: "unreachable", run: "unknown", kit: "unknown" }),
-    [PRESETS]: (why) => ({ ok: false, detail: `the Control Room did not answer (${why})` }),
-    [BASELINE]: (why) => ({ ok: false, detail: `the Control Room did not answer (${why})` }),
-  };
-  const read = async (path, signal) => (await fetch(root + path, { signal })).json();
-  const onView = (path, got) => draw[path](got.ok ? got.value : silent[path](got.error));
-  const poller = window.GeecsPoller.makePoller({ fetch: read, pollMs: POLL_MS, onView });
-  // the presets and the baseline: the golden snapshots' diff reads every saved row live, so a slow cadence
-  const slow = window.GeecsPoller.makePoller({ fetch: read, pollMs: SLOW_MS, onView });
-  const runPoller = window.GeecsPoller.makePoller({ fetch: readRun, pollMs: POLL_MS / 2, onView: seenRun });
-  const tick = () => poller.tick([DEVICES, STRIP]);
-  tick();
-  setInterval(tick, POLL_MS);
-  slow.tick([PRESETS, BASELINE]);
-  setInterval(() => slow.tick([PRESETS, BASELINE]), SLOW_MS);
-  setInterval(() => runPoller.tick([...watching]), POLL_MS / 2);
-  $("preset-save-open").addEventListener("click", savePreset);
-  $("preset-restore-open").addEventListener("click", () => restore());
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-room]");
+    if (b) location.hash = `devices/${place().e.id}${b.dataset.room ? `/${b.dataset.room}` : ""}`;
+    if (!ev.target.closest("#jump")) $("#hits").hidden = true;
+  });
+  addEventListener("hashchange", () => { $("#jump").value = ""; draw(); scrollTo(0, 0); });
+  poll();
 })();

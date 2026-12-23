@@ -8,7 +8,8 @@ every write goes through the module's put route).
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import datetime as dt
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -30,47 +31,52 @@ from geecs_control_room import (
     home,
     images,
     maps,
+    presets,
     samples,
     screens,
     setups,
     traces,
     trends,
 )
+from geecs_control_room.home_site import load_site
+from geecs_control_room.home_sources import Sources
 from geecs_control_room.module_client import ModuleClient
 from geecs_control_room.settings import Settings
 
 _PKG = Path(__file__).resolve().parent
 
 
-def scanner_client(url: str) -> httpx.AsyncClient:
-    """The home's client of the scanner's API (its run state and queue)."""
-    return httpx.AsyncClient(base_url=url, timeout=home.SCANNER_TIMEOUT_S, transport=reclaiming_transport())  # fmt: skip
+def home_client() -> httpx.AsyncClient:
+    """The home's client of every other service (scanners, other Control Rooms, health routes)."""
+    return httpx.AsyncClient(transport=reclaiming_transport())
 
 
 def create_app(
     settings: Settings,
     module: ModuleClient | None = None,
-    scanner: httpx.AsyncClient | None = None,
+    others: httpx.AsyncClient | None = None,
     camera: images.Images | None = None,
     vole: trends.VoleClient | None = None,
+    now: Callable[[], dt.datetime] = lambda: dt.datetime.now().astimezone(),
 ) -> FastAPI:
-    """Build the app; ``module``, ``vole`` and ``scanner`` default to clients of the settings' URLs, ``camera`` to CA."""
+    """Build the app; ``module`` and ``vole`` default to clients of the settings' URLs, ``camera`` to CA; ``others`` is the home's client of every other service."""
     module = module or ModuleClient(settings.canopy_url, settings.read_key)
     vole = vole or trends.VoleClient(settings.canopy_url, settings.read_key)
     if camera is None:
         camera = images.Images(images.AiocaCa())
-    if scanner is None and settings.scanner_url:
-        scanner = scanner_client(settings.scanner_url)
+    others = others or home_client()
+    sources = Sources(others)
+    site, problem = load_site(settings.home_file, settings.experiment)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         await module.aclose()
         await vole.aclose()
-        if scanner is not None:
-            await scanner.aclose()
+        await sources.aclose()
+        await others.aclose()
 
-    app = FastAPI(title=settings.title, lifespan=lifespan)
+    app = FastAPI(title="GEECS Control Room", lifespan=lifespan)
     app.add_middleware(ForwardedPrefixMiddleware)
     mount_theme(app)
     static = RevalidatingStaticFiles(directory=str(_PKG / "static"))
@@ -80,6 +86,7 @@ def create_app(
     def canopy(_: Request) -> dict[str, Any]:
         return {
             "settings": settings,
+            "facility": site.facility,
             "hare_url": settings.browser_url + "/hare/v1/ws/pvs",
         }
 
@@ -89,8 +96,8 @@ def create_app(
     app.include_router(screens.action_router())
     app.include_router(setups.router(settings))
     app.include_router(camera_panels.router(settings))
-    app.include_router(home.router(settings, scanner))
-    app.include_router(home.preset_router(settings))
+    app.include_router(home.router(settings, site, problem, sources, now))
+    app.include_router(presets.router(settings))
     app.include_router(images.router(camera))
     app.include_router(traces.router(traces.Traces(camera)))
     app.include_router(maps.router(maps.Maps(camera)))

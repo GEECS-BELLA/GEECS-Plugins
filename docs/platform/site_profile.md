@@ -399,7 +399,7 @@ certificate and no call depends on the proxy.
 | `GEECS_CONTROL_ROOM_SCANNER_URL` | server | `http://127.0.0.1:8300` | unchanged |
 | `GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL` | browser | `http://<host>:8300` | `https://<name>/<experiment>/scanner` |
 | `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL` | browser | `http://<host>:<port>` | `https://<name>/portal`, `/<experiment>/logbook`, `/config` |
-| `GEECS_CONTROL_ROOM_TRANSPORT_URL` (the launcher's **Transport** link) | browser | `http://<host>:8600/screens/transport.html` | `https://<name>/canopy/screens/transport.html` |
+| `GEECS_CONTROL_ROOM_TRANSPORT_URL` (the home's **Transport** link) | browser | `http://<host>:8600/screens/transport.html` | `https://<name>/canopy/screens/transport.html` |
 | `GEECS_CONFIGURATOR_SCANNER_URL`, `_PORTAL_URL` | server | loopback | unchanged |
 | `GEECS_SURFACES` (the top bar's page menu, every surface) | browser | `Label=http://<host>:<port>` entries, `;`-separated | the same labels at `https://<name>/…` |
 | `GEECS_CONFIGURATOR_CORS_ORIGINS` | browser origins | the scanner's and the portal's `http://<host>:<port>` | unchanged: through the proxy the embedded editor is same-origin and needs no entry, and a scanner or portal still opened on its port loads the editor from the name cross-origin, so keep those port origins while the ports are used |
