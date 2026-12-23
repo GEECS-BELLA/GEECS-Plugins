@@ -15,6 +15,11 @@ the stream reconnects, is not a new frame and posts nothing. The first
 sample after the analysis starts may be a frame taken before the start
 (the camera's held frame): judge it by its stamp.
 
+Every fixed record below carries a one-line `DESC` of what it is (39
+characters at most, `RECORD_DESC` in `ioc.py`), so a client that shows
+descriptions (Phoebus, the archiver, the assistant's channel finder) has
+it; a recipe's scalars and `Measure:<name>` records carry none.
+
 A compressed stream (a codec plugin upstream), or a frame whose pixel
 count disagrees with its dimensions, is refused frame by frame: nothing
 is posted for it, and `StreamStatus_RBV` says why.

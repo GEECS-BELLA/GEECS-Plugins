@@ -424,6 +424,27 @@ def test_the_records_are_the_contract(instance_path, tmp_path):
             assert fields["MDEL"] == "-1", name
 
 
+def test_every_fixed_record_says_what_it_is(instance_path, tmp_path):
+    """Each contract record carries its RECORD_DESC text, 39 characters at most; a scalar none."""
+    from geecs_live_analysis.ioc import RECORD_DESC
+
+    db = tmp_path / "records.db"
+    subprocess.run(
+        [sys.executable, "-c", BUILD, str(instance_path), str(db)], check=True
+    )
+    desc = {
+        name: dict(re.findall(r'field\((\w+),\s*"([^"]*)"\)', body)).get("DESC")
+        for name, body in re.findall(
+            r'record\(\w+, "test:testfocus_com:([\w:]+)"\)\s*\{(.*?)\}',
+            db.read_text(),
+            re.S,
+        )
+    }
+    assert all(0 < len(text) <= 39 for text in RECORD_DESC.values())
+    for name in CONTRACT:
+        assert desc[name] == RECORD_DESC[name], name
+
+
 def test_a_pulses_curves_are_served_with_their_frames_stamp(
     frog_path, camera, monkeypatch
 ):
