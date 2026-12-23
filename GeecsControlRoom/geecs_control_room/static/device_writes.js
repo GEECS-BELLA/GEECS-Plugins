@@ -40,9 +40,10 @@
       const say = sayIn(opts.out || $("write-out"));
       const operator = opInput.value.trim();
       if (!operator) {
-        const popout = !!(document.body && document.body.classList && document.body.classList.contains("popout")); // the camera's pop-out: no header of its own
-        if (!popout) opInput.focus();
-        say("unknown", popout ? "unsent · name yourself on the camera's main page first" : "unsent · name yourself in the header first");
+        const has = (c) => !!(document.body && document.body.classList && document.body.classList.contains(c));
+        const popout = has("popout"), rail = has("rail-only"); // the camera's pop-out, or its rail in a camera panel: no header of its own
+        if (!popout && !rail) opInput.focus();
+        say("unknown", rail ? "unsent · name yourself in Operator on the panel's bar first" : popout ? "unsent · name yourself on the camera's main page first" : "unsent · name yourself in the header first");
         return false;
       }
       changed();

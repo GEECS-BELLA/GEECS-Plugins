@@ -185,9 +185,7 @@ claimed the scan).
    otherwise), **not** the dotted `reference` the move reply returns, so
    the MCP reads back with the caller's `Device:Variable`, or, for a
    catalog name, with the `target` that `GET /api/scan-variables` lists
-   for it; a bare device or a pseudo variable (`target` null — or the
-   empty string, which the listing also emits and the MCP treats the
-   same) has no readback and the field is `null` with a
+   for it; a bare device has no readback and the field is `null` with a
    `readback_detail` saying why.
 3. ok: `{item_uid, reference, finished, state, word, detail, readback:{value, units, timestamp, age_s} | null, readback_detail}`.
 

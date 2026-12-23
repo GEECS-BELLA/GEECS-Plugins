@@ -312,7 +312,7 @@ def _finish_moves(
 
     With no best, an open-loop settable keeps its last command: its start is
     the record, which an IOC restart can leave reading 0 while the hardware
-    holds its output.  A relative pseudo is never moved (unstage restores it).
+    holds its output.
     """
     held = (
         []
@@ -333,7 +333,7 @@ def _finish_moves(
     return [
         item
         for name, obj in movables.items()
-        if not getattr(obj, "relative", False) and name not in held
+        if name not in held
         for item in (obj, target[name])
     ]
 
@@ -482,9 +482,7 @@ def optimize_plan(  # noqa: C901, PLR0915
         move_references = {}
         for name in cfg.vocs.variables:
             spec = catalog.get(name)
-            target = (
-                spec.target if spec is not None and hasattr(spec, "target") else name
-            )
+            target = spec.target if spec is not None else name
             obj = namespace.resolve(target)
             if not isinstance(obj, Movable):
                 raise GeecsConfigurationError(
@@ -495,23 +493,6 @@ def optimize_plan(  # noqa: C901, PLR0915
         if len({id(obj) for obj in movables.values()}) != len(movables):
             raise GeecsConfigurationError(
                 "optimizer variables resolve to the same movable"
-            )
-        physical_components = [
-            namespace.resolve(target)
-            for name, obj in movables.items()
-            for target in getattr(obj, "component_targets", (move_references[name],))
-        ]
-        if len({id(component) for component in physical_components}) != len(
-            physical_components
-        ):
-            raise GeecsConfigurationError(
-                "optimizer variables share physical components"
-            )
-        if cfg.run.seed_dumps and any(
-            getattr(obj, "relative", False) for obj in movables.values()
-        ):
-            raise GeecsConfigurationError(
-                "seed dumps cannot be reused across relative pseudo zeroing frames"
             )
         compiled = compile_measurements(
             cfg, namespace=namespace, resolver=resolver, shots_per_step=shots
@@ -613,22 +594,7 @@ def optimize_plan(  # noqa: C901, PLR0915
         }
         metadata["optimization_variables"] = list(movables)
         metadata["optimization_objectives"] = list(cfg.vocs.objectives)
-        move_targets = sorted(
-            {
-                target
-                for name, obj in movables.items()
-                for target in getattr(
-                    obj, "component_targets", (move_references[name],)
-                )
-            }
-        )
-        if sum(
-            len(getattr(obj, "component_targets", (move_references[name],)))
-            for name, obj in movables.items()
-        ) != len(move_targets):
-            raise GeecsConfigurationError(
-                "optimizer variables share physical components"
-            )
+        move_targets = sorted(move_references.values())
         metadata["optimization_move_targets"] = move_targets
         records = _BinJoin(streams.companion_streams())
         measurement_signals = []
@@ -660,7 +626,7 @@ def optimize_plan(  # noqa: C901, PLR0915
         bins = BinCounter()
         row_extras = [bins] if announce is None else [bins, announce]
 
-        def inner():  # noqa: C901
+        def inner():
             if records.folder is not None:
                 driver.bind_folder(records.folder)
             initial = {}
@@ -706,20 +672,11 @@ def optimize_plan(  # noqa: C901, PLR0915
                     driver.tell(measured, result.outputs)
                 yield from _on_thread(pool, driver.refresh)
                 best = driver.best or {}
-                physical_best = {}
-                if best:
-                    for name, obj in movables.items():
-                        if hasattr(obj, "targets_for"):
-                            tasks = yield from bps.wait_for(
-                                [
-                                    lambda obj=obj, value=best[name]: obj.targets_for(
-                                        value
-                                    )
-                                ]
-                            )
-                            physical_best.update(tasks[0].result())
-                        else:
-                            physical_best[move_references[name]] = best[name]
+                physical_best = {
+                    move_references[name]: best[name]
+                    for name in movables
+                    if name in best
+                }
                 record.values.update(
                     {
                         _column(OptimizationRole.BEST_MOVE, n): physical_best.get(

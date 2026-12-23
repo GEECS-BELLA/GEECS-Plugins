@@ -35,20 +35,20 @@ def test_config_listings(client: TestClient) -> None:
     assert client.get("/api/configs/optimizer_configs").json()["names"] == [
         "xopt_beam_charge"
     ]
-    assert "Gas jet 2-axis" in client.get("/api/configs/scan_variables").json()["names"]
+    assert "Hexapod X" in client.get("/api/configs/scan_variables").json()["names"]
     r = client.get("/api/configs/save_sets")
     assert r.status_code == 404
     assert r.json()["error"]["kind"] == "not_found"
     assert "presets" in r.json()["error"]["kinds"]
 
 
-def test_scan_variables_list_pseudo_as_scannable(client: TestClient) -> None:
+def test_scan_variables_list_their_targets_as_scannable(client: TestClient) -> None:
     rows = {v["name"]: v for v in client.get("/api/scan-variables").json()}
     assert rows["Jet pressure"]["scannable"] is True
     assert rows["Jet pressure"]["target"] == "U_HP_Daq:Jet pressure"
-    pseudo = rows["Gas jet 2-axis"]
-    assert pseudo["kind"] == "pseudo" and pseudo["scannable"] is True
-    assert pseudo["target"] is None and pseudo["reason"] is None
+    hexapod = rows["Hexapod X"]
+    assert hexapod["kind"] == "motor" and hexapod["scannable"] is True
+    assert hexapod["target"] == "U_Hexapod:xpos" and hexapod["reason"] is None
 
 
 def test_preset_document_and_devices(client: TestClient) -> None:
@@ -81,20 +81,6 @@ def test_preflight_expands_and_asks(client: TestClient, preset_doc: dict) -> Non
     assert out["plan"]["kwargs"]["required"] == ["UC_ALineEBeam3", "U_ICT.scalars"]
     assert out["planned_shots"] == 70
     assert "7 steps" in out["summary"] and "strict" in out["summary"]
-
-
-def test_preflight_accepts_a_pseudo_axis_as_its_namespace_noun(
-    client: TestClient, preset_doc: dict
-) -> None:
-    preset_doc["plan"]["kwargs"]["sweep"]["trajectory"]["axes"][0]["axis"] = (
-        "Gas jet 2-axis"
-    )
-    out = client.post("/api/preflight", json=preset_doc).json()
-    assert out["refusal"] is None
-    assert (
-        out["plan"]["kwargs"]["sweep"]["trajectory"]["axes"][0]["axis"]
-        == "gas_jet_2_axis"
-    )  # the worker's binding
 
 
 def test_submit_requires_every_acknowledgement(

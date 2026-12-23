@@ -264,6 +264,27 @@ transport, config_editor). A link is a word; its URL is a deployment setting, ne
 the file. Whether a screen file exists or a family is installed is the
 page's check (a disabled entry with the reason), not the model's.
 
+## Camera panels
+
+`camera_panel.py`: `CameraPanel`, a named set of 1 to 8 cameras the Control
+Room shows together (`<experiment>/camera_panels/<name>.yaml`, operator
+tier): a title and the cameras in order, each by registry name with an
+optional tile label, each once. The viewer lays them out from the count,
+`CAMERA_PANEL_COLUMNS` (4) to a row. A panel names cameras, never relay
+URLs: a camera's frames come from its configured relay, and one without a
+relay is shown unavailable. Whether a name is a camera of the experiment is
+`registry_cameras` (the device catalogue's join: a device of the
+`aravis_camera` family kind in either registry file, the native entry's
+family first, a device the two files give different families none; a
+wavefront sensor is its own kind, not a camera), which the configurator's
+gate asks on a save and on a registry change, not the model: a camera is
+registered before a panel names it. A camera's optional `display`
+(`TileDisplay`: colour map by the viewers' name, unvalidated here as
+`PlotSettings`' cmap; scale; a white level, a black level only beside it and
+below it) is how the panel opens its tile, saved from the viewer; it never
+reaches the camera. Panels replaced the Control Room's
+JSON-configured camera wall (#1669).
+
 ## Plot settings
 
 `plot_settings.py`: `PlotterSettings`, a named settings set of the Data
@@ -312,8 +333,7 @@ axis-count ceiling: five correlated lists are an explicit operator use case.
 Correlated axes require equal point counts across range/list/log spacing;
 grids allow unequal counts. Lists preserve order and repeats.
 
-`relative` is per axis, distinct from a pseudo positioner's own definition.
-The executing plan must restore relative axes after completion/abort;
+`relative` is per axis. The executing plan must restore relative axes after completion/abort;
 schema validation does not read baselines or perform restoration. The x2x
 variant retains stock semantics: two relative axes, Y traversing half X.
 
