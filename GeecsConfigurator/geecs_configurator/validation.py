@@ -173,6 +173,7 @@ def problems(
     group its recipe, a preset its trigger profile): the reader of that
     name would break, however the delete was made.
     """
+    from geecs_configurator.alias_validation import alias_problems
     from geecs_configurator.camera_panel_validation import camera_panel_problems
     from geecs_configurator.screen_ir_validation import screen_problems
 
@@ -183,6 +184,7 @@ def problems(
     out = _deleted_problems(store, known, deleted)
     out.extend(screen_problems(root, paths, deleted))
     out.extend(camera_panel_problems(root, paths, deleted))
+    out.extend(alias_problems(root, paths, deleted))
     for path in sorted(paths):
         if path in known:
             kind, experiment, doc_id = known[path]

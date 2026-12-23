@@ -38,15 +38,20 @@ kind; the record names under the prefix are the kind's own. The kinds:
 | `sensor` | A read-only device's readbacks | recorded in every row |
 | `witness` | A hardware count of one trigger domain's edges | recorded in every strict row, never fails a run |
 
-A motor's axes and a setpoint device's settables may carry `aliases`,
-operators' short names by axis (`{m3: "Jet_Z (mm)"}`): the native
-counterpart of the GEECS DB's per-instance variable alias, which the
-switch off LabVIEW leaves behind with the disabled DB row. The scanner's
-axis picker lists an aliased axis first, beside its `Device:axis` name;
-a request stores the name, so an alias is display only. Spaces, units
-and punctuation are fine; an alias is at most 40 characters, none a
-control or invisible character (a tab, a newline, a non-breaking or
-zero-width space), and names one axis across the registry.
+What operators call a device lives on its row in the experiment's
+`panel_devices.yaml`, beside its labels: a `description` (a sentence,
+at most 160 characters) and `aliases`, short names for its scan axes by
+axis (`{m3: "Jet_Z (mm)"}`), the native counterpart of the GEECS DB's
+per-instance variable alias, which the switch off LabVIEW leaves behind
+with the disabled DB row. The scanner's axis picker lists an aliased
+axis first, beside its `Device:axis` name; a request or a setup stores
+the name, so an alias is display only. Spaces, units and punctuation are
+fine; an alias is at most 40 characters, none a control or invisible
+character (a tab, a newline, a non-breaking or zero-width space), names
+one axis across the file, and names an axis the device has (the
+registry entry's, else the panel row's `axes`), which the configs gate
+checks whenever either file changes. Every reader takes these names
+through one lookup, `PanelDevices.names(device)`.
 
 A name in the registry must not also be an enabled device in the GEECS
 DB: the scan worker refuses to open otherwise. The registry is validated

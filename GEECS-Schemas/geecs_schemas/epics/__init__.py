@@ -9,8 +9,8 @@ the configs repository::
 One owner per device: a name listed here must not also be an enabled device
 of the experiment in the GEECS DB (the scan worker refuses to open
 otherwise).  The registry carries names, kind and the kind's few options
-only, a scan axis's display alias among them (``aliases``: the scanner's
-picker shows it, the worker binds by name alone) — the PV prefix is derived from the experiment and device name
+only (a scan axis's display alias is ``panel_devices.yaml``'s, with the
+device's other operator-facing names) — the PV prefix is derived from the experiment and device name
 (``<experiment>:<device>:``, GEECS normalization), the record names under it
 are the kind's own, and hosts and paths are facility values with a home of
 their own.  An absent file means the experiment has no native devices.
@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from typing import Annotated, Any, ClassVar, Literal, Optional, Union
+from typing import Annotated, ClassVar, Literal, Optional, Union
 
 from pydantic import (
     Field,
@@ -93,12 +93,10 @@ class _NativeEntry(SchemaModel):
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, object]:
         # The deployed worker refuses unknown keys: never write a 'template'
-        # or 'aliases' nobody set.
+        # nobody set.
         data = handler(self)
         if self.template is None:
             data.pop("template", None)
-        if "aliases" in data and not data["aliases"]:
-            data.pop("aliases")
         return data
 
     @property
@@ -211,53 +209,6 @@ def _record_names(
         seen[key] = name
 
 
-def _aliases_field() -> Any:
-    """The ``aliases`` field of a kind with scan axes (a motor's axes, a setpoint device's settables)."""
-    return Field(
-        default_factory=dict,
-        description=(
-            "Operators' short names for the device's scan axes, by axis: "
-            "{'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis "
-            "first and shows the name beside 'Device:axis', which is what a "
-            "request stores, so renaming one breaks nothing. The native "
-            "counterpart of the GEECS DB's per-instance variable alias. Older "
-            "readers refuse the key: write it only once every reader has this "
-            "schema. Spaces and punctuation are fine; at most 40 characters, "
-            "none of them a control or invisible character (a tab, a newline, "
-            "a non-breaking or zero-width space)."
-        ),
-    )
-
-
-#: The longest alias a picker row or a table column holds without wrapping.
-ALIAS_MAX = 40
-
-
-def _check_aliases(aliases: dict[str, str], axes: Iterable[str]) -> None:
-    """Refuse an alias naming no scan axis, a blank or padded one, a long one, one with a hidden character."""
-    axes = list(axes)
-    unknown = sorted(set(aliases) - set(axes))
-    if unknown:
-        raise ValueError(
-            f"aliases name no scan axis of this device: {unknown} "
-            f"(axes: {', '.join(axes)})"
-        )
-    for axis, alias in aliases.items():
-        if not alias.strip() or alias != alias.strip():
-            raise ValueError(f"alias of {axis!r} is blank or padded: {alias!r}")
-        if len(alias) > ALIAS_MAX:
-            raise ValueError(
-                f"alias of {axis!r} is {len(alias)} characters, over {ALIAS_MAX}: {alias!r}"
-            )
-        hidden = [c for c in alias if not c.isprintable()]
-        if hidden:
-            raise ValueError(
-                f"alias of {axis!r} holds a control or invisible character "
-                f"(U+{ord(hidden[0]):04X}; a tab, newline, non-breaking or "
-                f"zero-width space): {alias!r}"
-            )
-
-
 class EpicsMotor(_NativeEntry):
     """A positioner: one device, one EPICS motor record per axis.
 
@@ -283,17 +234,10 @@ class EpicsMotor(_NativeEntry):
         ),
     )
 
-    aliases: dict[str, str] = _aliases_field()
-
     @property
     def scan_axes(self) -> tuple[str, ...]:
         """Each axis is a scan axis ``Device:axis``."""
         return tuple(self.axes)
-
-    @model_validator(mode="after")
-    def _aliases_name_axes(self) -> "EpicsMotor":
-        _check_aliases(self.aliases, self.scan_axes)
-        return self
 
     @field_validator("axes")
     @classmethod
@@ -510,8 +454,6 @@ class SetpointDevice(_NativeEntry):
         ),
     )
 
-    aliases: dict[str, str] = _aliases_field()
-
     @property
     def scan_axes(self) -> tuple[str, ...]:
         """Each settable is a scan axis ``Device:record``."""
@@ -523,7 +465,6 @@ class SetpointDevice(_NativeEntry):
         _record_names("settable", self.settables, seen)
         _record_names("readback", self.readbacks, seen)
         _record_names("status bit", self.status, seen)
-        _check_aliases(self.aliases, self.scan_axes)
         for record in self.settables:
             if record.endswith(SETPOINT_SUFFIX):
                 raise ValueError(
@@ -789,16 +730,7 @@ class NativeDevices(VersionedSchemaModel):
         if blank:
             raise ValueError("a native device name must not be blank")
         domains: dict[str, str] = {}
-        aliases: dict[str, str] = {}
         for name, entry in devices.items():
-            for axis, alias in getattr(entry, "aliases", {}).items():
-                key = alias.casefold()
-                if key in aliases:
-                    raise ValueError(
-                        f"alias {alias!r} names both {aliases[key]} and "
-                        f"{name}:{axis}: an alias names one axis"
-                    )
-                aliases[key] = f"{name}:{axis}"
             if isinstance(entry, Witness):
                 if entry.domain in domains:
                     raise ValueError(

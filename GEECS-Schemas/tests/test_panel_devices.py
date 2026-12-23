@@ -10,9 +10,12 @@ from pydantic import ValidationError
 
 from geecs_schemas import (
     SCHEMA_REGISTRY,
+    DeviceNames,
     FamilyFile,
+    NativeDevices,
     PanelDevice,
     PanelDevices,
+    alias_axis_problems,
     load_families,
 )
 from test_family_file import TINY
@@ -432,3 +435,91 @@ def test_only_a_feedback_loop_names_an_analysis() -> None:
     d["devices"]["an"]["analysis"] = "stab"
     with pytest.raises(ValidationError, match="only a feedback loop names an analysis"):
         _checked(d)
+
+
+# What operators call a device: description, aliases, labels (decision 2 of
+# the names arc: one home per device, this file).
+
+
+def _named(**row) -> dict:
+    d = doc()
+    d["devices"]["U_Stage"].update(row)
+    return d
+
+
+def test_names_are_one_lookup() -> None:
+    """A device's description, aliases and own labels come back together; an unlisted device has none."""
+    d = _named(description="Mirror mount on the jet.", aliases={"m2": "Jet_Y (mm)"})
+    devices = validate(d)
+    names = devices.names("U_Stage")
+    assert names == DeviceNames("Mirror mount on the jet.", {"m2": "Jet_Y (mm)"}, {})
+    assert devices.names("U_Tiny").labels == {"fault": "chiller flow"}
+    assert devices.names("U_Nobody") == DeviceNames()
+    assert validate(devices.model_dump()) == devices
+
+
+def test_unset_names_are_not_written() -> None:
+    """A row with no description or aliases dumps none, so a file stays readable to an older reader."""
+    dumped = validate(doc()).model_dump(exclude_defaults=True)
+    assert "description" not in dumped["devices"]["U_Stage"]
+    assert "aliases" not in dumped["devices"]["U_Stage"]
+
+
+@pytest.mark.parametrize(
+    ("row", "match"),
+    [
+        ({"aliases": {"m1": " "}}, "alias of 'm1' is blank or padded"),
+        ({"aliases": {"m1": "Jet_X "}}, "alias of 'm1' is blank or padded"),
+        ({"aliases": {"m1": "Jet\tX"}}, r"U\+0009"),
+        ({"aliases": {"m1": "Jet\u00a0X"}}, r"U\+00A0"),
+        ({"aliases": {"m1": "Jet\u2028X"}}, r"U\+2028"),
+        ({"aliases": {"m1": "x" * 41}}, "41 characters, over 40"),
+        ({"description": " Mirror."}, "description is blank or padded"),
+        ({"description": "Mirror\nmount."}, r"U\+000A"),
+        ({"description": "x" * 161}, "161 characters, over 160"),
+    ],
+)
+def test_names_are_readable(row: dict, match: str) -> None:
+    _refused(_named(**row), match)
+
+
+def test_names_at_their_limits_and_with_punctuation_are_fine() -> None:
+    devices = validate(_named(description="x" * 160, aliases={"m1": "Grating separation (um)", "m2": "y" * 40}))  # fmt: skip
+    assert devices.names("U_Stage").aliases["m2"] == "y" * 40
+
+
+def test_an_alias_names_one_axis_in_the_file() -> None:
+    d = _named(aliases={"m1": "TargetIn"})
+    d["devices"]["U_Other"] = {"family": "axes", "axes": ["m1"], "aliases": {"m1": "targetin"}}  # fmt: skip
+    _refused(d, "alias 'targetin' names both U_Stage:m1 and U_Other:m1")
+
+
+def _registry(**devices) -> NativeDevices:
+    return NativeDevices.model_validate({"devices": devices})
+
+
+def test_an_alias_names_a_scan_axis_of_the_registry_entry_or_the_row() -> None:
+    """The registry's axes win for a device it lists; a bench device's are its row's; anything else has none."""
+    native = _registry(
+        U_Jet={"kind": "epics_motor", "axes": ["m1", "m2", "m3"]},
+        U_Box={
+            "kind": "setpoint_device",
+            "template": "delay_generator",
+            "settables": {"C:Delay_RBV": {"timeout": 10.0}},
+            "readbacks": [],
+            "status": [],
+        },
+    )
+    d = _named(aliases={"m2": "Stage Y"})
+    d["devices"]["U_Jet"] = {"family": "axes", "aliases": {"m3": "Jet_Z (mm)"}}
+    d["devices"]["U_Box"] = {"family": "tiny", "aliases": {"C:Delay_RBV": "gaia lamp timing"}}  # fmt: skip
+    panel = validate(d)
+    assert alias_axis_problems(native, panel) == []
+    d["devices"]["U_Jet"]["aliases"] = {"m4": "Jet_W"}
+    d["devices"]["U_Stage"]["aliases"] = {"m3": "Stage Z"}
+    d["devices"]["U_Tiny"]["aliases"] = {"level": "Level"}
+    assert alias_axis_problems(native, validate(d)) == [
+        "device 'U_Tiny': aliases name no scan axis: ['level'] (it has no scan axes)",
+        "device 'U_Stage': aliases name no scan axis: ['m3'] (its axes are m1, m2)",
+        "device 'U_Jet': aliases name no scan axis: ['m4'] (its axes are m1, m2, m3)",
+    ]

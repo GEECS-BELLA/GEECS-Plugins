@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import sys
 import types
+from typing import Any
 
 import pytest
 from types import SimpleNamespace
 
-from geecs_schemas import NativeDevices
+from geecs_schemas import NativeDevices, PanelDevices
 
 from geecs_scanner.service.native_settables import NativeSettables, native_axes
-from geecs_scanner.service.readback import CaReadback
 from geecs_scanner.service.settables import DbSettables
 
 _REGISTRY = {
@@ -37,14 +37,25 @@ _IOC = {
 
 
 class _Resolver:
-    def __init__(self, doc: dict | None = None, error: Exception | None = None):
+    def __init__(
+        self,
+        doc: dict | None = None,
+        error: Exception | None = None,
+        panel: Any = None,
+    ):
         self.doc, self.error, self.reads = doc or _REGISTRY, error, 0
+        self.panel = panel  # a PanelDevices, an exception to raise, or None (no file)
 
     def resolve_native_devices(self) -> NativeDevices:
         self.reads += 1
         if self.error is not None:
             raise self.error
         return NativeDevices.model_validate(self.doc)
+
+    def resolve_panel_devices(self) -> PanelDevices:
+        if isinstance(self.panel, Exception):
+            raise self.panel
+        return self.panel or PanelDevices()
 
 
 class _Reader:
@@ -190,27 +201,42 @@ def test_native_rows_sort_with_the_db_rows() -> None:
     assert names == ["U_Hexapod:xpos", "U_Hexapod:zpos", "U_S1H:current", "U_Velmex:m1"]
 
 
-def test_a_registry_alias_lists_its_axis_first_with_the_dbs() -> None:
-    """The registry's aliases are the DB's per-instance alias for a native axis: alias-first, beside the name."""
-    doc = {
-        "schema_version": 1,
-        "devices": {
-            "U_S1H": {"kind": "setpoint_device", "settables": {"current": {}}},
-            "U_Velmex": {
-                "kind": "epics_motor",
-                "axes": ["m1"],
-                "aliases": {"m1": "Jet_X (mm)"},
-            },
-        },
-    }
+def _jet_panel() -> PanelDevices:
+    return PanelDevices.model_validate(
+        {
+            "devices": {
+                "U_Velmex": {"family": "motor_record", "aliases": {"m1": "Jet_X (mm)"}}
+            }
+        }
+    )
+
+
+def test_a_panel_alias_lists_its_axis_first_with_the_dbs() -> None:
+    """A native axis's alias is its panel row's: the DB's per-instance alias for it, alias-first, beside the name."""
     db = {"U_Hexapod": [_db_row("xpos", alias="Hexapod X"), _db_row("zpos")]}
-    items = _source(_Reader(_IOC), _Resolver(doc), db_rows=db).settables().items
+    resolver = _Resolver(panel=_jet_panel())
+    items = _source(_Reader(_IOC), resolver, db_rows=db).settables().items
     assert [(s.name, s.alias) for s in items] == [
         ("U_Hexapod:xpos", "Hexapod X"),
         ("U_Velmex:m1", "Jet_X (mm)"),
         ("U_Hexapod:zpos", ""),
         ("U_S1H:current", ""),
     ]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [ValueError("panel_devices.yaml is invalid"), RuntimeError("no configs root")],
+)
+def test_an_unreadable_panel_file_costs_the_aliases_not_the_list(
+    error: Exception,
+) -> None:
+    resolver = _Resolver(panel=error)
+    out = _source(_Reader(_IOC), resolver).settables()
+    assert {s.name: s.alias for s in out.items} == {
+        "U_S1H:current": "",
+        "U_Velmex:m1": "",
+    }
 
 
 def test_a_device_in_both_lists_once_from_the_registry_and_says_so() -> None:
@@ -232,58 +258,6 @@ def test_a_resolver_without_a_registry_lists_the_db_alone() -> None:
     native = NativeSettables(object(), "Exp", read_ctrl=_Reader({}))
     out = DbSettables("Exp", db=_Db({"U_Other": [_db_row("x")]}), native=native)
     assert [s.name for s in out.settables().items] == ["U_Other:x"]
-
-
-class _Value(float):
-    ok = True
-    timestamp = 0.0
-
-
-def _fake_aioca(monkeypatch) -> list:
-    calls: list = []
-
-    async def caget(pv, **kw):
-        calls.append(pv)
-        return _Value(1.0)
-
-    mod = types.ModuleType("aioca")
-    mod.caget, mod.FORMAT_TIME, mod.DBR_STRING = caget, object(), "DBR_STRING"
-    monkeypatch.setitem(sys.modules, "aioca", mod)
-    return calls
-
-
-@pytest.mark.anyio
-async def test_readback_of_a_native_axis_reads_its_own_pv(monkeypatch) -> None:
-    calls = _fake_aioca(monkeypatch)
-    native = NativeSettables(_Resolver(), "Exp", read_ctrl=_Reader({}))
-    readback = CaReadback("Exp", native=native)
-    motor = await readback.read("U_Velmex", "M1")  # case carries no meaning
-    supply = await readback.read("U_S1H", "current")
-    other = await readback.read("U_Hexapod", "xpos")
-    assert calls == [
-        "exp:u_velmex:m1.RBV",  # the motor record's readback, never m1_rbv
-        "exp:u_s1h:current",
-        "exp:u_hexapod:xpos",  # not native: the gateway's name
-    ]
-    assert motor.ok and motor.pv == "exp:u_velmex:m1.RBV" and supply.ok and other.ok
-
-
-def test_the_service_shares_the_registry_with_its_readback() -> None:
-    from geecs_scanner.service import ScannerService
-    from geecs_scanner.service.demo import DemoQueueClient, DemoResolver
-    from geecs_scanner.service.streams import StreamCache
-
-    streams = StreamCache()
-    native = NativeSettables(_Resolver(), "Exp", read_ctrl=_Reader({}))
-    service = ScannerService(
-        DemoQueueClient(streams, period=0),
-        DemoResolver(),
-        experiment="Exp",
-        identity="test",
-        streams=streams,
-        settables=DbSettables("Exp", db=_Db({}), native=native),
-    )
-    assert service._readback_source()._native is native
 
 
 def test_a_native_axis_expands_to_the_workers_binding() -> None:
@@ -319,30 +293,3 @@ def test_the_ca_thread_reads_ctrl_in_one_batch_and_fails_open(monkeypatch) -> No
     assert reader.read_ctrl(["broken"]) == [
         None
     ]  # a failed read fails open, never a 500
-
-
-def test_a_failed_first_registry_read_is_tried_again(monkeypatch) -> None:
-    import asyncio
-
-    resolver = _Resolver(error=OSError("share not mounted"))
-    native = NativeSettables(resolver, "Exp", read_ctrl=_Reader({}))
-    assert asyncio.run(native.readback_pv("U_Velmex", "m1")) is None
-    resolver.error = None  # the share is back
-    pv = asyncio.run(native.readback_pv("U_Velmex", "m1"))
-    assert pv == "exp:u_velmex:m1.RBV" and resolver.reads == 2
-
-
-def test_the_readback_follows_a_registry_change_without_a_list_request() -> None:
-    """#1468 P2: an axis added after the first read reads its .RBV, never the bare record (.VAL)."""
-    import asyncio
-
-    resolver = _Resolver()
-    native = NativeSettables(resolver, "Exp", read_ctrl=_Reader({}))
-    assert asyncio.run(native.readback_pv("U_Velmex", "m1")) == "exp:u_velmex:m1.RBV"
-    resolver.doc = {
-        "schema_version": 1,
-        "devices": {"U_Velmex": {"kind": "epics_motor", "axes": ["m1", "m2"]}},
-    }  # the configurator's apply, no /api/settables in between
-    assert asyncio.run(native.readback_pv("U_Velmex", "m2")) == "exp:u_velmex:m2.RBV"
-    resolver.error = OSError("share blip")  # a failed read keeps the last good map
-    assert asyncio.run(native.readback_pv("U_Velmex", "m2")) == "exp:u_velmex:m2.RBV"

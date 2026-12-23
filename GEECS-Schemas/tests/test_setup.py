@@ -408,3 +408,14 @@ def test_a_bare_axis_names_the_axiss_setpoint_never_a_shared_one() -> None:
     assert split_step_variable("x", axes=["x", "y"], roles=first) == ("setpoint", "x")
     assert split_step_variable("average", axes=["x", "y"], roles=roles) == ("average", None)  # fmt: skip
     assert split_step_variable("y.gain", axes=["x", "y"], roles=roles) == ("gain", "y")
+
+
+def test_a_steps_role_is_matched_exactly_then_ignoring_case() -> None:
+    from geecs_schemas import load_families, step_role
+
+    motor = load_families()["motor_record"].roles
+    role, axis = step_role("m1.VAL", axes=["m1"], roles=motor)
+    assert (role and role.name, axis) == ("val", "m1")
+    bare, axis = step_role("m1", axes=["m1"], roles=motor)
+    assert (bare and bare.type, axis) == ("setpoint", "m1")
+    assert step_role("nope", axes=["m1"], roles=motor) == (None, None)

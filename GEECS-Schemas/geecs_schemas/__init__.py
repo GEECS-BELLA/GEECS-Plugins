@@ -61,8 +61,10 @@ from geecs_schemas.epics.family import (
 )
 from geecs_schemas.epics.panel_devices import (
     PANEL_DEVICES_FILENAME,
+    DeviceNames,
     PanelDevice,
     PanelDevices,
+    alias_axis_problems,
 )
 from geecs_schemas.epics.operations import (
     OPERATOR_POLICY_FILENAME,
@@ -179,6 +181,7 @@ from geecs_schemas.setup import (
     setup_hazards,
     setup_value_matches,
     split_step_variable,
+    step_role,
     step_variable,
 )
 from geecs_schemas.shot_offsets import SHOT_OFFSETS_FILENAME, DeviceOffset, ShotOffsets
@@ -298,6 +301,8 @@ __all__ = [
     "TweakHint",
     "load_families",
     "role_pv",
+    "DeviceNames",
+    "alias_axis_problems",
     "role_places",
     "REGISTRY_KIND_FAMILIES",
     "PanelDevices",
@@ -391,6 +396,7 @@ __all__ = [
     "setup_hazards",
     "setup_value_matches",
     "split_step_variable",
+    "step_role",
     "step_variable",
     "WaitStep",
     "DeviceOffset",
