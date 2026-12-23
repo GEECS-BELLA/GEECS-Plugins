@@ -9,18 +9,24 @@ and from the job's records, never from a clock.
 from __future__ import annotations
 
 import importlib
+import os
 import pickle
+import signal
 import sys
 import time
 from datetime import date
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import pytest
 from geecs_data_utils import ScanPaths, ScanTag
-from geecs_data_utils.testing import process_gone, write_closed
+from geecs_data_utils.data.sfile import sfile_path_for_scan
+from geecs_data_utils.testing import process_gone, write_closed, write_sfile
 from geecs_schemas.analysis import AnalysisRecipe
 
 from scan_analysis.core_analyzer import CoreScanAnalyzer
+from scan_analysis.route_compare import compare_snapshots, snapshot_analysis_tree
 from scan_analysis.task_queue import read_statuses
 from scan_analysis.worker import JobSpec, Worker, jobs, processes
 
@@ -68,17 +74,17 @@ def begin(tmp_path, monkeypatch):
     """Submit a job over closed scans to a parallel worker: ``(worker, job)``."""
     started = []
 
-    def go(analyzers, *, scans=(1, 2), cap=4, tasks=4):
+    def go(analyzers, *, scans=(1, 2), cap=4, tasks=4, base=tmp_path):
         for n in scans:
-            scan_folder(tmp_path, n).mkdir(
-                parents=True, exist_ok=True
-            )  # fixture acquisition
-            write_closed(scan_folder(tmp_path, n))
+            folder = scan_folder(base, n)
+            folder.mkdir(parents=True, exist_ok=True)  # fixture acquisition
+            if not sfile_path_for_scan(folder).exists():
+                write_closed(folder)
         monkeypatch.setattr(jobs, "host_worker_cap", lambda: cap)
         worker = Worker(
-            tmp_path / "configs",
+            base / "configs",
             default_experiment="Test",
-            base_directory=tmp_path,
+            base_directory=base,
             loader=lambda group, config_dir: analyzers,
             tasks_at_once=tasks,
         )
@@ -90,6 +96,15 @@ def begin(tmp_path, monkeypatch):
     (tmp_path / "release").touch()
     for worker in started:
         worker.stop(0)
+
+
+def leave_one_task_per_scan(base: Path, ids: str) -> None:
+    """Scan 1 has only the first analyzer left to run, scan 2 the second, ..."""
+    for n, left in enumerate(ids, 1):
+        folder = scan_folder(base, n) / "analysis_status"
+        folder.mkdir(parents=True)  # fixture acquisition
+        for k in ids.replace(left, ""):
+            (folder / f"{k}.yaml").write_text(f"analyzer_id: {k}\nstate: done\n")
 
 
 def finish(base: Path, job) -> dict[str, int]:
@@ -107,8 +122,8 @@ def started(base: Path, n: int) -> list[str]:
 
 def test_two_scans_run_at_once_and_one_scans_tasks_in_order(tmp_path, begin):
     first, second = (
-        LoggedAnalyzer("B", tmp_path, priority=1, act="hold"),
-        LoggedAnalyzer("A", tmp_path, priority=2),
+        LoggedAnalyzer("B", tmp_path, act="hold"),
+        LoggedAnalyzer("A", tmp_path),
     )
     _, job = begin([first, second])
     assert sorted(started(tmp_path, 2)) == ["1B", "2B"]  # both held: at once
@@ -135,26 +150,25 @@ def test_a_task_claiming_the_whole_cap_runs_alone_and_is_held_to_it(
     tmp_path, begin, monkeypatch
 ):
     monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
-    small = LoggedAnalyzer("S", tmp_path, priority=1)
-    wide = LoggedAnalyzer("W", tmp_path, priority=2, workers_requested=16, act="hold")
-    last = LoggedAnalyzer("Z", tmp_path, priority=3)
-    _, job = begin([small, wide, last], cap=3)
-    assert started(tmp_path, 3)[2] in ("1W", "2W")
-    assert job.counts() == {"done": 2, "running": 1, "queued": 3}
-    assert finish(tmp_path, job) == {"done": 6}
-    assert not {pair for pair in overlaps(tmp_path) if pair & {"1W", "2W"}}
-    caps = {e[1]: e[3] for e in events(tmp_path, "start")}
-    assert caps["1W"] == caps["2W"] == "3" and caps["1S"] == caps["1Z"] == "1"
+    small = LoggedAnalyzer("S", tmp_path, act="hold")
+    wide = LoggedAnalyzer("W", tmp_path, workers_requested=16, act="hold")
+    last = LoggedAnalyzer("Z", tmp_path)
+    leave_one_task_per_scan(tmp_path, "SWZ")
+    _, job = begin([small, wide, last], scans=(1, 2, 3), cap=3)
+    assert started(tmp_path, 1) == ["1S"]
+    # 2W waits for cores, and 3Z does not overtake it though one is free
+    assert job.counts() == {"running": 1, "queued": 2}
+    assert finish(tmp_path, job) == {"done": 3}
+    assert overlaps(tmp_path) == set()
+    assert [e[1] for e in events(tmp_path, "start")] == ["1S", "2W", "3Z"]
+    assert [e[3] for e in events(tmp_path, "start")] == ["1", "3", "1"]
     # and one core is one: no compute library takes them all
     assert {e[4] for e in events(tmp_path, "start")} == {"1"}
-    # nothing later in the list overtakes a task waiting for cores
-    order = [e[1] for e in events(tmp_path, "start")]
-    assert max(map(order.index, ("1W", "2W"))) < min(map(order.index, ("1Z", "2Z")))
 
 
 def test_one_task_at_a_time_per_service(tmp_path, begin):
-    frog = LoggedAnalyzer("F", tmp_path, priority=1, act="hold", service="frog")
-    plain = LoggedAnalyzer("P", tmp_path, priority=2, act="hold")
+    frog = LoggedAnalyzer("F", tmp_path, act="hold", service="frog")
+    plain = LoggedAnalyzer("P", tmp_path, act="hold")
     _, job = begin([frog, plain], scans=(1, 2, 3))
     # 2F and 3F wait for the service, and 2P and 3P behind them in their scans
     assert started(tmp_path, 1) == ["1F"]
@@ -169,17 +183,31 @@ def test_a_task_needing_no_service_runs_beside_one_that_does(tmp_path, begin):
     analyzers = [
         LoggedAnalyzer(k, tmp_path, act="hold", service=v) for k, v in class_of.items()
     ]
-    # one task per scan: 1F, 2G, 3P
-    for n, done in ((1, "GP"), (2, "FP"), (3, "FG")):
-        folder = scan_folder(tmp_path, n) / "analysis_status"
-        folder.mkdir(parents=True)  # fixture acquisition
-        for k in done:
-            (folder / f"{k}.yaml").write_text(f"analyzer_id: {k}\nstate: done\n")
+    leave_one_task_per_scan(tmp_path, "FGP")
     _, job = begin(analyzers, scans=(1, 2, 3))
     assert sorted(started(tmp_path, 2)) == ["1F", "3P"]
     assert job.counts() == {"running": 2, "queued": 1}
     assert finish(tmp_path, job) == {"done": 3}
     assert frozenset(("1F", "2G")) not in overlaps(tmp_path)
+
+
+def test_a_later_priority_waits_for_every_scan(tmp_path, begin, monkeypatch):
+    """A recipe that reads an earlier scan's output finds it, as one at a time."""
+    looks = []
+
+    def looked(*args, **kwargs):
+        looks.append(task := processes.next_task(*args, **kwargs))
+        return task
+
+    monkeypatch.setattr(jobs, "next_task", looked)
+    stack = LoggedAnalyzer("S", tmp_path, priority=1, act={3: "hold"})
+    reader = LoggedAnalyzer("H", tmp_path, priority=2, needs="3S")
+    _, job = begin([stack, reader], scans=(3, 4), tasks=2)
+    wait_for(lambda: job.counts().get("done") == 1)  # 4S; 3S is held
+    seen = len(looks)
+    wait_for(lambda: len(looks) >= seen + 2)  # 4H had its chance to start
+    assert job.counts() == {"done": 1, "running": 1, "queued": 2}
+    assert finish(tmp_path, job) == {"done": 4}
 
 
 def test_a_cancel_starts_nothing_more_and_lets_the_running_finish(tmp_path, begin):
@@ -214,6 +242,34 @@ def test_a_stop_leaves_no_process_and_requeues_its_tasks(
         assert not list(scan_folder(tmp_path, n).glob("analysis_status/*.claim"))
 
 
+@pytest.mark.parametrize("stopping", [True, False])
+def test_a_sigterm_to_the_tasks_is_a_stop_only_when_the_worker_stops(
+    tmp_path, begin, monkeypatch, stopping
+):
+    """systemd's default signals the tasks with the worker, whose stop comes after."""
+    if not stopping:
+        monkeypatch.setattr(jobs, "STOP_NOTICE_SECONDS", 0.1)
+    analyzer = LoggedAnalyzer("A", tmp_path, act="hold")
+    worker, job = begin([analyzer], scans=(1, 2, 3), tasks=2)
+    started(tmp_path, 2)
+    for event in events(tmp_path, "start"):
+        os.kill(int(event[2]), signal.SIGTERM)
+        assert process_gone(int(event[2]))
+    if stopping:
+        worker.stop(timeout=20)
+        assert job.counts() == {"cancelled": 3}
+    else:
+        assert finish(tmp_path, job) == {"failed": 2, "done": 1}
+    (row,) = read_statuses(scan_folder(tmp_path, 1))
+    assert row.state == ("queued" if stopping else "failed")
+
+
+def test_a_status_the_task_wrote_itself_stands(tmp_path, begin):
+    _, job = begin([LoggedAnalyzer("A", tmp_path, act="die_after")])
+    assert finish(tmp_path, job) == {"done": 2}
+    assert [s.state for s in read_statuses(scan_folder(tmp_path, 1))] == ["done"]
+
+
 def test_a_child_that_dies_is_one_failed_task(tmp_path, begin):
     dies = LoggedAnalyzer("D", tmp_path, act="die", priority=1)
     _, job = begin([dies, LoggedAnalyzer("A", tmp_path, priority=2)])
@@ -243,3 +299,40 @@ def test_a_real_recipe_crosses_to_its_process_and_names_its_claim():
     beam, frog = analyzer({"kind": "beam"}, 6), analyzer({"kind": "frog"}, 1)
     assert (beam.workers_requested, beam.service) == (6, None)
     assert (frog.workers_requested, frog.service) == (1, "frog")
+
+
+def test_a_real_recipe_writes_the_same_outputs_in_a_process(tmp_path, begin):
+    document = {
+        "device": "Camera",
+        "input": {"kind": "camera", "file_tail": ".npy"},
+        "measure": {"kind": "beam"},
+        "figure": {"fig": {"dpi": 30}},
+        "summaries": [{"kind": "average"}],
+    }
+    trees = []
+    for tasks in (1, 2):
+        base = tmp_path / str(tasks)
+        for n in (1, 2):
+            scan = scan_folder(base, n)
+            (scan / "Camera").mkdir(parents=True)  # fixture acquisition
+            y, x = np.mgrid[:24, :24]
+            for shot in (1, 2, 3):
+                image = 200 * np.exp(-((x - 6 - shot * n) ** 2 + (y - 12) ** 2) / 8)
+                np.save(scan / "Camera" / f"Scan{n:03d}_Camera_{shot:03d}.npy", image)
+            write_closed(scan)
+            info = scan / f"ScanInfoScan{n:03d}.ini"
+            info.write_text(
+                f'[Scan Info]\nScan No = "{n}"\nScan Parameter = "noscan"\n'
+            )
+            os.utime(info, (time.time() - 60,) * 2)
+            write_sfile(scan, pd.DataFrame({"Shotnumber": [1, 2, 3], "Bin #": 1}))
+        recipe = AnalysisRecipe.model_validate(document)
+        analyzer = CoreScanAnalyzer(recipe, id="Camera", priority=1)
+        _, job = begin([analyzer], tasks=tasks, base=base)
+        assert finish(base, job) == {"done": 2}
+        trees.append(snapshot_analysis_tree(scan.parent.parent / "analysis"))
+    in_turn, side_by_side = trees
+    assert "Camera_x_CoM" in in_turn["s2.txt"][1].columns
+    assert {Path(name).suffix for name in in_turn} >= {".h5", ".png", ".txt"}
+    assert sorted(in_turn) == sorted(side_by_side)
+    assert compare_snapshots(in_turn, side_by_side, average_ulps=0) == []

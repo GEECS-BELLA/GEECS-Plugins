@@ -375,15 +375,15 @@ def settle_task(
     owner: str,
     state: str,
     error: Optional[str] = None,
-) -> bool:
+) -> Optional[str]:
     """Write the record of a task whose process ended without writing it.
 
     For the runner that started the process and has seen it end. The claim
     *owner* left is released; a task another live runner holds by now is
-    left alone (``False``).
+    left alone. A final state *owner* did write stands, and is returned.
     """
     if not _require_scan_folder(scan_folder):
-        return False
+        return None
     try:
         lock = _claim_lock_path(scan_folder, analyzer_id).read_text()
     except OSError:
@@ -391,15 +391,19 @@ def settle_task(
     if not lock.startswith(f"{owner} ") and not try_acquire_claim(
         scan_folder, analyzer_id, claim_owner()
     ):
-        return False
+        return None
+    path = _status_path(scan_folder, analyzer_id)
     try:
+        if path.exists():
+            row = TaskStatus.from_file(path)
+            # a final row keeps the name of the runner that wrote it
+            if row.claimed_by == owner and row.state in ("done", "no_data", "failed"):
+                return row.state
         row = TaskStatus(analyzer_id, priority, state, error=error)
-        _write_atomic(
-            _status_path(scan_folder, analyzer_id), yaml.safe_dump(row.to_dict())
-        )
+        _write_atomic(path, yaml.safe_dump(row.to_dict()))
     finally:
         release_claim(scan_folder, analyzer_id)
-    return True
+    return None
 
 
 def _write_atomic(path: Path, content: str) -> None:

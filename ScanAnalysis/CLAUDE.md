@@ -554,15 +554,20 @@ after another on the job thread, in this process): above 1 every task of
 the job runs in a spawned process of its own (`worker/processes.py`), never
 a reused one, so pyplot stays on one thread, a finished task's memory goes
 back whole, and a killed process is that one task's failure. `next_task`
-is the start rule: a scan's tasks never overlap and keep their worklist
-order; one task at a time per service a measure names; and the running
+is the start rule: the group's priority is a barrier across scans, as it is
+at 1 (no task starts while one of a lower number waits or runs in any scan),
+so a recipe that reads another scan's output goes in a later priority than
+its writer, and equal priorities have no order across scans; a scan's tasks
+never overlap and keep their worklist order; one task at a time per service a measure names; and the running
 tasks' claims (`scan.workers` under `host_worker_cap()`, else 1) sum to no
 more than that cap, with nothing overtaking a task that waits for cores.
 The claim becomes the task's `worker_cap`. The budget is this worker's: a
 portal run on the same host is not counted. The process gets the pickled
 analyzer the job loaded, so an analyzer must pickle. When a process ends
 without a result, `task_queue.settle_task` writes the record it left: `failed`
-with the reason, or `queued` after a stop. A scan is analysed only once it is settled
+with the reason, or `queued` after a stop (a SIGTERM that reached the task
+with the worker's own included); a final row the task wrote itself stands.
+A scan is analysed only once it is settled
 (`geecs_data_utils.data.sfile.scan_is_settled`, read off the scanner's own
 files in the scan folder plus the s-file's existence alone, never its time
 or contents, so an analysis merge never reopens a scan, a table without its

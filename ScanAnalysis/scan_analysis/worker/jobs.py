@@ -44,6 +44,7 @@ import itertools
 import logging
 import queue
 import re
+import signal
 import threading
 import time
 from dataclasses import dataclass, field
@@ -84,6 +85,10 @@ WATCH_POLL_SECONDS = 5.0
 
 #: How often a job running tasks in processes looks for a cancel or a stop (seconds).
 TASK_POLL_SECONDS = 0.5
+
+#: How long a task ended by SIGTERM waits for the worker's own stop (seconds):
+#: systemd can signal both at once, and the worker's comes through its server.
+STOP_NOTICE_SECONDS = 5.0
 
 #: Job states.  ``queued`` → ``running`` → ``done`` | ``cancelled`` | ``failed``
 #: (``failed`` is the job itself — an unknown group, a missing day — never a task).
@@ -620,6 +625,7 @@ class Worker:
         """An ended process's outcome into its record (``ended``: by a stop)."""
         answer = task.result()
         if answer is None:
+            ended = ended or self._ended_with_the_worker(task)
             # the process left its status record unwritten: write it here
             answer = ("cancelled", None) if ended else ("failed", task.death())
             name = task.record.analyzer
@@ -630,7 +636,7 @@ class Worker:
                 tag=task.tag, base_directory=self.base_directory
             )
             try:
-                settle_task(
+                stood = settle_task(
                     folder,
                     name,
                     priority=task.priority,
@@ -638,10 +644,20 @@ class Worker:
                     state="queued" if ended else "failed",
                     error=answer[1],
                 )
+                answer = (stood, None) if stood else answer
             except OSError:
                 logger.exception("Scan%03d %s: not recorded", task.tag.number, name)
         state, task.record.error = answer
         self._ended(task.record, task.tag, state, task.began)
+
+    def _ended_with_the_worker(self, task: Task) -> bool:
+        """Whether SIGTERM ended the task as part of the worker's own stop."""
+        if task.process.exitcode not in (-signal.SIGTERM, 128 + signal.SIGTERM):
+            return False
+        deadline = time.monotonic() + STOP_NOTICE_SECONDS
+        while not self._stopping and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return self._stopping
 
     def _ended(
         self, record: TaskRecord, tag: ScanTag, state: Optional[str], began: float

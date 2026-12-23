@@ -33,8 +33,13 @@ Tasks run one after another. `--tasks-at-once N` (or
 `GEECS_ANALYSIS_WORKER_TASKS`) runs up to N of a job's tasks side by side,
 each in its own process, while the cores they claim (a recipe's
 `scan.workers`, else one) fit the client `config.ini`'s `[analysis]
-worker_cap`. One scan's tasks still run in order, and only one task at a
-time uses FROG.dll or WaveKit. Each task then pays a few seconds of
+worker_cap`. A priority starts only when every scan's tasks of the lower
+numbers have ended, so a recipe that reads another scan's output needs a
+higher number than the one that writes it: equal priorities have no order
+across scans. One scan's tasks still run in order, and only one task at a
+time uses FROG.dll or WaveKit. On a service host, render and install the
+unit again before raising the setting: a stop relies on its
+`KillMode=mixed`. Each task then pays a few seconds of
 start-up, so it gains on long tasks, not on many short ones.
 
 The worker starts idle. It can also **watch** a day: every few seconds it

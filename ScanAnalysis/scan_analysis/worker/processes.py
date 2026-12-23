@@ -6,9 +6,13 @@ whole, and one killed for its memory takes no other task with it. The
 analyzer travels pickled, as the job loaded it, so a recipe edited mid-job
 changes nothing until the next one.
 
-:func:`next_task` is the whole start rule: one scan's tasks never overlap
-and keep their worklist order, one task at a time uses a service, and the
-cores the running tasks claim sum to no more than the host's cap.
+:func:`next_task` is the whole start rule: a priority starts only once every
+scan's tasks of the lower numbers have ended, as when they run in turn, so a
+recipe that reads another scan's output goes in a later priority than the one
+that writes it (tasks of equal priority have no order across scans); one
+scan's tasks never overlap and keep their worklist order; one task at a time
+uses a service; and the cores the running tasks claim sum to no more than the
+host's cap.
 """
 
 from __future__ import annotations
@@ -115,7 +119,8 @@ def next_task(
 ) -> Optional[Task]:
     """The first waiting task that may start beside the running ones, or ``None``.
 
-    A task behind its own scan's, or behind a service in use, is passed over
+    *waiting* is in worklist order, lowest priority number first. A task
+    behind its own scan's, or behind a service in use, is passed over
     with the rest of its scan. One that only lacks cores is not: nothing
     after it starts first, so a task claiming the whole cap gets its turn.
     """
@@ -123,7 +128,10 @@ def next_task(
         return None
     scans = {task.tag.number for task in running}
     services = {task.service for task in running} - {None}
+    priority = min((task.priority for task in (*running, *waiting)), default=0)
     for task in waiting:
+        if task.priority > priority:
+            return None
         if task.tag.number in scans:
             continue
         if task.service in services:
