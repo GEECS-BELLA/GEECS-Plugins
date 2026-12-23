@@ -400,9 +400,10 @@ class CoreScanAnalyzer(ScanAnalyzer):
         """Write one shot's analysis images under the analysis folder, in the raw data's format.
 
         A per-shot file gets a PNG; a frame of a capture stack is appended to
-        the image's stack. The first PNG of a run removes the stack an earlier
-        run left, which would hide it. A failure is logged and counted; the run goes on
-        with its scalars (a failed stack is discarded and not retried).
+        the image's stack. Once a run's first PNG is written, the stack an
+        earlier run left, which would hide it, is removed (tried again after the
+        next PNG if that fails). A failure to write is logged and counted; the run
+        goes on with its scalars (a failed stack is discarded and not retried).
         """
         images = self._image_stacks
         if not images or len(outcome.loaded_shots) != 1:
@@ -421,9 +422,6 @@ class CoreScanAnalyzer(ScanAnalyzer):
                     stack.add(outcome.measurement, image, reference)
                 else:
                     folder = analysis_image_folder(self.spec, scan_folder, image)
-                    if image not in self._stacks_removed:
-                        remove_analysis_stack(folder)
-                        self._stacks_removed.add(image)
                     write_analysis_image(
                         outcome.measurement,
                         image,
@@ -432,6 +430,12 @@ class CoreScanAnalyzer(ScanAnalyzer):
                         prepared.file_numbers,
                         record.wrote,
                     )
+                    if image not in self._stacks_removed:
+                        try:
+                            remove_analysis_stack(folder)
+                            self._stacks_removed.add(image)
+                        except OSError as exc:
+                            logger.warning("%s: old stack not removed: %s", folder, exc)
             except (OSError, ValueError) as exc:
                 self.outcome.product_write_failures += 1
                 logger.warning(

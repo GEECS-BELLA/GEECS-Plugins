@@ -256,8 +256,11 @@ def test_no_images_without_save_or_on_averaged_bins(tmp_path, monkeypatch):
     assert not list((tmp_path / "b").rglob("*-recon"))
 
 
-def test_a_per_shot_run_removes_the_stack_an_earlier_run_left(tmp_path, monkeypatch):
-    """The reader prefers a stack, so an old one would hide this run's images."""
+@pytest.mark.parametrize("fails", ["write", "remove"])
+def test_a_per_shot_run_removes_the_stack_an_earlier_run_left(
+    tmp_path, monkeypatch, fails
+):
+    """The old stack goes once an image is written, though the first call *fails*."""
     from geecs_data_utils import ScanPaths, ScanTag
 
     import scan_analysis.core_analyzer as core_analyzer
@@ -270,18 +273,29 @@ def test_a_per_shot_run_removes_the_stack_an_earlier_run_left(tmp_path, monkeypa
     stack.add(measurement(7), IMAGE, ShotRef(source_stack(other, [100.0]), 0))
     assert stack.close() == recon / "Diag-recon.h5"
     (recon / "other.h5").write_bytes(b"not this output's stack")
-    calls = []
-    real = core_analyzer.remove_analysis_stack
-    monkeypatch.setattr(
-        core_analyzer,
-        "remove_analysis_stack",
-        lambda folder: calls.append(folder) or real(folder),
-    )
+    calls = {"write": [], "remove": []}  # each call: is the old stack there?
+
+    def spy(kind, name):
+        real = getattr(core_analyzer, name)
+
+        def call(*args):
+            calls[kind].append((recon / "Diag-recon.h5").exists())
+            if kind == fails and len(calls[kind]) == 1:
+                raise OSError("share")
+            return real(*args)
+
+        monkeypatch.setattr(core_analyzer, name, call)
+
+    spy("write", "write_analysis_image")
+    spy("remove", "remove_analysis_stack")
     scan, outcome = run_aperture(tmp_path, monkeypatch)
-    assert outcome.product_write_failures == 0
-    assert calls == [recon]  # once for the run, not per shot
+    assert calls["write"] == [True, True, False]
+    # Tried until it succeeds, then not again.
+    assert calls["remove"] == ([True] if fails == "write" else [True, True])
+    shots = (2, 3) if fails == "write" else (1, 2, 3)
+    assert outcome.product_write_failures == 3 - len(shots)
     assert sorted(p.name for p in recon.iterdir()) == [
-        *(f"Scan004_Diag-recon_{shot:03d}.png" for shot in (1, 2, 3)),
+        *(f"Scan004_Diag-recon_{shot:03d}.png" for shot in shots),
         "other.h5",
     ]
     assert resolve_output(scan, "analysis:Diag-recon").stack is None

@@ -12,6 +12,7 @@ from geecs_analysis.measurement import Measurement
 from geecs_analysis.registry import AnalysisImage
 from geecs_data_utils.frames import Frame
 from geecs_data_utils.io import analysis_outputs, shot_images
+from geecs_data_utils.io.images import write_png16
 from geecs_data_utils.io.scan_stack import (
     FRAMES_DATASET,
     SOURCE_DEVICE_ATTRIBUTE,
@@ -131,3 +132,21 @@ def test_a_rerun_s_stack_is_read_anew_and_never_held_by_a_cache(scan, rows):
     assert (shot_images.load_row_array(scan, rows, NAME, 3, **ride).array == 21).all()
     assert (shot_images.load_row_array(scan, rows, NAME, 2, **ride).array == 14).all()
     assert shot_images.load_row_array(scan, rows, NAME, 1, **ride).kind == "missing"
+
+
+@pytest.mark.parametrize("name", [NAME, f"{NAME}/Diag-recon"])
+def test_an_unreadable_stack_never_uncovers_older_images(scan, rows, name):
+    """A stack beside per-shot images is the newer run's, whether or not it opens."""
+    stack = analysis_outputs.resolve_output(scan, NAME).stack
+    for shot in (1, 2, 3, 4):
+        for stem in ("Diag-recon", "Other"):
+            path = stack.with_name(f"Scan007_{stem}_{shot:03d}.png")
+            write_png16(path, np.full((4, 5), shot, dtype=np.uint16))
+    stack.write_bytes(b"damaged")
+    for shot in (1, 2, 3, 4):
+        assert shot_images.load_row_array(scan, rows, name, shot).kind == "missing"
+    with pytest.raises(OutputUnavailable):
+        prepare_source(recipe(name), scan, rows)
+    # Another series of the folder still reads, by its own name.
+    other = shot_images.load_row_array(scan, rows, f"{NAME}/Other", 2)
+    assert (other.array == 2).all()

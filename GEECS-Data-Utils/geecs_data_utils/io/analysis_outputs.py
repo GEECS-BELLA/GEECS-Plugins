@@ -204,10 +204,12 @@ def _series_in(folder: Path, scan_number: int, base: str) -> list[OutputSeries]:
         seen.setdefault((stem, ext), Counter())[(scan_text, width)] += 1
     stack = None
     if any(entry.name == f"{folder.name}.h5" for entry in entries):
-        stack = find_stack_file(folder)
-    if stack is not None:
-        for ext in _IMAGE_EXTS:
+        for ext in _IMAGE_EXTS:  # an earlier run's, even if the stack does not open
             seen.pop((folder.name, ext), None)
+        stack = find_stack_file(folder)
+        if stack is None:
+            logger.warning("%s: %s.h5 is not a readable stack", folder, folder.name)
+    if stack is not None:
         seen[(folder.name, "h5")] = Counter({("", 0): 1})
     exts: Counter = Counter(stem for stem, _ in seen)
     series = []
@@ -256,14 +258,17 @@ def resolve_output(scan_folder: Path, name: str) -> Optional[OutputSeries]:
     """The series *name* names in this scan, or ``None`` when it has none.
 
     ``analysis:<folder>`` is the folder's own series (:func:`_default`),
-    ``analysis:<folder>/<series>`` that one.
+    ``analysis:<folder>/<series>`` that one. A folder whose own series is a
+    stack that does not open has none: another series never stands in for it.
     """
     series = output_series(scan_folder, name)
     if not series:
         return None
     folder_name, _, label = name[len(OUTPUT_PREFIX) :].partition("/")
     if not label:
-        return _default(series, folder_name)
+        one = _default(series, folder_name)
+        unread = one.stem != folder_name and (one.folder / f"{folder_name}.h5").exists()
+        return None if unread else one
     for one in series:
         if one.name == name:
             return one

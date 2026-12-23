@@ -654,8 +654,8 @@ def write_analysis_image(
 def remove_analysis_stack(folder: Path) -> None:
     """Remove the stack an earlier run left in an analysis image's *folder*, if any.
 
-    A run writing per-shot images calls this before its first one: the
-    reader prefers ``<folder>/<folder>.h5``, so an old stack would hide them.
+    A run writing per-shot images calls this once its first one is written:
+    the reader prefers ``<folder>/<folder>.h5``, so an old stack would hide them.
     ``folder`` is :func:`analysis_image_folder`'s; no other file is touched.
     """
     _destination(folder, f"{folder.name}.h5").unlink(missing_ok=True)
