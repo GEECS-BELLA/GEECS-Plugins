@@ -37,15 +37,15 @@ def test_move_resolves_the_catalog_name_and_runs_as_an_mv_item(
     assert client.get("/api/progress").json()["scan_number"] is None
 
 
-def test_move_accepts_device_colon_variable_and_a_pseudo(
+def test_move_accepts_device_colon_variable_and_a_catalog_name(
     client: TestClient, manager: DemoQueueClient
 ) -> None:
     r = client.post("/api/move", json={"variable": "U_Hexapod:xpos", "value": 2})
     assert r.status_code == 200 and r.json()["reference"] == "U_Hexapod.xpos"
     manager.step()  # the fake worker finishes the move
-    # a pseudo moves as its namespace noun (a manual bump)
-    r = client.post("/api/move", json={"variable": "Gas jet 2-axis", "value": 0})
-    assert r.status_code == 200 and r.json()["reference"] == "gas_jet_2_axis"
+    # a catalog name moves as its target's namespace reference
+    r = client.post("/api/move", json={"variable": "Hexapod X", "value": 0})
+    assert r.status_code == 200 and r.json()["reference"] == "U_Hexapod.xpos"
     manager.step()
     r = client.post("/api/move", json={"variable": "  ", "value": 0})
     assert r.status_code == 400

@@ -93,7 +93,7 @@ Run defaults; queue-item arguments may override the iteration and shot budgets.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
-| `on_finish` | `'best' \| 'hold'` | no | 'best' | Move to the best feasible observation, or hold; no best restores initial positions, except an open-loop settable, left at its last command. Relative pseudos always restore on unstage. |
+| `on_finish` | `'best' \| 'hold'` | no | 'best' | Move to the best feasible observation, or hold; no best restores initial positions, except an open-loop settable, left at its last command. |
 | `seed_dumps` | `list[str]` | no | empty | Previous xopt_dump.yaml files; relative paths resolve beside this config. |
 | `shots_per_step` | `int` | no | 5 | Successful strict acquisitions per iteration. |
 | `max_iterations` | `int (optional)` | no | None | Iteration limit; required here or in the submitted plan arguments. |
@@ -244,7 +244,7 @@ The experiment's catalog of scannable variables, keyed by friendly name.
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `schema_version` | `int` | no | 1 | Format version of this config file. Leave at 1 — tools update this automatically when the file format changes. |
-| `variables` | `dict[str, ScanVariable \| PseudoScanVariable]` | yes | — | All scannable variables, keyed by the friendly name shown when setting up a scan. |
+| `variables` | `dict[str, ScanVariable]` | yes | — | All scannable variables, keyed by the friendly name shown when setting up a scan. |
 
 Example:
 
@@ -256,14 +256,9 @@ variables:
     kind: motor
   gas_pressure:
     target: "U_HP_Daq:AnalogOutput.Channel 1"
-  e_beam_angle_x:
-    kind: pseudo
-    mode: relative
-    targets:
-      - target: "U_S3H:Current"
-        forward: "composite_var * 1"
-      - target: "U_S4H:Current"
-        forward: "composite_var * -2"
+  EMQ1 Current:
+    target: "U_EMQTripletBipolar:Current_Limit.Ch1"
+    description: "EMQ1 current limit (A)"
 ```
 
 ### ScanVariable
@@ -276,27 +271,6 @@ A friendly name for one device variable you can scan.
 | `kind` | `'motor' \| 'setpoint'` | no | 'setpoint' | 'setpoint' = write the value and wait for the device to accept it (the default). 'motor' = additionally poll the readback until the device reports it arrived — use for real positioners. |
 | `description` | `str (optional)` | no | None | Free text for the people who edit this file: what the variable is for, units, anything the name does not say. |
 | `confirm` | `str (optional)` | no | None | Optional 'Device:Variable' that *measures* the result when it differs from the variable being set — e.g. set a supply's current limit but confirm on its measured current. Leave unset when the set variable is also the readback (the common case). Declared but not yet enforced by the engine in v1. |
-
-### PseudoScanVariable
-
-A friendly name that moves several devices together from one number.
-
-| Field | Type | Required | Default | What it does |
-|---|---|---|---|---|
-| `kind` | `'pseudo'` | yes | — | Variable type. 'pseudo' moves several devices from one number. |
-| `targets` | `list[PseudoComponent]` | yes | — | The devices this variable moves, each with its own formula. |
-| `mode` | `CompositeMode` | yes | — | 'absolute' = each device goes exactly where its formula says. 'relative' = each device is offset from where it was when the scan started. |
-| `description` | `str (optional)` | no | None | Free text for the people who edit this file — for a steering bump, the geometry and assumptions behind the coefficients (drift lengths, equal kick per ampere), so the numbers can be audited later. |
-| `inverse` | `str (optional)` | no | None | Formula recovering the scanned number from the components' positions. Name a component by its device name when only one target uses that device ('U_ChicaneInner'), or always by its full target with every non-alphanumeric character replaced by '_' ('U_ESP302_02_Position_Axis_3'): e.g. '560968.636 * U_ChicaneInner**2 / 100**2'. Required when a 'forward' is not linear in the scanned value; leave unset for linear relations, which the software inverts itself. |
-
-### PseudoComponent
-
-One device a pseudo variable moves, and the formula for its value.
-
-| Field | Type | Required | Default | What it does |
-|---|---|---|---|---|
-| `target` | `str` | yes | — | The device variable to move, written as 'Device:Variable', e.g. 'U_S1H:Current'. |
-| `forward` | `str` | yes | — | Formula for this device's value in terms of the scanned number: plain arithmetic with 'composite_var' (or its short alias 'x') as the scanned value — e.g. 'composite_var * -2', 'x * -2', or '8.5 + (composite_var-10)*2.5'. |
 
 ## `trigger_profile`
 
@@ -1205,6 +1179,57 @@ A device-page entry: a picker over the roster's devices of these families.
 |---|---|---|---|---|
 | `title` | `str` | yes | — | What the entry reads, e.g. 'Cameras'. |
 | `families` | `list[str]` | yes | — | Family file names whose devices the picker lists. |
+
+## `camera_panel`
+
+Tier: `operator` · File: `scanner_configs/experiments/<experiment>/camera_panels/<name>.yaml`
+
+### CameraPanel
+
+A named set of cameras, shown together in the Control Room's camera panel viewer.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `schema_version` | `1` | no | 1 | Format version. Leave at 1. |
+| `title` | `str` | yes | — | The panel's heading and its window's title. |
+| `cameras` | `list[CameraTile]` | yes | — | The cameras, in order: left to right, 4 to a row, at most 8. |
+
+Example:
+
+```yaml
+schema_version: 1
+# <experiment>/camera_panels/<name>.yaml: cameras the Control Room shows together, by name.
+# Up to 8, four to a row; each camera's frames come from its relay, never a URL here.
+title: Amplifier chain
+cameras:
+  - {camera: UC_Amp2_IR_input, label: Amp 2 input}
+  - {camera: UC_Amp3_IR_input, label: Amp 3 input}
+  - {camera: UC_Amp4_IR_input}                   # no label: the tile reads the name
+  - camera: UC_Amp4_IR_output
+    label: Amp 4 output
+    display: {colormap: inferno, scale: log, black: 40, white: 1800}   # how the panel opens it; saved from the viewer
+```
+
+### CameraTile
+
+One camera of the panel, by its registry name.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `camera` | `str` | yes | — | The camera's GEECS name, as in the experiment's device files. |
+| `label` | `str (optional)` | no | None | What its tile reads. Absent: the camera's name. |
+| `display` | `TileDisplay (optional)` | no | None | How the panel opens its tile. Absent: as each browser last showed the camera. |
+
+### TileDisplay
+
+How the panel opens a camera's tile: its colour map, scale and levels. Nothing here reaches the camera.
+
+| Field | Type | Required | Default | What it does |
+|---|---|---|---|---|
+| `colormap` | `str (optional)` | no | None | The colour map, by the viewers' name for it (grey, viridis, inferno, ...). Absent, or one the viewer does not know: grey. |
+| `scale` | `'linear' \| 'sqrt' \| 'log'` | no | 'linear' | How values are bent between the levels. |
+| `black` | `int (optional)` | no | None | The black level, in counts. Only beside a white level; absent there: 0. |
+| `white` | `int (optional)` | no | None | The white level, in counts. Absent: both levels from each frame (auto). |
 
 ## `plot_settings`
 

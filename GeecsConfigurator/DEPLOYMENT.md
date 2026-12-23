@@ -432,6 +432,15 @@ GEECS_PORTAL_EXTRA_ARGS=<as before> --configurator-browser-url http://<this host
 GEECS_CONFIGURATOR_CORS_ORIGINS=<the origins already there>,http://<this host>:<the portal's port>
 ```
 
+The Control Room's camera panels page (`/camera-panels`) saves panels through
+this embed's save flow, from the browser: its origin joins the CORS list
+(the Control Room as the browser reaches it, as for the link below). Without
+it the page lists panels and says they cannot be saved from there.
+
+```
+GEECS_CONFIGURATOR_CORS_ORIGINS=<the origins already there>,https://<front door>
+```
+
 An open setup's **Apply in the Control Room** links to the Control Room's
 setups page, which applies it through Canopy: the Control Room as the browser
 reaches it (`https://<front door>` behind one, `http://<this host>:<GEECS_CONTROL_ROOM_PORT>`

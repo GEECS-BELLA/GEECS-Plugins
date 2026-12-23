@@ -5,7 +5,7 @@ shape (``get`` / ``set`` / ``subscribe`` / ``state`` / ``close``) with the
 transport, correlation, and parsing delegated to :mod:`geecs_core.transport`
 and device lookup to :class:`geecs_core.db.geecs_db.GeecsDb`. Deliberately
 absent from the legacy surface: variable aliases, the ``exp_info`` global,
-composite devices (GeecsBluesky's pseudo variables are the successor), scan
+composite devices (a coupled coordinate is a soft record on an IOC), scan
 helpers, and ``None``-returns on failure — errors raise
 :mod:`geecs_core.exceptions` types.
 

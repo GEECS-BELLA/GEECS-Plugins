@@ -744,10 +744,8 @@ def test_needed_devices_are_the_required_the_moved_and_the_box(RE, box) -> None:
     magnet.current = CaMotor("U_S1H", "Current", experiment="TestExp", tolerance=0.01)
     sc = SimpleNamespace(liveness_signals={"DG": object()})
     assert needed_device_names([cam], [magnet.current], sc) == {"UC_Cam", "U_S1H", "DG"}
-    assert needed_device_names([], [SimpleNamespace(name="pseudo")], None) == set()
-    # a pseudo positioner moves its components: their devices are needed
-    pseudo = SimpleNamespace(name="bump", component_settables=(magnet.current,))
-    assert needed_device_names([], [pseudo], None) == {"U_S1H"}
+    # a mover with no GEECS device behind it needs none
+    assert needed_device_names([], [SimpleNamespace(name="bins")], None) == set()
     assert "UC_Other" not in needed_device_names([cam], [], sc)
 
 

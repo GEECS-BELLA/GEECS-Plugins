@@ -25,7 +25,7 @@ The integration splits along the
   through the server's verbs, and through the same services an operator
   uses. The raw `:SP` path stays a simple bounded knob — it bypasses the
   scanner's preflight and the GEECS client-side hardening (put-failure
-  visibility, confirm/pseudo semantics, mid-scan refusals), so the
+  visibility, confirm semantics, mid-scan refusals), so the
   richer the operation, the more it belongs behind an MCP verb.
 
 The GEECS MCP server never imports OSPREY and OSPREY never imports GEECS

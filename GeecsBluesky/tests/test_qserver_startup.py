@@ -374,11 +374,6 @@ def test_startup_exports_the_device_namespace_and_installs_connect_last(
         {
             "schema_version": 1,
             "variables": {
-                "S1H_twice": {
-                    "kind": "pseudo",
-                    "mode": "absolute",
-                    "targets": [{"target": "U_S1H:Current", "forward": "x * 2"}],
-                },
                 "Exposure": {"target": "UC_TestCam:exposure", "kind": "motor"},
             },
         }
@@ -398,14 +393,11 @@ def test_startup_exports_the_device_namespace_and_installs_connect_last(
     assert ns["_scan_mode"] is not None and not ns["_scan_mode"].enabled
     assert "release_scan_mode" in ns and "release_scan_mode" in ns["__all__"]
     assert ns["U_S1H"].current.name == "u_s1h-current"
-    # the catalog's pseudo is a noun of its own, over the bound child
-    assert "S1H_twice" in ns and "S1H_twice" in ns["__all__"]
-    assert ns["S1H_twice"]._components[0] is ns["U_S1H"].current
     # the catalog's kind: motor opt-in reached the build (DB tolerance 0 → CaMotor)
     from geecs_bluesky.devices.ca.motor import CaMotor
 
     assert isinstance(ns["UC_TestCam"].exposure, CaMotor)
-    # the package speaks at INFO outside runs (stage/unstage lifecycle lines, #915)
+    # the package speaks at INFO outside runs (a manual mv's moves, #915)
     assert logging.getLogger("geecs_bluesky").level == logging.INFO
     funcs = [getattr(p, "func", p) for p in ns["RE"].preprocessors]
     assert funcs[-1] is connect_on_demand and funcs.count(connect_on_demand) == 1
