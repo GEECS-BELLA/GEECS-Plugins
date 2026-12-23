@@ -43,6 +43,12 @@ one row per axis. The step and measure lists come from the data portal:
 on a box whose configurator has no portal, a banner says so and a step is
 typed by name. The YAML of the recipe as edited is shown beside the form.
 
+A long list is one line per entry (a device, a variable, a step): its name
+or number and what is set in it. Press an entry to open it. A list of more
+than three has **Expand all** and **Collapse all**; an entry you add, and one
+with an error, open by themselves, and a closed entry you have edited keeps a
+coloured edge.
+
 ## Editing and saving
 
 - **Validate** checks the form against the schema. **Diff against stored**

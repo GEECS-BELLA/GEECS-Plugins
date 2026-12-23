@@ -171,7 +171,8 @@ Plotly's, as every line plot.
 Every editor of a GEECS-Schemas document draws with **`form.js`**
 (`window.GeecsForm`), the one copy, as `plot.js` is for plots: a JSON
 Schema with the `tier` annotations in, kit controls out (`.field`,
-`details.fold`, a `.panel` per list item), the edited document and its diff
+`details.fold`, a `.panel` per list or map item, folded to its header and a
+gist until opened, its body drawn only then), the edited document and its diff
 back. `mount(host, {schema, value, readOnly, onChange})`; `diff(before,
 after, schema)` gives every change at a field's path (a reordered list
 included) with the strictest tier on that path, and the strictest overall,

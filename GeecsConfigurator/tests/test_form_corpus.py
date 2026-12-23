@@ -149,6 +149,7 @@ let ids = 0;
 function el(tag) {
   const n = { tagName: tag.toUpperCase(), children: [], attrs: {}, on: {}, value: "", parentNode: null, _t: "",
     setAttribute(k, v) { this.attrs[k] = String(v); },
+    removeAttribute(k) { delete this.attrs[k]; },
     appendChild(c) { c.parentNode = this; this.children.push(c); if (this.tagName === "SELECT" && c.attrs.selected !== undefined) this.value = c.attrs.value; return c; },
     removeChild(c) { this.children = this.children.filter((x) => x !== c); },
     addEventListener(k, fn) { this.on[k] = fn; },
@@ -173,6 +174,8 @@ console.log(JSON.stringify(cases.map(([S, D, errs]) => {
     errs.forEach((e) => { const n = shown.find((x) => x.textContent.indexOf(e.msg) >= 0); if (n) at[e.msg] = where(n); });
     return at;
   }
+  // a folded item's fields are drawn when it is opened: open every one, nested ones too
+  for (let b; (b = walk(host, (n) => n.attrs["aria-expanded"] === "false")[0]); ) b.on.click();
   const controls = walk(host, (n) => ["INPUT", "SELECT", "TEXTAREA"].includes(n.tagName) && n.attrs.disabled === undefined && n.attrs["aria-label"] !== "new key");
   controls.forEach((c) => { c.value = c.tagName === "TEXTAREA" ? c.textContent : c.value; (c.on.input || c.on.change)({ target: c }); });
   return [controls.length, F.equal(form.value(), D), F.diff(D, form.value(), S).changes.map((c) => c.path.join("."))];

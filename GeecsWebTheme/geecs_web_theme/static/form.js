@@ -35,9 +35,11 @@
  *   one slot shown while a member is aria-invalid; a stored tuple with more members than it declares is drawn as
  *   an editable list until trimmed (each member with its Remove), one with fewer as the pair, the missing members
  *   open. A list or map item that is one value is a
- *   field with its tools, not a panel. A list item that is a union folds to its header (its choice, then a
- *   one-line gist), closed until opened; a list of unions adds by choosing one ("Add step…"). What is open
- *   survives a redraw and moves with a reordered item. `minItems` / `maxItems` disable Remove / hide the adder.
+ *   field with its tools, not a panel; any other folds to its header (its number or key, a union's choice, a
+ *   one-line gist of what is set), closed until opened, its body drawn when first opened. One just added is open,
+ *   and one holding an error opens. More than ITEMS_FEW of them have Expand all / Collapse all. A list of unions
+ *   adds by choosing one ("Add step…"). What is open survives a redraw and moves with a reordered item.
+ *   `minItems` / `maxItems` disable Remove / hide the adder.
  * - A union whose tag it does not know is kept as written, marked "(unknown)", its keys drawn as rows.
  * - Layout hints, read wherever they appear, never needed: `x-sections` on the root ([{title, keys, help, open,
  *   gist, note, advanced: {title, keys, help}}]: closed folds titled with a gist of their keys; `note` a line with
@@ -54,6 +56,7 @@
   "use strict";
   var TIERS = ["operator", "maintainer", "parameter", "sudo", "code"];
   var HIDDEN = ["schema_version"];
+  var ITEMS_FEW = 3;  // a list of more folded items than this has Expand all / Collapse all
   var SCALAR_TYPES = ["string", "number", "integer", "boolean", "null"];
 
   function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
@@ -408,7 +411,12 @@
     return isObj(a) && ndim && Array.isArray(a[String(ndim)]) ? a[String(ndim)] : null;
   }
   // gist(node, ndim, noTag): a union reads as its tag and its set parameters, a list as its items (a list of choices
-  // joined by arrows: the order is the point), a list with axis names (`x-axes`) as "y lo–hi x lo–hi".
+  // joined by arrows: the order is the point), a list with axis names (`x-axes`) as "y lo–hi x lo–hi"; an object's
+  // required values read first, then a short description, its other values, its structured ones, long prose last.
+  function gistRank(c) {
+    if (c.key === "description") return String(c.value || "").length > 80 ? 4 : 1;
+    return COMPLEX.indexOf(c.kind) >= 0 ? 3 : c.required ? 0 : 2;
+  }
   function gist(n, ndim, noTag) {
     if (!n || n.unset || n.value === undefined) return "";
     if (n.kind === "tuple") return fmt(n.value);
@@ -425,8 +433,9 @@
     if (n.kind === "map") return n.items.length ? n.items.map(function (it) { return String(it.key); }).join(", ") : "none";
     if (n.kind === "object" || n.kind === "union") {
       var parts = n.choice && !noTag ? [String(n.choice.tag)] : [];
-      (n.children || []).forEach(function (c) {
+      (n.children || []).slice().sort(function (a, b) { return gistRank(a) - gistRank(b); }).forEach(function (c) {
         if (c.unset || c.value === undefined || c.value === null) return;
+        if (c.key === "description" && c.kind === "string") { parts.push("· " + c.value); return; }
         var names = c.kind === "array" ? axesOf(c, ndim) : null;
         if (names && c.items.length === names.length) { parts.push(gist(c, ndim)); return; }
         parts.push(c.key + "=" + (COMPLEX.indexOf(c.kind) >= 0 || c.kind === "tuple" ? gist(c, ndim) : fmt(c.value)));
@@ -502,6 +511,12 @@
     function isOpen(key, dflt) { return key in opened ? opened[key] : dflt; }
     function errUnder(key) { return Object.keys(errors).concat(Object.keys(bad)).some(function (k) { return k === key || k.indexOf(key + ".") === 0; }); }
     function changed(path) { return !equal(getAt(original, path), getAt(doc, path)); }
+    // Re-mark a field and every item and fold around it, so a folded item says it holds an edit.
+    function mark(el, path) {
+      var on = {};
+      path.forEach(function (_, i) { var p = path.slice(0, i + 1); on[pathKey(p)] = String(changed(p)); });
+      for (; el && el !== host; el = el.parentNode) { var k = el.getAttribute && el.getAttribute("data-path"); if (k && k in on) el.setAttribute("data-changed", on[k]); }
+    }
     function refresh() { var t = tree(schema, doc); gists.forEach(function (g) { g.el.textContent = clip(g.read(t), 140); }); }
     // A structural edit at `at` (a path) redraws, and forgets the unparsed text under it: those fields moved or went.
     function update(next, at) {
@@ -541,7 +556,7 @@
         if (bad[key]) { c.setAttribute("aria-invalid", "true"); err.textContent = bad[key].msg; return; }
         c.setAttribute("aria-invalid", "false"); err.textContent = "";
         if (!equal(getAt(doc, n.path), next)) update((edit || setAt)(doc, n.path, next));
-        if (c.parentNode && c.parentNode.setAttribute) c.parentNode.setAttribute("data-changed", String(changed(n.path)));
+        mark(c.parentNode, n.path);
       };
       if (n.kind === "enum" || n.kind === "boolean") {
         var choices = n.kind === "boolean" ? ["true", "false"] : n.options.map(String);
@@ -640,6 +655,7 @@
         if (!keyIn.value) return;
         var next = addItem(doc, n.path, n.itemSchema, root, keyIn.value);
         if (next === doc) { keyIn.setAttribute("aria-invalid", "true"); keyIn.setAttribute("title", "that key exists"); return; }
+        opened[pathKey(n.path.concat([keyIn.value]))] = true;
         update(next, n.path);
       })];
     }
@@ -653,8 +669,8 @@
       return h("select", { id: id, class: aria ? "btn sm" : undefined, disabled: ro, "aria-label": aria, onchange: function (ev) { update(choose(doc, n.path, n.schema, ev.target.value, root), n.path); } }, options);
     }
     function unknownBanner(n) { return n.unknown ? banner("Unknown " + (n.choice.prop || "variant") + " \"" + n.choice.tag + "\": pick a registered one (its keys are kept below as written).") : null; }
-    // mode: undefined (a fold of its own), "bare" (its contents only: a section holds it), "item" (a list item's
-    // panel: a union's choice goes to the panel's header, returned as `chooser`).
+    // mode: undefined (a fold of its own), "bare" (its contents only: a section holds it), "item" (the body of an
+    // item's panel, whose header holds a union's choice).
     function draw1(n, mode) {
       var complex = COMPLEX.indexOf(n.kind) >= 0;
       var remove = n.extra ? btn("Remove", function () { update(removeAt(doc, n.path), n.path); }) : null;
@@ -681,16 +697,15 @@
       var clear = !item && n.value !== undefined && (n.nullable || (!n.required && !n.extra && n.path.length)) ? btn("Clear", function () { update(n.nullable ? setAt(doc, n.path, null) : removeAt(doc, n.path), n.path); }) : null;
       if (n.kind === "object" || n.kind === "union") {
         if (!n.path.length && sections) return { complex: true, el: drawSections(n) };
-        var kids = n.children.map(function (c) { return draw1(c); }), sel = null, help = [];
+        var kids = n.children.map(function (c) { return draw1(c); }), help = [];
         if (n.choice) {
           var cid = "gf-" + (++ids);
-          sel = chooser(n, cid, mode === "item" ? humanize(n.choice.prop || "variant") : undefined);
           help = [unknownBanner(n)].concat(variantHelp(n.variant)).filter(Boolean);
-          if (mode !== "item") kids.unshift({ el: h("div", { class: "field" }, [h("label", { for: cid, text: n.choice.prop ? humanize(n.choice.prop) : "Variant" }), sel]) });
+          if (mode !== "item") kids.unshift({ el: h("div", { class: "field" }, [h("label", { for: cid, text: n.choice.prop ? humanize(n.choice.prop) : "Variant" }), chooser(n, cid)]) });
         }
         var tools = [clear, remove].concat(n.itemSchema && Object.keys(n.itemSchema).length ? keyAdder(n) : []).filter(Boolean);
         var toolRow = tools.length ? h("div", { class: "row" }, tools) : null;
-        if (mode === "item") return { complex: true, chooser: sel, el: h("div", { class: "group" }, help.concat([toolRow, group(kids)])) };
+        if (mode === "item") return { complex: true, el: h("div", { class: "group" }, help.concat([toolRow, group(kids)])) };
         // a choice's own help sits under the choice
         var body = h("div", { class: "group" }, [n.choice ? group(kids.slice(0, 1)) : null].concat(n.choice ? help : [], [group(n.choice ? kids.slice(1) : kids)]));
         if (!n.path.length || mode === "bare") return { complex: true, el: h("div", { class: "group" }, [mode === "bare" ? banner(errors[pathKey(n.path)]) : null, toolRow, body]) };
@@ -698,13 +713,35 @@
       }
       return { complex: true, el: drawList(n, mode, [clear, remove]) };
     }
-    // An array or a map: one panel per item, its tools in the panel's header; a union item folds to its gist, its
-    // choice in the header. An item that is one value (a number, a word, a pair) is a field, not a panel. A list
+    // One item's panel, folded to its header: {el, show(open, t)}, show null for an unset item (its Set is all there
+    // is). The body is drawn when first opened, from the document as it then stands (t: its tree, when at hand); a
+    // caller of show refreshes the gists.
+    function itemPanel(it, title, tools) {
+      var ik = pathKey(it.path), body = h("div", { class: "body", hidden: !it.unset }), drawn = false, toggle = null, head;
+      function fill(n) { drawn = true; [banner(errors[ik]), draw1(n, "item").el].forEach(function (c) { if (c) body.appendChild(c); }); }
+      function show(open, t) {
+        opened[ik] = open;
+        if (open && !drawn) fill(find(t || tree(schema, doc), it.path));
+        if (open) body.removeAttribute("hidden"); else body.setAttribute("hidden", "");
+        toggle.textContent = open ? "▾" : "▸"; toggle.setAttribute("aria-expanded", String(open));
+      }
+      var name = h("span", { class: "eyebrow", text: title });
+      if (it.unset) { fill(it); head = [name]; }
+      else {
+        toggle = h("button", { type: "button", class: "btn sm ghost", "aria-expanded": "false", "aria-label": title + " fields", title: "show or hide its fields", text: "▸" });
+        var g = withGist("gist", function (t) { return gist(find(t, it.path), ndim, true); });
+        [toggle, name, g].forEach(function (x) { x.addEventListener("click", function () { show(!opened[ik]); refresh(); }); });
+        head = [toggle, name, it.choice ? chooser(it, "gf-" + (++ids), humanize(it.choice.prop || "variant")) : null, g];
+        if (isOpen(ik, false) || errUnder(ik)) show(true);
+      }
+      return { el: h("div", { class: "panel", "data-path": ik, "data-changed": String(changed(it.path)) }, [h("header", { class: "item" }, head.concat(tools)), body]), show: it.unset ? null : show };
+    }
+    // An array or a map: one panel per item, folded, its tools in the panel's header. An item that is one value (a number, a word, a pair) is a field, not a panel. A list
     // with axis names for the document's frames (`x-axes`) is one fixed row per axis while it holds none or one
     // per axis.
     function drawList(n, mode, outer) {
       var isList = n.kind === "array", key = pathKey(n.path), names = isList ? axesOf(n, ndim) : null, len = (n.items || []).length;
-      var rows, addTools = [];
+      var rows, addTools = [], shows = [];
       // (an item that is not one value, an over-long pair, is drawn as a list item with its own tools)
       if (names && (len === 0 || len === names.length) && (n.items || []).every(function (it) { return COMPLEX.indexOf(it.kind) < 0; })) {
         var pad = function (d) {
@@ -720,28 +757,16 @@
       } else {
         var min = n.schema.minItems, max = n.schema.maxItems;
         rows = n.items.map(function (it, i) {
-          var last = n.items.length - 1, ik = pathKey(it.path);
+          var last = n.items.length - 1;
           var tools = [isList && i > 0 ? btn("Up", function () { reopen(n.path, function (j) { return j === i ? i - 1 : j === i - 1 ? i : j; }); update(moveItem(doc, it.path, -1), n.path); }, "move up") : null,
             isList && i < last ? btn("Down", function () { reopen(n.path, function (j) { return j === i ? i + 1 : j === i + 1 ? i : j; }); update(moveItem(doc, it.path, +1), n.path); }, "move down") : null,
             btn("Remove", function () { if (isList) reopen(n.path, function (j) { return j === i ? null : j > i ? j - 1 : j; }); update(removeAt(doc, it.path), n.path); })];
           if (isList && min !== undefined && n.items.length <= min && tools[2]) tools[2].setAttribute("disabled", "");
           var title = isList ? "#" + (i + 1) : String(it.key);
           if (COMPLEX.indexOf(it.kind) < 0) return it.kind === "tuple" ? tupleField(it, tools, title) : scalar(it, tools, title);
-          var foldable = it.kind === "union" && !it.unset, open = !foldable || isOpen(ik, false) || errUnder(ik);
-          var inner = draw1(it, "item"), body = h("div", { class: "body", hidden: !open }, [banner(errors[ik]), inner.el]), head;
-          if (foldable) {
-            var toggle = h("button", { type: "button", class: "btn sm ghost", "aria-expanded": String(open), title: "show or hide its fields", text: open ? "▾" : "▸" });
-            var shut = !open, flip = function () {
-              shut = !shut; opened[ik] = !shut;
-              if (shut) body.setAttribute("hidden", ""); else body.removeAttribute("hidden");
-              toggle.textContent = shut ? "▸" : "▾"; toggle.setAttribute("aria-expanded", String(!shut));
-            };
-            toggle.addEventListener("click", flip);
-            var g = withGist("gist", function (t) { return gist(find(t, it.path), ndim, true); });
-            g.addEventListener("click", flip);
-            head = [toggle, h("span", { class: "eyebrow", text: title }), inner.chooser, g];
-          } else head = [h("span", { class: "eyebrow", text: title + (it.choice ? " · " + it.choice.tag : "") }), inner.chooser || null];
-          return h("div", { class: "panel", "data-path": ik, "data-changed": String(changed(it.path)) }, [h("header", { class: foldable ? "item" : undefined }, head.concat(tools)), body]);
+          var panel = itemPanel(it, title, tools);
+          if (panel.show) shows.push(panel.show);
+          return panel.el;
         });
         if (isList && !ro && !(max !== undefined && len >= max)) {
           var vs = variants(unwrap(n.itemSchema, root).schema, root);
@@ -762,9 +787,15 @@
         }
         if (!isList) addTools = keyAdder(n);
       }
-      var tools = addTools.concat(outer).filter(Boolean);
-      if (mode === "bare") return h("div", { class: "group" }, [banner(errors[key]), h("div", { class: "group" }, rows), tools.length ? h("div", { class: "row" }, tools) : null]);
-      return fold(n, h("div", { class: "group" }, rows), tools);
+      var tools = addTools.concat(outer).filter(Boolean), every = [];
+      if (shows.length > ITEMS_FEW) {
+        every = [h("span", { class: "spacer" })].concat([["Expand all", true], ["Collapse all", false]].map(function (b) {
+          return h("button", { type: "button", class: "btn sm ghost", text: b[0], onclick: function () { var t = tree(schema, doc); shows.forEach(function (show) { show(b[1], t); }); refresh(); } });
+        }));
+      }
+      // (an item that is itself a list: its panel holds the title and the error)
+      if (mode) return h("div", { class: "group" }, [mode === "bare" ? banner(errors[key]) : null, every.length ? h("div", { class: "row" }, every) : null, h("div", { class: "group" }, rows), tools.length ? h("div", { class: "row" }, tools) : null]);
+      return fold(n, h("div", { class: "group" }, rows), tools.concat(every));
     }
     // The root laid out as sections: each a fold titled with a gist of what is in it, closed until asked for.
     function drawSections(n) {
