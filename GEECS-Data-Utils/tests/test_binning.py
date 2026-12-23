@@ -265,8 +265,7 @@ class TestNumericBinning:
     @pytest.mark.parametrize(
         ("top", "cfg"),
         [
-            # building these edges would take terabytes: refused before that
-            (1e9, BinningConfig(bin_col="x", bin_width=1e-3)),
+            (MAX_BINS + 1.0, BinningConfig(bin_col="x", bin_width=1.0)),
             (1.0, BinningConfig(bin_col="x", bin_count=MAX_BINS + 1)),
             (1.0, BinningConfig(bin_col="x", quantile_bins=MAX_BINS + 1)),
         ],
