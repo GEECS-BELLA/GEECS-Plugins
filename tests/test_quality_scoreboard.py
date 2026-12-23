@@ -238,5 +238,5 @@ def test_file_deleted_from_disk_is_skipped(repo: Path) -> None:
 
 def test_real_precommit_exclude_parses() -> None:
     exclude = qs.precommit_exclude(REPO_ROOT)
-    assert exclude.match("extras/anything.py")
+    assert exclude.match("Pkg/tests/data/wire/anything.py")
     assert not exclude.match("GEECS-Core/geecs_core/__init__.py")
