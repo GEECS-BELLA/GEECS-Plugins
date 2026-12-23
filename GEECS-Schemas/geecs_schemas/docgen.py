@@ -337,7 +337,7 @@ groups:
 """,
     "home_layout": """\
 schema_version: 1
-# <experiment>/home.yaml: the Control Room's launcher. URLs are settings, never here.
+# <experiment>/home.yaml: the Control Room home's screens and links. URLs are settings, never here.
 areas:
   - title: Laser
     screens: [control_center, compressor]   # files in the screens folder

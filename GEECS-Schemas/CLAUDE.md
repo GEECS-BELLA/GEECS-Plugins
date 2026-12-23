@@ -257,7 +257,7 @@ device page does.
 
 ## Home layout
 
-`home_layout.py`: `HomeLayout`, the Control Room's launcher
+`home_layout.py`: `HomeLayout`, the Control Room home's screens and links
 (`<experiment>/home.yaml`): areas of screen names, device-page entries by
 family, and the named links (`HomeLink`: scanner, portal, logbook,
 transport, config_editor). A link is a word; its URL is a deployment setting, never in

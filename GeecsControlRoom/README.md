@@ -1,11 +1,11 @@
 # GeecsControlRoom
 
-The operator surfaces over [Canopy](https://github.com/slaclab/canopy) and
-the GEECS device module (`GeecsCanopy`): the experiment's home, the
-"Control Room" and its launcher, the device pages, and the YAML screens
-renderer. New control screens are written for GeecsScreens (Canopy Screen
+The facility's front page and the operator surfaces over
+[Canopy](https://github.com/slaclab/canopy) and the GEECS device module
+(`GeecsCanopy`): the home, the presets, the setups, the camera panels, the
+device pages, and the YAML screens renderer. New control screens are written for GeecsScreens (Canopy Screen
 IR), the preferred route; the YAML screens here (the control center, the
-steering magnets) are expected to move there, and the launcher opens both.
+steering magnets) are expected to move there, and the home opens both.
 
 A FastAPI service on the kit (`GeecsWebTheme`), plain JavaScript, no build
 step. Live values come from Hare's WebSocket with a read key; every write
@@ -14,6 +14,44 @@ goes through the module's put route. `CLAUDE.md` holds the rules.
     GEECS_EXPERIMENT=… GEECS_CONFIGS_ROOT=… \
     GEECS_CONTROL_ROOM_CANOPY_URL=http://127.0.0.1:8600 \
     GEECS_CONTROL_ROOM_READ_KEY=… poetry run geecs-control-room
+
+## The home file
+
+The home is the same page at every facility; one file says what it shows.
+Copy `examples/home-site.yaml` to the services host, fill it in, name it in
+`site.env` (`GEECS_CONTROL_ROOM_HOME_FILE`) and restart. Without one the home
+shows this Control Room's experiment alone; with one that does not validate it
+does the same and says why at the top.
+
+- **experiments**: a tab each. This Control Room's own is the entry whose id is
+  its GEECS name in lower case (`Test Stand` is `test-stand`); its devices,
+  scanner, links and screens need nothing here. Another experiment names its
+  scanner and the Control Room that serves its devices, or leaves them out.
+- **rooms**: where each device is; one in no room is listed as such.
+- **dormant**: what is off on purpose, with why and when to look again.
+- **services**: links every experiment shares, with a health route to show
+  whether each is up (green for `{"ok": true}` or a `status` of `ok`, `healthy`
+  or `up`; `{"ok": false}` or a bad `status` is a problem; any other 200 page
+  only "answers").
+
+## The Systems page
+
+Set `server_ioc_status_file` in the home file to show every IOC host and
+whether what should run there does. The tab reads that JSON file and nothing
+else: a facility's own check writes it, every minute or so, on the services
+box (BELLA's is the IOC status script in its private facility repo).
+
+| Field | What |
+|---|---|
+| `checked` | when, ISO 8601 with a time zone; over 5 minutes old, the page says so and calls nothing well |
+| `wanted_at` | when the list of what should run was last fetched, or null when the check does not know; over an hour old, the page says so |
+| `hosts[].host`, `.ok`, `.error` | its name; whether it was read; if not, why |
+| `hosts[].services[].name` | the container or IOC; a stopped one named after a dormant device (`U_Old_Box`: `u-old-box`) is not a fault |
+| `.state` | `running`, `restarting`, `stopped` (listed, not running), `bench`, `unlisted` (running, not from its host file); any other word is not known, and never well |
+| `.since` | since when, ISO 8601, or null |
+| `.behind` | true when it has changes waiting for a deploy; null when not known |
+
+Other fields are ignored.
 
 ## Running it off the box
 
@@ -79,11 +117,7 @@ camera name displays “image unavailable”.
 
 Camera panels (`/camera-panels`) show up to eight cameras from the same
 `GEECS_CONTROL_ROOM_FRAME_RELAYS` map, saved per experiment in the configs
-repository. They replaced the four-camera wall: `GEECS_CONTROL_ROOM_CAMERA_WALL`
-is no longer read (the Control Room logs a warning while it is set), and
-`/camera-wall` redirects to `/camera-panels`. To move a box over, save the
-cameras of its old layout as a panel (each must be a registry camera with an
-entry in `GEECS_CONTROL_ROOM_FRAME_RELAYS`), then unset the variable.
+repository.
 
 CA addressing is `site.env`'s `EPICS_CA_*`.
 

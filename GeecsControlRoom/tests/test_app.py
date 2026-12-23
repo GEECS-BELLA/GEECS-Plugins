@@ -16,7 +16,6 @@ from geecs_web_theme.testing import (
     unknown_data_states,
 )
 
-from geecs_control_room.home import SCANNER_TIMEOUT_S
 from geecs_control_room.module_client import READ_TIMEOUT_S
 from geecs_control_room.settings import Settings, SettingsError
 
@@ -96,41 +95,11 @@ def test_templates_keep_the_kit_rules(template: Path) -> None:
 
 
 def test_every_polled_read_answers_inside_the_page_timeout() -> None:
-    # poller.js gives up at 1.5 x the period; the home's worst case is two module reads
-    # in sequence (the roster, then details + journal), the strip's one scanner read
-    # (its two GETs at once), and a slow device must reach the page as unread
+    # poller.js gives up at 1.5 x the period; a screen's worst case is two module reads
+    # in sequence, and a slow device must reach the page as unread (the home's reads
+    # run beside its page: home_sources)
     static = Path(__file__).resolve().parents[1] / "geecs_control_room/static"
     assert "timeoutMs = 1.5 * pollMs" in (static / "poller.js").read_text()
-    for page in ("screen.js", "home.js"):
+    for page in ("screen.js",):
         poll_s = int(re.search(r"POLL_MS = (\d+)", (static / page).read_text())[1]) / 1000  # fmt: skip
-        assert 2 * READ_TIMEOUT_S < 1.5 * poll_s and SCANNER_TIMEOUT_S < 1.5 * poll_s, (
-            page
-        )
-
-
-def test_the_retired_camera_wall_sends_its_bookmarks_to_camera_panels(tmp_path, caplog):
-    """The wall became Camera panels (#1669): its address redirects, its setting is named as unread."""
-    from geecs_control_room.app import create_app
-
-    layout = str(tmp_path / "wall.json")
-    with caplog.at_level("WARNING", logger="geecs_control_room.settings"):
-        settings = Settings.from_env(_ENV | {"GEECS_CONTROL_ROOM_CAMERA_WALL": layout})
-    assert "CAMERA_WALL is no longer read" in caplog.text and layout in caplog.text
-    caplog.clear()
-    Settings.from_env(_ENV)
-    assert "CAMERA_WALL" not in caplog.text
-    with TestClient(create_app(settings)) as client:
-        for params in ({}, {"inspect": "Cam1"}):
-            response = client.get(
-                "/camera-wall",
-                params=params,
-                headers={"X-Forwarded-Prefix": "/room"},
-                follow_redirects=False,
-            )
-            assert response.status_code == 302
-            assert response.headers["location"] == "/room/camera-panels"
-        assert client.get("/static/camera_wall.js").status_code == 404
-    # a front door that strips the prefix and sends no header (--root-path)
-    with TestClient(create_app(settings), root_path="/room") as client:
-        response = client.get("/camera-wall", follow_redirects=False)
-        assert response.headers["location"] == "/room/camera-panels"
+        assert 2 * READ_TIMEOUT_S < 1.5 * poll_s, page

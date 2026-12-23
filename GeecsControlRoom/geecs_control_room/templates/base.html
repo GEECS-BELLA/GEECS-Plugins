@@ -4,13 +4,14 @@
   (never a write key: every write goes through the module's put route).
   hare.js reads them; a page adds its own blocks (`crumbs`: the trail after
   the brand, which is the home's link and the trail's first step;
-  `body_class`: words added to <body>'s class, the camera's `popout`).
+  `place`: beside the brand, the experiment a page acts on, on the home the
+  facility; `body_class`: words added to <body>'s class, the camera's `popout`).
 #}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}{{ settings.title }}{% endblock %} — {{ settings.experiment }}</title>
+<title>{% block title %}GEECS{% endblock %} — {{ settings.experiment }}</title>
 <script src="{{ root }}/theme/theme-boot.js"></script>
 <link rel="stylesheet" href="{{ root }}/theme/theme.css">
 <link rel="stylesheet" href="{{ root }}/theme/kit.css">
@@ -21,7 +22,7 @@
 
 <header class="topbar">
   <div class="topbar-in">
-    <a class="brand" href="{{ root }}/">{{ settings.title }} <span class="sub">{{ settings.experiment }}</span></a>
+    <a class="brand" href="{{ root }}/">GEECS <span class="sub">{% block place %}{{ settings.experiment }}{% endblock %}</span></a>
     {{ surface_menu() }}
     {% block crumbs %}{% endblock %}
     {% block header %}{% endblock %}
