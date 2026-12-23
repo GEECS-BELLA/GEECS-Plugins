@@ -79,8 +79,8 @@ CONSUMERS: dict[str, list[Consumer]] = {
             "press Reload on the interlock page (or restart the unit)",
         ),
         _c(
-            "scanner (its interlocks choice, asked of the server)",
-            "when the server reloads",
+            "scanner (the names in its interlocks choice)",
+            "through the interlock server, per request",
         ),
     ],
     "operator_policy": [_c("Canopy's GEECS module", "per request, short cache")],
