@@ -44,7 +44,7 @@ const call = (method, path, body) => { sent.push([method, path, body]);
   return Promise.resolve({ status: 200, body: { outcome: "committed", author: "Ada via configurator" } }); };
 (async () => {
   const out = {}, host = el("div"), status = el("div"), deleted = [], copied = [];
-  const ctx = (kind, docId, value) => ({ call, kind, query: () => "?experiment=Bench", docId: () => docId, value: () => value, etag: () => "e1", operator: () => "Ada", status });
+  const ctx = (kind, docId, value) => ({ call, kind, query: () => "?experiment=Bench", docId: () => docId, value: () => value, form: () => ({ invalid: () => [] }), etag: () => "e1", operator: () => "Ada", status });
   // refused: named by another, no dialog
   check = { path: "p/high.yaml", deletable: false, referrers: ["p/composite.yaml"], reason: "still named by p/composite.yaml" };
   await G.deleteFlow(Object.assign(ctx("setup", "high.yaml", {}), { host, deleted: (b) => deleted.push(b) }))();
@@ -69,6 +69,10 @@ const call = (method, path, body) => { sent.push([method, path, body]);
   await G.copyFlow(Object.assign(ctx("analysis_recipe", "HTU/UC_Top.yaml", { device: "UC_Top", output_name: "UC_Top" }), { copied: (id) => copied.push(id) }))("UC_Top_roi");
   out.copies = sent.filter((s) => s[0] === "PUT").map((s) => [s[1], s[2]]);
   out.copied = copied;
+  // a field that holds no value: not copied, and the field named
+  const asked = sent.length;
+  await G.copyFlow(Object.assign(ctx("setup", "high.yaml", { name: "high" }), { form: () => ({ invalid: () => ["nums.0"] }) }))("low");
+  out.copyUnread = [sent.length - asked, status.textContent.includes("nums.0")];
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -114,3 +118,47 @@ def test_a_copy_is_a_create_at_the_new_name_renamed_as_its_kind_needs(
     )
     assert recipe["document"]["output_name"] == "UC_Top_roi" and recipe["document"]["device"] == "UC_Top"  # fmt: skip
     assert ran["copied"] == ["low.yaml", "HTU/UC_Top_roi.yaml"]
+
+
+def test_a_copy_of_a_form_with_an_emptied_entry_is_refused(ran: dict) -> None:
+    assert ran["copyUnread"] == [0, True]
+
+
+_PAGE = r"""
+const made = {}, sent = [];
+const el = () => ({ children: [], on: {}, dataset: {}, value: "", disabled: false, hidden: false, _t: "", setAttribute() {}, focus() {},
+  appendChild(c) { this.children.push(c); return c; }, addEventListener(k, fn) { this.on[k] = fn; },
+  get textContent() { return this._t + this.children.map((c) => c.textContent).join(""); }, set textContent(v) { this._t = String(v); this.children = []; } });
+const by = (s) => made[s] = made[s] || el();
+global.document = { createElement: el, createTextNode: (t) => Object.assign(el(), { _t: t }), querySelector: by, getElementById: (id) => by("#" + id),
+  body: Object.assign(el(), { dataset: { kind: "setup", id: "high.yaml", experiment: "Bench", operator: "Ada" } }) };
+global.window = { GeecsOperator: { get: () => "Ada", set() {} } };
+let bad = ["nums.0"];
+global.GeecsForm = { tree: () => ({ path: [] }), diff: () => ({ changes: [], tier: null }), mount: () => ({ value: () => ({ nums: [1] }), invalid: () => bad, setErrors: () => ({}) }) };
+global.GeecsConfigurator = require(process.argv[1]);
+global.fetch = (url, init) => { if (init && init.method) sent.push([init.method, url]);
+  const body = url.endsWith("/api/kinds") ? [{ kind: "setup", dry_run: "none", consumers: [] }] : url.includes("/api/documents/") ? { document: { nums: [1] }, etag: "e", read_only: false, path: "p", errors: [] } : { ok: true, errors: [] };
+  return Promise.resolve({ ok: true, status: 200, headers: { get: (k) => k === "content-type" ? "json" : null }, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) }); };
+const settle = () => new Promise((r) => setTimeout(r, 5));
+const writes = () => sent.filter((s) => !s[1].includes("/api/yaml")).map((s) => s[0]);
+(async () => {
+  require(process.argv[2]); await settle();
+  const out = {};
+  by("#copy-name").value = "low";
+  for (const b of ["validate", "save", "copy"]) { by("#result").textContent = ""; by("#" + b).on.click(); await settle(); out[b] = [writes(), by("#result").textContent.includes("nums.0")]; }
+  bad = [];
+  for (const b of ["validate", "save", "copy"]) { by("#" + b).on.click(); await settle(); }
+  out.then = writes();
+  console.log(JSON.stringify(out)); process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+
+
+def test_the_page_checks_saves_and_copies_nothing_while_a_field_holds_no_value() -> None:  # fmt: skip
+    if not node_available():  # pragma: no cover - CI and dev machines have it
+        pytest.skip("node not available")
+    done = subprocess.run(["node", "-e", _PAGE, str(_EMBED), str(_EMBED.with_name("configurator.js"))], text=True, capture_output=True, timeout=30)  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    got = json.loads(done.stdout)
+    assert [got[b] for b in ("validate", "save", "copy")] == [[[], True]] * 3
+    assert got["then"] == ["POST", "PUT", "PUT"]  # the same presses once it holds one

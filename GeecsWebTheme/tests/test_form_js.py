@@ -1105,3 +1105,161 @@ def test_gists_and_the_documents_frames() -> None:
     assert got["empty"] == "defaults"
     assert got["ndim"] == [2, 1, None]
     assert got["note"] == "reads UC_Cam/ as L"
+
+
+# ---------------------------------------------------------------------------
+# Only Remove takes an entry out. An emptied one holds its place, marked invalid
+# where "" and null are not values of its kind; the mark goes where its row goes.
+
+_NUM = {"type": "number"}
+ENTRIES = {
+    "type": "object",
+    "properties": {
+        "nums": {"type": "array", "items": _NUM},
+        "ints": {"type": "array", "items": {"type": "integer"}},
+        "words": {"type": "array", "items": {"type": "string"}},
+        "picks": {"type": "array", "items": {"enum": ["a", "b"]}},
+        "flags": {"type": "array", "items": {"type": "boolean"}},
+        "maybe": {"type": "array", "items": {"anyOf": [_NUM, {"type": "null"}]}},
+        "nested": {"type": "array", "items": {"type": "array", "items": _NUM}},
+        "objs": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"list": {"type": "array", "items": _NUM}, "opt": _NUM},
+            },
+        },
+        "map": {"type": "object", "additionalProperties": _NUM},
+        "pairs": {
+            "type": "object",
+            "additionalProperties": {"type": "array", "prefixItems": [_NUM, _NUM]},
+        },
+        "free": {
+            "type": "object",
+            "properties": {"named": _NUM},
+            "additionalProperties": True,
+        },
+        "json": {
+            "type": "array",
+            "items": {"anyOf": [{"type": "array", "items": _NUM}, {"type": "string"}]},
+        },
+    },
+}
+ENTRIES_DOC = {
+    "nums": [1, 2, 3],
+    "ints": [1, 2],
+    "words": ["x", "y"],
+    "picks": ["a", "b"],
+    "flags": [True, False],
+    "maybe": [1, 2],
+    "nested": [[1, 2], [3]],
+    "objs": [{"list": [1, 2], "opt": 4}],
+    "map": {"k": 1, "l": 2},
+    "pairs": {"p": [1, 2]},
+    "free": {"named": 1, "x": 5, "y": 6},
+    "json": [[1], [2]],
+}
+
+_ENTRIES = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const fire = (c, text) => { c.value = text; (c.on.input || c.on.change)({ target: c }); };
+const fresh = () => {
+  const host = el("div"), form = F.mount(host, { schema: S, value: D });
+  for (let b; (b = walk(host, (n) => n.attrs["aria-expanded"] === "false")[0]); ) b.on.click();  // every folded item open
+  return [host, form];
+};
+const got = (form, path) => F.getAt(form.value(), path.split(".").slice(0, 1));
+const err = (host, path) => walk(at(host, path), (n) => n.attrs.class === "err")[0].textContent;
+const out = { cleared: {} };
+for (const [path, typed] of [["nums.0", "5"], ["ints.0", "5"], ["words.0", "z"], ["picks.0", "b"], ["flags.0", "false"], ["maybe.0", "5"],
+  ["nested.0.0", "5"], ["objs.0.list.0", "5"], ["objs.0.opt", "5"], ["map.k", "5"], ["free.x", "5"], ["free.named", "5"], ["json.0", "[5]"]]) {
+  const [host, form] = fresh(), c = control(at(host, path));
+  fire(c, "");
+  const empty = [got(form, path), form.invalid(), c.attrs["aria-invalid"]];
+  fire(c, typed);
+  out.cleared[path] = [...empty, got(form, path), form.invalid()];
+}
+{ const [host, form] = fresh(); fire(control(at(host, "nums.0")), ""); out.says = err(host, "nums.0"); }
+// a pair in a map, emptied of both members, keeps its key
+{ const [host, form] = fresh(); walk(at(host, "pairs.p"), (n) => n.tagName === "INPUT").forEach((c) => fire(c, "")); out.pair = [form.value().pairs, form.invalid()]; }
+// added, then emptied: no stored value to go back to
+{ const [host, form] = fresh();
+  button(at(host, "words"), "Add").on.click(); fire(control(at(host, "words.2")), "q"); fire(control(at(host, "words.2")), "");
+  button(at(host, "maybe"), "Add").on.click(); fire(control(at(host, "maybe.2")), "7"); fire(control(at(host, "maybe.2")), "");
+  button(at(host, "nums"), "Add").on.click(); fire(control(at(host, "nums.3")), "");
+  out.added = [form.value().words, form.value().maybe, form.value().nums, form.invalid()]; }
+// the mark, and what the field shows, go where the row goes
+{ const [host, form] = fresh(); const shows = () => [form.invalid(), at(host, "nums").children.length && walk(at(host, "nums"), (n) => n.tagName === "INPUT").map((c) => [c.value, c.attrs["aria-invalid"] === "true"])];
+  fire(control(at(host, "nums.1")), "");
+  button(at(host, "nums.1"), "Up").on.click(); out.up = shows();
+  button(at(host, "nums.0"), "Down").on.click(); out.down = shows();
+  button(at(host, "nums.0"), "Remove").on.click(); out.removedBefore = shows();
+  button(at(host, "nums"), "Add").on.click(); out.addedAfter = shows();
+  button(at(host, "nums.0"), "Remove").on.click(); out.removedItself = [form.invalid(), form.value().nums]; }
+{ const [host, form] = fresh(); fire(control(at(host, "map.k")), ""); fire(control(at(host, "picks.0")), "");
+  button(at(host, "map.l"), "Remove").on.click(); out.mapOther = [form.invalid().sort(), control(at(host, "picks.0")).value];
+  button(at(host, "map.k"), "Remove").on.click(); out.mapItself = [form.invalid(), form.value().map]; }
+console.log(JSON.stringify(out));
+"""
+)
+
+
+@pytest.fixture(scope="module")
+def entries() -> dict:
+    return _node(_ENTRIES, json.dumps([ENTRIES, ENTRIES_DOC]))
+
+
+@pytest.mark.parametrize(
+    ("path", "after"),
+    [
+        ("nums.0", [5, 2, 3]),
+        ("ints.0", [5, 2]),
+        ("picks.0", ["b", "b"]),
+        ("flags.0", [False, False]),
+        ("nested.0.0", [[5, 2], [3]]),
+        ("objs.0.list.0", [{"list": [5, 2], "opt": 4}]),
+        ("map.k", {"k": 5, "l": 2}),
+        ("free.x", {"named": 1, "x": 5, "y": 6}),
+        ("json.0", [[5], [2]]),
+    ],
+)
+def test_an_emptied_entry_holds_its_place_marked_invalid(
+    entries: dict, path: str, after: object
+) -> None:
+    held, invalid, aria, typed, then = entries["cleared"][path]
+    assert held == ENTRIES_DOC[path.split(".")[0]]  # nothing moved, nothing went
+    assert invalid == [path] and aria == "true"
+    assert typed == after and then == []
+    assert entries["says"] == "this entry is empty: type a value or remove it"
+
+
+def test_an_entry_emptied_to_a_value_of_its_kind_is_that_value(entries: dict) -> None:
+    c = entries["cleared"]
+    assert c["words.0"][:2] == [["", "y"], []] and c["words.0"][3] == ["z", "y"]
+    assert c["maybe.0"][:2] == [[None, 2], []] and c["maybe.0"][3] == [5, 2]
+    assert entries["pair"] == [{"p": [None, None]}, []]
+    # one just added has no stored value: held the same way
+    assert entries["added"] == [["x", "y", ""], [1, 2, None], [1, 2, 3, 0], ["nums.3"]]
+
+
+def test_an_emptied_optional_field_is_still_absent(entries: dict) -> None:
+    c = entries["cleared"]
+    assert c["objs.0.opt"][:2] == [[{"list": [1, 2]}], []]
+    assert c["free.named"][:2] == [{"x": 5, "y": 6}, []]
+
+
+def test_an_invalid_mark_moves_with_its_row_and_goes_with_it(entries: dict) -> None:
+    def ok(text: str) -> list:
+        return [text, False]
+
+    assert entries["up"] == [["nums.0"], [["", True], ok("1"), ok("3")]]
+    assert entries["down"] == [["nums.1"], [ok("1"), ["", True], ok("3")]]
+    assert entries["removedBefore"] == [["nums.0"], [["", True], ok("3")]]
+    assert entries["addedAfter"] == [["nums.0"], [["", True], ok("3"), ok("0")]]
+    assert entries["removedItself"] == [[], [3, 0]]
+    # a map's entry goes alone, and a select still shows the choice it was emptied to
+    assert entries["mapOther"] == [["map.k", "picks.0"], ""]
+    assert entries["mapItself"] == [["picks.0"], {}]

@@ -84,6 +84,10 @@
     };
   }
 
+  // The form's fields that hold no value (unparsed text, an emptied entry), as a banner, or null: the document keeps
+  // their last good value, so it is not what the form shows and is never saved, checked or copied.
+  function unread(form) { var bad = form.invalid(); return bad.length ? banner("No value to use in " + bad.join(", ") + ": fix what is marked there first.", "error") : null; }
+
   // ---- the one save flow -------------------------------------------------------------------------
   //
   // saveFlow(o) -> save(checked). The configurator's page and the embedded drawer both save
@@ -163,7 +167,8 @@
     function save(checked, said) {
       var who = o.operator(), lead = (said || []).filter(Boolean);
       if (!who) { show([banner("Type your name first (the operator field): it is the git author.", "error")]); if (o.noOperator) o.noOperator(); return; }
-      if (o.form().invalid().length) { show([banner("A field does not parse: " + o.form().invalid().join(", "), "error")]); return; }
+      var no = unread(o.form());
+      if (no) { show([no]); return; }
       if (!checked && o.dryRun() !== "none") { dryRunFirst(); return; }
       o.button.disabled = true;
       show(lead.concat([el("p", { class: "dim" }, "Saving…")]));
@@ -265,7 +270,7 @@
   // copyFlow(o) -> copy(name). Saves the document as it stands in the form under a new name in the same
   // folder: a new file, never over one (the save route's create: its dry run, its tier, its stem rule). A
   // document whose `name` is its stem gets the new one; a recipe gets the new name as its `output_name` too,
-  // so the copy writes its own columns and folders. o: call, kind, query(), docId(), value(), operator(),
+  // so the copy writes its own columns and folders. o: call, kind, query(), docId(), form(), value(), operator(),
   // noOperator?, status, copied(newId, answer).
   function copyFlow(o) {
     function show(kids) { fill(o.status, kids); }
@@ -274,6 +279,8 @@
       var who = o.operator();
       if (!who) { show([banner("Type your name first (the operator field): it is the git author.", "error")]); if (o.noOperator) o.noOperator(); return null; }
       if (!NAME.test(name)) { show([banner("A new name is letters, digits, _ . -", "error")]); return null; }
+      var no = unread(o.form());
+      if (no) { show([no]); return null; }
       var parts = o.docId().split("/"), stem = parts.pop().replace(/\.ya?ml$/i, ""), newId = parts.concat([name + ".yaml"]).join("/");
       var doc = JSON.parse(JSON.stringify(o.value()));
       if (doc.name === stem) doc.name = name;
@@ -421,7 +428,7 @@
         if (!live || !open_() || !form) return;
         if (drawn !== null && JSON.stringify(value()) === drawn) return;  // back at the draft shown while it waited
         if (d.getAttribute("data-open") !== "true") { if (pictured && drawn !== null) note(STALE + "press Preview again."); return; }
-        if (form.invalid().length) { if (pictured) note(STALE + "a field does not parse."); return; }
+        if (form.invalid().length) { if (pictured) note(STALE + "a field holds no value."); return; }
         if (rendering) { waiting = true; return; }
         preview();
       }, LIVE_MS);
@@ -542,7 +549,7 @@
         more = el("details", { class: "disc" });
         more.appendChild(el("summary", {}, info.blank ? "New, copy or delete" : "Copy or delete"));
         var row = more.appendChild(el("div", { class: "row" })), newName = el("input", { class: "btn sm", placeholder: "new name", "aria-label": "the copy's name" });
-        var ctx = { call: call, kind: opts.kind, query: function () { return query; }, docId: function () { return docId; }, value: value, etag: function () { return etag; }, operator: operator, status: status };  // prettier-ignore
+        var ctx = { call: call, kind: opts.kind, query: function () { return query; }, docId: function () { return docId; }, form: function () { return form; }, value: value, etag: function () { return etag; }, operator: operator, status: status };  // prettier-ignore
         // the host hears of every accepted copy and delete; the drawer follows only while it still shows this
         // document, and never over an edit made after the copy or the delete was asked (it stays, unsaved)
         var copySent = null, deleteSent = null;
@@ -713,6 +720,7 @@
   out.saveFlow = saveFlow;
   out.deleteFlow = deleteFlow;
   out.copyFlow = copyFlow;
+  out.unread = unread;
   out.named = named;
   out.caller = caller;
   out.limit = limit;

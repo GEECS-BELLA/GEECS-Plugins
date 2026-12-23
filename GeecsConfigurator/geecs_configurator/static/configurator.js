@@ -122,6 +122,8 @@
     }).catch(function (err) { fill($("#form"), [el("div", { class: "state", "data-state": "error" }, String(err.message || err))]); });
 
   $("#validate").addEventListener("click", function () {
+    var no = GeecsConfigurator.unread(form);
+    if (no) { fill($("#result"), [no]); return; }
     api("/api/validate/" + kind, { document: form.value(), id: id }).then(function (r) {
       var placed = form.setErrors(r.errors), list = el("ul");
       r.errors.forEach(function (e) { list.appendChild(el("li", {}, (Array.isArray(e.loc) ? e.loc.join(".") : e.loc) + ": " + e.msg)); });
@@ -151,11 +153,11 @@
   }
   var ctx = {
     call: GeecsConfigurator.caller(root), kind: kind, query: function () { return query; }, docId: function () { return id; },
-    value: function () { return form.value(); }, etag: function () { return etag; }, operator: who,
+    form: function () { return form; }, value: function () { return form.value(); }, etag: function () { return etag; }, operator: who,
     noOperator: function () { operator.focus(); }, status: $("#result"),
   };
   var save = GeecsConfigurator.saveFlow(Object.assign({}, ctx, {
-    form: function () { return form; }, dryRun: function () { return info.dry_run; }, button: saveBtn,
+    dryRun: function () { return info.dry_run; }, button: saveBtn,
     // a proposal leaves main, and so the baseline, as it was
     saved: function (b, doc) { etag = b.etag; if (b.outcome === "committed") stored = doc; drawTier(); },
     reload: remount,
