@@ -201,7 +201,7 @@ body.kit{
 .kit details.fold > summary::-webkit-details-marker{display:none}
 .kit details.fold > summary::before{content:"\25BE";color:var(--muted);font-size:10px;line-height:1}
 .kit details.fold:not([open]) > summary::before{content:"\25B8"}
-.kit details.fold[open] > summary{margin-bottom:8px}
+.kit details.fold[open] > summary, .kit details.fold > .row{margin-bottom:8px}
 .kit .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
 .kit .row.end{justify-content:flex-end}
 .kit .spacer{flex:1 1 auto}
@@ -594,6 +594,7 @@ body.kit{
 .kit .live[data-age="stale"] .age::before{content:"stale \00b7 "}
 /* A tighter grid for a row of readings; .grid's 280px is a card's width. */
 .kit .grid.tight{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--gap) 22px}
+.kit .grid.tight > .field{min-width:0}  /* its column is the measure: a field's own minimum is wider and would overrun */
 
 /* A determinate meter. .bar (above) is indeterminate — "something is
    happening" — and a scan knows exactly how far along it is. Two-ended
@@ -695,8 +696,8 @@ body.kit{
 .kit .panel[data-changed="true"]{border-color:var(--accent)}
 /* A form laid out in sections (a schema's `x-sections`): each section a fold
    with an edge of its own, its title and a one-line gist of what is in it, so
-   a closed form reads as a summary of the document. A list item that is a
-   choice (a step, a summary) folds to its header: the choice, then its gist. */
+   a closed form reads as a summary of the document. A list or map item
+   folds to its header: its number or key, a union's choice, then its gist. */
 .kit details.fold.section{border:var(--bw) solid var(--rule);border-radius:var(--r);padding:8px var(--pad);background:var(--surface)}
 .kit details.fold.section > summary{width:auto;gap:12px;min-width:0}
 .kit details.fold.section > summary .eyebrow{flex:none;font-family:var(--ff-ui);font-size:12.5px;font-weight:600;letter-spacing:.05em;color:var(--ink)}
@@ -708,9 +709,28 @@ body.kit{
   font-family:var(--ff-mono);font-size:11.5px;color:var(--muted);
 }
 .kit .panel > header.item{flex-wrap:nowrap;padding:6px var(--pad)}
-.kit .panel > header.item .eyebrow{margin-right:0;flex:none}
+/* a key is a name (a device's): shown as written, never in capitals */
+.kit .panel > header.item .eyebrow{margin-right:0;flex:none;text-transform:none;letter-spacing:normal}
 .kit .panel > header.item select{flex:none;max-width:16em}
-.kit .panel > header.item .gist{cursor:pointer}
+.kit .panel > header.item .eyebrow, .kit .panel > header.item .gist{cursor:pointer}
+/* What the focused field means, in one place (form.js's `help`): a panel's
+   body, or `.foot`, a strip of fixed height at the foot of what scrolls (a
+   drawer's body, a narrow page), so another field's text moves nothing. */
+.kit .form-help, .kit .panel > .form-help.body{display:flex;flex-direction:column;gap:6px;overflow:auto;font-size:12.5px;line-height:1.5}
+.kit .form-help .row{gap:2px 8px}
+.kit .form-help .tier{margin-left:0}
+.kit .form-help p{margin:0;font-size:12.5px;overflow-wrap:anywhere}
+.kit .form-help code{font-size:11px;overflow-wrap:anywhere}
+.kit .form-help.foot{
+  position:sticky;bottom:calc(-1 * var(--pad));z-index:2;flex:none;height:10.5em;
+  margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad));padding:9px var(--pad);
+  border-top:var(--bw) solid var(--rule);background:var(--surface-2);
+}
+.kit .drawer > .body:has(> .form-help.foot){scroll-padding-bottom:12em}  /* a field tabbed to is never behind it */
+/* An empty list or map as one entry of a form's grid: its key and Add on one line. */
+.kit .field > .row.adder{flex-wrap:nowrap}
+.kit .field > .row.adder > .field{flex:1 1 auto;min-width:0}
+.kit .field > .row.adder .field input{width:100%}
 /* A pair (a tuple): its members side by side. Its .err slot follows the
    pair, not a control, so it shows while the pair holds an invalid control. */
 .kit .field .pair{display:flex;gap:6px}

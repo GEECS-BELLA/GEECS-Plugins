@@ -4,8 +4,10 @@
  * annotations) in, kit controls out, the edited document and its diff back:
  *
  *   var form = GeecsForm.mount(host, { schema, value, onChange: function (doc) { … } });
+ *                                      // onChange: after each edit, and when a field becomes or stops being invalid
  *   form.value();                      // the document as edited
- *   form.invalid();                    // paths whose JSON text does not parse (the document keeps the last good value)
+ *   form.invalid();                    // paths whose text is no value: JSON that does not parse, an emptied entry (the
+ *                                      // document keeps the last good value; a host refuses to save, check or copy it)
  *   form.setErrors(errors);            // [{loc, msg}] from the service's validate, drawn at the fields
  *   GeecsForm.diff(stored, form.value(), schema)   // {changes: [{path, op, before, after, tier}], tier}
  *
@@ -20,9 +22,17 @@
  *   add / remove / reorder, and adding an existing key is refused; keys an open object does not declare are
  *   drawn as key / value rows, never hidden. Enums are selects, booleans a true/false select; a field's
  *   description is its help, `required` marks it, `schema_version` is never drawn (tools own it).
+ * - A description is drawn under its field; with mount's option `help` (an element of the page's), it is drawn
+ *   there instead, for the field, item, list or section last focused or clicked: its name, its path, whether it is
+ *   required, its tier (the strictest on its path), its default and its description. An item with no description
+ *   of its own is its list's. Errors and marks stay at the field, and either way a control's description is tied to
+ *   it (aria-describedby). A read-only form draws every description under its field and hides `help` (nothing there
+ *   takes the focus), and so does a fixed value's field for its own.
  * - Untouched text is the stored value: a field whose text is put back to what it showed holds the stored
  *   value exactly (a "4.0" word never becomes the number 4); an emptied optional or nullable field returns to
  *   the stored state (null stays null, absent stays absent).
+ * - Only Remove takes an entry out of a list, a map or an open object's own keys: one emptied holds its place, as "" or
+ *   null where that is legal, else marked invalid until a value is typed. A mark, and the service's error, move with their row and go with it.
  * - A field stricter than its document carries `tier` in its property schema; the form marks it. A change's
  *   tier is the strictest declared on its path, and when a whole subtree is added, removed, set, cleared or
  *   switched to another variant, the strictest declared anywhere in that subtree's schema too. A tier this
@@ -35,9 +45,13 @@
  *   one slot shown while a member is aria-invalid; a stored tuple with more members than it declares is drawn as
  *   an editable list until trimmed (each member with its Remove), one with fewer as the pair, the missing members
  *   open. A list or map item that is one value is a
- *   field with its tools, not a panel. A list item that is a union folds to its header (its choice, then a
- *   one-line gist), closed until opened; a list of unions adds by choosing one ("Add step…"). What is open
- *   survives a redraw and moves with a reordered item. `minItems` / `maxItems` disable Remove / hide the adder.
+ *   field with its tools, not a panel; any other folds to its header (its number or key, a union's choice, a
+ *   one-line gist of what is set), closed until opened, its body drawn when first opened. One just added is open,
+ *   and one holding an error opens. More than ITEMS_FEW of them have Expand all / Collapse all. A list of unions
+ *   adds by choosing one ("Add step…"). An empty list or map below the document's top level is one entry of its
+ *   object's grid, its adder under its name, and a fold once it holds something. What is added or set takes the focus. What is open,
+ *   invalid or in error survives a redraw, moves with a reordered item and goes with a removed one; a header that folds is marked while a field under it is invalid.
+ *   `minItems` / `maxItems` disable Remove / hide the adder.
  * - A union whose tag it does not know is kept as written, marked "(unknown)", its keys drawn as rows.
  * - Layout hints, read wherever they appear, never needed: `x-sections` on the root ([{title, keys, help, open,
  *   gist, note, advanced: {title, keys, help}}]: closed folds titled with a gist of their keys; `note` a line with
@@ -54,6 +68,7 @@
   "use strict";
   var TIERS = ["operator", "maintainer", "parameter", "sudo", "code"];
   var HIDDEN = ["schema_version"];
+  var ITEMS_FEW = 3;  // a list of more folded items than this has Expand all / Collapse all
   var SCALAR_TYPES = ["string", "number", "integer", "boolean", "null"];
 
   function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
@@ -201,6 +216,7 @@
 
   // ---- the tree a form is drawn from ----
   // node: {path, key, label, help, required, tier (declared here), kind, value, nullable, extra (an undeclared key),
+  //        entry (a list's or map's item, or an undeclared key: only its Remove takes it out),
   //        options, choice, children, items, itemSchema}
   function node(s, value, path, ctx) {
     var u = unwrap(s, ctx.root), sc = u.schema, kind = kindOf(sc, ctx.root), last = path[path.length - 1];
@@ -210,7 +226,7 @@
     var overlong = kind === "tuple" && Array.isArray(value) && value.length > sc.prefixItems.length;
     if (overlong) kind = "array";
     var n = {
-      path: path, key: last, schema: sc, kind: kind, value: value, nullable: u.nullable, extra: !!ctx.extra,
+      path: path, key: last, schema: sc, kind: kind, value: value, nullable: u.nullable, extra: !!ctx.extra, entry: !!(ctx.entry || ctx.extra),
       label: typeof last === "number" ? "#" + (last + 1) : ctx.extra ? String(last) : path.length ? humanize(last) : sc.title || "Document",
       help: sc.description || "", required: !!ctx.required, tier: sc.tier || null,
     };
@@ -239,12 +255,12 @@
     } else if (kind === "array") {
       var pre = overlong ? sc.prefixItems : [];
       n.itemSchema = isObj(sc.items) ? sc.items : pre.length && pre.every(function (p) { return equal(p, pre[0]); }) ? pre[0] : {};
-      n.items = (Array.isArray(value) ? value : []).map(function (v, i) { return node(pre[i] || n.itemSchema, v, path.concat([i]), { root: ctx.root }); });
+      n.items = (Array.isArray(value) ? value : []).map(function (v, i) { return node(pre[i] || n.itemSchema, v, path.concat([i]), { root: ctx.root, entry: true }); });
     } else if (kind === "tuple") {
       n.items = sc.prefixItems.map(function (p, i) { return node(p, Array.isArray(value) ? value[i] : undefined, path.concat([i]), { root: ctx.root }); });
     } else if (kind === "map") {
       n.itemSchema = extraSchema(sc);
-      n.items = Object.keys(isObj(value) ? value : {}).map(function (k) { return node(n.itemSchema, value[k], path.concat([k]), { root: ctx.root }); });
+      n.items = Object.keys(isObj(value) ? value : {}).map(function (k) { return node(n.itemSchema, value[k], path.concat([k]), { root: ctx.root, entry: true }); });
     }
     return n;
   }
@@ -325,6 +341,8 @@
     if (text === "" && n.kind === "string" && (!n.required || n.nullable) && (stored === null || stored === undefined)) return stored;
     return parse(n.kind, text);
   }
+  // What an emptied entry holds: null or "" where that is legal (or null is what it showed), else undefined: no value.
+  function emptied(n) { return n.nullable || n.value === null ? null : n.kind === "string" || (n.options || []).indexOf("") >= 0 ? "" : undefined; }
 
   // ---- the diff ----
   // Every difference between two documents at a field's path, each with the strictest tier on that path, and on a
@@ -408,7 +426,12 @@
     return isObj(a) && ndim && Array.isArray(a[String(ndim)]) ? a[String(ndim)] : null;
   }
   // gist(node, ndim, noTag): a union reads as its tag and its set parameters, a list as its items (a list of choices
-  // joined by arrows: the order is the point), a list with axis names (`x-axes`) as "y lo–hi x lo–hi".
+  // joined by arrows: the order is the point), a list with axis names (`x-axes`) as "y lo–hi x lo–hi"; an object's
+  // required values read first, then a short description, its other values, its structured ones, long prose last.
+  function gistRank(c) {
+    if (c.key === "description") return String(c.value || "").length > 80 ? 4 : 1;
+    return COMPLEX.indexOf(c.kind) >= 0 ? 3 : c.required ? 0 : 2;
+  }
   function gist(n, ndim, noTag) {
     if (!n || n.unset || n.value === undefined) return "";
     if (n.kind === "tuple") return fmt(n.value);
@@ -425,8 +448,9 @@
     if (n.kind === "map") return n.items.length ? n.items.map(function (it) { return String(it.key); }).join(", ") : "none";
     if (n.kind === "object" || n.kind === "union") {
       var parts = n.choice && !noTag ? [String(n.choice.tag)] : [];
-      (n.children || []).forEach(function (c) {
+      (n.children || []).slice().sort(function (a, b) { return gistRank(a) - gistRank(b); }).forEach(function (c) {
         if (c.unset || c.value === undefined || c.value === null) return;
+        if (c.key === "description" && c.kind === "string") { parts.push("· " + c.value); return; }
         var names = c.kind === "array" ? axesOf(c, ndim) : null;
         if (names && c.items.length === names.length) { parts.push(gist(c, ndim)); return; }
         parts.push(c.key + "=" + (COMPLEX.indexOf(c.kind) >= 0 || c.kind === "tuple" ? gist(c, ndim) : fmt(c.value)));
@@ -493,6 +517,10 @@
   function mount(host, opts) {
     var schema = opts.schema, root = schema, original = clone(opts.original !== undefined ? opts.original : opts.value);
     var doc = clone(opts.value), errors = {}, bad = {}, ro = !!opts.readOnly;
+    // The page's help element, unless the form is read-only: no control takes the focus there, so every description
+    // stays under its field and the element is hidden.
+    var helpBox = ro ? null : opts.help;
+    if (opts.help) opts.help.hidden = ro;
     // Laid out as titled sections (`x-sections` on the root: [{title, keys, help, open, gist, note, advanced: {title, keys,
     // help}}]), folded closed unless `open`; every key no section names follows them.
     var sections = Array.isArray(schema["x-sections"]) ? schema["x-sections"] : null;
@@ -500,32 +528,104 @@
     // What is open survives a redraw (a fold the reader closed stays closed); a fold holding an error always opens.
     var opened = {}, gists = [], ndim = null;
     function isOpen(key, dflt) { return key in opened ? opened[key] : dflt; }
-    function errUnder(key) { return Object.keys(errors).concat(Object.keys(bad)).some(function (k) { return k === key || k.indexOf(key + ".") === 0; }); }
+    function under(held, key) { return Object.keys(held).some(function (k) { return k === key || k.indexOf(key + ".") === 0; }); }
+    function errUnder(key) { return under(errors, key) || under(bad, key); }
+    // The mark on a header that folds, shown while a field under it (under one of `keys`) is invalid: closed, it still says so.
+    var marks = [];
+    function badMark(keys) {
+      var m = h("span", { class: "chip", "data-state": "failed", hidden: true });
+      marks.push(function () { var on = keys.some(function (k) { return under(bad, k); }); m.textContent = on ? "invalid" : ""; if (on) m.removeAttribute("hidden"); else m.setAttribute("hidden", ""); });
+      return m;
+    }
+    function remark() { marks.forEach(function (f) { f(); }); }
     function changed(path) { return !equal(getAt(original, path), getAt(doc, path)); }
-    function refresh() { var t = tree(schema, doc); gists.forEach(function (g) { g.el.textContent = clip(g.read(t), 140); }); }
-    // A structural edit at `at` (a path) redraws, and forgets the unparsed text under it: those fields moved or went.
+    function refresh(t) { t = t || tree(schema, doc); gists.forEach(function (g) { g.el.textContent = clip(g.read(t), 140); }); }
+    // A structural edit at `at` (a path) redraws, and forgets the invalid text and the errors under it: those fields went. `at` true
+    // redraws only (a list's rows moved: see follow; or something was added).
     function update(next, at) {
       doc = next;
       if (at) {
-        var p = pathKey(at);
-        Object.keys(bad).forEach(function (k) { if (p === "" || k === p || k.indexOf(p + ".") === 0) delete bad[k]; });
+        var p = at === true ? null : pathKey(at);
+        if (p !== null) [bad, errors].forEach(function (held) { Object.keys(held).forEach(function (k) { if (p === "" || k === p || k.indexOf(p + ".") === 0) delete held[k]; }); });
         draw();
       } else refresh();
-      if (opts.onChange) opts.onChange(clone(doc));
+      heard();
     }
-    // A list's items move or go: what was open moves with them (to(i) is item i's new index, null when it went).
-    function reopen(listPath, to) {
-      var lp = pathKey(listPath) + ".", moved = {};
-      Object.keys(opened).forEach(function (k) {
-        if (k.indexOf(lp) !== 0) return;
-        var rest = k.slice(lp.length).split("."), i = Number(rest[0]);
-        if (rest[0] === "" || isNaN(i)) return;
-        var j = to(i);
-        if (j !== null) moved[lp + [j].concat(rest.slice(1)).join(".")] = opened[k];
-        delete opened[k];
+    function heard() { if (opts.onChange) opts.onChange(clone(doc)); }
+    // Re-mark a field and every item and fold around it, so a folded item says it holds an edit.
+    function mark(el, path) {
+      var on = {};
+      path.forEach(function (_, i) { var p = path.slice(0, i + 1); on[pathKey(p)] = String(changed(p)); });
+      for (; el && el !== host; el = el.parentNode) { var k = el.getAttribute && el.getAttribute("data-path"); if (k && k in on) el.setAttribute("data-changed", on[k]); }
+    }
+    // Focus the first control drawn at a path (what was just added or set), its first button when it has none (an
+    // empty list's Add), so the keyboard goes on from there.
+    function focusAt(path) {
+      var key = pathKey(path);
+      function look(el, inside, tags) {
+        inside = inside || (el.getAttribute && el.getAttribute("data-path") === key);
+        if (inside && tags.indexOf(el.tagName) >= 0 && !el.disabled && el.focus) { el.focus(); return true; }
+        return Array.prototype.some.call(el.children || [], function (c) { return look(c, inside, tags); });
+      }
+      look(host, false, ["INPUT", "SELECT", "TEXTAREA"]) || look(host, false, ["BUTTON"]);
+    }
+    // A list's items move or go: what was open, what is invalid and the errors move with them (to(i) is item i's new index, null when it went).
+    function follow(listPath, to) {
+      var lp = pathKey(listPath) + ".";
+      [opened, bad, errors].forEach(function (held) {
+        var moved = {};
+        Object.keys(held).forEach(function (k) {
+          if (k.indexOf(lp) !== 0) return;
+          var rest = k.slice(lp.length).split("."), i = Number(rest[0]);
+          if (rest[0] === "" || isNaN(i)) return;
+          var j = to(i);
+          if (j !== null) moved[lp + [j].concat(rest.slice(1)).join(".")] = held[k];
+          delete held[k];
+        });
+        Object.assign(held, moved);
       });
-      Object.assign(opened, moved);
     }
+    // What helpBox can show, by key; `shown` is the key it shows (kept across a redraw while it is still drawn).
+    var helps = {}, shown = null;
+    // about(el, key, {title, path, help, field: its node, variant}): the help for whatever is inside `el` and has none nearer.
+    function about(el, key, what) { if (helpBox) { helps[key] = what; el.setAttribute("data-help", key); } return el; }
+    // A description's element, tied to its controls; hidden while helpBox shows descriptions (it still describes them),
+    // unless `fixed`: a disabled control never takes the focus.
+    function described(text, controls, tag, cls, fixed) {
+      if (!text) return null;
+      var id = "gh-" + (++ids);
+      controls.forEach(function (c) { if (c) c.setAttribute("aria-describedby", id); });
+      return h(tag || "span", { class: cls || "hint", id: id, hidden: !!helpBox && !fixed, text: text });
+    }
+    function tell(key, t) {
+      var w = helps[key], box = helpBox, d = w && w.field && w.field.schema.default;
+      shown = w ? key : null;
+      while (box.firstChild) box.removeChild(box.firstChild);
+      if (!w) { box.appendChild(h("p", { class: "dim", text: "Click a field or a heading to read what it means." })); return; }
+      t = t || tree(schema, doc);
+      var tier = t.tier;
+      w.path.forEach(function (_, i) { var n = find(t, w.path.slice(0, i + 1)); tier = strictest(tier, n && n.tier); });
+      var text = String(w.help || "").split(/\n\s*\n/).map(plain).filter(Boolean), more = variantHelp(w.variant);
+      if (!text.length && !more.length) text = ["No description."];
+      var state = w.field ? (w.field.required ? "required" : "optional") + (d === undefined || d === null || d === "" ? "" : ", default " + clip(display("any", d), 60)) : "";
+      [h("div", { class: "row" }, [h("strong", { text: w.title }), state ? h("span", { class: "dim", text: state }) : null, tierMark({ tier: tier }), w.path.length ? h("code", { class: "dim", text: pathKey(w.path) }) : null])]
+        .concat(text.map(function (p) { return h("p", { text: p }); }), more).forEach(function (c) { box.appendChild(c); });
+      box.scrollTop = 0;
+    }
+    // The nearest help to where the focus went or the click fell (a heading takes no focus in every browser).
+    function listen(top) {
+      function on(ev) {
+        if (top.parentNode !== host) return;  // the click that redrew the form, still rising through the old one
+        for (var el = ev.target; el && el !== top; el = el.parentNode) {
+          var key = el.getAttribute && el.getAttribute("data-help");
+          if (key) { if (key !== shown) tell(key); return; }
+        }
+      }
+      if (helpBox) ["focusin", "click"].forEach(function (k) { top.addEventListener(k, on); });
+      return top;
+    }
+    // (label: an item's; one with no description of its own is its list's)
+    function fieldHelp(el, n, label) { return label && !n.help ? el : about(el, pathKey(n.path), { title: label || n.label, path: n.path, help: n.help, field: n }); }
     function btn(label, onclick, title) { return ro ? null : h("button", { type: "button", class: "btn sm ghost", title: title, onclick: onclick, text: label }); }
     function fits(v) { var d = v["x-ndim"]; return !ndim || !Array.isArray(d) || d.indexOf(ndim) >= 0; }
     function hint(v) { var d = v["x-ndim"]; return ndimNames && Array.isArray(d) && d.length === 1 && ndimNames[String(d[0])] ? " (" + ndimNames[String(d[0])] + ")" : ""; }
@@ -536,19 +636,26 @@
     function control(n, id, err, edit) {
       var dis = ro || n.kind === "const";
       var onIn = function (ev) {
-        var c = ev.target, key = pathKey(n.path), next;
+        var c = ev.target, key = pathKey(n.path), had = key in bad, next;
         try { next = readBack(n, c.value, getAt(original, n.path)); delete bad[key]; } catch (e) { bad[key] = { text: c.value, msg: "not JSON: " + e.message }; }
-        if (bad[key]) { c.setAttribute("aria-invalid", "true"); err.textContent = bad[key].msg; return; }
+        if (n.entry && !bad[key] && c.value === "" && (next === undefined || next === null)) {
+          next = emptied(n);
+          if (next === undefined) bad[key] = { text: "", msg: "this entry is empty: type a value or remove it" };
+        }
+        remark();
+        if (bad[key]) { c.setAttribute("aria-invalid", "true"); err.textContent = bad[key].msg; if (!had) heard(); return; }
         c.setAttribute("aria-invalid", "false"); err.textContent = "";
         if (!equal(getAt(doc, n.path), next)) update((edit || setAt)(doc, n.path, next));
-        if (c.parentNode && c.parentNode.setAttribute) c.parentNode.setAttribute("data-changed", String(changed(n.path)));
+        else if (had) heard();
+        mark(c.parentNode, n.path);
       };
       if (n.kind === "enum" || n.kind === "boolean") {
         var choices = n.kind === "boolean" ? ["true", "false"] : n.options.map(String);
         if (!n.required || n.value === undefined) choices = [""].concat(choices);
-        return h("select", { id: id, disabled: dis, onchange: onIn }, choices.map(function (o) { return h("option", { value: o, selected: String(n.value ?? "") === o, text: o === "" ? unsetText(n) : o }); }));
+        var shows = bad[pathKey(n.path)] ? bad[pathKey(n.path)].text : String(n.value ?? "");
+        return h("select", { id: id, disabled: dis, onchange: onIn }, choices.map(function (o) { return h("option", { value: o, selected: shows === o, text: o === "" ? unsetText(n) : o }); }));
       }
-      // unparsed text survives a redraw, so the field still shows what its error is about
+      // invalid text survives a redraw, so the field still shows what its error is about
       var text = bad[pathKey(n.path)] ? bad[pathKey(n.path)].text : n.kind === "const" ? String(n.constValue) : display(n.kind, n.value);
       if (n.kind === "json" || (n.kind === "string" && (text.length > 60 || /description|expression/.test(String(n.key))))) {
         return h("textarea", { id: id, rows: n.kind === "json" ? Math.min(8, text.split("\n").length + 1) : 2, spellcheck: "false", disabled: dis, oninput: onIn, text: text });
@@ -567,15 +674,16 @@
         words = h("datalist", { id: id + "-words" }, n.schema["x-suggest"].map(function (w) { return h("option", { value: w }); }));
       }
       tools = (tools || []).filter(Boolean);
-      return h("div", { class: "field", "data-path": key, "data-changed": String(changed(n.path)) }, [
+      return fieldHelp(h("div", { class: "field", "data-path": key, "data-changed": String(changed(n.path)) }, [
         h("label", { for: id }, [document.createTextNode(label || n.label), n.required ? h("span", { class: "req", text: "*" }) : null, tierMark(n)]),
-        c, words, err, n.help ? h("span", { class: "hint", text: n.help }) : null, tools.length ? h("div", { class: "row" }, tools) : null,
-      ]);
+        c, words, err, described(n.help, [c], "span", "hint", n.kind === "const"), tools.length ? h("div", { class: "row" }, tools) : null,
+      ]), n, label);
     }
     // A fixed-length tuple (a low / high pair): its members side by side in one field. A member's edit fills the
     // tuple to its length first (an emptied member is null, never a shorter tuple); a tuple of its own (not a list's
     // item) emptied of every member goes back to its stored state when that was absent or null, and to null when it
-    // was a value and the tuple is nullable (an optional pair unset by emptying it), absent when it is optional. prep(doc): the document made
+    // was a value and the tuple is nullable (an optional pair unset by emptying it), absent when it is optional (a
+    // map's entry never is: null when nullable, else its members open, as a list's). prep(doc): the document made
     // ready first (a fixed-row list padded to its rows).
     // Its errors share one .err slot after the pair: the tuple's own (a member short, low above high) and each
     // member's. A member is aria-invalid while it or the tuple is in error, so the slot shows (kit.css shows an
@@ -593,9 +701,9 @@
         var t = getAt(d, n.path), full = Array.isArray(t) ? t.slice() : [];
         while (full.length < size) full.push(null);  // a member not typed yet is open, never a made-up number
         full[p[p.length - 1]] = v === undefined ? null : v;
-        if (typeof n.key !== "number" && full.every(function (x) { return x === null || x === undefined; })) {
+        if (typeof n.key !== "number" && (!n.entry || n.nullable) && full.every(function (x) { return x === null || x === undefined; })) {
           var stored = getAt(original, n.path);
-          if (!Array.isArray(stored)) return stored === undefined ? removeAt(d, n.path) : setAt(d, n.path, stored);
+          if (!n.entry && !Array.isArray(stored)) return stored === undefined ? removeAt(d, n.path) : setAt(d, n.path, stored);
           if (n.nullable) return setAt(d, n.path, null);
           if (!n.required) return removeAt(d, n.path);  // an optional pair with a default: back to it, as an emptied word is
         }
@@ -613,20 +721,20 @@
       });
       show();
       tools = (tools || []).filter(Boolean);
-      return h("div", { class: "field", "data-path": key, "data-changed": String(changed(n.path)) }, [
+      return fieldHelp(h("div", { class: "field", "data-path": key, "data-changed": String(changed(n.path)) }, [
         h("label", { for: first }, [document.createTextNode(label || n.label), n.required ? h("span", { class: "req", text: "*" }) : null, tierMark(n)]),
-        h("div", { class: "pair" }, inputs), err, n.help ? h("span", { class: "hint", text: n.help }) : null,
+        h("div", { class: "pair" }, inputs), err, described(n.help, inputs),
         tools.length ? h("div", { class: "row" }, tools) : null,
-      ]);
+      ]), n, label);
     }
     function fold(n, body, tools) {
+      var summary = h("summary", { class: "eyebrow" }, [document.createTextNode(n.label + (n.items && n.kind !== "tuple" ? " (" + n.items.length + ")" : "")), tierMark(n), badMark([pathKey(n.path)])]);
       var key = pathKey(n.path), d = h("details", { class: "fold", open: isOpen(key, true) || errUnder(key), "data-path": key, "data-changed": String(changed(n.path)) }, [
-        h("summary", { class: "eyebrow" }, [document.createTextNode(n.label + (n.items && n.kind !== "tuple" ? " (" + n.items.length + ")" : "")), tierMark(n)]),
-        n.help ? h("p", { class: "hint dim", text: n.help }) : null, banner(errors[key]),
+        summary, described(n.help, [summary], "p", "hint dim"), banner(errors[key]),
         tools && tools.filter(Boolean).length ? h("div", { class: "row" }, tools.filter(Boolean)) : null, body,
       ]);
       d.addEventListener("toggle", function () { opened[key] = !!d.open; });
-      return d;
+      return fieldHelp(d, n);
     }
     function group(kids) {
       var simple = kids.filter(function (k) { return !k.complex; }), complex = kids.filter(function (k) { return k.complex; });
@@ -640,7 +748,10 @@
         if (!keyIn.value) return;
         var next = addItem(doc, n.path, n.itemSchema, root, keyIn.value);
         if (next === doc) { keyIn.setAttribute("aria-invalid", "true"); keyIn.setAttribute("title", "that key exists"); return; }
-        update(next, n.path);
+        var at = n.path.concat([keyIn.value]);
+        opened[pathKey(at)] = true;
+        update(next, true);
+        focusAt(at);
       })];
     }
     // A union's choice: the variants that fit the document's frames (`x-ndim`; the chosen one always), each named
@@ -652,9 +763,11 @@
       if (n.unknown) options.push(h("option", { value: n.choice.tag, selected: true, text: n.choice.tag + " (unknown)" }));
       return h("select", { id: id, class: aria ? "btn sm" : undefined, disabled: ro, "aria-label": aria, onchange: function (ev) { update(choose(doc, n.path, n.schema, ev.target.value, root), n.path); } }, options);
     }
+    // The chosen variant's description, for its choice alone while helpBox shows it (the body draws it otherwise).
+    function variantHint(n, sel) { return helpBox && n.variant ? described(plain(n.variant.description), [sel]) : null; }
     function unknownBanner(n) { return n.unknown ? banner("Unknown " + (n.choice.prop || "variant") + " \"" + n.choice.tag + "\": pick a registered one (its keys are kept below as written).") : null; }
-    // mode: undefined (a fold of its own), "bare" (its contents only: a section holds it), "item" (a list item's
-    // panel: a union's choice goes to the panel's header, returned as `chooser`).
+    // mode: undefined (a fold of its own), "bare" (its contents only: a section holds it), "item" (the body of an
+    // item's panel, whose header holds a union's choice).
     function draw1(n, mode) {
       var complex = COMPLEX.indexOf(n.kind) >= 0;
       var remove = n.extra ? btn("Remove", function () { update(removeAt(doc, n.path), n.path); }) : null;
@@ -667,44 +780,80 @@
       if (!complex) return { el: scalar(n, [remove]) };
       // an absent list or map that is not nullable is drawn empty, its adder ready (adding writes it)
       if (n.unset && !n.nullable && n.value === undefined && (n.kind === "array" || n.kind === "map")) {
-        return { complex: true, el: drawList(Object.assign({}, n, { unset: false, items: [], itemSchema: n.kind === "array" ? n.schema.items || {} : extraSchema(n.schema) }), mode, [remove]) };
+        return listEntry(Object.assign({}, n, { unset: false, items: [], itemSchema: n.kind === "array" ? n.schema.items || {} : extraSchema(n.schema) }), mode, [remove]);
       }
       // an unset sub-document is one line, its Set beside its name
       if (n.unset) {
-        var set = btn("Set", function () { update(setAt(doc, n.path, defaultFor(Object.assign({}, n.schema, { default: undefined }), root)), n.path); });
-        return { el: h("div", { class: "field", "data-path": pathKey(n.path), "data-changed": String(changed(n.path)) }, [
+        var set = btn("Set", function () {
+          opened[pathKey(n.path)] = true;
+          update(setAt(doc, n.path, defaultFor(Object.assign({}, n.schema, { default: undefined }), root)), n.path);
+          focusAt(n.path);
+        });
+        return { el: fieldHelp(h("div", { class: "field", "data-path": pathKey(n.path), "data-changed": String(changed(n.path)) }, [
           h("label", {}, [document.createTextNode(n.label), tierMark(n)]), h("div", { class: "row" }, [set || h("span", { class: "dim", text: "(not set)" }), remove]),
-          banner(errors[pathKey(n.path)]), n.help ? h("span", { class: "hint", text: n.help }) : null]) };
+          banner(errors[pathKey(n.path)]), described(n.help, [set])]), n) };
       }
       // a list's or a map's item goes by its Remove, never a Clear; a section's own field keeps its default
       var item = mode === "item" || mode === "bare" || typeof n.key === "number";
       var clear = !item && n.value !== undefined && (n.nullable || (!n.required && !n.extra && n.path.length)) ? btn("Clear", function () { update(n.nullable ? setAt(doc, n.path, null) : removeAt(doc, n.path), n.path); }) : null;
       if (n.kind === "object" || n.kind === "union") {
         if (!n.path.length && sections) return { complex: true, el: drawSections(n) };
-        var kids = n.children.map(function (c) { return draw1(c); }), sel = null, help = [];
+        var kids = n.children.map(function (c) { return draw1(c); }), help = [];
         if (n.choice) {
-          var cid = "gf-" + (++ids);
-          sel = chooser(n, cid, mode === "item" ? humanize(n.choice.prop || "variant") : undefined);
-          help = [unknownBanner(n)].concat(variantHelp(n.variant)).filter(Boolean);
-          if (mode !== "item") kids.unshift({ el: h("div", { class: "field" }, [h("label", { for: cid, text: n.choice.prop ? humanize(n.choice.prop) : "Variant" }), sel]) });
+          help = [unknownBanner(n)].concat(helpBox ? [] : variantHelp(n.variant)).filter(Boolean);
+          if (mode !== "item") {
+            var cid = "gf-" + (++ids), sel = chooser(n, cid), name = n.choice.prop ? humanize(n.choice.prop) : "Variant";
+            kids.unshift({ el: about(h("div", { class: "field" }, [h("label", { for: cid, text: name }), sel, variantHint(n, sel)]), pathKey(n.path) + "|choice", { title: name + ": " + n.choice.tag, path: n.path, help: mode === "bare" ? n.help : "", variant: n.variant }) });
+          }
         }
         var tools = [clear, remove].concat(n.itemSchema && Object.keys(n.itemSchema).length ? keyAdder(n) : []).filter(Boolean);
         var toolRow = tools.length ? h("div", { class: "row" }, tools) : null;
-        if (mode === "item") return { complex: true, chooser: sel, el: h("div", { class: "group" }, help.concat([toolRow, group(kids)])) };
+        if (mode === "item") return { complex: true, el: h("div", { class: "group" }, help.concat([toolRow, group(kids)])) };
         // a choice's own help sits under the choice
         var body = h("div", { class: "group" }, [n.choice ? group(kids.slice(0, 1)) : null].concat(n.choice ? help : [], [group(n.choice ? kids.slice(1) : kids)]));
         if (!n.path.length || mode === "bare") return { complex: true, el: h("div", { class: "group" }, [mode === "bare" ? banner(errors[pathKey(n.path)]) : null, toolRow, body]) };
         return { complex: true, el: fold(n, body, tools) };
       }
-      return { complex: true, el: drawList(n, mode, [clear, remove]) };
+      return listEntry(n, mode, [clear, remove]);
     }
-    // An array or a map: one panel per item, its tools in the panel's header; a union item folds to its gist, its
-    // choice in the header. An item that is one value (a number, a word, a pair) is a field, not a panel. A list
+    // A list or map among its object's fields: an empty one below the top level is an entry of the grid, not a fold
+    // (one with a fixed row per axis is never empty).
+    function listEntry(n, mode, outer) {
+      var small = !mode && n.path.length > 1 && !n.items.length && !(n.kind === "array" && axesOf(n, ndim));
+      return { complex: !small, el: drawList(n, mode, outer, small) };
+    }
+    // One item's panel, folded to its header: {el, show(open, t)}, show null for an unset item (its Set is all there
+    // is). The body is drawn when first opened, from the document as it then stands (t: its tree, when at hand); a
+    // caller of show refreshes the gists.
+    function itemPanel(it, title, tools) {
+      var ik = pathKey(it.path), body = h("div", { class: "body", hidden: !it.unset }), drawn = false, toggle = null, head;
+      function fill(n) { drawn = true; [banner(errors[ik]), draw1(n, "item").el].forEach(function (c) { if (c) body.appendChild(c); }); }
+      function show(open, t) {
+        opened[ik] = open;
+        if (open && !drawn) fill(find(t || tree(schema, doc), it.path));
+        if (open) body.removeAttribute("hidden"); else body.setAttribute("hidden", "");
+        toggle.textContent = open ? "▾" : "▸"; toggle.setAttribute("aria-expanded", String(open));
+      }
+      var name = h("span", { class: "eyebrow", text: title });
+      if (it.unset) { fill(it); head = [name]; }
+      else {
+        toggle = h("button", { type: "button", class: "btn sm ghost", "aria-expanded": "false", "aria-label": title + " fields", title: "show or hide its fields", text: "▸" });
+        var g = withGist("gist", function (t) { return gist(find(t, it.path), ndim, true); });
+        [toggle, name, g].forEach(function (x) { x.addEventListener("click", function () { show(!opened[ik]); refresh(); remark(); }); });
+        var sel = it.choice ? chooser(it, "gf-" + (++ids), humanize(it.choice.prop || "variant")) : null;
+        head = [toggle, name, badMark([ik]), sel, sel ? variantHint(it, sel) : null, g];
+        if (isOpen(ik, false) || errUnder(ik)) { fill(it); show(true); }  // it: from the tree this draw is of
+      }
+      var el = h("div", { class: "panel", "data-path": ik, "data-changed": String(changed(it.path)) }, [h("header", { class: "item" }, head.concat(tools)), body]);
+      if (it.help || it.variant) about(el, ik, { title: title + (it.choice ? " · " + it.choice.tag : ""), path: it.path, help: it.help, variant: it.variant });
+      return { el: el, show: it.unset ? null : show };
+    }
+    // An array or a map: one panel per item, folded, its tools in the panel's header. An item that is one value (a number, a word, a pair) is a field, not a panel. A list
     // with axis names for the document's frames (`x-axes`) is one fixed row per axis while it holds none or one
     // per axis.
-    function drawList(n, mode, outer) {
+    function drawList(n, mode, outer, small) {
       var isList = n.kind === "array", key = pathKey(n.path), names = isList ? axesOf(n, ndim) : null, len = (n.items || []).length;
-      var rows, addTools = [];
+      var rows, addTools = [], shows = [];
       // (an item that is not one value, an over-long pair, is drawn as a list item with its own tools)
       if (names && (len === 0 || len === names.length) && (n.items || []).every(function (it) { return COMPLEX.indexOf(it.kind) < 0; })) {
         var pad = function (d) {
@@ -714,34 +863,22 @@
           return setAt(d, n.path, full);
         };
         rows = names.map(function (nm, i) {
-          var it = n.items[i] || node(n.itemSchema, undefined, n.path.concat([i]), { root: root });
+          var it = n.items[i] || node(n.itemSchema, undefined, n.path.concat([i]), { root: root, entry: true });
           return it.kind === "tuple" ? tupleField(it, [], nm, pad) : scalar(it, [], nm, function (d, p, v) { return setAt(pad(d), p, v); });
         });
       } else {
         var min = n.schema.minItems, max = n.schema.maxItems;
         rows = n.items.map(function (it, i) {
-          var last = n.items.length - 1, ik = pathKey(it.path);
-          var tools = [isList && i > 0 ? btn("Up", function () { reopen(n.path, function (j) { return j === i ? i - 1 : j === i - 1 ? i : j; }); update(moveItem(doc, it.path, -1), n.path); }, "move up") : null,
-            isList && i < last ? btn("Down", function () { reopen(n.path, function (j) { return j === i ? i + 1 : j === i + 1 ? i : j; }); update(moveItem(doc, it.path, +1), n.path); }, "move down") : null,
-            btn("Remove", function () { if (isList) reopen(n.path, function (j) { return j === i ? null : j > i ? j - 1 : j; }); update(removeAt(doc, it.path), n.path); })];
+          var last = n.items.length - 1;
+          var tools = [isList && i > 0 ? btn("Up", function () { follow(n.path, function (j) { return j === i ? i - 1 : j === i - 1 ? i : j; }); update(moveItem(doc, it.path, -1), true); }, "move up") : null,
+            isList && i < last ? btn("Down", function () { follow(n.path, function (j) { return j === i ? i + 1 : j === i + 1 ? i : j; }); update(moveItem(doc, it.path, +1), true); }, "move down") : null,
+            btn("Remove", function () { if (isList) follow(n.path, function (j) { return j === i ? null : j > i ? j - 1 : j; }); update(removeAt(doc, it.path), isList ? true : it.path); })];
           if (isList && min !== undefined && n.items.length <= min && tools[2]) tools[2].setAttribute("disabled", "");
           var title = isList ? "#" + (i + 1) : String(it.key);
           if (COMPLEX.indexOf(it.kind) < 0) return it.kind === "tuple" ? tupleField(it, tools, title) : scalar(it, tools, title);
-          var foldable = it.kind === "union" && !it.unset, open = !foldable || isOpen(ik, false) || errUnder(ik);
-          var inner = draw1(it, "item"), body = h("div", { class: "body", hidden: !open }, [banner(errors[ik]), inner.el]), head;
-          if (foldable) {
-            var toggle = h("button", { type: "button", class: "btn sm ghost", "aria-expanded": String(open), title: "show or hide its fields", text: open ? "▾" : "▸" });
-            var shut = !open, flip = function () {
-              shut = !shut; opened[ik] = !shut;
-              if (shut) body.setAttribute("hidden", ""); else body.removeAttribute("hidden");
-              toggle.textContent = shut ? "▸" : "▾"; toggle.setAttribute("aria-expanded", String(!shut));
-            };
-            toggle.addEventListener("click", flip);
-            var g = withGist("gist", function (t) { return gist(find(t, it.path), ndim, true); });
-            g.addEventListener("click", flip);
-            head = [toggle, h("span", { class: "eyebrow", text: title }), inner.chooser, g];
-          } else head = [h("span", { class: "eyebrow", text: title + (it.choice ? " · " + it.choice.tag : "") }), inner.chooser || null];
-          return h("div", { class: "panel", "data-path": ik, "data-changed": String(changed(it.path)) }, [h("header", { class: foldable ? "item" : undefined }, head.concat(tools)), body]);
+          var panel = itemPanel(it, title, tools);
+          if (panel.show) shows.push(panel.show);
+          return panel.el;
         });
         if (isList && !ro && !(max !== undefined && len >= max)) {
           var vs = variants(unwrap(n.itemSchema, root).schema, root);
@@ -753,18 +890,32 @@
               if (!v) return;
               var next = addItem(doc, n.path, n.itemSchema, root), at = n.path.concat([(getAt(next, n.path) || []).length - 1]);
               opened[pathKey(at)] = true;
-              update(choose(next, at, n.itemSchema, v.tag, root), n.path);
+              update(choose(next, at, n.itemSchema, v.tag, root), true);
+              focusAt(at);
             } }, [h("option", { value: "", selected: true, text: "Add " + noun + "…" })].concat(vs.list.filter(function (v) { return fits(v.schema); }).map(function (v) {
               return h("option", { value: v.tag, title: plain(v.schema.description) || undefined, text: v.tag + hint(v.schema) });
             })));
             addTools = [add];
-          } else addTools = [btn("Add", function () { opened[pathKey(n.path.concat([len]))] = true; update(addItem(doc, n.path, n.itemSchema, root), n.path); })];
+          } else addTools = [btn("Add", function () { var at = n.path.concat([len]); opened[pathKey(at)] = true; update(addItem(doc, n.path, n.itemSchema, root), true); focusAt(at); })];
         }
         if (!isList) addTools = keyAdder(n);
       }
-      var tools = addTools.concat(outer).filter(Boolean);
-      if (mode === "bare") return h("div", { class: "group" }, [banner(errors[key]), h("div", { class: "group" }, rows), tools.length ? h("div", { class: "row" }, tools) : null]);
-      return fold(n, h("div", { class: "group" }, rows), tools);
+      if (small) {
+        addTools = addTools.filter(Boolean); outer = outer.filter(Boolean);
+        return fieldHelp(h("div", { class: "field", role: "group", "aria-label": n.label, "data-path": key, "data-changed": String(changed(n.path)) }, [
+          h("label", {}, [document.createTextNode(n.label), tierMark(n)]),
+          h("div", { class: "row adder" }, addTools.length ? addTools : [h("span", { class: "dim", text: "(none)" })]), outer.length ? h("div", { class: "row" }, outer) : null,
+          banner(errors[key]), described(n.help, addTools.map(function (t) { return t.tagName === "SPAN" ? t.firstChild : t; }))]), n);
+      }
+      var tools = addTools.concat(outer).filter(Boolean), every = [];
+      if (shows.length > ITEMS_FEW) {
+        every = [h("span", { class: "spacer" })].concat([["Expand all", true], ["Collapse all", false]].map(function (b) {
+          return h("button", { type: "button", class: "btn sm ghost", text: b[0], onclick: function () { var t = tree(schema, doc); shows.forEach(function (show) { show(b[1], t); }); refresh(t); remark(); } });
+        }));
+      }
+      // (an item that is itself a list: its panel holds the title and the error)
+      if (mode) return h("div", { class: "group" }, [mode === "bare" ? banner(errors[key]) : null, every.length ? h("div", { class: "row" }, every) : null, h("div", { class: "group" }, rows), tools.length ? h("div", { class: "row" }, tools) : null]);
+      return fold(n, h("div", { class: "group" }, rows), tools.concat(every));
     }
     // The root laid out as sections: each a fold titled with a gist of what is in it, closed until asked for.
     function drawSections(n) {
@@ -776,24 +927,25 @@
         keys.forEach(function (k) { used[k] = true; });
         var adv = sec.advanced ? (sec.advanced.keys || []).filter(function (k) { return keys.indexOf(k) >= 0; }) : [];
         var key = "§" + sec.title, one = keys.length === 1 ? byKey[keys[0]] : null;
-        var body = [sec.help ? h("p", { class: "hint dim", text: sec.help }) : null];
+        var summary = h("summary", {}, [h("span", { class: "eyebrow", text: sec.title }), badMark(keys), withGist("gist", function (t) { return sectionGist(t, keys, ndim, Array.isArray(sec.gist) ? sec.gist : null); })]);
+        var body = [described(sec.help, [summary], "p", "hint dim")];
         if (one && COMPLEX.indexOf(one.kind) >= 0 && !one.unset) body.push(draw1(one, "bare").el);
         else {
           body.push(group(keys.filter(function (k) { return adv.indexOf(k) < 0; }).map(function (k) { return draw1(byKey[k]); })));
           if (sec.note) body.push(withGist("dim mono", function () { return note(sec.note, doc); }));
           if (adv.length) {
             var ak = key + ".advanced", set = adv.some(function (k) { var v = byKey[k].value; return v !== undefined && v !== null && v !== ""; });
-            var ad = h("details", { class: "fold", open: isOpen(ak, set) || adv.some(errUnder) }, [h("summary", { class: "eyebrow", text: sec.advanced.title }),
-              sec.advanced.help ? h("p", { class: "hint dim", text: sec.advanced.help }) : null, group(adv.map(function (k) { return draw1(byKey[k]); }))]);
+            var as = h("summary", { class: "eyebrow" }, [document.createTextNode(sec.advanced.title), badMark(adv)]);
+            var ad = h("details", { class: "fold", open: isOpen(ak, set) || adv.some(errUnder) }, [as, described(sec.advanced.help, [as], "p", "hint dim"), group(adv.map(function (k) { return draw1(byKey[k]); }))]);
             ad.addEventListener("toggle", function () { opened[ak] = !!ad.open; });
-            body.push(ad);
+            body.push(about(ad, ak, { title: sec.advanced.title, path: [], help: sec.advanced.help }));
           }
         }
         var d = h("details", { class: "fold section", "data-section": sec.title, open: isOpen(key, !!sec.open) || keys.some(errUnder) }, [
-          h("summary", {}, [h("span", { class: "eyebrow", text: sec.title }), withGist("gist", function (t) { return sectionGist(t, keys, ndim, Array.isArray(sec.gist) ? sec.gist : null); })]),
+          summary,
         ].concat(body));
         d.addEventListener("toggle", function () { opened[key] = !!d.open; });
-        out.push(d);
+        out.push(about(d, key, { title: sec.title, path: [], help: sec.help || (one && one.help) }));
       });
       var rest = n.children.filter(function (c) { return !used[c.key]; }).map(function (c) { return draw1(c); });
       if (rest.length) out.push(group(rest));
@@ -801,10 +953,13 @@
     }
     function draw() {
       while (host.firstChild) host.removeChild(host.firstChild);
-      gists = []; ndim = ndimOf(schema, doc);
+      var t = tree(schema, doc);  // the one tree of this draw
+      gists = []; marks = []; ndim = ndimOf(schema, doc);
       [banner(schema["x-form-note"], "stale"), banner(errors[""])].forEach(function (b) { if (b) host.appendChild(b); });
-      host.appendChild(draw1(tree(schema, doc)).el);
-      refresh();
+      helps = {};
+      host.appendChild(listen(draw1(t).el));
+      if (helpBox) tell(shown, t);
+      refresh(t); remark();
     }
     draw();
     return {

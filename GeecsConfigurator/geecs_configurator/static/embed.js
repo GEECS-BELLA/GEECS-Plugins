@@ -84,6 +84,13 @@
     };
   }
 
+  // The form's fields that hold no value (unparsed text, an emptied entry), as a banner, or null: the document keeps
+  // their last good value, so it is not what the form shows and is never saved, checked or copied.
+  function unread(form) { var bad = form.invalid(); return bad.length ? banner("No value to use in " + bad.join(", ") + ": fix what is marked there first.", "error") : null; }
+  // Whether *form*, whose document is now *value*, holds an edit made after *sent* went. A field that holds no value
+  // is one: the document keeps its last value, and nothing is sent while a field is marked.
+  function editedSince(form, value, sent) { return form.invalid().length > 0 || JSON.stringify(value) !== JSON.stringify(sent); }
+
   // ---- the one save flow -------------------------------------------------------------------------
   //
   // saveFlow(o) -> save(checked). The configurator's page and the embedded drawer both save
@@ -163,7 +170,8 @@
     function save(checked, said) {
       var who = o.operator(), lead = (said || []).filter(Boolean);
       if (!who) { show([banner("Type your name first (the operator field): it is the git author.", "error")]); if (o.noOperator) o.noOperator(); return; }
-      if (o.form().invalid().length) { show([banner("A field does not parse: " + o.form().invalid().join(", "), "error")]); return; }
+      var no = unread(o.form());
+      if (no) { show([no]); return; }
       if (!checked && o.dryRun() !== "none") { dryRunFirst(); return; }
       o.button.disabled = true;
       show(lead.concat([el("p", { class: "dim" }, "Saving…")]));
@@ -173,7 +181,7 @@
         o.button.disabled = false;
         var b = r.body || {}, d = b.detail;
         if (r.status === 200) {
-          var later = JSON.stringify(o.value()) !== JSON.stringify(doc);  // edited while it was on its way
+          var later = editedSince(o.form(), o.value(), doc);  // edited while it was on its way
           o.saved(b, doc);
           var head = b.outcome === "committed" ? "Committed " + (b.commit || "").slice(0, 10) + " to main as " + b.author + "."
             : b.outcome === "proposed" ? "Proposed for the maintainer's review on " + b.branch + "." : "Nothing to do: the stored document already says this.";
@@ -265,7 +273,7 @@
   // copyFlow(o) -> copy(name). Saves the document as it stands in the form under a new name in the same
   // folder: a new file, never over one (the save route's create: its dry run, its tier, its stem rule). A
   // document whose `name` is its stem gets the new one; a recipe gets the new name as its `output_name` too,
-  // so the copy writes its own columns and folders. o: call, kind, query(), docId(), value(), operator(),
+  // so the copy writes its own columns and folders. o: call, kind, query(), docId(), form(), value(), operator(),
   // noOperator?, status, copied(newId, answer).
   function copyFlow(o) {
     function show(kids) { fill(o.status, kids); }
@@ -274,6 +282,8 @@
       var who = o.operator();
       if (!who) { show([banner("Type your name first (the operator field): it is the git author.", "error")]); if (o.noOperator) o.noOperator(); return null; }
       if (!NAME.test(name)) { show([banner("A new name is letters, digits, _ . -", "error")]); return null; }
+      var no = unread(o.form());
+      if (no) { show([no]); return null; }
       var parts = o.docId().split("/"), stem = parts.pop().replace(/\.ya?ml$/i, ""), newId = parts.concat([name + ".yaml"]).join("/");
       var doc = JSON.parse(JSON.stringify(o.value()));
       if (doc.name === stem) doc.name = name;
@@ -388,20 +398,23 @@
     function operator() { var o = typeof opts.operator === "function" ? opts.operator() : opts.operator; return String(o || "").trim(); }
     function value() { return form ? merge(stored, form.value(), fields) : null; }
     // Whether the form holds an edit made after `sent` (a write's document) went: a write's answer never replaces it.
-    function edited_since(sent) { return !!form && JSON.stringify(value()) !== JSON.stringify(sent); }
+    function edited_since(sent) { return !!form && editedSince(form, value(), sent); }
     // A preview shows the draft it was drawn from, or says it does not: an older request's answer is
     // dropped (the latest Preview wins, whatever order they resolve in), and an edit after it marks it stale.
     var previews = 0, drawn = null;  // drawn: the draft the shown preview is of
     var pictured = false, staleNote = null;  // pictured: a preview's picture is in the box (kept while the next renders)
     function note(text) {
-      if (staleNote && previewBox.children && Array.prototype.indexOf.call(previewBox.children, staleNote) >= 0) previewBox.removeChild(staleNote);
+      if (staleNote && previewBox.children && Array.prototype.indexOf.call(previewBox.children, staleNote) >= 0) {
+        if (staleNote.textContent === text) return;  // said already: never redrawn at each keystroke
+        previewBox.removeChild(staleNote);
+      }
       staleNote = banner(text, "stale");
       previewBox.setAttribute("data-stale", "true");
       previewBox.insertBefore(staleNote, previewBox.firstChild);
     }
     var STALE = "This preview is of an earlier edit: ";
     function markStale() {
-      if (drawn === null || previewBox.getAttribute("data-stale") === "true") return;
+      if (drawn === null) return;
       note(STALE + (live ? "redrawing…" : "press Preview again."));
     }
     function upToDate() {  // the form is back at the draft shown: the picture is of it
@@ -421,7 +434,7 @@
         if (!live || !open_() || !form) return;
         if (drawn !== null && JSON.stringify(value()) === drawn) return;  // back at the draft shown while it waited
         if (d.getAttribute("data-open") !== "true") { if (pictured && drawn !== null) note(STALE + "press Preview again."); return; }
-        if (form.invalid().length) { if (pictured) note(STALE + "a field does not parse."); return; }
+        if (held()) return;
         if (rendering) { waiting = true; return; }
         preview();
       }, LIVE_MS);
@@ -430,13 +443,21 @@
       rendering = false;
       if (waiting) { waiting = false; if (live) liveSoon(); }
     }
+    // A field holds no value: the document is not what the form shows, so nothing is drawn and the picture says so.
+    function held() {
+      if (!form.invalid().length) return false;
+      if (pictured) note(STALE + "a field holds no value.");
+      return true;
+    }
     function edited() {
+      if (held()) return;
       var changed = JSON.stringify(value()) !== drawn;  // never a redraw of the draft already shown
       if (drawn !== null && changed) markStale();
       if (drawn !== null && !changed) { upToDate(); if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; } }
       if (live && changed) liveSoon();
     }
     function preview() {
+      if (held()) return;
       var draft = value(), of = JSON.stringify(draft);
       var got = opts.preview(draft);
       if (!got || typeof got.then !== "function") return;  // a host that draws by itself: nothing to wait for or drop
@@ -483,9 +504,11 @@
       schema = got[0].body; stored = got[1].body.document; etag = got[1].body.etag;
       info = (got[2].body || []).filter(function (k) { return k.kind === opts.kind; })[0] || { dry_run: "none" };
       titleEl.textContent = opts.kind + " · " + docId + (isNew ? " (new)" : "");
+      // the descriptions: the focused field's alone, in a strip at the drawer's foot
+      var helpFoot = el("div", { class: "form-help foot", role: "region", "aria-label": "help for the focused field", tabindex: "0" });
       var formHost = el("div", { class: "group" }), readOnly = !!got[1].body.read_only, start = filled(stored, opts.edits, opts.running);
       var filledIn = start.said.length ? banner("Filled in, not saved yet: " + start.said.join("; ") + ".") : opts.edits ? banner("The stored document already says this.") : null;
-      form = GeecsForm.mount(formHost, { schema: limit(schema, fields), value: pick(start.document, fields), readOnly: readOnly, onChange: edited });
+      form = GeecsForm.mount(formHost, { schema: limit(schema, fields), value: pick(start.document, fields), readOnly: readOnly, onChange: edited, help: helpFoot });
       var tools = el("div", { class: "row end" }), saveBtn = null;
       if (opts.toolbar) tools.appendChild(opts.toolbar);
       if (!isNew) tools.appendChild(el("a", { class: "btn ghost", href: base + "/" + query + "&kind=" + encodeURIComponent(opts.kind) + "&id=" + encodeURIComponent(docId), target: "_blank", rel: "noopener" }, "Open in the configurator"));
@@ -494,7 +517,7 @@
         var seg = el("span", { class: "seg", role: "group", "aria-label": "preview" });
         var drawNow = el("button", { type: "button", title: "draw the unsaved document now" }, "Preview");
         var liveBtn = el("button", { type: "button", "aria-label": "live preview", "aria-pressed": String(live), title: "redraw the preview after each edit (remembered in this browser)" }, "live");
-        drawNow.addEventListener("click", preview);
+        drawNow.addEventListener("click", function () { var no = unread(form); if (no) fill(status, [no]); preview(); });
         liveBtn.addEventListener("click", function () {
           live = !live; liveRemember(live);
           liveBtn.setAttribute("aria-pressed", String(live));
@@ -542,7 +565,7 @@
         more = el("details", { class: "disc" });
         more.appendChild(el("summary", {}, info.blank ? "New, copy or delete" : "Copy or delete"));
         var row = more.appendChild(el("div", { class: "row" })), newName = el("input", { class: "btn sm", placeholder: "new name", "aria-label": "the copy's name" });
-        var ctx = { call: call, kind: opts.kind, query: function () { return query; }, docId: function () { return docId; }, value: value, etag: function () { return etag; }, operator: operator, status: status };  // prettier-ignore
+        var ctx = { call: call, kind: opts.kind, query: function () { return query; }, docId: function () { return docId; }, form: function () { return form; }, value: value, etag: function () { return etag; }, operator: operator, status: status };  // prettier-ignore
         // the host hears of every accepted copy and delete; the drawer follows only while it still shows this
         // document, and never over an edit made after the copy or the delete was asked (it stays, unsaved)
         var copySent = null, deleteSent = null;
@@ -578,7 +601,7 @@
       fresh = isNew ? banner("New: nothing is written until Save, which creates " + docId + " (its dry run, its tier, its name unique)." + (opts.source && opts.source !== "portal" ? " Drafted from " + opts.source + "." : ""), opts.source && opts.source !== "portal" ? "stale" : null) : null;
       fill(host, [fresh, readOnly ? banner("Read-only here: " + (got[1].body.path || docId) + " is not saved from this configurator.", "denied") : null,
         fields ? el("p", { class: "dim" }, "Showing " + fields.join(", ") + "; the rest of the document is kept as it is.") : null,
-        filledIn, tools, more, status, previewBox, formHost]);
+        filledIn, tools, more, status, previewBox, formHost, helpFoot]);
       if (opts.note) fill(status, [banner(opts.note)]);
     }).catch(function (e) {
       if (!open_()) return;  // another document was opened meanwhile
@@ -713,6 +736,8 @@
   out.saveFlow = saveFlow;
   out.deleteFlow = deleteFlow;
   out.copyFlow = copyFlow;
+  out.unread = unread;
+  out.editedSince = editedSince;
   out.named = named;
   out.caller = caller;
   out.limit = limit;

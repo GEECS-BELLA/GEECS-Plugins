@@ -74,6 +74,10 @@ const hold = { url: null, until: null };
   out.drawn = walk(drawer, (n) => n.attrs["data-path"] !== undefined).map((n) => n.attrs["data-path"]);
   const desc = walk(drawer, (n) => n.attrs["data-path"] === "description")[0];
   const box = walk(desc, (n) => ["INPUT", "TEXTAREA"].includes(n.tagName))[0];
+  const foot = walk(drawer, (n) => n.attrs.class === "form-help foot")[0], shownHints = walk(desc, (n) => n.attrs.class === "hint" && n.attrs.hidden === undefined).length;
+  let top = desc; while (!top.on.focusin) top = top.parentNode;
+  top.on.focusin({ target: box });
+  out.help = [foot === foot.parentNode.children[foot.parentNode.children.length - 1], shownHints, foot.children[0].children[0].textContent];
   box.value = "edited"; box.on.input({ target: box });
   button(drawer, "Save").on.click(); await settle();
   out.noOperator = [seen.filter((s) => s[0] !== "GET").length, drawer.textContent.includes("Type your name")];
@@ -220,6 +224,10 @@ def test_the_drawer_draws_only_the_fields_asked(ran: dict) -> None:
     assert ran["drawn"] == ["description"]
 
 
+def test_the_focused_fields_description_is_at_the_drawers_foot(ran: dict) -> None:
+    assert ran["help"] == [True, 0, "Description"]
+
+
 def test_no_save_without_the_hosts_operator(ran: dict) -> None:
     assert ran["noOperator"] == [0, True]
 
@@ -305,7 +313,11 @@ def test_the_configurators_page_saves_through_the_embeds_one_flow() -> None:
     static = Path(__file__).resolve().parents[1] / "geecs_configurator"
     page = (static / "static" / "configurator.js").read_text()
     assert "GeecsConfigurator.saveFlow(" in page and '"PUT"' not in page and "/api/dry-run/" not in page  # fmt: skip
+    # its descriptions go to the help panel, on every mount (a reload's and a delete's too)
+    mounts = page.count("GeecsForm.mount(")
+    assert mounts and page.count('{ help: $("#help"), ') == mounts
     home = (static / "templates" / "home.html").read_text()
+    assert 'id="help"' in home
     assert home.index("/static/embed.js") < home.index("/static/configurator.js")
 
 
