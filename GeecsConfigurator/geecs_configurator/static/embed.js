@@ -483,9 +483,11 @@
       schema = got[0].body; stored = got[1].body.document; etag = got[1].body.etag;
       info = (got[2].body || []).filter(function (k) { return k.kind === opts.kind; })[0] || { dry_run: "none" };
       titleEl.textContent = opts.kind + " · " + docId + (isNew ? " (new)" : "");
+      // the descriptions: the focused field's alone, in a strip at the drawer's foot
+      var helpFoot = el("div", { class: "form-help foot", role: "region", "aria-label": "help for the focused field", tabindex: "0" });
       var formHost = el("div", { class: "group" }), readOnly = !!got[1].body.read_only, start = filled(stored, opts.edits, opts.running);
       var filledIn = start.said.length ? banner("Filled in, not saved yet: " + start.said.join("; ") + ".") : opts.edits ? banner("The stored document already says this.") : null;
-      form = GeecsForm.mount(formHost, { schema: limit(schema, fields), value: pick(start.document, fields), readOnly: readOnly, onChange: edited });
+      form = GeecsForm.mount(formHost, { schema: limit(schema, fields), value: pick(start.document, fields), readOnly: readOnly, onChange: edited, help: helpFoot });
       var tools = el("div", { class: "row end" }), saveBtn = null;
       if (opts.toolbar) tools.appendChild(opts.toolbar);
       if (!isNew) tools.appendChild(el("a", { class: "btn ghost", href: base + "/" + query + "&kind=" + encodeURIComponent(opts.kind) + "&id=" + encodeURIComponent(docId), target: "_blank", rel: "noopener" }, "Open in the configurator"));
@@ -578,7 +580,7 @@
       fresh = isNew ? banner("New: nothing is written until Save, which creates " + docId + " (its dry run, its tier, its name unique)." + (opts.source && opts.source !== "portal" ? " Drafted from " + opts.source + "." : ""), opts.source && opts.source !== "portal" ? "stale" : null) : null;
       fill(host, [fresh, readOnly ? banner("Read-only here: " + (got[1].body.path || docId) + " is not saved from this configurator.", "denied") : null,
         fields ? el("p", { class: "dim" }, "Showing " + fields.join(", ") + "; the rest of the document is kept as it is.") : null,
-        filledIn, tools, more, status, previewBox, formHost]);
+        filledIn, tools, more, status, previewBox, formHost, helpFoot]);
       if (opts.note) fill(status, [banner(opts.note)]);
     }).catch(function (e) {
       if (!open_()) return;  // another document was opened meanwhile

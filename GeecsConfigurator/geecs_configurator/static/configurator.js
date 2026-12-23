@@ -112,7 +112,7 @@
       // a read-only kind, or a document another facility's box owns: no save row
       var saveRow = $(".save-row"); if (saveRow && readOnly) saveRow.hidden = true;
       $("#doc-path").textContent = got[1].path;
-      form = GeecsForm.mount($("#form"), { schema: schema, value: stored, readOnly: got[1].read_only, onChange: edited }); yamlSoon();
+      form = GeecsForm.mount($("#form"), { help: $("#help"), schema: schema, value: stored, readOnly: got[1].read_only, onChange: edited }); yamlSoon();
       if (got[1].errors.length) form.setErrors(got[1].errors);
       info = got[2].filter(function (k) { return k.kind === kind; })[0];
       var copyDelete = $("#copy-delete"); if (copyDelete) copyDelete.hidden = !!readOnly || !GeecsConfigurator.named(info);  // a folder of named files only
@@ -141,7 +141,7 @@
   if (!saveBtn) return;
   function remount(doc) {
     stored = doc.document; etag = doc.etag;
-    form = GeecsForm.mount($("#form"), { schema: schema, value: stored, readOnly: doc.read_only, onChange: edited }); yamlSoon();
+    form = GeecsForm.mount($("#form"), { help: $("#help"), schema: schema, value: stored, readOnly: doc.read_only, onChange: edited }); yamlSoon();
     drawTier();
   }
   function who() {
@@ -176,7 +176,7 @@
     if (b.outcome === "proposed") return;  // the file is still on main
     saveBtn.disabled = true; $("#copy-delete").hidden = true;
     var later = editedSince(deleteSent);  // the file is gone; an edit made since is kept in view (YAML exports it), never reset
-    form = GeecsForm.mount($("#form"), { schema: schema, value: later ? form.value() : stored, readOnly: true });
+    form = GeecsForm.mount($("#form"), { help: $("#help"), schema: schema, value: later ? form.value() : stored, readOnly: true });
     if (later) $("#result").appendChild(el("div", { class: "banner", "data-state": "stale" }, "You edited the form while it was deleted: those edits are still shown, unsaved (YAML exports them)."));
   } }));
   $("#copy").addEventListener("click", function () { copySent = form.value(); copy($("#copy-name").value); });

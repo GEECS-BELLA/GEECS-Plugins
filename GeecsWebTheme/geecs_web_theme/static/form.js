@@ -20,6 +20,11 @@
  *   add / remove / reorder, and adding an existing key is refused; keys an open object does not declare are
  *   drawn as key / value rows, never hidden. Enums are selects, booleans a true/false select; a field's
  *   description is its help, `required` marks it, `schema_version` is never drawn (tools own it).
+ * - A description is drawn under its field; with mount's option `help` (an element of the page's), it is drawn
+ *   there instead, for the field, item, list or section last focused or clicked: its name, its path, whether it is
+ *   required, its tier (the strictest on its path), its default and its description. An item with no description
+ *   of its own is its list's. Errors and marks stay at the field, and either way a control's description is tied to
+ *   it (aria-describedby).
  * - Untouched text is the stored value: a field whose text is put back to what it showed holds the stored
  *   value exactly (a "4.0" word never becomes the number 4); an emptied optional or nullable field returns to
  *   the stored state (null stays null, absent stays absent).
@@ -511,12 +516,6 @@
     function isOpen(key, dflt) { return key in opened ? opened[key] : dflt; }
     function errUnder(key) { return Object.keys(errors).concat(Object.keys(bad)).some(function (k) { return k === key || k.indexOf(key + ".") === 0; }); }
     function changed(path) { return !equal(getAt(original, path), getAt(doc, path)); }
-    // Re-mark a field and every item and fold around it, so a folded item says it holds an edit.
-    function mark(el, path) {
-      var on = {};
-      path.forEach(function (_, i) { var p = path.slice(0, i + 1); on[pathKey(p)] = String(changed(p)); });
-      for (; el && el !== host; el = el.parentNode) { var k = el.getAttribute && el.getAttribute("data-path"); if (k && k in on) el.setAttribute("data-changed", on[k]); }
-    }
     function refresh() { var t = tree(schema, doc); gists.forEach(function (g) { g.el.textContent = clip(g.read(t), 140); }); }
     // A structural edit at `at` (a path) redraws, and forgets the unparsed text under it: those fields moved or went.
     function update(next, at) {
@@ -527,6 +526,12 @@
         draw();
       } else refresh();
       if (opts.onChange) opts.onChange(clone(doc));
+    }
+    // Re-mark a field and every item and fold around it, so a folded item says it holds an edit.
+    function mark(el, path) {
+      var on = {};
+      path.forEach(function (_, i) { var p = path.slice(0, i + 1); on[pathKey(p)] = String(changed(p)); });
+      for (; el && el !== host; el = el.parentNode) { var k = el.getAttribute && el.getAttribute("data-path"); if (k && k in on) el.setAttribute("data-changed", on[k]); }
     }
     // A list's items move or go: what was open moves with them (to(i) is item i's new index, null when it went).
     function reopen(listPath, to) {
@@ -541,6 +546,44 @@
       });
       Object.assign(opened, moved);
     }
+    // What `opts.help` can show, by key; `shown` is the key it shows (kept across a redraw while it is still drawn).
+    var helps = {}, shown = null;
+    // about(el, key, {title, path, help, field: its node, variant}): the help for whatever is inside `el` and has none nearer.
+    function about(el, key, what) { if (opts.help) { helps[key] = what; el.setAttribute("data-help", key); } return el; }
+    // A description's element, tied to its controls; hidden while opts.help shows descriptions (it still describes them).
+    function described(text, controls, tag, cls) {
+      if (!text) return null;
+      var id = "gh-" + (++ids);
+      controls.forEach(function (c) { if (c) c.setAttribute("aria-describedby", id); });
+      return h(tag || "span", { class: cls || "hint", id: id, hidden: !!opts.help, text: text });
+    }
+    function tell(key) {
+      var w = helps[key], box = opts.help, d = w && w.field && w.field.schema.default;
+      shown = w ? key : null;
+      while (box.firstChild) box.removeChild(box.firstChild);
+      if (!w) { box.appendChild(h("p", { class: "dim", text: "Click a field or a heading to read what it means." })); return; }
+      var t = tree(schema, doc), tier = t.tier;
+      w.path.forEach(function (_, i) { var n = find(t, w.path.slice(0, i + 1)); tier = strictest(tier, n && n.tier); });
+      var text = String(w.help || "").split(/\n\s*\n/).map(plain).filter(Boolean), more = variantHelp(w.variant);
+      if (!text.length && !more.length) text = ["No description."];
+      var state = w.field ? (w.field.required ? "required" : "optional") + (d === undefined || d === null || d === "" ? "" : ", default " + clip(display("any", d), 60)) : "";
+      [h("div", { class: "row" }, [h("strong", { text: w.title }), state ? h("span", { class: "dim", text: state }) : null, tierMark({ tier: tier }), w.path.length ? h("code", { class: "dim", text: pathKey(w.path) }) : null])]
+        .concat(text.map(function (p) { return h("p", { text: p }); }), more).forEach(function (c) { box.appendChild(c); });
+      box.scrollTop = 0;
+    }
+    // The nearest help to where the focus went or the click fell (a heading takes no focus in every browser).
+    function listen(top) {
+      function on(ev) {
+        for (var el = ev.target; el && el !== top; el = el.parentNode) {
+          var key = el.getAttribute && el.getAttribute("data-help");
+          if (key) { if (key !== shown) tell(key); return; }
+        }
+      }
+      if (opts.help) ["focusin", "click"].forEach(function (k) { top.addEventListener(k, on); });
+      return top;
+    }
+    // (label: an item's; one with no description of its own is its list's)
+    function fieldHelp(el, n, label) { return label && !n.help ? el : about(el, pathKey(n.path), { title: label || n.label, path: n.path, help: n.help, field: n }); }
     function btn(label, onclick, title) { return ro ? null : h("button", { type: "button", class: "btn sm ghost", title: title, onclick: onclick, text: label }); }
     function fits(v) { var d = v["x-ndim"]; return !ndim || !Array.isArray(d) || d.indexOf(ndim) >= 0; }
     function hint(v) { var d = v["x-ndim"]; return ndimNames && Array.isArray(d) && d.length === 1 && ndimNames[String(d[0])] ? " (" + ndimNames[String(d[0])] + ")" : ""; }
@@ -582,10 +625,10 @@
         words = h("datalist", { id: id + "-words" }, n.schema["x-suggest"].map(function (w) { return h("option", { value: w }); }));
       }
       tools = (tools || []).filter(Boolean);
-      return h("div", { class: "field", "data-path": key, "data-changed": String(changed(n.path)) }, [
+      return fieldHelp(h("div", { class: "field", "data-path": key, "data-changed": String(changed(n.path)) }, [
         h("label", { for: id }, [document.createTextNode(label || n.label), n.required ? h("span", { class: "req", text: "*" }) : null, tierMark(n)]),
-        c, words, err, n.help ? h("span", { class: "hint", text: n.help }) : null, tools.length ? h("div", { class: "row" }, tools) : null,
-      ]);
+        c, words, err, described(n.help, [c]), tools.length ? h("div", { class: "row" }, tools) : null,
+      ]), n, label);
     }
     // A fixed-length tuple (a low / high pair): its members side by side in one field. A member's edit fills the
     // tuple to its length first (an emptied member is null, never a shorter tuple); a tuple of its own (not a list's
@@ -628,20 +671,20 @@
       });
       show();
       tools = (tools || []).filter(Boolean);
-      return h("div", { class: "field", "data-path": key, "data-changed": String(changed(n.path)) }, [
+      return fieldHelp(h("div", { class: "field", "data-path": key, "data-changed": String(changed(n.path)) }, [
         h("label", { for: first }, [document.createTextNode(label || n.label), n.required ? h("span", { class: "req", text: "*" }) : null, tierMark(n)]),
-        h("div", { class: "pair" }, inputs), err, n.help ? h("span", { class: "hint", text: n.help }) : null,
+        h("div", { class: "pair" }, inputs), err, described(n.help, inputs),
         tools.length ? h("div", { class: "row" }, tools) : null,
-      ]);
+      ]), n, label);
     }
     function fold(n, body, tools) {
+      var summary = h("summary", { class: "eyebrow" }, [document.createTextNode(n.label + (n.items && n.kind !== "tuple" ? " (" + n.items.length + ")" : "")), tierMark(n)]);
       var key = pathKey(n.path), d = h("details", { class: "fold", open: isOpen(key, true) || errUnder(key), "data-path": key, "data-changed": String(changed(n.path)) }, [
-        h("summary", { class: "eyebrow" }, [document.createTextNode(n.label + (n.items && n.kind !== "tuple" ? " (" + n.items.length + ")" : "")), tierMark(n)]),
-        n.help ? h("p", { class: "hint dim", text: n.help }) : null, banner(errors[key]),
+        summary, described(n.help, [summary], "p", "hint dim"), banner(errors[key]),
         tools && tools.filter(Boolean).length ? h("div", { class: "row" }, tools.filter(Boolean)) : null, body,
       ]);
       d.addEventListener("toggle", function () { opened[key] = !!d.open; });
-      return d;
+      return fieldHelp(d, n);
     }
     function group(kids) {
       var simple = kids.filter(function (k) { return !k.complex; }), complex = kids.filter(function (k) { return k.complex; });
@@ -668,6 +711,8 @@
       if (n.unknown) options.push(h("option", { value: n.choice.tag, selected: true, text: n.choice.tag + " (unknown)" }));
       return h("select", { id: id, class: aria ? "btn sm" : undefined, disabled: ro, "aria-label": aria, onchange: function (ev) { update(choose(doc, n.path, n.schema, ev.target.value, root), n.path); } }, options);
     }
+    // The chosen variant's description, for its choice alone while opts.help shows it (the body draws it otherwise).
+    function variantHint(n, sel) { return opts.help && n.variant ? described(plain(n.variant.description), [sel]) : null; }
     function unknownBanner(n) { return n.unknown ? banner("Unknown " + (n.choice.prop || "variant") + " \"" + n.choice.tag + "\": pick a registered one (its keys are kept below as written).") : null; }
     // mode: undefined (a fold of its own), "bare" (its contents only: a section holds it), "item" (the body of an
     // item's panel, whose header holds a union's choice).
@@ -688,9 +733,9 @@
       // an unset sub-document is one line, its Set beside its name
       if (n.unset) {
         var set = btn("Set", function () { update(setAt(doc, n.path, defaultFor(Object.assign({}, n.schema, { default: undefined }), root)), n.path); });
-        return { el: h("div", { class: "field", "data-path": pathKey(n.path), "data-changed": String(changed(n.path)) }, [
+        return { el: fieldHelp(h("div", { class: "field", "data-path": pathKey(n.path), "data-changed": String(changed(n.path)) }, [
           h("label", {}, [document.createTextNode(n.label), tierMark(n)]), h("div", { class: "row" }, [set || h("span", { class: "dim", text: "(not set)" }), remove]),
-          banner(errors[pathKey(n.path)]), n.help ? h("span", { class: "hint", text: n.help }) : null]) };
+          banner(errors[pathKey(n.path)]), described(n.help, [set])]), n) };
       }
       // a list's or a map's item goes by its Remove, never a Clear; a section's own field keeps its default
       var item = mode === "item" || mode === "bare" || typeof n.key === "number";
@@ -699,9 +744,11 @@
         if (!n.path.length && sections) return { complex: true, el: drawSections(n) };
         var kids = n.children.map(function (c) { return draw1(c); }), help = [];
         if (n.choice) {
-          var cid = "gf-" + (++ids);
-          help = [unknownBanner(n)].concat(variantHelp(n.variant)).filter(Boolean);
-          if (mode !== "item") kids.unshift({ el: h("div", { class: "field" }, [h("label", { for: cid, text: n.choice.prop ? humanize(n.choice.prop) : "Variant" }), chooser(n, cid)]) });
+          help = [unknownBanner(n)].concat(opts.help ? [] : variantHelp(n.variant)).filter(Boolean);
+          if (mode !== "item") {
+            var cid = "gf-" + (++ids), sel = chooser(n, cid), name = n.choice.prop ? humanize(n.choice.prop) : "Variant";
+            kids.unshift({ el: about(h("div", { class: "field" }, [h("label", { for: cid, text: name }), sel, variantHint(n, sel)]), pathKey(n.path) + "|choice", { title: name + ": " + n.choice.tag, path: n.path, help: mode === "bare" ? n.help : "", variant: n.variant }) });
+          }
         }
         var tools = [clear, remove].concat(n.itemSchema && Object.keys(n.itemSchema).length ? keyAdder(n) : []).filter(Boolean);
         var toolRow = tools.length ? h("div", { class: "row" }, tools) : null;
@@ -731,10 +778,13 @@
         toggle = h("button", { type: "button", class: "btn sm ghost", "aria-expanded": "false", "aria-label": title + " fields", title: "show or hide its fields", text: "▸" });
         var g = withGist("gist", function (t) { return gist(find(t, it.path), ndim, true); });
         [toggle, name, g].forEach(function (x) { x.addEventListener("click", function () { show(!opened[ik]); refresh(); }); });
-        head = [toggle, name, it.choice ? chooser(it, "gf-" + (++ids), humanize(it.choice.prop || "variant")) : null, g];
+        var sel = it.choice ? chooser(it, "gf-" + (++ids), humanize(it.choice.prop || "variant")) : null;
+        head = [toggle, name, sel, sel ? variantHint(it, sel) : null, g];
         if (isOpen(ik, false) || errUnder(ik)) show(true);
       }
-      return { el: h("div", { class: "panel", "data-path": ik, "data-changed": String(changed(it.path)) }, [h("header", { class: "item" }, head.concat(tools)), body]), show: it.unset ? null : show };
+      var el = h("div", { class: "panel", "data-path": ik, "data-changed": String(changed(it.path)) }, [h("header", { class: "item" }, head.concat(tools)), body]);
+      if (it.help || it.variant) about(el, ik, { title: title + (it.choice ? " · " + it.choice.tag : ""), path: it.path, help: it.help, variant: it.variant });
+      return { el: el, show: it.unset ? null : show };
     }
     // An array or a map: one panel per item, folded, its tools in the panel's header. An item that is one value (a number, a word, a pair) is a field, not a panel. A list
     // with axis names for the document's frames (`x-axes`) is one fixed row per axis while it holds none or one
@@ -807,24 +857,25 @@
         keys.forEach(function (k) { used[k] = true; });
         var adv = sec.advanced ? (sec.advanced.keys || []).filter(function (k) { return keys.indexOf(k) >= 0; }) : [];
         var key = "§" + sec.title, one = keys.length === 1 ? byKey[keys[0]] : null;
-        var body = [sec.help ? h("p", { class: "hint dim", text: sec.help }) : null];
+        var summary = h("summary", {}, [h("span", { class: "eyebrow", text: sec.title }), withGist("gist", function (t) { return sectionGist(t, keys, ndim, Array.isArray(sec.gist) ? sec.gist : null); })]);
+        var body = [described(sec.help, [summary], "p", "hint dim")];
         if (one && COMPLEX.indexOf(one.kind) >= 0 && !one.unset) body.push(draw1(one, "bare").el);
         else {
           body.push(group(keys.filter(function (k) { return adv.indexOf(k) < 0; }).map(function (k) { return draw1(byKey[k]); })));
           if (sec.note) body.push(withGist("dim mono", function () { return note(sec.note, doc); }));
           if (adv.length) {
             var ak = key + ".advanced", set = adv.some(function (k) { var v = byKey[k].value; return v !== undefined && v !== null && v !== ""; });
-            var ad = h("details", { class: "fold", open: isOpen(ak, set) || adv.some(errUnder) }, [h("summary", { class: "eyebrow", text: sec.advanced.title }),
-              sec.advanced.help ? h("p", { class: "hint dim", text: sec.advanced.help }) : null, group(adv.map(function (k) { return draw1(byKey[k]); }))]);
+            var as = h("summary", { class: "eyebrow", text: sec.advanced.title });
+            var ad = h("details", { class: "fold", open: isOpen(ak, set) || adv.some(errUnder) }, [as, described(sec.advanced.help, [as], "p", "hint dim"), group(adv.map(function (k) { return draw1(byKey[k]); }))]);
             ad.addEventListener("toggle", function () { opened[ak] = !!ad.open; });
-            body.push(ad);
+            body.push(about(ad, ak, { title: sec.advanced.title, path: [], help: sec.advanced.help }));
           }
         }
         var d = h("details", { class: "fold section", "data-section": sec.title, open: isOpen(key, !!sec.open) || keys.some(errUnder) }, [
-          h("summary", {}, [h("span", { class: "eyebrow", text: sec.title }), withGist("gist", function (t) { return sectionGist(t, keys, ndim, Array.isArray(sec.gist) ? sec.gist : null); })]),
+          summary,
         ].concat(body));
         d.addEventListener("toggle", function () { opened[key] = !!d.open; });
-        out.push(d);
+        out.push(about(d, key, { title: sec.title, path: [], help: sec.help || (one && one.help) }));
       });
       var rest = n.children.filter(function (c) { return !used[c.key]; }).map(function (c) { return draw1(c); });
       if (rest.length) out.push(group(rest));
@@ -834,7 +885,9 @@
       while (host.firstChild) host.removeChild(host.firstChild);
       gists = []; ndim = ndimOf(schema, doc);
       [banner(schema["x-form-note"], "stale"), banner(errors[""])].forEach(function (b) { if (b) host.appendChild(b); });
-      host.appendChild(draw1(tree(schema, doc)).el);
+      helps = {};
+      host.appendChild(listen(draw1(tree(schema, doc)).el));
+      if (opts.help) tell(shown);
       refresh();
     }
     draw();

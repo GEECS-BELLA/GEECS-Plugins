@@ -712,6 +712,20 @@ body.kit{
 .kit .panel > header.item .eyebrow{margin-right:0;flex:none;text-transform:none;letter-spacing:normal}
 .kit .panel > header.item select{flex:none;max-width:16em}
 .kit .panel > header.item .eyebrow, .kit .panel > header.item .gist{cursor:pointer}
+/* What the focused field means, in one place (form.js's `help`): a panel's
+   body, or `.foot`, a strip of fixed height at the foot of what scrolls (a
+   drawer's body, a narrow page), so another field's text moves nothing. */
+.kit .form-help, .kit .panel > .form-help.body{display:flex;flex-direction:column;gap:6px;overflow:auto;font-size:12.5px;line-height:1.5}
+.kit .form-help .row{gap:2px 8px}
+.kit .form-help .tier{margin-left:0}
+.kit .form-help p{margin:0;font-size:12.5px;overflow-wrap:anywhere}
+.kit .form-help code{font-size:11px;overflow-wrap:anywhere}
+.kit .form-help.foot{
+  position:sticky;bottom:calc(-1 * var(--pad));z-index:2;flex:none;height:10.5em;
+  margin:0 calc(-1 * var(--pad)) calc(-1 * var(--pad));padding:9px var(--pad);
+  border-top:var(--bw) solid var(--rule);background:var(--surface-2);
+}
+.kit .drawer > .body:has(> .form-help.foot){scroll-padding-bottom:12em}  /* a field tabbed to is never behind it */
 /* A pair (a tuple): its members side by side. Its .err slot follows the
    pair, not a control, so it shows while the pair holds an invalid control. */
 .kit .field .pair{display:flex;gap:6px}

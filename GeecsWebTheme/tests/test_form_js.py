@@ -1255,3 +1255,79 @@ def test_items_inside_an_item_fold_with_their_own_gists(folds: dict) -> None:
 def test_an_error_opens_its_item_alone(folds: dict) -> None:
     assert folds["error"] == [[False, False, True, False], "no such family"]
     assert folds["errorGone"] is True
+
+
+# ---------------------------------------------------------------------------
+# Descriptions: under each field, or (mount's `help`) in one element, the focused one's.
+
+_HELP = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D, R, RD] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const hints = (h) => walk(h, (n) => (n.attrs.class || "").split(" ")[0] === "hint" && n.attrs.hidden === undefined).length;
+// every control's described-by element is drawn, with the description
+const describes = (h, c) => { const id = c.attrs["aria-describedby"], e = walk(h, (n) => n.attrs.id === id)[0]; return e && e.textContent; };
+const out = {};
+const inline = el("div"); F.mount(inline, { schema: S, value: D });
+out.inline = [hints(inline), describes(inline, control(at(inline, "plain")))];
+let host = el("div"), help = el("div"), form = F.mount(host, { schema: S, value: D, help });
+const send = (kind, target) => host.children[host.children.length - 1].on[kind]({ target });
+const said = () => help.children.map((c) => c.tagName === "DIV" ? c.children.map((x) => x.textContent) : c.textContent);
+out.nothing = said();
+out.apart = [hints(host), describes(host, control(at(host, "plain")))];
+send("focusin", control(at(host, "plain"))); out.focused = said();
+send("focusin", control(at(host, "bare"))); out.bare = said();
+// a heading and an item by a click, an item's field once it is drawn
+send("click", walk(at(host, "devices"), (n) => n.tagName === "SUMMARY")[0]); out.heading = said();
+send("click", walk(at(host, "devices.UC_c"), (n) => n.attrs.class === "gist")[0]); out.item = said();
+button(at(host, "devices.UC_c"), "▸").on.click();
+const family = control(at(host, "devices.UC_c.family"));
+send("focusin", family); out.itemField = [said(), describes(host, family)];
+// a list's word with no description of its own is its list's
+button(at(host, "devices.UC_a"), "▸").on.click();
+send("focusin", control(at(host, "devices.UC_a.axes.0"))); out.word = said()[0][0];
+// a redraw keeps what is shown while it is still drawn, and drops it with its field
+send("focusin", control(at(host, "devices.UC_c.family")));
+button(at(host, "rows"), "Add").on.click(); out.kept = said()[0][0];
+const old = host.children[host.children.length - 1], gone = button(at(host, "devices.UC_c"), "Remove");
+gone.on.click(); out.dropped = said();
+old.on.click({ target: gone }); out.afterDetachedClick = said();  // the click that redrew reaches the old form last
+// a choice: its variant's description, reference and scalars, never drawn in the form
+host = el("div"); help = el("div"); F.mount(host, { schema: R, value: RD, help });
+const measure = walk(host, (n) => n.attrs["data-section"] === "Measure")[0];
+send("focusin", control(measure)); out.choice = [said()[0][0], help.textContent.includes("Beam statistics."), walk(help, (n) => n.tagName === "A").length, walk(help, (n) => n.tagName === "SUMMARY").length];
+out.choiceInForm = [walk(host, (n) => n.tagName === "A").length, describes(host, control(measure))];
+console.log(JSON.stringify(out));
+"""
+)
+
+
+@pytest.fixture(scope="module")
+def helped() -> dict:
+    return _node(_HELP, json.dumps([LONG, LONG_DOC, RECIPE, RECIPE_DOC]))
+
+
+def test_without_a_help_element_a_description_is_under_its_field(helped: dict) -> None:
+    assert helped["inline"] == [2, "How many."]  # the field's, and the list's
+
+
+def test_a_help_element_takes_every_description_and_keeps_it_tied(helped: dict) -> None:
+    assert helped["apart"] == [0, "How many."]
+    assert helped["nothing"] == ["Click a field or a heading to read what it means."]
+    assert helped["choiceInForm"] == [0, "Beam statistics."]
+
+
+def test_the_help_is_the_focused_or_clicked_one(helped: dict) -> None:
+    assert helped["focused"] == [["Plain", "optional, default 3", "maintainer", "plain"], "How many."]  # fmt: skip
+    assert helped["bare"][1] == "No description."
+    assert helped["heading"] == [["Devices", "optional", "maintainer", "devices"], "Name to device."]  # fmt: skip
+    assert helped["item"] == [["UC_c", "maintainer", "devices.UC_c"], "One device."]
+    assert helped["itemField"] == [[["Family", "required", "maintainer", "devices.UC_c.family"], "Its family."], "Its ``family``."]  # fmt: skip
+    assert helped["word"] == "Axes"
+    assert helped["choice"] == ["Kind: beam", True, 1, 1]
+
+
+def test_the_help_survives_a_redraw_and_goes_with_its_field(helped: dict) -> None:
+    assert helped["kept"] == "Family"
+    assert helped["dropped"] == helped["afterDetachedClick"] == helped["nothing"]

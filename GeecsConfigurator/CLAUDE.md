@@ -213,6 +213,11 @@ second confirmation layer is added.
   the YAML of the form as edited beside it (`/api/yaml`, the latest ask
   wins). Pinned by `tests/test_contract_portal.py` and the laid-out
   round trip in `test_form_corpus.py`.
+- **A description is shown once, for the field in focus.** Every mount passes
+  form.js's `help`: this page its Help panel (sticky at the head of the right
+  column, a strip at the window's foot where the column falls below the
+  form), `embed.js` a strip at the drawer's foot. Each has a fixed height, so
+  moving between fields moves nothing.
 - **A thin client.** It imports GEECS-Schemas, GEECS-Core (`configs_repo`,
   never `GeecsDb`) and the theme; everything else is asked over HTTP
   (the `configurator-edges` contract). Nothing in the repo imports it.

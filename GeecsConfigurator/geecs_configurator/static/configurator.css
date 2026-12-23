@@ -1,6 +1,17 @@
 /* The configurator's page rules. Colour comes from the theme's tokens only; the kit owns the rest. */
 .kit .editor{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:var(--gap);align-items:start}
-@media (max-width:1100px){.kit .editor{grid-template-columns:minmax(0,1fr)}}
+/* The help panel stays in view beside a long form, the rest of the column passing under it. */
+.kit .editor > aside{align-self:stretch}
+.kit .editor .help{position:sticky;top:62px;z-index:2;flex:none}
+.kit .editor .help .form-help{height:19em}
+/* No column beside the form: the help is a strip at the window's foot, near whichever field has the focus. */
+@media (max-width:1100px){
+  .kit .editor{grid-template-columns:minmax(0,1fr);padding-bottom:10em}
+  .kit .editor .help{position:fixed;inset:auto 0 0;z-index:20;border-radius:0}
+  .kit .editor .help > header{display:none}
+  .kit .editor .help .form-help{height:9em;padding-block:9px}
+  .kit .editor :is(input,select,textarea,button,summary){scroll-margin-block:70px 10em}
+}
 .kit .picklist.docs{max-height:220px;overflow:auto}
 .kit .changes{display:flex;flex-direction:column;gap:4px;font-family:var(--ff-mono);font-size:12px}
 .kit .changes .was{color:var(--muted);text-decoration:line-through}

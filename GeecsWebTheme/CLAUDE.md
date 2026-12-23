@@ -173,7 +173,7 @@ Every editor of a GEECS-Schemas document draws with **`form.js`**
 Schema with the `tier` annotations in, kit controls out (`.field`,
 `details.fold`, a `.panel` per list or map item, folded to its header and a
 gist until opened, its body drawn only then), the edited document and its diff
-back. `mount(host, {schema, value, readOnly, onChange})`; `diff(before,
+back. `mount(host, {schema, value, readOnly, onChange, help})`; `diff(before,
 after, schema)` gives every change at a field's path (a reordered list
 included) with the strictest tier on that path, and the strictest overall,
 which decides what a save does. The kit styles its two marks, `.tier` and
@@ -181,6 +181,13 @@ which decides what a save does. The kit styles its two marks, `.tier` and
 that diffs on its side (the configurator, whose diff a save trusts) holds
 its diff to this one by test. Pinned in
 `tests/test_form_js.py` under node.
+
+A field's description is drawn under it unless the host passes **`help`**,
+an element of its own that shows the focused or clicked one's instead: a
+page with a column beside the form gives a `.panel`'s `.form-help` body, a
+drawer a `.form-help.foot` at its foot. Every description stays tied to its
+control (`aria-describedby`); errors, marks and anything short and live stay
+at the field.
 
 How a document is laid out is read from **`x-` hints in the schema**, never
 from a per-kind renderer: `x-sections` (closed folds with a one-line gist),
