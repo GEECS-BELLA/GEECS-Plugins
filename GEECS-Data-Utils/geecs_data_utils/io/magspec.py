@@ -349,6 +349,6 @@ def magspec_shot(
     if found is None:
         return None
     paths = [series.shot_file(number) for series in found]
-    if not all(path.is_file() for path in paths):
+    if not all(analysis_outputs.is_output_file(path) for path in paths):
         return None
     return read_magspec_shot(*paths, shot=ShotMeta(name, number))

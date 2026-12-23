@@ -7,12 +7,18 @@ is refused, never a neighbour's. Nothing is ever created.
 
 from __future__ import annotations
 
+import h5py
 import numpy as np
 import pandas as pd
 import pytest
 from PIL import Image
 
 from geecs_data_utils.io import analysis_outputs, shot_images, shot_traces
+from geecs_data_utils.io.scan_stack import (
+    FRAMES_DATASET,
+    TIMESTAMPS_DATASET,
+    find_stack_file,
+)
 
 
 def _spectrum(path, shot):
@@ -353,3 +359,52 @@ def test_a_slow_resolution_is_still_reused(scan_folder, monkeypatch):
     shot_images.device_kind(scan_folder, "analysis:py-magspec")
     shot_images.device_kind(scan_folder, "analysis:py-magspec")
     assert len(calls) == 1
+
+
+def _link(link, target):
+    try:
+        link.symlink_to(target, target_is_directory=target.is_dir())
+    except (NotImplementedError, OSError) as exc:
+        pytest.skip(f"no symlinks here: {exc}")
+
+
+@pytest.mark.parametrize("what", ["folder", "table", "stack"])
+def test_a_link_out_of_the_scans_analysis_folder_is_no_output(
+    scan_folder, tmp_path, what
+):
+    """A readable file at its target is refused as a name that is not there is."""
+    evil = scan_folder.parent.parent / "analysis" / "Scan075" / "Evil"
+    outside = tmp_path / "Evil"
+    outside.mkdir()
+    _spectrum(outside / "Scan075_Evil_001.txt", 9)
+    with h5py.File(outside / "Evil.h5", "w") as f:
+        f[FRAMES_DATASET] = np.ones((1, 4, 6), dtype=np.uint16)
+        f[TIMESTAMPS_DATASET] = [1.0]
+    assert find_stack_file(outside)
+    if what == "folder":
+        _link(evil, outside)
+    else:
+        evil.mkdir()
+        name = "Evil.h5" if what == "stack" else "Scan075_Evil_001.txt"
+        _link(evil / name, outside / name)
+        _spectrum(evil / "Scan075_Evil_002.txt", 2)  # the folder's own shot 2
+    series = analysis_outputs.resolve_output(scan_folder, "analysis:Evil")
+    names = [path.name for path in series.files()] if series else []
+    assert names == ([] if what == "folder" else ["Scan075_Evil_002.txt"])
+    kinds = [
+        shot_traces.load_row_trace(scan_folder, None, "analysis:Evil", shot).kind
+        for shot in (1, 2)
+    ]
+    assert kinds == ["missing", "missing" if what == "folder" else "native"]
+
+
+def test_links_inside_the_scan_and_a_linked_day_still_read(scan_folder, tmp_path):
+    out = scan_folder.parent.parent / "analysis" / "Scan075"
+    (out / "again").mkdir()
+    _link(out / "again" / "Scan075_again_001.txt",
+          out / "py-ebeam" / "Scan075_py-ebeamX_001.txt")  # fmt: skip
+    _link(out / "alias", out / "py-ebeam")
+    _link(tmp_path / "day", scan_folder.parent.parent)
+    scan = tmp_path / "day" / "scans" / "Scan075"
+    for name in ("analysis:again", "analysis:alias/py-ebeamX"):
+        assert shot_traces.load_row_trace(scan, None, name, 1).kind == "native"
