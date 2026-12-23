@@ -35,7 +35,8 @@ def device_view(site: Site, exp: Experiment, answer: Optional[Answer], today: dt
     A dormant device is off on purpose: it counts nowhere, and is flagged when
     it is on after all or its review date has passed. An ``unsure`` one has
     no value yet or alarms that were not read: while there is one, nothing
-    here says all is well.
+    here says all is well; nor while the list itself has a ``problem`` or is
+    empty.
     """
     if answer is None:
         return {"state": "none"}
@@ -49,7 +50,7 @@ def device_view(site: Site, exp: Experiment, answer: Optional[Answer], today: dt
     place = {d: r for r in site.rooms for d in r.devices}
     rows, dormant = [], []
     for name in sorted(names, key=str.lower):
-        row = dict(listed.get(name) or {"name": name, "word": "not listed", "kit": "unknown", "family": "", "kind": None, "ioc": None, "cause": "its Control Room does not list it", "alarm": False, "unread": False})  # fmt: skip
+        row = dict(listed.get(name) or {"name": name, "word": "not listed", "kit": "unknown", "family": "", "kind": None, "cause": "its Control Room does not list it", "alarm": False, "unread": False})  # fmt: skip
         room = place.get(name)
         row |= {"room": room.id if room else UNPLACED, "place": room.title if room else "Not placed"}  # fmt: skip
         # this Control Room's own page: a path without its leading slash
@@ -74,19 +75,22 @@ def device_view(site: Site, exp: Experiment, answer: Optional[Answer], today: dt
         "rows": rows,
         "attention": bad,
         "unsure": [r["name"] for r in unsure],
-        "worst": _verdict(bad, unsure),
+        "worst": _verdict(bad, unsure, bool(active) and not answer["problem"]),
         "dormant": dormant,
         "live": sum(r["word"] == "live" for r in active),
         "total": len(active),
-        "rooms": _rooms(site, active, bad, unsure),
+        "rooms": _rooms(site, active, bad, unsure, not answer["problem"]),
     }
 
 
-def _verdict(bad: list[Answer], unsure: list[Answer]) -> str:
-    return _worst([r["kit"] for r in bad]) if bad else "unknown" if unsure else "ok"
+def _verdict(bad: list[Answer], unsure: list[Answer], whole: bool = True) -> str:
+    """The one colour; ``whole``: the list is known to be complete."""
+    if bad:
+        return _worst([r["kit"] for r in bad])
+    return "ok" if whole and not unsure else "unknown"
 
 
-def _rooms(site: Site, active: list[Answer], bad: list[Answer], unsure: list[Answer]) -> list[Answer]:  # fmt: skip
+def _rooms(site: Site, active: list[Answer], bad: list[Answer], unsure: list[Answer], whole: bool) -> list[Answer]:  # fmt: skip
     """The rooms holding any of these devices, in the file's order, the unplaced last."""
     places = [(r.id, r.title, r.spans) for r in site.rooms]
     if places:
@@ -97,7 +101,7 @@ def _rooms(site: Site, active: list[Answer], bad: list[Answer], unsure: list[Ans
             continue
         here = [r for r in bad if r["room"] == room]
         open_ = [r for r in unsure if r["room"] == room]
-        out.append({"id": room, "title": title, "spans": spans, "total": total, "bad": len(here), "unsure": len(open_), "kit": _verdict(here, open_)})  # fmt: skip
+        out.append({"id": room, "title": title, "spans": spans, "total": total, "bad": len(here), "unsure": len(open_), "kit": _verdict(here, open_, whole)})  # fmt: skip
     return out
 
 
@@ -136,7 +140,8 @@ def systems_view(site: Site, answer: Optional[Answer], now: dt.datetime) -> dict
     asleep = {n.lower().replace("_", "-") for e in site.experiments for n in e.dormant}
     stale = not -STALE_S <= (now - answer["checked"]).total_seconds() <= STALE_S
     listed_at = answer["wanted_at"]
-    wanted_old = listed_at is not None and (now - listed_at).total_seconds() > WANTED_STALE_S  # fmt: skip
+    # never fetched, or no time given, is no recent list
+    wanted_old = listed_at is None or not -STALE_S <= (now - listed_at).total_seconds() <= WANTED_STALE_S  # fmt: skip
     hosts, bad, unsure, running, wanted = [], [], [], 0, 0
     for host in answer["hosts"]:
         services = []

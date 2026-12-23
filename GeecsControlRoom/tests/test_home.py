@@ -34,21 +34,21 @@ def test_every_word_lands_in_its_list() -> None:
     roster = [{"name": w, "family": "f", "state": w} for w in _WORDS]
     roster.append({"name": "alarmed_sp", "family": "f", "state": "live"})
     details = {w: _detail(w) for w in _WORDS} | {"alarmed_sp": _detail("live", sp="error")}  # fmt: skip
-    lists = sort_devices(roster, details, {})
+    lists = sort_devices(roster, details)
     assert [d["name"] for d in lists["not_live"]] == [w for w in _WORDS if w != "live"]
     assert [d["name"] for d in lists["in_alarm"]] == ["error", "alarmed_sp"]
     assert lists["in_alarm"][1]["cause"] == "error: setpoint[m1]"
 
 
-def test_a_row_names_its_cause_and_ioc() -> None:
+def test_a_row_names_its_cause() -> None:
     roster = [{"name": "ps1", "family": "fastps", "state": "unreachable"}]
     detail = _detail("unreachable", heartbeat="unreachable")
-    (row,) = sort_devices(roster, {"ps1": detail}, {"ps1": "ps1-ioc"})["not_live"]  # fmt: skip
+    (row,) = sort_devices(roster, {"ps1": detail})["not_live"]  # fmt: skip
     assert row["cause"] == "heartbeat unreachable; unreachable: readback"
-    assert (row["ioc"], row["kit"]) == ("ps1-ioc", "degraded")  # fmt: skip
-    (silent,) = sort_devices(roster, {}, {})["not_live"]
+    assert row["kit"] == "degraded"  # fmt: skip
+    (silent,) = sort_devices(roster, {})["not_live"]
     assert "no detail" in silent["cause"]
-    (between,) = sort_devices([roster[0] | {"state": "stale"}], {"ps1": _detail("live")}, {})["not_live"]  # fmt: skip
+    (between,) = sort_devices([roster[0] | {"state": "stale"}], {"ps1": _detail("live")})["not_live"]  # fmt: skip
     assert between["cause"] == "the module's state is stale; it names no role"
 
 
@@ -92,7 +92,7 @@ def test_an_unread_detail_never_lets_the_alarm_list_read_none(settings: Settings
     with TestClient(create_app(settings, module)) as c:
         body = c.get("/api/home/devices").json()
     assert body["ok"] and body["in_alarm"] == [] and body["unread"] == [{"name": "m"}]
-    assert sort_devices(roster, {"m": _detail("live")}, {})["unread"] == []
+    assert sort_devices(roster, {"m": _detail("live")})["unread"] == []
 
 
 _HOME = """schema_version: 1
@@ -249,3 +249,27 @@ def test_the_configurator_opens_on_this_experiments_documents(settings: Settings
     with TestClient(create_app(s, module)) as c:
         assert own(c)["edit"] == "http://cfg.test:8800/?experiment=Bench&kind=home_layout&id=home.yaml"  # fmt: skip
         assert 'href="http://cfg.test:8800/?experiment=Bench&amp;kind=screen&amp;id=nope.yaml"' in c.get("/screens/nope").text  # fmt: skip
+
+
+@pytest.mark.parametrize(("read_at", "says"), [(None, "has not read the GEECS DB: db down"), ("2030-01-01T00:00:00+00:00", "those of 2030-01-01")])  # fmt: skip
+def test_an_unread_geecs_db_is_never_clear(settings: Settings, read_at: str | None, says: str) -> None:  # fmt: skip
+    """The roster then lacks the DB devices, or holds old ones: one live device is not all of them."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/devices"):
+            gateway = {"readAt": read_at, "error": "db down"}
+            return httpx.Response(200, json={"devices": [{"name": "m", "family": "motor_record", "state": "live"}], "sources": {"gateway": gateway}})  # fmt: skip
+        return httpx.Response(200, json=_detail("live"))
+
+    module = ModuleClient("http://canopy.test", "k", transport=httpx.MockTransport(answer))  # fmt: skip
+    with TestClient(create_app(settings, module)) as c:
+        d = own(c)["devices"]
+    assert (d["live"], d["total"], d["worst"]) == (1, 1, "unknown")
+    assert says in d["problem"]
+
+
+def test_an_unreadable_home_yaml_takes_down_its_list_alone(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
+    settings.experiment_dir.mkdir(parents=True)
+    (settings.experiment_dir / "home.yaml").write_bytes(b"areas: \xff\xfe")
+    with TestClient(create_app(settings, module)) as c:
+        assert own(c)["problem"]

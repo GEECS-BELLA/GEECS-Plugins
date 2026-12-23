@@ -324,7 +324,7 @@ __all__ = [
     "Bound",
     "ScreenError",
     "SCREENS_DIRNAME",
-    # home_layout (the Control Room's launcher: <experiment>/home.yaml)
+    # home_layout (the Control Room home's screens and links: <experiment>/home.yaml)
     "HomeLayout",
     "Area",
     "DevicePages",

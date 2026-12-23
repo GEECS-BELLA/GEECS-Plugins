@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import httpx
+import yaml
 
 #: Seconds an answer is reused, whatever the number of tabs polling.
 RUN_TTL_S, DEVICES_TTL_S, HEALTH_TTL_S, SYSTEMS_TTL_S = 2.0, 10.0, 15.0, 5.0
@@ -25,15 +26,14 @@ RUN_TTL_S, DEVICES_TTL_S, HEALTH_TTL_S, SYSTEMS_TTL_S = 2.0, 10.0, 15.0, 5.0
 DEVICES_KEEP_S, DEVICES_WAIT_S = 30.0, 2.5
 #: The Control Room asks Canopy about every device, one read each.
 RUN_TIMEOUT_S, DEVICES_TIMEOUT_S, HEALTH_TIMEOUT_S = 2.5, 15.0, 3.0
-#: No answer, or not the answer's shape.
-_UNREAD = (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError, KeyError, AttributeError)  # fmt: skip
+#: No answer, or not the answer's shape (RuntimeError: JSON nested too deep; the rest: this experiment's own files).
+_UNREAD = (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError, KeyError, AttributeError, OSError, RuntimeError, yaml.YAMLError)  # fmt: skip
 
 # Any: each value is another service's JSON answer.
 Answer = dict[str, Any]
 #: The fields a source may leave empty.
 _OPTIONAL = (
     "kind",
-    "ioc",
     "plan_name",
     "scan_number",
     "shots_done",
@@ -55,6 +55,8 @@ def _typed(answer: Answer, **types: type) -> Answer:
             continue
         if kind is str:
             good = isinstance(value, str)
+            if good:
+                value.encode()  # a lone surrogate would fail the page's answer
         else:
             good = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)  # fmt: skip
         if not good:
@@ -136,9 +138,11 @@ class Sources:
         async def read() -> Answer:
             try:
                 body = await (own() if own else self._json(f"{base}/api/home/devices", DEVICES_TIMEOUT_S))  # fmt: skip
-                problem = str(body.get("problem") or "")
+                said = {k: str(body.get(k) or "") for k in ("problem", "detail")}
+                _typed(said, problem=str, detail=str)
+                problem = said["problem"]
                 if not body.get("ok"):
-                    detail = str(body.get("detail") or "no reason given")
+                    detail = said["detail"] or "no reason given"
                     rows = silent_rows(body.get("devices") or [])
                     if not rows:
                         return {"ok": False, "detail": detail}
@@ -164,7 +168,7 @@ class Sources:
             return {"ok": False, "reading": True, "detail": "still waiting for the Control Room"}  # fmt: skip
 
     async def health(self, url: str) -> Answer:
-        """Up, or not, with the reason."""
+        """Up when it says so (``ok: true`` or ``status: "ok"``), or the reason; a page that says neither only ``answers``."""
 
         async def read() -> Answer:
             try:
@@ -175,11 +179,14 @@ class Sources:
                 return {"kit": "failed", "word": f"answers {response.status_code}"}
             try:
                 body = response.json()
-            except ValueError:
-                body = {}
-            if isinstance(body, dict) and body.get("ok") is False:
+            except (ValueError, RecursionError):
+                body = None
+            said = body if isinstance(body, dict) else {}
+            if said.get("ok") is True or said.get("status") == "ok":
+                return {"kit": "ok", "word": "up"}
+            if said.get("ok") is False or "status" in said:
                 return {"kit": "degraded", "word": "up, with a problem"}
-            return {"kit": "ok", "word": "up"}
+            return {"kit": "unknown", "word": "answers"}
 
         return await self._shared(f"health {url}", HEALTH_TTL_S, read)
 
@@ -191,7 +198,7 @@ class Sources:
                 return {"ok": True} | ioc_status(await asyncio.to_thread(path.read_text, "utf-8"))  # fmt: skip
             except OSError:
                 return {"ok": False, "detail": "the IOC status file is not there"}
-            except (*_UNREAD, RecursionError):
+            except _UNREAD:
                 return {"ok": False, "detail": "the IOC status file could not be read"}
 
         return await self._shared(f"systems {path}", SYSTEMS_TTL_S, read)
@@ -240,7 +247,7 @@ def silent_rows(devices: list[Answer]) -> dict[str, Answer]:
 
 
 def device_rows(body: Answer) -> dict[str, Answer]:
-    """Each device by name from ``/api/home/devices``: its word, kit state, kind, family, IOC, cause.
+    """Each device by name from ``/api/home/devices``: its word, kit state, kind, family, cause.
 
     Every device any of the answer's lists names is here: ``words`` leaves out
     one the registry's files disagree on, ``devices`` one that is off the
@@ -254,18 +261,18 @@ def device_rows(body: Answer) -> dict[str, Answer]:
 
     def row(name: str) -> Answer:
         blank = {"name": name, "word": "live", "kit": "ok", "family": "", "kind": None}
-        return rows.setdefault(name, blank | {"ioc": None, "cause": "", "alarm": False, "unread": False})  # fmt: skip
+        return rows.setdefault(name, blank | {"cause": "", "alarm": False, "unread": False})  # fmt: skip
 
     for info in body["devices"]:
         row(info["name"]).update(family=info.get("family") or "", kind=info.get("kind"))
     for name, word in body["words"].items():
         row(name).update(word=word["state"], kit=word["kit"])
     for info in body["not_live"]:
-        row(info["name"]).update(word=info["state"], kit=info["kit"], ioc=info.get("ioc"), cause=info.get("cause") or "")  # fmt: skip
+        row(info["name"]).update(word=info["state"], kit=info["kit"], cause=info.get("cause") or "")  # fmt: skip
     for info in body["in_alarm"]:
-        row(info["name"]).update(alarm=True, kit="failed", ioc=info.get("ioc"), cause=info.get("cause") or "")  # fmt: skip
+        row(info["name"]).update(alarm=True, kit="failed", cause=info.get("cause") or "")  # fmt: skip
     for info in body["unread"]:
         row(info["name"]).update(unread=True)
     for each in rows.values():
-        _typed(each, name=str, word=str, kit=str, family=str, cause=str, kind=str, ioc=str)  # fmt: skip
+        _typed(each, name=str, word=str, kit=str, family=str, cause=str, kind=str)  # fmt: skip
     return rows

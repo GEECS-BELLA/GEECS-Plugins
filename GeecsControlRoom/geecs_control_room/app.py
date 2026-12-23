@@ -71,9 +71,9 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
+        await sources.aclose()
         await module.aclose()
         await vole.aclose()
-        await sources.aclose()
         await others.aclose()
 
     app = FastAPI(title="GEECS Control Room", lifespan=lifespan)

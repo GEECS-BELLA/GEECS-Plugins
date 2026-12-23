@@ -373,12 +373,12 @@ For rollback, restore the previous bundle and its matching config, then
 open a representative experiment screen in the pinned viewer on the sim.
 
 
-### Rehearse mixed-format launcher changes
+### Rehearse mixed-format home changes
 
 Stage the viewer bundle and its matching config before adding an IR screen
 to the experiment home. Open the candidate IR URL directly and verify its
 readbacks with an empty operator field. Add the screen stem to the home,
-then open both a YAML screen and the IR screen through the launcher.
+then open both a YAML screen and the IR screen from the home.
 A YAML file wins when both formats have the same stem. Use a distinct
 stem to offer both while a screen moves. Device-wide IR preset scopes include
 only devices with explicit command targets.

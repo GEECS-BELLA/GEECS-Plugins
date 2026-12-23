@@ -421,7 +421,7 @@ between scans, edit `site.env` (a dated backup first) and restart:
    uvicorn trusts already.
 
 The queueservers keep running. Check that each surface's cross-links (the
-Control Room's launcher, a portal run page's "log ↗", the scanner's portal
+Control Room's home, a portal run page's "log ↗", the scanner's portal
 link, the top bar's page menu) carry the name.
 
 **A new experiment** behind a front door: `deploy/experiment.sh up` prints

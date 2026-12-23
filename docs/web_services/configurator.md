@@ -125,5 +125,5 @@ What is applied is the setup as committed: save an edit before you apply.
 
 The scanner's preset panel and the data portal's Analysis tab (**edit**,
 with the portal's preview of your unsaved recipe on the scan) open the same
-editor in a drawer. The Control Room's launcher links here. The save is the
+editor in a drawer. The Control Room's home links here. The save is the
 same everywhere.

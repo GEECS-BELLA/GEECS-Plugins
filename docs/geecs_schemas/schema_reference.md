@@ -1139,7 +1139,7 @@ Tier: `operator` · File: `scanner_configs/experiments/<experiment>/home.yaml`
 
 ### HomeLayout
 
-The launcher: screens by area, device pages by family, the named links.
+An experiment's tab on the home: screens by area, device pages by family, the named links.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
@@ -1152,7 +1152,7 @@ Example:
 
 ```yaml
 schema_version: 1
-# <experiment>/home.yaml: the Control Room's launcher. URLs are settings, never here.
+# <experiment>/home.yaml: the Control Room home's screens and links. URLs are settings, never here.
 areas:
   - title: Laser
     screens: [control_center, compressor]   # files in the screens folder

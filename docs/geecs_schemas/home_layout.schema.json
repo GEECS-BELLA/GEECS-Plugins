@@ -59,7 +59,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "The launcher: screens by area, device pages by family, the named links.",
+  "description": "An experiment's tab on the home: screens by area, device pages by family, the named links.",
   "properties": {
     "schema_version": {
       "const": 1,

@@ -29,7 +29,7 @@
 {# Save: rung 3 — one question (save this?) with the name, the operator and the scope it needs. #}
 <dialog id="preset-save" aria-labelledby="preset-save-title">
   <div class="body">
-    <h4 id="preset-save-title">Save the live configuration?</h4>
+    <h4 id="preset-save-title">Save {{ settings.experiment }}'s live configuration?</h4>
     <p>Squirrel saves every registered PV; the scope names what this preset is for. The operator is the header's.</p>
     <label class="field">Name <input id="preset-name" placeholder="e.g. bench-a" spellcheck="false"></label>
     <label class="field">Scope <select id="preset-scope" multiple size="6"></select><span class="hint">families and screens from this experiment; nothing picked = everything</span></label>
@@ -56,7 +56,7 @@
 
 <dialog id="preset-restore" aria-labelledby="preset-restore-title">
   <div class="body">
-    <h4 id="preset-restore-title">Restore?</h4>
+    <h4 id="preset-restore-title">Restore on {{ settings.experiment }}?</h4>
     <p id="preset-restore-what" class="mono"></p>
     <p id="preset-restore-note"></p>
     <div class="row end">

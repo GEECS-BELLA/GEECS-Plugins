@@ -139,7 +139,8 @@ by whom, its scope, and its run when it is being restored.
 ![The restore confirm](assets/control_room_03_restore_confirm.jpg)
 
 Every device page leads back: its header reads
-**GEECS › trace › cct1**, the title the home's link, the kind the
+**GEECS Undulator › trace › cct1**, the title the home's link (with the
+experiment the page acts on), the kind the
 picker's, and the device's name the page you are on.
 
 ## A screen

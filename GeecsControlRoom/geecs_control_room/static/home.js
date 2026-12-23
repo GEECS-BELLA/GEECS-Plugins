@@ -7,7 +7,7 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const root = document.body.dataset.root || "";
-  let state = null, drawn = "";
+  let state = null, drawn = "", drawnView = "";
 
   const chip = (kit, word, cls) => `<span class="chip ${cls || ""}" data-state="${esc(kit)}">${esc(word)}</span>`;
   const dot = (kit) => `<span class="dot" data-state="${esc(kit)}" aria-hidden="true"></span>`;
@@ -48,13 +48,14 @@
   }
   const wordOf = (d) => (d.word !== "live" ? d.word : d.alarm ? "in alarm" : d.unread ? "alarms not read" : d.word);
   const dotOf = (d) => dot(d.word === "live" && d.unread && !d.alarm ? "unknown" : d.kit);
+  const problem = (d) => (d.problem ? `<div class="body dim">${esc(d.problem)}</div>` : "");
   const unsure = (e) => (e.devices.unsure.length ? `<div class="body unsure"><a href="#devices/${e.id}/unsure">${plural(e.devices.unsure.length, "device")} with no value yet or alarms not read</a></div>` : "");
   function attentionOf(e, title) {
     const d = e.devices, name = title || "Needs attention";
     if (d.state === "none") return "";
     if (d.state === "reading") return panel(name, '<div class="body dim">Still reading the devices.</div>', chip("unknown", "reading"));
     if (d.state === "unread" || d.silent) return panel(name, `<div class="body dim">Devices were not read: ${esc(d.silent || d.detail)}. Their pages can still be opened.</div>`, chip("unknown", "unknown"));
-    return panel(name, attention(d.attention, d.unsure.length ? "No fault seen, but not every device could be judged." : "Nothing needs attention.", `#devices/${e.id}/attention`) + unsure(e), chip(d.worst, d.attention.length || (d.unsure.length ? "not all known" : "clear")));
+    return panel(name, attention(d.attention, d.worst === "ok" ? "Nothing needs attention." : d.total ? "No fault seen, but not every device could be judged." : "No device is counted here.", `#devices/${e.id}/attention`) + unsure(e) + problem(d), chip(d.worst, d.attention.length || (d.worst === "ok" ? "clear" : d.total ? "not all known" : "no devices")));
   }
   function dormant(e) {
     const rows = e.devices.dormant || [];
@@ -77,7 +78,7 @@
   function rooms(e) {
     const list = e.devices.rooms || [];
     if (!list.length) return "";
-    const cell = (r) => `<a class="room${r.spans ? " span" : ""}" href="#devices/${e.id}/${r.id}"><b>${esc(r.title)}</b><span>${dot(r.kit)}${r.bad ? `${r.bad} need${r.bad === 1 ? "s" : ""} attention` : e.devices.silent ? "not read" : r.unsure ? `${r.unsure} not fully known` : "all live"}</span><small>${plural(r.total, "device")}</small></a>`;
+    const cell = (r) => `<a class="room${r.spans ? " span" : ""}" href="#devices/${e.id}/${r.id}"><b>${esc(r.title)}</b><span>${dot(r.kit)}${r.bad ? `${r.bad} need${r.bad === 1 ? "s" : ""} attention` : e.devices.silent ? "not read" : r.unsure ? `${r.unsure} not fully known` : r.kit === "ok" ? "all live" : "none seen in fault"}</span><small>${plural(r.total, "device")}</small></a>`;
     return panel("Devices by room", `<div class="rooms">${list.filter((r) => r.spans).concat(list.filter((r) => !r.spans)).map(cell).join("")}</div>`, `<a href="#devices/${e.id}">All devices</a>`);
   }
   const door = (s) => { const inner = `<b>${esc(s.title)}</b><span>${esc(s.note)}</span>`; return s.url ? out(s.url, inner) : `<span class="shut">${inner}</span>`; };
@@ -95,7 +96,7 @@
     const rows = inView.map((r) => `<tr data-find="${esc([r.name, r.word, r.family, r.place, r.cause].join(" ").toLowerCase())}"><td class="id">${name(r)}</td><td>${dotOf(r)}${esc(wordOf(r))}</td><td>${esc(r.family)}</td><td>${esc(r.place)}</td><td class="dim">${esc(r.cause)}</td></tr>`);
     return head(`${e.title} devices`, plural(inView.length, "device"), back) +
       `<div class="row"><span class="seg">${tabs.map(([id, t]) => `<button type="button" data-room="${esc(id)}" aria-pressed="${id === room}">${esc(t)}</button>`).join("")}</span></div>` +
-      (d.problem ? `<div class="banner" data-state="stale">${esc(d.problem)}</div>` : "") +
+      [d.silent && `Devices were not read: ${d.silent}. Their pages can still be opened.`, d.problem].filter(Boolean).map((t) => `<div class="banner" data-state="stale">${esc(t)}</div>`).join("") +
       '<input id="filter" class="filter" type="search" placeholder="Filter by name, state, type or room" aria-label="Filter devices">' +
       `<section class="panel"><div class="tscroll"><table><thead><tr><th>Device</th><th>State</th><th>Type</th><th>Room</th><th>Why</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`;
   }
@@ -114,7 +115,7 @@
   function systems() {
     const s = state.systems;
     if (s.state !== "ok") return head("Systems", "") + `<div class="state" data-state="empty"><div class="t">No IOC status to show</div><div class="m">${esc(s.detail || "")}</div></div>`;
-    const old = s.stale ? `<div class="banner" data-state="stale" role="status">The check that reads the hosts last ran at ${esc(clock(s.checked))}. This is what it saw then.</div>` : s.wanted_old ? `<div class="banner" data-state="stale" role="status">The list of what should run was last fetched at ${esc(clock(s.wanted_at))}. Something added since is not checked.</div>` : "";
+    const old = s.stale ? `<div class="banner" data-state="stale" role="status">The check that reads the hosts last ran at ${esc(clock(s.checked))}. This is what it saw then.</div>` : s.wanted_old ? `<div class="banner" data-state="stale" role="status">${s.wanted_at ? `The list of what should run was last fetched at ${esc(clock(s.wanted_at))}` : "When the list of what should run was last fetched is not known"}. Something added since is not checked.</div>` : "";
     const items = s.unread.map((n) => `<li>${dot(s.stale ? "unknown" : "failed")}<b>${esc(n)}</b><span class="dim">not read</span><small>${esc(s.hosts.find((h) => h.host === n).error)}</small></li>`)
       .concat(s.attention.map((a) => `<li>${dot(a.kit)}<b>${pageOf(a.name)}</b><span class="dim">${esc(a.state)}</span><small>${esc(a.host)}: ${esc(SERVICE[a.state] || a.state)}${a.since ? `, since ${esc(clock(a.since))}` : ""}</small></li>`));
     const bad = items.length ? panel("Needs attention", `<ul class="att">${items.join("")}</ul>`, chip(s.worst, items.length)) : "";
@@ -146,7 +147,7 @@
   }
   function draw() {
     if (!state) return;
-    const at = place();
+    const at = place(), view = `${at.view} ${at.e ? at.e.id : ""}`;
     const html = at.view === "exp" ? experiment(at.e) : at.view === "devices" ? devices(at.e, at.room) : at.view === "systems" ? systems() : home();
     // unchanged: leave the page alone, so focus and a selection survive the poll
     if (html !== drawn) {
@@ -154,7 +155,9 @@
       const inPage = page.contains(was);
       const again = inPage && (was.id ? `#${was.id}` : was.matches("[data-room]") ? `[data-room="${was.dataset.room}"]` : was.getAttribute("href") ? `a[href="${CSS.escape(was.getAttribute("href"))}"]` : "");
       page.innerHTML = drawn = html;
-      if (typed && $("#filter")) $("#filter").value = typed;
+      // a filter is its own list's: carried to another it would hide rows unasked
+      if (typed && view === drawnView && $("#filter")) $("#filter").value = typed;
+      drawnView = view;
       const back = again && page.querySelector(again);
       if (back) back.focus({ preventScroll: true });
     }
@@ -172,7 +175,7 @@
       e.links.filter((l) => l.url).forEach((l) => all.push([`${e.title} ${l.title}`, "page", l.url]));
       e.screens.filter((l) => l.url).forEach((l) => all.push([l.title, `${e.title} screen`, l.url]));
       // a device no page draws opens its room's list
-      (e.devices.rows || []).forEach((d) => all.push([d.name, `${d.place}, ${d.word}`, d.url || `#devices/${e.id}/${d.room}`]));
+      (e.devices.rows || []).forEach((d) => all.push([d.name, `${d.place}, ${wordOf(d)}`, d.url || `#devices/${e.id}/${d.room}`]));
     });
     (state.systems.hosts || []).forEach((h) => { all.push([h.host, "host", "#systems"]); h.services.forEach((s) => all.push([s.name, `service on ${h.host}, ${s.state}`, "#systems"])); });
     state.services.forEach((s) => all.push([s.title, "page", s.url]));

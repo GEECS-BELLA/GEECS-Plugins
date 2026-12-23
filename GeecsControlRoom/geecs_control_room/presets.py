@@ -17,7 +17,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from geecs_control_room.device_pages import catalogue
+from geecs_control_room.device_pages import catalogue, roster_of
 from geecs_control_room.home import launcher
 from geecs_control_room.module_client import ModuleClient, ModuleUnavailable
 from geecs_control_room.screens import through
@@ -58,17 +58,26 @@ class RestoreBody(BaseModel):
     devices: Optional[list[str]] = None
 
 
-async def presets(settings: Settings, module: ModuleClient) -> dict[str, Any]:
-    """The module's presets, and the launcher's screens for the save dialog's scope picker."""
+async def _listing(module: ModuleClient) -> dict[str, Any]:
+    """The module's presets, or why there are none to show."""
     try:
         status, body = await module.get("/presets")
     except ModuleUnavailable as exc:
         return {"ok": False, "detail": f"the module did not answer: {exc}"}
     if status != 200:
         return {"ok": False, "detail": f"the module answered {status}: {body.get('detail', body)}"}  # fmt: skip
+    return {"ok": True, "presets": body.get("presets", [])}
+
+
+async def presets(settings: Settings, module: ModuleClient) -> dict[str, Any]:
+    """The module's presets, and what the save dialog's scope offers: the home's screens, and every family of the registry and the roster (a GEECS DB device's type is its family)."""
+    listing, (roster, _) = await asyncio.gather(_listing(module), roster_of(module))
+    if not listing["ok"]:
+        return listing
     screens = [e.name for _, entries in launcher(settings).areas for e in entries if e.href]  # fmt: skip
-    families = sorted({r["family"] for r in catalogue(settings).rows})
-    return {"ok": True, "presets": body.get("presets", []), "screens": screens, "families": families}  # fmt: skip
+    devices = [*catalogue(settings).rows, *(roster or [])]
+    families = sorted({d["family"] for d in devices if d.get("family")})
+    return listing | {"screens": screens, "families": families}
 
 
 #: A diff row was compared only when its word is a comparison's outcome; any other word (the module's, present
@@ -76,9 +85,9 @@ async def presets(settings: Settings, module: ModuleClient) -> dict[str, Any]:
 _COMPARED = ("same", "differs")
 
 
-async def baseline(settings: Settings, module: ModuleClient) -> dict[str, Any]:
+async def baseline(module: ModuleClient) -> dict[str, Any]:
     """The golden snapshots' differing rows, summed, and the rows that could not be compared (``incomplete``): "differs from baseline"; none without a golden."""
-    listing = await presets(settings, module)
+    listing = await _listing(module)
     if not listing["ok"]:
         return listing
     golden = [p for p in listing["presets"] if p.get("golden")]
@@ -122,7 +131,7 @@ class _Baseline:
         """The cached body, or a fresh one when it is older than the period or ``fresh`` (a run just ended)."""
         async with self._lock:
             if fresh or time.monotonic() - self._at >= BASELINE_TTL_S:
-                self._body = await baseline(settings, module)
+                self._body = await baseline(module)
                 self._at = time.monotonic()
             return self._body
 

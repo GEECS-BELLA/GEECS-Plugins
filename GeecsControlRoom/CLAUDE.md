@@ -414,7 +414,9 @@ deploy/
   verdict), a run's are the scanner's (`run_word`, `run_kit`).
 - **"Clear" needs every device judged.** A device with no value yet, or whose
   alarms were not read, is `unsure`: said apart from what needs attention,
-  and while there is one nothing reads clear or all live. A source that does
+  and while there is one, or the list itself is incomplete (the module has
+  not read the GEECS DB, the registry has a problem), nothing reads clear or
+  all live. A source that does
   not answer, or answers in another shape, is said to be unread; a kept
   device answer stands in for at most 30 s.
 - **A silent module leaves the device pages openable**: the registry's devices
@@ -431,6 +433,8 @@ deploy/
   `README.md`), written by the facility's own check: this service holds no ssh
   key and runs nothing on a host. A status over 5 minutes old is shown as old
   and nothing in it reads well.
+- **A page that can write names its experiment** beside the brand; a facility
+  may run several Control Rooms. The home names the facility there.
 - **No page is a leaf.** Every device page's topbar carries the trail after
   the brand (the brand is the home's link): the kind's picker, then the
   device (`device.html`'s `crumbs` block, inherited by every kind's

@@ -34,20 +34,21 @@ import yaml
 from fastapi import APIRouter, Request
 from geecs_schemas import (
     HOME_LAYOUT_FILENAME,
-    PANEL_DEVICES_FILENAME,
     SCREENS_DIRNAME,
     HomeLayout,
-    PanelDevices,
     load_families,
 )
 from geecs_schemas.screens import screen_artifact
-from pydantic import ValidationError
 
 from geecs_control_room.device_pages import catalogue, db_devices, kind_of, roster_kind, roster_states, state_word  # fmt: skip
 from geecs_control_room.home_site import Experiment, Service, Site, own_id
 from geecs_control_room.home_sources import Sources
 from geecs_control_room.home_view import experiment_view, systems_view
-from geecs_control_room.module_client import ModuleClient, ModuleUnavailable
+from geecs_control_room.module_client import (
+    ModuleClient,
+    ModuleUnavailable,
+    gateway_problem,
+)
 from geecs_control_room.screens import KIT_STATE
 from geecs_control_room.settings import Settings
 
@@ -89,7 +90,6 @@ def cause(state: str, detail: Optional[dict[str, Any]], only: tuple[str, ...] = 
 def sort_devices(
     roster: list[dict[str, Any]],
     details: dict[str, Optional[dict[str, Any]]],
-    iocs: dict[str, str],
 ) -> dict[str, list[dict[str, Any]]]:
     """Sort the roster into ``not_live`` and ``in_alarm`` (a device may sit in both); ``unread`` names the devices without detail."""
     lists: dict[str, list[dict[str, Any]]] = {"not_live": [], "in_alarm": []}
@@ -104,22 +104,12 @@ def sort_devices(
         row = {"name": name, "family": device.get("family"), "state": state}
         # its device page: a DB device's is settables; None: a family no page draws
         row["kind"] = roster_kind(device)
-        row |= {"kit": KIT_STATE.get(state, "unknown"), "ioc": iocs.get(name)}
+        row["kit"] = KIT_STATE.get(state, "unknown")
         if state != "live":
             lists["not_live"].append(row | {"cause": cause(state, detail)})
         if state == "error" or any(e.get("verdict") == "error" for e in roles):
             lists["in_alarm"].append(row | {"cause": cause(state, detail, ("error",))})
     return lists
-
-
-def _iocs(settings: Settings) -> dict[str, str]:
-    """Each device's serving IOC, from ``panel_devices.yaml`` (none: no IOC shown)."""
-    path = settings.experiment_dir / PANEL_DEVICES_FILENAME
-    try:
-        panel = PanelDevices.from_path(path) if path.is_file() else PanelDevices()
-    except (ValidationError, yaml.YAMLError, OSError):
-        return {}
-    return {name: d.ioc for name, d in panel.devices.items() if d.ioc}
 
 
 def words(names: list[str], roster: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -155,12 +145,13 @@ async def device_lists(settings: Settings, module: ModuleClient) -> dict[str, An
 
     answers = await asyncio.gather(*(detail(d) for d in roster))
     details = dict(zip([d["name"] for d in roster], answers))
-    lists = sort_devices(roster, details, _iocs(settings))
+    lists = sort_devices(roster, details)
     devices = [{"name": d["name"], "family": d.get("family"), "kind": roster_kind(d)} for d in roster]  # fmt: skip
     listed = {d["name"] for d in roster}
     devices += [r for r in found.rows if r["name"] not in listed]
     named = [r["name"] for r in found.rows] + [r["name"] for r in db_devices(roster)]
-    answer = {"ok": True, "devices": devices, "problem": found.problem} | lists
+    problem = "; ".join(p for p in (gateway_problem(body)[1], found.problem) if p)
+    answer = {"ok": True, "devices": devices, "problem": problem} | lists
     return answer | {"words": words(named, roster)}
 
 
@@ -197,7 +188,7 @@ def launcher(settings: Settings) -> Launcher:
         return Launcher(problem=f"no {HOME_LAYOUT_FILENAME} in {settings.experiment}")
     try:
         layout = HomeLayout.from_path(path)
-    except (ValidationError, yaml.YAMLError, OSError) as exc:
+    except (ValueError, yaml.YAMLError, OSError) as exc:
         return Launcher(problem=str(exc))
 
     def screen(name: str) -> Entry:

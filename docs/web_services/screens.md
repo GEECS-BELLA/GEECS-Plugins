@@ -81,7 +81,7 @@ drawings, the shutter generator) is
 [`GeecsScreens/AUTHORING.md`](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsScreens/AUTHORING.md);
 deploying the bundle is
 [`GeecsCanopy/DEPLOYMENT.md`](https://github.com/GEECS-BELLA/GEECS-Plugins/blob/master/GeecsCanopy/DEPLOYMENT.md)
-("Optional operator-screen bundle", "Rehearse mixed-format launcher
+("Optional operator-screen bundle", "Rehearse mixed-format home
 changes").
 
 ## Putting a screen in front of operators

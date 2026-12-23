@@ -46,7 +46,6 @@ DEVICES = {
             "name": "Cam2",
             "state": "not answering",
             "kit": "degraded",
-            "ioc": "cam2",
             "cause": "heartbeat stale",
         }
     ],
@@ -55,7 +54,6 @@ DEVICES = {
             "name": "Mot1",
             "state": "live",
             "kit": "ok",
-            "ioc": "mot1",
             "cause": "error: position",
         }
     ],
@@ -233,11 +231,11 @@ def test_a_silent_scanner_is_a_state(lab, answer):
 
 @pytest.mark.parametrize(
     "bad",
-    [{"cause": ["unreachable: gain"]}, {"cause": {"a": 1}}, {"state": ["unknown"]}, {"kit": 3}, {"family": ["x"]}, {"ioc": 5}, {"kind": {}}, {"name": 7}],
+    [{"cause": ["unreachable: gain"]}, {"cause": {"a": 1}}, {"state": ["unknown"]}, {"kit": 3}, {"family": ["x"]}, {"kind": {}}, {"name": 7}],
 )  # fmt: skip
 def test_a_field_of_another_type_unreads_one_experiment_only(lab, bad):
     """It parses, so only the read's own check keeps it from failing the page."""
-    row = {"name": "Cam2", "state": "unknown", "kit": "unknown", "family": "gige", "kind": "camera", "ioc": None, "cause": ""}  # fmt: skip
+    row = {"name": "Cam2", "state": "unknown", "kit": "unknown", "family": "gige", "kind": "camera", "cause": ""}  # fmt: skip
     lab.answers["http://room/api/home/devices"] = httpx.Response(200, json=DEVICES | {"devices": [row | bad], "not_live": [row | bad]})  # fmt: skip
     beam, bench, bare = lab.state()["experiments"]
     assert beam["devices"]["state"] == bench["devices"]["state"] == "unread"
@@ -288,7 +286,7 @@ def test_the_control_rooms_own_reason_is_passed_on(lab):
 
 @pytest.mark.parametrize(
     "answer, kit",
-    [({"ok": True}, "ok"), ({"status": "ok"}, "ok"), ({"ok": False}, "degraded"), (httpx.Response(503), "failed"), (httpx.ReadTimeout("slow"), "failed")],
+    [({"ok": True}, "ok"), ({"status": "ok"}, "ok"), ({"ok": False}, "degraded"), ({"status": "failed"}, "degraded"), ({"ok": None}, "unknown"), (httpx.Response(200, text="<html>Sign in</html>"), "unknown"), (httpx.Response(503), "failed"), (httpx.ReadTimeout("slow"), "failed")],
 )  # fmt: skip
 def test_a_services_health(lab, answer, kit):
     lab.answers["http://portal/health"] = answer
@@ -304,7 +302,12 @@ def systems(tmp_path, *hosts: dict, age: float = 20, dormant: dict | None = None
     """The page's systems for one status file, checked ``age`` seconds ago."""
     path = tmp_path / "iocs.json"
     checked = (NOW - dt.timedelta(seconds=age)).isoformat()
-    path.write_text(json.dumps({"checked": checked, "hosts": list(hosts)} | more))
+    path.write_text(
+        json.dumps(
+            {"checked": checked, "wanted_at": NOW.isoformat(), "hosts": list(hosts)}
+            | more
+        )
+    )
     return read_systems(path, dormant)
 
 
@@ -353,6 +356,8 @@ def test_an_old_list_of_what_should_run_is_not_all_well(tmp_path):
     recent, old = (systems(tmp_path, host("one", svc("cam1")), wanted_at=ago[h]) for h in (0.5, 2))  # fmt: skip
     assert (recent["worst"], recent["wanted_old"]) == ("ok", False)
     assert (old["worst"], old["wanted_old"]) == ("unknown", True)
+    for at in (None, (NOW + dt.timedelta(hours=1)).isoformat()):  # not known; not yet
+        assert systems(tmp_path, host("one", svc("cam1")), wanted_at=at)["worst"] == "unknown"  # fmt: skip
 
 
 @pytest.mark.parametrize("age", [301, -301])
@@ -472,3 +477,24 @@ def test_a_home_file_without_this_experiment_still_shows_it_and_says_so(tmp_path
     assert [e.id for e in site.experiments] == ["own", "beam", "bench", "bare"]
     assert "'own'" in problem
     assert load_site(None, "Own") == (Site(facility="Own", experiments=[{"id": "own", "title": "Own"}]), "")  # fmt: skip
+
+
+def test_a_list_with_a_problem_or_nothing_in_it_is_never_clear(lab):
+    lab.answers["http://room/api/home/devices"] = DEVICES | {"not_live": [], "in_alarm": [], "words": {n: word("live", "ok") for n in DEVICES["words"]}}  # fmt: skip
+    assert lab.state()["experiments"][0]["devices"]["worst"] == "ok"
+    assert lab.state(devices=[])["experiments"][0]["devices"]["worst"] == "unknown"
+    lab.answers["http://room/api/home/devices"] |= {"problem": "Mot1: two families"}
+    devices = lab.state()["experiments"][0]["devices"]
+    assert devices["worst"] == "unknown" and "ok" not in {r["kit"] for r in devices["rooms"]}  # fmt: skip
+
+
+@pytest.mark.parametrize("word_", ["\ud800", None])
+def test_an_answer_that_cannot_be_drawn_is_one_source_unread(lab, word_):
+    """A lone surrogate, and JSON nested past the parser's depth."""
+    deep = "[" * 100_000 + "]" * 100_000
+    bad = httpx.Response(200, content=json.dumps({"run_word": word_, "run_kit": "ok"}) if word_ else deep)  # fmt: skip
+    for url in ("http://scan/api/status", "http://portal/health"):
+        lab.answers[url] = bad
+    state = lab.state()
+    assert state["experiments"][0]["run"]["ok"] is False
+    assert state["services"][0]["health"]["kit"] == "unknown"
