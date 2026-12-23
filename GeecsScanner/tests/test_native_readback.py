@@ -57,6 +57,8 @@ def _pv(source: NativeReadbacks, device: str, variable: str) -> str | None:
         ("U_S1H", "current", "exp:u_s1h:current"),
         ("U_S1H", "current_sp", "exp:u_s1h:current"),
         ("U_S1H", "output_sp", "exp:u_s1h:enable_output"),  # a bit: never its request
+        ("U_S1H", "Enable_Output", "exp:u_s1h:enable_output"),  # the record's name
+        ("U_S1H", "enable_output:sp", "exp:u_s1h:enable_output"),  # still no request
         ("u_s1h", "Current", "exp:u_s1h:current"),
         ("UC_Cam", "exposure", "exp:uc_cam:cam1:AcquireTime_RBV"),
         ("U_Hexapod", "xpos", None),  # not native: the gateway's
@@ -82,13 +84,24 @@ def test_a_panel_device_reads_too_at_its_own_prefix() -> None:
         ("UC_Cam", "Exposure Time", "no role"),
         ("U_Velmex", "m9", "no role"),
         ("U_Velmex", "val", "needs an axis"),
-        ("UC_Cam", "raw_frame", "cannot be read back"),
+        ("UC_Cam", "raw_frame", "no single value"),
+        ("Loop", "x.mode", "takes no axis"),
+        ("Scope", "data", "no single value"),
+        ("Scope", "last_error", "no single value"),
     ],
 )
 def test_a_name_the_native_device_has_not_is_refused(device, variable, why) -> None:
     """Never the gateway's PV, which would read "no answer from the gateway"."""
+    resolver = _Resolver()
+    resolver.panel = {
+        "schema_version": 1,
+        "devices": {
+            "Loop": {"family": "loop_contract", "axes": ["x", "y"]},
+            "Scope": {"family": "scope_contract"},
+        },
+    }
     with pytest.raises(NoReadback, match=why):
-        _pv(NativeReadbacks(_Resolver(), "Exp"), device, variable)
+        _pv(NativeReadbacks(resolver, "Exp"), device, variable)
 
 
 def test_a_failed_first_registry_read_is_tried_again() -> None:

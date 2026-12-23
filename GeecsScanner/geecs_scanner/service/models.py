@@ -622,7 +622,7 @@ class LoggedVariablesOut(BaseModel):
 
 
 class ReadbackOut(BaseModel):
-    """One reading of a device variable over the gateway."""
+    """One reading of a device variable, over the gateway or from its own IOC; ``ok`` false says why in ``detail``."""
 
     variable: str
     pv: str = ""

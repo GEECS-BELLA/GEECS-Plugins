@@ -1,14 +1,17 @@
 """Which PV reads ``device:variable`` back when a native IOC serves the device.
 
 A setup, the configurator's capture and the page name a native device's
-variable three ways, and all of them read here:
+variable several ways, and all of them read here:
 
 - a scan axis, as the registry and the picker name it (``m1``, a supply's
   ``current``): the axis's readback, a motor's ``.RBV``;
 - a family role (``exposure``), or an axis's role (``m1.val``): GEECS-Schemas'
   ``step_role``, the match Canopy's module writes a setup by. A role with a
   ``readback`` (a setpoint, an output's on/off request) reads at that role,
-  never at the request record; any other at its own read record.
+  never at the request record; any other at its own read record;
+- a role by its record's own name (``enable_output``), which a GEECS variable
+  often keeps when its device moves to an IOC. Read only: a setup's write
+  takes role names alone.
 
 A device either file names is native, whatever the GEECS DB still says of it
 (the module's rule), so a name that is none of these is refused rather than
@@ -130,14 +133,24 @@ class NativeReadbacks:
         except KeyError as exc:  # the two files disagree, or give no axes
             raise NoReadback(str(exc.args[0])) from exc
         role, axis = step_role(variable, axes=axes, roles=list(roles.values()))
+        if (
+            role is None
+        ):  # the record's own name, a GEECS variable's from before the move
+            role = next((r for r in roles.values() if r.suffix.casefold() == variable.casefold()), None)  # fmt: skip
         if role is None:
             raise NoReadback(f"{name} has no role or axis {variable!r}")
         if (
             role.readback
         ):  # a request of any type (an output's bit too): what the device did
             role = roles.get(role.readback, role)
-        if role.read_mode == "never":
-            raise NoReadback(f"{name}: {role.name} cannot be read back")
+        if (
+            role.read_mode == "never"
+            or role.type == "array"
+            or role.text == "char_array"
+        ):
+            raise NoReadback(f"{name}: {role.name} is no single value to read back")
+        if role.shared and axis is not None:
+            raise NoReadback(f"{name}: {role.name} is the device's own and takes no axis")  # fmt: skip
         if axes and not role.shared and axis is None:
             raise NoReadback(f"{name}: {role.name} needs an axis of {list(axes)}")
         entry = panel.devices.get(name)
