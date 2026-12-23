@@ -83,7 +83,8 @@ class RecipeShotSource:
     (``pva_stack``) still open per read inside the shared 1-D reader.
 
     ``siblings`` stitches a multi-device trace (the legacy ``LineStitcher``):
-    one ``(folder, shot → reference)`` pair per sibling device, read with
+    one ``(folder, shot → reference)`` pair per sibling device (or analysis
+    output, beside an ``analysis:`` input), read with
     the same trace reader; each loaded shot is the input's trace joined with
     every sibling's same-shot trace and sorted by x, exactly as the legacy
     stitcher joined them. A shot a sibling lacks is stitched without it,
@@ -285,8 +286,12 @@ def prepare_source(
             device_dir,
             output_references(spec.folder, scan_folder, rows),
             spec.line_loading_json if spec.line else None,
-            (),
+            tuple(
+                (name, _output_sibling_references(name, scan_folder, rows))
+                for name in spec.siblings
+            ),
             spec.recipe.channels,
+            spec.stitch_at,
         )
     loading_json = None
     stacks_only = False
@@ -347,7 +352,11 @@ def file_numbers(rows: pd.DataFrame) -> dict[int, int] | None:
 
 
 def output_references(
-    name: str, scan_folder: Path, rows: pd.DataFrame
+    name: str,
+    scan_folder: Path,
+    rows: pd.DataFrame,
+    *,
+    missing_shots: str = "not analysed",
 ) -> dict[int, Path]:
     """Each shot's file in the analysis output *name* (``analysis:<folder>[/<series>]``).
 
@@ -365,6 +374,7 @@ def output_references(
     source camera's stamp (``OutputSeries.source_camera``), as a device's
     stack is mapped; without that camera's stamps in *rows* it is
     :class:`OutputUnavailable` too, never mapped by position.
+    ``missing_shots`` says in the log what becomes of the shots it lacks.
     """
     series = resolve_output(Path(scan_folder), name)
     if series is None:
@@ -401,11 +411,29 @@ def output_references(
     missing = int(pd.to_numeric(rows["Shotnumber"], errors="coerce").notna().sum()) - len(references)  # fmt: skip
     if missing:
         logger.warning(
-            "%s: %d shot(s) of this scan have no file or frame there; they are not analysed",
+            "%s: %d shot(s) of this scan have no file or frame there; they are %s",
             name,
             missing,
+            missing_shots,
         )
     return references
+
+
+def _output_sibling_references(
+    name: str, scan_folder: Path, rows: pd.DataFrame
+) -> dict[int, Path]:
+    """Map a sibling analysis output's shots as the input's are (:func:`output_references`).
+
+    An output this scan cannot give shots of maps none (warned once), as a
+    missing device sibling does: the input's shots are stitched without it.
+    """
+    try:
+        return output_references(
+            name, scan_folder, rows, missing_shots="stitched without it"
+        )
+    except OutputUnavailable as exc:
+        logger.warning("Sibling maps no shots (%s); stitching without it", exc)
+        return {}
 
 
 def _sibling_references(

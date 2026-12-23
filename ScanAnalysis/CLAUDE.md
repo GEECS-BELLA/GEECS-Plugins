@@ -159,10 +159,13 @@ a stack camera) maps by its source camera's stamps, never by position
 `device` stays a plain name, since it names what the run writes; the schema
 refuses an `analysis:` device, an output folder equal to the input's, a
 `file_tail` (the series picks the files), `format: device_hdf5` (the
-output's own files decide) and stitched siblings for such an input, and a `from_scan` background, which is a
+output's own files decide), a sibling that is not an `analysis:` output too
+(or is the recipe's own), and a `from_scan` background, which is a
 device's raw frames (pinned in GEECS-Schemas' `tests/test_analysis_recipe.py`;
 the reading in `tests/test_core_analysis_input.py`). Its `{scan_dir}`
-is that output folder. The producer is another run — another pipeline's `py-*` folders, or a
+is that output folder. Its `siblings` map through `output_references` as the
+input does; one the scan has none of is stitched without, with a warning, as a
+missing device folder is (`tests/test_core_stitch.py`). The producer is another run — another pipeline's `py-*` folders, or a
 recipe whose measure declares analysis images (`aperture_beam`'s
 `<output>-recon/`, below) — and nothing orders the two unless a group's
 `priority` does: run before the producer, the task is `no_data`;

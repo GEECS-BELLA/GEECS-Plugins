@@ -10,7 +10,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from geecs_analysis.measurement import Measurement
+from geecs_analysis.registry import AnalysisTable
 from geecs_data_utils import ScanPaths, ScanTag
+from geecs_data_utils.frames import Axis, Frame
 from geecs_data_utils.testing import make_scan_folder, write_sfile
 from geecs_schemas.analysis import AnalysisRecipe
 
@@ -18,6 +21,7 @@ import scan_analysis.base as base
 from scan_analysis import core_workers
 from scan_analysis.config import create_scan_analyzer
 from scan_analysis.core_analyzer import CoreScanAnalyzer
+from scan_analysis.core_sink import write_analysis_table
 from scan_analysis.core_source import prepare_source, stitch_window
 from scan_analysis.route_compare import (
     GOLDEN_RTOL,
@@ -344,3 +348,73 @@ def test_a_recipe_refuses_bad_stitch_cuts(inp, message):
                 "input": {"kind": "line", "loading": {"data_type": "tsv"}, **inp},
             }
         )
+
+
+def build_tables(base_dir: Path, *, skip=()) -> Path:
+    """Three cameras' spectra as analysis tables, by the real writer, and as device folders.
+
+    The device files are the tables' own bytes; ``skip`` drops a
+    ``(device, shot)`` from both.
+    """
+    scan = build_scan(base_dir, skip=skip)
+    for device in DEVICES:
+        table = AnalysisTable(SUFFIX, ("spectrum",))
+        folder = scan.parent.parent / "analysis" / scan.name / f"{device}{SUFFIX}"
+        for shot in range(1, SHOTS + 1):
+            if (device, shot) in skip:
+                continue
+            x, y = trace(device, shot).T
+            spectrum = Frame.from_array(y, axes=(Axis(x, "MeV", "Energy"),))
+            measurement = Measurement({}, spectrum, extras={"spectrum": spectrum})
+            path = write_analysis_table(measurement, table, folder, shot)
+            copy = scan / folder.name / f"Scan001_{device}_{shot:03d}.tsv"
+            copy.write_bytes(path.read_bytes())
+    return scan
+
+
+def output_document(**inp) -> AnalysisRecipe:
+    """:func:`document` reading the three cameras' analysis tables."""
+    names = [f"analysis:{device}{SUFFIX}" for device in DEVICES]
+    recipe = document().model_dump(exclude_none=True)
+    del recipe["input"]["file_tail"]
+    recipe["device"] = "Stitched"
+    recipe["input"].update(folder=names[0], siblings=names[1:], **inp)
+    return AnalysisRecipe.model_validate(recipe)
+
+
+@pytest.mark.parametrize("cuts", [None, CUTS], ids=["joined", "cut"])
+def test_analysis_tables_stitch_as_the_same_device_files_do(tmp_path, cuts):
+    scan = build_tables(tmp_path)
+    for shot in (1, SHOTS):
+        joined = stitched(scan, shot, output_document(stitch_at=cuts))
+        np.testing.assert_array_equal(
+            joined, stitched(scan, shot, document(stitch_at=cuts))
+        )
+        assert joined[0, 0] == 0.0 and joined[-1, 0] == 30.0, "every camera is in"
+
+
+def test_a_shot_an_analysis_sibling_lacks_is_stitched_without_it(tmp_path, caplog):
+    """As a device sibling: a warning naming it, the other segments joined."""
+    scan = build_tables(tmp_path, skip={("MagSpec3", 4)})
+    with caplog.at_level(logging.WARNING, logger="scan_analysis.core_source"):
+        joined = stitched(scan, 4, output_document())
+    np.testing.assert_array_equal(joined, stitched(scan, 4))
+    assert len(joined) == 2 * 25
+    assert f"no analysis:MagSpec3{SUFFIX} trace" in caplog.text
+    assert "not analysed" not in caplog.text, "the shot is analysed, less a segment"
+
+
+@pytest.mark.parametrize("name", ["analysis:absent", "analysis:../../scans/Scan001"])
+def test_an_analysis_sibling_this_scan_lacks_stitches_the_rest(tmp_path, caplog, name):
+    """An absent output, or a name reaching outside the analysis folder, maps no shots."""
+    from dataclasses import replace
+
+    from scan_analysis.core_recipe import scan_recipe
+
+    scan = build_tables(tmp_path)
+    before = sorted(tmp_path.rglob("*"))
+    spec = replace(scan_recipe(output_document()), siblings=(name,))
+    with caplog.at_level(logging.WARNING, logger="scan_analysis.core_source"):
+        assert len(stitched(scan, 1, spec)) == 25
+    assert "stitching without it" in caplog.text
+    assert sorted(tmp_path.rglob("*")) == before

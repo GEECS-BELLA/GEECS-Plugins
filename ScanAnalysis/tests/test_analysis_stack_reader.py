@@ -90,6 +90,29 @@ def test_a_recipe_reads_each_shot_s_own_frame_and_skips_the_missing_one(scan, ro
             assert (source.load(shot) == shot * 10).all()
 
 
+def test_a_sibling_that_is_a_stack_joins_on_its_source_camera_s_stamps(scan, rows):
+    output = scan.parent.parent / "analysis" / scan.name / "Line"
+    output.mkdir()
+    for shot in (1, 2, 3):
+        (output / f"Scan007_Line_{shot:03d}.txt").write_text("x\ty\n0\t1\n1\t2\n")
+    line = AnalysisRecipe.model_validate(
+        {
+            "device": "Second",
+            "input": {
+                "kind": "line",
+                "folder": "analysis:Line",
+                "loading": {"data_type": "tsv"},
+                "siblings": [NAME],
+            },
+        }
+    )
+    ((name, frames),) = prepare_source(line, scan, rows).siblings
+    assert name == NAME
+    assert {s: ref.shot_index for s, ref in frames.items()} == {1: 0, 3: 1, 4: 2}
+    unstamped = rows.drop(columns=["Cam acq_timestamp"])
+    assert prepare_source(line, scan, unstamped).siblings == ((NAME, {}),)
+
+
 def test_without_the_source_camera_s_stamps_no_frame_is_chosen_by_position(scan, rows):
     rows = rows.rename(columns={"Cam acq_timestamp": "Other acq_timestamp"})
     for table in (rows, None):

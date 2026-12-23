@@ -367,6 +367,15 @@ def test_an_input_may_name_an_analysis_output():
     assert not plain.reads_analysis_output
 
 
+def test_an_analysis_output_input_may_stitch_other_analysis_outputs():
+    siblings = ["analysis:cam2-interpSpec", "analysis:py-ebeam/py-ebeamX"]
+    recipe = AnalysisRecipe.model_validate(
+        _output_recipe(input={"siblings": siblings, "stitch_at": [10.0, 20.0]})
+    )
+    assert recipe.sibling_folders == tuple(siblings)
+    assert recipe.stitch_cuts == (10.0, 20.0)
+
+
 @pytest.mark.parametrize(
     "over, words",
     [
@@ -377,7 +386,18 @@ def test_an_input_may_name_an_analysis_output():
         ({"input": {"folder": "analysis:a/.."}}, "is not analysis:<folder>"),
         ({"output_name": "py-magspec-interpSpec"}, "the folder this recipe writes to"),
         ({"input": {"file_tail": ".txt"}}, "leave file_tail unset"),
-        ({"input": {"siblings": ["Other"]}}, "siblings does not apply"),
+        ({"input": {"siblings": ["Other"]}}, "all analysis: names or none"),
+        ({"input": {"siblings": ["analysis:a", "Other"]}}, "all analysis: names or"),
+        (
+            {"input": {"folder": "Raw", "siblings": ["analysis:a"]}},
+            "all analysis: names or none",
+        ),
+        ({"input": {"siblings": ["analysis:../x"]}}, "is not analysis:<folder>"),
+        ({"input": {"siblings": ["analysis:a/b/c"]}}, "is not analysis:<folder>"),
+        (
+            {"input": {"siblings": ["analysis:MagSpecLineout"]}},
+            "the folder this recipe writes to",
+        ),
         (
             {"inputs": {"bg": {"from_scan": {"statistic": "median"}}}},
             "from_scan background",

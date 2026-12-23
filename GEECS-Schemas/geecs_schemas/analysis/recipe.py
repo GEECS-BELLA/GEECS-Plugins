@@ -211,7 +211,9 @@ class LineInput(_InputBase):
             "Stitch: data folders of other devices whose same-shot traces are "
             "joined to this input's and sorted by x before processing (the "
             "segments of a multi-camera spectrometer). A shot missing from a "
-            "sibling is stitched without it."
+            "sibling is stitched without it. Beside an analysis:<folder> input "
+            "each sibling is an analysis output too (analysis:<folder> or "
+            "analysis:<folder>/<series>); the two forms do not mix."
         ),
     )
     stitch_at: Optional[List[float]] = Field(
@@ -981,12 +983,21 @@ class AnalysisRecipe(VersionedSchemaModel):
 
     @model_validator(mode="after")
     def _siblings_are_other_folders(self) -> "AnalysisRecipe":
-        """Each sibling is a distinct single folder, never the input's own."""
+        """Each sibling is a distinct single folder, never the input's own.
+
+        The input and its siblings are all ``analysis:`` outputs or all device
+        folders; an output's name is checked by ``_analysis_output_input``.
+        """
         folders = self.sibling_folders
+        if any(is_analysis_output(f) != self.reads_analysis_output for f in folders):
+            raise ValueError(
+                "input.folder and input.siblings are all analysis: names or none "
+                "of them is: device folders and analysis outputs do not stitch"
+            )
         if len(set(folders)) != len(folders):
             raise ValueError("input.siblings repeats a folder")
         for folder in folders:
-            if not folder or folder in {".", ".."} or "/" in folder or "\\" in folder:
+            if not self.reads_analysis_output and not _one_part(folder):
                 raise ValueError(f"input.siblings entry {folder!r} is not one folder")
             if folder == self.data_folder:
                 raise ValueError(
@@ -994,15 +1005,29 @@ class AnalysisRecipe(VersionedSchemaModel):
                 )
         return self
 
+    def _check_output_name(self, field: str, folder: str) -> None:
+        """Refuse a name that is not one output (and series), or is this recipe's own."""
+        output, _, series = folder[len(ANALYSIS_OUTPUT_PREFIX) :].partition("/")
+        if not _one_part(output) or (series and not _one_part(series)):
+            raise ValueError(
+                f"{field} {folder!r} is not analysis:<folder> or "
+                "analysis:<folder>/<series>"
+            )
+        if output == self.effective_output_name:
+            raise ValueError(
+                f"{field} reads analysis output {output!r}, the folder this "
+                "recipe writes to; give it another output_name"
+            )
+
     @model_validator(mode="after")
     def _analysis_output_input(self) -> "AnalysisRecipe":
         """An ``analysis:`` input names one output folder (and series), read as it was written.
 
         ``device`` names what the run writes (its s-file columns and output
         folder), so it is never an ``analysis:`` name, and the output folder
-        is never the one the input reads. The output's own files decide how
-        they are read: no format, no file tail, no stitched siblings,
-        and no ``from_scan`` background (it is a device's raw frames).
+        is never one the input or a sibling reads. The output's own files
+        decide how they are read: no format, no file tail, and no
+        ``from_scan`` background (it is a device's raw frames).
         """
         if is_analysis_output(self.device):
             raise ValueError(
@@ -1012,18 +1037,9 @@ class AnalysisRecipe(VersionedSchemaModel):
             )
         if not self.reads_analysis_output:
             return self
-        folder = str(self.input.folder)
-        output, _, series = folder[len(ANALYSIS_OUTPUT_PREFIX) :].partition("/")
-        if not _one_part(output) or (series and not _one_part(series)):
-            raise ValueError(
-                f"input.folder {folder!r} is not analysis:<folder> or "
-                "analysis:<folder>/<series>"
-            )
-        if output == self.effective_output_name:
-            raise ValueError(
-                f"input.folder reads analysis output {output!r}, the folder this "
-                "recipe writes to; give it another output_name"
-            )
+        self._check_output_name("input.folder", str(self.input.folder))
+        for sibling in self.sibling_folders:
+            self._check_output_name("input.siblings entry", sibling)
         if self.input.format == "device_hdf5":
             raise ValueError(
                 "an analysis output's own files decide how it is read: "
@@ -1034,8 +1050,6 @@ class AnalysisRecipe(VersionedSchemaModel):
                 "an analysis output's series picks its files: leave file_tail unset "
                 "(name the series, analysis:<folder>/<series>)"
             )
-        if self.sibling_folders:
-            raise ValueError("input.siblings does not apply to an analysis output")
         scanned = sorted(k for k, v in self.inputs.items() if v.from_scan is not None)
         if scanned:
             raise ValueError(
