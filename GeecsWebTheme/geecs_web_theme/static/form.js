@@ -4,6 +4,7 @@
  * annotations) in, kit controls out, the edited document and its diff back:
  *
  *   var form = GeecsForm.mount(host, { schema, value, onChange: function (doc) { … } });
+ *                                      // onChange: after each edit, and when a field becomes or stops being invalid
  *   form.value();                      // the document as edited
  *   form.invalid();                    // paths whose text is no value: JSON that does not parse, an emptied entry (the
  *                                      // document keeps the last good value; a host refuses to save, check or copy it)
@@ -25,7 +26,7 @@
  *   value exactly (a "4.0" word never becomes the number 4); an emptied optional or nullable field returns to
  *   the stored state (null stays null, absent stays absent).
  * - Only Remove takes an entry out of a list, a map or an open object's own keys: one emptied holds its place, as "" or
- *   null where that is legal, else marked invalid until a value is typed. A mark moves with its row and goes with it.
+ *   null where that is legal, else marked invalid until a value is typed. A mark, and the service's error, move with their row and go with it.
  * - A field stricter than its document carries `tier` in its property schema; the form marks it. A change's
  *   tier is the strictest declared on its path, and when a whole subtree is added, removed, set, cleared or
  *   switched to another variant, the strictest declared anywhere in that subtree's schema too. A tier this
@@ -509,21 +510,22 @@
     function errUnder(key) { return Object.keys(errors).concat(Object.keys(bad)).some(function (k) { return k === key || k.indexOf(key + ".") === 0; }); }
     function changed(path) { return !equal(getAt(original, path), getAt(doc, path)); }
     function refresh() { var t = tree(schema, doc); gists.forEach(function (g) { g.el.textContent = clip(g.read(t), 140); }); }
-    // A structural edit at `at` (a path) redraws, and forgets the invalid text under it: those fields went. `at` true
+    // A structural edit at `at` (a path) redraws, and forgets the invalid text and the errors under it: those fields went. `at` true
     // redraws only (a list's rows moved: see follow; or something was added).
     function update(next, at) {
       doc = next;
       if (at) {
         var p = at === true ? null : pathKey(at);
-        if (p !== null) Object.keys(bad).forEach(function (k) { if (p === "" || k === p || k.indexOf(p + ".") === 0) delete bad[k]; });
+        if (p !== null) [bad, errors].forEach(function (held) { Object.keys(held).forEach(function (k) { if (p === "" || k === p || k.indexOf(p + ".") === 0) delete held[k]; }); });
         draw();
       } else refresh();
-      if (opts.onChange) opts.onChange(clone(doc));
+      heard();
     }
-    // A list's items move or go: what was open and what is invalid move with them (to(i) is item i's new index, null when it went).
+    function heard() { if (opts.onChange) opts.onChange(clone(doc)); }
+    // A list's items move or go: what was open, what is invalid and the errors move with them (to(i) is item i's new index, null when it went).
     function follow(listPath, to) {
       var lp = pathKey(listPath) + ".";
-      [opened, bad].forEach(function (held) {
+      [opened, bad, errors].forEach(function (held) {
         var moved = {};
         Object.keys(held).forEach(function (k) {
           if (k.indexOf(lp) !== 0) return;
@@ -546,15 +548,16 @@
     function control(n, id, err, edit) {
       var dis = ro || n.kind === "const";
       var onIn = function (ev) {
-        var c = ev.target, key = pathKey(n.path), next;
+        var c = ev.target, key = pathKey(n.path), had = key in bad, next;
         try { next = readBack(n, c.value, getAt(original, n.path)); delete bad[key]; } catch (e) { bad[key] = { text: c.value, msg: "not JSON: " + e.message }; }
         if (n.entry && !bad[key] && c.value === "" && (next === undefined || next === null)) {
           next = emptied(n);
           if (next === undefined) bad[key] = { text: "", msg: "this entry is empty: type a value or remove it" };
         }
-        if (bad[key]) { c.setAttribute("aria-invalid", "true"); err.textContent = bad[key].msg; return; }
+        if (bad[key]) { c.setAttribute("aria-invalid", "true"); err.textContent = bad[key].msg; if (!had) heard(); return; }
         c.setAttribute("aria-invalid", "false"); err.textContent = "";
         if (!equal(getAt(doc, n.path), next)) update((edit || setAt)(doc, n.path, next));
+        else if (had) heard();
         if (c.parentNode && c.parentNode.setAttribute) c.parentNode.setAttribute("data-changed", String(changed(n.path)));
       };
       if (n.kind === "enum" || n.kind === "boolean") {

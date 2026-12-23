@@ -401,14 +401,17 @@
     var previews = 0, drawn = null;  // drawn: the draft the shown preview is of
     var pictured = false, staleNote = null;  // pictured: a preview's picture is in the box (kept while the next renders)
     function note(text) {
-      if (staleNote && previewBox.children && Array.prototype.indexOf.call(previewBox.children, staleNote) >= 0) previewBox.removeChild(staleNote);
+      if (staleNote && previewBox.children && Array.prototype.indexOf.call(previewBox.children, staleNote) >= 0) {
+        if (staleNote.textContent === text) return;  // said already: never redrawn at each keystroke
+        previewBox.removeChild(staleNote);
+      }
       staleNote = banner(text, "stale");
       previewBox.setAttribute("data-stale", "true");
       previewBox.insertBefore(staleNote, previewBox.firstChild);
     }
     var STALE = "This preview is of an earlier edit: ";
     function markStale() {
-      if (drawn === null || previewBox.getAttribute("data-stale") === "true") return;
+      if (drawn === null) return;
       note(STALE + (live ? "redrawing…" : "press Preview again."));
     }
     function upToDate() {  // the form is back at the draft shown: the picture is of it
@@ -428,7 +431,7 @@
         if (!live || !open_() || !form) return;
         if (drawn !== null && JSON.stringify(value()) === drawn) return;  // back at the draft shown while it waited
         if (d.getAttribute("data-open") !== "true") { if (pictured && drawn !== null) note(STALE + "press Preview again."); return; }
-        if (form.invalid().length) { if (pictured) note(STALE + "a field holds no value."); return; }
+        if (held()) return;
         if (rendering) { waiting = true; return; }
         preview();
       }, LIVE_MS);
@@ -437,13 +440,21 @@
       rendering = false;
       if (waiting) { waiting = false; if (live) liveSoon(); }
     }
+    // A field holds no value: the document is not what the form shows, so nothing is drawn and the picture says so.
+    function held() {
+      if (!form.invalid().length) return false;
+      if (pictured) note(STALE + "a field holds no value.");
+      return true;
+    }
     function edited() {
+      if (held()) return;
       var changed = JSON.stringify(value()) !== drawn;  // never a redraw of the draft already shown
       if (drawn !== null && changed) markStale();
       if (drawn !== null && !changed) { upToDate(); if (liveTimer) { clearTimeout(liveTimer); liveTimer = null; } }
       if (live && changed) liveSoon();
     }
     function preview() {
+      if (held()) return;
       var draft = value(), of = JSON.stringify(draft);
       var got = opts.preview(draft);
       if (!got || typeof got.then !== "function") return;  // a host that draws by itself: nothing to wait for or drop
@@ -501,7 +512,7 @@
         var seg = el("span", { class: "seg", role: "group", "aria-label": "preview" });
         var drawNow = el("button", { type: "button", title: "draw the unsaved document now" }, "Preview");
         var liveBtn = el("button", { type: "button", "aria-label": "live preview", "aria-pressed": String(live), title: "redraw the preview after each edit (remembered in this browser)" }, "live");
-        drawNow.addEventListener("click", preview);
+        drawNow.addEventListener("click", function () { var no = unread(form); if (no) fill(status, [no]); preview(); });
         liveBtn.addEventListener("click", function () {
           live = !live; liveRemember(live);
           liveBtn.setAttribute("aria-pressed", String(live));

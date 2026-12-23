@@ -1202,6 +1202,16 @@ for (const [path, typed] of [["nums.0", "5"], ["ints.0", "5"], ["words.0", "z"],
 { const [host, form] = fresh(); fire(control(at(host, "map.k")), ""); fire(control(at(host, "picks.0")), "");
   button(at(host, "map.l"), "Remove").on.click(); out.mapOther = [form.invalid().sort(), control(at(host, "picks.0")).value];
   button(at(host, "map.k"), "Remove").on.click(); out.mapItself = [form.invalid(), form.value().map]; }
+// the service's errors go with their rows too
+{ const [host, form] = fresh(); const errs = (p) => walk(at(host, p), (n) => n.attrs.class === "err" && n.textContent).map((n) => [n.parentNode.attrs["data-path"], n.textContent]);
+  form.setErrors([{ loc: ["nums", 2], msg: "too big" }, { loc: ["map", "k"], msg: "bad k" }]);
+  button(at(host, "nums.2"), "Up").on.click(); out.errorUp = errs("nums");
+  button(at(host, "nums.1"), "Remove").on.click(); out.errorGone = errs("nums");
+  button(at(host, "map.k"), "Remove").on.click(); const adder = walk(at(host, "map"), (n) => n.attrs["aria-label"] === "new key")[0];
+  adder.value = "k"; button(at(host, "map"), "Add").on.click(); out.errorKey = errs("map"); }
+// the host hears when a mark appears and when it goes, never at each keystroke between
+{ const host = el("div"); let heard = 0; const form = F.mount(host, { schema: S, value: D, onChange: () => { heard += 1; } }), c = control(at(host, "json.0"));
+  out.heard = ["[", "[1", "[1]", "[1]"].map((t) => { fire(c, t); return [heard, form.invalid().length]; }); }
 console.log(JSON.stringify(out));
 """
 )
@@ -1263,3 +1273,13 @@ def test_an_invalid_mark_moves_with_its_row_and_goes_with_it(entries: dict) -> N
     # a map's entry goes alone, and a select still shows the choice it was emptied to
     assert entries["mapOther"] == [["map.k", "picks.0"], ""]
     assert entries["mapItself"] == [["picks.0"], {}]
+
+
+def test_a_service_error_moves_with_its_row_and_goes_with_it(entries: dict) -> None:
+    assert entries["errorUp"] == [["nums.1", "too big"]]
+    assert entries["errorGone"] == [] == entries["errorKey"]
+
+
+def test_the_host_hears_a_mark_appear_and_go(entries: dict) -> None:
+    # the document never changed: "[" marks, "[1" is the same mark, "[1]" is the stored value again
+    assert entries["heard"] == [[1, 1], [1, 1], [2, 0], [2, 0]]

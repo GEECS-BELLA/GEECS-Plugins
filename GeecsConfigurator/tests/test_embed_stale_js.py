@@ -91,6 +91,22 @@ global.fetch = (url, init) => {
   drawsItself = true; button(drawer, "Preview")[0].on.click();
   pictures.slice(-1)[0].resolve(img("F")); await settle();
   out.afterSelfDrawn = shown();
+  // a field emptied to no value: nothing drawn, the picture kept and said to be stale, the field named on a press
+  let draws = 0;
+  C.answers["GET " + C.api + "/api/schema/setup"] = [200, { type: "object", properties: { nums: { type: "array", items: { type: "number" } } } }];
+  C.answers["GET " + C.api + "/api/documents/setup/n.yaml?experiment=Bench"] = [200, { document: { nums: [1, 2] }, etag: "e", read_only: false, path: "n" }];
+  G.open({ api: C.api, kind: "setup", experiment: "Bench", id: "n.yaml", operator: "Ada", preview: () => { draws += 1; return Promise.resolve(img("N" + draws)); } }); await settle();
+  const num = walk(walk(drawer, (n) => n.attrs["data-path"] === "nums.0")[0], (n) => n.tagName === "INPUT")[0];
+  const typed = (t) => { num.value = t; num.on.input({ target: num }); }, banners = () => walk(drawer, (n) => n.attrs.class === "banner");
+  const quiet = () => new Promise((r) => setTimeout(r, 750)), look = () => [draws, shown(), stale().attrs["data-stale"], banners().map((b) => b.textContent)];
+  button(drawer, "Preview")[0].on.click(); await settle();
+  typed(""); out.emptied = look();
+  button(drawer, "Preview")[0].on.click(); await settle(); out.pressed = look();
+  typed("1"); out.backAgain = look().slice(0, 3);
+  walk(drawer, (n) => n.attrs["aria-label"] === "live preview")[0].on.click(); await settle();
+  typed("7"); typed(""); const first = banners().slice(-1)[0]; await quiet();
+  out.liveHeld = look().slice(0, 3); out.sameBanner = banners().includes(first);
+  typed("8"); out.liveSays = look()[3].filter((t) => t.includes("redrawing")).length; await quiet(); out.liveDrawn = look().slice(0, 3);
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -132,3 +148,19 @@ def test_a_host_that_draws_by_itself_never_drops_a_pending_picture(ran: dict) ->
 def test_a_dry_run_of_an_earlier_draft_asks_again_and_never_saves_the_edit(ran: dict) -> None:  # fmt: skip
     assert ran["reAsked"] == ["C", "D"]
     assert ran["saveOfEarlier"] == [["C", "D", "E"], 0]
+
+
+HELD = "This preview is of an earlier edit: a field holds no value."
+
+
+def test_a_field_that_holds_no_value_draws_nothing_and_the_picture_says_so(ran: dict) -> None:  # fmt: skip
+    assert ran["emptied"] == [1, ["N1"], "true", [HELD]]
+    draws, shown, stale, said = ran["pressed"]
+    assert [draws, shown, stale] == [1, ["N1"], "true"]
+    assert HELD in said and any("nums.0" in s for s in said)  # a press names the field
+    assert ran["backAgain"] == [1, ["N1"], "false"]  # the draft shown again
+
+
+def test_live_holds_its_picture_while_a_field_holds_no_value(ran: dict) -> None:
+    assert ran["liveHeld"] == [1, ["N1"], "true"] and ran["sameBanner"] is True
+    assert ran["liveSays"] == 1 and ran["liveDrawn"] == [2, ["N2"], "false"]

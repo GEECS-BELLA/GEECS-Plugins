@@ -75,6 +75,8 @@
     var box = $("#live-yaml");
     if (!box || !form) return;
     clearTimeout(yamlTimer);
+    var no = GeecsConfigurator.unread(form);
+    if (no) { yamlAsks++; box.textContent = no.textContent; return; }  // a late answer is not this form's
     yamlTimer = setTimeout(function () {
       var mine = ++yamlAsks;
       api("/api/yaml", { document: form.value() }).then(function (text) { if (mine === yamlAsks) box.textContent = text; })
@@ -82,6 +84,8 @@
     }, 250);
   }
   function edited() { drawTier(); yamlSoon(); }
+  // Whether every field holds a value; the ones that do not are named in the result panel.
+  function readable() { var no = GeecsConfigurator.unread(form); if (no) fill($("#result"), [no]); return !no; }
   function drawChanges(d) {
     var list = el("div", { class: "changes" });
     d.changes.forEach(function (c) {
@@ -122,8 +126,7 @@
     }).catch(function (err) { fill($("#form"), [el("div", { class: "state", "data-state": "error" }, String(err.message || err))]); });
 
   $("#validate").addEventListener("click", function () {
-    var no = GeecsConfigurator.unread(form);
-    if (no) { fill($("#result"), [no]); return; }
+    if (!readable()) return;
     api("/api/validate/" + kind, { document: form.value(), id: id }).then(function (r) {
       var placed = form.setErrors(r.errors), list = el("ul");
       r.errors.forEach(function (e) { list.appendChild(el("li", {}, (Array.isArray(e.loc) ? e.loc.join(".") : e.loc) + ": " + e.msg)); });
@@ -131,9 +134,11 @@
     }).catch(fail);
   });
   $("#diff").addEventListener("click", function () {
+    if (!readable()) return;
     api("/api/diff/" + kind + "/" + id.split("/").map(encodeURIComponent).join("/") + query, { document: form.value() }).then(drawChanges).catch(fail);
   });
   $("#yaml").addEventListener("click", function () {
+    if (!readable()) return;
     api("/api/yaml", { document: form.value() }).then(function (text) { fill($("#result"), [el("pre", { class: "well" }, text)]); }).catch(fail);
   });
   $("#reset").addEventListener("click", function () { form.reset(); drawTier(); yamlSoon(); fill($("#result"), [el("p", { class: "dim" }, "Edits discarded.")]); });

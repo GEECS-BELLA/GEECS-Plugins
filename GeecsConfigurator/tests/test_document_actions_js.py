@@ -133,22 +133,29 @@ const by = (s) => made[s] = made[s] || el();
 global.document = { createElement: el, createTextNode: (t) => Object.assign(el(), { _t: t }), querySelector: by, getElementById: (id) => by("#" + id),
   body: Object.assign(el(), { dataset: { kind: "setup", id: "high.yaml", experiment: "Bench", operator: "Ada" } }) };
 global.window = { GeecsOperator: { get: () => "Ada", set() {} } };
-let bad = ["nums.0"];
-global.GeecsForm = { tree: () => ({ path: [] }), diff: () => ({ changes: [], tier: null }), mount: () => ({ value: () => ({ nums: [1] }), invalid: () => bad, setErrors: () => ({}) }) };
+let bad = ["nums.0"], changed = null;
+global.GeecsForm = { tree: () => ({ path: [] }), diff: () => ({ changes: [], tier: null }), mount: (host, o) => (changed = o.onChange, { value: () => ({ nums: [1] }), invalid: () => bad, setErrors: () => ({}) }) };
 global.GeecsConfigurator = require(process.argv[1]);
 global.fetch = (url, init) => { if (init && init.method) sent.push([init.method, url]);
   const body = url.endsWith("/api/kinds") ? [{ kind: "setup", dry_run: "none", consumers: [] }] : url.includes("/api/documents/") ? { document: { nums: [1] }, etag: "e", read_only: false, path: "p", errors: [] } : { ok: true, errors: [] };
   return Promise.resolve({ ok: true, status: 200, headers: { get: (k) => k === "content-type" ? "json" : null }, json: () => Promise.resolve(body), text: () => Promise.resolve(JSON.stringify(body)) }); };
 const settle = () => new Promise((r) => setTimeout(r, 5));
-const writes = () => sent.filter((s) => !s[1].includes("/api/yaml")).map((s) => s[0]);
+const writes = () => sent.map((s) => s[1].split("?")[0].split("/")[2]);  // the route each press asked
 (async () => {
   require(process.argv[2]); await settle();
-  const out = {};
+  const out = {}, still = () => new Promise((r) => setTimeout(r, 300));
   by("#copy-name").value = "low";
-  for (const b of ["validate", "save", "copy"]) { by("#result").textContent = ""; by("#" + b).on.click(); await settle(); out[b] = [writes(), by("#result").textContent.includes("nums.0")]; }
+  await still(); out.live = [writes(), by("#live-yaml").textContent.includes("nums.0")];
+  const presses = ["validate", "diff", "yaml", "save", "copy"];
+  for (const b of presses) { by("#result").textContent = ""; by("#" + b).on.click(); await settle(); out[b] = [writes(), by("#result").textContent.includes("nums.0")]; }
   bad = [];
-  for (const b of ["validate", "save", "copy"]) { by("#" + b).on.click(); await settle(); }
+  for (const b of presses) { by("#" + b).on.click(); await settle(); }
   out.then = writes();
+  // the YAML beside the form: asked, then a field emptied before the answer: the old number is never shown
+  let answer; const was = global.fetch; global.fetch = (u, i) => new Promise((r) => { answer = () => r(was(u, i)); });
+  changed(); await still(); bad = ["nums.0"]; changed(); answer(); await settle(); await still();
+  out.late = by("#live-yaml").textContent.includes("nums.0");
+  bad = []; global.fetch = was; changed(); await still(); out.liveAgain = by("#live-yaml").textContent.includes("nums.0");
   console.log(JSON.stringify(out)); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -160,5 +167,7 @@ def test_the_page_checks_saves_and_copies_nothing_while_a_field_holds_no_value()
     done = subprocess.run(["node", "-e", _PAGE, str(_EMBED), str(_EMBED.with_name("configurator.js"))], text=True, capture_output=True, timeout=30)  # fmt: skip
     assert done.returncode == 0, done.stderr
     got = json.loads(done.stdout)
-    assert [got[b] for b in ("validate", "save", "copy")] == [[[], True]] * 3
-    assert got["then"] == ["POST", "PUT", "PUT"]  # the same presses once it holds one
+    assert [got[b] for b in ("live", "validate", "diff", "yaml", "save", "copy")] == [[[], True]] * 6  # fmt: skip
+    # the same presses once it holds one
+    assert got["then"] == ["validate", "diff", "yaml", "documents", "documents"]
+    assert got["late"] is True and got["liveAgain"] is False
