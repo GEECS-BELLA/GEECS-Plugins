@@ -607,7 +607,9 @@ def test_a_gaussmeter_is_no_setpoint_device() -> None:
 def test_aliases_are_panel_data_not_registry_data() -> None:
     """A registry entry refuses ``aliases``: they live on the device's panel_devices.yaml row."""
     entry = {"kind": "epics_motor", "axes": ["m1"], "aliases": {"m1": "Jet_X"}}
-    with pytest.raises(ValidationError, match="aliases"):
+    with pytest.raises(
+        ValidationError, match=r"aliases\n.*Extra inputs are not permitted"
+    ):
         NativeDevices.model_validate({"devices": {"U_Jet": entry}})
 
 
