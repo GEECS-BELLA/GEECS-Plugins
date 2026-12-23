@@ -94,6 +94,8 @@ CONSUMERS: dict[str, list[Consumer]] = {
         _CANOPY_DIRECTORY,
         _ARCHIVER_REGISTRY,
         _CONTROL_ROOM_VIA_CANOPY,
+        _c("scanner (the settables list's aliases)", _PER_REQUEST),
+        _c("scanner (the trigger-profile preflight)", "per submit"),
     ],
     "derived_channels": [
         _c(

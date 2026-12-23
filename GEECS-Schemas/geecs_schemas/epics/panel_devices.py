@@ -2,7 +2,9 @@
 
 The configs repository's ``<experiment>/panel_devices.yaml``: for each
 device a page is drawn for, the family (record template) it instantiates
-and what differs from that family on this device — its own PV names for a
+and what differs from that family on this device — what the device is
+(``description``), the operators' short names for its scan axes
+(``aliases``), its own PV names for a
 role (the two supplies have no shared record set), a bit's label, the
 actions the page may take on it (``allow``), the line the page shows
 (``note``), the roles it does not have (``omit``), the roles that need a
@@ -25,9 +27,16 @@ here.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Annotated, ClassVar, Literal, Optional
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Optional
 
-from pydantic import AfterValidator, Field, ValidationInfo, model_validator
+from pydantic import (
+    AfterValidator,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from geecs_schemas._base import SchemaModel, Tier, VersionedSchemaModel
 from geecs_schemas.epics.family import (
@@ -39,6 +48,9 @@ from geecs_schemas.epics.family import (
     check_suffixes,
     families_from,
 )
+
+if TYPE_CHECKING:  # pragma: no cover
+    from geecs_schemas.epics import NativeDevices
 
 #: The document's file name in the experiment's configs folder.
 PANEL_DEVICES_FILENAME = "panel_devices.yaml"
@@ -63,12 +75,81 @@ def _one_path_segment(name: str) -> str:
 #: A device's name: one URL path segment.
 DeviceName = Annotated[str, AfterValidator(_one_path_segment)]
 
+#: The longest alias a picker row or a table column holds without wrapping.
+ALIAS_MAX = 40
+
+#: The longest description a device page's header or a picker's tooltip holds.
+DESCRIPTION_MAX = 160
+
+
+def check_name_text(what: str, text: str, longest: int) -> None:
+    """Refuse an operator-facing name that is blank or padded, longer than *longest*, or holds a hidden character.
+
+    Spaces and punctuation are fine; a control or invisible character (a tab,
+    a newline, a non-breaking or zero-width space) is not, since it cannot be
+    seen or typed back.
+    """
+    if not text.strip() or text != text.strip():
+        raise ValueError(f"{what} is blank or padded: {text!r}")
+    if len(text) > longest:
+        raise ValueError(f"{what} is {len(text)} characters, over {longest}: {text!r}")
+    hidden = [c for c in text if not c.isprintable()]
+    if hidden:
+        raise ValueError(
+            f"{what} holds a control or invisible character "
+            f"(U+{ord(hidden[0]):04X}; a tab, newline, non-breaking or "
+            f"zero-width space): {text!r}"
+        )
+
+
+@dataclass
+class DeviceNames:
+    """What operators call a device and its parts: :meth:`PanelDevices.names`.
+
+    Display only: a request, a setup or a screen stores ``Device:axis`` and
+    role names, never these, so renaming one breaks nothing.
+    """
+
+    #: What the device is, in a sentence; ``""`` when none is written.
+    description: str = ""
+    #: Scan axis (a motor's axis, a setpoint device's settable) → its alias.
+    aliases: Mapping[str, str] = field(default_factory=dict)
+    #: Role → this device's own label for it; a role absent here takes its family's.
+    labels: Mapping[str, str] = field(default_factory=dict)
+
 
 class PanelDevice(SchemaModel):
     """One device's panel data: its family and what differs from it on this device."""
 
     family: TemplateName = Field(
         description="The record template the device instantiates (a family file's name)."
+    )
+    description: str = Field(
+        "",
+        description=(
+            "What the device is, in a sentence an operator reads beside its "
+            "name: 'Alignment camera on the input to the compressor.' Display "
+            f"only. At most {DESCRIPTION_MAX} characters, none of them a "
+            "control or invisible character. Older readers refuse the key: "
+            "write it only once every reader has this schema."
+        ),
+    )
+    aliases: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Operators' short names for the device's scan axes, by axis (a "
+            "motor's axis, a setpoint device's settable): {'m3': 'Jet_Z (mm)'}. "
+            "Display only: a picker lists an aliased axis first and shows the "
+            "name beside 'Device:axis', which is what a request stores, so "
+            "renaming one breaks nothing. The native counterpart of the GEECS "
+            "DB's per-instance variable alias; unique in the file, ignoring "
+            "case. Each must name a scan axis of the device: the registry "
+            "entry's, else this row's 'axes' (alias_axis_problems). Spaces and "
+            f"punctuation are fine; at most {ALIAS_MAX} characters, none of "
+            "them a control or invisible character (a tab, a newline, a "
+            "non-breaking or zero-width space). Older readers refuse the key: "
+            "write it only once every reader has this schema."
+        ),
     )
     prefix: Optional[str] = Field(
         None,
@@ -170,6 +251,18 @@ class PanelDevice(SchemaModel):
             "devIocStats heartbeat. Absent: no heartbeat for it."
         ),
     )
+
+    @model_validator(mode="after")
+    def _names_are_readable(self) -> "PanelDevice":
+        if self.description:
+            check_name_text("description", self.description, DESCRIPTION_MAX)
+        for axis, alias in self.aliases.items():
+            check_name_text(f"alias of {axis!r}", alias, ALIAS_MAX)
+        return self
+
+    def names(self) -> DeviceNames:
+        """The device's description, aliases and own labels."""
+        return DeviceNames(self.description, dict(self.aliases), dict(self.labels))
 
     def resolve(self, family: FamilyFile) -> list[Role]:
         """The family's roles as this device has them: omissions, suffixes, labels, hazards and archive applied."""
@@ -371,6 +464,32 @@ class PanelDevices(VersionedSchemaModel):
         """Device name → its family's template name."""
         return {name: device.family for name, device in self.devices.items()}
 
+    def names(self, device: str) -> DeviceNames:
+        """What operators call *device* and its parts; empty for a device this file does not list.
+
+        The one lookup for every picker and list (the scanner's settables, the
+        configurator's setup editor), so no two read the file their own way.
+        """
+        row = self.devices.get(device)
+        return row.names() if row is not None else DeviceNames()
+
+    @field_validator("devices")
+    @classmethod
+    def _an_alias_names_one_axis(
+        cls, devices: dict[str, PanelDevice]
+    ) -> dict[str, PanelDevice]:
+        seen: dict[str, str] = {}
+        for name, device in devices.items():
+            for axis, alias in device.aliases.items():
+                key = alias.casefold()
+                if key in seen:
+                    raise ValueError(
+                        f"alias {alias!r} names both {seen[key]} and "
+                        f"{name}:{axis}: an alias names one axis"
+                    )
+                seen[key] = f"{name}:{axis}"
+        return devices
+
     @model_validator(mode="after")
     def _devices_fit_their_families(self, info: ValidationInfo) -> "PanelDevices":
         families = families_from(info)
@@ -399,3 +518,36 @@ class PanelDevices(VersionedSchemaModel):
                 f"device {name!r}: its analysis {analysis!r} is no live analysis "
                 f"(family {family.template!r} is a {family.kind})"
             )
+
+
+def scan_axes_of(
+    device: str, native: "NativeDevices", panel: PanelDevices
+) -> tuple[str, ...]:
+    """*device*'s scan axes: its registry entry's (a motor's axes, a setpoint device's settables), else its panel row's ``axes``; none otherwise."""
+    entry = native.devices.get(device)
+    if entry is not None:
+        return tuple(getattr(entry, "scan_axes", ()))
+    row = panel.devices.get(device)
+    return tuple(row.axes or ()) if row is not None else ()
+
+
+def alias_axis_problems(native: "NativeDevices", panel: PanelDevices) -> list[str]:
+    """One line per panel device whose ``aliases`` name an axis the device does not have.
+
+    The cross-file half of the aliases' validation: the axes are the
+    registry's (``scan_axes_of``), which ``PanelDevices`` alone cannot see.
+    The configurator runs it whenever either file changes; a reader that
+    meets such an alias shows it on no axis.
+    """
+    problems = []
+    for name, row in panel.devices.items():
+        if not row.aliases:
+            continue
+        axes = scan_axes_of(name, native, panel)
+        unknown = sorted(set(row.aliases) - set(axes))
+        if unknown:
+            have = f"its axes are {', '.join(axes)}" if axes else "it has no scan axes"
+            problems.append(
+                f"device {name!r}: aliases name no scan axis: {unknown} ({have})"
+            )
+    return problems

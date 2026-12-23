@@ -11,6 +11,20 @@
           "title": "Family",
           "type": "string"
         },
+        "description": {
+          "default": "",
+          "description": "What the device is, in a sentence an operator reads beside its name: 'Alignment camera on the input to the compressor.' Display only. At most 160 characters, none of them a control or invisible character. Older readers refuse the key: write it only once every reader has this schema.",
+          "title": "Description",
+          "type": "string"
+        },
+        "aliases": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Operators' short names for the device's scan axes, by axis (a motor's axis, a setpoint device's settable): {'m3': 'Jet_Z (mm)'}. Display only: a picker lists an aliased axis first and shows the name beside 'Device:axis', which is what a request stores, so renaming one breaks nothing. The native counterpart of the GEECS DB's per-instance variable alias; unique in the file, ignoring case. Each must name a scan axis of the device: the registry entry's, else this row's 'axes' (alias_axis_problems). Spaces and punctuation are fine; at most 40 characters, none of them a control or invisible character (a tab, a newline, a non-breaking or zero-width space). Older readers refuse the key: write it only once every reader has this schema.",
+          "title": "Aliases",
+          "type": "object"
+        },
         "prefix": {
           "anyOf": [
             {

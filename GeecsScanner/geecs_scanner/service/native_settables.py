@@ -18,10 +18,11 @@ each axis.  So a supply's ``current`` is written at ``current:SP`` and read
 back at ``current``; a motor axis ``m1`` at ``m1.VAL`` and ``m1.RBV``.
 An open-loop settable (``confirm: none``) has no such role: its set role is
 :meth:`FamilyFile.open_loop_role`, read back at the record it writes.
-Cameras and witnesses have no axes.  An axis's alias is the registry
-entry's (``aliases``, by axis), the native counterpart of the GEECS DB's
-per-instance ``variable.alias``, so a native axis sorts alias-first beside
-the DB's.
+Cameras and witnesses have no axes.  An axis's alias is the device's row
+in ``panel_devices.yaml`` (``PanelDevices.names``, by axis), the native
+counterpart of the GEECS DB's per-instance ``variable.alias``, so a native
+axis sorts alias-first beside the DB's; a panel file that does not load
+costs the aliases, never the list.
 
 Units are the record's ``EGU``, else the set role's ``units``; limits the
 role's own ``limits`` where the family gives them, else the record's — both
@@ -68,7 +69,7 @@ class NativeAxis:
     setpoint_pv: str
     units: Optional[str] = None  #: the set role's own, when the family gives them
     limits: Optional[tuple[float, float]] = None
-    alias: str = ""  #: the registry entry's short name for the axis; ``""`` when none
+    alias: str = ""  #: the panel row's short name for the axis; ``""`` when none
 
 
 def _set_role(family: Any, record: Optional[str]) -> Any:
@@ -83,8 +84,8 @@ def _set_role(family: Any, record: Optional[str]) -> Any:
     return roles[0] if len(roles) == 1 else None
 
 
-def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
-    """Every scan axis of the registry, in registry order (cameras and witnesses have none)."""
+def native_axes(registry: Any, experiment: str, panel: Any = None) -> list[NativeAxis]:
+    """Every scan axis of the registry, in registry order (cameras and witnesses have none), aliased from *panel* (``PanelDevices``; none: no aliases)."""
     from geecs_core.pv_naming import native_device_prefix
     from geecs_schemas import load_families, role_pv
     from geecs_schemas.epics import EpicsMotor, SetpointDevice
@@ -128,7 +129,9 @@ def native_axes(registry: Any, experiment: str) -> list[NativeAxis]:
                     role_pv(prefix, under, role, write=True),
                     role.units,
                     role.limits,
-                    entry.aliases.get(variable, ""),
+                    ""
+                    if panel is None
+                    else panel.names(device).aliases.get(variable, ""),
                 )
             )
     return axes
@@ -186,15 +189,31 @@ class NativeSettables:
         self._experiment = experiment
         self._read_ctrl = read_ctrl or CA_THREAD.read_ctrl
 
-    def _axes(self) -> list[NativeAxis]:
-        """Read the registry; raises on an unreadable one."""
+    def _axes(self, panel: Any = None) -> list[NativeAxis]:
+        """Read the registry, aliased from *panel*; raises on an unreadable registry."""
         read = getattr(self._resolver, "resolve_native_devices", None)
-        return native_axes(read(), self._experiment) if read is not None else []
+        return native_axes(read(), self._experiment, panel) if read is not None else []
+
+    def _panel(self) -> Any:
+        """The experiment's ``PanelDevices`` for the aliases; ``None`` (no aliases) when the resolver has none or it does not load."""
+        read = getattr(self._resolver, "resolve_panel_devices", None)
+        if read is None:
+            return None
+        try:
+            return read()
+        except (
+            *REGISTRY_ERRORS,
+            RuntimeError,
+        ) as exc:  # RuntimeError: no configs root
+            logger.warning(
+                "panel devices unreadable, axes listed without aliases: %s", exc
+            )
+            return None
 
     def rows(self) -> tuple[dict[str, list[dict[str, Any]]], str]:
         """``({device: [row, ...]}, detail)`` in the DB's row shape; an unreadable registry is ``({}, why)``."""
         try:
-            axes = self._axes()
+            axes = self._axes(self._panel())
         except REGISTRY_ERRORS as exc:  # the worker refuses the same file; say so
             logger.warning("native device registry unreadable: %s", exc)
             return {}, f"native device registry: {exc}"
