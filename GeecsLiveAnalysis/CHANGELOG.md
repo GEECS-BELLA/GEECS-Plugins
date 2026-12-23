@@ -5,6 +5,20 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to semantic versioning.
 
 
+## [0.7.0] - 2026-12-23
+
+### Added
+
+- Every fixed record carries a description (`DESC`): its record's one line, the same on every instance, for a page's tooltip and the channel finder; a recipe's scalars and the `Measure:` records have none (#1708).
+
+### Changed
+
+- The image's GEECS-Analysis, GEECS-Schemas and GEECS-Data-Utils are this tag's: new measures and summaries (focal spot, aperture beam, `frog_ptycho`, the compressor and focal-scan summaries), `frog_quick`'s phase convention stated, a native device's names on its `panel_devices.yaml` row (#1701, #1709, #1703, #1713). Nothing an existing recipe computes changed: the shared changes add a binding, summary tables and move a coordinate helper unchanged.
+
+### Deploy
+
+- An instance moves by its compose file's image line (the version and the publishing run's digest) and a restart of that container; nothing in its file changes. An instance that stays serves what it served, without the descriptions. The wavefront's image is rebuilt by the same tag with no change of its own.
+
 ## [0.6.0] - 2026-12-21
 
 ### Added
