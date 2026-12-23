@@ -9,6 +9,7 @@ the page: its last answer stands in while the next is read, for at most
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -26,6 +27,28 @@ _UNREAD = (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError, KeyError, A
 
 # Any: each value is another service's JSON answer.
 Answer = dict[str, Any]
+#: The fields a source may leave empty.
+_OPTIONAL = ("kind", "ioc", "plan_name", "scan_number", "shots_done", "planned_total")
+
+
+def _typed(answer: Answer, **types: type) -> Answer:
+    """The answer, its named fields text or finite numbers as said; ``None`` passes where it stands for no value.
+
+    What a read keeps is drawn outside its ``try``: a field of another type
+    raises here, where it makes one source unread, not there, where it would
+    be the whole page's error.
+    """
+    for field, kind in types.items():
+        value = answer[field]
+        if value is None and field in _OPTIONAL:
+            continue
+        if kind is str:
+            good = isinstance(value, str)
+        else:
+            good = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)  # fmt: skip
+        if not good:
+            raise TypeError(f"{field} is {value!r}")
+    return answer
 
 
 class Sources:
@@ -83,11 +106,12 @@ class Sources:
                     self._json(f"{base}/api/status", RUN_TIMEOUT_S),
                     self._json(f"{base}/api/progress", RUN_TIMEOUT_S),
                 )
+                run = {"word": status.get("run_word") or "unknown", "kit": status.get("run_kit") or "unknown"}  # fmt: skip
+                run |= {k: progress.get(k) for k in ("scan_number", "plan_name", "shots_done", "planned_total")}  # fmt: skip
+                _typed(run, word=str, kit=str, plan_name=str, scan_number=int, shots_done=int, planned_total=int)  # fmt: skip
             except _UNREAD:
                 return {"ok": False, "word": "scanner not answering", "kit": "degraded"}
-            keep = ("scan_number", "plan_name", "shots_done", "planned_total")
-            word = status.get("run_word") or "unknown"
-            return {"ok": True, "word": word, "kit": status.get("run_kit") or "unknown"} | {k: progress.get(k) for k in keep}  # fmt: skip
+            return {"ok": True} | run
 
         return await self._shared(f"run {base}", RUN_TTL_S, read)
 
@@ -148,7 +172,8 @@ def device_rows(body: Answer) -> dict[str, Answer]:
     roster. ``not_live`` holds every rostered device that is not live, so a
     device it leaves out is. A device in alarm takes the alarm's colour and
     cause whatever its word; one whose alarms were not read is ``unread``.
-    A missing list raises ``KeyError``: it is not an empty one.
+    A missing list raises ``KeyError``: it is not an empty one. A field of
+    another type raises ``TypeError``.
     """
     rows: dict[str, Answer] = {}
 
@@ -166,4 +191,6 @@ def device_rows(body: Answer) -> dict[str, Answer]:
         row(info["name"]).update(alarm=True, kit="failed", ioc=info.get("ioc"), cause=info.get("cause") or "")  # fmt: skip
     for info in body["unread"]:
         row(info["name"]).update(unread=True)
+    for each in rows.values():
+        _typed(each, name=str, word=str, kit=str, family=str, cause=str, kind=str, ioc=str)  # fmt: skip
     return rows

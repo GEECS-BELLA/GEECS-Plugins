@@ -213,6 +213,26 @@ def test_a_silent_scanner_is_a_state(lab, answer):
     assert run["ok"] is False and run["kit"] == "degraded"
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [{"cause": ["unreachable: gain"]}, {"cause": {"a": 1}}, {"state": ["unknown"]}, {"kit": 3}, {"family": ["x"]}, {"ioc": 5}, {"kind": {}}, {"name": 7}],
+)  # fmt: skip
+def test_a_field_of_another_type_unreads_one_experiment_only(lab, bad):
+    """It parses, so only the read's own check keeps it from failing the page."""
+    row = {"name": "Cam2", "state": "unknown", "kit": "unknown", "family": "gige", "kind": "camera", "ioc": None, "cause": ""}  # fmt: skip
+    lab.answers["http://room/api/home/devices"] = httpx.Response(200, json=DEVICES | {"devices": [row | bad], "not_live": [row | bad]})  # fmt: skip
+    beam, bench, bare = lab.state()["experiments"]
+    assert beam["devices"]["state"] == bench["devices"]["state"] == "unread"
+    assert beam["run"]["ok"] and bare["devices"]["state"] == "none"
+
+
+@pytest.mark.parametrize("field, value", [("shots_done", "NaN"), ("planned_total", '"40"'), ("plan_name", "[]")])  # fmt: skip
+def test_a_progress_field_of_another_type_unreads_the_run_only(lab, field, value):
+    lab.answers["http://scan/api/progress"] = httpx.Response(200, text=f'{{"{field}": {value}}}')  # fmt: skip
+    beam = lab.state()["experiments"][0]
+    assert not beam["run"]["ok"] and beam["devices"]["state"] == "ok"
+
+
 async def _slow_reads() -> None:
     """A Control Room slower than a page waits: "reading", one read, then its answer; its age is bounded."""
     now, gate, calls = [0.0], asyncio.Event(), []
