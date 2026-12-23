@@ -4,8 +4,10 @@
  * annotations) in, kit controls out, the edited document and its diff back:
  *
  *   var form = GeecsForm.mount(host, { schema, value, onChange: function (doc) { … } });
+ *                                      // onChange: after each edit, and when a field becomes or stops being invalid
  *   form.value();                      // the document as edited
- *   form.invalid();                    // paths whose JSON text does not parse (the document keeps the last good value)
+ *   form.invalid();                    // paths whose text is no value: JSON that does not parse, an emptied entry (the
+ *                                      // document keeps the last good value; a host refuses to save, check or copy it)
  *   form.setErrors(errors);            // [{loc, msg}] from the service's validate, drawn at the fields
  *   GeecsForm.diff(stored, form.value(), schema)   // {changes: [{path, op, before, after, tier}], tier}
  *
@@ -29,6 +31,8 @@
  * - Untouched text is the stored value: a field whose text is put back to what it showed holds the stored
  *   value exactly (a "4.0" word never becomes the number 4); an emptied optional or nullable field returns to
  *   the stored state (null stays null, absent stays absent).
+ * - Only Remove takes an entry out of a list, a map or an open object's own keys: one emptied holds its place, as "" or
+ *   null where that is legal, else marked invalid until a value is typed. A mark, and the service's error, move with their row and go with it.
  * - A field stricter than its document carries `tier` in its property schema; the form marks it. A change's
  *   tier is the strictest declared on its path, and when a whole subtree is added, removed, set, cleared or
  *   switched to another variant, the strictest declared anywhere in that subtree's schema too. A tier this
@@ -45,8 +49,8 @@
  *   one-line gist of what is set), closed until opened, its body drawn when first opened. One just added is open,
  *   and one holding an error opens. More than ITEMS_FEW of them have Expand all / Collapse all. A list of unions
  *   adds by choosing one ("Add step…"). An empty list or map below the document's top level is one entry of its
- *   object's grid, its adder under its name, and a fold once it holds something. What is added or set takes the focus. What is open or
- *   invalid survives a redraw and moves with a reordered item; a header that folds is marked while a field under it is invalid.
+ *   object's grid, its adder under its name, and a fold once it holds something. What is added or set takes the focus. What is open,
+ *   invalid or in error survives a redraw, moves with a reordered item and goes with a removed one; a header that folds is marked while a field under it is invalid.
  *   `minItems` / `maxItems` disable Remove / hide the adder.
  * - A union whose tag it does not know is kept as written, marked "(unknown)", its keys drawn as rows.
  * - Layout hints, read wherever they appear, never needed: `x-sections` on the root ([{title, keys, help, open,
@@ -212,6 +216,7 @@
 
   // ---- the tree a form is drawn from ----
   // node: {path, key, label, help, required, tier (declared here), kind, value, nullable, extra (an undeclared key),
+  //        entry (a list's or map's item, or an undeclared key: only its Remove takes it out),
   //        options, choice, children, items, itemSchema}
   function node(s, value, path, ctx) {
     var u = unwrap(s, ctx.root), sc = u.schema, kind = kindOf(sc, ctx.root), last = path[path.length - 1];
@@ -221,7 +226,7 @@
     var overlong = kind === "tuple" && Array.isArray(value) && value.length > sc.prefixItems.length;
     if (overlong) kind = "array";
     var n = {
-      path: path, key: last, schema: sc, kind: kind, value: value, nullable: u.nullable, extra: !!ctx.extra,
+      path: path, key: last, schema: sc, kind: kind, value: value, nullable: u.nullable, extra: !!ctx.extra, entry: !!(ctx.entry || ctx.extra),
       label: typeof last === "number" ? "#" + (last + 1) : ctx.extra ? String(last) : path.length ? humanize(last) : sc.title || "Document",
       help: sc.description || "", required: !!ctx.required, tier: sc.tier || null,
     };
@@ -250,12 +255,12 @@
     } else if (kind === "array") {
       var pre = overlong ? sc.prefixItems : [];
       n.itemSchema = isObj(sc.items) ? sc.items : pre.length && pre.every(function (p) { return equal(p, pre[0]); }) ? pre[0] : {};
-      n.items = (Array.isArray(value) ? value : []).map(function (v, i) { return node(pre[i] || n.itemSchema, v, path.concat([i]), { root: ctx.root }); });
+      n.items = (Array.isArray(value) ? value : []).map(function (v, i) { return node(pre[i] || n.itemSchema, v, path.concat([i]), { root: ctx.root, entry: true }); });
     } else if (kind === "tuple") {
       n.items = sc.prefixItems.map(function (p, i) { return node(p, Array.isArray(value) ? value[i] : undefined, path.concat([i]), { root: ctx.root }); });
     } else if (kind === "map") {
       n.itemSchema = extraSchema(sc);
-      n.items = Object.keys(isObj(value) ? value : {}).map(function (k) { return node(n.itemSchema, value[k], path.concat([k]), { root: ctx.root }); });
+      n.items = Object.keys(isObj(value) ? value : {}).map(function (k) { return node(n.itemSchema, value[k], path.concat([k]), { root: ctx.root, entry: true }); });
     }
     return n;
   }
@@ -336,6 +341,8 @@
     if (text === "" && n.kind === "string" && (!n.required || n.nullable) && (stored === null || stored === undefined)) return stored;
     return parse(n.kind, text);
   }
+  // What an emptied entry holds: null or "" where that is legal (or null is what it showed), else undefined: no value.
+  function emptied(n) { return n.nullable || n.value === null ? null : n.kind === "string" || (n.options || []).indexOf("") >= 0 ? "" : undefined; }
 
   // ---- the diff ----
   // Every difference between two documents at a field's path, each with the strictest tier on that path, and on a
@@ -533,17 +540,18 @@
     function remark() { marks.forEach(function (f) { f(); }); }
     function changed(path) { return !equal(getAt(original, path), getAt(doc, path)); }
     function refresh(t) { t = t || tree(schema, doc); gists.forEach(function (g) { g.el.textContent = clip(g.read(t), 140); }); }
-    // A structural edit at `at` (a path) redraws, and forgets the invalid text under it: those fields went. `at` true
+    // A structural edit at `at` (a path) redraws, and forgets the invalid text and the errors under it: those fields went. `at` true
     // redraws only (a list's rows moved: see follow; or something was added).
     function update(next, at) {
       doc = next;
       if (at) {
         var p = at === true ? null : pathKey(at);
-        if (p !== null) Object.keys(bad).forEach(function (k) { if (p === "" || k === p || k.indexOf(p + ".") === 0) delete bad[k]; });
+        if (p !== null) [bad, errors].forEach(function (held) { Object.keys(held).forEach(function (k) { if (p === "" || k === p || k.indexOf(p + ".") === 0) delete held[k]; }); });
         draw();
       } else refresh();
-      if (opts.onChange) opts.onChange(clone(doc));
+      heard();
     }
+    function heard() { if (opts.onChange) opts.onChange(clone(doc)); }
     // Re-mark a field and every item and fold around it, so a folded item says it holds an edit.
     function mark(el, path) {
       var on = {};
@@ -561,10 +569,10 @@
       }
       look(host, false, ["INPUT", "SELECT", "TEXTAREA"]) || look(host, false, ["BUTTON"]);
     }
-    // A list's items move or go: what was open and what is invalid move with them (to(i) is item i's new index, null when it went).
+    // A list's items move or go: what was open, what is invalid and the errors move with them (to(i) is item i's new index, null when it went).
     function follow(listPath, to) {
       var lp = pathKey(listPath) + ".";
-      [opened, bad].forEach(function (held) {
+      [opened, bad, errors].forEach(function (held) {
         var moved = {};
         Object.keys(held).forEach(function (k) {
           if (k.indexOf(lp) !== 0) return;
@@ -628,20 +636,26 @@
     function control(n, id, err, edit) {
       var dis = ro || n.kind === "const";
       var onIn = function (ev) {
-        var c = ev.target, key = pathKey(n.path), next;
+        var c = ev.target, key = pathKey(n.path), had = key in bad, next;
         try { next = readBack(n, c.value, getAt(original, n.path)); delete bad[key]; } catch (e) { bad[key] = { text: c.value, msg: "not JSON: " + e.message }; }
+        if (n.entry && !bad[key] && c.value === "" && (next === undefined || next === null)) {
+          next = emptied(n);
+          if (next === undefined) bad[key] = { text: "", msg: "this entry is empty: type a value or remove it" };
+        }
         remark();
-        if (bad[key]) { c.setAttribute("aria-invalid", "true"); err.textContent = bad[key].msg; return; }
+        if (bad[key]) { c.setAttribute("aria-invalid", "true"); err.textContent = bad[key].msg; if (!had) heard(); return; }
         c.setAttribute("aria-invalid", "false"); err.textContent = "";
         if (!equal(getAt(doc, n.path), next)) update((edit || setAt)(doc, n.path, next));
+        else if (had) heard();
         mark(c.parentNode, n.path);
       };
       if (n.kind === "enum" || n.kind === "boolean") {
         var choices = n.kind === "boolean" ? ["true", "false"] : n.options.map(String);
         if (!n.required || n.value === undefined) choices = [""].concat(choices);
-        return h("select", { id: id, disabled: dis, onchange: onIn }, choices.map(function (o) { return h("option", { value: o, selected: String(n.value ?? "") === o, text: o === "" ? unsetText(n) : o }); }));
+        var shows = bad[pathKey(n.path)] ? bad[pathKey(n.path)].text : String(n.value ?? "");
+        return h("select", { id: id, disabled: dis, onchange: onIn }, choices.map(function (o) { return h("option", { value: o, selected: shows === o, text: o === "" ? unsetText(n) : o }); }));
       }
-      // unparsed text survives a redraw, so the field still shows what its error is about
+      // invalid text survives a redraw, so the field still shows what its error is about
       var text = bad[pathKey(n.path)] ? bad[pathKey(n.path)].text : n.kind === "const" ? String(n.constValue) : display(n.kind, n.value);
       if (n.kind === "json" || (n.kind === "string" && (text.length > 60 || /description|expression/.test(String(n.key))))) {
         return h("textarea", { id: id, rows: n.kind === "json" ? Math.min(8, text.split("\n").length + 1) : 2, spellcheck: "false", disabled: dis, oninput: onIn, text: text });
@@ -668,7 +682,8 @@
     // A fixed-length tuple (a low / high pair): its members side by side in one field. A member's edit fills the
     // tuple to its length first (an emptied member is null, never a shorter tuple); a tuple of its own (not a list's
     // item) emptied of every member goes back to its stored state when that was absent or null, and to null when it
-    // was a value and the tuple is nullable (an optional pair unset by emptying it), absent when it is optional. prep(doc): the document made
+    // was a value and the tuple is nullable (an optional pair unset by emptying it), absent when it is optional (a
+    // map's entry never is: null when nullable, else its members open, as a list's). prep(doc): the document made
     // ready first (a fixed-row list padded to its rows).
     // Its errors share one .err slot after the pair: the tuple's own (a member short, low above high) and each
     // member's. A member is aria-invalid while it or the tuple is in error, so the slot shows (kit.css shows an
@@ -686,9 +701,9 @@
         var t = getAt(d, n.path), full = Array.isArray(t) ? t.slice() : [];
         while (full.length < size) full.push(null);  // a member not typed yet is open, never a made-up number
         full[p[p.length - 1]] = v === undefined ? null : v;
-        if (typeof n.key !== "number" && full.every(function (x) { return x === null || x === undefined; })) {
+        if (typeof n.key !== "number" && (!n.entry || n.nullable) && full.every(function (x) { return x === null || x === undefined; })) {
           var stored = getAt(original, n.path);
-          if (!Array.isArray(stored)) return stored === undefined ? removeAt(d, n.path) : setAt(d, n.path, stored);
+          if (!n.entry && !Array.isArray(stored)) return stored === undefined ? removeAt(d, n.path) : setAt(d, n.path, stored);
           if (n.nullable) return setAt(d, n.path, null);
           if (!n.required) return removeAt(d, n.path);  // an optional pair with a default: back to it, as an emptied word is
         }
@@ -848,7 +863,7 @@
           return setAt(d, n.path, full);
         };
         rows = names.map(function (nm, i) {
-          var it = n.items[i] || node(n.itemSchema, undefined, n.path.concat([i]), { root: root });
+          var it = n.items[i] || node(n.itemSchema, undefined, n.path.concat([i]), { root: root, entry: true });
           return it.kind === "tuple" ? tupleField(it, [], nm, pad) : scalar(it, [], nm, function (d, p, v) { return setAt(pad(d), p, v); });
         });
       } else {
