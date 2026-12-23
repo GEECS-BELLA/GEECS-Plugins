@@ -30,4 +30,8 @@ geecs_home/
   nowhere, and is flagged when it is on after all or its review date has passed.
 - **Reads are shared.** One read per source per period however many tabs poll:
   the Control Room's read asks Canopy about every device.
+- **The Systems page reads one file** (`server_ioc_status_file`; its fields:
+  `README.md`), written by the facility's own check: the home holds no ssh key
+  and runs nothing on a host. A status over 5 minutes old is shown as old, and
+  nothing in it reads well.
 - The page is drawn from tokens and the kit (`GeecsWebTheme/CLAUDE.md`).

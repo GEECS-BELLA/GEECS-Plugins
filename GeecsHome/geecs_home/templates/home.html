@@ -16,7 +16,7 @@
   <nav class="main" id="nav" aria-label="Pages">
     <a href="#home">Home</a>
     {% for e in site.experiments %}<a href="#exp/{{ e.id }}">{{ e.title }}</a>
-    {% endfor %}
+    {% endfor %}{% if site.server_ioc_status_file %}<a href="#systems">Systems</a>{% endif %}
   </nav>
   <div class="jump"><input id="jump" type="search" placeholder="Go to a device, screen or page" aria-label="Go to a device, screen or page" autocomplete="off"><div id="hits" class="hits picklist" hidden></div></div>
   <div data-theme-picker></div>

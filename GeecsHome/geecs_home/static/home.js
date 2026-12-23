@@ -1,5 +1,5 @@
-/* The facility home: draws /api/state. Three views by the address's hash:
-   #home, #exp/<id>, #devices/<id>[/<room>]. Every other page opens in a new tab. */
+/* The facility home: draws /api/state. Four views by the address's hash:
+   #home, #exp/<id>, #devices/<id>[/<room>], #systems. Every other page opens in a new tab. */
 "use strict";
 (function () {
   const POLL_MS = 5000, SHOWN = 6;
@@ -69,7 +69,7 @@
   function home() {
     const all = state.experiments;
     return head(state.facility, plural(all.length, "experiment")) +
-      `<div class="two"><div class="col">${all.map(card).join("")}${services()}</div><div class="col">${all.map((e) => attentionOf(e, `${esc(e.title)}: needs attention`)).join("")}</div></div>`;
+      `<div class="two"><div class="col">${all.map(card).join("")}${services()}${systemsLine()}</div><div class="col">${all.map((e) => attentionOf(e, `${esc(e.title)}: needs attention`)).join("")}</div></div>`;
   }
   function rooms(e) {
     const list = e.devices.rooms || [];
@@ -95,8 +95,38 @@
       `<section class="panel"><div class="tscroll"><table><thead><tr><th>Device</th><th>State</th><th>Type</th><th>Room</th><th>Why</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`;
   }
 
+  // the day too, when it is not today: an old check must not read as this morning's
+  const clock = (iso) => { const t = new Date(iso), at = t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); return t.toDateString() === new Date().toDateString() ? at : `${t.toLocaleDateString([], { day: "numeric", month: "short" })} ${at}`; };
+  const upOf = (s) => `${s.running} of ${s.wanted} services running`;
+  const SERVICE = { running: "running", restarting: "keeps restarting", stopped: "should be running, and is not", bench: "running, on the bench", unlisted: "running, but no host file lists it", dormant: "off on purpose" };
+  const service = (s) => `<li data-find="${esc(`${s.name} ${s.state}`.toLowerCase())}" title="${esc(`${s.name}: ${SERVICE[s.state] || s.state}${s.since ? `, since ${clock(s.since)}` : ""}${s.behind ? ". The next deploy would restart it" : ""}`)}">${dot(s.kit)}<span>${esc(s.name)}</span>${s.state === "running" ? "" : `<small>${esc(s.state)}</small>`}</li>`;
+  function host(h) {
+    const body = h.ok ? `<ul class="iocs">${h.services.map(service).join("")}</ul>` : `<div class="body dim">Not read: ${esc(h.error)}</div>`;
+    return `<section class="panel host"><header><h2>${esc(h.host)}</h2>${chip(h.kit, h.ok ? `${h.running} of ${h.wanted}` : "not read")}</header>${body}</section>`;
+  }
+  function systems() {
+    const s = state.systems;
+    if (s.state !== "ok") return head("Systems", "") + `<div class="state" data-state="empty"><div class="t">No IOC status to show</div><div class="m">${esc(s.detail || "")}</div></div>`;
+    const old = s.stale ? `<div class="banner" data-state="stale" role="status">The check that reads the hosts last ran at ${esc(clock(s.checked))}. This is what it saw then.</div>` : "";
+    const items = s.unread.map((n) => `<li>${dot(s.stale ? "unknown" : "failed")}<b>${esc(n)}</b><span class="dim">not read</span><small>${esc(s.hosts.find((h) => h.host === n).error)}</small></li>`)
+      .concat(s.attention.map((a) => `<li>${dot(a.kit)}<b>${esc(a.name)}</b><span class="dim">${esc(a.state)}</span><small>${esc(a.host)}: ${esc(SERVICE[a.state] || a.state)}${a.since ? `, since ${esc(clock(a.since))}` : ""}</small></li>`));
+    const bad = items.length ? panel("Needs attention", `<ul class="att">${items.join("")}</ul>`, chip(s.worst, items.length)) : "";
+    return head("Systems", `${upOf(s)} on ${plural(s.hosts.length, "host")}. Checked at ${clock(s.checked)}.${s.behind ? ` The next deploy would restart ${s.behind} of them.` : ""}`) + old + bad +
+      '<input id="filter" class="filter" type="search" placeholder="Filter by service or state" aria-label="Filter services">' +
+      `<div class="hosts">${s.hosts.map(host).join("")}</div>`;
+  }
+  // the home's one line about them
+  function systemsLine() {
+    const s = state.systems;
+    if (s.state === "none") return "";
+    const n = s.state === "ok" ? s.unread.length + s.attention.length : 0;
+    const word = s.state !== "ok" ? "IOC status not read" : s.stale ? "IOC status is old" : upOf(s);
+    return panel("Systems", `<div class="body"><div class="row"><span>${dot(s.state === "ok" ? s.worst : "unknown")} ${esc(word)}</span><span class="spacer"></span><a href="#systems">${n ? `${n} need${n === 1 ? "s" : ""} attention` : "All hosts"}</a></div></div>`);
+  }
+
   function place() {
     const [view, id, room] = location.hash.slice(1).split("/");
+    if (view === "systems" && state && state.systems.state !== "none") return { view };
     const e = state && state.experiments.find((x) => x.id === id);
     return e && (view === "exp" || view === "devices") ? { view, e, room: room || "" } : { view: "home" };
   }
@@ -104,12 +134,13 @@
     const box = $("#filter");
     if (!box) return;
     const words = box.value.toLowerCase().split(/\s+/).filter(Boolean);
-    document.querySelectorAll("tr[data-find]").forEach((tr) => { tr.hidden = !words.every((w) => tr.dataset.find.includes(w)); });
+    document.querySelectorAll("[data-find]").forEach((row) => { row.hidden = !words.every((w) => row.dataset.find.includes(w)); });
+    document.querySelectorAll(".host").forEach((h) => { h.hidden = words.length > 0 && !h.querySelector("[data-find]:not([hidden])"); });
   }
   function draw() {
     if (!state) return;
     const at = place();
-    const html = at.view === "exp" ? experiment(at.e) : at.view === "devices" ? devices(at.e, at.room) : home();
+    const html = at.view === "exp" ? experiment(at.e) : at.view === "devices" ? devices(at.e, at.room) : at.view === "systems" ? systems() : home();
     // unchanged: leave the page alone, so focus and a selection survive the poll
     if (html !== drawn) {
       const page = $("#page"), was = document.activeElement, typed = $("#filter") && $("#filter").value;
@@ -121,7 +152,7 @@
       if (back) back.focus({ preventScroll: true });
     }
     filter();
-    const here = at.view === "home" ? "#home" : `#exp/${at.e.id}`;
+    const here = at.e == null ? `#${at.view}` : `#exp/${at.e.id}`;
     document.querySelectorAll("#nav a").forEach((a) => { if (a.getAttribute("href") === here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   }
 
@@ -136,6 +167,7 @@
       // a device no page draws opens its room's list
       (e.devices.rows || []).forEach((d) => all.push([d.name, `${d.place}, ${d.word}`, d.url || `#devices/${e.id}/${d.room}`]));
     });
+    (state.systems.hosts || []).forEach((h) => { all.push([h.host, "host", "#systems"]); h.services.forEach((s) => all.push([s.name, `service on ${h.host}, ${s.state}`, "#systems"])); });
     state.services.forEach((s) => all.push([s.title, "page", s.url]));
     const seen = new Set();
     const found = all.filter((x) => x[0].toLowerCase().includes(word) && !seen.has(x[0] + x[2]) && seen.add(x[0] + x[2])).slice(0, 8);

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 from pathlib import Path
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal, Optional, Union
 from urllib.parse import urlsplit
 
 import yaml
@@ -91,12 +91,18 @@ class Experiment(_Model):
 
 
 class Site(_Model):
-    """One facility's home."""
+    """One facility's home.
+
+    ``server_ioc_status_file`` is the file the facility's IOC status check
+    writes on this machine (its shape: ``README.md``); without it there is no
+    Systems page.
+    """
 
     facility: str
     experiments: list[Experiment] = Field(min_length=1)
     rooms: list[Room] = []
     services: list[Service] = []
+    server_ioc_status_file: Optional[Path] = None
 
     @model_validator(mode="after")
     def _unique(self) -> "Site":

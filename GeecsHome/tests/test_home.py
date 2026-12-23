@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import json
 from pathlib import Path
 
 import httpx
@@ -16,7 +17,7 @@ from geecs_home.site import Site, SiteError
 from geecs_home.sources import Sources
 
 ROOT = Path(__file__).resolve().parents[1]
-TODAY = dt.date(2026, 12, 23)
+NOW = dt.datetime(2026, 12, 23, 12, 0, tzinfo=dt.timezone.utc)
 
 
 def word(state: str, kit: str) -> dict:
@@ -98,7 +99,7 @@ class Lab:
         first, *rest = SITE["experiments"]
         site = SITE | {"experiments": [first | beam, *rest]}
         client = httpx.AsyncClient(transport=httpx.MockTransport(self))
-        app = create_app(Site.model_validate(site), client, lambda: TODAY)
+        app = create_app(Site.model_validate(site), client, lambda: NOW)
         with TestClient(app) as web:
             return web.get("/api/state").json()
 
@@ -276,6 +277,91 @@ def test_a_services_health(lab, answer, kit):
     lab.answers["http://portal/health"] = answer
     portal, docs = lab.state()["services"]
     assert portal["health"]["kit"] == kit and docs["health"] is None
+
+
+def svc(name: str, state: str = "running", behind: bool | None = False) -> dict:
+    return {"name": name, "state": state, "since": "2026-12-20T01:02:03+00:00", "behind": behind}  # fmt: skip
+
+
+def systems(tmp_path, *hosts: dict, age: float = 20, dormant: dict | None = None) -> dict:  # fmt: skip
+    """The page's systems for one status file, checked ``age`` seconds ago."""
+    path = tmp_path / "iocs.json"
+    checked = (NOW - dt.timedelta(seconds=age)).isoformat()
+    path.write_text(json.dumps({"checked": checked, "hosts": list(hosts)}))
+    return read_systems(path, dormant)
+
+
+def read_systems(path: Path, dormant: dict | None = None) -> dict:
+    exp = {"id": "beam", "title": "Beam", "dormant": dormant or {}}
+    site = Site.model_validate({"facility": "LabA", "experiments": [exp], "server_ioc_status_file": str(path)})  # fmt: skip
+    with TestClient(create_app(site, now=lambda: NOW)) as web:
+        assert 'href="#systems"' in web.get("/").text
+        return web.get("/api/state").json()["systems"]
+
+
+def host(name: str, *services: dict, error: str | None = None) -> dict:
+    return {"host": name, "ok": error is None, "error": error, "services": list(services)}  # fmt: skip
+
+
+def test_the_hosts_are_counted_and_the_worst_comes_first(tmp_path):
+    got = systems(tmp_path, host("one", svc("cam1"), svc("cam2", "restarting")), host("two", svc("mot1", "stopped"), svc("test1", "bench"), svc("x", "unlisted")), host("three", svc("ps1", behind=True), svc("ps2", behind=None)))  # fmt: skip
+    assert (got["running"], got["wanted"], got["behind"], got["worst"]) == (
+        3,
+        5,
+        1,
+        "failed",
+    )
+    assert [a["name"] for a in got["attention"]] == ["mot1", "cam2", "x"]
+    assert [(h["kit"], h["running"], h["wanted"]) for h in got["hosts"]] == [("degraded", 1, 2), ("failed", 0, 1), ("ok", 2, 2)]  # fmt: skip
+
+
+def test_all_running_is_ok_and_a_host_not_read_is_not(tmp_path):
+    up = host("one", svc("cam1"))
+    assert systems(tmp_path, up)["worst"] == "ok"
+    got = systems(tmp_path, up, host("two", error="no answer in 25 s"))
+    assert (got["worst"], got["unread"], got["hosts"][1]["kit"]) == ("failed", ["two"], "failed")  # fmt: skip
+    assert systems(tmp_path)["worst"] == "unknown"  # no hosts is not all well
+
+
+@pytest.mark.parametrize("age", [301, -301])
+def test_an_old_status_is_never_well_and_raises_nothing(tmp_path, age):
+    got = systems(tmp_path, host("one", svc("cam1"), svc("cam2", "stopped")), age=age)
+    assert got["stale"] and got["worst"] == "unknown" and got["attention"] == []
+    assert {s["kit"] for s in got["hosts"][0]["services"]} == {"unknown"}
+
+
+def test_a_dormant_devices_service_may_be_stopped(tmp_path):
+    off = {"U_Old_Box": {"why": "spare", "review": "2027-01-01"}}
+    got = systems(tmp_path, host("one", svc("u-old-box", "stopped"), svc("cam1")), dormant=off)  # fmt: skip
+    assert (got["worst"], got["running"], got["wanted"]) == ("ok", 1, 1)
+    assert got["hosts"][0]["services"][0]["state"] == "dormant"
+
+
+HOSTS = [host("one", svc("cam1"))]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        None,
+        "{",
+        "[]",
+        json.dumps({"hosts": HOSTS}),
+        json.dumps({"checked": "2026-12-23T12:00:00", "hosts": HOSTS}),
+        json.dumps({"checked": NOW.isoformat(), "hosts": [host("one", svc("cam1") | {"state": ["up"]})]}),
+        json.dumps({"checked": NOW.isoformat(), "hosts": [host("one", svc("cam1") | {"since": "soon"})]}),
+        json.dumps({"checked": NOW.isoformat(), "hosts": [{"host": "one"}]}),
+    ],
+)  # fmt: skip
+def test_a_status_that_cannot_be_read_is_said_so(tmp_path, text):
+    path = tmp_path / "iocs.json"
+    if text is not None:
+        path.write_text(text)
+    assert read_systems(path)["state"] == "unread"
+
+
+def test_a_facility_without_the_check_has_no_systems_page(lab):
+    assert lab.state()["systems"] == {"state": "none"}
 
 
 def test_two_experiments_and_many_tabs_share_one_read(lab):

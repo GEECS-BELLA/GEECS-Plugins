@@ -32,3 +32,5 @@ rooms:
 services:
   - {title: Data Portal, url: https://geecs.example.org/portal, server_health_url: http://127.0.0.1:8200/health}
   - {title: Documentation, url: https://geecs-plugins.readthedocs.io}
+# The IOC status a check on this machine writes (README, "The Systems page"); leave out for no Systems page.
+server_ioc_status_file: /var/lib/geecs-ioc-status/iocs.json

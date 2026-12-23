@@ -9,15 +9,18 @@ the page: its last answer stands in while the next is read, for at most
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
+import json
 import math
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 #: Seconds an answer is reused, whatever the number of tabs polling.
-RUN_TTL_S, DEVICES_TTL_S, HEALTH_TTL_S = 2.0, 10.0, 15.0
+RUN_TTL_S, DEVICES_TTL_S, HEALTH_TTL_S, SYSTEMS_TTL_S = 2.0, 10.0, 15.0, 5.0
 #: The oldest device answer shown while the next is read, and the longest a page waits for one.
 DEVICES_KEEP_S, DEVICES_WAIT_S = 30.0, 2.5
 #: The Control Room asks Canopy about every device, one read each.
@@ -28,7 +31,15 @@ _UNREAD = (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError, KeyError, A
 # Any: each value is another service's JSON answer.
 Answer = dict[str, Any]
 #: The fields a source may leave empty.
-_OPTIONAL = ("kind", "ioc", "plan_name", "scan_number", "shots_done", "planned_total")
+_OPTIONAL = (
+    "kind",
+    "ioc",
+    "plan_name",
+    "scan_number",
+    "shots_done",
+    "planned_total",
+    "since",
+)
 
 
 def _typed(answer: Answer, **types: type) -> Answer:
@@ -162,6 +173,45 @@ class Sources:
             return {"kit": "ok", "word": "up"}
 
         return await self._shared(f"health {url}", HEALTH_TTL_S, read)
+
+    async def systems(self, path: Path) -> Answer:
+        """The IOC status file: when it was ``checked`` and its ``hosts``, or why it was not read."""
+
+        async def read() -> Answer:
+            try:
+                return {"ok": True} | ioc_status(await asyncio.to_thread(path.read_text, "utf-8"))  # fmt: skip
+            except OSError:
+                return {"ok": False, "detail": "the IOC status file is not there"}
+            except _UNREAD:
+                return {"ok": False, "detail": "the IOC status file could not be read"}
+
+        return await self._shared(f"systems {path}", SYSTEMS_TTL_S, read)
+
+
+def ioc_status(text: str) -> Answer:
+    """The status file's ``checked`` (aware) and ``hosts``, every field the page uses checked."""
+    body = json.loads(text)
+    checked = dt.datetime.fromisoformat(body["checked"])
+    if checked.tzinfo is None:
+        raise ValueError("checked has no time zone")
+    hosts = []
+    for host in body["hosts"]:
+        services = [
+            _typed(
+                {k: s[k] for k in ("name", "state", "since")},
+                name=str,
+                state=str,
+                since=str,
+            )  # fmt: skip
+            | {"behind": s["behind"] is True}
+            for s in host["services"]
+        ]
+        for s in services:
+            if s["since"] is not None:
+                dt.datetime.fromisoformat(s["since"])
+        name = _typed({"host": host["host"]}, host=str)["host"]
+        hosts.append({"host": name, "ok": host["ok"] is True, "error": str(host["error"] or ""), "services": services})  # fmt: skip
+    return {"checked": checked, "hosts": hosts}
 
 
 def device_rows(body: Answer) -> dict[str, Answer]:

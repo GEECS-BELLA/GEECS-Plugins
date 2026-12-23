@@ -23,6 +23,24 @@ validate stops the start, and the reason is in the journal.
 A facility without a Control Room leaves `server_control_room_url` out: its
 experiments show their run and their links, and no devices.
 
+## The Systems page
+
+Set `server_ioc_status_file` in the site file to show every IOC host and
+whether what should run there does. The page reads that JSON file and nothing
+else: a facility's own check writes it, every minute or so, on the services
+box (BELLA's is `scripts/ioc_status.py` in its private facility repo).
+
+| Field | What |
+|---|---|
+| `checked` | when, ISO 8601 with a time zone; over 5 minutes old, the page says so and calls nothing well |
+| `hosts[].host`, `.ok`, `.error` | its name; whether it was read; if not, why |
+| `hosts[].services[].name` | the container or IOC; a stopped one named after a dormant device (`U_Old_Box`: `u-old-box`) is not a fault |
+| `.state` | `running`, `restarting`, `stopped` (listed, not running), `bench`, `unlisted` (running, not listed) |
+| `.since` | since when, ISO 8601, or null |
+| `.behind` | true when the next deploy would restart it; null when not known |
+
+Other fields are ignored.
+
 ## Run it here
 
 ```

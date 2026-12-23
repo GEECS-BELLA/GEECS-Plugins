@@ -21,13 +21,13 @@ from geecs_web_theme.web import (
 
 from geecs_home.site import Experiment, Service, Site
 from geecs_home.sources import Answer, Sources
-from geecs_home.view import experiment_view
+from geecs_home.view import experiment_view, systems_view
 
 _PKG = Path(__file__).resolve().parent
 
 
-def create_app(site: Site, client: Optional[httpx.AsyncClient] = None, today: Callable[[], dt.date] = dt.date.today) -> FastAPI:  # fmt: skip
-    """Build the app over one facility's site file; ``client`` and ``today`` are the tests' seams."""
+def create_app(site: Site, client: Optional[httpx.AsyncClient] = None, now: Callable[[], dt.datetime] = lambda: dt.datetime.now().astimezone()) -> FastAPI:  # fmt: skip
+    """Build the app over one facility's site file; ``client`` and ``now`` are the tests' seams."""
     client = client or httpx.AsyncClient()
     sources = Sources(client)
 
@@ -53,11 +53,15 @@ def create_app(site: Site, client: Optional[httpx.AsyncClient] = None, today: Ca
             sources.run(scanner) if scanner else nothing(),
             sources.devices(room) if room else nothing(),
         )
-        return experiment_view(site, exp, run, devices, today())
+        return experiment_view(site, exp, run, devices, now().date())
 
     async def service(svc: Service) -> Answer:
         health = await sources.health(svc.server_health_url) if svc.server_health_url else None  # fmt: skip
         return {"title": svc.title, "url": svc.url, "note": svc.note, "health": health}
+
+    async def systems() -> dict[str, Any]:
+        path = site.server_ioc_status_file
+        return systems_view(site, await sources.systems(path) if path else None, now())
 
     @app.get("/", response_class=HTMLResponse)
     async def page(request: Request) -> HTMLResponse:
@@ -65,11 +69,12 @@ def create_app(site: Site, client: Optional[httpx.AsyncClient] = None, today: Ca
 
     @app.get("/api/state")
     async def state() -> dict[str, Any]:
-        experiments, services = await asyncio.gather(
+        experiments, services, hosts = await asyncio.gather(
             asyncio.gather(*(experiment(e) for e in site.experiments)),
             asyncio.gather(*(service(s) for s in site.services)),
+            systems(),
         )
-        return {"facility": site.facility, "experiments": experiments, "services": services}  # fmt: skip
+        return {"facility": site.facility, "experiments": experiments, "services": services, "systems": hosts}  # fmt: skip
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
