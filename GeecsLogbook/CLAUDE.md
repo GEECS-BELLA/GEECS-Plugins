@@ -272,8 +272,9 @@ two halves:
   per `SHARE_STAMP_TTL_S` (5 s)**, shared across requests, so the cost of
   polling is bounded per day, not per viewer: misses for a day are
   serialised (a poll arriving during a re-read answers from the last result
-  at once, so a hung mount holds one server thread; only a day never read
-  before waits; once the running read is older than `SHARE_STALE_S` (30 s) it is taken to be
+  at once, so polls do not pile up on a hung mount; it waits for the read
+  only if that result was older than `SHARE_STALE_S` when the read began, or
+  the day was never read before; once the running re-read is older than `SHARE_STALE_S` (30 s) it is taken to be
   hung and polls get a 503, so a mount that blocks with no timeout shows
   as trouble rather than as a day that stopped changing; a day whose read
   is running is never swept from the memo), the

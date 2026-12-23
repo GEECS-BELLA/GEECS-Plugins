@@ -14,6 +14,7 @@ import time
 from datetime import date
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -288,7 +289,7 @@ class TestShareMemo:
     def test_an_old_result_alone_is_no_503(
         self, share: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """An old memo with a read only just started still replays: staleness is the running read's age."""
+        """An old memo with a read only just started is no 503: the poll waits for that read."""
         monkeypatch.setattr(_common, "SHARE_STAMP_TTL_S", 0.0)
         ctx, _ = self.slow_context(share, monkeypatch, delay=0.5)
         day = date(2026, 9, 11)
@@ -299,6 +300,70 @@ class TestShareMemo:
             time.sleep(0.1)
             assert ctx.share_stamp(day) == first
             rereading.result()
+
+    def test_an_hours_old_failure_is_not_replayed(
+        self, share: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A viewer arriving while a day is read again gets that read's result, not an old failure."""
+        ctx, _ = self.slow_context(share, monkeypatch, delay=0.0)
+        healthy = ctx.load_day
+        day = date(2026, 9, 11)
+        reading, finish = threading.Event(), threading.Event()
+
+        def broken(day: date) -> None:
+            raise HTTPException(status_code=503, detail="stub")
+
+        def slow(day: date):
+            reading.set()
+            assert finish.wait(5.0)
+            return healthy(day)
+
+        monkeypatch.setattr(ctx, "load_day", broken)
+        with pytest.raises(HTTPException):
+            ctx.share_stamp(day)
+
+        eight_hours_on = SimpleNamespace(monotonic=lambda: time.monotonic() + 8 * 3600)
+        monkeypatch.setattr(_common, "time", eight_hours_on)
+        monkeypatch.setattr(ctx, "load_day", slow)
+        with ThreadPoolExecutor(2) as pool:
+            first = pool.submit(ctx.share_stamp, day)
+            assert reading.wait(5.0)
+            second = pool.submit(ctx.share_stamp, day)
+            time.sleep(0.05)  # the second viewer has found the read running
+            finish.set()
+            assert second.result() == first.result()
+
+    def test_a_young_result_does_not_outlive_a_hung_reread(
+        self, share: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A young result is replayed while the re-read is young, and is a 503 once the re-read is hung."""
+        clock = {"t": 1000.0}
+        monkeypatch.setattr(_common, "time", SimpleNamespace(monotonic=lambda: clock["t"]))  # fmt: skip
+        ctx, _ = self.slow_context(share, monkeypatch, delay=0.0)
+        healthy = ctx.load_day
+        day = date(2026, 9, 11)
+        reading, finish = threading.Event(), threading.Event()
+
+        def hung(day: date):
+            reading.set()
+            assert finish.wait(5.0)
+            return healthy(day)
+
+        first = ctx.share_stamp(day)
+        clock["t"] += 10.0  # the window is over; the result is 10 s old
+        monkeypatch.setattr(ctx, "load_day", hung)
+        with ThreadPoolExecutor(1) as pool:
+            rereading = pool.submit(ctx.share_stamp, day)
+            assert reading.wait(5.0)
+            assert ctx.share_stamp(day) == first  # the read has only begun
+            clock["t"] += 31.0
+            try:
+                with pytest.raises(HTTPException) as err:
+                    ctx.share_stamp(day)  # the read is 31 s old
+                assert err.value.status_code == 503
+            finally:
+                finish.set()
+                rereading.result()
 
     def test_a_running_read_is_not_swept(
         self, share: Path, monkeypatch: pytest.MonkeyPatch
