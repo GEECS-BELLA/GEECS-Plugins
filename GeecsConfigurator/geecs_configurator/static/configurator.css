@@ -4,6 +4,7 @@
 .kit .editor > aside{align-self:stretch}
 .kit .editor .help{position:sticky;top:62px;z-index:2;flex:none}
 .kit .editor .help .form-help{height:19em}
+.kit .editor .help:has(> [hidden]){display:none}  /* a read-only form draws its descriptions itself */
 /* No column beside the form: the help is a strip at the window's foot, near whichever field has the focus. */
 @media (max-width:1100px){
   .kit .editor{grid-template-columns:minmax(0,1fr);padding-bottom:10em}

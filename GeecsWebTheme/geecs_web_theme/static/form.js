@@ -24,7 +24,8 @@
  *   there instead, for the field, item, list or section last focused or clicked: its name, its path, whether it is
  *   required, its tier (the strictest on its path), its default and its description. An item with no description
  *   of its own is its list's. Errors and marks stay at the field, and either way a control's description is tied to
- *   it (aria-describedby).
+ *   it (aria-describedby). A read-only form draws every description under its field and hides `help` (nothing there
+ *   takes the focus), and so does a fixed value's field for its own.
  * - Untouched text is the stored value: a field whose text is put back to what it showed holds the stored
  *   value exactly (a "4.0" word never becomes the number 4); an emptied optional or nullable field returns to
  *   the stored state (null stays null, absent stays absent).
@@ -44,7 +45,8 @@
  *   one-line gist of what is set), closed until opened, its body drawn when first opened. One just added is open,
  *   and one holding an error opens. More than ITEMS_FEW of them have Expand all / Collapse all. A list of unions
  *   adds by choosing one ("Add step…"). An empty list or map below the document's top level is one entry of its
- *   object's grid, its adder under its name, and a fold once it holds something. What is added takes the focus. What is open survives a redraw and moves with a reordered item.
+ *   object's grid, its adder under its name, and a fold once it holds something. What is added or set takes the focus. What is open or
+ *   invalid survives a redraw and moves with a reordered item; a header that folds is marked while a field under it is invalid.
  *   `minItems` / `maxItems` disable Remove / hide the adder.
  * - A union whose tag it does not know is kept as written, marked "(unknown)", its keys drawn as rows.
  * - Layout hints, read wherever they appear, never needed: `x-sections` on the root ([{title, keys, help, open,
@@ -508,6 +510,10 @@
   function mount(host, opts) {
     var schema = opts.schema, root = schema, original = clone(opts.original !== undefined ? opts.original : opts.value);
     var doc = clone(opts.value), errors = {}, bad = {}, ro = !!opts.readOnly;
+    // The page's help element, unless the form is read-only: no control takes the focus there, so every description
+    // stays under its field and the element is hidden.
+    var helpBox = ro ? null : opts.help;
+    if (opts.help) opts.help.hidden = ro;
     // Laid out as titled sections (`x-sections` on the root: [{title, keys, help, open, gist, note, advanced: {title, keys,
     // help}}]), folded closed unless `open`; every key no section names follows them.
     var sections = Array.isArray(schema["x-sections"]) ? schema["x-sections"] : null;
@@ -515,15 +521,25 @@
     // What is open survives a redraw (a fold the reader closed stays closed); a fold holding an error always opens.
     var opened = {}, gists = [], ndim = null;
     function isOpen(key, dflt) { return key in opened ? opened[key] : dflt; }
-    function errUnder(key) { return Object.keys(errors).concat(Object.keys(bad)).some(function (k) { return k === key || k.indexOf(key + ".") === 0; }); }
+    function under(held, key) { return Object.keys(held).some(function (k) { return k === key || k.indexOf(key + ".") === 0; }); }
+    function errUnder(key) { return under(errors, key) || under(bad, key); }
+    // The mark on a header that folds, shown while a field under it (under one of `keys`) is invalid: closed, it still says so.
+    var marks = [];
+    function badMark(keys) {
+      var m = h("span", { class: "chip", "data-state": "failed", hidden: true });
+      marks.push(function () { var on = keys.some(function (k) { return under(bad, k); }); m.textContent = on ? "invalid" : ""; if (on) m.removeAttribute("hidden"); else m.setAttribute("hidden", ""); });
+      return m;
+    }
+    function remark() { marks.forEach(function (f) { f(); }); }
     function changed(path) { return !equal(getAt(original, path), getAt(doc, path)); }
-    function refresh() { var t = tree(schema, doc); gists.forEach(function (g) { g.el.textContent = clip(g.read(t), 140); }); }
-    // A structural edit at `at` (a path) redraws, and forgets the unparsed text under it: those fields moved or went.
+    function refresh(t) { t = t || tree(schema, doc); gists.forEach(function (g) { g.el.textContent = clip(g.read(t), 140); }); }
+    // A structural edit at `at` (a path) redraws, and forgets the invalid text under it: those fields went. `at` true
+    // redraws only (a list's rows moved: see follow; or something was added).
     function update(next, at) {
       doc = next;
       if (at) {
-        var p = pathKey(at);
-        Object.keys(bad).forEach(function (k) { if (p === "" || k === p || k.indexOf(p + ".") === 0) delete bad[k]; });
+        var p = at === true ? null : pathKey(at);
+        if (p !== null) Object.keys(bad).forEach(function (k) { if (p === "" || k === p || k.indexOf(p + ".") === 0) delete bad[k]; });
         draw();
       } else refresh();
       if (opts.onChange) opts.onChange(clone(doc));
@@ -534,45 +550,52 @@
       path.forEach(function (_, i) { var p = path.slice(0, i + 1); on[pathKey(p)] = String(changed(p)); });
       for (; el && el !== host; el = el.parentNode) { var k = el.getAttribute && el.getAttribute("data-path"); if (k && k in on) el.setAttribute("data-changed", on[k]); }
     }
-    // Focus the first control drawn at a path (what was just added), so the keyboard goes on from there.
+    // Focus the first control drawn at a path (what was just added or set), its first button when it has none (an
+    // empty list's Add), so the keyboard goes on from there.
     function focusAt(path) {
       var key = pathKey(path);
-      (function look(el, inside) {
+      function look(el, inside, tags) {
         inside = inside || (el.getAttribute && el.getAttribute("data-path") === key);
-        if (inside && ["INPUT", "SELECT", "TEXTAREA"].indexOf(el.tagName) >= 0 && !el.disabled && el.focus) { el.focus(); return true; }
-        return Array.prototype.some.call(el.children || [], function (c) { return look(c, inside); });
-      })(host, false);
+        if (inside && tags.indexOf(el.tagName) >= 0 && !el.disabled && el.focus) { el.focus(); return true; }
+        return Array.prototype.some.call(el.children || [], function (c) { return look(c, inside, tags); });
+      }
+      look(host, false, ["INPUT", "SELECT", "TEXTAREA"]) || look(host, false, ["BUTTON"]);
     }
-    // A list's items move or go: what was open moves with them (to(i) is item i's new index, null when it went).
-    function reopen(listPath, to) {
-      var lp = pathKey(listPath) + ".", moved = {};
-      Object.keys(opened).forEach(function (k) {
-        if (k.indexOf(lp) !== 0) return;
-        var rest = k.slice(lp.length).split("."), i = Number(rest[0]);
-        if (rest[0] === "" || isNaN(i)) return;
-        var j = to(i);
-        if (j !== null) moved[lp + [j].concat(rest.slice(1)).join(".")] = opened[k];
-        delete opened[k];
+    // A list's items move or go: what was open and what is invalid move with them (to(i) is item i's new index, null when it went).
+    function follow(listPath, to) {
+      var lp = pathKey(listPath) + ".";
+      [opened, bad].forEach(function (held) {
+        var moved = {};
+        Object.keys(held).forEach(function (k) {
+          if (k.indexOf(lp) !== 0) return;
+          var rest = k.slice(lp.length).split("."), i = Number(rest[0]);
+          if (rest[0] === "" || isNaN(i)) return;
+          var j = to(i);
+          if (j !== null) moved[lp + [j].concat(rest.slice(1)).join(".")] = held[k];
+          delete held[k];
+        });
+        Object.assign(held, moved);
       });
-      Object.assign(opened, moved);
     }
-    // What `opts.help` can show, by key; `shown` is the key it shows (kept across a redraw while it is still drawn).
+    // What helpBox can show, by key; `shown` is the key it shows (kept across a redraw while it is still drawn).
     var helps = {}, shown = null;
     // about(el, key, {title, path, help, field: its node, variant}): the help for whatever is inside `el` and has none nearer.
-    function about(el, key, what) { if (opts.help) { helps[key] = what; el.setAttribute("data-help", key); } return el; }
-    // A description's element, tied to its controls; hidden while opts.help shows descriptions (it still describes them).
-    function described(text, controls, tag, cls) {
+    function about(el, key, what) { if (helpBox) { helps[key] = what; el.setAttribute("data-help", key); } return el; }
+    // A description's element, tied to its controls; hidden while helpBox shows descriptions (it still describes them),
+    // unless `fixed`: a disabled control never takes the focus.
+    function described(text, controls, tag, cls, fixed) {
       if (!text) return null;
       var id = "gh-" + (++ids);
       controls.forEach(function (c) { if (c) c.setAttribute("aria-describedby", id); });
-      return h(tag || "span", { class: cls || "hint", id: id, hidden: !!opts.help, text: text });
+      return h(tag || "span", { class: cls || "hint", id: id, hidden: !!helpBox && !fixed, text: text });
     }
-    function tell(key) {
-      var w = helps[key], box = opts.help, d = w && w.field && w.field.schema.default;
+    function tell(key, t) {
+      var w = helps[key], box = helpBox, d = w && w.field && w.field.schema.default;
       shown = w ? key : null;
       while (box.firstChild) box.removeChild(box.firstChild);
       if (!w) { box.appendChild(h("p", { class: "dim", text: "Click a field or a heading to read what it means." })); return; }
-      var t = tree(schema, doc), tier = t.tier;
+      t = t || tree(schema, doc);
+      var tier = t.tier;
       w.path.forEach(function (_, i) { var n = find(t, w.path.slice(0, i + 1)); tier = strictest(tier, n && n.tier); });
       var text = String(w.help || "").split(/\n\s*\n/).map(plain).filter(Boolean), more = variantHelp(w.variant);
       if (!text.length && !more.length) text = ["No description."];
@@ -584,12 +607,13 @@
     // The nearest help to where the focus went or the click fell (a heading takes no focus in every browser).
     function listen(top) {
       function on(ev) {
+        if (top.parentNode !== host) return;  // the click that redrew the form, still rising through the old one
         for (var el = ev.target; el && el !== top; el = el.parentNode) {
           var key = el.getAttribute && el.getAttribute("data-help");
           if (key) { if (key !== shown) tell(key); return; }
         }
       }
-      if (opts.help) ["focusin", "click"].forEach(function (k) { top.addEventListener(k, on); });
+      if (helpBox) ["focusin", "click"].forEach(function (k) { top.addEventListener(k, on); });
       return top;
     }
     // (label: an item's; one with no description of its own is its list's)
@@ -606,6 +630,7 @@
       var onIn = function (ev) {
         var c = ev.target, key = pathKey(n.path), next;
         try { next = readBack(n, c.value, getAt(original, n.path)); delete bad[key]; } catch (e) { bad[key] = { text: c.value, msg: "not JSON: " + e.message }; }
+        remark();
         if (bad[key]) { c.setAttribute("aria-invalid", "true"); err.textContent = bad[key].msg; return; }
         c.setAttribute("aria-invalid", "false"); err.textContent = "";
         if (!equal(getAt(doc, n.path), next)) update((edit || setAt)(doc, n.path, next));
@@ -637,7 +662,7 @@
       tools = (tools || []).filter(Boolean);
       return fieldHelp(h("div", { class: "field", "data-path": key, "data-changed": String(changed(n.path)) }, [
         h("label", { for: id }, [document.createTextNode(label || n.label), n.required ? h("span", { class: "req", text: "*" }) : null, tierMark(n)]),
-        c, words, err, described(n.help, [c]), tools.length ? h("div", { class: "row" }, tools) : null,
+        c, words, err, described(n.help, [c], "span", "hint", n.kind === "const"), tools.length ? h("div", { class: "row" }, tools) : null,
       ]), n, label);
     }
     // A fixed-length tuple (a low / high pair): its members side by side in one field. A member's edit fills the
@@ -688,7 +713,7 @@
       ]), n, label);
     }
     function fold(n, body, tools) {
-      var summary = h("summary", { class: "eyebrow" }, [document.createTextNode(n.label + (n.items && n.kind !== "tuple" ? " (" + n.items.length + ")" : "")), tierMark(n)]);
+      var summary = h("summary", { class: "eyebrow" }, [document.createTextNode(n.label + (n.items && n.kind !== "tuple" ? " (" + n.items.length + ")" : "")), tierMark(n), badMark([pathKey(n.path)])]);
       var key = pathKey(n.path), d = h("details", { class: "fold", open: isOpen(key, true) || errUnder(key), "data-path": key, "data-changed": String(changed(n.path)) }, [
         summary, described(n.help, [summary], "p", "hint dim"), banner(errors[key]),
         tools && tools.filter(Boolean).length ? h("div", { class: "row" }, tools.filter(Boolean)) : null, body,
@@ -710,7 +735,7 @@
         if (next === doc) { keyIn.setAttribute("aria-invalid", "true"); keyIn.setAttribute("title", "that key exists"); return; }
         var at = n.path.concat([keyIn.value]);
         opened[pathKey(at)] = true;
-        update(next, n.path);
+        update(next, true);
         focusAt(at);
       })];
     }
@@ -723,8 +748,8 @@
       if (n.unknown) options.push(h("option", { value: n.choice.tag, selected: true, text: n.choice.tag + " (unknown)" }));
       return h("select", { id: id, class: aria ? "btn sm" : undefined, disabled: ro, "aria-label": aria, onchange: function (ev) { update(choose(doc, n.path, n.schema, ev.target.value, root), n.path); } }, options);
     }
-    // The chosen variant's description, for its choice alone while opts.help shows it (the body draws it otherwise).
-    function variantHint(n, sel) { return opts.help && n.variant ? described(plain(n.variant.description), [sel]) : null; }
+    // The chosen variant's description, for its choice alone while helpBox shows it (the body draws it otherwise).
+    function variantHint(n, sel) { return helpBox && n.variant ? described(plain(n.variant.description), [sel]) : null; }
     function unknownBanner(n) { return n.unknown ? banner("Unknown " + (n.choice.prop || "variant") + " \"" + n.choice.tag + "\": pick a registered one (its keys are kept below as written).") : null; }
     // mode: undefined (a fold of its own), "bare" (its contents only: a section holds it), "item" (the body of an
     // item's panel, whose header holds a union's choice).
@@ -744,7 +769,11 @@
       }
       // an unset sub-document is one line, its Set beside its name
       if (n.unset) {
-        var set = btn("Set", function () { update(setAt(doc, n.path, defaultFor(Object.assign({}, n.schema, { default: undefined }), root)), n.path); });
+        var set = btn("Set", function () {
+          opened[pathKey(n.path)] = true;
+          update(setAt(doc, n.path, defaultFor(Object.assign({}, n.schema, { default: undefined }), root)), n.path);
+          focusAt(n.path);
+        });
         return { el: fieldHelp(h("div", { class: "field", "data-path": pathKey(n.path), "data-changed": String(changed(n.path)) }, [
           h("label", {}, [document.createTextNode(n.label), tierMark(n)]), h("div", { class: "row" }, [set || h("span", { class: "dim", text: "(not set)" }), remove]),
           banner(errors[pathKey(n.path)]), described(n.help, [set])]), n) };
@@ -756,7 +785,7 @@
         if (!n.path.length && sections) return { complex: true, el: drawSections(n) };
         var kids = n.children.map(function (c) { return draw1(c); }), help = [];
         if (n.choice) {
-          help = [unknownBanner(n)].concat(opts.help ? [] : variantHelp(n.variant)).filter(Boolean);
+          help = [unknownBanner(n)].concat(helpBox ? [] : variantHelp(n.variant)).filter(Boolean);
           if (mode !== "item") {
             var cid = "gf-" + (++ids), sel = chooser(n, cid), name = n.choice.prop ? humanize(n.choice.prop) : "Variant";
             kids.unshift({ el: about(h("div", { class: "field" }, [h("label", { for: cid, text: name }), sel, variantHint(n, sel)]), pathKey(n.path) + "|choice", { title: name + ": " + n.choice.tag, path: n.path, help: mode === "bare" ? n.help : "", variant: n.variant }) });
@@ -795,10 +824,10 @@
       else {
         toggle = h("button", { type: "button", class: "btn sm ghost", "aria-expanded": "false", "aria-label": title + " fields", title: "show or hide its fields", text: "▸" });
         var g = withGist("gist", function (t) { return gist(find(t, it.path), ndim, true); });
-        [toggle, name, g].forEach(function (x) { x.addEventListener("click", function () { show(!opened[ik]); refresh(); }); });
+        [toggle, name, g].forEach(function (x) { x.addEventListener("click", function () { show(!opened[ik]); refresh(); remark(); }); });
         var sel = it.choice ? chooser(it, "gf-" + (++ids), humanize(it.choice.prop || "variant")) : null;
-        head = [toggle, name, sel, sel ? variantHint(it, sel) : null, g];
-        if (isOpen(ik, false) || errUnder(ik)) show(true);
+        head = [toggle, name, badMark([ik]), sel, sel ? variantHint(it, sel) : null, g];
+        if (isOpen(ik, false) || errUnder(ik)) { fill(it); show(true); }  // it: from the tree this draw is of
       }
       var el = h("div", { class: "panel", "data-path": ik, "data-changed": String(changed(it.path)) }, [h("header", { class: "item" }, head.concat(tools)), body]);
       if (it.help || it.variant) about(el, ik, { title: title + (it.choice ? " · " + it.choice.tag : ""), path: it.path, help: it.help, variant: it.variant });
@@ -826,9 +855,9 @@
         var min = n.schema.minItems, max = n.schema.maxItems;
         rows = n.items.map(function (it, i) {
           var last = n.items.length - 1;
-          var tools = [isList && i > 0 ? btn("Up", function () { reopen(n.path, function (j) { return j === i ? i - 1 : j === i - 1 ? i : j; }); update(moveItem(doc, it.path, -1), n.path); }, "move up") : null,
-            isList && i < last ? btn("Down", function () { reopen(n.path, function (j) { return j === i ? i + 1 : j === i + 1 ? i : j; }); update(moveItem(doc, it.path, +1), n.path); }, "move down") : null,
-            btn("Remove", function () { if (isList) reopen(n.path, function (j) { return j === i ? null : j > i ? j - 1 : j; }); update(removeAt(doc, it.path), n.path); })];
+          var tools = [isList && i > 0 ? btn("Up", function () { follow(n.path, function (j) { return j === i ? i - 1 : j === i - 1 ? i : j; }); update(moveItem(doc, it.path, -1), true); }, "move up") : null,
+            isList && i < last ? btn("Down", function () { follow(n.path, function (j) { return j === i ? i + 1 : j === i + 1 ? i : j; }); update(moveItem(doc, it.path, +1), true); }, "move down") : null,
+            btn("Remove", function () { if (isList) follow(n.path, function (j) { return j === i ? null : j > i ? j - 1 : j; }); update(removeAt(doc, it.path), isList ? true : it.path); })];
           if (isList && min !== undefined && n.items.length <= min && tools[2]) tools[2].setAttribute("disabled", "");
           var title = isList ? "#" + (i + 1) : String(it.key);
           if (COMPLEX.indexOf(it.kind) < 0) return it.kind === "tuple" ? tupleField(it, tools, title) : scalar(it, tools, title);
@@ -846,13 +875,13 @@
               if (!v) return;
               var next = addItem(doc, n.path, n.itemSchema, root), at = n.path.concat([(getAt(next, n.path) || []).length - 1]);
               opened[pathKey(at)] = true;
-              update(choose(next, at, n.itemSchema, v.tag, root), n.path);
+              update(choose(next, at, n.itemSchema, v.tag, root), true);
               focusAt(at);
             } }, [h("option", { value: "", selected: true, text: "Add " + noun + "…" })].concat(vs.list.filter(function (v) { return fits(v.schema); }).map(function (v) {
               return h("option", { value: v.tag, title: plain(v.schema.description) || undefined, text: v.tag + hint(v.schema) });
             })));
             addTools = [add];
-          } else addTools = [btn("Add", function () { var at = n.path.concat([len]); opened[pathKey(at)] = true; update(addItem(doc, n.path, n.itemSchema, root), n.path); focusAt(at); })];
+          } else addTools = [btn("Add", function () { var at = n.path.concat([len]); opened[pathKey(at)] = true; update(addItem(doc, n.path, n.itemSchema, root), true); focusAt(at); })];
         }
         if (!isList) addTools = keyAdder(n);
       }
@@ -866,7 +895,7 @@
       var tools = addTools.concat(outer).filter(Boolean), every = [];
       if (shows.length > ITEMS_FEW) {
         every = [h("span", { class: "spacer" })].concat([["Expand all", true], ["Collapse all", false]].map(function (b) {
-          return h("button", { type: "button", class: "btn sm ghost", text: b[0], onclick: function () { var t = tree(schema, doc); shows.forEach(function (show) { show(b[1], t); }); refresh(); } });
+          return h("button", { type: "button", class: "btn sm ghost", text: b[0], onclick: function () { var t = tree(schema, doc); shows.forEach(function (show) { show(b[1], t); }); refresh(t); remark(); } });
         }));
       }
       // (an item that is itself a list: its panel holds the title and the error)
@@ -883,7 +912,7 @@
         keys.forEach(function (k) { used[k] = true; });
         var adv = sec.advanced ? (sec.advanced.keys || []).filter(function (k) { return keys.indexOf(k) >= 0; }) : [];
         var key = "§" + sec.title, one = keys.length === 1 ? byKey[keys[0]] : null;
-        var summary = h("summary", {}, [h("span", { class: "eyebrow", text: sec.title }), withGist("gist", function (t) { return sectionGist(t, keys, ndim, Array.isArray(sec.gist) ? sec.gist : null); })]);
+        var summary = h("summary", {}, [h("span", { class: "eyebrow", text: sec.title }), badMark(keys), withGist("gist", function (t) { return sectionGist(t, keys, ndim, Array.isArray(sec.gist) ? sec.gist : null); })]);
         var body = [described(sec.help, [summary], "p", "hint dim")];
         if (one && COMPLEX.indexOf(one.kind) >= 0 && !one.unset) body.push(draw1(one, "bare").el);
         else {
@@ -891,7 +920,7 @@
           if (sec.note) body.push(withGist("dim mono", function () { return note(sec.note, doc); }));
           if (adv.length) {
             var ak = key + ".advanced", set = adv.some(function (k) { var v = byKey[k].value; return v !== undefined && v !== null && v !== ""; });
-            var as = h("summary", { class: "eyebrow", text: sec.advanced.title });
+            var as = h("summary", { class: "eyebrow" }, [document.createTextNode(sec.advanced.title), badMark(adv)]);
             var ad = h("details", { class: "fold", open: isOpen(ak, set) || adv.some(errUnder) }, [as, described(sec.advanced.help, [as], "p", "hint dim"), group(adv.map(function (k) { return draw1(byKey[k]); }))]);
             ad.addEventListener("toggle", function () { opened[ak] = !!ad.open; });
             body.push(about(ad, ak, { title: sec.advanced.title, path: [], help: sec.advanced.help }));
@@ -909,12 +938,13 @@
     }
     function draw() {
       while (host.firstChild) host.removeChild(host.firstChild);
-      gists = []; ndim = ndimOf(schema, doc);
+      var t = tree(schema, doc);  // the one tree of this draw
+      gists = []; marks = []; ndim = ndimOf(schema, doc);
       [banner(schema["x-form-note"], "stale"), banner(errors[""])].forEach(function (b) { if (b) host.appendChild(b); });
       helps = {};
-      host.appendChild(listen(draw1(tree(schema, doc)).el));
-      if (opts.help) tell(shown);
-      refresh();
+      host.appendChild(listen(draw1(t).el));
+      if (helpBox) tell(shown, t);
+      refresh(t); remark();
     }
     draw();
     return {

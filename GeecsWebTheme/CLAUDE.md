@@ -187,7 +187,9 @@ an element of its own that shows the focused or clicked one's instead: a
 page with a column beside the form gives a `.panel`'s `.form-help` body, a
 drawer a `.form-help.foot` at its foot. Every description stays tied to its
 control (`aria-describedby`); errors, marks and anything short and live stay
-at the field.
+at the field. A read-only form keeps every description under its field and
+hides `help`, and a fixed (`const`) field keeps its own: a disabled control
+takes no focus.
 
 How a document is laid out is read from **`x-` hints in the schema**, never
 from a per-kind renderer: `x-sections` (closed folds with a one-line gist),

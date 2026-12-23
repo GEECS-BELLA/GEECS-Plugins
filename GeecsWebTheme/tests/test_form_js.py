@@ -225,7 +225,7 @@ function el(tag) {
     getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
     removeAttribute(k) { delete this.attrs[k]; },
     appendChild(c) { c.parentNode = this; this.children.push(c); if (this.tagName === "SELECT" && c.attrs.selected !== undefined) this.value = c.attrs.value; return c; },
-    removeChild(c) { this.children = this.children.filter((x) => x !== c); },
+    removeChild(c) { c.parentNode = null; this.children = this.children.filter((x) => x !== c); },
     addEventListener(k, fn) { this.on[k] = fn; },
     get firstChild() { return this.children[0] || null; },
     get textContent() { return this._t + this.children.map((c) => c.textContent).join(""); },
@@ -1437,3 +1437,144 @@ def test_a_field_never_overruns_its_column_in_a_form_grid() -> None:
     rules = css_rules((static_dir() / "kit.css").read_text())
     (decls,) = [d for sel, d in rules if sel.strip() == ".kit .grid.tight > .field"]
     assert any(name == "min-width" and "".join(t.serialize() for t in value).strip() == "0" for name, value in decls)  # fmt: skip
+
+
+# ---------------------------------------------------------------------------
+# Review of #1727: what a disabled control, a closed item and a redraw must not hide or lose.
+
+_KEPT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "kind": {"const": "k", "type": "string", "description": "Fixed."},
+        "name": {"type": "string", "description": "Its name."},
+        "rows": {
+            "type": "array",
+            "description": "The rows.",
+            "items": {
+                "anyOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "a": {"type": "string", "description": "A."},
+                            "j": {"anyOf": [{"type": "array", "items": {"type": "number"}}, {"type": "string"}]},
+                        },
+                    },
+                    {"type": "null"},
+                ]
+            },
+        },
+        "map": {
+            "type": "object",
+            "description": "The map.",
+            "additionalProperties": {
+                "type": "object",
+                "properties": {"b": {"type": "string", "description": "B."}},
+            },
+        },
+        "sub": {
+            "anyOf": [
+                {"type": "object", "properties": {"c": {"type": "string"}}},
+                {"type": "null"},
+            ]
+        },
+        "words": {
+            "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "null"}]
+        },
+    },
+}  # fmt: skip
+_KEPT_DOC = {
+    "kind": "k",
+    "name": "n",
+    "rows": [{"a": "0"}, {"a": "1", "j": [1]}, {"a": "2"}, {"a": "3"}, None],
+    "map": {"k": {"b": "1"}, "l": {"b": "2"}},
+    "sub": None,
+    "words": None,
+}
+
+_KEPT = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const [S, D] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+let focused = null;
+const make = document.createElement; document.createElement = (t) => { const e = make(t); e.focus = () => { focused = e; let top = e; while (top && !top.on.focusin) top = top.parentNode; if (top) top.on.focusin({ target: e }); }; return e; };
+const pathOf = (e) => { while (e && e.attrs["data-path"] === undefined) e = e.parentNode; return e && e.attrs["data-path"]; };
+const fire = (c, text) => { c.value = text; c.textContent = text; c.on.input({ target: c }); };
+// a real click: the button's own handler, then the form's, on the tree the button was in when it was pressed
+const click = (b) => { let top = b; while (top && !top.on.focusin) top = top.parentNode; b.on.click(); if (top) top.on.click({ target: b }); };
+const seen = (p, h) => walk(at(h, p), (n) => n.attrs.class === "hint" && n.attrs.hidden === undefined).map((n) => n.textContent);
+const marked = (h, p) => walk(at(h, p).children[0], (n) => n.attrs.class === "chip" && n.attrs.hidden === undefined).map((n) => n.textContent);
+const toggle = (h, p) => walk(at(h, p), (n) => n.attrs["aria-expanded"] !== undefined)[0];
+const out = {};
+{ const h = el("div"), help = el("div"); F.mount(h, { schema: S, value: D, help, readOnly: true });
+  out.readOnly = [seen("name", h), help.hidden, help.children.length];
+  F.mount(el("div"), { schema: S, value: D, help }); out.editable = help.hidden; }
+{ const h = el("div"), help = el("div"); F.mount(h, { schema: S, value: D, help });
+  out.fixed = [seen("kind", h), seen("name", h)];
+  const key = walk(at(h, "map"), (n) => n.attrs["aria-label"] === "new key")[0]; key.value = "m";
+  click(button(key.parentNode.parentNode, "Add")); out.add = [pathOf(focused), help.children[1].textContent];
+  click(button(at(h, "rows.4"), "Set")); out.set = [toggle(h, "rows.4").attrs["aria-expanded"], pathOf(focused)];
+  click(button(at(h, "sub"), "Set")); out.setSub = pathOf(focused);
+  click(button(at(h, "words"), "Set")); out.setEmpty = [pathOf(focused), focused.textContent]; }
+{ const h = el("div"), form = F.mount(h, { schema: S, value: D }), open = () => toggle(h, "rows.1").on.click();
+  open(); fire(control(at(h, "rows.1.j")), "[[[");
+  out.marked = [marked(h, "rows.1"), marked(h, "rows"), marked(h, "rows.0"), marked(h, "map")];
+  open(); out.closed = [toggle(h, "rows.1").attrs["aria-expanded"], marked(h, "rows.1")];
+  button(at(h, "rows.1"), "Down").on.click();
+  out.down = [form.invalid(), control(at(h, "rows.2.j")).textContent, marked(h, "rows.2")];
+  button(at(h, "rows.2"), "Up").on.click(); button(at(h, "rows.3"), "Up").on.click(); out.other = form.invalid();
+  button(at(h, "rows.0"), "Remove").on.click(); out.before = form.invalid();
+  button(at(h, "map.k"), "Remove").on.click(); button(at(h, "rows"), "Add").on.click(); out.elsewhere = form.invalid();
+  fire(control(at(h, "rows.0.j")), "[4]"); out.fixedText = [form.invalid(), marked(h, "rows.0"), marked(h, "rows")];
+  fire(control(at(h, "rows.0.j")), "[["); button(at(h, "rows.0"), "Remove").on.click(); out.itself = [form.invalid(), marked(h, "rows")]; }
+// a section, and its folded advanced part, say it too
+{ const h = el("div"), T = Object.assign({ "x-sections": [{ title: "All", keys: ["name", "rows"], advanced: { title: "More", keys: ["rows"] } }, { title: "Rest", keys: ["map"] }] }, S);
+  F.mount(h, { schema: T, value: D }); toggle(h, "rows.1").on.click(); fire(control(at(h, "rows.1.j")), "[[");
+  const heads = walk(h, (n) => n.tagName === "SUMMARY" && n.parentNode.attrs["data-path"] === undefined);
+  out.sections = heads.map((n) => walk(n, (c) => c.attrs.class === "chip" && c.attrs.hidden === undefined).length); }
+// trees built by a redraw: the root schema's $ref is read once per tree
+{ let reads = 0; const T = Object.assign({}, S); Object.defineProperty(T, "$ref", { enumerable: false, get() { reads += 1; return undefined; } });
+  const h = el("div"), help = el("div"), form = F.mount(h, { schema: T, value: D, help });
+  control(at(h, "name")).focus();  // (the help shown is told again by each draw)
+  reads = 0; F.tree(T, D); const one = reads;
+  reads = 0; form.setErrors([]); const shut = reads;  // (its own tree, to place the errors, and the draw's)
+  openItems(h); reads = 0; form.setErrors([]); out.trees = [shut / one, reads / one]; }
+console.log(JSON.stringify(out));
+"""
+)
+
+
+@pytest.fixture(scope="module")
+def kept() -> dict:
+    return _node(_KEPT, json.dumps([_KEPT_SCHEMA, _KEPT_DOC]))
+
+
+def test_where_no_control_takes_the_focus_the_description_stays_at_the_field(kept: dict) -> None:  # fmt: skip
+    assert kept["readOnly"] == [["Its name."], True, 0] and kept["editable"] is False
+    assert kept["fixed"] == [["Fixed."], []]
+
+
+def test_the_click_that_adds_leaves_the_help_with_the_new_field(kept: dict) -> None:
+    assert kept["add"] == ["map.m.b", "B."]
+
+
+def test_what_is_set_opens_and_takes_the_focus(kept: dict) -> None:
+    assert kept["set"] == ["true", "rows.4.a"] and kept["setSub"] == "sub.c"
+    assert kept["setEmpty"] == ["words", "Add"]
+
+
+def test_a_closed_header_says_a_field_under_it_is_invalid(kept: dict) -> None:
+    assert kept["marked"] == [["invalid"], ["invalid"], [], []]
+    assert kept["closed"] == ["false", ["invalid"]]
+    assert kept["sections"] == [1, 1, 0]
+    assert kept["fixedText"] == [[], [], []] and kept["itself"] == [[], []]
+
+
+def test_unparsed_text_moves_with_its_item(kept: dict) -> None:
+    assert kept["down"] == [["rows.2.j"], "[[[", ["invalid"]]
+    assert kept["other"] == ["rows.1.j"]
+    assert kept["before"] == ["rows.0.j"] == kept["elsewhere"]
+
+
+def test_a_draw_builds_the_tree_once_however_much_is_open(kept: dict) -> None:
+    assert kept["trees"] == [2, 2]
