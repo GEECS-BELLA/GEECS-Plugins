@@ -1,0 +1,60 @@
+{#
+  The camera panels page: the experiment's saved panels in one list (or New), the chosen one's name,
+  title and cameras, picked from the experiment's cameras (up to the panel's most), ordered and
+  labelled, with its tiles' arrangement. camera_panels.js draws it from the config below, then loads the
+  configurator's embed.js and saves through it (no configurator configured, or one that does not answer:
+  the page saves nothing and says so).
+#}{% extends "base.html" %}
+{% block title %}Camera panels{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ root }}/static/camera_panels.css">{% endblock %}
+{% block crumbs %}<nav class="crumbs" aria-label="Breadcrumb"><span class="sep" aria-hidden="true">›</span><span aria-current="page">Camera panels</span></nav>{% endblock %}
+{% block header %}
+<label class="operator">Operator <input id="operator" autocomplete="name" placeholder="your name" size="14"></label>
+{% endblock %}
+{% block body %}
+<main class="camera-panels">
+  <article class="panel">
+    <header><span class="eyebrow">Panel</span><span class="spacer"></span>
+      {% if library_url %}<a class="btn sm ghost" href="{{ library_url }}" target="_blank" rel="noopener" title="The experiment's camera panels in the configurator">In the configurator</a>{% endif %}
+    </header>
+    <div class="body">
+      <div class="row">
+        <label class="field grow">Choose a panel <select id="panel"></select></label>
+        <label class="field" id="name-field" hidden>Name <input id="name" autocomplete="off" spellcheck="false" placeholder="amp_chain" title="the file's name: letters, digits, _ . and -"></label>
+        <label class="field grow">Title <input id="title" autocomplete="off" placeholder="Amplifier chain"></label>
+      </div>
+      <div class="row">
+        <button class="btn primary" type="button" id="save" disabled aria-describedby="why-not">Save</button>
+        <button class="btn" type="button" id="delete" hidden>Delete…</button>
+        <button class="btn" type="button" id="open" disabled title="this panel in a window of its own, as it was last saved">Open</button>
+        <span class="dim" id="why-not" aria-live="polite"></span>
+      </div>
+      {% if not config.api %}<p class="state-line" data-state="degraded">No configurator is configured for this Control Room, so panels can be looked at here but not saved.</p>{% endif %}
+      <div id="errors" aria-live="assertive"></div>
+      <div id="result" aria-live="polite"></div>
+    </div>
+  </article>
+  <div class="grid">
+    <article class="panel">
+      <header><span class="eyebrow">Cameras</span><span class="spacer"></span><span class="dim" id="count"></span></header>
+      <div class="body">
+        {% if camera_problem %}<p class="state-line" data-state="error">{{ camera_problem }}</p>{% endif %}
+        <ul class="camera-list" id="cameras" aria-label="The experiment's cameras"></ul>
+      </div>
+    </article>
+    <article class="panel">
+      <header><span class="eyebrow">Order and labels</span></header>
+      <div class="body">
+        <ol class="chosen" id="chosen" aria-label="The panel's cameras, in order"></ol>
+        <p class="dim" id="none-chosen">Choose cameras from the list: they are shown left to right, {{ config.columns }} to a row.</p>
+        <div class="tiles" id="tiles" aria-hidden="true"></div>
+      </div>
+    </article>
+  </div>
+</main>
+<script type="application/json" id="camera-panels-config">{{ config | tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ root }}/static/camera_panels_rules.js" defer></script>
+<script src="{{ root }}/static/camera_panels.js" defer></script>
+{% endblock %}

@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CameraTile": {
+      "additionalProperties": false,
+      "description": "One camera of the panel, by its registry name.",
+      "properties": {
+        "camera": {
+          "description": "The camera's GEECS name, as in the experiment's device files.",
+          "title": "Camera",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What its tile reads. Absent: the camera's name.",
+          "title": "Label"
+        },
+        "display": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TileDisplay"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the panel opens its tile. Absent: as each browser last showed the camera."
+        }
+      },
+      "required": [
+        "camera"
+      ],
+      "title": "CameraTile",
+      "type": "object"
+    },
+    "TileDisplay": {
+      "additionalProperties": false,
+      "description": "How the panel opens a camera's tile: its colour map, scale and levels. Nothing here reaches the camera.",
+      "properties": {
+        "colormap": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The colour map, by the viewers' name for it (grey, viridis, inferno, ...). Absent, or one the viewer does not know: grey.",
+          "title": "Colormap"
+        },
+        "scale": {
+          "default": "linear",
+          "description": "How values are bent between the levels.",
+          "enum": [
+            "linear",
+            "sqrt",
+            "log"
+          ],
+          "title": "Scale",
+          "type": "string"
+        },
+        "black": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The black level, in counts. Only beside a white level; absent there: 0.",
+          "title": "Black"
+        },
+        "white": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The white level, in counts. Absent: both levels from each frame (auto).",
+          "title": "White"
+        }
+      },
+      "title": "TileDisplay",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A named set of cameras, shown together in the Control Room's camera panel viewer.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "description": "Format version. Leave at 1.",
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "title": {
+      "description": "The panel's heading and its window's title.",
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "cameras": {
+      "description": "The cameras, in order: left to right, 4 to a row, at most 8.",
+      "items": {
+        "$ref": "#/$defs/CameraTile"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "title": "Cameras",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "cameras"
+  ],
+  "tier": "operator",
+  "title": "CameraPanel",
+  "type": "object"
+}

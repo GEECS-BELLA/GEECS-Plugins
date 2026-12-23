@@ -62,7 +62,7 @@ key-by-key reference.
     | Global `exp_info` + `collect_exp_info` setup | None needed — construction resolves the device directly |
     | Variable aliases (`use_alias_in_TCP_subscription`) | Raw GEECS variable names only |
     | One global lock serialized all devices | Devices command independently |
-    | Composite `ScanDevice(name, spec)` | No equivalent here — pseudo scan variables live in the Bluesky engine |
+    | Composite `ScanDevice(name, spec)` | No equivalent — a coupled coordinate is a soft record on an IOC; a one-off correlated scan uses the scanner's correlated axes |
 
 ## What else is in the library
 

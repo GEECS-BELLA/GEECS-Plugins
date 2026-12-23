@@ -270,15 +270,184 @@ starts. Both are missing when the deployment has no configurator configured.
 
 ![The setups page with a run on step 3 of 6](assets/control_room_22_setups_running.jpg)
 
-## The camera alignment panel
+## Camera panels
 
-When enabled, **Camera panel** on the home page opens the configured camera overviews at
-`/camera-wall`. Lower a tile’s **White level** to bring out a weak beam. Each
-camera keeps its own level while the panel is open. Selecting a camera opens
-its full 16-bit frame at the same level. Select **Camera panel** to return to the overviews. A held-frame
-label shows the age of the last exposure. Each tile reads directly from
-its camera host. A tile marked **Offline** reserves a position without requesting images.
-It stays offline until its layout entry is enabled. Hiding the panel releases its streams.
+A camera panel is a named set of up to eight cameras that the Control Room
+shows together, four to a row. Each experiment keeps its own panels, so one
+experiment's panels never appear in another's.
+
+**Camera panels** on the home's launcher opens the configuration page.
+- **Choose a panel:** pick a saved panel from the list, or **New panel…**. A
+  new panel needs a name (its file's name: letters, digits, `_`, `.` and `-`)
+  and a title.
+- **Pick cameras:** tick them in **Cameras**, which lists the experiment's
+  cameras. A camera marked **no relay** has no frame relay mapped, so its tile
+  will show it as unavailable. Once eight are ticked, the rest are greyed out.
+- **Order and labels:** set the order with the arrows, and give a tile a label
+  if its camera's name isn't what you want it to read. The tiles under the
+  list show the arrangement.
+- **Save:** name yourself in the header first. A save is a commit to the
+  configs repository through the configurator, with you as its author, the
+  same as a save in the configurator itself. A panel that names a device that
+  isn't one of the experiment's cameras is refused.
+- **If someone else saved first:** if the panel changed since you opened it,
+  nothing is saved and your edit stays on the page.
+- **Delete…** asks you to type the panel's name, then removes the file. It
+  stays in git's history.
+
+When the deployment has no configurator configured, the page lists the
+panels but saves nothing, and says so.
+
+Panels replaced the four-camera alignment panel, and its old address,
+`/camera-wall`, opens this page. What changed from it:
+- **Cameras:** a panel shows registry cameras of the experiment, each from
+  its frame relay as the camera page has it. A relay address that is not a
+  registered, mapped camera can't be shown.
+- **Brightness:** the wall drew every camera from 0 to its full scale until
+  you moved its slider, so a weaker beam looked weaker. A panel starts on
+  **Auto**, which sets the levels from each frame, so a weaker beam can look
+  as bright as before. For a fixed scale, turn **Auto** off and set
+  **White** (tick **All cameras** to do it for every camera), and
+  **Save to panel** to open it that way for everyone.
+- **Full frame:** selecting a tile on the wall showed its 16-bit frame in
+  place, at an address of its own. In a panel, **Enlarge** (a double-click)
+  shows it, at the same levels with **Auto** off (Auto sets them anew from
+  the full frame), and has no address to link to.
+- **Colour map:** the wall had one for every tile. In a panel each camera has
+  its own; tick **All cameras** to change them together.
+- **Look and binning:** the wall was always dark, and its layout could set
+  each tile's binning. A panel follows the site's theme, and every overview
+  is binned by 2.
+- **Offline tiles:** there are none. A camera with no relay says
+  **unavailable**.
+- **Moving over:** save the old layout's cameras as a panel here, then have
+  `GEECS_CONTROL_ROOM_CAMERA_WALL` removed from the box's settings. Until
+  then the Control Room starts as before and logs that it is no longer read.
+
+### The panel viewer
+
+**Open**, beside a saved panel, shows it in a window of its own, one window
+per panel. The tiles are as large as the window allows with nothing cut, and
+each row is only as tall as its images need (a camera with no image yet takes
+the others' shape). The window fits itself as it opens: once every camera's
+image has arrived, or after 3 s, it shrinks to just hold them. It fits again
+by itself whenever the layout changes: back from **Enlarge** to the grid,
+the rail opened or closed, the bar hidden or shown, and a camera's image
+changing shape (that last one only until you size the window yourself).
+**Fit window** (or **F**) fits it on demand, for instance after you resize the
+window, or to the enlarged camera's image. A fit keeps the window's width and
+gives it the height the images need at that width, taller or shorter, up to
+the screen's height; only images too tall for the screen make it narrower.
+Pressing it again changes nothing more. A panel opened in a
+browser tab rather than its own window has no Fit window: a page can't size
+its tab. Each camera is a tile, four to a row, showing its live overview
+the right way round, with the camera's crosshairs over it. While a camera's
+orientation can't be read, its frame is drawn as it comes, the tile says
+**orientation unknown**, and the crosshairs are hidden, as on the camera page. A tile's
+corner says how it is:
+- **live:** frames are arriving;
+- **no frame yet** (amber): none has arrived since the window opened;
+- **held frame** (amber): nothing new for more than 3 s, as on the camera page;
+- **check source clock** (amber): the camera's clock is ahead of the relay's;
+- **no frame** (red): the relay refused or can't be reached;
+- **unavailable:** no frame relay is mapped for the camera;
+- **not a camera of this experiment** (red): for example, a camera since
+  removed. Every tile says why when the experiment's device files don't load.
+
+The window shows the panel as this Control Room's configs have it, which
+follows a save once the box's configs checkout has it. When the saved panel
+changes, the window says so under its bar, with **Reload** (it never reloads
+by itself); it also says when the panel is deleted or no longer loads. This
+covers the panel file only: a camera's relay mapping or the experiment's
+device files changing is not noticed until you reload.
+
+Click a tile, choose it in **Camera** on the bar at the top, or move with the
+arrow keys, to select it; the selected tile is outlined. **Camera page** opens
+the selected camera's page, for every control. **Configure** opens the camera
+panels page. Hiding or closing the window stops its frames.
+
+**The selected camera's display.** **Colour map**, **Scale** (linear, square
+root or log), **Black** and **White** change how the selected camera is
+drawn; **Auto** sets both levels from each frame (its 0.1 % and 99.9 %
+points), and turning it off keeps the levels the frame was drawn at.
+**Crosshairs** lists the camera's crosshairs, each shown or hidden here; one
+switched off on the camera says so and isn't drawn. All of these are yours
+alone: they are remembered for that camera in this browser, in every panel
+that shows it, and nothing is written to the camera.
+
+**All cameras.** Ticking **All cameras** gives every camera the selected
+camera's colour map, scale and levels at once, and while it stays ticked,
+every change you make to them is made to all the cameras. Levels carry over
+as the same share of each camera's full scale, so a 12-bit and a 16-bit camera
+look equally bright; **Auto** is Auto for all, and turning Auto off keeps each
+camera at the levels its own frame was drawn at. A camera with no frame yet
+takes the levels when its first frame arrives. Each camera keeps the result
+as its own: untick it, change one camera, and that change is that camera's
+alone. Like any display change, it is remembered for each camera in this
+browser, so it shows in other panels with that camera too. Hidden crosshairs
+stay each camera's. While it's ticked, **Panel's** takes back every camera's
+saved display, and **Save to panel** reads **Save all to panel** and saves
+every camera's display into the panel. The tick itself starts off each time
+the window opens.
+
+**Hiding the bar.** **▴** at the end of the bar, or **H**, hides the bar to
+give the images its space; **▾** at the top of the left edge, or **H** again,
+brings it back. The window remembers which, and fits itself to the images
+each time, even after you have resized it yourself: hidden, it loses the bar's
+height; shown, it grows back to hold it, so the images keep their size.
+
+**A panel's saved display.** **Save to panel** stores the selected camera's
+colour map, scale and levels in the panel itself (levels only when Auto is
+off), through the configurator and as the Operator named on the bar, exactly
+as a save on the camera panels page. From then on the panel opens that camera
+that way, for everyone. Changes you make to it in that panel are kept for that
+panel in this browser; **Panel's** takes the saved display back (the
+crosshairs you hide stay yours for the camera). If someone else saved the
+panel since you opened it, the save says so: press **Save to panel** again to
+save onto the panel as it now is. A camera the
+panel saves no display for keeps working as above. Save to panel shows only
+when this Control Room has a configurator it can reach. The camera panels
+page keeps a saved display when you change the panel's cameras or labels.
+
+**Enlarge** (or **Enter**, or a double-click on a tile) shows the selected
+camera alone at its full resolution, at 2 frames a second; the other tiles
+ask nothing meanwhile. Scroll to zoom where the pointer is, and drag to move
+the image. Selecting another camera enlarges that one. **‹ Grid** or **Esc**
+goes back. If the camera host refuses the full frame (the camera held to its
+overview, the full frame not served, or the host's frame budget taken), the
+tile stays on its overview and says why. Back in the grid, the other tiles
+say **resuming** until their next frame.
+
+Moving the pointer over a frame reads out the pixel under it in the tile's
+corner: its place in the camera's own geometry and its value (on an
+overview, the peak of its bin).
+
+A shift-click on a frame sets a reference mark on the pixel under the
+pointer, for example where the beam sits when it is aligned. The mark is
+drawn as a dashed ring over later frames, so you can see by eye whether the
+beam has moved from it. The viewer does not look for the beam or report an
+offset itself: a centre computed over a live frame is easily pulled by a hot
+pixel or by noise. **Clear mark** forgets it. The mark is yours alone, kept
+for that camera in this browser; it is not a crosshair, and the camera's
+crosshairs are not changed. A mark needs the camera's orientation: until it
+is read, a shift-click sets none, and a mark is drawn only while the
+orientation is the one it was taken at (the footer says when it is hidden).
+
+**Snapshot** saves the selected tile as a PNG, crosshairs and mark included,
+with a caption: the camera, its frame number, the time, and the colour map,
+levels and scale. **Snapshot all** saves every tile as one picture, under the
+panel's title. The file goes wherever your browser saves downloads.
+
+**Controls ›** on the left edge (or **C**) opens the rail: the selected
+camera's controls, exactly as on its camera page (acquisition, the
+analysis ROI, crosshairs and the camera ROI), with the same checks, hazard
+confirms and set/now. Selecting another camera brings its controls; **‹
+Controls** closes the rail, and the window remembers whether it was open.
+Closing the rail unloads it. Writes from the rail move the real camera, as
+from its camera page: name yourself in **Operator** on the bar first (the
+name every page of the site shares), and clear any change with the
+operators. Links in the rail open in a new tab. A tile that is not a
+camera of the experiment has no controls.
 
 ## The camera page
 

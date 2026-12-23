@@ -2,36 +2,22 @@
 
 This file gives every scannable knob a friendly name — "jet_z", "EMQ1
 Current" — and says which device variable it actually moves.  You would edit
-it to expose a new stage or power supply as a scan variable, or to define a
-*pseudo* variable that moves several devices together from one number (for
-example a jet position that also tracks a probe camera stage).
+it to expose a new stage or power supply as a scan variable.
 
 Developer notes
 ---------------
-Successor of the legacy pair ``scan_devices.yaml`` (``single_scan_devices:``
-friendly-name → ``Device:Variable`` strings) + ``composite_variables.yaml``
-(``composite_variables:`` with per-component numexpr ``relation`` strings and
-an ``absolute``/``relative`` mode).
+Successor of the legacy ``scan_devices.yaml`` (``single_scan_devices:``
+friendly-name → ``Device:Variable`` strings).
 
 - ``kind: setpoint`` — plain blocking set through the device's setpoint;
   the legacy set-and-wait semantics.  Use it only for variables whose
   readback never equals the setpoint (delays, DAC outputs).
 - ``kind: motor`` — blocking move *plus* readback-tolerance polling; an
   explicit opt-in for real positioners (renders to ``CaMotor``).
-- ``kind: pseudo`` — a pseudo positioner: one scanned number fanned out to
-  several components through ``forward`` expressions, and read back
-  through the relation's inverse.  Each expression is plain arithmetic
-  (operators, parentheses, common math functions such as ``sqrt``) written
-  in terms of ``composite_var`` — or its short alias ``x`` — the scanned
-  value; the legacy corpus's numexpr ``relation`` strings are all valid
-  unchanged.  A ``forward`` that is linear in the scanned value
-  (``a*x + b``) is inverted by the software; any other relation needs the
-  entry's ``inverse``.  ``mode`` keeps the legacy spelling — ``absolute``
-  is a plain pseudo positioner (each component goes exactly where its
-  expression says), ``relative`` zeroes each component's user offset at
-  scan start so the value is a deviation from today's alignment (the
-  steering bumps; every ``forward`` must then be ``0`` at ``0``, so
-  ``set(0)`` restores).
+
+A coordinate that moves several devices together is not a scan variable:
+a lasting one is a soft record on an IOC, a one-off correlated scan is the
+scanner's Together (correlated) axes.
 
 Limits, units, and tolerances deliberately do **not** live here — device
 facts belong below the configs (gateway PV metadata).
@@ -45,8 +31,7 @@ yet enforced by the engine in v1.
 
 from __future__ import annotations
 
-from enum import Enum
-from typing import ClassVar, Literal, Optional, Union
+from typing import ClassVar, Literal, Optional
 
 from pydantic import Field, field_validator
 
@@ -115,22 +100,6 @@ def _validate_optional_target(value: Optional[str]) -> Optional[str]:
     return value if value is None else _validate_target(value)
 
 
-class CompositeMode(str, Enum):
-    """How a pseudo variable's targets interpret the scanned value.
-
-    Attributes
-    ----------
-    ABSOLUTE : str
-        Each target is set to exactly what its expression computes.
-    RELATIVE : str
-        Each target is offset from where it was when the scan started, by
-        the amount its expression computes.
-    """
-
-    ABSOLUTE = "absolute"
-    RELATIVE = "relative"
-
-
 class ScanVariable(SchemaModel):
     """A friendly name for one device variable you can scan.
 
@@ -194,114 +163,21 @@ class ScanVariable(SchemaModel):
     _check_confirm = field_validator("confirm")(_validate_optional_target)
 
 
-class PseudoComponent(SchemaModel):
-    """One device a pseudo variable moves, and the formula for its value.
-
-    The ``forward`` expression computes this component's setting from the
-    single scanned number, which appears in the formula as ``composite_var``.
-    """
-
-    target: str = Field(
-        description=(
-            "The device variable to move, written as 'Device:Variable', "
-            "e.g. 'U_S1H:Current'."
-        )
-    )
-    forward: str = Field(
-        min_length=1,
-        description=(
-            "Formula for this device's value in terms of the scanned number: "
-            "plain arithmetic with 'composite_var' (or its short alias 'x') "
-            "as the scanned value — e.g. 'composite_var * -2', 'x * -2', or "
-            "'8.5 + (composite_var-10)*2.5'."
-        ),
-    )
-
-    _check_target = field_validator("target")(_validate_target)
-
-
-class PseudoScanVariable(SchemaModel):
-    """A friendly name that moves several devices together from one number.
-
-    Scanning this variable sweeps one number; each listed target follows it
-    through its own formula.  Use it for coordinated moves — e.g. moving a
-    gas jet while a probe camera stage tracks it.
-
-    Notes
-    -----
-    Successor of a legacy ``composite_variables.yaml`` entry.  ``mode`` and
-    the arithmetic expressions keep their legacy (numexpr-era) semantics
-    verbatim; the engine evaluates them with a whitelisted expression
-    evaluator, and the shorter alias ``x`` may be used for the scanned
-    value in new entries.
-    ``inverse`` — the scanned number as a formula of the components'
-    positions — has no legacy counterpart.  It is required only when a
-    ``forward`` is not linear in the scanned value (the R56 square root);
-    a linear relation is inverted by the software.
-    """
-
-    kind: Literal["pseudo"] = Field(
-        description="Variable type. 'pseudo' moves several devices from one number."
-    )
-    targets: list[PseudoComponent] = Field(
-        min_length=1,
-        description="The devices this variable moves, each with its own formula.",
-    )
-    mode: CompositeMode = Field(
-        description=(
-            "'absolute' = each device goes exactly where its formula says. "
-            "'relative' = each device is offset from where it was when the "
-            "scan started."
-        )
-    )
-    description: Optional[str] = Field(
-        None,
-        description=(
-            "Free text for the people who edit this file — for a steering "
-            "bump, the geometry and assumptions behind the coefficients "
-            "(drift lengths, equal kick per ampere), so the numbers can be "
-            "audited later."
-        ),
-    )
-    inverse: Optional[str] = Field(
-        None,
-        description=(
-            "Formula recovering the scanned number from the components' "
-            "positions. Name a component by its device name when only one "
-            "target uses that device ('U_ChicaneInner'), or always by its "
-            "full target with every non-alphanumeric character replaced by "
-            "'_' ('U_ESP302_02_Position_Axis_3'): e.g. "
-            "'560968.636 * U_ChicaneInner**2 / 100**2'. Required when a "
-            "'forward' is not linear in the scanned value; leave unset for "
-            "linear relations, which the software inverts itself."
-        ),
-    )
-
-
-# Plain (smart) union rather than a discriminated one: 'kind' has a default
-# on ScanVariable ('setpoint' may be omitted in YAML), which tagged unions do
-# not allow. The two shapes are disjoint under extra="forbid" ('target' vs
-# 'targets'), so smart-union resolution is unambiguous.
-ScanVariableSpec = Union[ScanVariable, PseudoScanVariable]
-
-
 class ScanVariables(VersionedSchemaModel):
     """The experiment's catalog of scannable variables, keyed by friendly name.
 
     Everything a scan's "Variable" dropdown offers comes from this file.
-    Edit it to expose a new device knob under a readable name, or to define
-    a coordinated multi-device (pseudo) variable.
+    Edit it to expose a new device knob under a readable name.
 
     Notes
     -----
-    Replaces the legacy ``scan_devices.yaml`` + ``composite_variables.yaml``
-    pair with one document.  Simple entries default to ``kind: setpoint``;
-    entries with ``kind: pseudo`` carry targets and formulas.
+    Replaces the legacy ``scan_devices.yaml``.  Entries default to
+    ``kind: setpoint``.
     """
 
     tier: ClassVar[Tier] = "operator"
 
-    variables: dict[str, ScanVariableSpec] = Field(
+    variables: dict[str, ScanVariable] = Field(
         description=(
             "All scannable variables, keyed by the friendly name shown when "
             "setting up a scan."

@@ -56,7 +56,7 @@ def test_mixed_frames_restore_before_close_and_unstage(monkeypatch, hinted):
     @AsyncStatus.wrap
     async def stage():
         await original_stage()
-        # Model the coordinate-frame reset of a relative pseudo at stage.
+        # Model a device that resets its coordinate frame at stage.
         set_mock_value(x.current.position, 0)
         order.append("stage")
 
