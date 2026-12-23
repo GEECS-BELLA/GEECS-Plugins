@@ -280,6 +280,7 @@ def test_a_clean_run_counts_every_unit_and_nothing_else(scan):
         "units_succeeded": SHOTS,
         "units_failed": 0,
         "shots_load_failed": 0,
+        "sibling_outputs_absent": 0,
         "nan_values": 0,
         "product_write_failures": 0,
         "scalar_write_failures": 0,
@@ -397,6 +398,9 @@ def _counts(**given: int) -> dict:
             _counts(units_succeeded=5, units_failed=1), "done", True, id="unit-failed"
         ),
         pytest.param(_counts(shots_load_failed=1), "done", True, id="load-failed"),
+        pytest.param(
+            _counts(sibling_outputs_absent=1), "done", True, id="sibling-absent"
+        ),
         pytest.param(
             _counts(product_write_failures=1), "done", True, id="product-not-written"
         ),
