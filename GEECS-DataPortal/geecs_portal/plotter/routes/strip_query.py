@@ -80,7 +80,7 @@ class StripQuery:
         window = (self.xmin, self.xmax)
         return None if window == (None, None) else window
 
-    def query(self) -> dict[str, Any]:
+    def query(self) -> dict[str, object]:
         """The parameters that say something, in field order.
 
         A field at its default is left out (the strip and the channels are
@@ -121,17 +121,22 @@ def _url(route: str, query: Mapping[str, object], first: Sequence[str]) -> str:
     return f"api/images/{route}?{urlencode(ordered, doseq=True)}"
 
 
-def strip_query(without: Sequence[str] = (), **described: str) -> Any:
+def strip_query(  # Any: FastAPI's Depends marker, a route parameter's default
+    without: Sequence[str] = (), **described: str
+) -> Any:
     """The dependency that parses a route's :class:`StripQuery`.
 
     Parameters
     ----------
     without : sequence of str
         The fields the route does not take; they keep their defaults (the
-        device, which has none, is empty).
+        device, which has none, is empty). A name that is no field is refused.
     **described : str
         A field's description where this route means it more narrowly.
     """
+    unknown = set(without) - {f.name for f in fields(StripQuery)}
+    if unknown:
+        raise ValueError(f"not a strip field: {', '.join(sorted(unknown))}")
     hints = get_type_hints(StripQuery, include_extras=True)
     for name, text in described.items():
         hints[name] = Annotated[hints[name], Query(description=text)]
@@ -148,7 +153,7 @@ def strip_query(without: Sequence[str] = (), **described: str) -> Any:
         ]
     )
 
-    async def parsed(**values: Any) -> StripQuery:
+    async def parsed(**values: object) -> StripQuery:
         return StripQuery(**{"device": "", **values})
 
     parsed.__signature__ = signature  # type: ignore[attr-defined]

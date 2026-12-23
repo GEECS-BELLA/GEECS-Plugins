@@ -1202,7 +1202,8 @@ every tile and levels URL carries `scans=` and `mtol=`, so each route
 rebuilds the same rows (`routes.images.opened_scans`). A strip's identity
 is one object, `routes.strip_query.StripQuery`, which every image route
 parses and every URL is written from: a new strip option is one field
-there. The devices,
+there, and its value where the page builds the strip
+(`routes.pages._camera_row`). The devices,
 conditions and background are the open scan's; a shot filter can name
 `scan`; the scalars are over every scan's kept shots. A shot tile carries
 its own scan's uid, day and row, so the big view's processing preview

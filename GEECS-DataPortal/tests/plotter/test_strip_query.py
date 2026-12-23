@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from geecs_portal.plotter.routes import images as image_routes
-from geecs_portal.plotter.routes.strip_query import StripQuery
+from geecs_portal.plotter.routes.strip_query import StripQuery, strip_query
 
 SAMPLES = {
     "day": date(2026, 10, 2),
@@ -77,3 +77,8 @@ def test_the_urls_read_back_as_the_strip(ask: StripQuery, moot: dict) -> None:
     # a trace takes no background and no clean-ups.
     trace = url.replace("tile.png?", "trace?")
     assert _read(trace) == replace(tile, bg="", hits="none", centre=None)
+
+
+def test_a_route_cannot_leave_out_a_name_that_is_no_field() -> None:
+    with pytest.raises(ValueError, match="not a strip field: bgg"):
+        strip_query(without=("bgg",))
