@@ -104,7 +104,7 @@ def test_the_home_page(client: TestClient) -> None:
     home = client.get("/").text
     assert (
         '<body class="kit"' in home
-        and "Every registered kind" in home
+        and "Everything you can configure" in home
         and "Read-only." in home
     )
     page = client.get("/?experiment=Bench&kind=setup&id=low_power.yaml").text

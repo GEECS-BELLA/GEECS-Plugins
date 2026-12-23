@@ -60,9 +60,9 @@
 
     {% if not kind %}
     <section class="panel">
-      <header><span class="eyebrow">Every registered kind</span></header>
+      <header><span class="eyebrow">Everything you can configure</span></header>
       <div class="tscroll"><table>
-        <thead><tr><th>Kind</th><th>What it is</th><th>Where it is kept, or why it is not a file</th></tr></thead>
+        <thead><tr><th>Name</th><th>What it is</th><th>Where it is kept</th></tr></thead>
         <tbody>
         {% for k in catalogue %}
         <tr><td>{% if k.group %}<a href="{{ kind_url(k.kind) }}">{{ k.name }}</a>{% else %}{{ k.name }}{% endif %}{% if k.tier and k.tier != "operator" %}{{ badge(k) }}{% endif %}<br><code class="dim">{{ k.kind }}</code></td>
@@ -93,7 +93,7 @@
       <div class="body">
         {% if docs %}
         {% if docs | length > 7 %}<div class="row"><input class="btn sm" type="search" id="find-doc" placeholder="Find" aria-label="Find in {{ info.name }}" autocomplete="off"><span class="dim" id="find-doc-count" role="status"></span></div>{% endif %}
-        <nav class="picklist docs" aria-label="{{ info.name }}">
+        <nav class="picklist docs{% if doc_id %} beside{% endif %}" aria-label="{{ info.name }}">
           {% for d in docs %}
           <a href="{{ root }}/?experiment={{ experiment | urlencode }}&amp;kind={{ kind }}&amp;id={{ d.id | urlencode }}"{% if d.id == doc_id %} aria-current="page"{% endif %}>{{ d.id }}{% if not d.valid %}<span class="sub" title="{{ d.error }}">invalid</span>{% endif %}</a>
           {% endfor %}

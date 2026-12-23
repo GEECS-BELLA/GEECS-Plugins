@@ -13,7 +13,10 @@
   .kit .editor .help .form-help{height:9em;padding-block:9px}
   .kit .editor :is(input,select,textarea,button,summary){scroll-margin-block:70px 10em}
 }
-.kit .picklist.docs{max-height:220px;overflow:auto}
+/* the files in columns; beside an open one they keep to a strip that cuts a row in half, so it reads as scrolling */
+.kit .picklist.docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr))}
+.kit .picklist.docs a{overflow-wrap:anywhere}
+.kit .picklist.docs.beside{max-height:140px;overflow:auto}
 .kit .changes{display:flex;flex-direction:column;gap:4px;font-family:var(--ff-mono);font-size:12px}
 .kit .changes .was{color:var(--muted);text-decoration:line-through}
 .kit .tier{white-space:nowrap}
