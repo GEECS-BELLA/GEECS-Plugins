@@ -182,9 +182,9 @@
   var remove = GeecsConfigurator.deleteFlow(Object.assign({}, ctx, { host: document.body, deleted: function (b) {
     if (b.outcome === "proposed") return;  // the file is still on main
     saveBtn.disabled = true; $("#copy-delete").hidden = true;
-    var later = editedSince(deleteSent);  // the file is gone; an edit made since is kept in view (YAML exports it), never reset
-    form = GeecsForm.mount($("#form"), { schema: schema, value: later ? form.value() : stored, readOnly: true });
-    if (later) $("#result").appendChild(el("div", { class: "banner", "data-state": "stale" }, "You edited the form while it was deleted: those edits are still shown, unsaved (YAML exports them)."));
+    // the file is gone; a form edited since stays as it is (YAML exports it): drawn again, it would lose an emptied field
+    if (!editedSince(deleteSent)) form = GeecsForm.mount($("#form"), { schema: schema, value: stored, readOnly: true });
+    else $("#result").appendChild(el("div", { class: "banner", "data-state": "stale" }, "You edited the form while it was deleted: those edits are still shown, unsaved (YAML exports them)."));
   } }));
   $("#copy").addEventListener("click", function () { copySent = form.value(); copy($("#copy-name").value); });
   $("#delete").addEventListener("click", function () { deleteSent = form.value(); remove(); });
