@@ -43,7 +43,9 @@ front door that keeps the prefix (`/scan/...` as is) and sends no
 scan links open the Data Portal's run pages — behind the front door that
 is the `/portal` prefix; `--interlocks-url <the interlock server's base
 URL>`, e.g. `http://127.0.0.1:8600`, so the form offers the interlock
-server's configurations — empty hides the choice; `--logbook-url <the
+server's configurations — empty hides the choice, and an experiment
+instance, which reads the site's flags too, needs its own interlock
+server's URL or none: another experiment's server is refused; `--logbook-url <the
 logbook's base URL>`, e.g. `http://127.0.0.1:8400`, so the form offers
 the scan types and a typed scan's plots are posted when it ends — the
 logbook needs its own `--portal-url` for either; empty hides the choice).

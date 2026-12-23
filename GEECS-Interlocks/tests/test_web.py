@@ -256,7 +256,13 @@ class TestActions:
         (path.parent / "other.yaml").write_text(path.read_text())
         (path.parent / "notes.txt").write_text("not a configuration")
         r = client.get("/api/configs")
-        assert r.json() == {"running": path.stem, "saved": sorted([path.stem, "other"])}
+        assert r.json()["running"] == path.stem
+        assert r.json()["saved"] == sorted([path.stem, "other"])
+
+    @pytest.mark.parametrize("experiment", ["Demo", None])
+    def test_configs_names_the_experiment_served(self, engine, experiment):
+        client = TestClient(create_app(engine, experiment=experiment))
+        assert client.get("/api/configs").json()["experiment"] == experiment
 
     def test_reload_with_a_config_switches_to_that_file(self, armable, caplog):
         eng, path, client = armable

@@ -172,13 +172,6 @@ def test_an_old_page_naming_a_configuration_at_submit_is_refused_loud(ilk_client
     )
 
 
-def test_a_submit_queues_with_the_server_down_and_records_nothing(ilk_client, preset_doc, manager, interlocks) -> None:  # fmt: skip
-    interlocks.down = True
-    r = _submit(ilk_client, preset_doc)
-    assert r.status_code == 200, r.text
-    assert "interlocks" not in manager._running["kwargs"]["md"]["geecs"]
-
-
 def test_without_a_server_a_submit_records_nothing(client, preset_doc, manager) -> None:  # fmt: skip
     assert _submit(client, preset_doc).status_code == 200
     assert "interlocks" not in manager._running["kwargs"]["md"]["geecs"]
@@ -190,7 +183,7 @@ def test_without_a_server_a_submit_records_nothing(client, preset_doc, manager) 
 class _Server:
     """The interlock server's two routes as a ``send`` double."""
 
-    def __init__(self, reload_status: int = 200, reload_body: Optional[dict] = None, down: bool = False):  # fmt: skip
+    def __init__(self, reload_status: int = 200, reload_body: Optional[dict] = None, down: bool = False, experiment: Optional[str] = "Demo"):  # fmt: skip
         self.calls: list[tuple[str, str, Optional[dict]]] = []
         self.reload_status = reload_status
         self.reload_body = reload_body or {
@@ -199,6 +192,7 @@ class _Server:
             "armed": [],
         }
         self.down = down
+        self.experiment = experiment  # None: a server that names none
 
     def __call__(
         self, method: str, url: str, data: Optional[bytes]
@@ -207,13 +201,18 @@ class _Server:
             raise urllib.error.URLError("connection refused")
         self.calls.append((method, url, json.loads(data) if data else None))
         if url.endswith("/api/configs"):
-            return 200, json.dumps({"running": "windmill", "saved": ["windmill", "Windmill_In_air"]}).encode()  # fmt: skip
+            return 200, json.dumps({"running": "windmill", "saved": ["windmill", "Windmill_In_air"], "experiment": self.experiment}).encode()  # fmt: skip
         return self.reload_status, json.dumps(self.reload_body).encode()
 
 
-def test_the_http_client_lists_and_posts_the_contract() -> None:
-    server = _Server()
-    ilk = HttpInterlockServer("http://interlocks.example:8600/", send=server)
+def _http(server: _Server) -> HttpInterlockServer:
+    return HttpInterlockServer("http://interlocks.example:8600/", experiment="Demo", send=server)  # fmt: skip
+
+
+@pytest.mark.parametrize("experiment", ["Demo", None])
+def test_the_http_client_lists_and_posts_the_contract(experiment) -> None:
+    server = _Server(experiment=experiment)
+    ilk = _http(server)
     configs = ilk.configs()
     assert configs.running == "windmill" and configs.saved == [
         "Windmill_In_air",
@@ -236,7 +235,7 @@ def test_the_http_client_lists_and_posts_the_contract() -> None:
     ],
 )
 def test_the_http_client_maps_refusals(status: int, body: dict, kind: str) -> None:
-    ilk = HttpInterlockServer("http://interlocks.example:8600", send=_Server(status, body))  # fmt: skip
+    ilk = _http(_Server(status, body))
     with pytest.raises(ScannerError) as err:
         ilk.switch("x", operator="ada")
     assert err.value.kind == kind
@@ -244,7 +243,31 @@ def test_the_http_client_maps_refusals(status: int, body: dict, kind: str) -> No
 
 
 def test_the_http_client_reports_an_unreachable_server() -> None:
-    ilk = HttpInterlockServer("http://interlocks.example:8600", send=_Server(down=True))
+    ilk = _http(_Server(down=True))
     with pytest.raises(ScannerError) as err:
         ilk.configs()
     assert err.value.kind == "peer_unreachable"
+
+
+def test_another_experiments_server_is_not_listed() -> None:
+    with pytest.raises(ScannerError) as err:
+        _http(_Server(experiment="Other")).configs()
+    assert err.value.kind == "policy_refusal"
+    for part in ("'Other'", "'Demo'", "--interlocks-url"):
+        assert part in err.value.message
+
+
+def test_another_experiments_server_is_never_sent_a_switch() -> None:
+    server = _Server(experiment="Other")
+    with pytest.raises(ScannerError):
+        _http(server).switch("windmill", operator="ada")
+    assert "POST" not in [method for method, _, _ in server.calls]
+
+
+@pytest.mark.parametrize(
+    "interlocks", [_http(_Server(down=True)), _http(_Server(experiment="Other"))]
+)
+def test_a_submit_queues_without_a_usable_server_and_records_nothing(ilk_client, preset_doc, manager) -> None:  # fmt: skip
+    r = _submit(ilk_client, preset_doc)
+    assert r.status_code == 200, r.text
+    assert "interlocks" not in manager._running["kwargs"]["md"]["geecs"]

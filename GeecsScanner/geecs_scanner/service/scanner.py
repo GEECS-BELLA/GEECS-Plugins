@@ -370,7 +370,8 @@ class ScannerService:
         """The interlock server's running and saved configurations, for the form's choice (never raises).
 
         No lock, no manager call: one request to the interlock server. A
-        server that does not answer is ``failed`` with the reason.
+        server that does not answer, or serves another experiment, is
+        ``failed`` with the reason.
         """
         if not self._interlocks.enabled:
             return InterlocksOut(enabled=False, detail="no interlock server is configured for this scanner")  # fmt: skip
