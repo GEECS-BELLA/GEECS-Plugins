@@ -1229,8 +1229,10 @@ class ScannerService:
                     if not started:
                         logger.warning("queue start after the reopen refused: %s", why)
             finally:
-                self._forget_device_lists()  # before the flag clears: pages read the lists again on it
-                self._reopening.clear()
+                try:  # before the flag clears: pages read the lists again on it
+                    self._forget_device_lists()
+                finally:
+                    self._reopening.clear()
         message = "the worker environment reopened: it reads the configs repo as committed"  # fmt: skip
         return ReopenOut(
             ok=True,

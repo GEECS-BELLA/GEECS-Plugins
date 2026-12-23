@@ -106,6 +106,13 @@ global.fetch = (url, init) => {
   out.asked = drawer().textContent;
   button(drawer(), "Save without it")[0].on.click(); await settle(); await release();
   out.answered = [drawer().textContent, title(), sent.filter((s) => s[0] === "PUT").slice(-1)[0][1]];
+  // the same, never answered: the next move says nothing was saved, the one after drops it
+  await fresh(); G.open(opts("low_power.yaml")); await settle(); edit("A, unanswered");
+  dry = []; button(drawer(), "Save")[0].on.click(); await settle();
+  G.open(opts("far.yaml")); await settle();
+  const late = dry[0]; dry = null; late(); await settle();
+  out.unanswered = [];
+  for (const id of ["dated.yaml", "far.yaml"]) { G.open(opts(id)); await settle(); out.unanswered.push(drawer().textContent); }
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -153,3 +160,9 @@ def test_a_write_the_drawer_moved_on_from_still_says_what_it_asks_and_how_it_end
     assert "Save without it" in ran["asked"]
     text, title, put = ran["answered"]
     assert outcome in text and title == "setup · far.yaml" and "low_power.yaml" in put
+
+
+def test_a_question_the_drawer_moved_past_says_nothing_was_saved(ran: dict) -> None:
+    said, later = ran["unanswered"]
+    assert "setup · low_power.yaml:Not saved" in said and "without it" not in said
+    assert "Not saved" not in later

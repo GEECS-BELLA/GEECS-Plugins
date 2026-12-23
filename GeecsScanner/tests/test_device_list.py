@@ -443,8 +443,8 @@ def test_live_metadata_is_one_batch_of_what_the_files_leave_out() -> None:
     assert by_name["Loop"][1]["mode"].options == ["Off", "Hold", "On"]
     (asked,) = ca.asked
     assert len(asked) == len(set(asked))
-    # what the family gives, a bit's setpoint and a read-only choice cost no read
-    for known in ("exp:uc_cam:cam1:AcquireTime", "exp:u_s1h:enable_output:SP", "exp:uc_cam:cam1:PixelFormat_RBV"):  # fmt: skip
+    # what the family gives and a read-only choice cost no read
+    for known in ("exp:uc_cam:cam1:AcquireTime", "exp:uc_cam:cam1:PixelFormat_RBV"):
         assert known not in asked
 
 
@@ -453,15 +453,17 @@ def test_a_bit_says_what_a_check_reads_of_it() -> None:
     ca = _Ca(
         **{
             "exp:u_s1h:enable_output": _reading(enums=["off", "on"]),
+            "exp:u_s1h:enable_output:SP": _reading(enums=["Disable", "Enable"]),
             "exp:u_velmex:m1.DMOV": _reading(),
         }
     )
     by_name = _by_name(_native(ca))
     supply, motor = by_name["U_S1H"][1], by_name["U_Velmex"][1]
-    # a request reads at its readback role's record
-    for name in ("output", "output_sp"):
+    # each by its own record, as a check compares it: a request too
+    words = {"output": ["off", "on"], "output_sp": ["Disable", "Enable"]}
+    for name, said in words.items():
         out = supply[name]
-        assert out.reads == ["off", "on"] and out.options == []
+        assert out.reads == said and out.options == []
         assert (out.kind, out.integer, out.min, out.max) == ("number", True, 0, 1)
     assert (motor["m1.dmov"].reads, motor["m2.dmov"].reads) == ([], None)
     # nothing else is asked for its words
@@ -573,6 +575,17 @@ def test_warming_reads_until_nothing_new_answers(caplog) -> None:
     slow = _Connecting(1)
     _native(slow).warm(pause=pytest.fail)
     assert len(slow.asked) == 10
+
+
+def test_a_read_that_fails_whole_does_not_end_the_warming() -> None:
+    ca, waits, reads = _Connecting(1000), [], []
+
+    def read(pvs: Any) -> list:
+        reads.append(len(pvs))
+        return [None] * len(pvs) if len(reads) <= 2 else ca(pvs)
+
+    _native(read).warm(pause=waits.append)
+    assert len(reads) == 3 and waits == [5.0] * 2 and ca.answers
 
 
 def test_warming_waits_for_a_source_that_is_down_at_start(caplog) -> None:

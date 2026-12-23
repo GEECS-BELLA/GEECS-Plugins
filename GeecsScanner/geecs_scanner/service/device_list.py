@@ -124,7 +124,7 @@ def _needs_live(out: DeviceVariableOut, role: Any) -> bool:
 
 
 def _fill_reads(out: DeviceVariableOut) -> Callable[[Any], None]:
-    """What a reading of a bit's readback PV adds: its states' names, none where the record is a plain number."""
+    """What a reading of a bit's own record adds: its states' names, none where the record is a plain number."""
 
     def fill(reading: Any) -> None:
         if reading is not None:
@@ -200,8 +200,8 @@ class DeviceList:
         for tries in range(1, WARM_TRIES + 1):
             before = silent
             out, asked, silent = self._read()
-            if not out.complete:
-                if tries < WARM_TRIES:
+            if not out.complete or (asked and len(silent) == asked):
+                if tries < WARM_TRIES:  # a source is down, or the whole read failed
                     pause(WARM_PAUSE_S)
             elif not silent or (before is not None and before <= silent):
                 break
@@ -324,7 +324,8 @@ class DeviceList:
                 asks.append((var.setpoint_pv, _fill(var, role)))
             if read and role.type in ("bit", "command"):
                 var.reads = None
-                asks.append((read, _fill_reads(var)))
+                # a check reads the role's own record, a request's too
+                asks.append((role_pv(prefix, axis, role), _fill_reads(var)))
         # its own `connected` role says it, else how its first readable variable reads
         state = next((v for v in out.variables if v.role == DEVICE_STATUS_VARIABLE), None)  # fmt: skip
         readable = [v.readback_pv for v in out.variables if v.readback_pv]

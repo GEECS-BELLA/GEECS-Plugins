@@ -64,7 +64,8 @@
   // whether the panel is still its own; `say` draws, and takes the turn. So an older read's answer is dropped. A write
   // (save, copy, delete) runs to its outcome, or to what it asks, and always says it: `hold` marks its panel while it
   // is under way, and `o.busy` disables whatever else would draw there.
-  function turn(host) { var mine = host.geecsTurn = (host.geecsTurn || 0) + 1; return function () { return host.geecsTurn === mine; }; }
+  // `asks` marks a panel that waits for the operator's answer to a save.
+  function turn(host) { host.geecsAsks = false; var mine = host.geecsTurn = (host.geecsTurn || 0) + 1; return function () { return host.geecsTurn === mine; }; }
   function say(host, kids) { turn(host); fill(host, kids); }
   function writing(host) { return !!host.geecsWriting; }
   function hold(o, on) { o.status.geecsWriting = on; if (o.button) o.button.disabled = on; if (o.busy) o.busy(on); }
@@ -168,6 +169,7 @@
           save(true);
         }));
         show(kids);
+        o.status.geecsAsks = true;
       }).catch(function (e) { if (mine === asks) { hold(o, false); show([banner(String(e.message || e), "error")]); } });
     }
     function save(checked, said) {
@@ -343,9 +345,14 @@
   }
 
   // The drawer moves on while a write in it is under way: that write's panel is kept above the next document, so how
-  // it ended, or what it asks, is seen there; one that has ended goes at the next move.
+  // it ended, or what it asks, is seen there; one that has ended goes at the next move, and
+  // one still asking says there that nothing was saved.
   function carry() {
-    Array.prototype.slice.call(keptEl.children).forEach(function (g) { if (!writing(g.panel)) keptEl.removeChild(g); });
+    Array.prototype.slice.call(keptEl.children).forEach(function (g) {
+      if (writing(g.panel)) return;
+      if (g.panel.geecsAsks) say(g.panel, [banner("Not saved: its dry run was not answered.", "stale")]);
+      else keptEl.removeChild(g);
+    });
     if (!current || !current.status || !writing(current.status)) return;
     var g = el("div", { class: "group" });
     g.appendChild(el("p", { class: "dim" }, current.what + ":"));
