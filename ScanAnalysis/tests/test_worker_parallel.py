@@ -9,6 +9,7 @@ and from the job's records, never from a clock.
 from __future__ import annotations
 
 import importlib
+import multiprocessing.context
 import os
 import pickle
 import signal
@@ -304,6 +305,41 @@ def test_a_child_that_dies_is_one_failed_task(tmp_path, begin):
     row = next(s for s in read_statuses(folder) if s.analyzer_id == "D")
     assert (row.state, row.error) == ("failed", failed.error)
     assert not list(folder.glob("analysis_status/*.claim"))
+
+
+@pytest.mark.parametrize("loop_fails", [False, True])
+def test_a_start_without_file_handles_is_one_failed_task(
+    tmp_path, begin, monkeypatch, loop_fails
+):
+    # the scan whose start fails: listed before the running one, or after it
+    bad, good = (1, 2) if loop_fails else (2, 1)
+    pipe, calls = multiprocessing.context.BaseContext.Pipe, []
+
+    def one_fails(self, duplex=True):
+        calls.append(duplex)
+        if len(calls) == bad:
+            raise OSError(24, "Too many open files")
+        return pipe(self, duplex)
+
+    def failing_wait(*args):
+        started(tmp_path, 1)
+        raise OSError(24, "Too many open files")
+
+    monkeypatch.setattr(multiprocessing.context.BaseContext, "Pipe", one_fails)
+    if loop_fails:
+        monkeypatch.setattr(jobs, "wait", failing_wait)
+    _, job = begin([LoggedAnalyzer("A", tmp_path, act="hold")])
+    assert started(tmp_path, 1) == [f"{good}A"]
+    if loop_fails:  # the held task is ended, not waited for
+        wait_for(lambda: job.state == "failed")
+        assert job.counts() == {"failed": 1, "cancelled": 1}
+        assert events(tmp_path, "end") == []
+    else:
+        assert finish(tmp_path, job) == {"failed": 1, "done": 1}
+        assert job.state == "done"
+    (row,) = read_statuses(scan_folder(tmp_path, bad))
+    assert row.state == "failed" and "Too many open files" in row.error
+    assert process_gone(int(events(tmp_path, "start")[0][2]))
 
 
 def test_a_very_long_error_ends_its_task_and_is_cut(tmp_path, begin):

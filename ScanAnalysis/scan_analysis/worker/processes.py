@@ -79,32 +79,31 @@ class Task:
     def start(self, runner: Callable, base_directory: Optional[Path]) -> None:
         """Start the task's process; one that cannot start has died (:meth:`death`)."""
         context = multiprocessing.get_context(START_METHOD)
-        self._answer, answer = context.Pipe(duplex=False)
-        self.process = context.Process(
-            target=_task_main,
-            args=(
-                *(answer, runner, self.priority, self.tag, self.analyzer),
-                *(base_directory, self.claim, logger.getEffectiveLevel()),
-            ),
-            name=f"Scan{self.tag.number:03d} {self.record.analyzer}",
-        )
+        name = f"Scan{self.tag.number:03d} {self.record.analyzer}"
+        self.process = context.Process(name=name)  # replaced by one that can start
+        self._answer = answer = None
         self.began = time.monotonic()
         self._refused: Optional[str] = None
         self._sent: Optional[tuple] = None
         try:
+            self._answer, answer = context.Pipe(duplex=False)
+            args = (answer, runner, self.priority, self.tag, self.analyzer)
+            args += (base_directory, self.claim, logger.getEffectiveLevel())
+            self.process = context.Process(target=_task_main, args=args, name=name)
             # a claim of one is one core: no compute library takes them all
             with one_compute_thread():
                 self.process.start()
-        except Exception as exc:  # unpicklable, or the host is out of processes
+        except Exception as exc:  # unpicklable, or out of processes or handles
             logger.exception("%s: no process", self.process.name)
             self._refused = f"the task's process did not start: {exc}"
         finally:
-            answer.close()
+            if answer is not None:
+                answer.close()
 
     def result(self) -> Optional[tuple[Optional[str], Optional[str]]]:
         """The ``(state, error)`` the process sent; ``None`` if it has sent none."""
         with contextlib.suppress(EOFError, OSError):
-            if self._sent is None and self._answer.poll():
+            if self._answer and self._sent is None and self._answer.poll():
                 self._sent = self._answer.recv()
         return self._sent
 
@@ -149,6 +148,7 @@ def next_task(
 
 def end_tasks(tasks: Sequence[Task]) -> None:
     """End every task's process: asked first, then killed with all it started."""
+    tasks = [task for task in tasks if task.process.pid]  # one may never have started
     for task in tasks:
         task.process.terminate()
     deadline = time.monotonic() + END_SECONDS

@@ -636,7 +636,10 @@ class Worker:
         """An ended process's outcome into its record (``ended``: by a stop)."""
         answer = task.result()
         if answer is None:
-            ended = ended or self._ended_with_the_worker(task)
+            # one that never got a process failed, whatever ended the others
+            ended = bool(task.process.pid) and (
+                ended or self._ended_with_the_worker(task)
+            )
             # the process left its status record unwritten: write it here
             answer = ("cancelled", None) if ended else ("failed", task.death())
             name = task.record.analyzer
