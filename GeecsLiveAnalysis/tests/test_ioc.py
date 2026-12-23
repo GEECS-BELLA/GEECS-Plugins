@@ -424,6 +424,30 @@ def test_the_records_are_the_contract(instance_path, tmp_path):
             assert fields["MDEL"] == "-1", name
 
 
+@pytest.mark.parametrize("which", ["instance_path", "live_frog_path"])
+def test_every_fixed_record_says_what_it_is(which, request, tmp_path):
+    """Each fixed record carries its RECORD_DESC text, 39 characters at most; a scalar or a
+    measure number none. The GRENOUILLE's instance adds the curves and the measure's records."""
+    from geecs_live_analysis.ioc import RECORD_DESC
+
+    path = request.getfixturevalue(which)
+    db = tmp_path / "records.db"
+    subprocess.run([sys.executable, "-c", BUILD, str(path), str(db)], check=True)
+    prefix = re.escape(load_config(path).prefix)
+    desc = {
+        name: dict(re.findall(r'field\((\w+),\s*"([^"]*)"\)', body)).get("DESC")
+        for name, body in re.findall(
+            rf'record\(\w+, "{prefix}([\w:]+)"\)\s*\{{(.*?)\}}', db.read_text(), re.S
+        )
+    }
+    assert desc
+    assert all(0 < len(text) <= 39 for text in RECORD_DESC.values())
+    for name, text in desc.items():
+        assert text == RECORD_DESC.get(name), name
+    if which == "live_frog_path":  # every key names a record the IOC builds
+        assert set(RECORD_DESC) <= set(desc), set(RECORD_DESC) - set(desc)
+
+
 def test_a_pulses_curves_are_served_with_their_frames_stamp(
     frog_path, camera, monkeypatch
 ):

@@ -69,6 +69,41 @@ def record_name(scalar: str) -> str:
     return f"{RECORD_NAME_CHARACTERS.sub('_', scalar)}_RBV"
 
 
+#: Each fixed record's description (its DESC: 39 characters at most, as a CA
+#: put of DESC carries 40 bytes with the terminator). What a record IS, the
+#: same on every instance; a recipe's scalars and measure numbers carry none.
+RECORD_DESC: dict[str, str] = {
+    "Connected_RBV": "Good frames arriving from the stream",
+    "StreamStatus_RBV": "Stream's last event, in words",
+    "Received_RBV": "Frames received since start",
+    "Analysed_RBV": "Frames analysed since start",
+    "Dropped_RBV": "Frames dropped since start",
+    "AnalysisTime_RBV": "Analysis time of the last frame",
+    "Flags_RBV": "Last analysed frame's flag bits",
+    "LastError_RBV": "Last failed frame's error",
+    "Recipe_RBV": "Recipe file and its hash",
+    "Core_RBV": "Analysis core version and commit",
+    "Applied_RBV": "Identity of the recipe and edits in use",
+    "Stream_RBV": "PV the frames come from",
+    "SampleLayout_RBV": "Names of the sample elements, in order",
+    "Sample_RBV": "One frame's values: id, flags, results",
+    "Steps_RBV": "Recipe steps running, as JSON",
+    "Edited_RBV": "Settings from the file or edited live",
+    "Revision_RBV": "Count of settings changes since start",
+    "Refused_RBV": "Settings puts refused or reverted",
+    "SettingsError_RBV": "Why settings were last refused/reverted",
+    "RawMax_RBV": "Largest raw value, before any step",
+    "SaturatedPixels_RBV": "Raw values at or above saturation",
+    "UniqueId_RBV": "Frame id of the last result",
+    "Note_RBV": "What the measure says of the last frame",
+    "Curves_RBV": "One frame's curves, in one array",
+    "CurvesLayout_RBV": "Layout of Curves_RBV, as JSON",
+    "Steps": "Recipe steps to run, as JSON",
+    "Revert": "Back to the file's steps and measure",
+    "MeasureEdits_RBV": "Measure numbers edited from the file",
+}
+
+
 def record_names(scalars: tuple[str, ...]) -> dict[str, str]:
     """Each scalar's record; two scalars that would share one are refused at start."""
     names: dict[str, str] = {}
@@ -102,15 +137,23 @@ class Records:
         }
         self.host = {
             "raw_max": builder.aIn(
-                "RawMax_RBV", initial_value=math.nan, PREC=0, **FRAME
+                "RawMax_RBV",
+                DESC=RECORD_DESC["RawMax_RBV"],
+                initial_value=math.nan,
+                PREC=0,
+                **FRAME,
             ),
             "saturated_pixels": builder.longIn(
-                "SaturatedPixels_RBV", initial_value=0, **FRAME
+                "SaturatedPixels_RBV",
+                DESC=RECORD_DESC["SaturatedPixels_RBV"],
+                initial_value=0,
+                **FRAME,
             ),
         }
         names = analyzer.sample_names
         self.sample = builder.WaveformIn(
             "Sample_RBV",
+            DESC=RECORD_DESC["Sample_RBV"],
             initial_value=[math.nan] * len(names),
             FTVL="DOUBLE",
             TSE=-2,
@@ -119,40 +162,85 @@ class Records:
         if analyzer.curves:  # a measure with no curves has no such records
             self.curves = builder.WaveformIn(
                 "Curves_RBV",
+                DESC=RECORD_DESC["Curves_RBV"],
                 initial_value=curves.pack(analyzer.curves, 0, {}),
                 FTVL="DOUBLE",
                 TSE=-2,
             )
             builder.longStringIn(
                 "CurvesLayout_RBV",
+                DESC=RECORD_DESC["CurvesLayout_RBV"],
                 initial_value=curves.layout(analyzer.curves),
                 length=STEPS_BYTES,
             )
-        self.note = builder.longStringIn("Note_RBV", initial_value="", length=TEXT)
-        self.unique_id = builder.longIn("UniqueId_RBV", initial_value=0, **FRAME)
-        self.flags = builder.longIn("Flags_RBV", initial_value=0, **FRAME)
+        self.note = builder.longStringIn(
+            "Note_RBV", DESC=RECORD_DESC["Note_RBV"], initial_value="", length=TEXT
+        )
+        self.unique_id = builder.longIn(
+            "UniqueId_RBV", DESC=RECORD_DESC["UniqueId_RBV"], initial_value=0, **FRAME
+        )
+        self.flags = builder.longIn(
+            "Flags_RBV", DESC=RECORD_DESC["Flags_RBV"], initial_value=0, **FRAME
+        )
         self.analysis_time = builder.aIn(
-            "AnalysisTime_RBV", initial_value=math.nan, EGU="ms", PREC=1, **FRAME
+            "AnalysisTime_RBV",
+            DESC=RECORD_DESC["AnalysisTime_RBV"],
+            initial_value=math.nan,
+            EGU="ms",
+            PREC=1,
+            **FRAME,
         )
-        self.received = builder.longIn("Received_RBV", initial_value=0)
-        self.dropped = builder.longIn("Dropped_RBV", initial_value=0)
-        self.analysed_rec = builder.longIn("Analysed_RBV", initial_value=0)
+        self.received = builder.longIn(
+            "Received_RBV", DESC=RECORD_DESC["Received_RBV"], initial_value=0
+        )
+        self.dropped = builder.longIn(
+            "Dropped_RBV", DESC=RECORD_DESC["Dropped_RBV"], initial_value=0
+        )
+        self.analysed_rec = builder.longIn(
+            "Analysed_RBV", DESC=RECORD_DESC["Analysed_RBV"], initial_value=0
+        )
         builder.longStringIn(
-            "SampleLayout_RBV", initial_value=",".join(names), length=TEXT
+            "SampleLayout_RBV",
+            DESC=RECORD_DESC["SampleLayout_RBV"],
+            initial_value=",".join(names),
+            length=TEXT,
         )
         builder.longStringIn(
-            "Recipe_RBV", initial_value=analyzer.recipe_file.identity, length=TEXT
+            "Recipe_RBV",
+            DESC=RECORD_DESC["Recipe_RBV"],
+            initial_value=analyzer.recipe_file.identity,
+            length=TEXT,
         )
-        builder.longStringIn("Core_RBV", initial_value=core_identity(), length=TEXT)
-        builder.longStringIn("Stream_RBV", initial_value=config.stream, length=TEXT)
+        builder.longStringIn(
+            "Core_RBV",
+            DESC=RECORD_DESC["Core_RBV"],
+            initial_value=core_identity(),
+            length=TEXT,
+        )
+        builder.longStringIn(
+            "Stream_RBV",
+            DESC=RECORD_DESC["Stream_RBV"],
+            initial_value=config.stream,
+            length=TEXT,
+        )
         self.connected = builder.boolIn(
-            "Connected_RBV", "Disconnected", "Connected", initial_value=0
+            "Connected_RBV",
+            "Disconnected",
+            "Connected",
+            DESC=RECORD_DESC["Connected_RBV"],
+            initial_value=0,
         )
         self.last_error = builder.longStringIn(
-            "LastError_RBV", initial_value="", length=TEXT
+            "LastError_RBV",
+            DESC=RECORD_DESC["LastError_RBV"],
+            initial_value="",
+            length=TEXT,
         )
         self.stream_status = builder.longStringIn(
-            "StreamStatus_RBV", initial_value="", length=TEXT
+            "StreamStatus_RBV",
+            DESC=RECORD_DESC["StreamStatus_RBV"],
+            initial_value="",
+            length=TEXT,
         )
         # The recipe's steps, changed while it runs (PV_CONTRACT.md, "Settings").
         # Blocking: a put completes once the steps are taken (or refused) and
@@ -162,6 +250,7 @@ class Records:
         )  # cut only where live_steps is off
         self.steps = builder.longStringOut(
             "Steps",
+            DESC=RECORD_DESC["Steps"],
             initial_value=shown,
             length=STEPS_BYTES,
             validate=self._steps_valid,
@@ -170,23 +259,45 @@ class Records:
             blocking=True,
         )
         self.steps_rbv = builder.longStringIn(
-            "Steps_RBV", initial_value=shown, length=STEPS_BYTES
+            "Steps_RBV",
+            DESC=RECORD_DESC["Steps_RBV"],
+            initial_value=shown,
+            length=STEPS_BYTES,
         )
         self.revert = builder.Action(
-            "Revert", on_update=self._revert_put, blocking=True
+            "Revert",
+            DESC=RECORD_DESC["Revert"],
+            on_update=self._revert_put,
+            blocking=True,
         )
         self._measure_records(builder)
-        self.edited = builder.boolIn("Edited_RBV", "File", "Edited", initial_value=0)
-        self.revision = builder.longIn("Revision_RBV", initial_value=0)
+        self.edited = builder.boolIn(
+            "Edited_RBV",
+            "File",
+            "Edited",
+            DESC=RECORD_DESC["Edited_RBV"],
+            initial_value=0,
+        )
+        self.revision = builder.longIn(
+            "Revision_RBV", DESC=RECORD_DESC["Revision_RBV"], initial_value=0
+        )
         self.applied = builder.longStringIn(
-            "Applied_RBV", initial_value=analyzer.applied, length=TEXT
+            "Applied_RBV",
+            DESC=RECORD_DESC["Applied_RBV"],
+            initial_value=analyzer.applied,
+            length=TEXT,
         )
         self.settings_error = builder.longStringIn(
-            "SettingsError_RBV", initial_value="", length=TEXT
+            "SettingsError_RBV",
+            DESC=RECORD_DESC["SettingsError_RBV"],
+            initial_value="",
+            length=TEXT,
         )
         # A refused put completes without an error over CA (the record keeps
         # its value): it is counted here and worded in SettingsError_RBV.
-        self.refused = builder.longIn("Refused_RBV", initial_value=0)
+        self.refused = builder.longIn(
+            "Refused_RBV", DESC=RECORD_DESC["Refused_RBV"], initial_value=0
+        )
         self._refused = 0
         #: Frames analysed with steps that changed before the result was posted.
         self.superseded = 0
@@ -220,7 +331,10 @@ class Records:
                 f"Measure:{name}_RBV", initial_value=value, **digits
             )
         self.measure_edits = builder.longStringIn(
-            "MeasureEdits_RBV", initial_value="", length=STEPS_BYTES
+            "MeasureEdits_RBV",
+            DESC=RECORD_DESC["MeasureEdits_RBV"],
+            initial_value="",
+            length=STEPS_BYTES,
         )
         #: The IOC's own writes of a setting (a revert), each let through by its value.
         self._own_measure: dict[str, int | float] = {}
