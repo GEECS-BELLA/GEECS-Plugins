@@ -9,7 +9,6 @@ falls back to a name.
 
 from __future__ import annotations
 
-import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -111,14 +110,6 @@ class Settings:
                     f"Could not read GEECS_CONTROL_ROOM_FRAME_RELAYS file {relay_file!r} as a camera-to-HTTP-URL map"
                 ) from exc
             frame_relays = {name: str(url) for name, url in urls.items()}
-        if wall := env.get(_P + "CAMERA_WALL"):
-            logging.getLogger(__name__).warning(
-                "%sCAMERA_WALL is no longer read: the camera wall became Camera panels "
-                "(/camera-panels, saved per experiment in the configs repository); "
-                "save the cameras of %s as a panel, then unset it",
-                _P,
-                wall,
-            )
         return cls(
             experiment=need("EXPERIMENT", "GEECS_EXPERIMENT"),
             configs_root=Path(need("CONFIGS_ROOT", "GEECS_CONFIGS_ROOT")),

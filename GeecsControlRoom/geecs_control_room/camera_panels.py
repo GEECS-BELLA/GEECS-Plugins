@@ -22,7 +22,7 @@ from pathlib import Path
 
 import yaml
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse
 from geecs_schemas import (
     CAMERA_PANEL_COLUMNS,
     CAMERA_PANEL_MAX,
@@ -32,7 +32,6 @@ from geecs_schemas import (
 )
 from pydantic import ValidationError
 
-from geecs_web_theme.web import root_of
 
 from geecs_control_room.screens import registry
 from geecs_control_room.settings import Settings
@@ -122,12 +121,6 @@ def panel_tiles(
 def router(settings: Settings) -> APIRouter:
     """The camera panels page."""
     r = APIRouter()
-
-    @r.get("/camera-wall")
-    async def camera_wall(request: Request) -> RedirectResponse:
-        # The four-camera wall this page replaced (#1669): a bookmark of it lands here. Its ?inspect= named a
-        # tile of that one layout, no panel's (a panel's Enlarge shows it now), and is dropped; 302, not 301, so browsers do not cache the redirect past a rollback.
-        return RedirectResponse(f"{root_of(request)}/camera-panels", status_code=302)
 
     @r.get("/camera-panels", response_class=HTMLResponse)
     async def camera_panels_page(request: Request) -> HTMLResponse:

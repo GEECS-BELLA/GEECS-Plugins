@@ -117,11 +117,7 @@ camera name displays “image unavailable”.
 
 Camera panels (`/camera-panels`) show up to eight cameras from the same
 `GEECS_CONTROL_ROOM_FRAME_RELAYS` map, saved per experiment in the configs
-repository. They replaced the four-camera wall: `GEECS_CONTROL_ROOM_CAMERA_WALL`
-is no longer read (the Control Room logs a warning while it is set), and
-`/camera-wall` redirects to `/camera-panels`. To move a box over, save the
-cameras of its old layout as a panel (each must be a registry camera with an
-entry in `GEECS_CONTROL_ROOM_FRAME_RELAYS`), then unset the variable.
+repository.
 
 CA addressing is `site.env`'s `EPICS_CA_*`.
 

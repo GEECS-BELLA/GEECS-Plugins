@@ -1145,7 +1145,7 @@ An experiment's tab on the home: screens by area, device pages by family, the na
 |---|---|---|---|---|
 | `schema_version` | `1` | no | 1 | Format version. Leave at 1. |
 | `areas` | `list[Area]` | no | [] | Screens grouped by area, in order. |
-| `device_pages` | `list[DevicePages]` | no | [] | Device-page entries, each with a device picker. |
+| `device_pages` | `list[DevicePages]` | no | [] | Device-page entries, each opening a page kind's picker. |
 | `links` | `list['scanner' \| 'portal' \| 'logbook' \| 'config_editor' \| 'transport']` | no | [] | Services to link to, in order; their URLs are settings. |
 
 Example:
@@ -1173,12 +1173,12 @@ A titled set of screens, e.g. the laser's or the vacuum's.
 
 ### DevicePages
 
-A device-page entry: a picker over the roster's devices of these families.
+A device-page entry: it opens the picker of the one page kind that draws these families, with every device of that kind.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `title` | `str` | yes | — | What the entry reads, e.g. 'Cameras'. |
-| `families` | `list[str]` | yes | — | Family file names whose devices the picker lists. |
+| `families` | `list[str]` | yes | — | Family file names, all drawn by one page kind (camera, motor, ...). They choose the kind whose picker opens; they do not narrow its devices. |
 
 ## `camera_panel`
 

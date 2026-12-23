@@ -39,13 +39,14 @@ class Area(SchemaModel):
 
 
 class DevicePages(SchemaModel):
-    """A device-page entry: a picker over the roster's devices of these families."""
+    """A device-page entry: it opens the picker of the one page kind that draws these families, with every device of that kind."""
 
     title: str = Field(
         min_length=1, description="What the entry reads, e.g. 'Cameras'."
     )
     families: list[TemplateName] = Field(
-        min_length=1, description="Family file names whose devices the picker lists."
+        min_length=1,
+        description="Family file names, all drawn by one page kind (camera, motor, ...). They choose the kind whose picker opens; they do not narrow its devices.",
     )
 
 
@@ -57,7 +58,7 @@ class HomeLayout(VersionedSchemaModel):
     schema_version: Literal[1] = Field(1, description="Format version. Leave at 1.")
     areas: list[Area] = Field([], description="Screens grouped by area, in order.")
     device_pages: list[DevicePages] = Field(
-        [], description="Device-page entries, each with a device picker."
+        [], description="Device-page entries, each opening a page kind's picker."
     )
     links: list[HomeLink] = Field(
         [], description="Services to link to, in order; their URLs are settings."

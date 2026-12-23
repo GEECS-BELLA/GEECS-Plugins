@@ -207,7 +207,7 @@ A stem with a `.yaml` file opens in the Control Room; a stem with a
 YAML file wins, so give a new Screen IR screen a stem of its own.
 
 The screens are listed in the areas' order; `device_pages` open the picker of
-the page that draws those families; `links` name the other services.
+the page that draws those families, with every device of that page; `links` name the other services.
 A link is a word, never a URL: each service's address is a deployment
 setting (`GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL`,
 `GEECS_CONTROL_ROOM_PORTAL_URL`, `GEECS_CONTROL_ROOM_LOGBOOK_URL`,

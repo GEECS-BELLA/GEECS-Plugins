@@ -280,32 +280,6 @@ experiment's panels never appear in another's.
 When the deployment has no configurator configured, the page lists the
 panels but saves nothing, and says so.
 
-Panels replaced the four-camera alignment panel, and its old address,
-`/camera-wall`, opens this page. What changed from it:
-- **Cameras:** a panel shows registry cameras of the experiment, each from
-  its frame relay as the camera page has it. A relay address that is not a
-  registered, mapped camera can't be shown.
-- **Brightness:** the wall drew every camera from 0 to its full scale until
-  you moved its slider, so a weaker beam looked weaker. A panel starts on
-  **Auto**, which sets the levels from each frame, so a weaker beam can look
-  as bright as before. For a fixed scale, turn **Auto** off and set
-  **White** (tick **All cameras** to do it for every camera), and
-  **Save to panel** to open it that way for everyone.
-- **Full frame:** selecting a tile on the wall showed its 16-bit frame in
-  place, at an address of its own. In a panel, **Enlarge** (a double-click)
-  shows it, at the same levels with **Auto** off (Auto sets them anew from
-  the full frame), and has no address to link to.
-- **Colour map:** the wall had one for every tile. In a panel each camera has
-  its own; tick **All cameras** to change them together.
-- **Look and binning:** the wall was always dark, and its layout could set
-  each tile's binning. A panel follows the site's theme, and every overview
-  is binned by 2.
-- **Offline tiles:** there are none. A camera with no relay says
-  **unavailable**.
-- **Moving over:** save the old layout's cameras as a panel here, then have
-  `GEECS_CONTROL_ROOM_CAMERA_WALL` removed from the box's settings. Until
-  then the Control Room starts as before and logs that it is no longer read.
-
 ### The panel viewer
 
 **Open**, beside a saved panel, shows it in a window of its own, one window

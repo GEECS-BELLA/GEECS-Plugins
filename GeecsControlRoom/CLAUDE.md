@@ -40,7 +40,6 @@ geecs_control_room/
                     panels from its configs checkout, its cameras (registry_cameras, each with whether a relay is mapped);
                     a panel's viewer at /camera-panels/{name} (templates/camera_panel_view.html): each tile's relay or why not
                     and /camera-panels/{name}/version, the viewer's check that its panel has not changed
-                    /camera-wall, the retired four-camera wall's address, redirects (302) to /camera-panels
   device_pages.py   KINDS (kind word → family kind → template; `settables` the module's DB devices, family
                     kind None); `catalogue` the one registry join (every device with its kind word, None for
                     no page); `db_devices` the roster's DB devices; /device/{kind} the picker (the registry's
@@ -236,10 +235,6 @@ deploy/
   setup, the experiment's setups where a new one starts) are absent when
   no editor is configured.
 - **Camera panels are the configs repo's; this page picks, the configurator saves.**
-  They replaced the JSON-configured camera wall (#1669): `/camera-wall`
-  redirects here (302, its query dropped, so a rollback is not cached), and `Settings.from_env` logs a warning, never an error,
-  while `GEECS_CONTROL_ROOM_CAMERA_WALL` is still set in a unit's
-  environment (a box's leftover setting must not stop the Control Room).
   `/camera-panels` (linked from the home) lists the experiment's
   `camera_panels/*.yaml` (GEECS-Schemas `CameraPanel`; one that does not
   load is listed with why) and offers its cameras (`registry_cameras`, the

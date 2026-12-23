@@ -238,7 +238,7 @@ def own_tab(settings: Settings, found: Launcher) -> dict[str, Any]:
     doors += [_door(e, "Every station, first to last") for e in found.links if e.name == "transport"]  # fmt: skip
     doors += [
         {"title": "Setups", "url": "setups", "note": "Every saved setup, applied step by step"},
-        {"title": "Camera panels", "url": "camera-panels", "note": "Saved camera walls"},
+        {"title": "Camera panels", "url": "camera-panels", "note": "Saved sets of cameras, shown together"},
     ]  # fmt: skip
     return {
         "links": buttons,
