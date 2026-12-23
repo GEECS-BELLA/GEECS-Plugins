@@ -184,7 +184,7 @@ def problems(
     out = _deleted_problems(store, known, deleted)
     out.extend(screen_problems(root, paths, deleted))
     out.extend(camera_panel_problems(root, paths, deleted))
-    out.extend(alias_problems(root, paths))
+    out.extend(alias_problems(root, paths, deleted))
     for path in sorted(paths):
         if path in known:
             kind, experiment, doc_id = known[path]

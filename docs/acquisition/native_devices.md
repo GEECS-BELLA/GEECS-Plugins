@@ -52,8 +52,8 @@ one axis across the file, and names an axis the device has (the
 registry entry's, else the panel row's `axes`), which the configs gate
 checks whenever either file changes. Every reader takes these names
 through one lookup, `PanelDevices.names(device)`. The registry's own
-`aliases` key, where they lived first, is accepted and read by nothing
-until the configs have moved; then it goes.
+`aliases` key, where they lived first, is accepted and validated, never
+displayed, until the configs have moved; then it goes.
 
 A name in the registry must not also be an enabled device in the GEECS
 DB: the scan worker refuses to open otherwise. The registry is validated

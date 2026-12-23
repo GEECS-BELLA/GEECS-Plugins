@@ -212,7 +212,10 @@ class NativeSettables:
             return None
         try:
             return read()
-        except _REGISTRY_ERRORS as exc:
+        except (
+            *_REGISTRY_ERRORS,
+            RuntimeError,
+        ) as exc:  # RuntimeError: no configs root
             logger.warning(
                 "panel devices unreadable, axes listed without aliases: %s", exc
             )

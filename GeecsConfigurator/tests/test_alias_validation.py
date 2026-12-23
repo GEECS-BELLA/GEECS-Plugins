@@ -39,6 +39,15 @@ def test_dropping_an_aliased_axis_is_refused_at_the_registrys_save(tree: Path) -
     ]
 
 
+def test_deleting_the_registry_is_refused_while_its_axes_carry_aliases(
+    tree: Path,
+) -> None:
+    (tree / NATIVE).unlink()
+    assert problems(tree, [], [NATIVE]) == [
+        f"{PANEL_DEVICES}: device 'U_Stage': aliases name no scan axis: ['m2'] (it has no scan axes)"
+    ]
+
+
 def test_an_unrelated_change_is_not_rechecked(tree: Path) -> None:
     (tree / PANEL_DEVICES).write_text(_PANEL.replace("m2:", "m3:"))
     assert problems(tree, []) == []

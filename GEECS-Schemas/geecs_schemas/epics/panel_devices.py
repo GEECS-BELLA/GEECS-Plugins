@@ -102,7 +102,7 @@ def check_name_text(what: str, text: str, longest: int) -> None:
         )
 
 
-@dataclass(frozen=True)
+@dataclass
 class DeviceNames:
     """What operators call a device and its parts: :meth:`PanelDevices.names`.
 

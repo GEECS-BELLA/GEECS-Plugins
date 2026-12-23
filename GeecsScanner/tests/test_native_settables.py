@@ -234,8 +234,14 @@ def test_a_registry_alias_is_no_longer_read() -> None:
     assert {s.name: s.alias for s in items}["U_Velmex:m1"] == ""
 
 
-def test_an_unreadable_panel_file_costs_the_aliases_not_the_list() -> None:
-    resolver = _Resolver(panel=ValueError("panel_devices.yaml is invalid"))
+@pytest.mark.parametrize(
+    "error",
+    [ValueError("panel_devices.yaml is invalid"), RuntimeError("no configs root")],
+)
+def test_an_unreadable_panel_file_costs_the_aliases_not_the_list(
+    error: Exception,
+) -> None:
+    resolver = _Resolver(panel=error)
     out = _source(_Reader(_IOC), resolver).settables()
     assert {s.name: s.alias for s in out.items} == {
         "U_S1H:current": "",

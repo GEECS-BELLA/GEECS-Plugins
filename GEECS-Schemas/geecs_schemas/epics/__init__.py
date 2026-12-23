@@ -213,14 +213,14 @@ def _record_names(
 
 
 def _aliases_field() -> Any:
-    """The transitional ``aliases`` field of a kind with scan axes: accepted, never read."""
+    """The transitional ``aliases`` field of a kind with scan axes: accepted and validated, never displayed."""
     return Field(
         default_factory=dict,
         description=(
             "Moved to panel_devices.yaml ('aliases' on the device's row), "
-            "which every reader reads. Still accepted here, and read by "
-            "nothing, only until the configs repository's aliases have moved; "
-            "then the key goes. Write new aliases there."
+            "which every reader reads. Still accepted and validated here, "
+            "never displayed, only until the configs repository's aliases "
+            "have moved; then the key goes. Write new aliases there."
         ),
     )
 
