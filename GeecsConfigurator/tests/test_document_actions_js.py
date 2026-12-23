@@ -126,11 +126,11 @@ def test_a_copy_of_a_form_with_an_emptied_entry_is_refused(ran: dict) -> None:
 
 _PAGE = r"""
 const made = {}, sent = [];
-const el = (tag) => ({ tagName: String(tag || "div").toUpperCase(), children: [], on: {}, dataset: {}, value: "", disabled: false, hidden: false, _t: "", setAttribute() {}, focus() {}, select() {}, showModal() {}, close() {},
+const el = (tag) => ({ tagName: String(tag || "div").toUpperCase(), children: [], on: {}, dataset: {}, value: "", disabled: false, hidden: false, _t: "", setAttribute() {}, focus() {}, select() {}, closest() { return this; }, showModal() {}, close() {},
   appendChild(c) { this.children.push(c); return c; }, removeChild(c) { this.children = this.children.filter((x) => x !== c); }, addEventListener(k, fn) { this.on[k] = fn; },
   get textContent() { return this._t + this.children.map((c) => c.textContent).join(""); }, set textContent(v) { this._t = String(v); this.children = []; } });
 const by = (s) => made[s] = made[s] || el();
-global.document = { createElement: el, createTextNode: (t) => Object.assign(el(), { _t: t }), querySelector: by, getElementById: (id) => by("#" + id),
+global.document = { createElement: el, createTextNode: (t) => Object.assign(el(), { _t: t }), querySelector: by, querySelectorAll: () => [], getElementById: (id) => by("#" + id),
   body: Object.assign(el(), { dataset: { kind: "setup", id: "high.yaml", experiment: "Bench", operator: "Ada" } }) };
 global.window = { GeecsOperator: { get: () => "Ada", set() {} } };
 let bad = ["nums.0"], changed = null; const mounts = [];

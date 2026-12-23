@@ -47,7 +47,8 @@
  *   open. A list or map item that is one value is a
  *   field with its tools, not a panel; any other folds to its header (its number or key, a union's choice, a
  *   one-line gist of what is set), closed until opened, its body drawn when first opened. One just added is open,
- *   and one holding an error opens. More than ITEMS_FEW of them have Expand all / Collapse all. A list of unions
+ *   and one holding an error opens. More than ITEMS_FEW of them have Expand all / Collapse all, more than
+ *   ITEMS_MANY a Find box over their names and gists: it hides items, never one that is edited, invalid or in error. A list of unions
  *   adds by choosing one ("Add step…"). An empty list or map below the document's top level is one entry of its
  *   object's grid, its adder under its name, and a fold once it holds something. What is added or set takes the focus. What is open,
  *   invalid or in error survives a redraw, moves with a reordered item and goes with a removed one; a header that folds is marked while a field under it is invalid.
@@ -69,6 +70,7 @@
   var TIERS = ["operator", "maintainer", "parameter", "sudo", "code"];
   var HIDDEN = ["schema_version"];
   var ITEMS_FEW = 3;  // a list of more folded items than this has Expand all / Collapse all
+  var ITEMS_MANY = 10;  // and a longer one than this a Find box
   var SCALAR_TYPES = ["string", "number", "integer", "boolean", "null"];
 
   function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
@@ -526,7 +528,7 @@
     var sections = Array.isArray(schema["x-sections"]) ? schema["x-sections"] : null;
     var ndimNames = isObj(schema["x-ndim-from"]) && isObj(schema["x-ndim-from"].names) ? schema["x-ndim-from"].names : null;
     // What is open survives a redraw (a fold the reader closed stays closed); a fold holding an error always opens.
-    var opened = {}, gists = [], ndim = null;
+    var opened = {}, finds = {}, gists = [], ndim = null;
     function isOpen(key, dflt) { return key in opened ? opened[key] : dflt; }
     function under(held, key) { return Object.keys(held).some(function (k) { return k === key || k.indexOf(key + ".") === 0; }); }
     function errUnder(key) { return under(errors, key) || under(bad, key); }
@@ -572,7 +574,7 @@
     // A list's items move or go: what was open, what is invalid and the errors move with them (to(i) is item i's new index, null when it went).
     function follow(listPath, to) {
       var lp = pathKey(listPath) + ".";
-      [opened, bad, errors].forEach(function (held) {
+      [opened, finds, bad, errors].forEach(function (held) {
         var moved = {};
         Object.keys(held).forEach(function (k) {
           if (k.indexOf(lp) !== 0) return;
@@ -846,14 +848,28 @@
       }
       var el = h("div", { class: "panel", "data-path": ik, "data-changed": String(changed(it.path)) }, [h("header", { class: "item" }, head.concat(tools)), body]);
       if (it.help || it.variant) about(el, ik, { title: title + (it.choice ? " · " + it.choice.tag : ""), path: it.path, help: it.help, variant: it.variant });
-      return { el: el, show: it.unset ? null : show };
+      return { el: el, show: it.unset ? null : show, path: it.path, title: title };
+    }
+    // A long list's Find box and its count. The words outlive a redraw (an edited or failing item is then shown whatever they are).
+    function finder(key, label, panels) {
+      var said = h("span", { class: "dim", role: "status" });
+      function sift() {
+        var q = (finds[key] || "").trim().toLowerCase(), t = tree(schema, doc), shown = 0;
+        panels.forEach(function (p) {
+          var on = !q || changed(p.path) || errUnder(pathKey(p.path)) || (p.title + " " + gist(find(t, p.path), ndim)).toLowerCase().indexOf(q) >= 0;
+          if (on) { shown++; p.el.removeAttribute("hidden"); } else p.el.setAttribute("hidden", "");
+        });
+        said.textContent = q ? shown + " of " + panels.length + " shown" : "";
+      }
+      sift();
+      return [h("input", { class: "btn sm", type: "search", placeholder: "Find", "aria-label": "Find in " + label, autocomplete: "off", value: finds[key] || "", oninput: function (ev) { finds[key] = ev.target.value; sift(); } }), said];
     }
     // An array or a map: one panel per item, folded, its tools in the panel's header. An item that is one value (a number, a word, a pair) is a field, not a panel. A list
     // with axis names for the document's frames (`x-axes`) is one fixed row per axis while it holds none or one
     // per axis.
     function drawList(n, mode, outer, small) {
       var isList = n.kind === "array", key = pathKey(n.path), names = isList ? axesOf(n, ndim) : null, len = (n.items || []).length;
-      var rows, addTools = [], shows = [];
+      var rows, addTools = [], panels = [];
       // (an item that is not one value, an over-long pair, is drawn as a list item with its own tools)
       if (names && (len === 0 || len === names.length) && (n.items || []).every(function (it) { return COMPLEX.indexOf(it.kind) < 0; })) {
         var pad = function (d) {
@@ -877,7 +893,7 @@
           var title = isList ? "#" + (i + 1) : String(it.key);
           if (COMPLEX.indexOf(it.kind) < 0) return it.kind === "tuple" ? tupleField(it, tools, title) : scalar(it, tools, title);
           var panel = itemPanel(it, title, tools);
-          if (panel.show) shows.push(panel.show);
+          if (panel.show) panels.push(panel);
           return panel.el;
         });
         if (isList && !ro && !(max !== undefined && len >= max)) {
@@ -908,13 +924,14 @@
           banner(errors[key]), described(n.help, addTools.map(function (t) { return t.tagName === "SPAN" ? t.firstChild : t; }))]), n);
       }
       var tools = addTools.concat(outer).filter(Boolean), every = [];
-      if (shows.length > ITEMS_FEW) {
-        every = [h("span", { class: "spacer" })].concat([["Expand all", true], ["Collapse all", false]].map(function (b) {
-          return h("button", { type: "button", class: "btn sm ghost", text: b[0], onclick: function () { var t = tree(schema, doc); shows.forEach(function (show) { show(b[1], t); }); refresh(t); remark(); } });
+      if (panels.length > ITEMS_FEW) {
+        every = (panels.length > ITEMS_MANY ? finder(key, n.label, panels) : []).concat([h("span", { class: "spacer" })], [["Expand all", true], ["Collapse all", false]].map(function (b) {
+          return h("button", { type: "button", class: "btn sm ghost", text: b[0], onclick: function () { var t = tree(schema, doc); panels.forEach(function (p) { if (p.el.getAttribute("hidden") === null) p.show(b[1], t); }); refresh(t); remark(); } });
         }));
       }
       // (an item that is itself a list: its panel holds the title and the error)
       if (mode) return h("div", { class: "group" }, [mode === "bare" ? banner(errors[key]) : null, every.length ? h("div", { class: "row" }, every) : null, h("div", { class: "group" }, rows), tools.length ? h("div", { class: "row" }, tools) : null]);
+      if (panels.length > ITEMS_MANY) { rows = [h("div", { class: "row" }, every)].concat(rows); every = []; }  // Find takes a row of its own
       return fold(n, h("div", { class: "group" }, rows), tools.concat(every));
     }
     // The root laid out as sections: each a fold titled with a gist of what is in it, closed until asked for.

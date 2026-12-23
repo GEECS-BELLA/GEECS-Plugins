@@ -191,6 +191,10 @@ at the field. A read-only form keeps every description under its field and
 hides `help`, and a fixed (`const`) field keeps its own: a disabled control
 takes no focus.
 
+A list of more than ten folded items has a **Find** box over their names and
+gists. It hides items, never one that is edited, invalid or in error, and
+changes nothing in the document.
+
 How a document is laid out is read from **`x-` hints in the schema**, never
 from a per-kind renderer: `x-sections` (closed folds with a one-line gist),
 `x-ndim-from` and each variant's `x-ndim` (only the variants that fit the

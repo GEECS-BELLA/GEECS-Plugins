@@ -19,7 +19,8 @@ geecs_configurator/
   app.py         # the app factory: the API over the store, the save, delete,
                  #   blank and dry-run routes, the home and the log pages
   kinds.py       # the service's own column per file kind: readers, apply verb,
-                 #   dry run, deletable, blank (storage and tier are GEECS-Schemas')
+                 #   dry run, deletable, blank (storage and tier are GEECS-Schemas'),
+                 #   and its GUIDE: plain name, rail group, what the page says of it
   store.py       # reads, validates, diffs; never writes, never creates a directory
   save.py        # a save, a create, a delete: tier, etag, ownership, the commit
   repository.py  # the bare repo, the live checkout, staging worktrees, the lock
@@ -38,7 +39,8 @@ geecs_configurator/
   github.py      # the App's tokens and the pull requests
   yaml_edit.py   # the format-keeping splice of a save into the stored text
   log.py         # the commit log and its four states
-  templates/     # home.html (catalogue, listing, the open document), log.html
+  templates/     # home.html (the grouped rail, the chosen kind's panel, its files,
+                 #   the open document), log.html
   static/        # configurator.js (the page), embed.js (the mount contract,
                  #   the one save/copy/delete/create flow), setups.js
 deploy/          # the unit, the configs repo's validate.yml and CODEOWNERS examples
@@ -200,6 +202,17 @@ second confirmation layer is added.
   field's `tier` in its property schema. Never restate either here. This
   package's own column is `kinds.py`: each file kind's readers, apply verb
   and dry run, pinned to the file kinds by test.
+- **What the page says of a kind is `kinds.GUIDE`**, its one home: plain name,
+  rail group, what it is, edit when, builds on. "Builds on" adds the kinds
+  `REFERS_TO` says its documents name; "Used by" is derived whole (the kinds
+  that build on it, then its `CONSUMERS` by their plain names in `_PLACES`),
+  never written. Plain operator words, and true for an experiment run
+  wholly from LabVIEW: a kind that only EPICS devices need says so where its
+  list is empty (`empty`). A kind added without an entry still shows, in a
+  last group, and `tests/test_guide.py` fails until it has one.
+- **Find only hides.** The box over a kind's files and the one over a long list
+  in the form (`form.js`) hide rows; an item that is edited, invalid or in
+  error is never hidden, so Save sends nothing the page does not show.
 - **The form is the theme's.** Pages draw with GeecsWebTheme's `form.js`
   from `/theme`; the service's `store.diff_documents` is the diff a save
   will trust, held to `form.js`'s by `tests/test_form_parity.py`. How an

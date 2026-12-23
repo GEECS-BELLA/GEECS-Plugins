@@ -43,7 +43,7 @@ from geecs_configurator.apply import (
     ScannerClient,
     ServiceApplier,
 )
-from geecs_configurator.kinds import BLANKS, DRY_RUNS, KindInfo, kinds
+from geecs_configurator.kinds import BLANKS, DRY_RUNS, KindInfo, kinds, rail
 from geecs_configurator.log import CHIP, STATES, Applier
 from geecs_configurator.repository import ConfigsRepository, GitError
 from geecs_configurator.save import CompareLinkOnly, DeleteRequest, check_owned, delete, PullRequests, Refused, Saved, SaveRequest, save  # fmt: skip
@@ -548,7 +548,7 @@ def home(request: Request, experiment: str = "", kind: str = "", id: str = "") -
         folder = None
     docs = _own_first(request.app.state.commit, folder, docs)
     return _TEMPLATES.TemplateResponse(request, "home.html", {
-        "settings": settings, "experiments": known, "experiment": experiment, "catalogue": catalogue,
+        "settings": settings, "experiments": known, "experiment": experiment, "catalogue": catalogue, "rail": rail(catalogue), "info": next((k for k in catalogue if k.kind == kind), None),
         "kind": kind, "docs": docs, "doc_id": id if id in {d.id for d in docs} else "",
         "commits": request.app.state.repo is not None, "scanner": experiment in request.app.state.consumers.scanners, "applies": setups.applies_for(settings, experiment), "control_room": settings.control_room_urls().get(experiment, ""),
         "not_owned": _not_owned(request.app.state.commit, catalogue, kind, experiment, folder / id if folder is not None and id in {d.id for d in docs} else None),

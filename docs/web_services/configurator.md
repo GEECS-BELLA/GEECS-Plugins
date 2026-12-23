@@ -19,11 +19,21 @@ hand, and nothing is left uncommitted.
 
 ## Finding a document
 
-The rail lists every kind. **Configs repo** holds the files you edit;
-**package data** (family files) is shown read-only, because it changes by a
-pull request to GEECS-Plugins. Pick a kind to list its documents, then pick
-a document to open its form. The experiment selector at the top switches
-experiments.
+The rail lists every kind by its plain name, in four groups: **Devices** (what
+we have), **Building blocks** (what we can do with them), **Runs** (what
+operators launch) and **Views** (what people see). A kind marked
+**maintainer** is saved as a proposal for review; one marked **read-only**
+(EPICS device types) changes by a pull request to GEECS-Plugins.
+
+Pick a kind and the panel at the top says what it is, when to edit it, what it
+builds on and what uses it, with links to those kinds. Beside the plain name
+is the kind's real one (`panel_devices`), as the files and this documentation
+use it. Below are its files: pick one to open its form. A long list has a
+**Find** box. The experiment selector at the top switches experiments.
+
+Devices run from LabVIEW come from the GEECS database, not from here. An
+experiment with no EPICS devices of its own has nothing under **EPICS
+devices** or **EPICS devices for scanning**, and the page says that is normal.
 
 A document that belongs to another facility's services box is shown
 **read-only here**. You can browse it, but it is saved from the box that
@@ -53,7 +63,9 @@ A long list is one line per entry (a device, a variable, a step): its name
 or number and what is set in it. Press an entry to open it. A list of more
 than three has **Expand all** and **Collapse all**; an entry you add, and one
 with an error, open by themselves, and a closed entry you have edited keeps a
-coloured edge.
+coloured edge. A list of more than ten also has **Find**, over the names and
+the lines you see: it only hides entries, and one you have edited or that has
+an error always stays in view.
 
 ## Editing and saving
 
