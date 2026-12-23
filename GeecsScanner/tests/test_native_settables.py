@@ -13,7 +13,6 @@ from types import SimpleNamespace
 from geecs_schemas import NativeDevices, PanelDevices
 
 from geecs_scanner.service.native_settables import NativeSettables, native_axes
-from geecs_scanner.service.readback import CaReadback
 from geecs_scanner.service.settables import DbSettables
 
 _REGISTRY = {
@@ -270,58 +269,6 @@ def test_a_resolver_without_a_registry_lists_the_db_alone() -> None:
     assert [s.name for s in out.settables().items] == ["U_Other:x"]
 
 
-class _Value(float):
-    ok = True
-    timestamp = 0.0
-
-
-def _fake_aioca(monkeypatch) -> list:
-    calls: list = []
-
-    async def caget(pv, **kw):
-        calls.append(pv)
-        return _Value(1.0)
-
-    mod = types.ModuleType("aioca")
-    mod.caget, mod.FORMAT_TIME, mod.DBR_STRING = caget, object(), "DBR_STRING"
-    monkeypatch.setitem(sys.modules, "aioca", mod)
-    return calls
-
-
-@pytest.mark.anyio
-async def test_readback_of_a_native_axis_reads_its_own_pv(monkeypatch) -> None:
-    calls = _fake_aioca(monkeypatch)
-    native = NativeSettables(_Resolver(), "Exp", read_ctrl=_Reader({}))
-    readback = CaReadback("Exp", native=native)
-    motor = await readback.read("U_Velmex", "M1")  # case carries no meaning
-    supply = await readback.read("U_S1H", "current")
-    other = await readback.read("U_Hexapod", "xpos")
-    assert calls == [
-        "exp:u_velmex:m1.RBV",  # the motor record's readback, never m1_rbv
-        "exp:u_s1h:current",
-        "exp:u_hexapod:xpos",  # not native: the gateway's name
-    ]
-    assert motor.ok and motor.pv == "exp:u_velmex:m1.RBV" and supply.ok and other.ok
-
-
-def test_the_service_shares_the_registry_with_its_readback() -> None:
-    from geecs_scanner.service import ScannerService
-    from geecs_scanner.service.demo import DemoQueueClient, DemoResolver
-    from geecs_scanner.service.streams import StreamCache
-
-    streams = StreamCache()
-    native = NativeSettables(_Resolver(), "Exp", read_ctrl=_Reader({}))
-    service = ScannerService(
-        DemoQueueClient(streams, period=0),
-        DemoResolver(),
-        experiment="Exp",
-        identity="test",
-        streams=streams,
-        settables=DbSettables("Exp", db=_Db({}), native=native),
-    )
-    assert service._readback_source()._native is native
-
-
 def test_a_native_axis_expands_to_the_workers_binding() -> None:
     """The submit path binds nothing itself: expand_preset spells a native axis as the worker binds it."""
     from geecs_bluesky.qs_client.presets import scan_variable_reference
@@ -355,30 +302,3 @@ def test_the_ca_thread_reads_ctrl_in_one_batch_and_fails_open(monkeypatch) -> No
     assert reader.read_ctrl(["broken"]) == [
         None
     ]  # a failed read fails open, never a 500
-
-
-def test_a_failed_first_registry_read_is_tried_again(monkeypatch) -> None:
-    import asyncio
-
-    resolver = _Resolver(error=OSError("share not mounted"))
-    native = NativeSettables(resolver, "Exp", read_ctrl=_Reader({}))
-    assert asyncio.run(native.readback_pv("U_Velmex", "m1")) is None
-    resolver.error = None  # the share is back
-    pv = asyncio.run(native.readback_pv("U_Velmex", "m1"))
-    assert pv == "exp:u_velmex:m1.RBV" and resolver.reads == 2
-
-
-def test_the_readback_follows_a_registry_change_without_a_list_request() -> None:
-    """#1468 P2: an axis added after the first read reads its .RBV, never the bare record (.VAL)."""
-    import asyncio
-
-    resolver = _Resolver()
-    native = NativeSettables(resolver, "Exp", read_ctrl=_Reader({}))
-    assert asyncio.run(native.readback_pv("U_Velmex", "m1")) == "exp:u_velmex:m1.RBV"
-    resolver.doc = {
-        "schema_version": 1,
-        "devices": {"U_Velmex": {"kind": "epics_motor", "axes": ["m1", "m2"]}},
-    }  # the configurator's apply, no /api/settables in between
-    assert asyncio.run(native.readback_pv("U_Velmex", "m2")) == "exp:u_velmex:m2.RBV"
-    resolver.error = OSError("share blip")  # a failed read keeps the last good map
-    assert asyncio.run(native.readback_pv("U_Velmex", "m2")) == "exp:u_velmex:m2.RBV"

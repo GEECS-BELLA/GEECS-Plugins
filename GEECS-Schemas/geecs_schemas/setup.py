@@ -409,6 +409,23 @@ def split_step_variable(
     return setpoint, axis
 
 
+def step_role(
+    variable: str, *, axes: Sequence[str], roles: Sequence[Role]
+) -> tuple[Role | None, str | None]:
+    """The role and axis a step's *variable* names, by :func:`split_step_variable` (``None``: no such role).
+
+    An exact role name first; else the one role whose name equals it
+    ignoring case (case only: any other spelling is no role here). The one
+    match the device module writes by and the scanner's readback reads by.
+    """
+    name, axis = split_step_variable(variable, axes=axes, roles=roles)
+    exact = next((r for r in roles if r.name == name), None)
+    if exact is not None:
+        return exact, axis
+    folded = [r for r in roles if r.name.lower() == name.lower()]
+    return (folded[0] if len(folded) == 1 else None), axis
+
+
 def setup_digest(steps: Sequence[tuple[ConcreteSetupStep, str | None]]) -> str:
     """The SHA-256 of a flattened setup: what it will do, nested setups included.
 

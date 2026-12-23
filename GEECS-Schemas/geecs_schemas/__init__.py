@@ -181,6 +181,7 @@ from geecs_schemas.setup import (
     setup_hazards,
     setup_value_matches,
     split_step_variable,
+    step_role,
     step_variable,
 )
 from geecs_schemas.shot_offsets import SHOT_OFFSETS_FILENAME, DeviceOffset, ShotOffsets
@@ -395,6 +396,7 @@ __all__ = [
     "setup_hazards",
     "setup_value_matches",
     "split_step_variable",
+    "step_role",
     "step_variable",
     "WaitStep",
     "DeviceOffset",
