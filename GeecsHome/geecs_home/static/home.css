@@ -44,8 +44,7 @@ body.kit{overflow-x:clip}
 .kit .hosts{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--gap);align-items:start}
 .kit .host h2{font-size:14px;overflow-wrap:anywhere}
 .kit .iocs{list-style:none;margin:0;padding:8px var(--pad);display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:3px 14px;font-size:12.5px}
-.kit .iocs li{display:flex;align-items:baseline;gap:7px;min-width:0}.kit .iocs span:not(.dot){overflow-wrap:anywhere}.kit .iocs small{margin-left:auto;color:var(--slate)}
-.kit [hidden]{display:none}
+.kit .iocs li{display:flex;align-items:baseline;gap:7px;min-width:0}.kit .iocs span:not(.dot){overflow-wrap:anywhere}.kit .iocs a{color:var(--ink)}.kit .iocs small{margin-left:auto;color:var(--slate)}
 .kit td .dot,.kit .att .dot{margin-right:7px}
 @media(max-width:900px){.kit .two{grid-template-columns:minmax(0,1fr)}.kit .jump{max-width:none;flex-basis:100%;order:5}}
 @media(max-width:600px){.kit h1{font-size:25px}.kit .head .row{margin-left:0}}

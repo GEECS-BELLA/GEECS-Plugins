@@ -98,8 +98,10 @@
   // the day too, when it is not today: an old check must not read as this morning's
   const clock = (iso) => { const t = new Date(iso), at = t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); return t.toDateString() === new Date().toDateString() ? at : `${t.toLocaleDateString([], { day: "numeric", month: "short" })} ${at}`; };
   const upOf = (s) => `${s.running} of ${s.wanted} services running`;
-  const SERVICE = { running: "running", restarting: "keeps restarting", stopped: "should be running, and is not", bench: "running, on the bench", unlisted: "running, but no host file lists it", dormant: "off on purpose" };
-  const service = (s) => `<li data-find="${esc(`${s.name} ${s.state}`.toLowerCase())}" title="${esc(`${s.name}: ${SERVICE[s.state] || s.state}${s.since ? `, since ${clock(s.since)}` : ""}${s.behind ? ". The next deploy would restart it" : ""}`)}">${dot(s.kit)}<span>${esc(s.name)}</span>${s.state === "running" ? "" : `<small>${esc(s.state)}</small>`}</li>`;
+  const SERVICE = { running: "running", restarting: "keeps restarting", stopped: "should be running, and is not", bench: "running, on the bench", unlisted: "running, but not from its host file", dormant: "off on purpose" };
+  // an IOC is named after its device: U_S1H runs as u-s1h
+  const pageOf = (ioc) => { const d = state.experiments.flatMap((e) => e.devices.rows || []).find((r) => r.url && r.name.toLowerCase().replaceAll("_", "-") === ioc); return d ? out(d.url, esc(ioc)) : esc(ioc); };
+  const service = (s) => `<li data-find="${esc(`${s.name} ${s.state}`.toLowerCase())}" title="${esc(`${s.name}: ${SERVICE[s.state] || s.state}${s.since ? `, since ${clock(s.since)}` : ""}${s.behind ? ". Has changes waiting for a deploy" : ""}`)}">${dot(s.kit)}<span>${pageOf(s.name)}</span>${s.state === "running" ? "" : `<small>${esc(s.state)}</small>`}</li>`;
   function host(h) {
     const body = h.ok ? `<ul class="iocs">${h.services.map(service).join("")}</ul>` : `<div class="body dim">Not read: ${esc(h.error)}</div>`;
     return `<section class="panel host"><header><h2>${esc(h.host)}</h2>${chip(h.kit, h.ok ? `${h.running} of ${h.wanted}` : "not read")}</header>${body}</section>`;
@@ -107,11 +109,11 @@
   function systems() {
     const s = state.systems;
     if (s.state !== "ok") return head("Systems", "") + `<div class="state" data-state="empty"><div class="t">No IOC status to show</div><div class="m">${esc(s.detail || "")}</div></div>`;
-    const old = s.stale ? `<div class="banner" data-state="stale" role="status">The check that reads the hosts last ran at ${esc(clock(s.checked))}. This is what it saw then.</div>` : "";
+    const old = s.stale ? `<div class="banner" data-state="stale" role="status">The check that reads the hosts last ran at ${esc(clock(s.checked))}. This is what it saw then.</div>` : s.wanted_old ? `<div class="banner" data-state="stale" role="status">The list of what should run was last fetched at ${esc(clock(s.wanted_at))}. Something added since is not checked.</div>` : "";
     const items = s.unread.map((n) => `<li>${dot(s.stale ? "unknown" : "failed")}<b>${esc(n)}</b><span class="dim">not read</span><small>${esc(s.hosts.find((h) => h.host === n).error)}</small></li>`)
-      .concat(s.attention.map((a) => `<li>${dot(a.kit)}<b>${esc(a.name)}</b><span class="dim">${esc(a.state)}</span><small>${esc(a.host)}: ${esc(SERVICE[a.state] || a.state)}${a.since ? `, since ${esc(clock(a.since))}` : ""}</small></li>`));
+      .concat(s.attention.map((a) => `<li>${dot(a.kit)}<b>${pageOf(a.name)}</b><span class="dim">${esc(a.state)}</span><small>${esc(a.host)}: ${esc(SERVICE[a.state] || a.state)}${a.since ? `, since ${esc(clock(a.since))}` : ""}</small></li>`));
     const bad = items.length ? panel("Needs attention", `<ul class="att">${items.join("")}</ul>`, chip(s.worst, items.length)) : "";
-    return head("Systems", `${upOf(s)} on ${plural(s.hosts.length, "host")}. Checked at ${clock(s.checked)}.${s.behind ? ` The next deploy would restart ${s.behind} of them.` : ""}`) + old + bad +
+    return head("Systems", `${upOf(s)} on ${plural(s.hosts.length, "host")}. Checked at ${clock(s.checked)}.${s.behind ? ` ${s.behind} have changes waiting for a deploy.` : ""}${s.behind_unknown ? ` For ${s.behind_unknown} that is not known.` : ""}`) + old + bad +
       '<input id="filter" class="filter" type="search" placeholder="Filter by service or state" aria-label="Filter services">' +
       `<div class="hosts">${s.hosts.map(host).join("")}</div>`;
   }
@@ -170,7 +172,7 @@
     (state.systems.hosts || []).forEach((h) => { all.push([h.host, "host", "#systems"]); h.services.forEach((s) => all.push([s.name, `service on ${h.host}, ${s.state}`, "#systems"])); });
     state.services.forEach((s) => all.push([s.title, "page", s.url]));
     const seen = new Set();
-    const found = all.filter((x) => x[0].toLowerCase().includes(word) && !seen.has(x[0] + x[2]) && seen.add(x[0] + x[2])).slice(0, 8);
+    const found = all.filter((x) => x[0].toLowerCase().includes(word) && !seen.has(x.join()) && seen.add(x.join())).slice(0, 8);
     box.innerHTML = found.map(([t, sub, url]) => { const inner = `${esc(t)} <span class="sub">${esc(sub)}</span>`; return url[0] === "#" ? `<a href="${esc(url)}">${inner}</a>` : out(url, inner); }).join("") || '<span class="dim">Nothing by that name</span>';
     box.hidden = false;
   }

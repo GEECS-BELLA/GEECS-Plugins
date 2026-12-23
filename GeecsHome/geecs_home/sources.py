@@ -182,18 +182,22 @@ class Sources:
                 return {"ok": True} | ioc_status(await asyncio.to_thread(path.read_text, "utf-8"))  # fmt: skip
             except OSError:
                 return {"ok": False, "detail": "the IOC status file is not there"}
-            except _UNREAD:
+            except (*_UNREAD, RecursionError):
                 return {"ok": False, "detail": "the IOC status file could not be read"}
 
         return await self._shared(f"systems {path}", SYSTEMS_TTL_S, read)
 
 
 def ioc_status(text: str) -> Answer:
-    """The status file's ``checked`` (aware) and ``hosts``, every field the page uses checked."""
+    """The status file's ``checked``, ``wanted_at`` and ``hosts``, every field the page uses checked."""
     body = json.loads(text)
-    checked = dt.datetime.fromisoformat(body["checked"])
-    if checked.tzinfo is None:
-        raise ValueError("checked has no time zone")
+
+    def when(stamp: str) -> dt.datetime:
+        if (time := dt.datetime.fromisoformat(stamp)).tzinfo is None:
+            raise ValueError("a time without its zone")
+        return time
+
+    checked, wanted_at = when(body["checked"]), body.get("wanted_at")
     hosts = []
     for host in body["hosts"]:
         services = [
@@ -203,15 +207,21 @@ def ioc_status(text: str) -> Answer:
                 state=str,
                 since=str,
             )  # fmt: skip
-            | {"behind": s["behind"] is True}
+            | {"behind": s["behind"] if s["behind"] is None else s["behind"] is True}
             for s in host["services"]
         ]
         for s in services:
             if s["since"] is not None:
-                dt.datetime.fromisoformat(s["since"])
+                when(s["since"])
         name = _typed({"host": host["host"]}, host=str)["host"]
         hosts.append({"host": name, "ok": host["ok"] is True, "error": str(host["error"] or ""), "services": services})  # fmt: skip
-    return {"checked": checked, "hosts": hosts}
+    # a lone surrogate parses, and would fail the page's answer
+    json.dumps(hosts, ensure_ascii=False).encode()
+    return {
+        "checked": checked,
+        "wanted_at": when(wanted_at) if wanted_at else None,
+        "hosts": hosts,
+    }
 
 
 def device_rows(body: Answer) -> dict[str, Answer]:

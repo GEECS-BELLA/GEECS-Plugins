@@ -283,11 +283,11 @@ def svc(name: str, state: str = "running", behind: bool | None = False) -> dict:
     return {"name": name, "state": state, "since": "2026-12-20T01:02:03+00:00", "behind": behind}  # fmt: skip
 
 
-def systems(tmp_path, *hosts: dict, age: float = 20, dormant: dict | None = None) -> dict:  # fmt: skip
+def systems(tmp_path, *hosts: dict, age: float = 20, dormant: dict | None = None, **more) -> dict:  # fmt: skip
     """The page's systems for one status file, checked ``age`` seconds ago."""
     path = tmp_path / "iocs.json"
     checked = (NOW - dt.timedelta(seconds=age)).isoformat()
-    path.write_text(json.dumps({"checked": checked, "hosts": list(hosts)}))
+    path.write_text(json.dumps({"checked": checked, "hosts": list(hosts)} | more))
     return read_systems(path, dormant)
 
 
@@ -320,7 +320,22 @@ def test_all_running_is_ok_and_a_host_not_read_is_not(tmp_path):
     assert systems(tmp_path, up)["worst"] == "ok"
     got = systems(tmp_path, up, host("two", error="no answer in 25 s"))
     assert (got["worst"], got["unread"], got["hosts"][1]["kit"]) == ("failed", ["two"], "failed")  # fmt: skip
-    assert systems(tmp_path)["worst"] == "unknown"  # no hosts is not all well
+    lost = host("two", svc("cam9"), error="no answer") | {"ok": False}
+    assert (
+        systems(tmp_path, up, lost)["wanted"] == 1
+    )  # nothing counts on a host not read
+
+
+@pytest.mark.parametrize("hosts", [[], [host("one"), host("two")], [host("one", svc("cam1"), svc("cam2", "paused"))]])  # fmt: skip
+def test_nothing_known_or_an_unknown_word_is_not_all_well(tmp_path, hosts):
+    assert systems(tmp_path, *hosts)["worst"] == "unknown"
+
+
+def test_an_old_list_of_what_should_run_is_not_all_well(tmp_path):
+    ago = {h: (NOW - dt.timedelta(hours=h)).isoformat() for h in (0.5, 2)}
+    recent, old = (systems(tmp_path, host("one", svc("cam1")), wanted_at=ago[h]) for h in (0.5, 2))  # fmt: skip
+    assert (recent["worst"], recent["wanted_old"]) == ("ok", False)
+    assert (old["worst"], old["wanted_old"]) == ("unknown", True)
 
 
 @pytest.mark.parametrize("age", [301, -301])
@@ -351,6 +366,9 @@ HOSTS = [host("one", svc("cam1"))]
         json.dumps({"checked": NOW.isoformat(), "hosts": [host("one", svc("cam1") | {"state": ["up"]})]}),
         json.dumps({"checked": NOW.isoformat(), "hosts": [host("one", svc("cam1") | {"since": "soon"})]}),
         json.dumps({"checked": NOW.isoformat(), "hosts": [{"host": "one"}]}),
+        json.dumps({"checked": NOW.isoformat(), "hosts": [host("\ud800")]}),
+        json.dumps({"checked": NOW.isoformat(), "wanted_at": "today", "hosts": HOSTS}),
+        "[" * 200000,
     ],
 )  # fmt: skip
 def test_a_status_that_cannot_be_read_is_said_so(tmp_path, text):

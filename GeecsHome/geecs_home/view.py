@@ -112,6 +112,8 @@ def experiment_view(site: Site, exp: Experiment, run: Optional[Answer], devices:
 
 #: A status older than this says what was, not what is.
 STALE_S = 300
+#: The same for the list of what should run, which changes by the day.
+WANTED_STALE_S = 3600
 #: A service's state in the status file, as a colour; a word not here is unknown.
 _SERVICE_KIT = {"running": "ok", "restarting": "degraded", "stopped": "failed", "bench": "queued", "unlisted": "degraded", "dormant": "queued"}  # fmt: skip
 
@@ -121,7 +123,8 @@ def systems_view(site: Site, answer: Optional[Answer], now: dt.datetime) -> dict
 
     A stopped service named after a dormant device (``U_Box``: ``u-box``) is
     off on purpose. Nothing is ``ok`` in a status that is old, nor on a host
-    that was not read; neither counts as running.
+    that was not read. The whole is ``ok`` only when every service's state is a
+    known one and the list of what should run is recent (``wanted_old``).
     """
     if answer is None:
         return {"state": "none"}
@@ -129,26 +132,31 @@ def systems_view(site: Site, answer: Optional[Answer], now: dt.datetime) -> dict
         return {"state": "unread", "detail": answer["detail"]}
     asleep = {n.lower().replace("_", "-") for e in site.experiments for n in e.dormant}
     stale = not -STALE_S <= (now - answer["checked"]).total_seconds() <= STALE_S
-    hosts, bad, running, wanted = [], [], 0, 0
+    listed_at = answer["wanted_at"]
+    wanted_old = listed_at is not None and (now - listed_at).total_seconds() > WANTED_STALE_S  # fmt: skip
+    hosts, bad, unsure, running, wanted = [], [], [], 0, 0
     for host in answer["hosts"]:
         services = []
-        for s in host["services"]:
+        for s in host["services"] if host["ok"] else []:
             word = "dormant" if s["state"] == "stopped" and s["name"] in asleep else s["state"]  # fmt: skip
             kit = "unknown" if stale else _SERVICE_KIT.get(word, "unknown")
             services.append(s | {"state": word, "kit": kit})
             if kit in ("failed", "degraded"):
                 bad.append(s | {"state": word, "kit": kit, "host": host["host"]})
+            elif kit == "unknown":
+                unsure.append(s)
         listed = [s for s in services if s["state"] in ("running", "restarting", "stopped")]  # fmt: skip
-        up = sum(s["state"] == "running" for s in listed)
+        live = sum(s["state"] == "running" for s in listed)
         if not host["ok"]:
             kit = "unknown" if stale else "failed"
         else:
             kit = _worst([s["kit"] for s in services]) if services else "queued"
-        running, wanted = running + up, wanted + len(listed)
-        hosts.append({"host": host["host"], "ok": host["ok"], "error": host["error"], "kit": kit, "running": up, "wanted": len(listed), "services": services})  # fmt: skip
+        running, wanted = running + live, wanted + len(listed)
+        hosts.append({"host": host["host"], "ok": host["ok"], "error": host["error"], "kit": kit, "running": live, "wanted": len(listed), "services": services})  # fmt: skip
     unread = [h["host"] for h in hosts if not h["ok"]]
     bad.sort(key=lambda s: (_RANK[s["kit"]], s["host"], s["name"]))
-    worst = (
-        "unknown" if stale or not hosts else "failed" if unread else _verdict(bad, [])
-    )
-    return {"state": "ok", "checked": answer["checked"].isoformat(), "stale": stale, "hosts": hosts, "attention": bad, "unread": unread, "worst": worst, "running": running, "wanted": wanted, "behind": sum(s["behind"] for h in hosts for s in h["services"])}  # fmt: skip
+    worst = "unknown" if stale else "failed" if unread else _verdict(bad, unsure)
+    if worst == "ok" and (wanted_old or not wanted):
+        worst = "unknown"
+    up = [s for h in hosts for s in h["services"] if s["state"] == "running"]
+    return {"state": "ok", "checked": answer["checked"].isoformat(), "stale": stale, "hosts": hosts, "attention": bad, "unread": unread, "worst": worst, "running": running, "wanted": wanted, "wanted_old": wanted_old, "wanted_at": listed_at and listed_at.isoformat(), "behind": sum(s["behind"] is True for s in up), "behind_unknown": sum(s["behind"] is None for s in up)}  # fmt: skip

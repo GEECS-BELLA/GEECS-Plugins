@@ -33,11 +33,12 @@ box (BELLA's is the IOC status script in its private facility repo).
 | Field | What |
 |---|---|
 | `checked` | when, ISO 8601 with a time zone; over 5 minutes old, the page says so and calls nothing well |
+| `wanted_at` | when the list of what should run was last fetched, or null when the check does not know; over an hour old, the page says so |
 | `hosts[].host`, `.ok`, `.error` | its name; whether it was read; if not, why |
 | `hosts[].services[].name` | the container or IOC; a stopped one named after a dormant device (`U_Old_Box`: `u-old-box`) is not a fault |
-| `.state` | `running`, `restarting`, `stopped` (listed, not running), `bench`, `unlisted` (running, not listed) |
+| `.state` | `running`, `restarting`, `stopped` (listed, not running), `bench`, `unlisted` (running, not from its host file); any other word is not known, and never well |
 | `.since` | since when, ISO 8601, or null |
-| `.behind` | true when the next deploy would restart it; null when not known |
+| `.behind` | true when it has changes waiting for a deploy; null when not known |
 
 Other fields are ignored.
 
