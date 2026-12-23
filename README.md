@@ -215,7 +215,7 @@ poetry run mkdocs serve # the documentation site, locally (root env)
   shared host bootstrap, and each service keeps its recipe in its package.
 - **Not packages:** `scripts/` (check, commit and audit tools), `tests/`
   (repo-wide contract tests), `Planning/` (live design notes, deleted when
-  the work lands). `extras/` is unmaintained legacy material; do not build on it.
+  the work lands).
 - **Issues:** [GitHub issues](https://github.com/GEECS-BELLA/GEECS-Plugins/issues).
 
 ## License
