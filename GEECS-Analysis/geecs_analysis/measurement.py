@@ -76,7 +76,7 @@ class Measurement:
     ``extras`` are named auxiliary frames a measure produces beside its main
     frame (the FROG retrieval's temporal and spectral lineouts). They are
     neither drawn nor averaged; a scan host may persist them per shot as the
-    measure's registered ``sidecar`` table.
+    measure's registered ``analysis_tables``.
 
     ``layout`` names the per-shot figure that draws this measurement
     (:mod:`geecs_analysis.render.layouts`); ``None`` is the standard draw,

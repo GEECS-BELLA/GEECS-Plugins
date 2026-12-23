@@ -5,11 +5,9 @@ the suite (a run against its committed golden tree, a pooled run against the
 serial one), so none drifts when a product kind or a tolerance changes. HDF5
 payloads and tab-separated scalar tables are decoded and compared; every
 other file (the PNG figures) counts by presence only, because figures are the
-operator's review, not a pin. The files a run adds inside the scan folder
-itself (a measure's sibling outputs) are no figures: the magspec
-``-interpSpec`` spectra are decoded and compared like the analysis tree's
-tables, the ``-interp`` 16-bit images as their pixels (the core's own
-reader; integer arrays are always compared exactly).
+operator's review, not a pin. A 16-bit PNG is no figure but a measure's
+analysis image (the magspec ``-interp``): it is compared as its pixels (the
+core's own reader; integer arrays are always compared exactly).
 
 Exact is the default. A golden generated on one platform and checked on
 another sees float drift (BLAS/SIMD summation order, scipy builds): a
@@ -28,11 +26,10 @@ analyzers' outputs, captured before those analyzers were deleted (#1039).
 
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import h5py
 import numpy as np
@@ -49,11 +46,19 @@ AVERAGE_MARKER = "_average_processed"
 WIDTH_COLUMN_SUFFIXES = ("_rms", "_fwhm")
 
 
+def _is_png16(path: Path) -> bool:
+    """Whether *path* is a PNG of 16 bits a sample (its header's depth byte)."""
+    with path.open("rb") as handle:
+        head = handle.read(25)
+    return head[:8] == b"\x89PNG\r\n\x1a\n" and head[24:] == b"\x10"
+
+
 def snapshot_analysis_tree(analysis: Path) -> dict[str, tuple]:
     """Decode every file under an ``analysis/`` folder, keyed by relative path.
 
     Entries are ``("h5", dataset, array, dtype)``, ``("table", DataFrame)`` for
-    ``.txt`` files, or ``("file", size)`` for anything else. A run's record
+    ``.txt`` files, ``("h5", "pixels", array, dtype)`` for a 16-bit PNG, or
+    ``("file", size)`` for anything else. A run's record
     is not an output to compare (it holds the time and the commits).
     """
     files: dict[str, tuple] = {}
@@ -67,38 +72,11 @@ def snapshot_analysis_tree(analysis: Path) -> dict[str, tuple]:
                 files[name] = ("h5", key, handle[key][:], handle[key].dtype)
         elif path.suffix == ".txt":
             files[name] = ("table", pd.read_csv(path, sep="\t"))
-        else:
-            files[name] = ("file", path.stat().st_size)
-    return files
-
-
-def snapshot_scan_products(scan: Path, inputs: Iterable[str]) -> dict[str, tuple]:
-    """Decode every file a run added inside a ``scans/ScanNNN`` folder.
-
-    Keyed by path relative to the scan folder's parent (``ScanNNN/...``, so
-    the keys never collide with an analysis tree's). A ``.tsv`` / ``.txt``
-    is ``("table", DataFrame)``, a PNG its decoded pixels
-    ``("h5", "pixels", array, dtype)`` (a data product, never a figure:
-    ``read_imaq_png_image`` keeps the 16-bit depth), anything else
-    ``("bytes", sha256 hex)``. ``inputs`` names the top-level entries that
-    were there before the run (the copied device folder, the ScanInfo ini)
-    and are skipped.
-    """
-    scan = Path(scan)
-    skipped = set(inputs)
-    files: dict[str, tuple] = {}
-    for path in sorted(scan.rglob("*")):
-        relative = path.relative_to(scan)
-        if not path.is_file() or relative.parts[0] in skipped:
-            continue
-        name = path.relative_to(scan.parent).as_posix()
-        if path.suffix in {".tsv", ".txt"}:
-            files[name] = ("table", pd.read_csv(path, sep="\t"))
-        elif path.suffix.lower() == ".png":
+        elif _is_png16(path):
             pixels = read_imaq_png_image(path)
             files[name] = ("h5", "pixels", pixels, pixels.dtype)
         else:
-            files[name] = ("bytes", hashlib.sha256(path.read_bytes()).hexdigest())
+            files[name] = ("file", path.stat().st_size)
     return files
 
 
@@ -135,7 +113,7 @@ def _close(expected: np.ndarray, actual: np.ndarray, rtol: float) -> tuple[bool,
     return relative <= rtol, relative
 
 
-def compare_snapshots(  # noqa: C901, PLR0912
+def compare_snapshots(  # noqa: C901
     legacy: dict[str, tuple],
     core: dict[str, tuple],
     *,
@@ -163,9 +141,8 @@ def compare_snapshots(  # noqa: C901, PLR0912
     scale (``_close``; the pooled-vs-serial pins keep the default 0, they
     run on one machine). Every array or column difference reports the max
     relative delta seen, so the margin is visible; an integer array (a
-    16-bit image product) is exact regardless. Scan-folder products
-    (``snapshot_scan_products``) follow the same rules by kind; raw bytes
-    must be identical; other files are compared by presence only.
+    16-bit image product) is exact regardless. Other files are compared by
+    presence only.
     """
     problems = []
     for name in sorted(set(legacy) - set(core)):
@@ -196,9 +173,6 @@ def compare_snapshots(  # noqa: C901, PLR0912
                     f"{name}: arrays differ (max |delta| = {gap:.3g}, "
                     f"relative {relative:.3g} > rtol {rtol:.3g})"
                 )
-        elif expected[0] == "bytes":
-            if expected[1] != actual[1]:
-                problems.append(f"{name}: bytes differ")
         elif expected[0] == "table":
             old_table, new_table = expected[1], actual[1]
             if nonuniform_axis:
@@ -278,8 +252,7 @@ def write_golden(
 
     HDF5 payloads keep their dtype in the ``.npz``; a table's numeric
     columns go there too (so a float survives bit for bit, where a text
-    round trip may not) and its other columns into the manifest; a
-    scan-folder product keeps its digest; any other file keeps only its
+    round trip may not) and its other columns into the manifest; any other file keeps only its
     name, as the comparison counts it by presence alone.
     """
     folder = Path(folder)
@@ -321,8 +294,6 @@ def write_golden(
                         }
                     )
             manifest[name] = {"kind": kind, "columns": columns}
-        elif kind == "bytes":
-            manifest[name] = {"kind": kind, "sha256": entry[1]}
         else:
             manifest[name] = {"kind": "file"}
     payload = {"files": manifest, "extra": extra or {}}
@@ -352,8 +323,6 @@ def read_golden(folder: Path) -> Golden:
                 else:
                     columns[column["name"]] = column["values"]
             files[name] = ("table", pd.DataFrame(columns))
-        elif kind == "bytes":
-            files[name] = ("bytes", entry["sha256"])
         else:
             files[name] = ("file", None)
     return Golden(files, dict(payload.get("extra", {})))

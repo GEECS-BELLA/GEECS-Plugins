@@ -1570,7 +1570,7 @@ How the recipe runs over a scan.
 |---|---|---|---|---|
 | `priority` | `int` | no | 100 | Run order within a group: lower runs first. 100 is the background default. |
 | `average_frames_first` | `bool` | no | False | Average each bin's frames before processing and measure once per bin, for metrics that are not linear in the image; default measures every frame. |
-| `save` | `bool` | no | True | Write per-shot / per-bin products and the summary figures into the analysis tree. S-file scalar columns are written regardless. |
+| `save` | `bool` | no | True | Write the averages, the bins' data and figures, the summary figures, and a measure's per-shot images and shot store into the analysis tree. The s-file's scalar columns and a measure's per-shot tables are written regardless. |
 | `workers` | `int` | no | 1 | Worker processes a scan run may use to read and measure frames in parallel; 1 (the default) runs in the calling process. The host caps it at its own limit and runs small scans serially; the outputs are identical either way. |
 
 ### FigureStyle

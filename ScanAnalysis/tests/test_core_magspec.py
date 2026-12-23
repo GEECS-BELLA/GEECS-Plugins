@@ -21,12 +21,11 @@ from scan_analysis.config import create_scan_analyzer
 from scan_analysis.core_analyzer import CoreScanAnalyzer
 from scan_analysis.core_inputs import load_table
 from scan_analysis.core_scan import shot_metadata
-from scan_analysis.core_sink import write_sibling_outputs
+from scan_analysis.core_source import output_references
 from scan_analysis.route_compare import (
     GOLDEN_RTOL,
     compare_snapshots,
     snapshot_analysis_tree,
-    snapshot_scan_products,
 )
 
 #: The column the legacy analyzer hardcoded; the recipe names it.
@@ -235,9 +234,11 @@ def run(monkeypatch, base_dir: Path, document, *, workers=1, **scan) -> Path:
 
 
 def snapshot(scan: Path) -> dict[str, tuple]:
-    tree = snapshot_analysis_tree(scan.parent.parent / "analysis")
-    tree.update(snapshot_scan_products(scan, {DEVICE, f"ScanInfo{scan.name}.ini"}))
-    return tree
+    """The analysis tree; the run added nothing to the scan folder."""
+    acquired = {DEVICE, f"ScanInfo{scan.name}.ini"}
+    assert {path.name for path in scan.iterdir()} == acquired
+    assert {path.suffix for path in (scan / DEVICE).iterdir()} == {".png"}
+    return snapshot_analysis_tree(scan.parent.parent / "analysis")
 
 
 def test_a_converted_magspec_recipe_builds_on_the_core(configs):
@@ -262,12 +263,13 @@ def test_the_core_route_writes_the_golden_tree_byte_for_byte(
     assert (
         compare_snapshots(expected.files, new, average_ulps=0, rtol=GOLDEN_RTOL) == []
     )
-    for suffix, tail in (("-interp", ".png"), ("-interpSpec", ".tsv")):
+    for suffix, tail in (("-interp", ".png"), ("-interpSpec", ".txt")):
         written = sorted(n for n in new if f"/{DEVICE}{suffix}/" in n)
         assert written == [
-            f"Scan002/{DEVICE}{suffix}/Scan002_{DEVICE}_{shot:03d}{tail}"
+            f"Scan002/{DEVICE}{suffix}/Scan002_{DEVICE}{suffix}_{shot:03d}{tail}"
             for shot in range(1, SHOTS + 1)
-        ], "the sibling outputs are written whatever save says"
+            if save or tail == ".txt"
+        ], "the image follows save; the table is written whatever it says"
     assert any(name.endswith(".h5") for name in new) is save
     rows = pd.read_csv(core.parent.parent / "analysis" / "s2.txt", sep="\t")
     peaks = rows[f"{DEVICE}_peak_energy_MeV"]
@@ -289,7 +291,7 @@ def test_a_pooled_run_writes_the_identical_tree(tmp_path, monkeypatch, configs, 
 PER_BIN = dict(bins=[1, 1, 2, 2, 3, 4])  # bin 4: one shot, still a bin
 
 
-def test_per_bin_runs_write_no_sibling_outputs(tmp_path, monkeypatch, golden):
+def test_per_bin_runs_write_no_per_shot_products(tmp_path, monkeypatch, golden):
     """The legacy per-bin path had no file to name them by; the core writes none."""
     core = run(
         monkeypatch,
@@ -377,7 +379,7 @@ def test_shot_metadata_keeps_the_recipes_name_whatever_the_columns_alias(
 def test_a_stitcher_reads_the_core_written_spectra_on_a_timestamp_named_scan(
     tmp_path, monkeypatch, configs, caplog
 ):
-    """The chain: raw-stem ``-interpSpec`` files join a stitcher by timestamp, every shot."""
+    """The chain: both cameras' ``-interpSpec`` tables join a stitcher, every shot."""
     from geecs_data_utils.native_files import native_file_name
 
     root = tmp_path / "share"
@@ -407,11 +409,10 @@ def test_a_stitcher_reads_the_core_written_spectra_on_a_timestamp_named_scan(
             "device": DEVICE,
             "input": {
                 "kind": "line",
-                "folder": f"{DEVICE}-interpSpec",
-                "file_tail": ".tsv",
+                "folder": f"analysis:{DEVICE}-interpSpec",
                 "loading": {"data_type": "tsv"},
                 "label": "x vs y",
-                "siblings": ["TestCam2-interpSpec"],
+                "siblings": ["analysis:TestCam2-interpSpec"],
             },
             "measure": {"kind": "line"},
             "scan": {"save": False},
@@ -421,7 +422,9 @@ def test_a_stitcher_reads_the_core_written_spectra_on_a_timestamp_named_scan(
     )
     with caplog.at_level(logging.WARNING):
         _run_core(stitcher)
-    assert "No file found" not in caplog.text, "both cameras' spectra join every shot"
+    assert "no file or frame" not in caplog.text, (
+        "both cameras' spectra join every shot"
+    )
     assert "stitching without" not in caplog.text
     stitched = pd.read_csv(sfile, sep="\t")
     assert stitched[f"{DEVICE}_integrated_intensity"].notna().all()
@@ -431,19 +434,20 @@ def test_a_stitcher_reads_the_core_written_spectra_on_a_timestamp_named_scan(
 def test_stack_frames_name_their_outputs_by_the_announced_shot(
     tmp_path, monkeypatch, configs
 ):
-    """A scan-mode stack's -interpSpec files map back to their own rows.
+    """A scan-mode stack's outputs map back to their own rows.
 
     The rows' announced shots run one ahead of ``Shotnumber`` (a rewind
-    replayed a shot under the next number); data-utils maps shot-number
-    names through that column, so the files carry it.
+    replayed a shot under the next number), so the ``-interpSpec`` tables
+    carry the announced number; the ``-interp`` images are one stack, joined
+    by the camera's stamps.
     """
     import h5py
     from geecs_data_utils.io.scan_stack import (
         FRAMES_DATASET,
         LABVIEW_EPOCH_OFFSET,
         TIMESTAMPS_DATASET,
+        read_shot,
     )
-    from geecs_data_utils.shot_files import map_shot_files
 
     root = tmp_path / "share"
     scan = ScanPaths.get_scan_folder_path(tag=TAG, base_directory=root)
@@ -471,11 +475,20 @@ def test_stack_frames_name_their_outputs_by_the_announced_shot(
         update={"input": document.input.model_copy(update={"format": "device_hdf5"})}
     )
     _run_core(document)
-    spectra = scan / f"{DEVICE}-interpSpec"
-    mapped = map_shot_files(spectra, rows, device=DEVICE, file_tail=".tsv")
+    mapped = output_references(f"analysis:{DEVICE}-interpSpec", scan, rows)
     assert {shot: path.name for shot, path in mapped.items()} == {
-        shot: f"Scan002_{DEVICE}_{shot + 1:03d}.tsv" for shot in shots
+        shot: f"Scan002_{DEVICE}-interpSpec_{shot + 1:03d}.txt" for shot in shots
     }
+    images = output_references(f"analysis:{DEVICE}-interp", scan, rows)
+    assert {shot: ref.shot_index for shot, ref in images.items()} == {1: 0, 2: 1, 3: 2}
+    for shot, ref in images.items():
+        image = read_shot(ref)
+        spectrum = np.loadtxt(mapped[shot], skiprows=1)[:, 1]
+        # aC/MeV (fC/MeV x 1000), truncated; the table is its row sum in pC/MeV.
+        assert image.dtype == np.uint16 and image.max() > 0
+        whole = image.max(axis=0) < 65535  # a column the 16 bits did not clip
+        gap = (spectrum - image.sum(axis=0) / 1e6)[whole]
+        assert (gap > -1e-9).all() and (gap < image.shape[0] / 1e6).all() and gap.size
 
 
 def _run_core(document) -> None:
@@ -486,50 +499,7 @@ def _run_core(document) -> None:
         analyzer.cleanup()
 
 
-def test_the_writer_never_creates_a_scan_folder(tmp_path, configs):
-    from geecs_analysis.measures.magspec import SIBLING_OUTPUTS
-
-    from geecs_analysis.measurement import Measurement
-    from geecs_data_utils.frames import Axis, Frame
-
-    energy = Axis(np.linspace(10.0, 20.0, 5), unit="MeV", label="Energy")
-    measurement = Measurement(
-        scalars={},
-        frame=Frame(np.ones((3, 5)), (Axis(np.arange(3.0), unit="px"), energy)),
-        extras={
-            "spectrum": Frame(
-                np.ones(5), (energy,), unit="pC/MeV", label="Charge Density"
-            )
-        },
-    )
-    missing = tmp_path / "scans" / "Scan009" / DEVICE / "Scan009_TestCam_001.png"
-    with pytest.raises(FileNotFoundError, match="refusing to create"):
-        write_sibling_outputs(measurement, SIBLING_OUTPUTS, missing, 1, DEVICE)
-    assert not (tmp_path / "scans").exists()
-    scan = tmp_path / "scans" / "Scan008"
-    scan.mkdir(parents=True)  # the scan exists; its device folder need not
-    written = write_sibling_outputs(
-        measurement,
-        SIBLING_OUTPUTS,
-        scan / DEVICE / "Scan008_TestCam_001.png",
-        1,
-        DEVICE,
-    )
-    assert [p.relative_to(scan).as_posix() for p in written] == [
-        f"{DEVICE}-interp/Scan008_TestCam_001.png",
-        f"{DEVICE}-interpSpec/Scan008_TestCam_001.tsv",
-    ]
-    assert (
-        written[1].read_text().splitlines()[0]
-        == "Energy [MeV]\tCharge Density [pC/MeV]"
-    )
-    assert sorted(p.name for p in scan.iterdir()) == [
-        f"{DEVICE}-interp",
-        f"{DEVICE}-interpSpec",
-    ]
-
-
-def test_a_sibling_write_failure_keeps_the_runs_scalars(
+def test_a_table_write_failure_keeps_the_runs_scalars(
     tmp_path, monkeypatch, configs, caplog
 ):
     """The legacy analyzer logged a failed save and went on; so does the core route."""
@@ -537,7 +507,9 @@ def test_a_sibling_write_failure_keeps_the_runs_scalars(
 
     def blocked(base_dir, **kwargs):
         scan = original(base_dir, **kwargs)
-        (scan / f"{DEVICE}-interp").write_text("a file where the folder goes")
+        analysis = scan.parent.parent / "analysis" / scan.name
+        analysis.mkdir()
+        (analysis / f"{DEVICE}-interpSpec").write_text("a file where the folder goes")
         return scan
 
     monkeypatch.setattr(sys.modules[__name__], "build_scan", blocked)
@@ -545,7 +517,7 @@ def test_a_sibling_write_failure_keeps_the_runs_scalars(
         scan = run(monkeypatch, tmp_path, diagnostic(configs))
     rows = pd.read_csv(scan.parent.parent / "analysis" / "s2.txt", sep="\t")
     assert rows[f"{DEVICE}_peak_energy_MeV"].notna().all()
-    assert caplog.text.count("sibling outputs not written") == SHOTS
+    assert caplog.text.count("analysis table -interpSpec not written") == SHOTS
 
 
 def test_table_inputs_resolve_against_the_configs_root(tmp_path, monkeypatch, configs):
