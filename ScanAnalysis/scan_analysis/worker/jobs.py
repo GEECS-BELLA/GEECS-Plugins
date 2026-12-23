@@ -3,7 +3,7 @@
 A job is a request — *run group G over day D (or some of its scans), and
 redo finished tasks or not* — expanded into the task queue's worklist
 (:func:`scan_analysis.task_queue.build_worklist`) when it starts, and run
-one task at a time through :func:`~scan_analysis.task_queue.run_task`,
+task by task through :func:`~scan_analysis.task_queue.run_task`,
 which claims the task, writes its status record
 (``scans/ScanNNN/analysis_status/<analyzer>.yaml``) and runs the analyzer.
 So a finished task is skipped by the next job unless it asks to redo, two
@@ -13,6 +13,11 @@ workers never run one task twice, and every other reader of those records
 Jobs run in submission order on one thread; a cancel takes effect between
 tasks (an analyzer already running finishes).  The job list lives in memory
 — the status records on the share are the durable result.
+
+A job's tasks run one after another on that thread, or, with
+``tasks_at_once`` above 1, each in a process of its own beside others
+(:mod:`scan_analysis.worker.processes` has the rule for what may run
+together).
 
 A **watch** (:class:`WatchSpec`, :meth:`Worker.watch`) is the automatic-analysis
 runner on this queue: every few seconds it plans its group (the ticked
@@ -39,23 +44,29 @@ import itertools
 import logging
 import queue
 import re
+import signal
 import threading
 import time
 from dataclasses import dataclass, field
 from datetime import date
+from multiprocessing.connection import wait
 from pathlib import Path
 from typing import Callable, Optional
 
 from geecs_data_utils import ScanPaths, ScanTag
 from geecs_data_utils.data.sfile import scan_is_settled
 
+from scan_analysis.core_workers import host_worker_cap
 from scan_analysis.task_queue import (
     analyzer_task_id,
     build_worklist,
+    claim_owner,
     load_analyzers_from_config,
     read_statuses,
     run_task,
+    settle_task,
 )
+from scan_analysis.worker.processes import END_SECONDS, Task, end_tasks, next_task
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +82,13 @@ __all__ = [
 
 #: How often a watch looks for newly closed scans (seconds).
 WATCH_POLL_SECONDS = 5.0
+
+#: How often a job running tasks in processes looks for a cancel or a stop (seconds).
+TASK_POLL_SECONDS = 0.5
+
+#: How long a task ended by SIGTERM waits for the worker's own stop (seconds):
+#: systemd can signal both at once, and the worker's comes through its server.
+STOP_NOTICE_SECONDS = 5.0
 
 #: Job states.  ``queued`` → ``running`` → ``done`` | ``cancelled`` | ``failed``
 #: (``failed`` is the job itself — an unknown group, a missing day — never a task).
@@ -262,6 +280,12 @@ class Job:
         return body
 
 
+def _cancel_queued(job: Job) -> None:
+    for record in job.tasks:
+        if record.state == "queued":
+            record.state = "cancelled"
+
+
 #: ``loader(group, config_dir=...) -> [analyzer]`` — the task queue's own loader by default.
 AnalyzerLoader = Callable[..., list]
 #: ``runner(priority, tag, analyzer, base_directory=...) -> state | None`` — ``run_task`` by default.
@@ -282,6 +306,10 @@ class Worker:
         The data root; default the configured one (``config.ini``).
     loader, runner : callable, optional
         Seams for tests: how a group becomes analyzers, how one task runs.
+    tasks_at_once : int, optional
+        How many of a job's tasks may run side by side, each in its own
+        process, within the host's worker cap. 1 (the default) runs them one
+        after another in this process.
     """
 
     def __init__(
@@ -292,7 +320,11 @@ class Worker:
         base_directory: Optional[Path] = None,
         loader: AnalyzerLoader = load_analyzers_from_config,
         runner: TaskRunner = run_task,
+        tasks_at_once: int = 1,
     ) -> None:
+        if tasks_at_once < 1:
+            raise ValueError(f"tasks_at_once must be 1 or more, not {tasks_at_once}")
+        self.tasks_at_once = tasks_at_once
         self.config_dir = Path(config_dir)
         self.default_experiment = default_experiment
         self.base_directory = base_directory
@@ -304,6 +336,8 @@ class Worker:
         self._ids = itertools.count(1)
         self._thread: Optional[threading.Thread] = None
         self._stopping = False
+        #: set once a stop has waited long enough: the tasks' processes are ended
+        self._ending = False
         self._watch: Optional[Watch] = None
         self._watch_wake = threading.Event()
         self._watch_thread: Optional[threading.Thread] = None
@@ -315,14 +349,19 @@ class Worker:
     def start(self) -> None:
         """Start the job thread (idempotent)."""
         if self._thread is None or not self._thread.is_alive():
-            self._stopping = False
+            self._stopping = self._ending = False
             self._thread = threading.Thread(
                 target=self._loop, name="analysis-worker", daemon=True
             )
             self._thread.start()
 
     def stop(self, timeout: Optional[float] = None) -> None:
-        """Stop the watch, cancel every job and stop the thread after the running task."""
+        """Stop the watch, cancel every job and stop the thread after the running tasks.
+
+        A task longer than *timeout* is abandoned on this process's thread;
+        one in a process of its own is ended and its record put back to
+        ``queued``.
+        """
         self.unwatch()
         self._stopping = True
         with self._lock:
@@ -332,6 +371,10 @@ class Worker:
         self._queue.put(None)
         if self._thread is not None:
             self._thread.join(timeout)
+            if self.tasks_at_once > 1 and self._thread.is_alive():
+                self._ending = True
+                # a data share that hangs must not hold the stop for good
+                self._thread.join(2 * END_SECONDS)
 
     # ------------------------------------------------------------ requests
 
@@ -523,11 +566,18 @@ class Worker:
         job.state = "running"
         job.started = time.time()
         work = self._expand(job)
+        if self.tasks_at_once > 1:
+            self._run_side_by_side(job, work)
+        else:
+            self._run_in_turn(job, work)
+        job.state = "cancelled" if job.cancel_requested else "done"
+        job.finished = time.time()
+
+    def _run_in_turn(self, job: Job, work: list[tuple]) -> None:
+        """The job's tasks one after another, on this thread."""
         for (priority, tag, analyzer), record in zip(work, job.tasks):
             if job.cancel_requested:
-                for rest in job.tasks:
-                    if rest.state == "queued":
-                        rest.state = "cancelled"
+                _cancel_queued(job)
                 break
             record.state = "running"
             began = time.monotonic()
@@ -539,13 +589,84 @@ class Worker:
             except Exception as exc:
                 logger.exception("task Scan%03d %s raised", tag.number, record.analyzer)
                 state, record.error = "failed", f"{type(exc).__name__}: {exc}"
-            record.seconds = round(time.monotonic() - began, 1)
-            record.state = state or "skipped"
-            if record.state == "failed" and record.error is None:
-                record.error = self._recorded_error(tag, record.analyzer)
+            self._ended(record, tag, state, began)
             release_memory()
-        job.state = "cancelled" if job.cancel_requested else "done"
-        job.finished = time.time()
+
+    def _run_side_by_side(self, job: Job, work: list[tuple]) -> None:
+        """The job's tasks in processes, as many at once as the start rule lets."""
+        cap = host_worker_cap()
+        waiting = [Task(*item, record, cap) for item, record in zip(work, job.tasks)]
+        running: list[Task] = []
+        try:
+            while waiting or running:
+                if job.cancel_requested:
+                    _cancel_queued(job)
+                    waiting.clear()
+                if self._ending:
+                    break
+                while task := next_task(
+                    waiting, running, slots=self.tasks_at_once, cap=cap
+                ):
+                    waiting.remove(task)
+                    running.append(task)
+                    task.record.state = "running"
+                    task.start(self._runner, self.base_directory)
+                started = [t.process.sentinel for t in running if t.process.pid]
+                wait(started, TASK_POLL_SECONDS)
+                for task in [t for t in running if not t.process.is_alive()]:
+                    running.remove(task)
+                    self._collect(task)
+        finally:  # a stop, or this loop's own failure: no process outlives it
+            end_tasks(running)
+            for task in running:
+                self._collect(task, ended=True)
+
+    def _collect(self, task: Task, *, ended: bool = False) -> None:
+        """An ended process's outcome into its record (``ended``: by a stop)."""
+        answer = task.result()
+        if answer is None:
+            ended = ended or self._ended_with_the_worker(task)
+            # the process left its status record unwritten: write it here
+            answer = ("cancelled", None) if ended else ("failed", task.death())
+            name = task.record.analyzer
+            logger.warning(
+                "Scan%03d %s: %s", task.tag.number, name, answer[1] or "ended"
+            )
+            folder = ScanPaths.get_scan_folder_path(
+                tag=task.tag, base_directory=self.base_directory
+            )
+            try:
+                stood = settle_task(
+                    folder,
+                    name,
+                    priority=task.priority,
+                    owner=claim_owner(task.process.pid),
+                    state="queued" if ended else "failed",
+                    error=answer[1],
+                )
+                answer = (stood, None) if stood else answer
+            except OSError:
+                logger.exception("Scan%03d %s: not recorded", task.tag.number, name)
+        state, task.record.error = answer
+        self._ended(task.record, task.tag, state, task.began)
+
+    def _ended_with_the_worker(self, task: Task) -> bool:
+        """Whether SIGTERM ended the task as part of the worker's own stop."""
+        if task.process.exitcode not in (-signal.SIGTERM, 128 + signal.SIGTERM):
+            return False
+        deadline = time.monotonic() + STOP_NOTICE_SECONDS
+        while not self._stopping and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return self._stopping
+
+    def _ended(
+        self, record: TaskRecord, tag: ScanTag, state: Optional[str], began: float
+    ) -> None:
+        """Close a task's record with how it ended."""
+        record.seconds = round(time.monotonic() - began, 1)
+        if state == "failed" and record.error is None:
+            record.error = self._recorded_error(tag, record.analyzer)
+        record.state = state or "skipped"
 
     def _recorded_error(self, tag: ScanTag, analyzer_id: str) -> Optional[str]:
         """The failed task's error, as its status record holds it."""
