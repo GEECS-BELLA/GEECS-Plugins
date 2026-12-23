@@ -139,6 +139,7 @@ deploy/           the unit template + DEPLOYMENT.md
   (`service/device_list.py`) names each variable as a setup stores it, with
   its other spellings; a picker or a validator reads it and never re-derives
   a rule. Its rules live once: the spellings are GEECS-Schemas' `step_role`,
+  the setpoint a set by a readback's name writes (`set_as`) `set_role`,
   what is writable `writable_roles` and the served set's `vartype` and
   `limits` (Canopy's module calls the same), the readback PV
   `native_readback.readback_pv` (the readback route's). `/api/devices` is

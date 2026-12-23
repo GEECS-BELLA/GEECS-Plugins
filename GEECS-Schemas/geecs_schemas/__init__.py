@@ -182,6 +182,7 @@ from geecs_schemas.setup import (
     setup_hazards,
     setup_value_matches,
     split_step_variable,
+    set_role,
     step_role,
     step_variable,
 )
@@ -398,6 +399,7 @@ __all__ = [
     "setup_hazards",
     "setup_value_matches",
     "split_step_variable",
+    "set_role",
     "step_role",
     "step_variable",
     "WaitStep",

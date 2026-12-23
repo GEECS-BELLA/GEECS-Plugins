@@ -13,6 +13,7 @@ from geecs_schemas import (
     PanelDevices,
     Setup,
     load_families,
+    set_role,
     setup_hazards,
     step_role,
 )
@@ -214,6 +215,24 @@ def test_what_a_write_may_name_is_the_modules_rule() -> None:
     assert not motor["m1.velo"].writable  # the family's, not in this device's allow
 
 
+def test_a_settables_readback_names_the_variable_a_set_on_it_writes() -> None:
+    by_name = _by_name(_native())
+    supply = by_name["U_S1H"][1]
+    assert supply["current"].set_as == "current_sp" and not supply["current"].writable
+    assert supply["output"].set_as is None and supply["current_sp"].set_as is None
+    assert by_name["U_Velmex"][1]["m1.rbv"].set_as is None
+    withheld = {"U_S1H": {"family": "easydriver", "allow": ["output"]}}
+    supply = _by_name(_list(_Files(_NATIVE, withheld)))["U_S1H"][1]
+    assert not supply["current_sp"].writable and supply["current"].set_as is None
+
+
+def test_a_set_by_the_readbacks_name_is_a_hazard_on_either_name() -> None:
+    for role in ("current", "current_sp"):
+        policy = {"hazards": [{"devices": ["U_S1H"], "roles": [role]}]}
+        assert _by_name(_native(policy=policy))["U_S1H"][1]["current"].hazard
+    assert not _by_name(_native())["U_S1H"][1]["current"].hazard
+
+
 def test_arrays_long_text_and_images_are_left_out() -> None:
     camera = _by_name(_native())["UC_Cam"][1]
     assert not {"image", "raw_frame"} & set(camera)
@@ -231,6 +250,8 @@ def test_every_name_means_the_same_to_the_module_and_the_readback(family: str) -
     ((_, variables),) = _by_name(_list(files)).values()
     for v in variables.values():
         assert v.writable <= roles[v.role].writable
+        setter = set_role(roles[v.role], v.axis, list(roles.values()))
+        assert v.set_as == (None if setter.name == v.role else setter.name)
         for name in [v.name, *v.spellings]:
             role, axis = step_role(name, axes=places, roles=list(roles.values()))
             assert (role.name, axis) == (v.role, v.axis)

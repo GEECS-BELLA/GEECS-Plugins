@@ -197,7 +197,13 @@ class DeviceList:
         self, name: str, native: Any, panel: Any, policy: Any, asks: _Asks
     ) -> DeviceOut:
         from geecs_core.pv_naming import DEVICE_STATUS_VARIABLE
-        from geecs_schemas import load_families, role_places, role_pv, writable_roles
+        from geecs_schemas import (
+            load_families,
+            role_places,
+            role_pv,
+            set_role,
+            writable_roles,
+        )
         from geecs_schemas.screens import device_roles
 
         family, roles, axes = device_roles(name, load_families(), panel, native)
@@ -220,6 +226,10 @@ class DeviceList:
             if role.type == "image" or not spellings:
                 continue
             write = role.name in writable
+            setter = set_role(role, axis, listed)
+            set_as = setter.name if setter is not role and setter.name in writable else None  # fmt: skip
+            # a set by the readback's name asks for a hazard on either name
+            written = [role] if write else [role, setter] if set_as else []
             var = DeviceVariableOut(
                 name=spellings[0],
                 spellings=spellings[1:],
@@ -228,10 +238,11 @@ class DeviceList:
                 label=role.label,
                 alias=aliased.get(spellings[0], ""),
                 writable=write,
-                hazard=write
-                and (
-                    role.confirm == "hazard"
-                    or _hazard(policy, name, family.template, role.name)
+                set_as=set_as,
+                hazard=any(
+                    r.confirm == "hazard"
+                    or _hazard(policy, name, family.template, r.name)
+                    for r in written
                 ),  # fmt: skip
                 readback_pv=read,
                 setpoint_pv=role_pv(prefix, axis, role, write=True) if write else None,

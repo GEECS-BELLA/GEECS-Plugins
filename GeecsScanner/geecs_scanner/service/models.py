@@ -609,7 +609,12 @@ class DeviceVariableOut(BaseModel):
         default_factory=list, description="A choice's values; empty when not known"
     )
     writable: bool = Field(
-        default=False, description="A set may name it; false: a check reads it only"
+        default=False,
+        description="It is what a write goes to; false: a check reads it, and a set may name it only with set_as",
+    )
+    set_as: Optional[str] = Field(
+        default=None,
+        description="On a settable's readback: the variable a set naming it writes (current: current_sp)",
     )
     hazard: bool = Field(default=False, description="A write asks the hazard confirm")
     readback_pv: str
