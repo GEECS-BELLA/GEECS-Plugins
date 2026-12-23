@@ -51,6 +51,7 @@ from geecs_schemas import (
     setup_digest,
     setup_value_matches,
     split_step_variable,
+    set_role,
     step_role,
     step_variable,
 )
@@ -200,29 +201,18 @@ def named(device: Resolved, step: SetupSetStep | SetupCheckStep) -> tuple[Role |
 def target(device: Resolved, step: SetupSetStep | SetupCheckStep) -> tuple[Role | None, str | None]:  # fmt: skip
     """The step's role and axis on ``device`` (``None``: no such role); a ``check`` on a bare axis reads the setpoint's readback.
 
-    A ``set`` on a setpoint device's settable, which the registry and the
-    worker name by its readback (``current``), writes the one setpoint that
-    reads it back and is confirmed by a set tolerance (a ``setpoint`` with
-    ``tolerance_by``, the registry's settable rule): ``current`` sets
-    ``current_sp`` and a ``check`` on it still reads ``current``, as the
-    worker's steps do. On a per-device role only: a per-axis device's set
-    names its axis (the worker binds the bare axis), so ``m1.rbv`` stays a
-    readback, as does any other (``output``): not writable, refused. A grant names the role written
+    A ``set`` naming a settable by its readback writes that settable's
+    setpoint (GEECS-Schemas' ``set_role``): ``current`` sets ``current_sp``,
+    and a ``check`` on it still reads ``current``, as the worker's steps do.
+    A role left read only is refused. A grant names the role written
     (``current_sp``); a policy hazard on either name asks (:meth:`Executor._hazards`).
     """
     role, axis = named(device, step)
     roles = {r.name: r for r in device.roles}
     if axis is not None and "." not in step.variable and role is not None and isinstance(step, SetupCheckStep):  # fmt: skip
         return roles.get(role.readback or ""), axis
-    if (
-        role is not None
-        and axis is None
-        and isinstance(step, SetupSetStep)
-        and not role.writable
-    ):
-        setters = [r for r in device.roles if r.writable and r.type == "setpoint" and r.tolerance_by and r.readback == role.name]  # fmt: skip
-        if len(setters) == 1:
-            return setters[0], axis
+    if role is not None and isinstance(step, SetupSetStep):
+        role = set_role(role, axis, device.roles)
     return role, axis
 
 

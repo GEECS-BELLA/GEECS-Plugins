@@ -134,7 +134,8 @@ global.document = { createElement: el, createTextNode: (t) => Object.assign(el()
   body: Object.assign(el(), { dataset: { kind: "setup", id: "high.yaml", experiment: "Bench", operator: "Ada" } }) };
 global.window = { GeecsOperator: { get: () => "Ada", set() {} } };
 let bad = ["nums.0"], changed = null; const mounts = [];
-global.GeecsForm = { tree: () => ({ path: [] }), diff: () => ({ changes: [], tier: null }), mount: (host, o) => (mounts.push([o.value, !!o.readOnly]), changed = o.onChange || changed, { value: () => ({ nums: [1] }), invalid: () => bad, setErrors: () => ({}) }) };
+global.GeecsForm = { tree: () => ({ path: [] }), diff: () => ({ changes: [], tier: null }), mount: (host, o) => (mounts.push([o.value, !!o.readOnly]), changed = o.onChange || changed, { value: () => ({ nums: [1] }), invalid: () => bad, setErrors: () => ({}), refresh() {} }) };
+global.GeecsSetupDevices = { read: () => Promise.resolve({ list: null, note: "" }), suggest: () => null };
 global.GeecsConfigurator = require(process.argv[1]);
 global.fetch = (url, init) => { if (init && init.method) sent.push([init.method, url]);
   const body = url.endsWith("/api/kinds") ? [{ kind: "setup", dry_run: "none", consumers: [] }] : url.includes("/api/documents/") ? { document: { nums: [1] }, etag: "e", read_only: false, path: "p", errors: [] } : { ok: true, errors: [] };

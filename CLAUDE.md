@@ -392,9 +392,9 @@ GeecsConfigurator    →  GEECS-Schemas (the registry, the models, the tiers,
                         the storage table), GEECS-Core (configs_repo for
                         the root; never GeecsDb), GeecsWebTheme (web extra:
                         the kit, form.js, the glue). Every other service it
-                        asks over HTTP; nothing imports it. GeecsScanner
-                        and GEECS-DataPortal are DEV-ONLY path deps: the
-                        contract tests mount their apps in process
+                        asks over HTTP; nothing imports it. GeecsScanner,
+                        GEECS-DataPortal and GeecsCanopy are DEV-ONLY path
+                        deps: the contract tests mount their apps in process
 ScanAnalysis         →  GEECS-Data-Utils, GEECS-Analysis, GEECS-Schemas
                         (no web code: the analysis documents are edited
                         in the configurator, checked and previewed by

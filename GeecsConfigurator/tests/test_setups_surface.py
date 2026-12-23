@@ -33,6 +33,7 @@ class FakeScanner:
         self.seen: list[tuple[str, str, Any]] = []
         self.readings: dict[str, Any] = {"U_PS:Current": 1.25, "U_Jet:Pressure": 2.0}
         self.words: dict[str, str] = {"U_PLC:shutter1": "off"}
+        self.devices = httpx.Response(200, json={"devices": [], "complete": True, "detail": ""})  # fmt: skip
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content) if request.content else None
@@ -51,8 +52,8 @@ class FakeScanner:
             if name in self.readings:
                 return httpx.Response(200, json={"variable": name, "ok": True, "value": self.readings[name]})  # fmt: skip
             return httpx.Response(200, json={"variable": name, "ok": False, "detail": "no answer from the gateway"})  # fmt: skip
-        if path == "/api/settables":
-            return httpx.Response(200, json={"items": [{"name": "U_PS:Current", "device": "U_PS", "variable": "Current"}], "source": "db"})  # fmt: skip
+        if path == "/api/device-list":
+            return self.devices
         if path.endswith("/diff"):
             return httpx.Response(200, json={"name": "low_power", "digest": "abc", "rows": [], "changes": 0, "unread": 0})  # fmt: skip
         return httpx.Response(404, json={"detail": "no route"})
@@ -150,12 +151,60 @@ def test_a_capture_saves_through_the_save_route_as_the_operators(committing_surf
 # ------------------------------------------------------------------ the diff, relayed; Apply, a link
 
 
-def test_the_diff_and_the_settables_are_the_scanners(surface: TestClient, fake: FakeScanner) -> None:  # fmt: skip
+def test_the_diff_and_the_device_list_are_the_scanners(surface: TestClient, fake: FakeScanner) -> None:  # fmt: skip
     assert surface.get(f"/api/setups/low_power/diff{B}").json()["digest"] == "abc"
-    assert (
-        surface.get(f"/api/settables{B}").json()["items"][0]["name"] == "U_PS:Current"
-    )
-    assert [(m, p) for m, p, _ in fake.seen] == [("GET", "/api/setups/low_power/diff"), ("GET", "/api/settables")]  # fmt: skip
+    assert surface.get(f"/api/device-list{B}").json() == fake.devices.json()
+    assert [(m, p) for m, p, _ in fake.seen] == [("GET", "/api/setups/low_power/diff"), ("GET", "/api/device-list")]  # fmt: skip
+
+
+# ------------------------------------------------------------------ Validate, against the device list
+
+SETUP = {"name": "low_power", "steps": [{"do": "set", "device": "U_PS", "variable": "Current", "value": 1.5}]}  # fmt: skip
+
+
+def _validate(client: TestClient, document: Any = SETUP, kind: str = "setup") -> Any:
+    r = client.post(f"/api/validate/{kind}{B}", json={"document": document})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_validate_reads_the_list_once_and_a_problem_leaves_the_setup_valid(surface: TestClient, fake: FakeScanner) -> None:  # fmt: skip
+    out = _validate(surface, {**SETUP, "steps": SETUP["steps"] * 3})
+    assert out["ok"] and out["errors"] == [] and out["devices"]["checked"]
+    assert [p["loc"] for p in out["devices"]["problems"]] == [["steps", i, "device"] for i in range(3)]  # fmt: skip
+    assert [(m, p) for m, p, _ in fake.seen] == [("GET", "/api/device-list")]
+
+
+def test_only_a_valid_setup_asks_for_the_devices(surface: TestClient, fake: FakeScanner) -> None:  # fmt: skip
+    assert "devices" not in _validate(surface, {"name": "x", "steps": []})
+    assert "devices" not in _validate(surface, {}, "archive_policy")
+    assert fake.seen == []
+
+
+@pytest.mark.parametrize("answer, says", [
+    (httpx.Response(404, json={"detail": "Not Found"}), "answered 404"),
+    (httpx.Response(200, json={"devices": [{"name": "U_PS"}]}), "not a device list"),
+    (httpx.Response(200, text="<html>a proxy</html>"), "not a device list"),
+])  # fmt: skip
+def test_a_scanner_that_gives_no_list_leaves_the_schemas_answer_and_says_so(surface: TestClient, fake: FakeScanner, answer: httpx.Response, says: str) -> None:  # fmt: skip
+    fake.devices = answer
+    out = _validate(surface)
+    assert out["ok"] and not out["devices"]["checked"]
+    assert says in out["devices"]["detail"] and out["devices"]["problems"] == []
+
+
+def test_with_no_scanner_validate_says_the_devices_were_not_checked(root: Path, fake: FakeScanner) -> None:  # fmt: skip
+    with _app(Settings(configs_root=root, experiment="Bench"), fake) as c:
+        out = _validate(c)
+    assert out["ok"] and "no scanner configured" in out["devices"]["detail"]
+
+
+def test_a_save_neither_asks_for_the_devices_nor_refuses_over_them(committing_surface: TestClient, fake: FakeScanner) -> None:  # fmt: skip
+    assert _validate(committing_surface)["devices"]["problems"]
+    fake.seen.clear()
+    r = committing_surface.put(f"/api/documents/setup/new.yaml{B}", json={"document": {**SETUP, "name": "new"}, "etag": "", "operator": "Ada", "create": True})  # fmt: skip
+    assert r.status_code == 200 and r.json()["outcome"] == "committed", r.text
+    assert fake.seen == []
 
 
 def test_no_route_applies_a_setup(surface: TestClient, fake: FakeScanner) -> None:  # fmt: skip
@@ -201,6 +250,8 @@ def test_a_silent_scanner_is_a_502(root: Path) -> None:
         assert c.get(f"/api/setups/low_power/diff{B}").status_code == 502
         r = c.post(f"/api/setups/capture{B}", json=CAPTURE)
         assert r.status_code == 422 and "nothing to capture" in r.text
+        out = _validate(c)
+        assert out["ok"] and "did not answer" in out["devices"]["detail"]
 
 
 # ------------------------------------------------------------------ against the scanner's real demo app

@@ -43,20 +43,18 @@
   function chip(state, word) { return el("span", { class: "chip", "data-state": state }, word); }
 
   // ---------------------------------------------------------------- capture (the kind's list)
-  var capVars = $("#cap-vars"), capSave = $("#cap-save"), captured = null, settablesRead = false;
+  var capVars = $("#cap-vars"), capSave = $("#cap-save"), captured = null, picks = false;
   // capGen: bumped by every edit and every Capture; an answer of an older generation is dropped.
   // reading: the generation of the latest Capture sent (an answer of it, dropped, says why).
   var capGen = 0, reading = -1;
   if (capVars) {
     $("#capture-open").addEventListener("click", function () {
-      if (!settablesRead) {
-        settablesRead = true;
-        call("GET", "/api/settables" + query).then(function (r) {
-          var list = $("#cap-settables");
-          ((r.body && r.body.items) || []).forEach(function (s) { list.appendChild(el("option", { value: s.name }, s.alias || s.units || "")); });
-          if (r.status !== 200) $("#cap-pick-hint").textContent = "The settables did not load (" + why(r.body) + "); type Device:Variable names.";
-        });
-      }
+      if (!picks) window.GeecsSetupDevices.read(call, query).then(function (got) {
+        if (got.note) $("#cap-pick-hint").textContent = got.note;
+        if (!got.list || picks) return;
+        picks = true;
+        window.GeecsSetupDevices.capturable(got.list).forEach(function (o) { $("#cap-devices").appendChild(el("option", { value: o.value }, o.label)); });
+      });
       if (!capVars.value && id) {  // the open setup's variables, a starting point for a re-capture
         call("GET", "/api/documents/setup/" + encodeURIComponent(id) + query).then(function (r) {
           if (r.status !== 200 || capVars.value) return;

@@ -426,6 +426,22 @@ def step_role(
     return (folded[0] if len(folded) == 1 else None), axis
 
 
+def set_role(role: Role, axis: str | None, roles: Sequence[Role]) -> Role:
+    """The role a ``set`` naming *role* on *axis* writes: *role*, or the setpoint a settable's readback stands for.
+
+    The registry and the worker name a setpoint device's settable by its
+    readback (``current``), so a set on that read-only role writes the one
+    writable setpoint that reads it back and is confirmed by a set tolerance
+    (``tolerance_by``, the registry's settable rule): ``current_sp``. On a
+    per-device role only: a per-axis device's set names its axis, so
+    ``m1.rbv`` stays a readback, as does any other (``output``).
+    """
+    if role.writable or axis is not None:
+        return role
+    setters = [r for r in roles if r.writable and r.type == "setpoint" and r.tolerance_by and r.readback == role.name]  # fmt: skip
+    return setters[0] if len(setters) == 1 else role
+
+
 def setup_digest(steps: Sequence[tuple[ConcreteSetupStep, str | None]]) -> str:
     """The SHA-256 of a flattened setup: what it will do, nested setups included.
 

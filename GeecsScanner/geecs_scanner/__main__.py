@@ -44,6 +44,7 @@ def build_service(
             DemoLoggedVariables,
             DemoPresets,
             DemoSettables,
+            demo_device_list,
             demo_preflight,
         )
         from geecs_scanner.service.scan_log_list import MemoryListStore, ScanLogList
@@ -70,6 +71,7 @@ def build_service(
             presets=DemoPresets(resolver),
             interlocks=DemoInterlocks(),
             gateway=DemoGateway(),
+            device_list=demo_device_list(),
         )
     from geecs_bluesky.config_resolver import ConfigsRepoResolver
     from geecs_bluesky.environment_stamp import stamp_path
@@ -205,6 +207,8 @@ def main() -> None:
         logbook_url=args.logbook_url,
         control_room_browser_url=args.control_room_browser_url,
     )
+    if not args.demo:
+        service.warm_device_list()
     app = create_app(service, root_path=args.root_path)
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level.lower())
 

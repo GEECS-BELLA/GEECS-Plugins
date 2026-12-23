@@ -33,7 +33,7 @@ function el(tag) {
     set textContent(v) { this._t = String(v); this.children = []; } };
   return n;
 }
-const ids = ["cap-vars", "cap-save", "capture-open", "cap-settables", "cap-pick-hint", "cap-name", "cap-desc", "cap-pick", "cap-read", "cap-result"];
+const ids = ["cap-vars", "cap-save", "capture-open", "cap-devices", "cap-pick-hint", "cap-name", "cap-desc", "cap-pick", "cap-read", "cap-result"];
 const nodes = {};
 ids.forEach((i) => { nodes["#" + i] = el(i === "cap-save" || i === "cap-read" ? "button" : "input"); });
 nodes["#cap-save"].disabled = true;
@@ -95,6 +95,13 @@ const release = (h, status, out) => { h.done = true; h.answer(status, out); };
   capture(); const fine = pending("POST")[0];
   release(fine, 200, draft(fine.payload)); await settle();
   out.fresh = { saveDisabled: nodes["#cap-save"].disabled, says: nodes["#cap-result"].textContent };
+  // 5. the picker: the device list, asked when the drawer opens and again only after it failed
+  window.GeecsSetupDevices = require(process.argv[2]);
+  const open = async (status, body) => { nodes["#capture-open"].on.click(); const h = pending("GET")[0]; if (h) release(h, status, body); await settle(); return [!!h, nodes["#cap-devices"].children.map((o) => o.attrs.value), nodes["#cap-pick-hint"].textContent]; };
+  const v = { name: "X", spellings: [], label: "X", alias: "", units: "mm", kind: "number", options: [], writable: true, set_as: null, readback_pv: "pv" };
+  const list = { devices: [{ name: "A", variables: [v] }], complete: true, detail: "" };
+  out.picker = [await open(502, { detail: "refused" }), await open(200, list), await open(200, list)];
+  out.asked = sent.filter((s) => s[0] === "GET").map((s) => s[1]);
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -104,7 +111,7 @@ const release = (h, status, out) => { h.done = true; h.answer(status, out); };
 def run() -> dict:
     if not node_available():
         pytest.skip("node is not installed")
-    done = subprocess.run(["node", "-e", _HARNESS, str(_SETUPS)], capture_output=True, text=True, timeout=60)  # fmt: skip
+    done = subprocess.run(["node", "-e", _HARNESS, str(_SETUPS), str(_SETUPS.with_name("setup-devices.js"))], capture_output=True, text=True, timeout=60)  # fmt: skip
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
 
@@ -134,3 +141,10 @@ def test_an_edit_while_the_save_is_on_its_way_leaves_save_off(run: dict) -> None
 def test_a_capture_that_still_answers_the_form_is_installed(run: dict) -> None:
     fresh = run["fresh"]
     assert fresh["saveDisabled"] is False and "E:V" in fresh["says"]
+
+
+def test_the_picker_offers_the_device_list(run: dict) -> None:
+    failed, first, again = run["picker"]
+    assert failed[:2] == [True, []] and "did not load (refused)" in failed[2]
+    assert first[:2] == [True, ["A:X"]] and again[:2] == [False, ["A:X"]]
+    assert run["asked"] == ["/api/device-list?experiment=Bench"] * 2

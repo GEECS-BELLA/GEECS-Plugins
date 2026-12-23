@@ -92,6 +92,7 @@ global.fetch = (url, init) => {
   pictures.slice(-1)[0].resolve(img("F")); await settle();
   out.afterSelfDrawn = shown();
   // a field emptied to no value: nothing drawn, the picture kept and said to be stale, the field named on a press
+  held.slice(2).forEach((h) => h.resolve()); await settle();  // E's dry run, else its panel is kept over the next document
   let draws = 0;
   C.answers["GET " + C.api + "/api/schema/setup"] = [200, { type: "object", properties: { nums: { type: "array", items: { type: "number" } } } }];
   C.answers["GET " + C.api + "/api/documents/setup/n.yaml?experiment=Bench"] = [200, { document: { nums: [1, 2] }, etag: "e", read_only: false, path: "n" }];

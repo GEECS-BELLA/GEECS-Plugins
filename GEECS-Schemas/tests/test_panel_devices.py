@@ -523,3 +523,16 @@ def test_an_alias_names_a_scan_axis_of_the_registry_entry_or_the_row() -> None:
         "device 'U_Stage': aliases name no scan axis: ['m3'] (its axes are m1, m2)",
         "device 'U_Jet': aliases name no scan axis: ['m4'] (its axes are m1, m2, m3)",
     ]
+
+
+def test_the_writable_roles_are_the_available_actions_or_every_writable_role() -> None:
+    from geecs_schemas import PanelDevice, load_families, writable_roles
+
+    motor, camera = (load_families()[t] for t in ("motor_record", "ad_camera_chain"))
+    panel = PanelDevice(family="motor_record", allow=["move", "stop"])
+    allowed = {r for a in ("move", "stop") for r in motor.actions[a].roles}
+    assert writable_roles(motor, panel) == allowed < writable_roles(motor)
+    every = {r.name for r in camera.roles if r.writable}
+    assert writable_roles(camera) == every
+    omits = PanelDevice(family="ad_camera_chain", omit=["gain"])
+    assert writable_roles(camera, omits) == every - {"gain"}

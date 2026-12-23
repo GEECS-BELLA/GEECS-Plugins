@@ -21,6 +21,7 @@ from geecs_scanner.service.models import (
     CalibrationIn,
     CalibrationOut,
     ConfigListOut,
+    DeviceListOut,
     HealthOut,
     InterlocksOut,
     ScanTypesOut,
@@ -207,6 +208,12 @@ def register(router: APIRouter, service: ScannerService) -> None:  # noqa: C901,
         """Every device reference the manager resolves."""
         response.headers.update(_NO_CACHE)
         return service.devices()
+
+    @router.get("/api/device-list", response_model=DeviceListOut)
+    def device_list(response: Response) -> DeviceListOut:
+        """Every device with its variables, native and LabVIEW: the one list any picker or validator uses."""
+        response.headers.update(_NO_CACHE)
+        return service.device_list()
 
     @router.post("/api/preflight", response_model=PreflightOut)
     def preflight(preset_doc: dict[str, Any]) -> PreflightOut:
