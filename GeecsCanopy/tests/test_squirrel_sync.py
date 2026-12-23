@@ -10,7 +10,7 @@ from geecs_schemas import Role
 
 from geecs_canopy.cli import squirrel_sync
 from geecs_canopy.native import NativeSource, Resolved
-from geecs_canopy.squirrel import derive
+from geecs_canopy.squirrel import Entry, SquirrelClient, derive, reconcile
 from geecs_canopy.testing import EXPERIMENT, FakeSquirrel, write_documents
 
 MOT = "test:mot1:m1.VAL"
@@ -195,3 +195,17 @@ def test_a_feedback_loop_is_served_from_a_panel_row_and_its_mode_restores_last(
         by_name["heartbeat"].type == "counter"
         and by_name["state"].fresh_by == "heartbeat"
     )  # a hung engine reads stale
+
+
+async def test_tags_that_differ_only_in_case_are_one_tag():
+    """Squirrel keeps one tag for a hexapod's axis ``X`` and a loop's ``x``: both rows take it, and the next check is clean."""
+    squirrel = FakeSquirrel()
+    client = SquirrelClient("http://canopy.test", "k", transport=squirrel.transport())
+    wanted = {
+        sp: Entry(sp, None, device, "val", frozenset({("axis", axis)}))
+        for sp, device, axis in (("t:hex:X", "Hexapod", "X"), ("t:loop:x", "loop", "x"))
+    }
+    assert len((await reconcile(client, wanted)).add) == 2
+    tags = [p["tags"] for p in squirrel.pvs.values()]
+    assert len(tags) == 2 and len(tags[0]) == 1 and tags[0] == tags[1]
+    assert not (await reconcile(client, wanted, check=True)).drift

@@ -39,6 +39,11 @@ TAG_GROUPS = ("family", "source", "axis")
 REMOVE_GUARD = 10
 
 
+def tag_key(tag: tuple[str, str]) -> tuple[str, str]:
+    """A (group, name) as Squirrel tells tags apart: a name's case is ignored, so a hexapod's axis ``X`` and a loop's ``x`` are one tag."""
+    return tag[0], tag[1].lower()
+
+
 class SquirrelError(Exception):
     """Squirrel refused or did not answer: the HTTP status (0 when unreachable) and why."""
 
@@ -62,8 +67,8 @@ class Entry:
     abs_tolerance: float = 0.0
 
     def body(self, tag_ids: Mapping[tuple[str, str], str]) -> dict[str, Any]:
-        """The row as ``POST /pvs`` takes it (camelCase, Canopy's wire)."""
-        return {"setpointAddress": self.setpoint, "readbackAddress": self.readback, "device": self.device, "description": self.role, "absTolerance": self.abs_tolerance, "relTolerance": 0.0, "tags": sorted(tag_ids[t] for t in self.tags)}  # fmt: skip
+        """The row as ``POST /pvs`` takes it (camelCase, Canopy's wire); ``tag_ids`` by ``tag_key``."""
+        return {"setpointAddress": self.setpoint, "readbackAddress": self.readback, "device": self.device, "description": self.role, "absTolerance": self.abs_tolerance, "relTolerance": 0.0, "tags": sorted({tag_ids[tag_key(t)] for t in self.tags})}  # fmt: skip
 
 
 def derive(devices: Iterable[Resolved]) -> dict[str, Entry]:
@@ -157,8 +162,12 @@ def plan(wanted: Mapping[str, Entry], existing: Iterable[dict[str, Any]], tag_na
             p.remove.append(row)
             p.add.append(e)
             continue
-        tags = {tag_names[t["id"]] for t in row.get("tags", []) if t["id"] in tag_names}
-        why = [k for k, same in (("device", row.get("device") == e.device), ("description", (row.get("description") or "") == e.role), ("tolerance", float(row.get("absTolerance") or 0) == e.abs_tolerance and float(row.get("relTolerance") or 0) == 0.0), ("tags", tags == e.tags)) if not same]  # fmt: skip
+        tags = {
+            tag_key(tag_names[t["id"]])
+            for t in row.get("tags", [])
+            if t["id"] in tag_names
+        }
+        why = [k for k, same in (("device", row.get("device") == e.device), ("description", (row.get("description") or "") == e.role), ("tolerance", float(row.get("absTolerance") or 0) == e.abs_tolerance and float(row.get("relTolerance") or 0) == 0.0), ("tags", tags == {tag_key(t) for t in e.tags})) if not same]  # fmt: skip
         if why:
             p.update.append((row, e, why))
     return p
@@ -223,12 +232,12 @@ class SquirrelClient:
     async def ensure_tags(
         self, wanted: Iterable[tuple[str, str]]
     ) -> dict[tuple[str, str], str]:
-        """Create the missing groups and tags; (group, name) → id for every wanted one."""
+        """Create the missing groups and tags; ``tag_key`` → id for every wanted one."""
         groups: dict[str, list[str]] = {}
         for group, name in wanted:
             groups.setdefault(group, []).append(name)
         await self._send("POST", "/squirrel/v1/tags/bulk", json={"groups": {g: sorted(set(n)) for g, n in groups.items() if n}})  # fmt: skip
-        return {gn: tag_id for tag_id, gn in (await self.tags()).items()}
+        return {tag_key(gn): tag_id for tag_id, gn in (await self.tags()).items()}
 
     async def snapshots(self) -> list[dict[str, Any]]:
         """Every snapshot summary, newest first."""

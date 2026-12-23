@@ -204,8 +204,11 @@ class FakeSquirrel:
                 if group is None:
                     gid = self._id()
                     group = self.groups[gid] = {"id": gid, "name": name, "tags": []}
-                have = {t["name"] for t in group["tags"]}
-                group["tags"] += [{"id": self._id(), "name": t} for t in tags if t not in have]  # fmt: skip
+                for t in (
+                    tags
+                ):  # a name that differs only in case exists already, as in Squirrel
+                    if t.lower() not in {h["name"].lower() for h in group["tags"]}:
+                        group["tags"].append({"id": self._id(), "name": t})
             return httpx.Response(200, json={"groupsCreated": 0, "tagsCreated": 0, "tagsSkipped": 0, "warnings": []})  # fmt: skip
         group = self.groups.get(path.rsplit("/", 1)[1])
         return httpx.Response(200, json=[group]) if group else httpx.Response(404, json={"code": "not_found", "detail": path})  # fmt: skip
