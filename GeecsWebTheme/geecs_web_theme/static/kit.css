@@ -594,6 +594,7 @@ body.kit{
 .kit .live[data-age="stale"] .age::before{content:"stale \00b7 "}
 /* A tighter grid for a row of readings; .grid's 280px is a card's width. */
 .kit .grid.tight{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:var(--gap) 22px}
+.kit .grid.tight > .field{min-width:0}  /* its column is the measure: a field's own minimum is wider and would overrun */
 
 /* A determinate meter. .bar (above) is indeterminate — "something is
    happening" — and a scan knows exactly how far along it is. Two-ended
@@ -726,6 +727,10 @@ body.kit{
   border-top:var(--bw) solid var(--rule);background:var(--surface-2);
 }
 .kit .drawer > .body:has(> .form-help.foot){scroll-padding-bottom:12em}  /* a field tabbed to is never behind it */
+/* An empty list or map as one entry of a form's grid: its key and Add on one line. */
+.kit .field > .row.adder{flex-wrap:nowrap}
+.kit .field > .row.adder > .field{flex:1 1 auto;min-width:0}
+.kit .field > .row.adder .field input{width:100%}
 /* A pair (a tuple): its members side by side. Its .err slot follows the
    pair, not a control, so it shows while the pair holds an invalid control. */
 .kit .field .pair{display:flex;gap:6px}

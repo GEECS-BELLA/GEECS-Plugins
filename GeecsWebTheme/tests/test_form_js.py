@@ -801,7 +801,10 @@ out.opened = body0.attrs.hidden === undefined;
 out.rows = walk(step0, (n) => n.attrs.class === "field" && (n.attrs["data-path"] || "").startsWith("steps.0.bounds.")).map((f) => [f.children[0].textContent, walk(f, (n) => n.tagName === "INPUT").map((i) => i.value)]);
 // an open item stays open across a redraw elsewhere and a move
 const add = walk(host, (n) => n.attrs["aria-label"] === "add a step")[0];
+let focused = null; const make = document.createElement;
+document.createElement = (t) => { const e = make(t); e.focus = () => { focused = e; }; return e; };
 add.value = "rotate"; add.on.change({ target: add });
+document.createElement = make; out.focusAfterAdd = focused === control(at(host, "steps.2"));
 out.added = [form.value().steps.map((s) => s.step), form.value().steps[2]];
 const isOpen = (p) => at(host, p).children[1].attrs.hidden === undefined;
 out.openAfterAdd = [isOpen("steps.0"), isOpen("steps.1"), isOpen("steps.2")];
@@ -942,6 +945,7 @@ def test_adding_by_choice_opens_the_new_item_and_open_items_move_with_their_plac
     steps, added = laid_out["added"]
     assert steps == ["roi", "median", "rotate"] and added == {"step": "rotate"}
     assert laid_out["openAfterAdd"] == [True, False, True]
+    assert laid_out["focusAfterAdd"] is True
     assert laid_out["openAfterMove"] == [["median", "roi", "rotate"], False, True]
 
 
@@ -1331,3 +1335,105 @@ def test_the_help_is_the_focused_or_clicked_one(helped: dict) -> None:
 def test_the_help_survives_a_redraw_and_goes_with_its_field(helped: dict) -> None:
     assert helped["kept"] == "Family"
     assert helped["dropped"] == helped["afterDetachedClick"] == helped["nothing"]
+
+
+# ---------------------------------------------------------------------------
+# An empty list or map inside an item is one entry of its grid, not a fold.
+
+EMPTY = {
+    "type": "object",
+    "tier": "operator",
+    "properties": {
+        "top": {"type": "array", "items": {"type": "string"}},
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "omit": {
+                        "type": "array",
+                        "minItems": 1,
+                        "tier": "maintainer",
+                        "description": "Left out.",
+                        "items": {"type": "string"},
+                    },  # fmt: skip
+                    "aliases": {
+                        "type": "object",
+                        "description": "Other names.",
+                        "additionalProperties": {"type": "string"},
+                    },  # fmt: skip
+                    "bounds": {
+                        "type": "array",
+                        "x-axes": {"1": ["x"]},
+                        "items": {"type": "number"},
+                    },  # fmt: skip
+                },
+            },
+        },
+    },
+    "x-ndim-from": {"path": ["kind"], "values": {"line": 1}},
+}
+
+_EMPTY = (
+    _DOM
+    + r"""
+const F = require(process.argv[1]);
+const S = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const D = { kind: "line", items: [{ name: "a", omit: [] }] };
+let focused = null;
+const make = document.createElement; document.createElement = (t) => { const e = make(t); e.focus = () => { focused = e; }; return e; };
+const pathOf = (e) => { while (e && e.attrs["data-path"] === undefined) e = e.parentNode; return e && e.attrs["data-path"]; };
+const host = el("div"), help = el("div"), form = F.mount(host, { schema: S, value: D, help }), out = {};
+openItems(host);
+const cls = (p) => [at(host, p).tagName, at(host, p).attrs.class, at(host, p).parentNode.attrs.class];
+out.kinds = [cls("items.0.omit"), cls("items.0.aliases"), cls("items.0.bounds")[0], cls("top")[0]];
+const tier = walk(at(host, "items.0.omit"), (n) => n.attrs.class === "tier").map((n) => n.textContent);
+form.setErrors([{ loc: ["items", 0, "omit"], msg: "at least one" }]);
+out.omit = [tier, walk(at(host, "items.0.omit"), (n) => n.attrs.class === "banner").map((n) => n.textContent)];
+const adder = button(at(host, "items.0.omit"), "Add");
+host.children[host.children.length - 1].on.focusin({ target: adder });
+out.help = [help.children.map((c) => c.textContent)[1], !!adder.attrs["aria-describedby"]];
+adder.on.click();
+out.added = [form.value().items[0].omit, cls("items.0.omit")[0], pathOf(focused)];
+const key = walk(at(host, "items.0.aliases"), (n) => n.attrs["aria-label"] === "new key")[0];
+out.keyDescribed = !!key.attrs["aria-describedby"];
+key.value = "b"; button(at(host, "items.0.aliases"), "Add").on.click();
+out.keyed = [form.value().items[0].aliases, cls("items.0.aliases")[0], pathOf(focused)];
+button(at(host, "items.0.aliases.b"), "Remove").on.click();
+out.emptied = cls("items.0.aliases")[1];
+button(at(host, "items"), "Add").on.click(); out.newItem = pathOf(focused);
+const ro = el("div"); F.mount(ro, { schema: S, value: D, readOnly: true }); openItems(ro);
+out.readOnly = at(ro, "items.0.aliases").textContent;
+console.log(JSON.stringify(out));
+"""
+)
+
+
+@pytest.fixture(scope="module")
+def emptied() -> dict:
+    return _node(_EMPTY, json.dumps(EMPTY))
+
+
+def test_an_empty_list_inside_an_item_is_an_entry_of_its_grid(emptied: dict) -> None:
+    entry = ["DIV", "field", "grid tight"]
+    assert emptied["kinds"] == [entry, entry, "DETAILS", "DETAILS"]
+    assert emptied["emptied"] == "field"
+    assert emptied["readOnly"] == "Aliases(none)Other names."
+
+
+def test_an_empty_entry_keeps_its_error_tier_and_help(emptied: dict) -> None:
+    assert emptied["omit"] == [["maintainer"], ["at least one"]]
+    assert emptied["help"] == ["Left out.", True] and emptied["keyDescribed"] is True
+
+
+def test_an_empty_entry_becomes_a_fold_and_what_is_added_takes_the_focus(emptied: dict) -> None:  # fmt: skip
+    assert emptied["added"] == [[""], "DETAILS", "items.0.omit.0"]
+    assert emptied["keyed"] == [{"b": ""}, "DETAILS", "items.0.aliases.b"]
+    assert emptied["newItem"] == "items.1.name"
+
+
+def test_a_field_never_overruns_its_column_in_a_form_grid() -> None:
+    rules = css_rules((static_dir() / "kit.css").read_text())
+    (decls,) = [d for sel, d in rules if sel.strip() == ".kit .grid.tight > .field"]
+    assert any(name == "min-width" and "".join(t.serialize() for t in value).strip() == "0" for name, value in decls)  # fmt: skip

@@ -43,7 +43,8 @@
  *   field with its tools, not a panel; any other folds to its header (its number or key, a union's choice, a
  *   one-line gist of what is set), closed until opened, its body drawn when first opened. One just added is open,
  *   and one holding an error opens. More than ITEMS_FEW of them have Expand all / Collapse all. A list of unions
- *   adds by choosing one ("Add step…"). What is open survives a redraw and moves with a reordered item.
+ *   adds by choosing one ("Add step…"). An empty list or map below the document's top level is one entry of its
+ *   object's grid, its adder under its name, and a fold once it holds something. What is added takes the focus. What is open survives a redraw and moves with a reordered item.
  *   `minItems` / `maxItems` disable Remove / hide the adder.
  * - A union whose tag it does not know is kept as written, marked "(unknown)", its keys drawn as rows.
  * - Layout hints, read wherever they appear, never needed: `x-sections` on the root ([{title, keys, help, open,
@@ -533,6 +534,15 @@
       path.forEach(function (_, i) { var p = path.slice(0, i + 1); on[pathKey(p)] = String(changed(p)); });
       for (; el && el !== host; el = el.parentNode) { var k = el.getAttribute && el.getAttribute("data-path"); if (k && k in on) el.setAttribute("data-changed", on[k]); }
     }
+    // Focus the first control drawn at a path (what was just added), so the keyboard goes on from there.
+    function focusAt(path) {
+      var key = pathKey(path);
+      (function look(el, inside) {
+        inside = inside || (el.getAttribute && el.getAttribute("data-path") === key);
+        if (inside && ["INPUT", "SELECT", "TEXTAREA"].indexOf(el.tagName) >= 0 && !el.disabled && el.focus) { el.focus(); return true; }
+        return Array.prototype.some.call(el.children || [], function (c) { return look(c, inside); });
+      })(host, false);
+    }
     // A list's items move or go: what was open moves with them (to(i) is item i's new index, null when it went).
     function reopen(listPath, to) {
       var lp = pathKey(listPath) + ".", moved = {};
@@ -698,8 +708,10 @@
         if (!keyIn.value) return;
         var next = addItem(doc, n.path, n.itemSchema, root, keyIn.value);
         if (next === doc) { keyIn.setAttribute("aria-invalid", "true"); keyIn.setAttribute("title", "that key exists"); return; }
-        opened[pathKey(n.path.concat([keyIn.value]))] = true;
+        var at = n.path.concat([keyIn.value]);
+        opened[pathKey(at)] = true;
         update(next, n.path);
+        focusAt(at);
       })];
     }
     // A union's choice: the variants that fit the document's frames (`x-ndim`; the chosen one always), each named
@@ -728,7 +740,7 @@
       if (!complex) return { el: scalar(n, [remove]) };
       // an absent list or map that is not nullable is drawn empty, its adder ready (adding writes it)
       if (n.unset && !n.nullable && n.value === undefined && (n.kind === "array" || n.kind === "map")) {
-        return { complex: true, el: drawList(Object.assign({}, n, { unset: false, items: [], itemSchema: n.kind === "array" ? n.schema.items || {} : extraSchema(n.schema) }), mode, [remove]) };
+        return listEntry(Object.assign({}, n, { unset: false, items: [], itemSchema: n.kind === "array" ? n.schema.items || {} : extraSchema(n.schema) }), mode, [remove]);
       }
       // an unset sub-document is one line, its Set beside its name
       if (n.unset) {
@@ -758,7 +770,13 @@
         if (!n.path.length || mode === "bare") return { complex: true, el: h("div", { class: "group" }, [mode === "bare" ? banner(errors[pathKey(n.path)]) : null, toolRow, body]) };
         return { complex: true, el: fold(n, body, tools) };
       }
-      return { complex: true, el: drawList(n, mode, [clear, remove]) };
+      return listEntry(n, mode, [clear, remove]);
+    }
+    // A list or map among its object's fields: an empty one below the top level is an entry of the grid, not a fold
+    // (one with a fixed row per axis is never empty).
+    function listEntry(n, mode, outer) {
+      var small = !mode && n.path.length > 1 && !n.items.length && !(n.kind === "array" && axesOf(n, ndim));
+      return { complex: !small, el: drawList(n, mode, outer, small) };
     }
     // One item's panel, folded to its header: {el, show(open, t)}, show null for an unset item (its Set is all there
     // is). The body is drawn when first opened, from the document as it then stands (t: its tree, when at hand); a
@@ -789,7 +807,7 @@
     // An array or a map: one panel per item, folded, its tools in the panel's header. An item that is one value (a number, a word, a pair) is a field, not a panel. A list
     // with axis names for the document's frames (`x-axes`) is one fixed row per axis while it holds none or one
     // per axis.
-    function drawList(n, mode, outer) {
+    function drawList(n, mode, outer, small) {
       var isList = n.kind === "array", key = pathKey(n.path), names = isList ? axesOf(n, ndim) : null, len = (n.items || []).length;
       var rows, addTools = [], shows = [];
       // (an item that is not one value, an over-long pair, is drawn as a list item with its own tools)
@@ -829,13 +847,21 @@
               var next = addItem(doc, n.path, n.itemSchema, root), at = n.path.concat([(getAt(next, n.path) || []).length - 1]);
               opened[pathKey(at)] = true;
               update(choose(next, at, n.itemSchema, v.tag, root), n.path);
+              focusAt(at);
             } }, [h("option", { value: "", selected: true, text: "Add " + noun + "…" })].concat(vs.list.filter(function (v) { return fits(v.schema); }).map(function (v) {
               return h("option", { value: v.tag, title: plain(v.schema.description) || undefined, text: v.tag + hint(v.schema) });
             })));
             addTools = [add];
-          } else addTools = [btn("Add", function () { opened[pathKey(n.path.concat([len]))] = true; update(addItem(doc, n.path, n.itemSchema, root), n.path); })];
+          } else addTools = [btn("Add", function () { var at = n.path.concat([len]); opened[pathKey(at)] = true; update(addItem(doc, n.path, n.itemSchema, root), n.path); focusAt(at); })];
         }
         if (!isList) addTools = keyAdder(n);
+      }
+      if (small) {
+        addTools = addTools.filter(Boolean); outer = outer.filter(Boolean);
+        return fieldHelp(h("div", { class: "field", role: "group", "aria-label": n.label, "data-path": key, "data-changed": String(changed(n.path)) }, [
+          h("label", {}, [document.createTextNode(n.label), tierMark(n)]),
+          h("div", { class: "row adder" }, addTools.length ? addTools : [h("span", { class: "dim", text: "(none)" })]), outer.length ? h("div", { class: "row" }, outer) : null,
+          banner(errors[key]), described(n.help, addTools.map(function (t) { return t.tagName === "SPAN" ? t.firstChild : t; }))]), n);
       }
       var tools = addTools.concat(outer).filter(Boolean), every = [];
       if (shows.length > ITEMS_FEW) {
