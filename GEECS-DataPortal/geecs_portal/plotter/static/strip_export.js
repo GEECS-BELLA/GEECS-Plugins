@@ -21,18 +21,18 @@
   // The big view's rows as one picture (images.js's send): each part
   // ({name, image}: a decoded picture) drawn at one width, under its name
   // when there are several, all under *title*, white with dark text like
-  // the grid. Resolves to a PNG data URL.
+  // the grid; a null image is a "no image" band. Resolves to a PNG data URL.
   const STACK_MAX_WIDTH = 2400;  // px; a wider part is scaled down to this
   window.GeecsExport = {
     stacked(parts, title) {
-      if (!parts.length) return Promise.reject(new Error("no row has a picture here"));
-      const width = Math.min(STACK_MAX_WIDTH, Math.max(...parts.map((p) => p.image.naturalWidth)));
+      if (!parts.some((p) => p.image)) return Promise.reject(new Error("no row has a picture here"));
+      const width = Math.min(STACK_MAX_WIDTH, Math.max(...parts.map((p) => (p.image ? p.image.naturalWidth : 0))));
       const font = Math.max(14, Math.round(width * 0.016));
       const gap = Math.round(font * 0.8);
       const titleH = Math.round(font * 2.2);
       const nameH = parts.length > 1 ? Math.round(font * 1.8) : 0;
       // every part at the one width, so a narrow image is not left small
-      const heights = parts.map((p) => Math.round(p.image.naturalHeight * (width / p.image.naturalWidth)));
+      const heights = parts.map((p) => (p.image ? Math.round(p.image.naturalHeight * (width / p.image.naturalWidth)) : 3 * font));
       const canvas = document.createElement("canvas");
       canvas.width = width + 2 * gap;
       canvas.height = titleH + heights.reduce((h, ph) => h + nameH + ph + gap, 0) + gap;
@@ -49,7 +49,8 @@
           ctx.fillText(part.name, gap, top + nameH / 2, width);
           top += nameH;
         }
-        ctx.drawImage(part.image, gap, top, width, heights[k]);
+        if (part.image) ctx.drawImage(part.image, gap, top, width, heights[k]);
+        else ctx.fillText("no image", gap, top + heights[k] / 2, width);
         top += heights[k] + gap;
       });
       return Promise.resolve(canvas.toDataURL("image/png"));

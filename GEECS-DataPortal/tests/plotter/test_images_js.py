@@ -17,6 +17,7 @@ IMAGES_JS = (
     / "static"
     / "images.js"
 )
+STRIP_EXPORT_JS = IMAGES_JS.with_name("strip_export.js")
 
 #: A page with the big view and a strip of three tiles (bins 1, 1, 2 for a
 #: shots strip; bins 1, 2, 3 for a bins strip), and stubs for what
@@ -32,6 +33,8 @@ const node = (extra) => Object.assign({
   toggleAttribute(name, on) { this[name] = on; },
   add(option) { this.options.push(option); },
   querySelector() { return this.img; },
+  getAttribute(name) { return this[name] ?? null; },
+  removeAttribute(name) { delete this[name]; },
 }, extra || {});
 const tiles = BINS.map((bin, i) => node({
   dataset: {index: String(MODE === "shots" ? i + 1 : i), bin, caption: `tile ${i}`},
@@ -60,9 +63,10 @@ if (ROWS > 1) Object.assign(els, {
   "big-image@2": node(), "big-trace@2": node(), "big-note@2": node(),
   "big-processing@2": node(), "big-processing-box@2": node({hidden: true}),
 });
+const sendButton = node();
 const document = {
   getElementById: (id) => els[id],
-  querySelector: () => null,
+  querySelector: (sel) => (sel === "[data-big-send]" ? sendButton : null),
   querySelectorAll: (sel) => (sel === ".strip[data-cam]" ? (ROWS > 1 ? [strip, strip2] : [strip])
     : sel === ".strip .tile img" ? tiles.concat(tiles2).map((t) => t.img) : []),
 };
@@ -77,6 +81,19 @@ let observed = null;
 const MutationObserver = class { constructor(fn) { observed = fn; } observe() {} };
 const Plotly = {react() { drawn++; }, purge() {}};
 const Option = class { constructor(text, value) { this.text = text; this.value = value; } };
+"""
+
+#: A click on Send to logbook: ``send()`` is then the picture the drawer asks
+#: for, here the sources of the pictures stacked in it.
+_SEND = r"""
+let send = null;
+window.PlotTools = {sendable: true, openSendImage(make) { send = make; }};
+window.GeecsExport = {stacked: async (parts) => parts.map((p) => p.image && p.image.src)};
+globalThis.Image = class { naturalWidth = 800; naturalHeight = 600;
+  async decode() { if (this.src.includes("cam=2")) throw new Error("broken"); } };
+Plotly.toImage = async () => `plot ${drawn}`;
+els["big-trace"].getBoundingClientRect = () => ({width: 900});
+sendButton._on.click();
 """
 
 
@@ -209,6 +226,81 @@ assert.equal(tiles2[2]["aria-current"], true);
 assert.equal(els["big-image"].src, "/plot/api/images/tile.png?index=2&cmap=gray&bar=true");
 assert.equal(els["big-image@2"].src, "/plot/api/images/tile.png?index=2&cam=2&bar=true");
 assert.equal(els["big-caption"].textContent, "tile 2");
+""",
+        rows=2,
+    )
+
+
+def test_a_trace_still_loading_is_not_sent_as_the_previous_one(tmp_path: Path) -> None:
+    _run(
+        tmp_path,
+        "trace",
+        ["1", "2", "3"],
+        "",
+        _SEND
+        + r"""
+await new Promise(setImmediate);
+assert.deepEqual(await send(), ["plot 1"]);
+tiles[2]._on.click();
+await assert.rejects(send(), /still being read/);
+await new Promise(setImmediate);
+assert.deepEqual(await send(), ["plot 2"]);
+const stepped = send();  // a step while the picture is being drawn
+tiles[1]._on.click();
+await assert.rejects(stepped, /still being read/);
+""",
+    )
+
+
+def test_a_step_away_and_back_during_a_send_is_refused(tmp_path: Path) -> None:
+    _run(
+        tmp_path,
+        "bins",
+        ["1", "2", "3"],
+        "",
+        _SEND
+        + r"""
+const sending = send();  // the rows are read one after another
+tiles[2]._on.click();
+tiles[0]._on.click();
+await assert.rejects(sending, /still being read/);
+assert.deepEqual(await send(), ["/plot/api/images/tile.png?index=0&cmap=gray&bar=true"]);
+""",
+    )
+
+
+def test_a_row_waiting_for_its_levels_holds_no_previous_image(tmp_path: Path) -> None:
+    _run(
+        tmp_path,
+        "bins",
+        ["1", "2", "3"],
+        "",
+        _SEND
+        + r"""
+assert.deepEqual(await send(), ["/plot/api/images/tile.png?index=0&cmap=gray&bar=true"]);
+tiles[1].img.getAttribute = () => "";
+tiles[1]._on.click();
+assert.equal(els["big-image"].getAttribute("src"), null);
+await assert.rejects(send(), /still being read/);
+""",
+    )
+
+
+def test_a_row_without_its_image_is_a_named_band(tmp_path: Path) -> None:
+    _run(
+        tmp_path,
+        "bins",
+        ["1", "2", "3"],
+        "",
+        _SEND
+        + STRIP_EXPORT_JS.read_text()
+        + r"""
+const texts = [];
+const ctx = {fillRect() {}, drawImage() {}, fillText(text) { texts.push(text); }};
+document.createElement = () => ({getContext: () => ctx, toDataURL: () => "data:png"});
+els["big-image@2"].onerror();
+assert.equal(await send(), "data:png");
+assert.deepEqual(texts, ["tile 0", "UC_Cam", "UC_Cam2", "no image"]);
 """,
         rows=2,
     )
