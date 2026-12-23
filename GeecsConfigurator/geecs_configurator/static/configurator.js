@@ -53,7 +53,13 @@
     });
   }
   function editedSince(sent) { return JSON.stringify(form.value()) !== JSON.stringify(sent); }
-  function fail(err) { fill($("#result"), [el("div", { class: "banner", "data-state": "error" }, String(err.message || err))]); }
+  // The result panel, whose answers are the latest action's (embed.js): `ask`'s is dropped once another has the panel.
+  function show(kids) { GeecsConfigurator.say($("#result"), kids); }
+  function answer(ask, draw) {
+    var current = GeecsConfigurator.turn($("#result"));
+    return ask.then(function (r) { if (current()) draw(r); }, function (err) { if (current()) fail(err); }).catch(fail);
+  }
+  function fail(err) { show([el("div", { class: "banner", "data-state": "error" }, String(err.message || err))]); }
 
   // The tier panel: the document's tier, its stricter fields, and what saving the edit as it stands would do.
   function drawTier() {
@@ -102,7 +108,7 @@
       row.appendChild(tierMark(c.tier));
       list.appendChild(row);
     });
-    fill($("#result"), [el("p", {}, d.changes.length ? "Changes against the stored document (the service's diff):" : "No changes against the stored document."), list,
+    show([el("p", {}, d.changes.length ? "Changes against the stored document (the service's diff):" : "No changes against the stored document."), list,
       d.tier ? line("Strictest tier", tierMark(d.tier)) : null]);
   }
 
@@ -141,33 +147,34 @@
   // A valid setup against the devices (the answer's `devices`): its problems, drawn at their fields too, then its warnings.
   function deviceLines(d) {
     if (!d.checked) return [el("div", { class: "banner", "data-state": "stale" }, "Schema-valid. The devices were not checked: " + d.detail + ".")];
-    var bad = d.problems.length, warn = d.warnings.length;
+    var bad = d.problems.length, warn = d.warnings.length, other = d.applied.length;
     return [
-      bad ? el("div", { class: "banner", "data-state": "error" }, "Schema-valid, but " + bad + " problem(s) with the devices. A save is not refused over them.") : null, bad ? listed(d.problems, atStep) : null,
+      bad ? el("div", { class: "banner", "data-state": "error" }, "Schema-valid, but the Control Room would refuse or fail it: " + bad + " problem(s) with the devices. A save is not refused over them.") : null, bad ? listed(d.problems, atStep) : null,
       warn ? el("div", { class: "banner", "data-state": "stale" }, warn + " warning(s):") : null, warn ? listed(d.warnings, atStep) : null,
-      bad || warn ? null : el("div", { class: "banner" }, "Schema-valid, and its steps fit the devices as the scanner lists them."),
+      bad || warn ? null : el("div", { class: "banner" }, d.judged ? "Schema-valid, and the Control Room accepts its own " + d.judged + " set and check step(s), by the scanner's device list." : "Schema-valid. It has no set or check step of its own to judge."),
+      other ? el("div", { class: "banner", "data-state": "stale" }, "Not checked here: the " + other + " setup(s) it applies (" + d.applied.join(", ") + "). Validate each on its own page.") : null,
       d.detail ? el("p", { class: "dim" }, "The device list is incomplete: " + d.detail) : null,
     ];
   }
   $("#validate").addEventListener("click", function () {
     var button = $("#validate"), sent = form.value();
     button.disabled = true;
-    if (kind === "setup") fill($("#result"), [el("p", { class: "dim" }, "Checking against the devices…")]);
-    api("/api/validate/" + kind + query, { document: sent, id: id }).then(function (r) {
-      if (editedSince(sent)) { fill($("#result"), [el("div", { class: "banner", "data-state": "stale" }, "The form was edited while it was checked: Validate again.")]); return; }
+    if (kind === "setup") show([el("p", { class: "dim" }, "Checking against the devices…")]);
+    answer(api("/api/validate/" + kind + query, { document: sent, id: id }), function (r) {
+      if (editedSince(sent)) { show([el("div", { class: "banner", "data-state": "stale" }, "The form was edited while it was checked: Validate again.")]); return; }
       var placed = form.setErrors(r.devices ? r.devices.problems : r.errors);
-      if (r.devices) { fill($("#result"), deviceLines(r.devices)); return; }
-      fill($("#result"), [el("div", r.ok ? { class: "banner" } : { class: "banner", "data-state": "error" }, r.ok ? (info.dry_run === "none" ? "Schema-valid (this kind has no consumer check)." : "Schema-valid (the consumer's check: " + info.dry_run + ", not run yet).") : r.errors.length + " error(s); " + Object.keys(placed).length + " drawn at their fields."), r.ok ? null : listed(r.errors),
+      if (r.devices) { show(deviceLines(r.devices)); return; }
+      show([el("div", r.ok ? { class: "banner" } : { class: "banner", "data-state": "error" }, r.ok ? (info.dry_run === "none" ? "Schema-valid (this kind has no consumer check)." : "Schema-valid (the consumer's check: " + info.dry_run + ", not run yet).") : r.errors.length + " error(s); " + Object.keys(placed).length + " drawn at their fields."), r.ok ? null : listed(r.errors),
         kind === "setup" ? el("p", { class: "dim" }, "The devices are checked once these are fixed.") : null]);
-    }).catch(fail).then(function () { button.disabled = false; });
+    }).then(function () { button.disabled = false; });
   });
   $("#diff").addEventListener("click", function () {
-    api("/api/diff/" + kind + "/" + id.split("/").map(encodeURIComponent).join("/") + query, { document: form.value() }).then(drawChanges).catch(fail);
+    answer(api("/api/diff/" + kind + "/" + id.split("/").map(encodeURIComponent).join("/") + query, { document: form.value() }), drawChanges);
   });
   $("#yaml").addEventListener("click", function () {
-    api("/api/yaml", { document: form.value() }).then(function (text) { fill($("#result"), [el("pre", { class: "well" }, text)]); }).catch(fail);
+    answer(api("/api/yaml", { document: form.value() }), function (text) { show([el("pre", { class: "well" }, text)]); });
   });
-  $("#reset").addEventListener("click", function () { form.reset(); drawTier(); yamlSoon(); fill($("#result"), [el("p", { class: "dim" }, "Edits discarded.")]); });
+  $("#reset").addEventListener("click", function () { form.reset(); drawTier(); yamlSoon(); show([el("p", { class: "dim" }, "Edits discarded.")]); });
 
   // ---- Save (the commit path on): the embed's one save flow (embed.js), into this page's result panel.
   var saveBtn = $("#save");

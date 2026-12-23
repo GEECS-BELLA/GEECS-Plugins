@@ -37,6 +37,10 @@ geecs-scanner = { path = "../GeecsScanner", develop = true }
 # routes for the analysis kinds, and the dry run the save asks of them, break
 # this suite in the same PR. Never imported by the package.
 geecs-data-portal = { path = "../GEECS-DataPortal", develop = true, extras = ["analysis"] }
+# The GEECS control module, DEV-ONLY: a check step's verdict here is compared
+# with its Executor's (geecs_canopy.testing), in process. Never imported by the
+# package; Canopy itself is not installed.
+geecs-canopy = { path = "../GeecsCanopy", develop = true }
 
 [tool.poetry.scripts]
 geecs-configurator = "geecs_configurator.__main__:main"

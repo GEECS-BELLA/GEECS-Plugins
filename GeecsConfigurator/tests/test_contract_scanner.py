@@ -91,6 +91,8 @@ def test_the_device_list_is_the_scanners(scanner: Any, root: Path) -> None:
             "expected": "of",
         },  # fmt: skip
         {"do": "set", "device": "U_S2H", "variable": "output_sp", "value": 1},
+        {"do": "check", "device": "U_S1H", "variable": "output", "expected": 1},
+        {"do": "check", "device": "U_S1H", "variable": "output", "expected": "on"},
     ]
     settings = Settings(configs_root=root, experiment="Bench", scanner_url=str(http.base_url))  # fmt: skip
     with TestClient(create_app(settings, consumer_http=http)) as c:
@@ -99,7 +101,7 @@ def test_the_device_list_is_the_scanners(scanner: Any, root: Path) -> None:
     assert listed == http.get("/api/device-list").json() and listed["devices"]
     checked = out["devices"]
     assert checked["checked"], checked["detail"]
-    assert [p["loc"] for p in checked["problems"]] == [["steps", 0, "value"], ["steps", 2, "expected"]]  # fmt: skip
+    assert [p["loc"] for p in checked["problems"]] == [["steps", 0, "value"], ["steps", 2, "expected"], ["steps", 4, "expected"]]  # fmt: skip
     assert [w["loc"] for w in checked["warnings"]] == [["steps", 3, "device"]]
     # what the page's script reads beyond the check's own fields (setup-devices.js)
     assert {"description", "family"} <= set(listed["devices"][0])

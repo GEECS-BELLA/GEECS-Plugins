@@ -13,8 +13,9 @@ its readback PV is :func:`.native_readback.readback_pv`, the readback route's:
 none for a variable that is written only (a stop, a reset).
 
 Metadata the files and the DB do not give (a writable's units, limits or
-options) and whether each device is connected are one batched CA read per
-request; a PV that does not answer costs its own fields alone.
+options, the words a native bit reads as) and whether each device is connected
+are one batched CA read per request; a PV that does not answer costs its own
+fields alone.
 """
 
 from __future__ import annotations
@@ -112,6 +113,16 @@ def _needs_live(out: DeviceVariableOut, role: Any) -> bool:
     if not out.writable or role.type in ("bit", "command") or out.kind == "text":
         return False
     return not (role.choices if out.kind == "choice" else role.limits and role.units)
+
+
+def _fill_reads(out: DeviceVariableOut) -> Callable[[Any], None]:
+    """What a reading of a bit's readback PV adds: its states' names, none where the record is a plain number."""
+
+    def fill(reading: Any) -> None:
+        if reading is not None:
+            out.reads = [str(o) for o in getattr(reading, "enums", None) or ()]
+
+    return fill
 
 
 def _connected(out: DeviceOut, *, state: bool) -> Callable[[Any], None]:
@@ -277,6 +288,9 @@ class DeviceList:
             out.variables.append(var)
             if var.setpoint_pv and _needs_live(var, role):
                 asks.append((var.setpoint_pv, _fill(var, role)))
+            if read and role.type in ("bit", "command"):
+                var.reads = None
+                asks.append((read, _fill_reads(var)))
         # its own `connected` role says it, else how its first readable variable reads
         state = next((v for v in out.variables if v.role == DEVICE_STATUS_VARIABLE), None)  # fmt: skip
         readable = [v.readback_pv for v in out.variables if v.readback_pv]

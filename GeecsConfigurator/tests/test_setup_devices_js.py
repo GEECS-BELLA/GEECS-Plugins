@@ -44,7 +44,9 @@ const out = {
   jet: label(ask(set("U_HP_Daq", ""), "variable"), "Jet pressure"),
   value: { current: ask(set("U_S1H", "current"), "value"), sp: ask(set("U_S1H", "current_sp"), "value").hint, pressure: ask(set("U_HP_Daq", "Jet pressure"), "value").hint,
     shutter: ask(set("U_148_PLC", "shutter1"), "value"), gas: ask(set("U_HP_Daq", "Gas"), "value").hint, output: ask(set("U_S1H", "output_sp"), "value").hint },
-  expected: { pressure: ask(check("U_HP_Daq", "Jet pressure"), "expected").hint, shutter: names(ask(check("U_148_PLC", "shutter1"), "expected")), current: ask(check("U_S1H", "current"), "expected").hint },
+  expected: { pressure: ask(check("U_HP_Daq", "Jet pressure"), "expected").hint, shutter: names(ask(check("U_148_PLC", "shutter1"), "expected")), current: ask(check("U_S1H", "current"), "expected").hint,
+    output: ask(check("U_S1H", "output"), "expected"), done: ask(check("U_Stage", "m1.dmov"), "expected").hint,
+    silent: G.suggest({ devices: [{ name: "D", variables: [{ name: "fault", spellings: [], kind: "number", integer: true, min: 0, max: 1, options: [], reads: null }] }] }, ["steps", 0, "expected"], { steps: [check("D", "fault")] }) },
   nothing: [ask(set("U_Gone", "x"), "variable"), ask(set("U_S1H", "gone"), "value"), ask({ do: "wait", seconds: 1 }, "seconds"), G.suggest(null, ["steps", 0, "device"], { steps: [set("", "")] }), G.suggest(L, ["name"], { steps: [] })],
   readOnly: ["set", "check"].map((does) => names(G.suggest({ devices: [{ name: "Gauge", variables: [{ name: "p", readback_pv: "pv", writable: false, set_as: null }] }] }, ["steps", 0, "device"], { steps: [{ do: does }] }))),
   capture: G.capturable(L).map((o) => o.value),
@@ -98,7 +100,17 @@ def test_the_value_field_says_the_units_limits_and_words(offered: dict) -> None:
     assert value["shutter"]["hint"] == "one of: off, on" and value["gas"] == "text"
     assert value["output"] == "a whole number · 0 to 1"
     # the limits are a write's: a check says the units alone
-    assert offered["expected"] == {"pressure": "a number · psi", "shutter": ["off", "on"], "current": "a number"}  # fmt: skip
+    expected = offered["expected"]
+    assert (expected["pressure"], expected["current"]) == ("a number · psi", "a number")
+    assert expected["shutter"] == ["off", "on"]
+
+
+def test_a_check_on_a_bit_is_offered_the_words_it_reads_as(offered: dict) -> None:
+    """A set of the same output takes 0 or 1; a bit whose record did not answer claims neither."""
+    expected = offered["expected"]
+    assert expected["output"] == {"options": [{"value": "off"}, {"value": "on"}], "hint": "one of: off, on"}  # fmt: skip
+    assert expected["done"] == "a whole number"
+    assert expected["silent"]["options"] == [] and "not known now" in expected["silent"]["hint"]  # fmt: skip
 
 
 def test_an_unknown_name_another_step_and_no_list_offer_nothing(offered: dict) -> None:
@@ -134,16 +146,18 @@ const walk = (n, f, out = []) => { if (f(n)) out.push(n); n.children.forEach((c)
 const [L, S] = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const nodes = {}, body = el("body"); body.dataset = { root: "", kind: "setup", id: "s.yaml", experiment: "Bench" };
 const $ = (sel) => nodes[sel] || (nodes[sel] = el("div"));
-global.document = { body, createElement: el, createTextNode: (t) => Object.assign(el("#text"), { _t: t }), getElementById: () => null, querySelector: (s) => (s === "#save" || s === ".save-row" ? null : $(s)) };
-global.window = {};
+global.document = { body, createElement: el, createTextNode: (t) => Object.assign(el("#text"), { _t: t }), getElementById: (i) => (i === "operator" ? $("#operator") : null), querySelector: (s) => (s === ".save-row" ? null : $(s)) };
+global.window = { GeecsOperator: { get: () => "Ada", set() {} } };
 global.GeecsForm = require(process.argv[1]); global.GeecsConfigurator = require(process.argv[2]); global.GeecsSetupDevices = require(process.argv[3]);
 const DOC = { name: "s", steps: [{ do: "set", device: "U_S1H", variable: "current", value: 9 }, { do: "wait", seconds: 1 }] };
-const FIXED = { "/api/schema/setup": S, "/api/kinds": [{ kind: "setup", consumers: [], dry_run: "none" }], "/api/documents/setup/s.yaml": { document: DOC, etag: "e", read_only: false, path: "p", errors: [] }, "/api/device-list": L };
+const FIXED = { "/api/schema/setup": S, "/api/kinds": [{ kind: "setup", consumers: [], dry_run: "scanner", deletable: true }], "/api/documents/setup/s.yaml": { document: DOC, etag: "e", read_only: false, path: "p", errors: [] }, "/api/device-list": L };
 const held = [], reads = [];
-global.fetch = (url) => {
+let yamlHeld = false;
+const HELD = ["/api/validate/setup", "/api/dry-run/setup", "/api/diff/setup/s.yaml", "/api/delete-check/setup/s.yaml"];
+global.fetch = (url, init) => {
   const path = url.split("?")[0], answer = (b) => ({ ok: true, status: 200, headers: { get: (k) => (k === "content-type" ? "application/json" : null) }, json: () => Promise.resolve(b), text: () => Promise.resolve(JSON.stringify(b)) });
   if (path === "/api/device-list") reads.push(url);
-  if (path === "/api/validate/setup") return new Promise((r) => held.push([url, (b) => r(answer(b))]));
+  if (HELD.includes(path) || (init && init.method === "PUT") || (path === "/api/yaml" && yamlHeld)) return new Promise((r) => held.push([url, (b) => r(answer(b))]));
   return Promise.resolve(answer(path in FIXED ? FIXED[path] : ""));
 };
 const settle = () => new Promise((r) => setTimeout(r, 5));
@@ -157,7 +171,7 @@ async function validate(answer, edit) {
   release(answer); await settle();
   return { off, on: !$("#validate").disabled, url, says: $("#result").textContent, states: states(), at: walk(field("steps.0.value"), (n) => n.attrs.class === "err")[0].textContent };
 }
-const devices = (d) => ({ ok: true, errors: [], devices: Object.assign({ checked: true, problems: [], warnings: [], detail: "" }, d) });
+const devices = (d) => ({ ok: true, errors: [], devices: Object.assign({ checked: true, problems: [], warnings: [], detail: "", judged: 1, applied: [] }, d) });
 const problem = { loc: ["steps", 0, "value"], msg: "9 is past the limit" }, warning = { loc: ["steps", 0, "device"], msg: "U_S1H is disconnected now" };
 require(process.argv[4]);
 (async () => {
@@ -168,7 +182,36 @@ require(process.argv[4]);
   out.fine = await validate(devices({}));
   out.unchecked = await validate(devices({ checked: false, detail: "the scanner did not answer: refused" }));
   out.invalid = await validate({ ok: false, errors: [{ loc: ["name"], msg: "too short" }] });
+  out.applied = await validate(devices({ applied: ["low", "high"] }));
+  out.onlyApplied = await validate(devices({ judged: 0, applied: ["low"] }));
   out.readsAfter = reads.length;
+  // Two actions asked in turn, the later answered first: what the panel then says, and after the older answer.
+  yamlHeld = true;
+  const unsaved = { ran: false, by: "scanner", detail: "no scanner here" };
+  const ACTS = { validate: devices({ problems: [problem] }), diff: { changes: [] }, yaml: "name: s", save: unsaved, delete: { deletable: false, referrers: [], reason: "it is named" } };
+  async function race(first, second) {
+    form0(); $("#" + first).on.click(); await settle();
+    const older = held.pop();
+    $("#" + second).on.click(); await settle();
+    held.pop()[1](ACTS[second]); await settle();
+    const later = $("#result").textContent;
+    older[1](ACTS[first]); await settle();
+    return { later, same: $("#result").textContent === later, at: at(), free: !$("#validate").disabled && !$("#save").disabled };
+  }
+  const at = () => walk(field("steps.0.value"), (n) => n.attrs.class === "err")[0].textContent;
+  const form0 = () => $("#reset").on.click();
+  out.races = {};
+  for (const [a, b] of [["validate", "save"], ["validate", "diff"], ["validate", "yaml"], ["validate", "delete"], ["save", "validate"], ["diff", "validate"], ["yaml", "validate"], ["delete", "validate"], ["save", "diff"]]) out.races[a + ">" + b] = await race(a, b);
+  // a write already on its way always says how it ended, whatever was asked since
+  form0(); $("#save").on.click(); await settle();
+  held.pop()[1](unsaved); await settle();
+  walk($("#result"), (n) => n.tagName === "BUTTON")[0].on.click(); await settle();
+  const put = held.pop();
+  $("#validate").on.click(); await settle();
+  const check = held.pop();
+  put[1]({ outcome: "committed", commit: "abcdef", author: "Ada", etag: "e2" }); await settle();
+  check[1](devices({})); await settle();
+  out.write = $("#result").textContent;
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -199,9 +242,32 @@ def test_an_answer_to_an_earlier_draft_is_not_drawn(page: dict) -> None:
 
 
 def test_a_pass_an_unchecked_setup_and_an_invalid_one_say_so(page: dict) -> None:
-    assert page["fine"]["states"] == [""] and "fit the devices" in page["fine"]["says"]
+    assert page["fine"]["states"] == [""] and "the Control Room accepts its own 1" in page["fine"]["says"]  # fmt: skip
     assert page["fine"]["at"] == ""
     assert page["unchecked"]["states"] == ["stale"]
     assert "not checked: the scanner did not answer" in page["unchecked"]["says"]
     assert page["invalid"]["states"] == ["error"]
     assert "checked once these are fixed" in page["invalid"]["says"]
+
+
+def test_the_setups_it_applies_are_said_to_be_unchecked(page: dict) -> None:
+    assert "the 2 setup(s) it applies (low, high)" in page["applied"]["says"]
+    alone = page["onlyApplied"]
+    assert "accepts" not in alone["says"] and "no set or check step of its own" in alone["says"]  # fmt: skip
+    assert alone["states"] == ["", "stale"] and "Not checked here" in alone["says"]
+
+
+_SAYS = {"validate": "1 problem(s)", "diff": "No changes", "yaml": "name: s", "save": "Save without it", "delete": "it is named"}  # fmt: skip
+
+
+def test_an_older_answer_never_replaces_a_later_actions(page: dict) -> None:
+    for pair, raced in page["races"].items():
+        later = pair.split(">")[1]
+        assert _SAYS[later] in raced["later"], pair
+        assert raced["same"] and raced["free"], pair
+        # a dropped Validate marks no field either
+        assert (raced["at"] != "") == (later == "validate"), pair
+
+
+def test_a_write_says_how_it_ended_whatever_was_asked_since(page: dict) -> None:
+    assert "Committed abcdef to main as Ada." in page["write"]

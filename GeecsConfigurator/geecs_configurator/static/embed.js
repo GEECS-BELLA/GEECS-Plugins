@@ -60,6 +60,11 @@
     return n;
   }
   function fill(host, kids) { host.textContent = ""; kids.forEach(function (k) { if (k) host.appendChild(k); }); }
+  // A result panel is the latest action's. `turn(host)` is taken by an action as it asks, and answers whether the
+  // panel is still its own; `say` draws, and takes the turn. So an older answer is dropped, a write's excepted: what
+  // was committed, or refused, is always said.
+  function turn(host) { var mine = host.geecsTurn = (host.geecsTurn || 0) + 1; return function () { return host.geecsTurn === mine; }; }
+  function say(host, kids) { turn(host); fill(host, kids); }
   function banner(text, state) { var b = el("div", state ? { class: "banner", "data-state": state } : { class: "banner" }, text); b.style && (b.style.overflowWrap = "anywhere"); return b; }
   function button(text, cls, onclick) { var b = el("button", { class: "btn " + (cls || ""), type: "button" }, text); b.addEventListener("click", onclick); return b; }
   function why(b) {
@@ -106,7 +111,7 @@
   //   o.reload(current)              optional: a 409's "Load the current document" (drops the edit)
   //   o.create()                     optional: true while the document is not yet a file (the PUT creates it)
   function saveFlow(o) {
-    function show(kids) { fill(o.status, kids); }
+    function show(kids) { say(o.status, kids); }
     function outcomes(d) {
       if (!d.outcomes || !d.outcomes.length) return null;
       var ul = el("ul", { class: "dim" });
@@ -138,10 +143,11 @@
     function dryRunFirst() {
       o.button.disabled = true;
       var path = "/api/dry-run/" + o.kind + o.query() + "&id=" + encodeURIComponent(o.docId());
-      var mine = ++asks, asked = JSON.stringify(o.value());
+      var mine = ++asks, current = turn(o.status), asked = JSON.stringify(o.value());
       o.call("POST", path, { document: JSON.parse(asked) }).then(function (r) {
         if (mine !== asks) return;  // a later ask is the one shown
         o.button.disabled = false;
+        if (!current()) return;  // another action has the panel: nothing was saved
         var d = r.body || {};
         if (JSON.stringify(o.value()) !== asked) { dryRunFirst(); return; }  // edited while it ran
         if (r.status !== 200) { show([banner("The dry run did not answer: " + why(d), "error")]); return; }
@@ -158,7 +164,7 @@
           save(true);
         }));
         show(kids);
-      }).catch(function (e) { if (mine === asks) { o.button.disabled = false; show([banner(String(e.message || e), "error")]); } });
+      }).catch(function (e) { if (mine === asks) { o.button.disabled = false; if (current()) show([banner(String(e.message || e), "error")]); } });
     }
     function save(checked, said) {
       var who = o.operator(), lead = (said || []).filter(Boolean);
@@ -210,7 +216,7 @@
   // o: call, kind, query(), docId(), etag(), operator(), noOperator?, status, host (the element the dialog
   // is drawn in: a .kit one), deleted(answer).
   function deleteFlow(o) {
-    function show(kids) { fill(o.status, kids); }
+    function show(kids) { say(o.status, kids); }
     function refusedBy(names, reason) {
       var ul = el("ul", { class: "mono", style: "margin:0;padding-left:1.2em;overflow-wrap:anywhere" });
       names.forEach(function (n) { ul.appendChild(el("li", {}, n)); });
@@ -253,12 +259,16 @@
     }
     return function start() {
       if (!o.operator()) { show([banner("Type your name first (the operator field): it is the git author.", "error")]); if (o.noOperator) o.noOperator(); return null; }
+      show([el("p", { class: "dim" }, "Checking what names it…")]);
+      var current = turn(o.status);
       return o.call("POST", "/api/delete-check/" + o.kind + "/" + o.docId().split("/").map(encodeURIComponent).join("/") + o.query()).then(function (r) {
+        if (!current()) return null;
         var c = r.body || {};
         if (r.status !== 200) { show([banner("The delete's check did not answer (" + r.status + "): " + why(c), "error")]); return null; }
         if (!c.deletable) { refusedBy(c.referrers || [], c.reason); return null; }
+        show([]);
         return ask(c);
-      });
+      }).catch(function (e) { if (current()) show([banner(String(e.message || e), "error")]); return null; });
     };
   }
 
@@ -268,7 +278,7 @@
   // so the copy writes its own columns and folders. o: call, kind, query(), docId(), value(), operator(),
   // noOperator?, status, copied(newId, answer).
   function copyFlow(o) {
-    function show(kids) { fill(o.status, kids); }
+    function show(kids) { say(o.status, kids); }
     return function copy(name) {
       name = String(name || "").trim().replace(/\.ya?ml$/i, "");
       var who = o.operator();
@@ -715,6 +725,8 @@
   out.copyFlow = copyFlow;
   out.named = named;
   out.caller = caller;
+  out.turn = turn;
+  out.say = say;
   out.limit = limit;
   out.merge = merge;
   out.byStem = byStem;

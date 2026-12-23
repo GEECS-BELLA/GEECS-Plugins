@@ -3,7 +3,8 @@
  *
  * Suggestions only: any text may be typed, and Validate judges it. A `set` is offered what a set may name, a
  * settable whose readback stands for it by the readback's name alone (`current`, never `current_sp` beside it), with
- * the values, units and limits of what it writes; a `check` what can be read. An alias is only ever part of a label.
+ * the values, units and limits of what it writes; a `check` what can be read, with the words it reads as (a bit is
+ * set as 0 or 1, and may read as its state's name). An alias is only ever part of a label.
  *
  * window.GeecsSetupDevices in a page, module.exports under node (tests/test_setup_devices_js.py).
  */
@@ -25,8 +26,13 @@
     return (v && does === "set" && !v.writable && v.set_as && named(d.variables, v.set_as)) || v;
   }
   function about(d, v, units) { return words([v.alias, v.label !== v.name && v.label, units && valued(d, v.name, "set").units]); }
+  // The words a step gives: a choice's, or those a bit reads as (null: not known).
+  function states(v, does) { return v.kind === "choice" || does === "set" ? v.options : v.reads; }
   function takes(v, does) {
-    if (v.kind === "choice") return v.options.length ? "one of: " + v.options.join(", ") : "one of its states, by name";
+    var said = states(v, does);
+    if (!said) return "its state's name, or 0 or 1: which it reads as is not known now";
+    if (said.length) return "one of: " + said.join(", ");
+    if (v.kind === "choice") return "one of its states, by name";
     if (v.kind === "text") return "text";
     var low = v.min !== null, high = v.max !== null, kind = v.integer ? "a whole number" : "a number";
     var span = low && high ? v.min + " to " + v.max : low ? "at least " + v.min : high ? "at most " + v.max : "";
@@ -46,7 +52,7 @@
     }
     if (field !== (does === "set" ? "value" : "expected") || !v) return null;
     v = valued(d, step.variable, does);
-    return { options: v.options.map(function (o) { return { value: o }; }), hint: takes(v, does) };
+    return { options: (states(v, does) || []).map(function (o) { return { value: o }; }), hint: takes(v, does) };
   }
 
   // The capture's picker: every Device:Variable a set may name that can be read now.

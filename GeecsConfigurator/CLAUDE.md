@@ -240,13 +240,20 @@ second confirmation layer is added.
   editor opens and `static/setup-devices.js` offers devices, variables and
   values from it through `form.js`'s `suggest`; any text may still be typed.
   Validate reads it anew, once, and `setup_check.py` judges each step:
-  problems, and warnings where the list proves nothing (`complete` false, a
-  device disconnected now). What the list does not know is not said, and a
-  list that cannot be had is said ("not checked"), never an error. It is not
+  problems, and warnings where the step may be right (`complete` false, a
+  device disconnected now, no limits known, a choice set by position). Right
+  is what the Control Room accepts, a bit's check by the words its record
+  reads as (`reads`); the queue worker takes fewer names. What else the list
+  does not know is not said, the setups it applies are named as not checked,
+  and a list that cannot be had is said ("not checked"), never an error. It is not
   the gate's: `validation.py` and the save never ask for it, since the list
   is a live service's and the configs repo's CI has none. Pinned by
-  `tests/test_setup_check.py`, `test_setup_devices_js.py` and
-  `test_contract_scanner.py`.
+  `tests/test_setup_check.py`, `test_setup_devices_js.py`,
+  `test_contract_scanner.py` and, beside the Control Room's own run,
+  `test_contract_canopy.py`.
+- **The result panel is the latest action's**: each takes a turn as it asks
+  (`embed.js` `turn`/`say`), and an older answer is dropped; a write's
+  outcome is always shown.
 - **A save on the page asks the kind's dry run first** (`/api/dry-run`):
   a refusal stops it there; a check that ran with nothing to confirm (every
   outcome passed, no question, no output) saves on that one press, its line kept above the

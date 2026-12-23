@@ -112,11 +112,14 @@ steps. On a setup's page:
   the variables of the device you chose that can be set (or, in a check
   step, read), then a choice's words. Under the value are its units and
   limits. You can still type anything.
-- **Validate** also checks the steps against the real devices. A problem
-  (an unknown name, a read-only variable, a value outside its limits) is
-  shown at its field; a warning (a device disconnected now) is listed. If
-  the scanner does not answer, it says the devices were not checked. A
-  save is never refused over these.
+- **Validate** also checks the steps against the real devices, as the
+  Control Room would accept them. A problem (an unknown name, a read-only
+  variable, a value outside its limits) is shown at its field; a warning (a
+  device disconnected now, a number with no limits known now) is listed. If
+  the scanner does not answer, it says the devices were not checked. The
+  setups yours applies are named, not checked: validate each on its own
+  page. A save is never refused over these. A setup run from the scan queue takes fewer
+  names than the Control Room.
 - **Capture from live…** reads the readbacks of the variables you list
   and drafts a setup from them. Nothing is written to a device.
 - **Diff against live** compares the setup as committed with the
