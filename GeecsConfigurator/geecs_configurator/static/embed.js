@@ -49,7 +49,7 @@
  */
 (function (out) {
   "use strict";
-  var drawerEl = null, titleEl = null, bodyEl = null, current = null;  // current: {key, handle}, the document in the drawer
+  var drawerEl = null, titleEl = null, keptEl = null, bodyEl = null, current = null;  // current: {key, handle, what, status}, the document in the drawer
   //: A new document's name: its file's stem (a copy's and a new document's; the service's blank.NAME).
   var NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
@@ -60,11 +60,14 @@
     return n;
   }
   function fill(host, kids) { host.textContent = ""; kids.forEach(function (k) { if (k) host.appendChild(k); }); }
-  // A result panel is the latest action's. `turn(host)` is taken by an action as it asks, and answers whether the
-  // panel is still its own; `say` draws, and takes the turn. So an older answer is dropped, a write's excepted: what
-  // was committed, or refused, is always said.
+  // A result panel is the latest action's. `turn(host)` is taken by an action that only reads as it asks, and answers
+  // whether the panel is still its own; `say` draws, and takes the turn. So an older read's answer is dropped. A write
+  // (save, copy, delete) runs to its outcome, or to what it asks, and always says it: `hold` marks its panel while it
+  // is under way, and `o.busy` disables whatever else would draw there.
   function turn(host) { var mine = host.geecsTurn = (host.geecsTurn || 0) + 1; return function () { return host.geecsTurn === mine; }; }
   function say(host, kids) { turn(host); fill(host, kids); }
+  function writing(host) { return !!host.geecsWriting; }
+  function hold(o, on) { o.status.geecsWriting = on; if (o.button) o.button.disabled = on; if (o.busy) o.busy(on); }
   function banner(text, state) { var b = el("div", state ? { class: "banner", "data-state": state } : { class: "banner" }, text); b.style && (b.style.overflowWrap = "anywhere"); return b; }
   function button(text, cls, onclick) { var b = el("button", { class: "btn " + (cls || ""), type: "button" }, text); b.addEventListener("click", onclick); return b; }
   function why(b) {
@@ -109,6 +112,8 @@
   //                                  `doc`, what was sent — never the form's later edits, which stay in it)
   //   o.noOperator()                 optional: the page points at its operator field
   //   o.reload(current)              optional: a 409's "Load the current document" (drops the edit)
+  //   o.busy(on)                     optional (copyFlow and deleteFlow too): a write is under way, or no longer: the
+  //                                  page disables its other buttons on this panel
   //   o.create()                     optional: true while the document is not yet a file (the PUT creates it)
   function saveFlow(o) {
     function show(kids) { say(o.status, kids); }
@@ -141,13 +146,12 @@
     // Save goes on only while the form still holds that draft (an edit since asks again).
     var asks = 0;
     function dryRunFirst() {
-      o.button.disabled = true;
+      hold(o, true);
       var path = "/api/dry-run/" + o.kind + o.query() + "&id=" + encodeURIComponent(o.docId());
-      var mine = ++asks, current = turn(o.status), asked = JSON.stringify(o.value());
+      var mine = ++asks, asked = JSON.stringify(o.value());
       o.call("POST", path, { document: JSON.parse(asked) }).then(function (r) {
         if (mine !== asks) return;  // a later ask is the one shown
-        o.button.disabled = false;
-        if (!current()) return;  // another action has the panel: nothing was saved
+        hold(o, false);
         var d = r.body || {};
         if (JSON.stringify(o.value()) !== asked) { dryRunFirst(); return; }  // edited while it ran
         if (r.status !== 200) { show([banner("The dry run did not answer: " + why(d), "error")]); return; }
@@ -164,19 +168,19 @@
           save(true);
         }));
         show(kids);
-      }).catch(function (e) { if (mine === asks) { o.button.disabled = false; if (current()) show([banner(String(e.message || e), "error")]); } });
+      }).catch(function (e) { if (mine === asks) { hold(o, false); show([banner(String(e.message || e), "error")]); } });
     }
     function save(checked, said) {
       var who = o.operator(), lead = (said || []).filter(Boolean);
       if (!who) { show([banner("Type your name first (the operator field): it is the git author.", "error")]); if (o.noOperator) o.noOperator(); return; }
       if (o.form().invalid().length) { show([banner("A field does not parse: " + o.form().invalid().join(", "), "error")]); return; }
       if (!checked && o.dryRun() !== "none") { dryRunFirst(); return; }
-      o.button.disabled = true;
+      hold(o, true);
       show(lead.concat([el("p", { class: "dim" }, "Saving…")]));
       var doc = o.value();
       o.call("PUT", "/api/documents/" + o.kind + "/" + o.docId().split("/").map(encodeURIComponent).join("/") + o.query(),
         { document: doc, etag: o.etag(), operator: who, create: !!(o.create && o.create()) }).then(function (r) {
-        o.button.disabled = false;
+        hold(o, false);
         var b = r.body || {}, d = b.detail;
         if (r.status === 200) {
           var later = JSON.stringify(o.value()) !== JSON.stringify(doc);  // edited while it was on its way
@@ -202,7 +206,7 @@
         } else {
           show([banner("Not saved (" + r.status + "): " + why(b) + ". Your edit is still in the form.", "error")]);
         }
-      }).catch(function (e) { o.button.disabled = false; show([banner(String(e.message || e), "error")]); });
+      }).catch(function (e) { hold(o, false); show([banner(String(e.message || e), "error")]); });
     }
     return save;
   }
@@ -245,7 +249,9 @@
     }
     function send() {
       show([el("p", { class: "dim" }, "Deleting…")]);
+      hold(o, true);
       o.call("DELETE", "/api/documents/" + o.kind + "/" + o.docId().split("/").map(encodeURIComponent).join("/") + o.query(), { etag: o.etag(), operator: o.operator() }).then(function (r) {
+        hold(o, false);
         var b = r.body || {}, d = b.detail;
         if (r.status === 200) {
           show([banner(b.outcome === "committed" ? "Deleted " + b.path + " from main as " + b.author + " (" + (b.commit || "").slice(0, 10) + "). It stays in git's history." : b.outcome === "proposed" ? "The delete is proposed for the maintainer's review on " + b.branch + "." : "Nothing to do: " + ((b.notes || [])[0] || "the file was already gone"))]);
@@ -255,20 +261,20 @@
         } else {
           show([banner("Not deleted (" + r.status + "): " + why(b), "error")]);
         }
-      }).catch(function (e) { show([banner(String(e.message || e), "error")]); });
+      }).catch(function (e) { hold(o, false); show([banner(String(e.message || e), "error")]); });
     }
     return function start() {
       if (!o.operator()) { show([banner("Type your name first (the operator field): it is the git author.", "error")]); if (o.noOperator) o.noOperator(); return null; }
       show([el("p", { class: "dim" }, "Checking what names it…")]);
-      var current = turn(o.status);
+      hold(o, true);
       return o.call("POST", "/api/delete-check/" + o.kind + "/" + o.docId().split("/").map(encodeURIComponent).join("/") + o.query()).then(function (r) {
-        if (!current()) return null;
+        hold(o, false);
         var c = r.body || {};
         if (r.status !== 200) { show([banner("The delete's check did not answer (" + r.status + "): " + why(c), "error")]); return null; }
         if (!c.deletable) { refusedBy(c.referrers || [], c.reason); return null; }
         show([]);
         return ask(c);
-      }).catch(function (e) { if (current()) show([banner(String(e.message || e), "error")]); return null; });
+      }).catch(function (e) { hold(o, false); show([banner(String(e.message || e), "error")]); return null; });
     };
   }
 
@@ -289,7 +295,9 @@
       if (doc.name === stem) doc.name = name;
       if (o.kind === "analysis_recipe" || o.kind === "himg_job" || o.kind === "scalar_job") doc.output_name = name;  // its own columns and folders (a job: its label)
       show([el("p", { class: "dim" }, "Saving a copy as " + newId + "…")]);
+      hold(o, true);
       return o.call("PUT", "/api/documents/" + o.kind + "/" + newId.split("/").map(encodeURIComponent).join("/") + o.query(), { document: doc, etag: "", operator: who, create: true }).then(function (r) {
+        hold(o, false);
         var b = r.body || {}, d = b.detail;
         if (r.status === 200) {
           show([banner(b.outcome === "committed" ? "Saved a copy as " + newId + " (" + b.author + ")." : "The copy is proposed for the maintainer's review on " + b.branch + ".")]);
@@ -301,7 +309,7 @@
         } else {
           show([banner("Not copied (" + r.status + "): " + why(b), "error")]);
         }
-      });
+      }).catch(function (e) { hold(o, false); show([banner(String(e.message || e), "error")]); });
     };
   }
   //: Whether a kind's documents can be copied and deleted here: the service's word (/api/kinds `deletable`).
@@ -324,6 +332,7 @@
     titleEl = head.appendChild(el("span", { class: "eyebrow", id: "geecs-configurator-title" }, "configurator"));
     head.appendChild(el("button", { class: "btn sm ghost", type: "button", "data-drawer-close": "" }, "Close"));
     drawerEl.appendChild(head);
+    keptEl = drawerEl.appendChild(el("div", { class: "kept", style: "padding:0 var(--pad)" }));
     bodyEl = drawerEl.appendChild(el("div", { class: "body" }));
     host.appendChild(drawerEl);
     return drawerEl;
@@ -331,6 +340,17 @@
   function show(d) {
     var kit = typeof window !== "undefined" && window.GeecsKit;
     if (kit) kit.drawer(d).open(); else { d.setAttribute("data-open", "true"); d.setAttribute("aria-hidden", "false"); }
+  }
+
+  // The drawer moves on while a write in it is under way: that write's panel is kept above the next document, so how
+  // it ended, or what it asks, is seen there; one that has ended goes at the next move.
+  function carry() {
+    Array.prototype.slice.call(keptEl.children).forEach(function (g) { if (!writing(g.panel)) keptEl.removeChild(g); });
+    if (!current || !current.status || !writing(current.status)) return;
+    var g = el("div", { class: "group" });
+    g.appendChild(el("p", { class: "dim" }, current.what + ":"));
+    g.panel = g.appendChild(current.status);
+    keptEl.appendChild(g);
   }
 
   // The fields drawn: the schema's own, limited to `fields`; the stored document keeps the rest.
@@ -383,6 +403,7 @@
     var d = drawer(), host = bodyEl, key = JSON.stringify([base, opts.kind, opts.experiment || "", opts.id, opts.fields || null, opts.draft ? "new" : "", opts.edits || null, opts.running || null]);
     // the same document again: the drawer as it was left, the edit in it kept
     if (current && current.key === key) { show(d); return current.handle; }
+    carry();
     var call = caller(base);
     // This opening of the drawer. Every answer that arrives later (the load, a copy, a delete) touches the
     // drawer only while it is still the one open: the drawer is shared, and another document may be in it now.
@@ -496,7 +517,8 @@
       var formHost = el("div", { class: "group" }), readOnly = !!got[1].body.read_only, start = filled(stored, opts.edits, opts.running);
       var filledIn = start.said.length ? banner("Filled in, not saved yet: " + start.said.join("; ") + ".") : opts.edits ? banner("The stored document already says this.") : null;
       form = GeecsForm.mount(formHost, { schema: limit(schema, fields), value: pick(start.document, fields), readOnly: readOnly, onChange: edited });
-      var tools = el("div", { class: "row end" }), saveBtn = null;
+      var tools = el("div", { class: "row end" }), saveBtn = null, writers = [];
+      function busy(on) { writers.forEach(function (b) { b.disabled = on; }); }
       if (opts.toolbar) tools.appendChild(opts.toolbar);
       if (!isNew) tools.appendChild(el("a", { class: "btn ghost", href: base + "/" + query + "&kind=" + encodeURIComponent(opts.kind) + "&id=" + encodeURIComponent(docId), target: "_blank", rel: "noopener" }, "Open in the configurator"));
       if (opts.preview) {
@@ -522,11 +544,11 @@
       }
       if (!readOnly) {
         saveBtn = button("Save", "primary", function () { save(false); });
-        tools.appendChild(saveBtn);
+        writers.push(tools.appendChild(saveBtn));
         var save = saveFlow({
           call: call, kind: opts.kind, query: function () { return query; }, docId: function () { return docId; },
           form: function () { return form; }, value: value, etag: function () { return etag; }, operator: operator,
-          dryRun: function () { return info.dry_run; }, button: saveBtn, status: status, create: function () { return isNew; },
+          dryRun: function () { return info.dry_run; }, button: saveBtn, status: status, busy: busy, create: function () { return isNew; },
           saved: function (b, doc) {
             etag = b.etag;
             if (b.outcome === "committed") stored = doc;
@@ -552,7 +574,7 @@
         more = el("details", { class: "disc" });
         more.appendChild(el("summary", {}, info.blank ? "New, copy or delete" : "Copy or delete"));
         var row = more.appendChild(el("div", { class: "row" })), newName = el("input", { class: "btn sm", placeholder: "new name", "aria-label": "the copy's name" });
-        var ctx = { call: call, kind: opts.kind, query: function () { return query; }, docId: function () { return docId; }, value: value, etag: function () { return etag; }, operator: operator, status: status };  // prettier-ignore
+        var ctx = { call: call, kind: opts.kind, query: function () { return query; }, docId: function () { return docId; }, value: value, etag: function () { return etag; }, operator: operator, status: status, busy: busy };  // prettier-ignore
         // the host hears of every accepted copy and delete; the drawer follows only while it still shows this
         // document, and never over an edit made after the copy or the delete was asked (it stays, unsaved)
         var copySent = null, deleteSent = null;
@@ -580,9 +602,9 @@
           fill(host, [status]);
         } }));
         row.appendChild(newName);
-        row.appendChild(button("Save as a copy", "", function () { copySent = value(); copy(newName.value); }));
+        writers.push(row.appendChild(button("Save as a copy", "", function () { copySent = value(); copy(newName.value); })));
         row.appendChild(el("span", { class: "spacer" }));
-        row.appendChild(button("Delete…", "danger", function () { deleteSent = value(); remove(); }));
+        writers.push(row.appendChild(button("Delete…", "danger", function () { deleteSent = value(); remove(); })));
         if (info.blank) more.appendChild(el("div", { class: "row" })).appendChild(button(newLabel(opts.kind), "", function () { create(Object.assign({}, opts, { id: null, draft: null, note: null, fields: null })); }));
       }
       fresh = isNew ? banner("New: nothing is written until Save, which creates " + docId + " (its dry run, its tier, its name unique)." + (opts.source && opts.source !== "portal" ? " Drafted from " + opts.source + "." : ""), opts.source && opts.source !== "portal" ? "stale" : null) : null;
@@ -597,7 +619,7 @@
     });
 
     var handle = { close: function () { var kit = typeof window !== "undefined" && window.GeecsKit; if (kit) kit.closeDrawer(); }, value: value };
-    current = self = { key: key, handle: handle };
+    current = self = { key: key, handle: handle, what: opts.kind + " · " + opts.id, status: status };
     return handle;
   }
 
@@ -642,6 +664,7 @@
     var base = String(opts.api).replace(/\/$/, ""), call = caller(base), d = drawer(), host = bodyEl;
     var self = { key: JSON.stringify(["new", base, opts.kind, opts.experiment || ""]), handle: { close: function () { var kit = typeof window !== "undefined" && window.GeecsKit; if (kit) kit.closeDrawer(); }, value: function () { return null; } } };
     function open_() { return current === self; }
+    carry();
     current = self;
     titleEl.textContent = opts.kind + " · new";
     fill(host, [el("div", { class: "state", "data-state": "loading" }, "Asking where a new " + opts.kind + " may go…")]);
@@ -727,6 +750,7 @@
   out.caller = caller;
   out.turn = turn;
   out.say = say;
+  out.writing = writing;
   out.limit = limit;
   out.merge = merge;
   out.byStem = byStem;

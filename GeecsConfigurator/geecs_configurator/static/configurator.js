@@ -14,7 +14,7 @@
     operator.value = body.dataset.operator || window.GeecsOperator.get();
     operator.addEventListener("change", function () { window.GeecsOperator.set(operator.value); });
   }
-  //: What the setups surface (setups.js) asks of this page: the operator, and whether the form holds an unsaved edit (Apply's link warns on one).
+  //: What the setups surface (setups.js) asks of this page: the operator, and whether the form holds an unsaved edit or a write is under way (Apply's link warns on one, and the page is not left).
   window.GeecsConfiguratorPage = { operator: function () { return operator ? operator.value.trim() : ""; }, dirty: function () { return false; } };
   // ---- New (a kind that starts blank): the embed's start form in its drawer; a created document opens here.
   var newDoc = document.getElementById("new-doc");
@@ -34,7 +34,7 @@
   };
   var $ = function (sel) { return document.querySelector(sel); };
   var form, schema, stored, info, etag, readOnly, devices = null;
-  window.GeecsConfiguratorPage.dirty = function () { return !!form && GeecsForm.diff(stored, form.value(), schema).changes.length > 0; };
+  window.GeecsConfiguratorPage.dirty = function () { return !!form && (GeecsConfigurator.writing($("#result")) || GeecsForm.diff(stored, form.value(), schema).changes.length > 0); };
 
   function el(tag, attrs, text) {
     var n = document.createElement(tag);
@@ -166,7 +166,7 @@
       if (r.devices) { show(deviceLines(r.devices)); return; }
       show([el("div", r.ok ? { class: "banner" } : { class: "banner", "data-state": "error" }, r.ok ? (info.dry_run === "none" ? "Schema-valid (this kind has no consumer check)." : "Schema-valid (the consumer's check: " + info.dry_run + ", not run yet).") : r.errors.length + " error(s); " + Object.keys(placed).length + " drawn at their fields."), r.ok ? null : listed(r.errors),
         kind === "setup" ? el("p", { class: "dim" }, "The devices are checked once these are fixed.") : null]);
-    }).then(function () { button.disabled = false; });
+    }).then(function () { button.disabled = GeecsConfigurator.writing($("#result")); });
   });
   $("#diff").addEventListener("click", function () {
     answer(api("/api/diff/" + kind + "/" + id.split("/").map(encodeURIComponent).join("/") + query, { document: form.value() }), drawChanges);
@@ -193,6 +193,8 @@
     call: GeecsConfigurator.caller(root), kind: kind, query: function () { return query; }, docId: function () { return id; },
     value: function () { return form.value(); }, etag: function () { return etag; }, operator: who,
     noOperator: function () { operator.focus(); }, status: $("#result"),
+    // Discard too: a save under way answers for the edit it was pressed on, never beside "Edits discarded"
+    busy: function (on) { ["#validate", "#diff", "#yaml", "#reset", "#save", "#copy", "#delete"].forEach(function (b) { $(b).disabled = on; }); },
   };
   var save = GeecsConfigurator.saveFlow(Object.assign({}, ctx, {
     form: function () { return form; }, dryRun: function () { return info.dry_run; }, button: saveBtn,
@@ -207,7 +209,7 @@
   var copySent = null, deleteSent = null;
   var copy = GeecsConfigurator.copyFlow(Object.assign({}, ctx, { copied: function (newId) {
     // checked again when it goes: an edit typed while the note shows is kept too
-    if (!editedSince(copySent)) { setTimeout(function () { if (!editedSince(copySent)) location.href = page(newId); }, 1200); return; }
+    if (!editedSince(copySent)) { setTimeout(function () { if (!editedSince(copySent) && !GeecsConfigurator.writing($("#result"))) location.href = page(newId); }, 1200); return; }
     var p = el("p", {}, "You edited this document while the copy saved: those edits are still in the form, unsaved. The copy: ");
     p.appendChild(el("a", { href: page(newId) }, newId)); $("#result").appendChild(p);
   } }));

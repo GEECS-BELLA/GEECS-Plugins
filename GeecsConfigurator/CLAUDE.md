@@ -251,9 +251,12 @@ second confirmation layer is added.
   `tests/test_setup_check.py`, `test_setup_devices_js.py`,
   `test_contract_scanner.py` and, beside the Control Room's own run,
   `test_contract_canopy.py`.
-- **The result panel is the latest action's**: each takes a turn as it asks
-  (`embed.js` `turn`/`say`), and an older answer is dropped; a write's
-  outcome is always shown.
+- **A write runs to its outcome and says it; a read yields.** Validate, Diff
+  and YAML take a turn on the result panel (`embed.js` `turn`/`say`) and an
+  older one's answer is dropped. While a save, copy or delete is under way
+  (`hold`) every other button of the panel is disabled, Discard included,
+  and a drawer that moves to another document keeps that write's panel
+  above it.
 - **A save on the page asks the kind's dry run first** (`/api/dry-run`):
   a refusal stops it there; a check that ran with nothing to confirm (every
   outcome passed, no question, no output) saves on that one press, its line kept above the

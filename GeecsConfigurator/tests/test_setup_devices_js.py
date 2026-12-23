@@ -147,6 +147,7 @@ const [L, S] = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const nodes = {}, body = el("body"); body.dataset = { root: "", kind: "setup", id: "s.yaml", experiment: "Bench" };
 const $ = (sel) => nodes[sel] || (nodes[sel] = el("div"));
 global.document = { body, createElement: el, createTextNode: (t) => Object.assign(el("#text"), { _t: t }), getElementById: (i) => (i === "operator" ? $("#operator") : null), querySelector: (s) => (s === ".save-row" ? null : $(s)) };
+global.location = {};
 global.window = { GeecsOperator: { get: () => "Ada", set() {} } };
 global.GeecsForm = require(process.argv[1]); global.GeecsConfigurator = require(process.argv[2]); global.GeecsSetupDevices = require(process.argv[3]);
 const DOC = { name: "s", steps: [{ do: "set", device: "U_S1H", variable: "current", value: 9 }, { do: "wait", seconds: 1 }] };
@@ -157,7 +158,7 @@ const HELD = ["/api/validate/setup", "/api/dry-run/setup", "/api/diff/setup/s.ya
 global.fetch = (url, init) => {
   const path = url.split("?")[0], answer = (b) => ({ ok: true, status: 200, headers: { get: (k) => (k === "content-type" ? "application/json" : null) }, json: () => Promise.resolve(b), text: () => Promise.resolve(JSON.stringify(b)) });
   if (path === "/api/device-list") reads.push(url);
-  if (HELD.includes(path) || (init && init.method === "PUT") || (path === "/api/yaml" && yamlHeld)) return new Promise((r) => held.push([url, (b) => r(answer(b))]));
+  if (HELD.includes(path) || (init && init.method === "PUT") || (path === "/api/yaml" && yamlHeld)) return new Promise((r, no) => held.push([url, (b) => (b instanceof Error ? no(b) : r(answer(b)))]));
   return Promise.resolve(answer(path in FIXED ? FIXED[path] : ""));
 };
 const settle = () => new Promise((r) => setTimeout(r, 5));
@@ -201,17 +202,35 @@ require(process.argv[4]);
   const at = () => walk(field("steps.0.value"), (n) => n.attrs.class === "err")[0].textContent;
   const form0 = () => $("#reset").on.click();
   out.races = {};
-  for (const [a, b] of [["validate", "save"], ["validate", "diff"], ["validate", "yaml"], ["validate", "delete"], ["save", "validate"], ["diff", "validate"], ["yaml", "validate"], ["delete", "validate"], ["save", "diff"]]) out.races[a + ">" + b] = await race(a, b);
-  // a write already on its way always says how it ended, whatever was asked since
-  form0(); $("#save").on.click(); await settle();
-  held.pop()[1](unsaved); await settle();
-  walk($("#result"), (n) => n.tagName === "BUTTON")[0].on.click(); await settle();
-  const put = held.pop();
-  $("#validate").on.click(); await settle();
-  const check = held.pop();
-  put[1]({ outcome: "committed", commit: "abcdef", author: "Ada", etag: "e2" }); await settle();
-  check[1](devices({})); await settle();
-  out.write = $("#result").textContent;
+  for (const [a, b] of [["validate", "save"], ["validate", "diff"], ["validate", "yaml"], ["validate", "delete"], ["diff", "validate"], ["yaml", "validate"], ["yaml", "diff"]]) out.races[a + ">" + b] = await race(a, b);
+  // a write under way: every button of the panel waits, and what it asks or how it ended is said
+  const ALL = ["validate", "diff", "yaml", "reset", "save", "copy", "delete"], off = () => ALL.filter((b) => $("#" + b).disabled).length;
+  const press = async (b) => { if (!$("#" + b).disabled) $("#" + b).on.click(); await settle(); };  // as a browser: a disabled button does nothing
+  async function write(first, answers, between) {
+    form0(); $("#copy-name").value = "s2";
+    await press("validate"); const check = held.pop();  // still out when the write is pressed
+    await press(first);
+    const said = [];
+    for (const answer of answers) {
+      const mine = held.pop(), waiting = off();
+      if (said.length === 0) { check[1](devices({ problems: [problem] })); await settle(); }
+      for (const b of ALL) await press(b);
+      said.push([waiting, off(), held.length]);
+      mine[1](answer); await settle();
+      said.push([$("#result").textContent, off()]);
+      const go = walk($("#result"), (n) => n.tagName === "BUTTON")[0]; if (go) { go.on.click(); await settle(); }
+    }
+    return said;
+  }
+  const done = { outcome: "committed", commit: "abcdef", author: "Ada", etag: "e2" };
+  out.writes = {
+    save: await write("save", [unsaved, done]), copy: await write("copy", [done]), delete: await write("delete", [ACTS.delete]),
+    saveLost: await write("save", [new Error("gone")]), copyLost: await write("copy", [new Error("gone")]), deleteLost: await write("delete", [new Error("gone")]),
+  };
+  // a copy's page is not followed from under a save pressed since
+  await write("copy", [done]); await press("save"); delete location.href;
+  await new Promise((r) => setTimeout(r, 1300));
+  out.left = [location.href || null, off()];
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -269,5 +288,15 @@ def test_an_older_answer_never_replaces_a_later_actions(page: dict) -> None:
         assert (raced["at"] != "") == (later == "validate"), pair
 
 
-def test_a_write_says_how_it_ended_whatever_was_asked_since(page: dict) -> None:
-    assert "Committed abcdef to main as Ada." in page["write"]
+def test_a_write_runs_to_its_outcome_and_says_it(page: dict) -> None:
+    """Nothing else can be pressed while it is under way (Discard included), and a read asked before it is dropped."""
+    writes = page["writes"]
+    assert all(step == [7, 7, 0] for steps in writes.values() for step in steps[::2])
+    asked, saved = writes["save"][1::2]
+    assert "Save without it" in asked[0] and "Committed abcdef to main as Ada." in saved[0]  # fmt: skip
+    assert "Saved a copy as s2.yaml" in writes["copy"][1][0]
+    assert "it is named" in writes["delete"][1][0]
+    for lost in ("saveLost", "copyLost", "deleteLost"):
+        assert "gone" in writes[lost][1][0], lost
+    assert page["left"] == [None, 7]
+    assert all(end[1] == 0 for steps in writes.values() for end in steps[1::2])

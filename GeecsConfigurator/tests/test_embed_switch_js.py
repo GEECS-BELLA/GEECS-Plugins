@@ -46,6 +46,7 @@ global.GeecsForm = require(process.argv[1]);
 const G = require(process.argv[2]);
 const C = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const sent = [], held = [];
+let dry = null;  // a list: dry runs are held in it
 const reply = (status, out) => ({ status, text: () => Promise.resolve(JSON.stringify(out)) });
 global.fetch = (url, init) => {
   const method = (init && init.method) || "GET", body = init && init.body ? JSON.parse(init.body) : undefined;
@@ -54,6 +55,7 @@ global.fetch = (url, init) => {
   if (url.indexOf("/api/delete-check/") >= 0) return Promise.resolve(reply(200, { path: "p/low_power.yaml", deletable: true, referrers: [], reason: "" }));
   if (method === "DELETE") return new Promise((resolve) => held.push(() => resolve(reply(200, { outcome: "committed", path: "p/low_power.yaml", author: "Ada via configurator", commit: "abc1234567", deleted: true }))));
   if (method === "PUT") return new Promise((resolve) => held.push(() => resolve(reply(200, { outcome: "committed", author: "Ada via configurator", etag: "e9", tier: "operator", changes: [] }))));
+  if (dry && url.indexOf("/api/dry-run/") >= 0) return new Promise((resolve) => dry.push(() => resolve(reply(200, { ran: false, by: "scanner", detail: "no scanner here" }))));
   const [status, out] = C.answers[method + " " + url] || [404, { detail: "unknown" }];
   return Promise.resolve(reply(status, out));
 };
@@ -92,6 +94,18 @@ global.fetch = (url, init) => {
   G.open(opts("far.yaml")); await settle(); edit("B again");
   await release();
   out.afterSave = state().concat([puts]);
+  out.kept = [drawer().textContent];
+  G.open(opts("dated.yaml")); await settle();
+  out.kept.push(drawer().textContent);
+  // the same, moved on while the dry run was out: what it asks is shown, and answered there
+  await fresh(); G.open(opts("low_power.yaml")); await settle(); edit("A, asked");
+  dry = []; button(drawer(), "Save")[0].on.click(); await settle();
+  out.waiting = ["Save", "Save as a copy", "Delete…"].map((b) => button(drawer(), b)[0].disabled);
+  G.open(opts("far.yaml")); await settle();
+  const go = dry[0]; dry = null; go(); await settle();
+  out.asked = drawer().textContent;
+  button(drawer(), "Save without it")[0].on.click(); await settle(); await release();
+  out.answered = [drawer().textContent, title(), sent.filter((s) => s[0] === "PUT").slice(-1)[0][1]];
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -128,3 +142,14 @@ def test_a_late_copy_opens_nothing_over_the_document_opened_since(ran: dict) -> 
 def test_a_late_save_leaves_the_document_opened_since(ran: dict) -> None:
     """No fix needed (the save's answer reaches only its own form and status); pinned with the others."""
     assert ran["afterSave"] == ["setup · far.yaml", "B again", ["committed"], 1]  # fmt: skip
+
+
+def test_a_write_the_drawer_moved_on_from_still_says_what_it_asks_and_how_it_ended(ran: dict) -> None:  # fmt: skip
+    outcome = "Committed"
+    after, later = ran["kept"]
+    assert "setup · low_power.yaml:" in after and outcome in after
+    assert outcome not in later  # said once: it goes when the drawer moves again
+    assert ran["waiting"] == [True] * 3
+    assert "Save without it" in ran["asked"]
+    text, title, put = ran["answered"]
+    assert outcome in text and title == "setup · far.yaml" and "low_power.yaml" in put
