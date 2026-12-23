@@ -166,7 +166,8 @@ geecs_data_utils/
                                #   <folder>/<folder>.h5, joined on the stamps
                                #   of the camera its source_device attribute
                                #   names, never by order; checked against both
-                               #   listings, read-only); the image and trace
+                               #   listings, a link that leaves the scan's
+                               #   analysis folder refused, read-only); the image and trace
                                #   ladders take the name, a text table of 2+
                                #   columns is x then a channel per y column
                                #   + magspec.py: a magspec output's shot as

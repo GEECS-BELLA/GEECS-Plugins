@@ -24,7 +24,11 @@ from scan_analysis import core_workers
 from scan_analysis.config import create_scan_analyzer
 from scan_analysis.core_analyzer import CoreScanAnalyzer
 from scan_analysis.core_sink import write_analysis_table
-from scan_analysis.core_source import prepare_source, stitch_window
+from scan_analysis.core_source import (
+    OutputUnavailable,
+    prepare_source,
+    stitch_window,
+)
 from scan_analysis.route_compare import (
     GOLDEN_RTOL,
     WIDTH_COLUMN_SUFFIXES,
@@ -452,3 +456,20 @@ def test_a_run_without_a_sibling_output_is_degraded_and_names_it(tmp_path, monke
     assert degraded and f"analysis:MagSpec3{SUFFIX}" in message
     assert "MagSpec2" not in message
     assert verdict(document(), "Device") == (False, None)
+
+
+@pytest.mark.parametrize("camera", ["MagSpec1", "MagSpec3"], ids=["input", "sibling"])
+def test_an_output_linked_from_outside_the_scan_is_not_read(tmp_path, camera):
+    """Tables another place holds, under this scan's name, are not this scan's shots."""
+    scan = build_tables(tmp_path)
+    linked = scan.parent.parent / "analysis" / scan.name / f"{camera}{SUFFIX}"
+    outside = linked.rename(tmp_path / "outside")
+    try:
+        linked.symlink_to(outside, target_is_directory=True)
+    except (NotImplementedError, OSError) as exc:
+        pytest.skip(f"no symlinks here: {exc}")
+    if camera == "MagSpec1":
+        with pytest.raises(OutputUnavailable):
+            stitched(scan, 1, output_document())
+    else:
+        assert len(stitched(scan, 1, output_document())) == 2 * 25

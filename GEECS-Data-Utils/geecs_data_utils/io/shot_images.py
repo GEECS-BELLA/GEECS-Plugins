@@ -690,7 +690,7 @@ def _output_shot_file(
     path = output_shot_file(scan_folder, name, shot, file_shot)
     if path is None:
         return None, False, "no such analysis output in this scan"
-    if path.is_file():
+    if analysis_outputs.is_output_file(path):
         return path, False, ""
     return path, False, "file not found"
 
