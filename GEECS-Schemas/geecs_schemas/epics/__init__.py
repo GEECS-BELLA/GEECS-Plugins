@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from typing import Annotated, Any, ClassVar, Literal, Optional, Union
+from typing import Annotated, ClassVar, Literal, Optional, Union
 
 from pydantic import (
     Field,
@@ -42,7 +42,6 @@ from pydantic import (
 )
 
 from geecs_schemas._base import SchemaModel, Tier, VersionedSchemaModel
-from geecs_schemas.epics.panel_devices import ALIAS_MAX, check_name_text
 from geecs_schemas.epics.family import (
     REGISTRY_KIND_FAMILIES,
     FamilyFile,
@@ -94,12 +93,10 @@ class _NativeEntry(SchemaModel):
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, object]:
         # The deployed worker refuses unknown keys: never write a 'template'
-        # or 'aliases' nobody set.
+        # nobody set.
         data = handler(self)
         if self.template is None:
             data.pop("template", None)
-        if "aliases" in data and not data["aliases"]:
-            data.pop("aliases")
         return data
 
     @property
@@ -212,32 +209,6 @@ def _record_names(
         seen[key] = name
 
 
-def _aliases_field() -> Any:
-    """The transitional ``aliases`` field of a kind with scan axes: accepted and validated, never displayed."""
-    return Field(
-        default_factory=dict,
-        description=(
-            "Moved to panel_devices.yaml ('aliases' on the device's row), "
-            "which every reader reads. Still accepted and validated here, "
-            "never displayed, only until the configs repository's aliases "
-            "have moved; then the key goes. Write new aliases there."
-        ),
-    )
-
-
-def _check_aliases(aliases: dict[str, str], axes: Iterable[str]) -> None:
-    """Refuse an alias naming no scan axis, a blank or padded one, a long one, one with a hidden character."""
-    axes = list(axes)
-    unknown = sorted(set(aliases) - set(axes))
-    if unknown:
-        raise ValueError(
-            f"aliases name no scan axis of this device: {unknown} "
-            f"(axes: {', '.join(axes)})"
-        )
-    for axis, alias in aliases.items():
-        check_name_text(f"alias of {axis!r}", alias, ALIAS_MAX)
-
-
 class EpicsMotor(_NativeEntry):
     """A positioner: one device, one EPICS motor record per axis.
 
@@ -263,17 +234,10 @@ class EpicsMotor(_NativeEntry):
         ),
     )
 
-    aliases: dict[str, str] = _aliases_field()
-
     @property
     def scan_axes(self) -> tuple[str, ...]:
         """Each axis is a scan axis ``Device:axis``."""
         return tuple(self.axes)
-
-    @model_validator(mode="after")
-    def _aliases_name_axes(self) -> "EpicsMotor":
-        _check_aliases(self.aliases, self.scan_axes)
-        return self
 
     @field_validator("axes")
     @classmethod
@@ -490,8 +454,6 @@ class SetpointDevice(_NativeEntry):
         ),
     )
 
-    aliases: dict[str, str] = _aliases_field()
-
     @property
     def scan_axes(self) -> tuple[str, ...]:
         """Each settable is a scan axis ``Device:record``."""
@@ -503,7 +465,6 @@ class SetpointDevice(_NativeEntry):
         _record_names("settable", self.settables, seen)
         _record_names("readback", self.readbacks, seen)
         _record_names("status bit", self.status, seen)
-        _check_aliases(self.aliases, self.scan_axes)
         for record in self.settables:
             if record.endswith(SETPOINT_SUFFIX):
                 raise ValueError(
@@ -769,16 +730,7 @@ class NativeDevices(VersionedSchemaModel):
         if blank:
             raise ValueError("a native device name must not be blank")
         domains: dict[str, str] = {}
-        aliases: dict[str, str] = {}
         for name, entry in devices.items():
-            for axis, alias in getattr(entry, "aliases", {}).items():
-                key = alias.casefold()
-                if key in aliases:
-                    raise ValueError(
-                        f"alias {alias!r} names both {aliases[key]} and "
-                        f"{name}:{axis}: an alias names one axis"
-                    )
-                aliases[key] = f"{name}:{axis}"
             if isinstance(entry, Witness):
                 if entry.domain in domains:
                     raise ValueError(
