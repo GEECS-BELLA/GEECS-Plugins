@@ -257,7 +257,8 @@ second confirmation layer is added.
 - **All devices is a look-up, not a kind.** `/?view=devices` (the rail's
   first entry) lists what `GET /api/device-list` answers, on EPICS (`native`)
   or LabVIEW (`gateway`), and `only=` starts it on one of them; it edits
-  nothing, and derives nothing the list does not say. A LabVIEW-only
+  nothing, and says a value in the setup editor's words (`takes`, in
+  `setup-devices.js`). A LabVIEW-only
   experiment needs no file for it. Without a scanner, or with one that does
   not answer, it says so; a failed re-read keeps the list last read.
 - **A setup's names come from the scanner's device list**

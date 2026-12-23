@@ -30,7 +30,9 @@ def test_the_rail_opens_it_first_and_the_experiment_picker_keeps_it(scanned: Tes
     assert re.findall(r">([^<]+)</a>", nav)[0] == "All devices"
     assert re.findall(r'href="([^"]*)" aria-current="page"', nav) == ["/?experiment=Bench&amp;view=devices"]  # fmt: skip
     assert '<input type="hidden" name="view" value="devices">' in page
-    assert 'id="devices"' in page and "/static/all-devices.js" in page
+    assert 'id="devices"' in page and page.index(
+        "/static/setup-devices.js"
+    ) < page.index("/static/all-devices.js")
     assert ">Files<" not in page and "Everything you can configure" not in page
     # another page's rail links it, and loads nothing of it
     other = scanned.get("/?experiment=Bench&kind=setup").text
@@ -74,7 +76,9 @@ const read = async (a) => { answer = a; await nodes["dev-again"].on.click(); };
 (async () => {
   const out = {};
   answer = { status: 502, body: { detail: "the scanner did not answer: refused" } };
-  await A.start(host, call, "?experiment=Bench", "");
+  const first = A.start(host, call, "?experiment=Bench", "");
+  picks[1].on.click(); out.early = picks.map((b) => b.attrs["aria-pressed"]); picks[0].on.click();
+  await first;
   out.down = [host.textContent, note(), nodes["dev-again"].disabled];
   await read({ status: 200, body: LIST });
   out.all = [names(), picks.map((b) => b.textContent), note(), nodes["dev-count"].textContent];
@@ -90,6 +94,7 @@ const read = async (a) => { answer = a; await nodes["dev-again"].on.click(); };
   out.partial = [names().length, note(), walk(host, (n) => n.attrs.class === "vars").length];
   await read(new Error("gone")); out.lost = [names().length, note()];
   await read({ status: 200, body: { devices: [], complete: true, detail: "" } }); out.empty = [host.textContent, note()];
+  await read({ status: 200, body: { devices: [], complete: false, detail: "no source read" } }); out.unread = [host.textContent, note()];
   out.asked = asked.length; out.first = asked[0];
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
@@ -97,7 +102,7 @@ const read = async (a) => { answer = a; await nodes["dev-again"].on.click(); };
 
 
 def _var(name: str, **over: object) -> dict:
-    return {"name": name, "spellings": [], "label": name, "alias": "", "units": "", "kind": "number", "integer": False, "min": None, "max": None, "options": [], "writable": False, "set_as": None, "readback_pv": "p", **over}  # fmt: skip
+    return {"name": name, "spellings": [], "label": name, "alias": "", "units": "", "kind": "number", "integer": False, "min": None, "max": None, "options": [], "reads": [], "writable": False, "set_as": None, "readback_pv": "p", **over}  # fmt: skip
 
 
 LIST = {"complete": True, "detail": "", "devices": [
@@ -106,6 +111,7 @@ LIST = {"complete": True, "detail": "", "devices": [
     {"name": "U_S1H", "source": "native", "family": "supply", "description": "steering", "connected": True, "variables": [
         _var("current", units="A", set_as="current_sp"), _var("current_sp", units="A", min=-5.0, max=5, writable=True, label="setpoint", alias="S1"),
         _var("mode", kind="choice", options=["off", "on"], writable=True), _var("reset", kind="choice", writable=True, readback_pv=None),
+        _var("fault", integer=True, min=0, max=1, reads=["ok", "tripped"]), _var("output", integer=True, min=0, max=1, reads=None, writable=True),
     ]},
 ]}  # fmt: skip
 
@@ -132,16 +138,19 @@ def test_every_device_is_listed_with_where_it_runs(page: dict) -> None:
 def test_find_and_the_two_kinds_narrow_it(page: dict) -> None:
     assert page["labview"] == [["UC_Cam"], ["false", "false", "true"], "1 of 3 shown"]
     assert page["found"] == ["UC_Cam", "UC_New"]
+    assert page["early"] == ["false", "true", "false"]  # pressed while the list is read
     assert "No device matches" in page["none"][0] and page["none"][1] == "All 3"
 
 
 def test_a_device_opens_to_its_variables(page: dict) -> None:
     assert page["closed"] == 0
     assert page["open"] == [[
-        ["current", "", "number · A", "read; set through current_sp"],
-        ["current_sp", "setpoint · S1", "number · -5 to 5 · A", "read and set"],
-        ["mode", "", "one of: off, on", "read and set"],
-        ["reset", "", "a choice", "set only"],
+        ["current", "", "a number · A", "through current_sp"],
+        ["current_sp", "setpoint · S1", "a number · A", "a number · -5 to 5 A"],
+        ["mode", "", "one of: off, on", "one of: off, on"],
+        ["reset", "", "not read", "one of its states, by name"],
+        ["fault", "", "one of: ok, tripped", "not set"],
+        ["output", "", "its state's name, or 0 or 1: which it reads as is not known now", "a whole number · 0 to 1"],
     ]]  # fmt: skip
 
 
@@ -149,7 +158,16 @@ def test_what_could_not_be_read_is_said_and_the_last_list_stays(page: dict) -> N
     text, note, off = page["down"]
     assert "could not be read" in text and "refused" in text and not note and not off
     n, note, still_open = page["partial"]
-    assert n == 3 and "incomplete" in note and "the GEECS DB did not answer" in note
+    assert (
+        n == 3
+        and "incomplete" in note
+        and "where one runs" in note
+        and "the GEECS DB did not answer" in note
+    )
     assert still_open == 1  # a device left open is open in the list read again
     assert page["lost"][0] == 3 and "as last read" in page["lost"][1]
-    assert "No devices" in page["empty"][0] and page["empty"][1] == ""
+    assert "The scanner lists none" in page["empty"][0] and page["empty"][1] == ""
+    # nothing read is not "none"
+    assert (
+        "lists none" not in page["unread"][0] and "no source read" in page["unread"][1]
+    )

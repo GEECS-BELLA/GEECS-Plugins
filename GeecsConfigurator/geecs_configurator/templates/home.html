@@ -64,10 +64,10 @@
     <section class="panel about">
       <div class="body">
         <h1>All devices</h1>
-        <p>Every device {{ experiment }} has, on EPICS or LabVIEW, with the single values that can be read or set on it (images and arrays are left out). A look-up: nothing is edited here, and nothing is written to a device.</p>
+        <p>The devices {{ experiment }} can use now, on EPICS or LabVIEW, with the single values each serves to be read or set (images and arrays are left out). A look-up: nothing is edited here, and nothing is written to a device.</p>
         <dl>
           <div><dt>EPICS devices</dt><dd>Added and described under <a href="{{ kind_url("panel_devices") }}">EPICS devices</a>.</dd></div>
-          <div><dt>LabVIEW devices</dt><dd>Come from the GEECS database; there is nothing to add here.</dd></div>
+          <div><dt>LabVIEW devices</dt><dd>Come from the GEECS database, those enabled there; there is nothing to add here. A change in the database shows after <strong>Refresh devices…</strong> on the scanner's page.</dd></div>
         </dl>
       </div>
     </section>
@@ -227,7 +227,8 @@
 <script src="{{ root }}/static/embed.js" defer></script>
 {% if kind == "setup" %}<script src="{{ root }}/static/setup-devices.js" defer></script>
 {% endif %}<script src="{{ root }}/static/configurator.js" defer></script>
-{% if devices and scanner %}<script src="{{ root }}/static/all-devices.js" defer></script>{% endif %}
+{% if devices and scanner %}<script src="{{ root }}/static/setup-devices.js" defer></script>
+<script src="{{ root }}/static/all-devices.js" defer></script>{% endif %}
 {% if kind == "setup" %}<script src="{{ root }}/static/setups.js" defer></script>{% endif %}
 </body>
 </html>

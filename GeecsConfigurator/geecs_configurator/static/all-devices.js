@@ -15,19 +15,14 @@
     return devices.filter(function (d) { var t = text(d); return (!only || d.source === only) && words.every(function (w) { return t.indexOf(w) >= 0; }); });
   }
   function state(d) { return d.connected === true ? ["ok", "connected"] : d.connected === false ? ["degraded", "disconnected"] : ["unknown", "not known"]; }
-  // A variable's own words: what it holds, and whether it can be set.
-  function holds(v) {
-    if (v.kind === "choice") return v.options.length ? "one of: " + v.options.join(", ") : "a choice";
-    if (v.kind === "text") return "text";
-    var low = v.min !== null, high = v.max !== null, span = low && high ? v.min + " to " + v.max : low ? "at least " + v.min : high ? "at most " + v.max : "";
-    return [v.integer ? "whole number" : "number", span, v.units].filter(Boolean).join(" · ");
-  }
-  function use(v) { return v.writable && v.readback_pv ? "read and set" : v.writable ? "set only" : v.set_as ? "read; set through " + v.set_as : "read"; }
-  out.sift = sift; out.holds = holds; out.use = use;
+  // The words are the setup editor's own (setup-devices.js), so a value read here is one a step there accepts.
+  var words = typeof module === "object" && module.exports ? require("./setup-devices.js") : window.GeecsSetupDevices;
+  function reads(v) { return v.readback_pv ? words.takes(v, "check") : "not read"; }
+  function sets(v) { return v.writable ? words.takes(v, "set") : v.set_as ? "through " + v.set_as : "not set"; }
 
   out.start = function (host, call, query, only) {
     var $ = function (id) { return document.getElementById(id); }, find = $("dev-find"), count = $("dev-count"), note = $("dev-note"), again = $("dev-again");
-    var picks = Array.from(document.querySelectorAll("[data-only]")), devices = null, opened = {};
+    var picks = Array.from(document.querySelectorAll("[data-only]")), devices = null, partial = false, opened = {};
     function el(tag, attrs, said, kids) {
       var n = document.createElement(tag);
       Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
@@ -40,8 +35,8 @@
     }
     function variables(d) {
       if (!d.variables.length) return el("p", { class: "dim" }, "No variables listed.");
-      return table("vars", ["Variable", "Label", "Holds", "Use"], d.variables.map(function (v) {
-        return el("tr", {}, "", [el("td", { class: "mono" }, v.name), el("td", {}, [v.label !== v.name && v.label, v.alias].filter(Boolean).join(" · ")), el("td", {}, holds(v)), el("td", {}, use(v))]);
+      return table("vars", ["Variable", "Label", "Reads as", "Set to"], d.variables.map(function (v) {
+        return el("tr", {}, "", [el("td", { class: "mono" }, v.name), el("td", {}, [v.label !== v.name && v.label, v.alias].filter(Boolean).join(" · ")), el("td", {}, reads(v)), el("td", {}, sets(v))]);
       }));
     }
     function row(d) {
@@ -61,14 +56,14 @@
     function draw(kids) { while (host.firstChild) host.removeChild(host.firstChild); kids.forEach(function (k) { host.appendChild(k); }); }
     function says(state, title, why) { return el("div", { class: "state", "data-state": state }, "", [el("span", { class: "t" }, title), el("span", { class: "m" }, why)]); }
     function list() {
+      picks.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.only === only)); });
       if (!devices) return;
       picks.forEach(function (b) {
-        b.setAttribute("aria-pressed", String(b.dataset.only === only));
         b.textContent = b.dataset.label + " " + sift(devices, "", b.dataset.only).length;
       });
       var shown = sift(devices, find.value, only);
       count.textContent = shown.length === devices.length ? "" : shown.length + " of " + devices.length + " shown";
-      if (!devices.length) return draw([says("empty", "No devices", "The scanner lists none for this experiment.")]);
+      if (!devices.length) return draw([partial ? says("stale", "No devices read yet", "The list is incomplete: see the note above.") : says("empty", "No devices", "The scanner lists none for this experiment.")]);
       if (!shown.length) return draw([says("empty", "No device matches", "Change the words, or choose All.")]);
       draw([table("devices", ["Device", "Runs on", "Type", "Description", "Now", "Variables"], [].concat.apply([], shown.map(row)))]);
     }
@@ -82,9 +77,10 @@
       }
       return call("GET", "/api/device-list" + query).then(function (r) {
         var b = r.body || {};
-        if (r.status !== 200 || !Array.isArray(b.devices)) return failed((b.error && b.error.message) || (typeof b.detail === "string" && b.detail) || "it answered " + r.status);
-        devices = b.devices;
-        note.textContent = b.detail ? (b.complete ? "" : "The list is incomplete, so a device missing here may still exist: ") + b.detail : b.complete ? "" : "The list is incomplete, so a device missing here may still exist.";
+        if (r.status !== 200 || !Array.isArray(b.devices)) return failed(words.refused(r));
+        devices = b.devices; partial = !b.complete;
+        // What a partial list gets wrong (the scanner's DeviceListOut.complete): a missing name, and who serves a listed one.
+        note.textContent = [partial && "The list is incomplete: a device may be missing, and where one runs or what can be set may be wrong.", b.detail].filter(Boolean).join(" ");
         note.hidden = !note.textContent;
         list();
       }).catch(function (e) { failed(String(e.message || e)); }).then(done);
