@@ -5,6 +5,24 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this
 project adheres to semantic versioning.
 
 
+## [0.7.0] - 2026-12-23
+
+### Added
+
+- Every fixed record carries a description (`DESC`): its record's one line, the same on every instance, for a page's tooltip and the channel finder; a recipe's scalars and the `Measure:` records have none (#1708).
+
+### Changed
+
+- `frog_quick`'s spectral and temporal phase curves, and the GDD and TOD it reports, change sign: they are now the physical pulse's (glass is positive GDD, a grating pair negative, positive TOD puts the satellites after the main peak); before, they were its conjugate's. Its widths, peak power per joule and scalar names are unchanged (#1709).
+- `slit_edges`: an edge position past either end of the axis is extrapolated along the last spacing; before, it was clamped to the end (#1701).
+- The image's GEECS-Analysis, GEECS-Schemas and GEECS-Data-Utils are this tag's otherwise: new measures and summaries (focal spot, aperture beam, `frog_ptycho`, the compressor and focal-scan summaries), a scan-type binding and summary tables in the engine, numeric binning capped at 5000 bins, and the schemas' changes since 0.6.0 (#1701, #1703, #1709, and #1688, #1689, #1700, #1711, #1712, #1713, #1716). The `beam` and `ict` measures compute what they did.
+
+### Deploy
+
+- An instance moves by its compose file's image line (the version and the publishing run's digest) and a restart of that container; nothing in its file changes. An instance that stays serves what it served, without the descriptions.
+- A GRENOUILLE's instance serves its phase curves and GDD/TOD with the opposite sign from the restart on: a comparison with earlier shots flips them back first. The `beam` instances (the loops' sensors) and the ICT's serve the same numbers.
+- The wavefront's image is rebuilt by the same tag with no change of its own.
+
 ## [0.6.0] - 2026-12-21
 
 ### Added
