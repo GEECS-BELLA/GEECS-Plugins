@@ -425,13 +425,14 @@ def _output_sibling_references(
     """Map a sibling analysis output's shots as the input's are (:func:`output_references`).
 
     An output this scan cannot give shots of maps none (warned once), as a
-    missing device sibling does: the input's shots are stitched without it.
+    missing device sibling does: the input's shots are stitched without it,
+    and the run is degraded (its producer may not have run yet).
     """
     try:
         return output_references(
             name, scan_folder, rows, missing_shots="stitched without it"
         )
-    except OutputUnavailable as exc:
+    except (OutputUnavailable, StackMappingUnavailable) as exc:
         logger.warning("Sibling maps no shots (%s); stitching without it", exc)
         return {}
 

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import shutil
 import pickle
 from functools import partial
 from pathlib import Path
@@ -404,7 +406,7 @@ def test_a_shot_an_analysis_sibling_lacks_is_stitched_without_it(tmp_path, caplo
     assert "not analysed" not in caplog.text, "the shot is analysed, less a segment"
 
 
-@pytest.mark.parametrize("name", ["analysis:absent", "analysis:../../scans/Scan001"])
+@pytest.mark.parametrize("name", ["analysis:absent", "analysis:../x"])
 def test_an_analysis_sibling_this_scan_lacks_stitches_the_rest(tmp_path, caplog, name):
     """An absent output, or a name reaching outside the analysis folder, maps no shots."""
     from dataclasses import replace
@@ -412,9 +414,41 @@ def test_an_analysis_sibling_this_scan_lacks_stitches_the_rest(tmp_path, caplog,
     from scan_analysis.core_recipe import scan_recipe
 
     scan = build_tables(tmp_path)
+    analysis = scan.parent.parent / "analysis"
+    # Readable tables at the name that leaves the scan's analysis folder.
+    for path in (analysis / scan.name / f"MagSpec2{SUFFIX}").iterdir():
+        shutil.copy(path, analysis / f"Scan001_x_{path.stem[-3:]}.txt")
     before = sorted(tmp_path.rglob("*"))
     spec = replace(scan_recipe(output_document()), siblings=(name,))
     with caplog.at_level(logging.WARNING, logger="scan_analysis.core_source"):
         assert len(stitched(scan, 1, spec)) == 25
     assert "stitching without it" in caplog.text
     assert sorted(tmp_path.rglob("*")) == before
+
+
+def test_a_run_without_a_sibling_output_is_degraded_and_names_it(tmp_path, monkeypatch):
+    """Its producer may not have run yet. A missing shot, or a camera that was off, is no fault."""
+    scan = build_tables(tmp_path, skip={("MagSpec2", 4)})
+    monkeypatch.setattr(base, "ScanPaths", partial(ScanPaths, base_directory=tmp_path))
+    analysis = scan.parent.parent / "analysis" / scan.name
+
+    def verdict(doc, name):
+        analyzer = CoreScanAnalyzer(doc, id=name, priority=1)
+        try:
+            analyzer.run_analysis(TAG)
+            assert analyzer.outcome.units_succeeded == SHOTS
+            degraded = analyzer.outcome.report()["degraded"]
+        finally:
+            analyzer.cleanup()
+        (record,) = analysis.glob(f"*_{name}_recipe_*")
+        content = json.loads(record.read_text())
+        assert content["state"] == "done" and content["degraded"] == degraded
+        return degraded, content["message"]
+
+    assert verdict(output_document(), "Whole") == (False, None)
+    shutil.rmtree(analysis / f"MagSpec3{SUFFIX}")
+    shutil.rmtree(scan / f"MagSpec3{SUFFIX}")
+    degraded, message = verdict(output_document(), "Absent")
+    assert degraded and f"analysis:MagSpec3{SUFFIX}" in message
+    assert "MagSpec2" not in message
+    assert verdict(document(), "Device") == (False, None)

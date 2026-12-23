@@ -115,6 +115,14 @@ def _one_part(part: str) -> bool:
     )
 
 
+def _series_named(folder: str) -> str:
+    """The name in full: ``analysis:x`` and ``analysis:x/`` are ``analysis:x/x``."""
+    if not is_analysis_output(folder):
+        return folder
+    output, _, series = folder[len(ANALYSIS_OUTPUT_PREFIX) :].partition("/")
+    return f"{ANALYSIS_OUTPUT_PREFIX}{output}/{series or output}"
+
+
 class _InputBase(SchemaModel):
     #: Declared here so ``kind`` stays the first key of every input; each
     #: input narrows it to its literal.
@@ -989,17 +997,19 @@ class AnalysisRecipe(VersionedSchemaModel):
         folders; an output's name is checked by ``_analysis_output_input``.
         """
         folders = self.sibling_folders
+        if is_analysis_output(self.device):
+            return self  # refused by _analysis_output_input, which says the way out
         if any(is_analysis_output(f) != self.reads_analysis_output for f in folders):
             raise ValueError(
                 "input.folder and input.siblings are all analysis: names or none "
                 "of them is: device folders and analysis outputs do not stitch"
             )
-        if len(set(folders)) != len(folders):
+        if len({_series_named(f) for f in folders}) != len(folders):
             raise ValueError("input.siblings repeats a folder")
         for folder in folders:
             if not self.reads_analysis_output and not _one_part(folder):
                 raise ValueError(f"input.siblings entry {folder!r} is not one folder")
-            if folder == self.data_folder:
+            if _series_named(folder) == _series_named(self.data_folder):
                 raise ValueError(
                     f"input.siblings names the input's own folder {folder!r}"
                 )

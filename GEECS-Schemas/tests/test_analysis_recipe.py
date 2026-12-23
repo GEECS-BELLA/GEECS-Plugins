@@ -368,7 +368,7 @@ def test_an_input_may_name_an_analysis_output():
 
 
 def test_an_analysis_output_input_may_stitch_other_analysis_outputs():
-    siblings = ["analysis:cam2-interpSpec", "analysis:py-ebeam/py-ebeamX"]
+    siblings = ["analysis:py-ebeam", "analysis:py-ebeam/py-ebeamX"]
     recipe = AnalysisRecipe.model_validate(
         _output_recipe(input={"siblings": siblings, "stitch_at": [10.0, 20.0]})
     )
@@ -380,6 +380,13 @@ def test_an_analysis_output_input_may_stitch_other_analysis_outputs():
     "over, words",
     [
         ({"device": "analysis:py-magspec-interpSpec"}, "put it in input.folder"),
+        (
+            {
+                "device": "analysis:x",
+                "input": {"folder": None, "siblings": ["analysis:a"]},
+            },
+            "put it in input.folder",
+        ),
         ({"input": {"folder": "analysis:"}}, "is not analysis:<folder>"),
         ({"input": {"folder": "analysis:a/b/c"}}, "is not analysis:<folder>"),
         ({"input": {"folder": "analysis:../x"}}, "is not analysis:<folder>"),
@@ -397,6 +404,12 @@ def test_an_analysis_output_input_may_stitch_other_analysis_outputs():
         (
             {"input": {"siblings": ["analysis:MagSpecLineout"]}},
             "the folder this recipe writes to",
+        ),
+        ({"input": {"siblings": ["analysis:a", "analysis:a/a"]}}, "repeats a folder"),
+        ({"input": {"siblings": ["analysis:a/", "analysis:a"]}}, "repeats a folder"),
+        (
+            {"input": {"siblings": ["analysis:py-magspec-interpSpec/"]}},
+            "the input's own folder",
         ),
         (
             {"inputs": {"bg": {"from_scan": {"statistic": "median"}}}},

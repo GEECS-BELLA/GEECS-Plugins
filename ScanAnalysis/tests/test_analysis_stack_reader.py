@@ -111,6 +111,9 @@ def test_a_sibling_that_is_a_stack_joins_on_its_source_camera_s_stamps(scan, row
     assert {s: ref.shot_index for s, ref in frames.items()} == {1: 0, 3: 1, 4: 2}
     unstamped = rows.drop(columns=["Cam acq_timestamp"])
     assert prepare_source(line, scan, unstamped).siblings == ((NAME, {}),)
+    # Stamps none of its frames carry: no shot of it maps, and the run goes on.
+    other = rows.assign(**{"Cam acq_timestamp": rows["Cam acq_timestamp"] + 100})
+    assert prepare_source(line, scan, other).siblings == ((NAME, {}),)
 
 
 def test_without_the_source_camera_s_stamps_no_frame_is_chosen_by_position(scan, rows):

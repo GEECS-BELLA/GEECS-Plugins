@@ -17,6 +17,7 @@ from geecs_analysis.registry import (
     measure_definition,
     summary_definition,
 )
+from geecs_data_utils.io.analysis_outputs import is_output_name
 from geecs_data_utils.io.scan_stack import ShotRef
 from geecs_data_utils.shot_files import StackMappingUnavailable
 from geecs_schemas.analysis import WaterfallSummary
@@ -171,10 +172,22 @@ class CoreScanAnalyzer(ScanAnalyzer):
             units=UNIT_PHASES[prepared.average_before_analysis],
         )
         try:
+            absent = [
+                name
+                for name, shots in prepared.source.siblings
+                if is_output_name(name) and not shots
+            ]
+            self.outcome.sibling_outputs_absent = len(absent)
             display = self._analyze(prepared, scan_folder, record)
             report = self.outcome.report()
+            reasons = [report["message"]] if report["message"] else []
+            if absent:
+                reasons.append(
+                    f"stitched without {', '.join(absent)}: no shot of it in this scan"
+                )
             if self._stacks_left:
-                report["message"] = _hidden_images(self._stacks_left.values())
+                reasons.append(_hidden_images(self._stacks_left.values()))
+            report["message"] = "; ".join(reasons) or None
             record.finish(**report)
         except BaseException as exc:
             record.finish(
