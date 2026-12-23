@@ -16,7 +16,17 @@
 .kit .picklist.docs{max-height:220px;overflow:auto}
 .kit .changes{display:flex;flex-direction:column;gap:4px;font-family:var(--ff-mono);font-size:12px}
 .kit .changes .was{color:var(--muted);text-decoration:line-through}
+.kit .tier{white-space:nowrap}
 .kit .rail .picklist a .tier{margin-left:auto}
+.kit .rail h4{margin-bottom:0}
+.kit .rail .why{margin:0 0 6px;font-size:12px;color:var(--muted)}
+.kit td.where{overflow-wrap:anywhere;min-width:14em}
+/* What the chosen kind is, over its files. */
+.kit .about h1{font-size:22px}
+.kit .about p{margin:0;font-size:15px;max-width:70ch}
+.kit .about dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));gap:10px 18px;border-top:var(--bw) solid var(--rule-soft);padding-top:10px}
+.kit .about dt{font-size:12px;color:var(--muted)}
+.kit .about dd{margin:2px 0 0;font-size:13.5px}
 .kit .editor aside p, .kit .editor aside ul{margin:0}
 .kit .picklist [aria-current="page"] .tier{color:inherit;border-color:currentColor}
 .kit .panel .body.legend{display:flex;flex-direction:row;flex-wrap:wrap;gap:6px}

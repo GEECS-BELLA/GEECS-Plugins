@@ -16,6 +16,19 @@
   }
   //: What the setups surface (setups.js) asks of this page: the operator, and whether the form holds an unsaved edit (Apply's link warns on one).
   window.GeecsConfiguratorPage = { operator: function () { return operator ? operator.value.trim() : ""; }, dirty: function () { return false; } };
+  // The rail scrolls inside itself: the chosen kind is in view when the page opens.
+  var here = document.querySelector(".rail [aria-current]");
+  if (here) { var rail = here.closest(".rail"); rail.scrollTop = here.offsetTop + here.offsetHeight + 40 - rail.clientHeight; }
+  // Find over a kind's files: it hides rows, nothing else.
+  var findDoc = document.getElementById("find-doc");
+  if (findDoc) {
+    var sift = function () {
+      var q = findDoc.value.trim().toLowerCase(), rows = Array.from(document.querySelectorAll(".docs a")), shown = 0;
+      rows.forEach(function (a) { a.hidden = a.textContent.toLowerCase().indexOf(q) < 0; if (!a.hidden) shown++; });
+      document.getElementById("find-doc-count").textContent = q ? shown + " of " + rows.length + " shown" : "";
+    };
+    findDoc.addEventListener("input", sift); sift();  // a reload may put the words back
+  }
   // ---- New (a kind that starts blank): the embed's start form in its drawer; a created document opens here.
   var newDoc = document.getElementById("new-doc");
   if (newDoc) newDoc.addEventListener("click", function () {
