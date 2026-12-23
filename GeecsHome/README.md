@@ -28,7 +28,7 @@ experiments show their run and their links, and no devices.
 Set `server_ioc_status_file` in the site file to show every IOC host and
 whether what should run there does. The page reads that JSON file and nothing
 else: a facility's own check writes it, every minute or so, on the services
-box (BELLA's is `scripts/ioc_status.py` in its private facility repo).
+box (BELLA's is the IOC status script in its private facility repo).
 
 | Field | What |
 |---|---|
