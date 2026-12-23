@@ -165,7 +165,8 @@ def test_what_could_not_be_read_is_said_and_the_last_list_stays(page: dict) -> N
         and "the GEECS DB did not answer" in note
     )
     assert still_open == 1  # a device left open is open in the list read again
-    assert page["lost"][0] == 3 and "as last read" in page["lost"][1]
+    # the list last read was a partial one, and still says so
+    assert page["lost"][0] == 3 and "as last read" in page["lost"][1] and "incomplete" in page["lost"][1]  # fmt: skip
     assert "The scanner lists none" in page["empty"][0] and page["empty"][1] == ""
     # nothing read is not "none"
     assert (

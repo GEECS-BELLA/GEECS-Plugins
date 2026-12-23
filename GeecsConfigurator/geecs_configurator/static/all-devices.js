@@ -20,6 +20,9 @@
   function reads(v) { return v.readback_pv ? words.takes(v, "check") : "not read"; }
   function sets(v) { return v.writable ? words.takes(v, "set") : v.set_as ? "through " + v.set_as : "not set"; }
 
+  // What a partial list gets wrong (the scanner's DeviceListOut.complete).
+  var INCOMPLETE = "The list is incomplete: a device may be missing, and where one runs or what can be set may be wrong.";
+
   out.start = function (host, call, query, only) {
     var $ = function (id) { return document.getElementById(id); }, find = $("dev-find"), count = $("dev-count"), note = $("dev-note"), again = $("dev-again");
     var picks = Array.from(document.querySelectorAll("[data-only]")), devices = null, partial = false, opened = {};
@@ -72,15 +75,14 @@
       function done() { again.disabled = false; again.textContent = "Read again"; }
       // An older list stays, marked: a scanner that restarts does not empty the page.
       function failed(why) {
-        if (devices) { note.textContent = "Could not read the devices again (" + why + "): this is the list as last read."; note.hidden = false; }
+        if (devices) { note.textContent = ["Could not read the devices again (" + why + "): this is the list as last read.", partial && INCOMPLETE].filter(Boolean).join(" "); note.hidden = false; }
         else draw([says("error", "The devices could not be read", why)]);
       }
       return call("GET", "/api/device-list" + query).then(function (r) {
         var b = r.body || {};
         if (r.status !== 200 || !Array.isArray(b.devices)) return failed(words.refused(r));
         devices = b.devices; partial = !b.complete;
-        // What a partial list gets wrong (the scanner's DeviceListOut.complete): a missing name, and who serves a listed one.
-        note.textContent = [partial && "The list is incomplete: a device may be missing, and where one runs or what can be set may be wrong.", b.detail].filter(Boolean).join(" ");
+        note.textContent = [partial && INCOMPLETE, b.detail].filter(Boolean).join(" ");
         note.hidden = !note.textContent;
         list();
       }).catch(function (e) { failed(String(e.message || e)); }).then(done);
