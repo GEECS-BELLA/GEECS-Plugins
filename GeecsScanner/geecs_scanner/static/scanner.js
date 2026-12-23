@@ -1346,7 +1346,7 @@
         if (r.units) { var u = document.createElement("small"); u.textContent = r.units; v.appendChild(u); }
       } else { v.textContent = "—"; }
       $("mv-age").textContent = r.age_s != null ? fmtAge(r.age_s) : (r.detail || "no reading");
-      // stale = the gateway did not answer; a quiet device with an old stamp is
+      // stale = no live reading (no answer, or a disconnected device); a quiet device with an old stamp is
       // still a reading, and the age says how old.
       if (r.ok) $("mv-live").removeAttribute("data-age"); else $("mv-live").setAttribute("data-age", "stale");
     }).catch(function (e) {

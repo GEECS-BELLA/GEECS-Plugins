@@ -51,6 +51,7 @@ from geecs_schemas import (
     setup_digest,
     setup_value_matches,
     split_step_variable,
+    step_role,
     step_variable,
 )
 from geecs_schemas.setup import ConcreteSetupStep
@@ -188,18 +189,12 @@ def split_variable(device: Resolved, variable: str) -> tuple[str, str | None]:
 def named(device: Resolved, step: SetupSetStep | SetupCheckStep) -> tuple[Role | None, str | None]:  # fmt: skip
     """The role and axis the step's ``variable`` names on ``device``, before :func:`target` redirects a ``set``.
 
-    An exact role name first; else the one role whose name equals it
-    ignoring case (case only: the worker's other spellings, a GEECS
-    variable's ``safe_name``, an axis or a device name in another case, are
-    still no role here, a refusal).
+    GEECS-Schemas' ``step_role``: an exact role name first, else the one role
+    whose name equals it ignoring case (case only: the worker's other
+    spellings, a GEECS variable's ``safe_name``, an axis or a device name in
+    another case, are still no role here, a refusal).
     """
-    roles = {r.name: r for r in device.roles}
-    name, axis = split_variable(device, step.variable)
-    role = roles.get(name)
-    if role is None:
-        folded = [r for r in device.roles if r.name.lower() == name.lower()]
-        role = folded[0] if len(folded) == 1 else None
-    return role, axis
+    return step_role(step.variable, axes=list(device.axes), roles=device.roles)
 
 
 def target(device: Resolved, step: SetupSetStep | SetupCheckStep) -> tuple[Role | None, str | None]:  # fmt: skip

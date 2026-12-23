@@ -268,11 +268,12 @@ class ScannerService:
         return self._settables
 
     def _readback_source(self) -> Any:
-        """The injected readback, else the CA one, told the native axes by the list's registry source."""
+        """The injected readback, else the CA one, told the native devices' PVs by the device files."""
         if self._readback is None:
+            from geecs_scanner.service.native_readback import NativeReadbacks
             from geecs_scanner.service.readback import CaReadback
 
-            native = getattr(self._settables_source(), "native", None)
+            native = NativeReadbacks(self.resolver, self.experiment)
             self._readback = CaReadback(self.experiment, native=native)
         return self._readback
 

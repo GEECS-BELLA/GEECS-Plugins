@@ -65,7 +65,7 @@ without a worker.
 | `POST /api/queue/start` | start a stopped queue: the waiting items run, front first |
 | `DELETE /api/queue/{uid}` | remove one waiting item (409 for the running one, 404 for an unknown uid) |
 | `GET /api/settables` | every numeric settable of the experiment — the GEECS DB's and the native IOCs' scan axes (`native_devices.yaml`: a supply's settables, a motor's axes, units and limits from the records) — aliased first; the value is the canonical `Device:Variable` |
-| `GET /api/readback?variable=&units=` | one live reading of the gateway's **readback** PV (never `:SP`): value, stamp, age; `ok: false` when the gateway does not answer |
+| `GET /api/readback?variable=&units=` | one live reading of the **readback** PV (never `:SP`), the gateway's or a native device's own (a scan axis, a family role, `<axis>.<role>`): value, stamp, age; `ok: false` with the reason in `detail` when nothing answers, the value is marked INVALID (a disconnected device's held value) or a native device has no such name |
 | `POST /api/move` | `{variable, value, operator}` → one `mv` queue item; idle-only (409 while a plan runs or anything waits) |
 | `GET /api/setups/{name}/diff` | each write of a setup against its live readback (`will_change`, `difference`); nothing written (the configurator's diff). No route applies a setup: the Control Room's setups page does, through Canopy |
 | `POST /api/trajectory` | the preview of a sweep's points (body bounded at 256 KiB) |
