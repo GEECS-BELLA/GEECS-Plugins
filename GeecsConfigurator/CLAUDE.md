@@ -44,7 +44,8 @@ geecs_configurator/
                  #   the open document), log.html
   static/        # configurator.js (the page), embed.js (the mount contract,
                  #   the one save/copy/delete/create flow), setups.js,
-                 #   setup-devices.js (a step's suggestions)
+                 #   setup-devices.js (a step's suggestions),
+                 #   all-devices.js (the All devices page)
 deploy/          # the unit, the configs repo's validate.yml and CODEOWNERS examples
 ```
 
@@ -253,6 +254,12 @@ second confirmation layer is added.
   experiment that has one and this box owns (`setups.applies_for`: a box naming its
   experiments links only those). Pinned by `tests/test_setups_surface.py`
   (a recording fake scanner and the scanner's demo app).
+- **All devices is a look-up, not a kind.** `/?view=devices` (the rail's
+  first entry) lists what `GET /api/device-list` answers, on EPICS (`native`)
+  or LabVIEW (`gateway`), and `only=` starts it on one of them; it edits
+  nothing, and derives nothing the list does not say. A LabVIEW-only
+  experiment needs no file for it. Without a scanner, or with one that does
+  not answer, it says so; a failed re-read keeps the list last read.
 - **A setup's names come from the scanner's device list**
   (`GET /api/device-list`, relayed). The page reads it once when the setup
   editor opens and `static/setup-devices.js` offers devices, variables and
