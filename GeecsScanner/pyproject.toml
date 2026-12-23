@@ -41,6 +41,19 @@ httpx = ">=0.27"
 # form GeecsWebTheme's CHANGELOG 0.6.0 prescribes — one floor, one owner.
 geecs-web-theme = { path = "../GeecsWebTheme", develop = true, extras = ["testing"] }
 
+# The contract tests mount GEECS-Interlocks' and GeecsLogbook's own apps in
+# process, so a change to a route or field the scanner's two peer clients read
+# fails this suite in the same PR. An optional group, so a service host's plain
+# `poetry install` never installs either; CI and scripts/check.sh install it
+# (`--with dev,contract`). geecs_scanner never imports them (the scanner-edges
+# contract).
+[tool.poetry.group.contract]
+optional = true
+
+[tool.poetry.group.contract.dependencies]
+geecs-interlocks = { path = "../GEECS-Interlocks", develop = true }
+geecs-logbook = { path = "../GeecsLogbook", develop = true }
+
 [tool.poetry.scripts]
 geecs-scanner = "geecs_scanner.__main__:main"
 

@@ -335,7 +335,7 @@ run_bluesky_suite() {
     rm -f "$report"
 }
 
-# Mirrors CI's portal and Control Room steps: their contract tests mount a
+# Mirrors CI's portal, Control Room and scanner steps: their contract tests mount a
 # peer service's app from the optional `contract` group and importorskip it
 # without the group; that skip fails here too (install: poetry install
 # --with dev,contract, plus the portal's --extras "analysis render" and
@@ -355,7 +355,7 @@ run_contract_suite() {
 
 run_suite() {
     case "$1" in
-        GEECS-DataPortal|GeecsControlRoom)
+        GEECS-DataPortal|GeecsControlRoom|GeecsScanner)
             (cd "$1" && run_contract_suite "$1") ;;
         root-tests)
             # Root tests/ is mostly integration-marked; tolerate pytest's
@@ -367,7 +367,7 @@ run_suite() {
             pnpm --dir GeecsScreens test ;;
         GeecsBluesky)
             (cd GeecsBluesky && run_bluesky_suite) ;;
-        GeecsCAGateway|GeecsPvaGateway|GEECS-Core|GEECS-LogTriage|GEECS-MCP|GeecsLogbook|GeecsScanner|GeecsWebTheme|GeecsArchiver|GeecsCanopy|GeecsConfigurator|GeecsAnalysisWorker|GeecsLiveAnalysis|GeecsFrameRelay|GEECS-Interlocks)
+        GeecsCAGateway|GeecsPvaGateway|GEECS-Core|GEECS-LogTriage|GEECS-MCP|GeecsLogbook|GeecsWebTheme|GeecsArchiver|GeecsCanopy|GeecsConfigurator|GeecsAnalysisWorker|GeecsLiveAnalysis|GeecsFrameRelay|GEECS-Interlocks)
             (cd "$1" && poetry run pytest tests --tb=short -q) ;;
         *)
             echo "check.sh: no runner for '$1'" >&2; return 1 ;;
