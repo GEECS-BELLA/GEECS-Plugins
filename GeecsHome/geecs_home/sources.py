@@ -1,7 +1,9 @@
 """The reads: each scanner, Control Room and health route over HTTP, each answer shared by every open tab.
 
-A source that does not answer is a state with a reason, never an error page
-and never its last good answer.
+A source that does not answer, or answers in another shape, is a state with a
+reason, never an error page. The Control Room's read is slow, so it runs beside
+the page: its last answer stands in while the next is read, for at most
+``DEVICES_KEEP_S``, and a page that has none is told it is being read.
 """
 
 from __future__ import annotations
@@ -15,8 +17,12 @@ import httpx
 
 #: Seconds an answer is reused, whatever the number of tabs polling.
 RUN_TTL_S, DEVICES_TTL_S, HEALTH_TTL_S = 2.0, 10.0, 15.0
+#: The oldest device answer shown while the next is read, and the longest a page waits for one.
+DEVICES_KEEP_S, DEVICES_WAIT_S = 30.0, 2.5
 #: The Control Room asks Canopy about every device, one read each.
 RUN_TIMEOUT_S, DEVICES_TIMEOUT_S, HEALTH_TIMEOUT_S = 2.5, 15.0, 3.0
+#: No answer, or not the answer's shape.
+_UNREAD = (httpx.HTTPError, httpx.InvalidURL, ValueError, TypeError, KeyError, AttributeError)  # fmt: skip
 
 # Any: each value is another service's JSON answer.
 Answer = dict[str, Any]
@@ -28,16 +34,39 @@ class Sources:
     def __init__(self, client: httpx.AsyncClient, clock: Callable[[], float] = time.monotonic) -> None:  # fmt: skip
         self._client, self._clock = client, clock
         self._kept: dict[str, tuple[float, Answer]] = {}
-        self._locks: dict[str, asyncio.Lock] = {}
+        self._reads: dict[str, asyncio.Task[Answer]] = {}
+
+    async def aclose(self) -> None:
+        """Stop the reads in flight."""
+        reads = list(self._reads.values())
+        for task in reads:
+            task.cancel()
+        await asyncio.gather(*reads, return_exceptions=True)
+
+    def _age(self, key: str) -> float:
+        kept = self._kept.get(key)
+        return self._clock() - kept[0] if kept else float("inf")
+
+    def _read(self, key: str, read: Callable[[], Awaitable[Answer]]) -> asyncio.Task[Answer]:  # fmt: skip
+        """The source's read in flight, started when there is none; a page that leaves does not stop it."""
+        if (task := self._reads.get(key)) is None:
+
+            async def keep() -> Answer:
+                try:
+                    answer = await read()
+                    # stamped after the read: a slow source is not asked again at once
+                    self._kept[key] = (self._clock(), answer)
+                    return answer
+                finally:
+                    del self._reads[key]
+
+            task = self._reads[key] = asyncio.create_task(keep())
+        return task
 
     async def _shared(self, key: str, ttl: float, read: Callable[[], Awaitable[Answer]]) -> Answer:  # fmt: skip
-        async with self._locks.setdefault(key, asyncio.Lock()):
-            kept = self._kept.get(key)
-            if kept is None or self._clock() - kept[0] >= ttl:
-                answer = await read()
-                # stamped after the read: a slow source is not asked again at once
-                kept = self._kept[key] = (self._clock(), answer)
-            return kept[1]
+        if self._age(key) < ttl:
+            return self._kept[key][1]
+        return await asyncio.shield(self._read(key, read))
 
     async def _json(self, url: str, timeout: float) -> Answer:
         body = (await self._client.get(url, timeout=timeout)).raise_for_status().json()
@@ -54,7 +83,7 @@ class Sources:
                     self._json(f"{base}/api/status", RUN_TIMEOUT_S),
                     self._json(f"{base}/api/progress", RUN_TIMEOUT_S),
                 )
-            except (httpx.HTTPError, ValueError):
+            except _UNREAD:
                 return {"ok": False, "word": "scanner not answering", "kit": "degraded"}
             keep = ("scan_number", "plan_name", "shots_done", "planned_total")
             word = status.get("run_word") or "unknown"
@@ -63,18 +92,32 @@ class Sources:
         return await self._shared(f"run {base}", RUN_TTL_S, read)
 
     async def devices(self, base: str) -> Answer:
-        """The Control Room's devices: ``rows`` by name, or why there are none."""
+        """The Control Room's devices: ``rows`` by name, or why there are none (``reading``: not yet)."""
 
         async def read() -> Answer:
             try:
                 body = await self._json(f"{base}/api/home/devices", DEVICES_TIMEOUT_S)
-            except (httpx.HTTPError, ValueError):
+                if not body.get("ok"):
+                    return {"ok": False, "detail": str(body.get("detail") or "no reason given")}  # fmt: skip
+                rows = device_rows(body)
+            except httpx.HTTPError:
                 return {"ok": False, "detail": "the Control Room did not answer"}
-            if not body.get("ok"):
-                return {"ok": False, "detail": body.get("detail") or "no reason given"}
-            return {"ok": True, "rows": device_rows(body)}
+            except _UNREAD:
+                return {"ok": False, "detail": "the Control Room's answer could not be read"}  # fmt: skip
+            if not rows:
+                return {"ok": False, "detail": "the Control Room lists no devices"}
+            return {"ok": True, "rows": rows}
 
-        return await self._shared(f"devices {base}", DEVICES_TTL_S, read)
+        key = f"devices {base}"
+        if self._age(key) < DEVICES_TTL_S:
+            return self._kept[key][1]
+        task = self._read(key, read)
+        if self._age(key) < DEVICES_KEEP_S:
+            return self._kept[key][1]
+        try:
+            return await asyncio.wait_for(asyncio.shield(task), DEVICES_WAIT_S)
+        except TimeoutError:
+            return {"ok": False, "reading": True, "detail": "still waiting for the Control Room"}  # fmt: skip
 
     async def health(self, url: str) -> Answer:
         """Up, or not, with the reason."""
@@ -82,7 +125,7 @@ class Sources:
         async def read() -> Answer:
             try:
                 response = await self._client.get(url, timeout=HEALTH_TIMEOUT_S)
-            except httpx.HTTPError:
+            except (httpx.HTTPError, httpx.InvalidURL):
                 return {"kit": "failed", "word": "not answering"}
             if response.status_code != 200:
                 return {"kit": "failed", "word": f"answers {response.status_code}"}
@@ -100,21 +143,27 @@ class Sources:
 def device_rows(body: Answer) -> dict[str, Answer]:
     """Each device by name from ``/api/home/devices``: its word, kit state, kind, family, IOC, cause.
 
-    A live device with a role in alarm keeps its live word but takes the
-    alarm's colour and cause: "Needs attention" must show it.
+    Every device any of the answer's lists names is here: ``words`` leaves out
+    one the registry's files disagree on, ``devices`` one that is off the
+    roster. ``not_live`` holds every rostered device that is not live, so a
+    device it leaves out is. A device in alarm takes the alarm's colour and
+    cause whatever its word; one whose alarms were not read is ``unread``.
+    A missing list raises ``KeyError``: it is not an empty one.
     """
     rows: dict[str, Answer] = {}
-    known = {d["name"]: d for d in body.get("devices", [])}
-    for name, word in body.get("words", {}).items():
-        info = known.get(name, {})
-        rows[name] = {"name": name, "word": word.get("state") or "unknown", "kit": word.get("kit") or "unknown"}  # fmt: skip
-        rows[name] |= {"family": info.get("family") or "", "kind": info.get("kind")}
-        rows[name] |= {"ioc": None, "cause": "", "alarm": False}
-    for listed in ("not_live", "in_alarm"):
-        for row in body.get(listed, []):
-            if (mine := rows.get(row["name"])) is None:
-                continue
-            mine |= {"ioc": row.get("ioc"), "cause": row.get("cause") or ""}
-            if listed == "in_alarm":
-                mine |= {"alarm": True, "kit": "failed"}
+
+    def row(name: str) -> Answer:
+        blank = {"name": name, "word": "live", "kit": "ok", "family": "", "kind": None}
+        return rows.setdefault(name, blank | {"ioc": None, "cause": "", "alarm": False, "unread": False})  # fmt: skip
+
+    for info in body["devices"]:
+        row(info["name"]).update(family=info.get("family") or "", kind=info.get("kind"))
+    for name, word in body["words"].items():
+        row(name).update(word=word["state"], kit=word["kit"])
+    for info in body["not_live"]:
+        row(info["name"]).update(word=info["state"], kit=info["kit"], ioc=info.get("ioc"), cause=info.get("cause") or "")  # fmt: skip
+    for info in body["in_alarm"]:
+        row(info["name"]).update(alarm=True, kit="failed", ioc=info.get("ioc"), cause=info.get("cause") or "")  # fmt: skip
+    for info in body["unread"]:
+        row(info["name"]).update(unread=True)
     return rows

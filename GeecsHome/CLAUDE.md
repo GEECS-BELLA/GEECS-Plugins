@@ -4,7 +4,7 @@ The facility's front page. Configuration and running it: `README.md`.
 
 ```
 geecs_home/
-  site.py     # Site: the site file's models (facility, experiments, rooms, services, dormant)
+  site.py     # Site: the site file's models (facility, experiments, rooms, services)
   sources.py  # Sources: cached HTTP reads of the scanners, the Control Rooms and health routes
   view.py     # pure: the answers and the site file -> what the page draws
   app.py      # /, /api/state, /healthz
@@ -20,12 +20,14 @@ geecs_home/
   neither.
 - **It judges nothing.** A device's word, colour and cause are the Control
   Room's (`/api/home/devices`), a run's are the scanner's (`run_word`,
-  `run_kit`). `view.py` only sorts and counts them: `unknown` (no value yet) is
-  counted apart from what needs attention.
-- **A source that does not answer is said to be unread.** Never its last
-  answer, never "all live".
-- **Room and dormant are the site file's.** A dormant device counts nowhere,
-  and is flagged when it is live after all or its review date has passed.
+  `run_kit`). `view.py` only sorts and counts them.
+- **"Clear" needs every device judged.** A device with no value yet, or whose
+  alarms were not read, is `unsure`: said apart from what needs attention, and
+  while there is one nothing reads clear or all live.
+- **A source that does not answer is said to be unread**, one in another shape
+  too. A device answer stands in for at most 30 s while the next is read.
+- **Rooms and dormant devices are the site file's**; a dormant device counts
+  nowhere, and is flagged when it is on after all or its review date has passed.
 - **Reads are shared.** One read per source per period however many tabs poll:
   the Control Room's read asks Canopy about every device.
 - The page is drawn from tokens and the kit (`GeecsWebTheme/CLAUDE.md`).

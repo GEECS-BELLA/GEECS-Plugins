@@ -659,6 +659,27 @@ def test_a_site_naming_the_analysis_workers_port_gets_its_clone_env_and_unit(
     assert "enable --now geecs-analysis-worker" in out
 
 
+def test_the_facility_home_is_deployed_only_where_the_site_names_its_port(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """The example names no port: a full run deploys none; a port gets clone, env and unit."""
+    full = _run(tmp_path, "exit 1\n")
+    assert full.returncode == 0, full.stderr
+    assert "geecs-home" not in full.stdout and "home-checkout" not in full.stdout
+    (tmp_path / "bin" / "systemctl").unlink()
+    (tmp_path / "bin").rmdir()
+    example = tmp_path / "site.env.example"
+    text = SITE_ENV.read_text()
+    assert "GEECS_HOME_PORT=\n" in text
+    example.write_text(text.replace("GEECS_HOME_PORT=\n", "GEECS_HOME_PORT=8850\n"))
+    monkeypatch.setattr(sys.modules[__name__], "SITE_ENV", example)
+    r = _run(tmp_path, "exit 1\n", "--only", "home")
+    assert r.returncode == 0, r.stderr
+    assert "home-checkout/GeecsHome" in r.stdout
+    assert "GeecsHome/deploy/geecs-home.service" in r.stdout
+    assert "enable --now geecs-home" in r.stdout
+
+
 def _run_interlocks(tmp_path: Path, **keys: str) -> subprocess.CompletedProcess[str]:
     """Dry-run ``--only interlocks`` with these ``GEECS_INTERLOCKS_*`` keys replaced."""
     site = _site_env(tmp_path)

@@ -31,30 +31,33 @@
   function count(e) {
     const d = e.devices;
     if (d.state === "none") return "";
-    return d.state === "ok" ? `${d.live} of ${d.total} devices live` : "devices not read";
+    return d.state === "ok" ? `${d.live} of ${d.total} devices live` : d.state === "reading" ? "reading the devices" : "devices not read";
   }
   const why = (d) => [d.place, d.cause].filter(Boolean).map(esc).join(". ");
   const name = (d) => (d.url ? out(d.url, esc(d.name)) : esc(d.name));
 
   function attention(rows, clear, more) {
     if (!rows.length) return `<div class="body dim">${esc(clear)}</div>`;
-    const items = rows.slice(0, SHOWN).map((d) => `<li>${dot(d.kit)}<b>${name(d)}</b><span class="dim">${esc(d.alarm && d.word === "live" ? "in alarm" : d.word)}</span><small>${why(d)}</small></li>`);
+    const items = rows.slice(0, SHOWN).map((d) => `<li>${dotOf(d)}<b>${name(d)}</b><span class="dim">${esc(wordOf(d))}</span><small>${why(d)}</small></li>`);
     const rest = rows.length - SHOWN;
     if (rest > 0) items.push(`<li><a class="more" href="${esc(more)}">${rest} more</a></li>`);
     return `<ul class="att">${items.join("")}</ul>`;
   }
-  const quiet = (e) => (e.devices.quiet.length ? `<div class="body quiet"><a href="#devices/${e.id}/quiet">${plural(e.devices.quiet.length, "device")} with no value yet</a></div>` : "");
+  const wordOf = (d) => (d.word !== "live" ? d.word : d.alarm ? "in alarm" : d.unread ? "alarms not read" : d.word);
+  const dotOf = (d) => dot(d.word === "live" && d.unread && !d.alarm ? "unknown" : d.kit);
+  const unsure = (e) => (e.devices.unsure.length ? `<div class="body unsure"><a href="#devices/${e.id}/unsure">${plural(e.devices.unsure.length, "device")} with no value yet or alarms not read</a></div>` : "");
   function attentionOf(e, title) {
     const d = e.devices, name = title || "Needs attention";
     if (d.state === "none") return "";
+    if (d.state === "reading") return panel(name, '<div class="body dim">Still reading the devices.</div>', chip("unknown", "reading"));
     if (d.state === "unread") return panel(name, `<div class="body dim">Devices were not read: ${esc(d.detail)}.</div>`, chip("unknown", "unknown"));
-    return panel(name, attention(d.attention, "Nothing needs attention.", `#devices/${e.id}/attention`) + quiet(e), chip(d.worst, d.attention.length || "clear"));
+    return panel(name, attention(d.attention, d.unsure.length ? "No fault seen, but not every device could be judged." : "Nothing needs attention.", `#devices/${e.id}/attention`) + unsure(e), chip(d.worst, d.attention.length || (d.unsure.length ? "not all known" : "clear")));
   }
   function dormant(e) {
     const rows = e.devices.dormant || [];
     if (!rows.length) return "";
-    const note = (d) => `${esc(d.why)}. ${d.live ? "It is live now, so it may not be dormant any more." : d.overdue ? `Review was due ${esc(d.review)}.` : `Review by ${esc(d.review)}.`}`;
-    return panel("Dormant", `<ul class="att">${rows.map((d) => `<li>${dot(d.live || d.overdue ? "degraded" : "queued")}<b>${esc(d.name)}</b><span></span><small>${note(d)}</small></li>`).join("")}</ul>`);
+    const note = (d) => `${esc(d.why)}. ${d.on ? "It is on now, so it may not be dormant any more." : d.overdue ? `Review was due ${esc(d.review)}.` : `Review by ${esc(d.review)}.`}`;
+    return panel("Dormant", `<ul class="att">${rows.map((d) => `<li>${dot(d.on || d.overdue ? "degraded" : "queued")}<b>${esc(d.name)}</b><span></span><small>${note(d)}</small></li>`).join("")}</ul>`);
   }
 
   const card = (e) => `<article class="panel"><header><h2><a href="#exp/${e.id}">${esc(e.title)}</a></h2>${runChip(e)}</header><div class="body">${now(e)}<div class="row">${links(e)}<span class="spacer"></span><a href="#exp/${e.id}">${esc(count(e))}</a></div>${where(e) ? `<div class="dim">${esc(where(e))}</div>` : ""}</div></article>`;
@@ -71,7 +74,7 @@
   function rooms(e) {
     const list = e.devices.rooms || [];
     if (!list.length) return "";
-    const cell = (r) => `<a class="room${r.spans ? " span" : ""}" href="#devices/${e.id}/${r.id}"><b>${esc(r.title)}</b><span>${dot(!r.bad && r.quiet ? "unknown" : r.kit)}${r.bad ? `${r.bad} need${r.bad === 1 ? "s" : ""} attention` : r.quiet ? `${r.quiet} with no value yet` : "all live"}</span><small>${plural(r.total, "device")}</small></a>`;
+    const cell = (r) => `<a class="room${r.spans ? " span" : ""}" href="#devices/${e.id}/${r.id}"><b>${esc(r.title)}</b><span>${dot(r.kit)}${r.bad ? `${r.bad} need${r.bad === 1 ? "s" : ""} attention` : r.unsure ? `${r.unsure} not fully known` : "all live"}</span><small>${plural(r.total, "device")}</small></a>`;
     return panel("Devices by room", `<div class="rooms">${list.filter((r) => r.spans).concat(list.filter((r) => !r.spans)).map(cell).join("")}</div>`, `<a href="#devices/${e.id}">All devices</a>`);
   }
   function experiment(e) {
@@ -82,10 +85,10 @@
   function devices(e, room) {
     const d = e.devices, back = `<a class="btn" href="#exp/${e.id}">Back to ${esc(e.title)}</a>`;
     if (d.state !== "ok") return head(`${e.title} devices`, "", back) + `<div class="state" data-state="empty"><div class="t">No devices to show</div><div class="m">${esc(d.detail || "This experiment has no device list.")}</div></div>`;
-    const groups = { attention: new Set(d.attention.map((r) => r.name)), quiet: new Set(d.quiet) };
+    const groups = { attention: new Set(d.attention.map((r) => r.name)), unsure: new Set(d.unsure) };
     const inView = d.rows.filter((r) => !room || (groups[room] ? groups[room].has(r.name) : r.room === room));
-    const tabs = [["", "All"], ["attention", "Needs attention"], ["quiet", "No value yet"]].concat(d.rooms.map((r) => [r.id, r.title]));
-    const rows = inView.map((r) => `<tr data-find="${esc([r.name, r.word, r.family, r.place, r.cause].join(" ").toLowerCase())}"><td class="id">${name(r)}</td><td>${dot(r.kit)}${esc(r.alarm && r.word === "live" ? "in alarm" : r.word)}</td><td>${esc(r.family)}</td><td>${esc(r.place)}</td><td class="dim">${esc(r.cause)}</td></tr>`);
+    const tabs = [["", "All"], ["attention", "Needs attention"], ["unsure", "Not fully known"]].concat(d.rooms.map((r) => [r.id, r.title]));
+    const rows = inView.map((r) => `<tr data-find="${esc([r.name, r.word, r.family, r.place, r.cause].join(" ").toLowerCase())}"><td class="id">${name(r)}</td><td>${dotOf(r)}${esc(wordOf(r))}</td><td>${esc(r.family)}</td><td>${esc(r.place)}</td><td class="dim">${esc(r.cause)}</td></tr>`);
     return head(`${e.title} devices`, plural(inView.length, "device"), back) +
       `<div class="row"><span class="seg">${tabs.map(([id, t]) => `<button type="button" data-room="${esc(id)}" aria-pressed="${id === room}">${esc(t)}</button>`).join("")}</span></div>` +
       '<input id="filter" class="filter" type="search" placeholder="Filter by name, state, type or room" aria-label="Filter devices">' +
@@ -129,13 +132,13 @@
     state.experiments.forEach((e) => {
       all.push([e.title, "experiment", `#exp/${e.id}`]);
       e.links.forEach((l) => all.push([`${e.title} ${l.title}`, "page", l.url]));
-      e.screens.forEach((l) => all.push([l.title, "screen", l.url]));
+      e.screens.forEach((l) => all.push([l.title, `${e.title} screen`, l.url]));
       // a device no page draws opens its room's list
       (e.devices.rows || []).forEach((d) => all.push([d.name, `${d.place}, ${d.word}`, d.url || `#devices/${e.id}/${d.room}`]));
     });
     state.services.forEach((s) => all.push([s.title, "page", s.url]));
     const seen = new Set();
-    const found = all.filter((x) => x[0].toLowerCase().includes(word) && !seen.has(x[0]) && seen.add(x[0])).slice(0, 8);
+    const found = all.filter((x) => x[0].toLowerCase().includes(word) && !seen.has(x[0] + x[2]) && seen.add(x[0] + x[2])).slice(0, 8);
     box.innerHTML = found.map(([t, sub, url]) => { const inner = `${esc(t)} <span class="sub">${esc(sub)}</span>`; return url[0] === "#" ? `<a href="${esc(url)}">${inner}</a>` : out(url, inner); }).join("") || '<span class="dim">Nothing by that name</span>';
     box.hidden = false;
   }

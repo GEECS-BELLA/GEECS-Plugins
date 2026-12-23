@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 from pathlib import Path
 from typing import Annotated, Literal, Union
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
@@ -21,10 +22,17 @@ class SiteError(ValueError):
 
 
 def _http(url: str) -> str:
-    if url and not url.startswith(("http://", "https://")):
+    if not url:
+        return url
+    parts = urlsplit(url)
+    # .port raises ValueError for a port that is not one
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.port == 0:
         raise ValueError(f"not an http(s) address: {url!r}")
     return url.rstrip("/")
 
+
+#: The page's own device lists, beside the rooms (``#devices/<experiment>/<list>``).
+RESERVED_ROOMS = ("attention", "unsure", "unplaced")
 
 Url = Annotated[str, AfterValidator(_http)]
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]*$")]
@@ -79,6 +87,7 @@ class Experiment(_Model):
     links: list[Link] = []
     screens: list[Link] = []
     devices: Union[Literal["all"], list[str]] = "all"
+    dormant: dict[str, Dormant] = {}
 
 
 class Site(_Model):
@@ -88,10 +97,11 @@ class Site(_Model):
     experiments: list[Experiment] = Field(min_length=1)
     rooms: list[Room] = []
     services: list[Service] = []
-    dormant: dict[str, Dormant] = {}
 
     @model_validator(mode="after")
     def _unique(self) -> "Site":
+        if taken := sorted({r.id for r in self.rooms} & set(RESERVED_ROOMS)):
+            raise ValueError(f"room id reserved for the page: {', '.join(taken)}")
         for what, ids in (
             ("experiment", [e.id for e in self.experiments]),
             ("room", [r.id for r in self.rooms]),

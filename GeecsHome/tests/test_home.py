@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from pathlib import Path
 
@@ -9,8 +10,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from geecs_home import sources
 from geecs_home.app import create_app
 from geecs_home.site import Site, SiteError
+from geecs_home.sources import Sources
 
 ROOT = Path(__file__).resolve().parents[1]
 TODAY = dt.date(2026, 12, 23)
@@ -34,8 +37,25 @@ DEVICES = {
         "Mot1": word("live", "ok"),
         "Box": word("live", "ok"),
     },
-    "not_live": [{"name": "Cam2", "ioc": "cam2", "cause": "heartbeat stale"}],
-    "in_alarm": [{"name": "Mot1", "ioc": "mot1", "cause": "error: position"}],
+    "unread": [],
+    "not_live": [
+        {
+            "name": "Cam2",
+            "state": "not answering",
+            "kit": "degraded",
+            "ioc": "cam2",
+            "cause": "heartbeat stale",
+        }
+    ],
+    "in_alarm": [
+        {
+            "name": "Mot1",
+            "state": "live",
+            "kit": "ok",
+            "ioc": "mot1",
+            "cause": "error: position",
+        }
+    ],
 }
 SITE = {
     "facility": "LabA",
@@ -74,9 +94,11 @@ class Lab:
             raise answer
         return answer if isinstance(answer, httpx.Response) else httpx.Response(200, json=answer)  # fmt: skip
 
-    def state(self, **site) -> dict:
+    def state(self, **beam) -> dict:
+        first, *rest = SITE["experiments"]
+        site = SITE | {"experiments": [first | beam, *rest]}
         client = httpx.AsyncClient(transport=httpx.MockTransport(self))
-        app = create_app(Site.model_validate(SITE | site), client, lambda: TODAY)
+        app = create_app(Site.model_validate(site), client, lambda: TODAY)
         with TestClient(app) as web:
             return web.get("/api/state").json()
 
@@ -103,12 +125,42 @@ def test_an_experiment_shows_its_run_and_sorts_its_devices(lab):
     assert urls["Mot1"] is None  # no page draws its family
 
 
-def test_a_device_with_no_value_yet_is_said_not_raised(lab):
-    quiet = {"words": DEVICES["words"] | {"Cam2": word("unknown", "unknown")}, "not_live": [], "in_alarm": []}  # fmt: skip
-    lab.answers["http://room/api/home/devices"] = DEVICES | quiet
-    beam = lab.state()["experiments"][0]["devices"]
-    assert (beam["attention"], beam["quiet"], beam["live"], beam["worst"]) == ([], ["Cam2"], 3, "ok")  # fmt: skip
-    assert [(r["bad"], r["quiet"]) for r in beam["rooms"]] == [(0, 0), (0, 1), (0, 0)]
+def devices_of(lab, **answer) -> dict:
+    lab.answers["http://room/api/home/devices"] = DEVICES | {"not_live": [], "in_alarm": []} | answer  # fmt: skip
+    return lab.state()["experiments"][0]["devices"]
+
+
+def silent(name: str, state: str, kit: str, cause: str) -> dict:
+    words = DEVICES["words"] | {"Cam2": word("live", "ok")}
+    row = {"name": name, "state": state, "kit": kit, "cause": cause}
+    return {"words": words | {name: word(state, kit)}, "not_live": [row]}
+
+
+def test_no_value_yet_is_said_apart_and_never_reads_clear(lab):
+    beam = devices_of(
+        lab, **silent("Cam2", "unknown", "unknown", "unknown: value, error[x]")
+    )
+    assert (beam["attention"], beam["unsure"], beam["worst"]) == ([], ["Cam2"], "unknown")  # fmt: skip
+    assert [(r["unsure"], r["kit"]) for r in beam["rooms"]] == [(0, "ok"), (1, "unknown"), (0, "ok")]  # fmt: skip
+
+
+def test_an_unknown_device_with_unreachable_roles_needs_attention(lab):
+    beam = devices_of(lab, **silent("Cam2", "unknown", "unknown", "unreachable: gain; unknown: x"))  # fmt: skip
+    assert [d["name"] for d in beam["attention"]] == ["Cam2"] and beam["unsure"] == []
+
+
+def test_alarms_that_were_not_read_never_read_clear(lab):
+    live = {n: word("live", "ok") for n in DEVICES["words"]}
+    beam = devices_of(lab, words=live, unread=[{"name": "Box"}])
+    assert (beam["attention"], beam["unsure"], beam["worst"]) == ([], ["Box"], "unknown")  # fmt: skip
+    assert devices_of(lab, words=live)["worst"] == "ok"
+
+
+def test_a_device_the_words_leave_out_is_still_shown(lab):
+    alarm = {"name": "Mot1", "state": "error", "kit": "failed", "cause": "error: position"}  # fmt: skip
+    beam = devices_of(lab, words={}, not_live=[alarm], in_alarm=[alarm])
+    assert (beam["total"], beam["live"]) == (4, 3)
+    assert [d["name"] for d in beam["attention"]] == ["Mot1"]
 
 
 def test_a_bench_shows_only_its_devices_and_their_rooms(lab):
@@ -128,23 +180,61 @@ def test_a_dormant_device_counts_nowhere_until_it_is_live_or_overdue(lab):
         "Cam2": {"why": "Removed", "review": "2027-01-15"},
         "Cam1": {"why": "Resting", "review": "2027-01-15"},
         "Stage": {"why": "Unplugged", "review": "2026-12-01"},
+        "Mot1": {"why": "Parked", "review": "2027-01-15"},  # in alarm: it is on
     }
-    beam = lab.state(dormant=dormant)["experiments"][0]["devices"]
-    assert [d["name"] for d in beam["attention"]] == ["Mot1"]
-    assert (beam["live"], beam["total"]) == (2, 2)
+    beam, bench, _ = (e["devices"] for e in lab.state(dormant=dormant)["experiments"])
+    assert beam["attention"] == [] and (beam["live"], beam["total"]) == (1, 1)
+    assert bench["dormant"] == []  # another experiment's
     # Stage has no registry entry any more and is still listed
-    assert {d["name"]: (d["live"], d["overdue"]) for d in beam["dormant"]} == {"Cam1": (True, False), "Cam2": (False, False), "Stage": (False, True)}  # fmt: skip
+    assert {d["name"]: (d["on"], d["overdue"]) for d in beam["dormant"]} == {"Cam1": (True, False), "Cam2": (False, False), "Stage": (False, True), "Mot1": (True, False)}  # fmt: skip
 
 
 @pytest.mark.parametrize(
     "answer",
-    [httpx.ConnectError("no"), httpx.Response(502), httpx.Response(200, text="<html>"), httpx.Response(200, json=[])],
+    [httpx.ConnectError("no"), httpx.Response(502), httpx.Response(200, text="<html>"), httpx.Response(200, json=[]), httpx.Response(200, json={"ok": True}), httpx.Response(200, json=DEVICES | {"words": None}), httpx.Response(200, json=DEVICES | {"devices": [{}]})],
 )  # fmt: skip
 def test_a_silent_source_is_unread_never_clear(lab, answer):
-    lab.answers |= {"http://room/api/home/devices": answer, "http://scan/api/status": answer}  # fmt: skip
+    lab.answers["http://room/api/home/devices"] = answer
     beam = lab.state()["experiments"][0]
     assert beam["devices"]["state"] == "unread" and "live" not in beam["devices"]
-    assert beam["run"]["ok"] is False and beam["run"]["kit"] == "degraded"
+    assert beam["run"]["word"] == "running"  # the rest of the page stands
+
+
+@pytest.mark.parametrize("answer", [httpx.ConnectError("no"), httpx.Response(200, json=[])])  # fmt: skip
+def test_a_silent_scanner_is_a_state(lab, answer):
+    lab.answers["http://scan/api/status"] = answer
+    run = lab.state()["experiments"][0]["run"]
+    assert run["ok"] is False and run["kit"] == "degraded"
+
+
+async def _slow_reads() -> None:
+    """A Control Room slower than a page waits: "reading", one read, then its answer; its age is bounded."""
+    now, gate, calls = [0.0], asyncio.Event(), []
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        await gate.wait()
+        return httpx.Response(200, json=DEVICES)
+
+    s = Sources(httpx.AsyncClient(transport=httpx.MockTransport(answer)), lambda: now[0])  # fmt: skip
+    first, second = await asyncio.gather(s.devices("http://room"), s.devices("http://room"))  # fmt: skip
+    assert first["reading"] and second["reading"] and len(calls) == 1
+    gate.set()
+    await asyncio.sleep(0.01)
+    assert (await s.devices("http://room"))["ok"] and len(calls) == 1
+    gate.clear()
+    now[0] = 20.0  # past its period: the kept answer stands in, the next is read
+    assert (await s.devices("http://room"))["ok"]
+    await asyncio.sleep(0.01)
+    assert len(calls) == 2
+    now[0] = 40.0  # too old to show
+    assert (await s.devices("http://room"))["reading"]
+    await s.aclose()
+
+
+def test_a_slow_control_room_does_not_hold_the_page(monkeypatch):
+    monkeypatch.setattr(sources, "DEVICES_WAIT_S", 0.02)
+    asyncio.run(_slow_reads())
 
 
 def test_the_control_rooms_own_reason_is_passed_on(lab):
@@ -195,7 +285,10 @@ def test_the_example_validates():
         ({"experiments": []}, "at least 1"),
         ({"rooms": [{"id": "a", "title": "A", "devices": ["X"]}, {"id": "b", "title": "B", "devices": ["X"]}]}, "listed twice: X"),
         ({"services": [{"title": "Bad", "url": "javascript:alert(1)"}]}, "not an http"),
-        ({"dormant": {"X": {"why": "no date"}}}, "review"),
+        ({"experiments": [{"id": "a", "title": "A", "dormant": {"X": {"why": "no date"}}}]}, "review"),
+        ({"rooms": [{"id": "unsure", "title": "A"}]}, "reserved"),
+        ({"services": [{"title": "Bad", "url": "http://host:port"}]}, "[Pp]ort"),
+        ({"services": [{"title": "Bad", "url": "http://"}]}, "not an http"),
         ({"typo": 1}, "typo"),
     ],
 )  # fmt: skip

@@ -13,6 +13,16 @@ from geecs_home.sources import Answer
 _RANK = {"failed": 0, "degraded": 1, "unknown": 2, "ok": 3, "queued": 4}
 #: The place of a device no room lists.
 UNPLACED = "unplaced"
+#: In an unknown device's cause, the words that make it a fault rather than a value that has not come.
+_FAULTS = ("error", "not answering", "unreachable")
+
+
+def _is_bad(row: Answer) -> bool:
+    if row["alarm"] or row["word"] not in ("live", "unknown"):
+        return True
+    # the cause is "<word>: <roles>; ...": the word decides, a role may be named "error"
+    parts = [p.removeprefix("heartbeat ") for p in row["cause"].split("; ")]
+    return row["word"] == "unknown" and any(p.startswith(_FAULTS) for p in parts)
 
 
 def _worst(kits: list[str]) -> str:
@@ -22,51 +32,60 @@ def _worst(kits: list[str]) -> str:
 def device_view(site: Site, exp: Experiment, answer: Optional[Answer], today: dt.date) -> dict[str, Any]:  # fmt: skip
     """One experiment's devices: the rows, those needing attention, the dormant ones and the rooms.
 
-    A dormant device is off on purpose: it counts nowhere and needs attention
-    only when it is live after all, or its review date has passed.
+    A dormant device is off on purpose: it counts nowhere, and is flagged when
+    it is on after all or its review date has passed. An ``unsure`` one has
+    no value yet or alarms that were not read: while there is one, nothing
+    here says all is well.
     """
     if answer is None:
         return {"state": "none"}
     if not answer["ok"]:
-        return {"state": "unread", "detail": answer["detail"]}
+        state = "reading" if answer.get("reading") else "unread"
+        return {"state": state, "detail": answer["detail"]}
     listed: dict[str, Answer] = answer["rows"]
     names = list(listed) if exp.devices == "all" else exp.devices
     if (
         exp.devices == "all"
     ):  # a dormant device's registry entry is gone; it is still listed here
-        names += [n for n in site.dormant if n not in listed]
+        names += [n for n in exp.dormant if n not in listed]
     place = {d: r for r in site.rooms for d in r.devices}
     rows, dormant = [], []
     for name in sorted(names, key=str.lower):
-        row = dict(listed.get(name) or {"name": name, "word": "not listed", "kit": "unknown", "family": "", "kind": None, "ioc": None, "cause": "its Control Room does not list it", "alarm": False})  # fmt: skip
+        row = dict(listed.get(name) or {"name": name, "word": "not listed", "kit": "unknown", "family": "", "kind": None, "ioc": None, "cause": "its Control Room does not list it", "alarm": False, "unread": False})  # fmt: skip
         room = place.get(name)
         row |= {"room": room.id if room else UNPLACED, "place": room.title if room else "Not placed"}  # fmt: skip
         if exp.control_room_url and row["kind"]:
             row["url"] = f"{exp.control_room_url}/device/{quote(row['kind'], safe='')}/{quote(name, safe='')}"  # fmt: skip
-        if (rest := site.dormant.get(name)) is not None:
-            live, overdue = row["word"] == "live", rest.review < today
-            dormant.append({"name": name, "why": rest.why, "review": rest.review.isoformat(), "overdue": overdue, "live": live})  # fmt: skip
+        if (rest := exp.dormant.get(name)) is not None:
+            on, overdue = (
+                row["word"] in ("live", "error") or row["alarm"],
+                rest.review < today,
+            )
+            dormant.append({"name": name, "why": rest.why, "review": rest.review.isoformat(), "overdue": overdue, "on": on})  # fmt: skip
             row |= {"word": "dormant", "kit": "queued", "cause": rest.why, "alarm": False}  # fmt: skip
         rows.append(row)
     active = [r for r in rows if r["kit"] != "queued"]
-    # "unknown" is no value yet (a loop at rest, an analysis with no light): said, not raised
-    quiet = [r for r in active if r["word"] == "unknown" and not r["alarm"]]
-    bad = [r for r in active if r["alarm"] or r["word"] not in ("live", "unknown")]
+    bad = [r for r in active if _is_bad(r)]
+    unsure = [r for r in active if not _is_bad(r) and (r["word"] == "unknown" or r["unread"])]  # fmt: skip
     bad.sort(key=lambda r: (_RANK.get(r["kit"], 2), r["name"].lower()))
     return {
         "state": "ok",
         "rows": rows,
         "attention": bad,
-        "quiet": [r["name"] for r in quiet],
-        "worst": _worst([r["kit"] for r in bad]) if bad else "ok",
+        "unsure": [r["name"] for r in unsure],
+        "worst": _verdict(bad, unsure),
         "dormant": dormant,
         "live": sum(r["word"] == "live" for r in active),
         "total": len(active),
-        "rooms": _rooms(site, active, bad, quiet),
+        "rooms": _rooms(site, active, bad, unsure),
     }
 
 
-def _rooms(site: Site, active: list[Answer], bad: list[Answer], quiet: list[Answer]) -> list[Answer]:  # fmt: skip
+def _verdict(bad: list[Answer], unsure: list[Answer]) -> str:
+    return _worst([r["kit"] for r in bad]) if bad else "unknown" if unsure else "ok"
+
+
+def _rooms(site: Site, active: list[Answer], bad: list[Answer], unsure: list[Answer]) -> list[Answer]:  # fmt: skip
     """The rooms holding any of these devices, in the file's order, the unplaced last."""
     places = [(r.id, r.title, r.spans) for r in site.rooms]
     if places:
@@ -76,7 +95,8 @@ def _rooms(site: Site, active: list[Answer], bad: list[Answer], quiet: list[Answ
         if not (total := sum(r["room"] == room for r in active)):
             continue
         here = [r for r in bad if r["room"] == room]
-        out.append({"id": room, "title": title, "spans": spans, "total": total, "bad": len(here), "quiet": sum(r["room"] == room for r in quiet), "kit": _worst([r["kit"] for r in here]) if here else "ok"})  # fmt: skip
+        open_ = [r for r in unsure if r["room"] == room]
+        out.append({"id": room, "title": title, "spans": spans, "total": total, "bad": len(here), "unsure": len(open_), "kit": _verdict(here, open_)})  # fmt: skip
     return out
 
 

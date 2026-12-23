@@ -14,6 +14,9 @@ experiments:
     screens:
       - {title: Transport, url: https://geecs.example.org/canopy/screens/transport.html, note: Every station from laser to dump}
     devices: all
+    # Off on purpose: counted nowhere, listed here with its reason.
+    dormant:
+      U_SpareStage: {why: Unplugged until the next run, review: 2030-01-31}
   # A bench experiment: its own scanner, a few devices.
   - id: bench
     title: Bench
@@ -29,6 +32,3 @@ rooms:
 services:
   - {title: Data Portal, url: https://geecs.example.org/portal, server_health_url: http://127.0.0.1:8200/health}
   - {title: Documentation, url: https://geecs-plugins.readthedocs.io}
-# Off on purpose: counted nowhere, listed under the experiment with its reason.
-dormant:
-  U_SpareStage: {why: Unplugged until the next run, review: 2030-01-31}

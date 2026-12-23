@@ -34,6 +34,7 @@ def create_app(site: Site, client: Optional[httpx.AsyncClient] = None, today: Ca
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
+        await sources.aclose()
         await client.aclose()
 
     app = FastAPI(title=f"GEECS {site.facility}", lifespan=lifespan, docs_url=None, redoc_url=None)  # fmt: skip

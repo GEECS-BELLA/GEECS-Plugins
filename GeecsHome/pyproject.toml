@@ -20,12 +20,19 @@ geecs-web-theme = { path = "../GeecsWebTheme", develop = true, extras = ["web"] 
 
 [tool.poetry.group.dev.dependencies]
 pytest = ">=8.0"
+pytest-asyncio = ">=0.23"
+# The Control Room, DEV-ONLY: the contract test mounts its app, so a change to
+# /api/home/devices breaks this suite in the same PR. Never imported by the
+# package (the home-edges contract).
+geecs-control-room = { path = "../GeecsControlRoom", develop = true }
 
 [tool.poetry.scripts]
 geecs-home = "geecs_home.__main__:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
 [build-system]
 requires = ["poetry-core"]
