@@ -160,10 +160,14 @@ a stack camera) maps by its source camera's stamps, never by position
 `device` stays a plain name, since it names what the run writes; the schema
 refuses an `analysis:` device, an output folder equal to the input's, a
 `file_tail` (the series picks the files), `format: device_hdf5` (the
-output's own files decide) and stitched siblings for such an input, and a `from_scan` background, which is a
+output's own files decide), a sibling that is not an `analysis:` output too
+(or is the recipe's own), and a `from_scan` background, which is a
 device's raw frames (pinned in GEECS-Schemas' `tests/test_analysis_recipe.py`;
 the reading in `tests/test_core_analysis_input.py`). Its `{scan_dir}`
-is that output folder. The producer is another run — another pipeline's `py-*` folders, or a
+is that output folder. Its `siblings` map through `output_references` as the
+input does; one that gives no shot is stitched without, with a warning, as a
+missing device folder is, but the run is then degraded and its record names it
+(its producer may not have run yet; `tests/test_core_stitch.py`). The producer is another run — another pipeline's `py-*` folders, or a
 recipe whose measure declares analysis images (`aperture_beam`'s
 `<output>-recon/`, below) — and nothing orders the two unless a group's
 `priority` does: run before the producer, the task is `no_data`;
@@ -280,13 +284,13 @@ free of I/O. The worker count is a throughput knob only:
 serial one at 0 ulp. Every run also counts what it did into a fresh
 `base.RunOutcome` on `analyzer.outcome` (set at the start of the core run;
 `run_analysis` resets it to `None` first, so an early return leaves none):
-units attempted, succeeded and failed, shots that failed to load, NaN
-values, product writes that did not land (`SavedProducts.failed`, a per-shot
+units attempted, succeeded and failed, shots that failed to load, sibling
+analysis outputs that gave no shot, NaN values, product writes that did not land (`SavedProducts.failed`, a per-shot
 table, sibling output, shot store or run record), scalar writes that did not land (the
 sidecar, a refused s-file merge) and fold errors. The rule a host applies
 lives beside the counts: `RunOutcome.verdict()` says `no_data` (no unit
 attempted), `failed` (none succeeded) or `done`, degraded when any of
-`DEGRADING_COUNTS` (failed units, load failures, products or scalars not
+`DEGRADING_COUNTS` (failed units, load failures, absent sibling outputs, products or scalars not
 written) is nonzero — NaN values are shown, never judged, and the
 small-scan figure gate, waterfall sort exclusions and a summary's notes
 are never counted; `report()` is the counts plus that verdict as plain

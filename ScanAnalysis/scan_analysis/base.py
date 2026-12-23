@@ -61,6 +61,7 @@ class DataUnavailableWarning(Exception):
 DEGRADING_COUNTS = (
     "units_failed",
     "shots_load_failed",
+    "sibling_outputs_absent",
     "product_write_failures",
     "scalar_write_failures",
 )
@@ -92,6 +93,9 @@ class RunOutcome(BaseModel):
     units_failed: int = 0
     #: Shots whose input file would not load (their s-file cells are kept).
     shots_load_failed: int = 0
+    #: Analysis outputs named as siblings that gave no shot: every shot was
+    #: stitched without them (their producer has not run, or failed).
+    sibling_outputs_absent: int = 0
     #: Nonfinite scalar values the successful units produced.
     nan_values: int = 0
     #: Products not written: a figure that did not render, a per-shot table,

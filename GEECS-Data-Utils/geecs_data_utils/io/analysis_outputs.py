@@ -21,7 +21,8 @@ Its name, wherever a device name goes, is ``analysis:<folder>`` (the
 folder's own series: the one named after the folder, else the first) or
 ``analysis:<folder>/<series>``. The name is checked against the analysis
 folder's listing and then the output folder's, so a name from a URL can
-never reach outside the scan's analysis folder.
+never reach outside the scan's analysis folder. Nor can a link: a folder,
+file or stack whose target is outside it is not an output of this scan.
 
 Strictly read-only: a scan with no analysis folder has no outputs, and
 nothing is ever created (the repo's scan-folder invariant).
@@ -30,6 +31,7 @@ nothing is ever created (the repo's scan-folder invariant).
 from __future__ import annotations
 
 import logging
+import os
 import re
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -100,7 +102,7 @@ class OutputSeries:
             return [self.stack]
         return sorted(
             path
-            for path in _listing(self.folder)
+            for path in _listing(self.folder, self.folder.parent)
             if (found := _parse(path.name)) is not None
             and found[:2] == (self.stem, self.ext)
         )
@@ -127,10 +129,29 @@ def _analysis_folder(scan_folder: Path) -> Optional[Path]:
         return None
 
 
-def _listing(folder: Path) -> list[Path]:
-    """*folder*'s entries; empty when it is not there or cannot be listed."""
+def _inside(path: Path, root: Path) -> bool:
+    """Whether *path* is in *root*, the links of both followed."""
     try:
-        return list(folder.iterdir())
+        return path.resolve().is_relative_to(root.resolve())
+    except (OSError, RuntimeError):  # unreadable, or links in a circle
+        return False
+
+
+def is_output_file(path: Path) -> bool:
+    """Whether a series' *path* is a file, and no link out of the scan's analysis folder."""
+    linked = path.is_symlink()
+    return path.is_file() and (not linked or _inside(path, path.parent.parent))
+
+
+def _listing(folder: Path, root: Path) -> list[Path]:
+    """*folder*'s entries, less the links that leave *root*, the scan's analysis folder.
+
+    Empty when it cannot be listed. Only a link costs a look at its target.
+    """
+    try:
+        with os.scandir(folder) as entries:
+            links = {folder / entry.name: entry.is_symlink() for entry in entries}
+        return [path for path, link in links.items() if not link or _inside(path, root)]
     except FileNotFoundError:
         return []
     except OSError as exc:
@@ -165,7 +186,9 @@ def output_folders(scan_folder: Path) -> list[str]:
     if folder is None:
         return []
     return sorted(
-        OUTPUT_PREFIX + entry.name for entry in _listing(folder) if entry.is_dir()
+        OUTPUT_PREFIX + entry.name
+        for entry in _listing(folder, folder)
+        if entry.is_dir()
     )
 
 
@@ -195,7 +218,7 @@ def _stack_source(stack: Path) -> str:
 def _series_in(folder: Path, scan_number: int, base: str) -> list[OutputSeries]:
     """The series of *folder*'s files for scan *scan_number*, by name."""
     seen: dict[tuple[str, str], Counter] = {}
-    entries = _listing(folder)
+    entries = _listing(folder, folder.parent)
     for entry in entries:
         found = _parse(entry.name)
         if found is None or int(found[2]) != scan_number:
