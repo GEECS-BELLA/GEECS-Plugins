@@ -520,6 +520,17 @@ class PanelDevices(VersionedSchemaModel):
             )
 
 
+def writable_roles(
+    family: FamilyFile, panel: Optional[PanelDevice] = None
+) -> frozenset[str]:
+    """The roles a write may name on a device: its available actions' roles, or every writable role it has when the family has no actions."""
+    if family.actions:
+        actions = panel.allowed_actions(family) if panel else list(family.actions)
+        return frozenset(r for a in actions for r in family.actions[a].roles)
+    omitted = panel.omit if panel else ()
+    return frozenset(r.name for r in family.roles if r.writable and r.name not in omitted)  # fmt: skip
+
+
 def scan_axes_of(
     device: str, native: "NativeDevices", panel: PanelDevices
 ) -> tuple[str, ...]:

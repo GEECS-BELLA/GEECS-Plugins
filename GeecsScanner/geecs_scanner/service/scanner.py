@@ -61,6 +61,7 @@ from geecs_scanner.service.models import (
     InterlocksSwitchIn,
     ItemOut,
     MoveIn,
+    DeviceListOut,
     OptimizationOut,
     OptimizerConfigOut,
     SetBestIn,
@@ -173,6 +174,10 @@ class ScannerService:
         reopens the environment first when the scan's configs changed since
         and nothing runs or waits, and the preflight judges
         ``worker_configs``; default: none, the check skipped.
+    device_list : DeviceList, optional
+        Every device with its variables
+        (:class:`~geecs_scanner.service.device_list.DeviceList`); defaults to
+        the device files and the settables' own DB read.
     """
 
     def __init__(
@@ -199,6 +204,7 @@ class ScannerService:
         environment_stamp_path: Optional[Path] = None,
         scan_types: Any = None,
         gateway: Any = None,
+        device_list: Any = None,
     ) -> None:
         self.client = client
         self.resolver = resolver
@@ -213,6 +219,7 @@ class ScannerService:
         self.control_room_browser_url = control_room_browser_url.rstrip("/")
         self._preflight = preflight
         self._settables = settables
+        self._device_list = device_list
         self._readback = readback
         self._heartbeat_path = heartbeat_path
         if shot_gates is None:
@@ -266,6 +273,16 @@ class ScannerService:
                 self.experiment, native=NativeSettables(self.resolver, self.experiment)
             )
         return self._settables
+
+    def device_list(self) -> DeviceListOut:
+        """Every device with its variables, native and LabVIEW (any picker's list)."""
+        if self._device_list is None:
+            from geecs_scanner.service.device_list import DeviceList
+
+            self._device_list = DeviceList(
+                self.experiment, self.resolver, self._settables_source()
+            )
+        return self._device_list.devices()
 
     def _readback_source(self) -> Any:
         """The injected readback, else the CA one, told the native devices' PVs by the device files."""
@@ -1216,7 +1233,7 @@ class ScannerService:
 
     def _forget_device_lists(self) -> None:
         """Have the lists kept from the GEECS DB read again; an injected source without ``forget`` keeps none."""
-        for source in (self._settables, self._logged_variables):
+        for source in (self._settables, self._logged_variables, self._device_list):
             forget = getattr(source, "forget", None)
             if forget is not None:
                 forget()

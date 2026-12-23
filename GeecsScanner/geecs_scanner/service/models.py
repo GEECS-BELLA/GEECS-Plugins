@@ -8,7 +8,7 @@ the answer, never a second mapping.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Literal, Optional
 
 from geecs_bluesky.qs_client.progress import AxisPosition, SlowDevice
 from geecs_schemas import PreflightOutcome
@@ -586,6 +586,71 @@ class SettablesOut(BaseModel):
     items: list[SettableOut] = Field(default_factory=list)
     source: str = Field(description="db or demo")
     detail: str = Field(default="", description="Why the list is empty, when it is")
+
+
+class DeviceVariableOut(BaseModel):
+    """One variable of a device, as a setup or a picker names it."""
+
+    name: str = Field(
+        description="What a setup stores, in its one canonical spelling; where another variable's set_as is this name (current for current_sp), that variable's name is the spelling both a screen button and a queued apply_setup take"
+    )
+    spellings: list[str] = Field(
+        default_factory=list,
+        description="The other names of the same variable (m1.val for m1); a step's axis matches exactly (M1 is no m1), the rest of its name ignoring case",
+    )
+    axis: Optional[str] = Field(default=None, description="The axis it is on, if any")
+    role: Optional[str] = Field(default=None, description="Native only: its role")
+    label: str = ""
+    alias: str = Field(default="", description="Display only, never stored")
+    units: str = ""
+    kind: Literal["number", "choice", "text"]
+    integer: bool = Field(default=False, description="A number that is whole")
+    min: Optional[float] = None
+    max: Optional[float] = None
+    options: list[str] = Field(
+        default_factory=list, description="A choice's values; empty when not known"
+    )
+    writable: bool = Field(
+        default=False,
+        description="It is what a write goes to; false: a check reads it, and a set may name it only with set_as",
+    )
+    set_as: Optional[str] = Field(
+        default=None,
+        description="On a settable's readback: the variable a set naming it writes (current: current_sp); for such a set, the name both executors of a setup take",
+    )
+    hazard: bool = Field(
+        default=False,
+        description="A write asks the hazard confirm; true for every writable while the operator policy has never been read",
+    )
+    readback_pv: Optional[str] = Field(
+        default=None,
+        description="null: written only (a stop, a reset), so no check can name it",
+    )
+    setpoint_pv: Optional[str] = None
+
+
+class DeviceOut(BaseModel):
+    """One device and its variables that hold a single value."""
+
+    name: str
+    source: Literal["native", "gateway"]
+    family: str = Field(description="The family template, or the DB's device type")
+    description: str = ""
+    connected: Optional[bool] = Field(
+        default=None,
+        description="null: not known (no answer, or a record never processed)",
+    )
+    variables: list[DeviceVariableOut] = Field(default_factory=list)
+
+
+class DeviceListOut(BaseModel):
+    """Every device of the experiment with its variables, by name."""
+
+    devices: list[DeviceOut] = Field(default_factory=list)
+    complete: bool = Field(
+        description="false while a source (a device file, the operator policy, the GEECS DB) has never been read: an unknown name then proves nothing, and source, writable and hazard are provisional; a last good copy counts as read. A single device left out because its files disagree is in detail alone"
+    )
+    detail: str = Field(default="", description="Why a part is missing, when one is")
 
 
 class ScanLogListOut(BaseModel):

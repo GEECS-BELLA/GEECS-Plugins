@@ -1013,6 +1013,74 @@ class DemoSettables:
         return SettablesOut(items=build_settables(rows), source="demo")
 
 
+class DemoDeviceSources:
+    """The device list's sources in the demo: a stage, a supply and an unplugged supply on native IOCs, a PLC and a jet in the DB."""
+
+    def resolve_native_devices(self) -> Any:
+        """The registry: a one-axis stage and two supplies."""
+        from geecs_schemas import NativeDevices
+
+        supply = {"kind": "setpoint_device", "settables": {"current": {}}}
+        stage = {"kind": "epics_motor", "axes": ["m1"]}
+        return NativeDevices.model_validate(
+            {"devices": {"U_Stage": stage, "U_S1H": supply, "U_S2H": supply}}
+        )
+
+    def resolve_panel_devices(self) -> Any:
+        """What the operators call the stage and its axis."""
+        from geecs_schemas import PanelDevices
+
+        stage = {"family": "motor_record", "description": "Jet stage.", "aliases": {"m1": "Jet_Z (mm)"}}  # fmt: skip
+        return PanelDevices.model_validate({"devices": {"U_Stage": stage}})
+
+    def get_experiment_device_variables(self, experiment: str) -> Any:
+        """A number with limits, a choice, a text and a read-only number, in the DB's row shape."""
+
+        def row(name, kind, settable=True, choices=None, **meta):
+            return {"name": name, "variabletype": kind, "settable": settable, "choices": choices, **meta}  # fmt: skip
+
+        return {
+            "U_148_PLC": [row("shutter1", "choice", choices="off,on")],
+            "U_HP_Daq": [
+                row("Jet pressure", "numeric", units="psi", min=0.0, max=100.0),
+                row("Gas", "string"),
+                row("Gauge", "numeric", settable=False, units="torr"),
+            ],
+        }
+
+    def get_subscribed_variables(self, experiment: str) -> Any:
+        """The one read-only variable the gateway serves."""
+        return {"U_HP_Daq": ["Gauge"]}
+
+    def get_experiment_device_types(self, experiment: str) -> Any:
+        """Each DB device's type."""
+        return {"U_148_PLC": "PLC", "U_HP_Daq": "DAQ"}
+
+    def read_ctrl(self, pvs: Any) -> list[Any]:
+        """Every PV answers, U_S2H's marked INVALID (COMM): its supply is unplugged."""
+
+        class Reading(float):
+            units, lower_ctrl_limit, upper_ctrl_limit = "", -5.0, 5.0
+            severity = status = 0
+
+        answers = []
+        for pv in pvs:
+            answers.append(Reading(1.0))
+            if "u_s2h" in pv:
+                answers[-1].severity, answers[-1].status = 3, 9
+        return answers
+
+
+def demo_device_list() -> Any:
+    """The real device list over :class:`DemoDeviceSources`."""
+    from geecs_scanner.service.device_list import DeviceList
+    from geecs_scanner.service.settables import DbSettables
+
+    demo = DemoDeviceSources()
+    roster = DbSettables("Demo", db=demo)
+    return DeviceList("Demo", demo, roster, db=demo, read_ctrl=demo.read_ctrl)
+
+
 class DemoGateway:
     """A gateway that restarts at once; ``restarts`` counts them (tests read it)."""
 

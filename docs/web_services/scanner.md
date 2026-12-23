@@ -54,6 +54,8 @@ order the page does:
 1. `GET /api/devices`, `GET /api/scan-variables`,
    `GET /api/configs/presets` and `GET /api/configs/presets/{name}`: what
    the worker can see, the presets on disk, and one preset's document.
+   `GET /api/device-list` describes every device's variables: the name a
+   setup stores, units, limits, options and whether it can be written.
 2. `POST /api/preflight` with the preset document. The answer is the list
    of questions an operator must acknowledge; nothing is queued.
 3. `POST /api/submit` with the preset, the acknowledged `check` names and
