@@ -38,10 +38,8 @@ contracts.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import math
-import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -54,7 +52,7 @@ logger = logging.getLogger(__name__)
 
 #: What an unreadable registry raises: the resolver's configuration error
 #: (GEECS-Core's base), a file it cannot read, a document that does not validate.
-_REGISTRY_ERRORS = (GeecsError, OSError, ValueError)
+REGISTRY_ERRORS = (GeecsError, OSError, ValueError)
 
 #: Reads each setpoint PV's control metadata (``None`` per PV that did not answer).
 CtrlReader = Callable[[Sequence[str]], Sequence[Any]]
@@ -187,26 +185,17 @@ class NativeSettables:
         self._resolver = resolver
         self._experiment = experiment
         self._read_ctrl = read_ctrl or CA_THREAD.read_ctrl
-        self._lock = threading.Lock()
-        #: ``(device, variable)`` casefolded → readback PV; ``None`` until a registry read succeeds.
-        self._readback_pvs: Optional[dict[tuple[str, str], str]] = None
 
     def _axes(self) -> list[NativeAxis]:
-        """Read the registry (raises on an unreadable one) and refresh the readback map."""
+        """Read the registry; raises on an unreadable one."""
         read = getattr(self._resolver, "resolve_native_devices", None)
-        axes = native_axes(read(), self._experiment) if read is not None else []
-        with self._lock:
-            self._readback_pvs = {
-                (a.device.casefold(), a.variable.casefold()): a.readback_pv
-                for a in axes
-            }
-        return axes
+        return native_axes(read(), self._experiment) if read is not None else []
 
     def rows(self) -> tuple[dict[str, list[dict[str, Any]]], str]:
         """``({device: [row, ...]}, detail)`` in the DB's row shape; an unreadable registry is ``({}, why)``."""
         try:
             axes = self._axes()
-        except _REGISTRY_ERRORS as exc:  # the worker refuses the same file; say so
+        except REGISTRY_ERRORS as exc:  # the worker refuses the same file; say so
             logger.warning("native device registry unreadable: %s", exc)
             return {}, f"native device registry: {exc}"
         ctrl = list(self._read_ctrl([a.setpoint_pv for a in axes])) if axes else []
@@ -226,24 +215,3 @@ class NativeSettables:
                 }
             )
         return rows, ""
-
-    def _load_readback_map(self) -> None:
-        try:
-            self._axes()
-        except (
-            _REGISTRY_ERRORS
-        ) as exc:  # the last good map stands; the next call reads again
-            logger.warning("native device registry unreadable: %s", exc)
-
-    async def readback_pv(self, device: str, variable: str) -> Optional[str]:
-        """The native readback PV of ``device:variable``, or ``None`` when it is not a native axis.
-
-        Called on the app's loop.  The registry is read on every call, on a
-        thread (as the list reads it per request), so a readback or a setup
-        diff follows a registry change without waiting for a list request:
-        a stale map would read a new motor axis at its bare record, the
-        setpoint ``.VAL``, as its position.  A failed read keeps the last
-        good map.
-        """
-        await asyncio.to_thread(self._load_readback_map)
-        return (self._readback_pvs or {}).get((device.casefold(), variable.casefold()))

@@ -7,10 +7,11 @@ deliberately not what this reads.  Names come from
 :func:`geecs_core.pv_naming.pv_name`; the read is one ``aioca.caget`` on
 the web app's own event loop — the service's one ``async`` path, and it
 must stay free of blocking calls (no DB, no lock) because ``/api/events``
-shares that loop.  A native IOC's axis (the registry's, not the
-gateway's) reads at its own verbatim PV — a supply's ``<prefix>current``,
-a motor axis's ``<prefix>m1.RBV`` — looked up in the native settables'
-map (:mod:`.native_settables`).  aioca keeps a channel cache per loop, so this loop's
+shares that loop.  A native IOC's variable reads at its own verbatim PV — a
+supply's ``<prefix>current``, a motor axis's ``<prefix>m1.RBV``, a camera's
+exposure readback — resolved from the device files (:mod:`.native_readback`).
+A value its server marks INVALID for want of a device (a disconnected
+device's, held or never read: the gateway serves 0) is no reading.  aioca keeps a channel cache per loop, so this loop's
 channels are separate from the preflight's daemon-thread loop; both work.
 ``EPICS_CA_ADDR_LIST`` is exported by ``geecs_bluesky`` at import, which
 the real backend imports at startup.
@@ -19,7 +20,7 @@ the real backend imports at startup.
 from __future__ import annotations
 
 import time
-from typing import Optional, Protocol
+from typing import Any, Optional, Protocol
 
 from geecs_scanner.service.errors import ScannerError
 from geecs_scanner.service.models import ReadbackOut
@@ -28,11 +29,29 @@ from geecs_scanner.service.models import ReadbackOut
 CA_TIMEOUT_S = 1.5
 
 
-class NativeReadbackPvs(Protocol):
-    """Which ``device:variable`` is a native IOC's axis, and its readback PV (``None``: not one)."""
+#: EPICS alarm severity INVALID, and the statuses that say the *value* is out
+#: of its limits (HIHI, HIGH, LOLO, LOW, STATE, COS): a site may curate a limit
+#: alarm as INVALID, and that value is live.  INVALID for any other reason
+#: (COMM, READ, TIMEOUT, UDF, ...) is no reading of the device.
+_INVALID = 3
+_VALUE_ALARMS = frozenset({3, 4, 5, 6, 7, 8})
 
-    async def readback_pv(self, device: str, variable: str) -> Optional[str]:
-        """The verbatim PV (a motor axis's ``.RBV``), or ``None``."""
+
+class NativeReadbackPvs(Protocol):
+    """Which PV reads back a native device's variable (:class:`.native_readback.NativeReadbacks`)."""
+
+    async def pv(self, device: str, variable: str) -> Optional[str]:
+        """The verbatim PV, ``None`` for a device that is not native; raises ``NoReadback``."""
+
+
+def not_live(
+    result: Any,  # Any: an aioca augmented value
+) -> bool:
+    """Whether a ``FORMAT_TIME`` value is marked INVALID for any reason but a value alarm."""
+    return (
+        getattr(result, "severity", 0) == _INVALID
+        and getattr(result, "status", 0) not in _VALUE_ALARMS
+    )
 
 
 class ReadbackSource(Protocol):
@@ -79,7 +98,7 @@ class CaReadback:
     async def read(
         self, device: str, variable: str, *, units: str = "", word: bool = False
     ) -> ReadbackOut:
-        """One ``caget`` of the readback PV; ``ok`` is false when the gateway does not answer.
+        """One ``caget`` of the readback PV; ``ok`` is false when nothing answers or the device is not live.
 
         With *word*, the reading is the PV as a string (an enum's state
         name) in ``text``, ``value`` unset: a setup that writes a word is
@@ -87,11 +106,15 @@ class CaReadback:
         """
         from aioca import FORMAT_TIME, caget
 
-        native = (
-            await self._native.readback_pv(device, variable) if self._native else None
-        )
-        pv = native or self.pv(device, variable)
-        out = ReadbackOut(variable=f"{device}:{variable}", pv=pv, units=units, ok=False)
+        from geecs_scanner.service.native_readback import NoReadback
+
+        out = ReadbackOut(variable=f"{device}:{variable}", units=units, ok=False)
+        try:
+            native = await self._native.pv(device, variable) if self._native else None
+        except NoReadback as exc:
+            out.detail = str(exc)
+            return out
+        pv = out.pv = native or self.pv(device, variable)
         extra = {}
         if word:
             from aioca import DBR_STRING
@@ -103,6 +126,9 @@ class CaReadback:
         if not getattr(result, "ok", False):
             source = "its IOC" if native else "the gateway"
             out.detail = f"{pv}: no answer from {source} within {self._timeout:g} s"
+            return out
+        if not_live(result):
+            out.detail = f"{pv}: no live reading (its value is marked invalid: the device does not answer, or it was never set)"  # fmt: skip
             return out
         if word:
             out.text, out.ok = str(result), True
