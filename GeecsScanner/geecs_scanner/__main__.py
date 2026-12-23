@@ -44,6 +44,7 @@ def build_service(
             DemoLoggedVariables,
             DemoPresets,
             DemoSettables,
+            demo_device_list,
             demo_preflight,
         )
         from geecs_scanner.service.scan_log_list import MemoryListStore, ScanLogList
@@ -70,6 +71,7 @@ def build_service(
             presets=DemoPresets(resolver),
             interlocks=DemoInterlocks(),
             gateway=DemoGateway(),
+            device_list=demo_device_list(),
         )
     from geecs_bluesky.config_resolver import ConfigsRepoResolver
     from geecs_bluesky.environment_stamp import stamp_path

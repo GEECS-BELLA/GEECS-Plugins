@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -32,6 +33,80 @@ logger = logging.getLogger(__name__)
 
 class NoReadback(LookupError):
     """The device is native, and the variable names nothing on it that can be read back."""
+
+
+class DeviceFiles:
+    """The experiment's two device files, read per call; one that cannot be read keeps its last good copy.
+
+    Parameters
+    ----------
+    resolver : ConfigsRepoResolver-like
+        Its ``resolve_native_devices()`` and ``resolve_panel_devices()``; one
+        without them (the demo's) has no native devices.
+    """
+
+    def __init__(self, resolver: Any) -> None:
+        self._resolver = resolver
+        self._kept: dict[str, Any] = {}  # Any: the document each verb resolves
+
+    def read(self) -> tuple[Any, Any, list[str]]:
+        """``(NativeDevices, PanelDevices, why)``: each ``None`` until a read of it succeeds; *why* names each file not read now."""
+        native, why = self.document("resolve_native_devices", "native device registry")
+        panel, more = self.document("resolve_panel_devices", "panel devices")
+        return native, panel, [w for w in (why, more) if w]
+
+    def document(self, verb: str, what: str) -> tuple[Any, str]:
+        """The document the resolver's *verb* answers, else its last good copy (``None``: none yet), and why it was not read now."""
+        read = getattr(self._resolver, verb, None)
+        if read is None:
+            return None, ""
+        try:
+            self._kept[verb] = read()
+        except (*REGISTRY_ERRORS, RuntimeError) as exc:  # RuntimeError: no configs root
+            logger.warning("%s not read: %s", what, exc)
+            kept = "; its last good copy is used" if verb in self._kept else ""
+            return self._kept.get(verb), f"{what}: {exc}{kept}"
+        return self._kept[verb], ""
+
+
+def device_prefix(
+    experiment: str,
+    name: str,
+    panel: Any,  # Any: PanelDevices
+) -> str:
+    """A native device's PV prefix: its panel row's own (a bench device), else the derived one."""
+    from geecs_core.pv_naming import native_device_prefix
+
+    row = panel.devices.get(name)
+    return (row and row.prefix) or native_device_prefix(experiment, name)
+
+
+def readback_pv(
+    prefix: str,
+    axis: Optional[str],
+    role: Any,  # Any: geecs_schemas.Role
+    roles: Mapping[str, Any],
+    axes: Sequence[str],
+) -> str:
+    """The PV that reads *role* back: its ``readback`` role's record (a request of any type), else its own.
+
+    Raises
+    ------
+    NoReadback
+        The role is no single value (an array, long text, a record never
+        read), or *axis* is not how the device names it.
+    """
+    from geecs_schemas import role_pv
+
+    if role.readback:
+        role = roles.get(role.readback, role)
+    if role.read_mode == "never" or role.type == "array" or role.text == "char_array":
+        raise NoReadback(f"{role.name} is no single value to read back")
+    if role.shared and axis is not None:
+        raise NoReadback(f"{role.name} is the device's own and takes no axis")
+    if axes and not role.shared and axis is None:
+        raise NoReadback(f"{role.name} needs an axis of {list(axes)}")
+    return role_pv(prefix, axis, role)
 
 
 @dataclass(frozen=True)
@@ -58,6 +133,7 @@ class NativeReadbacks:
     def __init__(self, resolver: Any, experiment: str) -> None:
         self._resolver = resolver
         self._experiment = experiment
+        self._source = DeviceFiles(resolver)
         self._files = _Files()
         self._reading: Optional[asyncio.Task[None]] = None
 
@@ -82,38 +158,15 @@ class NativeReadbacks:
         return axis_pv or self._role_pv(device, variable)
 
     def _read(self) -> None:
-        native = self._document("resolve_native_devices")
-        panel = self._document("resolve_panel_devices")
-        axes = self._files.axes
-        if native is not None:
-            axes = {
-                (a.device.casefold(), a.variable.casefold()): a.readback_pv
-                for a in native_axes(native, self._experiment)
-            }
-        self._files = _Files(
-            axes, native or self._files.native, panel or self._files.panel
-        )
-
-    def _document(self, verb: str) -> Any:  # Any: the document the verb resolves
-        """One file through the resolver; ``None`` when it cannot be read (logged)."""
-        read = getattr(self._resolver, verb, None)
-        if read is None:
-            return None
-        try:
-            return read()
-        except (*REGISTRY_ERRORS, RuntimeError) as exc:  # RuntimeError: no configs root
-            logger.warning("native readbacks: %s: %s", verb, exc)
-            return None
+        native, panel, _why = self._source.read()
+        axes = {
+            (a.device.casefold(), a.variable.casefold()): a.readback_pv
+            for a in (native_axes(native, self._experiment) if native else ())
+        }
+        self._files = _Files(axes, native, panel)
 
     def _role_pv(self, device: str, variable: str) -> Optional[str]:
-        from geecs_core.pv_naming import native_device_prefix
-        from geecs_schemas import (
-            NativeDevices,
-            PanelDevices,
-            load_families,
-            role_pv,
-            step_role,
-        )
+        from geecs_schemas import NativeDevices, PanelDevices, load_families, step_role
         from geecs_schemas.screens import device_roles
 
         native = self._files.native or NativeDevices()
@@ -139,22 +192,8 @@ class NativeReadbacks:
             role = next((r for r in roles.values() if r.suffix.casefold() == variable.casefold()), None)  # fmt: skip
         if role is None:
             raise NoReadback(f"{name} has no role or axis {variable!r}")
-        if (
-            role.readback
-        ):  # a request of any type (an output's bit too): what the device did
-            role = roles.get(role.readback, role)
-        if (
-            role.read_mode == "never"
-            or role.type == "array"
-            or role.text == "char_array"
-        ):
-            raise NoReadback(f"{name}: {role.name} is no single value to read back")
-        if role.shared and axis is not None:
-            raise NoReadback(f"{name}: {role.name} is the device's own and takes no axis")  # fmt: skip
-        if axes and not role.shared and axis is None:
-            raise NoReadback(f"{name}: {role.name} needs an axis of {list(axes)}")
-        entry = panel.devices.get(name)
-        prefix = (entry and entry.prefix) or native_device_prefix(
-            self._experiment, name
-        )
-        return role_pv(prefix, axis, role)
+        prefix = device_prefix(self._experiment, name, panel)
+        try:
+            return readback_pv(prefix, axis, role, roles, axes)
+        except NoReadback as exc:
+            raise NoReadback(f"{name}: {exc}") from exc

@@ -8,7 +8,7 @@ the answer, never a second mapping.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Literal, Optional
 
 from geecs_bluesky.qs_client.progress import AxisPosition, SlowDevice
 from geecs_schemas import PreflightOutcome
@@ -586,6 +586,52 @@ class SettablesOut(BaseModel):
     items: list[SettableOut] = Field(default_factory=list)
     source: str = Field(description="db or demo")
     detail: str = Field(default="", description="Why the list is empty, when it is")
+
+
+class DeviceVariableOut(BaseModel):
+    """One variable of a device, as a setup or a picker names it."""
+
+    name: str = Field(description="What a setup stores, in its one canonical spelling")
+    spellings: list[str] = Field(
+        default_factory=list,
+        description="The other names of the same variable (m1.val for m1); every name matches ignoring case",
+    )
+    axis: Optional[str] = Field(default=None, description="The axis it is on, if any")
+    role: Optional[str] = Field(default=None, description="Native only: its role")
+    label: str = ""
+    alias: str = Field(default="", description="Display only, never stored")
+    units: str = ""
+    kind: Literal["number", "choice", "text"]
+    integer: bool = Field(default=False, description="A number that is whole")
+    min: Optional[float] = None
+    max: Optional[float] = None
+    options: list[str] = Field(
+        default_factory=list, description="A choice's values; empty when not known"
+    )
+    writable: bool = Field(
+        default=False, description="A set may name it; false: a check reads it only"
+    )
+    hazard: bool = Field(default=False, description="A write asks the hazard confirm")
+    readback_pv: str
+    setpoint_pv: Optional[str] = None
+
+
+class DeviceOut(BaseModel):
+    """One device and its variables that hold a single value."""
+
+    name: str
+    source: Literal["native", "gateway"]
+    family: str = Field(description="The family template, or the DB's device type")
+    description: str = ""
+    connected: Optional[bool] = Field(default=None, description="null: not known")
+    variables: list[DeviceVariableOut] = Field(default_factory=list)
+
+
+class DeviceListOut(BaseModel):
+    """Every device of the experiment with its variables, by name."""
+
+    devices: list[DeviceOut] = Field(default_factory=list)
+    detail: str = Field(default="", description="Why a part is missing, when one is")
 
 
 class ScanLogListOut(BaseModel):

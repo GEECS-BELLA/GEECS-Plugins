@@ -65,6 +65,7 @@ from geecs_schemas.epics.panel_devices import (
     PanelDevice,
     PanelDevices,
     alias_axis_problems,
+    writable_roles,
 )
 from geecs_schemas.epics.operations import (
     OPERATOR_POLICY_FILENAME,
@@ -303,6 +304,7 @@ __all__ = [
     "role_pv",
     "DeviceNames",
     "alias_axis_problems",
+    "writable_roles",
     "role_places",
     "REGISTRY_KIND_FAMILIES",
     "PanelDevices",

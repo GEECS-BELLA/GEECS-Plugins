@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from geecs_core.db.served_set import served_variables
+from geecs_core.db.served_set import ServedVariable, served_variables
 
 
 def row(name, *, settable=False, choices="numeric", variabletype=None, tag=""):
@@ -97,3 +97,17 @@ def test_device_with_nothing_served_is_absent() -> None:
     var_map = {"IDLE": [row("a")], "IMG": [row("i", choices="image")]}
     out = served_variables(var_map, {"IMG": ["i"]}, devices=["IDLE", "IMG", "GONE"])
     assert out == {}
+
+
+def test_the_served_type_and_span_are_the_gateways() -> None:
+    def served(settable: bool = True, **row) -> ServedVariable:
+        return ServedVariable({"name": "x", **row}, True, settable)
+
+    many = ",".join(f"s{i}" for i in range(17))
+    assert served(variabletype="choice", choices="off,on").vartype == "choice"
+    assert served(variabletype="choice", choices=many).vartype == "string"
+    assert served(variabletype="numeric", min=-1.0, max=1.0).limits == (-1.0, 1.0)
+    assert served(variabletype="numeric", min=0.0, max=0.0).limits is None
+    assert served(variabletype="numeric", min=None, max=1.0).limits is None
+    assert served(variabletype="string", min=0.0, max=1.0).limits is None
+    assert served(False, variabletype="numeric", min=0.0, max=1.0).limits is None

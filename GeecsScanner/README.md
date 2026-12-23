@@ -57,6 +57,7 @@ without a worker.
 | `GET /api/configs/presets/{name}` | one preset document |
 | `GET /api/scan-variables` | the catalog with `kind`, `scannable` and the `reason` when not (a reference the worker's device tree lacks) |
 | `GET /api/devices` | every device reference the manager resolves |
+| `GET /api/device-list` | every device, native and LabVIEW, with its variables: the name a setup stores and its other spellings, alias, units, limits, options, `writable`, `hazard`, the readback and setpoint PVs, and whether the device is connected (`null`: not known); `detail` says why a part is missing. For any picker or validator |
 | `POST /api/preflight` | validate + pre-check a preset; submits nothing |
 | `POST /api/submit` | `{preset, acknowledged[], operator, clear_pending, append}` → the queued item (`append`: behind a started queue only); records the interlock configuration the server runs as `md.geecs.interlocks` |
 | `GET /api/interlocks` | The interlock server's running and saved configurations (`enabled` false without `--interlocks-url`; `failed` when it does not answer or serves another experiment) |

@@ -112,6 +112,10 @@ class DbSettables:
         """Read the DB again on the next request (the registry always is)."""
         self._read.forget()
 
+    def db_rows(self) -> tuple[dict[str, Sequence[Mapping[str, Any]]] | None, str]:
+        """The one kept read of the DB's variable rows, by device (``None``: none yet), and why it failed; the device list shares it."""
+        return self._read.get()
+
     def settables(self) -> SettablesOut:
         """The DB's rows (cached; a failed read reported, not cached) beside the registry's, one order.
 
