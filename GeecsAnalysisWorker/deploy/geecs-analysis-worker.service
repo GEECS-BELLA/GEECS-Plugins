@@ -45,8 +45,13 @@ RestartSec=5
 # job list and any watch, and waits up to 45 s for the running task
 # (geecs_analysis_worker.app.STOP_SECONDS). A task longer than that is
 # abandoned mid-run: its claim goes stale after 3 minutes and a job sent
-# after that runs it again. Prefer to restart between jobs.
+# after that runs it again. With GEECS_ANALYSIS_WORKER_TASKS above 1 it is
+# ended instead (up to 10 s more) and the next job runs it again. Prefer to
+# restart between jobs.
 TimeoutStopSec=60
+# SIGTERM to the worker alone: the default signals the tasks' processes and
+# their pools too, which would cut the wait short. What is left is killed.
+KillMode=mixed
 SyslogIdentifier=geecs-analysis-worker
 
 [Install]

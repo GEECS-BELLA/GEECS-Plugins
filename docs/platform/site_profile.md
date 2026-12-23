@@ -145,7 +145,7 @@ delivers them.
 | `control-room-checkout` | the Control Room and the screens (`geecs-control-room`) | the surface that writes to devices (through the module on Canopy): it never moves with the portal's pulls |
 | `configurator-checkout` | the configurator (`geecs-configurator`) | it commits to the configs repo and owns the live checkout the other services read (below): it never moves with another service's pull |
 | `interlocks-checkout` | the interlock server (`geecs-interlocks`), deployed only where `GEECS_INTERLOCKS_CONFIG` is set | it reports to Master Control: it never moves with another service's pull |
-| `analysis-worker-checkout` | the analysis worker (`geecs-analysis-worker`), deployed only where `GEECS_ANALYSIS_WORKER_PORT` is set | it runs a day's analysis, so the code it runs never moves with the portal's pull. The portal's Analysis tab runs ScanAnalysis from `portal-checkout`: pull the two together when a batch and a single run must agree |
+| `analysis-worker-checkout` | the analysis worker (`geecs-analysis-worker`), deployed only where `GEECS_ANALYSIS_WORKER_PORT` is set; `GEECS_ANALYSIS_WORKER_TASKS` is how many tasks it runs at once (default 1), within `[analysis] worker_cap` | it runs a day's analysis, so the code it runs never moves with the portal's pull. The portal's Analysis tab runs ScanAnalysis from `portal-checkout`: pull the two together when a batch and a single run must agree |
 | `qs-checkout` | queueserver worker **and** the Tiled writer (`geecs-tiled-writer`: the same package, `GeecsBluesky`, the same poetry env — the consumer half of the worker's document spool); also the MCP server's install source and the web scanner's (`geecs-scanner`, a client of the plan surface this checkout defines) | the MCP bakes a non-editable venv (`<root>/geecs-mcp-venv`) from it so a pull never mutates code under the running server; the writer shares the worker's env on purpose (one spool line format, one env — a pull there is a deploy of both, so restart both) |
 
 The root is the site's choice (`GEECS_CHECKOUT_ROOT`): the service
@@ -399,7 +399,7 @@ certificate and no call depends on the proxy.
 | `GEECS_CONTROL_ROOM_SCANNER_URL` | server | `http://127.0.0.1:8300` | unchanged |
 | `GEECS_CONTROL_ROOM_SCANNER_BROWSER_URL` | browser | `http://<host>:8300` | `https://<name>/<experiment>/scanner` |
 | `GEECS_CONTROL_ROOM_PORTAL_URL`, `_LOGBOOK_URL`, `_CONFIG_EDITOR_URL` | browser | `http://<host>:<port>` | `https://<name>/portal`, `/<experiment>/logbook`, `/config` |
-| `GEECS_CONTROL_ROOM_TRANSPORT_URL` (the launcher's **Transport** link) | browser | `http://<host>:8600/screens/transport.html` | `https://<name>/canopy/screens/transport.html` |
+| `GEECS_CONTROL_ROOM_TRANSPORT_URL` (the home's **Transport** link) | browser | `http://<host>:8600/screens/transport.html` | `https://<name>/canopy/screens/transport.html` |
 | `GEECS_CONFIGURATOR_SCANNER_URL`, `_PORTAL_URL` | server | loopback | unchanged |
 | `GEECS_SURFACES` (the top bar's page menu, every surface) | browser | `Label=http://<host>:<port>` entries, `;`-separated | the same labels at `https://<name>/…` |
 | `GEECS_CONFIGURATOR_CORS_ORIGINS` | browser origins | the scanner's and the portal's `http://<host>:<port>` | unchanged: through the proxy the embedded editor is same-origin and needs no entry, and a scanner or portal still opened on its port loads the editor from the name cross-origin, so keep those port origins while the ports are used |
@@ -421,7 +421,7 @@ between scans, edit `site.env` (a dated backup first) and restart:
    uvicorn trusts already.
 
 The queueservers keep running. Check that each surface's cross-links (the
-Control Room's launcher, a portal run page's "log ↗", the scanner's portal
+Control Room's home, a portal run page's "log ↗", the scanner's portal
 link, the top bar's page menu) carry the name.
 
 **A new experiment** behind a front door: `deploy/experiment.sh up` prints

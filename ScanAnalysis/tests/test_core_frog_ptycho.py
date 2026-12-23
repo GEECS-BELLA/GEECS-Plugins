@@ -3,7 +3,7 @@
 A synthetic compressor scan is written in the GEECS layout — GRENOUILLE
 frames made from the grating-pair model at three stage positions, two shots
 each — and run through ``CoreScanAnalyzer``. Every shot is retrieved
-(scalars in the s-file, lineouts beside the shot); the ``frog_compressor``
+(scalars in the s-file, lineout tables under ``analysis/``); the ``frog_compressor``
 summary gets its spectrum table from the configs root through the prepared
 recipe and writes its fit beside its figure. The same recipe on a noscan
 skips the summary with a note and still retrieves every shot.
@@ -26,7 +26,6 @@ from geecs_schemas.analysis import AnalysisRecipe
 
 import scan_analysis.base as base
 from scan_analysis.core_analyzer import CoreScanAnalyzer
-from scan_analysis.core_sink import shot_table_path
 from geecs_data_utils.io.shot_traces import column_name, read_text_table, trace_device
 
 _HELPER = Path(__file__).parents[2] / "GEECS-Analysis" / "tests" / "synthetic_frog.py"
@@ -176,13 +175,6 @@ def test_every_shot_is_retrieved_and_the_compressor_is_fitted(
     fwhm = rows["FROG_temporal_fwhm"].to_numpy()
     assert np.allclose(fwhm[0::2], fwhm[1::2], rtol=0.02)
     assert np.ptp(fwhm[0::2]) > 2.0
-    lineouts = pd.read_csv(shot_table_path(scan / "FROG" / "Scan001_FROG_001.npy", 1, "retrieved_lineouts"), sep="\t")  # fmt: skip
-    # the legacy layout, which frog_spectral_phase recipes read by position
-    assert list(lineouts.columns) == [
-        "time_fs", "temporal_intensity", "temporal_phase", "wavelength_nm",
-        "spectral_intensity", "spectral_phase", "power_tw_per_j",
-    ]  # fmt: skip
-
     # The per-shot tables under analysis/, as the portal's reader sees them.
     day = scan.parent.parent
     for folder, columns in (
@@ -236,12 +228,6 @@ def test_a_window_writes_the_corrected_pulse_beside_the_retrieved_one(
         np.testing.assert_array_equal(rows[f"FROG_{key}"], plain[f"FROG_{key}"])
         assert rows[f"FROG_{key}_corrected"].notna().all(), key
     assert not any(c.endswith("_corrected") for c in plain.columns)
-    lineouts = pd.read_csv(shot_table_path(scan / "FROG" / "Scan001_FROG_001.npy", 1, "retrieved_lineouts"), sep="\t")  # fmt: skip
-    assert list(lineouts.columns)[:7] == [
-        "time_fs", "temporal_intensity", "temporal_phase", "wavelength_nm",
-        "spectral_intensity", "spectral_phase", "power_tw_per_j",
-    ]  # fmt: skip
-    assert "spectral_phase_corrected" in lineouts.columns
     analysis = scan.parent.parent / "analysis" / "Scan001"
     for folder in ("FROG-spectrum", "FROG-temporal"):
         assert len(list((analysis / f"{folder}-corrected").glob("*.txt"))) == 6
@@ -301,9 +287,11 @@ def test_a_compressor_scan_puts_every_shot_on_the_true_branch(
     rows = pd.read_csv(scan.parent.parent / "analysis" / "s1.txt", sep="\t")
     assert np.all(rows["FROG_direction_overlap"] > 0.5)
     for shot, x in enumerate(stage, start=1):
-        table = pd.read_csv(shot_table_path(scan / "FROG" / f"Scan001_FROG_{shot:03d}.npy", shot, "retrieved_lineouts"), sep="\t")  # fmt: skip
+        name = f"FROG-spectrum/Scan001_FROG-spectrum_{shot:03d}.txt"
+        table = pd.read_csv(scan.parents[1] / "analysis/Scan001" / name, sep="\t")
+        table.columns = [column_name(header)[0] for header in table.columns]
         omega = (
-            2e-6 * np.pi * synth.frog_ptycho.C_LIGHT / table["wavelength_nm"].to_numpy()
+            2e-6 * np.pi * synth.frog_ptycho.C_LIGHT / table["wavelength"].to_numpy()
             - carrier
         )
         lit = table["spectral_intensity"].to_numpy() > 0.05

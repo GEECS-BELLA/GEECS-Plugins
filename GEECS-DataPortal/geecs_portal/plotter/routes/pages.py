@@ -39,7 +39,6 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
-from geecs_analysis.image_prep import ImagePrep
 from geecs_data_utils.data.binning import BinningConfig
 from geecs_data_utils.data.scan_merge import (
     SCAN_COLUMN,
@@ -53,13 +52,11 @@ from geecs_portal import analysis, logbook_send as send_rules
 from geecs_portal.plotter import figures, images, maps, multi, scans
 from geecs_portal.plotter.routes import Context, read_form
 from geecs_portal.plotter.routes.images import (
-    multi_query,
-    prep_query,
-    window_query,
     strip_code,
     strip_tiles,
     trace_code,
 )
+from geecs_portal.plotter.routes.strip_query import StripQuery
 from geecs_schemas.plot_settings import (
     ImageCamera,
     MAX_CAMERAS,
@@ -836,37 +833,14 @@ def _fill_images(
         display_query=first["display_query"],
         levels_url=first["levels_url"],
     )
-    if first["tiles"] and first["trace"]:
-        page["strip_code"] = trace_code(
-            page["day"],
-            page["scan"],
-            first["device"],
-            page["strip"],
-            experiment,
-            first["channels"],
-            first["pick_by"],
-            _strip_refs(page, extras),
-            settings.merge_tolerance,
-            x or "",
-            first["window"],
-            binning,
-            settings.shot_filters,
-        )
-    elif first["tiles"]:
-        prep = ImagePrep(hits=first["hits"], centre=first["centre"])
-        page["strip_code"] = strip_code(
-            page["day"],
-            page["scan"],
-            first["device"],
-            page["strip"],
+    if first["tiles"]:
+        snippet = trace_code if first["trace"] else strip_code
+        page["strip_code"] = snippet(
+            first["ask"],
             experiment,
             first["pick_by"],
-            prep,
             _strip_refs(page, extras),
-            settings.merge_tolerance,
-            x or "",
             binning,
-            settings.shot_filters,
         )
 
 
@@ -1041,59 +1015,47 @@ def _camera_row(
     if not trace:
         row.update(_axes_choice(folder, device, look.axes))
     row["window"] = _row_window(row) if trace else None
-    prep = ImagePrep() if trace else ImagePrep(hits=row["hits"], centre=row["centre"])
+    low, high = row["window"] or (None, None)
+    row["ask"] = ask = StripQuery(
+        day=page["day"],
+        scan=page["scan"],
+        device=device,
+        strip=page["strip"],
+        filters=settings.shot_filters,
+        bins=images.binning_text(page.get("binning")),
+        bg=row["bg"],
+        channel=tuple(row["channels"]) if trace else (),
+        scans=page["scans_text"],
+        mtol=settings.merge_tolerance,
+        bx=x or "",
+        xmin=low,
+        xmax=high,
+        # A trace takes none of a camera's clean-ups.
+        hits="none" if trace else row["hits"],
+        centre=None if trace else row["centre"],
+    )
     try:
         row["tiles"] = strip_tiles(
             run,
             frame,
-            page["strip"],
-            day=page["day"],
-            scan=page["scan"],
-            device=device,
-            x=x,
+            ask,
             pick_by=row["pick_by"],
-            prep=prep,
-            filters=settings.shot_filters,
-            bg=row["bg"],
-            channels=row["channels"] if trace else None,
             source=source,
-            extra=page["scans_text"],
-            mtol=settings.merge_tolerance,
-            window=row["window"],
             binning=page.get("binning"),
         )
     except HTTPException as missing:
         row["problem"] = missing.detail
         return row
     row["display_query"] = display_query(row)
-    row["levels_url"] = "api/images/levels?" + urlencode(
-        {
-            "day": page["day"].isoformat(),
-            "scan": page["scan"],
-            "device": device,
-            "strip": page["strip"],
-            "roi": row["roi"],
-            # One shot per bin: the shots picked, each its own tile.
-            **(
-                {"rows": ",".join(str(t.rows[0]) for t in row["tiles"])}
-                if page["strip"] == "pick"
-                else {}
-            ),
-            **prep_query(prep),
-            # Bins and shots: the strip is the shots the shot filters keep.
-            **({"filters": settings.shot_filters} if settings.shot_filters else {}),
-            **({"bg": row["bg"]} if row["bg"] else {}),
-            **({"channel": row["channels"]} if trace else {}),
-            **multi_query(page["scans_text"], settings.merge_tolerance, x or ""),
-            **(
-                {"bins": images.binning_text(page["binning"])}
-                if page.get("binning") and page["strip"] == "bins"
-                else {}
-            ),
-            **window_query(row["window"]),
-            **({"axes": "true"} if row["axes_on"] else {}),
-        },
-        doseq=True,  # a trace row's channels: channel= once each
+    row["levels_url"] = ask.levels_url(
+        roi=row["roi"],
+        # One shot per bin: the shots picked, each its own tile.
+        **(
+            {"rows": ",".join(str(t.rows[0]) for t in row["tiles"])}
+            if page["strip"] == "pick"
+            else {}
+        ),
+        **({"axes": "true"} if row["axes_on"] else {}),
     )
     return row
 

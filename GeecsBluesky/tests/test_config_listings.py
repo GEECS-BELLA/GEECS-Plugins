@@ -417,6 +417,22 @@ def test_the_panel_devices_absent_are_empty_and_invalid_refuse(repo):
         resolver.resolve_panel_devices()
 
 
+@pytest.mark.parametrize(
+    "verb",
+    ["resolve_panel_devices", "resolve_native_devices", "resolve_operator_policy"],
+)
+def test_an_unreachable_configs_root_is_never_an_empty_document(tmp_path, verb):
+    """An unmounted share raises, so a reader keeps its last good copy; no file is an empty one."""
+    from geecs_bluesky.exceptions import GeecsConfigurationError
+
+    root = tmp_path / "experiments"
+    resolver = ConfigsRepoResolver("TestExp", experiments_root=root)
+    with pytest.raises(GeecsConfigurationError, match="not reachable"):
+        getattr(resolver, verb)()
+    root.mkdir()  # reachable, no experiment folder: nothing declared
+    assert getattr(resolver, verb)().model_dump(exclude_defaults=True) == {}
+
+
 #: The retired shot-control dialect: one device, ``{variable: {state: value}}``.
 LEGACY_TRIGGER = {
     "device": "U_DG645_ShotControl",

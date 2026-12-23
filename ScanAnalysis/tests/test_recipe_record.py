@@ -20,7 +20,7 @@ from geecs_schemas.analysis import AnalysisRecipe, ScalarJob
 from geecs_schemas.analysis.recipe import CameraInput
 
 from geecs_analysis.engine import stream
-from geecs_analysis.registry import SiblingOutput
+from geecs_analysis.registry import AnalysisImage
 
 from scan_analysis import base, core_analyzer, core_sink, recipe_record
 from scan_analysis.base import DataUnavailableWarning
@@ -245,7 +245,7 @@ def test_a_run_that_dies_midway_leaves_its_record(scan, monkeypatch, document):
 
 
 def test_the_record_is_there_before_the_first_output(scan, monkeypatch):
-    real, seen = CoreScanAnalyzer._write_siblings, []
+    real, seen = CoreScanAnalyzer._write_analysis_images, []
     analysis = scan.parent.parent / "analysis"
     before = {p for p in analysis.rglob("*") if p.is_file()}
 
@@ -253,19 +253,17 @@ def test_the_record_is_there_before_the_first_output(scan, monkeypatch):
         seen.append({p for p in analysis.rglob("*") if p.is_file()} - before)
         return real(self, *args)
 
-    monkeypatch.setattr(CoreScanAnalyzer, "_write_siblings", spy)
+    monkeypatch.setattr(CoreScanAnalyzer, "_write_analysis_images", spy)
     original = core_analyzer.measure_definition
     monkeypatch.setattr(
         core_analyzer,
         "measure_definition",
-        lambda spec: replace(
-            original(spec), sibling_outputs=(SiblingOutput("-x", "frame", "png16"),)
-        ),
+        lambda spec: replace(original(spec), analysis_images=(AnalysisImage("-x"),)),
     )
     run(level(5.0))
     assert len(seen) == 3 and seen[0] == set(files(scan))
-    assert [o for o in records(scan)[0]["outputs"] if o.startswith("scans/")] == [
-        f"scans/Scan012/Camera-x/Scan012_Camera_{n:03d}.png" for n in (1, 2, 3)
+    assert [o for o in records(scan)[0]["outputs"] if "/Camera-x/" in o] == [
+        f"analysis/Scan012/Camera-x/Scan012_Camera-x_{n:03d}.png" for n in (1, 2, 3)
     ]
 
 
@@ -302,21 +300,22 @@ def test_a_product_error_hides_no_file_the_run_rewrote(scan, monkeypatch):
     assert {Path(name).suffix for name in listed} == {".h5", ".png"}
 
 
-def test_a_failed_second_sibling_does_not_hide_the_first(scan, monkeypatch):
+def test_a_failed_second_image_does_not_hide_the_first(scan, monkeypatch):
     original = core_analyzer.measure_definition
     outputs = (
-        SiblingOutput("-x", "frame", "png16"),
-        SiblingOutput("-y", "absent", "tsv"),
+        AnalysisImage("-x"),
+        AnalysisImage("-y", "absent"),
     )
     monkeypatch.setattr(
         core_analyzer,
         "measure_definition",
-        lambda spec: replace(original(spec), sibling_outputs=outputs),
+        lambda spec: replace(original(spec), analysis_images=outputs),
     )
-    run(recipe(measure={"kind": "none"}, scan={"save": False}))
+    run(recipe(measure={"kind": "none"}))
     (record,) = records(scan)
-    assert record["degraded"] and len(record["outputs"]) == 3
-    assert all(name.startswith("scans/Scan012/Camera-x/") for name in record["outputs"])
+    images = [name for name in record["outputs"] if "/Camera-" in name]
+    assert record["degraded"] and len(images) == 3
+    assert all(name.startswith("analysis/Scan012/Camera-x/") for name in images)
 
 
 def test_a_scalar_job_still_drops_a_row_without_a_shot_number(scan):

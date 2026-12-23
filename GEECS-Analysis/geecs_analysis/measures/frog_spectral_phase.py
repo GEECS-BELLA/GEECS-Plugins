@@ -1,8 +1,8 @@
 """FROG spectral phase: a polynomial in angular-frequency detuning, as GD/GDD/TOD.
 
 The legacy ``FrogSpectralPhaseAnalyzer``, ported with its conventions: the
-retrieved spectral phase (a ``frog`` measure's ``*_retrieved_lineouts.tsv``
-read as a trace over wavelength) is fitted about ``reference_wavelength_nm``,
+retrieved spectral phase (a FROG measure's ``-spectrum`` table read as
+a trace over wavelength) is fitted about ``reference_wavelength_nm``,
 the coefficients' sign is canonicalised on ``sign_reference_order``, the
 constant ``phi0`` is subtracted from the stored curves (it is still a
 scalar), and the processed frame is the fit resampled on
@@ -41,10 +41,12 @@ _RAD_PER_SECOND_TO_RAD_PER_FS = 1e-15
 class FrogSpectralPhaseSpec(MeasureSpec):
     """Polynomial spectral-phase fit (GD, GDD, TOD) of a retrieved FROG spectrum.
 
-    Reads the ``frog`` measure's ``*_retrieved_lineouts.tsv`` as a trace of
-    spectral phase over wavelength (nm). The spectral intensity weights the
-    fit and its mask through the input's ``weights`` channel: declare it in
-    ``input.loading.auxiliary_columns`` (e.g. ``{weights: 4}``). Without it
+    Reads the spectrum table a ``frog`` or ``frog_ptycho`` recipe writes as a
+    trace of spectral phase over wavelength (nm): ``input.folder:
+    analysis:<output>-spectrum`` with ``loading`` ``x_column: 0``,
+    ``y_column: 2``. The spectral intensity weights the fit and its mask
+    through the input's ``weights`` channel: declare it in
+    ``input.loading.auxiliary_columns`` (``{weights: 1}``). Without it
     the fit is unweighted and ``mask_threshold`` applies to |phase|.
     Fields, defaults and bounds are the v2 ``frog_spectral_phase`` analyzer's.
     """

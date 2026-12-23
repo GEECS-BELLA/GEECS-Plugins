@@ -1395,6 +1395,26 @@ type = "directory"
 url = "../GeecsBluesky"
 
 [[package]]
+name = "geecs-canopy"
+version = "0.1.0"
+description = "SLAC's Canopy as the GEECS display backend: the deploy recipe (digest-pinned image, Postgres, Redis, workers, keys) and the Raccoon directory adapter over GEECS's device knowledge."
+optional = false
+python-versions = ">=3.11,<3.13"
+groups = ["dev"]
+files = []
+develop = true
+
+[package.dependencies]
+geecs-core = {path = "../GEECS-Core", develop = true}
+geecs-schemas = {path = "../GEECS-Schemas", develop = true}
+httpx = ">=0.27"
+pyyaml = ">=6.0"
+
+[package.source]
+type = "directory"
+url = "../GeecsCanopy"
+
+[[package]]
 name = "geecs-core"
 version = "0.15.0"
 description = "The GEECS access library: UDP/TCP wire protocol, experiment database, PV naming contract, exceptions, the wire-protocol test double, and the entry-level GeecsDevice client"
@@ -1439,6 +1459,7 @@ uvicorn = ">=0.29"
 
 [package.extras]
 analysis = ["scananalysis @ file:///GEECS-Plugins/ScanAnalysis"]
+render = ["playwright (>=1.48,<2.0)"]
 
 [package.source]
 type = "directory"
@@ -6145,4 +6166,4 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.12"
-content-hash = "a5488462352722eb4117892c4484c63f8e137fca45e7128ceff7a7ba30f6fc09"
+content-hash = "9ba3e255f766156358e93538c7391c3f9ac84397708ea0b57ecb43433c1afbae"

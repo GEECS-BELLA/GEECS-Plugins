@@ -28,12 +28,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from geecs_schemas import KIND_STORAGE, SCHEMA_REGISTRY, NotAFile
 from geecs_schemas.storage import STORAGE_ROOT_PATHS
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from geecs_web_theme.web import ForwardedPrefixMiddleware, RevalidatingStaticFiles, make_templates, mount_theme  # fmt: skip
 
 import httpx
 
-from geecs_configurator import blank, form_hints, inbox, setups
+from geecs_configurator import blank, form_hints, inbox, setup_check, setups
 from geecs_configurator.apply import (
     Archiver,
     DryRun,
@@ -483,10 +483,20 @@ def _reconcile_quietly(app: FastAPI) -> None:
         logger.warning("the inbox reconcile before a save failed: %s", exc)
 
 
-@api.post("/validate/{kind}")
-def validate(request: Request, kind: str, document: Draft = Body(embed=True), id: str | None = Body(None, embed=True)) -> Report:  # fmt: skip
-    """Validate a draft without writing it; ``id`` adds the setup's name-is-its-stem rule."""
-    return _answer(lambda: _store(request).validate(kind, document, stem=Path(id).stem if id else None))  # fmt: skip
+class ValidateOut(Report):
+    """A draft's validation; a setup's also says how its steps stand against the real devices."""
+
+    devices: setup_check.DeviceCheck | None = Field(default=None, description="A schema-valid setup's; never part of ok: the list is a live service's, and no save refuses over it")  # fmt: skip
+
+
+@api.post("/validate/{kind}", response_model_exclude_none=True)
+def validate(request: Request, kind: str, experiment: str | None = None, document: Draft = Body(embed=True), id: str | None = Body(None, embed=True)) -> ValidateOut:  # fmt: skip
+    """Validate a draft without writing it; ``id`` adds the setup's name-is-its-stem rule, and a valid setup is checked against the scanner's device list."""
+    report = _answer(lambda: _store(request).validate(kind, document, stem=Path(id).stem if id else None))  # fmt: skip
+    out = ValidateOut(**dict(report))
+    if kind == "setup" and report.ok:
+        out.devices = setups.check_devices(request, experiment, document)
+    return out
 
 
 @api.post("/dry-run/{kind}", response_model=DryRun)

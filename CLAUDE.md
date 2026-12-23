@@ -25,8 +25,8 @@ tooling. Python packages use **Poetry**. The GeecsScreens frontend uses pnpm.
   are PV screens over Canopy (GeecsCanopy: the host and the `/geecs`
   module, the one write path) drawn by **GeecsScreens, the preferred route
   for new operator interfaces**; the Control Room's YAML screens are
-  expected to move there. GeecsControlRoom stays the experiment's home,
-  launcher and device pages.
+  expected to move there. GeecsControlRoom stays the facility's front
+  page and the device pages.
 - **Platform.** `deploy/` (units, `site.env`), Canopy as host,
   GeecsArchiver (history), GEECS-Interlocks (software interlocks; reports
   verdicts, never acts).
@@ -62,7 +62,7 @@ Runbook column is the runbook index, with `docs/platform/site_profile.md`
 | `GeecsWebTheme/` | surfaces (kit) | The look and layout kit of every web surface: colour tokens (`theme.css`), layout kit (`kit.css`), line plots, the camera canvas and relay client, the FastAPI glue. **Read its `CLAUDE.md` before building a web surface** |
 | `GeecsCanopy/` | control | SLAC's Canopy as the display backend: the deploy recipe (pinned image), the Raccoon directory adapter and the GEECS module at `/geecs`, the one write path. Canopy is the host process, never a dependency |
 | `GeecsScreens/` | control | PV control screens as Canopy Screen IR documents (pnpm/React): offline preview with fixtures and the live bundle Canopy serves. **The preferred route for new operator interfaces** |
-| `GeecsControlRoom/` | control | The experiment's home, launcher and device pages over Canopy (`geecs-control-room`, :8700), and the YAML screen renderer; new control screens go to GeecsScreens |
+| `GeecsControlRoom/` | control | The facility's front page, and the device pages, presets and setups over Canopy (`geecs-control-room`, :8700), and the YAML screen renderer; new control screens go to GeecsScreens |
 | `GeecsArchiver/` | platform | The EPICS Archiver Appliance's deploy recipe and `geecs-archiver`, which derives the archive set (GEECS DB + native-device registry) and reconciles the appliance |
 | `GEECS-Interlocks/` | platform | Software interlock server (`geecs-interlocks serve`): reports SAFE / WARNING to Master Control and the shot gate, never acts on devices; fail-safe; a web page with Arm and Reload (site-set port) |
 | `GEECS-MCP/` | maintenance | **Maintenance only**: no new features until the foundational work is complete, but kept working. MCP server for AI agents, a thin HTTP client of the scanner, portal and logbook (`mcp-is-a-client`); its contract tests gate merges |
@@ -386,15 +386,15 @@ GeecsControlRoom     →  GEECS-Schemas (the screen document, the family
                         own routes in process (geecs_canopy.testing).
                         GeecsScanner is a path dep in the optional
                         `contract` group (never installed on a service
-                        host): the strip's contract test mounts its app
+                        host): the home's contract test mounts its app
                         in process
 GeecsConfigurator    →  GEECS-Schemas (the registry, the models, the tiers,
                         the storage table), GEECS-Core (configs_repo for
                         the root; never GeecsDb), GeecsWebTheme (web extra:
                         the kit, form.js, the glue). Every other service it
-                        asks over HTTP; nothing imports it. GeecsScanner
-                        and GEECS-DataPortal are DEV-ONLY path deps: the
-                        contract tests mount their apps in process
+                        asks over HTTP; nothing imports it. GeecsScanner,
+                        GEECS-DataPortal and GeecsCanopy are DEV-ONLY path
+                        deps: the contract tests mount their apps in process
 ScanAnalysis         →  GEECS-Data-Utils, GEECS-Analysis, GEECS-Schemas
                         (no web code: the analysis documents are edited
                         in the configurator, checked and previewed by
@@ -504,7 +504,8 @@ put route (`/geecs`) with the operator's name.
   │                                      the scanner's opt-in ECS live dump)
   └── analysis/
       ├── s{NNN}.txt                   (watched s-file copy)
-      └── Scan{NNN}/...                (analysis output tree)
+      └── Scan{NNN}/...                (analysis output tree: everything an analysis writes,
+                                         per-shot tables and images in <output name><suffix>/)
 ```
 
 `base_path` is typically a network drive (Windows: `Z:/data`, Linux/Mac: mounted
@@ -598,6 +599,10 @@ Concretely, this means analysis-side code must **not**:
 
 - Call `ScanPaths(read_mode=False)` — the create-if-missing path is reserved
   for scanner-side callers
+- Write a recipe's products anywhere but `analysis/ScanNNN/`: `scans/` holds
+  what acquisition wrote. The two exceptions, both listed below, are the
+  `.himg` stack jobs (how raw data is stored) and the task queue's
+  `analysis_status/` records
 - Use `Path.mkdir(parents=True, ...)` on any path that traverses up through
   `scans/ScanNNN/`. Output subdirectories inside an existing scan folder
   should use `mkdir(exist_ok=True)` only (no `parents=True`)
@@ -622,11 +627,11 @@ The rule is pinned by tests:
 - `GEECS-Data-Utils/tests/test_scan_paths_create_invariant.py`
 - `GEECS-Data-Utils/tests/test_himg_stack.py::TestRefusals::test_a_missing_folder_is_never_created`
   and `ScanAnalysis/tests/test_himg_kinds.py::TestConvert::test_missing_device_folder_is_no_data_and_stays_missing`
-  — the `.himg` → capture-stack converter, the second analysis-side writer
-  into an existing `scans/ScanNNN/<device>/` folder after the FROG per-shot
-  sidecar (one file, no directory; ScanAnalysis's CLAUDE.md lists both)
+  — the `.himg` → capture-stack converter, the one analysis-side writer
+  of a new file into an existing `scans/ScanNNN/<device>/` folder (one file,
+  no directory)
 - `GEECS-Data-Utils/tests/test_himg_compact.py::TestCompact::test_touches_only_the_device_folder`
-  — the one deliberate exception to "analysis only adds files": the
+  — the one deliberate exception to "analysis never changes raw files": the
   `.himg` compaction kinds (`himg_compact` deletes a device's verified
   `.himg` sources after every frame is checked against its stack;
   `himg_restore` rewrites them byte-identically) delete and rewrite files
@@ -635,10 +640,10 @@ The rule is pinned by tests:
   still be written, verify before any delete) and, in the Data Portal,
   behind the `destructive` spec flag's typed-scan-number confirmation
 - `GeecsLogbook/tests/test_scan_reader.py::TestScanFolderCreationInvariant`
-- `ScanAnalysis/tests/test_core_magspec.py::test_the_writer_never_creates_a_scan_folder`
-  — a measure's sibling outputs (the magspec `-interp` / `-interpSpec`
-  folders beside the device's raw folder): the suffix folder is the one
-  directory created, never the scan folder
+- `ScanAnalysis/tests/test_core_per_shot_tables.py::test_a_run_leaves_the_scan_folder_as_acquired_and_its_tables_read_back`
+  — a run of each measure with per-shot tables (`frog`, `frog_ptycho`,
+  `magspec`, `magspec_columns`) leaves every file under `scans/ScanNNN/` as
+  it was
 - `.importlinter`'s `data-utils-testing-is-test-only` contract — no
   production module imports `geecs_data_utils.testing`, the tests' scan-folder
   builder (`make_scan_folder`)

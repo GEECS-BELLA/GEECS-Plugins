@@ -1139,20 +1139,20 @@ Tier: `operator` · File: `scanner_configs/experiments/<experiment>/home.yaml`
 
 ### HomeLayout
 
-The launcher: screens by area, device pages by family, the named links.
+An experiment's tab on the home: screens by area, device pages by family, the named links.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `schema_version` | `1` | no | 1 | Format version. Leave at 1. |
 | `areas` | `list[Area]` | no | [] | Screens grouped by area, in order. |
-| `device_pages` | `list[DevicePages]` | no | [] | Device-page entries, each with a device picker. |
+| `device_pages` | `list[DevicePages]` | no | [] | Device-page entries, each opening a page kind's picker. |
 | `links` | `list['scanner' \| 'portal' \| 'logbook' \| 'config_editor' \| 'transport']` | no | [] | Services to link to, in order; their URLs are settings. |
 
 Example:
 
 ```yaml
 schema_version: 1
-# <experiment>/home.yaml: the Control Room's launcher. URLs are settings, never here.
+# <experiment>/home.yaml: the Control Room home's screens and links. URLs are settings, never here.
 areas:
   - title: Laser
     screens: [control_center, compressor]   # files in the screens folder
@@ -1173,12 +1173,12 @@ A titled set of screens, e.g. the laser's or the vacuum's.
 
 ### DevicePages
 
-A device-page entry: a picker over the roster's devices of these families.
+A device-page entry: it opens the picker of the one page kind that draws these families, with every device of that kind.
 
 | Field | Type | Required | Default | What it does |
 |---|---|---|---|---|
 | `title` | `str` | yes | — | What the entry reads, e.g. 'Cameras'. |
-| `families` | `list[str]` | yes | — | Family file names whose devices the picker lists. |
+| `families` | `list[str]` | yes | — | Family file names, all drawn by one page kind (camera, motor, ...). They choose the kind whose picker opens; they do not narrow its devices. |
 
 ## `camera_panel`
 
@@ -1507,7 +1507,7 @@ Frames are traces (1D): how one file is read and scaled.
 | `y_unit` | `str` | no | '' | Unit of the scaled y values (axis labels). |
 | `label` | `str` | no | '' | What the trace is (the y-axis label). |
 | `storage_dtype` | `'float32' \| 'float64'` | no | 'float32' | Precision of the stored processed trace; statistics are taken from the stored values, so this rounds them too. |
-| `siblings` | `list[str] (optional)` | no | None | Stitch: data folders of other devices whose same-shot traces are joined to this input's and sorted by x before processing (the segments of a multi-camera spectrometer). A shot missing from a sibling is stitched without it. |
+| `siblings` | `list[str] (optional)` | no | None | Stitch: data folders of other devices whose same-shot traces are joined to this input's and sorted by x before processing (the segments of a multi-camera spectrometer). A shot missing from a sibling is stitched without it. Beside an analysis:<folder> input each sibling is an analysis output too (analysis:<folder> or analysis:<folder>/<series>); the two forms do not mix. |
 | `stitch_at` | `list[float] (optional)` | no | None | Stitch cuts in the files' own x (before x_scale), one per sibling, increasing: the input's trace and its siblings, in the order listed, are the segments from low x to high, and each keeps only its own window — the first x < stitch_at[0], the k-th stitch_at[k-1] <= x < stitch_at[k], the last x >= its cut — so where two cameras overlap only one is kept. Unset joins every sample of every segment. |
 
 ### Data1DLoading
@@ -1570,7 +1570,7 @@ How the recipe runs over a scan.
 |---|---|---|---|---|
 | `priority` | `int` | no | 100 | Run order within a group: lower runs first. 100 is the background default. |
 | `average_frames_first` | `bool` | no | False | Average each bin's frames before processing and measure once per bin, for metrics that are not linear in the image; default measures every frame. |
-| `save` | `bool` | no | True | Write per-shot / per-bin products and the summary figures into the analysis tree. S-file scalar columns are written regardless. |
+| `save` | `bool` | no | True | Write the averages, the bins' data and figures, the summary figures, and a measure's per-shot images and shot store into the analysis tree. The s-file's scalar columns and a measure's per-shot tables are written regardless. |
 | `workers` | `int` | no | 1 | Worker processes a scan run may use to read and measure frames in parallel; 1 (the default) runs in the calling process. The host caps it at its own limit and runs small scans serially; the outputs are identical either way. |
 
 ### FigureStyle

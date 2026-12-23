@@ -41,7 +41,7 @@ geecs-canopy = { path = "../GeecsCanopy", develop = true }
 
 # The scanner contract test mounts GeecsScanner's own app over its demo
 # manager in process, so a change to the /api/status or /api/progress fields
-# the home's strip reads fails this suite in the same PR. An optional group,
+# the home reads fails this suite in the same PR. An optional group,
 # so a service host's plain `poetry install` never installs GeecsScanner and
 # its GeecsBluesky tree; CI and scripts/check.sh install it (`--with
 # dev,contract`). geecs_control_room never imports it (the

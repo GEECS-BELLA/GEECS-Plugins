@@ -10,11 +10,10 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
-from typing import Any, Literal, Optional, Sequence
-from urllib.parse import urlencode
+from typing import Any, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -32,14 +31,13 @@ from geecs_portal import analysis
 from geecs_portal.plotter import images, multi, scans
 from geecs_portal.plotter.routes import Context
 from geecs_portal.plotter.routes.api import NO_CACHE
+from geecs_portal.plotter.routes.strip_query import Strip, StripQuery, strip_query
 from geecs_portal.plotter.settings import (
     SettingsError,
     channels_value,
     roi_value,
     scan_refs,
 )
-
-Strip = Literal["bins", "shots", "pick"]
 
 
 class DevicesResponse(BaseModel):
@@ -107,115 +105,36 @@ def parse_roi(text: str) -> Optional[images.Roi]:
     return None if roi is None else (roi[0], roi[1], roi[2], roi[3])
 
 
-def prep_query(prep: ImagePrep) -> dict[str, object]:
-    """The clean-up half of a tile's or the levels' URL (nothing when off)."""
-    query: dict[str, object] = {}
-    if prep.hits != "none":
-        query["hits"] = prep.hits
-    if prep.centre is not None:
-        query["centre"] = prep.centre
-    return query
+def scan_set(ctx: Context, ask: StripQuery) -> Optional[images.ScanSet]:
+    """The open scan with the others (``scans``) as one :class:`images.ScanSet`.
 
-
-def tile_url(
-    day: date,
-    scan: int,
-    device: str,
-    strip: str,
-    index: int,
-    prep: ImagePrep = ImagePrep(),
-    filters: str = "",
-    bg: str = "",
-    channels: Optional[Sequence[int]] = None,
-    extra: str = "",
-    mtol: Optional[float] = None,
-    binx: Optional[str] = None,
-    window: Optional[images.XWindow] = None,
-    bins: str = "",
-) -> str:
-    """A tile's PNG URL, relative to the app root; the page adds the display.
-
-    Manual *bins* (``images.binning_text``: the set's bin column, width,
-    count or quantiles) ride on a bin's URL, so the route rebuilds the
-    same bins (a picked shot names its row and needs none).
-
-    A trace row's x *window* rides along (its tile and the big view's figure).
-
-    A trace device's tile names its scope *channels* (``channel=`` once
-    each, overlaid; ``None``: a camera).
-    Several scans name the others (*extra*, ``YYYY-MM-DD:N,…``) and the
-    pooling tolerance (*mtol*, empty: the default), so the route rebuilds
-    the same merged rows and bins.
-
-    A bin's one shot (``pick``) is a shot tile: its index is its row. A
-    bin carries the shot filters (*filters*, the set's JSON): its index is
-    its place among the bins they leave, and it averages only their shots.
-    """
-    query = {"day": day.isoformat(), "scan": scan, "device": device}
-    query.update(strip="shots" if strip == "pick" else strip, index=index)
-    if strip == "bins" and filters:
-        query["filters"] = filters
-    if strip == "bins" and bins:
-        query["bins"] = bins
-    if bg:
-        query["bg"] = bg  # the background scan (YYYY-MM-DD:N) taken off each shot
-    if channels is not None:
-        query["channel"] = list(channels)
-    query.update(multi_query(extra, mtol, binx))
-    query.update(window_query(window))
-    return f"api/images/tile.png?{urlencode({**query, **prep_query(prep)}, doseq=True)}"
-
-
-def multi_query(
-    extra: str, mtol: Optional[float], x: Optional[str] = None
-) -> dict[str, object]:
-    """The several-scans half of a tile's or the levels' URL (nothing for one scan).
-
-    *x* is the column the pooled bins are placed by (the page's X; ``""``
-    the shot number), so every route pools the bins the page shows.
-    """
-    if not extra:
-        return {}
-    query: dict[str, object] = {"scans": extra}
-    if mtol is not None:
-        query["mtol"] = mtol
-    if x is not None:
-        query["bx"] = x
-    return query
-
-
-def scan_set(
-    ctx: Context,
-    day: date,
-    number: int,
-    extra: str,
-    mtol: Optional[float],
-    binx: Optional[str] = None,
-) -> Optional[images.ScanSet]:
-    """The open scan with *extra* (``YYYY-MM-DD:N,…``) as one :class:`images.ScanSet`.
-
-    ``multi.scan_set``: the bins ordered by *binx* (the page's X; ``None``
+    ``multi.scan_set``: the bins ordered by ``bx`` (the page's X; ``None``
     the open scan's variable, ``""`` scan and bin order) and pooled within
-    *mtol* (``None``: half the smallest step). ``None`` with no other scan; a 422 for text that is not scans
-    or a negative *mtol*, a 404 naming a scan that is not on the share.
+    ``mtol`` (``None``: half the smallest step). ``None`` with no other scan; a 422 for text that is not scans
+    or a negative ``mtol``, a 404 naming a scan that is not on the share.
     """
-    if not extra:
+    if not ask.scans:
         return None
     try:
-        refs = [(r.day, r.scan) for r in scan_refs(extra)]
+        refs = [(r.day, r.scan) for r in scan_refs(ask.scans)]
     except SettingsError as bad:
-        raise HTTPException(status_code=422, detail=f"scans={extra!r}: {bad}") from None
-    refs = [(day, number), *(r for r in refs if r != (day, number))]
+        raise HTTPException(
+            status_code=422, detail=f"scans={ask.scans!r}: {bad}"
+        ) from None
+    opened = (ask.day, ask.scan)
+    refs = [opened, *(r for r in refs if r != opened)]
     if len(refs) == 1:
         return None
     try:
         return multi.scan_set(
-            refs, mtol, x=binx, experiment=ctx.experiment, catalog=ctx.catalog
+            refs, ask.mtol, x=ask.bx, experiment=ctx.experiment, catalog=ctx.catalog
         )
     except LookupError as missing:
         raise HTTPException(status_code=404, detail=str(missing)) from None
     except ValueError as bad:
-        raise HTTPException(status_code=422, detail=f"mtol={mtol!r}: {bad}") from None
+        raise HTTPException(
+            status_code=422, detail=f"mtol={ask.mtol!r}: {bad}"
+        ) from None
 
 
 def parse_rows(text: str) -> list[images.Tile]:
@@ -270,21 +189,10 @@ def strip_axis(run, frame, alias: bool = True) -> tuple[str, str]:
 def strip_tiles(
     run,
     frame,
-    strip: str,
+    ask: StripQuery,
     *,
-    day: date,
-    scan: int,
-    device: str,
-    x: Optional[str] = None,
     pick_by: str = "",
-    prep: ImagePrep = ImagePrep(),
-    filters: str = "",
-    bg: str = "",
-    channels: Optional[Sequence[int]] = None,
     source: Optional[images.Source] = None,
-    extra: str = "",
-    mtol: Optional[float] = None,
-    window: Optional[images.XWindow] = None,
     binning: Optional[BinningConfig] = None,
 ) -> list[TileModel]:
     """The strip's tiles with their URLs; captions carry the scan variable's value.
@@ -294,32 +202,29 @@ def strip_tiles(
     bin's caption then leads with its centre, and the scan variable's value
     is left out when it is the column binned by.
 
-    A trace row's x *window* rides on every tile's URL.
-
     With several scans (*source* an :class:`images.ScanSet`, *frame* its
     merged frame) the tiles are its rows and its one bin number, each
-    caption names its scan, and the URLs carry *extra* and *mtol*.
+    caption names its scan, and the URLs carry the others and the tolerance.
 
-    Only the shots the shot filters keep (*filters*, the set's JSON; a 422
+    Only the shots the shot filters keep (``filters``, the set's JSON; a 422
     when they cannot apply here).
 
-    *x* is the scan variable's column when the caller has it already
-    (:func:`strip_axis`); ``None`` looks it up. *pick_by* is the column
+    ``bx`` is the X column when the caller has it already; ``None`` looks
+    the scan variable's up (:func:`strip_axis`). *pick_by* is the column
     whose highest value picks each bin's one shot (``pick``; ``""``: its
     first shot).
     """
-    if x is None:
-        x = strip_axis(run, frame)[0]
+    x = strip_axis(run, frame)[0] if ask.bx is None else ask.bx
     shown_x = x and not (binning is not None and binning.bin_col == x)
     values = scans.plot_series(frame, [x])[x] if shown_x else None
-    picker = sfile_column(pick_by, list(frame.columns)) if strip == "pick" else None
+    picker = sfile_column(pick_by, list(frame.columns)) if ask.strip == "pick" else None
     by = scans.plot_series(frame, [picker])[picker] if picker else None
-    keep = keep_rows(frame, filters)
+    keep = keep_rows(frame, ask.filters)
     many = source if isinstance(source, images.ScanSet) else None
     try:
         found = images.tiles(
             frame,
-            strip,
+            ask.strip,
             values,
             scans.shot_axis(frame),
             pick_by=by,
@@ -335,29 +240,18 @@ def strip_tiles(
         )
     except images.NoImage as why:
         raise HTTPException(status_code=404, detail=str(why)) from None
+    # The tiles' URLs rebuild the set this listing was pooled by.
+    ask = replace(
+        ask, scans=ask.scans if many else "", bx=x, bins=images.binning_text(binning)
+    )
     return [
         TileModel(
             index=t.index,
             rows=list(t.rows),
             caption=t.caption,
             bin=t.bin,
-            url=tile_url(
-                day,
-                scan,
-                device,
-                strip,
-                t.index,
-                prep,
-                filters,
-                bg,
-                channels,
-                extra if many else "",
-                mtol,
-                x if many else None,
-                window,
-                images.binning_text(binning),
-            ),
-            **(_own_scan(many, t) if many and strip != "bins" else {}),
+            url=ask.tile_url(t.index),
+            **(_own_scan(many, t) if many and ask.strip != "bins" else {}),
         )
         for t in found
     ]
@@ -370,38 +264,31 @@ def _own_scan(many: images.ScanSet, tile: images.Tile) -> dict[str, object]:
 
 
 def strip_code(
-    day: date,
-    scan: int,
-    device: str,
-    strip: str,
+    ask: StripQuery,
     experiment: str,
     pick_by: str = "",
-    prep: ImagePrep = ImagePrep(),
     refs: Sequence[tuple[date, int]] = (),
-    mtol: Optional[float] = None,
-    binx: Optional[str] = None,
     binning: Optional[BinningConfig] = None,
-    filters: str = "",
 ) -> str:
     """The notebook snippet that loads each tile's pixels as the page does.
 
-    The shot *filters* (the set's JSON) keep the page's shots; manual
+    The shot filters keep the page's shots; manual
     *binning* bins them as the page does.
 
     With *refs* (the open scan and the others) the strip is their
-    ``multi.scan_set``, pooled within *mtol*.
+    ``multi.scan_set``, pooled within ``mtol``.
     """
-    by = f", pick_by=frame[{pick_by!r}]" if strip == "pick" and pick_by else ""
+    by = f", pick_by=frame[{pick_by!r}]" if ask.strip == "pick" and pick_by else ""
     return (
         "from datetime import date\n"
         "from geecs_analysis.image_prep import ImagePrep\n"
         + _code_import(binning)
-        + _code_head(day, scan, experiment, refs, mtol, binx)
-        + f"prep = ImagePrep(hits={prep.hits!r}, centre={prep.centre!r})\n"
-        + _code_keep(filters)
-        + f"for tile in images.tiles(frame, {strip!r}{by}{_code_bins(refs, binning)}{_keep_arg(filters)}):\n"
+        + _code_head(ask, experiment, refs)
+        + f"prep = ImagePrep(hits={ask.hits!r}, centre={ask.centre!r})\n"
+        + _code_keep(ask.filters)
+        + f"for tile in images.tiles(frame, {ask.strip!r}{by}{_code_bins(refs, binning)}{_keep_arg(ask.filters)}):\n"
         "    try:\n"
-        f"        pixels = images.tile_array(folder, frame, {device!r}, tile.rows, prep)\n"
+        f"        pixels = images.tile_array(folder, frame, {ask.device!r}, tile.rows, prep)\n"
         "    except images.NoImage as why:\n"
         "        print(tile.caption, '—', why)\n"
         "        continue\n"
@@ -645,40 +532,32 @@ def open_background(ctx: Context, bg: str) -> Optional[images.Background]:
 
 
 def trace_code(
-    day: date,
-    scan: int,
-    device: str,
-    strip: str,
+    ask: StripQuery,
     experiment: str,
-    channels: Sequence[int],
     pick_by: str = "",
     refs: Sequence[tuple[date, int]] = (),
-    mtol: Optional[float] = None,
-    binx: Optional[str] = None,
-    window: Optional[images.XWindow] = None,
     binning: Optional[BinningConfig] = None,
-    filters: str = "",
 ) -> str:
     """The notebook snippet that loads each trace tile as the page does.
 
-    *refs* as :func:`strip_code`; the row's x *window* crops each trace;
-    each of the row's *channels* the tile has is one trace.
+    *refs* as :func:`strip_code`; the row's x window crops each trace;
+    each of the row's channels the tile has is one trace.
     """
-    by = f", pick_by=frame[{pick_by!r}]" if strip == "pick" and pick_by else ""
+    by = f", pick_by=frame[{pick_by!r}]" if ask.strip == "pick" and pick_by else ""
     crop = (
-        f"            trace = images.windowed(trace, {tuple(window)!r})\n"
-        if window
+        f"            trace = images.windowed(trace, {ask.window!r})\n"
+        if ask.window
         else ""
     )
     return (
         "from datetime import date\n"
         + _code_import(binning)
-        + _code_head(day, scan, experiment, refs, mtol, binx)
-        + _code_keep(filters)
-        + f"for tile in images.tiles(frame, {strip!r}{by}{_code_bins(refs, binning)}{_keep_arg(filters)}):\n"
+        + _code_head(ask, experiment, refs)
+        + _code_keep(ask.filters)
+        + f"for tile in images.tiles(frame, {ask.strip!r}{by}{_code_bins(refs, binning)}{_keep_arg(ask.filters)}):\n"
         "    try:\n"
         "        found = images.channel_traces(\n"
-        f"            folder, frame, {device!r}, tile.rows, {list(channels)!r}\n"
+        f"            folder, frame, {ask.device!r}, tile.rows, {list(ask.channel)!r}\n"
         "        )\n"
         "    except images.NoImage as why:\n"
         "        print(tile.caption, '—', why)\n"
@@ -689,7 +568,7 @@ def trace_code(
             "        try:\n" + crop + "        except images.NoImage as why:\n"
             "            print(tile.caption, channel, '—', why)\n"
             "            continue\n"
-            if window
+            if ask.window
             else ""
         )
         + "        x, y = trace.data[:, 0], trace.data[:, 1]\n"
@@ -698,15 +577,12 @@ def trace_code(
 
 
 def _code_head(
-    day: date,
-    scan: int,
-    experiment: str,
-    refs: Sequence[tuple[date, int]],
-    mtol: Optional[float],
-    binx: Optional[str] = None,
+    ask: StripQuery, experiment: str, refs: Sequence[tuple[date, int]]
 ) -> str:
     """A strip snippet's opening: one scan's frame and folder, or the scans' set."""
     where = f", experiment={experiment!r}" if experiment else ""
+    day = ask.day
+    opened = f"date({day.year}, {day.month}, {day.day}), {ask.scan}"
     if len(refs) > 1:
         listed = ", ".join(
             f"(date({d.year}, {d.month}, {d.day}), {n})" for d, n in refs
@@ -714,12 +590,12 @@ def _code_head(
         return (
             "from geecs_portal.plotter import images, multi\n\n"
             f"refs = [{listed}]\n"
-            f"folder = multi.scan_set(refs, {mtol!r}, x={binx!r}{where})\n"
+            f"folder = multi.scan_set(refs, {ask.mtol!r}, x={ask.bx!r}{where})\n"
             "frame = folder.frame\n"
         )
     return (
         "from geecs_portal.plotter import images, scans\n\n"
-        f"run = scans.find_scan(date({day.year}, {day.month}, {day.day}), {scan}{where})\n"
+        f"run = scans.find_scan({opened}{where})\n"
         "frame, folder = scans.load_frame(run), scans.scan_folder(run)\n"
     )
 
@@ -1026,13 +902,6 @@ def parse_window(
     return (xmin, xmax)
 
 
-def window_query(window: Optional[images.XWindow]) -> dict[str, object]:
-    """The x-window half of a trace tile's or the levels' URL (nothing without one)."""
-    if window is None:
-        return {}
-    return {k: v for k, v in zip(("xmin", "xmax"), window) if v is not None}
-
-
 def opened_scan(ctx: Context, day: date, scan: int):
     """The scan's run, its s-file and its folder (a 404 when it is not there)."""
     run = ctx.run(day, scan)
@@ -1074,23 +943,15 @@ def parse_bins(bins: str) -> Optional[BinningConfig]:
     return images.manual_binning(cfg, None)
 
 
-def opened_scans(
-    ctx: Context,
-    day: date,
-    scan: int,
-    extra: str = "",
-    mtol: Optional[float] = None,
-    binx: Optional[str] = None,
-    bins: str = "",
-) -> Opened:
-    """:func:`opened_scan` with the set's other scans (*extra*) merged in.
+def opened_scans(ctx: Context, ask: StripQuery) -> Opened:
+    """:func:`opened_scan` with the strip's other scans merged in.
 
-    Manual *bins* (the ``bins`` parameter) bin the strip by their column,
+    Manual bins (the ``bins`` parameter) bin the strip by their column,
     over the merged scans too, in place of ``Bin #``.
     """
-    manual = parse_bins(bins)
-    run, frame, folder = opened_scan(ctx, day, scan)
-    found = scan_set(ctx, day, scan, extra, mtol, binx)
+    manual = parse_bins(ask.bins)
+    run, frame, folder = opened_scan(ctx, ask.day, ask.scan)
+    found = scan_set(ctx, ask)
     if found is None:
         return Opened(run, frame, folder, folder, manual or SCAN_BIN_COLUMN)
     return Opened(run, found.frame, folder, found, manual or found.bin_col)
@@ -1121,91 +982,37 @@ def register(router: APIRouter, ctx: Context) -> None:
 
     @router.get("/api/images/strip", response_model=StripResponse)
     def api_strip(
-        day: date,
-        scan: int,
-        device: str,
-        strip: Strip = Query(default="bins", description="a tile per bin or per shot"),
-        channel: list[int] = Query(
-            default=[0], description="a scope's channels, repeated: overlaid"
-        ),
-        extra: str = Query(
-            default="",
-            alias="scans",
-            description="more scans: YYYY-MM-DD:N, comma-separated",
-        ),
-        mtol: Optional[float] = Query(
-            default=None, ge=0, description="pool two scans' bins this close in X"
-        ),
-        bx: Optional[str] = Query(
-            default=None,
-            description="the column pooled bins are placed by; empty: none",
-        ),
-        bins: str = Query(
-            default="",
-            description="manual bins (BinningConfig JSON): their column, width, count or quantiles",
+        ask: StripQuery = strip_query(
+            without=("filters", "bg", "xmin", "xmax", "hits", "centre"),
+            strip="a tile per bin or per shot",
         ),
     ) -> JSONResponse:
         """The device's tiles, in order, each with its PNG URL."""
-        got = opened_scans(ctx, day, scan, extra, mtol, bx, bins)
-        traces = picture_device(got.folder, device)
-        channels = parse_channels(channel)
+        got = opened_scans(ctx, ask)
+        traces = picture_device(got.folder, ask.device)
+        ask = replace(ask, channel=tuple(parse_channels(ask.channel)))
+        binning = manual_of(got)
         tiles = strip_tiles(
             got.run,
             got.frame,
-            strip,
-            day=day,
-            scan=scan,
-            device=device,
-            x=bx,  # the tiles' URLs rebuild the set this listing was pooled by
-            channels=channels if traces else None,
+            ask if traces else replace(ask, channel=()),
             source=got.source,
-            extra=extra,
-            mtol=mtol,
-            binning=manual_of(got),
+            binning=binning,
         )
-        code = (
-            trace_code(
-                day,
-                scan,
-                device,
-                strip,
-                ctx.experiment,
-                channels,
-                binning=manual_of(got),
-            )
-            if traces
-            else strip_code(
-                day, scan, device, strip, ctx.experiment, binning=manual_of(got)
-            )
-        )
-        body = StripResponse(device=device, strip=strip, tiles=tiles, code=code)
+        snippet = trace_code if traces else strip_code
+        code = snippet(ask, ctx.experiment, binning=binning)
+        body = StripResponse(device=ask.device, strip=ask.strip, tiles=tiles, code=code)
         return JSONResponse(body.model_dump(), headers=NO_CACHE)
 
     @router.get("/api/images/levels", response_model=LevelsResponse)
     def api_levels(
-        day: date,
-        scan: int,
-        device: str,
-        strip: Strip = "bins",
+        ask: StripQuery = strip_query(),
         roi: str = Query(
             default="", description="x0,y0,x1,y1 in pixels; empty is whole"
         ),
         rows: str = Query(
             default="", description="the strip's shot rows, comma-separated (pick)"
         ),
-        hits: str = Query(default="none", description="the X-ray-hit filter"),
-        centre: Optional[float] = Query(
-            default=None, description="centre on the beam: the threshold"
-        ),
-        filters: str = Query(default="", description="the shot filters (JSON)"),
-        bg: str = Query(default="", description="a background scan, YYYY-MM-DD:N"),
-        channel: list[int] = Query(
-            default=[0], description="a scope's channels, repeated: overlaid"
-        ),
-        xmin: Optional[float] = Query(
-            default=None, description="a trace row's x window: from"
-        ),
-        xmax: Optional[float] = Query(default=None, description="… to"),
         shown: str = Query(
             default="",
             description="the tiles on screen, their indices comma-separated; empty is all",
@@ -1213,22 +1020,6 @@ def register(router: APIRouter, ctx: Context) -> None:
         axes: bool = Query(
             default=False,
             description="a calibrated output's levels in charge density",
-        ),
-        extra: str = Query(
-            default="",
-            alias="scans",
-            description="more scans: YYYY-MM-DD:N, comma-separated",
-        ),
-        mtol: Optional[float] = Query(
-            default=None, ge=0, description="pool two scans' bins this close in X"
-        ),
-        bx: Optional[str] = Query(
-            default=None,
-            description="the column pooled bins are placed by; empty: none",
-        ),
-        bins: str = Query(
-            default="",
-            description="manual bins (BinningConfig JSON): their column, width, count or quantiles",
         ),
     ) -> JSONResponse:
         """One black and white over the tiles shown (the "shared" z scale).
@@ -1240,16 +1031,16 @@ def register(router: APIRouter, ctx: Context) -> None:
         the tiles on screen (one row spread over the scan shows a few), so a
         hidden tile is never read for the scale.
         """
-        got = opened_scans(ctx, day, scan, extra, mtol, bx, bins)
-        traces = picture_device(got.folder, device)
-        prep = parse_prep(hits, centre)
+        got = opened_scans(ctx, ask)
+        traces = picture_device(got.folder, ask.device)
+        prep = parse_prep(ask.hits, ask.centre)
         frame = got.frame
-        keep = None if rows else keep_rows(frame, filters)
+        keep = None if rows else keep_rows(frame, ask.filters)
         try:
             found = (
                 parse_rows(rows)
                 if rows
-                else images.tiles(frame, strip, keep=keep, bin_col=got.bin_col)
+                else images.tiles(frame, ask.strip, keep=keep, bin_col=got.bin_col)
             )
             found = shown_tiles(found, shown)
             if traces:
@@ -1257,22 +1048,22 @@ def register(router: APIRouter, ctx: Context) -> None:
                 lo, hi, count = images.trace_levels(
                     got.source,
                     frame,
-                    device,
+                    ask.device,
                     found,
-                    parse_channels(channel),
-                    parse_window(xmin, xmax),
+                    parse_channels(ask.channel),
+                    parse_window(ask.xmin, ask.xmax),
                 )
                 body = LevelsResponse(zmin=lo, zmax=hi, tiles=count)
                 return JSONResponse(body.model_dump(), headers=NO_CACHE)
             zmin, zmax, count = images.shared_levels(
                 got.source,
                 frame,
-                device,
+                ask.device,
                 found,
                 parse_roi(roi),
                 prep,
-                open_background(ctx, bg),
-                calibrated=axes and images.calibrated_device(got.folder, device),
+                open_background(ctx, ask.bg),
+                calibrated=axes and images.calibrated_device(got.folder, ask.device),
             )
         except images.NoImage as why:
             raise HTTPException(status_code=404, detail=str(why)) from None
@@ -1281,10 +1072,10 @@ def register(router: APIRouter, ctx: Context) -> None:
 
     @router.get("/api/images/tile.png")
     def api_tile(
-        day: date,
-        scan: int,
-        device: str,
-        strip: Strip = "bins",
+        ask: StripQuery = strip_query(
+            filters="the shot filters (JSON): a bin's shots",
+            bg="a background scan, YYYY-MM-DD:N: its average off each shot",
+        ),
         index: int = Query(default=0, description="the bin's position, or the row"),
         cmap: str = Query(default="gray", description="a matplotlib colour map"),
         roi: str = Query(
@@ -1302,40 +1093,6 @@ def register(router: APIRouter, ctx: Context) -> None:
             default=False,
             description="a calibrated output (a magspec image) on its physical axes",
         ),
-        hits: str = Query(default="none", description="the X-ray-hit filter"),
-        centre: Optional[float] = Query(
-            default=None, description="centre on the beam: the threshold"
-        ),
-        filters: str = Query(
-            default="", description="the shot filters (JSON): a bin's shots"
-        ),
-        bg: str = Query(
-            default="",
-            description="a background scan, YYYY-MM-DD:N: its average off each shot",
-        ),
-        channel: list[int] = Query(
-            default=[0], description="a scope's channels, repeated: overlaid"
-        ),
-        xmin: Optional[float] = Query(
-            default=None, description="a trace row's x window: from"
-        ),
-        xmax: Optional[float] = Query(default=None, description="… to"),
-        extra: str = Query(
-            default="",
-            alias="scans",
-            description="more scans: YYYY-MM-DD:N, comma-separated",
-        ),
-        mtol: Optional[float] = Query(
-            default=None, ge=0, description="pool two scans' bins this close in X"
-        ),
-        bx: Optional[str] = Query(
-            default=None,
-            description="the column pooled bins are placed by; empty: none",
-        ),
-        bins: str = Query(
-            default="",
-            description="manual bins (BinningConfig JSON): their column, width, count or quantiles",
-        ),
     ) -> Response:
         """One tile's PNG: the shot's image, or the bin's average, in its ROI.
 
@@ -1347,29 +1104,29 @@ def register(router: APIRouter, ctx: Context) -> None:
         brightest pixel. A tile with no image (the device missed every shot of it,
         or its files are not there) is a 404 naming why.
         """
-        got = opened_scans(ctx, day, scan, extra, mtol, bx, bins)
-        traces = picture_device(got.folder, device)
+        got = opened_scans(ctx, ask)
+        traces = picture_device(got.folder, ask.device)
         frame = got.frame
-        keep = keep_rows(frame, filters) if strip == "bins" else None
-        rows = tile_rows(frame, strip, index, keep, got.bin_col)
+        keep = keep_rows(frame, ask.filters) if ask.strip == "bins" else None
+        rows = tile_rows(frame, ask.strip, index, keep, got.bin_col)
         levels = (zmin, zmax) if zmin is not None and zmax is not None else None
         if traces:
             png = trace_tile_png(
                 got.source,
                 frame,
-                device,
+                ask.device,
                 rows,
-                parse_channels(channel),
+                parse_channels(ask.channel),
                 levels,
-                parse_window(xmin, xmax),
-                images.trace_device(got.folder, device).channels,
+                parse_window(ask.xmin, ask.xmax),
+                images.trace_device(got.folder, ask.device).channels,
             )
             return Response(png, media_type="image/png", headers=NO_CACHE)
-        prep = parse_prep(hits, centre)
+        prep = parse_prep(ask.hits, ask.centre)
         png = tile_png(
             got.source,
             frame,
-            device,
+            ask.device,
             rows,
             parse_roi(roi),
             cmap,
@@ -1377,8 +1134,8 @@ def register(router: APIRouter, ctx: Context) -> None:
             bar,
             prep,
             cbar,
-            open_background(ctx, bg),
-            axes and images.calibrated_device(got.folder, device),
+            open_background(ctx, ask.bg),
+            axes and images.calibrated_device(got.folder, ask.device),
         )
         return Response(png, media_type="image/png", headers=NO_CACHE)
 
@@ -1404,24 +1161,16 @@ def register_scalars(router: APIRouter, ctx: Context) -> None:
 
     @router.get("/api/images/scalars")
     def api_scalars(
-        day: date,
-        scan: int,
+        ask: StripQuery = strip_query(
+            without=(
+                *("device", "strip", "bins", "bg", "channel"),
+                *("xmin", "xmax", "hits", "centre"),
+            ),
+            filters="the set's shot filters (JSON)",
+        ),
         cols: str = Query(description="the s-file columns, as a JSON list"),
         stat: str = Query(
             default="mean_std", description="mean_std | median_iqr | mean_stderr"
-        ),
-        filters: str = Query(default="", description="the set's shot filters (JSON)"),
-        extra: str = Query(
-            default="",
-            alias="scans",
-            description="more scans: YYYY-MM-DD:N, comma-separated",
-        ),
-        mtol: Optional[float] = Query(
-            default=None, ge=0, description="pool two scans' bins this close in X"
-        ),
-        bx: Optional[str] = Query(
-            default=None,
-            description="the column pooled bins are placed by; empty: none",
         ),
     ) -> JSONResponse:
         """The Images page's scan scalars: each column over the shots the strip shows.
@@ -1442,10 +1191,12 @@ def register_scalars(router: APIRouter, ctx: Context) -> None:
             raise HTTPException(
                 status_code=400, detail=f"stat: one of {', '.join(scans.SCALAR_STATS)}"
             )
-        frame = opened_scans(ctx, day, scan, extra, mtol, bx).frame
-        keep = keep_rows(frame, filters)
+        frame = opened_scans(ctx, ask).frame
+        keep = keep_rows(frame, ask.filters)
         body = scans.scan_scalars(frame, keep, columns, stat)
-        body["code"] = scalars_code(day, scan, columns, stat, filters, ctx.experiment)
+        body["code"] = scalars_code(
+            ask.day, ask.scan, columns, stat, ask.filters, ctx.experiment
+        )
         return JSONResponse(body, headers=NO_CACHE)
 
 
@@ -1454,56 +1205,35 @@ def register_traces(router: APIRouter, ctx: Context) -> None:
 
     @router.get("/api/images/trace", response_model=TraceResponse)
     def api_trace(
-        day: date,
-        scan: int,
-        device: str,
-        strip: Strip = "bins",
+        ask: StripQuery = strip_query(
+            without=("bg", "hits", "centre"),
+            filters="the shot filters (JSON): a bin's shots",
+        ),
         index: int = Query(default=0, description="the bin's position, or the row"),
-        channel: list[int] = Query(
-            default=[0], description="a scope's channels, repeated: overlaid"
-        ),
-        xmin: Optional[float] = Query(
-            default=None, description="a trace row's x window: from"
-        ),
-        xmax: Optional[float] = Query(default=None, description="… to"),
-        filters: str = Query(
-            default="", description="the shot filters (JSON): a bin's shots"
-        ),
-        extra: str = Query(
-            default="",
-            alias="scans",
-            description="more scans: YYYY-MM-DD:N, comma-separated",
-        ),
-        mtol: Optional[float] = Query(
-            default=None, ge=0, description="pool two scans' bins this close in X"
-        ),
-        bx: Optional[str] = Query(
-            default=None,
-            description="the column pooled bins are placed by; empty: none",
-        ),
-        bins: str = Query(
-            default="",
-            description="manual bins (BinningConfig JSON): their column, width, count or quantiles",
-        ),
     ) -> JSONResponse:
         """A trace tile as a figure (the big view): the shot's trace, or the bin's mean.
 
         The same rows and refusals as its ``tile.png``; a figure, not a
         PNG, so the big view zooms and reads values off.
         """
-        got = opened_scans(ctx, day, scan, extra, mtol, bx, bins)
-        if not picture_device(got.folder, device):
-            raise HTTPException(status_code=404, detail=f"{device!r} records no traces")
+        got = opened_scans(ctx, ask)
+        if not picture_device(got.folder, ask.device):
+            raise HTTPException(
+                status_code=404, detail=f"{ask.device!r} records no traces"
+            )
         frame = got.frame
-        keep = keep_rows(frame, filters) if strip == "bins" else None
-        rows = tile_rows(frame, strip, index, keep, got.bin_col)
-        names = images.trace_device(got.folder, device).channels
+        keep = keep_rows(frame, ask.filters) if ask.strip == "bins" else None
+        rows = tile_rows(frame, ask.strip, index, keep, got.bin_col)
+        names = images.trace_device(got.folder, ask.device).channels
         try:
             lines, notes, missing = tile_lines(
-                got.source, frame, device, rows, parse_channels(channel), names
+                got.source, frame, ask.device, rows, parse_channels(ask.channel), names
             )
             figure = trace_view(
-                lines, device, parse_window(xmin, xmax), channels_named=len(names) > 1
+                lines,
+                ask.device,
+                parse_window(ask.xmin, ask.xmax),
+                channels_named=len(names) > 1,
             )
         except images.NoImage as why:
             raise HTTPException(status_code=404, detail=str(why)) from None

@@ -26,11 +26,7 @@ from urllib.parse import unquote, urlsplit
 from geecs_core.db import geecs_db
 from geecs_core.db.geecs_db import GeecsDb
 from geecs_core.db.served_set import ServedVariable, served_variables
-from geecs_core.db.variable_types import (
-    TIMESTAMP_LADDER,
-    effective_vartype,
-    enum_choices,
-)
+from geecs_core.db.variable_types import TIMESTAMP_LADDER
 from geecs_core.pv_naming import (
     DEVICE_STATUS_VARIABLE,
     device_status_pv,
@@ -81,23 +77,19 @@ def credentials_from_url(url: str) -> dict[str, object]:
 
 def _role(var: ServedVariable, prefix: str, readback: str) -> Role:
     """A served variable as a role: settable numeric → setpoint (the DB min/max), a choice → enum, text, else read-only."""
-    row, settable = var.row, var.settable
-    vartype = effective_vartype(row.get("variabletype"), row.get("choices"))
+    row, settable, vartype = var.row, var.settable, var.vartype
     fields: dict = {"name": var.name, "suffix": readback[len(prefix) :]}
     fields |= {"label": row.get("alias") or var.name, "units": row.get("units") or None}
     if settable:
         fields |= {"writable": True, "write": setpoint_pv(readback)[len(prefix) :]}
-    if vartype == "choice" and enum_choices(row.get("choices")) is None:
-        vartype = "string"  # beyond DBR_ENUM's limits: the gateway serves it as text
     if vartype == "choice":  # options are read from the PV, as the gateway serves them
         fields["type"] = "enum"
     else:
         fields["type"] = "setpoint" if settable else "readback"
         if vartype in ("string", "path"):
             fields["text"] = "char_array" if vartype == "path" else "string"
-        low, high = row.get("min"), row.get("max")
-        if settable and vartype == "numeric" and None not in (low, high) and low < high:
-            fields["limits"] = (low, high)  # the span the gateway serves as DRVL/DRVH
+        if var.limits is not None:
+            fields["limits"] = var.limits
         tol = row.get("tolerance")
         if (
             settable

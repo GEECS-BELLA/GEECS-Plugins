@@ -47,7 +47,11 @@ from geecs_schemas import (
 )
 from pydantic import BaseModel, ConfigDict, Field
 
-from geecs_control_room.module_client import ModuleClient, ModuleUnavailable
+from geecs_control_room.module_client import (
+    gateway_problem,
+    ModuleClient,
+    ModuleUnavailable,
+)
 from geecs_control_room.settings import Settings
 
 if TYPE_CHECKING:  # device_pages builds on this module: its type only
@@ -222,12 +226,8 @@ class _Roster:
         if status != 200 or body.get("devices") is None:
             return f"the module answered {status}"
         self._names = frozenset(d["name"] for d in body["devices"])
-        gateway = (body.get("sources") or {}).get("gateway") or {}
-        if gateway.get("error") and not gateway.get(
-            "readAt"
-        ):  # up, but no DB device read yet
-            return f"the module has not read the GEECS DB: {gateway['error']}"
-        return None
+        missing, why = gateway_problem(body)  # up, but no DB device read yet
+        return why if missing else None
 
 
 def unreachable(exc: ModuleUnavailable, what: str) -> JSONResponse:

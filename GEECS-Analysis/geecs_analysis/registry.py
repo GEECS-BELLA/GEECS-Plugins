@@ -8,7 +8,6 @@ from typing import (
     TYPE_CHECKING,
     Callable,
     ClassVar,
-    Literal,
     Mapping,
     Optional,
     TypeVar,
@@ -120,39 +119,6 @@ def definition(spec: StepSpec) -> StepDefinition:
 
 
 @dataclass(frozen=True)
-class SiblingOutput:
-    """One per-shot file a scan host writes into a folder beside the device's raw folder.
-
-    The folder is ``<output name><suffix>`` in the scan folder and the file
-    is named by the shot's raw file stem — the legacy spectrometer's
-    ``-interp`` / ``-interpSpec`` products, which a stitcher reads as its
-    input. ``source`` is ``"frame"`` (the measured frame) or the key of a
-    1D extra. ``png16``: the 2D data times ``scale``, clipped to 0..65535
-    and truncated to a 16-bit greyscale PNG. ``tsv``: the trace's axis and
-    samples as two tab-separated columns headed ``<label> [<unit>]``.
-    """
-
-    suffix: str
-    source: str
-    format: Literal["png16", "tsv"]
-    scale: float = 1.0
-
-    def __post_init__(self) -> None:
-        """Refuse a suffix that is not part of one folder name, or an unknown format."""
-        if (
-            not self.suffix
-            or self.suffix in {".", ".."}
-            or "/" in self.suffix
-            or "\\" in self.suffix
-        ):
-            raise ValueError("A sibling output's suffix is part of one folder name")
-        if not self.source:
-            raise ValueError("A sibling output's source is 'frame' or an extra's key")
-        if self.format not in ("png16", "tsv"):
-            raise ValueError(f"Unknown sibling output format: {self.format!r}")
-
-
-@dataclass(frozen=True)
 class AnalysisImage:
     """One per-shot image a scan host writes under the scan's analysis folder.
 
@@ -162,11 +128,13 @@ class AnalysisImage:
     naming every per-shot product there uses); a device saved as a capture
     stack gets one stack, ``<folder>/<folder>.h5``, in the same layout with
     the source frames' stamps. ``source`` is ``"frame"`` or a 2D extra's
-    key; the data is clipped to 0..65535 and truncated to 16 bits in both.
+    key; the data times ``scale`` is clipped to 0..65535 and truncated to 16
+    bits in both. Written only when the recipe saves.
     """
 
     suffix: str
     source: str = "frame"
+    scale: float = 1.0
 
     def __post_init__(self) -> None:
         """Refuse a suffix that is not part of one folder name."""
@@ -187,7 +155,10 @@ class AnalysisTable:
 
     ``analysis/ScanNNN/<output name><suffix>/Scan{NNN}_<folder>_<shot>.txt``:
     a header line, then tab-separated columns — the shared axis of the
-    ``columns`` extras, then each of them — the analysis-output tables the
+    ``columns`` extras, then each of them, then each of ``optional_columns``
+    the measurement carries — written whatever the recipe's ``save`` says. A
+    header is ``<name> [<unit>]``, the name the extra's label, or its key
+    when it has none. They are the analysis-output tables the
     Data Portal draws as a trace row and a line recipe reads through an
     ``analysis:<folder>`` input. ``columns`` are 1D extras on one axis.
     ``undefined_below`` holds ``(column, reference, fraction)`` triples: the
@@ -203,6 +174,7 @@ class AnalysisTable:
     columns: tuple[str, ...]
     undefined_below: tuple[tuple[str, str, float], ...] = ()
     optional: bool = False
+    optional_columns: tuple[str, ...] = ()
 
     def absent_from(self, extras: object) -> bool:
         """Whether an optional table has none of its columns in ``extras`` (skip it)."""
@@ -217,11 +189,8 @@ class AnalysisTable:
             or "\\" in self.suffix
         ):
             raise ValueError("An analysis table's suffix is part of one folder name")
-        if (
-            not self.columns
-            or not all(self.columns)
-            or len(set(self.columns)) != len(self.columns)
-        ):
+        keys = (*self.columns, *self.optional_columns)
+        if not self.columns or not all(keys) or len(set(keys)) != len(keys):
             raise ValueError("An analysis table's columns are distinct extras' keys")
         for rule in self.undefined_below:
             if (
@@ -243,9 +212,7 @@ class MeasureDefinition:
     ``service`` names a host-supplied collaborator the measure calls (the
     FROG retrieval and the HASO WaveKit engine, external programs the core
     may not start); the host binds it in ``inputs`` under that key and the
-    function then takes ``(frame, spec, service)``. ``sidecar`` names the
-    per-shot table a scan host writes beside each shot from the
-    measurement's 1D ``extras`` (``None``: none). ``shot_store`` names the
+    function then takes ``(frame, spec, service)``. ``shot_store`` names the
     per-scan store a scan host writes under the analysis tree from every
     single-shot measurement's frame and extras (``None``: none) — the
     ``haso`` measure's wavefront products, one HDF5 per scan.
@@ -278,18 +245,14 @@ class MeasureDefinition:
     nothing is passed, so a shot that lacks the column is the measure's own
     fallback case.
 
-    ``sibling_outputs`` are the per-shot files a scan host writes beside the
-    device's raw folder from each single-shot measurement
-    (:class:`SiblingOutput`; the ``magspec`` measure's ``-interp`` image and
-    ``-interpSpec`` spectrum).
-
     ``analysis_images`` are the per-shot images a scan host writes under
     the scan's analysis folder, in the raw data's format
-    (:class:`AnalysisImage`; the ``aperture_beam`` reconstruction).
+    (:class:`AnalysisImage`; the ``aperture_beam`` reconstruction, the
+    ``magspec`` resampled image).
 
     ``analysis_tables`` are the per-shot tables a scan host writes under the
-    scan's analysis folder (:class:`AnalysisTable`; the ``frog_ptycho``
-    spectrum and pulse).
+    scan's analysis folder (:class:`AnalysisTable`; the FROG spectrum
+    and pulse, the spectrometers' energies).
 
     ``per_shot_axes`` says the measured frame's coordinates may differ from
     shot to shot (the ``magspec`` energy grid, which a per-shot field
@@ -306,13 +269,11 @@ class MeasureDefinition:
     function: Callable[..., Measurement]
     ndim: frozenset[int]
     service: str | None = None
-    sidecar: str | None = None
     shot_store: str | None = None
     input_field: str | None = None
     channels: tuple[str, ...] = ()
     tables: tuple[str, ...] = ()
     shot_scalars: tuple[str, ...] = ()
-    sibling_outputs: tuple[SiblingOutput, ...] = ()
     per_shot_axes: bool = False
     default: bool = False
     analysis_images: tuple[AnalysisImage, ...] = ()
@@ -369,13 +330,11 @@ def measure(
     *,
     ndim: set[int],
     service: str | None = None,
-    sidecar: str | None = None,
     shot_store: str | None = None,
     input_field: str | None = None,
     channels: tuple[str, ...] = (),
     tables: tuple[str, ...] = (),
     shot_scalars: tuple[str, ...] = (),
-    sibling_outputs: tuple[SiblingOutput, ...] = (),
     per_shot_axes: bool = False,
     default: bool = False,
     analysis_images: tuple[AnalysisImage, ...] = (),
@@ -384,12 +343,11 @@ def measure(
     """Register a builtin measure before constructing the spec union.
 
     A measure with a ``service`` receives the host's bound collaborator as a
-    third argument; ``sidecar`` and ``shot_store`` name what a scan host
+    third argument; ``shot_store`` names what a scan host
     persists per shot; ``input_field`` names the spec field that binds an
     optional comparison frame; ``channels`` the trace's auxiliary channels
     it reads; ``tables`` the spec fields that bind tables; ``shot_scalars``
     the spec fields naming recorded columns read per shot;
-    ``sibling_outputs`` the per-shot files written beside the raw folder;
     ``analysis_images`` the per-shot images written under the analysis folder;
     ``analysis_tables`` the per-shot tables written there;
     ``per_shot_axes`` that the frame's coordinates may move shot to shot;
@@ -401,7 +359,6 @@ def measure(
         raise ValueError("Measure dimensions must be a nonempty subset of {1, 2}")
     for label, value in (
         ("service", service),
-        ("sidecar", sidecar),
         ("shot_store", shot_store),
     ):
         if value is not None and not value:
@@ -416,9 +373,6 @@ def measure(
         ndim != {1} or not all(channels) or len(set(channels)) != len(channels)
     ):
         raise ValueError("A measure's channels are distinct names on a trace measure")
-    sibling_outputs = _distinct_outputs(
-        sibling_outputs, SiblingOutput, "sibling outputs"
-    )
     analysis_images = _distinct_outputs(
         analysis_images, AnalysisImage, "analysis images"
     )
@@ -438,13 +392,11 @@ def measure(
             function,
             frozenset(ndim),
             service,
-            sidecar,
             shot_store,
             input_field,
             channels,
             tables,
             shot_scalars,
-            sibling_outputs,
             per_shot_axes,
             default,
             analysis_images,

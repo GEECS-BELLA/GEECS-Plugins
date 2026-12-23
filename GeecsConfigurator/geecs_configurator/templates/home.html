@@ -110,7 +110,7 @@
       <section class="panel">
         <header><span class="eyebrow" id="doc-title">{{ doc_id }}</span><span class="mono dim" id="doc-path"></span></header>
         <div class="body" id="form"><div class="state" data-state="loading"><span class="t">Loading</span><div class="bar"><i></i></div></div></div>
-        <footer><div class="row">
+        <footer>{% if kind == "setup" %}<p class="dim" id="devices-note" hidden></p>{% endif %}<div class="row">
           <button class="btn primary" type="button" id="validate">Validate</button>
           <button class="btn" type="button" id="diff">Diff against stored</button>
           <button class="btn" type="button" id="yaml">YAML</button>
@@ -178,7 +178,7 @@
   <div class="body">
     <div class="field"><label for="cap-name">name<span class="req">*</span></label><input id="cap-name" placeholder="low_power" autocomplete="off"><span class="hint">The file stem: letters, digits, _ - . only.</span></div>
     <div class="field"><label for="cap-desc">description</label><textarea id="cap-desc" rows="2"></textarea></div>
-    <div class="field"><label for="cap-pick">add a variable</label><input id="cap-pick" list="cap-settables" placeholder="Device:Variable" autocomplete="off"><datalist id="cap-settables"></datalist><span class="hint" id="cap-pick-hint">The scanner's settables, or any Device:Variable.</span></div>
+    <div class="field"><label for="cap-pick">add a variable</label><input id="cap-pick" list="cap-devices" placeholder="Device:Variable" autocomplete="off"><datalist id="cap-devices"></datalist><span class="hint" id="cap-pick-hint">What a set may write and read back, from the scanner's device list, or any Device:Variable.</span></div>
     <div class="field"><label for="cap-vars">variables, one per line, in step order</label><textarea id="cap-vars" rows="6" spellcheck="false"></textarea></div>
     <div class="row"><button class="btn" type="button" id="cap-read">Read the readbacks</button><span class="dim">Reads only: nothing is written to a device.</span></div>
     <div id="cap-result"></div>
@@ -195,7 +195,8 @@
 <script src="{{ root }}/theme/kit.js" defer></script>
 <script src="{{ root }}/theme/form.js" defer></script>
 <script src="{{ root }}/static/embed.js" defer></script>
-<script src="{{ root }}/static/configurator.js" defer></script>
+{% if kind == "setup" %}<script src="{{ root }}/static/setup-devices.js" defer></script>
+{% endif %}<script src="{{ root }}/static/configurator.js" defer></script>
 {% if kind == "setup" %}<script src="{{ root }}/static/setups.js" defer></script>{% endif %}
 </body>
 </html>

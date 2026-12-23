@@ -1,29 +1,7 @@
-// The home's rules, pure: what a list says from /api/home/devices' body (a
-// list the module could not give reads "unknown", never "none"; the alarm
-// list is "none" only when every device's roles were read, `unread` empty),
-// a preset's row, the strip's baseline chip, a diff row's state, a restore's plan.
-// window.GeecsHomeRules in the page, module.exports under node.
+// The presets page's rules, pure: a preset's row, the baseline chip, a diff row's state, a restore's plan.
+// window.GeecsPresetsRules in the page, module.exports under node.
 (function (rules) {
   "use strict";
-
-  function listView(key, body) {
-    const rows = body.ok ? body[key] : null;
-    const unread = rows && key === "in_alarm" ? (body.unread || []).map((d) => d.name) : [];
-    const count = !rows ? "?" : unread.length ? `${rows.length}+?` : String(rows.length);
-    const none = !!rows && !rows.length && !unread.length;
-    const busy = rows && rows.length;
-    const plural = unread.length > 1 ? "s" : "";
-    return {
-      rows: rows || [],
-      count,
-      none,
-      chipState: busy ? (key === "in_alarm" ? "failed" : "degraded") : none ? "ok" : "unknown",
-      chipText: busy ? count : none ? "none" : "unknown",
-      title: unread.length ? `no roles read for ${unread.length}: ${unread.join(", ")}` : "",
-      note: !rows ? body.detail || "" : unread.length ? `the module gave no roles for ${unread.length} device${plural}: ${unread.join(", ")}` : "",
-    };
-  }
-
 
   // A preset's row: when, by whom, the scope in words, the golden mark.
   function presetRow(p) {
@@ -32,7 +10,7 @@
     return { when: new Date(p.time).toLocaleString(), by: p.operator || "—", scope, golden: !!p.golden, count: p.pvCount };
   }
 
-  // The strip's "differs from baseline": the golden snapshots' differing rows, summed; none without a golden.
+  // The page's "differs from baseline": the golden snapshots' differing rows, summed; none without a golden.
   // A row that could not be compared (unread, unsaved, retired, unsupported) makes the verdict incomplete:
   // "as baseline" is said only when every row was.
   function baselineChip(body) {
@@ -74,5 +52,5 @@
     return { rows: chosen, devices, text };
   }
 
-  Object.assign(rules, { listView, presetRow, baselineChip, openSelection, stillCurrent, takeDiff, diffSummary, diffState, diffNote, restorePlan });
-})(typeof module === "object" ? module.exports : (window.GeecsHomeRules = {}));
+  Object.assign(rules, { presetRow, baselineChip, openSelection, stillCurrent, takeDiff, diffSummary, diffState, diffNote, restorePlan });
+})(typeof module === "object" ? module.exports : (window.GeecsPresetsRules = {}));

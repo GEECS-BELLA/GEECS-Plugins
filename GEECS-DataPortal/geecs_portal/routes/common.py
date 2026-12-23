@@ -127,8 +127,13 @@ def _acq_timestamp(
     the device it is named after: the longest prefix among the devices
     with a record or a column, then that device's record when the shot
     table joined it, else its column (``shot_images.stack_parent_device``).
+
+    An analysis output of a run with no event table (the folder catalog's)
+    reads the rows of the s-file: its stack is never read by order.
     """
     frame = detail.data
+    if frame is None and analysis_outputs.is_output_name(device):
+        frame = _sfile_rows(folder)
     ordinal_ok = getattr(detail, "rows_are_frames", True)
     if frame is None or shot < 1 or shot > len(frame):
         return (None, not ordinal_ok)  # a gated run with no rows: never ordinal

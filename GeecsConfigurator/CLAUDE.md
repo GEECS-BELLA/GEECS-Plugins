@@ -35,14 +35,16 @@ geecs_configurator/
   ownership.py   # what this box owns (experiments, analysis folders)
   blank.py       # a new document's draft and where it may go
   form_hints.py  # the layout hints an analysis kind's served schema carries
-  setups.py      # the setups surface: capture and diff (the scanner's, read-only)
+  setups.py      # the setups surface: capture, diff and the device list (the scanner's, read-only)
+  setup_check.py # a setup's steps against that list: problems and warnings (pure)
   github.py      # the App's tokens and the pull requests
   yaml_edit.py   # the format-keeping splice of a save into the stored text
   log.py         # the commit log and its four states
   templates/     # home.html (the grouped rail, the chosen kind's panel, its files,
                  #   the open document), log.html
   static/        # configurator.js (the page), embed.js (the mount contract,
-                 #   the one save/copy/delete/create flow), setups.js
+                 #   the one save/copy/delete/create flow), setups.js,
+                 #   setup-devices.js (a step's suggestions)
 deploy/          # the unit, the configs repo's validate.yml and CODEOWNERS examples
 ```
 
@@ -251,6 +253,28 @@ second confirmation layer is added.
   experiment that has one and this box owns (`setups.applies_for`: a box naming its
   experiments links only those). Pinned by `tests/test_setups_surface.py`
   (a recording fake scanner and the scanner's demo app).
+- **A setup's names come from the scanner's device list**
+  (`GET /api/device-list`, relayed). The page reads it once when the setup
+  editor opens and `static/setup-devices.js` offers devices, variables and
+  values from it through `form.js`'s `suggest`; any text may still be typed.
+  Validate reads it anew, once, and `setup_check.py` judges each step:
+  problems, and warnings where the step may be right (`complete` false, a
+  device disconnected now, no limits known, a choice set by position). Right
+  is what the Control Room accepts, a bit's check by the words its record
+  reads as (`reads`); the queue worker takes fewer names. What else the list
+  does not know is not said, the setups it applies are named as not checked,
+  and a list that cannot be had is said ("not checked"), never an error. It is not
+  the gate's: `validation.py` and the save never ask for it, since the list
+  is a live service's and the configs repo's CI has none. Pinned by
+  `tests/test_setup_check.py`, `test_setup_devices_js.py`,
+  `test_contract_scanner.py` and, beside the Control Room's own run,
+  `test_contract_canopy.py`.
+- **A write runs to its outcome and says it; a read yields.** Validate, Diff
+  and YAML take a turn on the result panel (`embed.js` `turn`/`say`) and an
+  older one's answer is dropped. While a save, copy or delete is under way
+  (`hold`) every other button of the panel is disabled, Discard included,
+  and a drawer that moves to another document keeps that write's panel
+  above it.
 - **A save on the page asks the kind's dry run first** (`/api/dry-run`):
   a refusal stops it there; a check that ran with nothing to confirm (every
   outcome passed, no question, no output) saves on that one press, its line kept above the

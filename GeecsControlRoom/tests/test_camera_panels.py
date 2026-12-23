@@ -90,16 +90,6 @@ def test_with_a_configurator_the_page_saves_through_its_embed(settings: Settings
     assert "not saved" not in html
 
 
-def test_the_home_links_the_camera_panels_page_with_or_without_a_launcher_file(settings: Settings, module: ModuleClient) -> None:  # fmt: skip
-    with TestClient(create_app(settings, module), root_path="/room") as c:
-        assert 'href="/room/camera-panels">Camera panels</a>' in c.get("/").text
-        folder = settings.experiment_dir
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "home.yaml").write_text("areas: [{title: HTU, screens: [beam]}]\n")
-        html = c.get("/").text
-        assert html.count(">Camera panels</a>") == 1
-
-
 # ---- the viewer: /camera-panels/<name>
 
 

@@ -34,6 +34,7 @@ from geecs_core.configs_repo import (
 from geecs_schemas import (
     EXPERIMENT_DEFAULTS_FILENAME,
     NATIVE_DEVICES_FILENAME,
+    OPERATOR_POLICY_FILENAME,
     OPTIMIZER_CONFIGS_FOLDER,
     PANEL_DEVICES_FILENAME,
     PRESETS_FOLDER,
@@ -44,6 +45,7 @@ from geecs_schemas import (
     TRIGGER_PROFILES_FOLDER,
     ExperimentDefaults,
     NativeDevices,
+    OperatorPolicy,
     PanelDevices,
     Preset,
     Setup,
@@ -556,20 +558,38 @@ class ConfigsRepoResolver:
         Raises
         ------
         GeecsConfigurationError
-            The file exists but is unreadable or not a valid document.
+            The experiments root is unreachable, or the file exists but is
+            unreadable or not a valid document.
         """
         return self._optional_document(
             PANEL_DEVICES_FILENAME, "panel devices", PanelDevices
         )
 
     def _optional_document(self, filename: str, kind: str, model: type[_Doc]) -> _Doc:
+        """One experiment-level document, an empty one when its file is absent; an unreachable experiments root raises, never reads as absent."""
         path = self._root / filename
+        if not path.parent.parent.is_dir():
+            raise GeecsConfigurationError(
+                f"configs directory {path.parent.parent} is not reachable"
+            )
         if not settled_exists(path):
             return model()
         try:
             return model.model_validate(self._load_yaml(path, kind, filename))
         except (ValueError, OSError, yaml.YAMLError) as exc:
             raise GeecsConfigurationError(f"{kind} {path} is invalid: {exc}") from exc
+
+    def resolve_operator_policy(self) -> OperatorPolicy:
+        """Load ``<experiment>/operator_policy.yaml``; no file is an empty policy.
+
+        Raises
+        ------
+        GeecsConfigurationError
+            As :meth:`resolve_panel_devices`.
+        """
+        return self._optional_document(
+            OPERATOR_POLICY_FILENAME, "operator policy", OperatorPolicy
+        )
 
     def resolve_experiment_defaults(self) -> ExperimentDefaults | None:
         """Load ``<experiment>/experiment_defaults.yaml``; ``None`` if absent.
@@ -602,26 +622,12 @@ class ConfigsRepoResolver:
             document — configured but broken is not "none".
         """
         try:
-            path = self._root / NATIVE_DEVICES_FILENAME
-        except RuntimeError as exc:
+            return self._optional_document(
+                NATIVE_DEVICES_FILENAME, "native device registry", NativeDevices
+            )
+        except RuntimeError as exc:  # no configs root resolves
             logger.warning("no native devices: %s", exc)
             return NativeDevices()
-        if not path.parent.parent.is_dir():
-            # An unmounted share must not read as "no native devices".
-            raise GeecsConfigurationError(
-                f"configs directory {path.parent.parent} is not reachable"
-            )
-        if not settled_exists(path):
-            return NativeDevices()
-        try:
-            document = self._load_yaml(
-                path, "native device registry", NATIVE_DEVICES_FILENAME
-            )
-            return NativeDevices.model_validate(document)
-        except (ValueError, OSError, yaml.YAMLError) as exc:
-            raise GeecsConfigurationError(
-                f"native device registry {path} is invalid: {exc}"
-            ) from exc
 
     @property
     def shot_offsets_path(self) -> Path:

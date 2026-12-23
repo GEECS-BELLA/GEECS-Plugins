@@ -45,8 +45,7 @@ once) all compile and run v3 recipes through it. The user-facing page is
   `emitted_curves()` (a `MeasureSpec`'s, none by default) declares the extras a live
   host serves beside the scalars, with their shapes, before any frame.
   A measure's named auxiliary frames go in `Measurement.extras` (neither
-  drawn nor averaged); its registered `sidecar` names the per-shot table a
-  scan host writes from 1D extras beside the shot, its `shot_store` the
+  drawn nor averaged); its registered `shot_store` names the
   per-scan HDF5 a scan host writes every single-shot frame and extras to
   under the analysis tree (2D extras: the wavefront products).
 - A measure that compares against a frame names a **frame input** at
@@ -82,23 +81,22 @@ once) all compile and run v3 recipes through it. The user-facing page is
   on averaged frames: `compile_recipe` refuses it with
   `scan.average_frames_first` (the legacy per-bin override used the bin's
   mean field). Two measures do
-  both: `magspec` and `magspec_columns`. A measure whose host writes per-shot files beside the raw
-  folder declares them: `sibling_outputs=(SiblingOutput(suffix, source,
-  "png16"|"tsv", scale), ...)` (magspec's `-interp` frame × 1000 and
-  `-interpSpec` spectrum; ScanAnalysis' `core_sink` writes them). A measure
-  whose host writes per-shot images under the scan's **analysis** folder
-  declares `analysis_images=(AnalysisImage(suffix, source), ...)`: written to
+  both: `magspec` and `magspec_columns`. A measure
+  whose host writes per-shot images under the scan's analysis folder
+  declares `analysis_images=(AnalysisImage(suffix, source, scale), ...)`: written to
   `analysis/ScanNNN/<output name><suffix>/` in the raw data's format — a
   16-bit PNG per shot (`Scan{NNN}_<folder>_<shot>.png`, the analysis-output
   naming) for per-shot files, one capture stack with the source frames'
-  stamps for a stack (not yet read by `analysis_outputs`) — only when the recipe saves and never for averaged
-  bins (`aperture_beam`'s `-recon`). Per-shot tables go the same road:
-  `analysis_tables=(AnalysisTable(suffix, columns, undefined_below=...),
-  ...)`, one `Scan{NNN}_<folder>_<shot>.txt` per shot (a header, the
+  stamps for a stack (`analysis_outputs` reads either) — only when the recipe saves and never for averaged
+  bins (`aperture_beam`'s `-recon`, magspec's `-interp`, the frame × 1000). Per-shot tables go the same road:
+  `analysis_tables=(AnalysisTable(suffix, columns, undefined_below=...,
+  optional_columns=...), ...)`, whatever the recipe's `save` says, one `Scan{NNN}_<folder>_<shot>.txt` per shot (a header, the
   columns' shared axis, then the 1D extras; a phase written NaN where its
-  intensity is below a fraction of its peak), which the portal draws as a
-  trace row and a line recipe reads as `analysis:<folder>` — `frog_ptycho`'s
-  `-spectrum` and `-temporal` (TW/J), and their `-corrected` twins, which
+  intensity is below a fraction of its peak; each column headed by its
+  extra's label, else its key, and its unit), which the portal draws as a
+  trace row and a line recipe reads as `analysis:<folder>` — `frog`'s and
+  `frog_ptycho`'s `-spectrum` and `-temporal`, magspec's `-interpSpec`,
+  `magspec_columns`' `-energy_per_column`, and `frog_ptycho`'s `-corrected` twins, which
   are `optional` (written only for a measurement carrying their columns). A measure
   whose coordinates may move from shot to shot declares `per_shot_axes=True`
   (magspec: the field moves the clipped energy grid): `RunningAverage` then
@@ -273,7 +271,7 @@ a reading used it — is the recipe's `magnetic_field_column`, read per
 shot from `ShotMeta.scalars` with the spec's `magnetic_field_t` as the
 fallback. The `array` calibration is inline `values` only. The resampled image replaces the processed frame (rows as
 they were, `Energy` in MeV across; `fC/MeV` with a lanex table) and the
-`spectrum` extra is the legacy `-interpSpec` column (pC/MeV).
+`spectrum` extra is the `-interpSpec` table's column (pC/MeV).
 
 The `magspec_columns` measure (`algorithms.magspec_columns`) is the
 native-camera spectrometer: energy per column of the frame a camera row was
@@ -287,7 +285,7 @@ is recorded on its own and never folded into the camera's scale or the
 field. `p/B` per column is computed apart from the multiply by the field,
 so a live host can supply the field as a second input. The frame is kept;
 the energy, `p/B`, the column sums and the spectrum per MeV are 1D extras
-on the frame's own sensor columns (its `energy_per_column` sidecar). A row
+on the frame's own sensor columns (its `-energy_per_column` table). A row
 fitted in another frame than the recipe's (`raw_ad`, `labview_stored`) is
 refused: a LabVIEW image is mirrored and cropped against the raw sensor's.
 `raw_ad_row` rewrites a `labview_stored` row for the raw frame from a
@@ -344,7 +342,7 @@ calibration — interpolated onto `n` points of `bin_delay` rows; axes
 camera frame with no trace on it (the step's `min_peak`, `frog_quick`'s own
 test, run on the raw counts before the peak normalisation) becomes an
 all-zero grid, and the measure then gives every scalar NaN with a note and no
-lineouts, so that shot writes no sidecar and no tables. An
+lineouts, so that shot writes no tables. An
 optional fundamental spectrum (a table input, `wavelength_nm` /
 `intensity`) is imposed once per sweep. Scalars: duration, spectral width,
 G error, the best sweep, TW/J, centre wavelength, the delay asymmetry (a
@@ -352,7 +350,7 @@ floor no single pulse fits below: a per-delay gain or a tilt) and the edge
 fraction (energy in the outer tenth of the window: above ~1 % the pulse
 wraps and the G error cannot tell). Every one is blind to the time-direction
 ambiguity (`E(t)` and `conj(E(-t))` give the same trace; every order of the
-spectral phase flips). The lineouts (`retrieved_lineouts` sidecar, and the
+spectral phase flips). The lineouts (the
 `-spectrum` / `-temporal` analysis tables: spectrum and phase against
 wavelength, power in TW/J and phase against time) are put on the branch
 whose spectral phase correlates positively with a **reference**
@@ -367,7 +365,7 @@ grating model shot for shot. With no reference the branch is positive GDD:
 consistent from shot to shot, not a measurement. `direction_overlap` (0–1)
 says how decisive the choice was; within a few µm of stage0, where the
 reference is nearly flat, it falls toward 0 and the direction is a guess.
-A `frog_spectral_phase` recipe over a referenced sidecar wants
+A `frog_spectral_phase` recipe over a referenced spectrum table wants
 `sign_reference_order: null`: its default canonicalisation (fitted GDD
 positive) is a second branch rule and would undo the reference.
 `direction_referenced` (0/1) puts in the s-file whether a reference
@@ -387,8 +385,8 @@ would wrap the grid), and a **transfer table** (a `transfer` table input:
 `wavelength_nm`, `phase_rad`, optional `amplitude_ratio` with
 `transfer_spectrum`) adds the static difference to another FROG's pulse
 — a leakage FROG's shots read as the in-vacuum pulse. A correction never
-replaces the retrieved pulse: the plain scalars, lineouts, sidecar
-columns and `-spectrum` / `-temporal` tables are always the pulse as
+replaces the retrieved pulse: the plain scalars, lineouts
+and `-spectrum` / `-temporal` tables are always the pulse as
 retrieved, so a column keeps its meaning when a correction is switched
 on, and a correcting recipe (`FrogPtychoSpec.corrects`) adds the
 corrected pulse beside them — the `CORRECTED` scalars and every lineout
@@ -396,8 +394,8 @@ with a `_corrected` suffix, the `-spectrum-corrected` /
 `-temporal-corrected` tables (`AnalysisTable(optional=True)`: skipped by
 the host when the measurement has none of their columns), and dashed
 blue curves over the retrieved ones in the figure. The figure's
-retrieved trace is the `retrieved_trace` extra (2D, so never in the
-sidecar or the tables): the trace of the field as retrieved, before any
+retrieved trace is the `retrieved_trace` extra (2D, so never in
+the tables): the trace of the field as retrieved, before any
 correction, so it still checks the retrieval against the measured trace.
 `algorithms.frog_transfer.transfer` makes it from shots both FROGs
 recorded (wanted − measured, each shot's constant and linear parts

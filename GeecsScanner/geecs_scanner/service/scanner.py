@@ -61,6 +61,7 @@ from geecs_scanner.service.models import (
     InterlocksSwitchIn,
     ItemOut,
     MoveIn,
+    DeviceListOut,
     OptimizationOut,
     OptimizerConfigOut,
     SetBestIn,
@@ -173,6 +174,10 @@ class ScannerService:
         reopens the environment first when the scan's configs changed since
         and nothing runs or waits, and the preflight judges
         ``worker_configs``; default: none, the check skipped.
+    device_list : DeviceList, optional
+        Every device with its variables
+        (:class:`~geecs_scanner.service.device_list.DeviceList`); defaults to
+        the device files and the settables' own DB read.
     """
 
     def __init__(
@@ -199,6 +204,7 @@ class ScannerService:
         environment_stamp_path: Optional[Path] = None,
         scan_types: Any = None,
         gateway: Any = None,
+        device_list: Any = None,
     ) -> None:
         self.client = client
         self.resolver = resolver
@@ -213,6 +219,8 @@ class ScannerService:
         self.control_room_browser_url = control_room_browser_url.rstrip("/")
         self._preflight = preflight
         self._settables = settables
+        self._device_list = device_list
+        self._warms = False  # warm_device_list was asked for
         self._readback = readback
         self._heartbeat_path = heartbeat_path
         if shot_gates is None:
@@ -266,6 +274,33 @@ class ScannerService:
                 self.experiment, native=NativeSettables(self.resolver, self.experiment)
             )
         return self._settables
+
+    def device_list(self) -> DeviceListOut:
+        """Every device with its variables, native and LabVIEW (any picker's list)."""
+        return self._device_list_source().devices()
+
+    def _device_list_source(self) -> Any:
+        """The injected list, else the real one, built on first use."""
+        if self._device_list is None:
+            from geecs_scanner.service.device_list import DeviceList
+
+            self._device_list = DeviceList(
+                self.experiment, self.resolver, self._settables_source()
+            )
+        return self._device_list
+
+    def warm_device_list(self) -> None:
+        """Connect the device list's PVs on a daemon thread, now and after each reopen; the served scanner alone asks for it."""
+        self._warms = True
+        source = self._device_list_source()
+
+        def warm() -> None:
+            try:
+                source.warm()
+            except Exception:  # harmless: a request reads the list itself
+                logger.exception("the device list was not warmed")
+
+        threading.Thread(target=warm, name="scanner-device-list", daemon=True).start()
 
     def _readback_source(self) -> Any:
         """The injected readback, else the CA one, told the native devices' PVs by the device files."""
@@ -1194,8 +1229,10 @@ class ScannerService:
                     if not started:
                         logger.warning("queue start after the reopen refused: %s", why)
             finally:
-                self._forget_device_lists()  # before the flag clears: pages read the lists again on it
-                self._reopening.clear()
+                try:  # before the flag clears: pages read the lists again on it
+                    self._forget_device_lists()
+                finally:
+                    self._reopening.clear()
         message = "the worker environment reopened: it reads the configs repo as committed"  # fmt: skip
         return ReopenOut(
             ok=True,
@@ -1216,10 +1253,12 @@ class ScannerService:
 
     def _forget_device_lists(self) -> None:
         """Have the lists kept from the GEECS DB read again; an injected source without ``forget`` keeps none."""
-        for source in (self._settables, self._logged_variables):
+        for source in (self._settables, self._logged_variables, self._device_list):
             forget = getattr(source, "forget", None)
             if forget is not None:
                 forget()
+        if self._warms:
+            self.warm_device_list()
 
     # --------------------------------------------------------------- verbs
 

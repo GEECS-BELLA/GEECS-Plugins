@@ -7,7 +7,8 @@
 Binds 127.0.0.1 unless ``--host`` says otherwise (the API is
 unauthenticated).  ``--host`` and ``--port`` default to the environment's
 ``GEECS_ANALYSIS_WORKER_BIND`` and ``GEECS_ANALYSIS_WORKER_PORT`` (the
-service unit's ``site.env``) when those are set.  The data root is the
+service unit's ``site.env``) when those are set, and ``--tasks-at-once``
+(how many tasks run side by side) to ``GEECS_ANALYSIS_WORKER_TASKS``.  The data root is the
 client ``config.ini``'s, as for every analysis run.  The worker starts
 idle: it runs the jobs it is sent and watches a day only once asked to.
 """
@@ -50,11 +51,21 @@ def main(argv: list[str] | None = None) -> None:
         default=os.environ.get("GEECS_ANALYSIS_WORKER_PORT") or DEFAULT_PORT,
         help="HTTP port (default: GEECS_ANALYSIS_WORKER_PORT, else 8900)",
     )
+    parser.add_argument(
+        "--tasks-at-once",
+        type=int,
+        default=os.environ.get("GEECS_ANALYSIS_WORKER_TASKS") or 1,
+        help="tasks run side by side, within config.ini's [analysis] worker_cap "
+        "(default: GEECS_ANALYSIS_WORKER_TASKS, else 1: one after another)",
+    )
     parser.add_argument("--log-level", default="info")
     args = parser.parse_args(argv)
+    if args.tasks_at_once < 1:
+        parser.error(f"--tasks-at-once must be 1 or more, not {args.tasks_at_once}")
 
     # Before any figure is drawn: ScanAnalysis' analyzers draw with pyplot,
-    # and the one job thread is the only pyplot user in this process.
+    # and the one job thread is the only pyplot user in this process (a task
+    # in a process of its own selects Agg there).
     import matplotlib
 
     matplotlib.use("Agg")
@@ -70,7 +81,11 @@ def main(argv: list[str] | None = None) -> None:
     )
     if not args.configs.is_dir():
         parser.error(f"--configs {args.configs} is not a folder")
-    worker = Worker(args.configs, default_experiment=args.experiment)
+    worker = Worker(
+        args.configs,
+        default_experiment=args.experiment,
+        tasks_at_once=args.tasks_at_once,
+    )
     uvicorn.run(
         create_worker_app(worker),
         host=args.host,

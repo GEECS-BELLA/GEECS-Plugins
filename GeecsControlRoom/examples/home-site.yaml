@@ -1,0 +1,30 @@
+# One facility's home page (GEECS_CONTROL_ROOM_HOME_FILE). Every address here
+# is a placeholder. server_* addresses are read by the Control Room itself;
+# every other url is opened by the operator's browser.
+facility: LabA
+experiments:
+  # The experiment this Control Room serves: its GEECS name in lower case. Its
+  # devices, scanner, screens and links need nothing here (the registry,
+  # site.env and the experiment's home.yaml); links and screens may add to them.
+  - id: beamline
+    title: Beamline
+    # Off on purpose: counted nowhere, listed on the page with its reason.
+    dormant:
+      U_SpareStage: {why: Unplugged until the next run, review: 2030-01-31}
+  # Another experiment: its own scanner, a few devices, read from the Control Room that serves them.
+  - id: bench
+    title: Bench
+    server_scanner_url: http://127.0.0.1:8310
+    server_control_room_url: http://127.0.0.1:8700
+    control_room_url: https://geecs.example.org
+    links:
+      - {title: Scanner, url: https://geecs.example.org/bench/scanner}
+    devices: [UC_BenchCam, U_DelayBox]
+rooms:
+  - {id: timing, title: Timing, spans: true, devices: [U_DelayBox]}
+  - {id: laser-room, title: Laser room, devices: [UC_BenchCam]}
+services:
+  - {title: Data Portal, url: https://geecs.example.org/portal, server_health_url: http://127.0.0.1:8200/health}
+  - {title: Documentation, url: https://geecs-plugins.readthedocs.io}
+# The IOC status a check on this machine writes (README, "The Systems page"); leave out for no Systems page.
+server_ioc_status_file: /var/lib/geecs-ioc-status/iocs.json

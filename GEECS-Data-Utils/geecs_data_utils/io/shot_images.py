@@ -25,6 +25,7 @@ file names. A device that missed the shot is refused — **a missing shot
 never shows a neighbour's image**. A derived folder's capture stack
 (``<device>-<suffix>``) joins on the stamps of the device it is named after
 (:func:`stack_parent_device`); a derived folder of per-shot files does not.
+An analysis output's stack joins on its source camera's stamps, or not at all.
 
 Lazy per shot: nothing here lists or reads a whole scan's images; a caller
 holding a :class:`ShotPixelCache` can keep a completed scan's pixels.
@@ -212,9 +213,10 @@ def device_kind(
         an unknown device.
 
     An analysis output's name (``analysis:<folder>[/<series>]``,
-    :mod:`~geecs_data_utils.io.analysis_outputs`) is its series' per-shot
-    files: ``native`` for images, ``unrenderable`` (with the extension) for
-    anything else, such as text traces.
+    :mod:`~geecs_data_utils.io.analysis_outputs`) is its series: ``stack``
+    for a capture stack, else its per-shot files, ``native`` for images and
+    ``unrenderable`` (with the extension) for anything else, such as text
+    traces.
     """
     if analysis_outputs.is_output_name(device):
         return _output_kind(scan_folder, device)
@@ -234,6 +236,12 @@ def device_kind(
         return DeviceKind("unrenderable", device_dir, ext)
     return DeviceKind("native", device_dir, ext)
 
+
+#: Why a shot of an analysis output's stack is refused when nothing joins it.
+NO_SOURCE_STAMP = (
+    "the scan's table has no timestamp of this analysis stack's source camera "
+    "for this shot"
+)
 
 #: Seconds an analysis output's resolved series is reused: one tile's shots
 #: share one resolution, not two folder listings per shot on the share.
@@ -275,6 +283,8 @@ def _output_kind(scan_folder: Path, name: str) -> DeviceKind:
     series = _resolved_output(scan_folder, name)
     if series is None:
         return DeviceKind("missing", reason="no such analysis output in this scan")
+    if series.stack is not None:
+        return DeviceKind("stack", series.stack)
     if series.ext in DISPLAYABLE_IMAGE_EXTS:
         return DeviceKind("native", series.folder, series.ext)
     return DeviceKind("unrenderable", series.folder, series.ext)
@@ -297,6 +307,9 @@ def stack_parent_device(
     fallback: its file names have not been checked against the parent's
     stamps, and a join there would refuse frames that display today.
 
+    An analysis output's stack answers with its source camera
+    (``OutputSeries.source``), or that folder's own parent by the same rule.
+
     Parameters
     ----------
     scan_folder : Path or None
@@ -315,11 +328,12 @@ def stack_parent_device(
         The parent's name; ``None`` without a folder, for a folder that is
         itself known, with no such parent, or with no capture stack.
     """
-    if (
-        scan_folder is None
-        or Path(device).name != device
-        or analysis_outputs.is_output_name(device)
-    ):
+    if scan_folder is None:
+        return None
+    if analysis_outputs.is_output_name(device):
+        series = _resolved_output(scan_folder, device)
+        return None if series is None else series.source_camera(known)
+    if Path(device).name != device:
         return None  # not a device folder of the scan
     parent = tiled_schema.derived_folder_parent(device, known)
     if parent is None or find_stack_file(scan_folder / device) is None:
@@ -497,9 +511,11 @@ def load_shot_array(  # noqa: C901, PLR0912
         The row's device ``acq_timestamp`` (:func:`row_acq_timestamp`; the
         LabVIEW-epoch double native filenames render). Joins stacks and
         timestamp-named files exactly; without it those fall back to
-        ordinal order (orphan between-step frames can shift that join).
+        ordinal order (orphan between-step frames can shift that join),
+        except an analysis output's stack, which is refused.
     data_cache : ShotPixelCache, optional
         A per-``(scan, device)`` pixel cache. Pass ONLY for completed scans.
+        Never used for an analysis output, which a re-run replaces.
     cache_key : tuple of (str, str), optional
         The cache key; required with *data_cache*.
     file_shot : int, optional
@@ -512,7 +528,8 @@ def load_shot_array(  # noqa: C901, PLR0912
         The decoded pixels, or the tiered refusal (vendor path / missing
         reason).
     """
-    caching = data_cache is not None and cache_key is not None
+    output = analysis_outputs.is_output_name(device)
+    caching = data_cache is not None and cache_key is not None and not output
     if caching and shot >= 1:
         # Fast paths: a cached entry was created after full validation,
         # so a hit serves with zero filesystem access.
@@ -531,6 +548,9 @@ def load_shot_array(  # noqa: C901, PLR0912
 
     if kind.kind == "stack":
         stack = kind.path
+        if output and acq_timestamp is None:
+            # It lacks the shots its analysis failed on: position says nothing.
+            return ShotArray(kind="missing", path=stack, reason=NO_SOURCE_STAMP)
         try:
             if caching:
                 # Eager within-scan load: the whole frames array in one
@@ -558,7 +578,9 @@ def load_shot_array(  # noqa: C901, PLR0912
                 _, frame = joined
             else:
                 frame = read_shot(stack, shot - 1)
-            return ShotArray(kind="stack", array=frame, path=stack)
+            return ShotArray(
+                kind="stack", array=frame, path=stack, cacheable=not output
+            )
         # KeyError/TypeError: a malformed-but-schema-valid stack (missing
         # or mistyped /acq_timestamp) — a refusal, never a crash.
         except (IndexError, KeyError, OSError, TypeError, ValueError) as exc:
@@ -668,7 +690,7 @@ def _output_shot_file(
     path = output_shot_file(scan_folder, name, shot, file_shot)
     if path is None:
         return None, False, "no such analysis output in this scan"
-    if path.is_file():
+    if analysis_outputs.is_output_file(path):
         return path, False, ""
     return path, False, "file not found"
 

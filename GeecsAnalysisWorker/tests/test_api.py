@@ -142,6 +142,7 @@ class TestCommand:
         monkeypatch.setattr(uvicorn, "run", run)
         monkeypatch.delenv("GEECS_ANALYSIS_WORKER_BIND", raising=False)
         monkeypatch.delenv("GEECS_ANALYSIS_WORKER_PORT", raising=False)
+        monkeypatch.delenv("GEECS_ANALYSIS_WORKER_TASKS", raising=False)
         (tmp_path / "configs").mkdir()
 
         def serve(*extra: str) -> dict:
@@ -171,6 +172,22 @@ class TestCommand:
         monkeypatch.setenv("GEECS_ANALYSIS_WORKER_PORT", "")
         seen = served()
         assert (seen["host"], seen["port"]) == ("127.0.0.1", 8900)
+
+    def test_tasks_at_once_is_one_unless_the_site_or_a_flag_says(
+        self, served, monkeypatch, capsys
+    ):
+        def tasks(*extra: str) -> int:
+            return (
+                TestClient(served(*extra)["app"]).get("/health").json()["tasks_at_once"]
+            )
+
+        assert tasks() == 1
+        monkeypatch.setenv("GEECS_ANALYSIS_WORKER_TASKS", "4")
+        assert tasks() == 4
+        assert tasks("--tasks-at-once", "2") == 2
+        with pytest.raises(SystemExit):
+            served("--tasks-at-once", "0")
+        assert "must be 1 or more" in capsys.readouterr().err
 
     def test_the_command_has_no_watch_flag(self, served, capsys):
         """A watch is an operator's request over HTTP, never a start-up option."""
@@ -249,10 +266,14 @@ class TestShutdown:
             gate.set()
 
     def test_the_default_wait_sits_under_the_units_stop_timeout(self):
+        from scan_analysis.worker.processes import END_SECONDS
+
         from geecs_analysis_worker.app import STOP_SECONDS
 
         unit = Path(__file__).parent.parent / "deploy/geecs-analysis-worker.service"
         (line,) = [
             x for x in unit.read_text().splitlines() if x.startswith("TimeoutStopSec=")
         ]
-        assert STOP_SECONDS < float(line.split("=")[1])
+        assert STOP_SECONDS + 2 * END_SECONDS < float(line.split("=")[1])
+        # systemd's default would SIGTERM the tasks' processes with the worker
+        assert "KillMode=mixed" in unit.read_text().splitlines()

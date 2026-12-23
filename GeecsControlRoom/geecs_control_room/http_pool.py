@@ -6,7 +6,7 @@ task cancelled): never connected, never idle, owned by no request, never
 removed. Each orphan holds a slot and no socket; at the pool's limit every
 request fails ``PoolTimeout`` until a restart (#1571; encode/httpcore#1093,
 open). A shorter pool timeout does not prevent it. Every client the Control
-Room builds (the module's, Vole's, the camera frames', the scanner's) reads
+Room builds (the module's, Vole's, the camera frames', the home's) reads
 through :func:`reclaiming_transport`.
 """
 
