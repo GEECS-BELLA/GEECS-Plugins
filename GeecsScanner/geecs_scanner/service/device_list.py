@@ -9,7 +9,8 @@ A variable's name is what a setup stores. The spellings are GEECS-Schemas'
 grammar run forward and kept only where ``step_role`` reads them back as the
 same role and axis, so this list and the module that writes a setup cannot
 disagree. What a write may name is ``writable_roles``, the module's own rule;
-its readback PV is :func:`.native_readback.readback_pv`, the readback route's.
+its readback PV is :func:`.native_readback.readback_pv`, the readback route's:
+none for a variable that is written only (a stop, a reset).
 
 Metadata the files and the DB do not give (a writable's units, limits or
 options) and whether each device is connected are one batched CA read per
@@ -36,14 +37,34 @@ from geecs_scanner.service.settables import CachedDbRead, DbSettables
 #: What each PV of the live read fills in, given its reading (``None``: no answer).
 _Asks = list[tuple[str, Callable[[Any], None]]]
 
+#: EPICS alarm status of a record that was never processed.
+_UDF = 17
+
+
+class _Sources:
+    """What the sources answered: why a part is missing, and whether each was ever read."""
+
+    def __init__(self) -> None:
+        self.details: list[str] = []
+        self.complete = True
+
+    def take(self, value: Any, why: str) -> Any:  # Any: the source's document or rows
+        """*value*, noting *why* it is not read now; ``None`` with a reason was never read."""
+        if why:
+            self.details.append(why)
+            self.complete = self.complete and value is not None
+        return value
+
 
 def _hazard(
-    policy: Any,  # Any: OperatorPolicy
+    policy: Any,  # Any: OperatorPolicy, None: never read
     device: str,
     family: Optional[str],
     role: str,
 ) -> bool:
-    """Whether the policy asks the confirm for *role*; with the family unknown, whether it does for any family."""
+    """Whether the policy asks the confirm for *role*; with the family unknown, whether it does for any family; with no policy, always."""
+    if policy is None:
+        return True
     unknown = [f for rule in policy.hazards for f in rule.families] or [""]
     families = unknown if family is None else [family]
     return any(policy.hazardous(device, f, role) for f in families)
@@ -94,10 +115,11 @@ def _needs_live(out: DeviceVariableOut, role: Any) -> bool:
 
 
 def _connected(out: DeviceOut, *, state: bool) -> Callable[[Any], None]:
-    """Judge *out* by a reading: marked INVALID is disconnected, and so is a connection *state* that reads 0."""
+    """Judge *out* by a reading: marked INVALID is disconnected, and so is a connection *state* that reads 0; another record never processed says nothing."""
 
     def judge(reading: Any) -> None:
-        if reading is not None:
+        undefined = not_live(reading) and getattr(reading, "status", 0) == _UDF
+        if reading is not None and (state or not undefined):
             out.connected = not not_live(reading) and (not state or bool(int(reading)))
 
     return judge
@@ -153,44 +175,46 @@ class DeviceList:
         from geecs_core.pv_naming import normalize_component
         from geecs_schemas import OperatorPolicy
 
-        policy, why = self._files.document("resolve_operator_policy", "operator policy")
-        policy = policy or OperatorPolicy()
-        details = [why] if why else []
+        sources = _Sources()
+        details = sources.details
+        policy = sources.take(
+            *self._files.document("resolve_operator_policy", "operator policy")
+        )
+        if policy is None and sources.complete:  # this resolver has none
+            policy = OperatorPolicy()
         asks: _Asks = []
-        native, named = self._native(policy, asks, details)
-        rows, why = self._roster.db_rows()
-        details += [why] if why else []
+        native, named = self._native(policy, asks, sources)
+        rows = sources.take(*self._roster.db_rows())
         owned = {normalize_component(name) for name in named}
         both = sorted(d for d in rows or () if normalize_component(d) in owned)
         if both:
             details.append(f"in the GEECS DB too, taken as native: {', '.join(both)}")
         mine = {d: r for d, r in (rows or {}).items() if d not in both}
-        found = native + (self._gateway(mine, policy, asks, details) if mine else [])
+        found = native + (self._gateway(mine, policy, asks, sources) if mine else [])
         pvs = list(dict.fromkeys(pv for pv, _ in asks))
         answers = dict(zip(pvs, self._read_ctrl(pvs))) if pvs else {}
         for pv, take in asks:
             take(answers.get(pv))
         found.sort(key=lambda d: d.name.casefold())
-        return DeviceListOut(devices=found, detail="; ".join(details))
+        return DeviceListOut(devices=found, complete=sources.complete, detail="; ".join(details))  # fmt: skip
 
     # ------------------------------------------------------- native devices
 
     def _native(
-        self, policy: Any, asks: _Asks, details: list[str]
+        self, policy: Any, asks: _Asks, sources: _Sources
     ) -> tuple[list[DeviceOut], list[str]]:
         """The devices of the two files, and every name in them; one that does not resolve is left out, saying why."""
         from geecs_schemas import NativeDevices, PanelDevices
 
-        native, panel, why = self._files.read()
-        details += why
-        native, panel = native or NativeDevices(), panel or PanelDevices()
+        native = sources.take(*self._files.native()) or NativeDevices()
+        panel = sources.take(*self._files.panel()) or PanelDevices()
         names = list(dict.fromkeys([*native.devices, *panel.devices]))
         out = []
         for name in names:
             try:
                 out.append(self._native_device(name, native, panel, policy, asks))
             except KeyError as exc:  # the files disagree, or give no axes
-                details.append(str(exc.args[0]))
+                sources.details.append(str(exc.args[0]))
         return out, names
 
     def _native_device(
@@ -219,13 +243,15 @@ class DeviceList:
         out = DeviceOut(name=name, source="native", family=family.template, description=words.description)  # fmt: skip
         for axis, role in role_places(listed, axes):
             spellings = _spellings(role, axis, listed, axes)
+            if role.type in ("array", "image") or not spellings:
+                continue
+            write = role.name in writable
+            read: Optional[str] = None
             try:
                 read = readback_pv(prefix, axis, role, roles, axes)
             except NoReadback:
-                continue
-            if role.type == "image" or not spellings:
-                continue
-            write = role.name in writable
+                if not write:
+                    continue
             setter = set_role(role, axis, listed)
             set_as = setter.name if setter is not role and setter.name in writable else None  # fmt: skip
             # a set by the readback's name asks for a hazard on either name
@@ -251,10 +277,11 @@ class DeviceList:
             out.variables.append(var)
             if var.setpoint_pv and _needs_live(var, role):
                 asks.append((var.setpoint_pv, _fill(var, role)))
-        # its own `connected` role says it, else how its first variable reads
+        # its own `connected` role says it, else how its first readable variable reads
         state = next((v for v in out.variables if v.role == DEVICE_STATUS_VARIABLE), None)  # fmt: skip
-        if out.variables:
-            probe = (state or out.variables[0]).readback_pv
+        readable = [v.readback_pv for v in out.variables if v.readback_pv]
+        probe = state.readback_pv if state else next(iter(readable), None)
+        if probe:
             asks.append((probe, _connected(out, state=state is not None)))
         return out
 
@@ -265,25 +292,35 @@ class DeviceList:
         rows: Mapping[str, Sequence[Any]],  # Any: VariableMeta
         policy: Any,
         asks: _Asks,
-        details: list[str],
+        sources: _Sources,
     ) -> list[DeviceOut]:
-        """The CA gateway's served set of *rows*; without the DB's get-list, the settables alone."""
+        """The CA gateway's served set of *rows* and each device's ``connected``; without the DB's get-list, the settables alone."""
         from geecs_core.db.served_set import served_variables
-        from geecs_core.pv_naming import device_status_pv
+        from geecs_core.pv_naming import DEVICE_STATUS_VARIABLE, device_status_pv
 
         served, why = self._served.get()
         monitored, types = served or ({}, None)
-        if why:
-            missing = "" if served else " (families and read-only variables are missing)"  # fmt: skip
-            details.append(why + missing)
+        missing = "" if served else " (families and read-only variables are missing)"
+        sources.take(served, why and why + missing)
         out = []
         for name, variables in served_variables(rows, monitored).items():
             family = None if types is None else types.get(name)
             device = DeviceOut(name=name, source="gateway", family=family or "")
             for var in variables:
-                if var.vartype != "path":  # served as a long text
+                # a path is long text, listed for its writes alone
+                if var.settable or var.vartype != "path":
                     device.variables.append(self._served_out(name, family, var, policy))
             status = device_status_pv(self._experiment, name)
+            if all(v.name != DEVICE_STATUS_VARIABLE for v in device.variables):
+                device.variables.append(
+                    DeviceVariableOut(
+                        name=DEVICE_STATUS_VARIABLE,
+                        label=DEVICE_STATUS_VARIABLE,
+                        kind="choice",
+                        options=["Disconnected", "Connected"],
+                        readback_pv=status,
+                    )
+                )
             asks.append((status, _connected(device, state=True)))
             out.append(device)
         return out
@@ -306,7 +343,9 @@ class DeviceList:
             label=var.name,
             alias=str(var.row.get("alias") or "").strip(),
             units=str(var.row.get("units") or "").strip(),
-            kind={"choice": "choice", "string": "text"}.get(var.vartype, "number"),
+            kind={"choice": "choice", "string": "text", "path": "text"}.get(
+                var.vartype, "number"
+            ),
             options=enum_choices(var.row.get("choices")) or [] if choice else [],
             min=low,
             max=high,

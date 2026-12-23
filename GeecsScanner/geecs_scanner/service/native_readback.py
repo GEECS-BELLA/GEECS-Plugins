@@ -51,9 +51,16 @@ class DeviceFiles:
 
     def read(self) -> tuple[Any, Any, list[str]]:
         """``(NativeDevices, PanelDevices, why)``: each ``None`` until a read of it succeeds; *why* names each file not read now."""
-        native, why = self.document("resolve_native_devices", "native device registry")
-        panel, more = self.document("resolve_panel_devices", "panel devices")
+        (native, why), (panel, more) = self.native(), self.panel()
         return native, panel, [w for w in (why, more) if w]
+
+    def native(self) -> tuple[Any, str]:
+        """The ``NativeDevices``, as :meth:`document` answers."""
+        return self.document("resolve_native_devices", "native device registry")
+
+    def panel(self) -> tuple[Any, str]:
+        """The ``PanelDevices``, as :meth:`document` answers."""
+        return self.document("resolve_panel_devices", "panel devices")
 
     def document(self, verb: str, what: str) -> tuple[Any, str]:
         """The document the resolver's *verb* answers, else its last good copy (``None``: none yet), and why it was not read now."""

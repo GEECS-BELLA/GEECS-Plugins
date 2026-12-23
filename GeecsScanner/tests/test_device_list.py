@@ -14,13 +14,15 @@ from geecs_schemas import (
     Setup,
     load_families,
     set_role,
+    role_places,
     setup_hazards,
     step_role,
+    writable_roles,
 )
 from geecs_schemas.screens import device_roles
 
 from geecs_scanner.service.device_list import DeviceList
-from geecs_scanner.service.native_readback import NativeReadbacks
+from geecs_scanner.service.native_readback import NativeReadbacks, NoReadback
 from geecs_scanner.service.settables import DbSettables
 
 _NATIVE = {
@@ -50,6 +52,7 @@ _ROWS = {
         _row("DO.Ch1", "choice", choices="off,on"),
         _row("Mode", "choice", choices=",".join(f"m{i}" for i in range(17))),
         _row("Path", "path"),
+        _row("LastFile", "path", settable=False),
         _row("Trace", "1darray"),
         _row("Pressure", settable=False, units="torr", min=0, max=9),
         _row("Unserved", settable=False),
@@ -105,7 +108,7 @@ class _Db:
         self.calls.append("get")
         if self.types_error:
             raise self.types_error
-        return {"U_PLC": ["Pressure"]}
+        return {"U_PLC": ["Pressure", "LastFile"]}
 
     def get_experiment_device_types(self, experiment: str) -> dict:
         return {device: "PLC" for device in self.rows}
@@ -142,6 +145,14 @@ def _native(ca: Any = None, policy: Any = None) -> DeviceList:
     return _list(_Files(_NATIVE, _PANEL, policy), ca=ca)
 
 
+def _read_pv(readbacks: NativeReadbacks, device: str, name: str) -> str | None:
+    """The PV the readback route reads; ``None`` where it refuses."""
+    try:
+        return asyncio.run(readbacks.pv(device, name))
+    except NoReadback:
+        return None
+
+
 def _by_name(source: DeviceList) -> dict:
     return {d.name: (d, {v.name: v for v in d.variables}) for d in source.devices().devices}  # fmt: skip
 
@@ -164,8 +175,12 @@ def test_native_devices_alone() -> None:
 def test_db_devices_alone() -> None:
     ((device, variables),) = _by_name(_list(db=_Db(_ROWS))).values()
     assert (device.name, device.source, device.family) == ("U_PLC", "gateway", "PLC")
-    # an array, a long text and a variable the gateway does not serve are left out
-    assert list(variables) == ["DO.Ch1", "Mode", "Pressure", "Gain", "Offset"]
+    # an array, a read-only long text and a variable the gateway does not serve are left out
+    assert list(variables) == ["DO.Ch1", "Mode", "Path", "Pressure", "Gain", "Offset", "connected"]  # fmt: skip
+    path, state = variables["Path"], variables["connected"]
+    assert (path.kind, path.writable, path.setpoint_pv) == ("text", True, "exp:u_plc:path:SP")  # fmt: skip
+    assert (state.kind, state.options) == ("choice", ["Disconnected", "Connected"])
+    assert (state.writable, state.readback_pv) == (False, "exp:u_plc:connected")
     shutter, gain = variables["DO.Ch1"], variables["Gain"]
     assert (shutter.kind, shutter.options) == ("choice", ["off", "on"])
     assert (variables["Mode"].kind, variables["Mode"].options) == ("text", [])  # over 16 states  # fmt: skip
@@ -174,6 +189,12 @@ def test_db_devices_alone() -> None:
     assert (variables["Offset"].min, variables["Offset"].max) == (None, None)
     pressure = variables["Pressure"]
     assert not pressure.writable and pressure.setpoint_pv is None
+
+
+def test_a_db_row_named_connected_is_listed_once() -> None:
+    db = _Db({"U_PLC": [_row("connected", "choice", choices="no,yes")]})
+    ((device, _),) = _by_name(_list(db=db)).values()
+    assert [v.name for v in device.variables] == ["connected"]
 
 
 def test_the_canonical_spelling_and_the_others_of_an_axis() -> None:
@@ -204,7 +225,37 @@ def test_a_request_reads_back_at_the_role_that_says_what_the_device_did() -> Non
     assert output.setpoint_pv == "exp:u_s1h:enable_output:SP"
     assert (output.kind, output.integer, output.min, output.max) == ("number", True, 0, 1)  # fmt: skip
     assert output.hazard and not supply["current_sp"].hazard
-    assert "reset" not in supply  # a press is never read
+
+
+def test_a_press_is_listed_as_written_only() -> None:
+    reset = _by_name(_native())["U_S1H"][1]["reset"]
+    assert reset.writable and reset.readback_pv is None and reset.setpoint_pv
+    assert (reset.kind, reset.min, reset.max) == ("number", 0, 1)
+
+
+@pytest.mark.parametrize("family", sorted(load_families()))
+def test_every_writable_of_one_value_is_listed(family: str) -> None:
+    """What the device module writes is in the list, on every axis, read or not."""
+    per_axis = load_families()[family].per_axis
+    row = {"family": family, **({"axes": ["x", "y"]} if per_axis else {})}
+    files = _Files(panel={"D": row})
+    panel = files.resolve_panel_devices()
+    template, roles, axes = device_roles("D", load_families(), panel, NativeDevices())
+    allowed = writable_roles(template, panel.devices["D"])
+    ((_, variables),) = _by_name(_list(files)).values()
+    assert {(v.role, v.axis) for v in variables.values() if v.writable} == {
+        (role.name, axis)
+        for axis, role in role_places(list(roles.values()), axes)
+        if role.name in allowed and role.type not in ("array", "image")
+    }
+
+
+def test_an_axis_matches_exactly_and_a_role_ignoring_case() -> None:
+    files = _Files(_NATIVE, _PANEL)
+    _, roles, axes = device_roles("U_Velmex", load_families(), files.resolve_panel_devices(), files.resolve_native_devices())  # fmt: skip
+    listed = list(roles.values())
+    assert step_role("M1", axes=axes, roles=listed)[0] is None
+    assert step_role("m1.VELO", axes=axes, roles=listed) == (roles["velo"], "m1")
 
 
 def test_what_a_write_may_name_is_the_modules_rule() -> None:
@@ -255,7 +306,7 @@ def test_every_name_means_the_same_to_the_module_and_the_readback(family: str) -
         for name in [v.name, *v.spellings]:
             role, axis = step_role(name, axes=places, roles=list(roles.values()))
             assert (role.name, axis) == (v.role, v.axis)
-            assert asyncio.run(readbacks.pv("D", name)) == v.readback_pv
+            assert _read_pv(readbacks, "D", name) == v.readback_pv
 
 
 def test_registry_devices_read_back_as_the_readback_route_says() -> None:
@@ -264,7 +315,7 @@ def test_registry_devices_read_back_as_the_readback_route_says() -> None:
     for device in _list(files).devices().devices:
         for v in device.variables:
             for name in [v.name, *v.spellings]:
-                assert asyncio.run(readbacks.pv(device.name, name)) == v.readback_pv
+                assert _read_pv(readbacks, device.name, name) == v.readback_pv
 
 
 def test_the_hazards_are_the_ones_a_setup_asks_about() -> None:
@@ -327,6 +378,35 @@ def test_unreadable_files_leave_the_db_devices() -> None:
     assert [d.name for d in out.devices] == ["U_PLC"]
     for what in ("native device registry", "panel devices", "operator policy"):
         assert f"{what}: not mounted" in out.detail
+    assert not out.complete
+
+
+@pytest.mark.parametrize("source", ["native", "panel", "policy", "rows", "types"])
+def test_the_list_is_complete_once_each_source_was_read(source: str) -> None:
+    """A source never read says so; its last good copy counts as read."""
+    files, db = _Files(_NATIVE, _PANEL), _Db(_ROWS)
+    kept = _list(files, db)
+    assert kept.devices().complete
+    if source in ("rows", "types"):
+        setattr(db, {"rows": "error", "types": "types_error"}[source], OSError("gone"))
+    else:
+        setattr(files, source, OSError("gone"))
+    kept.forget()
+    for source_list, complete in ((kept, True), (_list(files, db), False)):
+        out = source_list.devices()
+        assert out.complete is complete and "gone" in out.detail
+
+
+def test_a_policy_never_read_makes_every_write_a_hazard() -> None:
+    files = _Files(_NATIVE, _PANEL, OSError("gone"))
+    source = _list(files, _Db(_ROWS))
+    for device in source.devices().devices:
+        for v in device.variables:
+            assert v.hazard == (v.writable or v.set_as is not None), v.name
+    files.policy = {}
+    assert not _by_name(source)["U_PLC"][1]["Gain"].hazard
+    files.policy = OSError("gone")  # the last good copy judges
+    assert not _by_name(source)["U_PLC"][1]["Gain"].hazard
 
 
 def test_a_file_that_stops_reading_keeps_its_last_good_copy() -> None:
@@ -388,6 +468,17 @@ def test_connected_is_true_false_or_not_known() -> None:
     }
 
 
+def test_a_record_never_processed_says_nothing_of_the_connection() -> None:
+    undefined = _reading(0.0, severity=3, status=17)
+    pvs = ("exp:u_s1h:current", "exp:daq:Connected", "exp:u_plc:connected")
+    panel = {**_PANEL, "DAQ": {"family": "niusb_621x"}}
+    ca = _Ca(**dict.fromkeys(pvs, undefined))
+    out = _list(_Files(_NATIVE, panel), _Db(_ROWS), ca).devices()
+    states = {d.name: d.connected for d in out.devices}
+    assert states["U_S1H"] is None
+    assert states["DAQ"] is False and states["U_PLC"] is False
+
+
 def test_the_settables_and_the_list_share_one_read_of_the_db_rows(service) -> None:
     db = _Db(_ROWS)
     roster = DbSettables("Exp", db=db)
@@ -415,7 +506,7 @@ def test_the_demo_route_lists_each_kind(client) -> None:
     out = r.json()
     devices = {d["name"]: d for d in out["devices"]}
     names = {d: {v["name"]: v for v in devices[d]["variables"]} for d in devices}
-    assert out["detail"] == ""
+    assert out["detail"] == "" and out["complete"] is True
     axis, jet = names["U_Stage"]["m1"], names["U_HP_Daq"]
     assert (axis["alias"], axis["spellings"]) == ("Jet_Z (mm)", ["m1.val"])
     assert (jet["Jet pressure"]["min"], jet["Jet pressure"]["max"]) == (0, 100)

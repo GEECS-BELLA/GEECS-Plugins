@@ -142,7 +142,10 @@ deploy/           the unit template + DEPLOYMENT.md
   the setpoint a set by a readback's name writes (`set_as`) `set_role`,
   what is writable `writable_roles` and the served set's `vartype` and
   `limits` (Canopy's module calls the same), the readback PV
-  `native_readback.readback_pv` (the readback route's). `/api/devices` is
+  `native_readback.readback_pv` (the readback route's; null for a variable
+  that is written only). The list holds everything Canopy's module accepts
+  for a setup step. While `complete` is false a source was never read, so a
+  name that is missing is not yet wrong. `/api/devices` is
   another answer: the manager's bare names.
 - **Idle-only items.** A move (`mv`) and the two
   calibration plans are queue items that run by themselves the moment they

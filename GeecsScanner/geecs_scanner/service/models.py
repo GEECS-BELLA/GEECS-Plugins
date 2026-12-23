@@ -591,10 +591,12 @@ class SettablesOut(BaseModel):
 class DeviceVariableOut(BaseModel):
     """One variable of a device, as a setup or a picker names it."""
 
-    name: str = Field(description="What a setup stores, in its one canonical spelling")
+    name: str = Field(
+        description="What a setup stores, in its one canonical spelling; where another variable's set_as is this name (current for current_sp), that variable's name is the spelling both a screen button and a queued apply_setup take"
+    )
     spellings: list[str] = Field(
         default_factory=list,
-        description="The other names of the same variable (m1.val for m1); every name matches ignoring case",
+        description="The other names of the same variable (m1.val for m1); a step's axis matches exactly (M1 is no m1), the rest of its name ignoring case",
     )
     axis: Optional[str] = Field(default=None, description="The axis it is on, if any")
     role: Optional[str] = Field(default=None, description="Native only: its role")
@@ -614,10 +616,16 @@ class DeviceVariableOut(BaseModel):
     )
     set_as: Optional[str] = Field(
         default=None,
-        description="On a settable's readback: the variable a set naming it writes (current: current_sp)",
+        description="On a settable's readback: the variable a set naming it writes (current: current_sp); for such a set, the name both executors of a setup take",
     )
-    hazard: bool = Field(default=False, description="A write asks the hazard confirm")
-    readback_pv: str
+    hazard: bool = Field(
+        default=False,
+        description="A write asks the hazard confirm; true for every writable while the operator policy has never been read",
+    )
+    readback_pv: Optional[str] = Field(
+        default=None,
+        description="null: written only (a stop, a reset), so no check can name it",
+    )
     setpoint_pv: Optional[str] = None
 
 
@@ -636,6 +644,9 @@ class DeviceListOut(BaseModel):
     """Every device of the experiment with its variables, by name."""
 
     devices: list[DeviceOut] = Field(default_factory=list)
+    complete: bool = Field(
+        description="false while a source (a device file, the operator policy, the GEECS DB) has never been read, so an unknown name proves nothing; a last good copy counts as read"
+    )
     detail: str = Field(default="", description="Why a part is missing, when one is")
 
 
