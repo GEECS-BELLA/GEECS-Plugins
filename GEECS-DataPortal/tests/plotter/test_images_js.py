@@ -260,7 +260,6 @@ def test_a_row_waiting_for_its_levels_holds_no_previous_image(tmp_path: Path) ->
         "",
         _SEND
         + r"""
-els["big-image"].onload?.();
 assert.deepEqual(await send(), ["/plot/api/images/tile.png?index=0&cmap=gray&bar=true"]);
 tiles[1].img.getAttribute = () => "";
 tiles[1]._on.click();
@@ -282,7 +281,6 @@ def test_a_row_without_its_image_is_a_named_band(tmp_path: Path) -> None:
 const texts = [];
 const ctx = {fillRect() {}, drawImage() {}, fillText(text) { texts.push(text); }};
 document.createElement = () => ({getContext: () => ctx, toDataURL: () => "data:png"});
-els["big-image"].onload?.();
 els["big-image@2"].onerror();
 assert.equal(await send(), "data:png");
 assert.deepEqual(texts, ["tile 0", "UC_Cam", "UC_Cam2", "no image"]);

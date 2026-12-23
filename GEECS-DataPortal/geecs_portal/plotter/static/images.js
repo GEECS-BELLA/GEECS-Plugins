@@ -133,9 +133,9 @@
     row.note.textContent = processed
       ? `${row.processing.value}, previewed: the whole frame on its own levels.`
       : mode === "bins" ? "The bin's average, as its tile draws it." : "";
-    const done = () => { if (row.loading === turn) row.loading = null; };
-    row.image.onload = done;
-    row.image.onerror = async () => { done(); if (current === i) row.note.textContent = await why(src); };
+    // The send decodes this address afresh, so the row waits for nothing once it is known.
+    row.loading = null;
+    row.image.onerror = async () => { if (current === i) row.note.textContent = await why(src); };
     row.image.src = src;
   }
   function drawFigure(row, figure) {
