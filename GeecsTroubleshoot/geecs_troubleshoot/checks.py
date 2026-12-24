@@ -166,6 +166,9 @@ async def device_message(ctx: Context) -> list[Finding]:
         parts.append(f"The last it said of an error, which may have passed: {'; '.join(words)}")  # fmt: skip
     if not parts and None in on + last:
         raise Unread("some of its own error and fault values cannot be read now")
+    if not bits and None in on:
+        parts.insert(0, "Its fault values cannot be read now")
+        return [Finding(check="device_message", state="unknown", text=". ".join(parts))]
     bad = bits or (words and body.get("state") in FAULTS)
     return [Finding(check="device_message", state="problem" if bad else "ok", text=". ".join(parts) or "It reports no error or fault of its own")]  # fmt: skip
 
@@ -335,14 +338,24 @@ def _repeats(x: Answer, seen: dt.datetime) -> bool:
     return len(x["minutes"]) >= REPEATS and seen - _when(x["minutes"][-REPEATS] + ":00") < LOG_NOW  # fmt: skip
 
 
-def _shared(ctx: Context, logs: dict[str, Answer], own: str) -> tuple[Counter[str], Counter[str]]:  # fmt: skip
+def _unready(entry: Answer, seen: dt.datetime) -> bool:
+    """Whether an IOC has had time to start and has not said that it did; a program that never says it begins is no IOC."""
+    if not (began := entry["began"]):
+        return False
+    # restarted, it may hang before it says that it begins
+    since = max(_when(began), _when(entry["started"]))
+    ready = entry["ready"]
+    return seen - since > STARTING and (not ready or _when(ready) < since)
+
+
+def _shared(ctx: Context, logs: dict[str, Answer], own: Answer) -> tuple[Counter[str], Counter[str]]:  # fmt: skip
     """How many other IOCs' logs have each kind of line, and how many repeat it now."""
     have: Counter[str] = Counter()
     repeat: Counter[str] = Counter()
     for body in logs.values():
         for service, e in body["services"].items():
             seen = dt.datetime.fromisoformat(e["seen"])
-            if service == own or ctx.now - seen > LOG_OLD:
+            if e is own or ctx.now - seen > LOG_OLD:
                 continue
             have.update({_kind(service, x["text"]) for x in e["errors"]})
             repeat.update({_kind(service, x["text"]) for x in e["errors"] if _repeats(x, seen)})  # fmt: skip
@@ -384,7 +397,7 @@ def _log(ctx: Context, logs: dict[str, Answer], where: Optional[str], own: str) 
     seen = dt.datetime.fromisoformat(entry["seen"])
     if ctx.now - seen > LOG_OLD:
         raise Unread(f"the IOC's log was last read {ago(seen, ctx.now)} ago")
-    have, repeat = _shared(ctx, logs, own)
+    have, repeat = _shared(ctx, logs, entry)
 
     def told(e: Answer) -> list[tuple[Answer, int]]:
         rows = [(x, repeat[_kind(own, x["text"])]) for x in e["errors"] if have[_kind(own, x["text"])] < USUAL_IN]  # fmt: skip
@@ -392,8 +405,7 @@ def _log(ctx: Context, logs: dict[str, Answer], where: Optional[str], own: str) 
 
     now = [(x, repeat[_kind(own, x["text"])]) for x in reversed(entry["errors"]) if _repeats(x, seen)]  # fmt: skip
     rows = [r for r in told(entry) if seen - _when(r[0]["last"]) < LOG_BACK]
-    began, ready = entry["began"], entry["ready"]
-    unready = bool(began) and (ready or "") < began and seen - _when(began) > STARTING
+    unready = _unready(entry, seen)
     parts = ["Its IOC has not finished starting"] if unready else []
     if now:
         parts.append(f"Its IOC's log keeps saying: {_quoted(now, ctx.now)}")

@@ -364,6 +364,14 @@ def test_an_error_text_is_a_problem_with_the_devices_state(facility, serve):
     assert texts(case)["device_message"][0] == "problem"
 
 
+def test_an_old_error_text_does_not_stand_for_an_unread_fault(facility, serve):
+    page = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
+    page |= {"family": "delay_generator", "roles": [{"role": "error_message", "label": "last error", "verdict": "live", "value": "no trigger"}, {"role": "unverified", "verdict": "unreachable", "value": None}]}  # fmt: skip
+    case = finished(client := serve(), report(client, "device", CAMERA, "error").json()["id"])  # fmt: skip
+    state, text = texts(case)["device_message"]
+    assert state == "unknown" and "cannot be read" in text and "no trigger" in text
+
+
 def test_an_error_value_that_is_not_read_is_no_message(facility, serve):
     page = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
     page["family"] = "delay_generator"
@@ -440,6 +448,7 @@ USUAL = log(text="lab:lab_cam1:HDF1 write error 7")
     ({"errors": [], "ready": None}, "problem", "has not finished starting"),
     ({"errors": [], "ready": None, "began": None}, "ok", "repeats no error now"),
     ({"errors": [log(3, 1, minutes=[stamp(7000)[:16], stamp(3000)[:16], stamp(1)[:16]])]}, "ok", "has said"),
+    ({"errors": [], "started": stamp(60)}, "problem", "has not finished starting"),
     ({"errors": [], "ready": stamp(800)}, "problem", "has not finished starting"),
 ])  # fmt: skip
 def test_the_iocs_log_tells_what_other_logs_do_not(facility, serve, own, state, says):  # fmt: skip
@@ -461,6 +470,16 @@ def test_a_line_that_repeats_in_many_logs_is_still_a_problem(facility, serve):
     case = finished(client, report(client, "device", CAMERA, "error").json()["id"])
     state, text = texts(case)["ioc_log"]
     assert state == "problem" and "3 other IOCs repeat it too" in text
+
+
+def test_programs_of_one_name_on_other_hosts_are_compared(facility, serve):
+    env = logged(facility, {"errors": [log(text="unreachable: cam")]})
+    body = json.loads((facility.root / "logs/host1.json").read_text())
+    for host in ("host2", "host3", "host4"):
+        (facility.root / f"logs/{host}.json").write_text(json.dumps(body))
+    client = serve(**env)
+    case = finished(client, report(client, "ioc", "host1/lab-cam1", "down").json()["id"])  # fmt: skip
+    assert "unreachable" not in texts(case)["ioc_log"][1]
 
 
 def test_an_ioc_that_moved_is_read_where_it_is(facility, serve):
