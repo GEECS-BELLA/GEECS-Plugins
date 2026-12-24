@@ -1,7 +1,7 @@
 """The scan-folder facts, path-free: one home for what a scan folder says.
 
 Every consumer of the share — the data portal's folder catalog, the scan
-logbook, ScanAnalysis, GEECS-LogTriage — needs the same handful of facts
+logbook, ScanAnalysis — needs the same handful of facts
 about a ``scans/ScanNNN`` folder, and before this module each wrote its
 own, and they disagreed (#1061 rows 3.6/3.7/3.8):
 

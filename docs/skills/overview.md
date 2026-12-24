@@ -30,80 +30,43 @@ codified procedure itself rather than a wrapped tool.
 | `/env-doctor` | Diagnose and fix a package's Poetry environment when poetry, pytest, or an import fails for setup-shaped reasons |
 | `/lab-status` | Probe lab-network and hardware reachability with bounded timeouts before doing anything that needs them; wraps `scripts/lab_status.sh` |
 | `/fleet-status` | Observed picture of the deployed fleet — which host runs which service from which checkout, branch, commit and package version, and whether the running process matches the code on disk; wraps `scripts/fleet_status.sh` (gated on `/lab-status`) |
-| `/scan-audit` | Scan timing and cadence audit for the Bluesky path: "why was the scan slow", "did every shot land", per-shot cadence analysis of a scan folder |
-| `/triage` | Generate a structured error report from scan logs, then analyze bug candidates against the codebase and draft GitHub issues |
+| `/scan-issue` | Find out what happened with a scan: it failed, stopped, ran slowly, missed shots or lacks data; wraps `geecs-scan-report` |
 | `/get-started` | Onboard a new developer in guide mode: environment check, orientation, a small first win, with the repo's guardrails applied on the user's behalf |
 | `/package-tidy` | Tidy one package without changing behaviour: read the repo-wide cross-package duplication map, then layout moves, duplicate removal and a prose trim as reviewed PRs |
 
 `/land`, `/check`, `/env-doctor`, `/get-started`, and `/package-tidy` are
 development workflow skills — they operate on the repository itself. `/lab-status`,
-`/fleet-status`, `/scan-audit`, and `/triage` are lab operations skills —
+`/fleet-status`, and `/scan-issue` are lab operations skills —
 they operate on the experiment: the network, the deployed services, the
-hardware, and the data a scan left behind. `/triage` is the reference implementation of the CLI-backed
-pattern and is documented in depth below;
+hardware, and the data a scan left behind. `/scan-issue` is the reference implementation of the CLI-backed
+pattern and is documented below;
 [Writing a Skill](writing_a_skill.md) uses it as the template for new
 skills.
 
-### /triage — diagnose scan failures and draft bug reports
+### /scan-issue: what happened with a scan
 
-`/triage` walks one or more scan logs, groups errors into stable fingerprints, classifies each fingerprint as a bug candidate, hardware issue, config issue, or operator error (falling back to unknown when nothing matches), and then — for each bug candidate — locates the relevant source code, reasons about why the failure happens, and drafts a GitHub issue for your review before filing anything.
+Ask in plain words ("why was scan 8 slow?", "what went wrong with today's
+scans?") or type `/scan-issue`. The agent reads the scan's report, compares it
+with the scans around it, goes to the log and the code where that is not
+enough, and says what happened and what to do.
 
-**When to use it:**
-
-- A scan just aborted and you want to know whether the cause was hardware, misconfiguration, or a code bug.
-- You want a weekly sweep across a date range to find recurring patterns before they accumulate into a backlog.
-
-**Typical invocations:**
-
-```
-/triage --date 2026-05-08 --experiment HTU
-```
-
-```
-/triage --date 2026-05-08 --experiment HTU --scan 42
-```
-
-```
-/triage --date-range 2026-05-01:2026-05-08 --experiment HTU
-```
-
-```
-/triage --scan-folder /path/to/Scan037
-```
-
-**What happens:**
-
-The agent runs the underlying `geecs-log-triage` CLI twice: once as JSON (for its own analysis) and once as markdown (written as `triage.md` next to the scan data for human reference). It prints a one-paragraph summary — scans examined, total errors, count per classification — and then for each `bug_candidate` fingerprint it reads the relevant source code, writes a draft issue body with a root-cause hypothesis and a suggested fix, and shows all drafts before asking which ones to file. Fingerprints that already have an open GitHub issue are skipped automatically.
-
-Hardware issues, config issues, and operator errors appear in the summary but do not produce issues unless you ask explicitly.
-
-**Underlying CLI:**
-
-If you want the triage report without the agent layer:
+The report is a command of its own, with no agent. The data share must be
+mounted:
 
 ```bash
-cd GEECS-LogTriage
-poetry run geecs-log-triage --date 2026-05-08 --experiment HTU
-# writes triage.md next to the scan data
-
-poetry run geecs-log-triage --date 2026-05-08 --experiment HTU --format json
-# emits TriageReport JSON to stdout
-
-poetry run geecs-log-triage --scan-folder /path/to/Scan037
-# single-scan mode; prints markdown to stdout
+cd GEECS-Data-Utils
+poetry run geecs-scan-report --date 2026-12-08 --scan 8   # one scan
+poetry run geecs-scan-report --date 2026-12-08            # a line for each scan of the day
+poetry run geecs-scan-report /path/to/scans/Scan008       # by folder
 ```
 
-The `TriageReport` JSON can be piped into any downstream tool — a notebook, a dashboard, another script — without involving the agent at all.
+It gives how the scan ended, the shots taken, the time
+between fires by what it waited for, the last device to deliver, the devices
+that missed shots, and the log's warnings and errors grouped. `--json` prints
+the same for a program.
 
 ## Installation
 
 The skill files ship with the repository under `.claude/skills/`. If Claude Code is configured to read project-level skills (the default when you open the monorepo root), every skill above is available immediately after cloning. No extra installation step is needed for the slash commands themselves.
 
-The CLI underlying `/triage` requires a one-time setup:
-
-```bash
-cd GEECS-LogTriage
-poetry install
-```
-
-Run this once from the monorepo root. After that, the agent and the CLI both work from the same poetry environment.
+`geecs-scan-report` comes with GEECS-Data-Utils: run `poetry install` there once.

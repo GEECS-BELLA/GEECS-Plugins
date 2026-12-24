@@ -395,4 +395,4 @@ The column contract is [`GeecsBluesky/EVENT_SCHEMA.md`](https://github.com/GEECS
   the queue is idle.
 - **The scan folder is missing data** — start at the scan's `scan.log`
   (the **Current** tail, or the file in the scan folder) and the repository's
-  `/triage` skill.
+  `/scan-issue` skill.

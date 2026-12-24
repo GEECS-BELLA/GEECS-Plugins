@@ -12,7 +12,7 @@ rules and the deep architectural context; they are the canonical
 instructions for AI-assisted development, loaded automatically when you
 work with Claude/Codex, and the root `CLAUDE.md` imports this page so the
 norms load with them. Repo-checked skills under `.claude/skills/` (e.g.
-`/land`, `/check`, `/triage`, `/scan-audit`, `/env-doctor`,
+`/land`, `/check`, `/scan-issue`, `/env-doctor`,
 `/get-started`, `/lab-status`, `/fleet-status`, `/package-tidy`) encode
 the recurring workflows. New to the repo entirely? Start with
 [Getting started](docs/tutorials/getting_started.md) (published on the
@@ -364,7 +364,7 @@ Style: NumPy docstrings, type hints on public functions, Pydantic v2
 `scripts/check.sh` mirrors it locally): the **root** leg (repo-level
 `tests/` and the root-env packages: GEECS-Analysis, ScanAnalysis,
 GEECS-Data-Utils, GEECS-Schemas) and one leg per own-env package — the
-list is `OWN_ENV_PKGS` in `ci_select.py`, GEECS-LogTriage included;
+list is `OWN_ENV_PKGS` in `ci_select.py`;
 LogMaker4GoogleDocs has no suite. A master push and a weekly run take the
 whole matrix. The other workflows: `doc-audit.yml` (`scripts/doc_audit.py
 --strict` and the quality ratchet, whole tree), `docs.yml` (`mkdocs build

@@ -75,7 +75,6 @@ OWN_ENV_PKGS = (
     "GeecsAnalysisWorker",
     "GeecsArchiver",
     "GEECS-DataPortal",
-    "GEECS-LogTriage",
     "GEECS-MCP",
     "GeecsBluesky",
     "GeecsCAGateway",

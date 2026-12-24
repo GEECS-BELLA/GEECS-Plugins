@@ -48,7 +48,6 @@ diagnose the package the current task is about.
    | `GeecsBluesky` | `poetry install --extras "ca tiled qserver qs-client optimize"` |
    | `GeecsCAGateway` | `poetry install` (path-deps geecs-core) |
    | `GEECS-Core` | `poetry install` (self-contained) |
-   | `GEECS-LogTriage` | `poetry install` |
    | `GEECS-DataPortal` | `poetry install --with dev,contract --extras "analysis render"` |
    | `GeecsControlRoom` | `poetry install --with dev,contract` |
    | `GeecsScanner` | `poetry install --with dev,contract` |

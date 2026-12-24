@@ -54,7 +54,6 @@ Runbook column is the runbook index, with `docs/platform/site_profile.md`
 | `ScanAnalysis/` | analysis | Post-scan analysis over a scan folder: task queue, `CoreScanAnalyzer`, products, the analysis worker's job runner (`scan_analysis.worker`). No web code |
 | `GeecsAnalysisWorker/` | analysis | HTTP service (`scan-analysis-worker`, :8900) over ScanAnalysis' job runner: a day's analysis for the portal's day page. Starts idle; nothing imports it |
 | `GeecsLiveAnalysis/` | analysis | Runs a GEECS-Analysis recipe on every frame of a device's PVA stream and serves the results as PVs (`geecs-live-analysis <instance.yaml>`). Contract: `PV_CONTRACT.md` |
-| `GEECS-LogTriage/` | analysis | Deterministic scan-log error triage into a `TriageReport`; the `/triage` skill's engine |
 | `GEECS-DataPortal/` | application | Scan browser (`geecs-data-portal`, :8200): day → scan → metadata, plots (`/plot`), images; read-only except explicit analysis runs, the logbook send and plot settings |
 | `GeecsLogbook/` | application | The logbook (`geecs-logbook`, :8400): a scans book over scan folders and an ops book; a day is a query, not a document. Successor to LogMaker4GoogleDocs |
 | `GeecsConfigurator/` | application | The one editor for configs-repo documents (`geecs-configurator`, :8800): drawn from the schema, validated, saved by tier through a GitHub App; imported by nothing |
@@ -133,8 +132,8 @@ restated here.
 Recurring workflows are encoded as repo-checked skills under
 `.claude/skills/<name>/SKILL.md`: `/get-started` (newcomer onboarding),
 `/land` (the PR ritual), `/check`
-(lint + tests the way CI runs them, via `scripts/check.sh`), `/triage`
-(scan-log error triage), `/scan-audit` (scan timing/cadence analysis),
+(lint + tests the way CI runs them, via `scripts/check.sh`), `/scan-issue`
+(what happened with a scan: failed, stopped, slow, data missing),
 `/env-doctor` (per-package Poetry env fixups), `/lab-status` (bounded
 reachability probes), `/fleet-status` (observed deployed-fleet picture:
 host → service → checkout/branch/commit/version), `/package-tidy` (tidy
@@ -288,8 +287,6 @@ GEECS-Interlocks     →  GEECS-Core (client.GeecsDevice for the device
                         on the gate port (GeecsBluesky reads the same
                         geecs_core.shot_gate frame; neither imports the
                         other)
-GEECS-LogTriage      →  GEECS-Data-Utils (ScanPaths and the scan_log_loader
-                        it fingerprints) — the /triage skill's engine
 GeecsPvaGateway      →  GEECS-Core (transport, DB, pv_naming, the DB
                         variable-type rule), GEECS-Data-Utils (IMAQ decode)
                         — the distributed PVA image server on the camera
@@ -568,7 +565,7 @@ Every package has a `CHANGELOG.md` following
 `GEECS-Analysis/`, `GEECS-Data-Utils/`, `ScanAnalysis/`,
 `LogMaker4GoogleDocs/`, `GeecsBluesky/`, `GEECS-Core/`, `GeecsCAGateway/`,
 `GeecsPvaGateway/`, `GEECS-Schemas/`, `GEECS-MCP/`, `GEECS-DataPortal/`,
-`GEECS-Interlocks/`, `GEECS-LogTriage/`, `GeecsLogbook/`, `GeecsWebTheme/`, `GeecsScanner/`,
+`GEECS-Interlocks/`, `GeecsLogbook/`, `GeecsWebTheme/`, `GeecsScanner/`,
 `GeecsArchiver/`, `GeecsCanopy/`, `GeecsControlRoom/`, `GeecsConfigurator/`,
 `GeecsAnalysisWorker/`, `GeecsLiveAnalysis/`, `GeecsFrameRelay/`, `GeecsScreens/`,
 `GeecsTroubleshoot/`
