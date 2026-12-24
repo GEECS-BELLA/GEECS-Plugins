@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -160,6 +161,34 @@ def test_the_runbooks_are_brought_up_to_date_but_not_under_a_reader(service, box
     say(service, "c2")
     answered(service, "c2")
     assert not (box / "home/work/facility/NEWER.md").exists()
+
+
+def test_a_stop_during_the_copying_keeps_every_reader_out(service, box, monkeypatch):
+    """The copying goes on when its message is stopped: another conversation waits for its end."""
+    say(service)
+    answered(service)
+    began, go, over, real = threading.Event(), threading.Event(), [], investigate.copies
+
+    def slow(*words):
+        began.set()
+        go.wait(20)
+        real(*words)
+        over.append(len(runs(box)))
+
+    monkeypatch.setattr(investigate, "copies", slow)
+    say(service, "c2")
+    assert began.wait(10)
+    asked = time.monotonic()
+    assert service.post("/chats/c2/stop").json()["turns"][0]["state"] == "stopped"
+    assert time.monotonic() - asked < 5  # Stop itself does not wait
+    say(service, text="go on")
+    say(service, "c3")  # a new one waits for the same copying
+    time.sleep(0.3)
+    waited = len(runs(box))
+    go.set()
+    assert answered(service)["turns"][1]["state"] == "done"
+    assert answered(service, "c3")["turns"][0]["state"] == "done"
+    assert waited == 1 and over == [1] and len(runs(box)) == 3
 
 
 def test_stop_ends_the_session_and_what_it_started(service, box):

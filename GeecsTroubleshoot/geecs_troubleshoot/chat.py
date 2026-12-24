@@ -20,7 +20,6 @@ import re
 import signal
 import subprocess
 import sys
-import threading
 import uuid
 from collections.abc import AsyncIterator, Coroutine, Mapping
 from contextlib import asynccontextmanager, suppress
@@ -143,7 +142,8 @@ class Room:
         self._folder = setup.home / "chats"
         self._folder.mkdir(mode=0o700, exist_ok=True)
         self._live: dict[str, tuple[Chat, asyncio.Task[None]]] = {}
-        self._copying, self._copy_lock = asyncio.Lock(), threading.Lock()
+        self._copying = asyncio.Lock()
+        self._refresh: Optional[asyncio.Task[None]] = None
         self._reading = 0
         self._sent: list[tuple[str, dt.datetime]] = []
         for file in self._folder.glob("*.json"):
@@ -263,9 +263,12 @@ class Room:
         *earlier, turn = chat.turns
         # fixed words first: a name that starts with a slash is no command
         said = f"Message from {turn.who}: {turn.text}" if turn.text else ""
-        async with self._copying:  # what a session reads is not replaced under it
-            if not chat.session and not self._reading:
-                await asyncio.to_thread(self._copy)
+        if not chat.session:
+            if self._refresh is None or self._refresh.done():
+                self._refresh = asyncio.create_task(self._copy())
+            await asyncio.shield(self._refresh)  # a Stop ends the wait, not the copying
+        async with self._copying:
+            pass  # no await from here until ``_run`` counts itself a reader
         first = investigate.put_case(case, self._work)
         if chat.session:
             return said
@@ -274,10 +277,11 @@ class Room:
             known = f"You do not remember it, but this was said on this case before, and the person still sees it:\n\n{known}"  # fmt: skip
         return "\n\n".join(filter(None, (first, known, said)))
 
-    def _copy(self) -> None:
-        """Bring the repos' copies up to date."""
-        with self._copy_lock:  # a stopped message leaves its thread at work
-            self._copy_all()
+    async def _copy(self) -> None:
+        """Bring the repos' copies up to date, unless a session reads them; none begins until this is over."""
+        async with self._copying:
+            if not self._reading:
+                await asyncio.to_thread(self._copy_all)
 
     def _copy_all(self) -> None:
         for repo in self._setup.repos:
