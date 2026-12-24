@@ -29,6 +29,7 @@
     $("state").dataset.state = state;
     $("state").textContent = word;
     $("findings").replaceChildren(...c.findings.map(finding));
+    document.dispatchEvent(new CustomEvent("case", { detail: c }));
     const posted = $("posted");
     if (!done) posted.textContent = "Checking now. This can take up to half a minute.";
     else if (c.entry_id && c.entry_url) {

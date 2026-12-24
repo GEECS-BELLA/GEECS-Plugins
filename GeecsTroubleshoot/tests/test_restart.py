@@ -1,0 +1,244 @@
+"""A restart of the case's IOC, from the button to the logbook, over a helper that listens on a real socket."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import socketserver
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import pytest
+from conftest import CAMERA, LOGBOOK, PUMP, ROOM, SCANNER, finished, report
+
+from geecs_troubleshoot import desk, doctor
+from geecs_troubleshoot.reads import Reads
+
+STATUS = f"{SCANNER}/api/status"
+
+
+class Helper:
+    """The facility's helper: ``says`` holds its answers, ``asked`` what it was asked."""
+
+    def __init__(self, folder: str) -> None:
+        self.path = f"{folder}/ask.sock"
+        self.asked: list[dict] = []
+        self.says = {"check": {"result": "can", "text": "yes"}, "restart": {"result": "done", "text": "it was restarted"}}  # fmt: skip
+        self.hold = threading.Event()
+        self.hold.set()
+        outer = self
+
+        class One(socketserver.StreamRequestHandler):
+            def handle(self) -> None:
+                question = json.loads(self.rfile.readline())
+                outer.asked.append(question)
+                if question["do"] == "restart":
+                    outer.hold.wait(20)
+                if (said := outer.says[question["do"]]) is not None:
+                    self.wfile.write((said if isinstance(said, str) else json.dumps(said)).encode() + b"\n")  # fmt: skip
+
+        self.server = socketserver.ThreadingUnixStreamServer(self.path, One)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def did(self) -> list[dict]:
+        return [q for q in self.asked if q["do"] == "restart"]
+
+
+@pytest.fixture()
+def helper(monkeypatch):
+    """A helper that says yes, and no waiting after a restart."""
+    monkeypatch.setattr(desk, "AFTER_S", 0.01)
+    folder = tempfile.mkdtemp(dir="/tmp")  # a socket's path is short
+    made = Helper(folder)
+    yield made
+    made.hold.set()
+    made.server.shutdown()
+    made.server.server_close()
+    shutil.rmtree(folder)
+
+
+@pytest.fixture()
+def page(serve, helper):
+    """The service with the helper."""
+    return serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path)
+
+
+def opened(client, kind="device", name=CAMERA, problem="not-sure") -> str:
+    id = report(client, kind, name, problem).json()["id"]
+    finished(client, id)
+    return id
+
+
+def press(client, id, by="Grace"):
+    return client.post(f"/api/cases/{id}/restart", json={"by": by})
+
+
+def ended(client, id, posted=True) -> dict:
+    for _ in range(300):
+        [*_, last] = client.get(f"/api/cases/{id}").json()["restarts"]
+        if last["state"] not in ("restarting", "checking") and (last["entry_id"] or not posted):  # fmt: skip
+            return last
+        time.sleep(0.02)
+    raise AssertionError(last)
+
+
+def entries(facility) -> list[dict]:
+    from fastapi.testclient import TestClient
+
+    return TestClient(facility.logbook).get("/api/entries", params={"book": "ops", "since": "2000-01-01T00:00:00+00:00"}).json()["entries"]  # fmt: skip
+
+
+@pytest.mark.parametrize(("kind", "name"), [("device", CAMERA), ("ioc", "host1/lab-cam1")])  # fmt: skip
+def test_a_press_restarts_the_ioc_once_and_the_logbook_has_who_and_how(facility, helper, page, kind, name):  # fmt: skip
+    id = opened(page, kind, name)
+    offer = page.get(f"/api/cases/{id}/restart").json()
+    assert (offer["can"], offer["host"], offer["service"]) == (True, "host1", "lab-cam1") and CAMERA in offer["stops"]  # fmt: skip
+    assert helper.did() == []
+    assert press(page, id).status_code == 202
+    last = ended(page, id)
+    assert (last["by"], last["state"], last["text"]) == ("Grace", "done", "it was restarted")  # fmt: skip
+    assert last["after"] and {f["state"] for f in last["after"]} == {"ok"}
+    assert helper.did() == [{"do": "restart", "host": "host1", "service": "lab-cam1"}]
+    first, second = sorted(entries(facility), key=lambda e: "Restart 1" in e["body_md"])
+    assert second["author"] == "Grace" and "lab-cam1 on host1: restarted" in second["body_md"]  # fmt: skip
+    assert f"Case {id}" in first["body_md"] and f"Case {id}" not in second["body_md"]
+    assert "restart" in second["tags"] and page.get(f"/api/cases/{id}").json()["entry_id"] == first["entry_id"]  # fmt: skip
+
+
+@pytest.mark.parametrize(("status", "says"), [
+    ({"connected": True, "manager_state": "executing_queue", "re_state": "running"}, "is scanning"),
+    ({"connected": True, "manager_state": "executing_queue", "re_state": "idle"}, "is scanning"),
+    ({"connected": True, "manager_state": "idle", "re_state": "idle", "running_item_uid": "u1"}, "is scanning"),
+    ({"connected": True, "manager_state": "idle", "re_state": "paused"}, "is scanning"),
+    ({"connected": False, "manager_state": "idle"}, "not known"),
+    ({}, "not known"),
+    (None, "not known"),
+])  # fmt: skip
+def test_nothing_is_restarted_during_a_scan_or_when_nobody_can_say(facility, helper, page, status, says):  # fmt: skip
+    id = opened(page)
+    if status is None:
+        del facility.answers[STATUS]
+    else:
+        facility.answers[STATUS] = status
+    offer = page.get(f"/api/cases/{id}/restart").json()
+    assert offer["can"] is False and says in offer["why"]
+    refused = press(page, id)
+    assert refused.status_code == 409 and says in refused.json()["detail"]
+    assert helper.did() == [] and page.get(f"/api/cases/{id}").json()["restarts"] == []
+
+
+def test_what_the_host_does_not_allow_is_said_in_its_words(helper, page):
+    helper.says["check"] = {"result": "refused", "text": "lab-cam1 is not a kind"}
+    id = opened(page)
+    assert page.get(f"/api/cases/{id}/restart").json() == {"shown": True, "can": False, "why": "lab-cam1 is not a kind"}  # fmt: skip
+    assert press(page, id).status_code == 409 and helper.did() == []
+
+
+@pytest.mark.parametrize(("kind", "name"), [("device", PUMP), ("scanner", "lab"), ("ioc", "services/Scanner")])  # fmt: skip
+def test_what_has_no_ioc_offers_nothing(helper, page, kind, name):
+    id = opened(page, kind, name)
+    assert page.get(f"/api/cases/{id}/restart").json() == {"shown": False}
+    assert press(page, id).status_code == 404 and helper.asked == []
+
+
+def test_a_facility_without_the_helper_offers_nothing(serve):
+    client = serve()
+    id = opened(client)
+    assert client.get(f"/api/cases/{id}/restart").json() == {"shown": False}
+    assert press(client, id).status_code == 404
+
+
+def test_a_helper_that_is_not_there_is_said(serve):
+    client = serve(GEECS_TROUBLESHOOT_RESTART_SOCKET="/tmp/no-such.sock")
+    assert "does not answer" in client.get(f"/api/cases/{opened(client)}/restart").json()["why"]  # fmt: skip
+
+
+def test_two_presses_from_two_cases_make_one_restart(helper, page):
+    helper.hold.clear()
+    one, two = opened(page), opened(page, "ioc", "host1/lab-cam1")
+    assert press(page, one).status_code == 202
+    again = press(page, two)
+    assert again.status_code == 409 and "being restarted" in again.json()["detail"]
+    assert press(page, one).status_code == 409
+    helper.hold.set()
+    ended(page, one)
+    assert len(helper.did()) == 1
+
+
+@pytest.mark.parametrize(("said", "state"), [
+    (None, "unknown"), ("{", "unknown"), ({"result": "sure"}, "unknown"), ([1], "unknown"),
+    ({"result": "failed", "text": "no space"}, "failed"),
+])  # fmt: skip
+def test_a_restart_that_did_not_go_well_is_never_told_as_one_that_did(facility, helper, page, said, state):  # fmt: skip
+    helper.says["restart"] = said
+    id = opened(page)
+    press(page, id)
+    last = ended(page, id)
+    assert last["state"] == state and last["after"] == []
+    [post] = [e for e in entries(facility) if "Restart 1" in e["body_md"]]
+    assert ": restarted**" not in post["body_md"]
+
+
+def test_a_refusal_at_the_last_moment_is_shown_and_not_posted(facility, helper, page):
+    helper.says["restart"] = {"result": "refused", "text": "started 9 s ago"}
+    id = opened(page)
+    press(page, id)
+    assert ended(page, id, posted=False)["state"] == "refused"
+    time.sleep(0.1)
+    assert len(entries(facility)) == 1
+
+
+def test_a_fault_that_stays_is_told_after(facility, helper, page):
+    body = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
+    body["state"] = body["roles"][0]["verdict"] = "error"
+    id = opened(page)
+    press(page, id)
+    assert "problem" in {f["state"] for f in ended(page, id)["after"]}
+
+
+def test_a_silent_logbook_gets_the_restart_later_and_once(facility, helper, serve, monkeypatch):  # fmt: skip
+    monkeypatch.setattr(desk, "RETRY_S", 0.05)
+    client = serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path)
+    id = opened(client)
+    facility.logbook_down = True
+    press(client, id)
+    assert ended(client, id, posted=False)["entry_id"] is None
+    facility.logbook_down = False
+    assert ended(client, id)["entry_id"]
+    time.sleep(0.2)
+    assert len([e for e in entries(facility) if "Restart 1" in e["body_md"]]) == 1
+
+
+def test_a_restart_this_service_did_not_see_the_end_of_is_not_known(facility, helper, page, serve):  # fmt: skip
+    helper.hold.clear()
+    id = opened(page)
+    press(page, id)
+    page.__exit__(None, None, None)
+    last = ended(serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path), id)
+    assert last["state"] == "unknown" and "Troubleshoot itself" in last["text"]
+
+
+def test_a_press_needs_a_name(page):
+    id = opened(page)
+    assert press(page, id, by="  ").status_code == 422
+    assert press(page, "nope").status_code == 404
+
+
+async def test_the_survey_says_whether_the_helper_listens(facility, helper):
+    for given, word in ((helper.path, "ok"), ("/tmp/no-such.sock", "FAILED"), (None, "not set")):  # fmt: skip
+        settings = facility.settings(GEECS_TROUBLESHOOT_RESTART_SOCKET=given)
+        reads = Reads(settings, facility.transport())
+        assert [w for w, name, _ in await doctor.survey(settings, reads) if name == "Restart helper"] == [word]  # fmt: skip
+        await reads.aclose()
+
+
+def test_a_case_of_two_experiments_asks_the_scanner_of_the_one_that_has_the_ioc(facility, helper, serve):  # fmt: skip
+    folder = facility.root / "configs/scanner_configs/experiments/Two"
+    folder.mkdir()
+    client = serve(GEECS_TROUBLESHOOT_RESTART_SOCKET=helper.path, GEECS_TROUBLESHOOT_LOGBOOKS=f"Lab={LOGBOOK},Two={LOGBOOK}", GEECS_TROUBLESHOOT_SCANNERS=f"Lab={SCANNER},Two=http://scanner2.test")  # fmt: skip
+    id = opened(client)
+    assert client.get(f"/api/cases/{id}/restart").json()["can"] is True
+    assert Path(helper.path).is_socket()

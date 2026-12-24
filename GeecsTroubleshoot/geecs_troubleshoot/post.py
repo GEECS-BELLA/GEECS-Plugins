@@ -9,7 +9,7 @@ from typing import Optional
 import httpx
 from geecs_schemas.log_entry import EntryCreate
 
-from geecs_troubleshoot.models import Case
+from geecs_troubleshoot.models import Case, Restart
 from geecs_troubleshoot.paths import PROBLEMS
 from geecs_troubleshoot.settings import Experiment
 
@@ -66,6 +66,32 @@ def body(case: Case, browser_url: str = "") -> str:
     return "\n".join(lines)
 
 
+_CAME = {
+    "done": "restarted",
+    "not_ready": "restarted, not finished starting",
+    "failed": "**could not be restarted**",
+    "unknown": "**no answer: it may or may not have been restarted**",
+}
+
+
+def restart_mark(case: Case, n: int) -> str:
+    """What only the post of this restart says; ``Case <id>`` is the case's own."""
+    return f"Restart {n + 1} of case {case.id}"
+
+
+def restart_body(case: Case, n: int, browser_url: str = "") -> str:
+    """The post of the case's restart ``n``: who, what came of it, and the subject after."""
+    r = case.restarts[n]
+    lines = [f"**{plain(r.service)} on {plain(r.host)}: {_CAME[r.state]}** at {r.at.astimezone():%H:%M}, from the page", ""]  # fmt: skip
+    if r.state != "done" and r.text:
+        lines.append(f"- {plain(r.text)}")
+    lines += [f"- after: {_WORDS[f.state]}: {plain(f.text)}" for f in r.after]
+    mark = restart_mark(case, n)
+    where = f"[{mark}]({browser_url}/cases/{case.id})" if browser_url else mark
+    tags = " ".join(f"#{t}" for t in ("troubleshoot", "restart", tag(r.service)) if t)
+    return "\n".join([*lines, "", f"{tags} · {where}"])
+
+
 class Logbook:
     """A client of the logbooks: find an entry, create one. It edits and deletes nothing."""
 
@@ -91,34 +117,43 @@ class Logbook:
         except ValueError as exc:
             raise NotPosted("the logbook's answer could not be read") from exc
 
-    async def find(self, exp: Experiment, case: Case) -> Optional[str]:
-        """The id of this case's entry if an earlier try made one, deleted since or not.
+    async def find(self, exp: Experiment, mark: str, since: dt.datetime) -> Optional[str]:  # fmt: skip
+        """The id of the entry that says ``mark`` if an earlier try made one, deleted since or not.
 
         Read from the logbook's change feed, page by page to its end: its other
         listings stop at a number of entries, so what they leave out may exist.
         """
-        params = {"book": "ops", "since": (case.created_at - CLOCKS_APART).isoformat()}
+        params = {"book": "ops", "since": (since - CLOCKS_APART).isoformat()}
         while True:
             page = await self._json("GET", f"{exp.logbook_url}/api/entries", params=params)  # fmt: skip
             if not isinstance(page, dict) or not isinstance(page.get("entries"), list):
                 raise NotPosted("the logbook's answer could not be read")
             for e in page["entries"]:
-                if f"Case {case.id}" in e.get("body_md", ""):
+                if mark in e.get("body_md", ""):
                     return str(e["entry_id"])
             if not (cursor := page.get("next_cursor")):
                 return None
             params = {"book": "ops", "cursor": cursor}
 
     async def post(self, exp: Experiment, case: Case, browser_url: str = "") -> str:
-        """Create the case's entry in the operations book, once: a create whose answer was lost is found, not repeated."""
-        if found := await self.find(exp, case):
+        """Create the case's entry in the operations book, once."""
+        return await self._create(exp, case, f"Case {case.id}", case.created_at, case.reporter, body(case, browser_url))  # fmt: skip
+
+    async def post_restart(self, exp: Experiment, case: Case, n: int, browser_url: str = "") -> str:  # fmt: skip
+        """Create the entry of the case's restart ``n``, once."""
+        r: Restart = case.restarts[n]
+        return await self._create(exp, case, restart_mark(case, n), r.at, r.by, restart_body(case, n, browser_url))  # fmt: skip
+
+    async def _create(self, exp: Experiment, case: Case, mark: str, at: dt.datetime, author: str, text: str) -> str:  # fmt: skip
+        """Create the one entry that says ``mark``: a create whose answer was lost is found, not repeated."""
+        if found := await self.find(exp, mark, at):
             return found
         devices = [case.subject.name] if case.subject.kind == "device" else []
         entry = EntryCreate(
-            day=f"{case.created_at.astimezone():%Y-%m-%d}",
+            day=f"{at.astimezone():%Y-%m-%d}",
             book="ops",
-            author=case.reporter,
-            body_md=body(case, browser_url),
+            author=author,
+            body_md=text,
             template="troubleshoot",
             payload={"kind": "problem", "devices": devices},
         )

@@ -42,6 +42,30 @@ class Finding(BaseModel):
     lines: list[str] = []
 
 
+class Restart(BaseModel):
+    """One restart of the case's IOC: who pressed, what came of it, and how the subject was after."""
+
+    by: str
+    at: dt.datetime
+    host: str
+    service: str
+    #: ``unknown``: no answer came, so it may have happened. ``refused``: nothing was touched.
+    state: Literal["restarting", "checking", "done", "not_ready", "failed", "refused", "unknown"] = "restarting"  # fmt: skip
+    text: str = ""
+    after: list[Finding] = []
+    entry_id: Optional[str] = None
+
+    @property
+    def over(self) -> bool:
+        """Whether its outcome is known, or known to be lost."""
+        return self.state not in ("restarting", "checking")
+
+    @property
+    def owed(self) -> bool:
+        """Whether the logbook does not have it yet; one that touched nothing is not told there."""
+        return self.state != "refused" and self.entry_id is None
+
+
 class Case(BaseModel):
     """One report, its evidence and its post."""
 
@@ -60,3 +84,4 @@ class Case(BaseModel):
     post_problem: str = ""
     #: The logbook answered and would not take it: tried for a day; a silent logbook, until it answers.
     refused: bool = False
+    restarts: list[Restart] = []
