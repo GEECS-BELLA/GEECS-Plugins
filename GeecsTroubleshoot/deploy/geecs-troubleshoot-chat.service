@@ -1,0 +1,44 @@
+# GeecsTroubleshoot's Claude service: optional, one per box (README, "Claude on a case's page").
+#
+# Not rendered from site.env like the other units: it has an account of its own,
+# whose home holds all it needs, and install copies this file as it is. The
+# account holds the model's key and an ssh key the IOC hosts know, so nothing
+# else runs as it.
+
+[Unit]
+Description=GeecsTroubleshoot's Claude sessions (they look at anything and change nothing)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=geecs-troubleshoot-chat
+# Its home, which ssh and config.ini are read from.
+StateDirectory=geecs-troubleshoot-chat
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/geecs-troubleshoot-chat
+Environment=PATH=/var/lib/geecs-troubleshoot-chat/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=GEECS_TROUBLESHOOT_HOME=/var/lib/geecs-troubleshoot-chat/sessions
+Environment="GEECS_TROUBLESHOOT_LOOK=/var/lib/geecs-troubleshoot-chat/venv/bin/python -m geecs_mcp --read-only"
+# GEECS_TROUBLESHOOT_CHAT_PORT, _CLAUDE_URL and _REPOS: no secret.
+EnvironmentFile=/etc/geecs/site.env
+# GEECS_TROUBLESHOOT_CLAUDE_KEY alone, root's and mode 0600.
+EnvironmentFile=/etc/geecs/troubleshoot-chat.env
+WorkingDirectory=/var/lib/geecs-troubleshoot-chat
+ExecStart=/var/lib/geecs-troubleshoot-chat/venv/bin/geecs-troubleshoot chat
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+MemoryMax=4G
+TasksMax=300
+Restart=on-failure
+RestartSec=5
+# 2: a setting is missing or wrong; a restart would not change it.
+RestartPreventExitStatus=2
+TimeoutStopSec=30
+SyslogIdentifier=geecs-troubleshoot-chat
+
+[Install]
+WantedBy=multi-user.target

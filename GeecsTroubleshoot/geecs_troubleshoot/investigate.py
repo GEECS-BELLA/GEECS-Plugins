@@ -1,7 +1,7 @@
 """``geecs-troubleshoot investigate``: a Claude session on one case, that can look at anything and change nothing.
 
 It runs on a person's own machine, in their terminal, with their key: they
-talk with it. It reads this case, the facility's repos and, through the
+talk with it. (``chat`` runs the same session for a case's page.) It reads this case, the facility's repos and, through the
 read-only GEECS-MCP server, the devices, IOCs and hosts. That it changes
 nothing is not left to what it is told: it is started without any tool that
 could (``command``).
@@ -166,12 +166,13 @@ def copies(repos: tuple[Path, ...], folder: Path) -> dict[str, str]:
     return made
 
 
-def command(setup: Setup, model: str, first: str) -> list[str]:
+def command(setup: Setup, model: str, *more: str) -> list[str]:
     """Claude Code with nothing that could change anything.
 
     ``--restricted`` with ``--tools``: no shell, no edits, no other agent, and
     files below the session's folder alone; ``dontAsk``: what is not allowed
     here is refused, not offered; the one MCP server is the read-only one.
+    ``more``: the first message, or how to talk with it, never another right.
     """
     # the server has no use for the model's key, nor for asking whether it is the newest;
     # it starts in the session's folder, where a repo named as a module must not be taken for one
@@ -179,7 +180,7 @@ def command(setup: Setup, model: str, first: str) -> list[str]:
     clean = [w for name in unset for w in ("-u", name)] + ["PYTHONSAFEPATH=1", "FASTMCP_CHECK_FOR_UPDATES=off"]  # fmt: skip
     servers = {"mcpServers": {"look": {"command": "/usr/bin/env", "args": [*clean, *setup.look]}}}  # fmt: skip
     return [
-        "claude", first, "--model", model, "--append-system-prompt", TOLD,
+        "claude", *more, "--model", model, "--append-system-prompt", TOLD,
         "--restricted", "--permission-mode", "dontAsk", "--tools", TOOLS, "--allowedTools", "mcp__look",
         "--strict-mcp-config", "--mcp-config", json.dumps(servers),
     ]  # fmt: skip
@@ -200,17 +201,28 @@ def environment(setup: Setup, env: Mapping[str, str] = os.environ) -> dict[str, 
     }
 
 
+def folders(setup: Setup) -> Path:
+    """Make the session's folders, readable by this account alone; the one it works in."""
+    work = setup.home / "work"
+    for folder in (setup.home, setup.home / "claude", work):
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return work
+
+
+def put_case(case: Mapping[str, Any], work: Path) -> str:
+    """Write the case where the session reads it; the message that starts the investigation."""
+    file = work / f"case-{case['id']}.json"
+    file.write_text(json.dumps(case, indent=1, ensure_ascii=False), encoding="utf-8")
+    return f"Investigate the case in {file.name}. What is wrong, and what should be done now?"  # fmt: skip
+
+
 def run(address: str, model: str, setup: Setup, client: Optional[httpx.Client] = None) -> int:  # fmt: skip
     """Start the session on the case; its exit code."""
     if model not in MODELS:
         raise InvestigateError(f"not a model offered here: {model}; they are {', '.join(MODELS)}")  # fmt: skip
     case = fetch(address, client or web())
-    work = setup.home / "work"
-    for folder in (setup.home, setup.home / "claude", work):
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    work = folders(setup)
     made = copies(setup.repos, work)
     print("Reads " + ", ".join(f"{n} as of {d}" for n, d in made.items()) + " (git fetch brings newer ones)")  # fmt: skip
-    file = work / f"case-{case['id']}.json"
-    file.write_text(json.dumps(case, indent=1, ensure_ascii=False), encoding="utf-8")
-    first = f"Investigate the case in {file.name}. What is wrong, and what should be done now?"  # fmt: skip
+    first = put_case(case, work)
     return subprocess.run(command(setup, model, first), cwd=work, env=environment(setup)).returncode  # fmt: skip

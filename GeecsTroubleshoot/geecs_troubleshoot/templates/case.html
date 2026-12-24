@@ -8,10 +8,11 @@
     <header><span class="eyebrow" id="who"></span><span class="chip" id="state" data-state="running">checking</span></header>
     <div class="body"><h2 id="title"></h2><p class="dim" id="picked"></p><ul class="findings" id="findings"></ul><p id="posted"></p></div>
   </section>
+  {% block chat %}{% if chat %}{% include "chat.html" %}{% endif %}{% endblock %}
   {% else %}
   <div class="state" data-state="error"><div class="t">There is no case {{ id }}</div></div>
   {% endif %}
   <p><a href="{{ root }}/">Report another problem</a></p>
 </div></main>
 {% endblock %}
-{% block scripts %}{% if found %}<script src="{{ root }}/static/case.js" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{% if found %}<script src="{{ root }}/static/case.js" defer></script>{% if chat %}<script src="{{ root }}/static/chat.js" defer></script>{% endif %}{% endif %}{% endblock %}

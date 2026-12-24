@@ -147,7 +147,8 @@ def serve(facility: Facility) -> Iterator[Callable[..., TestClient]]:
 
     def start(**over: Any) -> TestClient:
         now = over.pop("now", lambda: dt.datetime.now().astimezone())
-        app = create_app(facility.settings(**over), facility.transport(), facility.logbook_transport(), now)  # fmt: skip
+        chat = over.pop("chat_transport", None)
+        app = create_app(facility.settings(**over), facility.transport(), facility.logbook_transport(), now, chat)  # fmt: skip
         client = TestClient(app)
         client.__enter__()
         open_.append(client)

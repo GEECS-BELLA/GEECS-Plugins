@@ -1,4 +1,4 @@
-"""``geecs-troubleshoot``: serve; ``check``: say what is connected; ``investigate``: a Claude session on one case."""
+"""``geecs-troubleshoot``: serve; ``check``: say what is connected; ``investigate``: a Claude session on one case; ``chat``: the service that runs one for a case's page."""
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ def main(argv: list[str] | None = None) -> None:
     looking = commands.add_parser("investigate", help="a Claude session on one case, on your own machine and key")  # fmt: skip
     looking.add_argument("case", help="the address of the case's page")
     looking.add_argument("--model", default="claude-opus-5-6")
+    commands.add_parser("chat", help="run the Claude service of the case pages, as an account of its own")  # fmt: skip
     args = parser.parse_args(argv)
     if args.command == "investigate":  # on a person's machine: no service settings
         from geecs_troubleshoot import investigate  # never loaded by the service
@@ -30,6 +31,12 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(investigate.run(args.case, args.model, investigate.Setup.from_env()))  # fmt: skip
         except investigate.InvestigateError as exc:
             sys.exit(str(exc))
+    if args.command == "chat":
+        from geecs_troubleshoot import (
+            chat,
+        )  # its own process: never loaded by the page's
+
+        sys.exit(chat.main())
     try:
         settings = Settings.from_env()
     except SettingsError as exc:

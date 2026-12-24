@@ -62,6 +62,13 @@ async def _health(reads: Reads, title: str, url: str) -> str:
     return found.text
 
 
+async def _claude(reads: Reads, url: str) -> str:
+    if not url:
+        raise NotHere("GEECS_TROUBLESHOOT_CHAT_PORT is not set")
+    await reads.json("the Claude service", f"{url}/healthz")
+    return "its service runs; whether the model answers shows on a case"
+
+
 async def _address(value: str) -> str:
     if not value:
         raise NotHere("no address is set")
@@ -94,6 +101,7 @@ async def survey(settings: Settings, reads: Reads) -> list[Row]:
         _row("Control Room", _control_room(reads), "a device's connection only: no values, alarms or heartbeat"),
         _row("IOC status", _iocs(reads), "no IOC cases, and nothing about a device's IOC"),
         _row("IOC logs", _logs(reads), "nothing an IOC printed"),
+        _row("Claude", _claude(reads, settings.chat_url), "no investigation on a case's page"),
         _row("This page's address", _address(settings.browser_url), "a post does not link to its case"),
     ]  # fmt: skip
     rows += [_row(t, _health(reads, t, u), "its health is not known") for t, u in settings.health_urls.items()]  # fmt: skip

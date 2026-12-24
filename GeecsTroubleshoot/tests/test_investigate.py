@@ -168,10 +168,10 @@ def test_a_link_that_leads_out_of_a_repo_is_not_copied(machine):
 
 
 def test_the_service_starts_no_program():
-    """The import rule sees ``subprocess``; these are the other ways."""
+    """The import rule sees ``subprocess``; these are the other ways. ``chat`` is another process."""
     package = Path(investigate.__file__).parent
     for file in package.glob("*.py"):
-        if file.name != "investigate.py":
+        if file.name not in ("investigate.py", "chat.py"):
             for word in ("create_subprocess", "os.system", "os.popen", "posix_spawn", "os.exec", "multiprocessing"):  # fmt: skip
                 assert word not in file.read_text(), (file.name, word)
 
