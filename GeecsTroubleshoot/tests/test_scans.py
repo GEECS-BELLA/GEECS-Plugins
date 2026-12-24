@@ -171,6 +171,24 @@ def test_one_shot_a_position_with_one_missed_is_no_problem(facility, serve):
     assert state == "ok" and "undisturbed" not in text
 
 
+def test_a_held_step_costs_what_it_was_held(facility, serve):
+    odd = {f"r{n}": {"bin_number": n} for n in range(1, 52)}
+    for n in range(5, 51, 5):
+        odd[f"r{n}"] |= {"gate_hold_s": 0.5}
+    gaps = [5.5 if n % 5 == 0 else 5.0 for n in range(2, 52)]
+    state, text = texts(one(facility, serve, rows=fires(gaps, **odd)))["scan_time"]
+    assert state == "ok" and "Lost: 5 s, most to the shot gate's hold (5 s)" in text
+
+
+def test_a_devices_missed_shots_are_not_told_again_as_its_files(facility, serve):
+    odd = {f"r{n}": {"complete": False, "missing": "UC_A"} for n in (50, 90, 130, 170)}
+    after = checked("WARNING", "uc_a", 40, 1, 5) + checked("WARNING", "uc_b", 40, 1, 5)
+    case = one(facility, serve, after=after, rows=fires([1.0] * 200, **odd))
+    files = {f["state"]: f["text"] for f in case["findings"] if f["check"] == "scan_files"}  # fmt: skip
+    assert files["ok"].endswith("in the files of uc_a")
+    assert "shots: uc_b: 40" in files["problem"]
+
+
 def test_a_scan_of_long_ago_is_not_asked_after(facility, serve):
     facility.answers[f"{SCANNER}/api/progress"] = {"available": False}
     facility.answers[f"{PORTAL}/api/scan/{DAY}/11/report{Q}"] = answer(facility.root, end="")  # fmt: skip

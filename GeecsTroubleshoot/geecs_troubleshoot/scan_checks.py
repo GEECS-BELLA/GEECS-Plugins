@@ -35,6 +35,8 @@ HOUSEKEEPING = ("asyncio",)
 MOSTLY = 0.9
 #: The report's own words for the time that a scan is meant to take.
 MEANT = ("an ordinary shot", "a step to the next position")
+#: How the report begins the cause of a shot tried again.
+MISSING = "no record from "
 #: Kinds of error quoted, and causes of lost time.
 QUOTED = 3
 
@@ -119,10 +121,10 @@ async def scan_time(ctx: Context) -> list[Finding]:
     if len(held) == len(waits):  # neither an ordinary shot nor a step
         text += f", and none followed the one before undisturbed: {_most({w['cause']: w['total_s'] for w in held})}"  # fmt: skip
         return [Finding(check="scan_time", state="problem", text=text)]
-    # a scan of one shot a position has steps alone: there a cause has the whole of its time
-    usual = ordinary["median_s"] if ordinary else 0.0
-    # what each cause cost beyond the shot that it held up
-    cost = {w["cause"]: w["total_s"] - w["gaps"] * usual for w in held}
+    # a scan of one shot a position has steps alone
+    usual = (ordinary or next(w for w in waits if w["cause"] == MEANT[1]))["median_s"]
+    # what each cause cost beyond the shot that it held up; a shot tried again takes no step, so there it is the whole
+    cost = {w["cause"]: w["total_s"] - (0 if ordinary is None and w["cause"].startswith(MISSING) else w["gaps"] * usual) for w in held}  # fmt: skip
     lost = sum(cost.values())
     if ordinary:
         text += f", {usual:.2f} s for an ordinary one"
@@ -154,13 +156,17 @@ def _slowest(r: Answer) -> Finding | None:
     return Finding(check="scan_slowest", state="ok", text=text)
 
 
-def _off(message: str) -> int | None:
-    """How many frames or shots do not fit, in a line of the scanner's file check; ``None``: it gives no count."""
+def _off(message: str, missed: int) -> int | None:
+    """How many frames or shots do not fit, in a line of the scanner's file check; ``None``: it gives no count.
+
+    *missed* are the tries that the device gave no record for: no frame is
+    due there, and ``scan_missed`` tells them.
+    """
     counts = [int(n) for n in _OFF.findall(message)]
     if m := _NO_FRAME.search(message):
         # rows that its counters could not order are held back there, and no fault
         held = _HELD.search(message)
-        counts.append(int(m[1]) - (int(held[1]) if held else 0))
+        counts.append(int(m[1]) - missed - (int(held[1]) if held else 0))
     if m := _TOTALS.search(message):
         counts.append(abs(int(m[1]) - int(m[2])))
     return max(counts, default=None)
@@ -169,18 +175,20 @@ def _off(message: str) -> int | None:
 async def scan_files(ctx: Context) -> list[Finding]:
     """What the scanner's own check says of the devices' files. The report has only those that it warns of."""
     r = (await _report(ctx))["report"]
+    missed = {name.lower(): n for name, n in r["missing"].items()}
     bad, unsure = [], []
     few: list[str] = []
     named_bad: set[str] = set()
     for g in (g for g in r["log"] if g["files_of"]):
-        said, off = f"{named(g['files_of'])}: {g['message']}", _off(g["message"])
         if _UNCHECKED.search(g["message"]):
-            unsure.append(said)
-        elif off is not None and off <= FRAMES:
-            few += g["files_of"]
-        else:
-            bad.append(said)
-            named_bad.update(g["files_of"])
+            unsure.append(f"{named(g['files_of'])}: {g['message']}")
+            continue
+        off = {n: _off(g["message"], missed.get(n.lower(), 0)) for n in g["files_of"]}
+        usual = [n for n, o in off.items() if o is not None and o <= FRAMES]
+        few += usual
+        if odd := [n for n in off if n not in usual]:
+            bad.append(f"{named(odd)}: {g['message']}")
+            named_bad.update(odd)
     few = [n for n in dict.fromkeys(few) if n not in named_bad]
     found = []
     if bad:
