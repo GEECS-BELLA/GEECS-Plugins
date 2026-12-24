@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from geecs_schemas import Setup
+from geecs_schemas import Setup, TriggerProfile
 
-from geecs_configurator.setup_check import DeviceCheck, DeviceList, check_setup
+from geecs_configurator.setup_check import DeviceCheck, DeviceList, check_devices
 
 _HUGE = 10**400  # past every float
 
-_VARIABLE = {"spellings": [], "axis": None, "role": None, "units": "", "kind": "number", "integer": False, "min": None, "max": None, "options": [], "reads": [], "writable": True, "set_as": None, "readback_pv": "pv"}  # fmt: skip
+_VARIABLE = {"spellings": [], "axis": None, "role": None, "units": "", "kind": "number", "integer": False, "min": None, "max": None, "options": [], "reads": [], "writable": True, "set_as": None, "trigger": None, "readback_pv": "pv"}  # fmt: skip
 
 
 def _var(name: str, **fields: Any) -> dict:
@@ -20,6 +20,7 @@ def _var(name: str, **fields: Any) -> dict:
 
 SUPPLY = {
     "name": "U_S1H",
+    "source": "native",
     "connected": True,
     "variables": [
         _var("current_sp", role="current_sp", units="A", min=-5.0, max=5.0),
@@ -41,6 +42,7 @@ SUPPLY = {
 }
 STAGE = {
     "name": "U_Stage",
+    "source": "native",
     "connected": None,
     "variables": [
         _var("m1", spellings=["m1.val"], axis="m1", role="val", min=0.0),
@@ -49,6 +51,7 @@ STAGE = {
 }
 PLC = {
     "name": "U_PLC",
+    "source": "gateway",
     "connected": False,
     "variables": [
         _var("Shutter 1", kind="choice", options=["off", "on"]),
@@ -61,7 +64,7 @@ PLC = {
 
 def _check(*steps: dict, complete: bool = True, detail: str = "") -> DeviceCheck:
     listed = DeviceList.model_validate({"devices": [SUPPLY, STAGE, PLC], "complete": complete, "detail": detail})  # fmt: skip
-    return check_setup(Setup.model_validate({"name": "s", "steps": steps}), listed)
+    return check_devices(Setup.model_validate({"name": "s", "steps": steps}), listed)
 
 
 def _set(device: str, variable: str, value: Any) -> dict:
@@ -190,7 +193,105 @@ def test_an_unknown_device_shows_why_the_list_left_one_out() -> None:
 
 
 def test_two_names_alike_but_for_case_are_told_apart_or_unknown() -> None:
-    twins = {"name": "D", "connected": True, "variables": [_var("Gas", min=0, max=5), _var("gas", writable=False)]}  # fmt: skip
+    twins = {"name": "D", "source": "native", "connected": True, "variables": [_var("Gas", min=0, max=5), _var("gas", writable=False)]}  # fmt: skip
     listed = DeviceList.model_validate({"devices": [twins], "complete": True, "detail": ""})  # fmt: skip
     setup = Setup.model_validate({"name": "s", "steps": [_set("D", "Gas", 1), _set("D", "GAS", 1)]})  # fmt: skip
-    assert [p.loc for p in check_setup(setup, listed).problems] == [["steps", 1, "variable"]]  # fmt: skip
+    assert [p.loc for p in check_devices(setup, listed).problems] == [["steps", 1, "variable"]]  # fmt: skip
+
+
+BOX = {
+    "name": "U_Box",
+    "source": "native",
+    "connected": True,
+    "variables": [
+        _var("trigger_source", trigger="word", kind="choice", options=["Internal", "Ext rising edge"]),
+        _var("ab_amplitude", trigger="number", units="V", min=0.499, max=5.0),
+        _var("a_delay", trigger="number"),
+        _var("single_shot", trigger="command", integer=True, min=0, max=1, readback_pv=None),
+        _var("output_sp", trigger="word", integer=True, min=0, max=1, reads=["off", "on"]),
+        _var("gate_sp", trigger="word", integer=True, min=0, max=1, reads=None),
+        _var("trigger_rate", min=0, max=9),
+        _var("ab_level", writable=False, set_as="ab_amplitude"),
+    ],
+}  # fmt: skip
+LABVIEW = {
+    "name": "DG-Shot",
+    "source": "gateway",
+    "connected": True,
+    "variables": [
+        _var("Trigger.Source", trigger="word", kind="text"),
+        _var("Trigger.ExecuteSingleShot", trigger="word", kind="choice", options=["on", "off"]),
+        _var("Slot", trigger="word", kind="choice", options=["off", "1", "2"]),
+        _var("Amplitude.Ch AB", trigger="number", min=0.5, max=5.0),
+        _var("Error", writable=False),
+    ],
+}  # fmt: skip
+
+
+def _write(device: str, variable: str, value: str) -> dict:
+    return {"device": device, "variable": variable, "value": value}
+
+
+def _profile(*writes: dict, complete: bool = True, detail: str = "") -> DeviceCheck:
+    listed = DeviceList.model_validate({"devices": [BOX, LABVIEW, PLC], "complete": complete, "detail": detail})  # fmt: skip
+    # a bare OFF: key, as YAML 1.1 reads it
+    profile = TriggerProfile.model_validate({"name": "p", "states": {False: writes, "SCAN": []}})  # fmt: skip
+    return check_devices(profile, listed)
+
+
+def test_a_profile_written_for_its_devices_is_right() -> None:
+    out = _profile(
+        _write("U_Box", "trigger_source", "Ext rising edge"),
+        _write("U_Box", "ab_amplitude", "0.5"),
+        _write("U_Box", "a_delay", "1e-3"),  # the worker needs no limits
+        _write("U_Box", "single_shot", "1"),
+        _write("U_Box", "output_sp", "on"),
+        _write("U_Box", "gate_sp", "Open"),  # what it reads is not known
+        _write("DG-Shot", "Trigger.Source", "Single shot external rising edges"),
+        _write("DG-Shot", "Trigger.ExecuteSingleShot", "on"),
+        _write("DG-Shot", "amplitude.ch ab", "4.0"),  # the gateway takes any case
+        _write("DG-Shot", "Slot", "2.0"),
+    )
+    assert out.checked and (out.judged, out.problems, out.warnings) == (10, [], [])
+
+
+@pytest.mark.parametrize("write, field, says", [
+    (_write("U_Gone", "x", "1"), "device", "no device 'U_Gone'"),
+    (_write("u_box", "single_shot", "1"), "device", "spelled U_Box"),
+    # the LabVIEW name of a device since moved to EPICS
+    (_write("U_Box", "Trigger.Source", "Internal"), "variable", "no variable 'Trigger.Source'"),
+    (_write("U_Box", "Single_Shot", "1"), "variable", "it is spelled single_shot"),
+    (_write("U_Box", "ab_level", "1"), "variable", "read only: write ab_amplitude"),
+    (_write("DG-Shot", "Error", "1"), "variable", "Error is read only"),
+    (_write("U_Box", "trigger_rate", "1"), "variable", "a trigger profile cannot write trigger_rate"),
+    (_write("U_Box", "trigger_source", "External rising edges"), "value", "takes one of Internal, Ext rising edge"),
+    (_write("U_Box", "trigger_source", "1"), "value", "takes one of"),  # confirmed by the word
+    (_write("U_Box", "output_sp", "1"), "value", "takes one of off, on, not '1'"),
+    (_write("U_Box", "ab_amplitude", "on"), "value", "takes a number, not the word 'on'"),
+    (_write("U_Box", "ab_amplitude", "0"), "value", "0 is past ab_amplitude's limit, 0.499 V"),
+    (_write("U_Box", "ab_amplitude", "inf"), "value", "infinite"),
+    (_write("U_Box", "single_shot", "on"), "value", "takes a number"),
+    (_write("U_Box", "single_shot", "1.0"), "value", "takes a whole number, not '1.0'"),
+    (_write("DG-Shot", "Trigger.ExecuteSingleShot", "yes"), "value", "takes one of on, off"),
+    (_write("DG-Shot", "Slot", "7"), "value", "takes one of off, 1, 2"),
+])  # fmt: skip
+def test_a_write_the_worker_could_not_make_is_a_problem(write: dict, field: str, says: str) -> None:  # fmt: skip
+    out = _profile(_write("DG-Shot", "Trigger.Source", "Internal"), write)
+    assert [p.loc for p in out.problems] == [["states", "OFF", 1, field]]
+    assert says in out.problems[0].msg and out.warnings == []
+
+
+@pytest.mark.parametrize("write, field, says", [
+    (_write("dg-shot", "Trigger.Source", "Internal"), "device", "spelled DG-Shot"),
+    (_write("DG-Shot", "Trigger.ExecuteSingleShot", "0"), "value", "position (on): write the word"),
+])  # fmt: skip
+def test_what_the_gateway_takes_all_the_same_is_a_warning(write: dict, field: str, says: str) -> None:  # fmt: skip
+    out = _profile(write)
+    assert out.problems == [] and [w.loc[3] for w in out.warnings] == [field]
+    assert says in out.warnings[0].msg
+
+
+def test_an_incomplete_list_proves_no_name_of_a_write_wrong() -> None:
+    out = _profile(_write("U_Gone", "x", "1"), _write("U_Box", "x", "1"), _write("U_Box", "Single_Shot", "1"), _write("U_Box", "trigger_rate", "1"), complete=False, detail="GEECS DB: no answer")  # fmt: skip
+    assert out.problems == [] and len(out.warnings) == 4
+    assert all("incomplete" in w.msg and "GEECS DB" in w.msg for w in out.warnings)

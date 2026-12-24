@@ -406,6 +406,7 @@ ignore_imports =
     # lazy from eager; the runtime pin is
     # GeecsBluesky/tests/test_lazy_package_import.py.
     geecs_bluesky.qs_client.submit_preflight -> geecs_bluesky.devices.shot_control
+    geecs_bluesky.qs_client.submit_preflight -> geecs_bluesky.devices.native_trigger
     geecs_bluesky.qs_client.submit_preflight -> geecs_bluesky.devices.ca.liveness
 
 [importlinter:contract:scanner-ships-no-optimization-stack]
@@ -437,9 +438,10 @@ forbidden_modules =
     aioca
     xopt
 ignore_imports =
-    # Same two function-local imports as above; runtime pin:
+    # Same three function-local imports as above; runtime pin:
     # GeecsBluesky/tests/test_lazy_package_import.py.
     geecs_bluesky.qs_client.submit_preflight -> geecs_bluesky.devices.shot_control
+    geecs_bluesky.qs_client.submit_preflight -> geecs_bluesky.devices.native_trigger
     geecs_bluesky.qs_client.submit_preflight -> geecs_bluesky.devices.ca.liveness
     # The document-stream consumer thread's function-local
     # RemoteDispatcher import; same runtime pin.

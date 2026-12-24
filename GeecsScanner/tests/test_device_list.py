@@ -540,6 +540,20 @@ def test_the_demo_route_lists_each_kind(client) -> None:
     assert all(isinstance(name, str) for name in client.get("/api/devices").json())
 
 
+def test_a_trigger_profile_may_write_what_the_worker_can() -> None:
+    by_name = _by_name(_native())
+    supply = {name: v.trigger for name, v in by_name["U_S1H"][1].items() if v.trigger}
+    # a bit by its state's name, whatever a setup's set gives
+    assert supply == {"current_sp": "number", "output_sp": "word", "reset": "command"}
+    # no camera, no motor, and no device of the panel file alone, which the worker takes for a LabVIEW one
+    for device in ("UC_Cam", "U_Velmex", "Loop"):
+        variables = by_name[device][1].values()
+        assert any(v.writable for v in variables), device
+        assert not any(v.trigger for v in variables), device
+    ((_, plc),) = _by_name(_list(db=_Db(_ROWS))).values()
+    assert {name: v.trigger for name, v in plc.items()} == {"DO.Ch1": "word", "Mode": "word", "Path": "word", "Pressure": None, "Gain": "number", "Offset": "number", "connected": None}  # fmt: skip
+
+
 def test_a_reading_without_metadata_is_no_error() -> None:
     ca = _Ca(**{"exp:u_velmex:m1.VAL": SimpleNamespace(), "exp:loop:Mode": _reading()})
     by_name = _by_name(_native(ca))

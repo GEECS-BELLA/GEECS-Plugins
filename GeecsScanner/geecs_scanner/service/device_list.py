@@ -10,7 +10,9 @@ grammar run forward and kept only where ``step_role`` reads them back as the
 same role and axis, so this list and the module that writes a setup cannot
 disagree. What a write may name is ``writable_roles``, the module's own rule;
 its readback PV is :func:`.native_readback.readback_pv`, the readback route's:
-none for a variable that is written only (a stop, a reset).
+none for a variable that is written only (a stop, a reset). What a trigger
+profile may write (``trigger``) is the scan worker's own resolution of such a
+write, which takes less: a setpoint device's roles it can confirm.
 
 Metadata the files and the DB do not give (a writable's units, limits or
 options, the words a native bit reads as) and whether each device is connected
@@ -45,6 +47,9 @@ WARM_TRIES, WARM_PAUSE_S = 10, 5.0
 
 #: What each PV of the live read fills in, given its reading (``None``: no answer).
 _Asks = list[tuple[str, Callable[[Any], None]]]
+
+#: What a trigger profile's write gives, by the scan worker's kind of value.
+_PROFILE_GIVES = {"enum": "word", "numeric": "number", "command": "command"}
 
 #: EPICS alarm status of a record that was never processed.
 _UDF = 17
@@ -265,6 +270,7 @@ class DeviceList:
     def _native_device(
         self, name: str, native: Any, panel: Any, policy: Any, asks: _Asks
     ) -> DeviceOut:
+        from geecs_bluesky.qs_client import native_profile_writes
         from geecs_core.pv_naming import DEVICE_STATUS_VARIABLE
         from geecs_schemas import (
             load_families,
@@ -279,6 +285,7 @@ class DeviceList:
         listed = list(roles.values())
         prefix = device_prefix(self._experiment, name, panel)
         writable = writable_roles(family, panel.devices.get(name))
+        in_profile = native_profile_writes(name, self._experiment, native, panel)
         words = panel.names(name)
         # an alias names a scan axis: a motor's axis, or a settable by its record
         aliased = {}
@@ -315,6 +322,9 @@ class DeviceList:
                     or _hazard(policy, name, family.template, r.name)
                     for r in written
                 ),  # fmt: skip
+                trigger=None
+                if axis
+                else _PROFILE_GIVES.get(in_profile.get(role.name, "")),
                 readback_pv=read,
                 setpoint_pv=role_pv(prefix, axis, role, write=True) if write else None,
                 **_kind(role),
@@ -399,6 +409,11 @@ class DeviceList:
             min=low,
             max=high,
             writable=var.settable,
+            trigger=None
+            if not var.settable
+            else "word"
+            if var.vartype in ("choice", "string", "path")
+            else "number",
             hazard=var.settable and _hazard(policy, device, family, var.name),
             readback_pv=read,
             setpoint_pv=setpoint_pv(read) if var.settable else None,

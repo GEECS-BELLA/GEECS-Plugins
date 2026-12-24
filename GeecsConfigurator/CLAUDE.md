@@ -36,7 +36,7 @@ geecs_configurator/
   blank.py       # a new document's draft and where it may go
   form_hints.py  # the layout hints an analysis kind's served schema carries
   setups.py      # the setups surface: capture, diff and the device list (the scanner's, read-only)
-  setup_check.py # a setup's steps against that list: problems and warnings (pure)
+  setup_check.py # a setup's steps, or a trigger profile's writes, against that list (pure)
   github.py      # the App's tokens and the pull requests
   yaml_edit.py   # the format-keeping splice of a save into the stored text
   log.py         # the commit log and its four states
@@ -44,7 +44,7 @@ geecs_configurator/
                  #   the open document), log.html
   static/        # configurator.js (the page), embed.js (the mount contract,
                  #   the one save/copy/delete/create flow), setups.js,
-                 #   setup-devices.js (a step's suggestions),
+                 #   setup-devices.js (a step's or a write's suggestions),
                  #   all-devices.js (the All devices page)
 deploy/          # the unit, the configs repo's validate.yml and CODEOWNERS examples
 ```
@@ -277,6 +277,16 @@ second confirmation layer is added.
   `tests/test_setup_check.py`, `test_setup_devices_js.py`,
   `test_contract_scanner.py` and, beside the Control Room's own run,
   `test_contract_canopy.py`.
+- **A trigger profile's writes use the same list, by the scan worker's rule**
+  (`setups.DEVICE_KINDS` names the two kinds). The list's `trigger` says what
+  a write gives, null where the worker takes none: a native camera or motor, a
+  number with no set tolerance. A native role goes by its exact name, a bit by
+  its state's name (a setup's set gives 0 or 1), a LabVIEW variable by its
+  GEECS name in any case; every value is the text that is sent. No limits is
+  no finding: the worker needs none. The scanner's preflight stays the save's
+  own check: it refuses what the worker cannot load, and Validate also judges
+  the states' names, the limits and the LabVIEW names. An experiment whose
+  scanner this box does not know is "not checked", its names typed by hand.
 - **A write runs to its outcome and says it; a read yields.** Validate, Diff
   and YAML take a turn on the result panel (`embed.js` `turn`/`say`) and an
   older one's answer is dropped. While a save, copy or delete is under way

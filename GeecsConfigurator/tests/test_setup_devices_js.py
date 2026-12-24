@@ -1,4 +1,4 @@
-"""The setup editor's suggestions and its Validate, under node, on the scanner's own demo device list.
+"""The setup and trigger profile editors' suggestions and Validate, under node, on the scanner's own demo device list.
 
 ``setup-devices.js`` is called as the form calls it, for each field of a
 step; ``configurator.js`` is run as the page with a real ``form.js``, its
@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from geecs_schemas import Setup
+from geecs_schemas import Setup, TriggerProfile
 from geecs_web_theme import static_dir
 from geecs_web_theme.testing import node_available
 
@@ -24,7 +24,7 @@ def _node(harness: str, *scripts: Path) -> dict:
         pytest.skip("node not available")
     from geecs_scanner.service.demo import demo_device_list
 
-    stdin = json.dumps([demo_device_list().devices().model_dump(mode="json"), Setup.model_json_schema()])  # fmt: skip
+    stdin = json.dumps([demo_device_list().devices().model_dump(mode="json"), Setup.model_json_schema(), TriggerProfile.model_json_schema()])  # fmt: skip
     done = subprocess.run(["node", "-e", harness, *map(str, scripts)], input=stdin, capture_output=True, text=True, timeout=60)  # fmt: skip
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
@@ -36,6 +36,8 @@ const [L] = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const ask = (step, field) => G.suggest(L, ["steps", 0, field], { steps: [step] });
 const names = (s) => s && s.options.map((o) => o.value);
 const set = (device, variable) => ({ do: "set", device, variable }), check = (device, variable) => ({ do: "check", device, variable });
+const put = (write, field) => G.suggest(L, ["states", "OFF", 0, field], { states: { OFF: [write] } });
+const BIT = (reads, trigger) => ({ devices: [{ name: "D", variables: [{ name: "out", spellings: [], kind: "number", integer: true, min: 0, max: 1, options: [], reads, writable: true, trigger: trigger || "word" }] }] });
 const label = (s, name) => s.options.filter((o) => o.value === name)[0].label;
 const out = {
   devices: names(ask(set("", ""), "device")), stage: label(ask(set("", ""), "device"), "U_Stage"), unplugged: label(ask(set("", ""), "device"), "U_S2H"),
@@ -47,6 +49,13 @@ const out = {
   expected: { pressure: ask(check("U_HP_Daq", "Jet pressure"), "expected").hint, shutter: names(ask(check("U_148_PLC", "shutter1"), "expected")), current: ask(check("U_S1H", "current"), "expected").hint,
     output: ask(check("U_S1H", "output"), "expected"), done: ask(check("U_Stage", "m1.dmov"), "expected").hint,
     silent: G.suggest({ devices: [{ name: "D", variables: [{ name: "fault", spellings: [], kind: "number", integer: true, min: 0, max: 1, options: [], reads: null }] }] }, ["steps", 0, "expected"], { steps: [check("D", "fault")] }) },
+  write: {
+    devices: names(put({}, "device")), supply: names(put({ device: "U_S1H" }, "variable")), jet: names(put({ device: "U_HP_Daq" }, "variable")), stage: names(put({ device: "U_Stage" }, "variable")),
+    current: put({ device: "U_S1H", variable: "current_sp" }, "value").hint, reset: put({ device: "U_S1H", variable: "reset" }, "value"), shutter: put({ device: "U_148_PLC", variable: "shutter1" }, "value"),
+    bit: [["off", "on"], null].map((reads) => G.suggest(BIT(reads), ["states", "OFF", 0, "value"], { states: { OFF: [{ device: "D", variable: "out" }] } })),
+    press: G.suggest(BIT(["Idle", "Fire"], "command"), ["states", "OFF", 0, "value"], { states: { OFF: [{ device: "D", variable: "out" }] } }),
+    nothing: [put({ device: "U_Stage", variable: "m1" }, "value"), put({ device: "U_Gone" }, "variable"), G.suggest(L, ["states", "OFF"], { states: {} }), G.suggest(L, ["states", "OFF", 0, "device"], {}), G.suggest(null, ["states", "OFF", 0, "device"], { states: { OFF: [{}] } })],
+  },
   nothing: [ask(set("U_Gone", "x"), "variable"), ask(set("U_S1H", "gone"), "value"), ask({ do: "wait", seconds: 1 }, "seconds"), G.suggest(null, ["steps", 0, "device"], { steps: [set("", "")] }), G.suggest(L, ["name"], { steps: [] })],
   readOnly: ["set", "check"].map((does) => names(G.suggest({ devices: [{ name: "Gauge", variables: [{ name: "p", readback_pv: "pv", writable: false, set_as: null }] }] }, ["steps", 0, "device"], { steps: [{ do: does }] }))),
   capture: G.capturable(L).map((o) => o.value),
@@ -113,6 +122,24 @@ def test_a_check_on_a_bit_is_offered_the_words_it_reads_as(offered: dict) -> Non
     assert expected["silent"]["options"] == [] and "not known now" in expected["silent"]["hint"]  # fmt: skip
 
 
+def test_a_profiles_write_is_offered_what_the_scan_worker_can_write(offered: dict) -> None:  # fmt: skip
+    write = offered["write"]
+    # the stage is a motor, which a profile cannot write
+    assert write["devices"] == ["U_148_PLC", "U_HP_Daq", "U_S1H", "U_S2H"]
+    assert write["supply"] == ["current_sp", "output_sp", "reset"]
+    assert (write["jet"], write["stage"]) == (["Jet pressure", "Gas"], [])
+    assert write["current"] == "a number · -5 to 5"
+    assert write["reset"] == {"options": [], "hint": "a whole number · 0 to 1"}
+    assert write["shutter"]["hint"] == "one of: off, on"
+    # a bit by its state's name, where a setup's set gives 0 or 1
+    known, silent = write["bit"]
+    assert [o["value"] for o in known["options"]] == ["off", "on"]
+    assert silent == {"options": [], "hint": "its state's name, not known now"}
+    # a press is a whole number, whatever its record calls its states
+    assert write["press"] == {"options": [], "hint": "a whole number · 0 to 1"}
+    assert write["nothing"] == [None] * 5
+
+
 def test_an_unknown_name_another_step_and_no_list_offer_nothing(offered: dict) -> None:
     assert offered["nothing"] == [None] * 5
 
@@ -128,7 +155,7 @@ def test_the_list_is_read_once_and_again_only_after_it_failed(offered: dict) -> 
     assert offered["read"] == [2, True, True, ""]
 
 
-_PAGE = r"""
+_DOM = r"""
 function el(tag) {
   const n = { tagName: tag.toUpperCase(), children: [], attrs: {}, on: {}, value: "", parentNode: null, _t: "", hidden: false, disabled: false, dataset: {},
     setAttribute(k, v) { this.attrs[k] = String(v); if (k === "value") this.value = String(v); },
@@ -143,13 +170,18 @@ function el(tag) {
   return n;
 }
 const walk = (n, f, out = []) => { if (f(n)) out.push(n); n.children.forEach((c) => walk(c, f, out)); return out; };
-const [L, S] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const [L, S, P] = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const nodes = {}, body = el("body"); body.dataset = { root: "", kind: "setup", id: "s.yaml", experiment: "Bench" };
 const $ = (sel) => nodes[sel] || (nodes[sel] = el("div"));
 global.document = { body, createElement: el, createTextNode: (t) => Object.assign(el("#text"), { _t: t }), getElementById: (i) => (i === "operator" ? $("#operator") : null), querySelector: (s) => (s === ".save-row" || s.includes("[aria-current]") ? null : $(s)) };
 global.location = {};
 global.window = { GeecsOperator: { get: () => "Ada", set() {} } };
 global.GeecsForm = require(process.argv[1]); global.GeecsConfigurator = require(process.argv[2]); global.GeecsSetupDevices = require(process.argv[3]);
+"""
+
+_PAGE = (
+    _DOM
+    + r"""
 const DOC = { name: "s", steps: [{ do: "set", device: "U_S1H", variable: "current", value: 9 }, { do: "wait", seconds: 1 }] };
 const FIXED = { "/api/schema/setup": S, "/api/kinds": [{ kind: "setup", consumers: [], dry_run: "scanner", deletable: true }], "/api/documents/setup/s.yaml": { document: DOC, etag: "e", read_only: false, path: "p", errors: [] }, "/api/device-list": L };
 const held = [], reads = [];
@@ -235,6 +267,7 @@ require(process.argv[4]);
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
+)
 
 
 @pytest.fixture(scope="module")
@@ -301,3 +334,63 @@ def test_a_write_runs_to_its_outcome_and_says_it(page: dict) -> None:
         assert "gone" in writes[lost][1][0], lost
     assert page["left"] == [None, 7]
     assert all(end[1] == 0 for steps in writes.values() for end in steps[1::2])
+
+
+_PROFILE_PAGE = (
+    _DOM
+    + r"""
+body.dataset.kind = "trigger_profile"; body.dataset.id = "p.yaml";
+const DOC = { schema_version: 2, name: "p", states: { OFF: [{ device: "U_S1H", variable: "current_sp", value: "9" }] } };
+let answer = null;
+const sent = [];
+global.fetch = (url, init) => {
+  const path = url.split("?")[0];
+  const FIXED = { "/api/schema/trigger_profile": P, "/api/kinds": [{ kind: "trigger_profile", consumers: [], dry_run: "scanner", deletable: true }], "/api/documents/trigger_profile/p.yaml": { document: DOC, etag: "e", read_only: false, path: "p", errors: [] }, "/api/device-list": L, "/api/validate/trigger_profile": answer };
+  if (path === "/api/validate/trigger_profile") sent.push(JSON.parse(init.body).document);
+  const b = path in FIXED ? FIXED[path] : "";
+  return Promise.resolve({ ok: true, status: 200, headers: { get: (k) => (k === "content-type" ? "application/json" : null) }, json: () => Promise.resolve(b), text: () => Promise.resolve(JSON.stringify(b)) });
+};
+const settle = () => new Promise((r) => setTimeout(r, 5));
+const field = (key) => walk($("#form"), (n) => n.attrs["data-path"] === key)[0];
+const open = () => { for (let shut; (shut = walk($("#form"), (n) => n.attrs["aria-expanded"] === "false")[0]); ) shut.on.click(); };
+const input = (key) => walk(field(key), (n) => n.tagName === "INPUT")[0];
+const says = (key, cls) => walk(field(key), (n) => n.attrs.class === cls)[0].textContent;
+async function validate(devices) {
+  answer = { ok: true, errors: [], devices: Object.assign({ checked: true, problems: [], warnings: [], detail: "", judged: 1, applied: [] }, devices) };
+  $("#validate").on.click(); await settle();
+  return $("#result").textContent;
+}
+require(process.argv[4]);
+(async () => {
+  await settle();
+  open();
+  const V = "states.OFF.0.value", N = "states.OFF.0.variable", out = { hint: says(V, "hint") };
+  input(N).on.focus();
+  out.words = walk(field(N), (n) => n.tagName === "OPTION").map((n) => n.attrs.value);
+  const loc = (f) => ["states", "OFF", 0, f];
+  out.found = await validate({ problems: [{ loc: loc("value"), msg: "9 is past the limit" }], warnings: [{ loc: loc("device"), msg: "disconnected" }] });
+  out.at = says(V, "err");
+  const c = input(V); c.value = "3"; c.on.input({ target: c });
+  out.fine = await validate({});
+  out.empty = await validate({ judged: 0 });
+  out.unchecked = await validate({ checked: false, detail: "no scanner configured for Bella" });
+  out.sent = sent.pop().states;
+  console.log(JSON.stringify(out));
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+)
+
+
+def test_a_trigger_profiles_page_offers_and_judges_its_writes() -> None:
+    page = _node(_PROFILE_PAGE, static_dir() / "form.js", _STATIC / "embed.js", _STATIC / "setup-devices.js", _STATIC / "configurator.js")  # fmt: skip
+    assert page["hint"] == "a number · -5 to 5"
+    assert page["words"] == ["current_sp", "output_sp", "reset"]
+    assert "the scan worker would refuse or fail it: 1 problem(s)" in page["found"]
+    assert "OFF #1 value: 9 is past the limit" in page["found"]
+    assert "OFF #1 device: disconnected" in page["found"]
+    assert page["at"] == "9 is past the limit"
+    assert "its 1 write(s)" in page["fine"] and "Control Room" not in page["fine"]
+    assert "no write to judge" in page["empty"]
+    assert "not checked: no scanner configured for Bella" in page["unchecked"]
+    # what is sent is the text the worker writes, never a number
+    assert page["sent"] == {"OFF": [{"device": "U_S1H", "variable": "current_sp", "value": "3"}]}  # fmt: skip

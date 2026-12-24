@@ -145,7 +145,9 @@ deploy/           the unit template + DEPLOYMENT.md
   `limits` (Canopy's module calls the same), the readback PV
   `native_readback.readback_pv` (the readback route's; null for a variable
   that is written only). A set of a native bit is 0 or 1; a check reads its
-  record's state name where it has one (`reads`, null when not known). The list holds every single value a
+  record's state name where it has one (`reads`, null when not known). What a
+  trigger profile may write (`trigger`) is the worker's own resolution,
+  `qs_client.native_profile_writes`. The list holds every single value a
   setup may write and every short one a check reads; arrays, images and
   read-only long text are not in it. While `complete` is false a source was
   never read, so a missing name is not yet wrong, nor what is listed final;

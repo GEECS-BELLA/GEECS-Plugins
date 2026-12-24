@@ -626,6 +626,10 @@ class DeviceVariableOut(BaseModel):
         default=False,
         description="A write asks the hazard confirm; true for every writable while the operator policy has never been read",
     )
+    trigger: Optional[Literal["word", "number", "command"]] = Field(
+        default=None,
+        description="What a trigger profile's write of it gives: a state's name (a bit's too, one of reads) or text, a number, or a whole number that fires it; null: the scan worker takes no such write",
+    )
     readback_pv: Optional[str] = Field(
         default=None,
         description="null: written only (a stop, a reset), so no check can name it",
