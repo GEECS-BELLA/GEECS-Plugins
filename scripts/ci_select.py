@@ -87,6 +87,7 @@ OWN_ENV_PKGS = (
     "GeecsLogbook",
     "GeecsPvaGateway",
     "GeecsScanner",
+    "GeecsTroubleshoot",
     "GeecsWebTheme",
 )
 

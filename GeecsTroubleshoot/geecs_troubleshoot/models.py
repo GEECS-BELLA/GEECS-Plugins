@@ -1,0 +1,56 @@
+"""A case: what was picked, what the checks found, and where it was posted."""
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Kind = Literal["device", "ioc", "scanner"]
+
+
+class Subject(BaseModel):
+    """What has the problem.
+
+    ``name`` is a device's GEECS name, ``<host>/<service>`` for an IOC
+    (``services/<title>`` for a shared service), an experiment's id for its
+    scanner.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: Kind
+    name: str = Field(min_length=1, max_length=120)
+
+
+class Finding(BaseModel):
+    """One check's answer.
+
+    ``unknown`` means it could not be checked, and never stands for a fault or
+    for its absence. ``as_of`` is the source's own time where it gives one;
+    ``None``: read at the check.
+    """
+
+    check: str
+    state: Literal["ok", "problem", "unknown"]
+    text: str
+    as_of: Optional[dt.datetime] = None
+
+
+class Case(BaseModel):
+    """One report, its evidence and its post."""
+
+    id: str
+    subject: Subject
+    problem: str
+    #: The queue item of the scan picked, for a scanner problem about one.
+    scan: Optional[str] = None
+    experiment: str
+    reporter: str
+    created_at: dt.datetime
+    status: Literal["checking", "checked"] = "checking"
+    findings: list[Finding] = []
+    entry_id: Optional[str] = None
+    #: Why the post is not in the logbook yet; it is tried again.
+    post_problem: str = ""

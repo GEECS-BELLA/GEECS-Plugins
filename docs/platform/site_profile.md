@@ -146,6 +146,7 @@ delivers them.
 | `configurator-checkout` | the configurator (`geecs-configurator`) | it commits to the configs repo and owns the live checkout the other services read (below): it never moves with another service's pull |
 | `interlocks-checkout` | the interlock server (`geecs-interlocks`), deployed only where `GEECS_INTERLOCKS_CONFIG` is set | it reports to Master Control: it never moves with another service's pull |
 | `analysis-worker-checkout` | the analysis worker (`geecs-analysis-worker`), deployed only where `GEECS_ANALYSIS_WORKER_PORT` is set; `GEECS_ANALYSIS_WORKER_TASKS` is how many tasks it runs at once (default 1), within `[analysis] worker_cap` | it runs a day's analysis, so the code it runs never moves with the portal's pull. The portal's Analysis tab runs ScanAnalysis from `portal-checkout`: pull the two together when a batch and a single run must agree |
+| `troubleshoot-checkout` | Troubleshoot (`geecs-troubleshoot`), deployed only where `GEECS_TROUBLESHOOT_PORT` is set | it must answer while another service is being moved |
 | `qs-checkout` | queueserver worker **and** the Tiled writer (`geecs-tiled-writer`: the same package, `GeecsBluesky`, the same poetry env — the consumer half of the worker's document spool); also the MCP server's install source and the web scanner's (`geecs-scanner`, a client of the plan surface this checkout defines) | the MCP bakes a non-editable venv (`<root>/geecs-mcp-venv`) from it so a pull never mutates code under the running server; the writer shares the worker's env on purpose (one spool line format, one env — a pull there is a deploy of both, so restart both) |
 
 The root is the site's choice (`GEECS_CHECKOUT_ROOT`): the service
@@ -330,6 +331,7 @@ A front door gives the services box's web surfaces names instead of
 | `/` | Control Room (8700) |
 | `/<experiment>/scanner`, `/<experiment>/logbook` | that experiment's scanner and logbook (its slot's ports) |
 | `/portal`, `/config`, `/canopy` | the portal (8200), the configurator (8800), Canopy (8600) |
+| `/troubleshoot` | Troubleshoot (8950) |
 
 `<experiment>` is the experiment's name in lowercase. Nothing in this
 repository installs the proxy. A site provides it, and the GEECS-BELLA
@@ -394,6 +396,8 @@ certificate and no call depends on the proxy.
 | scanner `--configurator-browser-url` | browser | `http://<host>:8800` | `https://<name>/config` |
 | scanner `--control-room-browser-url` | browser | `http://<host>:8700` | `https://<name>` |
 | `GEECS_CONFIGURATOR_CONTROL_ROOM_URL` | browser | `http://<host>:8700` | `https://<name>` |
+| `GEECS_TROUBLESHOOT_BROWSER_URL` | browser | `http://<host>:8950` | `https://<name>/troubleshoot` |
+| `GEECS_TROUBLESHOOT_LOGBOOK_BROWSER_URLS` | browser | `<Experiment>=http://<host>:8400` | `<Experiment>=https://<name>/<experiment>/logbook` |
 | `GEECS_CONTROL_ROOM_CANOPY_URL` | server | `http://127.0.0.1:8600` (no prefix: `--root-path` adds it) | unchanged |
 | `GEECS_CONTROL_ROOM_CANOPY_BROWSER_URL` | browser | `http://<host>:8600` | `https://<name>/canopy` |
 | `GEECS_CONTROL_ROOM_SCANNER_URL` | server | `http://127.0.0.1:8300` | unchanged |

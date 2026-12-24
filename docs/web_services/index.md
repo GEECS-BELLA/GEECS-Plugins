@@ -103,6 +103,16 @@ have one yet.
 
     [:octicons-arrow-right-24: Interlocks](interlocks.md)
 
+-   :material-stethoscope:{ .lg .middle } **Troubleshoot** · port 8950
+
+    ---
+
+    Something is wrong? Pick the device, the IOC or the scanner and what
+    you see. The checks run by themselves and the result is posted to the
+    operations logbook.
+
+    [:octicons-arrow-right-24: Troubleshoot](troubleshoot.md)
+
 </div>
 
 ## Control views

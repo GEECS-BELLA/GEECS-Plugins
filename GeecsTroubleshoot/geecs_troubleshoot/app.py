@@ -1,0 +1,181 @@
+"""The app: the page, a case's page, and the API under them.
+
+A page address names a path (``/device/<name>/<problem>``) and creates nothing;
+``POST /api/cases`` alone does. ``GET /api/cases/<id>`` is the whole case.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any, Optional
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+from geecs_web_theme.web import (
+    ForwardedPrefixMiddleware,
+    RevalidatingStaticFiles,
+    make_templates,
+    mount_theme,
+)
+from pydantic import BaseModel, ConfigDict, Field
+
+from geecs_troubleshoot.desk import Desk
+from geecs_troubleshoot.models import Case, Subject
+from geecs_troubleshoot.paths import PROBLEMS
+from geecs_troubleshoot.post import Logbook, subject_title
+from geecs_troubleshoot.reads import Reads, Unread
+from geecs_troubleshoot.settings import Experiment, Settings
+from geecs_troubleshoot.store import Store
+from geecs_troubleshoot.subjects import Listing, Subjects
+
+_PKG = Path(__file__).resolve().parent
+
+
+class Report(BaseModel):
+    """What the button sends."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    subject: Subject
+    problem: str
+    scan: Optional[str] = Field(None, max_length=120)
+    reporter: str = Field(min_length=1, max_length=120, pattern=r"\S")
+
+
+class CaseOut(Case):
+    """A case with what its page needs beside it."""
+
+    title: str
+    problem_title: str
+    entry_url: str = ""
+
+
+def _shown(settings: Settings, case: Case) -> CaseOut:
+    """Add to a case what its page needs."""
+    exp = next((e for e in settings.experiments if e.name == case.experiment), None)
+    url = f"{exp.logbook_browser_url}/entry/{case.entry_id}" if exp and exp.logbook_browser_url and case.entry_id else ""  # fmt: skip
+    rows = PROBLEMS[case.subject.kind]
+    picked = rows[case.problem].title if case.problem in rows else case.problem
+    return CaseOut(**case.model_dump(), title=subject_title(case), problem_title=picked, entry_url=url)  # fmt: skip
+
+
+def _pages(app: FastAPI, templates: Jinja2Templates, store: Store) -> None:
+    """The pages: the form, which an address may prefill, and a case."""
+
+    def page(request: Request, kind: str = "", name: str = "", problem: str = "") -> Any:  # fmt: skip
+        return templates.TemplateResponse(request, "report.html", {"kind": kind, "name": name, "problem": problem})  # fmt: skip
+
+    @app.get("/", response_class=HTMLResponse)
+    async def home(request: Request) -> Any:
+        return page(request)
+
+    @app.get("/device/{name}", response_class=HTMLResponse)
+    @app.get("/device/{name}/{problem}", response_class=HTMLResponse)
+    async def device(request: Request, name: str, problem: str = "") -> Any:
+        return page(request, "device", name, problem)
+
+    @app.get("/ioc/{host}/{service}", response_class=HTMLResponse)
+    @app.get("/ioc/{host}/{service}/{problem}", response_class=HTMLResponse)
+    async def ioc(request: Request, host: str, service: str, problem: str = "") -> Any:
+        return page(request, "ioc", f"{host}/{service}", problem)
+
+    @app.get("/scanner/{experiment}", response_class=HTMLResponse)
+    @app.get("/scanner/{experiment}/{problem}", response_class=HTMLResponse)
+    async def scanner(request: Request, experiment: str, problem: str = "") -> Any:
+        return page(request, "scanner", experiment, problem)
+
+    @app.get("/cases/{id}", response_class=HTMLResponse)
+    async def case_page(request: Request, id: str) -> Any:
+        found = store.get(id)
+        return templates.TemplateResponse(request, "case.html", {"id": id, "found": found is not None}, status_code=200 if found else 404)  # fmt: skip
+
+
+def _reportable(settings: Settings, subject: Subject, lists: Listing) -> Experiment:
+    """Return the experiment whose logbook takes the case; refuse a subject no list has, or one off on purpose."""
+    row = next((r for r in lists[subject.kind] if r["name"] == subject.name), None)
+    if row is None:
+        raise HTTPException(404, f"{subject.name} is not in the list")
+    if row.get("dormant") is not None:
+        raise HTTPException(409, f"{subject.name} is off on purpose: {row['dormant'] or 'no reason given'}")  # fmt: skip
+    own = {"device": row.get("experiment", ""), "scanner": subject.name}
+    return settings.experiment(own.get(subject.kind, "")) or settings.experiments[0]
+
+
+def _api(app: FastAPI, settings: Settings, subjects: Subjects, desk: Desk, store: Store) -> None:  # fmt: skip
+    """The JSON API."""
+
+    @app.get("/api/subjects")
+    async def listing() -> dict[str, Any]:
+        """The pick lists and the problems of each kind."""
+        return await subjects.listing()
+
+    @app.get("/api/scans/{experiment}")
+    async def scans(experiment: str) -> list[dict[str, Any]]:
+        """The scanner's last finished scans."""
+        if (exp := settings.experiment(experiment)) is None:
+            raise HTTPException(404, f"no experiment {experiment}")
+        try:
+            return await subjects.scans(exp)
+        except Unread as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    @app.post("/api/cases", status_code=201)
+    async def report(body: Report, response: Response) -> CaseOut:
+        """Open a case; the same report within half an hour answers 200 with the one there is."""
+        if body.problem not in (rows := PROBLEMS[body.subject.kind]):
+            raise HTTPException(422, f"no problem {body.problem!r} for this kind")
+        exp = _reportable(settings, body.subject, await subjects.listing())
+        scan = body.scan if rows[body.problem].scan else None
+        case, new = desk.open(exp, body.subject, body.problem, scan, " ".join(body.reporter.split()))  # fmt: skip
+        if not new:
+            response.status_code = 200
+        return _shown(settings, case)
+
+    @app.get("/api/cases/{id}")
+    async def one(id: str) -> CaseOut:
+        """The whole case."""
+        if (case := store.get(id)) is None:
+            raise HTTPException(404, f"no case {id}")
+        return _shown(settings, case)
+
+
+def create_app(
+    settings: Settings,
+    transport: Optional[httpx.AsyncBaseTransport] = None,
+    logbook_transport: Optional[httpx.AsyncBaseTransport] = None,
+    now: Callable[[], dt.datetime] = lambda: dt.datetime.now().astimezone(),
+) -> FastAPI:
+    """Build the app; the transports are the tests' seams."""
+    reads, logbook = Reads(settings, transport), Logbook(logbook_transport)
+    subjects = Subjects(reads)
+    store = Store(settings.state_dir / "cases.db")
+    desk = Desk(reads, logbook, store, now)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        desk.start()
+        yield
+        await desk.stop()
+        await reads.aclose()
+        await logbook.aclose()
+        store.close()
+
+    app = FastAPI(title="GEECS Troubleshoot", lifespan=lifespan)
+    app.add_middleware(ForwardedPrefixMiddleware)
+    mount_theme(app)
+    app.mount("/static", RevalidatingStaticFiles(directory=str(_PKG / "static")), name="static")  # fmt: skip
+
+    _pages(app, make_templates(_PKG / "templates"), store)
+
+    _api(app, settings, subjects, desk, store)
+
+    @app.get("/healthz")
+    async def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return app

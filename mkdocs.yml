@@ -54,6 +54,7 @@ nav:
           - Logbook: web_services/logbook.md
           - Configurator: web_services/configurator.md
           - Interlocks: web_services/interlocks.md
+          - Troubleshoot: web_services/troubleshoot.md
       - Control views:
           - Operator screens (GeecsScreens): web_services/screens.md
           - Control Room: web_services/control_room.md

@@ -659,6 +659,26 @@ def test_a_site_naming_the_analysis_workers_port_gets_its_clone_env_and_unit(
     assert "enable --now geecs-analysis-worker" in out
 
 
+def test_troubleshoot_is_deployed_only_where_the_site_names_its_port(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Without its port the service is not wanted; one key gives clone, env and unit."""
+    assert "troubleshoot-checkout" not in _run(tmp_path, "exit 1\n").stdout
+    example = tmp_path / "site.env.example"
+    example.write_text(
+        SITE_ENV.read_text().replace(
+            "GEECS_TROUBLESHOOT_PORT=\n", "GEECS_TROUBLESHOOT_PORT=8950\n"
+        )
+    )
+    monkeypatch.setattr(sys.modules[__name__], "SITE_ENV", example)
+    (tmp_path / "named").mkdir()
+    r = _run(tmp_path / "named", "exit 1\n", "--only", "troubleshoot")
+    assert r.returncode == 0, r.stderr
+    assert "troubleshoot-checkout/GeecsTroubleshoot" in r.stdout
+    assert "GeecsTroubleshoot/deploy/geecs-troubleshoot.service" in r.stdout
+    assert "enable --now geecs-troubleshoot" in r.stdout
+
+
 def _run_interlocks(tmp_path: Path, **keys: str) -> subprocess.CompletedProcess[str]:
     """Dry-run ``--only interlocks`` with these ``GEECS_INTERLOCKS_*`` keys replaced."""
     site = _site_env(tmp_path)

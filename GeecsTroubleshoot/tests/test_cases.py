@@ -1,0 +1,243 @@
+"""A report from the click to the logbook, against the real logbook app."""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import httpx
+import pytest
+from conftest import CAMERA, LOGBOOK, OLD, PUMP, ROOM, SCANNER, finished, report
+from geecs_logbook.tags import parse_tags
+
+from geecs_troubleshoot import desk
+from geecs_troubleshoot.models import Case, Finding, Subject
+from geecs_troubleshoot.paths import PROBLEMS, STANDARD, checks_for
+from geecs_troubleshoot.post import body, tag
+from geecs_troubleshoot.reads import GetOnly, Reads
+from geecs_troubleshoot.settings import Settings, SettingsError
+
+
+def texts(case: dict) -> dict[str, tuple[str, str]]:
+    return {f["check"]: (f["state"], f["text"]) for f in case["findings"]}
+
+
+def entries(facility) -> list[dict]:
+    from fastapi.testclient import TestClient
+
+    return TestClient(facility.logbook).get(f"/api/month/{dt.date.today():%Y-%m}/entries").json()  # fmt: skip
+
+
+def test_a_device_report_is_checked_and_posted(facility, serve):
+    client = serve()
+    sent = report(client, "device", CAMERA, "frozen")
+    assert sent.status_code == 201
+    case = finished(client, sent.json()["id"])
+    found = texts(case)
+    assert found["device_state"] == ("ok", "Its state is live")
+    assert found["heartbeat"][0] == "ok"
+    assert found["container"] == ("ok", "Its container on host1 is running, started 2 days ago")  # fmt: skip
+    assert found["same_host"] == ("problem", "Also not running on this host: lab-motor")
+    assert found["other_devices"] == ("ok", f"Other devices with a fault now: {PUMP}")
+    [entry] = entries(facility)
+    assert case["entry_url"] == f"https://door.test/lab/logbook/entry/{entry['entry_id']}"  # fmt: skip
+    assert (entry["author"], entry["book"]) == ("Ada", "ops")
+    assert entry["tags"] == ["troubleshoot", "u_cam1"]
+    assert (entry["payload"]["kind"], entry["payload"]["devices"]) == ("problem", [CAMERA])  # fmt: skip
+    assert f"https://door.test/troubleshoot/cases/{case['id']}" in entry["body_md"]
+
+
+def test_only_the_logbook_is_written(facility, serve):
+    client = serve()
+    for kind, name in (("device", CAMERA), ("ioc", "host1/lab-cam1"), ("ioc", "services/Scanner"), ("scanner", "lab")):  # fmt: skip
+        finished(client, report(client, kind, name, "not-sure").json()["id"])
+    assert facility.sent and {m for m, _ in facility.sent} == {"GET"}
+    assert facility.posts == 4
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "HEAD"])
+async def test_the_reading_client_refuses_every_other_method(method):
+    async def never(request):
+        raise AssertionError("sent")
+
+    async with httpx.AsyncClient(transport=GetOnly(httpx.MockTransport(never))) as client:  # fmt: skip
+        with pytest.raises(PermissionError):
+            await client.request(method, "http://x.test/")
+
+
+def test_the_problem_adds_checks_and_removes_none():
+    for kind, rows in PROBLEMS.items():
+        assert "not-sure" in rows
+        for problem in rows:
+            assert set(STANDARD[kind]) <= set(checks_for(kind, problem))
+
+
+def test_the_same_report_again_opens_the_same_case(facility, serve):
+    clock = [dt.datetime.now().astimezone()]
+    client = serve(now=lambda: clock[0])
+    first = report(client, "device", CAMERA, "frozen")
+    again = report(client, "device", CAMERA, "frozen")
+    assert (again.status_code, again.json()["id"]) == (200, first.json()["id"])
+    assert report(client, "device", CAMERA, "error").status_code == 201
+    clock[0] += desk.SAME + dt.timedelta(seconds=1)
+    assert report(client, "device", CAMERA, "frozen").status_code == 201
+
+
+def test_a_silent_logbook_is_tried_again_and_posted_once(facility, serve, monkeypatch):
+    monkeypatch.setattr(desk, "RETRY_S", 0.05)
+    facility.logbook_down = True
+    client = serve()
+    id = report(client, "device", CAMERA, "error").json()["id"]
+    assert "did not answer" in finished(client, id, posted=False)["post_problem"]
+    facility.logbook_down = False
+    assert finished(client, id)["post_problem"] == ""
+    assert len(entries(facility)) == 1
+
+
+def test_a_create_whose_answer_was_lost_is_found_not_repeated(facility, serve, monkeypatch):  # fmt: skip
+    monkeypatch.setattr(desk, "RETRY_S", 0.05)
+    real, lost = facility.logbook_transport(), []
+
+    class Loses(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request):
+            answer = await real.handle_async_request(request)
+            if request.method == "POST" and not lost:
+                lost.append(1)
+                raise httpx.ReadTimeout("late", request=request)
+            return answer
+
+    monkeypatch.setattr(facility, "logbook_transport", Loses)
+    client = serve()
+    finished(client, report(client, "device", CAMERA, "error").json()["id"])
+    assert lost and facility.posts == 1 and len(entries(facility)) == 1
+
+
+def test_a_restart_finishes_the_case(facility, serve):
+    from geecs_troubleshoot.store import Store
+
+    settings = facility.settings()
+    store = Store(settings.state_dir / "cases.db")
+    store.save(Case(id="left", subject=Subject(kind="device", name=CAMERA), problem="error", experiment="Lab", reporter="Ada", created_at=dt.datetime.now().astimezone()))  # fmt: skip
+    store.close()
+    assert finished(serve(), "left")["findings"]
+
+
+def test_a_source_that_is_down_is_not_checked_and_not_a_fault(facility, serve):
+    client = serve()
+    client.get("/api/subjects")
+    del facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
+    facility.status(age_s=4000)
+    found = texts(finished(client, report(client, "device", CAMERA, "error").json()["id"]))  # fmt: skip
+    assert found["device_state"] == ("unknown", "The device's page did not answer (ConnectError)")  # fmt: skip
+    assert found["device_ioc"] == ("unknown", "The IOC status is 1 hour old")  # fmt: skip
+
+
+def test_the_lists_outlive_their_source(facility, serve):
+    client = serve()
+    before = client.get("/api/subjects").json()
+    facility.answers.clear()
+    facility.iocs.unlink()
+    after = serve().get("/api/subjects").json()
+    assert after["device"] == before["device"] and after["ioc"] == before["ioc"]
+    assert len(after["old"]) == 3 and before["old"] == []
+
+
+def test_a_dormant_device_is_refused_with_its_reason(serve):
+    client = serve()
+    refused = report(client, "device", OLD, "error")
+    assert refused.status_code == 409 and "lens is out" in refused.json()["detail"]
+    assert report(client, "device", "U_Nope", "error").status_code == 404
+    assert report(client, "device", CAMERA, "failed").status_code == 422
+
+
+def test_a_labview_device_says_how_little_is_known(facility, serve):
+    facility.answers[f"{ROOM}/api/devices/{PUMP}"] = {"source": "gateway", "state": "not answering", "roles": []}  # fmt: skip
+    client = serve()
+    case = finished(client, report(client, "device", PUMP, "frozen").json()["id"])
+    assert [f["check"] for f in case["findings"]] == ["device_state", "other_devices"]
+    assert "not connected" in case["findings"][0]["text"]
+
+
+def test_an_ioc_the_registry_does_not_name_is_found_by_the_devices_own_name(facility, serve):  # fmt: skip
+    path = facility.root / "configs/scanner_configs/experiments/Lab/panel_devices.yaml"
+    path.write_text(path.read_text().replace(", ioc: lab-cam1", ""))
+    client = serve()
+    # no service bears the device's name: not known, and not a fault
+    found = texts(finished(client, report(client, "device", CAMERA, "error").json()["id"]))  # fmt: skip
+    assert found["device_ioc"][0] == "unknown"
+    facility.iocs.write_text(facility.iocs.read_text().replace("lab-cam1", "u-cam1"))
+    found = texts(finished(client, report(client, "device", CAMERA, "frozen").json()["id"]))  # fmt: skip
+    assert found["container"][0] == "ok"
+    found = texts(finished(client, report(client, "ioc", "host1/u-cam1", "down").json()["id"]))  # fmt: skip
+    assert found["devices_served"] == ("ok", f"It serves {CAMERA}. None has a fault")
+
+
+def test_a_failed_scan_is_named_in_its_own_words(facility, serve):
+    client = serve()
+    [scan] = client.get("/api/scans/lab").json()
+    case = finished(client, report(client, "scanner", "lab", "failed", scan=scan["id"]).json()["id"])  # fmt: skip
+    assert texts(case)["scan"] == ("problem", "Scan 7 (noscan 10 shots) ended: failed. U_Cam1 *timed out*")  # fmt: skip
+    assert r"\*timed out\*" in entries(facility)[0]["body_md"]
+
+
+def test_a_down_ioc_says_so(facility, serve):
+    facility.status(state="exited")
+    client = serve()
+    found = texts(finished(client, report(client, "ioc", "host1/lab-cam1", "down").json()["id"]))  # fmt: skip
+    assert found["container"] == ("problem", "Its container on host1 is exited")
+    assert found["devices_served"] == ("ok", f"It serves {CAMERA}. None has a fault")
+
+
+def test_a_new_facility_starts_with_its_experiment_alone(tmp_path):
+    settings = Settings.from_env({"GEECS_EXPERIMENT": "Next", "STATE_DIRECTORY": str(tmp_path)})  # fmt: skip
+    [exp] = settings.experiments
+    assert (exp.name, exp.logbook_url, exp.scanner_url) == ("Next", "http://127.0.0.1:8400", "http://127.0.0.1:8300")  # fmt: skip
+    assert settings.control_room_url == ""
+    beside = Settings.from_env({"GEECS_EXPERIMENT": "Next", "STATE_DIRECTORY": str(tmp_path), "GEECS_CONTROL_ROOM_PORT": "8700"})  # fmt: skip
+    assert beside.control_room_url == "http://127.0.0.1:8700"
+    with pytest.raises(SettingsError, match="GEECS_EXPERIMENT"):
+        Settings.from_env({"STATE_DIRECTORY": str(tmp_path)})
+
+
+def test_without_a_control_room_or_iocs_the_checks_left_still_run(facility, serve):
+    client = serve(GEECS_TROUBLESHOOT_CONTROL_ROOM_URL=None, GEECS_TROUBLESHOOT_IOC_STATUS_FILE=None, GEECS_CONFIGS_ROOT=None)  # fmt: skip
+    lists = client.get("/api/subjects").json()
+    assert [d["name"] for d in lists["device"]] == [CAMERA, PUMP]
+    assert (lists["device"][0]["camera"], lists["ioc"], lists["old"]) == (True, [], [])
+    case = finished(client, report(client, "device", PUMP, "frozen").json()["id"])
+    assert texts(case) == {
+        "device_state": ("problem", texts(case)["device_state"][1]),
+        "other_devices": ("ok", "No other device has a fault"),
+    }
+    assert {u for _, u in facility.sent} <= {f"{SCANNER}/api/device-list"}
+
+
+async def test_check_names_what_is_missing_and_what_it_costs(facility):
+    from geecs_troubleshoot.doctor import survey
+
+    facility.answers[f"{LOGBOOK}/health"] = {"status": "ok"}
+    settings = facility.settings(GEECS_TROUBLESHOOT_IOC_STATUS_FILE=None)
+    del facility.answers[f"{ROOM}/api/state"]
+    rows = {name: (word, text) for word, name, text in await survey(settings, Reads(settings, facility.transport()))}  # fmt: skip
+    assert rows["Lab logbook"][0] == rows["Lab scanner"][0] == "ok"
+    assert rows["IOC status file"][0] == "not set" and "no IOC cases" in rows["IOC status file"][1]  # fmt: skip
+    assert rows["Control Room"][0] == "FAILED"
+
+
+def test_outside_words_cannot_tag_or_mark_up_a_post():
+    case = Case(id="c1", subject=Subject(kind="ioc", name="h/2-bad name"), problem="down", experiment="Lab", reporter="Ada", created_at=dt.datetime.now().astimezone(), findings=[Finding(check="x", state="problem", text="see #magnet <b>\n- [a](b)")])  # fmt: skip
+    text = body(case)
+    assert parse_tags(text) == ["troubleshoot", "bad-name"]
+    assert "<b>" not in text and "[a]" not in text
+    assert len(tag("U_" + "x" * 60)) == 32
+
+
+@pytest.mark.parametrize("path", ["/", f"/device/{CAMERA}/frozen", "/ioc/host1/lab-cam1", "/scanner/lab/failed"])  # fmt: skip
+def test_a_link_prefills_and_creates_nothing(facility, serve, path):
+    page = serve().get(path)
+    assert page.status_code == 200 and "Check it and post" in page.text
+    assert facility.posts == 0
+
+
+def test_an_unknown_case_is_a_404(serve):
+    client = serve()
+    assert client.get("/cases/none").status_code == client.get("/api/cases/none").status_code == 404  # fmt: skip

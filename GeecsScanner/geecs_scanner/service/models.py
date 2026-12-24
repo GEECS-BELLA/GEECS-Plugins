@@ -213,6 +213,9 @@ class QueueRow(BaseModel):
         default_factory=list, description="The runs' uids — the portal's run pages"
     )
     planned_shots: Optional[int] = None
+    finished_at: Optional[float] = Field(
+        default=None, description="When it ended, a Unix time; a history row's alone"
+    )
 
 
 class QueueOut(BaseModel):
