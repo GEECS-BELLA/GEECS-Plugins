@@ -107,7 +107,7 @@ def get_client(service: str) -> httpx.AsyncClient:
         raise ServiceUnavailable(
             service,
             "(unconfigured)",
-            f"no address for the {service}: set [mcp] {config.URL_KEYS[service]} "
+            f"no address for the {service}: set [{config.SECTIONS.get(service, 'mcp')}] {config.URL_KEYS[service]} "
             f"in {config.CONFIG_PATH}",
         )
     with _lock:

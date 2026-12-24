@@ -1,9 +1,5 @@
 # Agentic Tooling
 
-!!! note "Maintenance only"
-    GEECS-MCP: no new features until the foundational work is complete,
-    but kept working; its contract tests gate merges.
-
 This section covers the places where AI agents meet GEECS. There are two
 distinct strands, with different audiences, and it helps to keep them
 separate in your head:

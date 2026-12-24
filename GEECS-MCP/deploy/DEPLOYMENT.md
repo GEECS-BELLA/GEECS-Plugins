@@ -3,7 +3,7 @@
 Two transports, one server.  Since 0.10.0 the server is a thin HTTP
 client of three services — the web scanner (`:8300`), the Data Portal
 (`:8200`) and the logbook (`:8400`) — and reaches nothing else
-(`DESIGN.md`).
+(`DESIGN.md`), the read-only server at the end of this page excepted.
 
 ## Central HTTP service (the multi-machine mode — recommended)
 
@@ -248,3 +248,35 @@ Installing from the shared-drive clone works (`pip install
 install pointing at an SMB share reads source off the share at runtime,
 and share visibility blips are a documented production failure class in
 this fleet.
+
+## The read-only server
+
+For finding out why something does not work, on the machine of a person
+whose ssh key the IOC hosts know:
+
+```yaml
+command: /opt/geecs-mcp-venv/bin/python
+args: ["-m", "geecs_mcp", "--read-only"]
+```
+
+It has the read and look tools and no other, and refuses `--transport
+http`. Beside the three `[mcp]` addresses it reads, from the same
+`config.ini`:
+
+```ini
+[mcp]
+control_room_url = http://<services host>:8700
+
+[archiver]
+url = http://<archiver host>:17665
+
+[look]
+# the facility's Ansible inventory: its group ioc_hosts is what can be looked at
+inventory = <the facility repo>/ansible/inventory/hosts.yml
+ssh_user  = <the account the IOC hosts know>
+```
+
+A setting that is missing is named by the tool that needs it; the rest
+work. A facility without an Ansible inventory writes that file by hand:
+`all: children: ioc_hosts: hosts:`, each host with its `ansible_host`.
+Each host must already be in `known_hosts` (`ssh <account>@<address>` once).

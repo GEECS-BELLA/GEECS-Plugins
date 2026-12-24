@@ -1,11 +1,5 @@
 # GEECS-MCP
 
-> **Maintenance only until the foundational work is complete**
-> (paused 2026-12-13, maintenance from 2026-12-15). Nothing new is being
-> added, but it is kept working: htu-assistant's agent reaches the scanner,
-> portal and logbook through it, and its contract tests gate merges, so a
-> change that breaks a tool fixes the tool in the same PR.
-
 The GEECS facility MCP server — the entry point for an AI agent's writes
 to the machine where it is deployed (one server, bound to the main
 experiment's scanner; an agent at an experiment instance speaks that
@@ -24,6 +18,15 @@ agent composed; the scanner's own preflight; its questions come back
 verbatim and are never acknowledged here), `move` (the scanner's `mv` plan, idle-only, with the
 readback), `resume_scan`, `clear_queue`. The halt family — `stop_scan`,
 `pause_scan` — is never behind the headless gate.
+
+**Looking (the read-only server, `python -m geecs_mcp --read-only`).** For
+finding out why a device, its IOC or a scan does not work: every read
+above, plus the state of the facility and of a device, an IOC's log and
+any value it serves, its host (containers, network ports, USB, kernel
+messages), whether a device's address answers, a PV's past and the
+logbook's entries about it. No write or halt tool is on it. It reads the
+IOC hosts over ssh, so it runs on a person's own machine over stdio;
+`deploy/DEPLOYMENT.md`, "The read-only server", has its settings.
 
 **Analysis (over the Data Portal).** `list_analyzers` /
 `list_analysis_groups` (the portal's catalog), `run_analysis` +

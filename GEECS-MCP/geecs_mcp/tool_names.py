@@ -29,6 +29,16 @@ LIST_ANALYZERS = "list_analyzers"
 LIST_ANALYSIS_GROUPS = "list_analysis_groups"
 WAIT_FOR_ANALYSIS = "wait_for_analysis"
 
+# looks: the read-only server alone
+LOOK_FACILITY = "look_facility"
+LOOK_DEVICE = "look_device"
+LOOK_IOC_LOG = "look_ioc_log"
+LOOK_IOC_VALUES = "look_ioc_values"
+LOOK_HOST = "look_host"
+LOOK_PING = "look_ping"
+LOOK_HISTORY = "look_history"
+LOOK_LOGBOOK = "look_logbook"
+
 # writes
 SUBMIT_PRESET = "submit_preset"
 MOVE = "move"
@@ -59,6 +69,19 @@ READ_TOOLS = (
     LIST_ANALYZERS,
     LIST_ANALYSIS_GROUPS,
     WAIT_FOR_ANALYSIS,
+)
+
+#: What the read-only server (``--read-only``) adds to ``READ_TOOLS``, and no
+#: other server has: some reach the IOC hosts over ssh.  They change nothing.
+LOOK_TOOLS = (
+    LOOK_FACILITY,
+    LOOK_DEVICE,
+    LOOK_IOC_LOG,
+    LOOK_IOC_VALUES,
+    LOOK_HOST,
+    LOOK_PING,
+    LOOK_HISTORY,
+    LOOK_LOGBOOK,
 )
 
 #: Write tools (W) — every verb that queues work, moves hardware or

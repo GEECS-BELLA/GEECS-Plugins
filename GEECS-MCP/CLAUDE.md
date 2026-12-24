@@ -1,9 +1,5 @@
 # GEECS-MCP — Developer Context for Claude
 
-> **Maintenance only** (2026-12-15): do not extend this package, but keep
-> it working: a change elsewhere that breaks its contract tests is fixed
-> here in the same PR. See the note at the top of `README.md`.
-
 The **GEECS facility MCP server** — the entry point for every write
 OSPREY's htu-assistant makes to the machine, and the reads a closed loop
 needs: submit a scan, wait for it, run analysis, read the numbers, post to
@@ -11,7 +7,7 @@ the logbook.  One server, bound to the main experiment's scanner (it is not
 templated per experiment instance): an agent at an instance speaks that
 instance's scanner HTTP API directly, the same routes this server calls,
 and never a device.  **A thin HTTP client of three services**
-and nothing else: the web scanner (GeecsScanner, :8300), the Data Portal
+(the read-only server below reads more): the web scanner (GeecsScanner, :8300), the Data Portal
 (:8200) and the logbook (GeecsLogbook, :8400).  The design is
 `DESIGN.md` (merged #1099) — read it first; this file is the package as
 built.
@@ -54,7 +50,8 @@ built.
 - **No osprey imports.**  The integration surface is `profile.yml` + HTTP
   (or stdio for the dev loop); `tool_names.py` exists so permission lists
   import symbols, not strings — its import path is stable and the HTU
-  profile derives `allow` / `ask` / `write_tools` from its three tuples.
+  profile derives `allow` / `ask` / `write_tools` from `READ_TOOLS`,
+  `WRITE_TOOLS` and `STOP_TOOLS`.
 - **Configuration is ONLY `~/.config/geecs_python_api/config.ini`**:
   `[mcp] scanner_url / portal_url / logbook_url` (`config.py`; rendered
   from `site.env`'s `GEECS_SERVICES_HOST` by `deploy/bootstrap_host.sh`).  An unset URL
@@ -62,13 +59,46 @@ built.
   the server always starts.  `deploy/DEPLOYMENT.md` is the one full key
   inventory.
 
+## When a service changes
+
+A PR that changes a scanner, portal or logbook route, or a preset field,
+that this server uses updates the server in the same PR (or says why it
+cannot): htu-assistant's agent reaches the machine through it, and its
+contract tests gate the merge. Don't delete the package without the owner.
+
+## The read-only server
+
+`python -m geecs_mcp --read-only` is a second server for finding out why
+something does not work: `READ_TOOLS` and `LOOK_TOOLS`, and **no write or
+halt tool registered at all** (`create_read_only_server` adds the named
+tools; one that is in neither tuple is left out). What an agent cannot
+see it cannot be talked into.
+
+- **The look tools reach the IOC hosts over ssh**, and the Control Room and
+  the archiver over HTTP (`_get`: no other method). ssh is the one exception
+  to "an HTTP client". So they are in this server alone, and
+  it speaks stdio alone (http has no authentication). The shared server
+  has none of them.
+- **The ssh account can do anything on a host; `look/hosts.py` is what
+  makes this reading.** Every command is a fixed line in that file that
+  only reads. A caller gives a name, a time or an address, each checked
+  against a pattern **and** quoted (an address once let a command through),
+  and a host from the facility's inventory
+  (`ioc_hosts`; no other machine). A new line is a change to the safety of
+  the whole thing: review it as one. Never add a tool that takes a command.
+- A log, a value or an entry is told as data, cut to size: a log by its
+  *kinds* of line (`look/logs.py`), since a fault repeats itself thousands
+  of times and what began when it began is one line.
+- Facility values (the inventory, the account, the addresses) come from
+  `config.ini`; none is in this repo.
+
 ## Layout
 
 ```
 geecs_mcp/
   server.py          module-level FastMCP("geecs") + create_server()
   __main__.py        python -m geecs_mcp → stdio (default) or --transport http
-  tool_names.py      THE tool-name constants and the three tuples
+  tool_names.py      THE tool-name constants and the tuples
                      (READ_TOOLS / WRITE_TOOLS / STOP_TOOLS) the profile imports
   config.py          the three service URLs from config.ini [mcp]
   identity.py        identity_for(operator) → "agent, admin supervision (<operator>)";
@@ -93,6 +123,9 @@ geecs_mcp/
   portal.py          naming a scan to the portal: resolve_uid (the jump
                      route, `matched` checked), the analysis listing, the
                      figure rule — shared by the analysis and logbook domains
+  look/              the read-only server's own tools: tools.py (the eight),
+                     hosts.py (ssh: the inventory and every fixed line),
+                     logs.py (a log told by its kinds of line)
   logbook/tools.py   post_logbook_entry: the logbook's create + the portal's
                      figure send
 tests/
@@ -100,6 +133,7 @@ tests/
   test_scanner_contract.py   every scans verb against the scanner's real routes
   test_portal_contract.py    every analysis verb against the portal's real routes
   test_logbook_contract.py   post_logbook_entry against the logbook and the portal's send
+  test_look.py               the look tools against a stand-in ssh; the read-only server's tool set
   test_registration.py       the tool groups partition the registered set; identity; the envelope
 ```
 
@@ -171,6 +205,9 @@ tests/
 | `run_analysis` | W | portal (`POST /api/run/{uid}/analysis`: one document on one scan, one job per scan at a time) |
 | `post_logbook_entry` | W | logbook (`POST /api/entries`, a kept entry in the scans book) + portal (`POST /api/run/{uid}/logbook` per figure, by artifact path — no image bytes pass through here) |
 | `stop_scan`, `pause_scan` | S | scanner |
+| `look_facility`, `look_device` | R, read-only server alone | Control Room |
+| `look_ioc_log`, `look_ioc_values`, `look_host`, `look_ping` | R, read-only server alone | the IOC hosts, over ssh |
+| `look_history`, `look_logbook` | R, read-only server alone | archiver, logbook |
 
 Retired by the rebuild: `get_scan_result` (→ the two numeric reads),
 `run_scan_analysis` (→ `run_analysis`; the server runs no analysis of its
