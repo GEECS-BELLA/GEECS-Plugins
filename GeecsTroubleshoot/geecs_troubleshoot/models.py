@@ -10,6 +10,13 @@ from pydantic import BaseModel, ConfigDict, Field
 Kind = Literal["device", "ioc", "scanner"]
 
 
+def named(value: str) -> str:
+    """A person's name on one line; none is refused."""
+    if not (name := " ".join(value.split())):
+        raise ValueError("a name is needed")
+    return name
+
+
 class Subject(BaseModel):
     """What has the problem.
 

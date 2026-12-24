@@ -14,7 +14,9 @@ small: a subject, a problem, a list of checks.
 | `post.py` | The entry's text and the logbook client, the one write |
 | `restart.py` | Which IOC a case is about, whether it may be restarted now, and the question to the facility's helper |
 | `doctor.py` | `geecs-troubleshoot check` |
-| `investigate.py` | `geecs-troubleshoot investigate`: a Claude session on one case, on a person's machine |
+| `investigate.py` | `geecs-troubleshoot investigate`: a Claude session on one case, on a person's machine; the session's lock |
+| `chat.py` | `geecs-troubleshoot chat`: the service that runs that session for a case's page |
+| `talk.py` | The page's calls to that service |
 
 ## Rules
 
@@ -61,6 +63,17 @@ small: a subject, a problem, a list of checks.
   server, the read-only one (GEECS-MCP, "The read-only server"). A tool is
   added there only if it cannot change anything. What should be changed it
   says, and a person does it.
+- **One lock, in one place.** `chat.py` starts the session with
+  `investigate.command` and adds only how to talk with it. A person's words go
+  in by standard input after fixed words, never as an argument. What Claude
+  Code, git or the gateway says of a failure goes to the log, without the key.
+- **A message is one run that ends.** Nothing waits between two messages, and
+  whatever ends one (its answer, Stop, the time limit, the service's end) ends
+  its whole process group (`chat._end`, pinned). A turn is settled only once
+  that group is gone, so that Stop reaches every session.
+- **The page's process starts nothing** (an import contract and a test):
+  `talk.py` hands on words, and its POST to `chat.py` is the second exception
+  to reading alone.
 - **It reads copies of what is committed**, never a checkout, which also
   holds keys and unfinished work.
 - **No free text from the operator** in a report (the owner's
@@ -79,5 +92,5 @@ small: a subject, a problem, a list of checks.
 - A kind of subject: `models.Kind`, both tables of `paths.py`, its list in
   `subjects.py`, its page address in `app.py`, its names in `report.js`.
 
-The service runs as the shared service account. It holds no key; before a
-version that does (an AI investigation), it gets an account of its own.
+The page's service runs as the shared service account and holds no key. What
+holds one, `chat.py`, is another process with an account of its own.

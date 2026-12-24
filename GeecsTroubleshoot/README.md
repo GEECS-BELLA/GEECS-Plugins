@@ -111,7 +111,7 @@ the case in your terminal. It says what is wrong and what to do, and you can
 answer ("cable and power are fine, what next?"). It can look at anything the
 read-only GEECS-MCP server shows (states, logs, live values, hosts, history,
 the logbook) and at the facility's repos, and it can change nothing. It runs
-on your own machine with your own key; the service holds none. `--model`
+on your own machine with your own key; the page's service holds none. `--model`
 picks another model.
 
 What you type is yours, though: a line that starts with `!` runs on your
@@ -137,12 +137,128 @@ you last fetched it, never the clone itself. Copies, cases and the
 conversations are kept in `~/.geecs-troubleshoot` (`GEECS_TROUBLESHOOT_HOME`:
 a folder of its own), readable by you alone.
 
+## Claude on a case's page
+
+The same session, for an operator in the browser: **Investigate** on a case's
+page starts it, the answer appears as it is written, and they can go on
+talking. It is off until a facility sets it up, and the page then has no such
+part.
+
+A service of its own runs the sessions, `geecs-troubleshoot chat`, as an
+account of its own, because it holds two keys: the model's, and an ssh key the
+IOC hosts know. It answers this machine alone; the page's process hands it the
+words. It asks nobody who they are, so any program on the box can use its
+port, and anyone who can open the page can use it. So it has limits (the head
+of `chat.py`): two answers at once, ten minutes for one, 20 answers a day on a
+case and 150 on all. Conversations are kept in its home, one file a case.
+
+Set it up once, on the box that runs Troubleshoot, in one shell and in this
+order. The account's home holds everything but the model's key.
+
+**1. The account, and Claude Code.** The number pins its version: what a
+session cannot do rests on its options, and the service never updates it.
+
+```
+cd /
+H=/var/lib/geecs-troubleshoot-chat
+sudo useradd --system --create-home --home-dir $H --shell /usr/sbin/nologin geecs-troubleshoot-chat
+sudo chmod 700 $H
+as() { sudo -u geecs-troubleshoot-chat -H "$@"; }
+as mkdir -p -m 700 $H/.ssh $H/.config/geecs_python_api
+as bash -c 'curl -fsSL https://claude.ai/install.sh | bash -s 2.1.358'
+```
+
+**2. Its two ssh keys**: one for the IOC hosts, one that can only read the
+private facility repo. A public facility repo needs no second key and is
+cloned by its `https` address.
+
+```
+as ssh-keygen -q -t ed25519 -N "" -C geecs-look -f $H/.ssh/id_ed25519
+as ssh-keygen -q -t ed25519 -N "" -C geecs-troubleshoot-chat -f $H/.ssh/facility_repo
+as tee $H/.ssh/config <<'END'
+Host facility-repo
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/facility_repo
+    IdentitiesOnly yes
+END
+as cat $H/.ssh/facility_repo.pub
+as ssh -T facility-repo
+```
+
+Add the line that `cat` printed to the facility repo on GitHub (Settings,
+Deploy keys, without write access) before the last command. That one asks
+about GitHub's host key: compare it with
+[GitHub's fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints),
+then answer `yes`. It should greet the repo by its name.
+
+**3. The clones and the programs.** The service fetches both clones by itself.
+
+```
+as git clone https://github.com/GEECS-BELLA/GEECS-Plugins $H/GEECS-Plugins
+as git clone facility-repo:<owner>/<the facility repo>.git $H/<the facility repo>
+as python3.11 -m venv $H/venv
+as $H/venv/bin/pip install $H/GEECS-Plugins/GEECS-MCP $H/GEECS-Plugins/GeecsTroubleshoot
+```
+
+**4. The IOC hosts.** On each one, install `geecs-look` and the first key,
+held to it (`GEECS-MCP/deploy/DEPLOYMENT.md`, "The read-only server"): that
+key can then look, and do nothing else. **Do not put it there without that
+line**: the account it logs in to can do anything on the host. Then accept
+each host's own key once; it should answer with the host's load:
+
+```
+as cat $H/.ssh/id_ed25519.pub
+as ssh <account>@<address> load
+```
+
+**5. The read-only server's settings.** Write them, as that same page says,
+with `as tee $H/.config/geecs_python_api/config.ini`. Its `inventory` can be
+the copy that each session refreshes:
+`$H/sessions/work/<the facility repo>/ansible/inventory/hosts.yml`, written
+out in full.
+
+**6. The model's key**, alone, in a file of root's:
+`GEECS_TROUBLESHOOT_CLAUDE_KEY=<key>`.
+
+```
+sudo install -m 0600 /dev/null /etc/geecs/troubleshoot-chat.env
+sudoedit /etc/geecs/troubleshoot-chat.env
+```
+
+**7. In `/etc/geecs/site.env`.** `GEECS_TROUBLESHOOT_CHAT_MODEL` picks another
+of the models in `investigate.MODELS`; empty is the first.
+
+```
+GEECS_TROUBLESHOOT_CHAT_PORT=8951
+GEECS_TROUBLESHOOT_CLAUDE_URL=<the model's address>
+GEECS_TROUBLESHOOT_REPOS=/var/lib/geecs-troubleshoot-chat/<the facility repo>:/var/lib/geecs-troubleshoot-chat/GEECS-Plugins
+```
+
+**8. Start it**, and restart the page's service so that it shows the new part:
+
+```
+sudo install -m 0644 <a clone>/GeecsTroubleshoot/deploy/geecs-troubleshoot-chat.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now geecs-troubleshoot-chat
+sudo systemctl restart geecs-troubleshoot
+```
+
+What went wrong with an answer: `journalctl -u geecs-troubleshoot-chat`.
+
+To update it: `as git -C $H/GEECS-Plugins pull`, the `pip install` line again
+with `--force-reinstall --no-deps` and `GEECS-Schemas` and `GeecsWebTheme`
+added, `geecs-look` on the hosts again if it changed, then restart it. To
+update Claude Code: its line in step 1 with the newer number, then ask on any
+case that it run `id` and read `/etc/hosts`; it must be unable to do either.
+To turn it all off: empty the port and restart both.
+
 ## Addresses
 
 A link can name the subject and the problem; it fills the form and creates
 nothing: `/device/<name>[/<problem>]`, `/ioc/<host>/<service>[/<problem>]`
 (a shared service's host is `services`), `/scanner/<experiment>[/<problem>]`.
-`GET /api/cases/<id>` is a whole case; `GET /healthz` answers while the process
+`GET /api/cases/<id>` is a whole case, `/api/cases/<id>/chat` its conversation with Claude; `GET /healthz` answers while the process
 runs.
 
 ## Development

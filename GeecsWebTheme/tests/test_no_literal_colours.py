@@ -123,6 +123,8 @@ _SURFACES = [
     "GeecsTroubleshoot/geecs_troubleshoot/static/troubleshoot.css",
     "GeecsTroubleshoot/geecs_troubleshoot/static/report.js",
     "GeecsTroubleshoot/geecs_troubleshoot/static/case.js",
+    "GeecsTroubleshoot/geecs_troubleshoot/templates/chat.html",
+    "GeecsTroubleshoot/geecs_troubleshoot/static/chat.js",
     "GeecsControlRoom/geecs_control_room/templates/base.html",
     "GeecsControlRoom/geecs_control_room/templates/home.html",
     "GeecsControlRoom/geecs_control_room/static/control_room.css",

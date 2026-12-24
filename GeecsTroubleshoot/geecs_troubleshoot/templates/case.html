@@ -23,10 +23,11 @@
     <div class="banner" id="restart-refused" data-state="error" role="alert" hidden></div>
     <div class="row"><button class="btn primary" id="restart-go">Restart it</button><button class="btn" type="button" data-dialog-close>Cancel</button></div>
   </form></dialog>
+  {% block chat %}{% if chat %}{% include "chat.html" %}{% endif %}{% endblock %}
   {% else %}
   <div class="state" data-state="error"><div class="t">There is no case {{ id }}</div></div>
   {% endif %}
   <p><a href="{{ root }}/">Report another problem</a></p>
 </div></main>
 {% endblock %}
-{% block scripts %}{% if found %}<script src="{{ root }}/static/case.js" defer></script><script src="{{ root }}/static/restart.js" defer></script>{% endif %}{% endblock %}
+{% block scripts %}{% if found %}<script src="{{ root }}/static/case.js" defer></script><script src="{{ root }}/static/restart.js" defer></script>{% if chat %}<script src="{{ root }}/static/chat.js" defer></script>{% endif %}{% endif %}{% endblock %}

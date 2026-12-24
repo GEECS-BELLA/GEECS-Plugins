@@ -1,16 +1,15 @@
-"""The IOC hosts over ssh: which they are, and the few fixed commands run there.
+"""The IOC hosts over ssh: which they are, and what is asked of them.
 
-This is the one place that is not an HTTP client. The ssh account can do
-anything on a host, so what keeps this read-only is here: a command is one
-of the functions below, each a fixed line that only reads, and whatever a
-caller gives is checked against a pattern and quoted.
+This is the one place that is not an HTTP client. What can be asked is
+``on_host.py``, which runs there: a few fixed commands that only read. A
+person's own ssh account can do anything on a host, so the words are checked
+here too, by that same file, before anything is sent; a service's key can be
+held to that file by the host itself (``deploy/DEPLOYMENT.md``).
 """
 
 from __future__ import annotations
 
 import gzip
-import ipaddress
-import re
 import shlex
 import subprocess
 from pathlib import Path
@@ -22,39 +21,13 @@ import yaml
 from geecs_mcp import config
 from geecs_mcp.clients import ServiceUnavailable
 from geecs_mcp.identity import InvalidArgument
+from geecs_mcp.look import on_host
+from geecs_mcp.look.on_host import LOG_BYTES, TOPICS
 
-SSH_TIMEOUT_S = 45.0
-#: The most of a log that is read, its newest part: about two seconds of work to tell.
-LOG_BYTES = 40_000_000
-#: Each may take a second and a half when it is not served: together below SSH_TIMEOUT_S.
-MAX_PVS = 20
-
-_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
-_PV = re.compile(r"[A-Za-z0-9][A-Za-z0-9_:.$\-]{0,119}")
-_TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)|\d{1,5}[mh]")  # fmt: skip
-
-#: What can be asked of a host, and the line that answers it.
-TOPICS = {
-    "containers": "docker ps -a --format '{{.Names}} | {{.Status}} | {{.Image}}'",
-    "network": "ip -br addr show; echo; ip neigh show",
-    "usb": "lsusb 2>&1; echo; ls -l /dev/serial/by-id 2>&1 || true",
-    "load": "uptime; free -m; df -h /",
-    "kernel": "journalctl -k --no-pager --since -48h 2>&1 | grep -vF ' systemd[1]: ' | tail -n 150",
-}
-
-#: One value at a time: with several, one that is not served hides the rest.
-_CAGET = (
-    'export EPICS_CA_AUTO_ADDR_LIST=NO EPICS_CA_ADDR_LIST="127.0.0.1:$EPICS_CAS_SERVER_PORT"; '
-    "get=$(ls /epics/epics-base/bin/*/caget 2>/dev/null | head -1); "
-    '[ -n "$get" ] || { echo "this container has no caget" >&2; exit 3; }; '
-    'for p in "$@"; do "$get" -w 1.5 -a -S -# 256 "$p" 2>/dev/null || echo "$p not served"; done'
-)
-
-
-def _checked(what: str, value: str, pattern: re.Pattern[str]) -> str:
-    if not pattern.fullmatch(value or ""):
-        raise InvalidArgument(f"not a {what}: {value!r}")
-    return value
+#: What runs there, sent along to a host that has not got it.
+SCRIPT = Path(on_host.__file__).read_text(encoding="utf-8")
+#: The ssh targets found to be such hosts.
+_without: set[str] = set()
 
 
 def inventory() -> dict[str, str]:
@@ -70,24 +43,36 @@ def inventory() -> dict[str, str]:
     return {n: f"{(v or {}).get('ansible_user', account)}@{(v or {}).get('ansible_host', n)}" for n, v in hosts.items()}  # fmt: skip
 
 
-async def _ssh(host: str, line: str) -> bytes:
-    """Run one of this module's lines on *host*; its output."""
+async def _ssh(target: str, line: str) -> subprocess.CompletedProcess[bytes]:
+    # never this process's own input: it is the client's requests, and ssh would take them
+    command = ["ssh", "-n", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "--", target, line]  # fmt: skip
+    return await anyio.run_process(command, stdin=subprocess.DEVNULL, check=False)
+
+
+async def _ask(host: str, *words: str) -> bytes:
+    """What *host* answers to one of ``on_host``'s questions."""
+    try:
+        on_host.command(list(words))
+    except on_host.Refused as exc:
+        raise InvalidArgument(str(exc)) from exc
     hosts = inventory()
     if host not in hosts:
         raise InvalidArgument(f"not an IOC host: {host!r}; they are {', '.join(sorted(hosts))}")  # fmt: skip
-    # ``timeout`` there too: a client that goes away does not end a command
-    # never this process's own input: it is the client's requests, and ssh would take them
-    command = ["ssh", "-n", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "--", hosts[host], f"timeout {SSH_TIMEOUT_S:.0f} bash -c {shlex.quote(line)}"]  # fmt: skip
+    target, said = hosts[host], shlex.join(words)
     try:
-        with anyio.fail_after(SSH_TIMEOUT_S + 10):
-            done = await anyio.run_process(
-                command, stdin=subprocess.DEVNULL, check=False
-            )
+        with anyio.fail_after(on_host.TIMEOUT_S + 10):
+            if target not in _without:
+                done = await _ssh(target, f"geecs-look {said}")
+                # the far shell knows no such command; a program that it ran may end with 127 too
+                if done.returncode == 127 and b"geecs-look" in done.stderr:
+                    _without.add(target)
+            if target in _without:
+                done = await _ssh(target, f"python3 -I -c {shlex.quote(SCRIPT)} {said}")
     except TimeoutError as exc:
-        raise ServiceUnavailable(host, hosts[host], "no answer in time") from exc
+        raise ServiceUnavailable(host, target, "no answer in time") from exc
     if done.returncode != 0:
         why = done.stderr.decode(errors="replace").strip()[-400:]
-        raise ServiceUnavailable(host, hosts[host], why or f"the command ended with {done.returncode}")  # fmt: skip
+        raise ServiceUnavailable(host, target, why or f"the command ended with {done.returncode}")  # fmt: skip
     return done.stdout
 
 
@@ -95,32 +80,17 @@ async def topic(host: str, name: str) -> str:
     """One of ``TOPICS`` on *host*."""
     if name not in TOPICS:
         raise InvalidArgument(f"not a topic: {name!r}; they are {', '.join(TOPICS)}")
-    return (await _ssh(host, TOPICS[name])).decode(errors="replace")
+    return (await _ask(host, name)).decode(errors="replace")
 
 
 async def ping(host: str, address: str) -> str:
     """Whether *address*, a device's on a private network, answers *host*."""
-    try:
-        # version 4 alone: a version 6 address may carry any words after a %
-        ip = ipaddress.IPv4Address(address)
-    except ValueError as exc:
-        raise InvalidArgument(f"not an address: {address!r}") from exc
-    if not ip.is_private or ip.is_multicast or ip.is_unspecified:
-        raise InvalidArgument(f"not a device's address on a private network: {address}")
-    # no answer is an answer: ping's own exit code is not the command's
-    return (await _ssh(host, f"ping -c 4 -i 0.3 -W 1 {shlex.quote(str(ip))} 2>&1 || true")).decode(errors="replace")  # fmt: skip
+    return (await _ask(host, "ping", address)).decode(errors="replace")
 
 
 async def log(host: str, container: str, since: Optional[str], until: Optional[str]) -> bytes:  # fmt: skip
     """A container's log with Docker's own times, its newest ``LOG_BYTES``, packed."""
-    name = _checked("container's name", container, _NAME)
-    bounds = "".join(
-        f" --{k} {_checked('time (2026-12-23T18:00:00Z, or an age such as 90m or 6h)', v, _TIME)}"
-        for k, v in (("since", since), ("until", until))
-        if v
-    )
-    line = f"set -o pipefail; docker logs --timestamps{bounds} {name} 2>&1 | tail -c {LOG_BYTES} | gzip -c"
-    return await _ssh(host, line)
+    return await _ask(host, "log", container, since or "-", until or "-")
 
 
 def unpacked(log: bytes) -> tuple[str, bool]:
@@ -133,9 +103,4 @@ def unpacked(log: bytes) -> tuple[str, bool]:
 
 async def values(host: str, container: str, pvs: list[str]) -> str:
     """The present values an IOC serves, asked inside its own container."""
-    name = _checked("container's name", container, _NAME)
-    if not pvs or len(pvs) > MAX_PVS:
-        raise InvalidArgument(f"name 1 to {MAX_PVS} PVs")
-    names = " ".join(shlex.quote(_checked("PV name", p, _PV)) for p in pvs)
-    line = f"docker exec {name} sh -c {shlex.quote(_CAGET)} _ {names}"
-    return (await _ssh(host, line)).decode(errors="replace")
+    return (await _ask(host, "values", container, *pvs)).decode(errors="replace")

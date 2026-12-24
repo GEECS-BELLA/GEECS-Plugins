@@ -79,13 +79,19 @@ see it cannot be talked into.
   to "an HTTP client". So they are in this server alone, and
   it speaks stdio alone (http has no authentication). The shared server
   has none of them.
-- **The ssh account can do anything on a host; `look/hosts.py` is what
-  makes this reading.** Every command is a fixed line in that file that
+- **A person's ssh account can do anything on a host; `look/on_host.py` is
+  what makes this reading.** Every command is a fixed line in that file that
   only reads. A caller gives a name, a time or an address, each checked
-  against a pattern **and** quoted (an address once let a command through),
-  and a host from the facility's inventory
+  against a pattern **and** never read by a shell on the host (an address
+  once let a command through), and a host from the facility's inventory
   (`ioc_hosts`; no other machine). A new line is a change to the safety of
   the whole thing: review it as one. Never add a tool that takes a command.
+- **`on_host.py` is the one copy, and it runs on the host**: as the forced
+  command of a service's key, installed there by the facility (so that a
+  service that is broken into can still only look), or sent along by
+  `hosts.py`, for a person. So it stays one file of Python's own library, and
+  a change to it reaches the hosts that have it only when the facility
+  installs it again: until then they refuse what is new.
 - A log, a value or an entry is told as data, cut to size: a log by its
   *kinds* of line (`look/logs.py`), since a fault repeats itself thousands
   of times and what began when it began is one line.
@@ -124,7 +130,8 @@ geecs_mcp/
                      route, `matched` checked), the analysis listing, the
                      figure rule — shared by the analysis and logbook domains
   look/              the read-only server's own tools: tools.py (the eight),
-                     hosts.py (ssh: the inventory and every fixed line),
+                     hosts.py (ssh: the inventory), on_host.py (every
+                     fixed line; it runs on the host),
                      logs.py (a log told by its kinds of line)
   logbook/tools.py   post_logbook_entry: the logbook's create + the portal's
                      figure send
