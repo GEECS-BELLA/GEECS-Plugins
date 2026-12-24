@@ -1687,6 +1687,7 @@ uvicorn = ">=0.29"
 
 [package.extras]
 analysis = ["scananalysis @ file:///GEECS-Plugins/ScanAnalysis"]
+render = ["playwright (>=1.48,<2.0)"]
 
 [package.source]
 type = "directory"
@@ -6737,4 +6738,4 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.12"
-content-hash = "a02fbf781caacddaf2e2fb3d841efb98c8f8cd8a14d688656a036097da0afc5c"
+content-hash = "aadf1db0cfdf4a9605e3c175a05205c8036ab2bd424d7c99989533ef074e2199"
