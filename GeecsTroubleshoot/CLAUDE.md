@@ -13,6 +13,7 @@ small: a subject, a problem, a list of checks.
 | `desk.py`, `store.py` | A case's life; the cases on disk |
 | `post.py` | The entry's text and the logbook client, the one write |
 | `doctor.py` | `geecs-troubleshoot check` |
+| `ask.py` | `geecs-troubleshoot ask` and `score`: the trial of a model's reading, on a person's machine |
 
 ## Rules
 
@@ -46,6 +47,10 @@ small: a subject, a problem, a list of checks.
   second one. The same report within `desk.SAME` opens the case there is.
 - **Other services' words are data.** `post.plain` escapes them (no markdown,
   no `#tag`); the pages set text, never markup.
+- **The model reads and has no tools.** `ask` sends one case and gets one
+  answer that must cite findings; what to do comes from the fixed `STEPS`, none
+  of which acts on anything. The person's cause is on file before the model is
+  asked. A change to the prompt, the steps or the answer's shape raises `PROMPT`.
 - **No free text from the operator** (the owner's ruling, 2026-12-23): the
   name is the one typed field.
 - **A new facility starts with one key.** Nothing here names a site, a new

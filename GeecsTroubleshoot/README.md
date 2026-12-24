@@ -70,6 +70,23 @@ said that it starts and that it finished; null for a program that is no IOC.
 that repeats now is a problem; an older one is quoted only when fewer than three
 other IOCs print it, since a healthy IOC prints some at every start.
 
+## Asking a model (a trial)
+
+`geecs-troubleshoot ask <a case's address>` gives one case's evidence to a
+Claude model and shows its reading. It runs on the maintainer's own machine
+with their own key; the service holds no key and no page shows the answer. It
+asks for the real cause first, so the answer cannot colour it, then how the
+answer did. `--model` (once or more) picks others, `--notes FILE` adds what is
+known of the device, `geecs-troubleshoot score` adds up the judgements.
+
+```
+export GEECS_TROUBLESHOOT_CLAUDE_URL=<the model's address>
+export GEECS_TROUBLESHOOT_CLAUDE_KEY=<your key>
+```
+
+Every answer is kept with all the model was given in
+`~/.geecs-troubleshoot/answers.jsonl` (`GEECS_TROUBLESHOOT_ANSWERS`).
+
 ## Addresses
 
 A link can name the subject and the problem; it fills the form and creates

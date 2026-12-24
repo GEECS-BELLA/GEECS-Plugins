@@ -14,6 +14,9 @@ jinja2 = ">=3.1"
 pydantic = ">=2.7"
 pyyaml = ">=6.0"
 httpx = ">=0.27"
+# ``ask``: the model's client, and this machine's own trusted CAs.
+anthropic = ">=2.0"
+truststore = ">=0.10"
 # The device registry (which IOC serves a device) and the logbook's entry shape.
 geecs-schemas = { path = "../GEECS-Schemas", develop = true }
 geecs-web-theme = { path = "../GeecsWebTheme", develop = true, extras = ["web"] }
