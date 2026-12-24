@@ -17,9 +17,9 @@ from geecs_mcp.look import hosts, logs, tools
 from geecs_mcp.server import create_read_only_server
 
 STATE = {
-    "experiments": [{"title": "Lab", "devices": {"live": 1, "total": 2, "attention": [{"name": "U_Cam", "word": "error", "cause": "detector"}], "unsure": [], "dormant": []}}],
+    "experiments": [{"title": "Lab", "devices": {"state": "ok", "live": 1, "total": 2, "attention": [{"name": "U_Cam", "word": "error", "cause": "detector"}], "unsure": [], "dormant": []}}],
     "services": [{"title": "Portal", "health": {"word": "up"}}, {"title": "Docs", "health": None}],
-    "systems": {"checked": "now", "hosts": [
+    "systems": {"state": "ok", "checked": "now", "stale": False, "hosts": [
         {"host": "host1", "ok": True, "services": [{"name": "u-cam", "state": "running"}, {"name": "relay", "state": "running"}, {"name": "u-stage", "state": "exited", "restarts": 3}]},
         {"host": "host2", "ok": True, "services": [{"name": "relay", "state": "running"}]},
     ]},
@@ -71,8 +71,19 @@ def site(tmp_path, monkeypatch):
 async def test_the_facility_is_told_with_its_faults(site):
     got = json.loads(await tools.look_facility())
     assert got["ok"] and got["experiments"][0]["faults"][0]["name"] == "U_Cam"
+    assert got["ioc_status"]["state"] == got["experiments"][0]["device_list"]["state"] == "ok"  # fmt: skip
     assert got["ioc_hosts"][0]["running"] == ["u-cam", "relay"]
     assert got["ioc_hosts"][0]["not_running"][0]["name"] == "u-stage"
+
+
+async def test_a_source_that_was_not_read_is_not_told_as_healthy(site):
+    unread = {"state": "unread", "detail": "the status file is not there"}
+    site.answers["/api/state"] = {"experiments": [{"title": "Lab", "devices": {"state": "reading", "detail": "first read"}}, {"title": "Other", "devices": {"state": "none"}}], "systems": unread}  # fmt: skip
+    got = json.loads(await tools.look_facility())
+    assert [e["device_list"] for e in got["experiments"]] == [{"state": "reading", "why": "first read"}, {"state": "none"}]  # fmt: skip
+    assert got["ioc_status"] == {"state": "unread", "why": unread["detail"], "checked": None, "stale": None}  # fmt: skip
+    refused = await tools.look_ioc_log("u-cam")
+    assert "not known" in refused and unread["detail"] in refused
 
 
 async def test_a_device_is_told_with_short_arrays_and_its_writes(site):

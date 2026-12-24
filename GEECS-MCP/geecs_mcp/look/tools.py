@@ -51,9 +51,17 @@ async def _state() -> dict[str, Any]:
     return await _get("control_room", "/api/state")
 
 
+def _source(part: dict[str, Any]) -> dict[str, Any]:
+    """Whether the Control Room could read a source: ``ok``, ``reading``, ``unread`` or ``none`` (not set), and why not."""
+    told = {"state": part.get("state") or "none", "why": part.get("detail")}
+    return {k: v for k, v in told.items() if v}
+
+
 async def _where(ioc: str) -> str:
     """The host the IOC's container is on."""
     systems = (await _state()).get("systems") or {}
+    if (source := _source(systems))["state"] != "ok":
+        raise ServiceRefusal("service_unreachable", f"which host runs {ioc} is not known: the IOC status was not read", source=source)  # fmt: skip
     found = [h["host"] for h in systems.get("hosts") or [] if any(s["name"] == ioc for s in h.get("services") or [])]  # fmt: skip
     if len(found) != 1:
         why = "on more than one host" if found else "not among the hosts' services (look_facility lists them)"  # fmt: skip
@@ -67,7 +75,7 @@ async def _facility() -> str:
     for exp in state.get("experiments") or []:
         d = exp.get("devices") or {}
         experiments.append({
-            "experiment": exp.get("title"), "devices_live": d.get("live"), "devices": d.get("total"),
+            "experiment": exp.get("title"), "device_list": _source(d), "devices_live": d.get("live"), "devices": d.get("total"),
             "faults": [{k: r.get(k) for k in ("name", "word", "cause", "family", "place")} for r in d.get("attention") or []],
             "not_known": d.get("unsure"), "off_on_purpose": d.get("dormant"), "problem": d.get("problem") or d.get("silent"),
         })  # fmt: skip
@@ -81,14 +89,17 @@ async def _facility() -> str:
         for h in systems.get("hosts") or []
     ]  # fmt: skip
     services = [{"service": s.get("title"), "health": (s.get("health") or {}).get("word")} for s in state.get("services") or []]  # fmt: skip
-    return errors.make_ok(experiments=experiments, ioc_hosts=ioc_hosts, checked=systems.get("checked"), services=services)  # fmt: skip
+    status = _source(systems) | {"checked": systems.get("checked"), "stale": systems.get("stale")}  # fmt: skip
+    return errors.make_ok(experiments=experiments, ioc_status=status, ioc_hosts=ioc_hosts, services=services)  # fmt: skip
 
 
 @look.tool(name=tool_names.LOOK_FACILITY)
 async def look_facility() -> str:
     """The whole facility now: the devices with a fault and why, every IOC host with its services, the web services' health.
 
-    A service's name there is the ``ioc`` the other look tools take. Several
+    A service's name there is the ``ioc`` the other look tools take. A
+    ``device_list`` or ``ioc_status`` whose ``state`` is not ``ok`` was not
+    read: no fault told there means nothing. Several
     devices failing at once usually share something: a host, a switch, a serial server.
     """
     return await guard.run_async(_facility)
