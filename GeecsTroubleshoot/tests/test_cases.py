@@ -364,6 +364,22 @@ def test_an_error_text_is_a_problem_with_the_devices_state(facility, serve):
     assert texts(case)["device_message"][0] == "problem"
 
 
+@pytest.mark.parametrize("buffer, judged, says", [
+    (b"no trigger\0old", "problem", "The last it said of an error, which may have passed: last error: no trigger"),
+    ("70 \u00b0C".encode() + b"\0", "problem", "The last it said of an error, which may have passed: last error: 70 \u00b0C"),
+    (b"\0\0\0", "ok", "It reports no error or fault of its own"),
+    (b"", "ok", "It reports no error or fault of its own"),
+    (b"No error\0\0", "ok", "It reports no error or fault of its own"),
+])  # fmt: skip
+@pytest.mark.parametrize("signed", [False, True])
+def test_an_error_text_served_as_characters_is_read_as_text(facility, serve, buffer, judged, says, signed):  # fmt: skip
+    value = [c - 256 if signed and c > 127 else c for c in buffer]
+    page = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
+    page |= {"family": "scope_contract", "state": "error", "roles": [{"role": "last_error", "label": "last error", "verdict": "live", "value": value}]}  # fmt: skip
+    case = finished(client := serve(), report(client, "device", CAMERA, "error").json()["id"])  # fmt: skip
+    assert texts(case)["device_message"] == (judged, says)
+
+
 def test_an_old_error_text_does_not_stand_for_an_unread_fault(facility, serve):
     page = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
     page |= {"family": "delay_generator", "roles": [{"role": "error_message", "label": "last error", "verdict": "live", "value": "no trigger"}, {"role": "unverified", "verdict": "unreachable", "value": None}]}  # fmt: skip
