@@ -12,6 +12,7 @@ small: a subject, a problem, a list of checks.
 | `subjects.py` | The pick lists, with their last good copy |
 | `desk.py`, `store.py` | A case's life; the cases on disk |
 | `post.py` | The entry's text and the logbook client, the one write |
+| `restart.py` | Which IOC a case is about, whether it may be restarted now, and the question to the facility's helper |
 | `doctor.py` | `geecs-troubleshoot check` |
 | `investigate.py` | `geecs-troubleshoot investigate`: a Claude session on one case, on a person's machine; the session's lock |
 | `chat.py` | `geecs-troubleshoot chat`: the service that runs that session for a case's page |
@@ -21,9 +22,16 @@ small: a subject, a problem, a list of checks.
 
 - **It reads.** `GetOnly` refuses any method but GET, whatever a check asks:
   the services it reads take writes with no password. The logbook client is
-  the one exception, and it only creates entries. No check runs a command,
+  the one exception over HTTP, and it only creates entries. No check runs a command,
   opens a PV or touches a device's own port: ask the service that already
   watches it.
+- **One act: restarting a case's IOC**, when a person presses. Only
+  `restart.py` asks for it, on the helper's local socket; the page never
+  decides what may be restarted (the IOC's host does), and never restarts
+  while a scan runs or while no scanner says that none does. An outcome nobody
+  gave is `unknown`, never "restarted". Every restart that may have happened is
+  posted with its name. Another kind of act is a decision of the owner, not a
+  second verb.
 - **The subject decides the checks; the problem is a hint.** A problem may add
   a check and never removes one (pinned), so a wrong guess costs nothing.
 - **Three states, and `unknown` is not a fault.** A source that does not

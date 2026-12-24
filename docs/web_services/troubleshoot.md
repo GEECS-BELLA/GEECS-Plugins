@@ -2,8 +2,8 @@
 
 When something is wrong and you do not know why, open Troubleshoot. You pick
 from lists, checks run by themselves, and the result is posted to the
-operations logbook for whoever looks at it next. It only reads: it changes no
-device and restarts nothing.
+operations logbook for whoever looks at it next. The checks only read. The one
+thing you can change from here is to restart a camera's IOC, on a case's page.
 
 ## Report a problem
 
@@ -42,6 +42,23 @@ case's page says so.
 
 Reporting the same problem again within half an hour opens the case that is
 already there.
+
+## Restart the IOC
+
+A case about a camera, or a camera's IOC, may offer **Restart** below the
+checks. Try it when the camera stopped by itself (a cable or network blip, for
+one) and the checks show its IOC running without it.
+
+1. Press **Restart**, read what it stops, check your name and confirm.
+2. Wait about a minute. The page says when the IOC is up and whether the fault
+   is gone.
+
+It is not offered while a scan is running, for a kind of IOC that is not
+cleared for it, or within two minutes of the last start; the page says which.
+**Camera refused** means another session still holds the camera: restart once
+more after two minutes, then power-cycle the camera. **No answer** means it may or may not have been restarted: look at the camera
+before you press again. If the fault is still there after one restart, a second
+seldom helps. A scan started within seconds of the press can lose the camera. Each restart is posted to the logbook with your name.
 
 ## Investigate with Claude
 

@@ -8,6 +8,21 @@
     <header><span class="eyebrow" id="who"></span><span class="chip" id="state" data-state="running">checking</span></header>
     <div class="body"><h2 id="title"></h2><p class="dim" id="picked"></p><ul class="findings" id="findings"></ul><p id="posted"></p></div>
   </section>
+  <section class="panel" id="restart" aria-live="polite" hidden>
+    <header><span class="eyebrow">Restart its IOC</span></header>
+    <div class="body">
+      <ul class="findings" id="restarts"></ul>
+      <p class="dim" id="restart-why" hidden></p>
+      <div class="row" id="restart-row" hidden><button class="btn" type="button" id="restart-open">Restart</button><span class="dim" id="restart-note"></span></div>
+    </div>
+  </section>
+  <dialog id="restart-ask" aria-labelledby="restart-title"><form class="body" id="restart-form">
+    <h4 id="restart-title"></h4>
+    <p id="restart-stops"></p>
+    <div class="field"><label for="restart-by">Your name</label><input id="restart-by" autocomplete="name" maxlength="120" required></div>
+    <div class="banner" id="restart-refused" data-state="error" role="alert" hidden></div>
+    <div class="row"><button class="btn primary" id="restart-go">Restart it</button><button class="btn" type="button" data-dialog-close>Cancel</button></div>
+  </form></dialog>
   {% block chat %}{% if chat %}{% include "chat.html" %}{% endif %}{% endblock %}
   {% else %}
   <div class="state" data-state="error"><div class="t">There is no case {{ id }}</div></div>
@@ -15,4 +30,4 @@
   <p><a href="{{ root }}/">Report another problem</a></p>
 </div></main>
 {% endblock %}
-{% block scripts %}{% if found %}<script src="{{ root }}/static/case.js" defer></script>{% if chat %}<script src="{{ root }}/static/chat.js" defer></script>{% endif %}{% endif %}{% endblock %}
+{% block scripts %}{% if found %}<script src="{{ root }}/static/case.js" defer></script><script src="{{ root }}/static/restart.js" defer></script>{% if chat %}<script src="{{ root }}/static/chat.js" defer></script>{% endif %}{% endif %}{% endblock %}

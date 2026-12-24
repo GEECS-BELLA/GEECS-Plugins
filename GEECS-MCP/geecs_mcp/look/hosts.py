@@ -63,7 +63,8 @@ async def _ask(host: str, *words: str) -> bytes:
         with anyio.fail_after(on_host.TIMEOUT_S + 10):
             if target not in _without:
                 done = await _ssh(target, f"geecs-look {said}")
-                if done.returncode == 127:  # the far shell knows no such command
+                # the far shell knows no such command; a program that it ran may end with 127 too
+                if done.returncode == 127 and b"geecs-look" in done.stderr:
                     _without.add(target)
             if target in _without:
                 done = await _ssh(target, f"python3 -I -c {shlex.quote(SCRIPT)} {said}")

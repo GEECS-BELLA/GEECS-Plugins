@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import subprocess
@@ -260,6 +261,29 @@ def test_an_answer_is_settled_only_when_its_session_is_gone(service, box, monkey
     assert gone(box)
 
 
+def test_a_stop_while_the_session_ends_keeps_the_answer(service, monkeypatch):
+    monkeypatch.setattr(chat, "STOP_S", 1.0)
+    say(service, text="linger")
+    for _ in range(100):
+        if service.get("/chats/c1").json()["turns"][0]["steps"]:
+            break
+        time.sleep(0.02)
+    time.sleep(0.3)
+    turn = service.post("/chats/c1/stop").json()["turns"][0]
+    assert (turn["state"], turn["answer"]) == ("done", "Restart it. <b>now</b>")
+
+
+def test_a_stop_before_the_answer_began_leaves_nothing_behind(box):
+    async def both() -> chat.Chat:
+        room = chat.Room(investigate.Setup.from_env())
+        room.say("c1", chat.Message(who="Ada", text="", case={}))
+        stopped = await room.stop("c1")
+        assert not room._live and room.get("c1").turns == stopped.turns
+        return stopped
+
+    assert asyncio.run(both()).turns[0].state == "stopped" and not (box / "runs").exists()  # fmt: skip
+
+
 def test_the_time_limit_during_a_stop_still_ends_a_deaf_session(service, box, monkeypatch):  # fmt: skip
     monkeypatch.setattr(chat, "TURN_S", 2.0)
     monkeypatch.setattr(chat, "STOP_S", 1.5)
@@ -277,6 +301,9 @@ def test_the_limits_are_said(service, box, monkeypatch):
     monkeypatch.setattr(chat, "TURNS", 1)
     assert "longest" in say(service, text="more").json()["detail"]
     monkeypatch.setattr(chat, "TURNS", 40)
+    monkeypatch.setattr(chat, "MOST", 1)
+    assert "longest" in say(service, text="more").json()["detail"]
+    monkeypatch.setattr(chat, "MOST", 100)
     monkeypatch.setattr(chat, "CASE_A_DAY", 1)
     assert "on this case" in say(service, text="more").json()["detail"]
     monkeypatch.setattr(chat, "A_DAY", 1)

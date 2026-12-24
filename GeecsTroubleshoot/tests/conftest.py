@@ -56,7 +56,7 @@ class Facility:
                 {"role": "gain", "label": "Gain", "verdict": "live", "value": 3, "writable": True, "locked": True},
             ],
         }  # fmt: skip
-        self.answers[f"{SCANNER}/api/status"] = {"connected": True, "run_word": "idle", "readiness": "ready", "tiled_writer": {"state": "ok"}}  # fmt: skip
+        self.answers[f"{SCANNER}/api/status"] = {"connected": True, "run_word": "idle", "manager_state": "idle", "re_state": "idle", "running_item_uid": None, "readiness": "ready", "tiled_writer": {"state": "ok"}}  # fmt: skip
         self.answers[f"{SCANNER}/api/queue"] = {
             "running": None, "waiting": [],
             "finished": [{"item_uid": "u1", "state": "failed", "word": "failed", "summary": "noscan 10 shots", "detail": "U_Cam1 *timed out*", "scan_numbers": [7]}],

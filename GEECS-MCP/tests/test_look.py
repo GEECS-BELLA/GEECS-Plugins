@@ -192,6 +192,17 @@ async def test_a_host_that_has_the_script_is_asked_with_words_alone(site):
     assert sent == ["me@10.0.0.2 geecs-look v"]
 
 
+async def test_a_container_without_a_shell_is_no_host_without_the_script(site):
+    """docker ends with 127 as well, and a held key gets no answer to the script's text."""
+    there = site.bin / "geecs-look"
+    there.write_text(f'#!/bin/bash\nexec {sys.executable} -I {on_host.__file__} "$@"\n')
+    there.chmod(0o755)
+    (site.bin / "docker").write_text("#!/bin/bash\necho 'exec: \"sh\": executable file not found in $PATH' >&2; exit 127\n")  # fmt: skip
+    got = json.loads(await tools.look_ioc_values("u-cam", ["a:b"]))
+    assert "executable file not found" in got["message"] and not hosts._without
+    assert json.loads(await tools.look_ping("host1", "10.0.0.9"))["ok"]
+
+
 @pytest.mark.parametrize("asked, ran", [
     ("geecs-look log u-cam 6h -", "logs --timestamps --since 6h u-cam"),
     ("log u-cam - 90m", "logs --timestamps --until 90m u-cam"),

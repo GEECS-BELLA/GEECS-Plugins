@@ -41,6 +41,8 @@ logger = logging.getLogger(__name__)
 AT_ONCE, TURN_S, STEPS = 2, 600.0, 80
 #: Messages the model answered in one conversation, in a day on one case, and in a day on all: anyone at the page spends the facility's key.
 TURNS, CASE_A_DAY, A_DAY = 40, 20, 150
+#: Messages of any kind in one conversation, the failed ones too: each is a program started and a line kept.
+MOST = 100
 #: The most of an earlier conversation, its end, that a session which does not remember it is told.
 EARLIER = 30_000
 #: Claude Code's own words for a conversation it has not kept.
@@ -181,7 +183,7 @@ class Room:
             raise HTTPException(409, "Claude is still answering. Wait for it, or stop it.")  # fmt: skip
         if chat.session and not message.text.strip():
             raise HTTPException(422, "Write something first")
-        if sum(t.spoke for t in chat.turns) >= TURNS:
+        if sum(t.spoke for t in chat.turns) >= TURNS or len(chat.turns) >= MOST:
             raise HTTPException(409, "This conversation is at its longest. Once this case is half an hour old, reporting the problem again starts a new one.")  # fmt: skip
         if len(self._live) >= AT_ONCE:
             raise HTTPException(503, "Claude is busy with other cases. Try again in a few minutes.")  # fmt: skip
@@ -192,8 +194,17 @@ class Room:
             raise HTTPException(503, "Today's limit of questions on this case is reached.")  # fmt: skip
         chat.turns.append(Turn(who=message.who, text=message.text.strip(), at=now))
         self._save(chat)
-        self._live[id] = chat, asyncio.create_task(self._answer(chat, message.case | {"id": id}))  # fmt: skip
+        task = asyncio.create_task(self._answer(chat, message.case | {"id": id}))
+        self._live[id] = chat, task
+        task.add_done_callback(lambda _: self._never_began(chat, task))
         return chat
+
+    def _never_began(self, chat: Chat, task: asyncio.Task[None]) -> None:
+        """Settle a message stopped before its task had run at all; ``_answer`` settles every other."""
+        if self._live.get(chat.id, (chat, None))[1] is task:
+            del self._live[chat.id]
+            chat.turns[-1].state, chat.turns[-1].why = "stopped", "Stopped."
+            self._save(chat)
 
     async def stop(self, id: str) -> Chat:
         """End the answer being written, if there is one."""
@@ -286,6 +297,7 @@ class Room:
         env["CLAUDE_CODE_MAX_RETRIES"] = str(RETRIES)
         self._reading += 1
         process: Optional[asyncio.subprocess.Process] = None
+        ended: Optional[dict[str, Any]] = None
         try:
             process = await asyncio.create_subprocess_exec(
                 *investigate.command(self._setup, self._model, *words), cwd=self._work, env=env, limit=LINE, start_new_session=True,
@@ -296,7 +308,6 @@ class Room:
             # not an argument: those can be read by every account on this machine
             process.stdin.write(said.encode())
             process.stdin.close()
-            ended = None
             async for line in process.stdout:
                 try:
                     event = json.loads(line)
@@ -312,24 +323,26 @@ class Room:
                     self._save(chat)
                 take(turn, event, str(self._work))
             # what it started may hold its error output open
-            await asyncio.wait([errors, asyncio.create_task(process.wait())], timeout=STOP_S)  # fmt: skip
-            return ended, errors.result().decode(errors="replace") if errors.done() else ""  # fmt: skip
+            stopped = await _whole(asyncio.wait([errors, asyncio.create_task(process.wait())], timeout=STOP_S))  # fmt: skip
+            why = errors.result().decode(errors="replace") if errors.done() else ""
         finally:
             self._reading -= 1
-            if process:
-                await _whole(_end(process))
+            late = await _whole(_end(process)) if process else False
+        # an answer that is there is kept, though Stop was pressed while its session ended
+        if (stopped or late) and (not ended or ended.get("is_error")):
+            raise asyncio.CancelledError
+        return ended, why
 
 
-async def _whole(work: Coroutine[Any, Any, None]) -> None:
-    """Do all of ``work``; a Stop or the time limit that comes meanwhile takes effect after it."""
+async def _whole(work: Coroutine[Any, Any, Any]) -> bool:
+    """Do all of ``work``; whether a Stop or the time limit came meanwhile."""
     task, stopped = asyncio.create_task(work), False
     while not task.done():
         try:
             await asyncio.wait([task])
         except asyncio.CancelledError:
             stopped = True
-    if stopped:
-        raise asyncio.CancelledError
+    return stopped
 
 
 async def _end(process: asyncio.subprocess.Process) -> None:
