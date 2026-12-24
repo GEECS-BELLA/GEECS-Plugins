@@ -336,7 +336,9 @@ async def _capped_read(
         content_type = response.headers.get("content-type", "application/octet-stream")
         declared = response.headers.get("content-length")
     size: Optional[int] = total
-    if declared is not None and declared.isdigit():
+    # packed on the way, the declared length is not the content's
+    packed = "content-encoding" in response.headers
+    if declared is not None and declared.isdigit() and not packed:
         size = int(declared)
         truncated = truncated or size > total
     return b"".join(chunks), content_type, truncated, size

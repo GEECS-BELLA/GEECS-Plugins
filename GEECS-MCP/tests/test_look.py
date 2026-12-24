@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import subprocess
@@ -213,6 +214,19 @@ async def test_a_long_log_is_told_from_its_newest_part(site, monkeypatch):
     got = json.loads(await tools.look_ioc_log("u-cam"))
     assert got["older_part_left_out"] and got["lines_read"] < 12
     assert got["last"][-1].endswith("line 59")
+
+
+async def test_a_page_that_is_no_archiver_is_the_services_fault(site, monkeypatch):
+    page = httpx.MockTransport(lambda r: httpx.Response(200, text="<html>sign in</html>"))  # fmt: skip
+    monkeypatch.setattr(clients, "transport_for", lambda service: page)
+    got = json.loads(await tools.look_history("a:b"))
+    assert got["error_kind"] == "service_unreachable" and got["service"] == "archiver"
+
+
+async def test_a_packed_history_is_not_taken_for_a_cut_one(site, monkeypatch):
+    packed = httpx.MockTransport(lambda r: httpx.Response(200, content=gzip.compress(b"[]"), headers={"content-encoding": "gzip"}))  # fmt: skip
+    monkeypatch.setattr(clients, "transport_for", lambda service: packed)
+    assert json.loads(await tools.look_history("a:b"))["samples"] == 0
 
 
 async def test_a_history_too_long_is_refused_not_cut(site, monkeypatch):

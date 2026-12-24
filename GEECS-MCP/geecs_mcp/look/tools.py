@@ -219,7 +219,10 @@ async def _history(pv: str, start: Optional[str], end: Optional[str]) -> str:
         raise ServiceRefusal("not_found", f"{pv} is not archived; a name with * lists those that are") from exc  # fmt: skip
     if cut:
         raise InvalidArgument(f"too many values of {pv} in that time: ask for a shorter one")  # fmt: skip
-    body = await anyio.to_thread.run_sync(json.loads, raw or b"[]")
+    try:
+        body = await anyio.to_thread.run_sync(json.loads, raw or b"[]")
+    except ValueError as exc:  # something else answers at that address
+        raise clients.ServiceUnavailable("archiver", "[archiver] url", "answered with something that is not JSON") from exc  # fmt: skip
     data = (body or [{}])[0].get("data") or []
     step = max(1, -(-len(data) // POINTS))
     points = [{"at": dt.datetime.fromtimestamp(p["secs"], dt.timezone.utc).isoformat(), "value": _short(p.get("val")), "severity": p.get("severity")} for p in data[::step]]  # fmt: skip

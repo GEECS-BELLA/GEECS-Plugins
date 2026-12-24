@@ -4,7 +4,8 @@ The osprey ``bluesky_tool_names.py`` pattern: profile permission lists and
 hook matchers import these symbols instead of retyping strings, so a
 rename cannot silently strand a permission entry.  The import path
 ``geecs_mcp.tool_names`` is stable: the HTU profile derives its allow /
-ask lists and its ``write_tools`` from the three tuples below.
+ask lists and its ``write_tools`` from ``READ_TOOLS``,
+``WRITE_TOOLS`` and ``STOP_TOOLS`` (never ``LOOK_TOOLS``).
 
 Safety classes: **R** read (auto-allow), **W** write (the tier decides:
 on allow at the admin tier only, per the deployment's DEVIATION marker),
