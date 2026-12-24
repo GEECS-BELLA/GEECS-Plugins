@@ -57,10 +57,12 @@ small: a subject, a problem, a list of checks.
   says, and a person does it.
 - **One lock, in one place.** `chat.py` starts the session with
   `investigate.command` and adds only how to talk with it. A person's words go
-  in by standard input after their name, never as an argument.
+  in by standard input after fixed words, never as an argument. What Claude
+  Code, git or the gateway says of a failure goes to the log, without the key.
 - **A message is one run that ends.** Nothing waits between two messages, and
   whatever ends one (its answer, Stop, the time limit, the service's end) ends
-  its whole process group (`chat._end`, pinned).
+  its whole process group (`chat._end`, pinned). A turn is settled only once
+  that group is gone, so that Stop reaches every session.
 - **The page's process starts nothing** (an import contract and a test):
   `talk.py` hands on words, and its POST to `chat.py` is the second exception
   to reading alone.

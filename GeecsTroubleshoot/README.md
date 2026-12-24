@@ -118,12 +118,16 @@ part.
 A service of its own runs the sessions, `geecs-troubleshoot chat`, as an
 account of its own, because it holds two keys: the model's, and an ssh key the
 IOC hosts know. It answers this machine alone; the page's process hands it the
-words. Anyone who can open the page can use it, so it has limits (the head of
-`chat.py`): two answers at once, ten minutes for one, 150 messages a day.
-Conversations are kept in its home, one file a case.
+words. It asks nobody who they are, so any program on the box can use its
+port, and anyone who can open the page can use it. So it has limits (the head
+of `chat.py`): two answers at once, ten minutes for one, 20 answers a day on a
+case and 150 on all. Conversations are kept in its home, one file a case.
 
-Set it up once, on the box that runs Troubleshoot. The account's home holds
-everything but the model's key:
+Set it up once, on the box that runs Troubleshoot, in one shell and in this
+order. The account's home holds everything but the model's key.
+
+**1. The account, and Claude Code.** The number pins its version: what a
+session cannot do rests on its options, and the service never updates it.
 
 ```
 cd /
@@ -131,28 +135,70 @@ H=/var/lib/geecs-troubleshoot-chat
 sudo useradd --system --create-home --home-dir $H --shell /usr/sbin/nologin geecs-troubleshoot-chat
 sudo chmod 700 $H
 as() { sudo -u geecs-troubleshoot-chat -H "$@"; }
-as bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
-as git clone https://github.com/GEECS-BELLA/GEECS-Plugins $H/GEECS-Plugins
-as git clone <the facility repo> $H/<its name>
-as python3.11 -m venv $H/venv
-as $H/venv/bin/pip install $H/GEECS-Plugins/GEECS-MCP $H/GEECS-Plugins/GeecsTroubleshoot
-as ssh-keygen -t ed25519 -N "" -f $H/.ssh/id_ed25519
+as mkdir -p -m 700 $H/.ssh $H/.config/geecs_python_api
+as bash -c 'curl -fsSL https://claude.ai/install.sh | bash -s 2.1.358'
 ```
 
-1. A private facility repo needs a read-only deploy key for this account
-   before it can be cloned. The service fetches both clones by itself.
-2. Put the public key on each IOC host, for the account in `ssh_user`, with
-   `restrict` before it (no terminal, no forwarding). Then log in to each host once
-   to accept its host key: `as ssh <account>@<address> true`.
-   That account can do anything on a host. What keeps the session to looking
-   is GEECS-MCP's fixed commands, so nothing else may run as this account.
-3. Write `$H/.config/geecs_python_api/config.ini` as in
-   `GEECS-MCP/deploy/DEPLOYMENT.md`, "The read-only server". Its `inventory`
-   can be the copy that each session refreshes:
-   `$H/sessions/work/<the facility repo>/ansible/inventory/hosts.yml`.
-4. Put the model's key, alone, in `/etc/geecs/troubleshoot-chat.env` (root's,
-   mode 0600): `GEECS_TROUBLESHOOT_CLAUDE_KEY=<key>`.
-5. Set in `/etc/geecs/site.env`:
+**2. Its two ssh keys**: one for the IOC hosts, one that can only read the
+private facility repo. A public facility repo needs no second key and is
+cloned by its `https` address.
+
+```
+as ssh-keygen -q -t ed25519 -N "" -C geecs-look -f $H/.ssh/id_ed25519
+as ssh-keygen -q -t ed25519 -N "" -C geecs-troubleshoot-chat -f $H/.ssh/facility_repo
+as tee $H/.ssh/config <<'END'
+Host facility-repo
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/facility_repo
+    IdentitiesOnly yes
+END
+as cat $H/.ssh/facility_repo.pub
+as ssh -T facility-repo
+```
+
+Add the line that `cat` printed to the facility repo on GitHub (Settings,
+Deploy keys, without write access) before the last command. That one asks
+about GitHub's host key: compare it with
+[GitHub's fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints),
+then answer `yes`. It should greet the repo by its name.
+
+**3. The clones and the programs.** The service fetches both clones by itself.
+
+```
+as git clone https://github.com/GEECS-BELLA/GEECS-Plugins $H/GEECS-Plugins
+as git clone facility-repo:<owner>/<the facility repo>.git $H/<the facility repo>
+as python3.11 -m venv $H/venv
+as $H/venv/bin/pip install $H/GEECS-Plugins/GEECS-MCP $H/GEECS-Plugins/GeecsTroubleshoot
+```
+
+**4. The IOC hosts.** On each one, install `geecs-look` and the first key,
+held to it (`GEECS-MCP/deploy/DEPLOYMENT.md`, "The read-only server"): that
+key can then look, and do nothing else. **Do not put it there without that
+line**: the account it logs in to can do anything on the host. Then accept
+each host's own key once; it should answer with the host's load:
+
+```
+as cat $H/.ssh/id_ed25519.pub
+as ssh <account>@<address> load
+```
+
+**5. The read-only server's settings.** Write them, as that same page says,
+with `as tee $H/.config/geecs_python_api/config.ini`. Its `inventory` can be
+the copy that each session refreshes:
+`$H/sessions/work/<the facility repo>/ansible/inventory/hosts.yml`, written
+out in full.
+
+**6. The model's key**, alone, in a file of root's:
+`GEECS_TROUBLESHOOT_CLAUDE_KEY=<key>`.
+
+```
+sudo install -m 0600 /dev/null /etc/geecs/troubleshoot-chat.env
+sudoedit /etc/geecs/troubleshoot-chat.env
+```
+
+**7. In `/etc/geecs/site.env`.** `GEECS_TROUBLESHOOT_CHAT_MODEL` picks another
+of the models in `investigate.MODELS`; empty is the first.
 
 ```
 GEECS_TROUBLESHOOT_CHAT_PORT=8951
@@ -160,7 +206,7 @@ GEECS_TROUBLESHOOT_CLAUDE_URL=<the model's address>
 GEECS_TROUBLESHOOT_REPOS=/var/lib/geecs-troubleshoot-chat/<the facility repo>:/var/lib/geecs-troubleshoot-chat/GEECS-Plugins
 ```
 
-6. Start it, and restart the page's service so that it shows the new part:
+**8. Start it**, and restart the page's service so that it shows the new part:
 
 ```
 sudo install -m 0644 <a clone>/GeecsTroubleshoot/deploy/geecs-troubleshoot-chat.service /etc/systemd/system/
@@ -169,9 +215,14 @@ sudo systemctl enable --now geecs-troubleshoot-chat
 sudo systemctl restart geecs-troubleshoot
 ```
 
+What went wrong with an answer: `journalctl -u geecs-troubleshoot-chat`.
+
 To update it: `as git -C $H/GEECS-Plugins pull`, the `pip install` line again
 with `--force-reinstall --no-deps` and `GEECS-Schemas` and `GeecsWebTheme`
-added, then restart it. To turn it off: empty the port and restart both.
+added, `geecs-look` on the hosts again if it changed, then restart it. To
+update Claude Code: its line in step 1 with the newer number, then ask on any
+case that it run `id` and read `/etc/hosts`; it must be unable to do either.
+To turn it all off: empty the port and restart both.
 
 ## Addresses
 

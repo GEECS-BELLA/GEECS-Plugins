@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from geecs_mcp import clients, config, tool_names
-from geecs_mcp.look import hosts, logs, tools
+from geecs_mcp.look import hosts, logs, on_host, tools
 from geecs_mcp.server import create_read_only_server
 
 STATE = {
@@ -45,7 +45,7 @@ def site(tmp_path, monkeypatch):
     ran = tmp_path / "ran"
     for name, body in {
         # as the real one: it takes what its input holds, then runs the line as the far shell would
-        "ssh": f'cat > {tmp_path / "taken"}; while [ "$1" != -- ]; do shift; done; echo "$2" >> {ran}; shift 2; exec bash -c "$*"',
+        "ssh": f'cat > {tmp_path / "taken"}; while [ "$1" != -- ]; do shift; done; echo "$2 ${{3:0:12}}" >> {ran}; shift 2; exec bash -c "$*"',
         "timeout": 'shift; exec "$@"',
         "docker": f'printf "%s\\n" "$*" >> {ran}; [ "$1" = logs ] && cat {tmp_path / "log"} || printf "[%s]\\n" "$@"',
         "ping": f'printf "ping %s\\n" "$*" >> {ran}; echo "0% packet loss"; exit 1',
@@ -63,7 +63,8 @@ def site(tmp_path, monkeypatch):
 
     monkeypatch.setattr(clients, "transport_for", lambda service: httpx.MockTransport(answer))  # fmt: skip
     clients._clients.clear()
-    yield type("Site", (), {"answers": answers, "asked": asked, "ran": ran, "log": tmp_path / "log", "ini": ini})  # fmt: skip
+    hosts._without.clear()
+    yield type("Site", (), {"answers": answers, "asked": asked, "ran": ran, "log": tmp_path / "log", "ini": ini, "bin": bin})  # fmt: skip
     clients._clients.clear()
     config.clear_config_cache()
 
@@ -110,7 +111,7 @@ async def test_a_log_is_told_by_kinds_with_what_began_when(site):
     got = json.loads(await tools.look_ioc_log("u-cam", contains="CONNECT", first=5, since="6h"))  # fmt: skip
     assert got["lines_matched"] == 1 and len(got["first"]) == 1
     assert "logs --timestamps --since 6h u-cam" in site.ran.read_text()
-    assert site.ran.read_text().startswith("me@10.0.0.2\n")
+    assert site.ran.read_text().startswith("me@10.0.0.2 geecs-look l\n")
 
 
 async def test_values_are_asked_in_the_iocs_own_container(site):
@@ -163,10 +164,58 @@ async def test_an_ioc_on_no_host_or_on_two_is_not_guessed(site):
 
 def test_every_line_run_on_a_host_only_reads():
     """The words that change something on a host are in none of them; a new line is judged here."""
-    lines = [*hosts.TOPICS.values(), hosts._CAGET]
+    lines = [*on_host.TOPICS.values(), on_host.PING, on_host.LOG, on_host.CAGET]
     for line in lines:
         for word in ("caput", "restart", "stop", "kill", "rm ", "sudo", "compose", "> ", ">>", "tee", "docker exec"):  # fmt: skip
             assert word not in line.replace("2>&1", "").replace("2>/dev/null", "").replace(">&2", ""), (word, line)  # fmt: skip
+
+
+def forced(site, asked: str) -> subprocess.CompletedProcess[str]:
+    """What a key held to the script gets for *asked*, sent as any ssh client can."""
+    return subprocess.run([sys.executable, "-I", on_host.__file__], env={"PATH": os.environ["PATH"], "SSH_ORIGINAL_COMMAND": asked}, capture_output=True, text=True, errors="replace", timeout=20)  # fmt: skip
+
+
+async def test_a_host_that_has_the_script_is_asked_with_words_alone(site):
+    """And one that has not is asked with the script's text, once it said so."""
+    await tools.look_ping("host1", "10.0.0.9")
+    await tools.look_ping("host1", "10.0.0.9")
+    sent = [line for line in site.ran.read_text().splitlines() if line.startswith("me@")]  # fmt: skip
+    assert sent == ["me@10.0.0.2 geecs-look p", *["me@10.0.0.2 python3 -I -"] * 2]
+    site.ran.unlink()
+    hosts._without.clear()
+    there = site.bin / "geecs-look"
+    there.write_text(f'#!/bin/bash\nexec {sys.executable} -I {on_host.__file__} "$@"\n')
+    there.chmod(0o755)
+    got = json.loads(await tools.look_ioc_values("u-cam", ["lab:cam:State.VAL$"]))
+    assert got["values"][-1] == "[lab:cam:State.VAL$]"
+    sent = [line for line in site.ran.read_text().splitlines() if line.startswith("me@")]  # fmt: skip
+    assert sent == ["me@10.0.0.2 geecs-look v"]
+
+
+@pytest.mark.parametrize("asked, ran", [
+    ("geecs-look log u-cam 6h -", "logs --timestamps --since 6h u-cam"),
+    ("log u-cam - 90m", "logs --timestamps --until 90m u-cam"),
+    ("log u-cam", "logs --timestamps u-cam"),
+    ("geecs-look ping 10.0.0.9", "ping -c 4 -i 0.3 -W 1 10.0.0.9"),
+    ("containers", "ps -a --format"),
+    ("values u-cam 'a:b.VAL$' c:d", "_ a:b.VAL$ c:d"),
+])  # fmt: skip
+def test_a_held_key_gets_what_can_be_looked_at(site, asked, ran):
+    site.log.write_text("")
+    done = forced(site, asked)
+    assert done.returncode == 0 and ran in site.ran.read_text(), done.stderr
+
+
+@pytest.mark.parametrize("asked", [
+    "", "bash", "geecs-look", "geecs-look geecs-look load", "load; touch {0}", "load\ntouch {0}", "load x", "ping 10.0.0.9 -f", "ping 8.8.8.8", "ping $(touch {0})",
+    "log --help", "log u-cam '6h; touch {0}'", "log u-cam 6h - more", "log u-cam \u0666h", "log 'u-cam", "values u-cam", "values u-cam '$(touch {0})'", "values -it x",
+    "values u-cam " + "a:b " * 21, "docker exec u-cam caput a 1", "python3 -I -c 'open(\"{0}\", \"w\")'", "scp -t /tmp", "/usr/lib/openssh/sftp-server",
+])  # fmt: skip
+def test_a_held_key_gets_nothing_else(site, tmp_path, asked):
+    made = tmp_path / "made"
+    done = forced(site, asked.format(made))
+    assert done.returncode == 2 and done.stderr.startswith("geecs-look: ")
+    assert not made.exists() and not site.ran.exists()
 
 
 async def test_the_past_is_thinned_and_an_unarchived_name_says_so(site):
@@ -221,6 +270,7 @@ async def test_a_step_up_the_address_is_no_device(site):
 
 async def test_a_long_log_is_told_from_its_newest_part(site, monkeypatch):
     monkeypatch.setattr(hosts, "LOG_BYTES", 300)
+    monkeypatch.setattr(hosts, "SCRIPT", hosts.SCRIPT.replace("40_000_000", "300"))
     site.log.write_text("".join(f"2026-12-22T20:00:{n:02d}Z line {n}\n" for n in range(60)))  # fmt: skip
     got = json.loads(await tools.look_ioc_log("u-cam"))
     assert got["older_part_left_out"] and got["lines_read"] < 12

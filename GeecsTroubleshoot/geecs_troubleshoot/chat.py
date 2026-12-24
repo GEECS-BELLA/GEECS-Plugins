@@ -22,7 +22,7 @@ import subprocess
 import sys
 import threading
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Coroutine, Mapping
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any, Literal, Optional
@@ -39,16 +39,18 @@ logger = logging.getLogger(__name__)
 
 #: Answers being written at once, on all cases; the longest one may take; the steps in one.
 AT_ONCE, TURN_S, STEPS = 2, 600.0, 80
-#: Messages in one conversation, and in a day on all cases: anyone at the page spends the facility's key.
-TURNS, A_DAY = 40, 150
+#: Messages the model answered in one conversation, in a day on one case, and in a day on all: anyone at the page spends the facility's key.
+TURNS, CASE_A_DAY, A_DAY = 40, 20, 150
+#: The most of an earlier conversation, its end, that a session which does not remember it is told.
+EARLIER = 30_000
+#: Claude Code's own words for a conversation it has not kept.
+GONE = "No conversation found"
 STOP_S = 5.0
 #: How often a model that does not answer is asked again: a person is waiting.
 RETRIES = 2
 FETCH_S = 30
 #: The longest line read of a session: what a tool returned comes as one.
 LINE = 64 * 2**20
-#: What a session gets of this process's environment, beside its own settings.
-KEPT = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "TZ")
 
 
 class Turn(BaseModel):
@@ -63,6 +65,8 @@ class Turn(BaseModel):
     #: While it runs, what it is writing now.
     answer: str = ""
     why: str = ""
+    #: Whether the model said anything, which is what costs.
+    spoke: bool = False
 
 
 class Chat(BaseModel):
@@ -95,6 +99,14 @@ def step(name: str, given: Mapping[str, Any], work: str) -> str:
     return " ".join([name.removeprefix("mcp__look__").replace("_", " "), *words])[:200]
 
 
+def spoke(event: Mapping[str, Any]) -> bool:
+    """Whether the model said this, not Claude Code of its own failure."""
+    kind = event.get("type")
+    if kind == "stream_event":
+        return (event.get("event") or {}).get("type") == "message_start"
+    return kind == "assistant" and event["message"].get("model") != "<synthetic>"
+
+
 def take(turn: Turn, event: Mapping[str, Any], work: str) -> None:
     """Put one line of Claude Code's output into the turn; its last one, ``result``, settles it."""
     kind = event.get("type")
@@ -114,7 +126,8 @@ def take(turn: Turn, event: Mapping[str, Any], work: str) -> None:
             turn.state, turn.why = "failed", f"It stopped after {STEPS} steps without an answer. Ask it to go on, or ask something narrower."  # fmt: skip
         elif event.get("is_error") or event.get("subtype") != "success":
             turn.state, turn.answer = "failed", ""
-            turn.why = f"The model did not answer: {said or event.get('subtype')}"[:400]
+            status = re.search(r"\b[45]\d\d\b", said)
+            turn.why = f"The model did not answer{f' (error {status[0]})' if status else ''}. Ask again. This service's log says why."  # fmt: skip
         else:
             turn.state, turn.answer = "done", said or turn.answer
 
@@ -130,9 +143,9 @@ class Room:
         self._live: dict[str, tuple[Chat, asyncio.Task[None]]] = {}
         self._copying, self._copy_lock = asyncio.Lock(), threading.Lock()
         self._reading = 0
-        self._sent: list[dt.datetime] = []
+        self._sent: list[tuple[str, dt.datetime]] = []
         for file in self._folder.glob("*.json"):
-            self._sent += [t.at for t in self.get(file.stem).turns]
+            self._sent += [(file.stem, t.at) for t in self.get(file.stem).turns if t.spoke]  # fmt: skip
 
     def _file(self, id: str) -> Path:
         if not re.fullmatch(r"[\w-]{1,64}", id):
@@ -164,18 +177,19 @@ class Room:
     def say(self, id: str, message: Message) -> Chat:
         """Start the answer to a message."""
         chat, now = self.get(id), dt.datetime.now().astimezone()
-        if chat.running:
+        if id in self._live:
             raise HTTPException(409, "Claude is still answering. Wait for it, or stop it.")  # fmt: skip
         if chat.session and not message.text.strip():
             raise HTTPException(422, "Write something first")
-        if len(chat.turns) >= TURNS:
-            raise HTTPException(409, "This conversation is at its longest. Report the problem again to start a new one.")  # fmt: skip
+        if sum(t.spoke for t in chat.turns) >= TURNS:
+            raise HTTPException(409, "This conversation is at its longest. Once this case is half an hour old, reporting the problem again starts a new one.")  # fmt: skip
         if len(self._live) >= AT_ONCE:
             raise HTTPException(503, "Claude is busy with other cases. Try again in a few minutes.")  # fmt: skip
-        self._sent = [t for t in self._sent if now - t < dt.timedelta(days=1)]
+        self._sent = [(i, t) for i, t in self._sent if now - t < dt.timedelta(days=1)]
         if len(self._sent) >= A_DAY:
             raise HTTPException(503, "Today's limit of questions to Claude is reached.")
-        self._sent.append(now)
+        if sum(i == id for i, _ in self._sent) >= CASE_A_DAY:
+            raise HTTPException(503, "Today's limit of questions on this case is reached.")  # fmt: skip
         chat.turns.append(Turn(who=message.who, text=message.text.strip(), at=now))
         self._save(chat)
         self._live[id] = chat, asyncio.create_task(self._answer(chat, message.case | {"id": id}))  # fmt: skip
@@ -202,28 +216,52 @@ class Room:
         turn = chat.turns[-1]
         try:
             async with asyncio.timeout(TURN_S):
-                said = f"{turn.who} says: {turn.text}" if turn.text else ""
-                async with (
-                    self._copying
-                ):  # what a session reads is not replaced under it
-                    if not chat.session and not self._reading:
-                        await asyncio.to_thread(self._copy)
-                if not chat.session:
-                    said = "\n\n".join(filter(None, (investigate.put_case(case, self._work), said)))  # fmt: skip
-                await self._run(chat, turn, said)
+                ended, why = await self._run(chat, turn, await self._words(chat, case))
+                if chat.session and GONE in f"{(ended or {}).get('errors')} {why}":
+                    chat.session = ""  # Claude Code clears old ones away: a new one, told what was said
+                    ended, why = await self._run(chat, turn, await self._words(chat, case))  # fmt: skip
+            # settled only now that it has written down the conversation and is gone
+            if ended:
+                take(turn, ended, str(self._work))
+            else:
+                turn.state, turn.why = "failed", "Claude Code ended without an answer. Ask again. This service's log says why."  # fmt: skip
+            if turn.state == "failed":
+                said = (ended or {}).get("result") or (ended or {}).get("errors") or ""
+                logger.warning("case %s: %s", chat.id, self._masked(f"{said} {why}"))
         except asyncio.CancelledError:
             turn.state, turn.why = "stopped", "Stopped."
         except TimeoutError:
             turn.state, turn.why = "failed", f"It took longer than {TURN_S / 60:.0f} minutes and was ended. Ask it to go on, or ask something narrower."  # fmt: skip
         except investigate.InvestigateError as exc:
-            turn.state, turn.why = "failed", f"The runbooks could not be read: {exc}"
+            logger.warning("case %s: %s", chat.id, self._masked(str(exc)))
+            turn.state, turn.why = "failed", "The runbooks could not be read. This service's log says why."  # fmt: skip
         except Exception as exc:
             logger.exception("the session on case %s broke", chat.id)
             turn.state, turn.why = "failed", f"The session broke off ({type(exc).__name__}). Ask again."  # fmt: skip
         finally:
-            del self._live[chat.id]
+            del self._live[chat.id]  # its own: ``say`` starts none beside it
             self._save(chat)
         logger.info("case %s: %s, %d steps", chat.id, turn.state, len(turn.steps))
+
+    def _masked(self, words: str) -> str:
+        """What another program said, fit for the log: a gateway may repeat the key it refuses."""
+        return words.replace(self._setup.key, "***").strip()[-500:]
+
+    async def _words(self, chat: Chat, case: dict[str, Any]) -> str:
+        """The message as the session gets it; a new session's begins with the case and what was said before."""
+        *earlier, turn = chat.turns
+        # fixed words first: a name that starts with a slash is no command
+        said = f"Message from {turn.who}: {turn.text}" if turn.text else ""
+        async with self._copying:  # what a session reads is not replaced under it
+            if not chat.session and not self._reading:
+                await asyncio.to_thread(self._copy)
+        first = investigate.put_case(case, self._work)
+        if chat.session:
+            return said
+        known = "\n\n".join(f"{t.who}: {t.text or 'Investigate this case.'}\nYou: {t.answer or '(no answer)'}" for t in earlier if t.text or t.answer)[-EARLIER:]  # fmt: skip
+        if known:
+            known = f"You do not remember it, but this was said on this case before, and the person still sees it:\n\n{known}"  # fmt: skip
+        return "\n\n".join(filter(None, (first, known, said)))
 
     def _copy(self) -> None:
         """Bring the repos' copies up to date."""
@@ -232,22 +270,21 @@ class Room:
 
     def _copy_all(self) -> None:
         for repo in self._setup.repos:
-            quiet = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes"}  # fmt: skip
+            quiet = {**investigate.kept(), "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -o BatchMode=yes"}  # fmt: skip
             try:
                 subprocess.run(["git", "-C", str(repo), "fetch", "-q", "origin"], env=quiet, stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=FETCH_S)  # fmt: skip
             except (OSError, subprocess.SubprocessError):  # an older copy still helps
                 logger.warning("%s could not be brought up to date", repo)
         investigate.copies(self._setup.repos, self._work)
 
-    async def _run(self, chat: Chat, turn: Turn, said: str) -> None:
-        """One run of Claude Code; it and all it started are gone when this returns."""
+    async def _run(self, chat: Chat, turn: Turn, said: str) -> tuple[Optional[dict[str, Any]], str]:  # fmt: skip
+        """One run of Claude Code: its ``result``, if it gave one, and its errors. It and all it started are gone when this returns."""
         new = chat.session or str(uuid.uuid4())
         words = ["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--disable-slash-commands", "--max-turns", str(STEPS)]  # fmt: skip
         words += ["--resume" if chat.session else "--session-id", new]
-        env = investigate.environment(self._setup, {k: os.environ[k] for k in KEPT if k in os.environ})  # fmt: skip
+        env = investigate.environment(self._setup, investigate.kept())
         env["CLAUDE_CODE_MAX_RETRIES"] = str(RETRIES)
         self._reading += 1
-        errors: Optional[asyncio.Task[bytes]] = None
         process: Optional[asyncio.subprocess.Process] = None
         try:
             process = await asyncio.create_subprocess_exec(
@@ -259,35 +296,40 @@ class Room:
             # not an argument: those can be read by every account on this machine
             process.stdin.write(said.encode())
             process.stdin.close()
-            started, ended = False, None
+            ended = None
             async for line in process.stdout:
                 try:
                     event = json.loads(line)
                 except ValueError:
                     continue
-                if event.get("type") == "assistant" and event["message"].get("model") != "<synthetic>":  # fmt: skip
-                    chat.session = new  # the model spoke (not Claude Code of its failure): from here there is something to go on with
-                started = started or event.get("type") == "system"
                 if event.get("type") == "result":
                     ended = event
                     break
+                if not turn.spoke and spoke(event):
+                    # from here it costs, and there is something to go on with
+                    turn.spoke, chat.session = True, new
+                    self._sent.append((chat.id, turn.at))
+                    self._save(chat)
                 take(turn, event, str(self._work))
-            if ended:  # settled once it has written down the conversation, which the next message resumes
-                await asyncio.wait([asyncio.create_task(process.wait())], timeout=STOP_S)  # fmt: skip
-                take(turn, ended, str(self._work))
-            else:
-                why = (await errors).decode(errors="replace").strip()[-300:]
-                if (
-                    not started
-                ):  # nothing to resume, or not any more: the next message starts anew
-                    chat.session = ""
-                turn.state, turn.why = "failed", f"Claude Code ended without an answer: {why or 'it gave no reason'}"  # fmt: skip
+            # what it started may hold its error output open
+            await asyncio.wait([errors, asyncio.create_task(process.wait())], timeout=STOP_S)  # fmt: skip
+            return ended, errors.result().decode(errors="replace") if errors.done() else ""  # fmt: skip
         finally:
             self._reading -= 1
             if process:
-                await _end(process)
-            if errors:
-                errors.cancel()
+                await _whole(_end(process))
+
+
+async def _whole(work: Coroutine[Any, Any, None]) -> None:
+    """Do all of ``work``; a Stop or the time limit that comes meanwhile takes effect after it."""
+    task, stopped = asyncio.create_task(work), False
+    while not task.done():
+        try:
+            await asyncio.wait([task])
+        except asyncio.CancelledError:
+            stopped = True
+    if stopped:
+        raise asyncio.CancelledError
 
 
 async def _end(process: asyncio.subprocess.Process) -> None:

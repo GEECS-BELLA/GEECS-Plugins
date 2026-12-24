@@ -37,6 +37,8 @@ Restart=on-failure
 RestartSec=5
 # 2: a setting is missing or wrong; a restart would not change it.
 RestartPreventExitStatus=2
+# The service is asked to end and ends its sessions itself; what is left is killed.
+KillMode=mixed
 TimeoutStopSec=30
 SyslogIdentifier=geecs-troubleshoot-chat
 

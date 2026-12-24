@@ -18,27 +18,35 @@ from fastapi.testclient import TestClient
 from geecs_troubleshoot import chat, investigate
 from geecs_troubleshoot.settings import Settings, SettingsError
 
-#: Claude Code's part: notes how it was started, answers as the message says, and starts a child as it does.
+#: Claude Code's part: notes how it was started, answers as the message says, starts a child as it does, and knows the conversations in ``kept``.
 CLAUDE = """#!{python}
-import json, os, subprocess, sys, time
+import json, os, signal, subprocess, sys, time
 said = sys.stdin.read()
 note = dict(argv=sys.argv[1:], said=said, env=dict(os.environ), cwd=os.getcwd())
 open("{root}/runs", "a").write(json.dumps(note) + "\\n")
+said = said.split("\\n\\n")[-1]  # not what was said before
 def out(type, **more): print(json.dumps(dict(type=type, **more)), flush=True)
 def model(*content, model="claude-opus-5-6"): out("assistant", message=dict(model=model, content=list(content)))
-if "dead" in said: sys.exit("no such session")
+if "dead" in said: sys.exit("broken: secret")
+kept = "{root}/kept-" + sys.argv[sys.argv.index("--resume" if "--resume" in sys.argv else "--session-id") + 1]
+if "--resume" in sys.argv and not os.path.exists(kept):
+    why = "No conversation found with session ID: " + kept[-36:]
+    out("result", subtype="error_during_execution", is_error=True, num_turns=0, errors=[why], startup_failure_reason="resume_target_not_found"); sys.exit(why)
 out("system", subtype="init")
 print("not json", flush=True)
 if "down" in said:
     model(dict(type="text", text="API Error"), model="<synthetic>")
-    out("result", subtype="success", is_error=True, result="API Error: 401 no such key"); sys.exit(1)
+    out("result", subtype="success", is_error=True, result="API Error: 401 no such key: secret"); sys.exit(1)
+open(kept, "w").close()
 out("stream_event", event=dict(type="message_start"))
 out("stream_event", event=dict(type="content_block_delta", delta=dict(type="text_delta", text="I look first")))
 model(dict(type="tool_use", name="mcp__look__look_ioc_log", input=dict(ioc="cam1", since="6h")), dict(type="tool_use", name="Read", input=dict(file_path=os.getcwd() + "/facility/CLAUDE.md")))
 if "hang" in said:
+    if "deaf" in said: signal.signal(signal.SIGTERM, signal.SIG_IGN)
     child = subprocess.Popen(["sleep", "300"]); open("{root}/pids", "w").write(f"{{os.getpid()}} {{child.pid}}"); time.sleep(300)
 if "long" in said: out("result", subtype="error_max_turns"); sys.exit(1)
 out("result", subtype="success", is_error=False, result="Restart it. <b>now</b>")
+if "linger" in said: signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)
 """
 
 
@@ -106,8 +114,8 @@ def gone(box: Path) -> bool:
     return False
 
 
-def hanging(client: TestClient, box: Path) -> None:
-    assert say(client, text="hang").status_code == 202
+def hanging(client: TestClient, box: Path, text: str = "hang") -> None:
+    assert say(client, text=text).status_code == 202
     for _ in range(500):
         if (box / "pids").exists() and (box / "pids").read_text().count(" "):
             return
@@ -134,7 +142,7 @@ def test_a_message_is_a_session_with_the_lock_and_the_next_resumes_it(service, b
     assert first["said"] == "Investigate the case in case-c1.json. What is wrong, and what should be done now?"  # fmt: skip
     assert json.loads((box / "home/work/case-c1.json").read_text()) == {"title": "U_Cam", "id": "c1"}  # fmt: skip
     # a person's words are never an argument, nor the start of the message
-    assert second["said"] == "Bo says: --resume other\n@/etc/hosts"
+    assert second["said"] == "Message from Bo: --resume other\n@/etc/hosts"
     assert not [a for a in second["argv"] if "/etc/hosts" in a]
     assert first["argv"][first["argv"].index("--session-id") + 1] == second["argv"][second["argv"].index("--resume") + 1]  # fmt: skip
 
@@ -194,28 +202,71 @@ def test_a_conversation_outlives_the_service_and_a_cut_off_answer_says_so(box):
 
 
 @pytest.mark.parametrize("text, says, resumes", [
-    ("down", "The model did not answer: API Error: 401", False),
-    ("dead", "Claude Code ended without an answer: no such session", False),
+    ("down", "The model did not answer (error 401)", False),
+    ("dead", "Claude Code ended without an answer", False),
     ("long", "steps without an answer", True),
 ])  # fmt: skip
-def test_what_went_wrong_is_said_and_can_be_tried_again(service, box, text, says, resumes):  # fmt: skip
+def test_what_went_wrong_is_said_and_can_be_tried_again(service, box, caplog, text, says, resumes):  # fmt: skip
     say(service, text=text)
     got = answered(service)
     assert got["turns"][0]["state"] == "failed" and says in got["turns"][0]["why"]
-    assert bool(got["session"]) is resumes
+    assert bool(got["session"]) is got["turns"][0]["spoke"] is resumes
+    # another program's words are for the log, without the key
+    assert "secret" not in json.dumps(got) + caplog.text and ("***" in caplog.text or resumes)  # fmt: skip
     assert say(service, text="again").status_code == 202
     assert answered(service)["turns"][1]["state"] == "done"
     assert ("--resume" in runs(box)[-1]["argv"]) is resumes
 
 
-def test_a_session_that_is_no_longer_kept_starts_anew(service, box):
+def test_a_session_that_is_no_longer_kept_starts_anew_in_the_same_message(service, box):
+    """Claude Code clears a conversation away after a month; what the page still shows is told."""
     say(service)
+    old = answered(service)["session"]
+    say(service, text="the cable is fine")
     answered(service)
-    say(service, text="dead")
-    assert answered(service)["session"] == ""
+    next(box.glob("kept-*")).unlink()
     say(service, text="again")
-    answered(service)
-    assert runs(box)[-1]["said"] == "Investigate the case in case-c1.json. What is wrong, and what should be done now?\n\nAda says: again"  # fmt: skip
+    got = answered(service)
+    assert got["turns"][-1]["state"] == "done" and got["session"] not in ("", old)
+    tried, new = runs(box)[-2:]
+    assert "--resume" in tried["argv"] and "--session-id" in new["argv"]
+    first, known, *between, last = new["said"].split("\n\n")
+    assert first.startswith("Investigate the case in case-c1.json") and last == "Message from Ada: again"  # fmt: skip
+    assert "do not remember" in known and between == ["Ada: Investigate this case.\nYou: Restart it. <b>now</b>", "Ada: the cable is fine\nYou: Restart it. <b>now</b>"]  # fmt: skip
+
+
+def test_a_session_that_dies_early_is_not_forgotten(service, box):
+    say(service)
+    session = answered(service)["session"]
+    say(service, text="dead")
+    assert answered(service)["session"] == session
+    say(service, text="again")
+    assert answered(service)["turns"][-1]["state"] == "done"
+    assert session in runs(box)[-1]["argv"]
+
+
+def test_an_answer_is_settled_only_when_its_session_is_gone(service, box, monkeypatch):
+    """Else the next message's session would be one that Stop does not reach."""
+    monkeypatch.setattr(chat, "STOP_S", 0.5)
+    say(service, text="linger")
+    for _ in range(100):
+        if (got := service.get("/chats/c1").json()["turns"][0])["steps"]:
+            break
+        time.sleep(0.02)
+    assert got["state"] == "running" and say(service, text="more").status_code == 409
+    assert answered(service)["turns"][0]["state"] == "done"
+    hanging(service, box)
+    assert service.post("/chats/c1/stop").json()["turns"][-1]["state"] == "stopped"
+    assert gone(box)
+
+
+def test_the_time_limit_during_a_stop_still_ends_a_deaf_session(service, box, monkeypatch):  # fmt: skip
+    monkeypatch.setattr(chat, "TURN_S", 2.0)
+    monkeypatch.setattr(chat, "STOP_S", 1.5)
+    hanging(service, box, "hang deaf")
+    time.sleep(1.0)
+    assert service.post("/chats/c1/stop").json()["turns"][-1]["state"] != "running"
+    assert gone(box)
 
 
 def test_the_limits_are_said(service, box, monkeypatch):
@@ -225,11 +276,22 @@ def test_the_limits_are_said(service, box, monkeypatch):
     service.post("/chats/c1/stop")
     monkeypatch.setattr(chat, "TURNS", 1)
     assert "longest" in say(service, text="more").json()["detail"]
+    monkeypatch.setattr(chat, "TURNS", 40)
+    monkeypatch.setattr(chat, "CASE_A_DAY", 1)
+    assert "on this case" in say(service, text="more").json()["detail"]
     monkeypatch.setattr(chat, "A_DAY", 1)
     assert "limit" in say(service, "c2").json()["detail"]
     # a restart does not start the day again
     with TestClient(chat.create_app(lambda: chat.Room(investigate.Setup.from_env()))) as again:  # fmt: skip
         assert "limit" in say(again, "c2").json()["detail"]
+
+
+def test_a_model_that_does_not_answer_uses_up_no_limit(service, monkeypatch):
+    monkeypatch.setattr(chat, "A_DAY", 1)
+    for _ in range(3):
+        assert say(service, text="down").status_code == 202
+        answered(service)
+    assert say(service, "c2").status_code == 202
 
 
 def test_no_words_go_on_with_nothing(service):

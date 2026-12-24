@@ -17,6 +17,7 @@ import shutil
 import ssl
 import subprocess
 import tarfile
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +31,10 @@ _P = "GEECS_TROUBLESHOOT_"
 MODELS = ("claude-opus-5-6", "claude-fable-5-2", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-opus-5-5")  # fmt: skip
 #: Claude Code's own tools that the session has: they read, and only below its folder.
 TOOLS = "Read,Grep,Glob"
+#: What git, and a session that a service starts, get of the environment: not the model's key.
+KEPT = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "TZ")
+#: How long a case's file is kept in the session's folder, where every session can read it.
+CASE_S = 86400.0
 
 TOLD = """You help the people who run a laser laboratory find out why a device, its control software or a scan does not work, and what to do about it. You are talking with one of them; they may be standing at the device.
 
@@ -106,8 +111,13 @@ def fetch(address: str, client: httpx.Client) -> dict[str, Any]:
         raise InvestigateError(f"the case could not be read: {exc}") from exc
 
 
+def kept() -> dict[str, str]:
+    """``KEPT``, as they are now."""
+    return {k: os.environ[k] for k in KEPT if k in os.environ}
+
+
 def _git(repo: Path, *words: str) -> str:
-    done = subprocess.run(["git", "-C", str(repo), *words], capture_output=True, text=True)  # fmt: skip
+    done = subprocess.run(["git", "-C", str(repo), *words], env=kept(), capture_output=True, text=True)  # fmt: skip
     if done.returncode:
         hint = f" (try: git -C {repo} remote set-head origin -a)" if "origin/HEAD" in done.stderr else ""  # fmt: skip
         raise InvestigateError(f"{repo}: {done.stderr.strip() or 'git failed'}{hint}")
@@ -138,7 +148,7 @@ def copy(repo: Path, folder: Path) -> tuple[str, str]:
         mark.write_text("")
         shutil.rmtree(there, ignore_errors=True)
         with (
-            subprocess.Popen(["git", "-C", str(repo), "archive", commit], stdout=subprocess.PIPE) as made,
+            subprocess.Popen(["git", "-C", str(repo), "archive", commit], env=kept(), stdout=subprocess.PIPE) as made,
             tarfile.open(fileobj=made.stdout, mode="r|") as tar,
         ):  # fmt: skip
             tar.extractall(there, filter="data")
@@ -210,7 +220,10 @@ def folders(setup: Setup) -> Path:
 
 
 def put_case(case: Mapping[str, Any], work: Path) -> str:
-    """Write the case where the session reads it; the message that starts the investigation."""
+    """Write the case where the session reads it, and take old cases away; the message that starts the investigation."""
+    for old in work.glob("case-*.json"):
+        if time.time() - old.stat().st_mtime > CASE_S:
+            old.unlink(missing_ok=True)
     file = work / f"case-{case['id']}.json"
     file.write_text(json.dumps(case, indent=1, ensure_ascii=False), encoding="utf-8")
     return f"Investigate the case in {file.name}. What is wrong, and what should be done now?"  # fmt: skip
