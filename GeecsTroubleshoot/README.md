@@ -26,9 +26,14 @@ Ask what is connected (it reads, posts nothing, and exits 1 when a source that
 is set does not answer):
 
 ```
-set -a; . /etc/geecs/site.env; set +a
-GEECS_TROUBLESHOOT_STATE_DIR=/tmp poetry run geecs-troubleshoot check
+sudo systemd-run --quiet --wait --pipe -p User=<service account> \
+  -p EnvironmentFile=/etc/geecs/site.env -E GEECS_TROUBLESHOOT_STATE_DIR=/tmp \
+  -E HOME=<its home> -p WorkingDirectory=<checkout root>/troubleshoot-checkout/GeecsTroubleshoot \
+  <GEECS_POETRY> run geecs-troubleshoot check
 ```
+
+(`site.env` is systemd's format: a shell that sources it can stop at a value
+with a space.)
 
 Each source adds evidence, and a check whose source is not set is left out:
 
