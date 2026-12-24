@@ -211,6 +211,13 @@ class Reads:
         url = f"{self.settings.control_room_url}/api/devices/{quote(name, safe='')}"
         return await self._once(f"device {name}", lambda: self.json("The device's page", url))  # fmt: skip
 
+    async def writes(self, exp: Experiment, name: str) -> list[Answer]:
+        """The device's newest writes from the web pages, oldest first: Canopy's journal, through our Control Room, which holds the key (it could write; this service must not have it)."""
+        if exp.id != self.settings.own_id or await self._listed(exp) is None:
+            raise NotHere("no Control Room here serves this experiment's devices")
+        url = f"{self.settings.control_room_url}/api/devices/{quote(name, safe='')}/writes"  # fmt: skip
+        return (await self.json("The record of writes", url))["writes"]
+
     async def scanner(self, exp: Experiment, route: str) -> Answer:
         """One of the scanner's read routes: ``status``, ``queue``, ``progress`` or ``device-list``."""
         if not exp.scanner_url:
@@ -232,6 +239,12 @@ class Reads:
             raise lost
         return await self._once("iocs", lambda: asyncio.to_thread(_ioc_file, path))
 
+    async def ioc_logs(self) -> dict[str, Answer]:
+        """Each host's condensed IOC logs: when they were ``read``, and the ``services`` (README, "The IOC logs")."""
+        if (folder := self.settings.ioc_log_dir) is None:
+            raise NotHere("no folder of IOC logs is set here")
+        return await self._once("logs", lambda: asyncio.to_thread(_log_files, folder))
+
     async def ioc_names(self, exp: Experiment) -> dict[str, Optional[str]]:
         """Each native device's IOC (its compose service's name; ``None``: not named), from the experiment's ``panel_devices.yaml``; no such file is no native device."""
         root = self.settings.configs_root
@@ -249,6 +262,21 @@ class Reads:
             return {name: d.ioc for name, d in found.devices.items()}
 
         return await self._once(f"registry {exp.id}", lambda: asyncio.to_thread(read))
+
+
+def _log_files(folder: Path) -> dict[str, Answer]:
+    found, lost = {}, 0
+    for path in sorted(folder.glob("*.json")):
+        try:
+            body = json.loads(path.read_text(encoding="utf-8"))
+            if dt.datetime.fromisoformat(body["read"]).tzinfo is None:
+                raise ValueError("a time without its zone")
+            found[path.stem] = {"read": body["read"], "services": {n: s for n, s in body["services"].items() if s["seen"]}}  # fmt: skip
+        except (OSError, ValueError, TypeError, KeyError):
+            lost += 1
+    if not found:
+        raise Unread("the IOC logs could not be read" if lost else "the folder of IOC logs is empty")  # fmt: skip
+    return found
 
 
 def _ioc_file(path: Path) -> Answer:

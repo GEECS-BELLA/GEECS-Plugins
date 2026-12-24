@@ -51,6 +51,11 @@ async def _iocs(reads: Reads) -> str:
     return f"{sum(len(h['services']) for h in hosts)} services on {len(hosts)} hosts"
 
 
+async def _logs(reads: Reads) -> str:
+    logs = await reads.ioc_logs()
+    return f"{sum(len(h['services']) for h in logs.values())} logs of {len(logs)} hosts"
+
+
 async def _health(reads: Reads, title: str, url: str) -> str:
     if (found := await judge_health(reads, title, url)).state == "problem":
         raise Unread(found.text)
@@ -88,6 +93,7 @@ async def survey(settings: Settings, reads: Reads) -> list[Row]:
     rows += [
         _row("Control Room", _control_room(reads), "a device's connection only: no values, alarms or heartbeat"),
         _row("IOC status", _iocs(reads), "no IOC cases, and nothing about a device's IOC"),
+        _row("IOC logs", _logs(reads), "nothing an IOC printed"),
         _row("This page's address", _address(settings.browser_url), "a post does not link to its case"),
     ]  # fmt: skip
     rows += [_row(t, _health(reads, t, u), "its health is not known") for t, u in settings.health_urls.items()]  # fmt: skip

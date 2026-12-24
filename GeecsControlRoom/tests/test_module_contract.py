@@ -34,6 +34,7 @@ from geecs_canopy.testing import (
 from geecs_control_room.app import create_app
 from geecs_control_room.images import Images
 from geecs_control_room.module_client import ModuleClient
+from geecs_control_room.screens import _writes
 from geecs_control_room.settings import Settings
 from tests._node import call_all, needs_node
 from tests.test_images import FakeCa
@@ -47,6 +48,24 @@ CAMERA_FIELDS = ROLE_FIELDS | {"label", "locked"}
 async def put(room, device: str, **body):
     r = await room.client.post(f"/api/devices/{device}/put", json={"operator": "ann", **body})  # fmt: skip
     return r.status_code, r.json()
+
+
+async def test_a_devices_writes_are_its_own_alone(room) -> None:
+    await put(room, "ps1", role="reset", value=1)
+    found = (await room.client.get("/api/devices/ps1/writes")).json()["writes"]
+    assert {(w["device"], w["role"], w["operator"]) for w in found} == {("ps1", "reset", "ann")}  # fmt: skip
+    assert {"time", "value", "axis", "outcome", "attempt", "id", "detail", "canopy_code"} <= set(found[0])  # fmt: skip
+    await put(room, "ps2", role="reset", value=1)
+    assert len((await room.client.get("/api/devices/ps1/writes")).json()["writes"]) == len(found)  # fmt: skip
+    assert (await room.client.get("/api/devices/nobody/writes")).json() == {"writes": []}  # fmt: skip
+
+
+async def test_a_module_that_mixes_devices_gives_no_writes() -> None:
+    class Old:
+        async def get(self, path: str, **params: object) -> tuple[int, list[dict]]:
+            return 200, [{"device": "other"}]
+
+    assert (await _writes(Old(), "ps1"))[0] == 502
 
 
 async def test_a_device_carries_what_the_screen_reads(room) -> None:

@@ -162,7 +162,7 @@ def test_a_labview_device_says_how_little_is_known(facility, serve):
     facility.answers[f"{ROOM}/api/devices/{PUMP}"] = {"source": "gateway", "state": "not answering", "roles": []}  # fmt: skip
     client = serve()
     case = finished(client, report(client, "device", PUMP, "frozen").json()["id"])
-    assert [f["check"] for f in case["findings"]] == ["device_state", "other_devices"]
+    assert [f["check"] for f in case["findings"]] == ["device_state", "recent_writes", "other_devices"]  # fmt: skip
     assert "not connected" in case["findings"][0]["text"]
 
 
@@ -335,6 +335,196 @@ def test_a_second_experiment_is_checked_as_itself(facility, serve):
     assert texts(case)["device_state"] == ("problem", "Its state is unreachable")
     found = texts(finished(client, report(client, "ioc", "host1/lab-motor", "down").json()["id"]))  # fmt: skip
     assert found["devices_served"] == ("problem", f"It serves {CAMERA}. Those with a fault now: {CAMERA}")  # fmt: skip
+
+
+@pytest.mark.parametrize("last, fault, judged, says", [
+    ("dark: 5 counts", 0, "ok", "The last it said of an error, which may have passed: last error: dark: 5 counts"),
+    ('+0,"No error"', 0, "ok", "It reports no error or fault of its own"),
+    ("0, 1, NO ERROR DETECTED", 0, "ok", "It reports no error or fault of its own"),
+    ("", 0, "ok", "It reports no error or fault of its own"),
+    ("STATUS OK", 0, "ok", "It reports no error or fault of its own"),
+    ("", 1, "problem", "It reports readbacks unverified is on"),
+])  # fmt: skip
+def test_a_device_is_quoted(facility, serve, last, fault, judged, says):
+    page = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
+    page["family"] = "delay_generator"
+    page["roles"] = [
+        {"role": "error_message", "label": "last error", "verdict": "live", "value": last},
+        {"role": "unverified", "label": "readbacks unverified", "verdict": "error" if fault else "live", "severity": "MAJOR", "value": fault},
+        {"role": "a_delay", "label": "A delay", "verdict": "error", "severity": "MAJOR", "value": 1},
+    ]  # fmt: skip
+    case = finished(client := serve(), report(client, "device", CAMERA, "error").json()["id"])  # fmt: skip
+    assert texts(case)["device_message"] == (judged, says)
+
+
+def test_an_error_text_is_a_problem_with_the_devices_state(facility, serve):
+    page = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
+    page |= {"family": "delay_generator", "state": "error", "roles": [{"role": "error_message", "label": "last error", "verdict": "live", "value": "no trigger"}]}  # fmt: skip
+    case = finished(client := serve(), report(client, "device", CAMERA, "error").json()["id"])  # fmt: skip
+    assert texts(case)["device_message"][0] == "problem"
+
+
+@pytest.mark.parametrize("buffer, judged, says", [
+    (b"no trigger\0old", "problem", "The last it said of an error, which may have passed: last error: no trigger"),
+    ("70 \u00b0C".encode() + b"\0", "problem", "The last it said of an error, which may have passed: last error: 70 \u00b0C"),
+    (b"\0\0\0", "ok", "It reports no error or fault of its own"),
+    (b"", "ok", "It reports no error or fault of its own"),
+    (b"No error\0\0", "ok", "It reports no error or fault of its own"),
+])  # fmt: skip
+@pytest.mark.parametrize("signed", [False, True])
+def test_an_error_text_served_as_characters_is_read_as_text(facility, serve, buffer, judged, says, signed):  # fmt: skip
+    value = [c - 256 if signed and c > 127 else c for c in buffer]
+    page = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
+    page |= {"family": "scope_contract", "state": "error", "roles": [{"role": "last_error", "label": "last error", "verdict": "live", "value": value}]}  # fmt: skip
+    case = finished(client := serve(), report(client, "device", CAMERA, "error").json()["id"])  # fmt: skip
+    assert texts(case)["device_message"] == (judged, says)
+
+
+def test_an_old_error_text_does_not_stand_for_an_unread_fault(facility, serve):
+    page = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
+    page |= {"family": "delay_generator", "roles": [{"role": "error_message", "label": "last error", "verdict": "live", "value": "no trigger"}, {"role": "unverified", "verdict": "unreachable", "value": None}]}  # fmt: skip
+    case = finished(client := serve(), report(client, "device", CAMERA, "error").json()["id"])  # fmt: skip
+    state, text = texts(case)["device_message"]
+    assert state == "unknown" and "cannot be read" in text and "no trigger" in text
+
+
+def test_an_error_value_that_is_not_read_is_no_message(facility, serve):
+    page = facility.answers[f"{ROOM}/api/devices/{CAMERA}"]
+    page["family"] = "delay_generator"
+    page["roles"] = [{"role": "error_message", "label": "last error", "verdict": "unreachable", "value": None}, {"role": "unverified", "verdict": "error", "severity": "INVALID", "value": 1}]  # fmt: skip
+    case = finished(client := serve(), report(client, "device", CAMERA, "error").json()["id"])  # fmt: skip
+    assert texts(case)["device_message"][0] == "unknown"
+
+
+def test_recent_writes_are_told_once_each_with_what_was_refused(facility, serve):
+    now = dt.datetime.now(dt.timezone.utc)
+
+    def write(id, hours, outcome, **more):
+        return {"id": id, "time": (now - dt.timedelta(hours=hours)).isoformat(), "operator": "Ann", "device": CAMERA, "role": "trigger_mode", "axis": None, "value": 3, "outcome": outcome, "attempt": None, "detail": None, "canopy_code": None, **more}  # fmt: skip
+
+    url = f"{ROOM}/api/devices/{CAMERA}/writes"
+    facility.answers[url] = {"writes": [write(1, 30, "accepted"), write(2, 3, "attempted"), write(3, 3, "accepted", attempt=2), write(4, 2, "denied", detail="locked by a scan"), write(5, 1, "attempted"), write(6, 0.5, "accepted", detail="clamped: the record took 5.0")]}  # fmt: skip
+    client = serve()
+    case = finished(client, report(client, "device", CAMERA, "setting").json()["id"])
+    state, text = texts(case)["recent_writes"]
+    assert (
+        state == "ok"
+        and text.count("trigger mode to 3 by Ann") == 4
+        and "(clamped: the record took 5.0)" in text
+    )
+    order = [text.index(s) for s in ("1 hour ago, with no answer recorded", "2 hours ago, not accepted: locked by a scan", "3 hours ago")]  # fmt: skip
+    assert order == sorted(order)
+
+
+def test_no_recent_write_is_not_said_of_scans_or_labview(facility, serve):
+    facility.answers[f"{ROOM}/api/devices/{CAMERA}/writes"] = {"writes": []}
+    client = serve()
+    case = finished(client, report(client, "device", CAMERA, "error").json()["id"])
+    text = texts(case)["recent_writes"][1]
+    assert "from the web pages" in text and "LabVIEW" in text
+
+
+def log(count=1, last_min=0.0, text="No reply within 1000 ms", **more):
+    """One kind of error line, last printed so many minutes ago; more than once: in each of the last minutes."""
+    minutes = [stamp(last_min + n)[:16] for n in ((2, 1, 0) if count > 1 else (0,))]
+    return {"text": text, "count": count, "first": stamp(600), "last": stamp(last_min), "minutes": minutes, **more}  # fmt: skip
+
+
+def stamp(minutes: float) -> str:
+    """So long ago, as Docker writes it."""
+    then = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=minutes)
+    return then.strftime("%Y-%m-%dT%H:%M:%S.123456789Z")
+
+
+def seen(minutes: float) -> str:
+    """So long ago, as the collector writes it."""
+    return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=minutes)).isoformat()  # fmt: skip
+
+
+def logged(facility, own: dict, read_min: float = 1) -> dict:
+    """Write host1's logs: ``own`` for the camera's IOC, and three others that print one line each start."""
+    usual = {"container": "x", "seen": seen(read_min), "started": stamp(700), "began": stamp(700), "ready": stamp(699), "errors": [log(text="lab:{}:HDF1 write error 3")], "tail": []}  # fmt: skip
+    services = {f"lab-cam{n}": json.loads(json.dumps(usual).replace("{}", f"lab_cam{n}")) for n in (1, 2, 3, 4)}  # fmt: skip
+    services["lab-cam1"] |= own
+    folder = facility.root / "logs"
+    folder.mkdir()
+    (folder / "host1.json").write_text(json.dumps({"read": seen(read_min), "services": services}))  # fmt: skip
+    return {"GEECS_TROUBLESHOOT_IOC_LOG_DIR": str(folder)}
+
+
+USUAL = log(text="lab:lab_cam1:HDF1 write error 7")
+
+
+@pytest.mark.parametrize("own, state, says", [
+    ({"errors": [USUAL]}, "ok", "repeats no error now"),
+    ({"errors": [USUAL, log(3997, 1)]}, "problem", 'keeps saying: "No reply within 1000 ms" (3997 times in 9 hours, last 1 minute ago)'),
+    ({"errors": [USUAL, log(3997, 300)]}, "ok", 'has said: "No reply within 1000 ms" (3997 times'),
+    ({"errors": [log(9, 4000)]}, "ok", "repeats no error now"),
+    ({"errors": [log(text="2026/12/24 02:15:57.003 lab: port L0 not connected")]}, "ok", 'has said: "lab: port L0'),
+    ({"errors": [], "ready": None}, "problem", "has not finished starting"),
+    ({"errors": [], "ready": None, "began": None}, "ok", "repeats no error now"),
+    ({"errors": [log(3, 1, minutes=[stamp(7000)[:16], stamp(3000)[:16], stamp(1)[:16]])]}, "ok", "has said"),
+    ({"errors": [], "started": stamp(60)}, "problem", "has not finished starting"),
+    ({"errors": [], "ready": stamp(800)}, "problem", "has not finished starting"),
+])  # fmt: skip
+def test_the_iocs_log_tells_what_other_logs_do_not(facility, serve, own, state, says):  # fmt: skip
+    client = serve(**logged(facility, own))
+    for kind, name in (("device", CAMERA), ("ioc", "host1/lab-cam1")):
+        found = texts(finished(client, report(client, kind, name, "not-sure").json()["id"]))  # fmt: skip
+        assert found["ioc_log"][0] == state and says in found["ioc_log"][1]
+        assert "HDF1" not in found["ioc_log"][1]
+
+
+def test_a_line_that_repeats_in_many_logs_is_still_a_problem(facility, serve):
+    env = logged(facility, {"errors": [log(500, 1)]})
+    path = facility.root / "logs/host1.json"
+    body = json.loads(path.read_text())
+    for name in ("lab-cam2", "lab-cam3", "lab-cam4"):
+        body["services"][name]["errors"] = [log(500, 1)]
+    path.write_text(json.dumps(body))
+    client = serve(**env)
+    case = finished(client, report(client, "device", CAMERA, "error").json()["id"])
+    state, text = texts(case)["ioc_log"]
+    assert state == "problem" and "3 other IOCs repeat it too" in text
+
+
+def test_programs_of_one_name_on_other_hosts_are_compared(facility, serve):
+    env = logged(facility, {"errors": [log(text="unreachable: cam")]})
+    body = json.loads((facility.root / "logs/host1.json").read_text())
+    for host in ("host2", "host3", "host4"):
+        (facility.root / f"logs/{host}.json").write_text(json.dumps(body))
+    client = serve(**env)
+    case = finished(client, report(client, "ioc", "host1/lab-cam1", "down").json()["id"])  # fmt: skip
+    assert "unreachable" not in texts(case)["ioc_log"][1]
+
+
+def test_an_ioc_that_moved_is_read_where_it_is(facility, serve):
+    env = logged(facility, {"errors": [log(500, 1)]})
+    body = json.loads((facility.root / "logs/host1.json").read_text())
+    body["services"] = {"lab-cam1": body["services"]["lab-cam1"] | {"seen": seen(400), "errors": []}}  # fmt: skip
+    (facility.root / "logs/a-host.json").write_text(json.dumps(body))
+    client = serve(**env)
+    case = finished(client, report(client, "device", CAMERA, "error").json()["id"])
+    assert texts(case)["ioc_log"][0] == "problem"
+
+
+def test_the_log_of_a_replaced_container_is_told_beside_the_new_ones(facility, serve):
+    before = {"container": "old", "started": stamp(900), "began": stamp(900), "ready": stamp(899), "errors": [log(text="fatal: refused")], "tail": [[stamp(700), "bye"]]}  # fmt: skip
+    client = serve(**logged(facility, {"errors": [], "previous": before}))
+    case = finished(client, report(client, "device", CAMERA, "error").json()["id"])
+    assert "fatal: refused" in texts(case)["ioc_log_before"][1]
+    [kept] = [f["lines"] for f in case["findings"] if f["check"] == "ioc_log_before"]
+    assert kept[-1].endswith("bye")
+    assert "bye" not in entries(facility)[0]["body_md"]
+
+
+def test_an_old_or_missing_log_is_not_evidence(facility, serve):
+    client = serve(**logged(facility, {"errors": [log(99)]}, read_min=60))
+    found = texts(finished(client, report(client, "device", CAMERA, "error").json()["id"]))  # fmt: skip
+    assert found["device_ioc_log"] == (
+        "unknown",
+        "The IOC's log was last read 1 hour ago",
+    )
 
 
 @pytest.mark.parametrize("state", ["ok", "unread"])
