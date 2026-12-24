@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi import Path as InPath
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from starlette.requests import Request
@@ -141,7 +143,7 @@ class ScanReportAnswer(BaseModel):
 @router.get("/api/scan/{day}/{number}/report", response_model=ScanReportAnswer)
 def api_scan_report(
     day: str,
-    number: int,
+    number: Annotated[int, InPath(ge=0, le=99999)],
     experiment: str = "",
     portal: PortalState = Depends(get_state),
 ) -> Response:

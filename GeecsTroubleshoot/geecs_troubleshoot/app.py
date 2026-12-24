@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from geecs_troubleshoot import restart
 from geecs_troubleshoot.desk import Desk
 from geecs_troubleshoot.models import Case, Subject, day_and_number, named
-from geecs_troubleshoot.paths import PROBLEMS
+from geecs_troubleshoot.paths import PROBLEMS, problem_title
 from geecs_troubleshoot.post import Logbook, subject_title
 from geecs_troubleshoot.reads import NotHere, Reads, Unread
 from geecs_troubleshoot.settings import Experiment, Settings
@@ -105,8 +105,7 @@ def _shown(settings: Settings, desk: Desk, case: Case) -> CaseOut:
     """Add to a case what its page needs."""
     exp = next((e for e in settings.experiments if e.name == case.experiment), None)
     url = f"{exp.logbook_browser_url}/entry/{case.entry_id}" if exp and exp.logbook_browser_url and case.entry_id else ""  # fmt: skip
-    rows = PROBLEMS[case.subject.kind]
-    picked = rows[case.problem].title if case.problem in rows else case.problem
+    picked = problem_title(case.subject.kind, case.problem)
     return CaseOut(**case.model_dump(), title=subject_title(case), problem_title=picked, entry_url=url, scan_url=_scan_url(settings, case), posting=desk.posting(case))  # fmt: skip
 
 

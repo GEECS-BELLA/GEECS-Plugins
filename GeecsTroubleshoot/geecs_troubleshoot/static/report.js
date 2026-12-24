@@ -156,8 +156,8 @@
   $("who").addEventListener("input", draw);
   const listDay = (day) => choose({ day, scan: "" });
   const step = (n) => {
-    const d = new Date(`${$("day").value}T12:00`); // noon: no clock change moves it to another day
-    if (Number.isNaN(d.getTime())) return;
+    // noon: no clock change moves it to another day; no day is shown when none could be read
+    const d = $("day").value ? new Date(`${$("day").value}T12:00`) : new Date();
     d.setDate(d.getDate() + n);
     listDay([d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, "0")).join("-"));
   };

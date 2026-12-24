@@ -74,4 +74,11 @@ PROBLEMS: dict[Kind, dict[str, Problem]] = {
 
 def checks_for(kind: Kind, problem: str) -> tuple[c.Check, ...]:
     """The checks of one path: what the problem adds, after the standard ones."""
-    return STANDARD[kind] + PROBLEMS[kind][problem].adds
+    row = PROBLEMS[kind].get(problem)
+    return STANDARD[kind] + (row.adds if row else ())
+
+
+def problem_title(kind: Kind, problem: str) -> str:
+    """The problem as its button says it; one that is no longer offered, by its id: a case outlives its button."""
+    row = PROBLEMS[kind].get(problem)
+    return row.title if row else problem

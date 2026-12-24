@@ -15,7 +15,8 @@ thing you can change from here is to restart an IOC.
 3. **What is wrong with it?** Pick what you see. If none fits, pick
    **I'm not sure**: the same basic checks run either way.
 4. For a scan, pick which: the list opens on the last day that has one, the
-   running scan included. Pick another day above it.
+   running scan included. Pick another day above it. A scan that the Data Portal
+   does not list cannot be picked.
 5. Check your name and press **Check it and post to the logbook**.
 
 | Subject | You can pick |
@@ -37,11 +38,10 @@ one check:
 
 For a scan the lines come from what its folder recorded: how it ended and
 why, the shots it had to repeat and which device was missing, where its time
-went, files unlike the others, and the errors in its log. The case links to the
+went, files that do not fit its shots, and the errors in its log. The case links to the
 scan in the Data Portal. While a scan runs, only its progress and its log so
 far are known: the table of its shots is written when it ends. A device named as
-the last to deliver is not a fault by itself: compare its time with the
-trigger's.
+the last to deliver is not a fault by itself: every shot waits for one.
 
 A LabVIEW device gives little more than whether it is connected. **No fault
 found** means these checks found none, not that nothing is wrong.

@@ -45,6 +45,7 @@ def test_what_is_not_there_is_a_404_and_is_not_made(scans, tmp_path):
     client = _client(default_experiment="Undulator")
     assert client.get("/api/scan/2026-12-08/12/report").status_code == 404
     assert client.get("/api/scan/yesterday/11/report").status_code == 404
+    assert client.get(f"/api/scan/2026-12-08/{'9' * 300}/report").status_code == 422
     assert [p.name for p in (tmp_path / "scans").iterdir()] == ["Scan011"]
 
 

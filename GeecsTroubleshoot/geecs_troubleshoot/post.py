@@ -10,7 +10,7 @@ import httpx
 from geecs_schemas.log_entry import EntryCreate
 
 from geecs_troubleshoot.models import Case, Restart, day_and_number
-from geecs_troubleshoot.paths import PROBLEMS
+from geecs_troubleshoot.paths import problem_title
 from geecs_troubleshoot.settings import Experiment
 
 TIMEOUT_S = 10.0
@@ -55,7 +55,7 @@ def subject_title(case: Case) -> str:
 
 def body(case: Case, browser_url: str = "") -> str:
     """The post. Its last line holds the case id, which is how a post is found again."""
-    picked = PROBLEMS[case.subject.kind][case.problem].title
+    picked = problem_title(case.subject.kind, case.problem)
     kind = case.subject.kind
     name = kind if kind in ("scanner", "scan") else case.subject.name.split("/")[-1]
     tags = " ".join(f"#{t}" for t in ("troubleshoot", tag(name)) if t)

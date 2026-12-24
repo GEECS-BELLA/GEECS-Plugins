@@ -39,7 +39,8 @@ def problems() -> dict[str, list[dict[str, Any]]]:
 
 def scan_row(day: dt.date, r: dict[str, Any]) -> dict[str, Any]:
     """One of the Data Portal's scans as the page lists it."""
-    ended = "running" if r.get("running") else {"fail": "failed", "abort": "aborted"}.get(r["exit_status"], r["exit_status"])  # fmt: skip
+    # the portal knows only that no end was recorded: it may have died long ago
+    ended = "not finished" if r.get("running") else {"fail": "failed", "abort": "aborted"}.get(r["exit_status"], r["exit_status"])  # fmt: skip
     # none is also what a listing says that does not know
     shots = f"{r['shots_taken']} shots" if r.get("shots_taken") else ""
     note = [r.get("time"), ended, shots, " ".join((r.get("description") or "").split())]

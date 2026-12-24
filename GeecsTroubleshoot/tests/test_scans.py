@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -41,7 +42,8 @@ def answer(root: Path, end: str = "success", rows: list[dict] | None = None, log
     if rows:
         pd.DataFrame(rows).to_parquet(folder / "ScanDataScan011-primary.parquet")
     found = scan_report(folder)
-    return {"report": found.model_dump(mode="json"), "text": render(found)}
+    # the portal answers pydantic's own JSON, where a number that is none is null
+    return {"report": json.loads(found.model_dump_json()), "text": render(found)}
 
 
 def one(facility, serve, problem: str = "not-sure", **folder) -> dict:
@@ -76,7 +78,7 @@ def test_a_slow_scan_says_where_its_time_went(facility, serve):
     state, text = found["scan_time"]
     assert state == "problem"
     assert text == "16 s from its first shot to its last, 1.00 s for an ordinary one. Lost: 4 s, most to a later trigger than usual, after U_Cam1 was last (4 s)"  # fmt: skip
-    assert found["scan_slowest"][0] == "ok" and "U_Cam1 was the last to deliver in 13 of 13 shots, 0.90 s after" in found["scan_slowest"][1]  # fmt: skip
+    assert found["scan_slowest"][0] == "ok" and "U_Cam1 was the last to deliver in 13 of 13 shots, 0.90 s after the scanner asked" in found["scan_slowest"][1]  # fmt: skip
     assert found["scan_shots"] == ("ok", "13 complete shots of 20 planned")
 
 
@@ -90,23 +92,59 @@ def test_a_dropped_frame_is_ordinary_and_many_are_not(facility, serve, lost, sta
     odd = {f"r{n}": {"complete": False, "missing": "u_cam2"} for n in range(2, 2 + lost)}  # fmt: skip
     found = texts(one(facility, serve, "data", rows=fires([1.0] * 39, **odd)))
     assert found["scan_shots"][0] == state
-    assert f"{lost} of 40 times the trigger fired and a device gave no record: u_cam2 ({lost})" in found["scan_shots"][1]  # fmt: skip
+    assert f"{lost} of 40 tries lack a device's record: u_cam2 ({lost})" in found["scan_shots"][1]  # fmt: skip
 
 
-def test_a_file_unlike_the_others_is_named(facility, serve):
-    check = "2026-12-08 15:36:08 WARNING stack check: {}: {} of 38 frame(s) in {}.h5 assigned\n"  # fmt: skip
-    after = "".join(check.format(d, n, d.upper()) for d, n in (("uc_a", 38), ("uc_b", 38), ("uc_odd", 3)))  # fmt: skip
+def checked(level: str, device: str, n: int, extra: int, none: int) -> str:
+    """A line of the scanner's check of a camera's file; it warns of any extra."""
+    return f"2026-12-08 15:36:08 {level} stack check: {device}: {n} of 40 frame(s) in {device.upper()}.h5 assigned to a shot-table row — {extra} extra(s), 0 row(s) flagged, {none} row(s) with no frame\n"  # fmt: skip
+
+
+def test_the_one_bad_file_among_good_ones_is_named(facility, serve):
+    after = checked("INFO", "uc_a", 40, 0, 0) + checked("INFO", "uc_b", 40, 0, 0) + checked("WARNING", "uc_odd", 3, 37, 37)  # fmt: skip
+    state, text = texts(one(facility, serve, "data", after=after))["scan_files"]
+    assert state == "problem"
+    assert text.startswith("Files that do not fit the shots: uc_odd: 3 of 40") and "uc_a" not in text  # fmt: skip
+
+
+def test_a_bad_file_is_told_from_those_a_frame_off_whichever_comes_first(facility, serve):  # fmt: skip
+    after = checked("WARNING", "uc_odd", 3, 37, 37) + checked("WARNING", "uc_b", 39, 1, 1)  # fmt: skip
+    state, text = texts(one(facility, serve, "data", after=after))["scan_files"]
+    assert state == "problem" and text.index("uc_odd") < text.index("which is usual, in the files of uc_b")  # fmt: skip
+
+
+def test_a_frame_off_is_usual_and_a_missing_folder_is_not(facility, serve):
+    found = texts(one(facility, serve, "data", after=checked("WARNING", "uc_a", 39, 1, 1)))  # fmt: skip
+    assert found["scan_files"][0] == "ok" and "uc_a" in found["scan_files"][1]
+
+
+def test_a_device_with_no_folder_of_files_is_a_problem(facility, serve):
+    after = "2026-12-08 15:36:08 WARNING native files check: U_Spec: native directory /x/U_Spec missing but 40 row(s)\n"  # fmt: skip
     found = texts(one(facility, serve, "data", after=after))
-    assert found["scan_files"][0] == "problem"
-    assert found["scan_files"][1].startswith("Files unlike the others: uc_odd: 3 of 38")
+    assert found["scan_files"][0] == "problem" and "U_Spec" in found["scan_files"][1]
 
 
-def test_a_file_that_lacks_the_one_missed_shot_is_told_once(facility, serve):
-    check = "2026-12-08 15:36:08 WARNING stack check: {}: {} of 40 frame(s) in {}.h5 assigned\n"  # fmt: skip
-    after = "".join(check.format(d, n, d.upper()) for d, n in (("uc_a", 40), ("uc_b", 40), ("u_cam2", 39)))  # fmt: skip
-    rows = fires([1.0] * 39, r2={"complete": False, "missing": "u_cam2"})
-    found = texts(one(facility, serve, "data", rows=rows, after=after))
-    assert (found["scan_shots"][0], found["scan_files"][0]) == ("ok", "ok")
+def test_an_error_in_a_scan_that_ran_to_its_end_is_quoted_and_no_fault(facility, serve):
+    log = (line(1, "ERROR", "asyncio", "Task was destroyed but it is pending!"),)
+    state, text = texts(one(facility, serve, log=log, rows=fires([1.0] * 5)))["scan_log"]  # fmt: skip
+    assert state == "ok" and text.startswith("Errors in its log, though it ran to its end: Task was")  # fmt: skip
+
+
+def test_under_a_second_lost_in_a_short_scan_is_nothing(facility, serve):
+    state, text = texts(one(facility, serve, rows=fires([0.2] * 6 + [0.7])))["scan_time"]  # fmt: skip
+    assert (state, text) == ("ok", "2 s from its first shot to its last, 0.20 s for an ordinary one")  # fmt: skip
+
+
+def test_a_scan_with_no_undisturbed_shot_says_what_held_each(facility, serve):
+    odd = {f"r{n}": {"complete": False, "missing": "u_cam2"} for n in range(1, 7)}
+    found = texts(one(facility, serve, rows=fires([3.0] * 5, **odd)))
+    assert found["scan_time"] == ("problem", "15 s from its first shot to its last, and none followed the one before undisturbed: no record from u_cam2 (15 s)")  # fmt: skip
+    assert found["scan_shots"][0] == "problem"
+
+
+def test_shots_with_no_time_are_not_judged(facility, serve):
+    rows = fires([1.0] * 5, r3={"fire_stamp": float("nan")})
+    assert texts(one(facility, serve, rows=rows))["scan_time"][0] == "unknown"
 
 
 @pytest.mark.parametrize(
@@ -116,6 +154,9 @@ def test_a_file_that_lacks_the_one_missed_shot_is_told_once(facility, serve):
         ({"scan_number": 11, "state": "paused", "shots_done": 5}, "problem", "paused"),
         ({"scan_number": 12, "state": "running"}, "problem", "never finished"),
         ({"scan_number": 11, "state": "aborted"}, "problem", "never finished"),
+        ({"scan_number": 11, "state": "running", "day": "2026-12-09"}, "problem", "never finished"),
+        ({"available": False, "detail": "no word from the worker"}, "unknown", "not known: no word from the worker"),
+        ({"scan_number": None, "state": None}, "unknown", "whether it still runs is not known"),
         (None, "unknown", "whether it still runs is not known"),
     ],
 )  # fmt: skip
@@ -125,20 +166,24 @@ def test_a_scan_with_no_end_is_running_or_was_lost(facility, serve, progress, st
     if progress is None:
         del facility.answers[f"{SCANNER}/api/progress"]
     else:
-        facility.answers[f"{SCANNER}/api/progress"] = {"available": True, "planned_total": 20, "updated_at": now.timestamp()} | progress  # fmt: skip
+        facility.answers[f"{SCANNER}/api/progress"] = {"available": True, "day": DAY, "planned_total": 20, "updated_at": now.timestamp()} | progress  # fmt: skip
     client = serve(now=lambda: now)
     case = finished(client, report(client, "scan", "lab", "stuck", scan=f"{DAY}/11").json()["id"])  # fmt: skip
     found = texts(case)["scan_end"]
     assert found[0] == state and says in found[1]
 
 
-def test_yesterdays_number_is_not_the_scan_that_runs_now(facility, serve):
-    now = dt.datetime(2026, 12, 11, 15, 5).astimezone()
-    facility.answers[f"{SCANNER}/api/progress"] = {"available": True, "scan_number": 11, "state": "running"}  # fmt: skip
-    facility.answers[f"{PORTAL}/api/scan/{DAY}/11/report{Q}"] = answer(facility.root, end="")  # fmt: skip
-    client = serve(now=lambda: now)
-    case = finished(client, report(client, "scan", "lab", "stuck", scan=f"{DAY}/11").json()["id"])  # fmt: skip
-    assert "never finished" in texts(case)["scan_end"][1]
+def test_a_case_from_before_its_problem_went_is_still_checked_and_posted(facility, serve):  # fmt: skip
+    from geecs_troubleshoot.models import Case, Finding, Subject
+    from geecs_troubleshoot.store import Store
+
+    store = Store(facility.settings().state_dir / "cases.db")
+    for id, more in (("a", {}), ("b", {"status": "checked", "findings": [Finding(check="scan", state="ok", text="as it was")]})):  # fmt: skip
+        store.save(Case(id=id, subject=Subject(kind="scanner", name="lab"), problem="failed", scan="u1", experiment="Lab", reporter="Ada", created_at=dt.datetime.now().astimezone(), **more))  # fmt: skip
+    store.close()
+    client = serve()
+    assert finished(client, "a")["findings"] and finished(client, "b")["entry_id"]
+    assert len(entries(facility)) == 2
 
 
 def test_a_portal_that_is_down_is_not_a_fault_of_the_scan(facility, serve):
@@ -168,7 +213,7 @@ def test_the_last_day_with_a_scan_is_listed_first(facility, serve):
     client = serve(now=lambda: now)
     found = client.get("/api/scans/lab").json()
     assert found["day"] == DAY
-    assert [(s["id"], s["note"]) for s in found["scans"]] == [(f"{DAY}/12", "15:46 · running · 38 shots · count"), (f"{DAY}/11", "15:46 · failed · 38 shots · count")]  # fmt: skip
+    assert [(s["id"], s["note"]) for s in found["scans"]] == [(f"{DAY}/12", "15:46 · not finished · 38 shots · count"), (f"{DAY}/11", "15:46 · failed · 38 shots · count")]  # fmt: skip
     assert client.get("/api/scans/lab?day=2026-12-09").json() == {"day": "2026-12-09", "scans": []}  # fmt: skip
 
 
