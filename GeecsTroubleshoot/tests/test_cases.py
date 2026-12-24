@@ -270,6 +270,25 @@ def test_a_fault_behind_a_running_ioc_is_said_to_be_there(facility, serve, verdi
     assert case["findings"][0]["check"] == "heartbeat" and says in case["findings"][0]["text"]  # fmt: skip
 
 
+def test_the_iocs_of_one_experiment_do_not_wait_for_anothers_list(facility, serve, monkeypatch):  # fmt: skip
+    from conftest import device
+
+    monkeypatch.setattr("geecs_troubleshoot.reads.TTL_S", -1)  # every read is seen
+
+    facility.devices["rows"][CAMERA] = device(CAMERA, "error", "ad_camera_chain", "camera", cause="error: detector")  # fmt: skip
+    facility.front()
+    two = "http://scanner2.test"
+    folder = facility.root / "configs/scanner_configs/experiments/Two"
+    folder.mkdir()
+    (folder / "panel_devices.yaml").write_text("schema_version: 1\ndevices:\n  U_Far: {family: ad_camera_chain, prefix: 'two:far:', ioc: two-far}\n")  # fmt: skip
+    client = serve(GEECS_TROUBLESHOOT_LOGBOOKS=f"Lab={LOGBOOK},Two={LOGBOOK}", GEECS_TROUBLESHOOT_SCANNERS=f"Lab={SCANNER},Two={two}")  # fmt: skip
+    client.get("/api/subjects")
+    facility.sent.clear()
+    case = finished(client, report(client, "ioc", "host1/lab-cam1", "not-sure").json()["id"])  # fmt: skip
+    assert any(f["text"].startswith(f"{CAMERA}: ") for f in case["findings"])
+    assert not [url for _, url in facility.sent if url.startswith(two)]
+
+
 def test_one_unreadable_case_does_not_hold_up_the_rest(facility, serve, monkeypatch):
     import sqlite3
 

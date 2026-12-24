@@ -536,10 +536,13 @@ async def ioc_faults(ctx: Context) -> list[Finding]:
     for exp in ctx.reads.settings.experiments:
         try:
             registry = await ctx.reads.ioc_names(exp)
+            names = {n for n, ioc in registry.items() if (ioc or slug(n)) == own}
+            if not names:  # nor is its list waited for
+                continue
             rows = (await ctx.reads.roster(exp)).rows
         except Unread:  # ``ioc_devices`` says so
             continue
-        bad += [(exp, r.name) for r in rows if r.bad and r.name in registry and (registry[r.name] or slug(r.name)) == own]  # fmt: skip
+        bad += [(exp, r.name) for r in rows if r.bad and r.name in names]
     found: list[Finding] = []
     said = await asyncio.gather(*(told(exp, name) for exp, name in bad[:FAULTY]))
     for (_, name), findings in zip(bad, said):
