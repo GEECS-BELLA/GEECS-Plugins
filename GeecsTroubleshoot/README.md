@@ -44,6 +44,7 @@ Each source adds evidence, and a check whose source is not set is left out:
 | Control Room | `GEECS_TROUBLESHOOT_CONTROL_ROOM_URL` (default: this box's, by its port key) | a device's connection only: no values, alarms or heartbeat, no shared services |
 | Device registry | `GEECS_CONFIGS_ROOT` (the site's own key) | a device is not matched to its IOC |
 | IOC status | the Control Room's; `GEECS_TROUBLESHOOT_IOC_STATUS_FILE` names the file it reads, for when it does not answer | no IOC cases, and nothing about a device's IOC |
+| Restart helper | `GEECS_TROUBLESHOOT_RESTART_SOCKET` ("Restarting an IOC", below) | no case offers a restart |
 | IOC logs | `GEECS_TROUBLESHOOT_IOC_LOG_DIR` ("The IOC logs", below) | nothing an IOC printed |
 
 The browser addresses (without them a post and its case do not link to each
@@ -74,6 +75,34 @@ said that it starts and that it finished; null for a program that is no IOC.
 `minutes`: the last three different minutes a line was printed in. A line
 that repeats now is a problem; an older one is quoted only when fewer than three
 other IOCs print it, since a healthy IOC prints some at every start.
+
+## Restarting an IOC
+
+With `GEECS_TROUBLESHOOT_RESTART_SOCKET` set, a case about an IOC, or a device
+that has one, offers to restart it: a name and a confirmation, no password. It
+is refused while a scan runs, or while no scanner says that none does (an
+experiment without a scanner address gets no restart). The page then
+looks whether the fault is gone, and the logbook gets who pressed and what came
+of it. Without the setting no case offers one.
+
+This service has no key to a host and starts no program: it asks the
+facility's own helper on that local socket, which decides what may be
+restarted. One JSON line each way:
+
+```
+{"do": "check" or "restart", "host": "<IOC host>", "service": "<IOC's service name>"}
+{"result": "...", "text": "<a sentence for the person>"}
+```
+
+`check` changes nothing and answers `can` or `refused`. `restart` answers when
+it is over: `done`, `no_camera` (started, and its camera refused it),
+`not_ready` (started, and slow), `failed`, `refused`
+(nothing was touched) or `unknown` (it may have happened). HTU's helper is
+geecs-epics' Ansible role `ioc_restart`: it runs on the services box as an
+account of its own, whose key can only restart IOCs of the kinds listed on
+each host. Another facility applies the same role with its own camera image
+and web services' group (the role's defaults name both), or writes one that answers
+these two questions.
 
 ## Investigating a case
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable
+from pathlib import Path
 from typing import Optional
 
 import httpx
@@ -62,6 +63,17 @@ async def _health(reads: Reads, title: str, url: str) -> str:
     return found.text
 
 
+async def _helper(socket: Optional[Path]) -> str:
+    if socket is None:
+        raise NotHere("no socket is set")
+    try:
+        _, writer = await asyncio.open_unix_connection(str(socket))
+    except OSError as exc:
+        raise Unread(f"nothing answers at {socket}") from exc
+    writer.close()
+    return str(socket)
+
+
 async def _address(value: str) -> str:
     if not value:
         raise NotHere("no address is set")
@@ -94,6 +106,7 @@ async def survey(settings: Settings, reads: Reads) -> list[Row]:
         _row("Control Room", _control_room(reads), "a device's connection only: no values, alarms or heartbeat"),
         _row("IOC status", _iocs(reads), "no IOC cases, and nothing about a device's IOC"),
         _row("IOC logs", _logs(reads), "nothing an IOC printed"),
+        _row("Restart helper", _helper(settings.restart_socket), "no case offers a restart of its IOC"),
         _row("This page's address", _address(settings.browser_url), "a post does not link to its case"),
     ]  # fmt: skip
     rows += [_row(t, _health(reads, t, u), "its health is not known") for t, u in settings.health_urls.items()]  # fmt: skip

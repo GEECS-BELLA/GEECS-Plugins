@@ -10,7 +10,7 @@
 #   git -C <checkout> pull && poetry install && sudo systemctl restart geecs-troubleshoot
 
 [Unit]
-Description=GeecsTroubleshoot (read-only checks of a reported problem, posted to the logbook)
+Description=GeecsTroubleshoot (checks of a reported problem, posted to the logbook; asks for an IOC's restart when a person presses)
 After=network-online.target remote-fs.target
 Wants=network-online.target
 

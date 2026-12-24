@@ -35,6 +35,13 @@ STANDARD: dict[Kind, tuple[c.Check, ...]] = {
     "scanner": (c.scanner_status, c.scanner_queue, c.scanner_progress, c.devices_with_faults),
 }  # fmt: skip
 
+#: How the subject is after its IOC was restarted: what is read now, not what is collected every few minutes.
+AFTER: dict[Kind, tuple[c.Check, ...]] = {
+    "device": (c.device_state, c.device_message),
+    "ioc": (c.ioc_devices, c.ioc_faults),
+    "scanner": (),
+}
+
 PROBLEMS: dict[Kind, dict[str, Problem]] = {
     "device": {
         "error": Problem("Error or alarm"),

@@ -24,16 +24,23 @@ from geecs_web_theme.web import (
 )
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from geecs_troubleshoot import restart
 from geecs_troubleshoot.desk import Desk
 from geecs_troubleshoot.models import Case, Subject
 from geecs_troubleshoot.paths import PROBLEMS
 from geecs_troubleshoot.post import Logbook, subject_title
-from geecs_troubleshoot.reads import Reads, Unread
+from geecs_troubleshoot.reads import NotHere, Reads, Unread
 from geecs_troubleshoot.settings import Experiment, Settings
 from geecs_troubleshoot.store import Store
 from geecs_troubleshoot.subjects import Subjects
 
 _PKG = Path(__file__).resolve().parent
+
+
+def _a_name(value: str) -> str:
+    if not (name := " ".join(value.split())):
+        raise ValueError("a name is needed")
+    return name
 
 
 class Report(BaseModel):
@@ -46,12 +53,16 @@ class Report(BaseModel):
     scan: Optional[str] = Field(None, max_length=120)
     reporter: str = Field(max_length=120)
 
-    @field_validator("reporter")
-    @classmethod
-    def _named(cls, value: str) -> str:
-        if not (name := " ".join(value.split())):
-            raise ValueError("a name is needed")
-        return name
+    _named = field_validator("reporter")(_a_name)
+
+
+class RestartIn(BaseModel):
+    """What the restart button sends."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    by: str = Field(max_length=120)
+    _named = field_validator("by")(_a_name)
 
 
 class CaseOut(Case):
@@ -60,15 +71,17 @@ class CaseOut(Case):
     title: str
     problem_title: str
     entry_url: str = ""
+    #: The logbook does not have one of its restarts yet, and is still tried.
+    posting: bool = False
 
 
-def _shown(settings: Settings, case: Case) -> CaseOut:
+def _shown(settings: Settings, desk: Desk, case: Case) -> CaseOut:
     """Add to a case what its page needs."""
     exp = next((e for e in settings.experiments if e.name == case.experiment), None)
     url = f"{exp.logbook_browser_url}/entry/{case.entry_id}" if exp and exp.logbook_browser_url and case.entry_id else ""  # fmt: skip
     rows = PROBLEMS[case.subject.kind]
     picked = rows[case.problem].title if case.problem in rows else case.problem
-    return CaseOut(**case.model_dump(), title=subject_title(case), problem_title=picked, entry_url=url)  # fmt: skip
+    return CaseOut(**case.model_dump(), title=subject_title(case), problem_title=picked, entry_url=url, posting=desk.posting(case))  # fmt: skip
 
 
 def _pages(app: FastAPI, templates: Jinja2Templates, store: Store) -> None:
@@ -140,14 +153,48 @@ def _api(app: FastAPI, settings: Settings, subjects: Subjects, desk: Desk, store
         case, new = desk.open(exp, body.subject, body.problem, scan, body.reporter)  # fmt: skip
         if not new:
             response.status_code = 200
-        return _shown(settings, case)
+        return _shown(settings, desk, case)
 
     @app.get("/api/cases/{id}")
     async def one(id: str) -> CaseOut:
         """The whole case."""
         if (case := store.get(id)) is None:
             raise HTTPException(404, f"no case {id}")
-        return _shown(settings, case)
+        return _shown(settings, desk, case)
+
+
+def _restarts(app: FastAPI, settings: Settings, desk: Desk, store: Store) -> None:  # fmt: skip
+    """The restart of a case's IOC: whether it can be offered now, and the press."""
+
+    def known(id: str) -> tuple[Case, Experiment]:
+        case = store.get(id)
+        exp = case and next((e for e in settings.experiments if e.name == case.experiment), None)  # fmt: skip
+        if case is None or exp is None:
+            raise HTTPException(404, f"no case {id}")
+        return case, exp
+
+    @app.get("/api/cases/{id}/restart")
+    async def offered(id: str) -> dict[str, Any]:
+        """Whether the case's IOC may be restarted now; ``shown`` false: there is nothing to say about it."""
+        case, _ = known(id)
+        try:
+            ioc = await desk.offer(case)
+        except NotHere:
+            return {"shown": False}
+        except (restart.NotNow, Unread) as exc:
+            return {"shown": True, "can": False, "why": str(exc)}
+        return {"shown": True, "can": True, "host": ioc.host, "service": ioc.service, "stops": restart.stops(ioc)}  # fmt: skip
+
+    @app.post("/api/cases/{id}/restart", status_code=202)
+    async def press(id: str, body: RestartIn) -> CaseOut:
+        """Restart it; the case's ``restarts`` say how it goes."""
+        case, exp = known(id)
+        try:
+            return _shown(settings, desk, await desk.restart(exp, case, body.by))
+        except NotHere as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except (restart.NotNow, Unread) as exc:
+            raise HTTPException(409, f"Not restarted: {exc}") from exc
 
 
 def create_app(
@@ -179,6 +226,7 @@ def create_app(
     _pages(app, make_templates(_PKG / "templates"), store)
 
     _api(app, settings, subjects, desk, store)
+    _restarts(app, settings, desk, store)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

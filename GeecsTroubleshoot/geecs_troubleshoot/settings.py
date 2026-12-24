@@ -97,6 +97,8 @@ class Settings:
     configs_root: Path | None = None
     ioc_status_file: Path | None = None
     ioc_log_dir: Path | None = None
+    #: Where the facility's restart helper listens; ``None``: no case offers a restart.
+    restart_socket: Path | None = None
     #: This service as the browser reaches it, for the link in a post; empty: no link.
     browser_url: str = ""
     #: Shared services with a health route the front page does not list, by title.
@@ -133,6 +135,7 @@ class Settings:
             configs_root=Path(configs) if configs else None,
             ioc_status_file=Path(status) if status else None,
             ioc_log_dir=Path(logs) if (logs := get("IOC_LOG_DIR")) else None,
+            restart_socket=Path(s) if (s := get("RESTART_SOCKET")) else None,
             browser_url=_url("BROWSER_URL", b) if (b := get("BROWSER_URL")) else "",
             health_urls=_named(env, "HEALTH_URLS"),
             bind=get("BIND") or "127.0.0.1",
