@@ -20,10 +20,17 @@ MISSED = 0.05
 LOST = 0.10
 #: And the part that is told.
 TOLD = 0.01
-#: Frames that a file may have more or less than shots, or ``MISSED`` of them: one saved as the scan stops, one dropped.
+#: Frames that a file may have more or less than shots: one saved as the scan stops, one dropped.
 FRAMES = 2
 #: The counts of what does not fit, in the scanner's two file checks (GeecsBluesky, ``stack_check.py``).
-_OFF = re.compile(r"(\d+) (?:extra|row\(s\) flagged|row\(s\) with no frame|\w+\(s\) without a file|file stamp\(s\) with no)")  # fmt: skip
+_OFF = re.compile(r"(\d+) (?:extra|row\(s\) flagged|\w+\(s\) without a file|file stamp\(s\) with no)")  # fmt: skip
+_NO_FRAME = re.compile(r"(\d+) row\(s\) with no frame")
+_HELD = re.compile(r"(\d+) row\(s\) share a witness stamp")
+_TOTALS = re.compile(r"(\d+) frame\(s\),? (?:but )?(\d+) (?:referenced|row\(s\) own)")
+#: The check's words where it did not judge a file, or by its number of frames alone.
+_UNCHECKED = re.compile(r"not checked|by count only")
+#: Loggers whose errors are the scan program's own tidying up, and say nothing of the scan: healthy ones print them.
+HOUSEKEEPING = ("asyncio",)
 #: Of its shots, the part for which one device was the last, to name that device alone.
 MOSTLY = 0.9
 #: The report's own words for the time that a scan is meant to take.
@@ -44,6 +51,8 @@ async def _going_on(ctx: Context) -> list[Finding]:
     day, number = day_and_number(ctx.case.scan)
     p = await ctx.reads.scanner(ctx.experiment, "progress")
     if not p.get("available") or p.get("scan_number") is None:
+        if (ctx.now.date() - day).days > 1:
+            return []  # none runs that long
         # also what it says after its own restart, until the next scan begins
         raise Unread(p.get("detail") or "the scanner does not say which scan it is at")
     # numbers begin again each day
@@ -107,17 +116,16 @@ async def scan_time(ctx: Context) -> list[Finding]:
     text = f"{total:.0f} s from its first shot to its last"
     held = [w for w in waits if w["cause"] not in MEANT]
     ordinary = next((w for w in waits if w["cause"] == MEANT[0]), None)
-    if (
-        ordinary is None
-    ):  # nothing to compare with: each cause has the whole of its time
-        if held:
-            text += f", and none followed the one before undisturbed: {_most({w['cause']: w['total_s'] for w in held})}"  # fmt: skip
-        return [Finding(check="scan_time", state="problem" if held else "ok", text=text)]  # fmt: skip
-    usual = ordinary["median_s"]
+    if len(held) == len(waits):  # neither an ordinary shot nor a step
+        text += f", and none followed the one before undisturbed: {_most({w['cause']: w['total_s'] for w in held})}"  # fmt: skip
+        return [Finding(check="scan_time", state="problem", text=text)]
+    # a scan of one shot a position has steps alone: there a cause has the whole of its time
+    usual = ordinary["median_s"] if ordinary else 0.0
     # what each cause cost beyond the shot that it held up
     cost = {w["cause"]: w["total_s"] - w["gaps"] * usual for w in held}
     lost = sum(cost.values())
-    text += f", {usual:.2f} s for an ordinary one"
+    if ordinary:
+        text += f", {usual:.2f} s for an ordinary one"
     if told := lost >= 1 and lost > TOLD * total:
         text += f". Lost: {lost:.0f} s, most to {_most(cost)}"
     found = [Finding(check="scan_time", state="problem" if told and lost > LOST * total else "ok", text=text)]  # fmt: skip
@@ -146,38 +154,59 @@ def _slowest(r: Answer) -> Finding | None:
     return Finding(check="scan_slowest", state="ok", text=text)
 
 
+def _off(message: str) -> int | None:
+    """How many frames or shots do not fit, in a line of the scanner's file check; ``None``: it gives no count."""
+    counts = [int(n) for n in _OFF.findall(message)]
+    if m := _NO_FRAME.search(message):
+        # rows that its counters could not order are held back there, and no fault
+        held = _HELD.search(message)
+        counts.append(int(m[1]) - (int(held[1]) if held else 0))
+    if m := _TOTALS.search(message):
+        counts.append(abs(int(m[1]) - int(m[2])))
+    return max(counts, default=None)
+
+
 async def scan_files(ctx: Context) -> list[Finding]:
-    """The devices whose files do not fit the shots. The report has only those that the scanner's own check warns of."""
+    """What the scanner's own check says of the devices' files. The report has only those that it warns of."""
     r = (await _report(ctx))["report"]
-    said = [g for g in r["log"] if g["files_of"]]
-    if not said:
-        return []
-    usual = max(FRAMES, MISSED * (r["fires"] or 0))
-    bad, few = [], []
-    for g in said:
-        off = [int(n) for n in _OFF.findall(g["message"])]
-        if off and max(off) <= usual:
+    bad, unsure = [], []
+    few: list[str] = []
+    named_bad: set[str] = set()
+    for g in (g for g in r["log"] if g["files_of"]):
+        said, off = f"{named(g['files_of'])}: {g['message']}", _off(g["message"])
+        if _UNCHECKED.search(g["message"]):
+            unsure.append(said)
+        elif off is not None and off <= FRAMES:
             few += g["files_of"]
         else:
-            bad.append(f"{named(g['files_of'])}: {g['message']}")
-    texts = [f"Files that do not fit the shots: {'; '.join(bad[:QUOTED])}"] if bad else []  # fmt: skip
+            bad.append(said)
+            named_bad.update(g["files_of"])
+    few = [n for n in dict.fromkeys(few) if n not in named_bad]
+    found = []
+    if bad:
+        found.append(Finding(check="scan_files", state="problem", text=f"Files that do not fit the shots: {_first(bad)}"))  # fmt: skip
+    if unsure:
+        found.append(Finding(check="scan_files", state="unknown", text=f"Files not fully checked: {_first(unsure)}"))  # fmt: skip
     if few:
-        texts.append(f"A frame or so more or less than shots, which is usual, in the files of {named(few)}")  # fmt: skip
-    return [Finding(check="scan_files", state="problem" if bad else "ok", text=". ".join(texts))]  # fmt: skip
+        found.append(Finding(check="scan_files", state="ok", text=f"One or two frames more or less than shots, which is usual, in the files of {named(few)}"))  # fmt: skip
+    return found
+
+
+def _first(said: list[str]) -> str:
+    """The first few, and how many more there are."""
+    more = len(said) - QUOTED
+    return "; ".join(said[:QUOTED]) + (f". And {more} more" if more > 0 else "")
 
 
 async def scan_log(ctx: Context) -> list[Finding]:
-    """The errors in its log: a problem in a scan that did not run to its end, since healthy ones print some too."""
+    """The errors in its log."""
     r = (await _report(ctx))["report"]
     if any(n.startswith("no scan.log") for n in r["not_read"]):
         raise Unread("the scan has no log")
     levels = Counter(g["level"] for g in r["log"])
-    errors = [g for g in r["log"] if g["level"] in ("ERROR", "CRITICAL")]
+    errors = [g for g in r["log"] if g["level"] in ("ERROR", "CRITICAL") and g["logger_name"] not in HOUSEKEEPING]  # fmt: skip
     if not errors:
         more = f"; {n} kind{'' if n == 1 else 's'} of warning" if (n := levels["WARNING"]) else ""  # fmt: skip
         return [Finding(check="scan_log", state="ok", text=f"No error in its log{more}")]  # fmt: skip
     said = [g["message"] + (f" ({g['error']})" if g["error"] else "") + (f", {g['count']} times" if g["count"] > 1 else "") for g in errors]  # fmt: skip
-    more = f". And {len(said) - QUOTED} more" if len(said) > QUOTED else ""
-    whole = r["outcome"] == "success" and not r["stopped"]
-    text = "Errors in its log" + (", though it ran to its end" if whole else "")
-    return [Finding(check="scan_log", state="ok" if whole else "problem", text=f"{text}: {'; '.join(said[:QUOTED])}{more}")]  # fmt: skip
+    return [Finding(check="scan_log", state="problem", text=f"Errors in its log: {_first(said)}")]  # fmt: skip

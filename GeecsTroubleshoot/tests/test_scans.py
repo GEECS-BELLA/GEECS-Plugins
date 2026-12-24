@@ -109,8 +109,10 @@ def test_the_one_bad_file_among_good_ones_is_named(facility, serve):
 
 def test_a_bad_file_is_told_from_those_a_frame_off_whichever_comes_first(facility, serve):  # fmt: skip
     after = checked("WARNING", "uc_odd", 3, 37, 37) + checked("WARNING", "uc_b", 39, 1, 1)  # fmt: skip
-    state, text = texts(one(facility, serve, "data", after=after))["scan_files"]
-    assert state == "problem" and text.index("uc_odd") < text.index("which is usual, in the files of uc_b")  # fmt: skip
+    case = one(facility, serve, "data", after=after)
+    files = {f["state"]: f["text"] for f in case["findings"] if f["check"] == "scan_files"}  # fmt: skip
+    assert "uc_odd" in files["problem"] and "uc_b" not in files["problem"]
+    assert files["ok"].endswith("in the files of uc_b")
 
 
 def test_a_frame_off_is_usual_and_a_missing_folder_is_not(facility, serve):
@@ -124,10 +126,57 @@ def test_a_device_with_no_folder_of_files_is_a_problem(facility, serve):
     assert found["scan_files"][0] == "problem" and "U_Spec" in found["scan_files"][1]
 
 
-def test_an_error_in_a_scan_that_ran_to_its_end_is_quoted_and_no_fault(facility, serve):
+STACK, NATIVE = "stack check", "native files check"
+
+
+@pytest.mark.parametrize(
+    ("kind", "message", "state"),
+    [
+        (STACK, "3450 of 3600 frame(s) in A.h5 assigned to a shot-table row — 150 extra(s), 0 row(s) flagged, 150 row(s) with no frame", "problem"),
+        (STACK, "40 of 41 frame(s) in A.h5 assigned to a shot-table row — 1 extra(s), 0 row(s) flagged, 30 row(s) with no frame; 30 row(s) share a witness stamp the counters cannot order (30 frame(s) held back, not guessed)", "ok"),
+        (STACK, "41 frame(s) in A.h5, 40 referenced by the stream's datums — MISMATCH", "ok"),
+        (STACK, "20 frame(s) in A.h5 but 40 row(s) own a frame", "problem"),
+        (STACK, "1 of 40 frame(s) in A.h5 do not carry their row's stamp (first at index 3)", "problem"),
+        (STACK, "A.h5 not finalized within 15 s; not checked", "unknown"),
+        (NATIVE, "39 of 40 row(s) have a native file in A/ — MISMATCH (1 row(s) without a file, 0 file stamp(s) with no row); 9 file(s) after its last event (saved between)", "ok"),
+        (NATIVE, "10 of 40 row(s) have a native file in A/ — MISMATCH (30 row(s) without a file, 0 file stamp(s) with no row)", "problem"),
+    ],
+)  # fmt: skip
+def test_each_line_of_the_scanners_file_check_is_judged_by_its_counts(facility, serve, kind, message, state):  # fmt: skip
+    after = f"2026-12-08 15:36:08 WARNING {kind}: uc_a: {message}\n"
+    found = texts(one(facility, serve, "data", after=after, rows=fires([1.0] * 39)))
+    assert found["scan_files"][0] == state and "uc_a" in found["scan_files"][1]
+
+
+def test_bad_files_past_the_third_are_counted(facility, serve):
+    after = "".join(checked("WARNING", f"uc_{n}", 40 - n, n, n) for n in range(5, 10))
+    assert texts(one(facility, serve, after=after))["scan_files"][1].endswith(". And 2 more")  # fmt: skip
+
+
+def test_an_error_is_a_problem_in_a_finished_scan_too_but_for_the_programs_tidying(facility, serve):  # fmt: skip
     log = (line(1, "ERROR", "asyncio", "Task was destroyed but it is pending!"),)
-    state, text = texts(one(facility, serve, log=log, rows=fires([1.0] * 5)))["scan_log"]  # fmt: skip
-    assert state == "ok" and text.startswith("Errors in its log, though it ran to its end: Task was")  # fmt: skip
+    assert texts(one(facility, serve, log=log, rows=fires([1.0] * 5)))["scan_log"] == ("ok", "No error in its log")  # fmt: skip
+
+
+def test_a_failed_write_in_a_finished_scan_is_a_problem(facility, serve):
+    log = (line(1, "ERROR", "geecs_bluesky.plans.ecs_dump", "ECS live dump not written"),)  # fmt: skip
+    assert texts(one(facility, serve, log=log, rows=fires([1.0] * 5)))["scan_log"] == ("problem", "Errors in its log: ECS live dump not written")  # fmt: skip
+
+
+def test_one_shot_a_position_with_one_missed_is_no_problem(facility, serve):
+    odd = {f"r{n}": {"bin_number": n} for n in range(1, 42)}
+    odd["r5"] |= {"complete": False, "missing": "u_cam2"}
+    odd["r6"] |= {"bin_number": 5}
+    state, text = texts(one(facility, serve, rows=fires([1.0] * 40, **odd)))["scan_time"]  # fmt: skip
+    assert state == "ok" and "undisturbed" not in text
+
+
+def test_a_scan_of_long_ago_is_not_asked_after(facility, serve):
+    facility.answers[f"{SCANNER}/api/progress"] = {"available": False}
+    facility.answers[f"{PORTAL}/api/scan/{DAY}/11/report{Q}"] = answer(facility.root, end="")  # fmt: skip
+    client = serve(now=lambda: dt.datetime(2026, 12, 24, 9).astimezone())
+    case = finished(client, report(client, "scan", "lab", "stuck", scan=f"{DAY}/11").json()["id"])  # fmt: skip
+    assert "never finished" in texts(case)["scan_end"][1]
 
 
 def test_under_a_second_lost_in_a_short_scan_is_nothing(facility, serve):
