@@ -115,7 +115,7 @@
       at: function (loc) { return "#" + (loc[1] + 1) + " " + loc[2]; },  // a step as the form numbers it
     },
     trigger_profile: {
-      bad: "the scan worker would refuse or fail it", after: "Save asks the scanner's own check, which refuses only what the worker cannot load.",
+      bad: "not every write fits the scanner's device list", after: "Save asks the scanner's own check, which refuses only what the worker cannot load.",
       good: function (n) { return "Schema-valid, and its " + n + " write(s) are ones the scan worker can make, by the scanner's device list. Save asks the scanner's own check too."; },
       none: "Schema-valid. It has no write to judge.",
       at: function (loc) { return loc[1] + " #" + (loc[2] + 1) + " " + loc[3]; },
@@ -126,7 +126,7 @@
     form = GeecsForm.mount($("#form"), { help: $("#help"), schema: schema, value: value, readOnly: ro, onChange: onChange,
       suggest: judged ? function (path, doc) { return GeecsSetupDevices.suggest(devices, path, doc); } : undefined });
   }
-  if (judged) GeecsSetupDevices.read(GeecsConfigurator.caller(root), query).then(function (got) {
+  if (judged) GeecsSetupDevices.read(GeecsConfigurator.caller(root), query, kind).then(function (got) {
     devices = got.list;
     $("#devices-note").textContent = got.note; $("#devices-note").hidden = !got.note;
     if (form) form.refresh();

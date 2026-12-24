@@ -608,7 +608,8 @@ class DeviceVariableOut(BaseModel):
     min: Optional[float] = None
     max: Optional[float] = None
     options: list[str] = Field(
-        default_factory=list, description="A choice's values; empty when not known"
+        default_factory=list,
+        description="A choice's values; empty when not known. A text's too, where it takes only these (a LabVIEW choice whose words are too long or too many for an EPICS enum)",
     )
     reads: Optional[list[str]] = Field(
         default_factory=list,
@@ -628,7 +629,7 @@ class DeviceVariableOut(BaseModel):
     )
     trigger: Optional[Literal["word", "number", "command"]] = Field(
         default=None,
-        description="What a trigger profile's write of it gives: a state's name (a bit's too, one of reads) or text, a number, or a whole number that fires it; null: the scan worker takes no such write",
+        description="What a trigger profile's write of it gives: a state's name (a bit's too, one of reads) or text, a number, or a whole number that fires it; null: the scan worker takes no such write, or it is not writable",
     )
     readback_pv: Optional[str] = Field(
         default=None,
@@ -647,6 +648,10 @@ class DeviceOut(BaseModel):
     connected: Optional[bool] = Field(
         default=None,
         description="null: not known (no answer, or a record never processed)",
+    )
+    trigger_by_gateway: bool = Field(
+        default=False,
+        description="A native device not in the registry yet, and in the GEECS DB: the scan worker writes a trigger profile's write of it through the gateway, by the DB's names, which are not the ones listed here",
     )
     variables: list[DeviceVariableOut] = Field(default_factory=list)
 

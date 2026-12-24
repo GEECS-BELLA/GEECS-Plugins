@@ -185,7 +185,9 @@ def test_db_devices_alone() -> None:
     assert (state.writable, state.readback_pv) == (False, "exp:u_plc:connected")
     shutter, gain = variables["DO.Ch1"], variables["Gain"]
     assert (shutter.kind, shutter.options) == ("choice", ["off", "on"])
-    assert (variables["Mode"].kind, variables["Mode"].options) == ("text", [])  # over 16 states  # fmt: skip
+    # over 16 states: served as text, and still takes the DB's words alone
+    assert (variables["Mode"].kind, variables["Mode"].options) == ("text", [f"m{i}" for i in range(17)])  # fmt: skip
+    assert path.options == []
     assert (gain.alias, gain.units, gain.min, gain.max) == ("The gain", "V", -1, 1)
     assert (gain.readback_pv, gain.setpoint_pv) == ("exp:u_plc:gain", "exp:u_plc:gain:SP")  # fmt: skip
     assert (variables["Offset"].min, variables["Offset"].max) == (None, None)
@@ -552,6 +554,23 @@ def test_a_trigger_profile_may_write_what_the_worker_can() -> None:
         assert not any(v.trigger for v in variables), device
     ((_, plc),) = _by_name(_list(db=_Db(_ROWS))).values()
     assert {name: v.trigger for name, v in plc.items()} == {"DO.Ch1": "word", "Mode": "word", "Path": "word", "Pressure": None, "Gain": "number", "Offset": "number", "connected": None}  # fmt: skip
+
+
+def test_what_this_device_does_not_let_be_written_no_profile_is_offered() -> None:
+    withheld = {"U_S1H": {"family": "easydriver", "allow": ["output"]}}
+    supply = _by_name(_list(_Files(_NATIVE, withheld)))["U_S1H"][1]
+    assert not supply["current_sp"].writable and supply["current_sp"].trigger is None
+    assert supply["output_sp"].trigger == "word"
+
+
+def test_a_device_not_in_the_registry_yet_is_written_through_the_gateway() -> None:
+    db = _Db({"u_new": [_row("Current")], "U_S1H": [_row("Current")]})
+    panel = {**_PANEL, "U_New": {"family": "easydriver"}}
+    by_name = _by_name(_list(_Files(_NATIVE, panel), db))
+    # the panel file and the DB; the registry too; the panel file alone
+    assert [by_name[d][0].trigger_by_gateway for d in ("U_New", "U_S1H", "Loop")] == [True, False, False]  # fmt: skip
+    # a setup's view of it stays the IOC's
+    assert by_name["U_New"][0].source == "native" and by_name["U_New"][1]["current_sp"].writable  # fmt: skip
 
 
 def test_a_reading_without_metadata_is_no_error() -> None:

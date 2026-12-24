@@ -118,9 +118,14 @@ def effective_vartype(variabletype: str | None, choices: str | None) -> str:
 MAX_ENUM_STATES, MAX_ENUM_STRING_LEN = 16, 26
 
 
+def choice_options(choices: str | None) -> list[str]:
+    """A ``choice`` variable's options as the DB lists them, whether or not they fit a CA enum."""
+    return [c.strip() for c in (choices or "").split(",") if c.strip()]
+
+
 def enum_choices(choices: str | None) -> list[str] | None:
     """A ``choice`` variable's options as the CA gateway serves them, or ``None`` when they cannot be a CA enum (served as a string)."""
-    options = [c.strip() for c in (choices or "").split(",") if c.strip()]
+    options = choice_options(choices)
     too_many = len(options) > MAX_ENUM_STATES
     if not options or too_many or any(len(c) > MAX_ENUM_STRING_LEN for c in options):
         return None

@@ -12,7 +12,10 @@ disagree. What a write may name is ``writable_roles``, the module's own rule;
 its readback PV is :func:`.native_readback.readback_pv`, the readback route's:
 none for a variable that is written only (a stop, a reset). What a trigger
 profile may write (``trigger``) is the scan worker's own resolution of such a
-write, which takes less: a setpoint device's roles it can confirm.
+write, which takes less: a setpoint device's roles it can confirm, and of those
+the ones this device lets be written. That resolution reads the registry
+alone, so a device of the panel file that is not in it yet, and is in the GEECS
+DB, is written through the gateway by its DB names (``trigger_by_gateway``).
 
 Metadata the files and the DB do not give (a writable's units, limits or
 options, the words a native bit reads as) and whether each device is connected
@@ -232,13 +235,17 @@ class DeviceList:
         if policy is None and sources.complete:  # this resolver has none
             policy = OperatorPolicy()
         asks: _Asks = []
-        native, named = self._native(policy, asks, sources)
+        native, named, registered = self._native(policy, asks, sources)
         rows = sources.take(*self._roster.db_rows())
         owned = {normalize_component(name) for name in named}
         both = sorted(d for d in rows or () if normalize_component(d) in owned)
         if both:
             details.append(f"in the GEECS DB too, taken as native: {', '.join(both)}")
         mine = {d: r for d, r in (rows or {}).items() if d not in both}
+        in_db = {normalize_component(d) for d in both}
+        for device in native:
+            here = normalize_component(device.name) in in_db
+            device.trigger_by_gateway = here and device.name not in registered
         found = native + (self._gateway(mine, policy, asks, sources) if mine else [])
         pvs = list(dict.fromkeys(pv for pv, _ in asks))
         answers = dict(zip(pvs, self._read_ctrl(pvs))) if pvs else {}
@@ -252,8 +259,8 @@ class DeviceList:
 
     def _native(
         self, policy: Any, asks: _Asks, sources: _Sources
-    ) -> tuple[list[DeviceOut], list[str]]:
-        """The devices of the two files, and every name in them; one that does not resolve is left out, saying why."""
+    ) -> tuple[list[DeviceOut], list[str], set[str]]:
+        """The devices of the two files, every name in them, and the registry's own; one that does not resolve is left out, saying why."""
         from geecs_schemas import NativeDevices, PanelDevices
 
         native = sources.take(*self._files.native()) or NativeDevices()
@@ -265,7 +272,7 @@ class DeviceList:
                 out.append(self._native_device(name, native, panel, policy, asks))
             except KeyError as exc:  # the files disagree, or give no axes
                 sources.details.append(str(exc.args[0]))
-        return out, names
+        return out, names, set(native.devices)
 
     def _native_device(
         self, name: str, native: Any, panel: Any, policy: Any, asks: _Asks
@@ -322,9 +329,9 @@ class DeviceList:
                     or _hazard(policy, name, family.template, r.name)
                     for r in written
                 ),  # fmt: skip
-                trigger=None
-                if axis
-                else _PROFILE_GIVES.get(in_profile.get(role.name, "")),
+                trigger=_PROFILE_GIVES.get(in_profile.get(role.name, ""))
+                if write and not axis
+                else None,
                 readback_pv=read,
                 setpoint_pv=role_pv(prefix, axis, role, write=True) if write else None,
                 **_kind(role),
@@ -391,11 +398,13 @@ class DeviceList:
         var: Any,  # Any: ServedVariable
         policy: Any,
     ) -> DeviceVariableOut:
-        from geecs_core.db.variable_types import enum_choices
+        from geecs_core.db.variable_types import choice_options, effective_vartype
         from geecs_core.pv_naming import pv_name, setpoint_pv
 
         read = pv_name(self._experiment, device, var.name)
-        choice = var.vartype == "choice"
+        # a choice past CA's enum limits is served as text, and still takes its options alone
+        choices = var.row.get("choices")
+        choice = effective_vartype(var.row.get("variabletype"), choices) == "choice"
         low, high = var.limits or (None, None)
         return DeviceVariableOut(
             name=var.name,
@@ -405,7 +414,7 @@ class DeviceList:
             kind={"choice": "choice", "string": "text", "path": "text"}.get(
                 var.vartype, "number"
             ),
-            options=enum_choices(var.row.get("choices")) or [] if choice else [],
+            options=choice_options(choices) if choice else [],
             min=low,
             max=high,
             writable=var.settable,

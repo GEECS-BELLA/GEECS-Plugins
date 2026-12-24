@@ -54,6 +54,10 @@ const out = {
     current: put({ device: "U_S1H", variable: "current_sp" }, "value").hint, reset: put({ device: "U_S1H", variable: "reset" }, "value"), shutter: put({ device: "U_148_PLC", variable: "shutter1" }, "value"),
     bit: [["off", "on"], null].map((reads) => G.suggest(BIT(reads), ["states", "OFF", 0, "value"], { states: { OFF: [{ device: "D", variable: "out" }] } })),
     press: G.suggest(BIT(["Idle", "Fire"], "command"), ["states", "OFF", 0, "value"], { states: { OFF: [{ device: "D", variable: "out" }] } }),
+    long: ["OFF", "set", "check"].map((does) => {
+      const row = { device: "D", variable: "src" }, list = { devices: [{ name: "D", variables: [{ name: "src", spellings: [], kind: "text", integer: false, min: null, max: null, options: ["Internal", "Single shot external rising edges"], reads: [], writable: true, readback_pv: "pv", trigger: "word" }] }] };
+      return does === "OFF" ? G.suggest(list, ["states", "OFF", 0, "value"], { states: { OFF: [row] } }) : G.suggest(list, ["steps", 0, does === "set" ? "value" : "expected"], { steps: [{ do: does, ...row }] });
+    }),
     nothing: [put({ device: "U_Stage", variable: "m1" }, "value"), put({ device: "U_Gone" }, "variable"), G.suggest(L, ["states", "OFF"], { states: {} }), G.suggest(L, ["states", "OFF", 0, "device"], {}), G.suggest(null, ["states", "OFF", 0, "device"], { states: { OFF: [{}] } })],
   },
   nothing: [ask(set("U_Gone", "x"), "variable"), ask(set("U_S1H", "gone"), "value"), ask({ do: "wait", seconds: 1 }, "seconds"), G.suggest(null, ["steps", 0, "device"], { steps: [set("", "")] }), G.suggest(L, ["name"], { steps: [] })],
@@ -137,6 +141,8 @@ def test_a_profiles_write_is_offered_what_the_scan_worker_can_write(offered: dic
     assert silent == {"options": [], "hint": "its state's name, not known now"}
     # a press is a whole number, whatever its record calls its states
     assert write["press"] == {"options": [], "hint": "a whole number · 0 to 1"}
+    # a LabVIEW choice served as text for its long words, in a profile and a setup
+    assert [[o["value"] for o in s["options"]] for s in write["long"]] == [["Internal", "Single shot external rising edges"]] * 3  # fmt: skip
     assert write["nothing"] == [None] * 5
 
 
@@ -375,22 +381,36 @@ require(process.argv[4]);
   out.empty = await validate({ judged: 0 });
   out.unchecked = await validate({ checked: false, detail: "no scanner configured for Bella" });
   out.sent = sent.pop().states;
+  out.unjudged = await validate({ warnings: [{ loc: loc("value"), msg: "'x' was not judged" }] });
+  out.note = $("#devices-note").textContent;
   console.log(JSON.stringify(out));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
 )
 
 
+def test_a_profiles_page_says_why_an_older_scanners_list_is_no_help() -> None:
+    older = _PROFILE_PAGE.replace("const DOC =", "L.devices.forEach((d) => d.variables.forEach((v) => delete v.trigger));\nconst DOC =", 1)  # fmt: skip
+    page = _node(older, static_dir() / "form.js", _STATIC / "embed.js", _STATIC / "setup-devices.js", _STATIC / "configurator.js")  # fmt: skip
+    assert "The scanner is an older version" in page["note"]
+    assert page["words"] == []
+
+
 def test_a_trigger_profiles_page_offers_and_judges_its_writes() -> None:
     page = _node(_PROFILE_PAGE, static_dir() / "form.js", _STATIC / "embed.js", _STATIC / "setup-devices.js", _STATIC / "configurator.js")  # fmt: skip
     assert page["hint"] == "a number · -5 to 5"
     assert page["words"] == ["current_sp", "output_sp", "reset"]
-    assert "the scan worker would refuse or fail it: 1 problem(s)" in page["found"]
+    assert (
+        "not every write fits the scanner's device list: 1 problem(s)" in page["found"]
+    )
     assert "OFF #1 value: 9 is past the limit" in page["found"]
     assert "OFF #1 device: disconnected" in page["found"]
     assert page["at"] == "9 is past the limit"
     assert "its 1 write(s)" in page["fine"] and "Control Room" not in page["fine"]
     assert "no write to judge" in page["empty"]
+    # a value nothing could judge is not vouched for
+    assert "was not judged" in page["unjudged"] and "can make" not in page["unjudged"]
+    assert page["note"] == ""
     assert "not checked: no scanner configured for Bella" in page["unchecked"]
     # what is sent is the text the worker writes, never a number
     assert page["sent"] == {"OFF": [{"device": "U_S1H", "variable": "current_sp", "value": "3"}]}  # fmt: skip

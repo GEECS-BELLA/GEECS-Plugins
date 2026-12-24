@@ -282,8 +282,14 @@ second confirmation layer is added.
   a write gives, null where the worker takes none: a native camera or motor, a
   number with no set tolerance. A native role goes by its exact name, a bit by
   its state's name (a setup's set gives 0 or 1), a LabVIEW variable by its
-  GEECS name in any case; every value is the text that is sent. No limits is
-  no finding: the worker needs none. The scanner's preflight stays the save's
+  GEECS name (another case or punctuation names the same PV: a warning); every
+  value is the text that is sent. A value nothing here can judge (free text, a
+  state whose words are not known now) is a warning, so the page never vouches
+  for it. No limits is no finding: the worker needs none. A device the panel
+  file has and the registry does not, still in the GEECS DB
+  (`trigger_by_gateway`), is not judged: the worker writes it through the
+  gateway while the list has its EPICS names. A list with no `trigger` at all
+  (an older scanner) leaves profiles unchecked and setups as they were. The scanner's preflight stays the save's
   own check: it refuses what the worker cannot load, and Validate also judges
   the states' names, the limits and the LabVIEW names. An experiment whose
   scanner this box does not know is "not checked", its names typed by hand.

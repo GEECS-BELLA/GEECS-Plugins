@@ -29,7 +29,7 @@
   }
   function about(d, v, units) { return words([v.alias, v.label !== v.name && v.label, units && valued(d, v.name, "set").units]); }
   // The words a step gives: a choice's, or those a bit reads as (null: not known).
-  function states(v, does) { return v.kind === "choice" || does === "set" || (does === "write" && v.trigger !== "word") ? v.options : v.reads; }
+  function states(v, does) { return v.kind !== "number" || does === "set" || (does === "write" && v.trigger !== "word") ? v.options : v.reads; }
   // What a variable takes in a set, or reads as in a check, in words.
   function takes(v, does) {
     var said = states(v, does);
@@ -75,12 +75,14 @@
   function refused(r) { var b = r.body || {}; return (b.error && b.error.message) || (typeof b.detail === "string" && b.detail) || "it answered " + r.status; }
 
   // The list, asked once per page (again only after it failed): {list, note}, the list null and the note saying why.
-  // `call(method, path)` answers {status, body}.
+  // `call(method, path)` answers {status, body}. A trigger profile needs a list that says what one may write.
   var asked = null;
-  function read(call, query) {
+  function read(call, query, kind) {
     function failed(why) { asked = null; return { list: null, note: "The device list did not load (" + why + "): names are typed by hand." }; }
     asked = asked || call("GET", "/api/device-list" + query).then(function (r) {
       if (r.status !== 200) return failed(refused(r));
+      var older = kind === "trigger_profile" && r.body.devices.some(function (d) { return d.variables.some(function (v) { return !("trigger" in v); }); });
+      if (older) return { list: null, note: "The scanner is an older version, whose device list does not say what a trigger profile may write: names are typed by hand." };
       return { list: r.body, note: r.body.complete ? "" : "The device list is incomplete: " + r.body.detail };
     }).catch(function (e) { return failed(String(e.message || e)); });
     return asked;
